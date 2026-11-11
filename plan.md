@@ -1,0 +1,509 @@
+# FaB Sideboard Companion: Task Plan
+
+## Context
+`spec.md` describes the whole product: a Python engine with SQLite storage, a Streamlit UI and a WeasyPrint PDF. The repo is still a skeleton: empty subpackages `domain, cards, formats, importers, engine, changes, store (+migrations), pdf, ui`, empty test folders `tests/{engine,importers,pdf,store,fixtures,cassettes}`, and `tests/test_smoke.py`. Tooling (uv, ruff, pyrefly, prek, pytest with `--record-mode=none`, coverage at 85% or more with ui and migrations omitted) is already configured in `pyproject.toml`.
+
+The plan below breaks the spec into small sequential tasks in roadmap order (M1 to M6). Each task follows test-first: write the named test, make it pass, then run `uv run pytest <test>` plus `uv run ruff check` and `uv run pyrefly check`. All paths are relative to `src/fab_sideboard_companion/` (shortened to `pkg/`) or to `tests/`.
+
+**Global Definition of Done for every task:** the named test passes; `uv run prek run --all-files` is green; there is no coverage regression below 85%.
+
+---
+
+## M1: Foundations (CC only)
+
+### T1: Core enums
+- **Files:** `pkg/domain/enums.py`, `tests/domain/test_enums.py`
+- **Steps:** 1. `Format` (CC, SAGE). 2. `Pitch` (1, 2, 3). 3. `EquipZone` (head, chest, arms, legs). 4. `HandUse` (one_handed, two_handed, off_hand). 5. `FlagLevel` (error, warning, info). 6. `TurnOrder` (first, second).
+- **Done:** `test_enums.py::test_values_roundtrip_from_str` passes.
+
+### T2: CardKey value object
+- **Files:** `pkg/domain/cards.py`, `tests/domain/test_card_key.py`
+- **Steps:** 1. A frozen `CardKey(name, pitch: Pitch | None)`. 2. Hashable and ordered. 3. `__str__` gives "Name (red)", or just "Name" when there is no pitch.
+- **Done:** `test_card_key_identity_by_name_and_pitch` passes: same name with a different pitch gives keys that are not equal, and a pitchless key is equal to itself.
+
+### T3: Card model + classification properties
+- **Files:** `pkg/domain/cards.py`, `tests/domain/test_card.py`
+- **Steps:** 1. A frozen pydantic `Card`: key, cost, power, defense, types, keywords, classes, talents, legendary, `equip_zone`, `hand_use`, `legality: dict[Format, bool]`, `banned: dict[Format, bool]`. 2. Properties: `is_hero`, `is_token`, `is_demi_hero`, `is_equipment`, `is_weapon`, `is_mech_action_equipment`, `flips_to_demi_hero`, `counts_toward_decklist`, `counts_in_match_deck`, `sideboardable`.
+- **Done:** a parametrized `test_counting_table` covers every row of the spec's "What counts toward a decklist" table.
+
+### T4: Card-database spike and pinning script
+- **Files:** `scripts/fetch_cards.py`, `data/cards/VERSION`, `docs/card_data.md`
+- **Steps:** 1. Choose a pinned release tag of flesh-and-blood-cards. 2. The script downloads `card.json` for that tag into `data/cards/<version>/`. 3. Document the fields used (pitch, types, keywords, legality, Living Legend, bans). 4. Record whether Silver Age legality exists (open question 2).
+- **Done:** `uv run python scripts/fetch_cards.py` writes the file. `docs/card_data.md` answers open question 2, and the spec's checkbox is updated.
+
+### T5: Raw card JSON schema
+- **Files:** `pkg/cards/schema.py`, `tests/fixtures/cards_sample.json` (about 30 hand-picked cards: hero, demi-hero, flip card, mech action equipment, 2H and 1H weapons, off-hand, legendary, token, three pitches of one name), `tests/cards/test_schema.py`
+- **Steps:** 1. Pydantic models that mirror the raw JSON. 2. `extra="ignore"`, but required fields are strict.
+- **Done:** `test_sample_parses` passes and `test_missing_required_field_fails_loudly` raises `ValidationError`.
+
+### T6: Raw-to-domain mapping
+- **Files:** `pkg/cards/mapping.py`, `tests/cards/test_mapping.py`
+- **Steps:** 1. Map each raw printing to a `Card`, deduplicating printings by `CardKey`. 2. Normalize keywords and types to lowercase slugs. 3. Map CC legality and bans.
+- **Done:** `test_mapping_sample` checks a few cards field by field.
+
+### T7: CardDatabase loader
+- **Files:** `pkg/cards/database.py`, `tests/cards/test_database.py`
+- **Steps:** 1. `CardDatabase.load(version)`. 2. `get(key)`, `by_name(name)` (all pitches), `heroes(format)` (legal heroes). 3. Raise `UnknownCard` with fuzzy suggestions.
+- **Done:** `test_lookup`, `test_unknown_card_suggests` and `test_legal_heroes_cc` pass against the fixture.
+
+### T8: Flag model
+- **Files:** `pkg/domain/flags.py`, `tests/domain/test_flags.py`
+- **Steps:** 1. `Flag(level, code, message, subject, fingerprint)`. The fingerprint is a stable hash of the condition, used later by acknowledgments. 2. `FlagSet` helpers: `errors`, `warnings`, `blocking(acked)`.
+- **Done:** `test_fingerprint_stable_and_condition_sensitive` passes.
+
+### T9: Format rules
+- **Files:** `pkg/formats/rules.py`, `tests/formats/test_rules.py`
+- **Steps:** 1. A frozen `FormatRules` with fields max_decklist, min_match_deck, exact_match_deck, max_copies, legendary_copies. 2. Add `CC` now; SAGE comes in T66. 3. `rules_for(Format)`.
+- **Done:** `test_cc_rules_values` passes.
+
+### T10: DeckList model
+- **Files:** `pkg/domain/decklist.py`, `tests/domain/test_decklist.py`
+- **Steps:** 1. `DeckList`: hero, plus zones `main`, `default_loadout`, `side_cards`, `side_equipment`, `demi_heroes`, each a `Counter[CardKey]`. 2. Methods `decklist_total`, `match_deck_count`, `total_copies(key)`, `sideboard`. 3. Tokens are rejected on construction (the importer drops them).
+- **Done:** `test_totals_follow_spec` checks decklist and match-deck counts on a mixed deck containing mech equipment, a demi-hero and a flip card.
+
+### T11: Deck-level validation
+- **Files:** `pkg/formats/validate.py`, `tests/formats/test_validate_deck.py`
+- **Steps:** 1. Exactly one hero. 2. Decklist over the maximum is an error; under it is a warning. 3. Copy limits by `CardKey`, with legendary capped at 1. 4. Illegal or banned card is an error.
+- **Done:** `test_deck_validation_cases` passes, parametrized with one case per rule.
+
+### T12: Loadout model + slot validation
+- **Files:** `pkg/domain/loadout.py`, `tests/domain/test_loadout.py`
+- **Steps:** 1. `Loadout` maps zones and two hand slots to a CardKey. 2. `validate(loadout, cards)`: at most one item per zone; hands hold one 2H or up to two 1H/off-hand items.
+- **Done:** `test_loadout_slots` covers a legal loadout, 2H + 1H (error), and two head items (error).
+
+### T13: Default loadout derivation
+- **Files:** `pkg/domain/loadout.py`, `tests/domain/test_default_loadout.py`
+- **Steps:** 1. `derive_default(main_equipment, choice=None)` returns either a `Loadout` or `NeedsChoice(options)` when slots overflow. 2. An explicit choice must be a subset of the main equipment.
+- **Done:** `test_overflow_requires_choice` and `test_choice_applied` pass.
+
+### T14: Fabrary discovery spike (manual)
+- **Files:** `docs/fabrary_api.md`
+- **Steps:** 1. Follow the spec's steps in browser devtools. 2. Record the endpoints, required headers, deck-id format, and how equipment is placed in main vs. side (open question 4). 3. Record the matchup payload shape and whether it carries notes and loadout data (open question 1).
+- **Done:** the doc exists, and open questions 1 and 4 are answered in `spec.md`.
+
+### T15: Record Fabrary cassettes
+- **Files:** `tests/cassettes/fabrary/*.yaml`, `tests/importers/conftest.py`
+- **Steps:** 1. Record two or three public CC decks with `--record-mode=once`, including one with matchups and one with sideboard equipment. 2. Scrub any auth headers.
+- **Done:** the cassettes are committed and `grep -i authorization tests/cassettes` returns nothing.
+
+### T16: Fabrary response schema
+- **Files:** `pkg/importers/fabrary/schema.py`, `tests/importers/test_fabrary_schema.py`
+- **Steps:** Pydantic models for the deck and matchup responses, following `docs/fabrary_api.md`.
+- **Done:** `test_cassette_payload_parses` validates the JSON body of each cassette.
+
+### T17: Fabrary client
+- **Files:** `pkg/importers/fabrary/client.py`, `tests/importers/test_fabrary_client.py`
+- **Steps:** 1. `parse_deck_link(url) -> deck_id`. 2. `fetch_deck(deck_id)` with httpx and a timeout. 3. Wrap every failure in `FabraryUnavailable(reason)`.
+- **Done:** `@pytest.mark.vcr test_fetch_deck` passes, `test_bad_link_rejected` passes, and `test_http_error_wrapped` passes using `httpx.MockTransport`.
+
+### T18: Fabrary deck to DeckList
+- **Files:** `pkg/importers/fabrary/deck.py`, `tests/importers/test_fabrary_deck.py`
+- **Steps:** 1. Resolve each card through `CardDatabase`. 2. Route cards to zones: main or side, equipment, demi-hero; drop tokens. 3. Feed the default loadout through T13.
+- **Done:** `test_deck_from_cassette` passes with a syrupy snapshot of the DeckList.
+
+### T19: Pasted-text decklist parser
+- **Files:** `pkg/importers/text.py`, `tests/importers/test_text.py`
+- **Steps:** 1. Parse lines like `3x Name (red)`, plus `Hero:`, `Sideboard`, and equipment sections (the Fabrary text export format). 2. Report unparsable lines with their line numbers.
+- **Done:** `test_parse_fabrary_text_export` (fixture file) and `test_bad_line_reported` pass.
+
+### T20: Import facade
+- **Files:** `pkg/importers/__init__.py`, `tests/importers/test_facade.py`
+- **Steps:** `import_deck(link=None, text=None)` tries Fabrary first and raises `ImportFailed` with a "paste the decklist text instead" hint.
+- **Done:** `test_fallback_message_on_unavailable` passes.
+
+### T21: Store tables: Deck, DeckVersion
+- **Files:** `pkg/store/models.py`, `tests/store/test_models.py`
+- **Steps:** 1. SQLModel tables `Deck` (fabrary_link unique, name, format, hero, turn_order_default, default_loadout_choice, card_db_version) and `DeckVersion` + `DeckVersionCard` (zone, key, count, imported_at). 2. An in-memory SQLite fixture.
+- **Done:** `test_roundtrip_deck_version` passes.
+
+### T22: DB session + Alembic wiring
+- **Files:** `pkg/store/db.py`, `pkg/store/migrations/env.py`, `script.py.mako`, `alembic.ini` (verify `script_location`)
+- **Steps:** 1. `get_engine(path)` with the default path under the user data dir. 2. Point env.py `target_metadata` at `SQLModel.metadata`. 3. Enable `render_as_batch=True` for SQLite.
+- **Done:** `uv run alembic current` runs without error.
+
+### T23: Initial migration + migration test
+- **Files:** `pkg/store/migrations/versions/0001_initial.py`, `tests/store/test_migrations.py`
+- **Steps:** 1. Autogenerate the migration and review it by hand. 2. Test upgrade to head then downgrade to base on a temp file. 3. Test that the head schema equals the metadata (alembic `compare_metadata` is empty).
+- **Done:** `test_upgrade_downgrade` and `test_no_pending_autogen_diff` pass. The second test also protects every later migration.
+
+### T24: Deck repository
+- **Files:** `pkg/store/repo.py`, `tests/store/test_repo.py`
+- **Steps:** `get_deck_by_link`, `create_deck`, `add_version(deck, decklist)`, `latest_version(deck) -> DeckList`.
+- **Done:** `test_link_reloads_last_state` passes.
+
+### T25: Decklist diff (interim sync)
+- **Files:** `pkg/changes/diff.py`, `tests/changes/test_diff.py`
+- **Steps:** 1. `diff(old, new) -> DecklistDiff` covering added, cut, moved main↔side (including partial moves), and count changes. 2. `human_summary()`.
+- **Done:** `test_partial_move_detected` (3 main becomes 2 main + 1 side) and `test_add_cut_count` pass.
+
+### T26: Sync service (M1–M4 behaviour)
+- **Files:** `pkg/changes/sync.py`, `tests/changes/test_sync.py`
+- **Steps:** 1. `stage_sync(deck)` fetches and returns the diff without saving. 2. `confirm_sync` creates a new DeckVersion.
+- **Done:** `test_nothing_saved_until_confirm` passes.
+
+### T27: Streamlit shell: import & deck view
+- **Files:** `pkg/ui/app.py`, `pkg/ui/pages/deck.py`, `pkg/ui/services.py` (thin calls into the library)
+- **Steps:** 1. A link or text input that imports or loads a deck. 2. Show the decklist by zone and the deck flags. 3. A sync button that shows the diff with a warning and a confirm step.
+- **Done:** run `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py`, import a real link, then re-sync. Checked by hand. **M1 complete.**
+
+---
+
+## M2: Matchups
+
+### T28: Inferred tags
+- **Files:** `pkg/engine/tags.py`, `tests/engine/test_inferred_tags.py`
+- **Steps:** `inferred_tags(card) -> set[str]`, with tags like `pitch:1`, `cost:0`, `type:attack`, `defense:3`, `kw:go-again`, `kw:arcane-barrier`, `class:...`, `talent:...`.
+- **Done:** `test_inferred_tags_snapshot` (syrupy) over the fixture cards passes.
+
+### T29: Tag rankings
+- **Files:** `pkg/domain/tags.py`, `tests/domain/test_rankings.py`
+- **Steps:** 1. `TagRanking(tag, order: list[CardKey])`. 2. `sync_members(current)` appends new cards at the bottom and drops removed ones. 3. `move(key, index)`.
+- **Done:** `test_new_cards_join_bottom` and `test_reorder` pass.
+
+### T30: Role tags, core lock, opponent tags
+- **Files:** `pkg/domain/tags.py`, `tests/domain/test_deck_tags.py`
+- **Steps:** 1. `DeckTags`: role tags per CardKey, a `core` set, and opponent-hero tags per hero, all per deck. 2. `tags_for(card)` returns inferred plus role tags.
+- **Done:** `test_core_is_a_tag_with_ranking` and `test_opponent_tags_per_deck` pass.
+
+### T31: Rule model
+- **Files:** `pkg/domain/rules.py`, `tests/domain/test_rules.py`
+- **Steps:** 1. `Condition(opponent_tags, classes_talents)`. 2. A `Scope` that is either General or Hero(name). 3. Action variants: `ConcreteSwap(outs, ins)`, `TagSwap(cut_tag, n_out, add_tag, n_in, concentrate)`, `AddCut(key, delta)`, `LoadoutChange(slot, item)`. 4. `Rule(id, scope, condition, actions, priority)`.
+- **Done:** `test_rule_json_roundtrip` passes for every variant (used for storage).
+
+### T32: Matchup model
+- **Files:** `pkg/domain/matchup.py`, `tests/domain/test_matchup.py`
+- **Steps:** Fields: hero, ordered hero rule ids, disabled rule ids, turn_order (optional), short_note, full_note, fat_deck, acknowledged fingerprints, and acknowledged stacking pairs.
+- **Done:** `test_effective_turn_order_falls_back_to_deck_default` passes.
+
+### T33: Configuration + default configuration
+- **Files:** `pkg/engine/config.py`, `tests/engine/test_config.py`
+- **Steps:** 1. `Configuration(match_deck: Counter, loadout: Loadout, flags)`. 2. `default_config(decklist)`. 3. `available_sideboard(config, decklist)`.
+- **Done:** `test_default_config_from_decklist` passes.
+
+### T34: General rule matching
+- **Files:** `pkg/engine/matching.py`, `tests/engine/test_matching.py`
+- **Steps:** `applies(rule, hero, hero_tags, hero_card)` matches on opponent tags, class/talent, or both (AND).
+- **Done:** `test_tag_class_and_combined_conditions` passes.
+
+### T35: Protected set
+- **Files:** `pkg/engine/protection.py`, `tests/engine/test_protection.py`
+- **Steps:** 1. Collect `core` cards. 2. Add cards, zones and hand slots named by hero concrete rules or loadout changes. 3. From hero tag rules, protect cut-tag cards against general cuts only and add-tag cards against general adds only.
+- **Done:** `test_protection_sides` passes.
+
+### T36: Apply concrete swap and add/cut
+- **Files:** `pkg/engine/actions.py`, `tests/engine/test_actions_concrete.py`
+- **Steps:** 1. Check before applying: an out must be in the match deck, an in must be available in the sideboard. 2. Apply as far as possible and raise a "can't fully apply" error flag. 3. AddCut changes the size by exactly its delta.
+- **Done:** `test_swap_partial_raises_error` and `test_addcut_delta` pass.
+
+### T37: Tag cut picker
+- **Files:** `pkg/engine/picking.py`, `tests/engine/test_pick_cut.py`
+- **Steps:** 1. Walk the ranking and take one copy per card, cycling back to the top. 2. `concentrate` mode takes every copy of the top card first. 3. Skip protected cards. 4. Report a shortfall.
+- **Done:** `test_minus2_slow_cuts_top_two`, `test_concentrate`, `test_cycle` and `test_skip_protected` pass.
+
+### T38: Tag add picker
+- **Files:** `pkg/engine/picking.py`, `tests/engine/test_pick_add.py`
+- **Steps:** Walk the sideboard ranking and, for each card cut by the same rule, prefer a same-pitch card. Report a shortfall.
+- **Done:** `test_pitch_preference` and `test_shortfall_error` pass.
+
+### T39: Loadout change action
+- **Files:** `pkg/engine/actions.py`, `tests/engine/test_actions_loadout.py`
+- **Steps:** Equipping a 2H weapon clears both hands; the item must be in the decklist.
+- **Done:** `test_2h_replaces_both_hands` passes.
+
+### T40: Resolver orchestration
+- **Files:** `pkg/engine/resolve.py`, `tests/engine/test_resolve.py`
+- **Steps:** 1. Follow the spec's steps 1 to 5. 2. A general action that hits a protected item is skipped with an info flag naming the rule. 3. A hero concrete cut of a core card is skipped with a warning; adding copies of a core card is allowed. 4. Respect per-matchup disabled rules. 5. Make the function pure and deterministic.
+- **Done:** `test_resolution_order`, `test_general_skip_info_flag`, `test_core_cut_warning`, `test_disabled_rule_ignored` and `test_deterministic` pass.
+
+### T41: Stacking detection
+- **Files:** `pkg/engine/resolve.py`, `tests/engine/test_stacking.py`
+- **Steps:** Raise a warning when two applied rules touch the same card or tag. The fingerprint is the pair of rule ids.
+- **Done:** `test_stacking_warning_pair_fingerprint` passes.
+
+### T42: Matchup validation
+- **Files:** `pkg/engine/validate.py`, `tests/engine/test_validate_matchup.py`
+- **Steps:** 1. Match-deck size: in CC, under 60 is an error and over 60 is a warning. 2. Copy limits. 3. No count above the decklist count. 4. Loadout (reuse T12). 5. Legality and bans.
+- **Done:** a parametrized `test_matchup_validation` passes.
+
+### T43: Pitch curve check
+- **Files:** `pkg/engine/pitch.py`, `tests/engine/test_pitch.py`
+- **Steps:** Compute the pitch distribution before and after, and warn when the shift passes a threshold (a constant for now, e.g. 10 percentage points in any pitch).
+- **Done:** `test_pitch_shift_warning` passes.
+
+### T44: Acknowledgments + fat deck
+- **Files:** `pkg/engine/status.py`, `tests/engine/test_ack.py`
+- **Steps:** 1. A warning is suppressed when its fingerprint is acknowledged and comes back when the condition changes. 2. Stacking acknowledgments are global per rule pair. 3. A fat-deck marker acknowledges the over-60 warning.
+- **Done:** `test_ack_holds_until_condition_changes` and `test_stacking_pair_ack_global` pass.
+
+### T45: Status computation
+- **Files:** `pkg/engine/status.py`, `tests/engine/test_status.py`
+- **Steps:** Ready, Needs attention or Archived (hero illegal). An unset turn order never causes Needs attention.
+- **Done:** `test_status_table` passes.
+
+### T46: Engine property tests
+- **Files:** `tests/engine/test_properties.py` (`@pytest.mark.slow`)
+- **Steps:** Use Hypothesis strategies for decks and rules. Invariants: fully applied tag swaps keep the size; concrete swaps and add/cut change the size by their stated counts; protected cards are never picked; the loadout never exceeds its slots.
+- **Done:** `uv run pytest -m slow tests/engine/test_properties.py` passes.
+
+### T47: Resolved-matchup snapshots
+- **Files:** `tests/fixtures/decks/cc_sample.json`, `tests/engine/test_snapshots.py`
+- **Steps:** Use a realistic fixture deck with about six rules across three heroes, and snapshot each resolved configuration with its flags.
+- **Done:** the syrupy snapshots are committed and stable on a second run.
+
+### T48: Store tables for tags, rules, matchups
+- **Files:** `pkg/store/models.py`, `versions/0002_matchups.py`, `tests/store/test_matchup_store.py`
+- **Steps:** Tables for role tags, core, rankings, opponent tags, rules (actions as JSON), matchups, matchup-rule order, disabled rules, and acknowledgments. Generate and review the migration.
+- **Done:** `test_matchup_roundtrip` passes and `test_no_pending_autogen_diff` is still green.
+
+### T49: Repository + resolve service
+- **Files:** `pkg/store/repo.py`, `pkg/services.py`, `tests/test_services.py`
+- **Steps:** `resolve_matchup(deck_id, hero)` and `resolve_all(deck_id)` load everything, call the engine, and return the results with their statuses.
+- **Done:** `test_resolve_all_from_db` passes.
+
+### T50: Not started list
+- **Files:** `pkg/services.py`, `tests/test_not_started.py`
+- **Steps:** List the heroes legal in the format that have no matchup.
+- **Done:** `test_not_started_excludes_existing` passes.
+
+### T51: Fabrary matchup import
+- **Files:** `pkg/importers/fabrary/matchups.py`, `tests/importers/test_matchup_import.py`
+- **Steps:** 1. Turn each Fabrary matchup into a hero matchup with concrete swap rules, plus loadout changes when present. 2. Put notes in the full note if they exist. 3. Leave the turn order unset and the short note empty.
+- **Done:** `test_import_from_cassette` passes, and the result has status Needs attention.
+
+### T52: Re-run import fills only missing heroes
+- **Files:** same as T51
+- **Steps:** Skip heroes that already have a matchup, and expose the import from deck settings.
+- **Done:** `test_rerun_does_not_overwrite` passes.
+
+### T53: UI: tags & rankings
+- **Files:** `pkg/ui/pages/tags.py`
+- **Steps:** Edit role tags and core, reorder rankings, and edit opponent-hero tags.
+- **Done:** checked by hand: edits persist across a reload.
+
+### T54: UI: general rules editor
+- **Files:** `pkg/ui/pages/rules.py`
+- **Steps:** Create, edit and reorder general rules for all four action types.
+- **Done:** checked by hand: a new tag rule appears in the resolved matchups.
+
+### T55: UI: matchup page
+- **Files:** `pkg/ui/pages/matchup.py`
+- **Steps:** Hero rules with priority; per-matchup rule toggles; turn order; short and full notes; fat-deck marker; resolved in/out list and loadout; flags with acknowledge buttons; status badge; Not started list with a create button.
+- **Done:** checked by hand: a matchup can be taken from Needs attention to Ready.
+
+### T56: UI: deck settings
+- **Files:** `pkg/ui/pages/settings.py`
+- **Steps:** Turn-order default, default-loadout choice when ambiguous, and the "import Fabrary matchups" button.
+- **Done:** checked by hand. **M2 complete.**
+
+---
+
+## M3: PDF
+
+### T57: Sheet view model
+- **Files:** `pkg/pdf/model.py`, `tests/pdf/test_model.py`
+- **Steps:** `MatchupSheet` contains the hero, turn order, ins and outs with counts, loadout line, short and full note, deck size (fat deck only) and a warning marker. Exclude Archived matchups and sort alphabetically.
+- **Done:** `test_sheet_sorting_and_exclusion` passes.
+
+### T58: PDF settings
+- **Files:** `pkg/pdf/settings.py`, `tests/pdf/test_settings.py`
+- **Steps:** Mode, base and minimum font size, columns, margins, page size (Letter or A4), visible fields, and page budget, with validation (minimum no larger than base).
+- **Done:** `test_settings_validation` passes.
+
+### T59: Per-page template
+- **Files:** `pkg/pdf/templates/per_page.html.j2`, `pkg/pdf/templates/base.css`, `pkg/pdf/render.py`, `tests/pdf/test_html.py`
+- **Steps:** `render_html(sheets, settings)` puts one matchup per page with a page break.
+- **Done:** `test_per_page_html_snapshot` (syrupy) passes.
+
+### T60: Compact template
+- **Files:** `pkg/pdf/templates/compact.html.j2`, `tests/pdf/test_html.py`
+- **Steps:** CSS columns with `break-inside: avoid` per matchup, using short notes.
+- **Done:** `test_compact_html_snapshot` passes.
+
+### T61: WeasyPrint rendering + page count
+- **Files:** `pkg/pdf/render.py`, `tests/pdf/test_render.py` (slow)
+- **Steps:** `render_pdf(html) -> (bytes, page_count)`.
+- **Done:** `test_render_page_count`: per-page mode gives N pages for N matchups.
+
+### T62: Shrink-to-fit
+- **Files:** `pkg/pdf/fit.py`, `tests/pdf/test_fit.py` (slow)
+- **Steps:** Step the font size down from base to minimum (or binary search) until the page count fits the budget.
+- **Done:** `test_fits_budget_by_shrinking` passes.
+
+### T63: Overflow report
+- **Files:** `pkg/pdf/fit.py`, `tests/pdf/test_fit.py`
+- **Steps:** When the deck still doesn't fit at the minimum size, return `Overflow(matchups=[...])`, using WeasyPrint layout boxes to find which matchups land past the budget. Text is never truncated.
+- **Done:** `test_overflow_names_matchups` passes.
+
+### T64: Sample render script
+- **Files:** `scripts/render_samples.py`
+- **Steps:** Render both modes from `tests/fixtures/decks/cc_sample.json` into `out/`.
+- **Done:** the script produces two PDFs; check them by eye.
+
+### T65: UI: PDF export
+- **Files:** `pkg/ui/pages/pdf.py`
+- **Steps:** Settings form, preview or download button, and the overflow message with links to the matchups.
+- **Done:** checked by hand by printing a sheet. **M3 complete (first tournament use).**
+
+---
+
+## M4: Silver Age
+
+### T66: SAGE format rules
+- **Files:** `pkg/formats/rules.py`, `tests/formats/test_rules.py`
+- **Steps:** Add SAGE: 55 maximum, exactly 40 in the match deck, 2 copies.
+- **Done:** `test_sage_rules_values` passes.
+
+### T67: Legality override file
+- **Files:** `data/cards/overrides.toml`, `pkg/cards/overrides.py`, `tests/cards/test_overrides.py`
+- **Steps:** Merge per-format legal, banned and season-sit-out hero entries over the database (shape it from T4's findings).
+- **Done:** `test_override_wins` passes.
+
+### T68: Format-parametrized validation
+- **Files:** `tests/formats/test_validate_deck.py`, `tests/engine/test_validate_matchup.py`
+- **Steps:** Parametrize the existing tests over CC and SAGE. In SAGE, a match deck that isn't exactly 40 is an error and there is no fat-deck path.
+- **Done:** the parametrized tests pass for both formats.
+
+### T69: Illegal-hero matchup flag
+- **Files:** `pkg/engine/validate.py`, `tests/engine/test_illegal_hero.py`
+- **Steps:** A matchup against a hero that is illegal in the format gets an error flag (archiving comes in M5).
+- **Done:** `test_illegal_hero_flagged` passes.
+
+### T70: UI format selection
+- **Files:** `pkg/ui/pages/deck.py`
+- **Steps:** Choose the format on import and pass it through to validation.
+- **Done:** checked by hand by importing a SAGE deck. **M4 complete.**
+
+---
+
+## M5: Change handling
+
+### T71: Change causes
+- **Files:** `pkg/changes/causes.py`, `tests/changes/test_causes.py`
+- **Steps:** Classify the old→new state into `Cause`s: Moved, Added/Cut/CountChanged (main), LoadoutChanged, SideboardOrRankingChanged, Errata, Banned/Illegal. Each cause can be applied on its own.
+- **Done:** `test_classify_causes` passes.
+
+### T72: Default choices table
+- **Files:** `pkg/changes/causes.py`, `tests/changes/test_defaults.py`
+- **Steps:** Map each cause to its default (Follow or Preserve, or Follow only for bans), as in the spec's table.
+- **Done:** `test_defaults_match_spec` passes.
+
+### T73: Dual resolution + affected matchups
+- **Files:** `pkg/changes/review.py`, `tests/changes/test_affected.py`
+- **Steps:** Resolve every matchup against the old and new states and keep those whose deck or loadout differs. A new sideboard card that changes nothing skips the review.
+- **Done:** `test_only_changed_matchups_in_review` and `test_noop_addition_skips_review` pass.
+
+### T74: Attribute changes to causes
+- **Files:** `pkg/changes/review.py`, `tests/changes/test_attribution.py`
+- **Steps:** Apply each cause separately to the old state to find which matchups it affects, with before and after.
+- **Done:** `test_cause_matchup_mapping` passes.
+
+### T75: Break detection
+- **Files:** `pkg/changes/breaks.py`, `tests/changes/test_breaks.py`
+- **Steps:** Find rules naming a cut card, swaps asking for more copies than exist, and banned cards. Preserve is not offered when the old result needs a cut or banned card.
+- **Done:** `test_break_cases` and `test_preserve_not_offered_for_cut_card` pass.
+
+### T76: Ranked fixes
+- **Files:** `pkg/changes/fixes.py`, `tests/changes/test_fixes.py`
+- **Steps:** Offer up to three fixes, ranked same tags, then same pitch, then same type: replacement, clamp, tag fill, or drop the rule.
+- **Done:** `test_fix_ranking` passes.
+
+### T77: Preserve target
+- **Files:** `pkg/changes/preserve.py`, `tests/changes/test_preserve_target.py`
+- **Steps:** The target is the new state with the Preserved causes undone and the Followed causes kept.
+- **Done:** `test_target_mixes_follow_and_preserve` passes.
+
+### T78: Preserve freeze step (rules → concrete)
+- **Files:** `pkg/changes/preserve.py`, `tests/changes/test_preserve_freeze.py`
+- **Steps:** Switch off each rule whose result differs from the target and add concrete rules that reproduce it (tag-rule picks become concrete).
+- **Done:** `test_tag_rule_frozen_to_picks` passes.
+
+### T79: Preserve residual + loop
+- **Files:** `pkg/changes/preserve.py`, `tests/changes/test_preserve_loop.py`
+- **Steps:** Freeze any remaining difference as add/cut rules, then re-resolve and loop. Stop when the deck reaches the target, or put an error on the matchup when a pass switches nothing off.
+- **Done:** `test_reaches_target` and `test_no_progress_errors` pass. Also add the Hypothesis property "Preserve reaches its target or raises an error" (slow).
+
+### T80: Staged review state + change log storage
+- **Files:** `pkg/store/models.py`, `versions/0003_changes.py`, `tests/store/test_review_store.py`
+- **Steps:** Tables for the pending review (staged decklist or db version, per-cause choices), change-log entries, and the matchup archive flag.
+- **Done:** `test_pending_review_roundtrip` passes, migrations stay green, and `test_matchups_use_last_approved_while_pending` passes.
+
+### T81: Apply review
+- **Files:** `pkg/changes/review.py`, `tests/changes/test_apply_review.py`
+- **Steps:** Write a new DeckVersion (or db version), the freeze rules and the change-log entry, then clear the pending state. Replace the interim sync from T26.
+- **Done:** `test_apply_writes_version_and_log` passes.
+
+### T82: Card-db update check
+- **Files:** `pkg/cards/update.py`, `tests/cards/test_update.py`
+- **Steps:** Compare the pinned and new versions: new heroes, bans, legality changes, errata, and flagged rules across decks. The check is manual only.
+- **Done:** `test_update_summary` passes using two fixture versions.
+
+### T83: Apply card-db update through review
+- **Files:** `pkg/changes/review.py`, `tests/changes/test_db_update_review.py`
+- **Steps:** Errata and bans become causes; the deck's `card_db_version` is set on apply.
+- **Done:** `test_erratum_preserve_default` passes.
+
+### T84: New-hero suggestion
+- **Files:** `pkg/changes/heroes.py`, `tests/changes/test_new_heroes.py`
+- **Steps:** Offer to create matchups for newly legal heroes in one click; skipped heroes stay in Not started.
+- **Done:** `test_create_selected_new_heroes` passes.
+
+### T85: Auto archive / restore
+- **Files:** `pkg/changes/heroes.py`, `tests/changes/test_archive.py`
+- **Steps:** Archive matchups for Living Legend, banned or SAGE sit-out heroes; restore them with a notice when the hero is legal again. Never delete.
+- **Done:** `test_archive_then_restore_with_notice` passes.
+
+### T86: Forked decks
+- **Files:** `pkg/services.py`, `tests/test_fork.py`
+- **Steps:** A new link can copy tags, rules, matchups and opponent tags from an existing deck.
+- **Done:** `test_fork_copies_state` passes.
+
+### T87: UI: review screen
+- **Files:** `pkg/ui/pages/review.py`
+- **Steps:** Show "review pending" on the deck; list causes with their matchups and before/after; Follow/Preserve for all or per matchup; a breaks table with fixes; an apply button.
+- **Done:** checked by hand: move a card main→side in Fabrary, re-sync, Preserve, and confirm the PDF is unchanged.
+
+### T88: UI: card-db update screen
+- **Files:** `pkg/ui/pages/carddb.py`
+- **Steps:** "Check for update", the summary, apply into review, and the new-hero suggestion.
+- **Done:** checked by hand with the fixture version. **M5 complete.**
+
+---
+
+## M6: Suggestions
+
+### T89: Pattern: shared opponent tag
+- **Files:** `pkg/engine/suggest.py`, `tests/engine/test_suggest_opp_tag.py`
+- **Steps:** Find a card brought in against every hero with tag T and suggest a general rule.
+- **Done:** `test_arcane_heavy_pattern` passes.
+
+### T90: Pattern: shared card tag
+- **Files:** same files, `tests/engine/test_suggest_card_tag.py`
+- **Steps:** Find concrete cuts that all share a card tag across matchups with a common opponent tag, and suggest one tag rule.
+- **Done:** `test_slow_cuts_pattern` passes.
+
+### T91: Pattern: missing tag
+- **Files:** same files, `tests/engine/test_suggest_missing_tag.py`
+- **Steps:** Find a card brought in against heroes that share no tag, and suggest tagging them together.
+- **Done:** `test_missing_tag_suggestion` passes.
+
+### T92: Suggestion preview & apply
+- **Files:** `pkg/engine/suggest.py`, `tests/engine/test_suggest_apply.py`
+- **Steps:** Preview every matchup whose resolved deck would change; for each, accept or switch the new rule off there. Then offer to fold frozen rules back into a tag rule.
+- **Done:** `test_preview_includes_untouched_matchups` and `test_reject_disables_rule_there` pass.
+
+### T93: Suggestions after import + turn-order suggestion
+- **Files:** `pkg/importers/fabrary/matchups.py`, `pkg/engine/suggest.py`, `tests/engine/test_turn_order_suggest.py`
+- **Steps:** Run pattern detection after the matchup import. Suggest a turn-order override when the hero is tagged "always goes first" and the deck default is second, or the reverse.
+- **Done:** `test_turn_order_suggestion` passes.
+
+### T94: UI: suggestions panel
+- **Files:** `pkg/ui/pages/suggestions.py`
+- **Steps:** List the suggestions as info flags with preview, accept and dismiss.
+- **Done:** checked by hand. **M6 complete.**
+
+---
+
+## Verification (end to end)
+- `uv run prek run --all-files` and `uv run pytest --cov` (including `-m slow`) are green after each milestone.
+- After M3: import a real deck, build three matchups, export both PDF modes, and check them by eye.
+- After M5: run the main→side move scenario from T87 and check that the Preserve result keeps the PDF byte-identical in its matchup content.

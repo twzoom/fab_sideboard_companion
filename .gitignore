@@ -218,3 +218,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- FaB Sideboard Companion ---
+# Local databases
+*.sqlite
+*.sqlite-journal
+# Downloaded card database (fetched by scripts/, pinned by version)
+data/cards/*
+!data/cards/.gitkeep
+# PyCharm: keep shared project files, ignore per-user state
+.idea/workspace.xml
+.idea/shelf/
+.idea/claudeCodeEditorTabs.xml

@@ -1,0 +1,5 @@
+[files]
+extend-exclude = ["uv.lock", "tests/cassettes/", "tests/**/__snapshots__/", "data/"]
+
+[default.extend-words]
+# Flesh and Blood terms

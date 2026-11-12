@@ -15,6 +15,8 @@ Card-pool rules (Flesh and Blood Comprehensive Rules, rules.fabtcg.com):
 * 8.3.7 Specialization: ``"[HERO] Specialization"`` only if the hero's moniker
   (2.7.3) is HERO, so young and adult versions of a hero share it.
 * 8.1.10a Mentor: only with a young hero.
+* Hero deckbuilding text: only the Emperor's "only red cards in your deck" is
+  applied (``domain/hero_restrictions.py``), to deck cards, not equipment.
 * 8.3.21a / 8.3.46a: Ephemeral and Incarnate cards can't be in the card-pool.
 * 8.3.6 Legendary: one copy; 8.3.40 Unlimited: any number of copies.
 """
@@ -24,6 +26,7 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion.domain.cards import to_slug
 from fab_sideboard_companion.domain.enums import FlagLevel
 from fab_sideboard_companion.domain.flags import Flag, FlagSet
+from fab_sideboard_companion.domain.hero_restrictions import restriction_violated
 from fab_sideboard_companion.formats.rules import rules_for
 
 if TYPE_CHECKING:
@@ -44,6 +47,7 @@ SUPERTYPE_MISMATCH = "deck.supertype_mismatch"
 SPECIALIZATION_MISMATCH = "deck.specialization_mismatch"
 MENTOR_NEEDS_YOUNG_HERO = "deck.mentor_needs_young_hero"
 NOT_IN_CARD_POOL = "deck.not_in_card_pool"
+HERO_RESTRICTION = "deck.hero_restriction"
 
 DECKLIST_SUBJECT = "decklist"
 
@@ -140,8 +144,8 @@ def card_pool_flags(card: Card, hero: Card) -> list[Flag]:
     """Return errors for a card the hero may not have in its card-pool.
 
     Checks supertypes (incl. hybrid and Essence), Specialization, Mentor and
-    Ephemeral/Incarnate. Heroes' deckbuilding text (e.g. Shiyana, Brutus, The
-    Librarian, Emperor) is not applied.
+    Ephemeral/Incarnate and the hero's deckbuilding restriction (Emperor only;
+    Shiyana, Brutus, The Librarian, Brevant and Ruu'di are not applied).
     """
     flags: list[Flag] = []
     subject = str(card.key)
@@ -192,6 +196,22 @@ def card_pool_flags(card: Card, hero: Card) -> list[Flag]:
         for keyword in _EXCLUDED_KEYWORDS
         if keyword in card.keywords
     )
+    broken = restriction_violated(hero, card)
+    if broken is not None:
+        flags.append(
+            Flag.create(
+                FlagLevel.ERROR,
+                HERO_RESTRICTION,
+                f'{card.key} breaks the deckbuilding text of {hero.key}: "'
+                f'{broken.phrase}"',
+                subject,
+                condition={
+                    "card": card.key,
+                    "hero": hero.key,
+                    "allowed_pitches": sorted(broken.allowed_pitches),
+                },
+            )
+        )
     return flags
 
 
@@ -229,7 +249,7 @@ def validate_deck(decklist: DeckList, db: CardDatabase, fmt: Format) -> FlagSet:
     over all zones (``TOO_MANY_COPIES``), card legality (``CARD_NOT_LEGAL``,
     ``CARD_BANNED``) and card-pool fit (``SUPERTYPE_MISMATCH``,
     ``SPECIALIZATION_MISMATCH``, ``MENTOR_NEEDS_YOUNG_HERO``,
-    ``NOT_IN_CARD_POOL``). The match-deck size is a matchup check (T42).
+    ``NOT_IN_CARD_POOL``, ``HERO_RESTRICTION``). The match-deck size is a matchup check (T42).
 
     Raises:
         NotImplementedError: for a format without rules yet (SAGE, T66).

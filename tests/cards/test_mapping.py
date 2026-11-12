@@ -43,7 +43,16 @@ CC_ONLY = {Format.CC: True, Format.SAGE: False}
 
 # Expected field and property values per fixture card ("field by field").
 EXPECTED: dict[CardKey, dict[str, object]] = {
-    CardKey("Crouching Tiger"): {  # pitchless deck card
+    CardKey("Goldfin Harpoon"): {  # pitchless deck card
+        "cost": 0, "power": 2, "defense": None,
+        "types": {"pirate", "ranger", "action", "arrow", "attack"},
+        "keywords": set(),
+        "classes": {"pirate", "ranger"}, "talents": set(), "legendary": False,
+        "legality": BOTH, "banned": NEITHER,
+        "counts_toward_decklist": True, "counts_in_match_deck": True,
+        "sideboardable": True,
+    },
+    CardKey("Crouching Tiger"): {  # Ephemeral
         "cost": 0, "power": 0, "defense": None,
         "types": {"ninja", "action", "attack"},
         "keywords": {"ephemeral", "go-again"},
@@ -195,7 +204,7 @@ def test_map_stat(raw: str, value: int | None) -> None:
 
 
 def test_living_legend_and_suspended_are_not_cc_legal() -> None:
-    suspended = RawCard.model_validate(_raw("Crouching Tiger") | {"cc_suspended": True})
+    suspended = RawCard.model_validate(_raw("Goldfin Harpoon") | {"cc_suspended": True})
     assert map_card(suspended).legality[Format.CC] is False
     assert map_card(suspended).banned[Format.CC] is False
 
@@ -217,7 +226,7 @@ def test_mutual_front_pair_with_one_name_missing_fails() -> None:
 
 
 def test_living_legend_is_only_set_for_heroes() -> None:
-    legend = _raw("Crouching Tiger") | {"cc_living_legend": True}
+    legend = _raw("Goldfin Harpoon") | {"cc_living_legend": True}
     assert not map_card(RawCard.model_validate(legend)).living_legend
     hero = _raw("Dorinthea Ironsong") | {"cc_living_legend": True}
     assert map_card(RawCard.model_validate(hero)).living_legend
@@ -258,12 +267,12 @@ def test_two_back_faces_fail() -> None:
 
 
 def test_duplicate_key_identical_is_merged() -> None:
-    raw = _raw("Crouching Tiger")
+    raw = _raw("Goldfin Harpoon")
     assert len(map_cards(parse_raw_cards([raw, raw]))) == 1
 
 
 def test_duplicate_key_conflict_fails() -> None:
-    raw = _raw("Crouching Tiger")
+    raw = _raw("Goldfin Harpoon")
     with pytest.raises(ValueError, match="conflicting"):
         map_cards(parse_raw_cards([raw, raw | {"power": "5"}]))
 
@@ -274,7 +283,7 @@ def test_duplicate_key_conflict_fails() -> None:
      (["Generic", "Weapon", "1H", "2H"], "hand use")],
 )  # fmt: skip
 def test_ambiguous_zone_or_hand_fails(types: list[str], what: str) -> None:
-    raw = RawCard.model_validate(_raw("Crouching Tiger") | {"types": types})
+    raw = RawCard.model_validate(_raw("Goldfin Harpoon") | {"types": types})
     with pytest.raises(ValueError, match=what):
         map_card(raw)
 

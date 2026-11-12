@@ -120,3 +120,6 @@ After creating/modifying Python files:
 - Status line: `.claude/statusline.py` (stdlib only, tests in `tests/hooks/`). Its command falls back to
   `git rev-parse --show-toplevel` because `CLAUDE_PROJECT_DIR` may be unset. Most payload fields can be missing
   or null (`rate_limits` comes only after the first response), so each segment is dropped when its data is missing.
+- Hero text that changes deckbuilding or slots lives in small explicit tables (`domain/hero_restrictions.py`,
+  `domain/hero_slots.py`) with a slow test checking the phrase against pinned `card.json`. Crouching Tiger is
+  Ephemeral: use Goldfin Harpoon as the pitchless deck card in tests.

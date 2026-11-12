@@ -4779,5 +4779,199 @@
     "tcgplayer_url": "https://www.tcgplayer.com/product/226079?Language=English&Printing=1st+Edition+Normal"
    }
   ]
+ },
+ {
+  "unique_id": "p9pFJWk6TCzMCLKPB68KG",
+  "name": "Goldfin Harpoon",
+  "color": "Yellow",
+  "pitch": "",
+  "cost": "0",
+  "power": "2",
+  "defense": "",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Pirate",
+   "Ranger",
+   "Action",
+   "Arrow",
+   "Attack"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "If this would be put into a graveyard, instead remove it from the game.",
+  "functional_text_plain": "If this would be put into a graveyard, instead remove it from the game.",
+  "type_text": "Pirate Ranger Action - Arrow Attack",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "cards_referenced_by": [
+   "mcWPGtmMHtkG7RrMpnKgq",
+   "mTpzzz7FRDn6pfwQkQtRw",
+   "N7PFFQLkdzRMDhzDWJWwW",
+   "rTNChdmHbjN7HPNJJLzCt"
+  ],
+  "printings": [
+   {
+    "unique_id": "B7JjLbRGRCj6fdCPcDBFp",
+    "set_printing_unique_id": "7BqWG8Lr8FRNHwWtP8GN6",
+    "id": "SEA093",
+    "set_id": "SEA",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "B",
+    "expansion_slot": false,
+    "artists": [
+     "Bastien Jez"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2025-SEA/EN/SEA093.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "638050",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/638050?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "NKmGzKzRQBDqwkDPMtNwM",
+    "set_printing_unique_id": "7BqWG8Lr8FRNHwWtP8GN6",
+    "id": "SEA093",
+    "set_id": "SEA",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "V",
+    "expansion_slot": false,
+    "artists": [
+     "Bastien Jez"
+    ],
+    "art_variations": [
+     "FA"
+    ],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2025-SEA/EN/SEA093_V2.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "624372",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/624372?Language=English&Printing=Cold+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "QgqNQGbtcF6NNBMDbDMhh",
+  "name": "Emperor, Dracai of Aesir",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "15",
+  "intelligence": "4",
+  "arcane": "",
+  "types": [
+   "Royal",
+   "Draconic",
+   "Warrior",
+   "Wizard",
+   "Hero",
+   "Young"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [
+   "Action"
+  ],
+  "ability_and_effect_keywords": [
+   "Attack"
+  ],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "You may only have red cards in your deck.\n\n**Action** - {r}{r}{r}: Search your deck for Command and Conquer, **attack** with it, then shuffle.",
+  "functional_text_plain": "You may only have red cards in your deck.\nAction - {r}{r}{r}: Search your deck for Command and Conquer, attack with it, then shuffle.",
+  "type_text": "Royal Draconic Warrior Wizard Hero - Young",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": false,
+  "commoner_legal": false,
+  "ll_legal": false,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "kMRjHHLzPtgLw7j7PmQqf"
+  ],
+  "printings": [
+   {
+    "unique_id": "Wz96cB6QrjwPr7mcJ8hN9",
+    "set_printing_unique_id": "9Crgw7PnFN69zb9DKzFTb",
+    "id": "DYN001",
+    "set_id": "DYN",
+    "edition": "N",
+    "foiling": "R",
+    "rarity": "L",
+    "expansion_slot": false,
+    "artists": [
+     "Federico Musetti"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2022-DYN/EN/DYN001.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "453174",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/453174?Language=English&Printing=Rainbow+Foil"
+   },
+   {
+    "unique_id": "kL9t6NnpDzfgDHbKHhRbm",
+    "set_printing_unique_id": "9Crgw7PnFN69zb9DKzFTb",
+    "id": "DYN001",
+    "set_id": "DYN",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "L",
+    "expansion_slot": false,
+    "artists": [
+     "Federico Musetti"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2022-DYN/EN/DYN001.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "453174",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/453174?Language=English&Printing=Cold+Foil"
+   }
+  ]
  }
 ]

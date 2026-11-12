@@ -16,6 +16,7 @@ from fab_sideboard_companion.formats.validate import (
     DECKLIST_UNDER_MAX,
     HERO_BANNED,
     HERO_NOT_LEGAL,
+    HERO_RESTRICTION,
     MENTOR_NEEDS_YOUNG_HERO,
     NOT_IN_CARD_POOL,
     SPECIALIZATION_MISMATCH,
@@ -37,6 +38,7 @@ if TYPE_CHECKING:
 DORINTHEA = CardKey("Dorinthea Ironsong")  # Warrior, CC legal
 AURORA = CardKey("Aurora, Shooting Star")  # Elemental Runeblade, Living Legend
 KANO = CardKey("Kano")  # young Wizard
+EMPEROR = CardKey("Emperor, Dracai of Aesir")  # only red cards; not CC legal
 
 SINK_BELOW = CardKey("Sink Below", Pitch.RED)  # Generic
 STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)  # Dorinthea Spec.
@@ -54,6 +56,7 @@ COMET_STORM = CardKey("Comet Storm // Shock", Pitch.RED)  # Wizard // Lightning
 CROUCHING_TIGER = CardKey("Crouching Tiger")  # Ninja, Ephemeral
 ARAKNI_REDBACK = CardKey("Arakni, Redback")  # Chaos Assassin Demi-Hero
 ALLUVION = CardKey("Alluvion Constellas")  # Wizard chest
+GOLDFIN_HARPOON = CardKey("Goldfin Harpoon")  # pitchless Pirate Ranger deck card
 
 LEGAL_MAIN = {SINK_BELOW: 3, STEELBLADE: 3, BIT_OFF: 3}
 LEGAL_LOADOUT = {PARRY_BLADE: 1, ARCANE_LANTERN: 1}
@@ -136,6 +139,24 @@ CASES = [
         "ephemeral card",
         frozenset({UNDER, NOT_IN_CARD_POOL, SUPERTYPE_MISMATCH}),
         zones={"main": {CROUCHING_TIGER: 1}},
+    ),
+    Case(
+        "Emperor with only red deck cards (and pitchless equipment)",
+        frozenset({UNDER, HERO_NOT_LEGAL}),
+        zones={
+            "main": {AETHER_FLARE: 3, SINK_BELOW: 3, BIT_OFF: 3},
+            "default_loadout": {ALLUVION: 1},
+        },
+        hero=EMPEROR,
+    ),
+    Case(
+        "Emperor with a blue deck card and a pitchless deck card, also in side",
+        frozenset({UNDER, HERO_NOT_LEGAL, HERO_RESTRICTION, SUPERTYPE_MISMATCH}),
+        zones={
+            "main": {AETHER_FLARE: 3, COSMIC_AWAKENING: 1},
+            "side_cards": {GOLDFIN_HARPOON: 1},
+        },
+        hero=EMPEROR,
     ),
     Case(
         "Demi-Hero and sideboard equipment are checked",
@@ -267,3 +288,36 @@ def test_sage_not_yet_supported(card_db: CardDatabase) -> None:
     deck = DeckList(DORINTHEA, card_db, main=LEGAL_MAIN)
     with pytest.raises(NotImplementedError, match="T66"):
         validate_deck(deck, card_db, Format.SAGE)
+
+
+def test_hero_restriction_flag(card_db: CardDatabase) -> None:
+    deck = DeckList(
+        EMPEROR,
+        card_db,
+        main={AETHER_FLARE: 1, COSMIC_AWAKENING: 1},
+        side_cards={GOLDFIN_HARPOON: 1},
+        default_loadout={ALLUVION: 1},
+    )
+    flags = [
+        f for f in validate_deck(deck, card_db, Format.CC) if f.code == HERO_RESTRICTION
+    ]
+    assert all(f.level is FlagLevel.ERROR for f in flags)
+    assert sorted(f.subject for f in flags) == [
+        str(COSMIC_AWAKENING),
+        str(GOLDFIN_HARPOON),
+    ]
+    assert flags[0].message.endswith('"You may only have red cards in your deck."')
+    assert len({f.fingerprint for f in flags}) == len(flags)
+
+
+def test_hero_restriction_ignores_other_heroes_and_non_deck_cards(
+    card_db: CardDatabase,
+) -> None:
+    blue = card_db.get(COSMIC_AWAKENING)
+    assert HERO_RESTRICTION not in {
+        f.code for f in card_pool_flags(blue, card_db.get(DORINTHEA))
+    }
+    emperor = card_db.get(EMPEROR)
+    for key in (ALLUVION, PARRY_BLADE, ARAKNI_REDBACK):
+        flags = card_pool_flags(card_db.get(key), emperor)
+        assert HERO_RESTRICTION not in {f.code for f in flags}

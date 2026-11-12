@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T5
+**Next up:** T6
 
 ---
 
@@ -111,6 +111,7 @@ that is not `Done`.
   missing or blank pitch is valid (pitchless deck cards and equipment); an unknown pitch value fails. Confirm in T4 how
   card.json encodes no pitch.
 - **Done:** `test_sample_parses` passes and `test_missing_required_field_fails_loudly` raises `ValidationError`.
+- **Status:** Done (2026-11-11). `cards/schema.py`: `RawCard`, `RawPrinting`, `RawDoubleSidedInfo` (field `is_dfc`, alias `is_DFC`), base `RawModel` (`extra="ignore"`, strict, frozen); `RawPitch = Literal["", "1", "2", "3", "4"]` (missing -> `""`; null/other fails). All stats stay raw strings (default `""`); required: `unique_id`, `name`, `types`, the six legality booleans (`cc_legal/banned/living_legend/suspended`, `silver_age_legal/banned`), `printings` (printing: `unique_id`, `id`, `set_id`, optional `double_sided_card_info`). Other card fields (`color`, `health`, `traits`, `card_keywords`, `type_text`, ...) are modelled with defaults. Helpers: `load_raw_cards(path) -> list[RawCard]` and `parse_raw_cards(data)`. Fixture `tests/fixtures/cards_sample.json` (33 cards, verbatim, printings trimmed to 1-2; DFC cards keep a front DFC printing): heroes Dorinthea Ironsong, Aurora Shooting Star (LL), Kano (young, SAGE-banned), Dash Inventor Extraordinary (LL); Demi-Heroes Arakni Redback, Teklovossen; Singularity (legendary flip card), Construct Nitro Mechanoid + Nitro Mechanoid; Evo Battery Pack (Action+Equipment), Evo Atom Breaker and Evo Recall (Instant+Equipment), Teklo Base Head; weapons Teklo Blaster/Anothos (2H), Ball Breaker (1H), Parry Blade; Arcane Lantern (off-hand), Driftwood Quiver, Adaptive Plating (zone-less), Aether Ironweave (chest, SAGE-banned), Alluvion Constellas (chest), Aether Bindings of the Third Age (arms), Achilles Accelerator (legs); tokens Agility and pitchless Hyper Driver; Ball Lightning 1/2/3 (CC- and SAGE-banned); Crouching Tiger (pitchless deck card); Hyper Scrapper (cost X), Cosmic Awakening (power *), Aether Flare (SAGE-banned), A Drop in the Ocean (Legendary). No purple card exists, so pitch "4" is tested with synthetic data only. `_typos.toml` now excludes the fixture (random ids trip typos).
 
 ### T6: Raw-to-domain mapping
 

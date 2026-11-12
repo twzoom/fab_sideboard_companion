@@ -1,0 +1,3375 @@
+[
+ {
+  "unique_id": "Djhg6DMpCpFHD9rcPNFrN",
+  "name": "Dorinthea Ironsong",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "40",
+  "intelligence": "4",
+  "arcane": "",
+  "types": [
+   "Warrior",
+   "Hero"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Once per turn Effect** - When a weapon you control hits, you may attack an additional time with that weapon this turn.",
+  "functional_text_plain": "Once per turn Effect - When a weapon you control hits, you may attack an additional time with that weapon this turn.",
+  "type_text": "Warrior Hero",
+  "played_horizontally": false,
+  "blitz_legal": false,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "cards_referenced_by": [
+   "hcnpwrf6Brdq9rjc9TCJ7",
+   "7BHmLFHMLWwnzR7Fhf667",
+   "Crtn9djMPnRdwjKnhWRpk",
+   "LD76nrjCTwzcf6Qk8cCjW",
+   "wB6PP9TgHBpBbDDFrhgF7"
+  ],
+  "printings": [
+   {
+    "unique_id": "pnpWw6fQTRrpCWh8bqnPb",
+    "set_printing_unique_id": "C9dGnhCMDWQdD7rC7QbHj",
+    "id": "WTR113",
+    "set_id": "WTR",
+    "edition": "A",
+    "foiling": "S",
+    "rarity": "T",
+    "expansion_slot": false,
+    "artists": [
+     "Lius Lasahido"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2019-WTR/WTR113.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "225178",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/225178?Language=English&Printing=1st+Edition+Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "pnpWw6fQTRrpCWh8bqnPb",
+      "is_front": false,
+      "is_DFC": false
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "unique_id": "mHBtPppktRTkWpnf69dHj",
+  "name": "Aurora, Shooting Star",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "40",
+  "intelligence": "4",
+  "arcane": "",
+  "types": [
+   "Elemental",
+   "Runeblade",
+   "Hero"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Essence of Lightning"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Once per Turn Instant** - {r}{r}: Create an Embodiment of Lightning token. Activate this only if you've played a Lightning card this turn.\n\n**Essence of Lightning**",
+  "functional_text_plain": "Once per Turn Instant - {r}{r}: Create an Embodiment of Lightning token. Activate this only if you've played a Lightning card this turn.\nEssence of Lightning",
+  "type_text": "Elemental Runeblade Hero",
+  "played_horizontally": false,
+  "blitz_legal": false,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": true,
+  "cc_living_legend_start": "2025-05-09T00:00:00.000Z",
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "QBwTWNc9FMGQfwHRTTdHj"
+  ],
+  "cards_referenced_by": [
+   "7J87gL6NR9MjHMLM6cWGB"
+  ],
+  "printings": [
+   {
+    "unique_id": "TM99cF9GQdgGf9n9tr6wg",
+    "set_printing_unique_id": "fH8hKWnpHw9MWq7jFhkKT",
+    "id": "ROS007",
+    "set_id": "ROS",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Asur Misoa"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2024-ROS/EN/ROS007.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "561264",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/561264?Language=English&Printing=Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "wT6TMjkLGcJ98HqCzwMdj",
+      "is_front": true,
+      "is_DFC": false
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "unique_id": "Q9B8TDhTdfDLN8ccnBThK",
+  "name": "Kano",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "15",
+  "intelligence": "4",
+  "arcane": "",
+  "types": [
+   "Wizard",
+   "Hero",
+   "Young"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [
+   "Instant"
+  ],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Instant** - {r}{r}{r}: Look at the top card of your deck. If it's a 'non-attack' action card, you may banish it. If you do, you may play it this turn as though it were an instant.",
+  "functional_text_plain": "Instant - {r}{r}{r}: Look at the top card of your deck. If it's a 'non-attack' action card, you may banish it. If you do, you may play it this turn as though it were an instant.",
+  "type_text": "Wizard Hero - Young",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": false,
+  "commoner_legal": true,
+  "ll_legal": false,
+  "silver_age_legal": true,
+  "blitz_living_legend": true,
+  "blitz_living_legend_start": "2023-12-01T00:00:00.000Z",
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": true,
+  "silver_age_banned_start": "2026-05-29T00:00:00.000Z",
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "cards_referenced_by": [
+   "mjKPwTWCd7MTFkBpg6QzM",
+   "DGNn7nRKwBjzf9f9rmzJM"
+  ],
+  "printings": [
+   {
+    "unique_id": "QDcz69hCj8rpcFBj6c6Rt",
+    "set_printing_unique_id": "rW8hnzQk9DFq89t6Gm9cH",
+    "id": "1HP302",
+    "set_id": "1HP",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Alexander Mokhov"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/1HP302.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "271160",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/271160?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "G7FHRGNdqCD6pGfk9ztLC",
+    "set_printing_unique_id": "fJhkbkJH6WPtr8ztNTcp9",
+    "id": "ARC114",
+    "set_id": "ARC",
+    "edition": "F",
+    "foiling": "S",
+    "rarity": "T",
+    "expansion_slot": false,
+    "artists": [
+     "Alexander Mokhov"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2020-ARC/ARC114.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "225719",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/225719?Language=English&Printing=1st+Edition+Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "G7FHRGNdqCD6pGfk9ztLC",
+      "is_front": false,
+      "is_DFC": false
+     },
+     {
+      "other_face_unique_id": "G7FHRGNdqCD6pGfk9ztLC",
+      "is_front": false,
+      "is_DFC": false
+     },
+     {
+      "other_face_unique_id": "G7FHRGNdqCD6pGfk9ztLC",
+      "is_front": false,
+      "is_DFC": false
+     },
+     {
+      "other_face_unique_id": "G7FHRGNdqCD6pGfk9ztLC",
+      "is_front": false,
+      "is_DFC": false
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "unique_id": "dhHz8JT9mMD79KJqNWNnB",
+  "name": "Arakni, Redback",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "*",
+  "intelligence": "4",
+  "arcane": "",
+  "types": [
+   "Chaos",
+   "Assassin",
+   "Demi-Hero"
+  ],
+  "traits": [
+   "Agent of Chaos"
+  ],
+  "card_keywords": [],
+  "abilities_and_effects": [
+   "Once per Turn Attack Reaction"
+  ],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [
+   "Go again"
+  ],
+  "removed_keywords": [],
+  "interacts_with_keywords": [
+   "Stealth"
+  ],
+  "functional_text": "**Once per Turn Attack Reaction** - Discard an Assassin card: Target Assassin attack gets +3{p}. If it has **stealth**, it gets **go again**.\n\nAt the beginning of your end phase, **return to the brood**.",
+  "functional_text_plain": "Once per Turn Attack Reaction - Discard an Assassin card: Target Assassin attack gets +3{p}. If it has stealth, it gets go again.\nAt the beginning of your end phase, return to the brood.",
+  "type_text": "Chaos Assassin Demi-Hero",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "cards_referenced_by": [
+   "rzm9GQbbBrrDzLQRcB6kK",
+   "qMNzBQBKDMgnGpTfGgKkP",
+   "8qzF9KbHtkNHpGzpdGWhk",
+   "CkRKLHpzHJLkmDdBFJCwM",
+   "zTPFF6jKhBgqGLpjtFrGG",
+   "mTf6RCrQ8NpGBBdbC6dQj",
+   "MLFcr8MRb7J7mDBzh6Lhk",
+   "mtdP6wgpMpd6LJbpJ79TM"
+  ],
+  "printings": [
+   {
+    "unique_id": "mBDgRTRzMd9gBtrHmpJtF",
+    "set_printing_unique_id": "MNCKJJ98TkBTPbBFKL689",
+    "id": "HNT006",
+    "set_id": "HNT",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "T",
+    "expansion_slot": false,
+    "artists": [
+     "Nathaniel Himawan"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2025-HNT/EN/HNT006.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "615605",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/615605?Language=English&Printing=Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "mBDgRTRzMd9gBtrHmpJtF",
+      "is_front": false,
+      "is_DFC": false
+     }
+    ]
+   },
+   {
+    "unique_id": "hKCJzPzKfBgJRkRGQNbdk",
+    "set_printing_unique_id": "MNCKJJ98TkBTPbBFKL689",
+    "id": "HNT006",
+    "set_id": "HNT",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "V",
+    "expansion_slot": false,
+    "artists": [
+     "Nathaniel Himawan"
+    ],
+    "art_variations": [
+     "FA"
+    ],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://d2wlb52bya4y8z.cloudfront.net/media/cards/large/HNT006-MV.webp",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "606700",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/606700?Language=English&Printing=Cold+Foil",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "FKtmWNDcdNRzzFNCW6Nnr",
+      "is_front": true,
+      "is_DFC": false
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "unique_id": "6CcjWGnThrTmTQFQ9zHMN",
+  "name": "Dash, Inventor Extraordinaire",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "40",
+  "intelligence": "4",
+  "arcane": "",
+  "types": [
+   "Mechanologist",
+   "Hero"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "You may start the game with a Mechanologist item with cost 2 or less in the arena.",
+  "functional_text_plain": "You may start the game with a Mechanologist item with cost 2 or less in the arena.",
+  "type_text": "Mechanologist Hero",
+  "played_horizontally": false,
+  "blitz_legal": false,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": true,
+  "cc_living_legend_start": "2025-07-11T00:00:00.000Z",
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "cards_referenced_by": [
+   "tqpr9PgWLMcrmggBmfL9B",
+   "tPW6ffbwKnNCWf9hKLKTN",
+   "WhkHHgjnWgncTLFtLDKjn"
+  ],
+  "printings": [
+   {
+    "unique_id": "pD89CRQwpw688bHj7Pt6C",
+    "set_printing_unique_id": "rW8hnzQk9DFq89t6Gm9cH",
+    "id": "1HP180",
+    "set_id": "1HP",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Sam Yang"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/1HP180.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "270923",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/270923?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "TkqJLhWpbm9F67RtGhgLH",
+    "set_printing_unique_id": "fJhkbkJH6WPtr8ztNTcp9",
+    "id": "ARC001",
+    "set_id": "ARC",
+    "edition": "F",
+    "foiling": "S",
+    "rarity": "T",
+    "expansion_slot": false,
+    "artists": [
+     "Sam Yang"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2020-ARC/ARC001.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "225652",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/225652?Language=English&Printing=1st+Edition+Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "rDdghQjpzfDhnTWt8JWzN",
+      "is_front": true,
+      "is_DFC": false
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "unique_id": "67zdgKFWD7qzcPppbRHNB",
+  "name": "Singularity",
+  "color": "Red",
+  "pitch": "1",
+  "cost": "6",
+  "power": "",
+  "defense": "3",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Mechanologist",
+   "Action",
+   "Construct"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Transform",
+   "Legendary",
+   "Teklovossen Specialization"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Legendary Teklovossen Specialization**\n\n**Transform** your hero, your weapon, and 4 Evos you have equipped into Teklovossen, the Mechropotent. It enters the arena with {h} equal to the hero it transformed from.",
+  "functional_text_plain": "Legendary Teklovossen Specialization\nTransform your hero, your weapon, and 4 Evos you have equipped into Teklovossen, the Mechropotent. It enters the arena with {h} equal to the hero it transformed from.",
+  "type_text": "Mechanologist Action - Construct",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "BLCMLHnwnbRKbdhPJ9DQp",
+   "6PPFnJ8tNtPKN6Km7NWpp",
+   "ndKnMFtcDt8JmPFD6bfbk",
+   "BRpMLJdMBPgfJNJLJWDFg"
+  ],
+  "printings": [
+   {
+    "unique_id": "j8rcMLgRNcGQ6tqRpPhGT",
+    "set_printing_unique_id": "FrDDbdr69bML776RTLjTW",
+    "id": "EVO010",
+    "set_id": "EVO",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "L",
+    "expansion_slot": false,
+    "artists": [
+     "Mariusz Gandzel"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-EVO/EN/EVO010.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "518651",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/518651?Language=English&Printing=Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "7NMRKm6kfknwgGWdmg8jB",
+      "is_front": true,
+      "is_DFC": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "unique_id": "BRpMLJdMBPgfJNJLJWDFg",
+  "name": "Teklovossen, the Mechropotent",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "6",
+  "defense": "6",
+  "health": "*",
+  "intelligence": "3",
+  "arcane": "",
+  "types": [
+   "Shadow",
+   "Mechanologist",
+   "Demi-Hero",
+   "Equipment",
+   "Evo"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Battleworn"
+  ],
+  "abilities_and_effects": [
+   "Action"
+  ],
+  "ability_and_effect_keywords": [
+   "Attack"
+  ],
+  "granted_keywords": [
+   "Go again"
+  ],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Action** - {r}{r}{r}, banish 2 cards from your soul: **Attack**\n\nWhenever this attacks a hero, they discard a card.\n\nYour Mechanologist attack action cards get **go again**.\n\nThis counts as having 4 Evos equipped.\n\n**Battleworn**",
+  "functional_text_plain": "Action - {r}{r}{r}, banish 2 cards from your soul: Attack\nWhenever this attacks a hero, they discard a card.\nYour Mechanologist attack action cards get go again.\nThis counts as having 4 Evos equipped.\nBattleworn",
+  "type_text": "Shadow Mechanologist Demi-Hero Equipment - Evo",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "cards_referenced_by": [
+   "67zdgKFWD7qzcPppbRHNB"
+  ],
+  "printings": [
+   {
+    "unique_id": "7NMRKm6kfknwgGWdmg8jB",
+    "set_printing_unique_id": "FrDDbdr69bML776RTLjTW",
+    "id": "EVO010",
+    "set_id": "EVO",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "L",
+    "expansion_slot": false,
+    "artists": [
+     "Billy Christian"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-EVO/EN/EVO010_BACK.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "518651",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/518651?Language=English&Printing=Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "7NMRKm6kfknwgGWdmg8jB",
+      "is_front": false,
+      "is_DFC": true
+     }
+    ]
+   },
+   {
+    "unique_id": "rCMmrJcLzNhRGcjDwjRfk",
+    "set_printing_unique_id": "FrDDbdr69bML776RTLjTW",
+    "id": "EVO010",
+    "set_id": "EVO",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "V",
+    "expansion_slot": false,
+    "artists": [
+     "Billy Christian"
+    ],
+    "art_variations": [
+     "FA"
+    ],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-EVO/EN/EVO010_BACK_V2.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "518652",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/518652?Language=English&Printing=Cold+Foil",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "rCMmrJcLzNhRGcjDwjRfk",
+      "is_front": false,
+      "is_DFC": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "unique_id": "tGhCtnrQTn8KtcmnJdqmq",
+  "name": "Evo Atom Breaker",
+  "color": "Red",
+  "pitch": "1",
+  "cost": "0",
+  "power": "",
+  "defense": "0",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Mechanologist",
+   "Instant",
+   "Equipment",
+   "Evo",
+   "Chest"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Transform"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [
+   "Boost"
+  ],
+  "functional_text": "If you have a base chest equipped, **transform** it and X Hyper Drivers you control into this, then equip this. If you do, the next time you would be dealt damage this turn, prevent twice X of that damage.\n\nWhenever you **boost**, you may destroy a card under this. If you do, gain {r}{r}.",
+  "functional_text_plain": "If you have a base chest equipped, transform it and X Hyper Drivers you control into this, then equip this. If you do, the next time you would be dealt damage this turn, prevent twice X of that damage.\nWhenever you boost, you may destroy a card under this. If you do, gain {r}{r}.",
+  "type_text": "Mechanologist Instant Equipment - Evo Chest",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "kRRdnfWFfdCmmKTnjmzNk",
+   "zPjKJbcG7q8qD8QdKjtnG",
+   "chD7n8jHMM6brNhDGJtfG",
+   "FwwCqJKcNDNMjJn9mTCgg"
+  ],
+  "printings": [
+   {
+    "unique_id": "jMkmPct9QQtrtzrPDWpdp",
+    "set_printing_unique_id": "FrDDbdr69bML776RTLjTW",
+    "id": "EVO031",
+    "set_id": "EVO",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Isuardi Therianto"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-EVO/EN/EVO031.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "517835",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/517835?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "GjFCMw8bBr7nMT9pprFQL",
+    "set_printing_unique_id": "FrDDbdr69bML776RTLjTW",
+    "id": "EVO031",
+    "set_id": "EVO",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "V",
+    "expansion_slot": false,
+    "artists": [
+     "Isuardi Therianto"
+    ],
+    "art_variations": [
+     "AB"
+    ],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-EVO/EN/EVO031_V2.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "518240",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/518240?Language=English&Printing=Cold+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "Pwqq9mKTNnKBPMrH9NHk6",
+  "name": "Evo Recall",
+  "color": "Blue",
+  "pitch": "3",
+  "cost": "0",
+  "power": "",
+  "defense": "0",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Mechanologist",
+   "Instant",
+   "Equipment",
+   "Evo",
+   "Head"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Arcane Barrier 1"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "If you have a base head equipped, transform it into this, then equip this.\n\nWhen this is equipped, put up to 1 Mechanologist action card from your banished zone on top of your deck.\n\n**Arcane Barrier 1**",
+  "functional_text_plain": "If you have a base head equipped, transform it into this, then equip this.\nWhen this is equipped, put up to 1 Mechanologist action card from your banished zone on top of your deck.\nArcane Barrier 1",
+  "type_text": "Mechanologist Instant Equipment - Evo Head",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "pCggdLw6DLhjTrzgLzbnH",
+    "set_printing_unique_id": "pzpfGzzTRdLfqkQk9zRNw",
+    "id": "MST228",
+    "set_id": "MST",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "M",
+    "expansion_slot": true,
+    "artists": [
+     "Federico Musetti"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2024-MST/EN/MST228.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "552035",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/552035?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "tcDwHtGpTFtCkTpPrkjMC",
+    "set_printing_unique_id": "pzpfGzzTRdLfqkQk9zRNw",
+    "id": "MST228",
+    "set_id": "MST",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "M",
+    "expansion_slot": true,
+    "artists": [
+     "Federico Musetti"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2024-MST/EN/MST228.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "552035",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/552035?Language=English&Printing=Cold+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "DkcTJhjgpTcfrhDFffL6q",
+  "name": "Teklo Base Head",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "1",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Mechanologist",
+   "Equipment",
+   "Base",
+   "Head"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Blade Break"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Blade Break**",
+  "functional_text_plain": "Blade Break",
+  "type_text": "Mechanologist Equipment - Base Head",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "n6qmQWkdhfTQdhhRft6FD",
+    "set_printing_unique_id": "FrDDbdr69bML776RTLjTW",
+    "id": "EVO018",
+    "set_id": "EVO",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Alief Rusdiatama"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-EVO/EN/EVO018.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "517312",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/517312?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "mjdDHMqbM9TLBkcwcqPWh",
+    "set_printing_unique_id": "Cbc6mFhKFNdqtCTJ9wwGJ",
+    "id": "LGS186",
+    "set_id": "LGS",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "P",
+    "expansion_slot": false,
+    "artists": [
+     "Alief Rusdiatama"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/promos/LGS186.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "519486",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/519486?Language=English&Printing=Cold+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "fwNFw9pTWMpgz8t9dCgMD",
+  "name": "Teklo Blaster",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "2",
+  "defense": "",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Mechanologist",
+   "Weapon",
+   "Gun",
+   "2H"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [
+   "Once per Turn Action"
+  ],
+  "ability_and_effect_keywords": [
+   "Attack"
+  ],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Once per Turn Action** - {r}{r}{r}: **Attack**",
+  "functional_text_plain": "Once per Turn Action - {r}{r}{r}: Attack",
+  "type_text": "Mechanologist Weapon - Gun (2H)",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "cards_referenced_by": [
+   "6B8TGFRbgK6dQQLKfP8qD",
+   "RMcmPNFfqQp6rpn6dkJ9H",
+   "CJ9PkdfKF78Khqf88zDmM",
+   "qCj8gpDLNQpKTNfhM8jbL"
+  ],
+  "printings": [
+   {
+    "unique_id": "PWwGzghfhJ6CwqhWPcpCM",
+    "set_printing_unique_id": "GwmtwKNQqTBHMMQt6hLMr",
+    "id": "TCC002",
+    "set_id": "TCC",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "R",
+    "expansion_slot": false,
+    "artists": [
+     "Irina Si"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-TCC/EN/TCC002.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "517457",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/517457?Language=English&Printing=Cold+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "BFWbnQjgKgRBjw88jK8KH",
+  "name": "Anothos",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "4",
+  "defense": "",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Guardian",
+   "Weapon",
+   "Hammer",
+   "2H"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [
+   "Once per turn Action"
+  ],
+  "ability_and_effect_keywords": [
+   "Attack"
+  ],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Once per turn Action** - {r}{r}{r}: **Attack**\n\nWhile there are 2 or more cards with cost 3 or greater in your pitch zone, Anothos has +2{p}.",
+  "functional_text_plain": "Once per turn Action - {r}{r}{r}: Attack\nWhile there are 2 or more cards with cost 3 or greater in your pitch zone, Anothos has +2{p}.",
+  "type_text": "Guardian Weapon - Hammer (2H)",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "NJqtTchQKFgmQTNF7dCRb",
+    "set_printing_unique_id": "C9dGnhCMDWQdD7rC7QbHj",
+    "id": "WTR040",
+    "set_id": "WTR",
+    "edition": "A",
+    "foiling": "S",
+    "rarity": "T",
+    "expansion_slot": false,
+    "artists": [
+     "Adolfo Navarro"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2019-WTR/WTR040.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "225021",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/225021?Language=English&Printing=1st+Edition+Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "gWcjdzjFgg9rFknD8NRDT",
+      "is_front": true,
+      "is_DFC": false
+     },
+     {
+      "other_face_unique_id": "pnpWw6fQTRrpCWh8bqnPb",
+      "is_front": true,
+      "is_DFC": false
+     },
+     {
+      "other_face_unique_id": "7qfDzkQ9FDKLgHrFJ7w8W",
+      "is_front": true,
+      "is_DFC": false
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "unique_id": "8RgDcJhnpLP9j6DqNqPfp",
+  "name": "Parry Blade",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "2",
+  "defense": "0",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Warrior",
+   "Weapon",
+   "Equipment",
+   "Sword",
+   "1H"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Blade Break"
+  ],
+  "abilities_and_effects": [
+   "Once per Turn Action"
+  ],
+  "ability_and_effect_keywords": [
+   "Attack"
+  ],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Once per Turn Action** - {r}: **Attack**\n\nThis gets +2{d} while defending a weapon attack.\n\n**Blade Break**",
+  "functional_text_plain": "Once per Turn Action - {r}: Attack\nThis gets +2{d} while defending a weapon attack.\nBlade Break",
+  "type_text": "Warror Weapon Equipment - Sword (1H)",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "qQFHbcQ7cpCc7CDkzGJ9H",
+    "set_printing_unique_id": "n8gpKL7pTMQ7zcTdj8fL6",
+    "id": "HVY096",
+    "set_id": "HVY",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "R",
+    "expansion_slot": false,
+    "artists": [
+     "Raphael Pinna"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-HVY/EN/HVY096.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "533037",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/533037?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "GbLtzn66Wkg9CdWPKPFrF",
+    "set_printing_unique_id": "n8gpKL7pTMQ7zcTdj8fL6",
+    "id": "HVY096",
+    "set_id": "HVY",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "R",
+    "expansion_slot": false,
+    "artists": [
+     "Raphael Pinna"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-HVY/EN/HVY096.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "533037",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/533037?Language=English&Printing=Cold+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "wCLt8CtdLmrbMPcqLCzqc",
+  "name": "Nitro Mechanoid",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "5",
+  "defense": "5",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Mechanologist",
+   "Weapon",
+   "Equipment",
+   "Item"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Overpower",
+   "Temper"
+  ],
+  "abilities_and_effects": [
+   "Action"
+  ],
+  "ability_and_effect_keywords": [
+   "Attack"
+  ],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Action** - Banish a card from under Nitro Mechanoid: **Attack**\n\n**Overpower**\n\n**Temper**",
+  "functional_text_plain": "Action - Banish a card from under Nitro Mechanoid: Attack\nOverpower\nTemper",
+  "type_text": "Mechanologist Weapon Equipment - Item",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "cards_referenced_by": [
+   "mjFjGKmpGbTCnrJR6fN79"
+  ],
+  "printings": [
+   {
+    "unique_id": "W6Lgk7H9qnmDQFtjmWhPr",
+    "set_printing_unique_id": "9Crgw7PnFN69zb9DKzFTb",
+    "id": "DYN092",
+    "set_id": "DYN",
+    "edition": "N",
+    "foiling": "R",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Sam Yang"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2022-DYN/EN/DYN092_Back.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "453255",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/453255?Language=English&Printing=Rainbow+Foil",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "W6Lgk7H9qnmDQFtjmWhPr",
+      "is_front": false,
+      "is_DFC": true
+     }
+    ]
+   },
+   {
+    "unique_id": "zjjdTKDCzFpd8P6fgrLmW",
+    "set_printing_unique_id": "9Crgw7PnFN69zb9DKzFTb",
+    "id": "DYN092",
+    "set_id": "DYN",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Sam Yang"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2022-DYN/EN/DYN092_Back.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "453255",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/453255?Language=English&Printing=Cold+Foil",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "zjjdTKDCzFpd8P6fgrLmW",
+      "is_front": false,
+      "is_DFC": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "unique_id": "mjFjGKmpGbTCnrJR6fN79",
+  "name": "Construct Nitro Mechanoid",
+  "color": "Yellow",
+  "pitch": "2",
+  "cost": "4",
+  "power": "",
+  "defense": "3",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Mechanologist",
+   "Action",
+   "Construct"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Transform",
+   "Negate",
+   "Go again"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Transform** target Mechanologist head, chest, arms, legs, weapon and 3 Hyper Drivers you control into Nitro Mechanoid. If you don't, **negate** this.\n\n**Go again**",
+  "functional_text_plain": "Transform target Mechanologist head, chest, arms, legs, weapon and 3 Hyper Drivers you control into Nitro Mechanoid. If you don't, negate this.\nGo again",
+  "type_text": "Mechanologist Action - Construct",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "wCLt8CtdLmrbMPcqLCzqc"
+  ],
+  "cards_referenced_by": [
+   "H99k8wdCTRgwmHP7ftWt7"
+  ],
+  "printings": [
+   {
+    "unique_id": "PjqTbqPPDpBTNwHDp6bBt",
+    "set_printing_unique_id": "9Crgw7PnFN69zb9DKzFTb",
+    "id": "DYN092",
+    "set_id": "DYN",
+    "edition": "N",
+    "foiling": "R",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Sam Yang"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2022-DYN/EN/DYN092.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "453255",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/453255?Language=English&Printing=Rainbow+Foil",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "W6Lgk7H9qnmDQFtjmWhPr",
+      "is_front": true,
+      "is_DFC": true
+     }
+    ]
+   },
+   {
+    "unique_id": "zgLj87bMpkqtHhphHjbR6",
+    "set_printing_unique_id": "9Crgw7PnFN69zb9DKzFTb",
+    "id": "DYN092",
+    "set_id": "DYN",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Sam Yang"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2022-DYN/EN/DYN092.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "453255",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/453255?Language=English&Printing=Cold+Foil",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "zjjdTKDCzFpd8P6fgrLmW",
+      "is_front": true,
+      "is_DFC": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "unique_id": "qkLmDfFnGLhCCFtHPtLj7",
+  "name": "Arcane Lantern",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Generic",
+   "Equipment",
+   "Off-Hand"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Arcane Barrier 1"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Arcane Barrier 1**",
+  "functional_text_plain": "Arcane Barrier 1",
+  "type_text": "Generic Equipment - Off-Hand",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "LNGhR9bGMLMq88WnDfrhw",
+    "set_printing_unique_id": "KQGqrFhCnDmkNFcbLBNhp",
+    "id": "EVR155",
+    "set_id": "EVR",
+    "edition": "F",
+    "foiling": "S",
+    "rarity": "R",
+    "expansion_slot": false,
+    "artists": [
+     "Faizal Fikri"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/EVR155.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "261483",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/261483?Language=English&Printing=1st+Edition+Normal"
+   },
+   {
+    "unique_id": "nzbQ78hWTkJFGpR8DGjrq",
+    "set_printing_unique_id": "KQGqrFhCnDmkNFcbLBNhp",
+    "id": "EVR155",
+    "set_id": "EVR",
+    "edition": "F",
+    "foiling": "C",
+    "rarity": "R",
+    "expansion_slot": false,
+    "artists": [
+     "Faizal Fikri"
+    ],
+    "art_variations": [
+     "EA"
+    ],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2022-EVR/EVR155-CF.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "261483",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/261483?Language=English&Printing=1st+Edition+Cold+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "6GbtFTnH86TCFdKLMdrPk",
+  "name": "Driftwood Quiver",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Ranger",
+   "Equipment",
+   "Quiver"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Riptide Specialization"
+  ],
+  "abilities_and_effects": [
+   "Instant"
+  ],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Riptide Specialization**\n\n**Instant** - Destroy Driftwood Quiver: Put a card from your arsenal on the bottom of your deck.",
+  "functional_text_plain": "Riptide Specialization\nInstant - Destroy Driftwood Quiver: Put a card from your arsenal on the bottom of your deck.",
+  "type_text": "Ranger Equipment - Quiver",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "DhffBQC7PHwzdJpjTjNBm",
+   "RNfgGmc8wHgBrmC6gkqBd"
+  ],
+  "printings": [
+   {
+    "unique_id": "mjRFQRjL9BPpFqkwFBM7d",
+    "set_printing_unique_id": "Cbc6mFhKFNdqtCTJ9wwGJ",
+    "id": "LGS137",
+    "set_id": "LGS",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "P",
+    "expansion_slot": false,
+    "artists": [
+     "Jessada Sutthi"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/promos/LGS137.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "500678",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/500678?Language=English&Printing=Cold+Foil"
+   },
+   {
+    "unique_id": "dqrjDnBNDHwhTMTrjwCrK",
+    "set_printing_unique_id": "zd6wBL7zcQR7zrJhwCjrh",
+    "id": "OUT098",
+    "set_id": "OUT",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "T",
+    "expansion_slot": false,
+    "artists": [
+     "Jessada Sutthi"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://dhhim4ltzu1pj.cloudfront.net/media/images/OUT098.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "501740",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/501740?Language=English&Printing=Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "dqrjDnBNDHwhTMTrjwCrK",
+      "is_front": false,
+      "is_DFC": false
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "unique_id": "mkTDPKqkm7cprrDzWbF9z",
+  "name": "Adaptive Plating",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "1",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Mechanologist",
+   "Equipment"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Modular",
+   "Galvanize",
+   "Blade Break"
+  ],
+  "abilities_and_effects": [
+   "Action"
+  ],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Modular**\n\n**Action** - 0: Equip this to another equipment zone.\n\n**Galvanize** - When this defends, you may destroy an item you control. If you do, this gets +2{d} until end of turn.\n\n**Blade Break**",
+  "functional_text_plain": "Modular\nAction - 0: Equip this to another equipment zone.\nGalvanize - When this defends, you may destroy an item you control. If you do, this gets +2{d} until end of turn.\nBlade Break",
+  "type_text": "Mechanologist Equipment",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "KwPJNGWzPdPMn7wjQcNfr",
+    "set_printing_unique_id": "FrDDbdr69bML776RTLjTW",
+    "id": "EVO013",
+    "set_id": "EVO",
+    "edition": "N",
+    "foiling": "R",
+    "rarity": "L",
+    "expansion_slot": false,
+    "artists": [
+     "Carlos Cruchaga"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-EVO/EN/EVO013.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "517791",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/517791?Language=English&Printing=Rainbow+Foil"
+   },
+   {
+    "unique_id": "dHJwRjmqgftBN97MjLRTh",
+    "set_printing_unique_id": "FrDDbdr69bML776RTLjTW",
+    "id": "EVO013",
+    "set_id": "EVO",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "L",
+    "expansion_slot": false,
+    "artists": [
+     "Carlos Cruchaga"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-EVO/EN/EVO013.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "517791",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/517791?Language=English&Printing=Cold+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "wd9TtjtPGfbWKQPprJfj9",
+  "name": "Aether Ironweave",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "1",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Runeblade",
+   "Equipment",
+   "Chest"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Battleworn"
+  ],
+  "abilities_and_effects": [
+   "Action"
+  ],
+  "ability_and_effect_keywords": [
+   "Go again"
+  ],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Action** - Destroy Aether Ironweave: Gain {r}{r}. Activate this ability only if you have played an attack action card and a 'non-attack' action card this turn. **Go again**\n\n**Battleworn**",
+  "functional_text_plain": "Action - Destroy Aether Ironweave: Gain {r}{r}. Activate this ability only if you have played an attack action card and a 'non-attack' action card this turn. Go again\nBattleworn",
+  "type_text": "Runeblade Equipment - Chest",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": true,
+  "commoner_banned_start": "2024-11-11T00:00:00.000Z",
+  "ll_banned": false,
+  "silver_age_banned": true,
+  "silver_age_banned_start": "2025-10-19T00:00:00.000Z",
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "gMnmknmb7hbzpf8mTfQpn",
+    "set_printing_unique_id": "CgFtfkdRwHbdCmKz8kmRC",
+    "id": "CHN005",
+    "set_id": "CHN",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "soyameii"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/CHN005.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "238427",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/238427?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "kRJKQ8WdKzfDBPdkLbDnT",
+    "set_printing_unique_id": "j76qTFctqc8krqh9GKGmT",
+    "id": "FAB149",
+    "set_id": "FAB",
+    "edition": "N",
+    "foiling": "G",
+    "rarity": "P",
+    "expansion_slot": false,
+    "artists": [
+     "soyameii"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/promos/FAB149.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "552439",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/552439?Language=English&Printing="
+   }
+  ]
+ },
+ {
+  "unique_id": "DgpbP8LBpCffdNgH8t9LB",
+  "name": "Alluvion Constellas",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "0",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Wizard",
+   "Equipment",
+   "Chest"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Arcane Barrier 1"
+  ],
+  "abilities_and_effects": [
+   "Instant"
+  ],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "The first time Alluvion Constellas prevents arcane damage each turn, if it has less than 4 energy counters, you may put an energy counter on it.\n\n**Instant** - Remove 2 energy counters from Alluvion Constellas: The next staff ability you activate this turn costs {r}{r}{r} less.\n\n**Arcane Barrier 1**",
+  "functional_text_plain": "The first time Alluvion Constellas prevents arcane damage each turn, if it has less than 4 energy counters, you may put an energy counter on it.\nInstant - Remove 2 energy counters from Alluvion Constellas: The next staff ability you activate this turn costs {r}{r}{r} less.\nArcane Barrier 1",
+  "type_text": "Wizard Equipment - Chest",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "hMWzbzbD6rLtGdrp6Jrdm",
+    "set_printing_unique_id": "j76qTFctqc8krqh9GKGmT",
+    "id": "FAB084",
+    "set_id": "FAB",
+    "edition": "N",
+    "foiling": "G",
+    "rarity": "P",
+    "expansion_slot": false,
+    "artists": [
+     "Carlos Cruchaga"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/promos/FAB084.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "278930",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/278930?Language=English&Printing="
+   },
+   {
+    "unique_id": "fNmWBbF6LqjWjgCBLqDRR",
+    "set_printing_unique_id": "RFJzQMnLBzFNqjL7BdJgj",
+    "id": "UPR166",
+    "set_id": "UPR",
+    "edition": "N",
+    "foiling": "R",
+    "rarity": "L",
+    "expansion_slot": false,
+    "artists": [
+     "Carlos Cruchaga"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2022-UPR/UPR166.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "274757",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/274757?Language=English&Printing=Rainbow+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "WqTTMjDgKKCp7Lnb7LH6d",
+  "name": "Agility",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Generic",
+   "Token",
+   "Aura"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [
+   "Go again"
+  ],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "At the start of your turn, destroy this, then your next attack this turn gets **go again**.",
+  "functional_text_plain": "At the start of your turn, destroy this, then your next attack this turn gets go again.",
+  "type_text": "Generic Token - Aura",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "cards_referenced_by": [
+   "tFKpRnDbfcwtC8dwqm9qm",
+   "9czLrcQJTpWrCcJRm8dnz",
+   "Mj9fkHtdrzzmDw8RNCKmT",
+   "Rmm8PgnzKNNfLcnKh86jd",
+   "rbzdbLWNThgMnfbcpj7zK",
+   "h9jqjKPhPLfwCdgkQ9NBB",
+   "h9jqjKPhPLfwCdgkQ9NBB",
+   "bnFnGz7gd8tRfQfcmk8nG",
+   "qPCk966FkDC7zpqffQpqD",
+   "TgfHM6NJztn6HpbgjDNMg",
+   "KjRNNfzGJJh68Fwk7QmWc",
+   "k7CQWQNw7LjqTcGB8gDTq",
+   "6KQdhWqcGdhFgmRzwBrnh",
+   "gRpHwzjCr7Q6RQwnGTT7t",
+   "8dw7PGfBNcKMcRkgMdPJz",
+   "ghCPQqFqNjMq9cn7nTrzJ",
+   "JFKn8JgrMchwh6D6dCQNw",
+   "n6jb6thTHT9TpcTdRjdQm",
+   "PCCtHrqDfnnmwFJwMNGDW",
+   "J8WjCNLBmFtppjBfWqjtW",
+   "c6GzLGmQpLLQHMqQBLRNz",
+   "mPWjQbHQmbd8nr8jWdhJH",
+   "RNdgT9tDmGkztGN7zpkRn",
+   "gnCjFF9rFPTrhTrBcjJGc",
+   "W8LHRTQFddrfnG8ptNjHW",
+   "nwCQmwCJLFCtDCBtH8mfD",
+   "9fPKGQrHcMrfMjQ7MqgGL",
+   "fgPwzMt7tqqtN77zFbjzP",
+   "BrCKk9JLw8r69fGgNt8BH",
+   "pzRnkq7DmN7n6DhwpH7jL",
+   "mgcdBrjHkNTmKKjwnJKF9",
+   "wbJtMrPCzqL6NRGrT6fJK",
+   "hPQ9NCmMKDdgMkzpkpGb6",
+   "tpMDpBjtFznFdgjFtnqQf",
+   "hMcDLGCLj6b8dLHmbmjtq",
+   "87pqdhz7F6GRCGzpD7cjj",
+   "TChD6cjwh6bQmkf7kQFqP",
+   "6ChQcHfgrFqCLTrFppwQG",
+   "bkdFB6qNrhLBgrTrmRpNJ",
+   "Twn68rHRjHKDjmnpDQddH",
+   "W7QPrj9bzNgddWCCFFCRw",
+   "HkLqBHQMJDcpJrMh7zhFm",
+   "WmzwN8GGDC6dhhLB9NbMc",
+   "zCGntgRNcRP9bRjb8KNCR"
+  ],
+  "printings": [
+   {
+    "unique_id": "8wrrcrJfMC8PwgWHzDphK",
+    "set_printing_unique_id": "n8gpKL7pTMQ7zcTdj8fL6",
+    "id": "HVY240",
+    "set_id": "HVY",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "T",
+    "expansion_slot": false,
+    "artists": [
+     "Tomasz Jedruszek"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-HVY/EN/HVY240.png",
+    "image_rotation_degrees": 0,
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "PHbRQP8kwz8zfhh8DPWhL",
+      "is_front": true,
+      "is_DFC": false
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "unique_id": "TJdbQPDBpnLGpNmmN7fhg",
+  "name": "Ball Lightning",
+  "color": "Red",
+  "pitch": "1",
+  "cost": "0",
+  "power": "3",
+  "defense": "0",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Lightning",
+   "Action",
+   "Attack"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Go again"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "Whenever a Lightning or Elemental action card would deal damage this combat chain, instead it deals that much damage plus 1.\n\n**Go again**",
+  "functional_text_plain": "Whenever a Lightning or Elemental action card would deal damage this combat chain, instead it deals that much damage plus 1.\nGo again",
+  "type_text": "Lightning Action - Attack",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": true,
+  "blitz_banned_start": "2022-01-17T00:00:00.000Z",
+  "cc_banned": true,
+  "cc_banned_start": "2022-01-17T00:00:00.000Z",
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": true,
+  "silver_age_banned_start": "2025-10-19T00:00:00.000Z",
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "JGQNmrhbMwfdMpWmrrLCq",
+    "set_printing_unique_id": "NhgmFkNBHjCqB6rBzFp8W",
+    "id": "ELE186",
+    "set_id": "ELE",
+    "edition": "F",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Alexander Gering"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/ELE186.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "248396",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/248396?Language=English&Printing=1st+Edition+Normal"
+   },
+   {
+    "unique_id": "6HpK8TjGmmmccntm7N8tH",
+    "set_printing_unique_id": "NhgmFkNBHjCqB6rBzFp8W",
+    "id": "ELE186",
+    "set_id": "ELE",
+    "edition": "F",
+    "foiling": "R",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Alexander Gering"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/ELE186.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "248396",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/248396?Language=English&Printing=1st+Edition+Rainbow+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "w77m97tB9GPDzK6ccgkjr",
+  "name": "Ball Lightning",
+  "color": "Yellow",
+  "pitch": "2",
+  "cost": "0",
+  "power": "2",
+  "defense": "0",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Lightning",
+   "Action",
+   "Attack"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Go again"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "Whenever a Lightning or Elemental action card would deal damage this combat chain, instead it deals that much damage plus 1.\n\n**Go again**",
+  "functional_text_plain": "Whenever a Lightning or Elemental action card would deal damage this combat chain, instead it deals that much damage plus 1.\nGo again",
+  "type_text": "Lightning Action - Attack",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": true,
+  "blitz_banned_start": "2022-01-17T00:00:00.000Z",
+  "cc_banned": true,
+  "cc_banned_start": "2022-01-17T00:00:00.000Z",
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": true,
+  "silver_age_banned_start": "2025-10-19T00:00:00.000Z",
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "HHjWn9mCdhrJLmqgzQnTp",
+    "set_printing_unique_id": "NhgmFkNBHjCqB6rBzFp8W",
+    "id": "ELE187",
+    "set_id": "ELE",
+    "edition": "F",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Alexander Gering"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/ELE187.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "248399",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/248399?Language=English&Printing=1st+Edition+Normal"
+   },
+   {
+    "unique_id": "pPr88DfCQwfkBDbKCdhRg",
+    "set_printing_unique_id": "NhgmFkNBHjCqB6rBzFp8W",
+    "id": "ELE187",
+    "set_id": "ELE",
+    "edition": "F",
+    "foiling": "R",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Alexander Gering"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/ELE187.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "248399",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/248399?Language=English&Printing=1st+Edition+Rainbow+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "QnKbrhtk7HFcckCBbFmkt",
+  "name": "Ball Lightning",
+  "color": "Blue",
+  "pitch": "3",
+  "cost": "0",
+  "power": "1",
+  "defense": "0",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Lightning",
+   "Action",
+   "Attack"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Go again"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "Whenever a Lightning or Elemental action card would deal damage this combat chain, instead it deals that much damage plus 1.\n\n**Go again**",
+  "functional_text_plain": "Whenever a Lightning or Elemental action card would deal damage this combat chain, instead it deals that much damage plus 1.\nGo again",
+  "type_text": "Lightning Action - Attack",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": true,
+  "blitz_banned_start": "2022-01-17T00:00:00.000Z",
+  "cc_banned": true,
+  "cc_banned_start": "2022-01-17T00:00:00.000Z",
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": true,
+  "silver_age_banned_start": "2025-10-19T00:00:00.000Z",
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "GWngcc9RnPhfJPLmKcMnG",
+    "set_printing_unique_id": "NhgmFkNBHjCqB6rBzFp8W",
+    "id": "ELE188",
+    "set_id": "ELE",
+    "edition": "F",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Alexander Gering"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/ELE188.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "248567",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/248567?Language=English&Printing=1st+Edition+Normal"
+   },
+   {
+    "unique_id": "wGFbbPbTM8MdkzgmQTdWG",
+    "set_printing_unique_id": "NhgmFkNBHjCqB6rBzFp8W",
+    "id": "ELE188",
+    "set_id": "ELE",
+    "edition": "F",
+    "foiling": "R",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Alexander Gering"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/ELE188.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "248567",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/248567?Language=English&Printing=1st+Edition+Rainbow+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "fw9LtHDQTMHgTrdcK9gP6",
+  "name": "Crouching Tiger",
+  "color": "",
+  "pitch": "",
+  "cost": "0",
+  "power": "0",
+  "defense": "",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Ninja",
+   "Action",
+   "Attack"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Ephemeral",
+   "Go again"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Ephemeral**\n\n**Go again**",
+  "functional_text_plain": "Ephemeral\nGo again",
+  "type_text": "Ninja Action - Attack",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "cards_referenced_by": [
+   "cFgpPh7JLB8jCtrTd6nKG",
+   "p6nMGj9fLB8p9HFDhrJRP",
+   "khwtPrnQkQFfNBccCczht",
+   "87m6C8jLpLWWnJP9BHkbK",
+   "RWtpgDMGHmDwhwrrKCDr9",
+   "GKqLgtJWc9bCkMBHtBTLF",
+   "TjwzWpWmkqtGd6WhLCmwN",
+   "m7ThmjJFr8DhTq96q9BJc",
+   "G9WT8dKmmQFdP7jmtqwqC",
+   "WQzcLfDqKwCFFJMBcddJ6",
+   "H6WLbh6cgMkhmdqLhQWrJ",
+   "Bhzf7NDc9qBcP86RzJjmK",
+   "mbtPRkBfzdTWWGGDFGmPB",
+   "WRGBnNRjPprcPjd67kBqM",
+   "6h97MQcbc89bqd99BGRht",
+   "6hwzWtTQ8pPqmNwL9dDFP",
+   "KhmFwJF7JFP9W9c6C8brQ",
+   "HNQqczGWgqmCzqGqnWkwk",
+   "MGFhzzHdwLqwChD6TLkjk",
+   "phtD8RM6rJ6FWPFwFwkzg",
+   "gqJnkdRN8WkHKtFNtPTgN",
+   "8DknMpTdzFbMdjpRhkWLm",
+   "6mDWM8jqfRP6NNLrcNjtQ",
+   "96qhpHbkmGTNFKQNjFrwq",
+   "F7Btpwc6Cgn79D67Hkbpd",
+   "Dg8tJh9RNQKhFWfqd8qDT",
+   "PnhGtMCHdMDGwzLj9JGwQ",
+   "HjFKhRGTDGJDk8NGmdFjB",
+   "jDjbmKWW9RHJwwncKDDfK",
+   "KGCccRcdK768czQhpzLPq",
+   "qmQ6tmqFznzMnf9dcDRcF",
+   "r9GQj9McpQbr8Jf9jhkch",
+   "fgtKgMrhTRwMmQqMfg9FH",
+   "fdfdpDhwBKNpbGPntGkKd",
+   "twGn8N6Pm6ctFgKnjCpL7",
+   "hrPnGKq9czRctFqJqWknC",
+   "mBhNRNw6CMrF8trKHgtCC",
+   "Kh8MDbwK76BTHkdjzDFTK",
+   "GJzhGm6bb6gW8nMBgQRbz",
+   "WznLQmk7B6QQKMmT6TJJC",
+   "DhKMQzczm7mmf9HnhWhdL",
+   "DJQQGbkdhhkMkqpDzWwrw",
+   "gftbNkkj9bNCBFRpnbdtq",
+   "6tj9kHRWLHbCbF6mG6tDh",
+   "9LHQHHBhKFcRGcNT779m8",
+   "PmCBczjbM8CQHRBjmcq9D",
+   "FwHwtJtb7pmbpjG8RMQ7b",
+   "mFNK7nKtRMLWdHJzrngNb",
+   "DmG6qBFhfRpqfBGbC8dnG",
+   "cLkt677NMWGgPTNCBcJjn",
+   "qTJLpcMt6WFTDHRgD87tw",
+   "98BmgHpwB8bNp9cRL6DLp",
+   "BfJLtP7NqCGQM8m6LGHdq",
+   "KRLHmjMcJTWNdrHrHqbkt",
+   "MpfqmCMGhHCTwgQKRdDGW",
+   "6mR8hhpB9hT6wf9QbWnrd",
+   "7FHM67fkfjCjzwWzKfFKH",
+   "GDbCgdDrFKCWWthrgD6h6"
+  ],
+  "printings": [
+   {
+    "unique_id": "zqBNkmDpcjjTgWhtbtqLR",
+    "set_printing_unique_id": "9Crgw7PnFN69zb9DKzFTb",
+    "id": "DYN065",
+    "set_id": "DYN",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Carlos Cruchaga"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2022-DYN/EN/DYN065.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "453185",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/453185?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "6JcWrmtMtqNPkDkh8Jnpw",
+    "set_printing_unique_id": "9Crgw7PnFN69zb9DKzFTb",
+    "id": "DYN065",
+    "set_id": "DYN",
+    "edition": "N",
+    "foiling": "R",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Carlos Cruchaga"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2022-DYN/EN/DYN065.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "453185",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/453185?Language=English&Printing=Rainbow+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "FwwCqJKcNDNMjJn9mTCgg",
+  "name": "Hyper Driver",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Mechanologist",
+   "Token",
+   "Item"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [
+   "Boost"
+  ],
+  "functional_text": "When this has no steam counters, destroy it.\n\nOnce per turn, when you boost a card, remove a steam counter from this and gain {r}.",
+  "functional_text_plain": "When this has no steam counters, destroy it.\nOnce per turn, when you boost a card, remove a steam counter from this and gain {r}.",
+  "type_text": "Mechanologist Token - Item",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "cards_referenced_by": [
+   "zgRHgqkpfq7FTNgrjRnbj",
+   "hpjt9GGTdQKf9t6RC6tCk",
+   "BbhMcGn9tRzPq6qdt8f8W",
+   "6CRmnh6wbcGBJLpzwPf6M",
+   "bGjz8pF88jjCfGqbh8FRq",
+   "69rMfrhmMBTgKkhmqHn6W",
+   "HDnfHcMqHHBkwtWpgbMPF",
+   "9fWDqPpBKjMCTghKhBW8p",
+   "NTCMFrrQdwdrKLnT8kcfc",
+   "tGhCtnrQTn8KtcmnJdqmq",
+   "hNkCtbWQNhtGkb77cFzhF",
+   "qR9dqP7WCqkzp69ctCNcp",
+   "LHkFKd9GfdqN7cR6PgPQG",
+   "FFM9wDc8wcmkbhTL8fpCG",
+   "QqcPfRmQ9JHzRBmHkWqJp",
+   "whJmFnkNbtrd8D98KGg8d",
+   "tqBKqzRbFHWtBLQ7hhDgW",
+   "z7bLz9hhPDcwmTdQGf6TK",
+   "z7bLz9hhPDcwmTdQGf6TK",
+   "khj76ndGTj7gDDQNwzjqw",
+   "DbWLH6QCRngwP6RHftkdK",
+   "qbdmChqm6wjCBfCFf6FMg",
+   "BGtcnnDGHpFQJt8HpJLkh",
+   "cmCpRmRbNLkdGzbfrJ6Gj",
+   "nWGwFLz6GwBmkCL7mkCqr",
+   "CmJqfQdnpC6Htbq7LTrWN",
+   "HckWC8fcRWrtzDGbzkNBJ",
+   "mzgjKKhK8DFNCTtfTNrGk",
+   "f7f6TfTFjkgtcbQJ9rhDC",
+   "TftHKTdmTmqMGK7cRNcCD",
+   "H99k8wdCTRgwmHP7ftWt7",
+   "JgFBnrrK6K8qTw8nk9jK9",
+   "MLfgFRDKbTbWj8fBgMrjJ"
+  ],
+  "printings": [
+   {
+    "unique_id": "WKwr6t6HGnqhwHrBtPTtg",
+    "set_printing_unique_id": "Jnr9G9CbTNdtFCc9JdJKG",
+    "id": "AMX028",
+    "set_id": "AMX",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "T",
+    "expansion_slot": false,
+    "artists": [
+     "Alexander Mokhov"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://d2wlb52bya4y8z.cloudfront.net/media/cards/large/AMX028.webp",
+    "image_rotation_degrees": 0
+   },
+   {
+    "unique_id": "fNtW66gBndLQBWp9NcgBb",
+    "set_printing_unique_id": "FrDDbdr69bML776RTLjTW",
+    "id": "EVO234",
+    "set_id": "EVO",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "T",
+    "expansion_slot": false,
+    "artists": [
+     "Alexander Mokhov"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-EVO/EN/EVO234.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "518649",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/518649?Language=English&Printing=Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "FmcnzCM6bqjDbDm8NL9dL",
+      "is_front": true,
+      "is_DFC": false
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "unique_id": "kD7rTHdWjpwfWR9mw8qG7",
+  "name": "Evo Battery Pack",
+  "color": "Yellow",
+  "pitch": "2",
+  "cost": "0",
+  "power": "",
+  "defense": "2",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Mechanologist",
+   "Action",
+   "Equipment",
+   "Evo",
+   "Chest"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Transform",
+   "Blade Break"
+  ],
+  "abilities_and_effects": [
+   "Once per Turn Instant"
+  ],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "If you have a base chest equipped, **transform** it into this, then equip this.\n\n**Once per Turn Instant** - Destroy a card under this: Put a steam counter on an item you control with crank.\n\n**Blade Break**",
+  "functional_text_plain": "If you have a base chest equipped, transform it into this, then equip this.\nOnce per Turn Instant - Destroy a card under this: Put a steam counter on an item you control with crank.\nBlade Break",
+  "type_text": "Mechanologist Action Equipment - Evo Chest",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "P7TzRJtMCfBwGLfpPrFTk",
+    "set_printing_unique_id": "FrDDbdr69bML776RTLjTW",
+    "id": "EVO047",
+    "set_id": "EVO",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Ramza Ardyputra"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-EVO/EN/EVO047.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "517866",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/517866?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "KhbWdmpWhBhL7HN9bQQwq",
+    "set_printing_unique_id": "FrDDbdr69bML776RTLjTW",
+    "id": "EVO047",
+    "set_id": "EVO",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Ramza Ardyputra"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-EVO/EN/EVO047.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "517866",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/517866?Language=English&Printing=Cold+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "jW9czbpr7pQHgHwcq9dNH",
+  "name": "Ball Breaker",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "3",
+  "defense": "",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Brute",
+   "Weapon",
+   "Flail",
+   "1H"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [
+   "Once per Turn Action"
+  ],
+  "ability_and_effect_keywords": [
+   "Attack"
+  ],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Once per Turn Action** - {r}{r}: **Attack**\n\nIf you've discarded a card with 6 or more {p} this turn, this gets +1{p}.",
+  "functional_text_plain": "Once per Turn Action - {r}{r}: Attack\nIf you've discarded a card with 6 or more {p} this turn, this gets +1{p}.",
+  "type_text": "Brute Weapon - Flail (1H)",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "GbTPhPHFGqCRCHqtLFpqB",
+    "set_printing_unique_id": "n8gpKL7pTMQ7zcTdj8fL6",
+    "id": "HVY006",
+    "set_id": "HVY",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "R",
+    "expansion_slot": false,
+    "artists": [
+     "Ismatulloh"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-HVY/EN/HVY006.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "533023",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/533023?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "HtPCJPBRzDkzC7PL8rWLm",
+    "set_printing_unique_id": "n8gpKL7pTMQ7zcTdj8fL6",
+    "id": "HVY006",
+    "set_id": "HVY",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "R",
+    "expansion_slot": false,
+    "artists": [
+     "Ismatulloh"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-HVY/EN/HVY006.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "533023",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/533023?Language=English&Printing=Cold+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "8rwTJkbzktjbhbQbPCKrc",
+  "name": "Aether Bindings of the Third Age",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "1",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Wizard",
+   "Equipment",
+   "Arms"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Battleworn"
+  ],
+  "abilities_and_effects": [
+   "Instant"
+  ],
+  "ability_and_effect_keywords": [
+   "Amp 1"
+  ],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Instant** - Destroy this: Until end of turn, whenever an aura permanent you control with Sigil in its name leaves the arena, **amp 1**.\n\n**Battleworn**",
+  "functional_text_plain": "Instant - Destroy this: Until end of turn, whenever an aura permanent you control with Sigil in its name leaves the arena, amp 1.\nBattleworn",
+  "type_text": "Wizard Equipment - Arms",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "zRCmqmDrDLdDwnc9Td6j7",
+   "HnMKfF8fQMj9KJfhGBkdG",
+   "cJDgKwKhP89PKhhhcqrgg",
+   "rcFTPCqNgzqcTfnknBmRq",
+   "tHjRjBqDhJFRwbPwgwdzj",
+   "qBqzbKjQwMKKnBtM7GJGH",
+   "rcHhthcM7zrmd8nFWQtLz",
+   "bgHQJbkCNNBDT9kKdCW8w",
+   "QC96CLBjnjN8qPJz7PGBT",
+   "G9cDhnLB8kWQRgkFcpM8T",
+   "nncFJBw6FFnMfkfrFnWwR",
+   "pW9RcR7zcbrJDfgGFdrgR",
+   "HcFDpBjqzK8KBzjF6Tbnp"
+  ],
+  "printings": [
+   {
+    "unique_id": "9bPRqmN9GWmMpfKFmm7qB",
+    "set_printing_unique_id": "j76qTFctqc8krqh9GKGmT",
+    "id": "FAB253",
+    "set_id": "FAB",
+    "edition": "N",
+    "foiling": "G",
+    "rarity": "P",
+    "expansion_slot": false,
+    "artists": [
+     "Ramza Ardyputra"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/promos/FAB253.png",
+    "image_rotation_degrees": 0
+   },
+   {
+    "unique_id": "RGjBgFHGcrQqNLC9hFKTB",
+    "set_printing_unique_id": "fH8hKWnpHw9MWq7jFhkKT",
+    "id": "ROS163",
+    "set_id": "ROS",
+    "edition": "N",
+    "foiling": "R",
+    "rarity": "L",
+    "expansion_slot": false,
+    "artists": [
+     "Ramza Ardyputra"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2024-ROS/EN/ROS163.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "577747",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/577747?Language=English&Printing=Rainbow+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "C7jcJhrdpQTMfd7F79jK9",
+  "name": "Achilles Accelerator",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "0",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Mechanologist",
+   "Equipment",
+   "Legs"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Arcane Barrier 1"
+  ],
+  "abilities_and_effects": [
+   "Instant"
+  ],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [
+   "Boost"
+  ],
+  "functional_text": "**Instant** - Destroy Achilles Accelerator: Gain 1 action point. Activate this ability only if you have **boosted** this turn.\n\n**Arcane Barrier 1**",
+  "functional_text_plain": "Instant - Destroy Achilles Accelerator: Gain 1 action point. Activate this ability only if you have boosted this turn.\nArcane Barrier 1",
+  "type_text": "Mechanologist Equipment - Legs",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "kPqDqMQbNf9dr8bQmwfpg",
+    "set_printing_unique_id": "rW8hnzQk9DFq89t6Gm9cH",
+    "id": "1HP186",
+    "set_id": "1HP",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Pavel Chuvin"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/1HP186.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "270942",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/270942?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "RcBhTbPDG6hqChKBHMMBz",
+    "set_printing_unique_id": "fJhkbkJH6WPtr8ztNTcp9",
+    "id": "ARC005",
+    "set_id": "ARC",
+    "edition": "F",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Pavel Chuvin"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2020-ARC/ARC005.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "225541",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/225541?Language=English&Printing=1st+Edition+Normal"
+   }
+  ]
+ },
+ {
+  "unique_id": "mC76qgRmwnBBqMkgTTfJ8",
+  "name": "Hyper Scrapper",
+  "color": "Blue",
+  "pitch": "3",
+  "cost": "X",
+  "power": "2",
+  "defense": "3",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Mechanologist",
+   "Action",
+   "Attack"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Go Again"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "As an additional cost to play this, banish X items from your graveyard.\n\nWhen this attacks it gets +X{p}. If 3 or more Hyper Drivers were banished to play this, gain {r}{r}{r} {r}{r}{r} and this gets **go again**.",
+  "functional_text_plain": "As an additional cost to play this, banish X items from your graveyard.\nWhen this attacks it gets +X{p}. If 3 or more Hyper Drivers were banished to play this, gain {r}{r}{r} {r}{r}{r} and this gets go again.",
+  "type_text": "Mechanologist Action - Attack",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "kRRdnfWFfdCmmKTnjmzNk",
+   "zPjKJbcG7q8qD8QdKjtnG",
+   "chD7n8jHMM6brNhDGJtfG"
+  ],
+  "printings": [
+   {
+    "unique_id": "BwTmzp79Wb8PngNTP6b97",
+    "set_printing_unique_id": "FrDDbdr69bML776RTLjTW",
+    "id": "EVO100",
+    "set_id": "EVO",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Marco González"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-EVO/EN/EVO100.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "518280",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/518280?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "JFqB6c8jFnfQKhNMqCF6f",
+    "set_printing_unique_id": "FrDDbdr69bML776RTLjTW",
+    "id": "EVO100",
+    "set_id": "EVO",
+    "edition": "N",
+    "foiling": "R",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Marco González"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-EVO/EN/EVO100.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "518280",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/518280?Language=English&Printing=Rainbow+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "L7GjnTRkPzCWDfwjfBj7n",
+  "name": "Cosmic Awakening",
+  "color": "Blue",
+  "pitch": "3",
+  "cost": "9",
+  "power": "*",
+  "defense": "3",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Mystic",
+   "Action",
+   "Attack"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "If 1 Chi was pitched to play this, Cosmic Awakening's {p} is 10.\n\nIf 2 Chi were pitched to play this, Cosmic Awakening's {p} is 15.\n\nIf 3 or more Chi were pitched to play this, Cosmic Awakening's {p} is 20.",
+  "functional_text_plain": "If 1 Chi was pitched to play this, Cosmic Awakening's {p} is 10.\nIf 2 Chi were pitched to play this, Cosmic Awakening's {p} is 15.\nIf 3 or more Chi were pitched to play this, Cosmic Awakening's {p} is 20.",
+  "type_text": "Mystic Action - Attack",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "FRTnBzBCRC7TbNhdKLWqW"
+  ],
+  "printings": [
+   {
+    "unique_id": "tr8WzJrF976hzJgNJDhCT",
+    "set_printing_unique_id": "pzpfGzzTRdLfqkQk9zRNw",
+    "id": "MST076",
+    "set_id": "MST",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Olga Tereshenko"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2024-MST/EN/MST076.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "551656",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/551656?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "GFKhb8qgmzmkQW7gTf86h",
+    "set_printing_unique_id": "pzpfGzzTRdLfqkQk9zRNw",
+    "id": "MST076",
+    "set_id": "MST",
+    "edition": "N",
+    "foiling": "R",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Olga Tereshenko"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2024-MST/EN/MST076.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "551656",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/551656?Language=English&Printing=Rainbow+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "jJchLwfJKhdhk8Hw7R6KP",
+  "name": "Aether Flare",
+  "color": "Red",
+  "pitch": "1",
+  "cost": "1",
+  "power": "",
+  "defense": "3",
+  "health": "",
+  "intelligence": "",
+  "arcane": "3",
+  "types": [
+   "Wizard",
+   "Action"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "Deal 3 arcane damage to target opposing hero.\n\nThe next card you play this turn with an effect that deals arcane damage, instead deals that much arcane damage plus X, where X is the damage dealt by Aether Flare.",
+  "functional_text_plain": "Deal 3 arcane damage to target opposing hero.\nThe next card you play this turn with an effect that deals arcane damage, instead deals that much arcane damage plus X, where X is the damage dealt by Aether Flare.",
+  "type_text": "Wizard Action",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": true,
+  "blitz_banned_start": "2024-07-08T00:00:00.000Z",
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": true,
+  "silver_age_banned_start": "2025-10-19T00:00:00.000Z",
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "cfTD7CFbdwjtNtDdNWR7Q",
+    "set_printing_unique_id": "rW8hnzQk9DFq89t6Gm9cH",
+    "id": "1HP323",
+    "set_id": "1HP",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Cindy Handoyo"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/1HP323.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "271228",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/271228?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "MGHKqCdKbpcMTwJKbczBc",
+    "set_printing_unique_id": "fJhkbkJH6WPtr8ztNTcp9",
+    "id": "ARC132",
+    "set_id": "ARC",
+    "edition": "F",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Cindy Handoyo"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2020-ARC/ARC132.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "225836",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/225836?Language=English&Printing=1st+Edition+Normal"
+   }
+  ]
+ },
+ {
+  "unique_id": "CqNB8MLzfCh6tRP6RRMdj",
+  "name": "A Drop in the Ocean",
+  "color": "Blue",
+  "pitch": "3",
+  "cost": "0",
+  "power": "",
+  "defense": "",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Mystic",
+   "Instant"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Legendary",
+   "Transcend"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Legendary**\n\nTarget attack gets -1{p}.\n\nIf you've played another blue card this turn, **transcend**.",
+  "functional_text_plain": "Legendary\nTarget attack gets -1{p}.\nIf you've played another blue card this turn, transcend.",
+  "type_text": "Mystic Instant",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "6ggcTRTFf9pbMbB8TnmwJ",
+    "set_printing_unique_id": "jrFJT6DNmgwrBCNgDBqhJ",
+    "id": "ENG025",
+    "set_id": "ENG",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "AOJI Maiko"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2024-MST-ENG/EN/ENG025.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "549706",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/549706?Language=English&Printing=Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "CMwzC68Mptz7JGJpq9rmW",
+      "is_front": true,
+      "is_DFC": true
+     }
+    ]
+   },
+   {
+    "unique_id": "Q7JbdzGcHNFTr79tgfJNk",
+    "set_printing_unique_id": "Cbc6mFhKFNdqtCTJ9wwGJ",
+    "id": "LGS282",
+    "set_id": "LGS",
+    "edition": "N",
+    "foiling": "R",
+    "rarity": "P",
+    "expansion_slot": false,
+    "artists": [
+     "AOJI Maiko"
+    ],
+    "art_variations": [
+     "EA"
+    ],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://d2wlb52bya4y8z.cloudfront.net/media/cards/large/LGS282-RF.webp",
+    "image_rotation_degrees": 0,
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "8BknncmBnPMpWJQ7ncmGz",
+      "is_front": true,
+      "is_DFC": true
+     }
+    ]
+   }
+  ]
+ }
+]

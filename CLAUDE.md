@@ -96,3 +96,6 @@ After creating/modifying Python files:
   stub and `jq` is not installed, so neither may be used in hooks. Edits get ruff fix+format, leftover lint
   errors come back as hook feedback; Stop runs pyrefly once (honours `stop_hook_active`, no loops). Hooks that run
   project tools must set `cwd` to `CLAUDE_PROJECT_DIR`: the session's cwd may be outside the project.
+- Status line: `.claude/statusline.py` (stdlib only, tests in `tests/hooks/`). Its command falls back to
+  `git rev-parse --show-toplevel` because `CLAUDE_PROJECT_DIR` may be unset. Most payload fields can be missing
+  or null (`rate_limits` comes only after the first response), so each segment is dropped when its data is missing.

@@ -82,6 +82,9 @@ ignore = [
     "S603", # hooks shell out to uv with fixed argument lists
     "S607", # "uv" resolved from PATH on purpose (same uv the user runs)
 ]
+".claude/statusline.py" = [
+    "INP001", # standalone script run by Claude Code, not part of a package
+]
 "**/tests/**/*test*.py" = [
     "S101", # assert is needed for tests
     "PLR2004", # magic value comparision is fine in tests

@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T3
+**Next up:** T4
 
 ---
 
@@ -58,6 +58,21 @@ that is not `Done`.
   `is_token`, `is_demi_hero`, `is_equipment`, `is_weapon`, `is_mech_action_equipment`, `flips_to_demi_hero`,
   `counts_toward_decklist`, `counts_in_match_deck`, `sideboardable`.
 - **Done:** a parametrized `test_counting_table` covers every row of the spec's "What counts toward a decklist" table.
+- **Status:** Done (2026-11-11). `Card` is a pydantic model with `frozen=True, strict=True, extra="forbid"`
+  (frozen but not hashable because of the dicts: use `card.key`). Fields as planned plus one addition,
+  `back_face_types` (type line of a double-faced card's back face, empty otherwise), which drives
+  `flips_to_demi_hero`; T6 must fill it from the card's other face. All fields are required (no defaults), so
+  T6 must set every one. Representation chosen ahead of T4, which T6 must match: `types`, `keywords`, `classes`,
+  `talents`, `back_face_types` are `frozenset[str]` of lowercase slugs made with `domain.cards.to_slug`
+  (casefold, whitespace runs to `-`, hyphens kept: "Attack Reaction" -> `attack-reaction`, "Demi-Hero" ->
+  `demi-hero`); non-slugs are rejected. `types` holds every word of the type line (class, talent, type,
+  subtypes), `classes`/`talents` repeat those on their own. Cost/power/defense are `int | None` (None for none
+  or variable "X"). Strict mode: T6 must pass real `CardKey`, `Format`, `EquipZone`, `HandUse` instances and
+  frozensets. A format missing from `legality`/`banned` means not legal/not banned. Classification is by type
+  slugs: hero `hero`, token `token`, Demi-Hero `demi-hero`, weapon `weapon`; `is_equipment` = `equipment`
+  without `action` (so action equipment such as Evo cards is a deck card and never loadout equipment);
+  `is_mech_action_equipment` = class `mechanologist` + `action` + `equipment`. Match-deck cards are defined by
+  exclusion (not hero/token/Demi-Hero/equipment/weapon), so any non-Mechanologist action equipment also counts.
 
 ### T4: Card-database spike and pinning script
 

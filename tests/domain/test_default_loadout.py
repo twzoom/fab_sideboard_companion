@@ -13,7 +13,9 @@ from fab_sideboard_companion.domain.loadout import (
     EMPTY_SLOT,
     HANDS_OVERFULL,
     MODULAR_OVERFLOW,
+    SPARE_MODULAR,
     TOO_MANY_QUIVERS,
+    UNUSED_QUIVER,
     ZONE_OVERFULL,
     DefaultLoadoutError,
     DerivedLoadout,
@@ -255,3 +257,15 @@ def test_bad_main_equipment_raises(card_db: CardDatabase) -> None:
         derive_default({CardKey("No Such Helm"): 1}, card_db, HERO)
     with pytest.raises(ValueError, match="is not a hero"):
         derive_default({HEAD: 1}, card_db, ANOTHOS)
+
+
+def test_choice_leaving_quiver_and_modular_out_warns(card_db: CardDatabase) -> None:
+    """Deliberately left-out quiver and modular items get their own warnings."""
+    main = Counter({HEAD: 1, BOW: 1, QUIVER: 1, PLATING: 1})
+    result = derived(derive_default(main, card_db, HERO, {HEAD: 1, BOW: 1}))
+    assert result.loadout == Loadout(head=HEAD, hands=(BOW,))
+    assert {(f.level, f.code, f.subject) for f in result.flags} == {
+        (FlagLevel.WARNING, UNUSED_QUIVER, "quiver"),
+        (FlagLevel.WARNING, SPARE_MODULAR, str(PLATING)),
+    }
+    assert len(result.flags.blocking()) == 2

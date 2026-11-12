@@ -295,8 +295,9 @@ that is not `Done`.
   phrase="")`, `slot_rules(hero_card)`, and the explicit table `HERO_SLOT_EXCEPTIONS` keyed by exact hero name:
   Kayo, Kayo Armed and Dangerous ("You have 1 weapon zone."), Kayo Strong-arm, Kayo Underhanded Cheat ("You start the
   game with 1 weapon zone.") -> 1 hand slot; Bolfar, Bear Hands ("You can't equip weapons.") -> no weapons (off-hands
-  and quivers allowed). `HAND_SLOTS` moved there. New error code `loadout.weapon_not_allowed` (one per weapon key;
-  card+hero); `loadout.hands_overfull` condition now also holds `slots`. `Loadout.with_zone(zone, key)` returns a copy
+  and quivers allowed). Taylor (not SAGE-legal; "equipment of any class or talent") is deliberately not handled
+  (owner decision 2026-11-11: ignore for now). `HAND_SLOTS` moved there. New error code `loadout.weapon_not_allowed`
+  (one per weapon key; card+hero); `loadout.hands_overfull` condition now also holds `slots`. `Loadout.with_zone(zone, key)` returns a copy
   with one zone slot set (T39). New `empty_slot_flags(loadout, pool, db, hero) -> FlagSet`: WARNING
   `loadout.empty_slot` per slot (zone name or `"hands"`; condition slot + sorted distinct candidates) when an
   available pool copy (pool count minus equipped) could be added and the loadout stays legal; hands count as empty
@@ -343,6 +344,13 @@ that is not `Done`.
   carries `dropped` and `flags`. `DefaultLoadoutError` only for counts < 1 and non-loadout main-equipment keys.
   T33/M5 no longer need to catch a stale choice; they should forget/update the stored choice when `dropped` is
   non-empty.
+  Follow-up 2 (2026-11-11): `empty_slot_flags` now emits three WARNING kinds. `loadout.empty_slot` (zones/hands) is
+  unchanged except it no longer lists spare modular items. New `loadout.unused_quiver` (subject `"quiver"`,
+  condition `{bow, candidates: sorted quivers}`): a bow is equipped, no quiver is, and an available quiver would
+  legally sit beside it (no warning without a bow, with a quiver equipped, or when illegal for the hero). New
+  `loadout.spare_modular` (one per spare modular key, subject = str(key), condition `{card, zones: open zone names
+  in zone order}`): replaces the per-zone listing, so an ack lapses when the open zones change. Zoned items keep the
+  per-zone `empty_slot`. Taylor's rule is deliberately not handled (noted under T12).
 ### T14: Fabrary discovery spike (manual)
 
 - **Files:** `docs/fabrary_api.md`

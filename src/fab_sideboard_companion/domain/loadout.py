@@ -20,7 +20,8 @@ modular items than free zones is an error. Deck equipment (Evo Action/Instant)
 and back faces are not loadout items.
 
 ``empty_slot_flags`` warns when a slot is left empty although an available
-card could legally fill it. ``derive_default`` turns the main deck's equipment
+card could legally fill it, when a quiver is left unused beside a bow, and
+when a spare modular item could fill open zones. ``derive_default`` turns the main deck's equipment
 into the default loadout (``DerivedLoadout``), or reports the overflowing slots
 (``NeedsChoice``) so the user can pick one.
 """
@@ -52,6 +53,9 @@ TOO_MANY_QUIVERS = "loadout.too_many_quivers"
 MODULAR_OVERFLOW = "loadout.modular_overflow"
 WEAPON_NOT_ALLOWED = "loadout.weapon_not_allowed"
 EMPTY_SLOT = "loadout.empty_slot"
+UNUSED_QUIVER = "loadout.unused_quiver"
+SPARE_MODULAR = "loadout.spare_modular"
+QUIVER_SUBJECT = "quiver"
 CHOICE_DROPPED = "loadout.choice_dropped"
 
 
@@ -334,8 +338,100 @@ def _empty_slot_flag(slot: str, candidates: set[CardKey]) -> Flag:
     )
 
 
+def _unused_quiver_flag(bow: CardKey, candidates: set[CardKey]) -> Flag:
+    cards = sorted(candidates)
+    return Flag.create(
+        FlagLevel.WARNING,
+        UNUSED_QUIVER,
+        f"{bow} is equipped without a quiver, but {', '.join(map(str, cards))} "
+        "could sit beside it",
+        QUIVER_SUBJECT,
+        condition={"bow": bow, "candidates": cards},
+    )
+
+
+def _spare_modular_flag(key: CardKey, zones: list[EquipZone]) -> Flag:
+    names = [zone.value for zone in zones]
+    return Flag.create(
+        FlagLevel.WARNING,
+        SPARE_MODULAR,
+        f"{key} is not equipped, but could fill the open {', '.join(names)} slot(s)",
+        str(key),
+        condition={"card": key, "zones": names},
+    )
+
+
 def _is_legal(loadout: Loadout, cards: CardDatabase, hero: CardKey) -> bool:
     return not validate(loadout, cards, hero)
+
+
+def _equipped_bow(loadout: Loadout, cards: CardDatabase) -> CardKey | None:
+    for key in loadout.hands:
+        card = cards.get(key)
+        if card.hand_use is HandUse.TWO_HANDED and "bow" in card.types:
+            return key
+    return None
+
+
+@dataclass(slots=True)
+class _SpareScan:
+    """Collects what the spare (available, unequipped) pool cards could fill."""
+
+    loadout: Loadout
+    cards: CardDatabase
+    hero: CardKey
+    slots: dict[str, set[CardKey]] = field(default_factory=dict)
+    quivers: set[CardKey] = field(default_factory=set)
+    modular: dict[CardKey, list[EquipZone]] = field(default_factory=dict)
+    open_zones: tuple[EquipZone, ...] = field(init=False)
+    hands_open: bool = field(init=False)
+    bow: CardKey | None = field(init=False)
+
+    def __post_init__(self) -> None:
+        loadout = self.loadout
+        self.open_zones = loadout.free_zones[len(loadout.modular) :]
+        held = [self.cards.get(key) for key in loadout.hands]
+        uses = [(card.hand_use, card) for card in held if card.hand_use is not None]
+        weapon_zones = slot_rules(self.cards.get(self.hero)).weapon_zones
+        self.hands_open = _hand_cost(uses) < weapon_zones
+        self.bow = _equipped_bow(loadout, self.cards)
+
+    def _fits(self, loadout: Loadout) -> bool:
+        return _is_legal(loadout, self.cards, self.hero)
+
+    def consider(self, key: CardKey) -> None:
+        card = self.cards.get(key)
+        if not _is_loadout_item(card):
+            return
+        if card.hand_use is not None:
+            self._hand(key, card.hand_use)
+        elif card.equip_zone is not None:
+            self._zoned(key, card.equip_zone)
+        else:
+            added = replace(self.loadout, modular=(*self.loadout.modular, key))
+            if self.open_zones and self._fits(added):
+                self.modular[key] = list(self.open_zones)
+
+    def _hand(self, key: CardKey, use: HandUse) -> None:
+        added = replace(self.loadout, hands=(*self.loadout.hands, key))
+        if use is HandUse.QUIVER and self.bow is not None:
+            if self._fits(added):
+                self.quivers.add(key)
+        elif self.hands_open and self._fits(added):
+            self.slots.setdefault(HANDS_SUBJECT, set()).add(key)
+
+    def _zoned(self, key: CardKey, zone: EquipZone) -> None:
+        if not self.open_zones or self.loadout.zone(zone) is not None:
+            return
+        if self._fits(self.loadout.with_zone(zone, key)):
+            self.slots.setdefault(zone.value, set()).add(key)
+
+    def flags(self) -> FlagSet:
+        found = [_empty_slot_flag(slot, keys) for slot, keys in self.slots.items()]
+        if self.bow is not None and self.quivers:
+            found.append(_unused_quiver_flag(self.bow, self.quivers))
+        found.extend(_spare_modular_flag(k, zones) for k, zones in self.modular.items())
+        return FlagSet(found)
 
 
 def empty_slot_flags(
@@ -355,44 +451,30 @@ def empty_slot_flags(
     hand rules and hero exceptions apply: a 2H weapon never fills the free hand
     beside an off-hand item.
 
-    Slots: a hand slot is empty when the hands use fewer slots than the hero
-    has (a quiver missing beside a bow is not an empty slot). Modular items take free zones first (``assign_modular``); when a zone
-    is still unfilled afterwards, each zone without an explicit item gets the
-    available equipment for that zone, and each zone left over after the
-    modular assignment gets the available modular items too.
+    Three kinds of WARNING (an illegal loadout gets none; its errors come
+    first). Conditions hold sorted data, so an acknowledgment holds until that
+    changes:
 
-    Returns one WARNING ``loadout.empty_slot`` per slot (subject = zone name or
-    ``"hands"``; condition = slot plus sorted distinct candidates, so an
-    acknowledgment holds until the candidates change). An illegal loadout gets
-    no warnings (its errors come first).
+    * ``loadout.empty_slot``: a zone or the hands are left empty. Subject is
+      the zone name or ``"hands"``; condition is the slot plus its sorted
+      distinct candidates. A hand slot is empty when the hands use fewer
+      slots than the hero has. Each zone without an item that is still open
+      after the modular assignment (``assign_modular``) gets the available
+      zoned equipment for it.
+    * ``loadout.unused_quiver``: a bow is equipped, no quiver is, and an
+      available quiver could legally sit beside it (it takes no slot).
+      Subject ``"quiver"``; condition is the bow plus sorted candidate quivers.
+    * ``loadout.spare_modular``: an available modular item (zone-less
+      equipment) could fill the open zones. One flag per modular key, not per
+      zone; subject is the card key; condition is the key plus the sorted open
+      zone names.
     """
     if not _is_legal(loadout, cards, hero):
         return FlagSet()
-    spare = Counter(pool) - Counter(loadout.items)
-    candidates: dict[str, set[CardKey]] = {}
-    open_zones = loadout.free_zones[len(loadout.modular) :]
-    held = [cards.get(key) for key in loadout.hands]
-    uses = [(card.hand_use, card) for card in held if card.hand_use is not None]
-    hands_open = _hand_cost(uses) < slot_rules(cards.get(hero)).weapon_zones
-    for key in sorted(spare):
-        card = cards.get(key)
-        if not _is_loadout_item(card):
-            continue
-        if card.hand_use is not None:
-            added = replace(loadout, hands=(*loadout.hands, key))
-            slots = [HANDS_SUBJECT] if hands_open else []
-        elif card.equip_zone is not None:
-            if not open_zones or loadout.zone(card.equip_zone) is not None:
-                continue
-            added = loadout.with_zone(card.equip_zone, key)
-            slots = [card.equip_zone.value]
-        else:
-            added = replace(loadout, modular=(*loadout.modular, key))
-            slots = [zone.value for zone in open_zones]
-        if slots and _is_legal(added, cards, hero):
-            for slot in slots:
-                candidates.setdefault(slot, set()).add(key)
-    return FlagSet(_empty_slot_flag(slot, keys) for slot, keys in candidates.items())
+    scan = _SpareScan(loadout, cards, hero)
+    for key in sorted(Counter(pool) - Counter(loadout.items)):
+        scan.consider(key)
+    return scan.flags()
 
 
 # --- Default loadout derivation (T13) ---------------------------------------
@@ -449,7 +531,8 @@ class NeedsChoice:
 class DerivedLoadout:
     """A derived default loadout with its flags.
 
-    ``flags`` holds ``loadout.empty_slot`` warnings (see ``empty_slot_flags``,
+    ``flags`` holds the ``empty_slot_flags`` warnings (empty slot, unused quiver,
+    spare modular; see there;
     pool = the main equipment) and, when a saved choice named cards no longer
     in the main equipment, one ``loadout.choice_dropped`` info flag.
     ``dropped`` lists those dropped choice keys (sorted, with repeats for

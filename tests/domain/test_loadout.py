@@ -7,12 +7,15 @@ import pytest
 from fab_sideboard_companion.cards.database import CardDatabase, UnknownCardError
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import EquipZone, FlagLevel, Pitch
+from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.domain.loadout import (
     EMPTY_SLOT,
     HANDS_OVERFULL,
     MODULAR_OVERFLOW,
     NOT_LOADOUT_ITEM,
+    SPARE_MODULAR,
     TOO_MANY_QUIVERS,
+    UNUSED_QUIVER,
     WEAPON_NOT_ALLOWED,
     WRONG_ZONE,
     ZONE_OVERFULL,
@@ -250,7 +253,12 @@ def empty_slots(
 ) -> dict[str, list[CardKey]]:
     """Map each empty-slot warning's subject to the pool keys it names."""
     flags = empty_slot_flags(loadout, pool, db, hero)
-    assert all(f.level is FlagLevel.WARNING and f.code == EMPTY_SLOT for f in flags)
+    assert all(f.level is FlagLevel.WARNING for f in flags)
+    assert all(
+        f.code == {"quiver": UNUSED_QUIVER}.get(f.subject, EMPTY_SLOT)
+        or f.code == SPARE_MODULAR
+        for f in flags
+    )
     return {
         flag.subject: [k for k in sorted(pool) if str(k) in flag.message]
         for flag in flags
@@ -299,8 +307,29 @@ def empty_slots(
             DORINTHEA,
             Loadout(hands=(BOW,)),
             {BOW: 1, QUIVER: 1},
+            {"quiver": [BOW, QUIVER]},
+            id="unused-quiver-beside-bow",
+        ),
+        pytest.param(
+            DORINTHEA,
+            Loadout(hands=(BOW, QUIVER)),
+            {BOW: 1, QUIVER: 2},
             {},
-            id="missing-quiver-is-no-empty-slot",
+            id="quiver-already-equipped",
+        ),
+        pytest.param(
+            DORINTHEA,
+            Loadout(hands=(BALL_BREAKER,)),
+            {BALL_BREAKER: 1, QUIVER: 1},
+            {"hands": [QUIVER]},
+            id="quiver-without-bow-is-hand-item",
+        ),
+        pytest.param(
+            DORINTHEA,
+            Loadout(),
+            {QUIVER: 1},
+            {"hands": [QUIVER]},
+            id="quiver-alone-is-hand-item",
         ),
         pytest.param(
             KAYO,
@@ -327,7 +356,7 @@ def empty_slots(
             DORINTHEA,
             Loadout(HEAD, CHEST, modular=(PLATING,)),
             {HEAD: 1, CHEST: 1, PLATING: 2, LEGS: 1},
-            {"legs": [LEGS, PLATING]},
+            {"legs": [LEGS], str(PLATING): [PLATING]},
             id="zone-open-after-modular",
         ),
         pytest.param(
@@ -373,15 +402,77 @@ def test_empty_slot_flags(
 
 def test_empty_slot_fingerprint_follows_candidates(card_db: CardDatabase) -> None:
     """The ack holds while slot and candidates stay; it lapses when they change."""
-    loadout = Loadout(chest=CHEST)
-    one = empty_slot_flags(loadout, {CHEST: 1, LEGS: 1}, card_db, DORINTHEA)
+    loadout = Loadout()
+    one = empty_slot_flags(loadout, {BALL_BREAKER: 1, LANTERN: 1}, card_db, DORINTHEA)
     again = empty_slot_flags(
-        loadout, Counter({LEGS: 1, CHEST: 1, ANOTHOS: 0}), card_db, DORINTHEA
+        loadout, Counter({LANTERN: 1, BALL_BREAKER: 1, ANOTHOS: 0}), card_db, DORINTHEA
     )
     more = empty_slot_flags(
-        loadout, {CHEST: 1, LEGS: 1, PLATING: 1}, card_db, DORINTHEA
+        loadout, {BALL_BREAKER: 1, LANTERN: 1, PARRY_BLADE: 1}, card_db, DORINTHEA
     )
     assert one == again
     (flag,) = one
-    assert flag.subject == "legs"
+    assert flag.subject == "hands"
     assert flag.fingerprint not in {f.fingerprint for f in more}
+
+
+def test_unused_quiver_condition(card_db: CardDatabase) -> None:
+    """The quiver warning's condition is the bow plus the sorted quivers."""
+    loadout = Loadout(hands=(BOW,))
+    (flag,) = empty_slot_flags(loadout, {BOW: 1, QUIVER: 1}, card_db, DORINTHEA)
+    assert flag.code == UNUSED_QUIVER
+    assert flag.subject == "quiver"
+    assert flag.level is FlagLevel.WARNING
+    expected = Flag.create(
+        FlagLevel.WARNING,
+        UNUSED_QUIVER,
+        "",
+        "quiver",
+        condition={"bow": BOW, "candidates": [QUIVER]},
+    )
+    assert flag.fingerprint == expected.fingerprint
+
+
+def test_unused_quiver_not_for_hero_without_weapons(card_db: CardDatabase) -> None:
+    """No bow can be equipped by Bolfar, so no quiver warning (hands warning only)."""
+    flags = empty_slot_flags(Loadout(), {BOW: 1, QUIVER: 1}, card_db, BOLFAR)
+    assert {f.code for f in flags} == {EMPTY_SLOT}
+
+
+def test_spare_modular_is_one_flag_for_all_zones(card_db: CardDatabase) -> None:
+    """One warning per spare modular key names every open zone; ack follows zones."""
+    pool = {PLATING: 1}
+    (flag,) = empty_slot_flags(
+        Loadout(chest=CHEST), pool | {CHEST: 1}, card_db, DORINTHEA
+    )
+    assert flag.code == SPARE_MODULAR
+    assert flag.subject == str(PLATING)
+    assert flag.level is FlagLevel.WARNING
+    for zone in ("head", "arms", "legs"):
+        assert zone in flag.message
+    expected = Flag.create(
+        FlagLevel.WARNING,
+        SPARE_MODULAR,
+        "",
+        str(PLATING),
+        condition={"card": PLATING, "zones": ["head", "arms", "legs"]},
+    )
+    assert flag.fingerprint == expected.fingerprint
+    (fewer,) = empty_slot_flags(
+        Loadout(chest=CHEST, head=HEAD), pool | {CHEST: 1, HEAD: 1}, card_db, DORINTHEA
+    )
+    assert fewer.fingerprint != flag.fingerprint
+
+
+def test_each_spare_modular_item_gets_its_own_flag(card_db: CardDatabase) -> None:
+    """Zoned items keep per-zone warnings; modular items one flag each."""
+    flags = empty_slot_flags(
+        Loadout(head=HEAD, chest=CHEST, arms=ARMS),
+        {HEAD: 1, CHEST: 1, ARMS: 1, LEGS: 1, PLATING: 1},
+        card_db,
+        DORINTHEA,
+    )
+    assert {(f.code, f.subject) for f in flags} == {
+        (EMPTY_SLOT, "legs"),
+        (SPARE_MODULAR, str(PLATING)),
+    }

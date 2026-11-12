@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T10
+**Next up:** T11
 
 ---
 
@@ -197,6 +197,19 @@ that is not `Done`.
 - **Steps:** 1. `DeckList`: hero, plus zones `main`, `default_loadout`, `side_cards`, `side_equipment`, `demi_heroes`,
   each a `Counter[CardKey]`. 2. Methods `decklist_total`, `match_deck_count`, `total_copies(key)`, `sideboard`. 3.
   Tokens are rejected on construction (the importer drops them).
+- **Status:** Done (2026-11-11). `domain/decklist.py`: `DeckList(hero, db, *, main=, default_loadout=, side_cards=,
+  side_equipment=, demi_heroes=)` (kwargs typed by `ZoneCounts` TypedDict; each a `Mapping[CardKey, int]`, omitted =
+  empty). A frozen, hashable value (equality = hero + zones); zone properties (`main`, `default_loadout`, `side_cards`,
+  `side_equipment`, `demi_heroes`, `sideboard`) return fresh `Counter` copies; `decklist_total` and `match_deck_count`
+  are properties, `total_copies(key)` a method. **Card data** is supplied once, at construction (a `CardDatabase`, not
+  kept): cards are classified into zones then, so counting needs no card data afterwards. Zone semantics: `main` =
+  Fabrary main-deck deck cards incl. Evo Action/Instant equipment and flip cards (`Card.counts_in_match_deck`);
+  `default_loadout` = main-deck loadout equipment/weapons (`is_equipment`/`is_weapon`, possibly more than the slots
+  allow; T12 picks); `side_cards`/`side_equipment` likewise for the sideboard; `demi_heroes` = Demi-Heroes.
+  `match_deck_count` = size of `main` (the default match deck; sideboard is not in it). Raises `DeckListError`
+  (`ValueError`) for tokens, back faces, heroes in a zone, a non-hero `hero`, counts < 1 or a card in the wrong
+  zone (importers must classify before building); `UnknownCardError` for unknown cards. The same key may appear in
+  several zones (e.g. main + side); `total_copies` sums them. Not validated: format, sizes, copy limits, legality (T11).
 - **Done:** `test_totals_follow_spec` checks decklist and match-deck counts on a mixed deck containing mech equipment, a
   demi-hero and a flip card.
 

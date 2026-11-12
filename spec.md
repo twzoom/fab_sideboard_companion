@@ -45,7 +45,7 @@ Legendary cards are limited to 1 copy in every format.
 
 **Decklists below the maximum** are legal but get a warning, since there's currently no reason to bring fewer cards than allowed.
 
-**A card is identified by name and pitch.** Copy limits count each name-and-color separately, so rules, tags and counts all refer to cards by name plus pitch. Cards without pitch, like most equipment and weapons, are identified by name alone.
+**A card is identified by name and pitch.** Copy limits count each name-and-color separately, so rules, tags and counts all refer to cards by name plus pitch. Pitch values are 1 (red), 2 (yellow) and 3 (blue), plus one purple card that pitches for 4. Cards without pitch, like most equipment and weapons and some deck cards, get pitch 0 ("white") and are shown by name alone. White is an ordinary pitch value everywhere: "same pitch" in tag picks and fixes, and its own group in the pitch curve.
 
 **What the counts include.** Decklist totals include deck cards, equipment, weapons and Demi-Heroes. Match-deck counts include deck cards only: Mechanologist action equipment and cards that flip into a Demi-Hero count; equipment and weapons in zones, Demi-Hero cards, the hero and tokens don't.
 

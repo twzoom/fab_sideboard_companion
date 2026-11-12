@@ -5,6 +5,10 @@ plans as **rules** (intent), re-resolves them against the current decklist whene
 tournament-ready matchup notes as a PDF. `spec.md` is the product spec; `plan.md` is the task-by-task plan
 (milestones M1–M6). Read the relevant spec section before implementing a feature.
 
+**Progress tracking:** `plan.md` has a "Next up" line near the top and a `- **Status:**` line on each finished
+task. When asked to "do the next item", start from "Next up". When a task is finished, set its status to
+`Done (YYYY-MM-DD)` with notes later tasks need (names chosen, deviations from the plan), and advance "Next up".
+
 ## Stack
 
 - Python 3.14, src layout: `src/fab_sideboard_companion/`
@@ -68,7 +72,8 @@ After creating/modifying Python files:
 
 - **Formats:** each deck has exactly one. CC: decklist ≤ 80, match deck ≥ 60 (over 60 only in fat-deck
   matchups), ≤ 3 copies. SAGE: decklist ≤ 55, match deck exactly 40, ≤ 2 copies. Legendary: 1 copy everywhere.
-- **Card identity is name + pitch** (name alone for pitchless cards). Copy limits, tags, rules and counts all
+- **Card identity is name + pitch.** Pitchless cards use `Pitch.WHITE` (0), never `None`; it is falsy, so never
+  write `if pitch:`. Pitch 4 (purple) exists for one card. Copy limits, tags, rules and counts all
   use this key.
 - **Counting:** hero and tokens never count. Decklist totals include deck cards, equipment, weapons and
   Demi-Heroes. Match-deck counts include deck cards only (incl. Mechanologist action equipment and cards that
@@ -92,6 +97,8 @@ After creating/modifying Python files:
 - Card data comes only from the pinned card database; never edit card data by hand (except a documented
   override file for missing SAGE legality).
 - The engine must not depend on `ui` or `pdf`; those depend on the engine.
+- Every new test folder needs an `__init__.py` with a docstring (`tests` is a package; ruff D104). Imports used
+  only in annotations go under `if TYPE_CHECKING:` (ruff TC003), which is safe because 3.14 annotations are lazy.
 - Claude hooks (`.claude/hooks/*.py`) run via `uv run --no-project`: `python3` here is the Microsoft Store
   stub and `jq` is not installed, so neither may be used in hooks. Edits get ruff fix+format, leftover lint
   errors come back as hook feedback; Stop runs pyrefly once (honours `stop_hook_active`, no loops). Hooks that run

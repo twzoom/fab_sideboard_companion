@@ -1,0 +1,57 @@
+"""Core enums shared across the domain, engine, store and UI."""
+
+from enum import IntEnum, StrEnum
+
+
+class Format(StrEnum):
+    """A constructed format a deck is built for (one per deck)."""
+
+    CC = "CC"
+    SAGE = "SAGE"
+
+
+class Pitch(IntEnum):
+    """Pitch value of a card; the member name is its color.
+
+    WHITE (0) marks cards without pitch (most equipment and weapons, some deck
+    cards), so card keys never carry ``None``. It is falsy: never test pitch
+    with ``if pitch:``, compare against ``Pitch.WHITE`` instead.
+    """
+
+    WHITE = 0
+    RED = 1
+    YELLOW = 2
+    BLUE = 3
+    PURPLE = 4  # a single card in the game pitches for 4
+
+
+class EquipZone(StrEnum):
+    """Equipment zone an equipment card occupies (hands are `HandUse`)."""
+
+    HEAD = "head"
+    CHEST = "chest"
+    ARMS = "arms"
+    LEGS = "legs"
+
+
+class HandUse(StrEnum):
+    """How many hand slots a weapon or off-hand item takes."""
+
+    ONE_HANDED = "one_handed"
+    TWO_HANDED = "two_handed"
+    OFF_HAND = "off_hand"
+
+
+class FlagLevel(StrEnum):
+    """Severity of a flag: error blocks Ready, warning until acked, info never."""
+
+    ERROR = "error"
+    WARNING = "warning"
+    INFO = "info"
+
+
+class TurnOrder(StrEnum):
+    """Whether to go first or second in a matchup."""
+
+    FIRST = "first"
+    SECOND = "second"

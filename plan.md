@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T2
+**Next up:** T3
 
 ---
 
@@ -45,6 +45,10 @@ that is not `Done`.
   and ordered by name, then pitch (white sorts first). 3. `__str__` gives "Name (red)", or just "Name" for white.
 - **Done:** `test_card_key_identity_by_name_and_pitch` passes: same name with a different pitch gives keys that are not
   equal, and a white key is equal to itself. `test_sorting_mixes_white_and_pitched` passes.
+- **Status:** Done (2026-11-11). `CardKey` is a `@dataclass(frozen=True, order=True, slots=True)` (not pydantic), so
+  it works as a dict key / `Counter` key and as a field type in T3's pydantic `Card`. `pitch` defaults to
+  `Pitch.WHITE`, so `CardKey("Name")` is a white card. A blank name raises `ValueError`. No int→`Pitch` coercion:
+  T6 mapping must pass a real `Pitch`.
 
 ### T3: Card model + classification properties
 

@@ -75,6 +75,12 @@ class Card(BaseModel):
     Living Legend cards (e.g. ``Nebula Blade``) are just not CC legal. It does
     not change ``legality``, which already excludes Living Legends.
 
+    ``hybrid_supertypes`` holds the two supertype sets of a hybrid card
+    (``"Guardian / Warrior"``: ``({"guardian"}, {"warrior"})``) and is empty for
+    other cards; ``classes`` and ``talents`` still hold both sides. ``essence``
+    is the supertypes a hero's Essence keyword lets its deck include (empty for
+    other cards).
+
     ``legality`` and ``banned`` are per format; a format missing from a dict
     means not legal / not banned. The model is frozen but not hashable (it holds
     dicts): use ``key`` for identity.
@@ -90,6 +96,8 @@ class Card(BaseModel):
     keywords: SlugSet
     classes: SlugSet
     talents: SlugSet
+    hybrid_supertypes: tuple[SlugSet, ...]
+    essence: SlugSet
     legendary: bool
     equip_zone: EquipZone | None
     hand_use: HandUse | None
@@ -98,6 +106,11 @@ class Card(BaseModel):
     living_legend: bool
     legality: dict[Format, bool]
     banned: dict[Format, bool]
+
+    @property
+    def supertypes(self) -> frozenset[str]:
+        """Classes and talents (CR 2.11.6); empty for generic cards."""
+        return self.classes | self.talents
 
     @property
     def is_hero(self) -> bool:

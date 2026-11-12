@@ -3691,5 +3691,650 @@
     "tcgplayer_url": "https://www.tcgplayer.com/product/261437?Language=English&Printing=1st+Edition+Cold+Foil"
    }
   ]
+ },
+ {
+  "unique_id": "NWf8zDGMgnph8dnzkmng6",
+  "name": "A Bit off the Side",
+  "color": "Red",
+  "pitch": "1",
+  "cost": "0",
+  "power": "",
+  "defense": "3",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Guardian",
+   "Warrior",
+   "Action"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Go again"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "Until end of turn, axes you control get \"When this hits a hero, they discard a card.\"\n\n**Go again**",
+  "functional_text_plain": "Until end of turn, axes you control get \"When this hits a hero, they discard a card.\"\nGo again",
+  "type_text": "Guardian / Warrior Action",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "mPRJRT6tj7dqQCMqrHhtP",
+    "set_printing_unique_id": "8GLr9TQr8WMWCm8k8RRMC",
+    "id": "OMN243",
+    "set_id": "OMN",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "M",
+    "expansion_slot": true,
+    "artists": [
+     "Tomasz Jedruszek"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/OMN243.webp",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "695292",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/695292?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "h69dw7hjbgHDzMgzWbwHP",
+    "set_printing_unique_id": "8GLr9TQr8WMWCm8k8RRMC",
+    "id": "OMN243",
+    "set_id": "OMN",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "M",
+    "expansion_slot": true,
+    "artists": [
+     "Tomasz Jedruszek"
+    ],
+    "art_variations": [
+     "EA"
+    ],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/OMN243-CF.webp",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "695302",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/695302?Language=English&Printing=Cold+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "7BHmLFHMLWwnzR7Fhf667",
+  "name": "Glistening Steelblade",
+  "color": "Yellow",
+  "pitch": "2",
+  "cost": "1",
+  "power": "",
+  "defense": "3",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Warrior",
+   "Action"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Dorinthea Specialization",
+   "Go again"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [
+   "Go again"
+  ],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Dorinthea Specialization**\n\nYour next Dawnblade attack this turn has **go again**.\n\nWhenever Dawnblade hits a hero this turn, put a +1{p} counter on it.\n\n**Go again**",
+  "functional_text_plain": "Dorinthea Specialization\nYour next Dawnblade attack this turn has go again.\nWhenever Dawnblade hits a hero this turn, put a +1{p} counter on it.\nGo again",
+  "type_text": "Warrior Action",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "NDjHqNJrckK6pjK7LwfMW",
+   "kTzjGBrWbwncJCt7wLTrH",
+   "KGqRPDfRrnPqdj7Cm76fr",
+   "Djhg6DMpCpFHD9rcPNFrN",
+   "NJJCGNjdCFzrjLqGfL6mR"
+  ],
+  "cards_referenced_by": [
+   "rWqFtWTCDnrgzPJthDHkR"
+  ],
+  "printings": [
+   {
+    "unique_id": "qNWTDgbTHdP7t69dfF6B6",
+    "set_printing_unique_id": "L8TtnhCrGPchHjbJqNj86",
+    "id": "DVR008",
+    "set_id": "DVR",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Carlos Cruchaga"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/DVR008.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "273127",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/273127?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "mgwmRHJf7wcK7bGMCJNMJ",
+    "set_printing_unique_id": "cWmBzGKHW8GwtJddbDhLJ",
+    "id": "GEM118",
+    "set_id": "GEM",
+    "edition": "N",
+    "foiling": "R",
+    "rarity": "P",
+    "expansion_slot": false,
+    "artists": [
+     "Carlos Cruchaga"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/GEM118-RF.webp",
+    "image_rotation_degrees": 0
+   }
+  ]
+ },
+ {
+  "unique_id": "RHrBnDBNJwLh8PDLGBmch",
+  "name": "Blood on Her Hands",
+  "color": "Yellow",
+  "pitch": "2",
+  "cost": "0",
+  "power": "",
+  "defense": "3",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Warrior",
+   "Action"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Kassai Specialization"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [
+   "Go again"
+  ],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Kassai Specialization**\n\nAs an additional cost to play Blood on Her Hands, destroy any number of Copper you control. Choose that many modes. You may choose each mode twice;\n\n- Target 1H weapon's attacks get +1{p} this turn.\n- Target 1H weapon's attacks get **go again** this turn.\n- Target 1H weapon may attack twice this turn.\n\n**Go again**",
+  "functional_text_plain": "Kassai Specialization\nAs an additional cost to play Blood on Her Hands, destroy any number of Copper you control. Choose that many modes. You may choose each mode twice;\n\nTarget 1H weapon's attacks get +1{p} this turn.\nTarget 1H weapon's attacks get go again this turn.\nTarget 1H weapon may attack twice this turn.\n\nGo again",
+  "type_text": "Warrior Action",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "gzDGmdfm6gHWctgrcgfKf",
+   "GwMRRqcL8rDHFRDTfqWzt",
+   "ffKGNQcWnLkfQD7w66MRL",
+   "wWmP8RJRq7MWk7kBh9q7w"
+  ],
+  "printings": [
+   {
+    "unique_id": "nRfDzJKPcpPbLcDwDdhTG",
+    "set_printing_unique_id": "KQGqrFhCnDmkNFcbLBNhp",
+    "id": "EVR055",
+    "set_id": "EVR",
+    "edition": "F",
+    "foiling": "S",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Othon Nikolaidis"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/EVR055.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "261358",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/261358?Language=English&Printing=1st+Edition+Normal"
+   },
+   {
+    "unique_id": "M7bRLjbgwmmbhq9HmmWTg",
+    "set_printing_unique_id": "KQGqrFhCnDmkNFcbLBNhp",
+    "id": "EVR055",
+    "set_id": "EVR",
+    "edition": "F",
+    "foiling": "R",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Othon Nikolaidis"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/EVR055.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "261358",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/261358?Language=English&Printing=1st+Edition+Rainbow+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "LfddJTKKb9HwPzHMBH9w9",
+  "name": "Sink Below",
+  "color": "Red",
+  "pitch": "1",
+  "cost": "0",
+  "power": "",
+  "defense": "4",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Generic",
+   "Defense Reaction"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "You may put a card from your hand on the bottom of your deck. If you do, draw a card.",
+  "functional_text_plain": "You may put a card from your hand on the bottom of your deck. If you do, draw a card.",
+  "type_text": "Generic Defense Reaction",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": true,
+  "silver_age_banned_start": "2025-10-19T00:00:00.000Z",
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "MPgFfdQBQG9cWRwn8dbkq",
+    "set_printing_unique_id": "rW8hnzQk9DFq89t6Gm9cH",
+    "id": "1HP408",
+    "set_id": "1HP",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Vlad Varlamov"
+    ],
+    "art_variations": [],
+    "flavor_text": "Those blessed with Aether have an incredible gift - the power to shape the fabric of reality.",
+    "flavor_text_plain": "Those blessed with Aether have an incredible gift - the power to shape the fabric of reality.",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/1HP408.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "271203",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/271203?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "dQfnBmtrNDkN8w9MHQdmQ",
+    "set_printing_unique_id": "nLHMCLWr6cnfBgpFjKLWW",
+    "id": "ANQ034",
+    "set_id": "ANQ",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Vlad Varlamov"
+    ],
+    "art_variations": [
+     "AB"
+    ],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/ANQ034.webp",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "678587",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/678587?Language=English&Printing=Normal"
+   }
+  ]
+ },
+ {
+  "unique_id": "rWqFtWTCDnrgzPJthDHkR",
+  "name": "Hala Goldenhelm",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "3",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Warrior",
+   "Mentor"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [
+   "Go again"
+  ],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "While Hala is face down in arsenal, at the start of your turn, you may turn her face up.\n\nWhile Hala is face up in arsenal, whenever a sword attack you control hits, it gains **go again** and put a lesson counter on Hala. Then if there are 2 or more lesson counters on Hala, banish her, search your deck for Glistening Steelblade, put it face up in arsenal, and shuffle.",
+  "functional_text_plain": "While Hala is face down in arsenal, at the start of your turn, you may turn her face up.\nWhile Hala is face up in arsenal, whenever a sword attack you control hits, it gains go again and put a lesson counter on Hala. Then if there are 2 or more lesson counters on Hala, banish her, search your deck for Glistening Steelblade, put it face up in arsenal, and shuffle.",
+  "type_text": "Warrior Mentor",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": false,
+  "commoner_legal": false,
+  "ll_legal": false,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "7BHmLFHMLWwnzR7Fhf667"
+  ],
+  "printings": [
+   {
+    "unique_id": "GNNCcJW6KFMRcpDRGRbWK",
+    "set_printing_unique_id": "L8TtnhCrGPchHjbJqNj86",
+    "id": "DVR007",
+    "set_id": "DVR",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Federico Musetti"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/DVR007.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "273125",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/273125?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "MhCRwRpBdWjkcJBFQ6JMK",
+    "set_printing_unique_id": "Cbc6mFhKFNdqtCTJ9wwGJ",
+    "id": "LGS144",
+    "set_id": "LGS",
+    "edition": "N",
+    "foiling": "R",
+    "rarity": "P",
+    "expansion_slot": false,
+    "artists": [
+     "Federico Musetti"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/promos/LGS144.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "500695",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/500695?Language=English&Printing=Rainbow+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "hNtpt77b8dGgTbkCqzCLB",
+  "name": "Comet Storm // Shock",
+  "color": "Red",
+  "pitch": "1",
+  "cost": "2",
+  "power": "",
+  "defense": "3",
+  "health": "",
+  "intelligence": "",
+  "arcane": "6",
+  "types": [
+   "Wizard",
+   "Action",
+   "Lightning",
+   "Instant"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Meld"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Meld**\n\nDeal 5 arcane damage to any target.\n\n//\n\nDeal 1 arcane damage to any target.",
+  "functional_text_plain": "Meld\nDeal 5 arcane damage to any target.\n//\nDeal 1 arcane damage to any target.",
+  "type_text": "Wizard Action // Lightning Instant",
+  "played_horizontally": true,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "HnrcPrJhTPgbJQTbKzjdH",
+    "set_printing_unique_id": "Cbc6mFhKFNdqtCTJ9wwGJ",
+    "id": "LGS335",
+    "set_id": "LGS",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "P",
+    "expansion_slot": false,
+    "artists": [
+     "Simon Dominic",
+     "Olga Tereshenko"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/promos/LGS335.png",
+    "image_rotation_degrees": 0
+   },
+   {
+    "unique_id": "tBqm7PKRQqMJgPW9cbkND",
+    "set_printing_unique_id": "9PtBdQJFckLF9fgWQNdMM",
+    "id": "OSC013",
+    "set_id": "OSC",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "R",
+    "expansion_slot": false,
+    "artists": [
+     "Simon Dominic",
+     "Olga Tereshenko"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://d2wlb52bya4y8z.cloudfront.net/media/cards/large/OSC013.webp",
+    "image_rotation_degrees": 270,
+    "tcgplayer_product_id": "577242",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/577242?Language=English&Printing=Normal"
+   }
+  ]
+ },
+ {
+  "unique_id": "kzBc7Bmrk7TfHNwhQK6Lj",
+  "name": "Copper Cog",
+  "color": "Blue",
+  "pitch": "3",
+  "cost": "0",
+  "power": "",
+  "defense": "",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Mechanologist",
+   "Action",
+   "Cog",
+   "Item"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Unlimited",
+   "Crank"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Unlimited**\n\n**Crank**\n\nThis enters the arena with 2 steam counters. At the start of your turn, destroy this unless you remove a steam counter from it.",
+  "functional_text_plain": "Unlimited\nCrank\nThis enters the arena with 2 steam counters. At the start of your turn, destroy this unless you remove a steam counter from it.",
+  "type_text": "Mechanologist Action - Cog Item",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "bckcHNQM6rMrCjTRc7mNL",
+    "set_printing_unique_id": "j76qTFctqc8krqh9GKGmT",
+    "id": "FAB351",
+    "set_id": "FAB",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "P",
+    "expansion_slot": false,
+    "artists": [
+     "Galih M"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://d2wlb52bya4y8z.cloudfront.net/media/cards/large/FAB351-CF.webp",
+    "image_rotation_degrees": 0
+   },
+   {
+    "unique_id": "Dt7dnhRgBTdPz6LwhDF8J",
+    "set_printing_unique_id": "7BqWG8Lr8FRNHwWtP8GN6",
+    "id": "SEA021",
+    "set_id": "SEA",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "R",
+    "expansion_slot": false,
+    "artists": [
+     "Galih M"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2025-SEA/EN/SEA021.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "634587",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/634587?Language=English&Printing=Normal"
+   }
+  ]
  }
 ]

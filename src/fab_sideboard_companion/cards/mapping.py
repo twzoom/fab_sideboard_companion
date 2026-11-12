@@ -136,6 +136,76 @@ def _banned(raw: RawCard) -> dict[Format, bool]:
     return {Format.CC: raw.cc_banned, Format.SAGE: raw.silver_age_banned}
 
 
+SUPERTYPES = CLASSES | TALENTS
+"""Every supertype (CR 2.11.6: a supertype is either a class or a talent)."""
+
+
+def _supertype_words(text: str) -> list[str]:
+    return [to_slug(word) for word in text.split()]
+
+
+def map_hybrid(raw: RawCard) -> tuple[frozenset[str], ...]:
+    """Return the two supertype sets of a hybrid card, or ``()`` if not hybrid.
+
+    A hybrid card prints ``[SUPERTYPES-1] / [SUPERTYPES-2]`` in its type line
+    (CR 2.14.1b), e.g. ``"Guardian / Warrior Action"``; ``types`` holds both
+    sides without the slash, so the sides come from ``type_text``. Split cards
+    (``" // "``, e.g. ``Comet Storm // Shock``) are not hybrid: they have the
+    supertypes of both halves.
+
+    Raises:
+        ValueError: if the type line does not split into two supertype sets
+            that together are the card's classes and talents.
+
+    """
+    text = raw.type_text
+    if " / " not in text:
+        return ()
+    left, right = text.split(" / ", 1)
+    first = _supertype_words(left)
+    second: list[str] = []
+    for word in _supertype_words(right):
+        if word not in SUPERTYPES:
+            break
+        second.append(word)
+    supertypes = _slugs(raw.types) & SUPERTYPES
+    sides = (frozenset(first), frozenset(second))
+    if (
+        " // " in text
+        or not set(first) <= SUPERTYPES
+        or not all(sides)
+        or sides[0] | sides[1] != supertypes
+    ):
+        msg = f"{raw.name}: cannot read the hybrid type line {text!r}"
+        raise ValueError(msg)
+    return sides
+
+
+def map_essence(raw: RawCard) -> frozenset[str]:
+    """Return the supertypes a hero's Essence keyword grants (CR 8.3.16).
+
+    ``"Essence of Earth and Lightning"`` grants earth and lightning. card.json
+    splits a three-part list at its commas (``Bravo, Star of the Show``:
+    ``"Essence of Earth", "Ice", "and Lightning"``), so the keywords right
+    after an Essence keyword that are only supertypes (and ``and``) belong to it.
+    """
+    granted: set[str] = set()
+    in_essence = False
+    for keyword in raw.card_keywords:
+        words = _supertype_words(keyword)
+        if words[:2] == ["essence", "of"]:
+            in_essence = True
+            words = words[2:]
+        elif not in_essence:
+            continue
+        words = [word for word in words if word != "and"]
+        if not words or not set(words) <= SUPERTYPES:
+            in_essence = False
+            continue
+        granted.update(words)
+    return frozenset(granted)
+
+
 def map_card(
     raw: RawCard,
     *,
@@ -164,6 +234,8 @@ def map_card(
         keywords=keywords,
         classes=types & CLASSES,
         talents=types & TALENTS,
+        hybrid_supertypes=map_hybrid(raw),
+        essence=map_essence(raw),
         legendary="legendary" in keywords,
         equip_zone=_single(raw.name, zones, "equipment zone"),
         hand_use=_single(raw.name, hands, "hand use"),

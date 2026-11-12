@@ -91,6 +91,9 @@ After creating/modifying Python files:
   rules, tag rankings used by hero-specific tag rules) → general rules by priority (skips on protected items
   get an info flag) → hero-specific rules by priority → validate and attach flags. Every action is checked
   before being applied; nothing is undone later. Resolution must be deterministic.
+- **Card pool (T11, `formats/validate.py`):** a card's classes + talents must be a subset of the hero's (plus the
+  hero's Essence); generic cards fit anyone; a hybrid card (`A / B`) needs one side; `[X] Specialization` needs hero
+  moniker X. Hero deckbuilding text (Shiyana, Brutus, ...) is not applied.
 - **Flags:** Error blocks Ready; Warning blocks Ready until acknowledged; Info never blocks.
 - **Matchup status:** Ready / Needs attention / Archived. Never delete a matchup automatically.
 - **Change handling (M5):** syncs and card-DB updates are staged and reviewed by outcome; matchups keep using the

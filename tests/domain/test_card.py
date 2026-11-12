@@ -24,6 +24,8 @@ def make_card(
         "keywords": frozenset(),
         "classes": frozenset(),
         "talents": frozenset(),
+        "hybrid_supertypes": (),
+        "essence": frozenset(),
         "legendary": False,
         "equip_zone": None,
         "hand_use": None,

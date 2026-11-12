@@ -71,6 +71,13 @@ There are no separate class/talent fields: classes and talents are the class and
 `Lightning`, `Royal`, `Chaos`, `Revered`, `Reviled`, `Mystic`, ...). T6 needs a fixed list of class and
 talent names to split them out: `CLASSES` and `TALENTS` in `cards/mapping.py`.
 
+**Hybrid cards** (`"Guardian / Warrior Action"`, 82 names) list both sides in `types`; only `type_text` has the
+` / ` that separates the two supertype sets, so `map_hybrid` reads the sides from it (`Card.hybrid_supertypes`).
+Split cards use ` // ` (`Comet Storm // Shock`) and are not hybrid. **Essence** (`"Essence of Earth and
+Lightning"`) on 19 heroes maps to `Card.essence`; `Bravo, Star of the Show` has it split at the commas
+(`"Essence of Earth", "Ice", "and Lightning"`), which `map_essence` joins back. **Specialization** is the keyword
+`"<moniker> Specialization"` (`"Dromai or Fai Specialization"` names two heroes); there is no moniker field.
+
 **Legendary** is the keyword `"Legendary"` in `card_keywords` (91 cards), not a rarity: legendary cards
 are printed in many rarities.
 

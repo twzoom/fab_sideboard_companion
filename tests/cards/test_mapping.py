@@ -98,7 +98,7 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
         "equip_zone": None, "hand_use": None, "is_equipment": True,
     },
     CardKey("Aurora, Shooting Star"): {  # Living Legend hero
-        "is_hero": True, "legality": NEITHER, "banned": NEITHER,
+        "essence": {"lightning"}, "is_hero": True, "legality": NEITHER, "banned": NEITHER,
         "classes": {"runeblade"}, "talents": {"elemental"}, "living_legend": True,
         "counts_toward_decklist": False,
     },
@@ -130,6 +130,19 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
     CardKey("A Drop in the Ocean", Pitch.BLUE): {
         "legendary": True, "talents": {"mystic"}, "classes": set(),
     },
+    CardKey("A Bit off the Side", Pitch.RED): {  # hybrid "Guardian / Warrior"
+        "classes": {"guardian", "warrior"},
+        "hybrid_supertypes": (frozenset({"guardian"}), frozenset({"warrior"})),
+        "supertypes": {"guardian", "warrior"}, "essence": set(),
+    },
+    CardKey("Comet Storm // Shock", Pitch.RED): {  # split card: not hybrid
+        "supertypes": {"wizard", "lightning"}, "hybrid_supertypes": (),
+    },
+    CardKey("Sink Below", Pitch.RED): {"supertypes": set()},  # generic
+    CardKey("Glistening Steelblade", Pitch.YELLOW): {
+        "keywords": {"dorinthea-specialization", "go-again"},
+    },
+    CardKey("Copper Cog", Pitch.BLUE): {"keywords": {"unlimited", "crank"}},
 }  # fmt: skip
 
 
@@ -279,6 +292,33 @@ def _pinned_card_json() -> Path | None:
     return path if path.exists() else None
 
 
+def test_essence_split_at_commas_is_joined() -> None:
+    """card.json splits "Essence of Earth, Ice, and Lightning" at its commas."""
+    raw = _raw("Aurora, Shooting Star") | {
+        "card_keywords": ["Essence of Earth", "Ice", "and Lightning", "Go again"]
+    }
+    assert map_card(RawCard.model_validate(raw)).essence == {
+        "earth",
+        "ice",
+        "lightning",
+    }
+
+
+@pytest.mark.parametrize(
+    "type_text",
+    [
+        "Guardian / Action",  # right side has no supertype
+        "Guardian / Wizard Action",  # sides differ from the types
+        "Guardian Action / Warrior",  # left side is not only supertypes
+        "Guardian / Warrior Action // Generic Instant",  # hybrid split card
+    ],
+)
+def test_unreadable_hybrid_type_line_fails(type_text: str) -> None:
+    raw = _raw("A Bit off the Side", "1") | {"type_text": type_text}
+    with pytest.raises(ValueError, match="hybrid type line"):
+        map_card(RawCard.model_validate(raw))
+
+
 @pytest.mark.slow
 def test_map_full_pinned_card_json() -> None:
     path = _pinned_card_json()
@@ -298,6 +338,15 @@ def test_map_full_pinned_card_json() -> None:
     assert "Fyendal's Spring Tunic" not in back_faces
     flips = [card.key.name for card in cards.values() if card.flips_to_demi_hero]
     assert flips == ["Singularity"]
+    hybrids = {card.key.name for card in cards.values() if card.hybrid_supertypes}
+    assert len(hybrids) == 82
+    essence = {card.key.name for card in cards.values() if card.essence}
+    assert len(essence) == 19
+    assert cards[CardKey("Bravo, Star of the Show")].essence == {
+        "earth",
+        "ice",
+        "lightning",
+    }
     deck_equipment = [card for card in cards.values() if card.is_deck_equipment]
     assert len(deck_equipment) == 25 + 13
     assert all(card.counts_in_match_deck for card in deck_equipment)

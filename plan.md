@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T11 (T12 and T13 were done before T11 while the owner decides T11's scope; continue with T14 after T11)
+**Next up:** T14
 
 ---
 
@@ -217,9 +217,34 @@ that is not `Done`.
 
 - **Files:** `pkg/formats/validate.py`, `tests/formats/test_validate_deck.py`
 - **Steps:** 1. Exactly one hero. 2. Decklist over the maximum is an error; under it is a warning. 3. Copy limits by
-  `CardKey`, with legendary capped at 1. 4. Illegal or banned card is an error. Owner decision: no class/talent-vs-hero
-  check (Fabrary already validates decklist legality).
+  `CardKey`, with legendary capped at 1. 4. Illegal or banned card is an error. 5. Owner decision (reversed
+  2026-11-11): every card's classes and talents must fit the hero's, per the official deckbuilding rules (generic,
+  hybrid, Specialization, Essence).
 - **Done:** `test_deck_validation_cases` passes, parametrized with one case per rule.
+- **Status:** Done (2026-11-11). `formats/validate.py`: `validate_deck(decklist, db, fmt) -> FlagSet` (the card db is
+  an argument, as in T12/T13; SAGE raises `NotImplementedError` via `rules_for` until T66). Codes (module
+  constants, all errors except the size warning): `deck.hero_not_legal` / `deck.hero_banned` (deck hero; condition
+  card+format), `deck.decklist_too_large` (error) / `deck.decklist_under_max` (warning; condition total+max, subject
+  `"decklist"`), `deck.too_many_copies` (`total_copies` over all zones; card+count+max), `deck.card_not_legal` /
+  `deck.card_banned` (card+format), `deck.supertype_mismatch`, `deck.specialization_mismatch`,
+  `deck.mentor_needs_young_hero` (card+hero), `deck.not_in_card_pool` (Ephemeral/Incarnate; card+keyword). Card
+  subjects are `str(key)`. Match-deck size is not checked here (T42). **Reusable for T42/T68/T69:**
+  `legality_flags(card, fmt)` (hero codes when the card is a hero, so T69 can call it on the opponent hero or use
+  its own code), `copy_limit(card, rules)` (None = Unlimited keyword, `legendary_copies` for Legendary),
+  `copy_limit_flag(card, count, rules)`, `card_pool_flags(card, hero)`, `hero_supertypes`, `specializations`,
+  `has_moniker`. **Class/talent rule (CR on rules.fabtcg.com):** card supertypes = classes | talents (2.11.6,
+  `Card.supertypes`), generic = none (2.14.1a); a card fits if its supertypes are a subset of the hero's (1.1.3) plus
+  the hero's Essence supertypes (8.3.16); a hybrid card fits if either side does (1.1.3b/2.14.1b); split cards
+  (`A // B`) need both halves' supertypes; `[X] Specialization` needs the hero's moniker X (8.3.7, 2.7.3; moniker
+  taken as a whole-word run in the name before the first comma, `Dromai or Fai` names two); Mentor needs a young
+  hero (8.1.10a); Ephemeral/Incarnate can't be in a deck (8.3.21a/8.3.46a). Applies to every zone incl.
+  equipment, weapons and Demi-Heroes. Not applied (hero text, reported to the owner): Shiyana (any
+  specialization), Brutus (clash cards of any class), The Librarian (Tome cards), Emperor (red cards only),
+  Brevant (any number of Chivalry), Ruu'di. **Mapping:** new required `Card` fields `hybrid_supertypes`
+  (two sets from the ` / ` in `type_text`, `()` otherwise; `map_hybrid` raises on an unreadable line) and `essence`
+  (`map_essence`, joins Bravo's comma-split keyword); `SUPERTYPES` in `cards/mapping.py`. Fixture: added 7 verbatim
+  cards (A Bit off the Side, Glistening Steelblade, Blood on Her Hands, Sink Below, Hala Goldenhelm, Comet Storm //
+  Shock, Copper Cog; 44 cards). Tests: `tests/formats/test_validate_deck.py`.
 
 ### T12: Loadout model + slot validation
 

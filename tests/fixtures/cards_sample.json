@@ -3599,5 +3599,97 @@
     ]
    }
   ]
+ },
+ {
+  "unique_id": "7WhjMkMzcRQ9M7cpzFcpH",
+  "name": "Dreadbore",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Ranger",
+   "Weapon",
+   "Bow",
+   "2H"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [
+   "Once per Turn Action"
+  ],
+  "ability_and_effect_keywords": [
+   "Go again"
+  ],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Once per Turn Action** - {r}: You may put an arrow card from your hand face up into an empty arsenal zone you control. If you do, it gains +1{p} until end of turn. **Go again**\n\nArrows you control have \"Defense reactions can't be played from hand this chain link.\"",
+  "functional_text_plain": "Once per Turn Action - {r}: You may put an arrow card from your hand face up into an empty arsenal zone you control. If you do, it gains +1{p} until end of turn. Go again\nArrows you control have \"Defense reactions can't be played from hand this chain link.\"",
+  "type_text": "Ranger Weapon - Bow (2H)",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "dTzJmJkKpJMt8dNTbCm96",
+    "set_printing_unique_id": "KQGqrFhCnDmkNFcbLBNhp",
+    "id": "EVR087",
+    "set_id": "EVR",
+    "edition": "F",
+    "foiling": "S",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Junaidi Lim"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/EVR087.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "261437",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/261437?Language=English&Printing=1st+Edition+Normal"
+   },
+   {
+    "unique_id": "RP8JLHmhBjdGJChHtn8hc",
+    "set_printing_unique_id": "KQGqrFhCnDmkNFcbLBNhp",
+    "id": "EVR087",
+    "set_id": "EVR",
+    "edition": "F",
+    "foiling": "C",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Junaidi Lim"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/EVR087.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "261437",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/261437?Language=English&Printing=1st+Edition+Cold+Foil"
+   }
+  ]
  }
 ]

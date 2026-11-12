@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T11
+**Next up:** T11 (T12 was done before T11 while the owner decides T11's scope; continue with T13 after T11)
 
 ---
 
@@ -231,6 +231,27 @@ that is not `Done`.
   equipment zone (head/chest/arms/legs); if there are not enough unfilled zones for all of them, that configuration
   gets an error flag.
 - **Done:** `test_loadout_slots` covers a legal loadout, 2H + 1H (error), and two head items (error).
+- **Status:** Done (2026-11-11), before T11 (T11 deferred while the owner decides its scope). `domain/loadout.py`:
+  frozen slotted `Loadout(head=, chest=, arms=, legs=, hands=(), modular=())`; zone fields are `CardKey | None`,
+  `hands` (weapons, off-hands, quivers; a 2H weapon listed once) and `modular` (zone-less Modular equipment) are
+  tuples sorted on construction, so equality ignores order and duplicates (two copies of a 1H) are kept. Views:
+  `zone(EquipZone)`, `zones` (filled, zone order), `free_zones`, `items` (all keys with repeats, for T39/T42's
+  "item must be in the decklist", which `validate` does not check). Build new loadouts with
+  `dataclasses.replace` (T39: equipping a 2H = `replace(lo, hands=(weapon,))`). A `Loadout` may hold illegal
+  configurations (needed to express "two head items" = a head card in another zone slot). `validate(loadout, db:
+  CardDatabase) -> FlagSet` (same card-data type as T10; unknown keys raise `UnknownCardError`), errors only, codes
+  as module constants: `loadout.not_loadout_item` (deck equipment, back faces, deck cards; condition card+slot),
+  `loadout.wrong_zone` (card in a slot its data does not allow; card+slot), `loadout.zone_overfull` (two items whose
+  card zone is the same; zone+sorted cards), `loadout.hands_overfull` (sorted hand cards), `loadout.too_many_quivers`,
+  `loadout.modular_overflow` (modular cards + free-zone count). Subjects: zone name, `"hands"`, `"modular"`. Hands:
+  2H costs 2 slots, 1H/off-hand/quiver 1; one quiver is free beside a 2H weapon with the `bow` subtype (all bows in
+  v8.2.0 are 2H; a quiver beside a non-bow 2H is overfull); at most one quiver; Ranger restriction not checked.
+  Modular: a modular card may also sit in an explicit zone slot (for T39 "X in chest"); `assign_modular(loadout) ->
+  ModularAssignment(placed=((key, zone), ...), unplaced=(...))` places sorted modular keys into free zones in zone
+  order (head, chest, arms, legs), for display/PDF. T13 can build its `Loadout` from main equipment by card data
+  (`equip_zone`/`hand_use`/modular) and use `validate` to detect overflow. Fixture: added `Dreadbore` (2H bow,
+  verbatim; 36 cards). Tests: `test_loadout_slots` (parametrized), `test_modular_assignment_is_deterministic`,
+  `test_fingerprint_follows_condition`, `test_loadout_views`, `test_unknown_card_raises`.
 
 ### T13: Default loadout derivation
 

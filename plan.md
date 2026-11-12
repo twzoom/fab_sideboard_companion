@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T7
+**Next up:** T8
 
 ---
 
@@ -149,6 +149,17 @@ that is not `Done`.
 - **Steps:** 1. `CardDatabase.load(version)`. 2. `get(key)`, `by_name(name)` (all pitches), `heroes(format)` (legal
   heroes). 3. Raise `UnknownCard` with fuzzy suggestions.
 - **Done:** `test_lookup`, `test_unknown_card_suggests` and `test_legal_heroes_cc` pass against the fixture.
+- **Status:** Done (2026-11-11). `cards/database.py`: `CardDatabase(cards: Mapping[CardKey, Card])`; classmethods
+  `load(version, base_dir=None)` (reads `<base_dir or data/cards>/<version>/card.json`; `DEFAULT_DATA_DIR` is derived
+  from the package location, fine for the src layout/editable install), `from_path(path)`, `from_raw(raws)`.
+  Methods: `get(key)`, `by_name(name)` (all pitches, sorted, case-insensitive fallback), `suggest(name)` (up to 3
+  case-insensitive `difflib` matches), `heroes(fmt)` (hero, not back face, `legality[fmt]` and not `banned[fmt]`,
+  sorted), plus `len`, `in`, and iteration over cards sorted by key. Errors: `UnknownCardError(LookupError)` with
+  `.suggestions` (also exported as the alias `UnknownCard`, because lint rule N818 wants the Error suffix on the class
+  and noqa is banned); a known name with an unknown pitch suggests its existing keys. `CardDataMissingError`
+  (a `FileNotFoundError`) tells the user to run `uv run python scripts/fetch_cards.py`. **Tests:** use the session
+  fixture `card_db` from `tests/conftest.py` (the sample fixture as a `CardDatabase`). In the fixture only Dorinthea
+  is a CC hero (Aurora and Dash are Living Legends; Kano is young, not CC legal, and SAGE-banned, so no SAGE hero).
 
 ### T8: Flag model
 

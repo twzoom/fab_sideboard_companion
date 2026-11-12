@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T8
+**Next up:** T9
 
 ---
 
@@ -167,6 +167,14 @@ that is not `Done`.
 - **Steps:** 1. `Flag(level, code, message, subject, fingerprint)`. The fingerprint is a stable hash of the condition,
   used later by acknowledgments. 2. `FlagSet` helpers: `errors`, `warnings`, `blocking(acked)`.
 - **Done:** `test_fingerprint_stable_and_condition_sensitive` passes.
+- **Status:** Done (2026-11-11). `domain/flags.py`: frozen slotted `Flag(level, code, message, subject, fingerprint)`; build with
+  `Flag.create(level, code, message, subject, condition=...)`, which sets `fingerprint = fingerprint_of(code, condition)` (sha256 hex over
+  canonical JSON, so stable across runs). A condition is plain data: None/bool/int/str, enums, `CardKey`, and nested
+  set/frozenset (order-insensitive), Mapping (order-insensitive), list/tuple (ordered); floats raise `TypeError`. Build it from
+  facts, never from the message, e.g. stacking = `condition={"rules": frozenset({rule_id_a, rule_id_b})}` (pair of rule ids), copy
+  limit = `{"card": key, "count": n, "max": m}`. `FlagSet(iterable)` is immutable/hashable, dedupes, iterates in deterministic
+  order (error, warning, info, then code/subject), has `errors`/`warnings`/`infos` (tuples), `blocking(acked=())` (errors + unacked
+  warnings; acked is a collection of fingerprint strings), `|`, `len`, `in`.
 
 ### T9: Format rules
 

@@ -1,0 +1,66 @@
+"""Tests for the flag model."""
+
+import pytest
+
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import FlagLevel, Pitch
+from fab_sideboard_companion.domain.flags import Flag, FlagSet, fingerprint_of
+
+RED = CardKey("Wounding Blow", Pitch.RED)
+BLUE = CardKey("Wounding Blow", Pitch.BLUE)
+
+
+def _flag(level: FlagLevel, code: str = "x") -> Flag:
+    return Flag.create(level, code, "msg", "subj")
+
+
+def test_fingerprint_stable_and_condition_sensitive() -> None:
+    cond = {"cards": {RED, BLUE}, "count": 4}
+    a = Flag.create(FlagLevel.WARNING, "stacking", "one", "s", condition=cond)
+    b = Flag.create(
+        FlagLevel.WARNING,
+        "stacking",
+        "reworded",
+        "s",
+        condition={"count": 4, "cards": {BLUE, RED}},
+    )
+    c = Flag.create(
+        FlagLevel.WARNING, "stacking", "one", "s", condition={**cond, "count": 5}
+    )
+    assert a.fingerprint == b.fingerprint
+    assert a.fingerprint != c.fingerprint
+    assert a.fingerprint != fingerprint_of("other", cond)
+    assert fingerprint_of("stacking", {"rules": ("r1", "r2")}) == (
+        "a568794fd73c818b8ba998a748f1eeec54e4d1c912cecd8156c58a060af942e0"
+    )
+
+
+def test_sequences_are_ordered_and_floats_rejected() -> None:
+    assert fingerprint_of("c", [1, 2]) != fingerprint_of("c", [2, 1])
+    assert fingerprint_of("c", condition=True) != fingerprint_of("c", 1)
+    with pytest.raises(TypeError):
+        fingerprint_of("c", 1.5)
+
+
+def test_blocking_errors_always_warnings_unless_acked_info_never() -> None:
+    err = _flag(FlagLevel.ERROR, "e")
+    warn = _flag(FlagLevel.WARNING, "w")
+    info = _flag(FlagLevel.INFO, "i")
+    flags = FlagSet([info, warn, err, err])
+    assert len(flags) == 3
+    assert flags.errors == (err,)
+    assert flags.warnings == (warn,)
+    assert flags.infos == (info,)
+    assert set(flags.blocking()) == {err, warn}
+    assert flags.blocking([warn.fingerprint]) == (err,)
+    assert flags.blocking([err.fingerprint, warn.fingerprint]) == (err,)
+
+
+def test_flagset_value_semantics() -> None:
+    a, b = _flag(FlagLevel.INFO, "a"), _flag(FlagLevel.INFO, "b")
+    assert FlagSet([a, b]) == FlagSet([b, a])
+    assert hash(FlagSet([a])) == hash(FlagSet([a]))
+    assert FlagSet([a]) | FlagSet([b]) == FlagSet([a, b])
+    assert a in FlagSet([a])
+    assert FlagSet() != 1
+    assert "FlagSet" in repr(FlagSet([a]))

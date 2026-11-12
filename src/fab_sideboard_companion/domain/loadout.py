@@ -15,8 +15,12 @@ e.g. ``Adaptive Plating``) is held apart in ``Loadout.modular`` and takes an
 unfilled head/chest/arms/legs slot automatically (``assign_modular``); more
 modular items than free zones is an error. Deck equipment (Evo Action/Instant)
 and back faces are not loadout items.
+
+``derive_default`` turns the main deck's equipment into the default loadout,
+or reports the overflowing slots (``NeedsChoice``) so the user can pick one.
 """
 
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -24,7 +28,7 @@ from fab_sideboard_companion.domain.enums import EquipZone, FlagLevel, HandUse
 from fab_sideboard_companion.domain.flags import Flag, FlagSet
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card, CardKey
@@ -143,6 +147,17 @@ def _describe(card: Card) -> str:
     return "modular equipment"
 
 
+def _zone_overfull_flag(zone: EquipZone, keys: Iterable[CardKey]) -> Flag:
+    cards = sorted(keys)
+    return Flag.create(
+        FlagLevel.ERROR,
+        ZONE_OVERFULL,
+        f"{len(cards)} {zone.value} items: {', '.join(map(str, cards))}",
+        zone.value,
+        condition={"zone": zone, "cards": cards},
+    )
+
+
 def _validate_zones(loadout: Loadout, cards: CardDatabase) -> list[Flag]:
     flags: list[Flag] = []
     claims: dict[EquipZone, list[tuple[EquipZone, CardKey]]] = {}
@@ -156,16 +171,7 @@ def _validate_zones(loadout: Loadout, cards: CardDatabase) -> list[Flag]:
             claims.setdefault(card.equip_zone, []).append((slot, key))
     for zone, claimed in claims.items():
         if len(claimed) > 1:
-            keys = sorted(key for _, key in claimed)
-            flags.append(
-                Flag.create(
-                    FlagLevel.ERROR,
-                    ZONE_OVERFULL,
-                    f"{len(keys)} {zone.value} items: {', '.join(map(str, keys))}",
-                    zone.value,
-                    condition={"zone": zone, "cards": keys},
-                )
-            )
+            flags.append(_zone_overfull_flag(zone, [key for _, key in claimed]))
         elif claimed[0][0] is not zone:
             slot, key = claimed[0]
             flags.append(_wrong_zone_flag(key, slot.value, f"{zone.value} equipment"))
@@ -262,3 +268,151 @@ def validate(loadout: Loadout, cards: CardDatabase) -> FlagSet:
         _validate_modular(loadout, cards),
     )
     return FlagSet(flag for group in checks for flag in group)
+
+
+# --- Default loadout derivation (T13) ---------------------------------------
+
+type LoadoutChoice = Mapping[CardKey, int]
+"""A chosen default loadout: the selected main-equipment keys with copy counts.
+
+A multiset of keys is enough: card data puts every key in exactly one place
+(its zone, the hands or the modular items), so it is stored as (key, count)
+rows like a decklist zone. ``Counter(loadout.items)`` turns a ``Loadout`` into
+a choice.
+"""
+
+
+class DefaultLoadoutError(ValueError):
+    """Main equipment or a default-loadout choice that cannot be used."""
+
+
+@dataclass(frozen=True, slots=True)
+class LoadoutConflict:
+    """One overflowing slot group of the main equipment.
+
+    ``subject`` is a zone name (``"head"``, ...), ``"hands"`` or
+    ``"modular"``, like flag subjects. ``candidates`` are the competing keys
+    (sorted, with repeats for copies); ``flags`` explain the overflow. For
+    ``"modular"`` the candidates are the modular items plus every zoned item,
+    since leaving a zone empty also makes room for a modular item.
+    """
+
+    subject: str
+    candidates: tuple[CardKey, ...]
+    flags: FlagSet
+
+
+@dataclass(frozen=True, slots=True)
+class NeedsChoice:
+    """The main equipment overflows the slots; the user must pick a default.
+
+    ``options`` lists the conflicts in slot order (head, chest, arms, legs,
+    hands, modular); ``fixed`` holds the main-equipment keys that are in no
+    conflict (sorted, with repeats). A key can be a candidate in two
+    conflicts (a zoned item in its zone and under ``"modular"``).
+    """
+
+    options: tuple[LoadoutConflict, ...]
+    fixed: tuple[CardKey, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _Placement:
+    zones: dict[EquipZone, list[CardKey]]
+    hands: list[CardKey]
+    modular: list[CardKey]
+
+    def loadout(self) -> Loadout:
+        """Build the loadout, keeping the first candidate of each zone."""
+        firsts = {zone.value: keys[0] for zone, keys in self.zones.items()}
+        return Loadout(**firsts, hands=tuple(self.hands), modular=tuple(self.modular))
+
+
+def _counts(equipment: LoadoutChoice, what: str) -> Counter[CardKey]:
+    bad = sorted(key for key, count in equipment.items() if count < 1)
+    if bad:
+        msg = f"{what} counts must be at least 1: {', '.join(map(str, bad))}"
+        raise DefaultLoadoutError(msg)
+    return Counter(equipment)
+
+
+def _place(equipment: Counter[CardKey], cards: CardDatabase) -> _Placement:
+    placement = _Placement({}, [], [])
+    for key in sorted(equipment):
+        card = cards.get(key)
+        if not _is_loadout_item(card):
+            msg = f"{key} is not loadout equipment or a weapon"
+            raise DefaultLoadoutError(msg)
+        copies = [key] * equipment[key]
+        if card.hand_use is not None:
+            placement.hands.extend(copies)
+        elif card.equip_zone is not None:
+            placement.zones.setdefault(card.equip_zone, []).extend(copies)
+        else:
+            placement.modular.extend(copies)
+    return placement
+
+
+def _conflicts(placement: _Placement, cards: CardDatabase) -> list[LoadoutConflict]:
+    conflicts = [
+        LoadoutConflict(
+            zone.value, tuple(keys), FlagSet([_zone_overfull_flag(zone, keys)])
+        )
+        for zone in EquipZone
+        if len(keys := placement.zones.get(zone, [])) > 1
+    ]
+    flags = validate(placement.loadout(), cards)
+    hand_flags = FlagSet(f for f in flags if f.subject == HANDS_SUBJECT)
+    if hand_flags:
+        conflicts.append(
+            LoadoutConflict(HANDS_SUBJECT, tuple(placement.hands), hand_flags)
+        )
+    modular_flags = FlagSet(f for f in flags if f.subject == MODULAR_SUBJECT)
+    if modular_flags:
+        zoned = [key for keys in placement.zones.values() for key in keys]
+        candidates = tuple(sorted([*placement.modular, *zoned]))
+        conflicts.append(LoadoutConflict(MODULAR_SUBJECT, candidates, modular_flags))
+    return conflicts
+
+
+def derive_default(
+    main_equipment: LoadoutChoice,
+    cards: CardDatabase,
+    choice: LoadoutChoice | None = None,
+) -> Loadout | NeedsChoice:
+    """Derive the default loadout from the main deck's equipment and weapons.
+
+    ``main_equipment`` is ``DeckList.default_loadout``. Each key goes where its
+    card data says: its zone slot, the hands, or the modular items. Without a
+    ``choice``, the result is that ``Loadout`` when it passes ``validate``, or
+    ``NeedsChoice`` describing each overflowing slot group. With a ``choice``
+    (a sub-multiset of ``main_equipment``), the chosen keys alone form the
+    loadout, which must be legal. Raises ``DefaultLoadoutError`` for a choice
+    that is not part of the main equipment or does not fit, for counts below 1
+    and for keys that are not loadout items; ``UnknownCardError`` for unknown
+    cards. The result is deterministic.
+    """
+    equipment = _counts(main_equipment, "main equipment")
+    if choice is None:
+        placement = _place(equipment, cards)
+        conflicts = _conflicts(placement, cards)
+        if not conflicts:
+            return placement.loadout()
+        contested = {key for conflict in conflicts for key in conflict.candidates}
+        fixed = tuple(
+            key for key in sorted(equipment.elements()) if key not in contested
+        )
+        return NeedsChoice(tuple(conflicts), fixed)
+    chosen = _counts(choice, "choice")
+    if missing := chosen - equipment:
+        msg = (
+            "the default-loadout choice is not part of the main equipment: "
+            f"{', '.join(map(str, sorted(missing.elements())))}"
+        )
+        raise DefaultLoadoutError(msg)
+    placement = _place(chosen, cards)
+    if conflicts := _conflicts(placement, cards):
+        problems = "; ".join(f.message for c in conflicts for f in c.flags)
+        msg = f"the default-loadout choice does not fit the slots: {problems}"
+        raise DefaultLoadoutError(msg)
+    return placement.loadout()

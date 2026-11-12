@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T11 (T12 was done before T11 while the owner decides T11's scope; continue with T13 after T11)
+**Next up:** T11 (T12 and T13 were done before T11 while the owner decides T11's scope; continue with T14 after T11)
 
 ---
 
@@ -260,6 +260,26 @@ that is not `Done`.
   slots overflow. 2. An explicit choice must be a subset of the main equipment. Same owner decisions as T12:
   zone-less Modular equipment takes an unfilled zone (too many is an error flag); a quiver sits beside a bow.
 - **Done:** `test_overflow_requires_choice` and `test_choice_applied` pass.
+- **Status:** Done (2026-11-11), before T11 (still deferred). `domain/loadout.py`: `derive_default(main_equipment,
+  cards: CardDatabase, choice=None) -> Loadout | NeedsChoice` (the card db is an extra argument, as in T12's
+  `validate`). Each key goes where its card data says (`hand_use` -> `hands`, `equip_zone` -> that zone slot, else
+  `modular`); copies are kept. **Choice shape:** `LoadoutChoice = Mapping[CardKey, int]`, a multiset of selected
+  main-equipment keys (placement follows from card data, so keys + counts are enough); T21 stores
+  `default_loadout_choice` as (key, count) rows/JSON like a zone, `None` = no choice; `Counter(loadout.items)` turns
+  a `Loadout` into a choice. Without a choice: the `Loadout` when legal, else `NeedsChoice(options, fixed)`:
+  `options` = `LoadoutConflict(subject, candidates, flags: FlagSet)` in order head, chest, arms, legs, hands,
+  modular (subjects = flag subjects; candidates sorted with repeats; flags are T12's `loadout.zone_overfull` /
+  `hands_overfull` / `too_many_quivers` / `modular_overflow` with their messages); the `modular` conflict's
+  candidates are the modular items plus every zoned item (leaving a zone free also makes room); `fixed` = keys in
+  no conflict. T56 can show one picker per option plus `fixed`, build a choice and call `derive_default` again.
+  With a choice: it must be a sub-multiset of the main equipment and legal on its own; the chosen keys alone form
+  the loadout (a choice is applied even without overflow). Errors: `DefaultLoadoutError` (`ValueError`) for a
+  choice not in the main equipment (names the missing keys), a choice that does not fit (lists the flag messages),
+  counts < 1, or a non-loadout key; `UnknownCardError` for unknown cards. T18 passes `DeckList.default_loadout`;
+  on `NeedsChoice` the deck needs a stored choice (T56). T33 `default_config` should call it with the deck's stored
+  choice; a stale choice (no longer a subset after a sync) raises, so T33/M5 must catch it and fall back to asking.
+  Refactor: `_zone_overfull_flag` shared by `validate` and derivation. Tests: `tests/domain/test_default_loadout.py`
+  (`test_overflow_requires_choice`, `test_choice_applied`, fits/modular/quiver/bad-choice cases).
 
 ### T14: Fabrary discovery spike (manual)
 

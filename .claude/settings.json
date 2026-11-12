@@ -1,0 +1,42 @@
+{
+  "skillOverrides": {
+    "astral:ty": "off"
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/enforce_uv.py"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/ruff_after_edit.py"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/typecheck_on_stop.py"
+          }
+        ]
+      }
+    ]
+  },
+  "enabledPlugins": {
+    "astral@astral-sh": true
+  }
+}

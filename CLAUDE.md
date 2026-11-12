@@ -1,0 +1,98 @@
+# CLAUDE.md
+
+FaB Sideboard Companion: a companion tool for Flesh and Blood decks built on Fabrary. It stores sideboard
+plans as **rules** (intent), re-resolves them against the current decklist whenever it changes, and prints
+tournament-ready matchup notes as a PDF. `spec.md` is the product spec; `plan.md` is the task-by-task plan
+(milestones M1–M6). Read the relevant spec section before implementing a feature.
+
+## Stack
+
+- Python 3.14, src layout: `src/fab_sideboard_companion/`
+- Code style: ruff with `select = ['ALL']`, line length 88, double quotes (config in `pyproject.toml`).
+- Engine is a standalone library; Streamlit UI (`ui` extra) and Jinja2 + WeasyPrint PDF (`pdf` extra) sit on top.
+  The UI reads and edits the library; the PDF renderer only reads resolved matchups.
+- Storage: SQLite via SQLModel, schema changes via Alembic migrations (`store/migrations/`) from day one.
+- HTTP: httpx (Fabrary's undocumented API). Card data: pinned flesh-and-blood-cards data set in `data/cards/`.
+- Validation of external JSON (Fabrary, card DB): pydantic, so API changes fail loudly at import.
+- Tests: pytest, pytest-recording cassettes (`tests/cassettes/`, record mode `none`), hypothesis, syrupy.
+
+## Package layout (`src/fab_sideboard_companion/`)
+
+| Subpackage   | Responsibility                                                         |
+|--------------|------------------------------------------------------------------------|
+| `domain`     | Core value objects and enums (CardKey, Card, Format, Pitch, ...)       |
+| `cards`      | Pinned card database: raw schema, mapping to domain, loading           |
+| `formats`    | Format rules (CC, SAGE): sizes, copy limits, legality                  |
+| `importers`  | Fabrary deck/matchup import, pasted-text fallback (keep isolated)      |
+| `engine`     | Tags, rules, resolution, validation, flags                             |
+| `changes`    | Sync/card-DB update review: Follow/Preserve, breaks and fixes          |
+| `store`      | SQLModel tables, persistence, Alembic migrations                       |
+| `pdf`        | HTML templates + WeasyPrint rendering                                  |
+| `ui`         | Streamlit app                                                          |
+
+Tests mirror this layout under `tests/`.
+
+## Mandatory steps (not optional)
+
+After creating/modifying Python files:
+1. Lint and format with `uv run ruff check --fix .` and `uv run ruff format .` Don't use another linter or formatter, fix all errors, no `# noqa` or `# noqa r` unless user prescribed.
+2. Type check with `uv run pyrefly check` Don't use another type checker, fix ALL errors, no `# pyrefly: ignore` unless user prescribed.
+3. Test with 'uv run pytest' Write new tests for new behavior and regression tests for bug fixes. Investigate failing tests and fix the ones that are failing because of an architectural change.
+4. After every major change, update the project documentation. Update `README.md` if public APIs, setup steps, or project structure change. Update `CLAUDE.md` by adding any new rules, patterns, gotchas, or common errors to the "Architectural rules and gotchas" section. This file must not grow over 200 lines, revise if necessary.
+
+## Package management
+
+- Never use pip, pip install, or bare python/pytest/ruff/pyrefly/mutmut/prek
+- `.claude/hooks/enforce_uv.py` blocks any Bash/PowerShell segment (split on `&&`, `||`, `;`, `|`, newline,
+  `(`, `)`, backtick, braces; ignoring quotes) whose program is one of those tools (path, `.exe` and version
+  suffixes stripped: `python3.14`, `pythonw`, `pip3.x`, `py`), or is `uv pip` / pip via `uv run`, `uvx`,
+  `uv tool run` (incl. `python -m pip`; use `uv add`). It looks past wrappers (`env`,
+  `time`, `xargs`, `sudo`, `nohup`, `exec`, `&`, `Start-Process`) and into `bash/sh -c`, `powershell -c`,
+  `cmd /c`. Tests: `tests/hooks/`. Quoted text gets split too: a commit message
+  or heredoc line starting with `pytest`/`ruff`/... or `"a; python b"` is blocked. Reword so no line or
+  segment starts with a tool name (e.g. "Run pytest" instead of "pytest"), or write the text to a file first
+  and pass it with `git commit -F <file>`.
+
+## Commands
+
+- `uv sync --all-extras` — install everything (core, pdf, ui, dev group)
+- `uv run pytest` — full test suite; `uv run pytest --cov` for coverage (target ≥ 85%)
+- `uv run pytest -m "not slow" -x -q` — fast tests (what the pre-commit hook runs)
+- `uv run ruff check --fix .` / `uv run ruff format .` — lint / format
+- `uv run pyrefly check` — type check
+- `uv run typos` — spell check
+- `uv run prek run --all-files` — all hooks (same as CI)
+- `uv run alembic revision --autogenerate -m "<msg>"` / `uv run alembic upgrade head` — migrations
+
+## Domain essentials (from spec.md)
+
+- **Formats:** each deck has exactly one. CC: decklist ≤ 80, match deck ≥ 60 (over 60 only in fat-deck
+  matchups), ≤ 3 copies. SAGE: decklist ≤ 55, match deck exactly 40, ≤ 2 copies. Legendary: 1 copy everywhere.
+- **Card identity is name + pitch** (name alone for pitchless cards). Copy limits, tags, rules and counts all
+  use this key.
+- **Counting:** hero and tokens never count. Decklist totals include deck cards, equipment, weapons and
+  Demi-Heroes. Match-deck counts include deck cards only (incl. Mechanologist action equipment and cards that
+  flip into a Demi-Hero); not equipment/weapons in zones, Demi-Heroes, hero or tokens.
+- **Loadout zones:** head, chest, arms, legs, two hand slots (2H weapon fills both).
+- **Store intent, compute results:** rules are the source of truth; resolved configurations are regenerated on
+  demand and never persisted as truth. Nothing stored points at a specific deck version.
+- **Resolution order:** default config → collect protected set (`core`, cards/slots named by hero-specific
+  rules, tag rankings used by hero-specific tag rules) → general rules by priority (skips on protected items
+  get an info flag) → hero-specific rules by priority → validate and attach flags. Every action is checked
+  before being applied; nothing is undone later. Resolution must be deterministic.
+- **Flags:** Error blocks Ready; Warning blocks Ready until acknowledged; Info never blocks.
+- **Matchup status:** Ready / Needs attention / Archived. Never delete a matchup automatically.
+- **Change handling (M5):** syncs and card-DB updates are staged and reviewed by outcome; matchups keep using the
+  last approved state until the review is done.
+
+## Architectural rules and gotchas
+
+- Keep the Fabrary importer in one small module; it must fail with a clear message, and tests must never hit
+  the network (use recorded cassettes).
+- Card data comes only from the pinned card database; never edit card data by hand (except a documented
+  override file for missing SAGE legality).
+- The engine must not depend on `ui` or `pdf`; those depend on the engine.
+- Claude hooks (`.claude/hooks/*.py`) run via `uv run --no-project`: `python3` here is the Microsoft Store
+  stub and `jq` is not installed, so neither may be used in hooks. Edits get ruff fix+format, leftover lint
+  errors come back as hook feedback; Stop runs pyrefly once (honours `stop_hook_active`, no loops). Hooks that run
+  project tools must set `cwd` to `CLAUDE_PROJECT_DIR`: the session's cwd may be outside the project.

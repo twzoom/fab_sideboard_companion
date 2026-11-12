@@ -42,48 +42,75 @@ dev = [
     "typos>=1.52.2",
 ]
 
-# ---------------------------------------------------------------- ruff
+# Ruff Linter
+
 [tool.ruff]
-line-length = 100
+line-length = 88
 target-version = "py314"
-src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = [
-  "E", "W", "F",  # pycodestyle, pyflakes
-  "I",            # isort
-  "B",            # bugbear
-  "UP",           # pyupgrade
-  "SIM",          # simplify
-  "C4",           # comprehensions
-  "N",            # pep8-naming
-  "PT",           # pytest style
-  "PL",           # pylint
-  "RUF",          # ruff-specific
-  "TID",          # tidy imports
-]
+
+select = ['ALL']
+
 ignore = [
-  "PLR0913",  # rule and matchup constructors legitimately take many arguments
+    "CPY001", # Missing copyright notice at top of file
+    "D213", # multiline docstring second line (conflicts D212)
+    "FIX002", # line-contains-todo
+    "TD002", # Missing author in TODO `# TODO(<author_name>): ...`
+    "TD003", # missing-todo-link
+
+    # ruff formatter conflicts
+    "W191", # tab indentation
+    "E111", # indentation with invalid multiple
+    "E114", # indentation with invalid multiple comment
+    "E117", # over indented
+    "D203", # blank line before class docstring (also conflicts with D211)
+    "D206", # docstring tab indentation
+    "D300", # triple single quotes
+    "Q000", # bad quotes inline string
+    "Q001", # bad quotes multiline string
+    "Q002", # bad quotes docstring
+    "Q003", # avoidable escaped quote
+    "Q004", # unnecessary escaped quote
+    "COM812", # missing trailing comma
+    "COM819", # prohibited trailing comma
+    "E501"  # line too long
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["PLR2004"]
+".claude/hooks/*.py" = [
+    "S603", # hooks shell out to uv with fixed argument lists
+    "S607", # "uv" resolved from PATH on purpose (same uv the user runs)
+]
+"**/tests/**/*test*.py" = [
+    "S101", # assert is needed for tests
+    "PLR2004", # magic value comparision is fine in tests
+    "D103", # undocumented public function
+    "ARG001", # unused function needed for pytest fixtures
+    "ARG002", # unused args needed for pytest fixtures
+    "SLF001"  # accessing private attrs in tests is fine
+]
+
+# Ruff formatter
 
 [tool.ruff.format]
-docstring-code-format = true
+quote-style = "double"
 
-# ---------------------------------------------------------------- pyrefly
+# Pyrefly Type Checker
+
 [tool.pyrefly]
 project-includes = ["src", "tests"]
 python-version = "3.14"
 
-# ---------------------------------------------------------------- pytest
+# Pytest
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config", "--record-mode=none"]
 markers = ["slow: property-based tests and PDF rendering (skipped by the pre-commit hook)"]
 
-# ---------------------------------------------------------------- coverage
+# Coverage
+
 [tool.coverage.run]
 source = ["fab_sideboard_companion"]
 branch = true
@@ -93,3 +120,9 @@ omit = ["*/ui/*", "*/migrations/*"]
 fail_under = 85
 show_missing = true
 skip_covered = true
+
+# mutmut test mutations
+
+[tool.mutmut]
+source_paths = ["src/"]
+pytest_add_cli_args_test_selection = ["tests/"]

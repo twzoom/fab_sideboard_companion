@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T9
+**Next up:** T10
 
 ---
 
@@ -189,6 +189,7 @@ that is not `Done`.
 - **Steps:** 1. A frozen `FormatRules` with fields max_decklist, min_match_deck, exact_match_deck, max_copies,
   legendary_copies. 2. Add `CC` now; SAGE comes in T66. 3. `rules_for(Format)`.
 - **Done:** `test_cc_rules_values` passes.
+- **Status:** Done (2026-11-11). `formats/rules.py`: frozen slotted dataclass `FormatRules(max_decklist, min_match_deck, exact_match_deck, max_copies, legendary_copies)`, constant `CC_RULES` (80, 60, None, 3, 1) and `rules_for(fmt) -> FormatRules`. SAGE raises `NotImplementedError` (message mentions T66); T66 adds `SAGE_RULES` (55, 40, exact 40, 2, 1) and the `rules_for` branch, and must update `test_sage_rules_not_yet_supported`. `min_match_deck` = `exact_match_deck` for SAGE; the fat-deck exception (CC match deck over 60) is not a field, T11/T42 must handle it. Tests: `test_cc_rules_values`, `test_sage_rules_not_yet_supported`.
 
 ### T10: DeckList model
 

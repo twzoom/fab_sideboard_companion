@@ -2,7 +2,9 @@
 
 The card database is the English `card.json` of the
 [flesh-and-blood-cards](https://github.com/the-fab-cube/flesh-and-blood-cards) data set, pinned to one
-release tag. Card data is never edited by hand; corrections go in a documented override file (T67).
+release tag. **Legality and bans** come instead from a pinned snapshot of Legend Story Studios' official
+[card vault](https://cardvault.fabtcg.com) (see "Legality: the official card vault" below; T13a). Card
+data is never edited by hand; corrections go in a documented override file (T67).
 
 ## Fetching
 
@@ -81,7 +83,12 @@ Lightning"`) on 19 heroes maps to `Card.essence`; `Bravo, Star of the Show` has 
 **Legendary** is the keyword `"Legendary"` in `card_keywords` (91 cards), not a rarity: legendary cards
 are printed in many rarities.
 
-### Legality per format
+### Legality per format (community flags)
+
+These flags are **only a fallback** now: legality and bans come from the vault snapshot (see "Legality:
+the official card vault"); the community flags are used for the few cards the vault lacks and for
+`living_legend`. v8.2.0 has the SAGE heroes backwards (Kano, Kayo and Ira banned; Chane, Briar, Oldhim
+and Oscilio legal); the vault matches what the owner verified.
 
 Each card has booleans per format (`blitz_`, `cc_`, `commoner_`, `ll_`, `silver_age_`, `upf_` prefixes).
 We use:
@@ -159,8 +166,9 @@ names is in the data, and the slow pinned-data test fails if the back face stops
 only mutual-front pair in v8.2.0; re-check on card-data updates.
 
 **Living Legend heroes:** `Card.living_legend` is `cc_living_legend` restricted to heroes (18 heroes in
-v8.2.0). The 18 non-hero Living Legend cards (e.g. `Nebula Blade`) are only not CC legal. The flag is for
-the M5 auto-archive of matchups whose hero retired (T85); `legality` is unchanged.
+v8.2.0), plus heroes the vault shows as Living Legends (26 in all; see "Legality: the official card vault").
+The 18 non-hero Living Legend cards (e.g. `Nebula Blade`) are only not CC legal. The flag is for the M5
+auto-archive of matchups whose hero retired (T85).
 
 **Missing set:** "Usurp the Shadow Throne" (including `Soul of Existence`, the purple pitch-4 card) is in
 neither v8.2.0 nor `develop` yet (open upstream PR #553), so no real card has pitch 4 for now.
@@ -170,11 +178,82 @@ Other true DFCs: `Figment of X` â†’ `X, Archangel of Y` (allies), `Invoke X
 Mechanoid`, many Mystic cards â†’ `Inner Chi`. Back faces such as `Fyendal's Spring Tunic`, `Nitro Mechanoid`
 and `Teklovossen, the Mechropotent` look like loadout equipment or weapons if taken alone.
 
+## Legality: the official card vault
+
+The vault (`https://api.cardvault.fabtcg.com/carddb/api/v1/`) is LSS's own card database and the current
+source for legality. Its API is undocumented and unauthenticated; `scripts/fetch_legality.py` uses it
+politely (sequential requests, 1 s apart, browser User-Agent, 3 tries with backoff, clear errors, JSON
+parsed only):
+
+```sh
+uv run python scripts/fetch_legality.py   # needs the pinned card.json (fetch_cards.py) first
+```
+
+1. `advanced-search/?language=en&page_size=1000&page=N` lists all cards (5,389 on 2026-11-11, 6 pages,
+   ~4 s each). Rows have `card_id`, `printed_name`, `printed_pitch` and `printed_typebox`, no legality.
+   Trailing slashes matter (a missing one is a 301); `page_size` is capped at 1000.
+2. `legal_formats=Classic Constructed` / `legal_formats=Silver Age` list the cards legal in a format
+   (4,926 and 3,908). There is no filter for banned cards (`legal_formats_exclude`, `legal_formats_lookup`
+   and made-up names such as `banned_formats` are ignored).
+3. `card_id/<card_id>/` returns one card with `card_legality`: per format `{"legality": "legal" | "not
+   legal" | "banned" | "restricted", "reason": ...}`. It is fetched only for **heroes missing from a legal
+   list although of the format's age** (adult in CC, young in SAGE): 68 heroes. Other cards missing from a
+   legal list are `banned` when the community data has them programmatically legal in that format
+   (`cc_legal` and not Living Legend; `silver_age_legal`), else `not legal`. Spot checks agree with the
+   card pages.
+
+A full snapshot takes **83 requests** (about 2 minutes).
+
+**Snapshot:** `data/cards/legality/vault-<date>.json`, one card per line (`card_id`, vault `name`, `pitch`
+with 0 for none, `cc`, `sage`, and `checked`/`living_legend` when true). It is committed (about 0.5 MB;
+`!data/cards/legality/` in `.gitignore`) and pinned by `data/cards/legality.sha256` (`<sha256>  <path>`,
+`sha256sum` format; `.gitattributes` marks both `-text` so line endings never change). `CardDatabase.load`
+checks the hash, so a hand-edited snapshot fails to load. Tests use
+`tests/fixtures/legality_sample.json` (entries copied from the snapshot for the fixture cards).
+
+**Matching** is by name + pitch, never by vault slug. `normalize_name` (`cards/legality.py`) writes split
+cards as `A // B` (the vault uses `Comet Storm||Shock`), drops accents, quotes and apostrophes, treats
+hyphens as spaces and ignores case; `VAULT_NAME_ALIASES` maps the one name it cannot match (`Ezy Sqeez
+Bookie Syndicate` -> `Ez Sqeez Bookie Syndicate`). The vault's own names vary across pitches (`Bolt'n Shot`
+red, `Bolt'n' Shot` yellow; `Tremor of i'Arathael` red, `Tremor of íArathael` yellow; `One-two-punch` blue).
+23 community names differ from the vault's; all match after normalization, and normalization merges no two
+community cards (slow test). The vault lists `Olé` (blue) twice (`ol-3`, `ole-3`); duplicates merge when
+their statuses agree and fail loudly otherwise.
+
+**Cards missing from the vault** (27): 24 double-faced back faces (the vault lists a DFC once, under its
+front, e.g. `singularity-1--teklovossen-the-mechropotent`), plus `Bank Breaker` and `Inner Chi` (back faces
+the community data also lists standalone) and `Intellect Penalty` (a Macro). They keep the **community
+flags**, and `Card.legality_source` is `COMMUNITY` (`VAULT` for every other card). The fetch script fails
+without writing if any other hero or decklist card is unmatched (`KNOWN_MISSING` lists the three accepted
+names). 553 vault cards are not in community v8.2.0 (newer sets); they are ignored.
+
+**Mapping** (`cards/mapping.py`): `legal` and `restricted` -> legal; `banned` -> legal and banned (like the
+community bans, so the flag says "banned"); `not legal` -> not legal. The vault does not tell a ban from a
+SAGE season sit-out (benched heroes are `banned`) or from Living Legend (Dash is CC `banned`; Kayo, Armed and
+Dangerous is CC `not legal`). Living Legends: a hero's card page also shows the vault's **Living Legend
+format**, and a hero not legal in CC but legal there is a Living Legend (`VaultCard.living_legend`).
+`Card.living_legend` = hero and (community `cc_living_legend` or vault Living Legend) and not CC legal; such
+cards are "not legal (Living Legend)" in CC rather than banned. That gives 26 Living Legend heroes: the 18 of
+v8.2.0 plus 8 since (Arakni Marionette, Dash I/O, Fai Rising Rebellion, Kassai of the Golden Sand, Kayo Armed
+and Dangerous, Oscilio Constella Intelligence, Verdance Thorn of the Rose, Victor Goldmane High and Mighty).
+
+**Differences from community v8.2.0** (2026-11-11 snapshot):
+
+- CC, 41 cards: 15 newly banned (e.g. `Entwine Lightning`, `Searing Emberblade`, `Cintari Saber`), 4
+  unbanned (`Brand with Cinderclaw` x3, `Bonds of Ancestry` yellow), 9 newly legal (e.g. `Hala Goldenhelm`,
+  `The Librarian`), and 13 heroes no longer legal: the 8 new Living Legends above plus `Brutus, Summa
+  Rudis`, `Ruu'di, Gem Keeper`, `Taipanis, Dracai of Judgement`, `The Librarian, Magister of History` and
+  `Theryon, Magister of Justice` (CC and Living Legend format both `not legal`).
+- SAGE, 126 cards: 98 newly banned (incl. the benched `Chane`, `Briar`, `Oldhim`, `Oscilio`), 16 unbanned
+  (incl. `Kano`, `Kayo`, `Ira, Crimson Haze`), 12 newly legal (incl. the heroes `Baalghor, Omen of the End`
+  and `Prism, Advent of Thrones`).
+
 ## Open question 2: Silver Age legality
 
-The database tracks Silver Age legality (`silver_age_legal`) and bans (`silver_age_banned`, with dated
-history in `banned-silver-age.json`), heroes included. There is no separate season sit-out flag: hero
-sit-outs appear to be recorded as SAGE bans that are later lifted (`Chane` banned 2026-02-06, lifted
-2026-05-29; `Ira, Crimson Haze`, `Kano`, `Kayo` banned 2026-05-29). An override file (T67) is still needed
-for changes announced after the pinned release (releases are months apart) and, if the tool must tell a
-season sit-out from a permanent ban, to mark which is which.
+The community data set tracks Silver Age legality (`silver_age_legal`) and bans (`silver_age_banned`, with
+dated history in `banned-silver-age.json`), heroes included, but it lags: v8.2.0 still has Kano, Kayo and Ira
+banned and the currently benched Chane, Briar, Oldhim and Oscilio legal. **Answer (T13a): legality and bans
+come from the official card vault snapshot**, which matches the owner-verified SAGE hero list. Neither source
+tells a season sit-out from a ban (the vault shows benched heroes as `banned`). The override file (T67)
+layers over the vault legality, for changes announced after the pinned snapshot and, if needed, to mark
+sit-outs.

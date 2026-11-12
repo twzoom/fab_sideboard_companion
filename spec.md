@@ -250,7 +250,7 @@ Meta shifts reach the tool through card-database updates, which are applied only
 |CC: hero hits Living Legend, or is banned outright|Matchup archived, not deleted. Restored automatically, with a notice, if the hero becomes legal again.|
 |SAGE: hero sits out a season|Matchup archived for that season and restored automatically, with a notice, when the hero returns. In Silver Age, community votes and a development pick remove some heroes for one season ([StarCityGames](https://articles.starcitygames.com/?p=189903)).|
 
-The card database's coverage of Silver Age legality needs checking; if it's missing, a small hand-maintained override file fills the gap.
+Legality and bans come from a pinned snapshot of the official card vault (the community card data lags behind for legality); a small hand-maintained override file fills any gap.
 
 ## Turn order
 
@@ -378,8 +378,11 @@ v1 is split into milestones, each usable on its own. M1 to M3 cover CC only; M4 
 
 * \[ ] What exactly does Fabrary's API return for matchups: are notes and loadout changes included?
 * \[x] Does the card database track Silver Age legality, bans and season sit-outs, or is an override file needed?
-  Legality and bans yes (`silver_age_legal`, `silver_age_banned`, heroes included); sit-outs show up only as
-  lifted bans, so a small override file covers post-release changes and sit-out vs ban (see `docs/card_data.md`).
+  The community data set does, but lags behind (v8.2.0 has the SAGE heroes backwards). Legality and bans for CC
+  and SAGE now come from a pinned snapshot of the official card vault (cardvault.fabtcg.com), which matches the
+  current bench; the community data is kept for everything else. Neither source tells a season sit-out from a
+  ban (benched heroes show as banned), so the override file layers over the vault legality for post-snapshot
+  changes and sit-out vs ban (see `docs/card_data.md`).
 * \[ ] Which data does fablazing expose, and on what terms?
 * \[ ] Does Fabrary's deck data mark which equipment and weapons are in the main deck (the default loadout)?
 

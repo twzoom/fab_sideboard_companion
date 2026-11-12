@@ -1,9 +1,19 @@
-"""The pinned card database: lookups by key or name, legal heroes per format."""
+"""The pinned card database: lookups by key or name, legal heroes per format.
+
+Card data comes from the pinned community ``card.json``; legality and bans come
+from the pinned official card vault snapshot (``cards/legality.py``).
+"""
 
 import difflib
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
+from fab_sideboard_companion.cards.legality import (
+    LegalityIndex,
+    LegalitySnapshot,
+    load_pinned_snapshot,
+    load_snapshot,
+)
 from fab_sideboard_companion.cards.mapping import map_cards
 from fab_sideboard_companion.cards.schema import load_raw_cards
 
@@ -42,6 +52,15 @@ class UnknownCardError(LookupError):
         super().__init__(msg)
 
 
+def _check_card_data(path: Path) -> None:
+    if not path.is_file():
+        msg = (
+            f"card data not found at {path}; "
+            "run `uv run python scripts/fetch_cards.py` to download it"
+        )
+        raise CardDataMissingError(msg)
+
+
 class CardDatabase:
     """Read-only card database over ``dict[CardKey, Card]``.
 
@@ -58,30 +77,46 @@ class CardDatabase:
             self._names_by_folded.setdefault(key.name.casefold(), key.name)
 
     @classmethod
-    def from_path(cls, path: Path) -> Self:
-        """Load a ``card.json`` file.
+    def from_path(
+        cls, path: Path, legality: Path | LegalitySnapshot | None = None
+    ) -> Self:
+        """Load a ``card.json`` file, with legality from a vault snapshot.
+
+        ``legality`` is a snapshot file or a loaded snapshot; without one, every
+        card uses the community legality flags.
 
         Raises:
             CardDataMissingError: if the file does not exist.
 
         """
-        if not path.is_file():
-            msg = (
-                f"card data not found at {path}; "
-                "run `uv run python scripts/fetch_cards.py` to download it"
-            )
-            raise CardDataMissingError(msg)
-        return cls.from_raw(load_raw_cards(path))
+        _check_card_data(path)
+        if legality is not None and not isinstance(legality, LegalitySnapshot):
+            legality = load_snapshot(legality)
+        return cls.from_raw(load_raw_cards(path), legality)
 
     @classmethod
-    def from_raw(cls, raws: Iterable[RawCard]) -> Self:
+    def from_raw(
+        cls, raws: Iterable[RawCard], legality: LegalitySnapshot | None = None
+    ) -> Self:
         """Map raw cards (``RawCard`` objects) and index them."""
-        return cls(map_cards(raws))
+        index = None if legality is None else LegalityIndex(legality.cards)
+        return cls(map_cards(raws, index))
 
     @classmethod
     def load(cls, version: str, base_dir: Path | None = None) -> Self:
-        """Load ``<base_dir>/<version>/card.json`` (default: ``data/cards``)."""
-        return cls.from_path((base_dir or DEFAULT_DATA_DIR) / version / "card.json")
+        """Load ``<base_dir>/<version>/card.json`` (default: ``data/cards``).
+
+        Legality comes from the snapshot pinned in ``<base_dir>/legality.sha256``.
+
+        Raises:
+            CardDataMissingError: if ``card.json`` has not been downloaded.
+            LegalityError: if the pinned snapshot is missing or was altered.
+
+        """
+        data_dir = base_dir or DEFAULT_DATA_DIR
+        path = data_dir / version / "card.json"
+        _check_card_data(path)
+        return cls.from_path(path, load_pinned_snapshot(data_dir))
 
     def __len__(self) -> int:
         """Return the number of cards (one per name + pitch)."""

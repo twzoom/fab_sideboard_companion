@@ -6,6 +6,13 @@ from typing import Any
 
 import pytest
 
+from fab_sideboard_companion.cards.legality import (
+    LegalityIndex,
+    VaultCard,
+    load_pinned_snapshot,
+    load_snapshot,
+    vault_key,
+)
 from fab_sideboard_companion.cards.mapping import (
     CLASSES,
     MUTUAL_FRONT_BACKS,
@@ -21,15 +28,26 @@ from fab_sideboard_companion.cards.schema import (
     parse_raw_cards,
 )
 from fab_sideboard_companion.domain.cards import Card, CardKey
-from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
+from fab_sideboard_companion.domain.enums import (
+    EquipZone,
+    Format,
+    HandUse,
+    LegalitySource,
+    Pitch,
+)
 
 SAMPLE = Path(__file__).parent.parent / "fixtures" / "cards_sample.json"
+SAMPLE_LEGALITY = Path(__file__).parent.parent / "fixtures" / "legality_sample.json"
 PINNED_DIR = Path(__file__).parents[2] / "data" / "cards"
 
 
 @pytest.fixture(scope="module")
 def cards() -> dict[CardKey, Card]:
-    return map_cards(load_raw_cards(SAMPLE))
+    return map_cards(load_raw_cards(SAMPLE), _sample_index())
+
+
+def _sample_index() -> LegalityIndex:
+    return LegalityIndex(load_snapshot(SAMPLE_LEGALITY).cards)
 
 
 def _raw(name: str, pitch: str = "") -> dict[str, Any]:
@@ -76,7 +94,8 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
         "back_face_types": {"shadow", "mechanologist", "demi-hero", "equipment", "evo"},
         "counts_in_match_deck": True, "sideboardable": True,
     },
-    CardKey("Teklovossen, the Mechropotent"): {
+    CardKey("Teklovossen, the Mechropotent"): {  # back face: not in the vault
+        "legality_source": LegalitySource.COMMUNITY,
         "is_back_face": True, "is_demi_hero": True, "back_face_types": set(),
         "classes": {"mechanologist"}, "talents": {"shadow"}, "equip_zone": None,
         "is_equipment": False, "counts_toward_decklist": False,
@@ -125,10 +144,28 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
         "is_back_face": True, "is_demi_hero": True, "back_face_types": set(),
         "counts_toward_decklist": False, "sideboardable": False,
     },
-    CardKey("Kano"): {  # young hero, SAGE-banned
+    CardKey("Kano"): {  # young hero; SAGE-banned in community v8.2.0, legal now
         "legality": {Format.CC: False, Format.SAGE: True},
-        "banned": {Format.CC: False, Format.SAGE: True},
+        "banned": NEITHER, "legality_source": LegalitySource.VAULT,
     },
+    CardKey("Chane"): {  # benched in SAGE (vault "banned")
+        "legality": {Format.CC: False, Format.SAGE: True},
+        "banned": {Format.CC: False, Format.SAGE: True}, "living_legend": False,
+    },
+    CardKey("Kayo, Armed and Dangerous"): {  # Living Legend per the vault only
+        "legality": NEITHER, "banned": NEITHER, "living_legend": True,
+    },
+    CardKey("Dash, Inventor Extraordinaire"): {  # vault: CC "banned"
+        "legality": NEITHER, "banned": NEITHER,
+    },
+    CardKey("Nebula Blade"): {  # non-hero Living Legend
+        "legality": {Format.CC: False, Format.SAGE: True}, "banned": NEITHER,
+        "living_legend": False,
+    },
+    CardKey("Brand with Cinderclaw", Pitch.RED): {  # unbanned in CC since v8.2.0
+        "legality": BOTH, "banned": NEITHER,
+    },
+
     CardKey("Ball Lightning", Pitch.YELLOW): {  # banned in both formats
         "legality": BOTH, "banned": BOTH,
         "talents": {"lightning"}, "classes": set(),
@@ -207,6 +244,81 @@ def test_living_legend_and_suspended_are_not_cc_legal() -> None:
     suspended = RawCard.model_validate(_raw("Goldfin Harpoon") | {"cc_suspended": True})
     assert map_card(suspended).legality[Format.CC] is False
     assert map_card(suspended).banned[Format.CC] is False
+
+
+def _vault(name: str, **fields: object) -> VaultCard:
+    data: dict[str, Any] = {"card_id": "x", "name": name, "pitch": 0}
+    return VaultCard.model_validate(data | {"cc": "legal", "sage": "legal"} | fields)
+
+
+@pytest.mark.parametrize(
+    ("cc", "legal", "banned"),
+    [
+        ("legal", True, False),
+        ("restricted", True, False),
+        ("banned", True, True),
+        ("not legal", False, False),
+    ],
+)
+def test_vault_status_maps_to_legality_and_ban(
+    cc: str, *, legal: bool, banned: bool
+) -> None:
+    card = map_card(
+        RawCard.model_validate(_raw("Goldfin Harpoon")), vault=_vault("x", cc=cc)
+    )
+    assert (card.legality[Format.CC], card.banned[Format.CC]) == (legal, banned)
+    assert card.legality_source is LegalitySource.VAULT
+
+
+def test_vault_overrides_community_flags() -> None:
+    raw = RawCard.model_validate(_raw("Kano"))
+    community = map_card(raw)
+    assert community.banned[Format.SAGE]
+    assert community.legality_source is LegalitySource.COMMUNITY
+    vault = map_card(raw, vault=_vault("Kano", cc="not legal"))
+    assert vault.legality == {Format.CC: False, Format.SAGE: True}
+    assert not vault.banned[Format.SAGE]
+
+
+def test_living_legend_banned_in_vault_stays_not_legal() -> None:
+    """The vault shows Dash (a Living Legend) as CC "banned"."""
+    raw = RawCard.model_validate(_raw("Dash, Inventor Extraordinaire"))
+    card = map_card(raw, vault=_vault("Dash", cc="banned", sage="not legal"))
+    assert (card.legality[Format.CC], card.banned[Format.CC]) == (False, False)
+    assert card.living_legend
+
+
+def test_vault_living_legend_flag_marks_new_living_legends() -> None:
+    raw = RawCard.model_validate(_raw("Dorinthea Ironsong"))
+    retired = _vault("Dorinthea Ironsong", cc="banned", living_legend=True)
+    card = map_card(raw, vault=retired)
+    assert card.living_legend
+    assert (card.legality[Format.CC], card.banned[Format.CC]) == (False, False)
+    assert not map_card(raw, vault=_vault("Dorinthea Ironsong")).living_legend
+
+
+def test_living_legend_legal_in_vault_is_not_retired() -> None:
+    hero = RawCard.model_validate(_raw("Aurora, Shooting Star"))
+    assert map_card(hero).living_legend
+    card = map_card(hero, vault=_vault("Aurora, Shooting Star"))
+    assert not card.living_legend
+    assert card.legality[Format.CC]
+
+
+def test_cards_missing_from_vault_use_community_flags(
+    cards: dict[CardKey, Card],
+) -> None:
+    missing = {
+        key.name
+        for key, card in cards.items()
+        if card.legality_source is LegalitySource.COMMUNITY
+    }
+    assert missing == {
+        "Teklovossen, the Mechropotent",
+        "Nitro Mechanoid",
+        "Blasmophet, Levia Consumed",
+    }
+    assert all(cards[CardKey(name)].is_back_face for name in missing)
 
 
 def test_mutual_front_pair_is_resolved_by_override() -> None:
@@ -334,7 +446,7 @@ def test_map_full_pinned_card_json() -> None:
     if path is None:
         pytest.skip("pinned card.json not downloaded (scripts/fetch_cards.py)")
     raws = load_raw_cards(path)
-    cards = map_cards(raws)
+    cards = map_cards(raws, LegalityIndex(load_pinned_snapshot(PINNED_DIR).cards))
     assert len(cards) == len(raws)
     back_faces = {card.key.name for card in cards.values() if card.is_back_face}
     assert {"Teklovossen, the Mechropotent", "Nitro Mechanoid"} <= back_faces
@@ -343,7 +455,24 @@ def test_map_full_pinned_card_json() -> None:
         assert front not in back_faces
         assert cards[CardKey(front)].back_face_types == cards[CardKey(back)].types
     assert all(card.is_hero for card in cards.values() if card.living_legend)
-    assert sum(card.living_legend for card in cards.values()) == 18
+    # 18 in community v8.2.0, plus 8 new ones the vault shows (e.g. Dash I/O).
+    assert sum(card.living_legend for card in cards.values()) == 26
+    assert cards[CardKey("Dash I/O")].living_legend
+    # Name normalization for vault matching never merges two community cards.
+    assert len({vault_key(key.name, key.pitch) for key in cards}) == len(cards)
+    # Cards the vault lacks: back faces, plus KNOWN_MISSING in fetch_legality.py.
+    fallback = {
+        card.key.name
+        for card in cards.values()
+        if card.legality_source is LegalitySource.COMMUNITY and not card.is_back_face
+    }
+    assert fallback == {"Bank Breaker", "Inner Chi", "Intellect Penalty"}
+    sage = {card.key.name: card for card in cards.values() if card.is_hero}
+    for name in ("Chane", "Briar", "Oldhim", "Oscilio"):
+        assert sage[name].banned[Format.SAGE]
+    for name in ("Kano", "Kayo", "Ira, Crimson Haze"):
+        assert sage[name].legality[Format.SAGE]
+        assert not sage[name].banned[Format.SAGE]
     assert "Fyendal's Spring Tunic" not in back_faces
     flips = [card.key.name for card in cards.values() if card.flips_to_demi_hero]
     assert flips == ["Singularity"]

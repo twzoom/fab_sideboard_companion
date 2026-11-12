@@ -12,3 +12,7 @@ uv run python scripts/fetch_cards.py   # download the pinned card database (~23 
 
 The card database version is pinned in `scripts/fetch_cards.py` and recorded in `data/cards/VERSION`;
 `docs/card_data.md` describes the data and the fields the tool uses. Tests do not need the download.
+
+Legality and bans come from a snapshot of the official card vault, committed in `data/cards/legality/`
+and pinned by `data/cards/legality.sha256`, so setup needs no extra step. To refresh it (owner only, about
+80 requests to the vault): `uv run python scripts/fetch_legality.py`.

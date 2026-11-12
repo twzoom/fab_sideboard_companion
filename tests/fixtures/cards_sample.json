@@ -4973,5 +4973,626 @@
     "tcgplayer_url": "https://www.tcgplayer.com/product/453174?Language=English&Printing=Cold+Foil"
    }
   ]
+ },
+ {
+  "unique_id": "mCCnJrJQkqJ7KfqKNHGnc",
+  "name": "Chane",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "20",
+  "intelligence": "4",
+  "arcane": "",
+  "types": [
+   "Shadow",
+   "Runeblade",
+   "Hero",
+   "Young"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [
+   "Once per Turn Action"
+  ],
+  "ability_and_effect_keywords": [
+   "Go again"
+  ],
+  "granted_keywords": [
+   "Go again"
+  ],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Once per Turn Action** - Create a Soul Shackle token: Your next Runeblade or Shadow action this turn gains **go again. Go again**",
+  "functional_text_plain": "Once per Turn Action - Create a Soul Shackle token: Your next Runeblade or Shadow action this turn gains go again. Go again",
+  "type_text": "Shadow Runeblade Hero - Young",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": false,
+  "commoner_legal": true,
+  "ll_legal": false,
+  "silver_age_legal": true,
+  "blitz_living_legend": true,
+  "blitz_living_legend_start": "2023-11-24T00:00:00.000Z",
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "9F6H6kTdQdcHrDrRCDmLP"
+  ],
+  "cards_referenced_by": [
+   "PDHFDfPrn8TwBGw6h7cFr",
+   "wbTGmgDqLtMmbDgcPzCmJ"
+  ],
+  "printings": [
+   {
+    "unique_id": "QRHhdL8mhdPTdtzCn6n7J",
+    "set_printing_unique_id": "CgFtfkdRwHbdCmKz8kmRC",
+    "id": "CHN001",
+    "set_id": "CHN",
+    "edition": "N",
+    "foiling": "R",
+    "rarity": "R",
+    "expansion_slot": false,
+    "artists": [
+     "Federico Musetti"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/CHN001.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "238423",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/238423?Language=English&Printing=Rainbow+Foil"
+   },
+   {
+    "unique_id": "mRfQz6gKg9Pg7HHGWJNGK",
+    "set_printing_unique_id": "NrpJFBQQGpNM8D9w8BBfG",
+    "id": "HER037",
+    "set_id": "HER",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "P",
+    "expansion_slot": false,
+    "artists": [
+     "Federico Musetti"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/promos/HER037.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "267836",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/267836?Language=English&Printing=Cold+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "7TjkgnbJ8tghfrkMRnTfW",
+  "name": "Briar",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "20",
+  "intelligence": "4",
+  "arcane": "",
+  "types": [
+   "Elemental",
+   "Runeblade",
+   "Hero",
+   "Young"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Essence of Earth and Lightning"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Essence of Earth and Lightning**\n\nThe first time an attack action card you control deals damage to an opposing hero, create an Embodiment of Earth token.\n\nWhenever you play your second 'non-attack' action card each turn, create an Embodiment of Lightning token.",
+  "functional_text_plain": "Essence of Earth and Lightning\nThe first time an attack action card you control deals damage to an opposing hero, create an Embodiment of Earth token.\nWhenever you play your second 'non-attack' action card each turn, create an Embodiment of Lightning token.",
+  "type_text": "Elemental Runeblade Hero - Young",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": false,
+  "commoner_legal": true,
+  "ll_legal": false,
+  "silver_age_legal": true,
+  "blitz_living_legend": true,
+  "blitz_living_legend_start": "2024-09-06T00:00:00.000Z",
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "jrcdWNnMQCtrjQqKjd9Fw",
+   "QBwTWNc9FMGQfwHRTTdHj"
+  ],
+  "cards_referenced_by": [
+   "wJQMt6Lpf6D9JFQ8BW898",
+   "GwJdwRwJFbjNNWLzCqr6M",
+   "wB6PP9TgHBpBbDDFrhgF7"
+  ],
+  "printings": [
+   {
+    "unique_id": "bBjrdNFwKD9KF6jqjHWpt",
+    "set_printing_unique_id": "bWRn6KwrjpdP6wqjtGFGW",
+    "id": "BRI001",
+    "set_id": "BRI",
+    "edition": "N",
+    "foiling": "R",
+    "rarity": "R",
+    "expansion_slot": false,
+    "artists": [
+     "Othon Nikolaidis"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/BRI001.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "262530",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/262530?Language=English&Printing=Rainbow+Foil"
+   },
+   {
+    "unique_id": "wpPrrKKKjcbqMHGWcCfmc",
+    "set_printing_unique_id": "NhgmFkNBHjCqB6rBzFp8W",
+    "id": "ELE063",
+    "set_id": "ELE",
+    "edition": "F",
+    "foiling": "S",
+    "rarity": "T",
+    "expansion_slot": false,
+    "artists": [
+     "Othon Nikolaidis"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/ELE063_Briar_errata.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "250019",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/250019?Language=English&Printing=1st+Edition+Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "MzRGcjhC7LG8dCMHzzcDT",
+      "is_front": true,
+      "is_DFC": false
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "unique_id": "hw6qHfWdqQGfRPfKJMgR7",
+  "name": "Oldhim",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "20",
+  "intelligence": "4",
+  "arcane": "",
+  "types": [
+   "Elemental",
+   "Guardian",
+   "Hero",
+   "Young"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Essence of Earth and Ice"
+  ],
+  "abilities_and_effects": [
+   "Once per Turn Defense Reaction"
+  ],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Essence of Earth and Ice**\n\n**Once per Turn Defense Reaction** - {r}{r}{r}: If an Earth card is pitched this way, prevent the next 2 damage that would be dealt to Oldhim this turn. If an Ice card is pitched this way, the attacking hero puts a card from their hand on top of their deck.",
+  "functional_text_plain": "Essence of Earth and Ice\nOnce per Turn Defense Reaction - {r}{r}{r}: If an Earth card is pitched this way, prevent the next 2 damage that would be dealt to Oldhim this turn. If an Ice card is pitched this way, the attacking hero puts a card from their hand on top of their deck.",
+  "type_text": "Elemental Guardian Hero - Young",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": false,
+  "commoner_legal": true,
+  "ll_legal": false,
+  "silver_age_legal": true,
+  "blitz_living_legend": true,
+  "blitz_living_legend_start": "2023-05-05T00:00:00.000Z",
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "cards_referenced_by": [
+   "dncM8DzP7fJ9JWDqqWfHj",
+   "CGhtqrGGT7TL9C89GjF8R",
+   "wB6PP9TgHBpBbDDFrhgF7"
+  ],
+  "printings": [
+   {
+    "unique_id": "Qn6FLdKMLmBggzCQrHdPK",
+    "set_printing_unique_id": "NhgmFkNBHjCqB6rBzFp8W",
+    "id": "ELE002",
+    "set_id": "ELE",
+    "edition": "F",
+    "foiling": "S",
+    "rarity": "T",
+    "expansion_slot": false,
+    "artists": [
+     "Alexander Mokhov"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/ELE002.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "250014",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/250014?Language=English&Printing=1st+Edition+Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "MzRGcjhC7LG8dCMHzzcDT",
+      "is_front": true,
+      "is_DFC": false
+     }
+    ]
+   },
+   {
+    "unique_id": "88JzQLzkgLngTtpMKF6TQ",
+    "set_printing_unique_id": "LdhWCQdJmzHn9gChmWRPG",
+    "id": "ELE002",
+    "set_id": "ELE",
+    "edition": "U",
+    "foiling": "S",
+    "rarity": "T",
+    "expansion_slot": false,
+    "artists": [
+     "Alexander Mokhov"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/U-ELE002.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "250014",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/250014?Language=English&Printing=Unlimited+Edition+Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "qtKNrDCHh6cKfLpT6wBHR",
+      "is_front": true,
+      "is_DFC": false
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "unique_id": "jC7KWzhP9jMrPDNCHJWtk",
+  "name": "Oscilio",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "18",
+  "intelligence": "4",
+  "arcane": "",
+  "types": [
+   "Elemental",
+   "Wizard",
+   "Hero",
+   "Young"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Essence of Lightning"
+  ],
+  "abilities_and_effects": [
+   "Once per Turn Instant"
+  ],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Once per Turn Instant** - Discard an instant: Draw a card.\n\n**Essence of Lightning**",
+  "functional_text_plain": "Once per Turn Instant - Discard an instant: Draw a card.\nEssence of Lightning",
+  "type_text": "Elemental Wizard Hero - Young",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": false,
+  "commoner_legal": true,
+  "ll_legal": false,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "cards_referenced_by": [
+   "HnMKfF8fQMj9KJfhGBkdG"
+  ],
+  "printings": [
+   {
+    "unique_id": "rMFbHRQLGbTMnCNPbRphf",
+    "set_printing_unique_id": "9PtBdQJFckLF9fgWQNdMM",
+    "id": "OSC001",
+    "set_id": "OSC",
+    "edition": "N",
+    "foiling": "R",
+    "rarity": "R",
+    "expansion_slot": false,
+    "artists": [
+     "Federico Musetti"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://d2wlb52bya4y8z.cloudfront.net/media/cards/large/OSC001-RF.webp",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "577230",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/577230?Language=English&Printing=Rainbow+Foil"
+   },
+   {
+    "unique_id": "6GrrF8wg9gQtKBnRhzNrd",
+    "set_printing_unique_id": "fH8hKWnpHw9MWq7jFhkKT",
+    "id": "ROS020",
+    "set_id": "ROS",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "T",
+    "expansion_slot": false,
+    "artists": [
+     "Federico Musetti"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2024-ROS/EN/ROS020.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "565390",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/565390?Language=English&Printing=Normal"
+   }
+  ]
+ },
+ {
+  "unique_id": "fGcBKBjTG9KFzbCmwNLhW",
+  "name": "Brand with Cinderclaw",
+  "color": "Red",
+  "pitch": "1",
+  "cost": "0",
+  "power": "3",
+  "defense": "2",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Draconic",
+   "Ninja",
+   "Action",
+   "Attack"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Go again"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "Your next attack this combat chain is Draconic in addition to its other card types.\n\n**Go again**",
+  "functional_text_plain": "Your next attack this combat chain is Draconic in addition to its other card types.\nGo again",
+  "type_text": "Draconic Ninja Action - Attack",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": true,
+  "cc_banned_start": "2025-12-15T00:00:00.000Z",
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "j8ppBrKCKCBrRCKMpWcj6",
+    "set_printing_unique_id": "gHqcKjPKKmFfjqMqWqDmW",
+    "id": "FAI020",
+    "set_id": "FAI",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "BWusagi"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://d2wlb52bya4y8z.cloudfront.net/media/cards/large/FAI020.webp",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "276847",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/276847?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "qPWTRNFmnWPTpLTnCB6Qf",
+    "set_printing_unique_id": "6FgCqjRwr7TJg6jmJgdbj",
+    "id": "SFA012",
+    "set_id": "SFA",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "BWusagi"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/SFA012.webp",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "676653",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/676653?Language=English&Printing=Normal"
+   }
+  ]
+ },
+ {
+  "unique_id": "RWwk8hgBdnRdWfjkrfJHt",
+  "name": "Nebula Blade",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "1",
+  "defense": "",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Runeblade",
+   "Weapon",
+   "Sword",
+   "2H"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [
+   "Once per Turn Action"
+  ],
+  "ability_and_effect_keywords": [
+   "Attack"
+  ],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Once per Turn Action** - {r}{r}: **Attack**\n\nWhen this hits, create a Runechant token.\n\nIf you've played a non-attack action card this turn, this gets +3{p}.",
+  "functional_text_plain": "Once per Turn Action - {r}{r}: Attack\nWhen this hits, create a Runechant token.\nIf you've played a non-attack action card this turn, this gets +3{p}.",
+  "type_text": "Runeblade Weapon - Sword (2H)",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": true,
+  "blitz_living_legend_start": "2022-05-02T00:00:00.000Z",
+  "cc_living_legend": true,
+  "cc_living_legend_start": "2025-02-28T00:00:00.000Z",
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "zfrHQjbPkpBmdQGrWcTMB"
+  ],
+  "printings": [
+   {
+    "unique_id": "P66gPhwwrdwjchFzLJBgL",
+    "set_printing_unique_id": "rW8hnzQk9DFq89t6Gm9cH",
+    "id": "1HP260",
+    "set_id": "1HP",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Steve Argyle"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/1HP260.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "270953",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/270953?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "QWJdnnhHhCNmwRwjGczrL",
+    "set_printing_unique_id": "fJhkbkJH6WPtr8ztNTcp9",
+    "id": "ARC077",
+    "set_id": "ARC",
+    "edition": "F",
+    "foiling": "S",
+    "rarity": "T",
+    "expansion_slot": false,
+    "artists": [
+     "Steve Argyle"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2020-ARC/ARC077.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "225542",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/225542?Language=English&Printing=1st+Edition+Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "ctfBrRwHRnqbHdHLcWdpN",
+      "is_front": true,
+      "is_DFC": false
+     },
+     {
+      "other_face_unique_id": "G7FHRGNdqCD6pGfk9ztLC",
+      "is_front": true,
+      "is_DFC": false
+     },
+     {
+      "other_face_unique_id": "QWJdnnhHhCNmwRwjGczrL",
+      "is_front": false,
+      "is_DFC": false
+     }
+    ]
+   }
+  ]
  }
 ]

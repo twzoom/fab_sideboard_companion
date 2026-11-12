@@ -226,6 +226,8 @@ __marimo__/
 # Downloaded card database (~23 MB per version, fetched by scripts/fetch_cards.py).
 # Only the version folders are ignored: data/cards/VERSION is tracked.
 data/cards/*/
+# The official card vault legality snapshot is small and pinned: tracked.
+!data/cards/legality/
 # PyCharm: keep shared project files, ignore per-user state
 .idea/workspace.xml
 .idea/shelf/

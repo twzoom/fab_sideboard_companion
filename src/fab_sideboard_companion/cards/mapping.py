@@ -6,16 +6,27 @@ printing's ``double_sided_card_info`` (see ``docs/card_data.md``): the front
 gets the back face's types in ``back_face_types``, and a card whose printings
 are all back faces is marked ``is_back_face``. Mutual-front pairs, where each face
 points at the other as a front, are resolved by ``MUTUAL_FRONT_BACKS``.
+
+Legality and bans come from the official card vault snapshot
+(``cards/legality.py``) when one is given; cards it lacks, or every card when no
+snapshot is given, use the community flags (``Card.legality_source`` says which).
 """
 
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.cards import Card, CardKey, to_slug
-from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
+from fab_sideboard_companion.domain.enums import (
+    EquipZone,
+    Format,
+    HandUse,
+    LegalitySource,
+    Pitch,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+    from fab_sideboard_companion.cards.legality import LegalityIndex, VaultCard
     from fab_sideboard_companion.cards.schema import RawCard, RawPrinting
 
 CLASSES = frozenset(
@@ -122,18 +133,34 @@ def _single[T](name: str, found: list[T], what: str) -> T | None:
     return found[0] if found else None
 
 
-def _legality(raw: RawCard) -> dict[Format, bool]:
+def _community_legality(raw: RawCard) -> tuple[dict[Format, bool], dict[Format, bool]]:
     # Living Legend and suspended cards keep cc_legal, so they are excluded
-    # here; bans are kept apart in ``_banned``. SAGE has no Living Legend or
-    # suspension; season sit-outs appear as SAGE bans.
-    return {
+    # here; bans are kept apart. SAGE has no Living Legend or suspension;
+    # season sit-outs appear as SAGE bans.
+    legality = {
         Format.CC: raw.cc_legal and not raw.cc_living_legend and not raw.cc_suspended,
         Format.SAGE: raw.silver_age_legal,
     }
+    banned = {Format.CC: raw.cc_banned, Format.SAGE: raw.silver_age_banned}
+    return legality, banned
 
 
-def _banned(raw: RawCard) -> dict[Format, bool]:
-    return {Format.CC: raw.cc_banned, Format.SAGE: raw.silver_age_banned}
+def _vault_legality(
+    vault: VaultCard, *, living_legend: bool
+) -> tuple[dict[Format, bool], dict[Format, bool]]:
+    # "banned" keeps legality (as the community bans do); "restricted" counts
+    # as legal. The vault shows a Living Legend as banned or not legal in CC;
+    # it stays "not legal (Living Legend)" here, as before.
+    legality: dict[Format, bool] = {}
+    banned: dict[Format, bool] = {}
+    for fmt in Format:
+        status = vault.status(fmt)
+        retired = fmt is Format.CC and living_legend
+        legality[fmt] = status in {"legal", "restricted"} or (
+            status == "banned" and not retired
+        )
+        banned[fmt] = status == "banned" and not retired
+    return legality, banned
 
 
 SUPERTYPES = CLASSES | TALENTS
@@ -211,11 +238,16 @@ def map_card(
     *,
     back_face_types: frozenset[str] = frozenset(),
     is_back_face: bool = False,
+    vault: VaultCard | None = None,
 ) -> Card:
     """Map one raw card to a ``Card``.
 
     The double-faced card fields need the whole card set, so they are passed in
-    (``map_cards`` works them out).
+    (``map_cards`` works them out). ``vault`` is the card's entry in the
+    legality snapshot; without one, legality and bans come from the community
+    flags. A card is a Living Legend when the community data or the vault
+    (``VaultCard.living_legend``) says so and it is not legal in CC;
+    ``Card.living_legend`` is set for heroes only.
 
     Raises:
         ValueError: if the card names more than one equipment zone or hand use.
@@ -223,6 +255,14 @@ def map_card(
     """
     types = _slugs(raw.types)
     keywords = _slugs(raw.card_keywords)
+    if vault is None:
+        legality, banned = _community_legality(raw)
+        source = LegalitySource.COMMUNITY
+    else:
+        legality, banned = _vault_legality(
+            vault, living_legend=raw.cc_living_legend or vault.living_legend
+        )
+        source = LegalitySource.VAULT
     zones = [zone for slug, zone in _EQUIP_ZONES.items() if slug in types]
     hands = [hand for slug, hand in _HAND_USES.items() if slug in types]
     return Card(
@@ -241,9 +281,14 @@ def map_card(
         hand_use=_single(raw.name, hands, "hand use"),
         back_face_types=back_face_types,
         is_back_face=is_back_face,
-        living_legend=raw.cc_living_legend and "hero" in types,
-        legality=_legality(raw),
-        banned=_banned(raw),
+        living_legend=(
+            raw.cc_living_legend or (vault is not None and vault.living_legend)
+        )
+        and "hero" in types
+        and not legality[Format.CC],
+        legality=legality,
+        banned=banned,
+        legality_source=source,
     )
 
 
@@ -306,7 +351,9 @@ class _FaceLinks:
         return bool(printings) and printings <= self.back_printings
 
 
-def map_cards(raw_cards: Iterable[RawCard]) -> dict[CardKey, Card]:
+def map_cards(
+    raw_cards: Iterable[RawCard], legality: LegalityIndex | None = None
+) -> dict[CardKey, Card]:
     """Map raw cards to ``Card``s keyed (and deduplicated) by ``CardKey``.
 
     Double-faced cards: a front printing's ``is_DFC`` pointer links the front
@@ -318,6 +365,10 @@ def map_cards(raw_cards: Iterable[RawCard]) -> dict[CardKey, Card]:
     Tunic``, ``Inner Chi``) are not. Pointers to printings that are not in the
     data are ignored. ``MUTUAL_FRONT_BACKS`` settles pairs that point at each
     other as fronts.
+
+    ``legality`` is the vault snapshot index; each card found in it (by
+    normalized name + pitch) takes its legality from there, the others from
+    the community flags.
 
     Raises:
         ValueError: if two entries share a key but map to different cards, or a
@@ -339,7 +390,10 @@ def map_cards(raw_cards: Iterable[RawCard]) -> dict[CardKey, Card]:
             frozenset() if back_key is None else _slugs(raw_by_key[back_key].types)
         )
         card = map_card(
-            raw, back_face_types=back_types, is_back_face=links.is_back_face(key)
+            raw,
+            back_face_types=back_types,
+            is_back_face=links.is_back_face(key),
+            vault=None if legality is None else legality.get(key),
         )
         if cards.setdefault(key, card) != card:
             msg = f"{key}: conflicting entries in the card data"

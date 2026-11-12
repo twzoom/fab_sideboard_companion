@@ -107,6 +107,9 @@ After creating/modifying Python files:
   the network (use recorded cassettes).
 - Card data comes only from the pinned card database; never edit card data by hand (except a documented
   override file for missing SAGE legality).
+- Legality/bans come from the pinned card vault snapshot (`cards/legality.py`, hash-checked on load), not the
+  community flags; match vault cards by `vault_key` (normalized name + pitch), never by slug. `.gitattributes`
+  marks the snapshot `-text`: autocrlf would change its bytes and break the pinned hash.
 - The engine must not depend on `ui` or `pdf`; those depend on the engine.
 - card.json quirks (full list in `docs/card_data.md`): every scalar is a string, no pitch is `""`;
   `cc_legal` ignores bans and Living Legend (check `cc_banned`/`cc_living_legend` too); back faces of

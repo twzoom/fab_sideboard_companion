@@ -49,7 +49,8 @@ ARCANE_LANTERN = CardKey("Arcane Lantern")  # Generic off-hand
 COPPER_COG = CardKey("Copper Cog", Pitch.BLUE)  # Mechanologist, Unlimited
 DROP_IN_OCEAN = CardKey("A Drop in the Ocean", Pitch.BLUE)  # Mystic, Legendary
 BALL_LIGHTNING = CardKey("Ball Lightning", Pitch.RED)  # Lightning, CC banned
-HALA = CardKey("Hala Goldenhelm")  # Warrior Mentor, not CC legal
+HALA = CardKey("Hala Goldenhelm")  # Warrior Mentor, CC legal per the vault
+NEBULA_BLADE = CardKey("Nebula Blade")  # Runeblade 2H weapon, Living Legend
 AETHER_FLARE = CardKey("Aether Flare", Pitch.RED)  # Wizard
 COSMIC_AWAKENING = CardKey("Cosmic Awakening", Pitch.BLUE)  # Mystic
 COMET_STORM = CardKey("Comet Storm // Shock", Pitch.RED)  # Wizard // Lightning
@@ -105,9 +106,14 @@ CASES = [
         zones={"main": {BALL_LIGHTNING: 1}},
     ),
     Case(
-        "card not legal (and Mentor without young hero)",
-        frozenset({UNDER, CARD_NOT_LEGAL, MENTOR_NEEDS_YOUNG_HERO}),
+        "Mentor without young hero",
+        frozenset({UNDER, MENTOR_NEEDS_YOUNG_HERO}),
         zones={"main": {HALA: 1}},
+    ),
+    Case(
+        "card not legal (non-hero Living Legend; vault says not legal)",
+        frozenset({UNDER, CARD_NOT_LEGAL, SUPERTYPE_MISMATCH}),
+        zones={"side_equipment": {NEBULA_BLADE: 1}},
     ),
     Case(
         "Living Legend hero; Essence of Lightning lets in a Lightning card",

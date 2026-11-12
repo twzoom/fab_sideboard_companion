@@ -8,7 +8,13 @@ from hypothesis import strategies as st
 from pydantic import ValidationError
 
 from fab_sideboard_companion.domain.cards import Card, CardKey, to_slug
-from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
+from fab_sideboard_companion.domain.enums import (
+    EquipZone,
+    Format,
+    HandUse,
+    LegalitySource,
+    Pitch,
+)
 
 
 def make_card(
@@ -34,6 +40,7 @@ def make_card(
         "living_legend": False,
         "legality": {Format.CC: True},
         "banned": {},
+        "legality_source": LegalitySource.VAULT,
     }
     return Card.model_validate(fields | overrides)
 

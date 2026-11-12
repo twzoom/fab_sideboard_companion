@@ -351,6 +351,52 @@ that is not `Done`.
   `loadout.spare_modular` (one per spare modular key, subject = str(key), condition `{card, zones: open zone names
   in zone order}`): replaces the per-zone listing, so an ack lapses when the open zones change. Zoned items keep the
   per-zone `empty_slot`. Taylor's rule is deliberately not handled (noted under T12).
+
+### T13a: Legality from the official card vault
+
+- **Files:** `scripts/fetch_legality.py`, `pkg/cards/legality.py`, `pkg/cards/mapping.py`, `pkg/cards/database.py`,
+  `data/cards/legality/vault-<date>.json`, `data/cards/legality.sha256`, `tests/fixtures/legality_sample.json`,
+  `tests/cards/test_legality.py`, `tests/scripts/test_fetch_legality.py`, `docs/card_data.md`
+- **Steps:** 1. Fetch a CC and SAGE legality snapshot from Legend Story Studios' card vault
+  (cardvault.fabtcg.com, undocumented API; politely, few requests) and pin it by SHA-256. 2. Pydantic schema for the
+  snapshot; mapping takes `Card.legality` / `Card.banned` from it and keeps the community data (v8.2.0) for everything
+  else. 3. Match vault cards by name + pitch (normalized, never by slug); cards missing from the vault fall back to the
+  community flags. 4. Owner-verified facts as tests: SAGE benches Chane, Briar, Oldhim, Oscilio; Kano, Kayo, Ira are
+  legal (community v8.2.0 has it backwards).
+- **Done:** `test_legal_heroes_sage` and the fetch-script tests (mocked HTTP) pass; the snapshot is committed.
+- **Status:** Done (2026-11-11). **Snapshot:** `data/cards/legality/vault-2026-11-11.json` (5,389 vault cards, one
+  per line, ~0.5 MB, committed; `!data/cards/legality/` in `.gitignore`), pinned by `data/cards/legality.sha256`
+  (`<sha256>  <path>`; not `LEGALITY`, which clashes with the `legality/` folder on Windows; both are `-text` in
+  the new `.gitattributes` so autocrlf cannot break the hash). 83 requests: 6 pages
+  of all cards, 5 + 4 pages of the CC/SAGE legal lists, 68 hero card pages. `cards/legality.py`: `VaultCard`
+  (`card_id`, vault `name`, `pitch` 0-4, `cc`/`sage` in `legal|not legal|banned|restricted`, `checked`,
+  `living_legend`), `LegalitySnapshot` (`source`, `fetched`, `community_version`, `requests`, `cards`),
+  `normalize_name`/`vault_key`, `VAULT_NAME_ALIASES`, `LegalityIndex` (agreeing duplicates merge, conflicts raise
+  `LegalityError`), `load_snapshot`, `load_pinned_snapshot(data_dir)` (hash-checked). `CardDatabase.load(version)`
+  now loads the pinned snapshot; `from_path(path, legality=None)` / `from_raw(raws, legality=None)` take a snapshot
+  path or object (without one, community flags as before); `map_cards(raws, legality: LegalityIndex | None)`,
+  `map_card(..., vault=None)`. New required `Card.legality_source: LegalitySource` (`VAULT`/`COMMUNITY`, in
+  `domain/enums.py`). **Mapping:** `legal`/`restricted` -> legal; `banned` -> legal + banned; `not legal` -> not
+  legal; a Living Legend (community `cc_living_legend`, or a checked hero that is not legal in CC but legal in the
+  vault's Living Legend format) is "not legal (Living Legend)" in CC, never banned; `Card.living_legend` = hero and
+  that and not CC legal (26 heroes: 18 + 8 new, e.g. Dash I/O, Kayo Armed and Dangerous). Statuses of non-heroes
+  missing from a legal list are inferred (banned if community-programmatically legal, else not legal); see
+  `docs/card_data.md`. **Missing from the vault:** 24 DFC back faces plus `Bank Breaker`, `Inner Chi`,
+  `Intellect Penalty` (`KNOWN_MISSING` in the script) use community flags; the script refuses to write if any other
+  hero or decklist card is unmatched. 23 name mismatches all handled by normalization plus one alias (`Ezy Sqeez` ->
+  `Ez Sqeez`). Diffs vs v8.2.0: CC 41 cards (13 heroes no longer legal, 15 bans, 4 unbans, 9 newly legal incl. Hala
+  Goldenhelm), SAGE 126 (98 bans incl. the 4 benched heroes, 16 unbans incl. Kano/Kayo/Ira, 12 newly legal).
+  **Fixture:** `tests/conftest.py` `card_db` = sample cards + `tests/fixtures/legality_sample.json`; added Chane,
+  Briar, Oldhim, Oscilio (young, SAGE-benched), Brand with Cinderclaw (red; CC-unbanned) and Nebula Blade (non-hero
+  Living Legend, CC not legal) verbatim (57 cards). Kano is now the only SAGE hero in the fixture; Kayo, Armed and
+  Dangerous is a CC Living Legend; Hala Goldenhelm is CC legal (the "card not legal" validation case uses Nebula
+  Blade). **For T67:** the override file layers over the vault legality (not the community flags); overrides are
+  for post-snapshot changes and sit-out vs ban (the vault shows benched heroes as `banned`). **For T82:** the update
+  check should re-fetch both sources (community release and a new vault snapshot via `scripts/fetch_legality.py`)
+  and diff legality per format; `report()` in the script already lists differences. **For T85:** benched SAGE heroes
+  show as SAGE banned (`legality` True, `banned` True), Living Legends as CC not legal with `living_legend`;
+  archive/restore works the same on these flags.
+
 ### T14: Fabrary discovery spike (manual)
 
 - **Files:** `docs/fabrary_api.md`

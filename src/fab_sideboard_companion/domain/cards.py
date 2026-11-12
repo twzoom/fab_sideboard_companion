@@ -5,7 +5,13 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict
 
-from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
+from fab_sideboard_companion.domain.enums import (
+    EquipZone,
+    Format,
+    HandUse,
+    LegalitySource,
+    Pitch,
+)
 
 
 @dataclass(frozen=True, order=True, slots=True)
@@ -82,7 +88,10 @@ class Card(BaseModel):
     other cards).
 
     ``legality`` and ``banned`` are per format; a format missing from a dict
-    means not legal / not banned. The model is frozen but not hashable (it holds
+    means not legal / not banned. A banned card keeps ``legality`` True; a card
+    that is not legal (e.g. a young hero in CC, a Living Legend) is not also
+    marked banned. ``legality_source`` says whether they come from the official
+    card vault snapshot or, for cards the snapshot lacks, the community data. The model is frozen but not hashable (it holds
     dicts): use ``key`` for identity.
     """
 
@@ -106,6 +115,7 @@ class Card(BaseModel):
     living_legend: bool
     legality: dict[Format, bool]
     banned: dict[Format, bool]
+    legality_source: LegalitySource
 
     @property
     def supertypes(self) -> frozenset[str]:

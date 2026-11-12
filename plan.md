@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T4
+**Next up:** T5
 
 ---
 
@@ -82,6 +82,24 @@ that is not `Done`.
   Record whether Silver Age legality exists (open question 2).
 - **Done:** `uv run python scripts/fetch_cards.py` writes the file. `docs/card_data.md` answers open question 2, and the
   spec's checkbox is updated.
+- **Status:** Done (2026-11-11). Pinned `v8.2.0` (latest release; SHA-256 checked) at
+  `data/cards/v8.2.0/card.json` (~23 MB, gitignored via `data/cards/*/`; `data/cards/VERSION` is tracked). Details
+  in `docs/card_data.md`. For T5/T6: one entry per name + pitch, printings nested; all scalars are strings;
+  no pitch is `""` (never null/missing); **no pitch-4 card exists** in v8.2.0 (fixture can't include one);
+  cost/power/defense `""` or variable (`X`, `XX`, `XXX`, `X1`, `X3`, `*`) -> `None`; Legendary is
+  `"Legendary"` in `card_keywords`; no class/talent fields (split them out of `types` with a fixed list).
+  Legality: `cc_legal` excludes neither bans nor LL, so CC-playable = `cc_legal and not cc_banned and not
+  cc_living_legend and not cc_suspended`; SAGE = `silver_age_legal and not silver_age_banned` (young heroes
+  are the SAGE heroes). Faces: back faces are separate entries; link via front printings'
+  `double_sided_card_info` (`is_front`, `is_DFC: true` only; `other_face_unique_id` is a printing id; back
+  printings can point at themselves). `Singularity` -> `Teklovossen, the Mechropotent` is the only deck card
+  flipping into a Demi-Hero. **T3 assumptions refuted (T3 code unchanged, T6 must handle):** 13 Mechanologist
+  `Instant` + `Equipment` Evo cards (e.g. `Evo Atom Breaker`) are deck cards but `is_equipment` treats them
+  as loadout equipment (better test: `evo`, or pitched equipment); `Parry Blade` and `Nitro Mechanoid` are
+  both Weapon and Equipment; `Quiver` (5 cards) and zone-less Modular equipment (`Adaptive Plating`) have no
+  `EquipZone`/`HandUse`; back-face-only entries (`Nitro Mechanoid`, `Fyendal's Spring Tunic`, Teklovossen)
+  would classify as loadout cards if loaded as standalone cards. For T67: overrides are needed only for
+  post-release changes and to mark SAGE sit-outs vs bans (both appear as `silver_age_banned`).
 
 ### T5: Raw card JSON schema
 

@@ -97,6 +97,9 @@ After creating/modifying Python files:
 - Card data comes only from the pinned card database; never edit card data by hand (except a documented
   override file for missing SAGE legality).
 - The engine must not depend on `ui` or `pdf`; those depend on the engine.
+- card.json quirks (full list in `docs/card_data.md`): every scalar is a string, no pitch is `""`;
+  `cc_legal` ignores bans and Living Legend (check `cc_banned`/`cc_living_legend` too); back faces of
+  double-faced cards are separate entries. Scripts in `scripts/` are type-checked and import-tested like code.
 - Every new test folder needs an `__init__.py` with a docstring (`tests` is a package; ruff D104). Imports used
   only in annotations go under `if TYPE_CHECKING:` (ruff TC003), which is safe because 3.14 annotations are lazy.
 - Claude hooks (`.claude/hooks/*.py`) run via `uv run --no-project`: `python3` here is the Microsoft Store

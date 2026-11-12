@@ -377,7 +377,9 @@ v1 is split into milestones, each usable on its own. M1 to M3 cover CC only; M4 
 ## Open questions
 
 * \[ ] What exactly does Fabrary's API return for matchups: are notes and loadout changes included?
-* \[ ] Does the card database track Silver Age legality, bans and season sit-outs, or is an override file needed?
+* \[x] Does the card database track Silver Age legality, bans and season sit-outs, or is an override file needed?
+  Legality and bans yes (`silver_age_legal`, `silver_age_banned`, heroes included); sit-outs show up only as
+  lifted bans, so a small override file covers post-release changes and sit-out vs ban (see `docs/card_data.md`).
 * \[ ] Which data does fablazing expose, and on what terms?
 * \[ ] Does Fabrary's deck data mark which equipment and weapons are in the main deck (the default loadout)?
 

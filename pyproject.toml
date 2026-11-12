@@ -85,6 +85,9 @@ ignore = [
 ".claude/statusline.py" = [
     "INP001", # standalone script run by Claude Code, not part of a package
 ]
+"scripts/*.py" = [
+    "INP001", # standalone maintenance scripts, run with `uv run python scripts/...`
+]
 "**/tests/**/*test*.py" = [
     "S101", # assert is needed for tests
     "PLR2004", # magic value comparision is fine in tests
@@ -102,7 +105,7 @@ quote-style = "double"
 # Pyrefly Type Checker
 
 [tool.pyrefly]
-project-includes = ["src", "tests"]
+project-includes = ["src", "tests", "scripts"]
 python-version = "3.14"
 
 # Pytest

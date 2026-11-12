@@ -3,3 +3,4 @@ extend-exclude = ["uv.lock", "tests/cassettes/", "tests/**/__snapshots__/", "dat
 
 [default.extend-words]
 # Flesh and Blood terms
+Chane = "Chane"  # hero name

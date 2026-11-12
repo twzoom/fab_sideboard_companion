@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T6
+**Next up:** T7
 
 ---
 
@@ -120,6 +120,28 @@ that is not `Done`.
   to lowercase slugs. 3. Map CC legality and bans. 4. Blank or missing pitch maps to `Pitch.WHITE`.
 - **Done:** `test_mapping_sample` checks a few cards field by field, including the pitchless deck card (key has
   `Pitch.WHITE`, `counts_in_match_deck` is true).
+- **Status:** Done (2026-11-11). `cards/mapping.py`: `map_cards(raws) -> dict[CardKey, Card]` (use this; it
+  links double-faced cards and dedups by key, raising `ValueError` on conflicting duplicates or a card with two back
+  faces), `map_card(raw, *, back_face_types, is_back_face)`, helpers `card_key`, `map_pitch` (blank -> WHITE, "4" ->
+  PURPLE), `map_stat` (non-digit -> None). Class/talent lists: `CLASSES` (17) and `TALENTS` (12) frozensets in
+  `cards/mapping.py`, hardcoded from v8.2.0 type words (`generic` is not a class; `pit-fighter`, `mercenary` are
+  subtypes); extend them on card-data updates. **Owner decisions applied to T3's `Card`:**
+  `is_mech_action_equipment` renamed to `is_deck_equipment` = `equipment` + (`action` or `instant`), any class
+  (38 cards in v8.2.0, all count in the match deck); `is_equipment` = equipment that is neither deck equipment nor a
+  back face. New required field `is_back_face: bool`: a card whose every printing is a DFC back printing (pointed at
+  by a front `is_DFC` printing, or itself `is_front: false, is_DFC: true`); 23 in v8.2.0 (Teklovossen, Nitro
+  Mechanoid, Archangel and dragon allies). Cards also printed standalone (`Fyendal's Spring Tunic`, `Inner Chi`)
+  are not back faces. Back faces never count toward decklist/match deck, are not sideboardable and are not
+  `is_equipment`/`is_weapon`, but `is_demi_hero` still holds (Teklovossen). `flips_to_demi_hero` now excludes
+  Demi-Heroes (`Levia, Redeemed` <-> `Blasmophet, Levia Consumed` point at each other; both stay ordinary
+  Demi-Heroes, open question for the owner). **Hands/zones (T12):** new `HandUse.QUIVER` for quivers (Ranger-only,
+  takes a hand slot next to a bow; loadout rules are T12's); `1h`/`2h`/`off-hand` map to ONE/TWO_HANDED/OFF_HAND;
+  zone-less Modular equipment (`Adaptive Plating`) gets `equip_zone=None, hand_use=None` (owner undecided); deck
+  equipment keeps its `equip_zone`. **Legality (T10/T11):** both formats always present; CC `legality` =
+  `cc_legal and not cc_living_legend and not cc_suspended`, `banned[CC]` = `cc_banned` (so a playable CC card is
+  `legality[CC] and not banned[CC]`; LL and suspended are folded into "not legal", not kept apart); SAGE
+  `legality` = `silver_age_legal`, `banned[SAGE]` = `silver_age_banned` (sit-outs appear as bans). Slow test
+  `test_map_full_pinned_card_json` maps the pinned card.json when downloaded (skips otherwise).
 
 ### T7: CardDatabase loader
 

@@ -28,6 +28,7 @@ def make_card(
         "equip_zone": None,
         "hand_use": None,
         "back_face_types": frozenset(),
+        "is_back_face": False,
         "legality": {Format.CC: True},
         "banned": {},
     }
@@ -64,6 +65,15 @@ MECH_ACTION_EQUIPMENT = make_card(
     types=frozenset({"mechanologist", "action", "equipment", "evo", "head"}),
     classes=frozenset({"mechanologist"}),
     equip_zone=EquipZone.HEAD,
+)
+INSTANT_EQUIPMENT = make_card(
+    "Evo Atom Breaker",
+    Pitch.RED,
+    cost=0,
+    defense=0,
+    types=frozenset({"mechanologist", "instant", "equipment", "evo", "chest"}),
+    classes=frozenset({"mechanologist"}),
+    equip_zone=EquipZone.CHEST,
 )
 FLIP_CARD = make_card(
     "Flip Front",
@@ -110,6 +120,28 @@ ONE_HANDED_WEAPON = make_card(
     classes=frozenset({"warrior"}),
     hand_use=HandUse.ONE_HANDED,
 )
+QUIVER = make_card(
+    "Driftwood Quiver",
+    Pitch.WHITE,
+    types=frozenset({"ranger", "equipment", "quiver"}),
+    classes=frozenset({"ranger"}),
+    hand_use=HandUse.QUIVER,
+)
+BACK_FACE_DEMI_HERO = make_card(
+    "Teklovossen, the Mechropotent",
+    Pitch.WHITE,
+    types=frozenset({"shadow", "mechanologist", "demi-hero", "equipment", "evo"}),
+    classes=frozenset({"mechanologist"}),
+    talents=frozenset({"shadow"}),
+    is_back_face=True,
+)
+BACK_FACE_WEAPON = make_card(
+    "Nitro Mechanoid",
+    Pitch.WHITE,
+    types=frozenset({"mechanologist", "weapon", "equipment", "item"}),
+    classes=frozenset({"mechanologist"}),
+    is_back_face=True,
+)
 TOKEN = make_card(
     "Quicken",
     Pitch.WHITE,
@@ -133,12 +165,16 @@ COUNTING_TABLE = [
     CountingRow("deck card", DECK_CARD, counts_toward_decklist=True, sideboardable=True, counts_in_match_deck=True),
     CountingRow("pitchless deck card", PITCHLESS_DECK_CARD, counts_toward_decklist=True, sideboardable=True, counts_in_match_deck=True),
     CountingRow("mechanologist action equipment", MECH_ACTION_EQUIPMENT, counts_toward_decklist=True, sideboardable=True, counts_in_match_deck=True),
+    CountingRow("instant equipment", INSTANT_EQUIPMENT, counts_toward_decklist=True, sideboardable=True, counts_in_match_deck=True),
     CountingRow("card that flips into a demi-hero", FLIP_CARD, counts_toward_decklist=True, sideboardable=True, counts_in_match_deck=True),
     CountingRow("demi-hero", DEMI_HERO, counts_toward_decklist=True, sideboardable=False, counts_in_match_deck=False),
     CountingRow("equipment", EQUIPMENT, counts_toward_decklist=True, sideboardable=True, counts_in_match_deck=False),
     CountingRow("off-hand equipment", OFF_HAND, counts_toward_decklist=True, sideboardable=True, counts_in_match_deck=False),
     CountingRow("two-handed weapon", TWO_HANDED_WEAPON, counts_toward_decklist=True, sideboardable=True, counts_in_match_deck=False),
     CountingRow("one-handed weapon", ONE_HANDED_WEAPON, counts_toward_decklist=True, sideboardable=True, counts_in_match_deck=False),
+    CountingRow("quiver", QUIVER, counts_toward_decklist=True, sideboardable=True, counts_in_match_deck=False),
+    CountingRow("back face demi-hero", BACK_FACE_DEMI_HERO, counts_toward_decklist=False, sideboardable=False, counts_in_match_deck=False),
+    CountingRow("back face weapon", BACK_FACE_WEAPON, counts_toward_decklist=False, sideboardable=False, counts_in_match_deck=False),
     CountingRow("token", TOKEN, counts_toward_decklist=False, sideboardable=False, counts_in_match_deck=False),
 ]  # fmt: skip
 
@@ -157,7 +193,7 @@ CLASSIFICATIONS = [
     "is_demi_hero",
     "is_equipment",
     "is_weapon",
-    "is_mech_action_equipment",
+    "is_deck_equipment",
     "flips_to_demi_hero",
 ]
 
@@ -165,13 +201,17 @@ EXPECTED_CLASSIFICATIONS: dict[str, set[str]] = {
     "hero": {"is_hero"},
     "deck card": set(),
     "pitchless deck card": set(),
-    "mechanologist action equipment": {"is_mech_action_equipment"},
+    "mechanologist action equipment": {"is_deck_equipment"},
+    "instant equipment": {"is_deck_equipment"},
     "card that flips into a demi-hero": {"flips_to_demi_hero"},
     "demi-hero": {"is_demi_hero"},
     "equipment": {"is_equipment"},
     "off-hand equipment": {"is_equipment"},
     "two-handed weapon": {"is_weapon"},
     "one-handed weapon": {"is_weapon"},
+    "quiver": {"is_equipment"},
+    "back face demi-hero": {"is_demi_hero"},
+    "back face weapon": set(),
     "token": {"is_token"},
 }
 
@@ -187,18 +227,41 @@ def test_demi_hero_is_not_a_hero() -> None:
     assert not HERO.is_demi_hero
 
 
-def test_mech_action_equipment_is_not_loadout_equipment() -> None:
+@pytest.mark.parametrize(
+    "card", [MECH_ACTION_EQUIPMENT, INSTANT_EQUIPMENT], ids=lambda c: c.key.name
+)
+def test_deck_equipment_is_not_loadout_equipment(card: Card) -> None:
     # It goes in the match deck, so loadout code must never see it as equipment,
     # even though it names a zone it equips into once played.
-    assert not MECH_ACTION_EQUIPMENT.is_equipment
-    assert MECH_ACTION_EQUIPMENT.equip_zone is EquipZone.HEAD
+    assert card.is_deck_equipment
+    assert not card.is_equipment
+    assert card.equip_zone is not None
 
 
 def test_non_mechanologist_action_equipment_is_still_a_deck_card() -> None:
     card = make_card(types=frozenset({"generic", "action", "equipment", "evo"}))
-    assert not card.is_mech_action_equipment
+    assert card.is_deck_equipment
     assert not card.is_equipment
     assert card.counts_in_match_deck
+
+
+def test_demi_hero_with_demi_hero_back_is_not_a_flip_card() -> None:
+    card = make_card(
+        "Levia, Redeemed",
+        Pitch.WHITE,
+        types=frozenset({"shadow", "demi-hero"}),
+        back_face_types=frozenset({"shadow", "demi-hero", "demon"}),
+    )
+    assert not card.flips_to_demi_hero
+    assert card.is_demi_hero
+    assert not card.counts_in_match_deck
+
+
+def test_back_face_demi_hero_is_still_a_demi_hero() -> None:
+    assert BACK_FACE_DEMI_HERO.is_demi_hero
+    assert not BACK_FACE_DEMI_HERO.is_equipment
+    assert not BACK_FACE_WEAPON.is_weapon
+    assert not BACK_FACE_WEAPON.is_equipment
 
 
 def test_pitchless_deck_card_key_is_white() -> None:

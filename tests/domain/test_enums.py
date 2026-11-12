@@ -22,7 +22,7 @@ EXPECTED_VALUES: dict[type[Enum], list[str | int]] = {
     Format: ["CC", "SAGE"],
     Pitch: [0, 1, 2, 3, 4],
     EquipZone: ["head", "chest", "arms", "legs"],
-    HandUse: ["one_handed", "two_handed", "off_hand"],
+    HandUse: ["one_handed", "two_handed", "off_hand", "quiver"],
     FlagLevel: ["error", "warning", "info"],
     TurnOrder: ["first", "second"],
 }

@@ -1,0 +1,260 @@
+"""Tests for mapping raw card data to domain cards."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from fab_sideboard_companion.cards.mapping import (
+    CLASSES,
+    TALENTS,
+    map_card,
+    map_cards,
+    map_pitch,
+    map_stat,
+)
+from fab_sideboard_companion.cards.schema import (
+    RawCard,
+    load_raw_cards,
+    parse_raw_cards,
+)
+from fab_sideboard_companion.domain.cards import Card, CardKey
+from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
+
+SAMPLE = Path(__file__).parent.parent / "fixtures" / "cards_sample.json"
+PINNED_DIR = Path(__file__).parents[2] / "data" / "cards"
+
+
+@pytest.fixture(scope="module")
+def cards() -> dict[CardKey, Card]:
+    return map_cards(load_raw_cards(SAMPLE))
+
+
+def _raw(name: str, pitch: str = "") -> dict[str, Any]:
+    data: list[dict[str, Any]] = json.loads(SAMPLE.read_text(encoding="utf-8"))
+    return next(c for c in data if c["name"] == name and c["pitch"] == pitch)
+
+
+BOTH = {Format.CC: True, Format.SAGE: True}
+NEITHER = {Format.CC: False, Format.SAGE: False}
+
+# Expected field and property values per fixture card ("field by field").
+EXPECTED: dict[CardKey, dict[str, object]] = {
+    CardKey("Crouching Tiger"): {  # pitchless deck card
+        "cost": 0, "power": 0, "defense": None,
+        "types": {"ninja", "action", "attack"},
+        "keywords": {"ephemeral", "go-again"},
+        "classes": {"ninja"}, "talents": set(), "legendary": False,
+        "legality": BOTH, "banned": NEITHER,
+        "counts_toward_decklist": True, "counts_in_match_deck": True,
+        "sideboardable": True,
+    },
+    CardKey("Evo Atom Breaker", Pitch.RED): {  # Instant + Equipment
+        "equip_zone": EquipZone.CHEST, "is_deck_equipment": True,
+        "is_equipment": False, "counts_in_match_deck": True,
+    },
+    CardKey("Evo Recall", Pitch.BLUE): {
+        "equip_zone": EquipZone.HEAD, "counts_in_match_deck": True,
+    },
+    CardKey("Evo Battery Pack", Pitch.YELLOW): {  # Action + Equipment
+        "is_deck_equipment": True, "counts_in_match_deck": True,
+    },
+    CardKey("Singularity", Pitch.RED): {
+        "legendary": True, "is_back_face": False, "flips_to_demi_hero": True,
+        "back_face_types": {"shadow", "mechanologist", "demi-hero", "equipment", "evo"},
+        "counts_in_match_deck": True, "sideboardable": True,
+    },
+    CardKey("Teklovossen, the Mechropotent"): {
+        "is_back_face": True, "is_demi_hero": True, "back_face_types": set(),
+        "classes": {"mechanologist"}, "talents": {"shadow"}, "equip_zone": None,
+        "is_equipment": False, "counts_toward_decklist": False,
+        "counts_in_match_deck": False, "sideboardable": False,
+    },
+    CardKey("Construct Nitro Mechanoid", Pitch.YELLOW): {
+        "back_face_types": {"mechanologist", "weapon", "equipment", "item"},
+        "flips_to_demi_hero": False, "counts_in_match_deck": True,
+    },
+    CardKey("Nitro Mechanoid"): {
+        "is_back_face": True, "is_weapon": False, "hand_use": None,
+        "counts_toward_decklist": False, "sideboardable": False,
+    },
+    CardKey("Driftwood Quiver"): {
+        "hand_use": HandUse.QUIVER, "equip_zone": None, "is_equipment": True,
+        "keywords": {"riptide-specialization"}, "classes": {"ranger"},
+        "counts_in_match_deck": False, "sideboardable": True,
+    },
+    CardKey("Parry Blade"): {
+        "cost": None, "power": 2, "defense": 0,
+        "is_weapon": True, "is_equipment": True, "hand_use": HandUse.ONE_HANDED,
+        "classes": {"warrior"},
+    },
+    CardKey("Teklo Blaster"): {"hand_use": HandUse.TWO_HANDED, "is_weapon": True},
+    CardKey("Arcane Lantern"): {"hand_use": HandUse.OFF_HAND, "classes": set()},
+    CardKey("Teklo Base Head"): {"equip_zone": EquipZone.HEAD, "hand_use": None},
+    CardKey("Adaptive Plating"): {
+        "equip_zone": None, "hand_use": None, "is_equipment": True,
+    },
+    CardKey("Aurora, Shooting Star"): {  # Living Legend hero
+        "is_hero": True, "legality": NEITHER, "banned": NEITHER,
+        "classes": {"runeblade"}, "talents": {"elemental"},
+        "counts_toward_decklist": False,
+    },
+    CardKey("Kano"): {  # young hero, SAGE-banned
+        "legality": {Format.CC: False, Format.SAGE: True},
+        "banned": {Format.CC: False, Format.SAGE: True},
+    },
+    CardKey("Ball Lightning", Pitch.YELLOW): {  # banned in both formats
+        "legality": BOTH, "banned": BOTH,
+        "talents": {"lightning"}, "classes": set(),
+    },
+    CardKey("Hyper Scrapper", Pitch.BLUE): {"cost": None, "power": 2},
+    CardKey("Cosmic Awakening", Pitch.BLUE): {"cost": 9, "power": None},
+    CardKey("Hyper Driver"): {"is_token": True, "counts_toward_decklist": False},
+    CardKey("A Drop in the Ocean", Pitch.BLUE): {
+        "legendary": True, "talents": {"mystic"}, "classes": set(),
+    },
+}  # fmt: skip
+
+
+def test_sample_maps_one_card_per_entry(cards: dict[CardKey, Card]) -> None:
+    assert len(cards) == len(load_raw_cards(SAMPLE))
+
+
+@pytest.mark.parametrize("key", EXPECTED, ids=str)
+def test_mapping_sample(cards: dict[CardKey, Card], key: CardKey) -> None:
+    card = cards[key]
+    assert card.key == key
+    actual = {field: getattr(card, field) for field in EXPECTED[key]}
+    assert actual == EXPECTED[key]
+
+
+def test_every_card_has_every_format(cards: dict[CardKey, Card]) -> None:
+    for card in cards.values():
+        assert set(card.legality) == set(Format)
+        assert set(card.banned) == set(Format)
+
+
+@pytest.mark.parametrize(
+    ("raw", "pitch"),
+    [
+        ("", Pitch.WHITE),
+        ("1", Pitch.RED),
+        ("2", Pitch.YELLOW),
+        ("3", Pitch.BLUE),
+        ("4", Pitch.PURPLE),
+    ],
+)
+def test_map_pitch(raw: str, pitch: Pitch) -> None:
+    assert map_pitch(raw) is pitch
+
+
+def test_purple_card_maps_to_purple() -> None:
+    card = map_card(
+        RawCard.model_validate(_raw("Ball Lightning", "1") | {"pitch": "4"})
+    )
+    assert card.key == CardKey("Ball Lightning", Pitch.PURPLE)
+
+
+@pytest.mark.parametrize(
+    ("raw", "value"),
+    [("0", 0), ("12", 12), ("", None), ("X", None), ("XX", None), ("X1", None),
+     ("*", None), ("٣", None)],
+)  # fmt: skip
+def test_map_stat(raw: str, value: int | None) -> None:
+    assert map_stat(raw) == value
+
+
+def test_living_legend_and_suspended_are_not_cc_legal() -> None:
+    suspended = RawCard.model_validate(_raw("Crouching Tiger") | {"cc_suspended": True})
+    assert map_card(suspended).legality[Format.CC] is False
+    assert map_card(suspended).banned[Format.CC] is False
+
+
+def test_partial_back_face_is_not_a_back_face() -> None:
+    # A card printed on its own as well as on the back of a DFC is a normal card.
+    raw = _raw("Teklovossen, the Mechropotent")
+    raw["printings"].append({"unique_id": "standalone", "id": "X001", "set_id": "X"})
+    cards = map_cards(parse_raw_cards([_raw("Singularity", "1"), raw]))
+    assert not cards[CardKey("Teklovossen, the Mechropotent")].is_back_face
+
+
+def test_non_dfc_pairs_do_not_link() -> None:
+    front = _raw("Singularity", "1")
+    for printing in front["printings"]:
+        for info in printing["double_sided_card_info"]:
+            info["is_DFC"] = False
+    back = _raw("Teklovossen, the Mechropotent")
+    back["printings"] = [p | {"double_sided_card_info": []} for p in back["printings"]]
+    cards = map_cards(parse_raw_cards([front, back]))
+    assert not cards[CardKey("Singularity", Pitch.RED)].flips_to_demi_hero
+    assert not cards[CardKey("Teklovossen, the Mechropotent")].is_back_face
+
+
+def test_two_back_faces_fail() -> None:
+    front = _raw("Singularity", "1")
+    nitro = _raw("Nitro Mechanoid")
+    extra = json.loads(json.dumps(front["printings"][0]))
+    extra["unique_id"] = "second-front"
+    extra["double_sided_card_info"][0]["other_face_unique_id"] = nitro["printings"][0][
+        "unique_id"
+    ]
+    front["printings"].append(extra)
+    raws = [front, _raw("Teklovossen, the Mechropotent"), nitro]
+    with pytest.raises(ValueError, match="more than one back face"):
+        map_cards(parse_raw_cards(raws))
+
+
+def test_duplicate_key_identical_is_merged() -> None:
+    raw = _raw("Crouching Tiger")
+    assert len(map_cards(parse_raw_cards([raw, raw]))) == 1
+
+
+def test_duplicate_key_conflict_fails() -> None:
+    raw = _raw("Crouching Tiger")
+    with pytest.raises(ValueError, match="conflicting"):
+        map_cards(parse_raw_cards([raw, raw | {"power": "5"}]))
+
+
+@pytest.mark.parametrize(
+    ("types", "what"),
+    [(["Generic", "Equipment", "Head", "Chest"], "zone"),
+     (["Generic", "Weapon", "1H", "2H"], "hand use")],
+)  # fmt: skip
+def test_ambiguous_zone_or_hand_fails(types: list[str], what: str) -> None:
+    raw = RawCard.model_validate(_raw("Crouching Tiger") | {"types": types})
+    with pytest.raises(ValueError, match=what):
+        map_card(raw)
+
+
+def test_classes_and_talents_do_not_overlap() -> None:
+    assert CLASSES.isdisjoint(TALENTS)
+    assert "generic" not in CLASSES
+
+
+def _pinned_card_json() -> Path | None:
+    version_file = PINNED_DIR / "VERSION"
+    if not version_file.exists():
+        return None
+    path = PINNED_DIR / version_file.read_text(encoding="utf-8").strip() / "card.json"
+    return path if path.exists() else None
+
+
+@pytest.mark.slow
+def test_map_full_pinned_card_json() -> None:
+    path = _pinned_card_json()
+    if path is None:
+        pytest.skip("pinned card.json not downloaded (scripts/fetch_cards.py)")
+    raws = load_raw_cards(path)
+    cards = map_cards(raws)
+    assert len(cards) == len(raws)
+    back_faces = {card.key.name for card in cards.values() if card.is_back_face}
+    assert {"Teklovossen, the Mechropotent", "Nitro Mechanoid"} <= back_faces
+    assert "Fyendal's Spring Tunic" not in back_faces
+    flips = [card.key.name for card in cards.values() if card.flips_to_demi_hero]
+    assert flips == ["Singularity"]
+    deck_equipment = [card for card in cards.values() if card.is_deck_equipment]
+    assert len(deck_equipment) == 25 + 13
+    assert all(card.counts_in_match_deck for card in deck_equipment)
+    assert all(card.key.pitch is Pitch.WHITE for card in cards.values() if card.is_hero)
+    assert all(card.classes <= CLASSES for card in cards.values())

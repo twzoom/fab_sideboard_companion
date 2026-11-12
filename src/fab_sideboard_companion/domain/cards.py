@@ -50,6 +50,9 @@ def _check_slugs(values: frozenset[str]) -> frozenset[str]:
     return values
 
 
+_PLAYABLE_TYPES = frozenset({"action", "instant"})
+"""Card types played from the deck; equipment with one of them is a deck card."""
+
 type SlugSet = Annotated[frozenset[str], AfterValidator(_check_slugs)]
 """Set of lowercase slugs, e.g. ``{"action", "attack-reaction"}``."""
 
@@ -62,8 +65,10 @@ class Card(BaseModel):
     "head"}``). ``classes`` and ``talents`` repeat the class and talent slugs on
     their own. ``back_face_types`` is the type line of the back face of a
     double-faced card (empty otherwise); it identifies cards that flip into a
-    Demi-Hero. Cost, power and defense are ``None`` when the card has none or a
-    variable value.
+    Demi-Hero. ``is_back_face`` marks the back face of a double-faced card
+    (e.g. ``Teklovossen, the Mechropotent``): it never counts or is sideboarded
+    on its own, but ``is_demi_hero`` still recognizes it. Cost, power and
+    defense are ``None`` when the card has none or a variable value.
 
     ``legality`` and ``banned`` are per format; a format missing from a dict
     means not legal / not banned. The model is frozen but not hashable (it holds
@@ -84,6 +89,7 @@ class Card(BaseModel):
     equip_zone: EquipZone | None
     hand_use: HandUse | None
     back_face_types: SlugSet
+    is_back_face: bool
     legality: dict[Format, bool]
     banned: dict[Format, bool]
 
@@ -103,50 +109,63 @@ class Card(BaseModel):
         return "demi-hero" in self.types
 
     @property
-    def _is_action_card(self) -> bool:
-        return "action" in self.types
+    def is_deck_equipment(self) -> bool:
+        """Equipment that is also a playable card type (Action or Instant).
+
+        The spec's "Mechanologist action equipment": Evo cards such as
+        ``Evo Battery Pack`` (Action) and ``Evo Atom Breaker`` (Instant) are
+        played from the deck and equip once played, so they are deck cards that
+        count in the match deck, never loadout equipment. ``equip_zone`` still
+        names the zone they equip into.
+        """
+        return "equipment" in self.types and not self.types.isdisjoint(_PLAYABLE_TYPES)
 
     @property
     def is_equipment(self) -> bool:
-        """Equipment equipped into a zone or hand slot (incl. off-hand).
+        """Loadout equipment for a zone or hand slot (incl. off-hand, quiver).
 
-        Action equipment (e.g. Mechanologist Evo cards) is played from the deck,
-        so it is a deck card, not equipment.
+        Deck equipment (``is_deck_equipment``) and back faces are not loadout
+        equipment.
         """
-        return "equipment" in self.types and not self._is_action_card
-
-    @property
-    def is_weapon(self) -> bool:
-        """A weapon, equipped into one or both hand slots."""
-        return "weapon" in self.types
-
-    @property
-    def is_mech_action_equipment(self) -> bool:
-        """Mechanologist action equipment: a deck card that equips once played."""
         return (
-            "mechanologist" in self.classes
-            and self._is_action_card
-            and "equipment" in self.types
+            "equipment" in self.types
+            and not self.is_deck_equipment
+            and not self.is_back_face
         )
 
     @property
+    def is_weapon(self) -> bool:
+        """A loadout weapon for one or both hand slots (back faces are not)."""
+        return "weapon" in self.types and not self.is_back_face
+
+    @property
     def flips_to_demi_hero(self) -> bool:
-        """A deck card whose back face is a Demi-Hero."""
-        return "demi-hero" in self.back_face_types
+        """A deck card whose back face is a Demi-Hero (e.g. ``Singularity``).
+
+        A Demi-Hero whose other face is also a Demi-Hero (``Levia, Redeemed``)
+        is not a flip card: it stays a Demi-Hero.
+        """
+        return "demi-hero" in self.back_face_types and not self.is_demi_hero
 
     @property
     def counts_toward_decklist(self) -> bool:
-        """Deck cards, equipment, weapons and Demi-Heroes; not hero or tokens."""
-        return not (self.is_hero or self.is_token)
+        """Deck cards, equipment, weapons and Demi-Heroes.
+
+        Not the hero, tokens or back faces (a back face comes with its front).
+        """
+        return not (self.is_hero or self.is_token or self.is_back_face)
 
     @property
     def counts_in_match_deck(self) -> bool:
-        """Deck cards only (incl. action equipment and Demi-Hero flip cards)."""
+        """Deck cards only (incl. deck equipment and Demi-Hero flip cards)."""
         return self.counts_toward_decklist and not (
             self.is_demi_hero or self.is_equipment or self.is_weapon
         )
 
     @property
     def sideboardable(self) -> bool:
-        """Deck cards, equipment and weapons; not hero, Demi-Heroes or tokens."""
+        """Deck cards, equipment and weapons.
+
+        Not the hero, Demi-Heroes, tokens or back faces.
+        """
         return self.counts_toward_decklist and not self.is_demi_hero

@@ -78,6 +78,11 @@ After creating/modifying Python files:
 - **Counting:** hero and tokens never count. Decklist totals include deck cards, equipment, weapons and
   Demi-Heroes. Match-deck counts include deck cards only (incl. Mechanologist action equipment and cards that
   flip into a Demi-Hero); not equipment/weapons in zones, Demi-Heroes, hero or tokens.
+- **Deck equipment:** equipment that is also Action or Instant (Mechanologist Evo cards) is a deck card
+  (`Card.is_deck_equipment`), never loadout equipment. Quivers use `HandUse.QUIVER`.
+- **Back faces** of double-faced cards are mapped (`Card.is_back_face`) but never count, are not sideboardable
+  and are not loadout cards; `is_demi_hero` still holds (Teklovossen). Classes/talents come from the fixed
+  `CLASSES`/`TALENTS` lists in `cards/mapping.py`.
 - **Loadout zones:** head, chest, arms, legs, two hand slots (2H weapon fills both).
 - **Store intent, compute results:** rules are the source of truth; resolved configurations are regenerated on
   demand and never persisted as truth. Nothing stored points at a specific deck version.

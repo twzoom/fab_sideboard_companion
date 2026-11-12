@@ -35,11 +35,16 @@ class EquipZone(StrEnum):
 
 
 class HandUse(StrEnum):
-    """How many hand slots a weapon or off-hand item takes."""
+    """How a weapon, off-hand or quiver uses the hand slots.
+
+    QUIVER is Ranger-only equipment that takes a hand slot next to a bow
+    (loadout rules for it live in the format/loadout validation).
+    """
 
     ONE_HANDED = "one_handed"
     TWO_HANDED = "two_handed"
     OFF_HAND = "off_hand"
+    QUIVER = "quiver"
 
 
 class FlagLevel(StrEnum):

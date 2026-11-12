@@ -69,7 +69,7 @@ the same encoding (heroes have `health`/`intelligence`; `arcane` can be `"X"`); 
 There are no separate class/talent fields: classes and talents are the class and talent words in `types`
 (`Generic`, `Warrior`, `Mechanologist`, ...; `Light`, `Shadow`, `Draconic`, `Elemental`, `Ice`, `Earth`,
 `Lightning`, `Royal`, `Chaos`, `Revered`, `Reviled`, `Mystic`, ...). T6 needs a fixed list of class and
-talent names to split them out.
+talent names to split them out: `CLASSES` and `TALENTS` in `cards/mapping.py`.
 
 **Legendary** is the keyword `"Legendary"` in `card_keywords` (91 cards), not a rarity: legendary cards
 are printed in many rarities.

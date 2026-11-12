@@ -975,6 +975,16 @@ that is not `Done`.
 
 ---
 
+## Future (not scheduled)
+
+- **Living Legend format support** (owner request, 2026-11-11): every CC hero and every hero that has become a Living
+  Legend is legal in Living Legend. Needs its own `FormatRules`, legality column from the vault snapshot (the vault
+  already reports a "Living Legend" format), and **restricted** cards: a decklist may hold at most one copy of a
+  restricted card. "Restricted" is currently only used in Living Legend, so T13a treats it as legal and nothing else
+  handles it until this format is added.
+
+---
+
 ## Verification (end to end)
 
 - `uv run prek run --all-files` and `uv run pytest --cov` (including `-m slow`) are green after each milestone.

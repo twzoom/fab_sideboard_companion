@@ -4,7 +4,8 @@ One raw entry is one name + pitch, so one ``CardKey``; printings are folded
 into that one card. Double-faced cards are linked through the front
 printing's ``double_sided_card_info`` (see ``docs/card_data.md``): the front
 gets the back face's types in ``back_face_types``, and a card whose printings
-are all back faces is marked ``is_back_face``.
+are all back faces is marked ``is_back_face``. Mutual-front pairs, where each face
+points at the other as a front, are resolved by ``MUTUAL_FRONT_BACKS``.
 """
 
 from typing import TYPE_CHECKING
@@ -79,6 +80,18 @@ _HAND_USES = {
     "off-hand": HandUse.OFF_HAND,
     "quiver": HandUse.QUIVER,
 }
+
+
+MUTUAL_FRONT_BACKS = {"Levia, Redeemed": "Blasmophet, Levia Consumed"}
+"""Front name -> back name for double-faced cards that card.json marks as mutual.
+
+In card.json each face of ``Levia, Redeemed`` / ``Blasmophet, Levia Consumed``
+points at the other as a front, so the printings alone cannot tell the faces
+apart. Owner decision: Levia is the front face and Blasmophet the back face.
+Both are pitchless. ``map_cards`` applies this when either name is in the card
+set and raises ``ValueError`` if only one of them is (a data change). Pinned
+v8.2.0 has no other mutual-front pair; check again on card-data updates.
+"""
 
 
 def map_pitch(raw_pitch: str) -> Pitch:
@@ -156,6 +169,7 @@ def map_card(
         hand_use=_single(raw.name, hands, "hand use"),
         back_face_types=back_face_types,
         is_back_face=is_back_face,
+        living_legend=raw.cc_living_legend and "hero" in types,
         legality=_legality(raw),
         banned=_banned(raw),
     )
@@ -171,6 +185,7 @@ class _FaceLinks:
                 owner[printing.unique_id] = card_key(raw)
         self.back_printings: set[str] = set()
         self.back_of: dict[CardKey, CardKey] = {}
+        self.forced_back_faces: set[CardKey] = set()
         for raw in raws:
             for printing in raw.printings:
                 self._add_printing(card_key(raw), printing, owner)
@@ -197,7 +212,24 @@ class _FaceLinks:
                 raise ValueError(msg)
             self.back_printings.add(info.other_face_unique_id)
 
+    def apply_mutual_fronts(self, present: set[CardKey]) -> None:
+        """Apply ``MUTUAL_FRONT_BACKS`` for the pairs present in the card set."""
+        for front_name, back_name in MUTUAL_FRONT_BACKS.items():
+            front, back = CardKey(front_name), CardKey(back_name)
+            if (front in present) != (back in present):
+                msg = (
+                    f"mutual-front pair {front_name!r} / {back_name!r}: "
+                    "only one of the two is in the card data"
+                )
+                raise ValueError(msg)
+            if front in present:
+                self.back_of[front] = back
+                self.back_of.pop(back, None)
+                self.forced_back_faces.add(back)
+
     def is_back_face(self, key: CardKey) -> bool:
+        if key in self.forced_back_faces:
+            return True
         printings = self.printings_by_key.get(key, set())
         return bool(printings) and printings <= self.back_printings
 
@@ -212,11 +244,13 @@ def map_cards(raw_cards: Iterable[RawCard]) -> dict[CardKey, Card]:
     ``back_face_types``. A card is a back face when every printing of it is a
     back printing; cards also printed on their own (e.g. ``Fyendal's Spring
     Tunic``, ``Inner Chi``) are not. Pointers to printings that are not in the
-    data are ignored.
+    data are ignored. ``MUTUAL_FRONT_BACKS`` settles pairs that point at each
+    other as fronts.
 
     Raises:
         ValueError: if two entries share a key but map to different cards, or a
-            card has more than one back face.
+            card has more than one back face, or only one card of a
+            ``MUTUAL_FRONT_BACKS`` pair is in the data.
 
     """
     raws = list(raw_cards)
@@ -224,6 +258,7 @@ def map_cards(raw_cards: Iterable[RawCard]) -> dict[CardKey, Card]:
     for raw in raws:
         raw_by_key.setdefault(card_key(raw), raw)
     links = _FaceLinks(raws)
+    links.apply_mutual_fronts(set(raw_by_key))
     cards: dict[CardKey, Card] = {}
     for raw in raws:
         key = card_key(raw)

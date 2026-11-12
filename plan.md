@@ -99,7 +99,9 @@ that is not `Done`.
   both Weapon and Equipment; `Quiver` (5 cards) and zone-less Modular equipment (`Adaptive Plating`) have no
   `EquipZone`/`HandUse`; back-face-only entries (`Nitro Mechanoid`, `Fyendal's Spring Tunic`, Teklovossen)
   would classify as loadout cards if loaded as standalone cards. For T67: overrides are needed only for
-  post-release changes and to mark SAGE sit-outs vs bans (both appear as `silver_age_banned`).
+  post-release changes and to mark SAGE sit-outs vs bans (both appear as `silver_age_banned`). Data gap: the set
+  "Usurp the Shadow Throne" (incl. `Soul of Existence`, the purple pitch-4 card) is in neither v8.2.0 nor `develop`
+  yet (open upstream PR #553).
 
 ### T5: Raw card JSON schema
 
@@ -142,6 +144,11 @@ that is not `Done`.
   `legality[CC] and not banned[CC]`; LL and suspended are folded into "not legal", not kept apart); SAGE
   `legality` = `silver_age_legal`, `banned[SAGE]` = `silver_age_banned` (sit-outs appear as bans). Slow test
   `test_map_full_pinned_card_json` maps the pinned card.json when downloaded (skips otherwise).
+  Follow-up (2026-11-11): owner decided `Levia, Redeemed` is the front and `Blasmophet, Levia Consumed` its back face.
+  `MUTUAL_FRONT_BACKS` (front name -> back name) in `cards/mapping.py` marks Blasmophet `is_back_face=True` and fills
+  Levia's `back_face_types`; `map_cards` raises `ValueError` if only one of the pair is in the data (it is the only
+  mutual-front pair in v8.2.0). Both cards are in the fixture (35 cards). New `Card.living_legend: bool` (required):
+  `cc_living_legend` and hero only (18 heroes; non-hero Living Legend cards stay False), `legality` unchanged; for T85.
 
 ### T7: CardDatabase loader
 
@@ -196,21 +203,27 @@ that is not `Done`.
 
 - **Files:** `pkg/formats/validate.py`, `tests/formats/test_validate_deck.py`
 - **Steps:** 1. Exactly one hero. 2. Decklist over the maximum is an error; under it is a warning. 3. Copy limits by
-  `CardKey`, with legendary capped at 1. 4. Illegal or banned card is an error.
+  `CardKey`, with legendary capped at 1. 4. Illegal or banned card is an error. Owner decision: no class/talent-vs-hero
+  check (Fabrary already validates decklist legality).
 - **Done:** `test_deck_validation_cases` passes, parametrized with one case per rule.
 
 ### T12: Loadout model + slot validation
 
 - **Files:** `pkg/domain/loadout.py`, `tests/domain/test_loadout.py`
 - **Steps:** 1. `Loadout` maps zones and two hand slots to a CardKey. 2. `validate(loadout, cards)`: at most one item
-  per zone; hands hold one 2H or up to two 1H/off-hand items.
+  per zone; hands hold one 2H or up to two 1H/off-hand items. Owner decisions: a quiver (`HandUse.QUIVER`,
+  Ranger-only) may sit in a hand/weapon zone in addition to a bow (a 2H weapon), an exception to "2H fills both
+  hands". Modular zone-less equipment (e.g. `Adaptive Plating`, `equip_zone=None`) automatically takes an unfilled
+  equipment zone (head/chest/arms/legs); if there are not enough unfilled zones for all of them, that configuration
+  gets an error flag.
 - **Done:** `test_loadout_slots` covers a legal loadout, 2H + 1H (error), and two head items (error).
 
 ### T13: Default loadout derivation
 
 - **Files:** `pkg/domain/loadout.py`, `tests/domain/test_default_loadout.py`
 - **Steps:** 1. `derive_default(main_equipment, choice=None)` returns either a `Loadout` or `NeedsChoice(options)` when
-  slots overflow. 2. An explicit choice must be a subset of the main equipment.
+  slots overflow. 2. An explicit choice must be a subset of the main equipment. Same owner decisions as T12:
+  zone-less Modular equipment takes an unfilled zone (too many is an error flag); a quiver sits beside a bow.
 - **Done:** `test_overflow_requires_choice` and `test_choice_applied` pass.
 
 ### T14: Fabrary discovery spike (manual)

@@ -143,6 +143,21 @@ has front printings with `is_DFC: true` pointing at `Teklovossen, the Mechropote
 Demi-Hero Equipment - Evo`). `Singularity` is the only deck card whose back face is a Demi-Hero.
 `Levia, Redeemed` and `Blasmophet, Levia Consumed` are a DFC whose both faces are Demi-Heroes.
 
+**Mutual-front pairs:** in card.json each face of that pair points at the other as a front, so the
+printings cannot say which face is the back. Owner decision: `Levia, Redeemed` is the front and
+`Blasmophet, Levia Consumed` the back face. `MUTUAL_FRONT_BACKS` in `cards/mapping.py` records it (front
+name -> back name): Blasmophet maps with `is_back_face=True` (so only Levia counts toward the decklist) and
+Levia's `back_face_types` come from Blasmophet. `map_cards` raises `ValueError` if only one of the two
+names is in the data, and the slow pinned-data test fails if the back face stops being marked. It is the
+only mutual-front pair in v8.2.0; re-check on card-data updates.
+
+**Living Legend heroes:** `Card.living_legend` is `cc_living_legend` restricted to heroes (18 heroes in
+v8.2.0). The 18 non-hero Living Legend cards (e.g. `Nebula Blade`) are only not CC legal. The flag is for
+the M5 auto-archive of matchups whose hero retired (T85); `legality` is unchanged.
+
+**Missing set:** "Usurp the Shadow Throne" (including `Soul of Existence`, the purple pitch-4 card) is in
+neither v8.2.0 nor `develop` yet (open upstream PR #553), so no real card has pitch 4 for now.
+
 Other true DFCs: `Figment of X` â†’ `X, Archangel of Y` (allies), `Invoke X` â†’ dragon allies, `Fabric of X`
 â†’ equipment (`Fabric of Spring` â†’ `Fyendal's Spring Tunic`), `Construct Nitro Mechanoid` â†’ `Nitro
 Mechanoid`, many Mystic cards â†’ `Inner Chi`. Back faces such as `Fyendal's Spring Tunic`, `Nitro Mechanoid`

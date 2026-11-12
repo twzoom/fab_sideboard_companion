@@ -3371,5 +3371,233 @@
     ]
    }
   ]
+ },
+ {
+  "unique_id": "qjqqRn6kHWHGz6PQGWd7z",
+  "name": "Levia, Redeemed",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "8",
+  "intelligence": "4",
+  "arcane": "",
+  "types": [
+   "Shadow",
+   "Demi-Hero"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Legendary",
+   "Levia Specialization"
+  ],
+  "abilities_and_effects": [
+   "Action"
+  ],
+  "ability_and_effect_keywords": [
+   "Transform"
+  ],
+  "granted_keywords": [],
+  "removed_keywords": [
+   "Blood Debt"
+  ],
+  "interacts_with_keywords": [
+   "Blood Debt"
+  ],
+  "functional_text": "**Legendary Levia Specialization**\n\n**Action** - Turn all cards in your banished zone face-down: **Transform** into Levia, Redeemed. Activate this ability only while this is in your inventory and you have 13 or more cards with **blood debt** in your banished zone.\n\nCards you own lose **blood debt**.",
+  "functional_text_plain": "Legendary Levia Specialization\nAction - Turn all cards in your banished zone face-down: Transform into Levia, Redeemed. Activate this ability only while this is in your inventory and you have 13 or more cards with blood debt in your banished zone.\nCards you own lose blood debt.",
+  "type_text": "Shadow Demi-Hero",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "WwzJLfPwhRTkFLDNjJPrk"
+  ],
+  "printings": [
+   {
+    "unique_id": "TncL8B98DftCW7Crm7zpN",
+    "set_printing_unique_id": "TtNrjrtMbCbMW8JqLNNzt",
+    "id": "DTD164",
+    "set_id": "DTD",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "L",
+    "expansion_slot": false,
+    "artists": [
+     "Steve Argyle"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-DTD/EN/DTD164.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "502772",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/502772?Language=English&Printing=Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "TncL8B98DftCW7Crm7zpN",
+      "is_front": false,
+      "is_DFC": true
+     }
+    ]
+   },
+   {
+    "unique_id": "TbWMgdggtpckgkc8GtRqk",
+    "set_printing_unique_id": "TtNrjrtMbCbMW8JqLNNzt",
+    "id": "DTD164",
+    "set_id": "DTD",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "V",
+    "expansion_slot": false,
+    "artists": [
+     "Steve Argyle"
+    ],
+    "art_variations": [
+     "AB"
+    ],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-DTD/EN/DTD164_V2.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "504524",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/504524?Language=English&Printing=Cold+Foil",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "cfRkgq7WRQN7Fwq9NKDHc",
+      "is_front": true,
+      "is_DFC": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "unique_id": "dbrfzmNJ9ccB9CW68pmQp",
+  "name": "Blasmophet, Levia Consumed",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "13",
+  "intelligence": "4",
+  "arcane": "",
+  "types": [
+   "Shadow",
+   "Demi-Hero",
+   "Demon"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Legendary",
+   "Levia Specialization",
+   "Transform"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [
+   "Blood Debt"
+  ],
+  "functional_text": "**Legendary Levia Specialization**\n\nWhile this is in your inventory, when **blood debt** reduces your {h} to 13, you may **transform** into Blasmophet, Levia Consumed.\n\nOnce each turn, you may play a card with **blood debt** from your banished zone. Whenever a card is put into your banished zone, turn it face-down. If you would lose {h} from **blood debt**, instead banish the top card of the deck.",
+  "functional_text_plain": "Legendary Levia Specialization\nWhile this is in your inventory, when blood debt reduces your {h} to 13, you may transform into Blasmophet, Levia Consumed.\nOnce each turn, you may play a card with blood debt from your banished zone. Whenever a card is put into your banished zone, turn it face-down. If you would lose {h} from blood debt, instead banish the top card of the deck.",
+  "type_text": "Shadow Demi-Hero - Demon",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "KCwnGqDJtnmJfth7fn8Qq"
+  ],
+  "printings": [
+   {
+    "unique_id": "QtKHgzKTr8gtL7WpDhNmc",
+    "set_printing_unique_id": "TtNrjrtMbCbMW8JqLNNzt",
+    "id": "DTD164",
+    "set_id": "DTD",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "L",
+    "expansion_slot": false,
+    "artists": [
+     "Wisnu Tan"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-DTD/EN/DTD164_BACK.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "502772",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/502772?Language=English&Printing=Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "TncL8B98DftCW7Crm7zpN",
+      "is_front": true,
+      "is_DFC": true
+     }
+    ]
+   },
+   {
+    "unique_id": "cfRkgq7WRQN7Fwq9NKDHc",
+    "set_printing_unique_id": "TtNrjrtMbCbMW8JqLNNzt",
+    "id": "DTD164",
+    "set_id": "DTD",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "V",
+    "expansion_slot": false,
+    "artists": [
+     "Wisnu Tan"
+    ],
+    "art_variations": [
+     "AB"
+    ],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2023-DTD/EN/DTD164_BACK_V2.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "504524",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/504524?Language=English&Printing=Cold+Foil",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "cfRkgq7WRQN7Fwq9NKDHc",
+      "is_front": false,
+      "is_DFC": true
+     }
+    ]
+   }
+  ]
  }
 ]

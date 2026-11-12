@@ -70,6 +70,11 @@ class Card(BaseModel):
     on its own, but ``is_demi_hero`` still recognizes it. Cost, power and
     defense are ``None`` when the card has none or a variable value.
 
+    ``living_legend`` is True for a hero that is a Living Legend in CC (retired
+    from play; M5 auto-archives its matchups). Only heroes carry it: the other
+    Living Legend cards (e.g. ``Nebula Blade``) are just not CC legal. It does
+    not change ``legality``, which already excludes Living Legends.
+
     ``legality`` and ``banned`` are per format; a format missing from a dict
     means not legal / not banned. The model is frozen but not hashable (it holds
     dicts): use ``key`` for identity.
@@ -90,6 +95,7 @@ class Card(BaseModel):
     hand_use: HandUse | None
     back_face_types: SlugSet
     is_back_face: bool
+    living_legend: bool
     legality: dict[Format, bool]
     banned: dict[Format, bool]
 

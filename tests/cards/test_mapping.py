@@ -8,6 +8,7 @@ import pytest
 
 from fab_sideboard_companion.cards.mapping import (
     CLASSES,
+    MUTUAL_FRONT_BACKS,
     TALENTS,
     map_card,
     map_cards,
@@ -38,6 +39,7 @@ def _raw(name: str, pitch: str = "") -> dict[str, Any]:
 
 BOTH = {Format.CC: True, Format.SAGE: True}
 NEITHER = {Format.CC: False, Format.SAGE: False}
+CC_ONLY = {Format.CC: True, Format.SAGE: False}
 
 # Expected field and property values per fixture card ("field by field").
 EXPECTED: dict[CardKey, dict[str, object]] = {
@@ -97,8 +99,22 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
     },
     CardKey("Aurora, Shooting Star"): {  # Living Legend hero
         "is_hero": True, "legality": NEITHER, "banned": NEITHER,
-        "classes": {"runeblade"}, "talents": {"elemental"},
+        "classes": {"runeblade"}, "talents": {"elemental"}, "living_legend": True,
         "counts_toward_decklist": False,
+    },
+    CardKey("Dash, Inventor Extraordinaire"): {"is_hero": True, "living_legend": True},
+    CardKey("Dorinthea Ironsong"): {
+        "is_hero": True, "living_legend": False, "legality": CC_ONLY,
+    },
+    CardKey("Levia, Redeemed"): {  # front face of a mutual-front pair
+        "is_back_face": False, "is_demi_hero": True, "living_legend": False,
+        "back_face_types": {"shadow", "demi-hero", "demon"},
+        "flips_to_demi_hero": False, "counts_toward_decklist": True,
+        "counts_in_match_deck": False, "sideboardable": False,
+    },
+    CardKey("Blasmophet, Levia Consumed"): {  # back face by override
+        "is_back_face": True, "is_demi_hero": True, "back_face_types": set(),
+        "counts_toward_decklist": False, "sideboardable": False,
     },
     CardKey("Kano"): {  # young hero, SAGE-banned
         "legality": {Format.CC: False, Format.SAGE: True},
@@ -169,6 +185,29 @@ def test_living_legend_and_suspended_are_not_cc_legal() -> None:
     suspended = RawCard.model_validate(_raw("Crouching Tiger") | {"cc_suspended": True})
     assert map_card(suspended).legality[Format.CC] is False
     assert map_card(suspended).banned[Format.CC] is False
+
+
+def test_mutual_front_pair_is_resolved_by_override() -> None:
+    assert MUTUAL_FRONT_BACKS == {"Levia, Redeemed": "Blasmophet, Levia Consumed"}
+    raws = parse_raw_cards(
+        [_raw("Levia, Redeemed"), _raw("Blasmophet, Levia Consumed")]
+    )
+    cards = map_cards(raws)
+    assert not cards[CardKey("Levia, Redeemed")].is_back_face
+    assert cards[CardKey("Blasmophet, Levia Consumed")].is_back_face
+
+
+def test_mutual_front_pair_with_one_name_missing_fails() -> None:
+    raws = parse_raw_cards([_raw("Levia, Redeemed")])
+    with pytest.raises(ValueError, match="only one of the two"):
+        map_cards(raws)
+
+
+def test_living_legend_is_only_set_for_heroes() -> None:
+    legend = _raw("Crouching Tiger") | {"cc_living_legend": True}
+    assert not map_card(RawCard.model_validate(legend)).living_legend
+    hero = _raw("Dorinthea Ironsong") | {"cc_living_legend": True}
+    assert map_card(RawCard.model_validate(hero)).living_legend
 
 
 def test_partial_back_face_is_not_a_back_face() -> None:
@@ -250,6 +289,12 @@ def test_map_full_pinned_card_json() -> None:
     assert len(cards) == len(raws)
     back_faces = {card.key.name for card in cards.values() if card.is_back_face}
     assert {"Teklovossen, the Mechropotent", "Nitro Mechanoid"} <= back_faces
+    for front, back in MUTUAL_FRONT_BACKS.items():
+        assert back in back_faces
+        assert front not in back_faces
+        assert cards[CardKey(front)].back_face_types == cards[CardKey(back)].types
+    assert all(card.is_hero for card in cards.values() if card.living_legend)
+    assert sum(card.living_legend for card in cards.values()) == 18
     assert "Fyendal's Spring Tunic" not in back_faces
     flips = [card.key.name for card in cards.values() if card.flips_to_demi_hero]
     assert flips == ["Singularity"]

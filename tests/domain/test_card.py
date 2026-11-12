@@ -29,6 +29,7 @@ def make_card(
         "hand_use": None,
         "back_face_types": frozenset(),
         "is_back_face": False,
+        "living_legend": False,
         "legality": {Format.CC: True},
         "banned": {},
     }

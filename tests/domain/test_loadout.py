@@ -1,20 +1,25 @@
 """Tests for the Loadout model and slot validation."""
 
+from collections import Counter
+
 import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase, UnknownCardError
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import EquipZone, Pitch
+from fab_sideboard_companion.domain.enums import EquipZone, FlagLevel, Pitch
 from fab_sideboard_companion.domain.loadout import (
+    EMPTY_SLOT,
     HANDS_OVERFULL,
     MODULAR_OVERFLOW,
     NOT_LOADOUT_ITEM,
     TOO_MANY_QUIVERS,
+    WEAPON_NOT_ALLOWED,
     WRONG_ZONE,
     ZONE_OVERFULL,
     Loadout,
     ModularAssignment,
     assign_modular,
+    empty_slot_flags,
     validate,
 )
 
@@ -33,11 +38,17 @@ BOW = CardKey("Dreadbore")  # 2H bow
 EVO_RECALL = CardKey("Evo Recall", Pitch.BLUE)  # Instant equipment (deck card)
 NITRO = CardKey("Nitro Mechanoid")  # back face
 BALL_LIGHTNING = CardKey("Ball Lightning", Pitch.RED)
+DORINTHEA = CardKey("Dorinthea Ironsong")  # no slot exceptions
+KAYO = CardKey("Kayo, Armed and Dangerous")  # 1 weapon zone
+BOLFAR = CardKey("Bolfar, Bear Hands")  # can't equip weapons
+GRAVY = CardKey("Gravy Bones, Shipwrecked Looter")
+COMPASS = CardKey("Compass of Sunken Depths")  # off-hand
+TALISHAR = CardKey("Talishar, the Lost Prince")  # generic 2H
 
 
-def codes(loadout: Loadout, db: CardDatabase) -> list[str]:
+def codes(loadout: Loadout, db: CardDatabase, hero: CardKey = DORINTHEA) -> list[str]:
     """Return the flag codes of a validation, in flag order."""
-    flags = validate(loadout, db)
+    flags = validate(loadout, db, hero)
     assert len(flags.errors) == len(flags)  # loadout checks only raise errors
     return [flag.code for flag in flags]
 
@@ -134,9 +145,9 @@ def test_modular_assignment_is_deterministic() -> None:
 
 def test_fingerprint_follows_condition(card_db: CardDatabase) -> None:
     """Hand order does not matter; different cards give a different flag."""
-    a = validate(Loadout(hands=(ANOTHOS, BALL_BREAKER)), card_db)
-    b = validate(Loadout(hands=(BALL_BREAKER, ANOTHOS)), card_db)
-    c = validate(Loadout(hands=(ANOTHOS, PARRY_BLADE)), card_db)
+    a = validate(Loadout(hands=(ANOTHOS, BALL_BREAKER)), card_db, DORINTHEA)
+    b = validate(Loadout(hands=(BALL_BREAKER, ANOTHOS)), card_db, DORINTHEA)
+    c = validate(Loadout(hands=(ANOTHOS, PARRY_BLADE)), card_db, DORINTHEA)
     assert a == b
     assert a.errors[0].fingerprint != c.errors[0].fingerprint
     assert a.errors[0].subject == "hands"
@@ -156,4 +167,221 @@ def test_loadout_views() -> None:
 def test_unknown_card_raises(card_db: CardDatabase) -> None:
     """Cards missing from the database raise, like other lookups."""
     with pytest.raises(UnknownCardError):
-        validate(Loadout(head=CardKey("No Such Helm")), card_db)
+        validate(Loadout(head=CardKey("No Such Helm")), card_db, DORINTHEA)
+
+
+@pytest.mark.parametrize(
+    ("hero", "loadout", "expected"),
+    [
+        pytest.param(KAYO, Loadout(hands=(BALL_BREAKER,)), [], id="kayo-one-1h"),
+        pytest.param(KAYO, Loadout(hands=(LANTERN,)), [], id="kayo-off-hand"),
+        pytest.param(
+            KAYO, Loadout(hands=(ANOTHOS,)), [HANDS_OVERFULL], id="kayo-no-2h"
+        ),
+        pytest.param(
+            KAYO,
+            Loadout(hands=(BALL_BREAKER, LANTERN)),
+            [HANDS_OVERFULL],
+            id="kayo-two-items",
+        ),
+        pytest.param(BOLFAR, Loadout(hands=(LANTERN,)), [], id="bolfar-off-hand"),
+        pytest.param(
+            BOLFAR,
+            Loadout(hands=(BALL_BREAKER, LANTERN)),
+            [WEAPON_NOT_ALLOWED],
+            id="bolfar-no-weapon",
+        ),
+        pytest.param(
+            BOLFAR,
+            Loadout(hands=(ANOTHOS, PARRY_BLADE)),
+            [HANDS_OVERFULL, WEAPON_NOT_ALLOWED, WEAPON_NOT_ALLOWED],
+            id="bolfar-one-flag-per-weapon",
+        ),
+        pytest.param(GRAVY, Loadout(hands=(COMPASS,)), [], id="gravy-compass"),
+        pytest.param(
+            GRAVY,
+            Loadout(hands=(COMPASS, TALISHAR)),
+            [HANDS_OVERFULL],
+            id="gravy-compass-and-2h",
+        ),
+        pytest.param(GRAVY, Loadout(hands=(TALISHAR,)), [], id="gravy-2h"),
+    ],
+)
+def test_hero_slot_rules(
+    card_db: CardDatabase, hero: CardKey, loadout: Loadout, expected: list[str]
+) -> None:
+    """Kayo has one weapon zone, Bolfar can't equip weapons, Gravy is ordinary."""
+    assert codes(loadout, card_db, hero) == expected
+
+
+def test_hero_hands_message_and_fingerprint(card_db: CardDatabase) -> None:
+    """The overfull message quotes the hero text; the slot count is in the print."""
+    kayo = validate(Loadout(hands=(BALL_BREAKER, LANTERN)), card_db, KAYO)
+    usual = validate(Loadout(hands=(BALL_BREAKER, LANTERN)), card_db, DORINTHEA)
+    assert not usual
+    assert "You have 1 weapon zone." in kayo.errors[0].message
+    two_h = validate(Loadout(hands=(ANOTHOS, BALL_BREAKER)), card_db, KAYO)
+    same = validate(Loadout(hands=(ANOTHOS, BALL_BREAKER)), card_db, DORINTHEA)
+    assert two_h.errors[0].fingerprint != same.errors[0].fingerprint
+
+
+def test_hero_must_be_a_hero(card_db: CardDatabase) -> None:
+    """Validation needs a hero card for its slot rules."""
+    with pytest.raises(ValueError, match="is not a hero"):
+        validate(Loadout(), card_db, ANOTHOS)
+
+
+def test_with_zone() -> None:
+    """``with_zone`` fills or empties one zone slot and keeps the rest."""
+    loadout = Loadout(head=HEAD, hands=(LANTERN,), modular=(PLATING,))
+    assert loadout.with_zone(EquipZone.LEGS, LEGS) == Loadout(
+        head=HEAD, legs=LEGS, hands=(LANTERN,), modular=(PLATING,)
+    )
+    assert loadout.with_zone(EquipZone.HEAD, None) == Loadout(
+        hands=(LANTERN,), modular=(PLATING,)
+    )
+
+
+def empty_slots(
+    loadout: Loadout,
+    pool: dict[CardKey, int],
+    db: CardDatabase,
+    hero: CardKey = DORINTHEA,
+) -> dict[str, list[CardKey]]:
+    """Map each empty-slot warning's subject to the pool keys it names."""
+    flags = empty_slot_flags(loadout, pool, db, hero)
+    assert all(f.level is FlagLevel.WARNING and f.code == EMPTY_SLOT for f in flags)
+    return {
+        flag.subject: [k for k in sorted(pool) if str(k) in flag.message]
+        for flag in flags
+    }
+
+
+@pytest.mark.parametrize(
+    ("hero", "loadout", "pool", "expected"),
+    [
+        pytest.param(
+            DORINTHEA,
+            Loadout(head=HEAD, hands=(ANOTHOS,)),
+            {HEAD: 1, ANOTHOS: 1},
+            {},
+            id="everything-equipped",
+        ),
+        pytest.param(
+            DORINTHEA,
+            Loadout(chest=CHEST),
+            {CHEST: 1, CHEST_2: 1, LEGS: 1},
+            {"legs": [LEGS]},
+            id="zone-left-empty",
+        ),
+        pytest.param(
+            DORINTHEA,
+            Loadout(hands=(BALL_BREAKER,)),
+            {BALL_BREAKER: 2},
+            {"hands": [BALL_BREAKER]},
+            id="second-copy-fits-free-hand",
+        ),
+        pytest.param(
+            DORINTHEA,
+            Loadout(hands=(LANTERN,)),
+            {LANTERN: 1, ANOTHOS: 1, PARRY_BLADE: 1},
+            {"hands": [PARRY_BLADE]},
+            id="only-legal-candidates",
+        ),
+        pytest.param(
+            GRAVY,
+            Loadout(hands=(COMPASS,)),
+            {COMPASS: 1, TALISHAR: 1},
+            {},
+            id="gravy-compass-no-2h-warning",
+        ),
+        pytest.param(
+            DORINTHEA,
+            Loadout(hands=(BOW,)),
+            {BOW: 1, QUIVER: 1},
+            {},
+            id="missing-quiver-is-no-empty-slot",
+        ),
+        pytest.param(
+            KAYO,
+            Loadout(hands=(BALL_BREAKER,)),
+            {BALL_BREAKER: 2, LANTERN: 1},
+            {},
+            id="kayo-hand-full",
+        ),
+        pytest.param(
+            BOLFAR,
+            Loadout(),
+            {BALL_BREAKER: 1, LANTERN: 1},
+            {"hands": [LANTERN]},
+            id="bolfar-no-weapon-candidates",
+        ),
+        pytest.param(
+            DORINTHEA,
+            Loadout(HEAD, CHEST, ARMS, modular=(PLATING,)),
+            {HEAD: 1, CHEST: 1, ARMS: 1, PLATING: 1, LEGS: 1},
+            {},
+            id="modular-fills-last-zone",
+        ),
+        pytest.param(
+            DORINTHEA,
+            Loadout(HEAD, CHEST, modular=(PLATING,)),
+            {HEAD: 1, CHEST: 1, PLATING: 2, LEGS: 1},
+            {"legs": [LEGS, PLATING]},
+            id="zone-open-after-modular",
+        ),
+        pytest.param(
+            DORINTHEA,
+            Loadout(chest=CHEST, modular=(PLATING,)),
+            {CHEST: 1, PLATING: 1, HEAD: 1, ARMS: 1},
+            {"head": [HEAD], "arms": [ARMS]},
+            id="zone-item-can-displace-modular",
+        ),
+        pytest.param(
+            DORINTHEA,
+            Loadout(HEAD, CHEST, ARMS, LEGS),
+            {HEAD: 1, CHEST: 1, ARMS: 1, LEGS: 1, PLATING: 1},
+            {},
+            id="no-free-zone-for-modular",
+        ),
+        pytest.param(
+            DORINTHEA,
+            Loadout(),
+            {BALL_LIGHTNING: 1, EVO_RECALL: 1},
+            {},
+            id="non-loadout-pool-ignored",
+        ),
+        pytest.param(
+            DORINTHEA,
+            Loadout(hands=(ANOTHOS, BALL_BREAKER)),
+            {ANOTHOS: 1, BALL_BREAKER: 1, HEAD: 1},
+            {},
+            id="illegal-loadout-gets-no-warning",
+        ),
+    ],
+)
+def test_empty_slot_flags(
+    card_db: CardDatabase,
+    hero: CardKey,
+    loadout: Loadout,
+    pool: dict[CardKey, int],
+    expected: dict[str, list[CardKey]],
+) -> None:
+    """An empty slot warns when an available card could legally fill it."""
+    assert empty_slots(loadout, pool, card_db, hero) == expected
+
+
+def test_empty_slot_fingerprint_follows_candidates(card_db: CardDatabase) -> None:
+    """The ack holds while slot and candidates stay; it lapses when they change."""
+    loadout = Loadout(chest=CHEST)
+    one = empty_slot_flags(loadout, {CHEST: 1, LEGS: 1}, card_db, DORINTHEA)
+    again = empty_slot_flags(
+        loadout, Counter({LEGS: 1, CHEST: 1, ANOTHOS: 0}), card_db, DORINTHEA
+    )
+    more = empty_slot_flags(
+        loadout, {CHEST: 1, LEGS: 1, PLATING: 1}, card_db, DORINTHEA
+    )
+    assert one == again
+    (flag,) = one
+    assert flag.subject == "legs"
+    assert flag.fingerprint not in {f.fingerprint for f in more}

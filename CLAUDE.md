@@ -84,7 +84,9 @@ After creating/modifying Python files:
   and are not loadout cards; `is_demi_hero` still holds (Teklovossen). Classes/talents come from the fixed
   `CLASSES`/`TALENTS` lists in `cards/mapping.py`.
 - **Loadout zones:** head, chest, arms, legs, two hand slots (2H weapon fills both; one quiver may sit beside a
-  2H bow). Zone-less Modular equipment (`Adaptive Plating`) takes a free zone (`domain/loadout.py`).
+  2H bow). Zone-less Modular equipment (`Adaptive Plating`) takes a free zone (`domain/loadout.py`). Loadout
+  checks take the hero: `HERO_SLOT_EXCEPTIONS` (`domain/hero_slots.py`: Kayo 1 weapon zone, Bolfar no weapons;
+  slow test checks the text). An empty slot an available card could legally fill is a `loadout.empty_slot` warning.
 - **Store intent, compute results:** rules are the source of truth; resolved configurations are regenerated on
   demand and never persisted as truth. Nothing stored points at a specific deck version.
 - **Resolution order:** default config → collect protected set (`core`, cards/slots named by hero-specific

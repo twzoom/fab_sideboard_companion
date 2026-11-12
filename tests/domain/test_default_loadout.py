@@ -6,13 +6,17 @@ import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase, UnknownCardError
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.domain.enums import FlagLevel, Pitch
+from fab_sideboard_companion.domain.flags import FlagSet
 from fab_sideboard_companion.domain.loadout import (
+    CHOICE_DROPPED,
+    EMPTY_SLOT,
     HANDS_OVERFULL,
     MODULAR_OVERFLOW,
     TOO_MANY_QUIVERS,
     ZONE_OVERFULL,
     DefaultLoadoutError,
+    DerivedLoadout,
     Loadout,
     LoadoutConflict,
     NeedsChoice,
@@ -33,6 +37,11 @@ LANTERN = CardKey("Arcane Lantern")  # off-hand
 QUIVER = CardKey("Driftwood Quiver")
 BOW = CardKey("Dreadbore")  # 2H bow
 EVO_RECALL = CardKey("Evo Recall", Pitch.BLUE)  # deck equipment
+HERO = CardKey("Dorinthea Ironsong")  # no slot exceptions
+KAYO = CardKey("Kayo, Armed and Dangerous")  # 1 weapon zone
+GRAVY = CardKey("Gravy Bones, Shipwrecked Looter")
+COMPASS = CardKey("Compass of Sunken Depths")  # off-hand
+TALISHAR = CardKey("Talishar, the Lost Prince")  # generic 2H
 
 
 def conflict_codes(result: NeedsChoice) -> dict[str, list[str]]:
@@ -40,22 +49,29 @@ def conflict_codes(result: NeedsChoice) -> dict[str, list[str]]:
     return {c.subject: [f.code for f in c.flags] for c in result.options}
 
 
+def derived(result: DerivedLoadout | NeedsChoice) -> DerivedLoadout:
+    """Narrow a derivation result to ``DerivedLoadout``."""
+    assert isinstance(result, DerivedLoadout), result
+    return result
+
+
 def test_fits_without_choice(card_db: CardDatabase) -> None:
     """Equipment that fits becomes the loadout, quiver beside the bow included."""
     main = Counter({HEAD: 1, CHEST: 1, ARMS: 1, BOW: 1, QUIVER: 1, PLATING: 1})
-    result = derive_default(main, card_db)
-    assert result == Loadout(
-        head=HEAD, chest=CHEST, arms=ARMS, hands=(BOW, QUIVER), modular=(PLATING,)
+    result = derived(derive_default(main, card_db, HERO))
+    assert result == DerivedLoadout(
+        Loadout(
+            head=HEAD, chest=CHEST, arms=ARMS, hands=(BOW, QUIVER), modular=(PLATING,)
+        )
     )
-    assert isinstance(result, Loadout)
-    assert not validate(result, card_db)
-    assert derive_default(Counter(), card_db) == Loadout()
+    assert not validate(result.loadout, card_db, HERO)
+    assert derive_default(Counter(), card_db, HERO) == DerivedLoadout(Loadout())
 
 
 def test_two_one_handers_fit(card_db: CardDatabase) -> None:
     """Two copies of a 1H weapon fill both hands."""
-    result = derive_default({BALL_BREAKER: 2, LEGS: 1}, card_db)
-    assert result == Loadout(legs=LEGS, hands=(BALL_BREAKER, BALL_BREAKER))
+    result = derived(derive_default({BALL_BREAKER: 2, LEGS: 1}, card_db, HERO))
+    assert result.loadout == Loadout(legs=LEGS, hands=(BALL_BREAKER, BALL_BREAKER))
 
 
 def test_overflow_requires_choice(card_db: CardDatabase) -> None:
@@ -63,7 +79,7 @@ def test_overflow_requires_choice(card_db: CardDatabase) -> None:
     main = Counter(
         {HEAD: 1, CHEST: 1, CHEST_2: 1, ANOTHOS: 1, BALL_BREAKER: 1, LANTERN: 1}
     )
-    result = derive_default(main, card_db)
+    result = derive_default(main, card_db, HERO)
     assert isinstance(result, NeedsChoice)
     assert [c.subject for c in result.options] == ["chest", "hands"]
     chest, hands = result.options
@@ -72,13 +88,15 @@ def test_overflow_requires_choice(card_db: CardDatabase) -> None:
     assert hands.candidates == (ANOTHOS, LANTERN, BALL_BREAKER)
     assert [f.code for f in hands.flags] == [HANDS_OVERFULL]
     assert result.fixed == (HEAD,)
+    assert result.dropped == ()
+    assert not result.flags
     # Deterministic: insertion order of the input does not matter.
-    assert derive_default(dict(reversed(main.items())), card_db) == result
+    assert derive_default(dict(reversed(main.items())), card_db, HERO) == result
 
 
 def test_two_quivers_need_choice(card_db: CardDatabase) -> None:
     """Two quivers beside a bow are one hands conflict with both flags."""
-    result = derive_default({BOW: 1, QUIVER: 2}, card_db)
+    result = derive_default({BOW: 1, QUIVER: 2}, card_db, HERO)
     assert isinstance(result, NeedsChoice)
     assert conflict_codes(result) == {"hands": [HANDS_OVERFULL, TOO_MANY_QUIVERS]}
 
@@ -86,7 +104,7 @@ def test_two_quivers_need_choice(card_db: CardDatabase) -> None:
 def test_modular_overflow_requires_choice(card_db: CardDatabase) -> None:
     """Modular items need free zones; any zoned item can make room."""
     main = Counter({HEAD: 1, CHEST: 1, ARMS: 1, LEGS: 1, PLATING: 1, ANOTHOS: 1})
-    result = derive_default(main, card_db)
+    result = derive_default(main, card_db, HERO)
     assert isinstance(result, NeedsChoice)
     assert result == NeedsChoice(
         options=(
@@ -104,7 +122,7 @@ def test_modular_overflow_requires_choice(card_db: CardDatabase) -> None:
 def test_modular_fills_free_zone(card_db: CardDatabase) -> None:
     """Modular equipment takes a zone left free by the other items."""
     main = Counter({HEAD: 1, CHEST: 1, ARMS: 1, PLATING: 1})
-    assert derive_default(main, card_db) == Loadout(
+    assert derived(derive_default(main, card_db, HERO)).loadout == Loadout(
         head=HEAD, chest=CHEST, arms=ARMS, modular=(PLATING,)
     )
 
@@ -115,46 +133,125 @@ def test_choice_applied(card_db: CardDatabase) -> None:
         {HEAD: 1, CHEST: 1, CHEST_2: 1, ANOTHOS: 1, BALL_BREAKER: 1, LANTERN: 1}
     )
     choice = Counter({HEAD: 1, CHEST_2: 1, BALL_BREAKER: 1, LANTERN: 1})
-    assert derive_default(main, card_db, choice) == Loadout(
-        head=HEAD, chest=CHEST_2, hands=(BALL_BREAKER, LANTERN)
+    assert derive_default(main, card_db, HERO, choice) == DerivedLoadout(
+        Loadout(head=HEAD, chest=CHEST_2, hands=(BALL_BREAKER, LANTERN))
     )
     # A Loadout converts back to a choice.
     loadout = Loadout(head=HEAD, chest=CHEST, hands=(ANOTHOS,))
-    assert derive_default(main, card_db, Counter(loadout.items)) == loadout
+    result = derived(derive_default(main, card_db, HERO, Counter(loadout.items)))
+    assert result.loadout == loadout
+    assert not result.flags
 
 
 def test_choice_resolves_modular_overflow(card_db: CardDatabase) -> None:
     """Dropping a zoned item makes room for the modular one."""
     main = Counter({HEAD: 1, CHEST: 1, ARMS: 1, LEGS: 1, PLATING: 1})
     choice = {HEAD: 1, CHEST: 1, ARMS: 1, PLATING: 1}
-    assert derive_default(main, card_db, choice) == Loadout(
+    assert derived(derive_default(main, card_db, HERO, choice)).loadout == Loadout(
         head=HEAD, chest=CHEST, arms=ARMS, modular=(PLATING,)
     )
+
+
+def test_choice_honoured_without_overflow_warns_empty_slot(
+    card_db: CardDatabase,
+) -> None:
+    """A deliberate gap is kept, with a warning naming the slot and candidates."""
+    main = Counter({HEAD: 1, LEGS: 1, BALL_BREAKER: 1})
+    result = derived(derive_default(main, card_db, HERO, {HEAD: 1, BALL_BREAKER: 1}))
+    assert result.loadout == Loadout(head=HEAD, hands=(BALL_BREAKER,))
+    (flag,) = result.flags
+    assert (flag.level, flag.code, flag.subject) == (
+        FlagLevel.WARNING,
+        EMPTY_SLOT,
+        "legs",
+    )
+    assert str(LEGS) in flag.message
+    assert result.flags.blocking()
+    assert not result.flags.blocking({flag.fingerprint})
+
+
+def test_stale_choice_drops_missing_keys(card_db: CardDatabase) -> None:
+    """Keys and copies no longer in the main equipment are dropped and reported."""
+    main = Counter({HEAD: 1, CHEST: 1, CHEST_2: 1, BALL_BREAKER: 1})
+    choice = {HEAD: 2, CHEST: 1, LEGS: 1, BALL_BREAKER: 1}
+    result = derived(derive_default(main, card_db, HERO, choice))
+    assert result.loadout == Loadout(head=HEAD, chest=CHEST, hands=(BALL_BREAKER,))
+    assert result.dropped == (LEGS, HEAD)
+    assert [f.code for f in result.flags] == [CHOICE_DROPPED]
+    assert result.flags.infos == tuple(result.flags)
+    assert not result.flags.blocking()
+
+
+def test_stale_unknown_card_is_dropped(card_db: CardDatabase) -> None:
+    """A dropped key is never looked up, so a card gone from the data is fine."""
+    gone = CardKey("No Such Helm")
+    result = derived(derive_default({HEAD: 1}, card_db, HERO, {HEAD: 1, gone: 1}))
+    assert result.loadout == Loadout(head=HEAD)
+    assert result.dropped == (gone,)
+
+
+def test_stale_choice_that_no_longer_fits_needs_choice(card_db: CardDatabase) -> None:
+    """When nothing of the choice is usable, the overflow is asked again."""
+    main = Counter({CHEST: 1, CHEST_2: 1})
+    result = derive_default(main, card_db, HERO, {LEGS: 1, CHEST: 1, CHEST_2: 1})
+    assert isinstance(result, NeedsChoice)
+    assert conflict_codes(result) == {"chest": [ZONE_OVERFULL]}
+    assert result.dropped == (LEGS,)
+    assert [f.code for f in result.flags] == [CHOICE_DROPPED]
+
+
+def test_illegal_choice_needs_choice(card_db: CardDatabase) -> None:
+    """A choice that does not fit the slots is ignored and the user is asked."""
+    main = Counter({CHEST: 1, CHEST_2: 1})
+    result = derive_default(main, card_db, HERO, {CHEST: 1, CHEST_2: 1})
+    assert result == derive_default(main, card_db, HERO)
+    assert isinstance(result, NeedsChoice)
+
+
+def test_kayo_has_one_weapon_zone(card_db: CardDatabase) -> None:
+    """Two 1H items overflow Kayo's single weapon zone; a 2H never fits."""
+    main = Counter({BALL_BREAKER: 1, LANTERN: 1, ANOTHOS: 1})
+    usual = derive_default({BALL_BREAKER: 1, LANTERN: 1}, card_db, HERO)
+    assert isinstance(usual, DerivedLoadout)
+    result = derive_default(main, card_db, KAYO)
+    assert isinstance(result, NeedsChoice)
+    assert conflict_codes(result) == {"hands": [HANDS_OVERFULL]}
+    assert derived(derive_default(main, card_db, KAYO, {LANTERN: 1})) == (
+        DerivedLoadout(Loadout(hands=(LANTERN,)))
+    )
+    assert isinstance(derive_default(main, card_db, KAYO, {ANOTHOS: 1}), NeedsChoice)
+
+
+def test_gravy_bones_compass_without_2h_warning(card_db: CardDatabase) -> None:
+    """Compass of Sunken Depths leaves one hand free, but a 2H cannot use it."""
+    main = Counter({COMPASS: 1, TALISHAR: 1})
+    result = derive_default(main, card_db, GRAVY, {COMPASS: 1})
+    assert result == DerivedLoadout(Loadout(hands=(COMPASS,)), FlagSet())
 
 
 @pytest.mark.parametrize(
     ("choice", "message"),
     [
-        pytest.param({LEGS: 1}, "not part of the main equipment: Achilles", id="key"),
-        pytest.param({HEAD: 2}, "not part of the main equipment: Teklo", id="copies"),
-        pytest.param({CHEST: 1, CHEST_2: 1}, "does not fit the slots", id="illegal"),
         pytest.param({HEAD: 0}, "choice counts must be at least 1", id="zero"),
+        pytest.param({HEAD: -1, LEGS: 1}, "choice counts", id="negative"),
     ],
 )
 def test_bad_choice_raises(
     card_db: CardDatabase, choice: dict[CardKey, int], message: str
 ) -> None:
-    """A choice must be a legal sub-multiset of the main equipment."""
+    """Choice counts below 1 are invalid input, not a stale choice."""
     main = Counter({HEAD: 1, CHEST: 1, CHEST_2: 1})
     with pytest.raises(DefaultLoadoutError, match=message):
-        derive_default(main, card_db, choice)
+        derive_default(main, card_db, HERO, choice)
 
 
 def test_bad_main_equipment_raises(card_db: CardDatabase) -> None:
-    """Deck equipment, bad counts and unknown cards are rejected."""
+    """Deck equipment, bad counts, unknown cards and non-heroes are rejected."""
     with pytest.raises(DefaultLoadoutError, match="not loadout equipment"):
-        derive_default({EVO_RECALL: 1}, card_db)
+        derive_default({EVO_RECALL: 1}, card_db, HERO)
     with pytest.raises(DefaultLoadoutError, match="main equipment counts"):
-        derive_default({HEAD: -1}, card_db)
+        derive_default({HEAD: -1}, card_db, HERO)
     with pytest.raises(UnknownCardError):
-        derive_default({CardKey("No Such Helm"): 1}, card_db)
+        derive_default({CardKey("No Such Helm"): 1}, card_db, HERO)
+    with pytest.raises(ValueError, match="is not a hero"):
+        derive_default({HEAD: 1}, card_db, ANOTHOS)

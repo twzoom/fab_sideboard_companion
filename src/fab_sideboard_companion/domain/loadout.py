@@ -1,14 +1,17 @@
 """The loadout: equipment and weapons in their zones, and slot validation.
 
 Slots (spec "Equipment zones"): one item each in head, chest, arms and legs,
-and two hand slots. Hand rules:
+and the hero's hand slots (weapon zones; two unless the hero's text says
+otherwise, see ``domain.hero_slots``). Hand rules:
 
-* a two-handed (2H) weapon fills both hand slots; one-handed (1H) weapons and
+* a two-handed (2H) weapon fills two hand slots; one-handed (1H) weapons and
   off-hand items fill one each;
 * a quiver (``HandUse.QUIVER``) fills one hand slot, except that one quiver
   may sit beside a 2H bow without needing a slot (the owner's exception to "2H
   fills both hands"); at most one quiver is ever equipped. The Ranger class
-  restriction is not checked (decklist legality is Fabrary's job).
+  restriction is not checked (decklist legality is Fabrary's job);
+* hero exceptions: Kayo has one weapon zone (so no 2H weapon), Bolfar can't
+  equip weapons.
 
 Modular zone-less equipment (``equip_zone is None`` and ``hand_use is None``,
 e.g. ``Adaptive Plating``) is held apart in ``Loadout.modular`` and takes an
@@ -16,28 +19,30 @@ unfilled head/chest/arms/legs slot automatically (``assign_modular``); more
 modular items than free zones is an error. Deck equipment (Evo Action/Instant)
 and back faces are not loadout items.
 
-``derive_default`` turns the main deck's equipment into the default loadout,
-or reports the overflowing slots (``NeedsChoice``) so the user can pick one.
+``empty_slot_flags`` warns when a slot is left empty although an available
+card could legally fill it. ``derive_default`` turns the main deck's equipment
+into the default loadout (``DerivedLoadout``), or reports the overflowing slots
+(``NeedsChoice``) so the user can pick one.
 """
 
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.enums import EquipZone, FlagLevel, HandUse
 from fab_sideboard_companion.domain.flags import Flag, FlagSet
+from fab_sideboard_companion.domain.hero_slots import HAND_SLOTS, slot_rules
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card, CardKey
-
-HAND_SLOTS = 2
-"""Number of hand slots."""
+    from fab_sideboard_companion.domain.hero_slots import SlotRules
 
 HANDS_SUBJECT = "hands"
 MODULAR_SUBJECT = "modular"
+LOADOUT_SUBJECT = "loadout"
 
 NOT_LOADOUT_ITEM = "loadout.not_loadout_item"
 WRONG_ZONE = "loadout.wrong_zone"
@@ -45,6 +50,9 @@ ZONE_OVERFULL = "loadout.zone_overfull"
 HANDS_OVERFULL = "loadout.hands_overfull"
 TOO_MANY_QUIVERS = "loadout.too_many_quivers"
 MODULAR_OVERFLOW = "loadout.modular_overflow"
+WEAPON_NOT_ALLOWED = "loadout.weapon_not_allowed"
+EMPTY_SLOT = "loadout.empty_slot"
+CHOICE_DROPPED = "loadout.choice_dropped"
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +83,18 @@ class Loadout:
     def zone(self, zone: EquipZone) -> CardKey | None:
         """Return the key in an equipment zone slot (``None`` when empty)."""
         return getattr(self, zone.value)
+
+    def with_zone(self, zone: EquipZone, key: CardKey | None) -> Loadout:
+        """Return a copy with ``key`` in the ``zone`` slot (``None`` empties it)."""
+        slots = {z: self.zone(z) for z in EquipZone} | {zone: key}
+        return Loadout(
+            slots[EquipZone.HEAD],
+            slots[EquipZone.CHEST],
+            slots[EquipZone.ARMS],
+            slots[EquipZone.LEGS],
+            self.hands,
+            self.modular,
+        )
 
     @property
     def zones(self) -> dict[EquipZone, CardKey]:
@@ -189,7 +209,29 @@ def _hand_cost(uses: list[tuple[HandUse, Card]]) -> int:
     return cost
 
 
-def _validate_hands(loadout: Loadout, cards: CardDatabase) -> list[Flag]:
+def _hands_overfull_flag(held: list[CardKey], hero: CardKey, rules: SlotRules) -> Flag:
+    items = ", ".join(map(str, held))
+    if rules.weapon_zones == HAND_SLOTS:
+        message = (
+            "hands hold one two-handed weapon or up to two one-handed or "
+            f"off-hand items (a quiver may join a bow): {items}"
+        )
+    else:
+        message = (
+            f'{hero} has {rules.weapon_zones} hand slot(s) ("{rules.phrase}"): {items}'
+        )
+    return Flag.create(
+        FlagLevel.ERROR,
+        HANDS_OVERFULL,
+        message,
+        HANDS_SUBJECT,
+        condition={"cards": held, "slots": rules.weapon_zones},
+    )
+
+
+def _validate_hands(
+    loadout: Loadout, cards: CardDatabase, hero: CardKey, rules: SlotRules
+) -> list[Flag]:
     flags: list[Flag] = []
     uses: list[tuple[HandUse, Card]] = []
     for key in loadout.hands:
@@ -200,6 +242,18 @@ def _validate_hands(loadout: Loadout, cards: CardDatabase) -> list[Flag]:
             flags.append(_wrong_zone_flag(key, HANDS_SUBJECT, _describe(card)))
         else:
             uses.append((card.hand_use, card))
+    weapons = sorted({card.key for _, card in uses if card.is_weapon})
+    if weapons and not rules.weapons_allowed:
+        flags.extend(
+            Flag.create(
+                FlagLevel.ERROR,
+                WEAPON_NOT_ALLOWED,
+                f'{hero} can\'t equip weapons ("{rules.phrase}"): {key}',
+                HANDS_SUBJECT,
+                condition={"card": key, "hero": hero},
+            )
+            for key in weapons
+        )
     held = sorted(card.key for _, card in uses)
     quivers = sorted(card.key for use, card in uses if use is HandUse.QUIVER)
     if len(quivers) > 1:
@@ -212,18 +266,8 @@ def _validate_hands(loadout: Loadout, cards: CardDatabase) -> list[Flag]:
                 condition={"cards": quivers},
             )
         )
-    if _hand_cost(uses) > HAND_SLOTS:
-        flags.append(
-            Flag.create(
-                FlagLevel.ERROR,
-                HANDS_OVERFULL,
-                "hands hold one two-handed weapon or up to two one-handed or "
-                f"off-hand items (a quiver may join a bow): "
-                f"{', '.join(map(str, held))}",
-                HANDS_SUBJECT,
-                condition={"cards": held},
-            )
-        )
+    if _hand_cost(uses) > rules.weapon_zones:
+        flags.append(_hands_overfull_flag(held, hero, rules))
     return flags
 
 
@@ -252,22 +296,103 @@ def _validate_modular(loadout: Loadout, cards: CardDatabase) -> list[Flag]:
     return flags
 
 
-def validate(loadout: Loadout, cards: CardDatabase) -> FlagSet:
-    """Check the loadout's slots and return error flags (empty when legal).
+def validate(loadout: Loadout, cards: CardDatabase, hero: CardKey) -> FlagSet:
+    """Check the loadout's slots for ``hero`` and return error flags.
 
-    Codes: ``loadout.not_loadout_item`` (deck equipment, deck cards, back
-    faces, ...), ``loadout.wrong_zone`` (a card in a slot its card data does
-    not allow), ``loadout.zone_overfull`` (two items for one zone),
-    ``loadout.hands_overfull``, ``loadout.too_many_quivers`` and
-    ``loadout.modular_overflow``. Unknown cards raise ``UnknownCardError``.
+    The result is empty when the loadout is legal. Codes:
+    ``loadout.not_loadout_item`` (deck equipment, deck cards, back faces, ...),
+    ``loadout.wrong_zone`` (a card in a slot its card data does not allow),
+    ``loadout.zone_overfull`` (two items for one zone),
+    ``loadout.hands_overfull`` (more than the hero's hand slots; condition
+    holds the cards and the slot count), ``loadout.too_many_quivers``,
+    ``loadout.weapon_not_allowed`` (a weapon for a hero that can't equip
+    weapons; one flag per weapon key) and ``loadout.modular_overflow``.
+    Hero exceptions come from ``hero_slots.slot_rules``. Unknown cards raise
+    ``UnknownCardError``; a ``hero`` that is not a hero raises ``ValueError``.
     Whether the items are in the decklist is not checked here.
     """
+    rules = slot_rules(cards.get(hero))
     checks: Iterable[list[Flag]] = (
         _validate_zones(loadout, cards),
-        _validate_hands(loadout, cards),
+        _validate_hands(loadout, cards, hero, rules),
         _validate_modular(loadout, cards),
     )
     return FlagSet(flag for group in checks for flag in group)
+
+
+# --- Empty-slot warning ------------------------------------------------------
+
+
+def _empty_slot_flag(slot: str, candidates: set[CardKey]) -> Flag:
+    cards = sorted(candidates)
+    return Flag.create(
+        FlagLevel.WARNING,
+        EMPTY_SLOT,
+        f"{slot} slot is left empty, but {', '.join(map(str, cards))} could fill it",
+        slot,
+        condition={"slot": slot, "candidates": cards},
+    )
+
+
+def _is_legal(loadout: Loadout, cards: CardDatabase, hero: CardKey) -> bool:
+    return not validate(loadout, cards, hero)
+
+
+def empty_slot_flags(
+    loadout: Loadout,
+    pool: Mapping[CardKey, int],
+    cards: CardDatabase,
+    hero: CardKey,
+) -> FlagSet:
+    """Warn about slots left empty that an available card could legally fill.
+
+    ``pool`` is the equipment available to the loadout with copy counts (the
+    main equipment for the default loadout; decklist plus sideboard equipment
+    for a matchup, T42). A copy is available when the pool holds more copies
+    than the loadout uses; pool keys that are not loadout items, and counts
+    below 1, are ignored, so a whole sideboard can be passed. A candidate fills
+    a slot only if the loadout stays legal (``validate``) with it added, so
+    hand rules and hero exceptions apply: a 2H weapon never fills the free hand
+    beside an off-hand item.
+
+    Slots: a hand slot is empty when the hands use fewer slots than the hero
+    has (a quiver missing beside a bow is not an empty slot). Modular items take free zones first (``assign_modular``); when a zone
+    is still unfilled afterwards, each zone without an explicit item gets the
+    available equipment for that zone, and each zone left over after the
+    modular assignment gets the available modular items too.
+
+    Returns one WARNING ``loadout.empty_slot`` per slot (subject = zone name or
+    ``"hands"``; condition = slot plus sorted distinct candidates, so an
+    acknowledgment holds until the candidates change). An illegal loadout gets
+    no warnings (its errors come first).
+    """
+    if not _is_legal(loadout, cards, hero):
+        return FlagSet()
+    spare = Counter(pool) - Counter(loadout.items)
+    candidates: dict[str, set[CardKey]] = {}
+    open_zones = loadout.free_zones[len(loadout.modular) :]
+    held = [cards.get(key) for key in loadout.hands]
+    uses = [(card.hand_use, card) for card in held if card.hand_use is not None]
+    hands_open = _hand_cost(uses) < slot_rules(cards.get(hero)).weapon_zones
+    for key in sorted(spare):
+        card = cards.get(key)
+        if not _is_loadout_item(card):
+            continue
+        if card.hand_use is not None:
+            added = replace(loadout, hands=(*loadout.hands, key))
+            slots = [HANDS_SUBJECT] if hands_open else []
+        elif card.equip_zone is not None:
+            if not open_zones or loadout.zone(card.equip_zone) is not None:
+                continue
+            added = loadout.with_zone(card.equip_zone, key)
+            slots = [card.equip_zone.value]
+        else:
+            added = replace(loadout, modular=(*loadout.modular, key))
+            slots = [zone.value for zone in open_zones]
+        if slots and _is_legal(added, cards, hero):
+            for slot in slots:
+                candidates.setdefault(slot, set()).add(key)
+    return FlagSet(_empty_slot_flag(slot, keys) for slot, keys in candidates.items())
 
 
 # --- Default loadout derivation (T13) ---------------------------------------
@@ -283,7 +408,7 @@ a choice.
 
 
 class DefaultLoadoutError(ValueError):
-    """Main equipment or a default-loadout choice that cannot be used."""
+    """Main equipment or a default-loadout choice that cannot be used at all."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -310,10 +435,30 @@ class NeedsChoice:
     hands, modular); ``fixed`` holds the main-equipment keys that are in no
     conflict (sorted, with repeats). A key can be a candidate in two
     conflicts (a zoned item in its zone and under ``"modular"``).
+    ``dropped`` and ``flags`` are as in ``DerivedLoadout``: a saved choice
+    that no longer fits (stale or illegal) also ends here.
     """
 
     options: tuple[LoadoutConflict, ...]
     fixed: tuple[CardKey, ...]
+    dropped: tuple[CardKey, ...] = ()
+    flags: FlagSet = field(default_factory=FlagSet)
+
+
+@dataclass(frozen=True, slots=True)
+class DerivedLoadout:
+    """A derived default loadout with its flags.
+
+    ``flags`` holds ``loadout.empty_slot`` warnings (see ``empty_slot_flags``,
+    pool = the main equipment) and, when a saved choice named cards no longer
+    in the main equipment, one ``loadout.choice_dropped`` info flag.
+    ``dropped`` lists those dropped choice keys (sorted, with repeats for
+    excess copies) so the caller can update or forget the stored choice.
+    """
+
+    loadout: Loadout
+    flags: FlagSet = field(default_factory=FlagSet)
+    dropped: tuple[CardKey, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -353,7 +498,9 @@ def _place(equipment: Counter[CardKey], cards: CardDatabase) -> _Placement:
     return placement
 
 
-def _conflicts(placement: _Placement, cards: CardDatabase) -> list[LoadoutConflict]:
+def _conflicts(
+    placement: _Placement, cards: CardDatabase, hero: CardKey
+) -> list[LoadoutConflict]:
     conflicts = [
         LoadoutConflict(
             zone.value, tuple(keys), FlagSet([_zone_overfull_flag(zone, keys)])
@@ -361,7 +508,7 @@ def _conflicts(placement: _Placement, cards: CardDatabase) -> list[LoadoutConfli
         for zone in EquipZone
         if len(keys := placement.zones.get(zone, [])) > 1
     ]
-    flags = validate(placement.loadout(), cards)
+    flags = validate(placement.loadout(), cards, hero)
     hand_flags = FlagSet(f for f in flags if f.subject == HANDS_SUBJECT)
     if hand_flags:
         conflicts.append(
@@ -375,44 +522,69 @@ def _conflicts(placement: _Placement, cards: CardDatabase) -> list[LoadoutConfli
     return conflicts
 
 
+def _dropped_flags(dropped: tuple[CardKey, ...]) -> FlagSet:
+    if not dropped:
+        return FlagSet()
+    return FlagSet(
+        [
+            Flag.create(
+                FlagLevel.INFO,
+                CHOICE_DROPPED,
+                "the saved default-loadout choice named cards no longer in the "
+                f"main equipment; dropped: {', '.join(map(str, dropped))}",
+                LOADOUT_SUBJECT,
+                condition={"cards": list(dropped)},
+            )
+        ]
+    )
+
+
 def derive_default(
     main_equipment: LoadoutChoice,
     cards: CardDatabase,
+    hero: CardKey,
     choice: LoadoutChoice | None = None,
-) -> Loadout | NeedsChoice:
-    """Derive the default loadout from the main deck's equipment and weapons.
+) -> DerivedLoadout | NeedsChoice:
+    """Derive ``hero``'s default loadout from the main deck's equipment.
 
-    ``main_equipment`` is ``DeckList.default_loadout``. Each key goes where its
-    card data says: its zone slot, the hands, or the modular items. Without a
-    ``choice``, the result is that ``Loadout`` when it passes ``validate``, or
-    ``NeedsChoice`` describing each overflowing slot group. With a ``choice``
-    (a sub-multiset of ``main_equipment``), the chosen keys alone form the
-    loadout, which must be legal. Raises ``DefaultLoadoutError`` for a choice
-    that is not part of the main equipment or does not fit, for counts below 1
-    and for keys that are not loadout items; ``UnknownCardError`` for unknown
-    cards. The result is deterministic.
+    ``main_equipment`` is ``DeckList.default_loadout`` and ``hero`` is
+    ``DeckList.hero`` (its slot exceptions apply). Each key goes where its card
+    data says: its zone slot, the hands, or the modular items.
+
+    Without a ``choice``: a ``DerivedLoadout`` of all the main equipment when
+    it passes ``validate``, else ``NeedsChoice`` describing each overflowing
+    slot group.
+
+    With a ``choice`` (the saved selection, normally a sub-multiset of
+    ``main_equipment``): keys and excess copies no longer in the main equipment
+    (a stale choice after a sync) are dropped and reported (``dropped`` plus a
+    ``loadout.choice_dropped`` info flag). If the rest is legal, it alone forms
+    the loadout, even when the main equipment would fit without a choice (the
+    user may leave an item out on purpose; ``loadout.empty_slot`` warnings
+    point that out). Otherwise the result is ``NeedsChoice`` for the full main
+    equipment, carrying the dropped keys and flag.
+
+    Raises ``DefaultLoadoutError`` for counts below 1 and for main-equipment
+    keys that are not loadout items (dropped choice keys are not looked up);
+    ``UnknownCardError`` for unknown cards; ``ValueError`` when ``hero`` is not
+    a hero. The result is deterministic.
     """
     equipment = _counts(main_equipment, "main equipment")
-    if choice is None:
-        placement = _place(equipment, cards)
-        conflicts = _conflicts(placement, cards)
-        if not conflicts:
-            return placement.loadout()
-        contested = {key for conflict in conflicts for key in conflict.candidates}
-        fixed = tuple(
-            key for key in sorted(equipment.elements()) if key not in contested
-        )
-        return NeedsChoice(tuple(conflicts), fixed)
-    chosen = _counts(choice, "choice")
-    if missing := chosen - equipment:
-        msg = (
-            "the default-loadout choice is not part of the main equipment: "
-            f"{', '.join(map(str, sorted(missing.elements())))}"
-        )
-        raise DefaultLoadoutError(msg)
-    placement = _place(chosen, cards)
-    if conflicts := _conflicts(placement, cards):
-        problems = "; ".join(f.message for c in conflicts for f in c.flags)
-        msg = f"the default-loadout choice does not fit the slots: {problems}"
-        raise DefaultLoadoutError(msg)
-    return placement.loadout()
+    full = _place(equipment, cards)
+    dropped: tuple[CardKey, ...] = ()
+    if choice is not None:
+        chosen = _counts(choice, "choice")
+        dropped = tuple(sorted((chosen - equipment).elements()))
+        placement = _place(chosen & equipment, cards)
+        if not _conflicts(placement, cards, hero):
+            loadout = placement.loadout()
+            flags = empty_slot_flags(loadout, equipment, cards, hero)
+            return DerivedLoadout(loadout, flags | _dropped_flags(dropped), dropped)
+    conflicts = _conflicts(full, cards, hero)
+    if not conflicts:
+        loadout = full.loadout()
+        flags = empty_slot_flags(loadout, equipment, cards, hero)
+        return DerivedLoadout(loadout, flags | _dropped_flags(dropped), dropped)
+    contested = {key for conflict in conflicts for key in conflict.candidates}
+    fixed = tuple(key for key in sorted(equipment.elements()) if key not in contested)
+    return NeedsChoice(tuple(conflicts), fixed, dropped, _dropped_flags(dropped))

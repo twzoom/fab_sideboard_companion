@@ -277,7 +277,22 @@ that is not `Done`.
   (`equip_zone`/`hand_use`/modular) and use `validate` to detect overflow. Fixture: added `Dreadbore` (2H bow,
   verbatim; 36 cards). Tests: `test_loadout_slots` (parametrized), `test_modular_assignment_is_deterministic`,
   `test_fingerprint_follows_condition`, `test_loadout_views`, `test_unknown_card_raises`.
-
+  Follow-up (2026-11-11): `validate(loadout, db, hero: CardKey)` now takes the hero (required; a non-hero raises
+  `ValueError`). Hero slot exceptions live in `domain/hero_slots.py`: `SlotRules(weapon_zones=2, weapons_allowed=True,
+  phrase="")`, `slot_rules(hero_card)`, and the explicit table `HERO_SLOT_EXCEPTIONS` keyed by exact hero name:
+  Kayo, Kayo Armed and Dangerous ("You have 1 weapon zone."), Kayo Strong-arm, Kayo Underhanded Cheat ("You start the
+  game with 1 weapon zone.") -> 1 hand slot; Bolfar, Bear Hands ("You can't equip weapons.") -> no weapons (off-hands
+  and quivers allowed). `HAND_SLOTS` moved there. New error code `loadout.weapon_not_allowed` (one per weapon key;
+  card+hero); `loadout.hands_overfull` condition now also holds `slots`. `Loadout.with_zone(zone, key)` returns a copy
+  with one zone slot set (T39). New `empty_slot_flags(loadout, pool, db, hero) -> FlagSet`: WARNING
+  `loadout.empty_slot` per slot (zone name or `"hands"`; condition slot + sorted distinct candidates) when an
+  available pool copy (pool count minus equipped) could be added and the loadout stays legal; hands count as empty
+  only when they use fewer slots than the hero has (a missing quiver beside a bow is no warning; Gravy Bones'
+  Compass + a 2H is no warning); modular items take free zones first; non-loadout pool keys are ignored; an illegal
+  loadout gets no warnings. Fixture: added Kayo Armed and Dangerous, Bolfar, Gravy Bones Shipwrecked Looter,
+  Compass of Sunken Depths, Talishar the Lost Prince (49 cards). Tests: `tests/domain/test_hero_slots.py` (slow
+  test checks each phrase against the pinned card.json and that no unlisted hero mentions "weapon zone",
+  "can't equip" or "equipment zone").
 ### T13: Default loadout derivation
 
 - **Files:** `pkg/domain/loadout.py`, `tests/domain/test_default_loadout.py`
@@ -305,7 +320,16 @@ that is not `Done`.
   choice; a stale choice (no longer a subset after a sync) raises, so T33/M5 must catch it and fall back to asking.
   Refactor: `_zone_overfull_flag` shared by `validate` and derivation. Tests: `tests/domain/test_default_loadout.py`
   (`test_overflow_requires_choice`, `test_choice_applied`, fits/modular/quiver/bad-choice cases).
-
+  Follow-up (2026-11-11): `derive_default(main_equipment, db, hero: CardKey, choice=None) -> DerivedLoadout |
+  NeedsChoice` (hero exceptions apply, e.g. Kayo's two 1H items overflow). `DerivedLoadout(loadout, flags: FlagSet,
+  dropped: tuple[CardKey, ...])` replaces the bare `Loadout`; `flags` = `empty_slot_flags` with pool = main
+  equipment, plus an INFO `loadout.choice_dropped` (subject `"loadout"`, condition the dropped keys). **Stale choice:**
+  choice keys/excess copies not in the main equipment are dropped (never looked up, so cards gone from the data are
+  fine) and listed in `dropped`; if the rest is legal it is the loadout (honoured even when nothing overflows, with
+  empty-slot warnings), otherwise (stale or illegal choice) the result is the no-choice `NeedsChoice`, which now also
+  carries `dropped` and `flags`. `DefaultLoadoutError` only for counts < 1 and non-loadout main-equipment keys.
+  T33/M5 no longer need to catch a stale choice; they should forget/update the stored choice when `dropped` is
+  non-empty.
 ### T14: Fabrary discovery spike (manual)
 
 - **Files:** `docs/fabrary_api.md`
@@ -518,6 +542,8 @@ that is not `Done`.
 - **Files:** `pkg/engine/validate.py`, `tests/engine/test_validate_matchup.py`
 - **Steps:** 1. Match-deck size: in CC, under 60 is an error and over 60 is a warning. 2. Copy limits. 3. No count above
   the decklist count. 4. Loadout (reuse T12). 5. Legality and bans.
+  Note (2026-11-11): pass the deck hero to `validate`, and apply `empty_slot_flags(loadout, pool, db, hero)` to the
+  matchup loadout with pool = decklist equipment (`default_loadout` + `side_equipment`).
 - **Done:** a parametrized `test_matchup_validation` passes.
 
 ### T43: Pitch curve check

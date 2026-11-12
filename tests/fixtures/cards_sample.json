@@ -4336,5 +4336,448 @@
     "tcgplayer_url": "https://www.tcgplayer.com/product/634587?Language=English&Printing=Normal"
    }
   ]
+ },
+ {
+  "unique_id": "CdFkL9pbDdFj8DKnRHHGn",
+  "name": "Bolfar, Bear Hands",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "20",
+  "intelligence": "4",
+  "arcane": "",
+  "types": [
+   "Guardian",
+   "Hero",
+   "Pit-Fighter"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [
+   "Action"
+  ],
+  "ability_and_effect_keywords": [
+   "Go again"
+  ],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [
+   "Crush"
+  ],
+  "functional_text": "You can't equip weapons.\n\n**Action** - {r}{r}{r}, {t}: The next attack action card with **crush** you play this turn may attack an additional hero. **Go again**",
+  "functional_text_plain": "You can't equip weapons.\nAction - {r}{r}{r}, {t}: The next attack action card with crush you play this turn may attack an additional hero. Go again",
+  "type_text": "Guardian Hero - Pit-Fighter",
+  "played_horizontally": false,
+  "blitz_legal": false,
+  "cc_legal": false,
+  "commoner_legal": false,
+  "ll_legal": false,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "wBz6FB9Jnz8dH9K6W7L9P",
+    "set_printing_unique_id": "GFtp6DWhdzP6M9n7tk6FH",
+    "id": "SMP001",
+    "set_id": "SMP",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Kevin Sidharta"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://d2wlb52bya4y8z.cloudfront.net/media/cards/large/SMP001.webp",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "648161",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/648161?Language=English&Printing=Normal"
+   }
+  ]
+ },
+ {
+  "unique_id": "cPR8tmfTh9wKmwtzbtRKR",
+  "name": "Compass of Sunken Depths",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Pirate",
+   "Necromancer",
+   "Equipment",
+   "Off-Hand"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [
+   "Instant"
+  ],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [
+   "Go again"
+  ],
+  "removed_keywords": [],
+  "interacts_with_keywords": [
+   "Watery Grave"
+  ],
+  "functional_text": "**Instant** - {t}: Look at the top card of your deck.\n\nThe first card with watery grave you play from your graveyard each turn gets **go again**.",
+  "functional_text_plain": "Instant - {t}: Look at the top card of your deck.\nThe first card with watery grave you play from your graveyard each turn gets go again.",
+  "type_text": "Pirate Necromancer Equipment - Off-Hand",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "jDMmgCNHdFLnTwbGDrnPB",
+    "set_printing_unique_id": "ggrNmGdbz8LcBRQKdFHnp",
+    "id": "AGB003",
+    "set_id": "AGB",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "C",
+    "expansion_slot": false,
+    "artists": [
+     "Nikko Wahyudi"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://d2wlb52bya4y8z.cloudfront.net/media/cards/large/AGB003.webp",
+    "image_rotation_degrees": 0
+   },
+   {
+    "unique_id": "hwzL8tFmLTmQW8tgdDrcw",
+    "set_printing_unique_id": "cWmBzGKHW8GwtJddbDhLJ",
+    "id": "GEM037",
+    "set_id": "GEM",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "P",
+    "expansion_slot": false,
+    "artists": [
+     "Nikko Wahyudi"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://d2wlb52bya4y8z.cloudfront.net/media/cards/large/GEM037-CF.webp",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "634055",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/634055?Language=English&Printing=Cold+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "wbjNnhBq6cMwDfwdtrkhn",
+  "name": "Gravy Bones, Shipwrecked Looter",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "40",
+  "intelligence": "4",
+  "arcane": "",
+  "types": [
+   "Pirate",
+   "Necromancer",
+   "Hero"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [
+   "Instant"
+  ],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Instant** - {t}, destroy a Gold you control: Draw a card, then discard a card.\n\nIf a blue card has been put into your graveyard this turn, you may play cards with watery grave from your graveyard.",
+  "functional_text_plain": "Instant - {t}, destroy a Gold you control: Draw a card, then discard a card.\nIf a blue card has been put into your graveyard this turn, you may play cards with watery grave from your graveyard.",
+  "type_text": "Pirate Necromancer Hero",
+  "played_horizontally": false,
+  "blitz_legal": false,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "8qdmprPg7kckn8ktMTKQh"
+  ],
+  "printings": [
+   {
+    "unique_id": "MzFT6PwDQLWRwzNWbhtcT",
+    "set_printing_unique_id": "ggrNmGdbz8LcBRQKdFHnp",
+    "id": "AGB001",
+    "set_id": "AGB",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Nathaniel Himawan"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://d2wlb52bya4y8z.cloudfront.net/media/cards/large/AGB001.webp",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "630341",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/630341?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "pwNcgwhktrBKkPrjN9Kp7",
+    "set_printing_unique_id": "7BqWG8Lr8FRNHwWtP8GN6",
+    "id": "SEA043",
+    "set_id": "SEA",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "B",
+    "expansion_slot": false,
+    "artists": [
+     "Nathaniel Himawan"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2025-SEA/EN/SEA043.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "638044",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/638044?Language=English&Printing=Normal"
+   }
+  ]
+ },
+ {
+  "unique_id": "qdLHRPTdGkw6TjpMjPTW7",
+  "name": "Kayo, Armed and Dangerous",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "40",
+  "intelligence": "4",
+  "arcane": "",
+  "types": [
+   "Brute",
+   "Hero"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "You have 1 weapon zone.\n\nAttack action cards you own get +1{p} while they are in any zone other than the combat chain.\n\nThe first time you discard a card with 6 or more {p} during each of your action phases, create a Might token.",
+  "functional_text_plain": "You have 1 weapon zone.\nAttack action cards you own get +1{p} while they are in any zone other than the combat chain.\nThe first time you discard a card with 6 or more {p} during each of your action phases, create a Might token.",
+  "type_text": "Brute Hero",
+  "played_horizontally": false,
+  "blitz_legal": false,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "6gqTwGnmHjkCLDqKPWt8c"
+  ],
+  "cards_referenced_by": [
+   "WqDtDMqJhHBhHfdjTRRFb",
+   "ppcpmnFc99GT8bbwbCBth",
+   "mRjQC9fPztGKb7NJ68gkc"
+  ],
+  "printings": [
+   {
+    "unique_id": "WLWRdNmbgBk9M9JGw9tkB",
+    "set_printing_unique_id": "q77LRn8kGwH9TM76kFWNp",
+    "id": "AKO001",
+    "set_id": "AKO",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "M",
+    "expansion_slot": false,
+    "artists": [
+     "Jessada Sutthi"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2024-ARMORY-AKO/EN/AKO001.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "549250",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/549250?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "rnTncbrjgnPhJF9mhdMt9",
+    "set_printing_unique_id": "NrpJFBQQGpNM8D9w8BBfG",
+    "id": "HER108",
+    "set_id": "HER",
+    "edition": "N",
+    "foiling": "R",
+    "rarity": "P",
+    "expansion_slot": false,
+    "artists": [
+     "Jessada Sutthi"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/promos/HER108.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "557091",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/557091?Language=English&Printing=Rainbow+Foil"
+   }
+  ]
+ },
+ {
+  "unique_id": "8CrHbRjngmzcwbkWMg9gb",
+  "name": "Talishar, the Lost Prince",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "4",
+  "defense": "",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Generic",
+   "Weapon",
+   "Sword",
+   "2H"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [
+   "Once per Turn Action"
+  ],
+  "ability_and_effect_keywords": [
+   "Attack"
+  ],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Once per Turn Action** - {r}{r}, put a rust counter on Talishar, the Lost Prince: **Attack**\n\nAt the beginning of your end phase, if Talishar, the Lost Prince has 3 or more rust counters on it, destroy it.",
+  "functional_text_plain": "Once per Turn Action - {r}{r}, put a rust counter on Talishar, the Lost Prince: Attack\nAt the beginning of your end phase, if Talishar, the Lost Prince has 3 or more rust counters on it, destroy it.",
+  "type_text": "Generic Weapon - Sword (2H)",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "HHmqcRGDpJfLrbrMwWgdw",
+    "set_printing_unique_id": "rW8hnzQk9DFq89t6Gm9cH",
+    "id": "1HP367",
+    "set_id": "1HP",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "R",
+    "expansion_slot": false,
+    "artists": [
+     "Carlos Cruchaga"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/media/images/1HP367.width-450.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "270996",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/270996?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "TD9rD9RPPzCrkwDLzngHb",
+    "set_printing_unique_id": "ntpBR6gq8FMwbrc7nD8Nz",
+    "id": "CRU177",
+    "set_id": "CRU",
+    "edition": "F",
+    "foiling": "S",
+    "rarity": "R",
+    "expansion_slot": false,
+    "artists": [
+     "Carlos Cruchaga"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2020-CRU/CRU177.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "226079",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/226079?Language=English&Printing=1st+Edition+Normal"
+   }
+  ]
  }
 ]

@@ -890,6 +890,13 @@ that is not `Done`.
 - **Files:** `pkg/cards/update.py`, `tests/cards/test_update.py`
 - **Steps:** Compare the pinned and new versions: new heroes, bans, legality changes, errata, and flagged rules across
   decks. The check is manual only.
+- **Legality delta update (owner decision 2026-11-11):** T13a currently infers "banned" vs "not legal" for non-hero
+  cards missing from a vault legal list. Replace that here: 1. a one-time full check fetches `card_id/` pages for every
+  card off a legal list (~200 requests) and stores exact statuses; 2. each later update re-fetches only the legal
+  lists (~15 requests) plus the all-cards listing (6), diffs against the last snapshot, and fetches pages only for
+  cards that left a list or are new and unlisted; cards entering a list (e.g. LSS reprints at a lower rarity that
+  become SAGE-legal) need no extra request; 3. an optional "re-verify banned cards" pass catches banned → not-legal
+  label changes for cards that stay off the list. The vault has no change feed (`orderby=-updated_at` is ignored).
 - **Done:** `test_update_summary` passes using two fixture versions.
 
 ### T83: Apply card-db update through review

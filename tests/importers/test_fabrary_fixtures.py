@@ -10,24 +10,17 @@ import pytest
 from fab_sideboard_companion.cards.database import DEFAULT_DATA_DIR, CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.importers.fabrary.text import parse_text_export
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 PLACEHOLDER_ID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
-CARD_LINE = re.compile(r"(?P<n>\d+)x (?P<name>.+?)(?: \((?P<color>red|yellow|blue)\))?")
-COLORS = {"red": Pitch.RED, "yellow": Pitch.YELLOW, "blue": Pitch.BLUE}
 
 
 def parse_cards(text: str) -> Counter[CardKey]:
-    """Count the cards of a text export (minimal helper; the real parser is T16)."""
-    counts: Counter[CardKey] = Counter()
-    for line in text.splitlines():
-        match = CARD_LINE.fullmatch(line)
-        if match:
-            pitch = COLORS.get(match["color"], Pitch.WHITE)
-            counts[CardKey(match["name"], pitch)] += int(match["n"])
-    return counts
+    """Count the cards of a text export."""
+    return Counter(parse_text_export(text).cards)
 
 
 def test_pdf_personal_fields_are_blank(deck1_pdf_path: Path) -> None:

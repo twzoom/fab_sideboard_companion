@@ -147,3 +147,5 @@ After creating/modifying Python files:
   Ephemeral: use Goldfin Harpoon as the pitchless deck card in tests.
 - Fabrary fixtures (`tests/fixtures/fabrary/`) hold no real deck links or ids (placeholder only) and no personal
   data (PDF name/GEM ID/pronoun fields blank); the folder is `-text` in `.gitattributes`. Never commit captures.
+- Fabrary text parser (`importers/fabrary/text.py`) is pure; callers must also run `check_cards(export, db)` for
+  unknown names and no-color lines on pitched-only cards. Duplicate lines merge with a warning.

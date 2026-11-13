@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T16
+**Next up:** T17
 
 ---
 
@@ -493,7 +493,7 @@ that is not `Done`.
   is in `deck1.txt`) and no tokens. `tests/importers/conftest.py` fixtures: `fabrary_dir`, `deck1_text_path`,
   `deck1_text`, `deck1_pdf_path`, `deck2_text_path`, `deck2_text`, `deck1_split_path`,
   `deck1_split_counts` (function-scoped `(main, side)` tuple of `Counter[CardKey]`, the T18 answer key).
-  `tests/importers/test_fabrary_fixtures.py` holds a minimal `parse_cards` helper (T16 replaces it).
+  `tests/importers/test_fabrary_fixtures.py` holds a thin `parse_cards` helper over T16's parser.
   All fixture cards resolve in pinned v8.2.0. `pdfplumber` added as a core dependency (T17).
 
 ### T16: Fabrary text export parser
@@ -507,6 +507,21 @@ that is not `Done`.
   `FabraryTextExport(name, hero, format, deck_link | None, cards: counts by CardKey)`.
 - **Done:** `test_parse_deck1_export`, `test_bad_line_reported`, `test_white_and_ambiguous_lines` and
   `test_parse_deck_link` pass.
+- **Status:** Done (2026-11-13). Module `fab_sideboard_companion.importers.fabrary.text` (not `pkg/`):
+  `parse_text_export(text) -> FabraryTextExport`, `parse_deck_link(text_or_url) -> str` (upper-case 26-char ULID),
+  `check_cards(export, database) -> None`, `FabraryTextError(ValueError)` (`.errors: tuple[str, ...]`, one per
+  problem, each starting `line N:` where it has a line; all collected, sorted by line), `PITCH_WORDS` (add
+  `"purple": Pitch.PURPLE` there if an export ever uses one), `FORMAT_NAMES` ("classic constructed", "silver age",
+  also "cc"/"sage", case-insensitive). `FabraryTextExport` (frozen, strict): `name`, `hero: str` (name as written,
+  resolve via the database), `format`, `deck_link: str | None`, `lines: tuple[CardLine, ...]`, `warnings`, and the
+  property `cards -> Mapping[CardKey, int]` (read-only `MappingProxyType`, a new view per call, so bind it once;
+  T18 wraps in `Counter`). `CardLine(key, count, line, section)`. Decisions: the parser is pure; the ambiguity
+  step is `check_cards` (unknown names with `suggest()` hints; a no-color line whose card only exists pitched is
+  reported as ambiguous; a color the card lacks lists its versions), and T18/T19 must call it (it is not run by
+  the parser). Duplicate name+pitch lines are merged (counts summed, first line/section kept) and reported in
+  `warnings`, not an error. A heading is any line after a blank/header line and directly before a card line;
+  other unparsable lines are errors (a mistyped card line is not swallowed as a heading). A bare name without
+  `Nx` is an error. A malformed link line is an error; no link is `deck_link=None` (T19 raises `MissingDeckLink`).
 
 ### T17: Fabrary PDF export parser
 

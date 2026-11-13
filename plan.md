@@ -917,7 +917,7 @@ that is not `Done`.
   `ValueError`; format is not checked, `DeckList` has none); `latest_version(session, deck, card_db) -> DeckList`
   (highest version id; needs a `CardDatabase` to rebuild and validate; raises `NoDeckVersionError(LookupError)` for
   a deck without versions, and `DeckListError`/`UnknownCardError` if a stored card no longer fits `card_db`). No
-  `delete_deck` (not in the spec; the FK cascade is covered by `test_models.py`). T26: `previous` for `build_deck`
+  `delete_deck` (not in the spec; the FK cascade is covered by `test_models.py`; T26b added it). T26: `previous` for `build_deck`
   = `latest_version(session, deck, card_db)`; a new deck = `create_deck` then `set_link`.
 
 ### T25: Decklist diff (interim sync)
@@ -995,7 +995,7 @@ that is not `Done`.
   link from Y; a moved link replaces X's own link) pass.
 - **Status:** Done (2026-11-13). `changes/sync.py`, tests `tests/changes/test_sync.py` (sample DB wrapped with a
   version; one slow deck1 text-then-PDF test). Gotchas: `changes/CLAUDE.md`. **Flow (T27):** `parse_inputs` →
-  `pick_target(session, parsed, open_deck_id)` → if a `DeckChoice`, show `.message` and each option's `.label`, keep
+  `pick_target(session, parsed, open_deck_id)` (target rules replaced by T26b) → if a `DeckChoice`, show `.message` and each option's `.label`, keep
   the chosen `option.target` → `stage_sync(session, db, parsed, target)` → review → `confirm_sync(session, db,
   staged, decklist=None, loadout_choice=None)` → `session.commit()` (rollback on any error). Review: `deck_changes()`,
   `diff.human_summary()`, `split_notes`, `warnings`, a loadout picker when `staged.loadout` is a `NeedsChoice`
@@ -1023,14 +1023,93 @@ that is not `Done`.
   `tests/conftest.py`. **For M5:** syncs update `Deck.card_db_version`, so M5 must not use it as its
   "card-DB review pending" marker (see T83).
 
+### T26b: Import target, PDF split mode, deck deletion
+
+- **Files:** `pkg/changes/sync.py`, `pkg/store/models.py`, `pkg/store/repo.py`,
+  `pkg/store/migrations/versions/0002_deck_split_mode.py`, `pkg/importers/__init__.py`,
+  `pkg/importers/fabrary/deck.py`, `pkg/domain/enums.py`; tests `tests/changes/test_sync.py`,
+  `tests/store/test_repo.py`, `tests/store/test_models.py`, `tests/store/test_migrations.py`,
+  `tests/importers/test_facade.py`, `tests/importers/test_fabrary_deck.py`, `tests/domain/test_enums.py`
+- **Steps:** Owner decisions 2026-11-13 (T27 mockup review; spec "Import target (forked or copied decks)").
+  1. **Import target:** one entry point (the sidebar's "Import or sync a deck"); the open deck never decides. A
+  saved deck holding the export's link is synced without a question (with another hero: see 2); otherwise the
+  user picks "new deck" or a saved deck with the same hero (and the same format when the export states one: a
+  text export; a PDF alone lists every deck with the hero); with no such deck only "new deck"; nothing saved: a
+  new deck, no question. The open deck may only be preselected in the dropdown. The link rule is unchanged; a
+  dropdown deck with another link gets a review warning that its link changes. 2. **No hero swaps on sync:** a link match whose deck has another
+  hero is not synced: the message names that deck and both heroes, and the only option is "import as a new deck"
+  (it takes the link; the old deck loses it, noted, and keeps everything else); the dropdown never lists
+  other-hero decks; T26's engine support stays, hidden ("Future"). 3. **Per-deck PDF split mode:** INFER
+  (default, T26's behaviour) or KEEP (keep the last approved split like a text sync); `stage_sync` uses the
+  deck's mode, a new deck always infers; `StagedSync` records it; repo setter. 4. **Deck deletion:**
+  `delete_deck` cascading to versions; AUTOINCREMENT deck ids; revisit the new-deck stale check. Migration 0002.
+- **Done:** `test_sync_target` (rewritten), `test_open_deck_only_preselects`,
+  `test_link_match_with_another_hero_asks_for_a_new_deck`, `test_link_swap_warning_on_a_dropdown_deck`,
+  `test_pdf_split_mode_keep`, `test_new_deck_always_infers`, `test_stale_when_the_split_mode_changed`,
+  `test_new_deck_stage_stale_after_a_deck_came_and_went`, `test_delete_deck_cascades`, `test_deck_ids_are_never_reused`, `test_decks_at_0001_upgrade_to_head` and
+  `test_downgrade_to_0001_keeps_the_decks` pass.
+- **Status:** Done (2026-11-13). **Target API:** `pick_target(session, parsed, open_deck_id=None) -> SyncTarget |
+  DeckChoice`. `DeckChoice(reason, options, preselected: SyncTarget | None = None)`: `options[0]` is "new deck"
+  (`OptionKind.NEW`, `NEW_DECK`), then the `OptionKind.SAVED` options (`.deck_options`: the dropdown, in
+  `list_decks` order, maybe empty); `preselected` is the open deck when it is one of them (validated), else None;
+  `.message` by `ChoiceReason` NO_MATCH / NO_LINK / LINK_OTHER_HERO (T26's OPEN, LINKED, LINK_ELSEWHERE and FORK
+  are gone). `TargetOption(kind, target, deck_name, deck_format)`, `.label` "New deck" / "Name (Classic
+  Constructed)". An
+  unknown `open_deck_id` is ignored (no `StaleSyncError` any more). Heroes are compared by `CardKey`:
+  `ParsedExports` gains `hero_key` (from parse's dry build) and the property `stated_format` (the text export's,
+  None for a PDF alone). **Other hero (owner decision 2026-11-13):** `pick_target` never raises. A link match
+  whose deck has another hero returns `DeckChoice(ChoiceReason.LINK_OTHER_HERO, (new deck,),
+  hero_mismatch=HeroMismatch(deck: DeckRef, deck_hero, hero))`; its `.message` ("The export's Fabrary link belongs
+  to X, a A deck, but the export's hero is B. A sync can't change a deck's hero: import it as a new deck. The new
+  deck takes the link; X keeps everything else.") renders like any choice, whose only option is the "Import as a
+  new deck" button; confirming moves the link (link rule, `LinkChange.note`). `DeckChoice` validates that
+  `hero_mismatch` is set exactly for that reason, with only "new deck". **Link swap warning:**
+  `StagedSync.link_warning` = "This deck's Fabrary link will change from <old> to <new>" when the synced existing
+  deck already has another link (`LinkChange.replaces`), else None; T27 shows it as a visible WARNING (the plain
+  line stays in `deck_changes()`). **Split mode:** `PdfSplitMode` (`domain/enums.py`: INFER "infer", KEEP
+  "keep"); `Deck.pdf_split_mode` NOT NULL, default INFER;
+  `set_pdf_split_mode(session, deck, mode)` (session guard, flush). `build_deck(db, parsed, previous, *,
+  keep_split=False)` / `deck_from_exports(..., keep_split=False)`: with a PDF, `keep_split` carries `previous`
+  over (ValueError without `previous`); parse still validates fully (its dry build has no `previous`, and the
+  matchup lines are checked either way). `StagedSync.split_mode: PdfSplitMode | None` (None = no PDF) and
+  `.split_label` ("Split: inferred from Fabrary's matchups" / "Split: kept from your saved split" / "Split:
+  everything in main (a text export doesn't mark sideboard cards)"); `DeckState.pdf_split_mode` makes a mode
+  change between stage and confirm stale. **Decision (author):** with KEEP the matchups give no
+  `UNUSED_SIDEBOARD`/`SIZE_MISMATCH` notes (they would judge a split the user chose to keep, on every sync); the
+  carry-over notes are dropped as for a text sync. **Delete:** `delete_deck(session, deck)` (session guard,
+  flush; the DB's `ON DELETE CASCADE` removes versions and cards, and every later per-deck table must declare it;
+  `ValueError` when the connection has foreign keys off). After a delete drop the open deck id, a staged sync of
+  it (confirming it is stale: "no longer exists") and any `DeckChoice`. **Ids:** `deck.id` is AUTOINCREMENT;
+  `newest_deck_id` reads `sqlite_sequence` (the highest id ever given), so a deck created and deleted between a
+  new-deck stage and its confirm still makes that stage stale. **Migration `0002`** (`0002_deck_split_mode.py`;
+  autogenerate gave only the `add_column`, without the CHECK or AUTOINCREMENT, so hand-written): batch-recreates
+  `deck` with `table_kwargs={"sqlite_autoincrement": True}` and `pdf_split_mode` (CHECK
+  `op.f("ck_deck_pdf_split_mode")`, server default 'infer' for existing rows, dropped in a second recreate);
+  downgrade drops the CHECK, the column and AUTOINCREMENT. `deck`'s PK is now inline and unnamed (no `pk_deck`).
+  Gotcha: reflection drops AUTOINCREMENT, so every later batch recreate of `deck` must pass that `table_kwargs`
+  (`_schema` in `test_migrations.py` compares it; the `zz_test` template passes it). The engine keeps T26's
+  hero-change support (`stage_sync`/`confirm_sync`, `set_hero`, clearing the loadout choice) and its tests;
+  `pick_target` never offers it.
+
 ### T27: Streamlit shell: import & deck view
 
 - **Files:** `pkg/ui/app.py`, `pkg/ui/pages/deck.py`, `pkg/ui/services.py` (thin calls into the library)
-- **Steps:** 1. A deck list to open a saved deck, and one import box (paste the text export and/or drop the PDF
-  export, told apart by content): parse (T19), pick the target (T26; show the `DeckChoice` when there is one),
-  then import a new deck or stage a sync. 2. Show the decklist by zone and the deck flags. 3. The sync shows the
-  diff with a warning and a confirm step. 4. The upload box caps the PDF size (the T19 reviewer measured a 20 MB
-  garbage "PDF" taking 24 s to be rejected); the cap value is decided here.
+- **Steps:** Owner decisions 2026-11-13 (mockup review; T26b). 1. **Sidebar:** a scrollable list of saved decks
+  to open one, and the app's ONE entry point, "Import or sync a deck": paste the text export and/or drop the PDF
+  export, or upload a `.txt` text export (told apart by content). Parse (T19), then pick the target (T26b:
+  `pick_target(session, parsed, open_deck_id)`): a `DeckChoice` shows its `.message` and "New deck" or "Sync into
+  an existing deck" with a dropdown of `deck_options` starting on `preselected`; a `LINK_OTHER_HERO` choice shows
+  its message and only an "Import as a new deck" button. Then stage and review. No Sync button on the deck page
+  and no "Close open deck" button. 2. **Deck page:** the decklist by zone and the deck flags, as information only (no
+  acknowledging; that is T44, M2); the PDF split mode control (`set_pdf_split_mode`); "Delete deck" with a
+  confirmation (`delete_deck`, then drop the open deck id and any stage). One confirm click deletes, but an
+  accidental double-click must never get through: e.g. "Delete deck" opens a dialog whose confirm button sits at
+  another position and is ignored for a short moment after the dialog opens (or until a fresh rerun). 3.
+  **Review:** `split_label`, `link_warning` as a visible warning, the diff,
+  the kept split notes and warnings, a split editor (move cards between main and sideboard: `confirm_sync(...,
+  decklist=...)`), the loadout picker when `staged.loadout` is a `NeedsChoice`, and a confirm step. 4. The
+  uploader caps PDFs at 2 MB (owner decision; the T19 reviewer measured a 20 MB garbage "PDF" taking 24 s to be
+  rejected).
 - **Done:** run `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py`, import real exports (text,
   PDF, both), then re-sync. Checked by hand. **M1 complete.**
 
@@ -1467,8 +1546,8 @@ that is not `Done`.
 ### T86: Forked decks
 
 - **Files:** `pkg/services.py`, `tests/test_fork.py`
-- **Steps:** A new deck (a first import, or "new deck" on T26's fork choice) can copy tags, rules, matchups and
-  opponent tags from an existing deck.
+- **Steps:** A new deck (a first import, or "new deck" on T26b's target choice) can copy tags, rules, matchups
+  and opponent tags from an existing deck.
 - **Done:** `test_fork_copies_state` passes.
 
 ### T87: UI: review screen
@@ -1542,6 +1621,11 @@ that is not `Done`.
   specific deck type of a hero with several builds, or a specific player (open-decklist invitationals); matchups
   that target a class or an archetype (Fabrary offers "Aggro" / "Fatigue"). Until then the T51 import asks the user
   to map such matchups onto heroes.
+- **Hero change on sync (baseline a hero swap)** (optional, owner decision 2026-11-13): sync a Fabrary deck whose
+  hero changed into the saved deck instead of failing. The engine support exists but is hidden since T26b:
+  `stage_sync`/`confirm_sync` stage and apply a hero change (`set_hero`, the loadout choice is cleared), tested;
+  only `pick_target` refuses it (a `LINK_OTHER_HERO` choice offering only a new deck) and never lists other-hero
+  decks.
 - **Live Fabrary sync** (T14, 2026-11-12): Fabrary's GraphQL API (`docs/fabrary.md`) returns the deck, the exact
   main/side split and all matchups, but rejects non-browser clients. No access request for now (owner decision
   2026-11-13). If the developer grants access, a live fetch could replace re-pasting exports and the split

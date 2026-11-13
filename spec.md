@@ -61,7 +61,7 @@ The central idea: plans store intent (rules), and the concrete in/out list for a
 
 |Entity|What it holds|Scope and notes|
 |-|-|-|
-|Deck|Its own id (its identity), name, one format, your hero, optional Fabrary link, turn-order default, default-loadout choice (when the main deck holds more equipment than the slots allow), current card-database version|The Fabrary link is metadata: stored whenever a text export carries it, never asked for, unique when set; a sync can find the deck by it. A new deck can copy state from an existing deck (for forks and copies)|
+|Deck|Its own id (its identity), name, one format, your hero, optional Fabrary link, turn-order default, default-loadout choice (when the main deck holds more equipment than the slots allow), PDF split mode (infer the split again or keep it; default infer), current card-database version|The Fabrary link is metadata: stored whenever a text export carries it, never asked for, unique when set; a sync can find the deck by it. The hero never changes on a sync. A new deck can copy state from an existing deck (for forks and copies). Deleting a deck (always confirmed) removes everything stored for it; its id is never given to another deck|
 |Deck version|The decklist by zone (main-deck cards, default loadout, sideboard cards, sideboard equipment and weapons, Demi-Heroes) with counts, import time|One per approved sync|
 |Card|Identified by name and pitch, or by name alone for cards without pitch; cost, power, defense, types, keywords, class/talent, Legendary, equipment zone or hand use, legality per format|From the pinned card database, never edited by hand|
 |Card tag|Inferred tags and your role tags, including the `core` lock. Every tag keeps a ranked list of its cards|Per deck. New cards join the bottom of a ranking|
@@ -90,16 +90,16 @@ A matchup exists only once it is created: by the Fabrary import, by hand, or by 
 
 Decks come in through Fabrary's exports, not its API (see Fabrary integration). The **text export** carries the deck name, format, hero, decklist and, in its footer, the deck link; the **PDF export** carries the hero, the decklist and every matchup's changes, turn order and notes, but no deck name, format or link. Neither says which cards are in the main deck and which are in the sideboard.
 
-**Deck identity.** Each deck has its own id in the tool; you open a saved deck to continue from its last known sideboard state. The Fabrary link is optional metadata: it is stored whenever a text export carries it and is never asked for.
+**Deck identity.** Each deck has its own id in the tool; you open a saved deck to continue from its last known sideboard state. The Fabrary link is optional metadata: it is stored whenever a text export carries it and is never asked for. A deck can be deleted from its page after a confirmation; its versions and everything else stored for it go with it, and its id is never reused.
 
-**One import box** takes a text export, a PDF export, or both; the tool tells them apart by content.
+**One import box** takes a text export, a PDF export, or both; the tool tells them apart by content. It is the app's only way in, for new decks and syncs alike (see Import target).
 
 * **PDF only:** the format is inferred from the hero's legality, ignoring bans (no hero is legal in both CC and SAGE; a SAGE-banned hero still means SAGE), and the deck name defaults to the hero's name. A hero legal in neither format (e.g. a Living Legend) fails the import with a message naming the hero and suggesting the text export. The PDF's "Pitch 0 / Pitch 1 (Red)" column doesn't tell pitchless from red cards, and long names may be cut short with "..."; both are resolved with card data (the pitchless-or-red version that is not a token, or the token when every version is one, which is then dropped like any token; a cut name matches the exact name first, then the one card whose name starts with it).
 * **Text and PDF together:** their decklists must agree. If they differ, the import stops and asks for new exports.
 * **Unknown cards:** a card missing from the pinned card database (for example from a set the pinned data doesn't have yet) fails the import with a clear message naming it.
 
 1. **First import of a deck.** Give the text export, the PDF export, or both. With a PDF, the tool infers main vs sideboard from its matchups (a card a matchup adds was in the sideboard; one that is only cut was in main; the matchup sizes cross-check the result) and shows the split for you to confirm or correct. Without a PDF everything starts in main. Then it offers the one-time matchup import (see below). Declining isn't final: the import stays available in deck settings (with a PDF), and a later run only fills heroes that don't have a matchup yet.
-2. **Later syncs.** Re-paste the text export or drop a new PDF export and stage it. The sync goes to the open deck or to the deck with the same Fabrary link when that is unambiguous; otherwise you choose (see Forked or copied decks). After a text export, the last approved main/sideboard split carries over; new cards and changed counts are placed in the sync review (added copies go to main; removed copies come out of the sideboard first, then main). After a PDF export, the tool infers the split again from its matchups and proposes the differences as staged changes for you to confirm. Nothing changes until you finish the sync review (see Change handling); the approved decklist then becomes a new deck version. Matchups are never re-imported: a re-dropped PDF's matchups serve only the split inference. Moving a card between main and sideboard can also be done in the tool.
+2. **Later syncs.** Re-paste the text export or drop a new PDF export into the import box and stage it. The sync goes to the deck with the same Fabrary link; otherwise you choose (see Import target). After a text export, the last approved main/sideboard split carries over; new cards and changed counts are placed in the sync review (added copies go to main; removed copies come out of the sideboard first, then main). After a PDF export, the deck's **PDF split mode** decides: *infer* (the default) infers the split again from the PDF's matchups and proposes the differences as staged changes for you to confirm; *keep* keeps the last approved split exactly as a text export does, and the PDF's matchups play no part (so they raise no split notes either). You set the mode on the deck page; the review says which one was used. A new deck always infers. Nothing changes until you finish the sync review (see Change handling); the approved decklist then becomes a new deck version. Matchups are never re-imported: a re-dropped PDF's matchups serve only the split inference. Moving a card between main and sideboard can also be done in the tool.
 3. **Change log.** Each approved sync records what changed (cards added, cut, moved between main and side, count changes) and which matchups were affected.
 
 **One-time matchup import from Fabrary (PDF export)**
@@ -111,16 +111,11 @@ Decks come in through Fabrary's exports, not its API (see Fabrary integration). 
 * A matchup bigger than 60 cards is imported as a fat-deck matchup.
 * Once rule suggestions exist (M6), they run after import so repeated patterns can become general rules. Until then, imported plans stay as concrete swaps.
 
-**Forked or copied decks.** An import goes to a deck without asking only when that is unambiguous:
+**Import target (forked or copied decks).** The import box decides where an import goes; the open deck never does.
 
-* A deck is open and the export has no link (like a PDF), or its link is the open deck's, or the open deck has no link and no other deck holds the export's link: the open deck.
-* No deck is open and a saved deck holds the export's link: that deck.
-
-Otherwise you choose:
-
-* No deck is open and no saved deck holds the export's link (or it has none): "new deck" or "update deck X", picked from your saved decks.
-* A deck is open, but the export's link belongs to another saved deck: "update" the open deck, "update" the linked deck, or "new deck".
-* A deck is open with a different link, and no saved deck holds the export's link (a fork): "update" the open deck or "new deck".
+* A saved deck holds the export's Fabrary link: the import syncs that deck, without asking. If that deck has another hero, it is not synced: a sync never changes a deck's hero (on Fabrary a new hero means a new deck). A message names the deck and both heroes, and the only answer offered is "import as a new deck": the new deck takes the link, and the old deck loses it (with the usual note) and keeps everything else.
+* Nothing is saved yet: a new deck, without asking.
+* Otherwise you choose: "new deck", or sync into a saved deck picked from a list of the decks with the same hero, and the same format when the export states one (a text export does; a PDF alone doesn't, so every deck with the hero is listed). The open deck, when it is in the list, is picked in advance. With no such deck the only answer is "new deck". When the picked deck already has another Fabrary link, the review warns that its link will change.
 
 **Link rule.** A deck updated or created from an export that carries a link takes that link, replacing its own. Any other deck holding the link has it cleared, with a note in the review, and keeps everything else.
 

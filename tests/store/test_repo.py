@@ -5,12 +5,18 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Format, Pitch, TurnOrder
+from fab_sideboard_companion.domain.enums import (
+    Format,
+    PdfSplitMode,
+    Pitch,
+    TurnOrder,
+)
 from fab_sideboard_companion.store.db import (
     dispose_engines,
     get_engine,
@@ -28,6 +34,7 @@ from fab_sideboard_companion.store.repo import (
     NoDeckVersionError,
     add_version,
     create_deck,
+    delete_deck,
     find_deck_by_link,
     get_deck,
     latest_version,
@@ -37,6 +44,7 @@ from fab_sideboard_companion.store.repo import (
     set_hero,
     set_link,
     set_loadout_choice,
+    set_pdf_split_mode,
     update_deck,
 )
 
@@ -45,6 +53,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from sqlalchemy import Engine
+    from sqlalchemy.engine.interfaces import DBAPIConnection
+    from sqlalchemy.pool import ConnectionPoolEntry
 
     from fab_sideboard_companion.cards.database import CardDatabase
 
@@ -116,6 +126,7 @@ def test_create_deck_stores_the_first_version(
     assert loaded.fabrary_link is None
     assert loaded.turn_order_default is TurnOrder.SECOND
     assert loaded.default_loadout_choice is None
+    assert loaded.pdf_split_mode is PdfSplitMode.INFER
     assert len(session.exec(select(DeckVersion)).all()) == 1
     assert latest_version(session, loaded, card_db) == first_list(card_db)
 
@@ -279,6 +290,84 @@ def test_newest_deck_id(session: Session, card_db: CardDatabase) -> None:
     assert second > first
 
 
+def test_deck_ids_are_never_reused(session: Session, card_db: CardDatabase) -> None:
+    """AUTOINCREMENT: the newest id stays after its deck is deleted."""
+    new_deck(session, card_db, "A")
+    newest = deck_id(new_deck(session, card_db, "B"))
+    delete_deck(session, get_deck(session, newest))
+    session.commit()
+    assert newest_deck_id(session) == newest
+    assert deck_id(new_deck(session, card_db, "C")) == newest + 1
+
+
+def test_delete_deck_cascades(session: Session, card_db: CardDatabase) -> None:
+    keep = new_deck(session, card_db, "Keep")
+    gone = new_deck(session, card_db, "Gone")
+    add_version(session, gone, second_list(card_db))
+    set_link(session, gone, LINK)
+    keep_id, gone_id = deck_id(keep), deck_id(gone)
+    session.commit()
+    delete_deck(session, get_deck(session, gone_id))
+    session.commit()
+    with pytest.raises(DeckNotFoundError):
+        get_deck(session, gone_id)
+    versions = session.exec(select(DeckVersion)).all()
+    assert [version.deck_id for version in versions] == [keep_id]
+    cards = session.exec(select(DeckVersionCard)).all()
+    assert cards
+    assert {card.version_id for card in cards} == {version.id for version in versions}
+    assert find_deck_by_link(session, LINK) is None
+    assert latest_version(session, get_deck(session, keep_id), card_db) == (
+        first_list(card_db)
+    )
+
+
+def test_delete_deck_is_undone_by_a_rollback(
+    session: Session, card_db: CardDatabase
+) -> None:
+    saved_id = deck_id(new_deck(session, card_db))
+    session.commit()
+    delete_deck(session, get_deck(session, saved_id))
+    session.rollback()
+    assert latest_version(session, get_deck(session, saved_id), card_db) == (
+        first_list(card_db)
+    )
+
+
+def test_delete_deck_needs_foreign_keys(tmp_path: Path, card_db: CardDatabase) -> None:
+    """Without enforced foreign keys the cascade would silently not run."""
+    path = tmp_path / "no_fk.db"
+    upgrade_database(path)
+    engine = get_engine(path)
+
+    @event.listens_for(engine, "connect")
+    def _off(connection: DBAPIConnection, record: ConnectionPoolEntry) -> None:
+        cursor = connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=OFF")
+        cursor.close()
+
+    engine.dispose()  # new connections run the listener after the app's
+    with get_session(engine) as session:
+        deck = new_deck(session, card_db)
+        session.commit()
+        with pytest.raises(ValueError, match="Foreign keys are off"):
+            delete_deck(session, deck)
+        assert list_decks(session) == [deck]
+    dispose_engines()
+
+
+def test_set_pdf_split_mode(session: Session, card_db: CardDatabase) -> None:
+    deck = new_deck(session, card_db)
+    set_pdf_split_mode(session, deck, PdfSplitMode.KEEP)
+    saved_id = deck_id(deck)
+    session.commit()
+    session.expunge_all()
+    assert get_deck(session, saved_id).pdf_split_mode is PdfSplitMode.KEEP
+    set_pdf_split_mode(session, get_deck(session, saved_id), PdfSplitMode.INFER)
+    session.commit()
+    assert get_deck(session, saved_id).pdf_split_mode is PdfSplitMode.INFER
+
+
 def test_update_deck(session: Session, card_db: CardDatabase) -> None:
     deck = new_deck(session, card_db)
     update_deck(session, deck)
@@ -331,6 +420,10 @@ def test_new_writers_need_a_saved_deck(session: Session) -> None:
             update_deck(session, deck, name="X")
         with pytest.raises(ValueError, match="saved"):
             set_loadout_choice(session, deck, None)
+        with pytest.raises(ValueError, match="saved"):
+            set_pdf_split_mode(session, deck, PdfSplitMode.KEEP)
+        with pytest.raises(ValueError, match="saved"):
+            delete_deck(session, deck)
     session.expunge(deck)
     assert list_decks(session) == []
 
@@ -549,10 +642,15 @@ def foreign_calls(card_db: CardDatabase) -> list[Callable[[Session, Deck], objec
         lambda s, d: set_hero(s, d, KAYO),
         lambda s, d: add_version(s, d, second_list(card_db)),
         lambda s, d: latest_version(s, d, card_db),
+        lambda s, d: set_pdf_split_mode(s, d, PdfSplitMode.KEEP),
+        delete_deck,
     ]
 
 
-@pytest.mark.parametrize("call", range(5))
+FOREIGN_CALLS = 7
+
+
+@pytest.mark.parametrize("call", range(FOREIGN_CALLS))
 def test_detached_deck_is_rejected_before_any_change(
     engine: Engine, card_db: CardDatabase, call: int
 ) -> None:
@@ -569,7 +667,7 @@ def test_detached_deck_is_rejected_before_any_change(
         assert before == (1, [LINK])
 
 
-@pytest.mark.parametrize("call", range(5))
+@pytest.mark.parametrize("call", range(FOREIGN_CALLS))
 def test_deck_from_another_session_is_rejected(
     engine: Engine, card_db: CardDatabase, call: int
 ) -> None:

@@ -592,6 +592,32 @@ def test_pdf_ignores_previous_split(card_db: CardDatabase) -> None:
     assert not deck.split_notes
 
 
+def test_keep_split_carries_previous_with_a_pdf(card_db: CardDatabase) -> None:
+    """KEEP mode: the matchups don't set the split and give no size notes."""
+    previous = DeckList(DORINTHEA, card_db, main={SINK: 1}, side_cards={SINK: 2})
+    gap = matchup("Kano", 1, change(+1, SINK))  # inferred: an UNUSED_SIDEBOARD gap
+    assert deck_from_exports(card_db, pdf=pdf_export(gap)).split_notes
+    deck = deck_from_exports(card_db, pdf=pdf_export(gap), previous=previous)
+    assert deck.decklist.side_cards == Counter({SINK: 1})
+    kept = deck_from_exports(
+        card_db, pdf=pdf_export(gap), previous=previous, keep_split=True
+    )
+    assert kept.decklist.side_cards == Counter({SINK: 2})
+    assert kept.decklist.main[SINK] == 1
+    assert kept.decklist.main[HALA] == 1  # a new card starts in main
+    # Only the carry-over notes (new cards here), never the size notes.
+    assert {note.kind for note in kept.split_notes} == {SplitNoteKind.NEW_CARD}
+
+
+def test_keep_split_still_checks_the_matchups(card_db: CardDatabase) -> None:
+    previous = DeckList(DORINTHEA, card_db, side_cards={SINK: 3})
+    bad = pdf_export(matchup("Kano", 8, change(+5, SINK)))
+    with pytest.raises(FabraryDeckError, match="adds 5x"):
+        deck_from_exports(card_db, pdf=bad, previous=previous, keep_split=True)
+    with pytest.raises(ValueError, match="keep_split needs the previous"):
+        deck_from_exports(card_db, pdf=bad, keep_split=True)
+
+
 # --- Fixtures on the pinned card data (slow) --------------------------------------
 
 

@@ -15,12 +15,21 @@ confirm: a second confirm of it is stale or a harmless no-op.
 
 Rules (spec "Deck import & sync", owner decisions 2026-11-13):
 
-* **Target**: no question only when unambiguous; see ``pick_target``.
+* **Target**: the deck holding the export's link, else the user's choice of
+  "new deck" or a saved deck with the same hero; the open deck only
+  preselects. See ``pick_target``.
+* **No hero swaps**: ``pick_target`` answers a link match with another hero
+  with a "new deck"-only choice (``ChoiceReason.LINK_OTHER_HERO``; the new
+  deck takes the link) and never lists other-hero decks. The engine below
+  still stages and confirms a hero change when given such a target (kept,
+  hidden; owner decision 2026-11-13).
 * **Split**: a text-only sync carries the last approved split over; a sync
-  with a PDF infers it again (its matchups serve only that). The review shows
-  the diff against the last approved version; of T18's split notes only
-  ``UNUSED_SIDEBOARD`` and ``SIZE_MISMATCH`` are kept (the diff repeats the
-  others).
+  with a PDF follows the deck's ``pdf_split_mode``: ``INFER`` infers it again
+  from the matchups (they serve only that), ``KEEP`` carries it over like a
+  text sync; a new deck always infers. The review shows the diff against the
+  last approved version; of T18's split notes only ``UNUSED_SIDEBOARD`` and
+  ``SIZE_MISMATCH`` are kept (the diff repeats the others; ``KEEP`` gives
+  none of the two, the matchups don't judge a kept split).
 * **Deck facts**: a text export's name and format replace the deck's; a
   PDF-only sync keeps both, even with another hero (a new deck from a PDF
   alone gets the hero's name and inferred format). Hero, name and format
@@ -43,6 +52,7 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.domain.decklist import DeckList, DeckListError
+from fab_sideboard_companion.domain.enums import PdfSplitMode
 from fab_sideboard_companion.domain.loadout import (
     DerivedLoadout,
     NeedsChoice,
@@ -118,62 +128,75 @@ NEW_DECK = SyncTarget()
 """The target of a sync that creates a deck."""
 
 
+@dataclass(frozen=True)
+class DeckRef:
+    """A saved deck, by id, with its name for messages."""
+
+    deck_id: int
+    name: str
+
+
 class OptionKind(StrEnum):
     """What a ``TargetOption`` offers."""
 
     NEW = "new"
     """Create a new deck."""
-    OPEN = "open"
-    """Update the open deck."""
-    LINKED = "linked"
-    """Update the saved deck holding the export's link (not the open one)."""
     SAVED = "saved"
-    """Update a saved deck (no deck is open and none holds the link)."""
+    """Sync into a saved deck with the import's hero (the dropdown)."""
 
 
 @dataclass(frozen=True)
 class TargetOption:
-    """One answer to a ``DeckChoice``: pass ``target`` to ``stage_sync``."""
+    """One answer to a ``DeckChoice``: pass ``target`` to ``stage_sync``.
+
+    A ``SAVED`` option names its deck and that deck's format (for the label).
+    """
 
     kind: OptionKind
     target: SyncTarget
     deck_name: str | None = None
+    deck_format: Format | None = None
 
     def __post_init__(self) -> None:
         """Reject a new-deck option with a deck, or an update without one."""
         if (self.kind is OptionKind.NEW) != (self.target.deck_id is None):
             msg = f"{self.kind} option does not fit target {self.target}"
             raise ValueError(msg)
-        if (self.deck_name is None) != (self.target.deck_id is None):
-            msg = "An update option needs the deck name, a new-deck option none"
+        is_new = self.target.deck_id is None
+        if (self.deck_name is None) != is_new or (self.deck_format is None) != is_new:
+            msg = (
+                "An update option needs the deck name and format, a new-deck "
+                "option neither"
+            )
             raise ValueError(msg)
 
     @property
     def label(self) -> str:
-        """Return the option as the UI shows it."""
-        match self.kind:
-            case OptionKind.NEW:
-                return "New deck"
-            case OptionKind.OPEN:
-                return f"Update {self.deck_name} (the open deck)"
-            case OptionKind.LINKED:
-                return f"Update {self.deck_name} (holds the export's Fabrary link)"
-            case OptionKind.SAVED:
-                return f"Update {self.deck_name}"
+        """Return the option as the UI shows it ("New deck", "Name (Format)")."""
+        if self.deck_name is None or self.deck_format is None:
+            return "New deck"
+        return f"{self.deck_name} ({FORMAT_TITLES[self.deck_format]})"
 
 
 class ChoiceReason(StrEnum):
-    """Why ``pick_target`` asks (spec "Forked or copied decks")."""
+    """Why ``pick_target`` asks (spec "Import target")."""
 
     NO_MATCH = "no_match"
-    """No deck is open and no saved deck holds the export's link."""
+    """No saved deck holds the export's link."""
     NO_LINK = "no_link"
-    """No deck is open and the export has no link (a PDF, or a text export
-    without one)."""
-    LINK_ELSEWHERE = "link_elsewhere"
-    """A deck is open, but another saved deck holds the export's link."""
-    FORK = "fork"
-    """The open deck has another link and no saved deck holds the export's."""
+    """The export has no link (a PDF, or a text export without one)."""
+    LINK_OTHER_HERO = "link_other_hero"
+    """A saved deck holds the export's link but has another hero: the only
+    answer is "new deck" (``DeckChoice.hero_mismatch`` says which deck)."""
+
+
+@dataclass(frozen=True)
+class HeroMismatch:
+    """The saved ``deck`` holding the export's link has ``deck_hero``, not ``hero``."""
+
+    deck: DeckRef
+    deck_hero: CardKey
+    hero: CardKey
 
 
 _CHOICE_MESSAGES: Mapping[ChoiceReason, str] = {
@@ -181,30 +204,65 @@ _CHOICE_MESSAGES: Mapping[ChoiceReason, str] = {
     ChoiceReason.NO_LINK: (
         "The export has no Fabrary link, so it can't be matched to a saved deck."
     ),
-    ChoiceReason.LINK_ELSEWHERE: (
-        "The export's Fabrary link belongs to another saved deck, not the open one."
-    ),
-    ChoiceReason.FORK: (
-        "The open deck has another Fabrary link (this export may be a fork or copy)."
-    ),
 }
 
 
 @dataclass(frozen=True)
 class DeckChoice:
-    """The user picks where the sync goes; ``options`` in the order shown."""
+    """The user picks where the sync goes: a new deck or a saved deck.
+
+    ``options`` is "new deck" first, then the saved decks with the import's
+    hero (and the stated format) in ``list_decks`` order: the dropdown is
+    ``deck_options``. ``preselected`` is the deck the dropdown starts on (the
+    open deck when it is an option), ``None`` for none; it never decides.
+    ``hero_mismatch`` is set exactly for ``LINK_OTHER_HERO``, whose only option
+    is "new deck".
+    """
 
     reason: ChoiceReason
     options: tuple[TargetOption, ...]
+    preselected: SyncTarget | None = None
+    hero_mismatch: HeroMismatch | None = None
+
+    def __post_init__(self) -> None:
+        """Reject a bad ``preselected`` or a ``hero_mismatch`` that doesn't fit."""
+        if self.preselected is not None and self.preselected not in {
+            option.target for option in self.deck_options
+        }:
+            msg = f"preselected {self.preselected} is not a saved-deck option"
+            raise ValueError(msg)
+        other_hero = self.reason is ChoiceReason.LINK_OTHER_HERO
+        if other_hero != (self.hero_mismatch is not None):
+            msg = "hero_mismatch is set exactly for LINK_OTHER_HERO"
+            raise ValueError(msg)
+        if other_hero and self.options != (_NEW_OPTION,):
+            msg = 'A LINK_OTHER_HERO choice offers only "new deck"'
+            raise ValueError(msg)
 
     @property
     def message(self) -> str:
         """Return why the user is asked."""
-        return _CHOICE_MESSAGES[self.reason]
+        mismatch = self.hero_mismatch
+        if mismatch is None:
+            return _CHOICE_MESSAGES[self.reason]
+        name = mismatch.deck.name
+        return (
+            f"The export's Fabrary link belongs to {name}, a {mismatch.deck_hero} "
+            f"deck, but the export's hero is {mismatch.hero}. A sync can't change "
+            "a deck's hero: import it as a new deck. The new deck takes the link; "
+            f"{name} keeps everything else."
+        )
+
+    @property
+    def deck_options(self) -> tuple[TargetOption, ...]:
+        """Return the saved-deck options (the dropdown), maybe none."""
+        return tuple(o for o in self.options if o.kind is OptionKind.SAVED)
 
 
-def _update(kind: OptionKind, deck: Deck) -> TargetOption:
-    return TargetOption(kind, SyncTarget(_deck_id(deck)), deck.name)
+def _saved_option(deck: Deck) -> TargetOption:
+    return TargetOption(
+        OptionKind.SAVED, SyncTarget(_deck_id(deck)), deck.name, deck.format
+    )
 
 
 _NEW_OPTION = TargetOption(OptionKind.NEW, NEW_DECK)
@@ -226,66 +284,46 @@ def _load(session: Session, deck_id: int, what: str) -> Deck:
 
 
 def pick_target(
-    session: Session, parsed: ParsedExports, open_deck_id: int | None
+    session: Session, parsed: ParsedExports, open_deck_id: int | None = None
 ) -> SyncTarget | DeckChoice:
     """Return where the sync goes, or the choice the user must make.
 
-    No question only when unambiguous: with a deck open, the open deck when the
-    export has no link (e.g. a PDF), its link is the open deck's, or the open
-    deck has no link and no other deck holds it; with no deck open, the saved
-    deck holding the link, or a new deck when nothing is saved. Otherwise a
-    ``DeckChoice``: nothing open and no match (or no link): "new deck" or any
-    saved deck (``list_decks`` order); open deck vs another deck holding the link:
-    the open deck, the linked deck or "new deck"; the open deck has another
-    link and no deck holds the export's (a fork): the open deck or "new deck".
-
-    Raises:
-        StaleSyncError: no deck has ``open_deck_id``.
-
+    The export's link held by a saved deck: that deck, no question; with
+    another hero there, a ``LINK_OTHER_HERO`` choice whose only option is "new
+    deck" (confirming it moves the link to the new deck by the link rule).
+    Nothing saved: a new deck, no question. Otherwise a ``DeckChoice``: "new deck" or a saved deck with the
+    import's hero and, when the exports state one (a text export), its
+    format; a PDF-only import lists every deck with the hero. With no such
+    deck the only option is "new deck". ``open_deck_id`` only preselects that
+    deck in the dropdown when it is an option (an unknown id is ignored); the
+    open deck never decides the target.
     """
     link = parsed.deck_link
     holder = None if link is None else find_deck_by_link(session, link)
-    if open_deck_id is None:
-        return _pick_saved(session, holder, has_link=link is not None)
-    open_deck = _load(session, open_deck_id, "open deck")
-    if link is None or link == open_deck.fabrary_link:
-        return SyncTarget(open_deck_id)
     if holder is not None:
-        options = (
-            _update(OptionKind.OPEN, open_deck),
-            _update(OptionKind.LINKED, holder),
-            _NEW_OPTION,
-        )
-        return DeckChoice(ChoiceReason.LINK_ELSEWHERE, options)
-    if open_deck.fabrary_link is None:
-        return SyncTarget(open_deck_id)
-    options = (_update(OptionKind.OPEN, open_deck), _NEW_OPTION)
-    return DeckChoice(ChoiceReason.FORK, options)
-
-
-def _pick_saved(
-    session: Session, holder: Deck | None, *, has_link: bool
-) -> SyncTarget | DeckChoice:
-    """Return the target when no deck is open (``holder`` holds the link)."""
-    if holder is not None:
+        if holder.hero_key != parsed.hero_key:
+            ref = DeckRef(_deck_id(holder), holder.name)
+            mismatch = HeroMismatch(ref, holder.hero_key, parsed.hero_key)
+            return DeckChoice(
+                ChoiceReason.LINK_OTHER_HERO, (_NEW_OPTION,), hero_mismatch=mismatch
+            )
         return SyncTarget(_deck_id(holder))
     decks = list_decks(session)
     if not decks:
         return NEW_DECK
-    saved = tuple(_update(OptionKind.SAVED, deck) for deck in decks)
-    reason = ChoiceReason.NO_MATCH if has_link else ChoiceReason.NO_LINK
-    return DeckChoice(reason, (_NEW_OPTION, *saved))
+    stated = parsed.stated_format
+    saved = tuple(
+        _saved_option(deck)
+        for deck in decks
+        if deck.hero_key == parsed.hero_key and stated in {None, deck.format}
+    )
+    open_target = None if open_deck_id is None else SyncTarget(open_deck_id)
+    preselected = open_target if any(o.target == open_target for o in saved) else None
+    reason = ChoiceReason.NO_LINK if link is None else ChoiceReason.NO_MATCH
+    return DeckChoice(reason, (_NEW_OPTION, *saved), preselected)
 
 
 # --- Stage ------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class DeckRef:
-    """A saved deck, by id, with its name for messages."""
-
-    deck_id: int
-    name: str
 
 
 @dataclass(frozen=True)
@@ -305,6 +343,7 @@ class DeckState:
     loadout_choice: tuple[tuple[CardKey, int], ...] | None
     """The stored default loadout choice as sorted ``(key, count)`` pairs."""
     card_db_version: str
+    pdf_split_mode: PdfSplitMode
 
 
 def _state(session: Session, deck: Deck) -> DeckState:
@@ -323,6 +362,7 @@ def _state(session: Session, deck: Deck) -> DeckState:
         fabrary_link=deck.fabrary_link,
         loadout_choice=None if choice is None else tuple(sorted(choice.items())),
         card_db_version=deck.card_db_version,
+        pdf_split_mode=deck.pdf_split_mode,
     )
 
 
@@ -360,7 +400,10 @@ class StagedSync:
     with ``previous``; for a new deck it compares with an empty decklist of
     the same hero, so every card is "added" with its zones (the split to
     confirm) and there is no hero change. ``split_notes`` keeps only
-    ``KEPT_SPLIT_NOTES``; ``warnings`` are the import's. ``deck_link`` is the
+    ``KEPT_SPLIT_NOTES``; ``warnings`` are the import's. ``split_mode`` is how
+    a sync with a PDF set the split (the target deck's ``pdf_split_mode``,
+    ``INFER`` for a new deck), ``None`` without a PDF (see ``split_label``).
+    ``deck_link`` is the
     export's link and ``link_holder`` the deck holding it when staged (maybe
     the target itself). ``loadout`` is ``derive_default`` of the new main
     equipment with ``kept_choice``: a ``NeedsChoice`` means the user must pick
@@ -379,6 +422,7 @@ class StagedSync:
     diff: DecklistDiff
     split_notes: tuple[SplitNote, ...]
     warnings: tuple[str, ...]
+    split_mode: PdfSplitMode | None
     deck_link: str | None
     link_holder: DeckRef | None
     loadout: DerivedLoadout | NeedsChoice
@@ -389,6 +433,15 @@ class StagedSync:
     def is_new(self) -> bool:
         """Return whether confirming creates a new deck."""
         return self.before is None
+
+    @property
+    def split_label(self) -> str:
+        """Return where the staged main/sideboard split comes from, for the review."""
+        if self.split_mode is PdfSplitMode.INFER:
+            return "Split: inferred from Fabrary's matchups"
+        if self.before is not None:
+            return "Split: kept from your saved split"
+        return "Split: everything in main (a text export doesn't mark sideboard cards)"
 
     @property
     def is_empty(self) -> bool:
@@ -453,6 +506,21 @@ class StagedSync:
             return None
         return LinkChange(self.deck_link, self.before.fabrary_link, self.link_holder)
 
+    @property
+    def link_warning(self) -> str | None:
+        """Return the warning when an existing deck's own link is replaced.
+
+        Set when the synced deck already has another Fabrary link (e.g. a
+        deck picked from the dropdown): the review shows it as a WARNING,
+        beside the plain ``deck_changes`` line. ``None`` otherwise.
+        """
+        link = self.link_change
+        if link is None or link.replaces is None:
+            return None
+        return (
+            f"This deck's Fabrary link will change from {link.replaces} to {link.link}"
+        )
+
     def deck_changes(self) -> tuple[str, ...]:
         """Return one line per deck-fact change: name, format, link.
 
@@ -487,7 +555,9 @@ def stage_sync(
 
     ``database`` must carry its ``version`` (``CardDatabase.load``). A
     text-only export is built with the deck's last approved decklist (the
-    split carries over); with a PDF the split is inferred again.
+    split carries over). With a PDF the deck's ``pdf_split_mode`` decides:
+    ``INFER`` infers the split again from the matchups, ``KEEP`` carries the
+    last approved split over as a text sync does. A new deck always infers.
 
     Raises:
         ImportFailed: building the deck failed (only ``previous``-related
@@ -508,8 +578,11 @@ def stage_sync(
         deck = _load(session, target.deck_id, "deck")
         before = _state(session, deck)
         previous = _previous(session, deck, database)
-    # build_deck uses ``previous`` only without a PDF (a PDF re-infers the split).
-    imported = build_deck(database, parsed, previous)
+    split_mode: PdfSplitMode | None = None
+    if parsed.pdf is not None:
+        split_mode = PdfSplitMode.INFER if before is None else before.pdf_split_mode
+    keep_split = split_mode is PdfSplitMode.KEEP
+    imported = build_deck(database, parsed, previous, keep_split=keep_split)
     decklist = imported.decklist
     name, deck_format = imported.name, imported.format
     if before is not None and parsed.text is None:
@@ -531,6 +604,7 @@ def stage_sync(
             note for note in imported.split_notes if note.kind in KEPT_SPLIT_NOTES
         ),
         warnings=imported.warnings,
+        split_mode=split_mode,
         deck_link=link,
         link_holder=None if holder is None else DeckRef(_deck_id(holder), holder.name),
         loadout=derive_default(
@@ -594,8 +668,8 @@ def _check_current(
         if _state(session, deck) != staged.before:
             msg = (
                 f"{deck.name} changed since this sync was staged (a newer "
-                "version, or another name, format, hero, link, loadout choice or "
-                "card data version); stage it again"
+                "version, or another name, format, hero, link, loadout choice, "
+                "PDF split mode or card data version); stage it again"
             )
             raise StaleSyncError(msg)
     else:
@@ -722,7 +796,8 @@ def confirm_sync(
     Raises:
         StaleSyncError: ``database`` is another card data version; the deck
             was deleted, has a newer version, or changed name, format, hero,
-            link, loadout choice or card data version; the export's link
+            link, loadout choice, PDF split mode or card data version; the
+            export's link
             moved to another deck; for a new deck, a newer deck was saved
             (e.g. this stage was confirmed already).
         SyncError: the correction changes more than the split; the loadout

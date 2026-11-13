@@ -7,7 +7,7 @@ import pytest
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.importers import (
     ImportFailed,
     ImportFailedError,
@@ -79,6 +79,7 @@ def test_text_only(card_db: CardDatabase) -> None:
     parsed = parse_exports(card_db, text=TEXT)
     assert parsed.pdf is None
     assert (parsed.hero, parsed.deck_link) == ("Dorinthea Ironsong", LINK)
+    assert (parsed.hero_key, parsed.stated_format) == (DORINTHEA, Format.CC)
     deck = build_deck(card_db, parsed)
     assert deck.name == "Test deck"
     assert not deck.decklist.sideboard
@@ -87,6 +88,16 @@ def test_text_only(card_db: CardDatabase) -> None:
 def test_text_bytes_and_bom(card_db: CardDatabase) -> None:
     parsed = parse_exports(card_db, text=b"\xef\xbb\xbf" + TEXT.encode())
     assert parsed.hero == "Dorinthea Ironsong"
+
+
+def test_keep_split_needs_previous(card_db: CardDatabase) -> None:
+    parsed = parse_exports(card_db, text=TEXT)
+    with pytest.raises(ValueError, match="keep_split needs the previous"):
+        build_deck(card_db, parsed, keep_split=True)
+    previous = DeckList(DORINTHEA, card_db, side_cards={SINK: 1})
+    kept = build_deck(card_db, parsed, previous, keep_split=True)
+    assert kept.decklist == build_deck(card_db, parsed, previous).decklist
+    assert kept.decklist.side_cards == Counter({SINK: 1})
 
 
 def test_text_without_link_has_none(card_db: CardDatabase) -> None:
@@ -200,6 +211,9 @@ def test_text_only_pdf_only_and_both(
     assert text_only.deck_link is not None
     assert (pdf_only.text, pdf_only.deck_link) == (None, None)
     assert text_only.hero == pdf_only.hero == both.hero == "Zyggy Starlight"
+    assert text_only.hero_key == pdf_only.hero_key == CardKey("Zyggy Starlight")
+    assert (text_only.stated_format, pdf_only.stated_format) == (Format.CC, None)
+    assert both.stated_format is Format.CC
     assert both.text is not None
     assert both.pdf is not None
     assert not build_deck(pinned_card_db, text_only).decklist.sideboard
@@ -230,6 +244,9 @@ def test_pdf_ignores_previous(
     assert deck.decklist.sideboard == inferred.sideboard
     assert deck.decklist.sideboard != previous.sideboard
     assert not deck.split_notes
+    kept = build_deck(pinned_card_db, both, previous, keep_split=True)
+    assert kept.decklist.sideboard == previous.sideboard
+    assert kept.decklist.decklist_total == inferred.decklist_total
 
 
 @pytest.mark.slow

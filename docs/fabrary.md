@@ -25,16 +25,18 @@ impersonating the website.
   (e.g. a Living Legend) or both fails the import, naming the hero and suggesting the text export. The "white or
   red" column and cut names are resolved with card data (see below).
 - Text and PDF together whose decklists differ (`compare_decklists`): the import stops and asks for new exports.
-- Sync target, without asking only when unambiguous: a deck is open and the export has no link, or its link is
-  the open deck's, or the open deck has no link and no other deck holds it: the open deck; no deck open and a
-  saved deck holds the link: that deck. Otherwise the user chooses: no deck open and no deck holds the link (or
-  no link): "new deck" or "update deck X"; a deck open but the link belongs to another saved deck: "update <open
-  deck>", "update <linked deck>" or "new deck"; a deck open with a different link and no deck holding the
-  export's (a fork): "update <open deck>" or "new deck".
+- Import target (the import box is the only entry point; the open deck never decides): a saved deck holding the
+  export's link is synced without asking, but one with another hero is not (a sync never changes the hero): the
+  only answer offered is a new deck, which takes the link; nothing saved: a new deck; otherwise the user chooses
+  "new deck" or a saved deck with the same hero (and the same format when a text export states it; a PDF alone
+  lists every deck with the hero). The open deck is only preselected in that list. A picked deck with another
+  link gets a warning in the review that its link will change.
 - Link rule: a deck updated or created from an export with a link takes that link, replacing its own; any other
   deck holding it has it cleared, with a note in the review, and keeps everything else.
-- A text sync keeps the last approved main/side split; a PDF sync infers it again and proposes the differences as
-  staged changes the user confirms. A re-dropped PDF's matchups serve only that inference (never re-imported).
+- A text sync keeps the last approved main/side split. A PDF sync follows the deck's PDF split mode: infer
+  (default) infers it again and proposes the differences as staged changes the user confirms; keep carries the
+  last approved split over like a text sync (the matchups are not used). A re-dropped PDF's matchups serve only
+  that inference (never re-imported).
 - A card missing from the pinned card data (set "Usurp the Shadow Throne", incl. Soul of Existence, upstream
   PR #553) fails the import with a clear message; no provisional fallback from the card vault for now.
 - No request to Fabrary for API access for now (exports only).

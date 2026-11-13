@@ -42,7 +42,9 @@ depends_on = None
 
 
 def upgrade() -> None:
-    with op.batch_alter_table("deck", recreate="always") as batch_op:
+    with op.batch_alter_table(
+        "deck", recreate="always", table_kwargs={{"sqlite_autoincrement": True}}
+    ) as batch_op:
         batch_op.add_column(sa.Column({column!r}, sa.String(), nullable=True))
 {extra}
 
@@ -122,14 +124,28 @@ def _tables(path: Path) -> list[str]:
         return [r[0] for r in connection.execute("SELECT name FROM sqlite_master")]
 
 
+def _autoincrement(engine: Engine, table: str) -> bool:
+    """Return whether the table's id is AUTOINCREMENT (reflection doesn't say)."""
+    query = sa.text("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = :t")
+    with engine.connect() as connection:
+        sql = connection.execute(query, {"t": table}).scalar_one()
+    return "AUTOINCREMENT" in sql.upper()
+
+
 def _schema(engine: Engine) -> dict[str, Any]:
-    """Reflect tables, columns, constraints and indexes (check constraints included)."""
+    """Reflect tables, columns, constraints and indexes (check constraints included).
+
+    Also whether each table's id is AUTOINCREMENT: a batch migration that
+    recreates a table without ``table_kwargs={"sqlite_autoincrement": True}``
+    silently drops it.
+    """
     inspector = sa.inspect(engine)
     result: dict[str, Any] = {}
     for table in sorted(inspector.get_table_names()):
-        if table == "alembic_version":
+        if table in {"alembic_version", "sqlite_sequence"}:
             continue
         result[table] = {
+            "autoincrement": _autoincrement(engine, table),
             # Order-insensitive: a batch add_column appends, the model may not.
             "columns": sorted(
                 (c["name"], str(c["type"]), c["nullable"], c["default"])
@@ -208,7 +224,7 @@ def test_check_constraints_at_head_match_the_models(tmp_path: Path) -> None:
         }
         for table in SQLModel.metadata.sorted_tables
     }
-    assert len(expected["deck"]) == 3  # format, turn order, hero pitch
+    assert len(expected["deck"]) == 4  # format, turn order, hero pitch, split mode
     assert len(expected["deckversioncard"]) == 3  # zone, count, pitch
     assert reflected == expected
 
@@ -222,7 +238,7 @@ def test_migration_constraint_names_do_not_use_the_live_convention(
         SQLModel.metadata, "naming_convention", {"ck": "changed_%(constraint_name)s"}
     )
     target = tmp_path / "frozen.db"
-    command.upgrade(db.alembic_config(target), "0001")
+    command.upgrade(db.alembic_config(target), "head")
     inspector = sa.inspect(db.get_engine(target))
     names = {
         str(c["name"])
@@ -233,6 +249,7 @@ def test_migration_constraint_names_do_not_use_the_live_convention(
         "ck_deck_format",
         "ck_deck_turn_order_default",
         "ck_deck_hero_pitch",
+        "ck_deck_pdf_split_mode",
         "ck_deckversioncard_zone",
         "ck_deckversioncard_count",
         "ck_deckversioncard_pitch",
@@ -246,7 +263,99 @@ def test_head_schema_equals_create_all(tmp_path: Path) -> None:
     SQLModel.metadata.create_all(created)
     expected = _schema(created)
     assert set(expected) == {"deck", "deckversion", "deckversioncard"}
+    assert expected["deck"]["autoincrement"]
     assert _schema(db.get_engine(migrated)) == expected
+
+
+_DECK_0001 = (
+    "INSERT INTO deck (id, fabrary_link, name, format, hero_name, hero_pitch,"
+    " turn_order_default, default_loadout_choice, card_db_version)"
+    " VALUES (?, ?, ?, 'CC', 'Dorinthea', 0, 'first', ?, 'v1')"
+)
+_LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+
+
+def _insert_decks_at_0001(path: Path) -> None:
+    """Insert three decks (ids 1, 2, 7) with versions and cards (0001 schema)."""
+    with closing(sqlite3.connect(path)) as connection:
+        connection.executemany(
+            _DECK_0001,
+            [
+                (1, _LINK, "One", '[["Sink Below", 1, 1]]'),
+                (2, None, "Two", None),
+                (7, None, "Seven", None),
+            ],
+        )
+        connection.executemany(
+            "INSERT INTO deckversion (id, deck_id, imported_at)"
+            " VALUES (?, ?, '2026-01-01 00:00:00')",
+            [(1, 1), (2, 1), (3, 2), (4, 7)],
+        )
+        connection.executemany(
+            "INSERT INTO deckversioncard (version_id, zone, name, pitch, count)"
+            " VALUES (?, 'main', 'Sink Below', 1, ?)",
+            [(1, 3), (2, 2), (3, 1), (4, 3)],
+        )
+        connection.commit()
+
+
+def _rows(path: Path, sql: str) -> list[tuple[Any, ...]]:
+    with closing(sqlite3.connect(path)) as connection:
+        return connection.execute(sql).fetchall()
+
+
+_DECK_COLUMNS = (
+    "SELECT id, fabrary_link, name, format, hero_name, hero_pitch,"
+    " turn_order_default, default_loadout_choice, card_db_version FROM deck"
+)
+
+
+def test_decks_at_0001_upgrade_to_head(tmp_path: Path) -> None:
+    """0002: every row kept, split mode INFER, ids never reused after it."""
+    target = tmp_path / "decks.db"
+    command.upgrade(db.alembic_config(target), "0001")
+    _insert_decks_at_0001(target)
+    decks = _rows(target, _DECK_COLUMNS)
+    versions = _rows(target, "SELECT * FROM deckversion")
+    cards = _rows(target, "SELECT * FROM deckversioncard")
+    assert db.upgrade_database(target) is not None
+    assert db.current_revision(target) == db.head_revision()
+    assert _rows(target, _DECK_COLUMNS) == decks
+    assert _rows(target, "SELECT * FROM deckversion") == versions
+    assert _rows(target, "SELECT * FROM deckversioncard") == cards
+    assert _rows(target, "SELECT DISTINCT pdf_split_mode FROM deck") == [("infer",)]
+    assert _autogen_diff(db.get_engine(target)) == []
+    db.dispose_engines()
+
+    # The highest id (7) is deleted: the next deck still gets 8.
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("DELETE FROM deck WHERE id = 7")
+        cursor = connection.execute(
+            "INSERT INTO deck (name, format, hero_name, hero_pitch,"
+            " turn_order_default, card_db_version, pdf_split_mode)"
+            " VALUES ('New', 'CC', 'Dorinthea', 0, 'second', 'v2', 'keep')"
+        )
+        connection.commit()
+        assert cursor.lastrowid == 8
+    assert _rows(target, "SELECT deck_id FROM deckversion WHERE id = 4") == []
+
+
+def test_downgrade_to_0001_keeps_the_decks(tmp_path: Path) -> None:
+    target = tmp_path / "down.db"
+    config = db.alembic_config(target)
+    command.upgrade(config, "0001")
+    _insert_decks_at_0001(target)
+    decks = _rows(target, _DECK_COLUMNS)
+    command.upgrade(config, "head")
+    command.downgrade(config, "0001")
+    assert db.current_revision(target) == "0001"
+    assert _rows(target, _DECK_COLUMNS) == decks
+    assert "pdf_split_mode" not in _columns(target, "deck")
+    assert not _autoincrement(db.get_engine(target), "deck")
+    assert _count(target, "deckversioncard") == 4
+    command.upgrade(config, "head")
+    assert _rows(target, _DECK_COLUMNS) == decks
 
 
 def test_new_file_is_created_at_head(tmp_path: Path) -> None:

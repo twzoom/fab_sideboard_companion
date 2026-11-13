@@ -72,3 +72,12 @@ class TurnOrder(StrEnum):
 
     FIRST = "first"
     SECOND = "second"
+
+
+class PdfSplitMode(StrEnum):
+    """How a deck's PDF re-sync treats the main/sideboard split (per deck)."""
+
+    INFER = "infer"
+    """Infer the split again from the PDF's matchups and propose the moves."""
+    KEEP = "keep"
+    """Keep the last approved split, as a text sync does (matchups unused)."""

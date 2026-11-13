@@ -1,4 +1,4 @@
-"""Deck repository: create, find and list decks, add and load their versions.
+"""Deck repository: create, find, list and delete decks, add and load versions.
 
 Every function takes the ``Session`` first and never commits: the caller owns
 the transaction (``with get_session() as session: ...; session.commit()``), so
@@ -16,7 +16,7 @@ before the session closes, or keep the session open while using it.
 import unicodedata
 from typing import TYPE_CHECKING
 
-from sqlalchemy import func
+from sqlalchemy import text
 from sqlalchemy.orm import object_session
 from sqlmodel import col, select
 
@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
-    from fab_sideboard_companion.domain.enums import Format
+    from fab_sideboard_companion.domain.enums import Format, PdfSplitMode
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
 
 
@@ -87,7 +87,7 @@ def create_deck(
     The hero comes from ``decklist.hero``; ``card_db_version`` is the version
     of the card data ``decklist`` was built with. The deck starts with the turn
     order default SECOND and no default loadout choice (set them on the
-    returned deck), and without a Fabrary link: ``set_link`` applies the link
+    returned deck), PDF split mode ``INFER``, and without a Fabrary link: ``set_link`` applies the link
     rule and returns the deck it took the link from, for the review note; both
     calls run in one caller-owned transaction.
 
@@ -139,8 +139,15 @@ def list_decks(session: Session) -> list[Deck]:
 
 
 def newest_deck_id(session: Session) -> int | None:
-    """Return the highest deck id, None when no deck is saved."""
-    return session.exec(select(func.max(Deck.id))).one()
+    """Return the highest deck id ever given, None when no deck was ever saved.
+
+    Deck ids are ``AUTOINCREMENT``, so this reads SQLite's ``sqlite_sequence``:
+    it counts deleted decks too and never goes down, so a deck created and
+    deleted between a new-deck stage and its confirm still makes it stale.
+    """
+    query = text("SELECT seq FROM sqlite_sequence WHERE name = :table")
+    seq = session.connection().execute(query, {"table": "deck"}).scalar_one_or_none()
+    return None if seq is None else int(seq)
 
 
 def find_deck_by_link(session: Session, link: str) -> Deck | None:
@@ -230,6 +237,44 @@ def update_deck(
     if card_db_version is not None:
         deck.card_db_version = card_db_version
     session.add(deck)
+    session.flush()
+
+
+def set_pdf_split_mode(session: Session, deck: Deck, mode: PdfSplitMode) -> None:
+    """Set how a PDF re-sync of ``deck`` treats the main/sideboard split; flush.
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet.
+
+    """
+    _check_session(session, deck)
+    _flushed_id(deck)
+    deck.pdf_split_mode = mode
+    session.add(deck)
+    session.flush()
+
+
+def delete_deck(session: Session, deck: Deck) -> None:
+    """Delete ``deck`` with everything stored for it; flush.
+
+    The database cascades the delete (``ON DELETE CASCADE``) to the deck's
+    versions and their cards, and to every later per-deck table. Its id is
+    never given again (``AUTOINCREMENT``). Drop every reference to the deck
+    and its versions after the call (ids kept by the UI included).
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
+            the connection does not enforce foreign keys (the cascade would
+            not run; the app engine always does).
+
+    """
+    _check_session(session, deck)
+    _flushed_id(deck)
+    pragma = session.connection().exec_driver_sql("PRAGMA foreign_keys")
+    if not pragma.scalar_one():
+        msg = "Foreign keys are off on this connection: the delete would not cascade"
+        raise ValueError(msg)
+    session.delete(deck)
     session.flush()
 
 

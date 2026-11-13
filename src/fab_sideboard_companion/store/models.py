@@ -19,7 +19,12 @@ from sqlmodel import Field, SQLModel
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
-from fab_sideboard_companion.domain.enums import Format, Pitch, TurnOrder
+from fab_sideboard_companion.domain.enums import (
+    Format,
+    PdfSplitMode,
+    Pitch,
+    TurnOrder,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -92,12 +97,17 @@ class Deck(SQLModel, table=True):
     ``[[name, pitch, count], ...]`` (use ``encode_choice`` / ``decode_choice``),
     ``None`` for no choice. JSON edits in place are NOT persisted: always assign a
     fresh ``encode_choice(...)``. ``card_db_version`` is the pinned card data version
-    the deck was last reviewed against.
+    the deck was last reviewed against. ``pdf_split_mode`` is how a PDF re-sync
+    treats the main/sideboard split (default ``INFER``).
+
+    The id is ``AUTOINCREMENT``: a deleted deck's id is never given again, so a
+    kept id can't come to mean another deck (``newest_deck_id``).
     """
 
     __table_args__ = (
         sa.UniqueConstraint("fabrary_link", name="fabrary_link"),
         sa.CheckConstraint(f"hero_pitch {_PITCH_BOUNDS}", name="hero_pitch"),
+        {"sqlite_autoincrement": True},
     )
 
     id: int | None = Field(default=None, primary_key=True)
@@ -114,6 +124,10 @@ class Deck(SQLModel, table=True):
         default=None, sa_column=sa.Column(sa.JSON, nullable=True)
     )
     card_db_version: str
+    pdf_split_mode: PdfSplitMode = Field(
+        default=PdfSplitMode.INFER,
+        sa_column=_enum_column(PdfSplitMode, "pdf_split_mode"),
+    )
 
     @property
     def hero_key(self) -> CardKey:

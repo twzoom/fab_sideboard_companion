@@ -34,7 +34,9 @@ if TYPE_CHECKING:
     from typing import NoReturn
 
     from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
+    from fab_sideboard_companion.domain.enums import Format
 
 __all__ = [
     "ImportFailed",
@@ -122,14 +124,25 @@ class ParsedExports:
     """The parsed exports of one import; at least one is set.
 
     ``hero`` is the hero's name as written (the same in both exports) and
-    ``deck_link`` the text export's deck id, ``None`` without one. The PDF's
-    page-1 personal data is never kept: the parsed export drops it.
+    ``hero_key`` the hero card it resolves to; ``deck_link`` is the text
+    export's deck id, ``None`` without one. The PDF's page-1 personal data is
+    never kept: the parsed export drops it.
     """
 
     text: FabraryTextExport | None
     pdf: FabraryPdfExport | None
     hero: str
     deck_link: str | None
+    hero_key: CardKey
+
+    @property
+    def stated_format(self) -> Format | None:
+        """Return the format the exports state: the text export's, else None.
+
+        A PDF states none (a PDF-only import infers it from the hero, which
+        is not "stated").
+        """
+        return None if self.text is None else self.text.format
 
 
 def _fail(source: str, problems: Iterable[str], advice: str) -> NoReturn:
@@ -206,10 +219,10 @@ def _dry_build(
     database: CardDatabase,
     text: FabraryTextExport | None,
     pdf: FabraryPdfExport | None,
-) -> None:
+) -> ImportedDeck:
     """Build once without a previous deck so input errors surface at parse."""
     try:
-        deck_from_exports(database, text=text, pdf=pdf)
+        return deck_from_exports(database, text=text, pdf=pdf)
     except FabraryDeckError as error:
         if text is not None and pdf is not None:
             _fail("exports", error.errors, _BUILD_ADVICE)
@@ -269,8 +282,14 @@ def parse_exports(
         case _:
             msg = "Nothing to import: give a text export, a PDF export or both."
             raise ImportFailedError(msg)
-    _dry_build(database, text_export, pdf_export)
-    return ParsedExports(text=text_export, pdf=pdf_export, hero=hero, deck_link=link)
+    built = _dry_build(database, text_export, pdf_export)
+    return ParsedExports(
+        text=text_export,
+        pdf=pdf_export,
+        hero=hero,
+        deck_link=link,
+        hero_key=built.decklist.hero,
+    )
 
 
 def parse_inputs(database: CardDatabase, *inputs: str | bytes) -> ParsedExports:
@@ -307,17 +326,22 @@ def build_deck(
     database: CardDatabase,
     parsed: ParsedExports,
     previous: DeckList | None = None,
+    *,
+    keep_split: bool = False,
 ) -> ImportedDeck:
     """Build the deck, inferring or carrying over the main/side split.
 
-    ``previous`` is the target deck's last approved decklist. It is used only
-    for a text-only import (a text sync carries the split over); with a PDF
-    the split is always inferred again. The default loadout is not derived
-    here (``derive_default`` with the deck's stored choice does that).
+    ``previous`` is the target deck's last approved decklist. A text-only
+    import carries its split over; with a PDF the split is inferred again
+    from the matchups, unless ``keep_split`` (the deck's PDF split mode is
+    ``KEEP``) carries ``previous`` over as a text sync does. The PDF has
+    passed the same checks at parse either way. The default loadout is not
+    derived here (``derive_default`` with the deck's stored choice does that).
 
     Raises:
         ImportFailedError: the exports can't be turned into a deck (after
             ``parse_exports`` only problems with ``previous`` remain).
+        ValueError: ``keep_split`` without ``previous``.
 
     """
     try:
@@ -325,7 +349,8 @@ def build_deck(
             database,
             text=parsed.text,
             pdf=parsed.pdf,
-            previous=previous if parsed.pdf is None else None,
+            previous=previous if parsed.pdf is None or keep_split else None,
+            keep_split=keep_split,
         )
     except FabraryDeckError as error:
         _fail("exports", error.errors, _BUILD_ADVICE)

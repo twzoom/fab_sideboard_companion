@@ -10,11 +10,15 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   quote page-1 text above the equipment table (personal fields); `read_pdf_pages` output must not be stored.
   Sheet names: only " / " splits a Demi-Hero ("X // Y" is one card); "..." means maybe cut (`truncated`). The
   purple card is listed in the blue column: `PURPLE_CARD_NAMES` in `pdf.py` maps it to `Pitch.PURPLE`.
-- Fabrary exports to a deck: `importers/fabrary/deck.py` `deck_from_exports(db, text=, pdf=, previous=)` ->
-  `ImportedDeck`; errors are `FabraryDeckError(.errors)`. With both exports the text decklist is used and the PDF
-  only for its matchups (caller ran `compare_decklists` and `check_cards`). Cut sheet names never prefix-match a
+- Fabrary exports to a deck: `importers/fabrary/deck.py` `deck_from_exports(db, text=, pdf=, previous=,
+  keep_split=)` -> `ImportedDeck`; errors are `FabraryDeckError(.errors)`. With both exports the text decklist is
+  used and the PDF only for its matchups (caller ran `compare_decklists` and `check_cards`). `keep_split` (a deck in
+  PDF split mode KEEP; needs `previous`) carries `previous` over with a PDF too: matchup lines are still checked,
+  but give neither the split nor size notes. Cut sheet names never prefix-match a
   back face. Every test that loads the pinned card DB (`pinned_card_db` fixture) is marked slow.
 - Import facade (`importers/__init__.py`): `parse_exports`/`parse_inputs` then `build_deck(db, parsed, previous)`; all
   failures are `ImportFailed` (alias of `ImportFailedError`) whose `.problems` keep line/page/matchup locations.
-  Exports that differ stop the import; `previous` is used only without a PDF. Don't keep `read_pdf_pages` output.
-  `parse_exports` ends with a dry build, so input errors fail at parse and `build_deck` only on `previous`.
+  Exports that differ stop the import; `previous` is used without a PDF, or with one when `keep_split`. Don't keep
+  `read_pdf_pages` output. `parse_exports` ends with a dry build (no `previous`), so input errors fail at parse and
+  `build_deck` only on `previous`; it also gives `ParsedExports.hero_key` (the resolved hero card) for T26b's
+  target pick. `stated_format` is the text export's format, None for a PDF alone (an inferred format is not stated).

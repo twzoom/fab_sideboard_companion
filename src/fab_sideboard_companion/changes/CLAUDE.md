@@ -14,11 +14,25 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
   (deck ids, no ORM rows) across reruns and drop the stage after a confirm (a second confirm is
   stale or a harmless no-op). `confirm_sync` runs every check
   before its first write and raises `StaleSyncError` when the store or card data moved past the stage (the stage
-  snapshots the deck's version id, name, format, hero, link, loadout choice and `card_db_version`, the export
-  link's holder and the newest deck id). Staging needs a non-empty `CardDatabase.version` (set by `load`;
-  fixtures have None: tests wrap the sample DB with `CardDatabase(cards, version=...)`).
-- Deck ids can be reused (no AUTOINCREMENT: deleting the highest-id deck frees its id), so revisit the
-  new-deck stale check (`newest_deck_id`) if deck deletion is ever added.
+  snapshots the deck's version id, name, format, hero, link, loadout choice, `pdf_split_mode` and
+  `card_db_version`, the export link's holder and the newest deck id). Staging needs a non-empty
+  `CardDatabase.version` (set by `load`; fixtures have None: tests wrap the sample DB with
+  `CardDatabase(cards, version=...)`).
+- Deck ids are AUTOINCREMENT (never reused, `delete_deck` exists): `newest_deck_id` reads `sqlite_sequence`, the
+  highest id ever given, so a deck created and deleted between a new-deck stage and its confirm still makes the
+  stage stale. Don't switch it back to `max(Deck.id)`.
+- Target (T26b, owner 2026-11-13): `pick_target(session, parsed, open_deck_id=None)` never raises: the link
+  holder, no question (another hero: `DeckChoice(LINK_OTHER_HERO, (new deck,), hero_mismatch=HeroMismatch(...))`,
+  its `.message` names the deck and both heroes; the new deck takes the link); nothing saved: `NEW_DECK`;
+  else `DeckChoice(reason, options, preselected)`: "new deck" first, then decks with `parsed.hero_key` and, when
+  `parsed.stated_format` is set (text export), that format. `open_deck_id` only sets `preselected` when it is an
+  option (unknown ids ignored). Hero-change support stays in `stage_sync`/`confirm_sync` (and its tests) but is
+  never offered: don't add other-hero decks to the choice.
+- Split mode: a PDF sync of an existing deck passes `keep_split=deck.pdf_split_mode is KEEP` to `build_deck`; a new
+  deck always infers. `StagedSync.split_mode` (None without a PDF) and `.split_label` feed the review. KEEP gives
+  only carry-over notes (dropped like a text sync's): no `UNUSED_SIDEBOARD`/`SIZE_MISMATCH`.
+- `StagedSync.link_warning`: the review's WARNING when an existing deck's own link is replaced (owner
+  2026-11-13); `deck_changes()` still lists the plain change line.
 - Sync rules: the review drops T18's `NEW_CARD`/`COUNT_CHANGED` split notes (the diff repeats them). A PDF-only
   sync never changes name or format; a hero change clears the stored loadout choice; a final decklist equal to
   the last approved one adds no version. A loadout choice must make `derive_default` equip exactly the chosen

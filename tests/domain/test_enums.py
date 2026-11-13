@@ -9,6 +9,7 @@ from fab_sideboard_companion.domain.enums import (
     FlagLevel,
     Format,
     HandUse,
+    PdfSplitMode,
     Pitch,
     TurnOrder,
 )
@@ -16,7 +17,14 @@ from fab_sideboard_companion.domain.enums import (
 if TYPE_CHECKING:
     from enum import Enum
 
-STR_ENUMS: list[type[Enum]] = [Format, EquipZone, HandUse, FlagLevel, TurnOrder]
+STR_ENUMS: list[type[Enum]] = [
+    Format,
+    EquipZone,
+    HandUse,
+    FlagLevel,
+    TurnOrder,
+    PdfSplitMode,
+]
 
 EXPECTED_VALUES: dict[type[Enum], list[str | int]] = {
     Format: ["CC", "SAGE"],
@@ -25,6 +33,7 @@ EXPECTED_VALUES: dict[type[Enum], list[str | int]] = {
     HandUse: ["one_handed", "two_handed", "off_hand", "quiver"],
     FlagLevel: ["error", "warning", "info"],
     TurnOrder: ["first", "second"],
+    PdfSplitMode: ["infer", "keep"],
 }
 
 

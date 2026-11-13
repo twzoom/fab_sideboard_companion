@@ -8,7 +8,8 @@ short with "..." are resolved by card data (``resolve_sheet_line``).
 Main vs sideboard is inferred from the PDF's matchups: a card a matchup adds was
 in the sideboard (side = the most copies any one matchup adds), and the matchup
 sizes cross-check the result. Without a PDF everything is main, or, for a text
-sync, the previous split carries over. Cards then go to zones by card data.
+sync (or a PDF sync of a deck that keeps its split, ``keep_split``), the
+previous split carries over. Cards then go to zones by card data.
 """
 
 from collections import Counter
@@ -517,6 +518,7 @@ def deck_from_exports(
     text: FabraryTextExport | None = None,
     pdf: FabraryPdfExport | None = None,
     previous: DeckList | None = None,
+    keep_split: bool = False,
 ) -> ImportedDeck:
     """Build a deck from a text export, a PDF export, or both.
 
@@ -529,15 +531,23 @@ def deck_from_exports(
     Split: with a PDF it is inferred from the matchups (``previous`` is not
     used); the matchup sizes cross-check it (``split_notes``). Without a PDF
     everything is main, or with ``previous`` (the target deck's last approved
-    decklist, text sync only) its sideboard counts carry over and new or
-    changed keys are reported in ``split_notes``.
+    decklist) its sideboard counts carry over and new or changed keys are
+    reported in ``split_notes``. ``keep_split`` (a deck whose PDF split mode
+    is ``KEEP``) carries ``previous`` over with a PDF too: the matchup lines
+    are still checked, so the same exports fail the same way, but they don't
+    set the split and give no size notes (they would judge a split the user
+    chose to keep).
 
     Raises:
         FabraryDeckError: every problem found (unknown cards, unresolvable
             sheet lines, a hero without one format, matchup lines naming
             cards the decklist can't account for).
+        ValueError: ``keep_split`` without ``previous``.
 
     """
+    if keep_split and previous is None:
+        msg = "keep_split needs the previous decklist (a new deck has no split)"
+        raise ValueError(msg)
     hero, fmt, totals = _resolve(database, text, pdf)
     if text is not None:
         name, link = text.name, text.deck_link
@@ -545,6 +555,7 @@ def deck_from_exports(
         name, link = hero.key.name, None
     warnings = [*(text.warnings if text else ()), *(pdf.warnings if pdf else ())]
     notes: list[SplitNote] = []
+    side: Counter[CardKey] = Counter()
     if pdf is not None:
         errors: list[str] = []
         checked = [
@@ -556,12 +567,10 @@ def deck_from_exports(
         side = _infer_sides(pdf.matchups, totals, errors)
         if errors:
             raise FabraryDeckError(errors)
-        if pdf.matchups:
+        if pdf.matchups and not keep_split:
             notes = _size_notes(pdf.matchups, totals, side, database)
-    elif previous is not None:
+    if previous is not None and (pdf is None or keep_split):
         side, notes = _carry_over(totals, previous, database)
-    else:
-        side = Counter()
     decklist = _route(hero.key, totals, side, database, warnings)
     return ImportedDeck(
         decklist=decklist,

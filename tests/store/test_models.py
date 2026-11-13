@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
-from fab_sideboard_companion.domain.enums import Format, Pitch, TurnOrder
+from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, Pitch, TurnOrder
 from fab_sideboard_companion.store.models import (
     Deck,
     DeckVersion,
@@ -217,17 +217,25 @@ def test_deleting_a_version_removes_its_cards(session: Session) -> None:
     assert session.exec(select(DeckVersionCard)).all() == []
 
 
-def test_unknown_enum_value_rejected(session: Session) -> None:
+@pytest.mark.parametrize(
+    ("fmt", "mode"), [("XX", "infer"), ("CC", "guess")], ids=["format", "split-mode"]
+)
+def test_unknown_enum_value_rejected(session: Session, fmt: str, mode: str) -> None:
     insert = text(
         "INSERT INTO deck (name, format, hero_name, hero_pitch, turn_order_default,"
-        " card_db_version) VALUES ('A', 'XX', 'Dash', 0, 'first', 'v')"
+        " card_db_version, pdf_split_mode)"
+        " VALUES ('A', :fmt, 'Dash', 0, 'first', 'v', :mode)"
     )
-    with pytest.raises(IntegrityError):
-        session.execute(insert)
+    with pytest.raises(IntegrityError, match="CHECK constraint failed"):
+        session.execute(insert, {"fmt": fmt, "mode": mode})
 
 
 def test_new_deck_prefers_second_by_default() -> None:
     assert make_deck().turn_order_default is TurnOrder.SECOND
+
+
+def test_new_deck_infers_the_pdf_split_by_default() -> None:
+    assert make_deck().pdf_split_mode is PdfSplitMode.INFER
 
 
 def test_hero_pitch_bounds_rejected(session: Session) -> None:
@@ -300,6 +308,7 @@ def test_enum_checks_match_the_enums(engine: Engine) -> None:
     expected = {
         "ck_deck_format": Format,
         "ck_deck_turn_order_default": TurnOrder,
+        "ck_deck_pdf_split_mode": PdfSplitMode,
         "ck_deckversioncard_zone": DeckZone,
     }
     found: dict[str, str] = {}
@@ -325,7 +334,12 @@ def test_constraints_have_stable_names(engine: Engine) -> None:
     assert {c["name"] for c in inspector.get_foreign_keys("deckversioncard")} == {
         "fk_deckversioncard_version_id_deckversion"
     }
-    assert inspector.get_pk_constraint("deck")["name"] == "pk_deck"
+    # AUTOINCREMENT needs the inline column PRIMARY KEY, which has no name.
+    assert inspector.get_pk_constraint("deck") == {
+        "constrained_columns": ["id"],
+        "name": None,
+    }
+    assert inspector.get_pk_constraint("deckversion")["name"] == "pk_deckversion"
     assert {i["name"] for i in inspector.get_indexes("deckversion")} == {
         "ix_deckversion_deck_id"
     }

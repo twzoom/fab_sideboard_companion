@@ -8,6 +8,9 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   constraint (give uq/ck a short name, the table is prefixed); batch migrations need names. Autogenerate emits check
   constraints inside a new `create_table` but does not detect added or changed ones on existing tables: an enum
   value change needs a hand-written batch migration recreating the named check.
+  `deck` is `sqlite_autoincrement` (ids never reused): its PK is inline and unnamed (no `pk_deck`). Reflection
+  drops AUTOINCREMENT, so every batch recreate of `deck` must pass `table_kwargs={"sqlite_autoincrement": True}`
+  (the head-vs-`create_all` test checks it).
   SQLite enforces foreign keys only with `PRAGMA foreign_keys=ON`. JSON columns (`default_loadout_choice`) are not
   change-tracked: assign a fresh `encode_choice(...)`, never edit in place. UNIQUE is checked per statement and
   the unit of work updates in PK order: moving a Fabrary link between decks = clear the holder, `session.flush()`,
@@ -39,8 +42,10 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   calls run in one caller-owned transaction. The newest version is the highest `DeckVersion.id`, never
   `imported_at`. Change the hero with `set_hero`, always followed by `add_version` in the same transaction (it
   requires the decklist's hero). Name/format/`card_db_version` change via `update_deck` (None = unchanged), the
-  loadout choice via `set_loadout_choice`; `latest_version_id` and `newest_deck_id` feed T26's stale-stage check. The
-  in-memory `engine`/`session` test fixtures live in `tests/conftest.py` (the sync tests use them too).
+  loadout choice via `set_loadout_choice`, the PDF split mode via `set_pdf_split_mode`; `latest_version_id` and
+  `newest_deck_id` (from `sqlite_sequence`: counts deleted decks) feed T26's stale-stage check. `delete_deck`
+  relies on the DB's `ON DELETE CASCADE` (every per-deck table needs it) and refuses a connection with foreign keys
+  off. The in-memory `engine`/`session` test fixtures live in `tests/conftest.py` (the sync tests use them too).
 - Migrations: new one = change models, then with `FAB_SIDEBOARD_DB` at a scratch file run
   `uv run alembic revision --autogenerate -m "<msg>" --rev-id 000N`, rename the file to `000N_<slug>.py` (the ini
   template adds a date), hand-check it (CHECK changes on existing tables are not detected), ruff it. Freeze
@@ -50,4 +55,6 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   names and `create_all` equal to head (columns compared by name, not order: batch `add_column` appends). It is not
   pinned to revision ids: compare with `db.head_revision()`; its throwaway revision `zz_test` is written on top of
   the real head in a copied folder, and test data is inserted at `0001` (0001-shaped SQL) and then upgraded through
-  every real revision, so a new real migration must carry such rows.
+  every real revision, so a new real migration must carry such rows. A new NOT NULL column on an existing table:
+  `server_default` in one batch recreate, dropped (`alter_column(..., server_default=None)`) in a second (see
+  `0002`); model defaults stay Python-side.

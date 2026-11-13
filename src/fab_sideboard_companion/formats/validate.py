@@ -14,6 +14,9 @@ Card-pool rules (Flesh and Blood Comprehensive Rules, rules.fabtcg.com):
   though the hero had them.
 * 8.3.7 Specialization: ``"[HERO] Specialization"`` only if the hero's moniker
   (2.7.3) is HERO, so young and adult versions of a hero share it.
+* Hero-named types (owner decision, like Specialization): a card whose type
+  line names a hero's moniker (``"Scurv Companion"``, ``"Arakni Mentor"``;
+  ``Card.named_heroes``) only if the hero has that moniker.
 * 8.1.10a Mentor: only with a young hero.
 * Hero deckbuilding text: only the Emperor's "only red cards in your deck" is
   applied (``domain/hero_restrictions.py``), to deck cards, not equipment.
@@ -45,6 +48,7 @@ CARD_NOT_LEGAL = "deck.card_not_legal"
 CARD_BANNED = "deck.card_banned"
 SUPERTYPE_MISMATCH = "deck.supertype_mismatch"
 SPECIALIZATION_MISMATCH = "deck.specialization_mismatch"
+NAMED_HERO_MISMATCH = "deck.named_hero_mismatch"
 MENTOR_NEEDS_YOUNG_HERO = "deck.mentor_needs_young_hero"
 NOT_IN_CARD_POOL = "deck.not_in_card_pool"
 HERO_RESTRICTION = "deck.hero_restriction"
@@ -53,6 +57,19 @@ DECKLIST_SUBJECT = "decklist"
 
 _SPECIALIZATION_SUFFIX = "-specialization"
 _EXCLUDED_KEYWORDS = ("ephemeral", "incarnate")
+
+
+def display_name(slug: str) -> str:
+    """Return a slug as a readable name for messages.
+
+    Each hyphen-separated word gets a capital first letter and keeps the rest:
+    ``"data-doll"`` is ``"Data Doll"``, ``"ruu'di"`` is ``"Ruu'di"``.
+    """
+    return " ".join(word[:1].upper() + word[1:] for word in slug.split("-"))
+
+
+def _names(slugs: frozenset[str], sep: str) -> str:
+    return sep.join(display_name(slug) for slug in sorted(slugs))
 
 
 def legality_flags(card: Card, fmt: Format) -> list[Flag]:
@@ -143,7 +160,8 @@ def has_moniker(hero: Card, moniker: str) -> bool:
 def card_pool_flags(card: Card, hero: Card) -> list[Flag]:
     """Return errors for a card the hero may not have in its card-pool.
 
-    Checks supertypes (incl. hybrid and Essence), Specialization, Mentor and
+    Checks supertypes (incl. hybrid and Essence), Specialization, hero-named
+    types (``Card.named_heroes``), Mentor and
     Ephemeral/Incarnate and the hero's deckbuilding restriction (Emperor only;
     Shiyana, Brutus, The Librarian, Brevant and Ruu'di are not applied).
     """
@@ -153,7 +171,7 @@ def card_pool_flags(card: Card, hero: Card) -> list[Flag]:
     allowed = hero_supertypes(hero)
     options = card.hybrid_supertypes or (card.supertypes,)
     if not any(option <= allowed for option in options):
-        needs = " or ".join("/".join(sorted(option - allowed)) for option in options)
+        needs = " or ".join(_names(option - allowed, "/") for option in options)
         flags.append(
             Flag.create(
                 FlagLevel.ERROR,
@@ -169,8 +187,20 @@ def card_pool_flags(card: Card, hero: Card) -> list[Flag]:
             Flag.create(
                 FlagLevel.ERROR,
                 SPECIALIZATION_MISMATCH,
-                f"{card.key} is a {' or '.join(sorted(monikers))} specialization, "
+                f"{card.key} is a {_names(monikers, ' or ')} Specialization, "
                 f"not for {hero.key}",
+                subject,
+                condition=condition,
+            )
+        )
+    named = card.named_heroes
+    if named and not any(has_moniker(hero, name) for name in named):
+        flags.append(
+            Flag.create(
+                FlagLevel.ERROR,
+                NAMED_HERO_MISMATCH,
+                f"{card.key} is a {_names(named, ' or ')} card (its type line names "
+                f"the hero), not for {hero.key}",
                 subject,
                 condition=condition,
             )
@@ -248,8 +278,9 @@ def validate_deck(decklist: DeckList, db: CardDatabase, fmt: Format) -> FlagSet:
     (``DECKLIST_TOO_LARGE`` error, ``DECKLIST_UNDER_MAX`` warning), copy limits
     over all zones (``TOO_MANY_COPIES``), card legality (``CARD_NOT_LEGAL``,
     ``CARD_BANNED``) and card-pool fit (``SUPERTYPE_MISMATCH``,
-    ``SPECIALIZATION_MISMATCH``, ``MENTOR_NEEDS_YOUNG_HERO``,
-    ``NOT_IN_CARD_POOL``, ``HERO_RESTRICTION``). The match-deck size is a matchup check (T42).
+    ``SPECIALIZATION_MISMATCH``, ``NAMED_HERO_MISMATCH``,
+    ``MENTOR_NEEDS_YOUNG_HERO``, ``NOT_IN_CARD_POOL``, ``HERO_RESTRICTION``).
+    The match-deck size is a matchup check (T42).
 
     Raises:
         NotImplementedError: for a format without rules yet (SAGE, T66).

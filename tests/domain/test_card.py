@@ -32,6 +32,7 @@ def make_card(
         "talents": frozenset(),
         "hybrid_supertypes": (),
         "essence": frozenset(),
+        "named_heroes": frozenset(),
         "legendary": False,
         "equip_zone": None,
         "hand_use": None,

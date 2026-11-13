@@ -96,6 +96,10 @@ class Card(BaseModel):
     is the supertypes a hero's Essence keyword lets its deck include (empty for
     other cards).
 
+    ``named_heroes`` holds the monikers of the heroes the type line names
+    (``Sticky Fingers``, ``"Scurv Companion"``: ``{"scurv"}``); like a
+    Specialization, only those heroes may have the card (owner decision).
+
     ``legality`` and ``banned`` are per format; a format missing from a dict
     means not legal / not banned. A banned card keeps ``legality`` True; a card
     that is not legal (e.g. a young hero in CC, a Living Legend) is not also
@@ -116,6 +120,7 @@ class Card(BaseModel):
     talents: SlugSet
     hybrid_supertypes: tuple[SlugSet, ...]
     essence: SlugSet
+    named_heroes: SlugSet
     legendary: bool
     equip_zone: EquipZone | None
     hand_use: HandUse | None

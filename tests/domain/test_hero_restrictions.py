@@ -45,6 +45,12 @@ def test_emperor_restriction(card_db: CardDatabase) -> None:
     blue = card_db.get(CardKey("Cosmic Awakening", Pitch.BLUE))
     pitchless = card_db.get(CardKey("Goldfin Harpoon"))
     equipment = card_db.get(CardKey("Alluvion Constellas"))
+    evo = card_db.get(CardKey("Evo Battery Pack", Pitch.YELLOW))
+    flip = card_db.get(CardKey("Singularity", Pitch.RED))
+    assert evo.is_deck_equipment
+    assert flip.flips_to_demi_hero
+    assert restriction_violated(emperor, evo) is HERO_RESTRICTIONS[EMPEROR.name]
+    assert restriction_violated(emperor, flip) is None
     assert restriction_violated(emperor, red) is None
     assert restriction_violated(emperor, equipment) is None
     assert restriction_violated(emperor, blue) is HERO_RESTRICTIONS[EMPEROR.name]

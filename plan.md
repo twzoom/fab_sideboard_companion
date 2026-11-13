@@ -267,6 +267,19 @@ that is not `Done`.
   legal) as the pitchless deck card, replacing Crouching Tiger in the T5/T6 tests (Crouching Tiger stays for the
   Ephemeral cases); 46 cards. Note Emperor is not CC legal (Blitz only), so CC decks with him also raise
   `deck.hero_not_legal`.
+  **Review round 1 (2026-11-12):** owner decision: a type line naming a hero moniker restricts the card to heroes
+  with that moniker, like Specialization. New required `Card.named_heroes` (slugs), filled by `map_cards` via
+  `hero_monikers(raws)` (each hero's name before the first comma, or the whole name) and
+  `map_named_heroes(raw, monikers)` (runs of type words, not crossing ` - `/` / `/` // `; heroes name none;
+  `map_card(..., monikers=)` defaults to none, so a card set without the named hero leaves the card free). Flag
+  `deck.named_hero_mismatch` (error; card+hero), independent of the class/talent check, every zone. Pinned v8.2.0:
+  Sticky Fingers (scurv), Polly Cranka (puffin), The Hand that Pulls the Strings (arakni); nothing else matches
+  (`Omens of the Third Age` is a macro and only "of"/"the" coincide, which are no whole moniker). Known gap: a
+  moniker that is only a prefix of a comma-less name (`Data Doll` of `Data Doll MKII`) is not derived; no type line
+  needs it. Messages now show readable names (`display_name`: `"data-doll"` -> `"Data Doll"`, `"ruu'di"` ->
+  `"Ruu'di"`; "a Kassai Specialization", "class/talent Assassin/Chaos"). Fixture: added Scurv, Stowaway and
+  Sticky Fingers verbatim (+ vault rows); 63 cards; `card_db.heroes(SAGE)` is now Kano and Scurv. Tests also cover
+  Emperor with Evo deck equipment (restricted) and Singularity (allowed) and equipment copies across zones.
 
 ### T12: Loadout model + slot validation
 

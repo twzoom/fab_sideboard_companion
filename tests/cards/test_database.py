@@ -65,7 +65,8 @@ def test_legal_heroes_cc(card_db: CardDatabase) -> None:
 
 def test_legal_heroes_sage(card_db: CardDatabase) -> None:
     """Vault legality: Kano is back, Chane/Briar/Oldhim/Oscilio are benched."""
-    assert [h.key.name for h in card_db.heroes(Format.SAGE)] == ["Kano"]
+    names = [h.key.name for h in card_db.heroes(Format.SAGE)]
+    assert names == ["Kano", "Scurv, Stowaway"]
     for name in ("Chane", "Briar", "Oldhim", "Oscilio"):
         hero = card_db.get(CardKey(name))
         assert hero.legality[Format.SAGE]

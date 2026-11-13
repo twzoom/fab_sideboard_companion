@@ -17,8 +17,10 @@ from fab_sideboard_companion.cards.mapping import (
     CLASSES,
     MUTUAL_FRONT_BACKS,
     TALENTS,
+    hero_monikers,
     map_card,
     map_cards,
+    map_named_heroes,
     map_pitch,
     map_stat,
 )
@@ -434,6 +436,49 @@ def test_essence_split_at_commas_is_joined() -> None:
     }
 
 
+def test_named_heroes(cards: dict[CardKey, Card]) -> None:
+    """A type line naming a hero moniker (owner decision 2026-11-12)."""
+    assert cards[CardKey("Sticky Fingers")].named_heroes == {"scurv"}
+    assert cards[CardKey("Scurv, Stowaway")].named_heroes == frozenset()
+    # Puffin is not in the fixture, so Polly Cranka ("Puffin Companion") is free.
+    assert cards[CardKey("Polly Cranka")].named_heroes == frozenset()
+    named = {key.name for key, card in cards.items() if card.named_heroes}
+    assert named == {"Sticky Fingers"}
+
+
+def test_hero_monikers() -> None:
+    raws = [
+        RawCard.model_validate(_raw(name))
+        for name in ("Scurv, Stowaway", "Kano", "Dorinthea Ironsong", "Parry Blade")
+    ]
+    assert hero_monikers(raws) == {"scurv", "kano", "dorinthea-ironsong"}
+
+
+MONIKERS = frozenset({"scurv", "arakni", "ser-boltyn", "kassai-of-the-golden-sand"})
+
+
+@pytest.mark.parametrize(
+    ("type_text", "expected"),
+    [
+        ("Scurv Companion - Off-Hand Ally", {"scurv"}),
+        ("Arakni Mentor", {"arakni"}),
+        ("Ser Boltyn Companion", {"ser-boltyn"}),  # multi-word moniker
+        ("Kassai of the Golden Sand Ally", {"kassai-of-the-golden-sand"}),
+        ("Omens of the Third Age Macro", set()),  # "of", "the" are no monikers
+        ("Ser - Boltyn Ally", set()),  # a run does not cross a separator
+        ("Generic Action - Attack", set()),
+    ],
+)
+def test_map_named_heroes(type_text: str, expected: set[str]) -> None:
+    raw = RawCard.model_validate(_raw("Sticky Fingers") | {"type_text": type_text})
+    assert map_named_heroes(raw, MONIKERS) == expected
+
+
+def test_heroes_name_no_hero() -> None:
+    hero = RawCard.model_validate(_raw("Scurv, Stowaway"))
+    assert map_named_heroes(hero, frozenset({"scurv", "pirate"})) == frozenset()
+
+
 @pytest.mark.parametrize(
     "type_text",
     [
@@ -499,6 +544,14 @@ def test_map_full_pinned_card_json() -> None:
     assert all(card.counts_in_match_deck for card in deck_equipment)
     perched = sorted(card.key.name for card in cards.values() if card.is_perched)
     assert perched == ["Polly Cranka", "Sticky Fingers"]
+    named = {
+        card.key.name: card.named_heroes for card in cards.values() if card.named_heroes
+    }
+    assert named == {
+        "Polly Cranka": {"puffin"},
+        "Sticky Fingers": {"scurv"},
+        "The Hand that Pulls the Strings": {"arakni"},
+    }
     # Every card with a hand use is a loadout item, deck equipment or back face.
     assert not [
         card.key

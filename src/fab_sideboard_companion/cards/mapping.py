@@ -233,16 +233,62 @@ def map_essence(raw: RawCard) -> frozenset[str]:
     return frozenset(granted)
 
 
+def hero_monikers(raw_cards: Iterable[RawCard]) -> frozenset[str]:
+    """Return the monikers of the heroes in the card data, as slugs.
+
+    A hero's moniker is taken to be its name before the first comma (CR 2.7.3;
+    ``Scurv, Stowaway`` has ``scurv``, ``Ser Boltyn, Breaker of Dawn`` has
+    ``ser-boltyn``); a name without a comma is used whole (``arakni``,
+    ``dorinthea-ironsong``). Demi-Heroes are not heroes.
+    """
+    return frozenset(
+        to_slug(raw.name.split(",", 1)[0])
+        for raw in raw_cards
+        if "hero" in _slugs(raw.types)
+    )
+
+
+_TYPE_LINE_SEPARATORS = frozenset({"-", "/", "//"})
+
+
+def map_named_heroes(raw: RawCard, monikers: frozenset[str]) -> frozenset[str]:
+    """Return the hero monikers that the card's type line names, as slugs.
+
+    ``Sticky Fingers`` (``"Scurv Companion - Off-Hand Ally"``) names ``scurv``,
+    ``The Hand that Pulls the Strings`` (``"Arakni Mentor"``) names ``arakni``.
+    Every run of whole type words (not crossing a ``-``, ``/`` or ``//``) is
+    compared with ``monikers`` (``hero_monikers``), so multi-word monikers
+    match too. Heroes themselves name no hero.
+    """
+    if "hero" in _slugs(raw.types):
+        return frozenset()
+    segments: list[list[str]] = [[]]
+    for word in raw.type_text.split():
+        if word in _TYPE_LINE_SEPARATORS:
+            segments.append([])
+        else:
+            segments[-1].append(word)
+    return frozenset(
+        run
+        for words in segments
+        for start in range(len(words))
+        for end in range(start + 1, len(words) + 1)
+        if (run := to_slug(" ".join(words[start:end]))) in monikers
+    )
+
+
 def map_card(
     raw: RawCard,
     *,
     back_face_types: frozenset[str] = frozenset(),
     is_back_face: bool = False,
+    monikers: frozenset[str] = frozenset(),
     vault: VaultCard | None = None,
 ) -> Card:
     """Map one raw card to a ``Card``.
 
-    The double-faced card fields need the whole card set, so they are passed in
+    The double-faced card fields and the hero ``monikers`` (for
+    ``Card.named_heroes``) need the whole card set, so they are passed in
     (``map_cards`` works them out). ``vault`` is the card's entry in the
     legality snapshot; without one, legality and bans come from the community
     flags. A card is a Living Legend when the community data or the vault
@@ -276,6 +322,7 @@ def map_card(
         talents=types & TALENTS,
         hybrid_supertypes=map_hybrid(raw),
         essence=map_essence(raw),
+        named_heroes=map_named_heroes(raw, monikers),
         legendary="legendary" in keywords,
         equip_zone=_single(raw.name, zones, "equipment zone"),
         hand_use=_single(raw.name, hands, "hand use"),
@@ -382,6 +429,7 @@ def map_cards(
         raw_by_key.setdefault(card_key(raw), raw)
     links = _FaceLinks(raws)
     links.apply_mutual_fronts(set(raw_by_key))
+    monikers = hero_monikers(raws)
     cards: dict[CardKey, Card] = {}
     for raw in raws:
         key = card_key(raw)
@@ -393,6 +441,7 @@ def map_cards(
             raw,
             back_face_types=back_types,
             is_back_face=links.is_back_face(key),
+            monikers=monikers,
             vault=None if legality is None else legality.get(key),
         )
         if cards.setdefault(key, card) != card:

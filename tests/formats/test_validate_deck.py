@@ -18,6 +18,7 @@ from fab_sideboard_companion.formats.validate import (
     HERO_NOT_LEGAL,
     HERO_RESTRICTION,
     MENTOR_NEEDS_YOUNG_HERO,
+    NAMED_HERO_MISMATCH,
     NOT_IN_CARD_POOL,
     SPECIALIZATION_MISMATCH,
     SUPERTYPE_MISMATCH,
@@ -25,6 +26,7 @@ from fab_sideboard_companion.formats.validate import (
     card_pool_flags,
     copy_limit,
     copy_limit_flag,
+    display_name,
     has_moniker,
     legality_flags,
     specializations,
@@ -39,6 +41,7 @@ DORINTHEA = CardKey("Dorinthea Ironsong")  # Warrior, CC legal
 AURORA = CardKey("Aurora, Shooting Star")  # Elemental Runeblade, Living Legend
 KANO = CardKey("Kano")  # young Wizard
 EMPEROR = CardKey("Emperor, Dracai of Aesir")  # only red cards; not CC legal
+SCURV = CardKey("Scurv, Stowaway")  # young Pirate Thief; not CC legal
 
 SINK_BELOW = CardKey("Sink Below", Pitch.RED)  # Generic
 STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)  # Dorinthea Spec.
@@ -58,6 +61,9 @@ CROUCHING_TIGER = CardKey("Crouching Tiger")  # Ninja, Ephemeral
 ARAKNI_REDBACK = CardKey("Arakni, Redback")  # Chaos Assassin Demi-Hero
 ALLUVION = CardKey("Alluvion Constellas")  # Wizard chest
 GOLDFIN_HARPOON = CardKey("Goldfin Harpoon")  # pitchless Pirate Ranger deck card
+EVO_BATTERY = CardKey("Evo Battery Pack", Pitch.YELLOW)  # Evo deck equipment
+SINGULARITY = CardKey("Singularity", Pitch.RED)  # flips into a Demi-Hero
+STICKY_FINGERS = CardKey("Sticky Fingers")  # "Scurv Companion", off-hand loadout
 
 LEGAL_MAIN = {SINK_BELOW: 3, STEELBLADE: 3, BIT_OFF: 3}
 LEGAL_LOADOUT = {PARRY_BLADE: 1, ARCANE_LANTERN: 1}
@@ -94,6 +100,11 @@ CASES = [
         "copies summed across zones",
         frozenset({UNDER, TOO_MANY_COPIES}),
         zones={"main": {SINK_BELOW: 3}, "side_cards": {SINK_BELOW: 1}},
+    ),
+    Case(
+        "equipment copies summed across loadout and side equipment",
+        frozenset({UNDER, TOO_MANY_COPIES}),
+        zones={"default_loadout": {PARRY_BLADE: 2}, "side_equipment": {PARRY_BLADE: 2}},
     ),
     Case(
         "legendary capped at one",
@@ -140,6 +151,36 @@ CASES = [
         "specialization of another hero",
         frozenset({UNDER, SPECIALIZATION_MISMATCH}),
         zones={"main": {BLOOD_ON_HANDS: 1}},
+    ),
+    Case(
+        "hero-named card (Scurv Companion) in the loadout of another hero",
+        frozenset({UNDER, NAMED_HERO_MISMATCH}),
+        zones={"default_loadout": {STICKY_FINGERS: 1}},
+    ),
+    Case(
+        "hero-named card in the sideboard equipment of another hero",
+        frozenset({UNDER, NAMED_HERO_MISMATCH}),
+        zones={"side_equipment": {STICKY_FINGERS: 1}},
+    ),
+    Case(
+        "hero-named card with the named hero",
+        frozenset({UNDER, HERO_NOT_LEGAL}),
+        zones={"default_loadout": {STICKY_FINGERS: 1}},
+        hero=SCURV,
+    ),
+    Case(
+        "Emperor: non-red Evo deck equipment is restricted, red flip card is not",
+        frozenset(
+            {
+                UNDER,
+                HERO_NOT_LEGAL,
+                HERO_RESTRICTION,
+                SUPERTYPE_MISMATCH,
+                SPECIALIZATION_MISMATCH,  # Singularity: Teklovossen Specialization
+            }
+        ),
+        zones={"main": {EVO_BATTERY: 1, SINGULARITY: 1}},
+        hero=EMPEROR,
     ),
     Case(
         "ephemeral card",
@@ -194,11 +235,11 @@ def test_flags_name_the_cards(card_db: CardDatabase) -> None:
     mismatches = {f.subject: f.message for f in flags if f.code == SUPERTYPE_MISMATCH}
     assert mismatches == {
         str(AETHER_FLARE): (
-            "Aether Flare (red) needs class/talent wizard, "
+            "Aether Flare (red) needs class/talent Wizard, "
             "which Dorinthea Ironsong lacks"
         ),
         str(ARAKNI_REDBACK): (
-            "Arakni, Redback needs class/talent assassin/chaos, "
+            "Arakni, Redback needs class/talent Assassin/Chaos, "
             "which Dorinthea Ironsong lacks"
         ),
     }
@@ -207,11 +248,48 @@ def test_flags_name_the_cards(card_db: CardDatabase) -> None:
     assert under.message == "Decklist has 2 cards, under the maximum of 80"
 
 
+def test_specialization_and_named_hero_messages(card_db: CardDatabase) -> None:
+    dorinthea = card_db.get(DORINTHEA)
+    (spec,) = card_pool_flags(card_db.get(BLOOD_ON_HANDS), dorinthea)
+    assert spec.message == (
+        "Blood on Her Hands (yellow) is a Kassai Specialization, "
+        "not for Dorinthea Ironsong"
+    )
+    (named,) = card_pool_flags(card_db.get(STICKY_FINGERS), dorinthea)
+    assert (named.code, named.level, named.subject) == (
+        NAMED_HERO_MISMATCH,
+        FlagLevel.ERROR,
+        str(STICKY_FINGERS),
+    )
+    assert named.message == (
+        "Sticky Fingers is a Scurv card (its type line names the hero), "
+        "not for Dorinthea Ironsong"
+    )
+
+
+def test_named_hero_and_class_checks_are_independent(card_db: CardDatabase) -> None:
+    sticky = card_db.get(STICKY_FINGERS)
+    scurv = card_db.get(SCURV)
+    assert card_pool_flags(sticky, scurv) == []
+    wizard = sticky.model_copy(update={"classes": frozenset({"wizard"})})
+    assert [f.code for f in card_pool_flags(wizard, scurv)] == [SUPERTYPE_MISMATCH]
+    kano = card_db.get(KANO)
+    assert [f.code for f in card_pool_flags(wizard, kano)] == [NAMED_HERO_MISMATCH]
+
+
+@pytest.mark.parametrize(
+    ("slug", "expected"),
+    [("assassin", "Assassin"), ("data-doll", "Data Doll"), ("ruu'di", "Ruu'di")],
+)
+def test_display_name(slug: str, expected: str) -> None:
+    assert display_name(slug) == expected
+
+
 def test_hybrid_card_needs_one_side(card_db: CardDatabase) -> None:
     hybrid = card_db.get(BIT_OFF)
     (flag,) = card_pool_flags(hybrid, card_db.get(KANO))
     assert flag.code == SUPERTYPE_MISMATCH
-    assert "needs class/talent guardian or warrior" in flag.message
+    assert "needs class/talent Guardian or Warrior" in flag.message
     guardian = card_db.get(DORINTHEA).model_copy(
         update={"classes": frozenset({"guardian"})}
     )
@@ -300,7 +378,7 @@ def test_hero_restriction_flag(card_db: CardDatabase) -> None:
     deck = DeckList(
         EMPEROR,
         card_db,
-        main={AETHER_FLARE: 1, COSMIC_AWAKENING: 1},
+        main={AETHER_FLARE: 1, COSMIC_AWAKENING: 1, EVO_BATTERY: 1, SINGULARITY: 1},
         side_cards={GOLDFIN_HARPOON: 1},
         default_loadout={ALLUVION: 1},
     )
@@ -308,10 +386,9 @@ def test_hero_restriction_flag(card_db: CardDatabase) -> None:
         f for f in validate_deck(deck, card_db, Format.CC) if f.code == HERO_RESTRICTION
     ]
     assert all(f.level is FlagLevel.ERROR for f in flags)
-    assert sorted(f.subject for f in flags) == [
-        str(COSMIC_AWAKENING),
-        str(GOLDFIN_HARPOON),
-    ]
+    assert sorted(f.subject for f in flags) == sorted(
+        [str(COSMIC_AWAKENING), str(EVO_BATTERY), str(GOLDFIN_HARPOON)]
+    )
     assert flags[0].message.endswith('"You may only have red cards in your deck."')
     assert len({f.fingerprint for f in flags}) == len(flags)
 

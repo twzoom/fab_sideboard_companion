@@ -6063,5 +6063,160 @@
     "tcgplayer_url": "https://www.tcgplayer.com/product/563809?Language=English&Printing=Cold+Foil"
    }
   ]
+ },
+ {
+  "unique_id": "gKgfQDwNnGH8GtfL9RkPG",
+  "name": "Scurv, Stowaway",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "20",
+  "intelligence": "4",
+  "arcane": "",
+  "types": [
+   "Pirate",
+   "Thief",
+   "Hero",
+   "Young"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Go again"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Action** - {t}, destroy a Gold you control: Create a Goldkiss Rum token. **Go again**\n\nWhenever you activate a Goldkiss Rum, gain {r}.",
+  "functional_text_plain": "Action - {t}, destroy a Gold you control: Create a Goldkiss Rum token. Go again\nWhenever you activate a Goldkiss Rum, gain {r}.",
+  "type_text": "Pirate Thief Hero - Young",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": false,
+  "commoner_legal": true,
+  "ll_legal": false,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "8qdmprPg7kckn8ktMTKQh",
+   "9KpmmRGnpbdND9Q8GJnT6"
+  ],
+  "cards_referenced_by": [
+   "F7mqQWTKzmNmMfgmQbHFw"
+  ],
+  "printings": [
+   {
+    "unique_id": "7KcHWBh7tRn6rcWzRCnwj",
+    "set_printing_unique_id": "7BqWG8Lr8FRNHwWtP8GN6",
+    "id": "SEA123",
+    "set_id": "SEA",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "R",
+    "expansion_slot": false,
+    "artists": [
+     "Sam Yang"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2025-SEA/EN/SEA123.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "633273",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/633273?Language=English&Printing=Normal"
+   }
+  ]
+ },
+ {
+  "unique_id": "mdtMRhRMbMkBRntzQzcbJ",
+  "name": "Sticky Fingers",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "2",
+  "defense": "",
+  "health": "2",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Scurv",
+   "Companion",
+   "Off-Hand",
+   "Ally"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Perched",
+   "Steal"
+  ],
+  "abilities_and_effects": [
+   "Action"
+  ],
+  "ability_and_effect_keywords": [
+   "Attack"
+  ],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Action** - {t}: **Attack**. If this is equipped, unequip it.\n\nWhen this attacks a hero, **steal** a Gold token they control.\n\n**Perched**",
+  "functional_text_plain": "Action - {t}: Attack. If this is equipped, unequip it.\nWhen this attacks a hero, steal a Gold token they control.\nPerched",
+  "type_text": "Scurv Companion - Off-Hand Ally",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "8qdmprPg7kckn8ktMTKQh"
+  ],
+  "printings": [
+   {
+    "unique_id": "H9qbLg9DFBFt98B88kqW9",
+    "set_printing_unique_id": "7BqWG8Lr8FRNHwWtP8GN6",
+    "id": "SEA124",
+    "set_id": "SEA",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "B",
+    "expansion_slot": false,
+    "artists": [
+     "Jessketchin"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2025-SEA/EN/SEA124.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "635614",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/635614?Language=English&Printing=Normal"
+   }
+  ]
  }
 ]

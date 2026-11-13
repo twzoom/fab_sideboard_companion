@@ -103,7 +103,7 @@ that is not `Done`.
   "Usurp the Shadow Throne" (incl. `Soul of Existence`, the purple pitch-4 card) is in neither v8.2.0 nor `develop`
   yet (open upstream PR #553).
   Review follow-up (2026-11-12): the SHA-256 moved from the script to the tracked `data/cards/card.sha256`
-  (`<sha256>  <version>/card.json`, `-text`); `fetch_cards.SHA256` reads it via `pinned_card_sha256`.
+  (`<sha256>  <version>/card.json`, `-text`); `fetch_cards.fetch` reads it at run time (`pinned_sha256`; a missing or bad pin is a clean `FetchError`).
 
 ### T5: Raw card JSON schema
 

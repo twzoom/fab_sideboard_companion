@@ -99,6 +99,30 @@ def test_download_wraps_http_errors(monkeypatch: pytest.MonkeyPatch) -> None:
         fetch_cards.download("https://example.invalid/card.json")
 
 
+@pytest.mark.parametrize("pin", [None, "garbage\n"])
+def test_missing_or_bad_pin_is_a_fetch_error(tmp_path: Path, pin: str | None) -> None:
+    """Without a usable card.sha256 the fetch fails cleanly, downloading nothing."""
+    if pin is not None:
+        (tmp_path / "card.sha256").write_text(pin)
+    get = FakeGet()
+    with pytest.raises(fetch_cards.FetchError, match=r"card\.sha256"):
+        fetch_cards.fetch(tmp_path, get)
+    assert get.urls == []
+
+
+def test_fetch_reads_pin_from_cards_dir(tmp_path: Path) -> None:
+    pin = f"{CONTENT_SHA}  {fetch_cards.VERSION}/card.json\n"
+    (tmp_path / "card.sha256").write_text(pin)
+    target = fetch_cards.fetch(tmp_path, FakeGet())
+    assert target.read_bytes() == CONTENT
+
+
+def test_pinned_sha256_reads_the_tracked_pin() -> None:
+    sha = fetch_cards.pinned_sha256()
+    assert len(sha) == len(CONTENT_SHA)
+    assert int(sha, 16) >= 0
+
+
 def test_main_reports_failure(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

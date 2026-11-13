@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 import httpx
 
-from fab_sideboard_companion.cards.database import pinned_card_sha256
+from fab_sideboard_companion.cards.database import CardDataError, pinned_card_sha256
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -32,13 +32,6 @@ URL = (
     f"{VERSION}/json/english/card.json"
 )
 CARDS_DIR = Path(__file__).resolve().parent.parent / "data" / "cards"
-
-SHA256 = pinned_card_sha256(CARDS_DIR, VERSION)
-"""SHA-256 of ``json/english/card.json`` at ``VERSION``, from ``card.sha256``.
-
-``data/cards/card.sha256`` is the one place the hash is pinned;
-``CardDatabase.load`` checks the downloaded file against it on every load.
-"""
 TIMEOUT = httpx.Timeout(30.0, read=120.0)
 
 
@@ -58,7 +51,7 @@ def download(url: str) -> bytes:
     return response.content
 
 
-def verify(content: bytes, expected_sha256: str = SHA256) -> int:
+def verify(content: bytes, expected_sha256: str) -> int:
     """Check the hash and JSON shape of ``content``; return the card count."""
     digest = hashlib.sha256(content).hexdigest()
     if digest != expected_sha256:
@@ -87,9 +80,16 @@ def _write_atomic(path: Path, content: bytes) -> None:
 def fetch(
     cards_dir: Path = CARDS_DIR,
     get: Callable[[str], bytes] = download,
-    expected_sha256: str = SHA256,
+    expected_sha256: str | None = None,
 ) -> Path:
-    """Make sure the pinned ``card.json`` is in ``cards_dir``; return its path."""
+    """Make sure the pinned ``card.json`` is in ``cards_dir``; return its path.
+
+    ``expected_sha256`` defaults to the pin for ``VERSION`` in
+    ``cards_dir/card.sha256``, the one place the hash is pinned
+    (``CardDatabase.load`` checks the same pin on every load).
+    """
+    if expected_sha256 is None:
+        expected_sha256 = pinned_sha256(cards_dir)
     target = cards_dir / VERSION / "card.json"
     if not _is_current(target, expected_sha256):
         content = get(URL)
@@ -97,6 +97,14 @@ def fetch(
         _write_atomic(target, content)
     _write_atomic(cards_dir / "VERSION", f"{VERSION}\n".encode())
     return target
+
+
+def pinned_sha256(cards_dir: Path = CARDS_DIR) -> str:
+    """Return the pinned SHA-256 of ``VERSION``; raise ``FetchError`` if unpinned."""
+    try:
+        return pinned_card_sha256(cards_dir, VERSION)
+    except CardDataError as error:
+        raise FetchError(str(error)) from error
 
 
 def _is_current(target: Path, expected_sha256: str) -> bool:

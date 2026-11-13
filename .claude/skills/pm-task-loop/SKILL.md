@@ -49,7 +49,9 @@ informed, relay between agents, and bring every real decision to the owner.
   `uv run --isolated --python 3.14.0 --all-extras pytest -q -p no:cacheprovider -m "slow or not slow"`.
 - Never bare python/pytest/ruff/pyrefly; no `# noqa`, no `# pyrefly: ignore`; don't dodge a lint rule
   (justify a test-only rule in `pyproject.toml` per-file-ignores instead). Lines <= 88.
-- Update plan.md Status notes, CLAUDE.md (< 200 lines) and docs when rules or APIs change.
+- Update plan.md Status notes, CLAUDE.md (< 200 lines) and docs when rules or APIs change. Subsystem gotchas go
+  in that subsystem's `CLAUDE.md` (`src/fab_sideboard_companion/store/`, `.../importers/`); tell authors to read
+  it before touching the subsystem or its tests.
 - Privacy: no real Fabrary deck links or ids in the repo (placeholder `01ARZ3NDEKTSV4RRFFQ69G5FAV`), no
   personal data (name, GEM ID, pronouns) from PDF exports, no user ids or prices from API captures.
 

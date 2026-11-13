@@ -2,8 +2,8 @@
 
 FaB Sideboard Companion: a companion tool for Flesh and Blood decks built on Fabrary. It stores sideboard
 plans as **rules** (intent), re-resolves them against the current decklist whenever it changes, and prints
-tournament-ready matchup notes as a PDF. `spec.md` is the product spec; `plan.md` is the task-by-task plan
-(milestones M1–M6). Read the relevant spec section before implementing a feature.
+tournament-ready matchup notes as a PDF. `spec.md` is the product spec; `plan.md` is the task-by-task plan (milestones
+M1–M6). Read the relevant spec section before implementing a feature.
 
 **Progress tracking:** `plan.md` has a "Next up" line near the top and a `- **Status:**` line on each finished
 task. When asked to "do the next item", start from "Next up". When a task is finished, set its status to
@@ -11,8 +11,6 @@ task. When asked to "do the next item", start from "Next up". When a task is fin
 
 ## Stack
 
-- Python 3.14, src layout: `src/fab_sideboard_companion/`
-- Code style: ruff with `select = ['ALL']`, line length 88, double quotes (config in `pyproject.toml`).
 - Engine is a standalone library; Streamlit UI (`ui` extra) and Jinja2 + WeasyPrint PDF (`pdf` extra) sit on top.
   The UI reads and edits the library; the PDF renderer only reads resolved matchups.
 - Storage: SQLite via SQLModel, schema changes via Alembic migrations (`store/migrations/`) from day one.
@@ -20,32 +18,23 @@ task. When asked to "do the next item", start from "Next up". When a task is fin
   never its API (`docs/fabrary.md`).
   HTTP: httpx, only in the card-data fetch scripts. Card data: pinned flesh-and-blood-cards data set in `data/cards/`.
 - Validation of external data (parsed Fabrary exports, card DB JSON): pydantic, so format changes fail loudly at import.
-- Tests: pytest, saved Fabrary exports in `tests/fixtures/fabrary/`, hypothesis, syrupy (pytest-recording is set up
-  with record mode `none` but unused).
 
-## Package layout (`src/fab_sideboard_companion/`)
-
-| Subpackage   | Responsibility                                                         |
-|--------------|------------------------------------------------------------------------|
-| `domain`     | Core value objects and enums (CardKey, Card, Format, Pitch, ...)       |
-| `cards`      | Pinned card database: raw schema, mapping to domain, loading           |
-| `formats`    | Format rules (CC, SAGE): sizes, copy limits, legality                  |
-| `importers`  | Fabrary text/PDF export parsing, main/side inference (keep isolated)   |
-| `engine`     | Tags, rules, resolution, validation, flags                             |
-| `changes`    | Sync/card-DB update review: Follow/Preserve, breaks and fixes          |
-| `store`      | SQLModel tables, persistence, Alembic migrations                       |
-| `pdf`        | HTML templates + WeasyPrint rendering                                  |
-| `ui`         | Streamlit app                                                          |
-
-Tests mirror this layout under `tests/`.
+Tests mirror the package layout under `tests/`.
 
 ## Mandatory steps (not optional)
 
 After creating/modifying Python files:
-1. Lint and format with `uv run ruff check --fix .` and `uv run ruff format .` Don't use another linter or formatter, fix all errors, no `# noqa` or `# noqa r` unless user prescribed.
-2. Type check with `uv run pyrefly check` Don't use another type checker, fix ALL errors, no `# pyrefly: ignore` unless user prescribed.
-3. Test with 'uv run pytest' Write new tests for new behavior and regression tests for bug fixes. Investigate failing tests and fix the ones that are failing because of an architectural change.
-4. After every major change, update the project documentation. Update `README.md` if public APIs, setup steps, or project structure change. Update `CLAUDE.md` by adding any new rules, patterns, gotchas, or common errors to the "Architectural rules and gotchas" section. This file must not grow over 200 lines, revise if necessary.
+
+1. Lint and format with `uv run ruff check --fix .` and `uv run ruff format .` Don't use another linter or formatter,
+   fix all errors, no `# noqa` or `# noqa r` unless user prescribed.
+2. Type check with `uv run pyrefly check` Don't use another type checker, fix ALL errors, no `# pyrefly: ignore` unless
+   user prescribed.
+3. Test with 'uv run pytest' Write new tests for new behavior and regression tests for bug fixes. Investigate failing
+   tests and fix the ones that are failing because of an architectural change.
+4. After every major change, update the project documentation. Update `README.md` if public APIs, setup steps, or
+   project structure change. Update `CLAUDE.md` by adding any new rules, patterns, gotchas, or common errors to the
+   "Architectural rules and gotchas" section (subsystem-specific ones go in that subsystem's `CLAUDE.md`, e.g. `store/`,
+   `importers/`). This file must not grow over 200 lines, revise if necessary.
 
 ## Package management
 
@@ -65,8 +54,6 @@ After creating/modifying Python files:
 - `uv sync --all-extras` — install everything (core, pdf, ui, dev group)
 - `uv run pytest` — full test suite; `uv run pytest --cov` for coverage (target ≥ 85%)
 - `uv run pytest -m "not slow" -x -q` — fast tests (what the pre-commit hook runs)
-- `uv run ruff check --fix .` / `uv run ruff format .` — lint / format
-- `uv run pyrefly check` — type check
 - `uv run typos` — spell check
 - `uv run prek run --all-files` — all hooks (same as CI)
 - `uv run alembic revision --autogenerate -m "<msg>"` / `uv run alembic upgrade head` — migrations
@@ -78,13 +65,14 @@ After creating/modifying Python files:
 - **Card identity is name + pitch.** Pitchless cards use `Pitch.WHITE` (0), never `None`; it is falsy, so never
   write `if pitch:`. Pitch 4 (purple) exists for one card. Copy limits, tags, rules and counts all
   use this key.
-- **Counting:** hero, tokens and non-playable entries (macros, events, placeholders, empty type line: `Card.is_non_deck`) never count. Decklist totals include deck cards, equipment, weapons and
+- **Counting:** hero, tokens and non-playable entries (macros, events, placeholders, empty type line:
+  `Card.is_non_deck`) never count. Decklist totals include deck cards, equipment, weapons and
   Demi-Heroes. Match-deck counts include deck cards only (incl. Mechanologist action equipment and cards that
   flip into a Demi-Hero); not equipment/weapons in zones, Demi-Heroes, hero or tokens.
 - **Deck equipment:** equipment that is also Action or Instant (Mechanologist Evo cards) is a deck card
-  (`Card.is_deck_equipment`), never loadout equipment. Quivers use `HandUse.QUIVER`. Perched companions
-  (`Perched` keyword + a hand use: `Polly Cranka`, `Sticky Fingers`) are allies but loadout equipment
-  (`Card.is_perched`, part of `is_equipment`): they fill the off-hand slot and never count in the match deck.
+  (`Card.is_deck_equipment`), never loadout equipment. Quivers use `HandUse.QUIVER`. Perched companions (`Perched`
+  keyword + a hand use: `Polly Cranka`, `Sticky Fingers`) are allies but loadout equipment (`Card.is_perched`, part of
+  `is_equipment`): they fill the off-hand slot and never count in the match deck.
 - **Back faces** of double-faced cards are mapped (`Card.is_back_face`) but never count, are not sideboardable
   and are not loadout cards; `is_demi_hero` still holds (Teklovossen). Classes/talents come from the fixed
   `CLASSES`/`TALENTS` lists in `cards/mapping.py`.
@@ -105,7 +93,8 @@ After creating/modifying Python files:
 - **Card pool (T11, `formats/validate.py`):** a card's classes + talents must be a subset of the hero's (plus the
   hero's Essence); generic cards fit anyone; a hybrid card (`A / B`) needs one side; `[X] Specialization` needs hero
   moniker X; a type line naming a hero moniker (`Scurv Companion`, `Arakni Mentor`: `Card.named_heroes`, monikers
-  from hero names and Specialization keywords in the card set) needs that moniker too. Hero deckbuilding text: only Emperor's (red only)
+  from hero names and Specialization keywords in the card set) needs that moniker too. Hero deckbuilding text: only
+  Emperor's (red only)
   is applied (`domain/hero_restrictions.py`); Shiyana, Brutus, ... are not.
 - **Flags:** Error blocks Ready; Warning blocks Ready until acknowledged; Info never blocks.
 - **Matchup status:** Ready / Needs attention / Archived. Never delete a matchup automatically.
@@ -156,37 +145,8 @@ After creating/modifying Python files:
   Ephemeral: use Goldfin Harpoon as the pitchless deck card in tests.
 - Fabrary fixtures (`tests/fixtures/fabrary/`) hold no real deck links or ids (placeholder only) and no personal
   data (PDF name/GEM ID/pronoun fields blank); the folder is `-text` in `.gitattributes`. Never commit captures.
-- Fabrary text parser (`importers/fabrary/text.py`) is pure; callers must also run `check_cards(export, db)` for
-  unknown names and no-color lines on pitched-only cards. Duplicate lines merge with a warning.
-- Fabrary PDF parser (`importers/fabrary/pdf.py`) is pure on extracted words (`parse_pdf_pages`; build `PdfWord`s in
-  tests). Its "white or red" column (`SheetColumn.WHITE_OR_RED`) needs card data to pick the pitch. Never read or
-  quote page-1 text above the equipment table (personal fields); `read_pdf_pages` output must not be stored.
-  Sheet names: only " / " splits a Demi-Hero ("X // Y" is one card); "..." means maybe cut (`truncated`). The
-  purple card is listed in the blue column: `PURPLE_CARD_NAMES` in `pdf.py` maps it to `Pitch.PURPLE`.
-- Fabrary exports to a deck: `importers/fabrary/deck.py` `deck_from_exports(db, text=, pdf=, previous=)` ->
-  `ImportedDeck`; errors are `FabraryDeckError(.errors)`. With both exports the text decklist is used and the PDF
-  only for its matchups (caller ran `compare_decklists` and `check_cards`). Cut sheet names never prefix-match a
-  back face. Every test that loads the pinned card DB (`pinned_card_db` fixture) is marked slow.
-- Import facade (`importers/__init__.py`): `parse_exports`/`parse_inputs` then `build_deck(db, parsed, previous)`; all
-  failures are `ImportFailed` (alias of `ImportFailedError`) whose `.problems` keep line/page/matchup locations.
-  Exports that differ stop the import; `previous` is used only without a PDF. Don't keep `read_pdf_pages` output.
-  `parse_exports` ends with a dry build, so input errors fail at parse and `build_deck` only on `previous`.
-- Store tables (`store/models.py`) use default table names (`deck`, `deckversion`, `deckversioncard`; an explicit
-  `__tablename__` fails pyrefly). Pitch is an int 0-4 NOT NULL with a CHECK, enums are VARCHAR + CHECK of the
-  values, timestamps use `UtcDateTime` (naive datetimes rejected). `metadata.naming_convention` names every
-  constraint (give uq/ck a short name, the table is prefixed); batch migrations need names. Alembic autogenerate
-  does not compare check constraints: an enum value change needs a hand-written batch migration recreating the named check.
-  SQLite enforces foreign keys only with `PRAGMA foreign_keys=ON`. JSON columns (`default_loadout_choice`) are not
-  change-tracked: assign a fresh `encode_choice(...)`, never edit in place. UNIQUE is checked per statement and
-  the unit of work updates in PK order: moving a Fabrary link between decks = clear the holder, `session.flush()`,
-  then set it, in one transaction.
-- DB access (`store/db.py`): path = argument > `FAB_SIDEBOARD_DB` > `platformdirs` user data dir `library.db`. An
-  autouse fixture in `tests/conftest.py` points the env var at a tmp file: never touch the user folder. `get_engine`
-  caches one engine per path (`dispose_engines()` before deleting/replacing a file on Windows), `foreign_keys=ON`.
-  Migrations use `get_migration_engine`: driver autocommit + explicit `BEGIN` (pysqlite commits each DDL otherwise),
-  `transactional_ddl=True` (no `begin_transaction()`: all pending migrations are one transaction), FKs OFF, `foreign_key_check` before commit. `upgrade_database(path)` backs up (`<db>.<UTC>.bak`) only when a
-  file exists and is not at head; a failure restores the backup and raises `DatabaseUpgradeError` (`.backup`); an
-  unknown revision raises `DatabaseTooNewError`. `env.py` rejects `-x`/`sqlalchemy.url`, renders app types as
-  `sa.String(n)`/`sa.DateTime()` (`render_item`); run ruff on a new revision (import order).
-  After a successful upgrade `_prune_backups` keeps the 5 newest `<db>.<stamp>[-N].bak` (`KEEP_BACKUPS`); never after a failure.
-- Migrations: new one = change models, then with `FAB_SIDEBOARD_DB` at a scratch file run `uv run alembic revision --autogenerate -m "<msg>" --rev-id 000N`, rename the file to `000N_<slug>.py` (the ini template adds a date), hand-check it (check constraints are not autogenerated), ruff it. `tests/store/test_migrations.py` guards upgrade/downgrade, empty `compare_metadata`, check constraints and `create_all` equal to head.
+- Subsystem gotchas live next to the code and load only there. Read them before changing the subsystem OR its
+  tests (they don't load for `tests/` edits on their own): `src/fab_sideboard_companion/importers/CLAUDE.md`
+  (Fabrary parsers, deck building, import facade) and `src/fab_sideboard_companion/store/CLAUDE.md` (tables,
+  DB access, upgrades/backups, migrations). New subsystem gotchas go there, not here.
+- The user's DB is never touched by tests: an autouse fixture points `FAB_SIDEBOARD_DB` at a tmp file.

@@ -1,0 +1,20 @@
+# Importers: rules and gotchas
+
+Loaded when working in `importers/`. Also read it before changing `tests/importers/` or the import fixtures. The
+privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
+
+- Fabrary text parser (`importers/fabrary/text.py`) is pure; callers must also run `check_cards(export, db)` for
+  unknown names and no-color lines on pitched-only cards. Duplicate lines merge with a warning.
+- Fabrary PDF parser (`importers/fabrary/pdf.py`) is pure on extracted words (`parse_pdf_pages`; build `PdfWord`s in
+  tests). Its "white or red" column (`SheetColumn.WHITE_OR_RED`) needs card data to pick the pitch. Never read or
+  quote page-1 text above the equipment table (personal fields); `read_pdf_pages` output must not be stored.
+  Sheet names: only " / " splits a Demi-Hero ("X // Y" is one card); "..." means maybe cut (`truncated`). The
+  purple card is listed in the blue column: `PURPLE_CARD_NAMES` in `pdf.py` maps it to `Pitch.PURPLE`.
+- Fabrary exports to a deck: `importers/fabrary/deck.py` `deck_from_exports(db, text=, pdf=, previous=)` ->
+  `ImportedDeck`; errors are `FabraryDeckError(.errors)`. With both exports the text decklist is used and the PDF
+  only for its matchups (caller ran `compare_decklists` and `check_cards`). Cut sheet names never prefix-match a
+  back face. Every test that loads the pinned card DB (`pinned_card_db` fixture) is marked slow.
+- Import facade (`importers/__init__.py`): `parse_exports`/`parse_inputs` then `build_deck(db, parsed, previous)`; all
+  failures are `ImportFailed` (alias of `ImportFailedError`) whose `.problems` keep line/page/matchup locations.
+  Exports that differ stop the import; `previous` is used only without a PDF. Don't keep `read_pdf_pages` output.
+  `parse_exports` ends with a dry build, so input errors fail at parse and `build_deck` only on `previous`.

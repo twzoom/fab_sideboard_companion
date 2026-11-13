@@ -101,7 +101,9 @@ class Deck(SQLModel, table=True):
     treats the main/sideboard split (default ``INFER``).
 
     The id is ``AUTOINCREMENT``: a deleted deck's id is never given again, so a
-    kept id can't come to mean another deck (``newest_deck_id``).
+    kept id can't come to mean another deck (``newest_deck_id``). That holds
+    only while every migration that recreates ``deck`` restores its
+    ``sqlite_sequence`` row (``store/CLAUDE.md``, migration ``0002``).
     """
 
     __table_args__ = (

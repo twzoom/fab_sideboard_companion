@@ -916,9 +916,9 @@ that is not `Done`.
   `add_version(session, deck, decklist) -> DeckVersion` (deck must be flushed and have `decklist.hero`, else
   `ValueError`; format is not checked, `DeckList` has none); `latest_version(session, deck, card_db) -> DeckList`
   (highest version id; needs a `CardDatabase` to rebuild and validate; raises `NoDeckVersionError(LookupError)` for
-  a deck without versions, and `DeckListError`/`UnknownCardError` if a stored card no longer fits `card_db`). No
-  `delete_deck` (not in the spec; the FK cascade is covered by `test_models.py`; T26b added it). T26: `previous` for `build_deck`
-  = `latest_version(session, deck, card_db)`; a new deck = `create_deck` then `set_link`.
+  a deck without versions, and `DeckListError`/`UnknownCardError` if a stored card no longer fits `card_db`).
+  Originally no `delete_deck`; T26b added it. T26: `previous` for `build_deck` =
+  `latest_version(session, deck, card_db)`; a new deck = `create_deck` then `set_link`.
 
 ### T25: Decklist diff (interim sync)
 
@@ -1046,8 +1046,10 @@ that is not `Done`.
 - **Done:** `test_sync_target` (rewritten), `test_open_deck_only_preselects`,
   `test_link_match_with_another_hero_asks_for_a_new_deck`, `test_link_swap_warning_on_a_dropdown_deck`,
   `test_pdf_split_mode_keep`, `test_new_deck_always_infers`, `test_stale_when_the_split_mode_changed`,
-  `test_new_deck_stage_stale_after_a_deck_came_and_went`, `test_delete_deck_cascades`, `test_deck_ids_are_never_reused`, `test_decks_at_0001_upgrade_to_head` and
-  `test_downgrade_to_0001_keeps_the_decks` pass.
+  `test_new_deck_stage_stale_after_a_deck_came_and_went`, `test_delete_deck_cascades`,
+  `test_deck_ids_are_never_reused`, `test_decks_at_0001_upgrade_to_head`, `test_downgrade_to_0001_keeps_the_decks`,
+  and from review round 1 `test_deleted_deck_ids_stay_used_through_later_migrations`,
+  `test_stage_refuses_another_hero` and `test_pdf_without_matchups_has_its_own_label` pass.
 - **Status:** Done (2026-11-13). **Target API:** `pick_target(session, parsed, open_deck_id=None) -> SyncTarget |
   DeckChoice`. `DeckChoice(reason, options, preselected: SyncTarget | None = None)`: `options[0]` is "new deck"
   (`OptionKind.NEW`, `NEW_DECK`), then the `OptionKind.SAVED` options (`.deck_options`: the dropdown, in
@@ -1072,24 +1074,34 @@ that is not `Done`.
   keep_split=False)` / `deck_from_exports(..., keep_split=False)`: with a PDF, `keep_split` carries `previous`
   over (ValueError without `previous`); parse still validates fully (its dry build has no `previous`, and the
   matchup lines are checked either way). `StagedSync.split_mode: PdfSplitMode | None` (None = no PDF) and
-  `.split_label` ("Split: inferred from Fabrary's matchups" / "Split: kept from your saved split" / "Split:
-  everything in main (a text export doesn't mark sideboard cards)"); `DeckState.pdf_split_mode` makes a mode
-  change between stage and confirm stale. **Decision (author):** with KEEP the matchups give no
+  `.split_label` ("Split: inferred from Fabrary's matchups" / "Split: the PDF has no matchups, everything in
+  main" (INFER with a matchup-less PDF, `StagedSync.pdf_has_matchups` False) / "Split: kept from your saved
+  split" / "Split: everything in main (a text export doesn't mark sideboard cards)"); `DeckState.pdf_split_mode`
+  makes a mode change between stage and confirm stale, only for a stage with a PDF (a text-only stage ignores
+  it). **Provisional (author decision, pending owner confirmation):** with KEEP the matchups give no
   `UNUSED_SIDEBOARD`/`SIZE_MISMATCH` notes (they would judge a split the user chose to keep, on every sync); the
-  carry-over notes are dropped as for a text sync. **Delete:** `delete_deck(session, deck)` (session guard,
+  carry-over notes are dropped as for a text sync. **Hero guard (review round 1, PM):** `stage_sync(..., *,
+  allow_hero_change=False)` refuses an existing target with another hero (`SyncError`: "X is a A deck, but the
+  export's hero is B. A sync can't change a deck's hero: import it as a new deck."), so a stale or wrong target
+  can't stage a hero swap; T27 never passes True. **Delete:** `delete_deck(session, deck)` (session guard,
   flush; the DB's `ON DELETE CASCADE` removes versions and cards, and every later per-deck table must declare it;
   `ValueError` when the connection has foreign keys off). After a delete drop the open deck id, a staged sync of
   it (confirming it is stale: "no longer exists") and any `DeckChoice`. **Ids:** `deck.id` is AUTOINCREMENT;
   `newest_deck_id` reads `sqlite_sequence` (the highest id ever given), so a deck created and deleted between a
-  new-deck stage and its confirm still makes that stage stale. **Migration `0002`** (`0002_deck_split_mode.py`;
+  new-deck stage and its confirm still makes that stage stale. That holds only while migrations keep the
+  sequence (below). **Migration `0002`** (`0002_deck_split_mode.py`;
   autogenerate gave only the `add_column`, without the CHECK or AUTOINCREMENT, so hand-written): batch-recreates
   `deck` with `table_kwargs={"sqlite_autoincrement": True}` and `pdf_split_mode` (CHECK
   `op.f("ck_deck_pdf_split_mode")`, server default 'infer' for existing rows, dropped in a second recreate);
   downgrade drops the CHECK, the column and AUTOINCREMENT. `deck`'s PK is now inline and unnamed (no `pk_deck`).
-  Gotcha: reflection drops AUTOINCREMENT, so every later batch recreate of `deck` must pass that `table_kwargs`
-  (`_schema` in `test_migrations.py` compares it; the `zz_test` template passes it). The engine keeps T26's
-  hero-change support (`stage_sync`/`confirm_sync`, `set_hero`, clearing the loadout choice) and its tests;
-  `pick_target` never offers it.
+  Gotchas (store/CLAUDE.md): every later batch recreate of `deck` must pass that `table_kwargs` (reflection
+  drops AUTOINCREMENT; `_schema` in `test_migrations.py` compares it) AND save `sqlite_sequence` before and
+  restore it after (the recreate reseeds it from max(id), so a deleted deck's id would come back; review round
+  1). 0002 does so around its second recreate (`_saved_deck_seq`/`_restore_deck_seq`, copied into later
+  revisions since they don't import the app); the `zz_test` template does too, and
+  `test_deleted_deck_ids_stay_used_through_later_migrations` fails for a revision that forgets it. The engine
+  keeps T26's hero-change support (`stage_sync(..., allow_hero_change=True)`/`confirm_sync`, `set_hero`,
+  clearing the loadout choice) and its tests; `pick_target` never offers it.
 
 ### T27: Streamlit shell: import & deck view
 
@@ -1623,9 +1635,10 @@ that is not `Done`.
   to map such matchups onto heroes.
 - **Hero change on sync (baseline a hero swap)** (optional, owner decision 2026-11-13): sync a Fabrary deck whose
   hero changed into the saved deck instead of failing. The engine support exists but is hidden since T26b:
-  `stage_sync`/`confirm_sync` stage and apply a hero change (`set_hero`, the loadout choice is cleared), tested;
-  only `pick_target` refuses it (a `LINK_OTHER_HERO` choice offering only a new deck) and never lists other-hero
-  decks.
+  `stage_sync(..., allow_hero_change=True)`/`confirm_sync` stage and apply a hero change (`set_hero`, the
+  loadout choice is cleared), tested; by default `stage_sync` refuses it (`SyncError`), and `pick_target` offers
+  only a new deck (`LINK_OTHER_HERO`) and never lists other-hero decks. Enabling it means a UI path passing
+  `allow_hero_change=True`.
 - **Live Fabrary sync** (T14, 2026-11-12): Fabrary's GraphQL API (`docs/fabrary.md`) returns the deck, the exact
   main/side split and all matchups, but rejects non-browser clients. No access request for now (owner decision
   2026-11-13). If the developer grants access, a live fetch could replace re-pasting exports and the split

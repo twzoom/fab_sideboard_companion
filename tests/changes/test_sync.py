@@ -549,6 +549,40 @@ def test_pdf_split_mode_keep(session: Session, db: CardDatabase) -> None:
     ]
 
 
+def test_pdf_without_matchups_has_its_own_label(
+    session: Session, db: CardDatabase
+) -> None:
+    """INFER with a PDF without matchups puts everything in main: say so."""
+    deck_id = make_deck(session, db, "My deck")
+    sync_into(session, db, pdf_parsed(SINK_SIDE), SyncTarget(deck_id))
+    staged = stage_sync(session, db, pdf_parsed(), SyncTarget(deck_id))
+    assert staged.split_mode is PdfSplitMode.INFER
+    assert not staged.pdf_has_matchups
+    assert staged.split_label == "Split: the PDF has no matchups, everything in main"
+    assert staged.diff.moves == (Move(SINK, SIDE, MAIN, 1),)
+    new = stage_sync(session, db, pdf_parsed(), NEW_DECK)
+    assert new.split_label == "Split: the PDF has no matchups, everything in main"
+    with_matchups = stage_sync(session, db, pdf_parsed(SINK_SIDE), NEW_DECK)
+    assert with_matchups.pdf_has_matchups
+    text_only = stage_sync(session, db, text_parsed(db), SyncTarget(deck_id))
+    assert not text_only.pdf_has_matchups
+
+
+def test_stage_refuses_another_hero(session: Session, db: CardDatabase) -> None:
+    """Only ``allow_hero_change`` (the hidden engine path) stages a hero swap."""
+    deck_id = make_deck(session, db, "Dori")
+    for parsed in (text_parsed(db, hero=GRAVY.name), pdf_parsed(hero=GRAVY.name)):
+        with pytest.raises(SyncError) as raised:
+            stage_sync(session, db, parsed, SyncTarget(deck_id))
+        assert not isinstance(raised.value, StaleSyncError)
+        assert str(raised.value) == (
+            "Dori is a Dorinthea Ironsong deck, but the export's hero is Gravy "
+            "Bones, Shipwrecked Looter. A sync can't change a deck's hero: import "
+            "it as a new deck."
+        )
+    assert stage_sync(session, db, text_parsed(db, hero=GRAVY.name), NEW_DECK)
+
+
 def test_new_deck_always_infers(session: Session, db: CardDatabase) -> None:
     staged = stage_sync(session, db, pdf_parsed(SINK_SIDE), NEW_DECK)
     assert staged.split_mode is PdfSplitMode.INFER
@@ -577,7 +611,13 @@ def test_pdf_only_sync_keeps_the_format(session: Session, db: CardDatabase) -> N
     session.commit()
     staged = stage_sync(session, db, pdf_parsed(), SyncTarget(deck_id))
     assert (staged.format, staged.format_change) == (Format.SAGE, None)
-    staged = stage_sync(session, db, pdf_parsed(hero=GRAVY.name), SyncTarget(deck_id))
+    staged = stage_sync(
+        session,
+        db,
+        pdf_parsed(hero=GRAVY.name),
+        SyncTarget(deck_id),
+        allow_hero_change=True,
+    )
     assert (staged.format, staged.format_change) == (Format.SAGE, None)
     assert (staged.name_change, staged.hero_change) == (None, (DORINTHEA, GRAVY))
     confirm_sync(session, db, staged)
@@ -603,7 +643,10 @@ def test_name_hero_and_format_changes_staged_then_applied(
     parsed = text_parsed(
         db, name="Gravy deck", hero=GRAVY.name, fmt="Silver Age", link=LINK
     )
-    staged = stage_sync(session, db, parsed, SyncTarget(deck_id))
+    target = SyncTarget(deck_id)
+    with pytest.raises(SyncError, match="can't change a deck's hero"):
+        stage_sync(session, db, parsed, target)
+    staged = stage_sync(session, db, parsed, target, allow_hero_change=True)
     assert staged.name_change == ("My deck", "Gravy deck")
     assert staged.format_change == (Format.CC, Format.SAGE)
     assert staged.hero_change == (DORINTHEA, GRAVY)
@@ -846,6 +889,15 @@ def test_stale_when_the_split_mode_changed(session: Session, db: CardDatabase) -
     session.commit()
     with pytest.raises(StaleSyncError, match="PDF split mode"):
         confirm_sync(session, db, staged)
+    session.rollback()
+
+    # A text-only stage doesn't depend on the mode: still current.
+    staged = stage_sync(session, db, text_parsed(db, name="Y"), SyncTarget(deck_id))
+    set_pdf_split_mode(session, get_deck(session, deck_id), PdfSplitMode.INFER)
+    session.commit()
+    confirm_sync(session, db, staged)
+    session.commit()
+    assert get_deck(session, deck_id).name == "Y"
 
 
 def test_stale_loadout_choice_or_card_data(session: Session, db: CardDatabase) -> None:
@@ -1006,7 +1058,7 @@ def test_hero_change_clears_the_loadout_choice(
     set_loadout_choice(session, get_deck(session, deck_id), {PARRY: 1})
     session.commit()
     gravy = text_parsed(db, hero=GRAVY.name, arena=TWO_WEAPONS)
-    staged = stage_sync(session, db, gravy, SyncTarget(deck_id))
+    staged = stage_sync(session, db, gravy, SyncTarget(deck_id), allow_hero_change=True)
     assert staged.kept_choice is None
     assert isinstance(staged.loadout, NeedsChoice)
     with pytest.raises(SyncError, match="pick a default loadout"):
@@ -1016,7 +1068,9 @@ def test_hero_change_clears_the_loadout_choice(
     deck = get_deck(session, deck_id)
     assert decode_choice(deck.default_loadout_choice) == Counter({TALISHAR: 1})
 
-    staged = stage_sync(session, db, text_parsed(db), SyncTarget(deck_id))
+    staged = stage_sync(
+        session, db, text_parsed(db), SyncTarget(deck_id), allow_hero_change=True
+    )
     assert staged.hero_change == (GRAVY, DORINTHEA)
     assert isinstance(staged.loadout, DerivedLoadout)
     confirm_sync(session, db, staged)

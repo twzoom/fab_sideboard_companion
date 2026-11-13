@@ -8,9 +8,14 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   constraint (give uq/ck a short name, the table is prefixed); batch migrations need names. Autogenerate emits check
   constraints inside a new `create_table` but does not detect added or changed ones on existing tables: an enum
   value change needs a hand-written batch migration recreating the named check.
-  `deck` is `sqlite_autoincrement` (ids never reused): its PK is inline and unnamed (no `pk_deck`). Reflection
-  drops AUTOINCREMENT, so every batch recreate of `deck` must pass `table_kwargs={"sqlite_autoincrement": True}`
-  (the head-vs-`create_all` test checks it).
+  `deck` is `sqlite_autoincrement` (ids never reused): its PK is inline and unnamed (no `pk_deck`). Every batch
+  recreate of `deck` must (1) pass `table_kwargs={"sqlite_autoincrement": True}` (reflection drops AUTOINCREMENT;
+  the head-vs-`create_all` test checks it) and (2) keep the sequence: the drop deletes its `sqlite_sequence` row
+  and the copy reseeds it from max(id), so a deleted deck's id would come back. Save `SELECT seq FROM
+  sqlite_sequence WHERE name = 'deck'` before the batch; after it, if saved, `DELETE FROM sqlite_sequence WHERE
+  name = 'deck'` then `INSERT INTO sqlite_sequence (name, seq) SELECT 'deck', max(:saved, coalesce(max(id), 0))
+  FROM deck` (copy `_saved_deck_seq`/`_restore_deck_seq` from `0002`: revisions don't import the app).
+  `test_deleted_deck_ids_stay_used_through_later_migrations` fails when a revision forgets it.
   SQLite enforces foreign keys only with `PRAGMA foreign_keys=ON`. JSON columns (`default_loadout_choice`) are not
   change-tracked: assign a fresh `encode_choice(...)`, never edit in place. UNIQUE is checked per statement and
   the unit of work updates in PK order: moving a Fabrary link between decks = clear the holder, `session.flush()`,

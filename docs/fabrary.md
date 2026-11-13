@@ -35,7 +35,7 @@ impersonating the website.
   deck holding it has it cleared, with a note in the review, and keeps everything else.
 - A text sync keeps the last approved main/side split. A PDF sync follows the deck's PDF split mode: infer
   (default) infers it again and proposes the differences as staged changes the user confirms; keep carries the
-  last approved split over like a text sync (the matchups are not used). A re-dropped PDF's matchups serve only
+  last approved split over like a text sync (the matchups are only checked, not used for the split). A re-dropped PDF's matchups serve only
   that inference (never re-imported).
 - A card missing from the pinned card data (set "Usurp the Shadow Throne", incl. Soul of Existence, upstream
   PR #553) fails the import with a clear message; no provisional fallback from the card vault for now.

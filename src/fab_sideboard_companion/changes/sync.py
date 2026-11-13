@@ -45,7 +45,7 @@ Rules (spec "Deck import & sync", owner decisions 2026-11-13):
 """
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -402,7 +402,8 @@ class StagedSync:
     confirm) and there is no hero change. ``split_notes`` keeps only
     ``KEPT_SPLIT_NOTES``; ``warnings`` are the import's. ``split_mode`` is how
     a sync with a PDF set the split (the target deck's ``pdf_split_mode``,
-    ``INFER`` for a new deck), ``None`` without a PDF (see ``split_label``).
+    ``INFER`` for a new deck), ``None`` without a PDF (see ``split_label``);
+    ``pdf_has_matchups`` whether that PDF has any (False without a PDF).
     ``deck_link`` is the
     export's link and ``link_holder`` the deck holding it when staged (maybe
     the target itself). ``loadout`` is ``derive_default`` of the new main
@@ -423,6 +424,7 @@ class StagedSync:
     split_notes: tuple[SplitNote, ...]
     warnings: tuple[str, ...]
     split_mode: PdfSplitMode | None
+    pdf_has_matchups: bool
     deck_link: str | None
     link_holder: DeckRef | None
     loadout: DerivedLoadout | NeedsChoice
@@ -437,6 +439,8 @@ class StagedSync:
     @property
     def split_label(self) -> str:
         """Return where the staged main/sideboard split comes from, for the review."""
+        if self.split_mode is PdfSplitMode.INFER and not self.pdf_has_matchups:
+            return "Split: the PDF has no matchups, everything in main"
         if self.split_mode is PdfSplitMode.INFER:
             return "Split: inferred from Fabrary's matchups"
         if self.before is not None:
@@ -550,6 +554,8 @@ def stage_sync(
     database: CardDatabase,
     parsed: ParsedExports,
     target: SyncTarget,
+    *,
+    allow_hero_change: bool = False,
 ) -> StagedSync:
     """Stage a sync of ``parsed`` into ``target``; save nothing.
 
@@ -559,12 +565,18 @@ def stage_sync(
     ``INFER`` infers the split again from the matchups, ``KEEP`` carries the
     last approved split over as a text sync does. A new deck always infers.
 
+    A sync never changes a deck's hero: an existing ``target`` with another
+    hero than the export's is refused unless ``allow_hero_change`` (the hidden
+    engine support for a hero swap, plan "Future"; ``pick_target`` never
+    offers such a target).
+
     Raises:
         ImportFailed: building the deck failed (only ``previous``-related
             problems are left after ``parse_exports``).
         StaleSyncError: the target deck no longer exists.
-        SyncError: the last approved version is missing or no longer fits
-            the card data.
+        SyncError: the target deck has another hero (without
+            ``allow_hero_change``); the last approved version is missing or no
+            longer fits the card data.
         ValueError: ``database`` has no ``version``.
 
     """
@@ -577,6 +589,13 @@ def stage_sync(
     if target.deck_id is not None:
         deck = _load(session, target.deck_id, "deck")
         before = _state(session, deck)
+        if before.hero != parsed.hero_key and not allow_hero_change:
+            msg = (
+                f"{deck.name} is a {before.hero} deck, but the export's hero is "
+                f"{parsed.hero_key}. A sync can't change a deck's hero: import it "
+                "as a new deck."
+            )
+            raise SyncError(msg)
         previous = _previous(session, deck, database)
     split_mode: PdfSplitMode | None = None
     if parsed.pdf is not None:
@@ -605,6 +624,7 @@ def stage_sync(
         ),
         warnings=imported.warnings,
         split_mode=split_mode,
+        pdf_has_matchups=parsed.pdf is not None and bool(parsed.pdf.matchups),
         deck_link=link,
         link_holder=None if holder is None else DeckRef(_deck_id(holder), holder.name),
         loadout=derive_default(
@@ -665,11 +685,14 @@ def _check_current(
         raise StaleSyncError(msg)
     if staged.before is not None:
         deck = _load(session, staged.before.deck_id, "deck")
-        if _state(session, deck) != staged.before:
+        now = _state(session, deck)
+        if staged.split_mode is None:  # no PDF: the split mode played no part
+            now = replace(now, pdf_split_mode=staged.before.pdf_split_mode)
+        if now != staged.before:
             msg = (
                 f"{deck.name} changed since this sync was staged (a newer "
                 "version, or another name, format, hero, link, loadout choice, "
-                "PDF split mode or card data version); stage it again"
+                "PDF split mode (with a PDF) or card data version); stage it again"
             )
             raise StaleSyncError(msg)
     else:

@@ -18,7 +18,8 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
   `card_db_version`, the export link's holder and the newest deck id). Staging needs a non-empty
   `CardDatabase.version` (set by `load`; fixtures have None: tests wrap the sample DB with
   `CardDatabase(cards, version=...)`).
-- Deck ids are AUTOINCREMENT (never reused, `delete_deck` exists): `newest_deck_id` reads `sqlite_sequence`, the
+- Deck ids are AUTOINCREMENT (never reused while migrations keep the sequence, store/CLAUDE.md;
+  `delete_deck` exists): `newest_deck_id` reads `sqlite_sequence`, the
   highest id ever given, so a deck created and deleted between a new-deck stage and its confirm still makes the
   stage stale. Don't switch it back to `max(Deck.id)`.
 - Target (T26b, owner 2026-11-13): `pick_target(session, parsed, open_deck_id=None)` never raises: the link
@@ -27,10 +28,13 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
   else `DeckChoice(reason, options, preselected)`: "new deck" first, then decks with `parsed.hero_key` and, when
   `parsed.stated_format` is set (text export), that format. `open_deck_id` only sets `preselected` when it is an
   option (unknown ids ignored). Hero-change support stays in `stage_sync`/`confirm_sync` (and its tests) but is
-  never offered: don't add other-hero decks to the choice.
+  hidden: `stage_sync` refuses another hero unless `allow_hero_change=True` (keyword-only, only those tests pass
+  it); don't add other-hero decks to the choice.
 - Split mode: a PDF sync of an existing deck passes `keep_split=deck.pdf_split_mode is KEEP` to `build_deck`; a new
-  deck always infers. `StagedSync.split_mode` (None without a PDF) and `.split_label` feed the review. KEEP gives
-  only carry-over notes (dropped like a text sync's): no `UNUSED_SIDEBOARD`/`SIZE_MISMATCH`.
+  deck always infers. `StagedSync.split_mode` (None without a PDF), `.pdf_has_matchups` and `.split_label` feed
+  the review. KEEP gives only carry-over notes (dropped like a text sync's): no `UNUSED_SIDEBOARD`/`SIZE_MISMATCH`
+  (provisional, pending owner confirmation). The stale check compares `pdf_split_mode` only for a stage with a
+  PDF (`split_mode` set).
 - `StagedSync.link_warning`: the review's WARNING when an existing deck's own link is replaced (owner
   2026-11-13); `deck_changes()` still lists the plain change line.
 - Sync rules: the review drops T18's `NEW_CARD`/`COUNT_CHANGED` split notes (the diff repeats them). A PDF-only

@@ -42,10 +42,24 @@ depends_on = None
 
 
 def upgrade() -> None:
+    # Keep AUTOINCREMENT and the sequence (store/CLAUDE.md, migration 0002).
+    bind = op.get_bind()
+    saved = bind.execute(
+        sa.text("SELECT seq FROM sqlite_sequence WHERE name = 'deck'")
+    ).scalar()
     with op.batch_alter_table(
         "deck", recreate="always", table_kwargs={{"sqlite_autoincrement": True}}
     ) as batch_op:
         batch_op.add_column(sa.Column({column!r}, sa.String(), nullable=True))
+    if saved is not None:
+        bind.execute(sa.text("DELETE FROM sqlite_sequence WHERE name = 'deck'"))
+        bind.execute(
+            sa.text(
+                "INSERT INTO sqlite_sequence (name, seq)"
+                " SELECT 'deck', max(:saved, coalesce(max(id), 0)) FROM deck"
+            ),
+            {{"saved": saved}},
+        )
 {extra}
 
 
@@ -339,6 +353,45 @@ def test_decks_at_0001_upgrade_to_head(tmp_path: Path) -> None:
         connection.commit()
         assert cursor.lastrowid == 8
     assert _rows(target, "SELECT deck_id FROM deckversion WHERE id = 4") == []
+    assert _rows(target, "SELECT * FROM deckversioncard WHERE version_id = 4") == []
+    assert _count(target, "deckversioncard") == len(cards) - 1
+
+
+_NEW_DECK = (
+    "INSERT INTO deck (name, format, hero_name, hero_pitch, turn_order_default,"
+    " card_db_version, pdf_split_mode)"
+    " VALUES ('D', 'CC', 'Dorinthea', 0, 'second', 'v1', 'infer')"
+)
+
+
+@pytest.mark.parametrize(
+    "deleted", [(3,), (1, 2, 3)], ids=["highest-deleted", "all-deleted"]
+)
+def test_deleted_deck_ids_stay_used_through_later_migrations(
+    tmp_path: Path, versions: Path, deleted: tuple[int, ...]
+) -> None:
+    """A recreate of ``deck`` must restore ``sqlite_sequence`` (it lowers it).
+
+    Decks are saved at ``0002`` (the first AUTOINCREMENT revision), the newest
+    ones deleted, then every later real revision and ``zz_test`` run: the next
+    deck must still get a new id. A revision that forgets the restore fails.
+    """
+    target = tmp_path / "seq.db"
+    command.upgrade(db.alembic_config(target), "0002")
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute("PRAGMA foreign_keys=ON")
+        for _ in range(3):
+            connection.execute(_NEW_DECK)
+        connection.executemany("DELETE FROM deck WHERE id = ?", [(i,) for i in deleted])
+        connection.commit()
+    _write_test_revision(versions)
+    db.upgrade_database(target)
+    assert db.current_revision(target) == _TEST_REVISION
+    db.dispose_engines()
+    with closing(sqlite3.connect(target)) as connection:
+        cursor = connection.execute(_NEW_DECK)
+        connection.commit()
+        assert cursor.lastrowid == 4
 
 
 def test_downgrade_to_0001_keeps_the_decks(tmp_path: Path) -> None:

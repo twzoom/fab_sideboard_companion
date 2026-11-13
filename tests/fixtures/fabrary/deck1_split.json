@@ -1,0 +1,202 @@
+{
+  "cards": [
+    {
+      "main": 0,
+      "name": "Astral Etchings",
+      "pitch": 1,
+      "side": 2
+    },
+    {
+      "main": 1,
+      "name": "Balance of Justice",
+      "pitch": 0,
+      "side": 0
+    },
+    {
+      "main": 1,
+      "name": "Calming Gesture",
+      "pitch": 0,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Command and Conquer",
+      "pitch": 1,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Cosmic Duality",
+      "pitch": 3,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Crackle from Afar",
+      "pitch": 3,
+      "side": 0
+    },
+    {
+      "main": 1,
+      "name": "Crown of Providence",
+      "pitch": 0,
+      "side": 0
+    },
+    {
+      "main": 0,
+      "name": "Crown of Reflection",
+      "pitch": 0,
+      "side": 1
+    },
+    {
+      "main": 0,
+      "name": "Enigma Chimera",
+      "pitch": 3,
+      "side": 3
+    },
+    {
+      "main": 3,
+      "name": "Enlightened Strike",
+      "pitch": 1,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Fate Foreseen",
+      "pitch": 1,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Fleeing Starbreeze",
+      "pitch": 3,
+      "side": 0
+    },
+    {
+      "main": 1,
+      "name": "Fyendal's Spring Tunic",
+      "pitch": 0,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Gone in a Flash",
+      "pitch": 1,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Haze Bending",
+      "pitch": 3,
+      "side": 0
+    },
+    {
+      "main": 1,
+      "name": "Iris of Reality",
+      "pitch": 0,
+      "side": 0
+    },
+    {
+      "main": 1,
+      "name": "Lightning Greaves",
+      "pitch": 0,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Miraging Metamorph",
+      "pitch": 1,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Nourishing Glow",
+      "pitch": 3,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Phantasmaclasm",
+      "pitch": 1,
+      "side": 0
+    },
+    {
+      "main": 0,
+      "name": "Phantasmal Footsteps",
+      "pitch": 0,
+      "side": 1
+    },
+    {
+      "main": 1,
+      "name": "Reality Refractor",
+      "pitch": 0,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Restless Coalescence",
+      "pitch": 2,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Ripple Away",
+      "pitch": 3,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Shelter from the Storm",
+      "pitch": 1,
+      "side": 0
+    },
+    {
+      "main": 0,
+      "name": "Shimmering Mirage",
+      "pitch": 3,
+      "side": 3
+    },
+    {
+      "main": 3,
+      "name": "Shimmers of Silver",
+      "pitch": 3,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Sigil of Solace",
+      "pitch": 1,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Sink Below",
+      "pitch": 1,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Spears of Surreality",
+      "pitch": 1,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Spears of Surreality",
+      "pitch": 3,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Stardust Spike",
+      "pitch": 1,
+      "side": 0
+    },
+    {
+      "main": 3,
+      "name": "Warmonger's Diplomacy",
+      "pitch": 3,
+      "side": 0
+    }
+  ]
+}

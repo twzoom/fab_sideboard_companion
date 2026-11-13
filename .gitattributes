@@ -2,3 +2,5 @@
 data/cards/legality/** -text
 data/cards/legality.sha256 -text
 data/cards/card.sha256 -text
+# Fabrary export fixtures are compared byte for byte (emoji, line endings): never convert them.
+tests/fixtures/fabrary/** -text

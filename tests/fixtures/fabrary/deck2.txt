@@ -1,0 +1,52 @@
+Name: Latvia National Championship 2025 1st 🇱🇻
+Hero: Levia, Shadowborn Abomination
+Format: Classic Constructed
+
+Arena cards
+1x Apex Bonebreaker
+1x Carrion Husk
+1x Cloak of Darkness
+1x Gambler's Gloves
+1x Grasp of Darkness
+1x Hooves of the Shadowbeast
+1x Levia, Redeemed
+2x Mandible Claw
+1x Savage Sash
+1x Scabskin Leathers
+1x Scowling Flesh Bag
+1x Skullhorn
+1x Spoiled Skull
+
+Deck cards
+3x Boneyard Marauder (red)
+2x Command and Conquer (red)
+3x Dread Screamer (red)
+3x Endless Maw (red)
+2x Erase Face (red)
+1x Guardian of the Shadowrealm (red)
+1x Howl from Beyond (red)
+2x Pulping (red)
+3x Shadowrealm Horror (red)
+3x Swing Big (red)
+2x Wild Ride (red)
+1x Writhing Beast Hulk (red)
+2x Agile Windup (yellow)
+3x Beast Within (yellow)
+3x Bloodrush Bellow (yellow)
+3x Graveling Growl (yellow)
+3x Mark of the Beast (yellow)
+3x Send Packing (yellow)
+2x Barraging Beatdown (blue)
+3x Call to the Grave (blue)
+1x Convulsions from the Bellows of Hell (blue)
+3x Deadwood Rumbler (blue)
+2x Diabolic Offering (blue)
+1x Doomsday (blue)
+3x Dread Screamer (blue)
+2x Reckless Swing (blue)
+2x Snag (blue)
+1x Soul Harvest (blue)
+3x Wrecker Romp (blue)
+
+Made with love at the FaBrary
+See the full deck @ https://fabrary.net/decks/01ARZ3NDEKTSV4RRFFQ69G5FAV

@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T15
+**Next up:** T16
 
 ---
 
@@ -485,6 +485,15 @@ that is not `Done`.
   other decks). 4. Fixtures in `conftest.py` that return the paths/text.
 - **Done:** the fixtures are committed, a test checks the PDF text holds no name, GEM ID or pronouns, and every
   fixture card resolves in `CardDatabase`.
+- **Status:** Done (2026-11-13). Fixtures in `tests/fixtures/fabrary/` (`deck1.txt`, `deck2.txt`, `deck1.pdf`,
+  `deck1_split.json`; `.gitattributes` marks them `-text`). Only the footer id differs from the owner's exports
+  (placeholder id). The PDF is the owner's blanked export, unchanged: metadata is only Producer (jsPDF) and
+  CreationDate, no XMP. `deck1_split.json` is `{"cards": [{"name", "pitch" (0 = none), "main", "side"}]}` sorted
+  by name then pitch, 33 cards, main 70 + side 10 = 80; no hero (the API's `deckCards` doesn't list it; the hero
+  is in `deck1.txt`) and no tokens. `tests/importers/conftest.py` fixtures: `fabrary_dir`, `deck1_text_path`,
+  `deck1_text`, `deck1_pdf_path`, `deck2_text_path`, `deck2_text`, `deck1_split_path`, `deck1_split` (list of
+  dicts). `tests/importers/test_fabrary_fixtures.py` holds a minimal `parse_cards` helper (T16 replaces it).
+  All fixture cards resolve in pinned v8.2.0. `pdfplumber` added as a core dependency (T17).
 
 ### T16: Fabrary text export parser
 

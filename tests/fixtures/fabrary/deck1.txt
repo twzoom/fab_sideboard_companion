@@ -1,0 +1,43 @@
+Name: Current
+Hero: Zyggy Starlight
+Format: Classic Constructed
+
+Arena cards
+1x Balance of Justice
+1x Calming Gesture
+1x Crown of Providence
+1x Crown of Reflection
+1x Fyendal's Spring Tunic
+1x Iris of Reality
+1x Lightning Greaves
+1x Phantasmal Footsteps
+1x Reality Refractor
+
+Deck cards
+2x Astral Etchings (red)
+3x Command and Conquer (red)
+3x Enlightened Strike (red)
+3x Fate Foreseen (red)
+3x Gone in a Flash (red)
+3x Miraging Metamorph (red)
+3x Phantasmaclasm (red)
+3x Shelter from the Storm (red)
+3x Sigil of Solace (red)
+3x Sink Below (red)
+3x Spears of Surreality (red)
+3x Stardust Spike (red)
+3x Restless Coalescence (yellow)
+3x Cosmic Duality (blue)
+3x Crackle from Afar (blue)
+3x Enigma Chimera (blue)
+3x Fleeing Starbreeze (blue)
+3x Haze Bending (blue)
+3x Nourishing Glow (blue)
+3x Ripple Away (blue)
+3x Shimmering Mirage (blue)
+3x Shimmers of Silver (blue)
+3x Spears of Surreality (blue)
+3x Warmonger's Diplomacy (blue)
+
+Made with love at the FaBrary
+See the full deck @ https://fabrary.net/decks/01ARZ3NDEKTSV4RRFFQ69G5FAV

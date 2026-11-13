@@ -54,6 +54,7 @@
   {"card_id":"oldhim","name":"Oldhim","pitch":0,"cc":"not legal","sage":"banned","checked":true},
   {"card_id":"oscilio","name":"Oscilio","pitch":0,"cc":"not legal","sage":"banned","checked":true},
   {"card_id":"parry-blade","name":"Parry Blade","pitch":0,"cc":"legal","sage":"legal"},
+  {"card_id":"puffin","name":"Puffin","pitch":0,"cc":"not legal","sage":"legal"},
   {"card_id":"scurv-stowaway","name":"Scurv, Stowaway","pitch":0,"cc":"not legal","sage":"legal"},
   {"card_id":"singularity-1--teklovossen-the-mechropotent","name":"Singularity","pitch":1,"cc":"legal","sage":"not legal"},
   {"card_id":"sink-below-1","name":"Sink Below","pitch":1,"cc":"legal","sage":"banned"},

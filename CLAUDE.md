@@ -102,7 +102,7 @@ After creating/modifying Python files:
 - **Card pool (T11, `formats/validate.py`):** a card's classes + talents must be a subset of the hero's (plus the
   hero's Essence); generic cards fit anyone; a hybrid card (`A / B`) needs one side; `[X] Specialization` needs hero
   moniker X; a type line naming a hero moniker (`Scurv Companion`, `Arakni Mentor`: `Card.named_heroes`, monikers
-  derived from the heroes in the card set) needs that moniker too. Hero deckbuilding text: only Emperor's (red only)
+  from hero names and Specialization keywords in the card set) needs that moniker too. Hero deckbuilding text: only Emperor's (red only)
   is applied (`domain/hero_restrictions.py`); Shiyana, Brutus, ... are not.
 - **Flags:** Error blocks Ready; Warning blocks Ready until acknowledged; Info never blocks.
 - **Matchup status:** Ready / Needs attention / Archived. Never delete a matchup automatically.

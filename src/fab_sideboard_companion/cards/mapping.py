@@ -234,18 +234,31 @@ def map_essence(raw: RawCard) -> frozenset[str]:
 
 
 def hero_monikers(raw_cards: Iterable[RawCard]) -> frozenset[str]:
-    """Return the monikers of the heroes in the card data, as slugs.
+    """Return the hero monikers known from the card data, as slugs.
 
-    A hero's moniker is taken to be its name before the first comma (CR 2.7.3;
-    ``Scurv, Stowaway`` has ``scurv``, ``Ser Boltyn, Breaker of Dawn`` has
-    ``ser-boltyn``); a name without a comma is used whole (``arakni``,
-    ``dorinthea-ironsong``). Demi-Heroes are not heroes.
+    Two sources (CR 2.7.3 has no moniker field in the data):
+
+    * each hero's name before the first comma (``Scurv, Stowaway`` has
+      ``scurv``, ``Ser Boltyn, Breaker of Dawn`` has ``ser-boltyn``); a name
+      without a comma is used whole (``arakni``, ``dorinthea-ironsong``);
+    * every moniker a ``"[X] Specialization"`` keyword names (``boltyn``,
+      ``victor``, ``data-doll``; ``"Dromai or Fai"`` names two), which covers
+      monikers that are only part of a hero's name.
+
+    Demi-Heroes are not heroes.
     """
-    return frozenset(
-        to_slug(raw.name.split(",", 1)[0])
-        for raw in raw_cards
-        if "hero" in _slugs(raw.types)
-    )
+    monikers: set[str] = set()
+    for raw in raw_cards:
+        if "hero" in _slugs(raw.types):
+            monikers.add(to_slug(raw.name.split(",", 1)[0]))
+        for keyword in _slugs(raw.card_keywords):
+            if keyword.endswith(_SPECIALIZATION_SUFFIX):
+                named = keyword.removesuffix(_SPECIALIZATION_SUFFIX)
+                monikers.update(named.split("-or-"))
+    return frozenset(monikers)
+
+
+_SPECIALIZATION_SUFFIX = "-specialization"
 
 
 _TYPE_LINE_SEPARATORS = frozenset({"-", "/", "//"})

@@ -42,6 +42,7 @@ AURORA = CardKey("Aurora, Shooting Star")  # Elemental Runeblade, Living Legend
 KANO = CardKey("Kano")  # young Wizard
 EMPEROR = CardKey("Emperor, Dracai of Aesir")  # only red cards; not CC legal
 SCURV = CardKey("Scurv, Stowaway")  # young Pirate Thief; not CC legal
+PUFFIN = CardKey("Puffin")  # young Pirate Mechanologist; not CC legal
 
 SINK_BELOW = CardKey("Sink Below", Pitch.RED)  # Generic
 STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)  # Dorinthea Spec.
@@ -64,6 +65,7 @@ GOLDFIN_HARPOON = CardKey("Goldfin Harpoon")  # pitchless Pirate Ranger deck car
 EVO_BATTERY = CardKey("Evo Battery Pack", Pitch.YELLOW)  # Evo deck equipment
 SINGULARITY = CardKey("Singularity", Pitch.RED)  # flips into a Demi-Hero
 STICKY_FINGERS = CardKey("Sticky Fingers")  # "Scurv Companion", off-hand loadout
+POLLY = CardKey("Polly Cranka")  # "Puffin Companion", off-hand loadout
 
 LEGAL_MAIN = {SINK_BELOW: 3, STEELBLADE: 3, BIT_OFF: 3}
 LEGAL_LOADOUT = {PARRY_BLADE: 1, ARCANE_LANTERN: 1}
@@ -265,6 +267,14 @@ def test_specialization_and_named_hero_messages(card_db: CardDatabase) -> None:
         "Sticky Fingers is a Scurv card (its type line names the hero), "
         "not for Dorinthea Ironsong"
     )
+
+
+def test_polly_cranka_is_for_puffin(card_db: CardDatabase) -> None:
+    polly = card_db.get(POLLY)
+    assert card_pool_flags(polly, card_db.get(PUFFIN)) == []
+    flags = card_pool_flags(polly, card_db.get(SCURV))
+    assert [f.code for f in flags] == [NAMED_HERO_MISMATCH]
+    assert "is a Puffin card" in flags[0].message
 
 
 def test_named_hero_and_class_checks_are_independent(card_db: CardDatabase) -> None:

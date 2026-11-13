@@ -6218,5 +6218,137 @@
     "tcgplayer_url": "https://www.tcgplayer.com/product/635614?Language=English&Printing=Normal"
    }
   ]
+ },
+ {
+  "unique_id": "m8MzjMMWBw88jJj9gt9Qj",
+  "name": "Puffin",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "20",
+  "intelligence": "4",
+  "arcane": "",
+  "types": [
+   "Pirate",
+   "Mechanologist",
+   "Hero",
+   "Young"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [
+   "Action"
+  ],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Action** - {t}, destroy a Gold you control: Create a Golden Cog token.\n\nThe second time you crank each turn, draw a card.",
+  "functional_text_plain": "Action - {t}, destroy a Gold you control: Create a Golden Cog token.\nThe second time you crank each turn, draw a card.",
+  "type_text": "Pirate Mechanologist Hero - Young",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": false,
+  "commoner_legal": true,
+  "ll_legal": false,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "8qdmprPg7kckn8ktMTKQh",
+   "H6nDPCh7gTgWLfzGdhHB7"
+  ],
+  "printings": [
+   {
+    "unique_id": "DH9kqqWkkRpmrqndc67DQ",
+    "set_printing_unique_id": "7BqWG8Lr8FRNHwWtP8GN6",
+    "id": "SEA002",
+    "set_id": "SEA",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "B",
+    "expansion_slot": false,
+    "artists": [
+     "Arif Wijaya"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2025-SEA/EN/SEA002.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "638041",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/638041?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "RJkGKT6hmFj8GDHkQRkfR",
+    "set_printing_unique_id": "7BqWG8Lr8FRNHwWtP8GN6",
+    "id": "SEA002",
+    "set_id": "SEA",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "V",
+    "expansion_slot": false,
+    "artists": [
+     "Arif Wijaya"
+    ],
+    "art_variations": [
+     "FA"
+    ],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2025-SEA/EN/SEA002_V2.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "634586",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/634586?Language=English&Printing=Cold+Foil",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "nHhpnRhmkNDpnczhBN6r7",
+      "is_front": true,
+      "is_DFC": false
+     }
+    ]
+   },
+   {
+    "unique_id": "nHhpnRhmkNDpnczhBN6r7",
+    "set_printing_unique_id": "7BqWG8Lr8FRNHwWtP8GN6",
+    "id": "SEA002",
+    "set_id": "SEA",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "V",
+    "expansion_slot": false,
+    "artists": [
+     "Arif Wijaya"
+    ],
+    "art_variations": [
+     "FA"
+    ],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2025-SEA/EN/SEA002_V2_BACK.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "634586",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/634586?Language=English&Printing=Cold+Foil",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "nHhpnRhmkNDpnczhBN6r7",
+      "is_front": false,
+      "is_DFC": false
+     }
+    ]
+   }
+  ]
  }
 ]

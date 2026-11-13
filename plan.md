@@ -280,6 +280,10 @@ that is not `Done`.
   `"Ruu'di"`; "a Kassai Specialization", "class/talent Assassin/Chaos"). Fixture: added Scurv, Stowaway and
   Sticky Fingers verbatim (+ vault rows); 63 cards; `card_db.heroes(SAGE)` is now Kano and Scurv. Tests also cover
   Emperor with Evo deck equipment (restricted) and Singularity (allowed) and equipment copies across zones.
+  **Review round 2 (2026-11-12):** `hero_monikers` also takes every moniker named by a Specialization keyword
+  (`boltyn`, `victor`, `genis`, `data-doll`, ...), so monikers that are only part of a hero's name are known; the
+  Data Doll gap above is closed. Pinned data: still exactly the 3 cards above. Fixture: added Puffin verbatim (+
+  vault row; 64 cards), so Polly Cranka is Puffin-only in tests; `card_db.heroes(SAGE)` is Kano, Puffin, Scurv.
 
 ### T12: Loadout model + slot validation
 

@@ -86,7 +86,8 @@ Lightning"`) on 19 heroes maps to `Card.essence`; `Bravo, Star of the Show` has 
 **Hero-named types:** three type lines name a hero (v8.2.0): `Sticky Fingers` (`"Scurv Companion - Off-Hand
 Ally"`), `Polly Cranka` (`"Puffin Companion - Off-Hand Ally"`) and `The Hand that Pulls the Strings` (`"Arakni
 Mentor"`). The hero word is in `types` like any other; `map_named_heroes` matches runs of type words against the
-hero monikers of the card set (name before the first comma, `hero_monikers`) into `Card.named_heroes`. Only whole
+hero monikers of the card set (`hero_monikers`: each hero's name before the first comma, plus
+every moniker a Specialization keyword names) into `Card.named_heroes`. Only whole
 monikers match, so `"Omens of the Third Age Macro"` does not name `Kassai of the Golden Sand`.
 
 **Legendary** is the keyword `"Legendary"` in `card_keywords` (91 cards), not a rarity: legendary cards

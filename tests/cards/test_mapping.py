@@ -440,10 +440,9 @@ def test_named_heroes(cards: dict[CardKey, Card]) -> None:
     """A type line naming a hero moniker (owner decision 2026-11-12)."""
     assert cards[CardKey("Sticky Fingers")].named_heroes == {"scurv"}
     assert cards[CardKey("Scurv, Stowaway")].named_heroes == frozenset()
-    # Puffin is not in the fixture, so Polly Cranka ("Puffin Companion") is free.
-    assert cards[CardKey("Polly Cranka")].named_heroes == frozenset()
+    assert cards[CardKey("Polly Cranka")].named_heroes == {"puffin"}
     named = {key.name for key, card in cards.items() if card.named_heroes}
-    assert named == {"Sticky Fingers"}
+    assert named == {"Sticky Fingers", "Polly Cranka"}
 
 
 def test_hero_monikers() -> None:
@@ -452,6 +451,15 @@ def test_hero_monikers() -> None:
         for name in ("Scurv, Stowaway", "Kano", "Dorinthea Ironsong", "Parry Blade")
     ]
     assert hero_monikers(raws) == {"scurv", "kano", "dorinthea-ironsong"}
+
+
+def test_hero_monikers_include_specializations() -> None:
+    """Specialization keywords add monikers that are only part of a name."""
+    steelblade = RawCard.model_validate(_raw("Glistening Steelblade", "2"))
+    two = steelblade.model_copy(
+        update={"card_keywords": ["Dromai or Fai Specialization"]}
+    )
+    assert hero_monikers([steelblade, two]) == {"dorinthea", "dromai", "fai"}
 
 
 MONIKERS = frozenset({"scurv", "arakni", "ser-boltyn", "kassai-of-the-golden-sand"})

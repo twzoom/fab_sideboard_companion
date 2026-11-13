@@ -171,3 +171,7 @@ After creating/modifying Python files:
   failures are `ImportFailed` (alias of `ImportFailedError`) whose `.problems` keep line/page/matchup locations.
   Exports that differ stop the import; `previous` is used only without a PDF. Don't keep `read_pdf_pages` output.
   `parse_exports` ends with a dry build, so input errors fail at parse and `build_deck` only on `previous`.
+- Store tables (`store/models.py`) use default table names (`deck`, `deckversion`, `deckversioncard`; an explicit
+  `__tablename__` fails pyrefly). Pitch is an int 0-4 NOT NULL with a CHECK, enums are VARCHAR + CHECK of the
+  values, timestamps use `UtcDateTime` (naive datetimes rejected). Name every constraint (batch migrations need
+  it). SQLite enforces foreign keys only with `PRAGMA foreign_keys=ON` (the test engine and T22's engine set it).

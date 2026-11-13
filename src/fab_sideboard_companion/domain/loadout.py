@@ -662,6 +662,30 @@ def _conflicts(
     return conflicts
 
 
+def _trim_copies(
+    equipment: Counter[CardKey], cards: CardDatabase, hero: CardKey
+) -> Counter[CardKey]:
+    """Drop extra copies of one key that only compete with each other.
+
+    When every candidate of an overflowing zone or the hands is a copy of the
+    same key, any selection gives the same loadout, so no choice is needed:
+    equip as many copies as fit and leave the rest in the sideboard. Mixed
+    candidates and modular items are left alone.
+    """
+    placement = _place(equipment, cards)
+    trimmed = Counter(equipment)
+    for keys in placement.zones.values():
+        if len(keys) > 1 and len(set(keys)) == 1:
+            trimmed[keys[0]] = 1
+    hands = placement.hands
+    if len(hands) > 1 and len(set(hands)) == 1:
+        for count in range(len(hands), 0, -1):
+            if not validate(Loadout(hands=(hands[0],) * count), cards, hero):
+                trimmed[hands[0]] = count
+                break
+    return trimmed
+
+
 def _dropped_flags(dropped: tuple[CardKey, ...]) -> FlagSet:
     if not dropped:
         return FlagSet()
@@ -704,7 +728,10 @@ def derive_default(
 
     Without a ``choice``: a ``DerivedLoadout`` of all the main equipment when
     it passes ``validate``, else ``NeedsChoice`` describing each overflowing
-    slot group.
+    slot group. Extra copies of one key that only compete with each other
+    (three one-handed weapons for two hands, two copies of a head piece) are
+    not a choice: as many as fit are equipped and the rest stay unequipped,
+    without a flag (owner statement 2026-11-12).
 
     With a ``choice`` (the saved selection, normally a sub-multiset of
     ``main_equipment``): keys and excess copies no longer in the main equipment
@@ -724,7 +751,7 @@ def derive_default(
     a hero. The result is deterministic.
     """
     equipment = _counts(main_equipment, "main equipment")
-    full = _place(equipment, cards)
+    full = _place(_trim_copies(equipment, cards, hero), cards)
     conflicts = _conflicts(full, cards, hero)
     dropped: tuple[CardKey, ...] = ()
     if choice is not None:
@@ -738,5 +765,7 @@ def derive_default(
     if not conflicts:
         return _derived(full.loadout(), equipment, cards, hero, dropped)
     contested = {key for conflict in conflicts for key in conflict.candidates}
-    fixed = tuple(key for key in sorted(equipment.elements()) if key not in contested)
+    kept = [*full.hands, *full.modular]
+    kept += [key for keys in full.zones.values() for key in keys]
+    fixed = tuple(key for key in sorted(kept) if key not in contested)
     return NeedsChoice(tuple(conflicts), fixed, dropped, _dropped_flags(dropped))

@@ -107,8 +107,9 @@ def test_derivation_properties(card_db: CardDatabase, data: st.DataObject) -> No
             for conflict in result.options:
                 union |= Counter(conflict.candidates)
             assert not set(result.fixed) & set(union)
-            assert sorted((Counter(result.fixed) + union).elements()) == sorted(
-                main.elements()
-            )
+            covered = Counter(result.fixed) + union
+            # Only spare copies of an already covered key may be left out.
+            assert covered <= main
+            assert set(covered) == set(main)
         expected_dropped = (stale,) if chosen and stale and stale not in main else ()
         assert result.dropped == expected_dropped

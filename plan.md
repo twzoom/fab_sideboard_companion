@@ -393,6 +393,7 @@ that is not `Done`.
   `displacing` message names the item `assign_modular` actually puts in the open zone ("... shifting modular items
   so Adaptive Plating moves to legs" when it is not the displaced one). Fixture: added `Adaptive Dissolver`
   (verbatim, + vault row); the property test draws it too.
+Follow-up (2026-11-12, owner statement): extra copies of a weapon or equipment piece are normal (a hero may bring  3x a 1H weapon with 2 hands; format copy limit and Legendary 1 still apply). A conflict whose candidates are all  copies of one key is a forced pick, not a choice: `derive_default` equips as many as fit (zone 1, hands up to the  hero's slots, one quiver) and leaves the rest unequipped, no flag (`_trim_copies`). Mixed candidates (3x Ball  Breaker + Parry Blade, bow + 2 quivers) and modular conflicts are unchanged (modular candidates include zoned items,  so left as an owner question). `NeedsChoice.fixed` counts the trimmed copies; an explicit `{key: 2}` of 3 works.
 
 ### T13a: Legality from the official card vault
 

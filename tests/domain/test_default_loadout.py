@@ -308,3 +308,80 @@ def test_choice_leaving_quiver_and_modular_out_warns(card_db: CardDatabase) -> N
         (FlagLevel.WARNING, SPARE_MODULAR, str(PLATING)),
     }
     assert len(result.flags.blocking()) == 2
+
+
+@pytest.mark.parametrize("copies", [3, 4])
+def test_extra_one_handed_copies_need_no_choice(
+    card_db: CardDatabase, copies: int
+) -> None:
+    """Spare copies of a 1H weapon stay unequipped, without a flag or a choice."""
+    result = derived(derive_default({BALL_BREAKER: copies}, card_db, HERO))
+    assert result == DerivedLoadout(Loadout(hands=(BALL_BREAKER, BALL_BREAKER)))
+    assert not result.flags
+
+
+def test_extra_copies_with_other_slots_filled(card_db: CardDatabase) -> None:
+    """Trimmed copies do not stop other conflicts from being reported."""
+    main = Counter({BALL_BREAKER: 3, CHEST: 1, CHEST_2: 1})
+    result = derive_default(main, card_db, HERO)
+    assert isinstance(result, NeedsChoice)
+    assert [c.subject for c in result.options] == ["chest"]
+    assert result.fixed == (BALL_BREAKER, BALL_BREAKER)
+
+
+def test_kayo_equips_one_of_many_copies(card_db: CardDatabase) -> None:
+    """Kayo's single weapon zone takes one copy of three."""
+    result = derived(derive_default({BALL_BREAKER: 3}, card_db, KAYO))
+    assert result == DerivedLoadout(Loadout(hands=(BALL_BREAKER,)))
+
+
+def test_two_handed_copies_equip_one(card_db: CardDatabase) -> None:
+    """Two copies of a 2H weapon equip one."""
+    result = derived(derive_default({ANOTHOS: 2}, card_db, HERO))
+    assert result == DerivedLoadout(Loadout(hands=(ANOTHOS,)))
+
+
+def test_extra_zone_copies_equip_one(card_db: CardDatabase) -> None:
+    """Two copies of a head piece equip one."""
+    result = derived(derive_default({HEAD: 2}, card_db, HERO))
+    assert result == DerivedLoadout(Loadout(head=HEAD))
+
+
+def test_extra_quiver_copies_equip_one(card_db: CardDatabase) -> None:
+    """Copies of one quiver follow the one-quiver rule (a bow stays a choice)."""
+    result = derived(derive_default({QUIVER: 2}, card_db, HERO))
+    assert result.loadout == Loadout(hands=(QUIVER,))
+    assert not result.flags
+
+
+def test_mixed_one_handed_still_need_choice(card_db: CardDatabase) -> None:
+    """Different 1H candidates are a real choice, with every copy listed."""
+    main = Counter({BALL_BREAKER: 3, PARRY_BLADE: 1})
+    result = derive_default(main, card_db, HERO)
+    assert isinstance(result, NeedsChoice)
+    assert result.options[0].candidates == (
+        BALL_BREAKER,
+        BALL_BREAKER,
+        BALL_BREAKER,
+        PARRY_BLADE,
+    )
+    pick = derived(derive_default(main, card_db, HERO, {BALL_BREAKER: 2}))
+    assert pick.loadout == Loadout(hands=(BALL_BREAKER, BALL_BREAKER))
+    assert not pick.flags
+
+
+def test_choice_of_two_from_three_copies(card_db: CardDatabase) -> None:
+    """An explicit choice of fewer copies than main holds is honoured."""
+    one = derived(derive_default({BALL_BREAKER: 3}, card_db, HERO, {BALL_BREAKER: 1}))
+    assert one.loadout == Loadout(hands=(BALL_BREAKER,))
+    two = derived(derive_default({BALL_BREAKER: 3}, card_db, HERO, {BALL_BREAKER: 2}))
+    assert two.loadout == Loadout(hands=(BALL_BREAKER, BALL_BREAKER))
+    assert not two.flags
+
+
+def test_stale_choice_ignored_when_copies_fit(card_db: CardDatabase) -> None:
+    """A stale choice is ignored when trimmed main no longer overflows."""
+    stale = {BALL_BREAKER: 1, HEAD: 1}
+    result = derived(derive_default({BALL_BREAKER: 3}, card_db, HERO, stale))
+    assert result.loadout == Loadout(hands=(BALL_BREAKER, BALL_BREAKER))
+    assert result.dropped == (HEAD,)

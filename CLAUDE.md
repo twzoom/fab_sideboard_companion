@@ -167,3 +167,6 @@ After creating/modifying Python files:
   `ImportedDeck`; errors are `FabraryDeckError(.errors)`. With both exports the text decklist is used and the PDF
   only for its matchups (caller ran `compare_decklists` and `check_cards`). Cut sheet names never prefix-match a
   back face. Every test that loads the pinned card DB (`pinned_card_db` fixture) is marked slow.
+- Import facade (`importers/__init__.py`): `parse_exports`/`parse_inputs` then `build_deck(db, parsed, previous)`; all
+  failures are `ImportFailed` (alias of `ImportFailedError`) whose `.problems` keep line/page/matchup locations.
+  Exports that differ stop the import; `previous` is used only without a PDF. Don't keep `read_pdf_pages` output.

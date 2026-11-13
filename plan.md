@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T19
+**Next up:** T21
 
 ---
 
@@ -730,6 +730,24 @@ that is not `Done`.
   `ImportFailed(reason)` with a message that says what to re-export or fix.
 - **Done:** `test_import_failed_message`, `test_text_only_pdf_only_and_both`, `test_mismatched_exports_stop` and
   `test_check_cards_runs` pass.
+- **Status:** Done (2026-11-13). Package `fab_sideboard_companion.importers` (`__init__.py`, everything in one
+  file). `parse_exports(database, text: str | bytes | None = None, pdf: bytes | Path | None = None) ->
+  ParsedExports` (the plan's signature plus a leading `database`, needed by `check_cards`); `parse_inputs(database,
+  *inputs)` for the one import box (sorts one or two inputs by `input_kind`, any order; two of a kind or a pasted
+  `%PDF-` string fail); `input_kind(data: str | bytes) -> InputKind` (`PDF` when it starts with `%PDF-`, else
+  `TEXT`); `ParsedExports(text, pdf, hero, deck_link)` (frozen dataclass; parsed exports only, no page-1 data);
+  `build_deck(database, parsed, previous: DeckList | None = None) -> ImportedDeck` (deviations: takes `database`;
+  T18's name `previous` kept, a `DeckList`, not a bare split; passed on only when `parsed.pdf is None`, a PDF
+  always re-infers). Errors: `ImportFailedError(ValueError)` with alias `ImportFailed` (N818 wants the suffix, as
+  with `UnknownCard`); `.reason` (= `str(error)`: "The text export can't be imported:", one `- ` line per problem,
+  then what to re-export) and `.problems` (the underlying messages with their `line N:`, `page N, line M:` or
+  `matchup 'X':` locations, hero/count lines for a mismatch). Text bytes are decoded as UTF-8 (BOM ok), else
+  cp1252. A PDF in the text slot, non-PDF bytes in the PDF slot, a missing file and a damaged PDF are
+  `ImportFailed`; nothing is stored beyond the parsed exports. Tests: `tests/importers/test_facade.py` (fast ones
+  on the sample DB; PDF and fixture tests are slow on `pinned_card_db`). For T21/T26/T27: a PDF-only import has
+  `deck_link=None` and the hero as the name; T26 calls `parse_exports`/`parse_inputs`, picks the target, then
+  `build_deck(db, parsed, previous)` with the target's last approved `DeckList`; T27 shows `ImportFailed.reason`
+  and may list `.problems`.
 
 ### T20: (merged into T19)
 

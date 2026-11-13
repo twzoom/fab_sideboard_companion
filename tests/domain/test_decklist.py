@@ -1,7 +1,6 @@
 """Tests for the DeckList model and its spec counting."""
 
 import copy
-import importlib
 import pickle
 from typing import TYPE_CHECKING, cast
 
@@ -168,14 +167,9 @@ def test_copy_deepcopy_and_pickle_round_trip(card_db: CardDatabase) -> None:
     for clone in (
         copy.copy(deck),
         copy.deepcopy(deck),
-        _unpickle(pickle.dumps(deck)),
+        pickle.loads(pickle.dumps(deck)),
     ):
         assert clone == deck
         assert hash(clone) == hash(deck)
         with pytest.raises(AttributeError):
-            clone.__setattr__(attr, ARAKNI)
-
-
-def _unpickle(data: bytes) -> object:
-    """Load our own bytes (looked up by name: ruff flags a direct call, S301)."""
-    return importlib.import_module("pickle").loads(data)
+            setattr(clone, attr, ARAKNI)

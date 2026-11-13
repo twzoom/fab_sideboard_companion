@@ -90,6 +90,7 @@ ignore = [
 ]
 "**/tests/**/*test*.py" = [
     "S101", # assert is needed for tests
+    "S301", # tests only unpickle bytes they just pickled
     "PLR2004", # magic value comparision is fine in tests
     "D103", # undocumented public function
     "ARG001", # unused function needed for pytest fixtures

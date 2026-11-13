@@ -59,7 +59,7 @@ def test_no_real_deck_links(fabrary_dir: Path) -> None:
         data = path.read_bytes()
         for found in link.findall(data):
             assert found == placeholder, path.name
-        if path.suffix == ".txt":
+        if path.suffix != ".pdf":
             assert set(bare.findall(data)) <= {placeholder}, path.name
     assert PLACEHOLDER_ID in (fabrary_dir / "deck1.txt").read_text(encoding="utf-8")
 

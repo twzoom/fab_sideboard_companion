@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 PLACEHOLDER_ID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+PDF_FIXTURES = ("deck1.pdf", "sage.pdf")
 
 
 def parse_cards(text: str) -> Counter[CardKey]:
@@ -23,9 +24,10 @@ def parse_cards(text: str) -> Counter[CardKey]:
     return Counter(parse_text_export(text).cards)
 
 
-def test_pdf_personal_fields_are_blank(deck1_pdf_path: Path) -> None:
+@pytest.mark.parametrize("name", PDF_FIXTURES)
+def test_pdf_personal_fields_are_blank(fabrary_dir: Path, name: str) -> None:
     """Full Name, GEM ID and Pronouns have no text after their labels."""
-    with pdfplumber.open(deck1_pdf_path) as pdf:
+    with pdfplumber.open(fabrary_dir / name) as pdf:
         text = pdf.pages[0].extract_text()
     lines = text.splitlines()
     assert lines[0] == "DECK REGISTRATION SHEET"
@@ -34,13 +36,14 @@ def test_pdf_personal_fields_are_blank(deck1_pdf_path: Path) -> None:
     assert lines[3].endswith(" Event")
 
 
-def test_pdf_metadata_holds_no_personal_data(deck1_pdf_path: Path) -> None:
+@pytest.mark.parametrize("name", PDF_FIXTURES)
+def test_pdf_metadata_holds_no_personal_data(fabrary_dir: Path, name: str) -> None:
     """Only the producer and creation date are set; no XMP packet."""
-    with pdfplumber.open(deck1_pdf_path) as pdf:
+    with pdfplumber.open(fabrary_dir / name) as pdf:
         metadata = pdf.metadata
     assert set(metadata) <= {"Producer", "CreationDate"}
     assert metadata["Producer"].startswith("jsPDF")
-    assert b"<x:xmpmeta" not in deck1_pdf_path.read_bytes()
+    assert b"<x:xmpmeta" not in (fabrary_dir / name).read_bytes()
 
 
 def test_no_real_deck_links(fabrary_dir: Path) -> None:

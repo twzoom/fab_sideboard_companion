@@ -37,6 +37,12 @@ def deck1_pdf_path() -> Path:
 
 
 @pytest.fixture(scope="session")
+def sage_pdf_path() -> Path:
+    """Return the path of the Silver Age deck's redacted PDF export (4 matchups)."""
+    return FABRARY_DIR / "sage.pdf"
+
+
+@pytest.fixture(scope="session")
 def deck2_text_path() -> Path:
     """Return the path of Deck 2's text export (Levia, no matchups)."""
     return FABRARY_DIR / "deck2.txt"

@@ -1280,3 +1280,372 @@
     ]),
   })
 # ---
+# name: test_parse_sage_pdf
+  dict({
+    'hero': 'Fai',
+    'lines': list([
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 5,
+        'name': 'Blade Beckoner Helm',
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 5,
+        'name': 'Blood Scent',
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 6,
+        'name': 'Double Cross Strap',
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 6,
+        'name': "Hope Merchant's Hood",
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 6,
+        'name': 'Mask of the Swarming Claw',
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 7,
+        'name': 'Pouncing Paws',
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 7,
+        'name': 'Searing Emberblade',
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 7,
+        'name': 'Tearing Shuko',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 10,
+        'name': 'Arcane Polarity',
+      }),
+      dict({
+        'column': 'yellow',
+        'count': 2,
+        'line': 10,
+        'name': 'Brand with Cinderclaw',
+      }),
+      dict({
+        'column': 'blue',
+        'count': 2,
+        'line': 10,
+        'name': 'Brand with Cinderclaw',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 11,
+        'name': 'Art of the Dragon: Fire',
+      }),
+      dict({
+        'column': 'blue',
+        'count': 2,
+        'line': 11,
+        'name': 'Cinderskin Devotion',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 12,
+        'name': 'Blaze Headlong',
+      }),
+      dict({
+        'column': 'blue',
+        'count': 2,
+        'line': 12,
+        'name': 'Dragon Power',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 13,
+        'name': 'Brand with Cinderclaw',
+      }),
+      dict({
+        'column': 'blue',
+        'count': 2,
+        'line': 13,
+        'name': 'Lava Vein Loyalty',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 1,
+        'line': 14,
+        'name': 'Burn Away',
+      }),
+      dict({
+        'column': 'blue',
+        'count': 2,
+        'line': 14,
+        'name': 'Rising Resentment',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 1,
+        'line': 15,
+        'name': 'Compounding Anger',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 16,
+        'name': 'Display Loyalty',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 17,
+        'name': 'Enflame the Firebrand',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 18,
+        'name': 'Fire Tenet: Strike First',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 19,
+        'name': 'Fire that Burns Within',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 20,
+        'name': 'Flamecall Awakening',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 21,
+        'name': 'Lava Burst',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 22,
+        'name': 'Mounting Anger',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 23,
+        'name': 'Phoenix Flame',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 24,
+        'name': 'Rise from the Ashes',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 25,
+        'name': 'Rising Resentment',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 26,
+        'name': 'Ronin Renegade',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 1,
+        'line': 27,
+        'name': 'Snatch',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 28,
+        'name': 'Wax On',
+      }),
+    ]),
+    'matchups': list([
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 1,
+            'key': dict({
+              'name': "Hope Merchant's Hood",
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 2,
+            'key': dict({
+              'name': 'Flamecall Awakening',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 1,
+            'key': dict({
+              'name': 'Phoenix Flame',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Blade Beckoner Helm',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Burn Away',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Enflame the Firebrand',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Snatch',
+              'pitch': 1,
+            }),
+          }),
+        ]),
+        'deck_size': 40,
+        'name': 'Fatigue',
+        'note': '',
+        'turn_order': 'Go second',
+      }),
+      dict({
+        'changes': list([
+        ]),
+        'deck_size': 40,
+        'name': 'Runeblade',
+        'note': '',
+        'turn_order': 'Go second',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 2,
+            'key': dict({
+              'name': 'Wax On',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Compounding Anger',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Enflame the Firebrand',
+              'pitch': 1,
+            }),
+          }),
+        ]),
+        'deck_size': 40,
+        'name': 'Wax On',
+        'note': '',
+        'turn_order': 'Go second',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 1,
+            'key': dict({
+              'name': 'Double Cross Strap',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 1,
+            'key': dict({
+              'name': 'Mask of the Swarming Claw',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 2,
+            'key': dict({
+              'name': 'Arcane Polarity',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Blade Beckoner Helm',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Blood Scent',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 2,
+            'key': dict({
+              'name': 'Mounting Anger',
+              'pitch': 1,
+            }),
+          }),
+        ]),
+        'deck_size': 40,
+        'name': 'Wizard',
+        'note': '',
+        'turn_order': 'Go second',
+      }),
+    ]),
+    'warnings': list([
+    ]),
+  })
+# ---

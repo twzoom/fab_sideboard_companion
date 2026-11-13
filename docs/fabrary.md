@@ -75,17 +75,22 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   ```
 
   Colors are capitalized here (`(Red)`), lowercase in the text export. Equipment and weapons have no color.
-  A matchup with no changes still has its name, turn order and size lines. Notes may contain typographic quotes
-  (`’`).
+  A matchup with no changes still has its name, turn order and size lines, followed by the line
+  `Cards unchanged` (the Silver Age fixture's "Runeblade"); the parser drops that line. Notes may contain
+  typographic quotes (`’`).
+- A note whose first line starts like a change (`+2x ...` / `-1x ...`) can't be told apart from a change line: the
+  parser reads it as a change. So an unknown card name in a change line (T18/T51) may be the start of a note; say
+  so in that error.
 - The changes are against the **default** configuration (main deck + default loadout), so they map directly onto
   the spec's concrete swap / add-or-cut rules; equipment lines are loadout changes.
 - The PDF has **no deck link, deck name or format**; only the hero, the page-1 decklist and the matchups.
 - The "Pitch 0 / Pitch 1 (Red)" column can't tell pitchless from red cards: the parser keeps such entries as
   "white or red" (`SheetColumn.WHITE_OR_RED`) and card data resolves them later. The "Weapon / Equipment"
   table is pitchless. The same name can sit in several columns (Spears of Surreality red and blue).
-- Layout (Deck 1, jsPDF): page 1 has three columns (equipment table filled row by row, then one column per
-  pitch) with `N Total ...` lines and "Total cards: N"; matchup blocks sit side by side in pairs (left, then
-  right, in name order); names are 14 pt, body text 10 pt.
+- Layout (Deck 1 and the Silver Age fixture, jsPDF): page 1 has three columns (equipment table filled row by
+  row, then one column per pitch) with `N Total ...` lines and "Total cards: N". The pitch rows, the totals and
+  "Total cards" move down with the longest column (the Silver Age red column has 19 rows). Matchup blocks sit side
+  by side in pairs (left, then right, in name order); names are 14 pt, body text 10 pt.
 - Parser: `importers/fabrary/pdf.py` (`parse_pdf_export`, `compare_decklists` for the cross-check against the
   text export). It never returns or quotes the personal fields; errors name page, column and line.
 

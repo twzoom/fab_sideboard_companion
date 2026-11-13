@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion.cards.database import DEFAULT_DATA_DIR, CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch, TurnOrder
 from fab_sideboard_companion.importers.fabrary.pdf import (
@@ -503,3 +504,123 @@ def test_sheet_duplicate_and_stray_lines() -> None:
         "page 1, line 13: a second 'Total Pitch 2' line",
         "page 1, line 15: a second 'Total cards' line",
     )
+
+
+def test_truncated_pdf(deck1_pdf_path: Path) -> None:
+    data = deck1_pdf_path.read_bytes()
+    with pytest.raises(FabraryPdfError) as info:
+        parse_pdf_export(data[: len(data) // 2])
+    assert info.value.errors[0].startswith("not a PDF file, or a damaged one")
+
+
+def test_parse_sage_pdf(sage_pdf_path: Path, snapshot: SnapshotAssertion) -> None:
+    export = parse_pdf_export(sage_pdf_path)
+    assert export.hero == "Fai"
+    assert [matchup.name for matchup in export.matchups] == [
+        "Fatigue",
+        "Runeblade",
+        "Wax On",
+        "Wizard",
+    ]
+    assert sum(line.count for line in export.lines) == 55
+    assert export.model_dump(mode="json") == snapshot
+
+
+def test_sage_pdf_matches_text_export(sage_pdf_path: Path, sage_text: str) -> None:
+    pdf = parse_pdf_export(sage_pdf_path)
+    assert compare_decklists(pdf, parse_text_export(sage_text)).matches
+
+
+def test_cards_unchanged_line_dropped(sage_pdf_path: Path) -> None:
+    runeblade = parse_pdf_export(sage_pdf_path).matchups[1]
+    assert runeblade.name == "Runeblade"
+    assert runeblade.changes == ()
+    assert runeblade.note == ""
+    page = matchup_page(
+        [
+            "# Boltyn",
+            "Go first",
+            "60 cards in deck",
+            "cards UNCHANGED",
+            "a note",
+            "Cards unchanged",
+            "# Kano",
+            "Go first",
+            "60 cards in deck",
+            "+1x Sigil",
+            "Cards unchanged",
+        ]
+    )
+    boltyn, kano = parse_pdf_pages([sheet(), page]).matchups
+    assert boltyn.changes == ()
+    assert boltyn.note == "a note Cards unchanged"
+    assert kano.note == "Cards unchanged"
+
+
+def test_change_after_cards_unchanged_is_an_error() -> None:
+    page = matchup_page(
+        ["# Boltyn", "Go first", "60 cards in deck", "Cards unchanged", "+1x Sigil"]
+    )
+    assert errors_of([sheet(), page]) == (
+        (
+            "page 2, left column, line 5: matchup 'Boltyn': change line '+1x Sigil' "
+            "after 'Cards unchanged'"
+        ),
+    )
+
+
+def test_wrapped_personal_value_is_not_the_hero() -> None:
+    """A filled personal field that wraps onto a "Hero ..." line is ignored."""
+    page = sheet({"a wrapped secret value": "Hero Secretpart"})
+    assert parse_pdf_pages([page]).hero == "Dorinthea Ironsong"
+
+
+def test_no_hero_row_does_not_take_personal_value() -> None:
+    page = sheet(
+        {
+            "a wrapped secret value": "Hero Leaked Name",
+            "Hero": "",
+            "Dorinthea Ironsong": "",
+            "Event": "",
+            SECRETS[4]: "",
+        }
+    )
+    errors = errors_of([page])
+    assert errors[0].startswith("page 1: no Hero field")
+    assert all("Leaked" not in error for error in errors)
+
+
+def test_small_footer_does_not_make_names() -> None:
+    """Text smaller than the body (a page footer) leaves name detection alone."""
+    page = matchup_page(
+        ["# Boltyn", "Go first", "60 cards in deck"],
+        ("# Kano", "Go second", "60 cards in deck", "+1x Sigil"),
+    )
+    footer = cell(28.3, 800.0, "Page 2 of 3", 8.0)
+    page = PdfPage(WIDTH, page.words + tuple(footer))
+    boltyn, kano = parse_pdf_pages([sheet(), page]).matchups
+    assert (boltyn.name, kano.name) == ("Boltyn", "Kano")
+    assert kano.changes[0].delta == 1
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    ("name", "default_size"), [("deck1.pdf", 63), ("sage.pdf", 40)]
+)
+def test_matchup_sizes_give_one_default(
+    fabrary_dir: Path, name: str, default_size: int
+) -> None:
+    """Size - added deck cards + removed deck cards is the default deck size."""
+    version = (DEFAULT_DATA_DIR / "VERSION").read_text(encoding="utf-8").strip()
+    if not (DEFAULT_DATA_DIR / version / "card.json").is_file():
+        pytest.skip("pinned card.json not downloaded (scripts/fetch_cards.py)")
+    database = CardDatabase.load(version)
+    export = parse_pdf_export(fabrary_dir / name)
+    assert export.matchups
+    for matchup in export.matchups:
+        deck_delta = sum(
+            change.delta
+            for change in matchup.changes
+            if database.get(change.key).counts_in_match_deck
+        )
+        assert matchup.deck_size - deck_delta == default_size, matchup.name

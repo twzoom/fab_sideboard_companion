@@ -15,13 +15,12 @@ Reading the PDF (``read_pdf_pages``) and parsing its words
 
 import io
 import re
+from collections import Counter
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO, NamedTuple
 
 import pdfplumber
-from pdfminer.pdfexceptions import PDFException
-from pdfminer.psexceptions import PSException
 from pdfplumber.utils.exceptions import PdfminerException
 from pydantic import BaseModel, ConfigDict
 
@@ -43,9 +42,11 @@ _CELL_GAP = 20.0
 """A horizontal gap wider than this starts a new cell on page 1."""
 _COUNT_GAP = 6.0
 """A gap wider than this before an all-digit word also starts a new cell."""
+_LABEL_TOLERANCE = 3.0
+"""The "Hero" label starts within this of the "Full Name" label's left edge."""
 _NAME_SIZE_STEP = 1.0
-"""A matchup name's font is larger than the body font (the smallest on the
-matchup pages: 10 pt; names are 14 pt) by more than this."""
+"""A matchup name's font is larger than the body font by more than this (the
+body is the turn order and size lines: 10 pt; names are 14 pt)."""
 
 _TITLE = "deck registration sheet"
 _EQUIPMENT_LABEL = "Weapon / Equipment"
@@ -53,6 +54,8 @@ _PITCH_HEADINGS = ("Pitch 0 / Pitch 1 (Red)", "Pitch 2 (Yellow)", "Pitch 3 (Blue
 _PITCH_TOTALS = ("Total Pitch 0 / Pitch 1", "Total Pitch 2", "Total Pitch 3")
 _MADE_WITH = "made with love at the fabrary"
 _MATCHUP_HEADING = "matchup configurations"
+_UNCHANGED_TEXT = "Cards unchanged"
+"""Printed instead of change lines by a matchup with no changes; dropped."""
 _MATCHUP_SUBHEADING = "(relative to default deck configuration)"
 _SIDES = ("left", "right")
 _FIRST_MATCHUP_PAGE = 2
@@ -326,7 +329,7 @@ class _SheetParser:
         if label is None:
             self.errors.page(1, f"no '{_EQUIPMENT_LABEL}' table")
             return
-        self.read_hero(self.rows[1:label])
+        self.read_hero(label)
         headings = self.find(
             lambda cells: tuple(_text(cell) for cell in cells) == _PITCH_HEADINGS
         )
@@ -344,21 +347,39 @@ class _SheetParser:
                 return index
         return None
 
-    def read_hero(self, rows: list[list[PdfWord]]) -> None:
-        """Read the hero; the other header fields are personal and skipped."""
-        for index, row in enumerate(rows):
-            if row[0].text != "Hero":
-                continue
-            words: list[PdfWord] = []
-            for word in row[1:]:
-                if word.text == "Event" or word.x0 >= self.page.width / 2:
-                    break
-                words.append(word)
-            self.hero = _text(words)
-            if not self.hero:
-                self.errors.sheet(index + 2, "empty Hero field")
+    def read_hero(self, label: int) -> None:
+        """Read the hero from the last header row, the one above the table.
+
+        The other header fields are personal: a filled value that wraps onto a
+        line of its own must never be taken for the hero. So the "Hero" label
+        must start the last row before the equipment table and line up with
+        the "Full Name" label.
+        """
+        rows = self.rows[1:label]
+        anchor = next(
+            (row[0].x0 for row in rows if _text(row[:2]) == "Full Name"), None
+        )
+        row = rows[-1] if rows else []
+        if (
+            anchor is None
+            or not row
+            or row[0].text != "Hero"
+            or abs(row[0].x0 - anchor) > _LABEL_TOLERANCE
+        ):
+            self.errors.page(
+                1,
+                "no Hero field (expected 'Hero <name>' right above the "
+                f"'{_EQUIPMENT_LABEL}' table)",
+            )
             return
-        self.errors.page(1, "no Hero field")
+        words: list[PdfWord] = []
+        for word in row[1:]:
+            if word.text == "Event" or word.x0 >= self.page.width / 2:
+                break
+            words.append(word)
+        self.hero = _text(words)
+        if not self.hero:
+            self.errors.sheet(label, "empty Hero field")
 
     def add(self, number: int, match: re.Match[str], column: SheetColumn) -> _Entry:
         count = int(match["count"])
@@ -576,12 +597,24 @@ class _MatchupParser:
         block = _Block(first, " ".join(names))
         self.blocks.append(block)
         self.header(block)
-        notes = False
+        notes = unchanged = False
         while self.index < len(self.lines) and not self.is_name(self.index):
             line = self.lines[self.index]
             self.index += 1
             if not notes and _CHANGE_START.match(line.text):
-                self.change(block, line)
+                if unchanged:
+                    self.errors.at(
+                        line,
+                        f"matchup {block.name!r}: change line {line.text!r} after "
+                        f"'{_UNCHANGED_TEXT}'",
+                    )
+                else:
+                    self.change(block, line)
+            elif (
+                not (notes or unchanged or block.changes)
+                and line.text.casefold() == _UNCHANGED_TEXT.casefold()
+            ):
+                unchanged = True
             else:
                 notes = True
                 block.note.append(line.text.strip())
@@ -635,10 +668,16 @@ def _parse_matchups(
     pages: Sequence[PdfPage], errors: _Errors
 ) -> tuple[FabraryMatchup, ...]:
     columns = _matchup_lines(pages, errors)
-    sizes = [line.size for column in columns for line in column]
-    if not sizes:
+    lines = [line for column in columns for line in column]
+    if not lines:
         return ()
-    name_size = min(sizes) + _NAME_SIZE_STEP
+    body = [
+        line.size
+        for line in lines
+        if line.text.casefold() in _TURN_ORDERS or _SIZE.fullmatch(line.text)
+    ]
+    sizes = Counter(body or [line.size for line in lines])
+    name_size = sizes.most_common(1)[0][0] + _NAME_SIZE_STEP
     blocks = [
         block
         for column in columns
@@ -699,7 +738,7 @@ def read_pdf_pages(source: Path | bytes | BinaryIO) -> tuple[PdfPage, ...]:
     try:
         with pdfplumber.open(io.BytesIO(data)) as pdf:
             return tuple(_page(page) for page in pdf.pages)
-    except (PdfminerException, PDFException, PSException) as error:
+    except PdfminerException as error:
         msg = f"not a PDF file, or a damaged one ({error}); export it again"
         raise FabraryPdfError([msg]) from error
 

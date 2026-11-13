@@ -570,6 +570,16 @@ that is not `Done`.
   `text.py` is now public (shared color parsing). `test_matchup_adds_agree_with_split` confirms Deck 1's max adds
   equal `deck1_split.json`'s side counts. Layout uncertainty: a decklist overflowing page 1 (no "Total cards" on
   page 1) is an error; where purple (pitch 4) cards and Demi-Heroes are listed is unknown.
+  Review round 1: fixture `sage.pdf` (Silver Age Fai, 2 pages, 4 matchups, size 40; conftest `sage_pdf_path`)
+  shows a 19-row column fits on page 1 and the totals move down; page overflow (well over ~30 rows), purple
+  cards and Demi-Heroes are still unseen. A matchup without changes prints `Cards unchanged` (dropped; a change
+  line right after it is an error). The hero is read only from the last header row, whose "Hero" label lines up
+  with "Full Name" (a wrapped personal value can't become the hero). Name detection uses the size of the turn
+  order / size lines as the body size. Only pdfplumber's `PdfminerException` is caught (it wraps pdfminer's
+  errors). `test_matchup_sizes_give_one_default` (slow, pinned card DB): size - added + removed deck cards is
+  63 for every Deck 1 matchup and 40 for every Silver Age one. **For T18/T51:** a note whose first line starts
+  with `+Nx`/`-Nx` is read as a change line (ambiguous text); when a change line names an unknown card, say it may
+  be the start of a note.
 
 ### T18: Fabrary export to DeckList (split inference)
 

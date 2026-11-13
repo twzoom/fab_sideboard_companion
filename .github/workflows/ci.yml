@@ -20,6 +20,17 @@ jobs:
       - name: Install dependencies
         run: uv sync --all-extras --locked
 
+      # card.json (23 MB) is gitignored; the full-data tests skip without it.
+      # The cache key is the tracked pin, so a new pin means a fresh download.
+      - name: Cache pinned card data
+        uses: actions/cache@v4
+        with:
+          path: data/cards/v*/card.json
+          key: card-data-${{ hashFiles('data/cards/card.sha256') }}
+
+      - name: Download pinned card data (hash-checked)
+        run: uv run python scripts/fetch_cards.py
+
       - name: Hooks (ruff, pyrefly, typos, fast tests)
         run: uv run prek run --all-files
 

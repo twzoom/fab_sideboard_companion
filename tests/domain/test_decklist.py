@@ -138,9 +138,12 @@ def test_value_semantics(card_db: CardDatabase) -> None:
     assert first != "deck"
     first.main[SINGULARITY] = 99
     assert first == second
-    attr = "hero"
-    with pytest.raises(AttributeError):
-        setattr(first, attr, ARAKNI)
+    for attr in ("hero", "_hero", "unknown"):
+        with pytest.raises(AttributeError):
+            setattr(first, attr, ARAKNI)
+        with pytest.raises(AttributeError):
+            delattr(first, attr)
+    assert first == second
     assert "DeckList(" in repr(first)
 
 

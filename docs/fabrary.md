@@ -11,20 +11,27 @@ Real deck links are deliberately not recorded here or in fixtures: decks get del
 the placeholder id `01ARZ3NDEKTSV4RRFFQ69G5FAV`.
 
 **Decision (owner, 2026-11-12):** the tool imports from Fabrary's **exports** (pasted text export, plus the PDF
-export for the one-time matchup import). It does not call Fabrary's API: the API is behind a firewall that rejects
-non-browser clients (see "API" below), and getting around it would mean impersonating the website.
+export for the one-time matchup import; widened 2026-11-13, see below). It does not call Fabrary's API: the API
+is behind a firewall that rejects non-browser clients (see "API" below), and getting around it would mean
+impersonating the website.
 
 **Decisions (owner, 2026-11-13):**
 
 - The deck has its own id in the tool; that is its identity. The Fabrary link is optional metadata: stored when a
   text export carries it, never asked for, unique when set.
 - One import box takes a text export, a PDF export, or both, told apart by content. Either export alone is enough.
-  PDF only: the format is inferred from the hero (no hero is legal in both CC and SAGE) and the deck name defaults
-  to the hero's name; the "white or red" column and cut names are resolved with card data (see below).
+  PDF only: the deck name defaults to the hero's name and the format is inferred from the hero's legality,
+  ignoring bans (no hero is legal in both CC and SAGE; a SAGE-banned hero maps to SAGE); a hero legal in neither
+  (e.g. a Living Legend) or both fails the import, naming the hero and suggesting the text export. The "white or
+  red" column and cut names are resolved with card data (see below).
 - Text and PDF together whose decklists differ (`compare_decklists`): the import stops and asks for new exports.
-- Syncs: a re-pasted text or a re-dropped PDF goes to the open deck, or to the deck with the same link. A text
-  sync keeps the last approved main/side split; a PDF sync infers it again and proposes the differences as staged
-  changes the user confirms. For a fork or copy the user picks "new deck" or "update deck X".
+- Syncs: a re-pasted text or a re-dropped PDF goes to the open deck or to the deck with the same link, when they
+  agree or only one exists. Otherwise the user chooses: with no deck open and no link match (or no link), "new
+  deck" or "update deck X"; with a deck open but the link belonging to another saved deck, "update <open deck>",
+  "update <linked deck>" or "new deck". Updating X with a link stored on deck Y moves the link to X; Y's link is
+  cleared with a note in the review and Y keeps everything else.
+- A text sync keeps the last approved main/side split; a PDF sync infers it again and proposes the differences as
+  staged changes the user confirms. A re-dropped PDF's matchups serve only that inference (never re-imported).
 - A card missing from the pinned card data (set "Usurp the Shadow Throne", incl. Soul of Existence, upstream
   PR #553) fails the import with a clear message; no provisional fallback from the card vault for now.
 - No request to Fabrary for API access for now (exports only).
@@ -101,9 +108,11 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
 - The PDF has **no deck link, deck name or format**; only the hero, the page-1 decklist and the matchups. A
   PDF-only import infers the format from the hero and names the deck after the hero.
 - The "Pitch 0 / Pitch 1 (Red)" column can't tell pitchless from red cards: the parser keeps such entries as
-  "white or red" (`SheetColumn.WHITE_OR_RED`) and card data resolves them later (T18). The only name that exists
-  both pitchless and red is Hyper Driver, and its pitchless version is a token. The "Weapon / Equipment"
-  table is pitchless. The same name can sit in several columns (Spears of Surreality red and blue).
+  "white or red" (`SheetColumn.WHITE_OR_RED`) and card data resolves them later (T18) by a rule: take
+  the one version, pitchless or red, that is not a token; if none or several remain, it is an error. In v8.2.0 the
+  only name that exists both pitchless and red is Hyper Driver, whose pitchless version is a token, so it is red.
+  The "Weapon / Equipment" table is pitchless. The same name can sit in several columns (Spears of Surreality red
+  and blue).
 - Layout (Deck 1 and the Silver Age fixture, jsPDF): page 1 has three columns (equipment table filled row by
   row, then one column per pitch) with `N Total ...` lines and "Total cards: N". The pitch rows, the totals and
   "Total cards" move down with the longest column (the Silver Age red column has 19 rows). A longer list

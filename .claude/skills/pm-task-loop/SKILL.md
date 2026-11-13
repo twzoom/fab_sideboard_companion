@@ -60,5 +60,8 @@ informed, relay between agents, and bring every real decision to the owner.
 - Work sequentially, one task at a time; past-task reviews may run in parallel but fixes land one at a
   time.
 - Stop when the owner says pause (stop running agents with TaskStop and check `git status` for leftovers).
-- Never push; tell the owner when main is ready to push. Manual steps (devtools captures, UI checks such
-  as T27) get exact step-by-step instructions and a stop.
+- Pushing (owner decision 2026-11-13): the PM pushes `main` once commits are ready, i.e. the task's review
+  is APPROVED and any post-approval nit commit has landed. Push only up to that commit
+  (`git push origin <hash>:main`), never past an unreviewed commit (e.g. the next task's author commit).
+  Never force-push. Author and reviewer agents never push. Tell the owner what was pushed.
+- Manual steps (devtools captures, UI checks such as T27) get exact step-by-step instructions and a stop.

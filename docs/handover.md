@@ -1,45 +1,45 @@
-# Handover (2026-11-13, second session)
+# Handover (2026-11-13, third session)
 
-Progress of the session that ran T17. The plan (`plan.md`, "Next up" line and per-task Status notes) is the source
-of truth; this file is the short version. The working process is the `pm-task-loop` skill
-(`.claude/skills/pm-task-loop/SKILL.md`).
+The plan (`plan.md`, "Next up" line and per-task Status notes) is the source of truth; this file is the short
+version. The working process is the `pm-task-loop` skill (`.claude/skills/pm-task-loop/SKILL.md`).
 
 ## Where things stand
 
-- **T17 is done** (PDF parser `importers/fabrary/pdf.py`, approved after 3 rounds plus addendum checks). main is
-  ahead of origin; the owner pushes. "Next up" in plan.md is T18.
-- **Docs update done:** the owner's import decisions below are now in spec.md ("Deck import & sync", data model,
-  Fabrary integration), plan.md (T18, T19, T21, T24, T26, T27, T51, T86), docs/fabrary.md and CLAUDE.md. The old
-  partial spec.md edit in `git stash` ("partial spec.md edit for import decisions") is superseded and can be dropped.
+- Done and approved this session: the docs update for the 2026-11-13 import decisions, T18 (split inference),
+  T19 (import facade), T21 (store tables), T22 (DB engine + Alembic wiring). Each Status note in plan.md has the
+  details later tasks need.
+- **T23 is committed (2d292dc) but not yet reviewed.** The round-1 reviewer was stopped for the session pause.
+  Start a fresh `opus` reviewer on 2d292dc (round 1 of max 3). Probe in particular:
+  - hand-check `0001_initial.py` against `store/models.py`;
+  - that `test_no_pending_autogen_diff` and the check-constraint test fail on an unmigrated model change
+    (prove it in scratch);
+  - backup retention (`_prune_backups`, `KEEP_BACKUPS=5`): similar DB names (`library.db` vs `library.db2`),
+    `-N` suffix order, unparsable names, and that it never deletes the backup just made;
+  - a DB that has the tables (from `create_all`) but no `alembic_version`: what does `upgrade_database` do?
+- "Next up" in plan.md already says T24; review T23 first. Push T23 after its review passes.
+- The superseded stash ("partial spec.md edit for import decisions") can be dropped by the owner with
+  `git stash drop` (the agent is blocked from doing it).
 
-## Owner decisions (2026-11-13), now in spec/plan
+## Owner decisions this session (all written into spec/plan/Status notes)
 
-1. The deck has its own internal id; the Fabrary link is optional metadata (stored when a text export carries
-   it, never asked for; drop `MissingDeckLink`; `Deck.fabrary_link` nullable, unique when set).
-2. One import box takes a text export, a PDF, or both (detected by content). PDF-only import: format inferred
-   from the hero (no hero is legal in both CC and SAGE), name defaults to the hero, the "white or red" sheet column
-   and truncated names (exact name first, then unique prefix) are resolved with card data.
-3. Text and PDF given together but their decklists differ (`compare_decklists`): stop and ask for new exports.
-4. Syncs: a re-pasted text or re-dropped PDF; target = the open deck, or matched by link. A PDF sync re-infers the
-   main/side split and proposes it as staged changes the user confirms. Fork handling: user picks "new deck" or
-   "update deck X".
-5. Cards missing from the pinned card data (set "Usurp the Shadow Throne", incl. Soul of Existence; upstream
-   PR #553): the import fails with a clear message. No vault-provisional fallback for now. T18 tests this with the
-   soul_of_existence fixtures.
-6. No Fabrary API access request for now (exports only).
-
-## T17 facts later tasks need (details in the T17 Status)
-
-- Fixtures: deck1, sage, cindra_overflow (decklist continues on page 2, empty yellow column), levia (Demi-Hero as
-  "Front / Back..." in the equipment table, no matchups), soul_of_existence (purple card listed in the blue
-  column; the text export writes "(purple)").
-- Notes may start with `+Nx` and then read as a change line; T18/T51 should say an unknown card in a change line
-  may be a note.
+- Sync target and link rule: no question when unambiguous; otherwise the user picks the deck or "new deck".
+  The deck updated or created takes the export's link, and any other holder's link is cleared with a note.
+- A PDF-only import whose hero is legal in neither CC nor SAGE fails, naming the hero. A re-dropped PDF's
+  matchups are ignored except for split inference.
+- Text-only sync: removed copies come out of the sideboard first. Size mismatches are a note. A token-only
+  name in the PDF white-or-red column is dropped with a warning.
+- New decks default to turn order SECOND. Deck versions store cards only (not hero, name or format).
+- The DB lives in the OS user data folder (`FAB_SIDEBOARD_DB` overrides). It auto-upgrades at start after a
+  timestamped backup; a failed upgrade restores the backup and raises an error naming it; keep the 5 newest
+  backups.
 
 ## Open items for later tasks
 
-- T18 must carry `export.warnings` into `ImportedDeck.warnings`; T19 must call `check_cards`.
+- T26: link move order (clear the other holder, flush, set); `derive_default` with the deck's stored choice.
+- T27: call `upgrade_database()` once at start (`st.cache_resource`) and block on `DatabaseUpgradeError` /
+  `DatabaseTooNewError`; hold the engine via `st.cache_resource`; cap the PDF upload size. The agent builds it
+  with AppTest smoke tests, then stop for the owner's hands-on check.
+- M5: a persisted "review pending" state needs a status column or staging storage.
 - Unconfirmed: whether Fabrary exports accented card names with accents (e.g. "Olé").
 - Owner rules: no real Fabrary deck links or ids in the repo (placeholder `01ARZ3NDEKTSV4RRFFQ69G5FAV`); no
   personal data from PDF exports. Owner captures live in the first session's scratchpad `fabrary/` folder.
-- T27 (Streamlit shell): agent builds it with AppTest smoke tests, then stop for the owner's hands-on check.

@@ -398,7 +398,9 @@ that is not `Done`.
   a zone or of the hands is the same whatever the user picks (copies of one key; a bow with 2 copies of one quiver),
   `derive_default` applies it with no `NeedsChoice` and no flag (`_trim_copies`/`_forced_hands`). A hero who can
   equip none of the cards (Bolfar with only weapons, Kayo with only 2H weapons) is still asked; mixed candidates
-  (3x Ball Breaker + Parry Blade) too. Kayo + bow + quiver resolves to the quiver only (the bow is a spare).
+  (3x Ball Breaker + Parry Blade) too. Kayo + Anothos + Ball Breaker equips the Ball Breaker (Anothos is a spare). Kayo + bow + quiver
+  resolves to the quiver only, but that is reachable only in an already-illegal deck: bow and quiver are Ranger
+  cards, so T11's card-pool check flags them for Kayo (Brute).
   Modular conflicts are unchanged: a pure-copies modular overflow needs 5+ copies, impossible under CC 3 / SAGE 2.
   **Spares (owner decision):** `DerivedLoadout.spares` (sorted, with repeats) = main equipment minus equipped items
   on every path (trim, choice, stale choice); `NeedsChoice.spares` = the copies no choice could keep (`fixed` +

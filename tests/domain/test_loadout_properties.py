@@ -10,6 +10,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.hero_slots import slot_rules
 from fab_sideboard_companion.domain.loadout import (
     DerivedLoadout,
     Loadout,
@@ -82,13 +83,14 @@ def group_of(key: CardKey, db: CardDatabase) -> str:
 def largest_hands(
     hands: Counter[CardKey], db: CardDatabase, hero: CardKey
 ) -> Counter[CardKey] | None:
-    """Return the unique largest legal sub-multiset of ``hands``, if it is non-empty."""
-    keys = sorted(hands)
+    """Return the unique largest legal sub-multiset of ``hands``, if non-empty."""
+    cap = slot_rules(db.get(hero)).weapon_zones + 1
     legal = []
-    for picks in itertools.product(*(range(hands[key] + 1) for key in keys)):
-        sub = +Counter(dict(zip(keys, picks, strict=True)))
-        if not validate(Loadout(hands=tuple(sub.elements())), db, hero):
-            legal.append(sub)
+    for size in range(cap + 1):
+        for combo in itertools.combinations_with_replacement(sorted(hands), size):
+            sub = Counter(combo)
+            if sub <= hands and not validate(Loadout(hands=combo), db, hero):
+                legal.append(sub)
     best = [s for s in legal if not any(s != t and s <= t for t in legal)]
     return best[0] if len(best) == 1 and best[0] else None
 

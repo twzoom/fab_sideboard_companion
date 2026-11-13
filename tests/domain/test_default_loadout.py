@@ -1,5 +1,6 @@
 """Tests for deriving the default loadout from the main deck's equipment."""
 
+import time
 from collections import Counter
 
 import pytest
@@ -446,7 +447,11 @@ def test_unequippable_copies_still_ask(card_db: CardDatabase) -> None:
 
 
 def test_kayo_bow_and_quiver_resolve_to_the_quiver(card_db: CardDatabase) -> None:
-    """Kayo's one weapon zone cannot hold the bow, so the quiver is forced."""
+    """Kayo's one weapon zone cannot hold the bow, so the quiver is forced.
+
+    Only reachable in an already-illegal deck: bow and quiver are Ranger cards,
+    so T11's card-pool check flags them for Kayo (Brute).
+    """
     result = derived(derive_default({BOW: 1, QUIVER: 1}, card_db, KAYO))
     assert result.loadout == Loadout(hands=(QUIVER,))
     assert result.spares == (BOW,)
@@ -459,3 +464,25 @@ def test_illegal_choice_is_replaced_by_trimmed_main(card_db: CardDatabase) -> No
     )
     assert result.loadout == Loadout(hands=(BALL_BREAKER, BALL_BREAKER))
     assert not result.flags
+
+
+def test_kayo_two_handed_and_one_handed_equips_the_one_handed(
+    card_db: CardDatabase,
+) -> None:
+    """Realistic Kayo case: the 2H cannot fit, so the 1H is forced."""
+    result = derived(derive_default({ANOTHOS: 1, BALL_BREAKER: 1}, card_db, KAYO))
+    assert result.loadout == Loadout(hands=(BALL_BREAKER,))
+    assert result.spares == (ANOTHOS,)
+
+
+@pytest.mark.parametrize("hero", [HERO, KAYO])
+def test_many_distinct_hand_keys_stay_fast(
+    card_db: CardDatabase, hero: CardKey
+) -> None:
+    """Every fixture hand item x3 resolves quickly (selections are size-capped)."""
+    keys = [c.key for c in card_db if c.counts_toward_decklist and c.hand_use]
+    assert len(keys) >= 12
+    start = time.perf_counter()
+    result = derive_default(dict.fromkeys(keys, 3), card_db, hero)
+    assert isinstance(result, NeedsChoice)
+    assert time.perf_counter() - start < 2

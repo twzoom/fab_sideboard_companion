@@ -680,26 +680,23 @@ def _forced_hands(
 
     Forced means exactly one inclusion-maximal legal sub-multiset exists and it
     is not empty (a hero that can equip none of the cards still gets asked).
+    A legal selection holds at most one item more than the hero has hand slots
+    (a quiver beside a bow), so only selections up to that size are tried.
     """
     if not validate(Loadout(hands=tuple(hands)), cards, hero):
         return None
     counts = Counter(hands)
-    keys = sorted(counts)
-    legal: list[tuple[int, ...]] = []
-    for picks in itertools.product(*(range(counts[key] + 1) for key in keys)):
-        held = tuple(k for key, n in zip(keys, picks, strict=True) for k in [key] * n)
-        if not validate(Loadout(hands=held), cards, hero):
-            legal.append(picks)
-    maximal = [
-        a
-        for a in legal
-        if not any(
-            a != b and all(x <= y for x, y in zip(a, b, strict=True)) for b in legal
-        )
-    ]
-    if len(maximal) != 1 or not any(maximal[0]):
+    cap = slot_rules(cards.get(hero)).weapon_zones + 1
+    legal: list[Counter[CardKey]] = []
+    for size in range(cap + 1):
+        for combo in itertools.combinations_with_replacement(sorted(counts), size):
+            pick = Counter(combo)
+            if pick <= counts and not validate(Loadout(hands=combo), cards, hero):
+                legal.append(pick)
+    maximal = [s for s in legal if not any(s != t and s <= t for t in legal)]
+    if len(maximal) != 1 or not maximal[0]:
         return None
-    return Counter(dict(zip(keys, maximal[0], strict=True)))
+    return maximal[0]
 
 
 def _trim_copies(

@@ -820,18 +820,29 @@ that is not `Done`.
   `<name>.<UTC %Y%m%dT%H%M%S%fZ>.bak` next to it (the path is returned), then `alembic upgrade head` runs; a file at
   head is untouched (None). **T27 must call `upgrade_database()` at app start** (not done here). `env.py` takes the DB
   from `config.attributes["db_path"]` (set by `alembic_config`) or the same default/env logic for the CLI; online only.
-  **PRAGMA decision:** migrations run with `foreign_keys=OFF` (set and committed before the transaction, since it is a
-  no-op inside one), so batch table copies cannot cascade-delete children; after them `PRAGMA foreign_key_check` must
-  be empty (else RuntimeError) and the PRAGMA is set back ON. `render_item` in env.py renders `AutoString` as
-  `sa.String()` and `UtcDateTime` as `sa.DateTime()`, so revisions import neither sqlmodel nor the app. `script.py.mako`
+  **PRAGMA decision:** migrations use `get_migration_engine` (driver autocommit + explicit `BEGIN`, so all migrations
+  of a run are ONE real transaction; pysqlite alone commits each DDL statement) with `foreign_keys=OFF` set on connect
+  (a no-op inside a transaction), so batch table copies cannot cascade-delete children; `PRAGMA foreign_key_check`
+  runs before the commit and a violation rolls everything back (RuntimeError). **Failure (owner decision 2026-11-13):**
+  if the upgrade raises, the backup is copied back over the file (engines disposed first) and `DatabaseUpgradeError`
+  (`.backup` = the file) is raised, naming the backup; a failed creation of a new file deletes it. The app must not
+  start then. A DB at a revision this app does not know raises `DatabaseTooNewError` before any backup. A backup name
+  that exists gets a `-N` suffix. `get_engine` caches one engine per path (`dispose_engines()` for tests and restore);
+  **T27 should hold the engine via `st.cache_resource`**, and call `upgrade_database()` before the first query, showing
+  `DatabaseUpgradeError`/`DatabaseTooNewError` messages. **T24:** `get_session` uses `expire_on_commit=True`, so the repo
+  returns domain objects (or reads fields before closing). `tests/conftest.py` has an autouse fixture setting
+  `FAB_SIDEBOARD_DB` to a tmp file and disposing engines. `env.py` raises on `sqlalchemy.url` and `-x` arguments.
+  `render_item` in env.py renders `AutoString` as
+  `sa.String(length)` and `UtcDateTime` as `sa.DateTime()`, so revisions import neither sqlmodel nor the app. `script.py.mako`
   output (verified with a throwaway autogenerate) is lint and pyrefly clean except import order, which the repo's fix
   hook sorts: run the ruff fix on a new revision. Its docstring is `Migration <id>.` then the
   message. Added `versions/__init__.py` (INP001), the `platformdirs` dependency and `tests/store/test_db.py`.
   **T23 must add:** the `0001` revision (autogenerate with `FAB_SIDEBOARD_DB` at a temp file, review by hand; enum
   CHECK constraints are not compared by autogenerate); `test_upgrade_downgrade`; `test_no_pending_autogen_diff`; and the upgrade
   tests that need a real older revision: a DB at an older revision gets a `.bak` holding the pre-upgrade data and
-  then reaches head, a failed migration keeps the backup, and child rows survive a batch migration.
-  Today's tests cover the backup rule with a patched `head_revision` and `command.upgrade`.
+  then reaches head, a failed real migration rolls back and restores the backup (fake-revision versions of these
+  exist in `test_db.py`), and child rows survive a batch migration.
+  Today's tests use a copied migrations dir with fake revisions (`fake_migrations` fixture) or patched functions.
 
 ### T23: Initial migration + migration test
 

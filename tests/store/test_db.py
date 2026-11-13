@@ -1,6 +1,10 @@
 """Tests for the engine, session helper and the automatic upgrade."""
 
+import argparse
+import shutil
 import sqlite3
+from contextlib import closing
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
@@ -131,3 +135,185 @@ def test_env_py_runs_through_the_alembic_api(tmp_path: Path) -> None:
     command.current(config)
     command.upgrade(config, "head")
     assert db.current_revision(tmp_path / "api.db") == db.head_revision()
+
+
+def _revision_source(rev: str, down: str | None, body: str) -> str:
+    return (
+        f'"""Test revision."""\n\nfrom alembic import op\n\nrevision = "{rev}"\n'
+        f"down_revision = {down!r}\nbranch_labels = None\ndepends_on = None\n\n\n"
+        f"def upgrade() -> None:\n{body}\n\n\ndef downgrade() -> None:\n    pass\n"
+    )
+
+
+_CREATE_T3_THEN_FAIL = (
+    '    op.execute("CREATE TABLE t3 (x INTEGER)")\n'
+    '    msg = "boom"\n    raise RuntimeError(msg)'
+)
+
+
+@pytest.fixture
+def fake_migrations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Use a copy of the migrations folder with revisions a1 and a2 only."""
+    target = tmp_path / "migrations"
+    shutil.copytree(
+        db._MIGRATIONS_DIR,
+        target,
+        ignore=shutil.ignore_patterns("__pycache__", "versions"),
+    )
+    versions = target / "versions"
+    versions.mkdir()
+    (versions / "a1.py").write_text(
+        _revision_source("a1", None, '    op.execute("CREATE TABLE t1 (x INTEGER)")')
+    )
+    (versions / "a2.py").write_text(
+        _revision_source(
+            "a2",
+            "a1",
+            '    op.execute("CREATE TABLE t2 (x INTEGER)")\n'
+            '    op.execute("INSERT INTO t2 VALUES (7)")',
+        )
+    )
+    monkeypatch.setattr(db, "_MIGRATIONS_DIR", target)
+    return versions
+
+
+def _tables(path: Path) -> set[str]:
+    with closing(sqlite3.connect(path)) as connection:
+        rows = connection.execute("SELECT name FROM sqlite_master").fetchall()
+    return {row[0] for row in rows}
+
+
+def test_failed_migration_rolls_back_completely(
+    tmp_path: Path, fake_migrations: Path
+) -> None:
+    target = tmp_path / "tx.db"
+    db.upgrade_database(target)
+    (fake_migrations / "a3.py").write_text(
+        _revision_source("a3", "a2", _CREATE_T3_THEN_FAIL)
+    )
+    with pytest.raises(RuntimeError, match="boom"):
+        command.upgrade(db.alembic_config(target), "head")
+    assert "t3" not in _tables(target)
+    assert db.current_revision(target) == "a2"
+
+
+def test_failed_upgrade_keeps_old_data_and_names_the_backup(
+    tmp_path: Path, fake_migrations: Path
+) -> None:
+    target = tmp_path / "old.db"
+    assert db.upgrade_database(target) is None
+    (fake_migrations / "a3.py").write_text(
+        _revision_source("a3", "a2", _CREATE_T3_THEN_FAIL)
+    )
+    with pytest.raises(db.DatabaseUpgradeError, match="restored") as info:
+        db.upgrade_database(target)
+    backup = info.value.backup
+    assert backup is not None
+    assert backup.exists()
+    assert str(backup) in str(info.value)
+    assert db.current_revision(target) == "a2"
+    assert "t3" not in _tables(target)
+    with closing(sqlite3.connect(target)) as connection:
+        assert connection.execute("SELECT x FROM t2").fetchall() == [(7,)]
+
+
+def test_backup_is_restored_when_the_file_was_damaged(
+    tmp_path: Path, fake_migrations: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "dmg.db"
+    db.upgrade_database(target)
+    (fake_migrations / "a3.py").write_text(
+        _revision_source("a3", "a2", '    op.execute("CREATE TABLE t3 (x INTEGER)")')
+    )
+
+    def damage(config: object, revision: str) -> None:
+        del config, revision
+        with closing(sqlite3.connect(target)) as connection:
+            connection.execute("DROP TABLE t2")
+            connection.commit()
+        msg = "late failure"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(db.command, "upgrade", damage)
+    with pytest.raises(db.DatabaseUpgradeError) as info:
+        db.upgrade_database(target)
+    assert "t2" in _tables(target)
+    assert info.value.backup is not None
+    assert info.value.backup.parent == tmp_path
+
+
+def test_failed_creation_removes_the_new_file(
+    tmp_path: Path, fake_migrations: Path
+) -> None:
+    (fake_migrations / "a1.py").write_text(
+        _revision_source("a1", None, _CREATE_T3_THEN_FAIL)
+    )
+    target = tmp_path / "newfail.db"
+    with pytest.raises(db.DatabaseUpgradeError) as info:
+        db.upgrade_database(target)
+    assert info.value.backup is None
+    assert not target.exists()
+
+
+def test_database_from_a_newer_app_is_rejected_without_backup(
+    tmp_path: Path, fake_migrations: Path
+) -> None:
+    del fake_migrations
+    target = tmp_path / "newer.db"
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute("CREATE TABLE alembic_version (version_num VARCHAR(32))")
+        connection.execute("INSERT INTO alembic_version VALUES ('zzz')")
+        connection.commit()
+    with pytest.raises(db.DatabaseTooNewError, match="newer version"):
+        db.upgrade_database(target)
+    assert list(tmp_path.glob("*.bak")) == []
+    assert db.current_revision(target) == "zzz"
+
+
+def test_backup_never_overwrites_an_existing_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "b.db"
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute("CREATE TABLE m (x)")
+    fixed = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+
+    class FixedDatetime:
+        @staticmethod
+        def now(tz: object) -> datetime:
+            del tz
+            return fixed
+
+    monkeypatch.setattr(db, "datetime", FixedDatetime)
+    first = db._backup(target)
+    second = db._backup(target)
+    assert first != second
+    assert first.exists()
+    assert second.exists()
+
+
+def test_get_engine_is_cached_per_file_and_disposable(tmp_path: Path) -> None:
+    first = db.get_engine(tmp_path / "c.db")
+    assert db.get_engine(tmp_path / "c.db") is first
+    assert db.get_engine(tmp_path / "d.db") is not first
+    db.dispose_engines()
+    assert db.get_engine(tmp_path / "c.db") is not first
+
+
+def test_env_rejects_x_arguments(tmp_path: Path) -> None:
+    config = db.alembic_config(tmp_path / "x.db")
+    config.cmd_opts = argparse.Namespace(x=["db=other.db"])
+    with pytest.raises(RuntimeError, match="not supported"):
+        command.current(config)
+
+
+def test_autogenerated_revision_uses_plain_sqlalchemy_types(
+    tmp_path: Path, fake_migrations: Path
+) -> None:
+    for old in fake_migrations.glob("a*.py"):
+        old.unlink()
+    command.revision(db.alembic_config(tmp_path / "gen.db"), "probe", autogenerate=True)
+    text = next(fake_migrations.glob("*probe.py")).read_text()
+    assert "sqlmodel" not in text
+    assert "UtcDateTime" not in text
+    assert "sa.DateTime()" in text

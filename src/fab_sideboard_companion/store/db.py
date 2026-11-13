@@ -8,6 +8,7 @@ CASCADE`` links of the deck tables rely on.
 """
 
 import os
+import shutil
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,12 +18,14 @@ from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
+from alembic.script.revision import RevisionError
+from alembic.util.exc import CommandError
 from platformdirs import user_data_dir
 from sqlalchemy import event
 from sqlmodel import Session, create_engine
 
 if TYPE_CHECKING:
-    from sqlalchemy import Engine
+    from sqlalchemy import Connection, Engine
     from sqlalchemy.engine.interfaces import DBAPIConnection
     from sqlalchemy.pool import ConnectionPoolEntry
 
@@ -30,6 +33,20 @@ DB_ENV_VAR = "FAB_SIDEBOARD_DB"
 APP_DIR_NAME = "fab-sideboard-companion"
 DB_FILE_NAME = "library.db"
 _MIGRATIONS_DIR = Path(__file__).parent / "migrations"
+_ENGINES: dict[Path, Engine] = {}
+
+
+class DatabaseUpgradeError(RuntimeError):
+    """The schema upgrade failed; the database was restored from its backup."""
+
+    def __init__(self, message: str, backup: Path | None = None) -> None:
+        """Keep the backup file the old data was restored from (if any)."""
+        super().__init__(message)
+        self.backup = backup
+
+
+class DatabaseTooNewError(RuntimeError):
+    """The database was written by a newer version of this app."""
 
 
 def default_db_path() -> Path:
@@ -53,20 +70,69 @@ def _enable_foreign_keys(
     cursor.close()
 
 
-def get_engine(path: str | Path | None = None) -> Engine:
-    """Return an engine on the database file, creating its folder if needed.
+def _migration_connect(
+    connection: sqlite3.Connection, _record: ConnectionPoolEntry
+) -> None:
+    # Driver-level autocommit, so SQLAlchemy's "begin" event can issue a real
+    # BEGIN: pysqlite would otherwise commit before every DDL statement.
+    # Foreign keys stay OFF (the PRAGMA cannot change inside a transaction).
+    connection.isolation_level = None
+    connection.execute("PRAGMA foreign_keys=OFF")
 
-    Every connection has ``PRAGMA foreign_keys=ON``.
-    """
-    db_path = resolve_db_path(path)
+
+def _migration_begin(connection: Connection) -> None:
+    connection.exec_driver_sql("BEGIN")
+
+
+def _new_engine(db_path: Path) -> Engine:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(f"sqlite:///{db_path.as_posix()}")
     event.listen(engine, "connect", _enable_foreign_keys)
     return engine
 
 
+def get_engine(path: str | Path | None = None) -> Engine:
+    """Return the engine for the database file, creating its folder if needed.
+
+    One engine is kept per file (a new engine per call would leave connections
+    open, which locks the file on Windows). Every connection has
+    ``PRAGMA foreign_keys=ON``. See ``dispose_engines``.
+    """
+    db_path = resolve_db_path(path)
+    if db_path not in _ENGINES:
+        _ENGINES[db_path] = _new_engine(db_path)
+    return _ENGINES[db_path]
+
+
+def dispose_engines() -> None:
+    """Close the connections of every cached engine and forget them."""
+    for engine in _ENGINES.values():
+        engine.dispose()
+    _ENGINES.clear()
+
+
+def get_migration_engine(path: str | Path | None = None) -> Engine:
+    """Return a throwaway engine whose connections run one real transaction.
+
+    For migrations only (the caller disposes it): foreign keys are OFF so batch
+    table copies cannot cascade-delete rows, and every transaction starts with
+    an explicit ``BEGIN``, so a failed migration rolls back completely, DDL
+    included.
+    """
+    db_path = resolve_db_path(path)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    engine = create_engine(f"sqlite:///{db_path.as_posix()}")
+    event.listen(engine, "connect", _migration_connect)
+    event.listen(engine, "begin", _migration_begin)
+    return engine
+
+
 def get_session(engine: Engine | None = None) -> Session:
-    """Return a session; use it as a context manager. Opens the default DB if none."""
+    """Return a session; use it as a context manager. Opens the default DB if none.
+
+    Objects expire on commit (``expire_on_commit=True``): return domain objects
+    from a repository, or read the fields before the session closes.
+    """
     return Session(engine if engine is not None else get_engine())
 
 
@@ -78,14 +144,18 @@ def alembic_config(path: str | Path | None = None) -> Config:
     return config
 
 
+def _script() -> ScriptDirectory:
+    return ScriptDirectory.from_config(alembic_config())
+
+
 def head_revision() -> str | None:
     """Return the newest migration revision, or None while there are none."""
-    return ScriptDirectory.from_config(alembic_config()).get_current_head()
+    return _script().get_current_head()
 
 
 def current_revision(path: str | Path | None = None) -> str | None:
     """Return the revision the database file is at (None: not versioned yet)."""
-    engine = get_engine(path)
+    engine = _new_engine(resolve_db_path(path))
     try:
         with engine.connect() as connection:
             return MigrationContext.configure(connection).get_current_revision()
@@ -96,6 +166,10 @@ def current_revision(path: str | Path | None = None) -> str | None:
 def _backup(db_path: Path) -> Path:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     target = db_path.with_name(f"{db_path.name}.{stamp}.bak")
+    number = 1
+    while target.exists():
+        target = db_path.with_name(f"{db_path.name}.{stamp}-{number}.bak")
+        number += 1
     # The sqlite3 backup API gives a consistent copy even if a journal exists.
     source = sqlite3.connect(db_path)
     copy = sqlite3.connect(target)
@@ -107,27 +181,69 @@ def _backup(db_path: Path) -> Path:
     return target
 
 
+def _check_known_revision(current: str | None, db_path: Path) -> None:
+    if current is None:
+        return
+    try:
+        known = _script().get_revision(current)
+    except RevisionError, CommandError:
+        known = None
+    if known is None:
+        msg = (
+            f"The database {db_path} is at schema revision {current}, which this "
+            "version of the app does not know: it was written by a newer version. "
+            "Update the app; the file was left untouched."
+        )
+        raise DatabaseTooNewError(msg)
+
+
 def upgrade_database(path: str | Path | None = None) -> Path | None:
     """Bring the database to the newest schema; return the backup path, if any.
 
     A missing file is created at head (no backup). An existing file that is not
     at head is first copied to ``<name>.<UTC timestamp>.bak`` next to it, then
-    upgraded. A database already at head is left untouched.
+    upgraded in one transaction. A database already at head is left untouched.
+    A database from a newer app version raises ``DatabaseTooNewError`` without a
+    backup. If the upgrade fails, the backup is restored over the file and
+    ``DatabaseUpgradeError`` (naming the backup) is raised, so the app stays on
+    the old data. A failed creation of a new file removes the file.
     """
     db_path = resolve_db_path(path)
+    existed = db_path.exists()
     backup: Path | None = None
-    if db_path.exists() and current_revision(db_path) != head_revision():
-        backup = _backup(db_path)
-    command.upgrade(alembic_config(db_path), "head")
+    if existed:
+        current = current_revision(db_path)
+        _check_known_revision(current, db_path)
+        if current != head_revision():
+            backup = _backup(db_path)
+    try:
+        command.upgrade(alembic_config(db_path), "head")
+    except Exception as error:
+        dispose_engines()
+        if backup is not None:
+            shutil.copyfile(backup, db_path)
+            msg = (
+                f"Upgrading the database {db_path} failed ({error}). The old data "
+                f"was restored from the backup {backup}."
+            )
+        else:
+            if not existed:
+                db_path.unlink(missing_ok=True)
+            msg = f"Creating the database {db_path} failed ({error})."
+        raise DatabaseUpgradeError(msg, backup) from error
     return backup
 
 
 __all__ = [
     "DB_ENV_VAR",
+    "DatabaseTooNewError",
+    "DatabaseUpgradeError",
     "alembic_config",
     "current_revision",
     "default_db_path",
+    "dispose_engines",
     "get_engine",
+    "get_migration_engine",
     "get_session",
     "head_revision",
     "resolve_db_path",

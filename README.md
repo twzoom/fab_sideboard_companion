@@ -25,3 +25,6 @@ Decks live in one SQLite file, `library.db`, in the OS user data folder (on Wind
 (`get_engine(path)` overrides both). `store.db.upgrade_database()` creates a new file at the newest schema; an
 older file is copied to `library.db.<UTC timestamp>.bak` next to it, then upgraded. `uv run alembic current`
 and `uv run alembic upgrade head` use the same location (point the env var at a temp file when experimenting).
+
+If an upgrade fails, the backup is restored and the app reports an error naming the backup file; a database written
+by a newer app version is refused untouched.

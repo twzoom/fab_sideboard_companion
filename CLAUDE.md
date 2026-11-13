@@ -138,8 +138,9 @@ After creating/modifying Python files:
   `git rev-parse --show-toplevel` because `CLAUDE_PROJECT_DIR` may be unset. Most payload fields can be missing
   or null (`rate_limits` comes only after the first response), so each segment is dropped when its data is missing.
 - CPython < 3.14.7 bug: a `frozen=True, slots=True` dataclass's generated `__setattr__` raises `TypeError` (not
-  `AttributeError`) when assigning a non-field name such as a property. Give classes with properties an explicit
-  `__setattr__`/`__delattr__` (see `DeckList`). CI also runs 3.14.0; locally:
+  `AttributeError`) when assigning a non-field name such as a property. For a frozen dataclass whose immutability is
+  tested on non-field names (properties), don't use `slots=True` (see `DeckList`); slots also break zero-arg
+  `super()`/`__class__` in its methods on < 3.14.7. CI also runs 3.14.0; locally:
   `uv run --isolated --python 3.14.0 --all-extras pytest -m "slow or not slow" -q -p no:cacheprovider`.
 - Hero text that changes deckbuilding or slots lives in small explicit tables (`domain/hero_restrictions.py`,
   `domain/hero_slots.py`) with a slow test checking the phrase against pinned `card.json`. Crouching Tiger is

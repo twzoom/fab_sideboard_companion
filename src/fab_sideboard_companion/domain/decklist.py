@@ -1,7 +1,7 @@
 """The decklist of one deck version, split by zone."""
 
 from collections import Counter
-from dataclasses import FrozenInstanceError, dataclass
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypedDict, Unpack
 
 if TYPE_CHECKING:
@@ -48,7 +48,7 @@ _WHAT_BELONGS: dict[str, tuple[Callable[[Card], bool], str]] = {
 }
 
 
-@dataclass(slots=True, unsafe_hash=True, init=False, repr=False)
+@dataclass(frozen=True, init=False, repr=False)
 class DeckList:
     """The decklist of one deck version, by zone. Treat it as an immutable value.
 
@@ -68,9 +68,9 @@ class DeckList:
     ``DeckListError`` (or ``UnknownCardError``), so counts afterwards need no card data. The zone properties return copies;
     equality and hashing use the hero and the zone contents.
 
-    Not ``frozen=True``: with ``slots=True`` the generated frozen ``__setattr__``
-    breaks on CPython before 3.14.7 (assigning a property raises ``TypeError``),
-    so ``__setattr__``/``__delattr__`` are explicit and ``unsafe_hash`` is set.
+    No ``slots=True``: with it the generated frozen ``__setattr__`` breaks on
+    CPython before 3.14.7 (assigning a property raises ``TypeError``).
+    Without slots, ``frozen=True`` rejects every name and copy/pickle work.
     """
 
     _hero: CardKey
@@ -205,16 +205,6 @@ class DeckList:
     def total_copies(self, key: CardKey) -> int:
         """Return the copies of ``key`` across all zones (for copy limits)."""
         return sum(count for zone in self._zones() for k, count in zone if k == key)
-
-    def __setattr__(self, name: str, value: object) -> None:
-        """Refuse every assignment (see the class note on why not ``frozen``)."""
-        msg = f"cannot assign to {name!r}: DeckList is immutable"
-        raise FrozenInstanceError(msg)
-
-    def __delattr__(self, name: str) -> None:
-        """Refuse every deletion."""
-        msg = f"cannot delete {name!r}: DeckList is immutable"
-        raise FrozenInstanceError(msg)
 
     def __repr__(self) -> str:
         """Show the hero and the zone sizes."""

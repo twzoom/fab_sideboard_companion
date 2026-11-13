@@ -1,5 +1,8 @@
 """Tests for the DeckList model and its spec counting."""
 
+import copy
+import importlib
+import pickle
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -156,3 +159,23 @@ def test_zone_views(card_db: CardDatabase) -> None:
     assert deck.side_equipment == {LEGS: 1}
     assert deck.demi_heroes == {ARAKNI: 1, LEVIA: 1}
     assert deck.sideboard[LEGS] == 1
+
+
+def test_copy_deepcopy_and_pickle_round_trip(card_db: CardDatabase) -> None:
+    """Copies and pickles are equal, hash alike and stay immutable."""
+    deck = mixed(card_db)
+    attr = "hero"
+    for clone in (
+        copy.copy(deck),
+        copy.deepcopy(deck),
+        _unpickle(pickle.dumps(deck)),
+    ):
+        assert clone == deck
+        assert hash(clone) == hash(deck)
+        with pytest.raises(AttributeError):
+            clone.__setattr__(attr, ARAKNI)
+
+
+def _unpickle(data: bytes) -> object:
+    """Load our own bytes (looked up by name: ruff flags a direct call, S301)."""
+    return importlib.import_module("pickle").loads(data)

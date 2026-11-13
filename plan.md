@@ -937,7 +937,8 @@ that is not `Done`.
   `DeckZone` (`TypeError`) and counts >= 0; `CardChange` needs a tuple (`TypeError`) of at least one zone,
   strictly in `DeckZone` order (no repeats), no zone with 0 before and after, and at least one nonzero delta;
   `Move` needs count >= 1 and a `ZONE_PAIRS` pair either way round; `DecklistDiff` needs a tuple of `changes`
-  sorted by key, each key once, and a `hero_changed` of two different heroes (else `ValueError`). **Semantics (PM decisions 2026-11-13):** per `CardKey`;
+  (else `TypeError`) sorted by key, each key once, and a `hero_changed` of two different heroes; every other
+  violation raises `ValueError`. **Semantics (PM decisions 2026-11-13):** per `CardKey`;
   `is_added` (old total 0), `is_cut` (new total 0), `is_count_changed` (both > 0, totals differ); `moves` within
   `ZONE_PAIRS` = `main`<->`side_cards` and `default_loadout`<->`side_equipment` (A to B: min(decrease in A,
   increase in B)); `demi_heroes` has no partner. `residual`: `(zone, delta)` per zone not explained by moves
@@ -982,7 +983,9 @@ that is not `Done`.
   text-only export (it carries over) or `None` with a PDF (the split is re-inferred; the moves show up in the diff
   as proposed changes the user confirms; the PDF's matchups are not imported) and returns the diff (T25) without
   saving. The review shows the diff (`human_summary`) and drops T18's `NEW_CARD`/`COUNT_CHANGED` split notes,
-  which repeat it; only `UNUSED_SIDEBOARD`/`SIZE_MISMATCH` notes (PDF inference) are shown beside it. 3. `confirm_sync` creates a new
+  which repeat it; only `UNUSED_SIDEBOARD`/`SIZE_MISMATCH` notes (PDF inference) are shown beside it. So
+  `stage_sync` returns a small staged-sync result (name left to T26) holding the diff, those kept split notes
+  and `ImportedDeck.warnings`, for T27 to show. 3. `confirm_sync` creates a new
   DeckVersion. Link rule (also for a new deck): a deck updated or created from an export with a link takes that
   link, replacing its own; any other deck holding it has it cleared, with a note in the review, and keeps
   everything else.

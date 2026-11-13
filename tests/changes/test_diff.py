@@ -5,7 +5,7 @@ from collections import Counter
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from fab_sideboard_companion.cards.database import CardDatabase
@@ -502,11 +502,22 @@ def test_move_rejects_bad_values(
         Move(BALL_RED, source, target, count)
 
 
-_ZONE_COUNTS = st.tuples(st.integers(0, 4), st.integers(0, 4))
+# Absent zones are drawn often so added and cut keys come up; move-only keys
+# stay rare at random, so the examples below pin them.
+_ZONE_COUNTS = st.one_of(
+    st.just((0, 0)), st.tuples(st.integers(0, 4), st.integers(0, 4))
+)
+_ABSENT = dict.fromkeys(DeckZone, (0, 0))
 
 
 @settings(max_examples=500, deadline=None, derandomize=True)
 @given(st.fixed_dictionaries(dict.fromkeys(DeckZone, _ZONE_COUNTS)))
+@example({**_ABSENT, MAIN: (3, 2), SIDE: (0, 1)})
+@example({**_ABSENT, MAIN: (1, 3), SIDE: (2, 0)})
+@example({**_ABSENT, LOADOUT: (1, 0), SIDE_EQUIPMENT: (1, 2)})
+@example(
+    {**_ABSENT, MAIN: (2, 1), SIDE: (0, 1), LOADOUT: (0, 1), SIDE_EQUIPMENT: (1, 0)}
+)
 def test_card_change_arithmetic(counts: dict[DeckZone, tuple[int, int]]) -> None:
     """Moves and residual explain every zone's delta, maximally and exactly."""
     zones = tuple(

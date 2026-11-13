@@ -9,6 +9,7 @@
         'line': 5,
         'name': 'Balance of Justice',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -16,6 +17,7 @@
         'line': 5,
         'name': 'Calming Gesture',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -23,6 +25,7 @@
         'line': 6,
         'name': 'Crown of Providence',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -30,6 +33,7 @@
         'line': 6,
         'name': 'Crown of Reflection',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -37,6 +41,7 @@
         'line': 6,
         'name': "Fyendal's Spring Tunic",
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -44,6 +49,7 @@
         'line': 7,
         'name': 'Iris of Reality',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -51,6 +57,7 @@
         'line': 7,
         'name': 'Lightning Greaves',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -58,6 +65,7 @@
         'line': 7,
         'name': 'Phantasmal Footsteps',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -65,6 +73,7 @@
         'line': 8,
         'name': 'Reality Refractor',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -72,6 +81,7 @@
         'line': 11,
         'name': 'Astral Etchings',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'yellow',
@@ -79,6 +89,7 @@
         'line': 11,
         'name': 'Restless Coalescence',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'blue',
@@ -86,6 +97,7 @@
         'line': 11,
         'name': 'Cosmic Duality',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -93,6 +105,7 @@
         'line': 12,
         'name': 'Command and Conquer',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'blue',
@@ -100,6 +113,7 @@
         'line': 12,
         'name': 'Crackle from Afar',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -107,6 +121,7 @@
         'line': 13,
         'name': 'Enlightened Strike',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'blue',
@@ -114,6 +129,7 @@
         'line': 13,
         'name': 'Enigma Chimera',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -121,6 +137,7 @@
         'line': 14,
         'name': 'Fate Foreseen',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'blue',
@@ -128,6 +145,7 @@
         'line': 14,
         'name': 'Fleeing Starbreeze',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -135,6 +153,7 @@
         'line': 15,
         'name': 'Gone in a Flash',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'blue',
@@ -142,6 +161,7 @@
         'line': 15,
         'name': 'Haze Bending',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -149,6 +169,7 @@
         'line': 16,
         'name': 'Miraging Metamorph',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'blue',
@@ -156,6 +177,7 @@
         'line': 16,
         'name': 'Nourishing Glow',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -163,6 +185,7 @@
         'line': 17,
         'name': 'Phantasmaclasm',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'blue',
@@ -170,6 +193,7 @@
         'line': 17,
         'name': 'Ripple Away',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -177,6 +201,7 @@
         'line': 18,
         'name': 'Shelter from the Storm',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'blue',
@@ -184,6 +209,7 @@
         'line': 18,
         'name': 'Shimmering Mirage',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -191,6 +217,7 @@
         'line': 19,
         'name': 'Sigil of Solace',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'blue',
@@ -198,6 +225,7 @@
         'line': 19,
         'name': 'Shimmers of Silver',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -205,6 +233,7 @@
         'line': 20,
         'name': 'Sink Below',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'blue',
@@ -212,6 +241,7 @@
         'line': 20,
         'name': 'Spears of Surreality',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -219,6 +249,7 @@
         'line': 21,
         'name': 'Spears of Surreality',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'blue',
@@ -226,6 +257,7 @@
         'line': 21,
         'name': "Warmonger's Diplomacy",
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -233,6 +265,7 @@
         'line': 22,
         'name': 'Stardust Spike',
         'page': 1,
+        'truncated': False,
       }),
     ]),
     'matchups': list([
@@ -1313,6 +1346,353 @@
     ]),
   })
 # ---
+# name: test_parse_levia_pdf
+  dict({
+    'hero': 'Levia, Shadowborn Abomination',
+    'lines': list([
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 5,
+        'name': 'Levia, Redeemed',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 5,
+        'name': 'Apex Bonebreaker',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 6,
+        'name': 'Carrion Husk',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 6,
+        'name': 'Cloak of Darkness',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 6,
+        'name': "Gambler's Gloves",
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 7,
+        'name': 'Grasp of Darkness',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 7,
+        'name': 'Hooves of the Shadowbeast',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 2,
+        'line': 7,
+        'name': 'Mandible Claw',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 8,
+        'name': 'Savage Sash',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 8,
+        'name': 'Scabskin Leathers',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 8,
+        'name': 'Scowling Flesh Bag',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 9,
+        'name': 'Skullhorn',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 9,
+        'name': 'Spoiled Skull',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 3,
+        'line': 12,
+        'name': 'Boneyard Marauder',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'yellow',
+        'count': 2,
+        'line': 12,
+        'name': 'Agile Windup',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'blue',
+        'count': 2,
+        'line': 12,
+        'name': 'Barraging Beatdown',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 13,
+        'name': 'Command and Conquer',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'yellow',
+        'count': 3,
+        'line': 13,
+        'name': 'Beast Within',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'blue',
+        'count': 3,
+        'line': 13,
+        'name': 'Call to the Grave',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 3,
+        'line': 14,
+        'name': 'Dread Screamer',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'yellow',
+        'count': 3,
+        'line': 14,
+        'name': 'Bloodrush Bellow',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'blue',
+        'count': 1,
+        'line': 14,
+        'name': 'Convulsions from the Bellows of Hell',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 3,
+        'line': 15,
+        'name': 'Endless Maw',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'yellow',
+        'count': 3,
+        'line': 15,
+        'name': 'Graveling Growl',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'blue',
+        'count': 3,
+        'line': 15,
+        'name': 'Deadwood Rumbler',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 16,
+        'name': 'Erase Face',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'yellow',
+        'count': 3,
+        'line': 16,
+        'name': 'Mark of the Beast',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'blue',
+        'count': 2,
+        'line': 16,
+        'name': 'Diabolic Offering',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 1,
+        'line': 17,
+        'name': 'Guardian of the Shadowrealm',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'yellow',
+        'count': 3,
+        'line': 17,
+        'name': 'Send Packing',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'blue',
+        'count': 1,
+        'line': 17,
+        'name': 'Doomsday',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 1,
+        'line': 18,
+        'name': 'Howl from Beyond',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'blue',
+        'count': 3,
+        'line': 18,
+        'name': 'Dread Screamer',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 19,
+        'name': 'Pulping',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'blue',
+        'count': 2,
+        'line': 19,
+        'name': 'Reckless Swing',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 3,
+        'line': 20,
+        'name': 'Shadowrealm Horror',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'blue',
+        'count': 2,
+        'line': 20,
+        'name': 'Snag',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 3,
+        'line': 21,
+        'name': 'Swing Big',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'blue',
+        'count': 1,
+        'line': 21,
+        'name': 'Soul Harvest',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 22,
+        'name': 'Wild Ride',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'blue',
+        'count': 3,
+        'line': 22,
+        'name': 'Wrecker Romp',
+        'page': 1,
+        'truncated': False,
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 1,
+        'line': 23,
+        'name': 'Writhing Beast Hulk',
+        'page': 1,
+        'truncated': False,
+      }),
+    ]),
+    'matchups': list([
+    ]),
+    'warnings': list([
+    ]),
+  })
+# ---
 # name: test_parse_overflow_pdf
   dict({
     'hero': 'Cindra, Dracai of Retribution',
@@ -1323,6 +1703,7 @@
         'line': 5,
         'name': 'Blood Splattered Vest',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -1330,6 +1711,7 @@
         'line': 5,
         'name': 'Boots of Omnis Ward',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -1337,6 +1719,7 @@
         'line': 6,
         'name': 'Claw of Vynserakai',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -1344,6 +1727,7 @@
         'line': 6,
         'name': 'Dragonscaler Flight Path',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -1351,6 +1735,7 @@
         'line': 6,
         'name': 'Flick Knives',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -1358,6 +1743,7 @@
         'line': 7,
         'name': "Fyendal's Spring Tunic",
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -1365,6 +1751,7 @@
         'line': 7,
         'name': 'Kunai of Retribution',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -1372,6 +1759,7 @@
         'line': 7,
         'name': 'Mask of Momentum',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1379,6 +1767,7 @@
         'line': 10,
         'name': 'Ancestral Empowerment',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'blue',
@@ -1386,6 +1775,7 @@
         'line': 10,
         'name': "Warmonger's Diplomacy",
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1393,6 +1783,7 @@
         'line': 11,
         'name': 'Art of the Dragon: Blood',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1400,6 +1791,7 @@
         'line': 12,
         'name': 'Art of the Dragon: Claw',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1407,6 +1799,7 @@
         'line': 13,
         'name': 'Art of the Dragon: Fire',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1414,6 +1807,7 @@
         'line': 14,
         'name': 'Art of the Dragon: Scale',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1421,6 +1815,7 @@
         'line': 15,
         'name': 'Be Like Water',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1428,6 +1823,7 @@
         'line': 16,
         'name': 'Become the Bottle',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1435,6 +1831,7 @@
         'line': 17,
         'name': 'Become the Cup',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1442,6 +1839,7 @@
         'line': 18,
         'name': 'Biting Breeze',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1449,6 +1847,7 @@
         'line': 19,
         'name': 'Bittering Thorns',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1456,6 +1855,7 @@
         'line': 20,
         'name': 'Blackout Kick',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1463,6 +1863,7 @@
         'line': 21,
         'name': 'Blaze Headlong',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1470,6 +1871,7 @@
         'line': 22,
         'name': 'Bleed Out',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1477,6 +1879,7 @@
         'line': 23,
         'name': 'Blessing of Qi',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1484,6 +1887,7 @@
         'line': 24,
         'name': 'Blood Drop',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1491,6 +1895,7 @@
         'line': 25,
         'name': 'Blood Line',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1498,6 +1903,7 @@
         'line': 26,
         'name': 'Blood Runs Deep',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1505,6 +1911,7 @@
         'line': 27,
         'name': 'Bonds of Ancestry',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1512,6 +1919,7 @@
         'line': 28,
         'name': 'Brand with Cinderclaw',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1519,6 +1927,7 @@
         'line': 29,
         'name': 'Breaking Point',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1526,6 +1935,7 @@
         'line': 30,
         'name': 'Breed Anger',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1533,6 +1943,7 @@
         'line': 31,
         'name': 'Burning Blade Dance',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1540,6 +1951,7 @@
         'line': 32,
         'name': 'Chase the Tail',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1547,6 +1959,7 @@
         'line': 33,
         'name': 'Cinderskin Devotion',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1554,6 +1967,7 @@
         'line': 34,
         'name': 'Combustion Point',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1561,6 +1975,7 @@
         'line': 35,
         'name': 'Crane Dance',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1568,6 +1983,7 @@
         'line': 1,
         'name': 'Cut Through',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1575,6 +1991,7 @@
         'line': 2,
         'name': 'Deadly Duo',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1582,6 +1999,7 @@
         'line': 3,
         'name': 'Demonstrate Devotion',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1589,6 +2007,7 @@
         'line': 4,
         'name': 'Descendent Gustwave',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1596,6 +2015,7 @@
         'line': 5,
         'name': 'Devotion Never Dies',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1603,6 +2023,7 @@
         'line': 6,
         'name': 'Display Loyalty',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1610,6 +2031,7 @@
         'line': 7,
         'name': 'Double Strike',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1617,6 +2039,7 @@
         'line': 8,
         'name': 'Draco Fire',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1624,6 +2047,7 @@
         'line': 9,
         'name': 'Dragon Power',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1631,6 +2055,7 @@
         'line': 10,
         'name': 'Dust Runner Outlaw',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1638,6 +2063,7 @@
         'line': 11,
         'name': 'Enact Vengeance',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1645,6 +2071,7 @@
         'line': 12,
         'name': 'Enflame the Firebrand',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1652,6 +2079,7 @@
         'line': 13,
         'name': 'Engulfing Flamewave',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1659,6 +2087,7 @@
         'line': 14,
         'name': 'Fire Tenet: Strike First',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1666,6 +2095,7 @@
         'line': 15,
         'name': 'Flex Claws',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1673,6 +2103,7 @@
         'line': 16,
         'name': 'Flic Flak',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1680,6 +2111,7 @@
         'line': 17,
         'name': 'Growl',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1687,6 +2119,7 @@
         'line': 18,
         'name': 'Gustwave of the Second Wind',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1694,6 +2127,7 @@
         'line': 19,
         'name': 'Head Jab',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1701,6 +2135,7 @@
         'line': 20,
         'name': 'Head Leads the Tail',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1708,6 +2143,7 @@
         'line': 21,
         'name': 'Hot on Their Heels',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1715,6 +2151,7 @@
         'line': 22,
         'name': 'Hunt the Hunter',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1722,6 +2159,7 @@
         'line': 23,
         'name': 'Ignite',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1729,6 +2167,7 @@
         'line': 24,
         'name': 'Lava Burst',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1736,6 +2175,7 @@
         'line': 25,
         'name': 'Oath of Loyalty',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1743,6 +2183,7 @@
         'line': 26,
         'name': 'Pain in the Backside',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1750,6 +2191,7 @@
         'line': 27,
         'name': 'Ravenous Rabble',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1757,6 +2199,7 @@
         'line': 28,
         'name': 'Rising Resentment',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1764,6 +2207,7 @@
         'line': 29,
         'name': 'Ronin Renegade',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1771,6 +2215,7 @@
         'line': 30,
         'name': 'Shelter from the Storm',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1778,6 +2223,7 @@
         'line': 31,
         'name': 'Sink Below',
         'page': 2,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -1785,6 +2231,7 @@
         'line': 32,
         'name': 'Snatch',
         'page': 2,
+        'truncated': False,
       }),
     ]),
     'matchups': list([
@@ -1971,6 +2418,7 @@
         'line': 5,
         'name': 'Blade Beckoner Helm',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -1978,6 +2426,7 @@
         'line': 5,
         'name': 'Blood Scent',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -1985,6 +2434,7 @@
         'line': 6,
         'name': 'Double Cross Strap',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -1992,6 +2442,7 @@
         'line': 6,
         'name': "Hope Merchant's Hood",
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -1999,6 +2450,7 @@
         'line': 6,
         'name': 'Mask of the Swarming Claw',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -2006,6 +2458,7 @@
         'line': 7,
         'name': 'Pouncing Paws',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -2013,6 +2466,7 @@
         'line': 7,
         'name': 'Searing Emberblade',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'equipment',
@@ -2020,6 +2474,7 @@
         'line': 7,
         'name': 'Tearing Shuko',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2027,6 +2482,7 @@
         'line': 10,
         'name': 'Arcane Polarity',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'yellow',
@@ -2034,6 +2490,7 @@
         'line': 10,
         'name': 'Brand with Cinderclaw',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'blue',
@@ -2041,6 +2498,7 @@
         'line': 10,
         'name': 'Brand with Cinderclaw',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2048,6 +2506,7 @@
         'line': 11,
         'name': 'Art of the Dragon: Fire',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'blue',
@@ -2055,6 +2514,7 @@
         'line': 11,
         'name': 'Cinderskin Devotion',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2062,6 +2522,7 @@
         'line': 12,
         'name': 'Blaze Headlong',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'blue',
@@ -2069,6 +2530,7 @@
         'line': 12,
         'name': 'Dragon Power',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2076,6 +2538,7 @@
         'line': 13,
         'name': 'Brand with Cinderclaw',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'blue',
@@ -2083,6 +2546,7 @@
         'line': 13,
         'name': 'Lava Vein Loyalty',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2090,6 +2554,7 @@
         'line': 14,
         'name': 'Burn Away',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'blue',
@@ -2097,6 +2562,7 @@
         'line': 14,
         'name': 'Rising Resentment',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2104,6 +2570,7 @@
         'line': 15,
         'name': 'Compounding Anger',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2111,6 +2578,7 @@
         'line': 16,
         'name': 'Display Loyalty',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2118,6 +2586,7 @@
         'line': 17,
         'name': 'Enflame the Firebrand',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2125,6 +2594,7 @@
         'line': 18,
         'name': 'Fire Tenet: Strike First',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2132,6 +2602,7 @@
         'line': 19,
         'name': 'Fire that Burns Within',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2139,6 +2610,7 @@
         'line': 20,
         'name': 'Flamecall Awakening',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2146,6 +2618,7 @@
         'line': 21,
         'name': 'Lava Burst',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2153,6 +2626,7 @@
         'line': 22,
         'name': 'Mounting Anger',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2160,6 +2634,7 @@
         'line': 23,
         'name': 'Phoenix Flame',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2167,6 +2642,7 @@
         'line': 24,
         'name': 'Rise from the Ashes',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2174,6 +2650,7 @@
         'line': 25,
         'name': 'Rising Resentment',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2181,6 +2658,7 @@
         'line': 26,
         'name': 'Ronin Renegade',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2188,6 +2666,7 @@
         'line': 27,
         'name': 'Snatch',
         'page': 1,
+        'truncated': False,
       }),
       dict({
         'column': 'white or red',
@@ -2195,6 +2674,7 @@
         'line': 28,
         'name': 'Wax On',
         'page': 1,
+        'truncated': False,
       }),
     ]),
     'matchups': list([

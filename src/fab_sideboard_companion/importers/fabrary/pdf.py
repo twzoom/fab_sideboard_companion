@@ -44,7 +44,8 @@ _CELL_GAP = 20.0
 _COUNT_GAP = 6.0
 """A gap wider than this before an all-digit word also starts a new cell."""
 _LABEL_TOLERANCE = 3.0
-"""The "Hero" label starts within this of the "Full Name" label's left edge."""
+"""The "Hero" label starts within this of the "Full Name" label's left edge;
+a wrapped card name starts within this of its column's name start."""
 _NAME_SIZE_STEP = 1.0
 """A matchup name's font is larger than the body font by more than this (the
 body is the turn order and size lines: 10 pt; names are 14 pt)."""
@@ -130,6 +131,11 @@ class PdfCardLine(BaseModel):
     The sheet starts on page 1 and a long list continues on the next pages.
     A name listed twice in one column is merged: ``count`` is the sum and
     ``page`` and ``line`` are those of its first entry.
+
+    A double-faced card is printed "Front / Back" (Demi-Heroes, in the
+    equipment table): ``name`` is the front face. Fabrary cuts long names
+    with "...": ``truncated`` is then true and ``name`` is only the visible
+    start of the real name (resolve it by prefix with card data).
     """
 
     model_config = ConfigDict(frozen=True, strict=True)
@@ -139,6 +145,7 @@ class PdfCardLine(BaseModel):
     column: SheetColumn
     page: int
     line: int
+    truncated: bool = False
 
 
 class PdfTurnOrder(StrEnum):
@@ -321,6 +328,8 @@ class _SheetParser:
         self.page = pages[0]
         self.current = 1
         self.used = 1
+        self.mixed = False
+        self.name_x: dict[int, float] = {}
         self.errors = errors
         self.rows = _rows(self.page.words)
         self.entries: list[_Entry] = []
@@ -455,6 +464,9 @@ class _SheetParser:
         total_cards: int | None = None
         rows = list(enumerate(self.rows, 1))[start:]
         while True:
+            if _is_matchup_page([row for _, row in rows]):
+                self.mixed_page(self.current)
+                return
             for number, row in rows:
                 total_cards = self.read_pitch_row(
                     number, row, (last, totals), total_cards
@@ -463,11 +475,23 @@ class _SheetParser:
                 break
             following = _rows(self.pages[self.used].words)
             if _is_matchup_page(following):
+                if _text(following[0]).casefold() != _MATCHUP_HEADING:
+                    self.mixed_page(self.used + 1)
+                    return
                 break
             self.used += 1
             self.current = self.used
             rows = list(enumerate(following, 1))
         self.check_totals(totals, total_cards, equipment)
+
+    def mixed_page(self, page: int) -> None:
+        """Report sheet text on a matchup page; matchups are then not read."""
+        self.mixed = True
+        self.errors.page(
+            page,
+            "the decklist ends on the matchup page (unknown layout); export the "
+            "deck as PDF from Fabrary again",
+        )
 
     def read_pitch_row(
         self,
@@ -492,11 +516,22 @@ class _SheetParser:
                 self.error(number, f"unexpected {text!r} after the total")
             elif found := _ENTRY.fullmatch(text):
                 last[column] = self.add(number, found, _PITCH_COLUMNS[column])
-            elif column in last:
+                if len(cell) > 1:
+                    self.name_x.setdefault(column, cell[1].x0)
+            elif column in last and self.is_wrapped(column, cell):
                 last[column].name += f" {text}"
             else:
                 self.error(number, f"cannot parse {text!r}")
         return total_cards
+
+    def is_wrapped(self, column: int, cell: list[PdfWord]) -> bool:
+        """Return whether a cell without a count continues a name.
+
+        It must start where the column's names start; anything else (a page
+        number, a header on a continuation page) is not part of a name.
+        """
+        start = self.name_x.get(column)
+        return start is not None and abs(cell[0].x0 - start) <= _LABEL_TOLERANCE
 
     def column_total(
         self, number: int, column: int, found: re.Match[str], totals: dict[int, int]
@@ -545,24 +580,40 @@ class _SheetParser:
         """Return the entries, merging a name listed twice in one column."""
         merged: dict[tuple[str, SheetColumn], PdfCardLine] = {}
         for entry in self.entries:
-            key = (entry.name, entry.column)
+            name, truncated = _front_name(entry.name)
+            key = (name, entry.column)
             first = merged.get(key)
             if first is None:
                 merged[key] = PdfCardLine(
-                    name=entry.name,
+                    name=name,
                     count=entry.count,
                     column=entry.column,
                     page=entry.page,
                     line=entry.line,
+                    truncated=truncated,
                 )
                 continue
             warnings.append(
-                f"page {entry.page}, line {entry.line}: {entry.name!r} "
+                f"page {entry.page}, line {entry.line}: {name!r} "
                 f"({entry.column}) is listed again (first on page {first.page}, "
                 f"line {first.line}); counts merged"
             )
             merged[key] = first.model_copy(update={"count": first.count + entry.count})
         return tuple(merged.values())
+
+
+def _front_name(printed: str) -> tuple[str, bool]:
+    """Return a sheet name's front face and whether it is cut short.
+
+    "Front / Back" is a double-faced card; a cut in the back face leaves the
+    front complete. A name ending in "..." (or "\u2026") is truncated.
+    """
+    visible = printed.removesuffix("...").removesuffix("\u2026").rstrip()
+    truncated = visible != printed
+    front, slash, _ = visible.partition(" /")
+    if slash:
+        return front, False
+    return visible, truncated
 
 
 def _matchup_lines(
@@ -773,7 +824,11 @@ def parse_pdf_pages(pages: Sequence[PdfPage]) -> FabraryPdfExport:
         errors.raise_if_any()
     sheet = _SheetParser(pages, errors)
     sheet.run()
-    matchups = _parse_matchups(pages[sheet.used :], sheet.used + 1, errors)
+    matchups = (
+        ()
+        if sheet.mixed
+        else _parse_matchups(pages[sheet.used :], sheet.used + 1, errors)
+    )
     errors.raise_if_any()
     warnings: list[str] = []
     lines = sheet.lines(warnings)
@@ -892,16 +947,26 @@ def compare_decklists(
     """Compare the PDF's page-1 decklist with a text export of the same deck.
 
     White and red versions of a name are compared together (the PDF can't
-    tell them apart), as are equipment entries. It never raises: the caller
-    decides what a mismatch means.
+    tell them apart), as are equipment entries. A truncated PDF name matches
+    the one text name it starts (same pitches); with none or several, it is
+    reported as ``"<start>..."``. It never raises: the caller decides what a
+    mismatch means.
     """
     counts: dict[tuple[str, tuple[Pitch, ...]], list[int]] = {}
-    for line in pdf.lines:
-        key = (line.name, _bucket(line.column.pitches[-1]))
-        counts.setdefault(key, [0, 0])[0] += line.count
     for card in text.lines:
         key = (card.key.name, _bucket(card.key.pitch))
         counts.setdefault(key, [0, 0])[1] += card.count
+    text_keys = list(counts)
+    for line in pdf.lines:
+        key = (line.name, _bucket(line.column.pitches[-1]))
+        if line.truncated:
+            starts = [
+                (name, pitches)
+                for name, pitches in text_keys
+                if pitches == key[1] and name.startswith(line.name)
+            ]
+            key = starts[0] if len(starts) == 1 else (f"{line.name}...", key[1])
+        counts.setdefault(key, [0, 0])[0] += line.count
     differences = tuple(
         DecklistDifference(
             name=name, pitches=pitches, pdf_count=pdf_count, text_count=text_count

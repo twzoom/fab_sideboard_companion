@@ -55,6 +55,12 @@ def cindra_text() -> str:
 
 
 @pytest.fixture(scope="session")
+def levia_pdf_path() -> Path:
+    """Return the path of Deck 2's PDF export (Levia, Demi-Hero, no matchups)."""
+    return FABRARY_DIR / "levia.pdf"
+
+
+@pytest.fixture(scope="session")
 def deck2_text_path() -> Path:
     """Return the path of Deck 2's text export (Levia, no matchups)."""
     return FABRARY_DIR / "deck2.txt"

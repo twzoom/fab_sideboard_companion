@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 WIDTH = 595.28
 CHAR = 5.0
 SPACE = 2.6
+COUNT_GAP = 17.7
 Row = tuple[float, list[tuple[float, str]]]
 
 SECRETS = ("Jane Secretname", "98765432", "they/them", "2026-11-13", "Secret Open")
@@ -53,11 +54,16 @@ SHEET: list[Row] = [
 
 
 def cell(x: float, top: float, text: str, size: float = 10.5) -> list[PdfWord]:
-    """Return the words of a text placed at ``x`` (5 points per character)."""
+    """Return the words of a text placed at ``x`` (5 points per character).
+
+    A leading count is followed by a wide gap, like the sheet: the name starts
+    17.7 points after the count (53.3 after a count at 35.6).
+    """
     words = []
-    for token in text.split():
+    for index, token in enumerate(text.split()):
         words.append(PdfWord(token, x, x + CHAR * len(token), top, size))
-        x += CHAR * len(token) + SPACE
+        counted = index == 0 and token.isdigit()
+        x += COUNT_GAP if counted else CHAR * len(token) + SPACE
     return words
 
 
@@ -735,3 +741,105 @@ def test_wrapped_event_value_keeps_the_hero() -> None:
     """A filled Event value wrapping below the Hero row doesn't hide the hero."""
     page = sheet(extra=((128.0, [(330.0, "Regional Championship Finals")]),))
     assert parse_pdf_pages([page]).hero == "Dorinthea Ironsong"
+
+
+def test_stray_cells_on_a_continuation_page_are_errors() -> None:
+    """Only a cell lined up with the column's names continues a name."""
+    page2 = continuation(
+        (20.0, [(28.3, "Deck registration sheet continued"), (290.0, "2")]),
+        (33.0, [(35.6, "1 Extra")]),
+        (
+            120.0,
+            [
+                (33.0, "5 Total Pitch 0 / Pitch 1"),
+                (205.7, "2 Total Pitch 2"),
+                (373.2, "4 Total Pitch 3"),
+            ],
+        ),
+        (146.0, [(475.7, "Total cards: 13")]),
+    )
+    assert errors_of([sheet(NO_TOTALS), page2]) == (
+        "page 2, line 1: cannot parse 'Deck registration sheet continued'",
+        "page 2, line 1: cannot parse '2'",
+    )
+
+
+def test_decklist_ending_on_the_matchup_page() -> None:
+    heading = cell(221.1, 300.0, "Matchup configurations", 16.0)
+    page2 = continuation((33.0, [(35.6, "1 Extra")]))
+    page2 = PdfPage(WIDTH, page2.words + tuple(heading))
+    expected = (
+        "page {}: the decklist ends on the matchup page (unknown layout); export "
+        "the deck as PDF from Fabrary again"
+    )
+    assert errors_of([sheet(NO_TOTALS), page2]) == (expected.format(2),)
+    page1 = sheet(NO_TOTALS)
+    page1 = PdfPage(WIDTH, page1.words + tuple(heading))
+    assert errors_of([page1]) == (expected.format(1),)
+
+
+def test_parse_levia_pdf(levia_pdf_path: Path, snapshot: SnapshotAssertion) -> None:
+    """The Demi-Hero is printed "Front / Back", cut short; no matchup pages."""
+    export = parse_pdf_export(levia_pdf_path)
+    assert export.hero == "Levia, Shadowborn Abomination"
+    assert export.matchups == ()
+    assert sum(line.count for line in export.lines) == 80
+    demi = export.lines[0]
+    assert (demi.name, demi.column, demi.truncated) == (
+        "Levia, Redeemed",
+        SheetColumn.EQUIPMENT,
+        False,
+    )
+    assert not [line for line in export.lines if line.truncated]
+    assert export.model_dump(mode="json") == snapshot
+
+
+def test_levia_pdf_matches_text_export(levia_pdf_path: Path, deck2_text: str) -> None:
+    pdf = parse_pdf_export(levia_pdf_path)
+    assert compare_decklists(pdf, parse_text_export(deck2_text)).matches
+
+
+SYNTHETIC_TEXT = """Name: X
+Hero: Dorinthea Ironsong
+Format: Classic Constructed
+
+1x Dawnblade
+1x Helm
+3x Foo (red)
+2x Bar (yellow)
+1x Bazooka Long Name (blue)
+1x Qux (red)
+3x Foo (blue)
+"""
+
+
+@pytest.mark.parametrize("ellipsis", ["...", chr(0x2026)])
+def test_truncated_name(ellipsis: str) -> None:
+    export = parse_pdf_pages([sheet({"1 Baz": f"1 Bazooka Lon{ellipsis}"})])
+    line = next(line for line in export.lines if line.column is SheetColumn.BLUE)
+    assert (line.name, line.truncated) == ("Bazooka Lon", True)
+    assert compare_decklists(export, parse_text_export(SYNTHETIC_TEXT)).matches
+
+
+def test_truncated_name_matching_several_text_names() -> None:
+    export = parse_pdf_pages([sheet({"1 Baz": "1 Bazooka Lon..."})])
+    text = parse_text_export(SYNTHETIC_TEXT + "1x Bazooka Lonely (blue)\n")
+    assert compare_decklists(export, text).messages() == (
+        "Bazooka Lon... (blue): PDF 1, text export 0",
+        "Bazooka Lonely (blue): PDF 0, text export 1",
+        "Bazooka Long Name (blue): PDF 0, text export 1",
+    )
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        "1 Front Face / Back Face",
+        "1 Front Face / Bac...",
+        "1 Front Face /...",
+    ],
+)
+def test_double_faced_name_keeps_the_front(printed: str) -> None:
+    export = parse_pdf_pages([sheet({"1 Dawnblade": printed})])
+    first = export.lines[0]
+    assert (first.name, first.truncated) == ("Front Face", False)

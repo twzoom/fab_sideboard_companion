@@ -590,6 +590,20 @@ that is not `Done`.
   first header row whose "Hero" label lines up with "Full Name" (a wrapped Event value below it is fine; wrapped
   personal values start further right). A hero name that wraps onto a second line is an error by design (no
   Hero field found intact is safer than guessing). Still unseen: where purple cards and Demi-Heroes are listed.
+  Post-approval: a count-less cell continues a name only when it starts where that column's names start (within
+  3 pt of the first entry's name x on the sheet), so a page number or a header on a continuation page is a
+  "cannot parse" error, not part of a name. Sheet text on a page with the "Matchup configurations" heading gives
+  "page N: the decklist ends on the matchup page (unknown layout); export the deck as PDF from Fabrary again"
+  and no matchups are read. Fixture `levia.pdf` (Deck 2's public Levia deck, 1 page, no matchups, 80 cards;
+  conftest `levia_pdf_path`) shows the **Demi-Hero in the equipment table, printed "Front / Back" and cut short**:
+  `1 Levia, Redeemed / Blasmophet, Lev...`. Sheet names with " /" keep the front face (`name="Levia, Redeemed"`,
+  complete, so `truncated=False`). `PdfCardLine.truncated: bool` marks a name ending in "..." or "\u2026"; `name`
+  is then the visible start. `compare_decklists` matches a truncated name to the one text name it starts (same
+  pitch bucket); with none or several it reports `"<start>..."`. **For T18:** resolve a truncated name by prefix
+  against card data and fail when the prefix is ambiguous or unknown. Truncation seems to depend on the character
+  count, not the width: the Levia line is 33 visible characters + "..." (about 138 pt) while "Convulsions from
+  the Bellows of Hell" (36 characters, about 137 pt, blue column of the same width) is complete; so far likely
+  "names over 36 characters become 33 + '...'", from one sample. Purple cards are still unseen.
 
 ### T18: Fabrary export to DeckList (split inference)
 

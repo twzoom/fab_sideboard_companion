@@ -26,16 +26,21 @@ from fab_sideboard_companion.store.repo import (
     get_deck,
     latest_version,
     list_decks,
+    set_hero,
     set_link,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
+
+    from sqlalchemy import Engine
 
     from fab_sideboard_companion.cards.database import CardDatabase
 
 LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 OTHER_LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAW"
+THIRD_LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAX"
 CARD_DB_VERSION = "v8.2.0"
 DASH = CardKey("Dash, Inventor Extraordinaire")
 KAYO = CardKey("Kayo, Armed and Dangerous")
@@ -158,18 +163,29 @@ def test_get_deck_unknown_id_raises(session: Session, card_db: CardDatabase) -> 
         get_deck(session, deck_id(deck) + 1)
 
 
-def test_list_decks_by_name_ignoring_case_then_id(
+def test_list_decks_ignores_accents_and_case(
     session: Session, card_db: CardDatabase
 ) -> None:
     assert list_decks(session) == []
-    names = ["beta", "Alpha", "alpha", "Gamma", "Alpha"]
+    names = ["zeta", "éclair", "Ångström", "Éclair", "alpha"]
+    for name in names:
+        new_deck(session, card_db, name)
+    session.commit()
+    listed = [deck.name for deck in list_decks(session)]
+    assert listed == ["alpha", "Ångström", "Éclair", "éclair", "zeta"]
+
+
+def test_list_decks_breaks_ties_by_name_then_id(
+    session: Session, card_db: CardDatabase
+) -> None:
+    names = ["beta", "alpha", "Alpha", "Gamma", "Alpha"]
     ids = [deck_id(new_deck(session, card_db, name)) for name in names]
     session.commit()
     listed = [(deck.name, deck.id) for deck in list_decks(session)]
     assert listed == [
-        ("Alpha", ids[1]),
-        ("alpha", ids[2]),
+        ("Alpha", ids[2]),
         ("Alpha", ids[4]),
+        ("alpha", ids[1]),
         ("beta", ids[0]),
         ("Gamma", ids[3]),
     ]
@@ -241,15 +257,61 @@ def test_add_version_rejects_another_hero(
         add_version(session, deck, kayo)
 
 
-def test_add_version_needs_a_saved_deck(card_db: CardDatabase) -> None:
-    deck = Deck(
+def unsaved_deck() -> Deck:
+    return Deck(
         name="Unsaved",
         format=Format.CC,
         hero_name=DASH.name,
         card_db_version=CARD_DB_VERSION,
     )
-    with Session() as empty, pytest.raises(ValueError, match="saved"):
-        add_version(empty, deck, first_list(card_db))
+
+
+def test_add_version_needs_a_saved_deck(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = unsaved_deck()
+    with session.no_autoflush:
+        session.add(deck)
+        with pytest.raises(ValueError, match="saved"):
+            add_version(session, deck, first_list(card_db))
+
+
+def test_set_link_needs_a_saved_deck(session: Session) -> None:
+    deck = unsaved_deck()
+    with session.no_autoflush:
+        session.add(deck)
+        with pytest.raises(ValueError, match="saved"):
+            set_link(session, deck, LINK)
+    session.expunge(deck)
+    assert list_decks(session) == []
+
+
+@pytest.mark.parametrize("version", ["", "  "])
+def test_create_deck_rejects_a_blank_card_db_version(
+    session: Session, card_db: CardDatabase, version: str
+) -> None:
+    with pytest.raises(ValueError, match="card_db_version"):
+        create_deck(
+            session,
+            name="Dash",
+            deck_format=Format.CC,
+            decklist=first_list(card_db),
+            card_db_version=version,
+        )
+    assert list_decks(session) == []
+
+
+def test_set_hero_then_add_version(session: Session, card_db: CardDatabase) -> None:
+    deck = new_deck(session, card_db)
+    kayo = DeckList(KAYO, card_db, main={BALL_LIGHTNING: 1})
+    set_hero(session, deck, KAYO)
+    add_version(session, deck, kayo)
+    saved_id = deck_id(deck)
+    session.commit()
+    session.expunge_all()
+    loaded = get_deck(session, saved_id)
+    assert loaded.hero_key == KAYO
+    assert latest_version(session, loaded, card_db) == kayo
 
 
 def test_link_is_optional(session: Session, card_db: CardDatabase) -> None:
@@ -302,10 +364,128 @@ def test_set_link_own_link_or_none(session: Session, card_db: CardDatabase) -> N
     assert get_deck(session, deck_id(deck)).fabrary_link is None
 
 
-@pytest.mark.parametrize("link", ["", "  "])
-def test_set_link_rejects_a_blank_link(
+NOT_DECK_IDS = [
+    "",
+    "  ",
+    LINK.lower(),
+    f" {LINK} ",
+    LINK[:-1],
+    "01ARZ3NDEKTSV4RRFFQ69G5FAI",
+    f"https://fabrary.net/decks/{LINK}",
+]
+
+
+@pytest.mark.parametrize("link", NOT_DECK_IDS)
+def test_set_link_rejects_a_non_canonical_link(
     session: Session, card_db: CardDatabase, link: str
 ) -> None:
     deck = new_deck(session, card_db)
-    with pytest.raises(ValueError, match="non-blank"):
+    set_link(session, deck, LINK)
+    with pytest.raises(ValueError, match="not a Fabrary deck id"):
         set_link(session, deck, link)
+    assert deck.fabrary_link == LINK
+
+
+@pytest.mark.parametrize("link", NOT_DECK_IDS)
+def test_find_deck_by_link_rejects_a_non_canonical_link(
+    session: Session, link: str
+) -> None:
+    with pytest.raises(ValueError, match="not a Fabrary deck id"):
+        find_deck_by_link(session, link)
+
+
+def test_link_swap_in_one_transaction(session: Session, card_db: CardDatabase) -> None:
+    first = new_deck(session, card_db, "A")
+    second = new_deck(session, card_db, "B")
+    set_link(session, first, LINK)
+    set_link(session, second, OTHER_LINK)
+    session.commit()
+
+    assert set_link(session, first, OTHER_LINK) is second
+    assert set_link(session, second, LINK) is None
+    session.commit()
+    assert (first.fabrary_link, second.fabrary_link) == (OTHER_LINK, LINK)
+
+
+def test_link_chain_in_one_transaction(session: Session, card_db: CardDatabase) -> None:
+    a, b, c = (new_deck(session, card_db, name) for name in "ABC")
+    for deck, link in ((a, LINK), (b, OTHER_LINK), (c, THIRD_LINK)):
+        set_link(session, deck, link)
+    session.commit()
+
+    # A takes B's link while B takes C's: C ends up without one.
+    assert set_link(session, a, OTHER_LINK) is b
+    assert set_link(session, b, THIRD_LINK) is c
+    session.commit()
+    session.expunge_all()
+    links = {deck.name: deck.fabrary_link for deck in list_decks(session)}
+    assert links == {"A": OTHER_LINK, "B": THIRD_LINK, "C": None}
+
+
+def test_session_is_usable_after_a_rolled_back_integrity_error(
+    session: Session, card_db: CardDatabase
+) -> None:
+    holder = new_deck(session, card_db, "Holder")
+    other = new_deck(session, card_db, "Other")
+    set_link(session, holder, LINK)
+    session.commit()
+    other.fabrary_link = LINK
+    with pytest.raises(IntegrityError):
+        session.flush()
+    session.rollback()
+
+    assert set_link(session, other, LINK) is holder
+    session.commit()
+    assert [deck.fabrary_link for deck in list_decks(session)] == [None, LINK]
+
+
+def deck_count_and_links(session: Session) -> tuple[int, list[str | None]]:
+    versions = len(session.exec(select(DeckVersion)).all())
+    return versions, [deck.fabrary_link for deck in list_decks(session)]
+
+
+def foreign_calls(card_db: CardDatabase) -> list[Callable[[Session, Deck], object]]:
+    return [
+        lambda s, d: set_link(s, d, LINK),
+        lambda s, d: set_link(s, d, None),
+        lambda s, d: set_hero(s, d, KAYO),
+        lambda s, d: add_version(s, d, second_list(card_db)),
+        lambda s, d: latest_version(s, d, card_db),
+    ]
+
+
+@pytest.mark.parametrize("call", range(5))
+def test_detached_deck_is_rejected_before_any_change(
+    engine: Engine, card_db: CardDatabase, call: int
+) -> None:
+    with Session(engine) as first:
+        deck = new_deck(first, card_db)
+        set_link(first, deck, LINK)
+        first.commit()
+    # ``deck`` is now detached (and expired).
+    with Session(engine) as second:
+        before = deck_count_and_links(second)
+        with pytest.raises(ValueError, match="not loaded in this session"):
+            foreign_calls(card_db)[call](second, deck)
+        second.rollback()
+        assert deck_count_and_links(second) == before
+        assert before == (1, [LINK])
+
+
+@pytest.mark.parametrize("call", range(5))
+def test_deck_from_another_session_is_rejected(
+    engine: Engine, card_db: CardDatabase, call: int
+) -> None:
+    with Session(engine) as first, Session(engine) as second:
+        deck = new_deck(first, card_db)
+        set_link(first, deck, LINK)
+        first.commit()
+        before = deck_count_and_links(second)
+        with pytest.raises(ValueError, match="get_deck"):
+            foreign_calls(card_db)[call](second, deck)
+        assert not second.new
+        assert not second.dirty
+        assert not first.dirty
+        second.rollback()
+        assert deck_count_and_links(second) == before
+        assert before == (1, [LINK])

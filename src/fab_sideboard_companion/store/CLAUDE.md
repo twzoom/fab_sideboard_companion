@@ -32,8 +32,12 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `<db>.<stamp>[-N].bak` (`KEEP_BACKUPS` = 5, `-N` numeric); best effort: an undeletable file is logged
   (`logging`) and skipped, it never raises. Never after a failure.
 - Repository (`store/repo.py`): functions take the `Session` first, flush but never commit (the caller owns the
-  transaction). Move a link only via `set_link` (it does the clear-flush-set order). The newest version is the
-  highest `DeckVersion.id`, never `imported_at`. `add_version` requires the deck to have the decklist's hero.
+  transaction). A `deck` argument must be loaded in that same session (else `ValueError`): keep deck ids across
+  sessions and UI reruns, not `Deck` rows, and reload with `get_deck`. Move a link only via `set_link` (it does
+  the clear-flush-set order); links are canonical deck ids (`domain.deck_id.is_deck_id`). `create_deck` takes no
+  link: `set_link` applies the link rule and returns the deck it took the link from (for T26's review note); both
+  calls run in one caller-owned transaction. The newest version is the highest `DeckVersion.id`, never
+  `imported_at`. Change the hero with `set_hero` before `add_version` (it requires the decklist's hero).
 - Migrations: new one = change models, then with `FAB_SIDEBOARD_DB` at a scratch file run
   `uv run alembic revision --autogenerate -m "<msg>" --rev-id 000N`, rename the file to `000N_<slug>.py` (the ini
   template adds a date), hand-check it (CHECK changes on existing tables are not detected), ruff it. Freeze

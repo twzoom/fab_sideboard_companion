@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict
 
 from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.deck_id import is_deck_id
 from fab_sideboard_companion.domain.enums import Format, Pitch
 
 if TYPE_CHECKING:
@@ -45,7 +46,6 @@ FORMAT_NAMES: Mapping[str, Format] = MappingProxyType(
 Confirmed against a real Silver Age export (tests/fixtures/fabrary/sage.txt).
 """
 
-_ULID = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}")
 _LINK = re.compile(r"\bfabrary\.net/decks/([0-9A-Za-z]*)", re.IGNORECASE)
 _HEADER = re.compile(r"(?P<key>name|hero|format)\s*:\s*(?P<value>.*)", re.IGNORECASE)
 _CARD = re.compile(r"(?P<count>[0-9]+)\s*x\s+(?P<rest>\S.*)", re.IGNORECASE)
@@ -121,7 +121,7 @@ def parse_deck_link(text_or_url: str) -> str:
         msg = "no Fabrary deck link (https://fabrary.net/decks/<id>) found"
         raise FabraryTextError([msg])
     for candidate in candidates:
-        if _ULID.fullmatch(candidate.upper()):
+        if is_deck_id(candidate.upper()):
             return candidate.upper()
     msg = (
         f"malformed deck id {candidates[0]!r} in Fabrary link: expected 26 "

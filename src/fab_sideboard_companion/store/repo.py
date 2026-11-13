@@ -6,15 +6,20 @@ a sync can move a link, add a version and update the deck in one commit.
 Functions that write flush, so ids are set on return. A failed flush leaves
 the session needing ``session.rollback()``.
 
+A ``Deck`` passed in must be loaded in the same session (``get_deck``):
+keep deck ids across sessions and UI reruns, never ``Deck`` rows. A deck from
+another session, or a detached one, raises ``ValueError`` before any change.
 ``get_session`` expires objects on commit: read a returned ``Deck``'s fields
 before the session closes, or keep the session open while using it.
 """
 
+import unicodedata
 from typing import TYPE_CHECKING
 
-from sqlalchemy import func
+from sqlalchemy.orm import object_session
 from sqlmodel import col, select
 
+from fab_sideboard_companion.domain.deck_id import is_deck_id
 from fab_sideboard_companion.store.models import (
     Deck,
     DeckVersion,
@@ -27,6 +32,7 @@ if TYPE_CHECKING:
     from sqlmodel import Session
 
     from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import Format
 
@@ -39,6 +45,32 @@ class NoDeckVersionError(LookupError):
     """The deck has no stored version (``create_deck`` always adds one)."""
 
 
+def _check_session(session: Session, deck: Deck) -> None:
+    # Reads no deck attribute: a detached, expired deck would raise on access.
+    if object_session(deck) is not session:
+        msg = (
+            "The deck is not loaded in this session; keep its id and load it "
+            "with get_deck(session, deck_id)"
+        )
+        raise ValueError(msg)
+
+
+def _flushed_id(row: Deck | DeckVersion) -> int:
+    if row.id is None:
+        msg = f"The {type(row).__name__} must be saved (flushed) first"
+        raise ValueError(msg)
+    return row.id
+
+
+def _check_link(link: str) -> None:
+    if not is_deck_id(link):
+        msg = (
+            f"{link!r} is not a Fabrary deck id: expected 26 upper-case letters "
+            "and digits (e.g. 01ARZ3NDEKTSV4RRFFQ69G5FAV)"
+        )
+        raise ValueError(msg)
+
+
 def create_deck(
     session: Session,
     *,
@@ -49,10 +81,20 @@ def create_deck(
 ) -> Deck:
     """Add a deck with ``decklist`` as its first version; return it, flushed.
 
-    The hero comes from ``decklist.hero``. The deck starts without a Fabrary
-    link (give it one with ``set_link``), with the turn order default SECOND
-    and no default loadout choice; set those on the returned deck.
+    The hero comes from ``decklist.hero``; ``card_db_version`` is the version
+    of the card data ``decklist`` was built with. The deck starts with the turn
+    order default SECOND and no default loadout choice (set them on the
+    returned deck), and without a Fabrary link: ``set_link`` applies the link
+    rule and returns the deck it took the link from, for the review note; both
+    calls run in one caller-owned transaction.
+
+    Raises:
+        ValueError: ``card_db_version`` is blank.
+
     """
+    if not card_db_version.strip():
+        msg = "card_db_version must name the card data version"
+        raise ValueError(msg)
     hero = decklist.hero
     deck = Deck(
         name=name,
@@ -81,14 +123,26 @@ def get_deck(session: Session, deck_id: int) -> Deck:
     return deck
 
 
+def _sort_name(name: str) -> str:
+    """Return ``name`` without accents (NFKD, combining marks dropped), casefolded."""
+    decomposed = unicodedata.normalize("NFKD", name)
+    return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
+
+
 def list_decks(session: Session) -> list[Deck]:
-    """Return every deck, by name (ignoring ASCII case), then by id."""
-    query = select(Deck).order_by(func.lower(Deck.name), col(Deck.id))
-    return list(session.exec(query).all())
+    """Return every deck, by name ignoring accents and case, then name, then id."""
+    decks = session.exec(select(Deck)).all()
+    return sorted(decks, key=lambda deck: (_sort_name(deck.name), deck.name, deck.id))
 
 
 def find_deck_by_link(session: Session, link: str) -> Deck | None:
-    """Return the deck holding the Fabrary ``link``, None when no deck does."""
+    """Return the deck holding the Fabrary ``link``, None when no deck does.
+
+    Raises:
+        ValueError: ``link`` is not a canonical deck id (``is_deck_id``).
+
+    """
+    _check_link(link)
     return session.exec(select(Deck).where(Deck.fabrary_link == link)).one_or_none()
 
 
@@ -102,14 +156,14 @@ def set_link(session: Session, deck: Deck, link: str | None) -> Deck | None:
     lower id.
 
     Raises:
-        ValueError: ``link`` is an empty or blank string.
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
+            ``link`` is not a canonical deck id (``is_deck_id``).
 
     """
-    if link is not None and not link.strip():
-        msg = "A Fabrary link must be None or a non-blank deck id"
-        raise ValueError(msg)
+    _check_session(session, deck)
+    deck_id = _flushed_id(deck)
     holder = None if link is None else find_deck_by_link(session, link)
-    if holder is deck:
+    if holder is not None and holder.id == deck_id:
         return None
     if holder is not None:
         holder.fabrary_link = None
@@ -121,24 +175,34 @@ def set_link(session: Session, deck: Deck, link: str | None) -> Deck | None:
     return holder
 
 
-def _flushed_id(row: Deck | DeckVersion) -> int:
-    if row.id is None:
-        msg = f"The {type(row).__name__} must be saved (flushed) first"
-        raise ValueError(msg)
-    return row.id
+def set_hero(session: Session, deck: Deck, hero: CardKey) -> None:
+    """Give ``deck`` the ``hero`` (a confirmed hero change); flush.
+
+    Do it before ``add_version`` with the new hero's decklist.
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session``.
+
+    """
+    _check_session(session, deck)
+    deck.hero_name = hero.name
+    deck.hero_pitch = hero.pitch.value
+    session.add(deck)
+    session.flush()
 
 
 def add_version(session: Session, deck: Deck, decklist: DeckList) -> DeckVersion:
     """Store ``decklist`` as the deck's newest version; return it, flushed.
 
     Versions store cards only: the deck must already have ``decklist``'s hero
-    (a confirmed hero change updates the deck first).
+    (``set_hero`` first for a confirmed hero change).
 
     Raises:
-        ValueError: the deck is not flushed yet, or its hero differs from
-            ``decklist.hero``.
+        ValueError: the deck is not loaded in ``session`` or not saved yet, or
+            its hero differs from ``decklist.hero``.
 
     """
+    _check_session(session, deck)
     deck_id = _flushed_id(deck)
     if decklist.hero != deck.hero_key:
         msg = (
@@ -166,11 +230,13 @@ def latest_version(session: Session, deck: Deck, card_db: CardDatabase) -> DeckL
     ``card_db``.
 
     Raises:
+        ValueError: ``deck`` is not loaded in ``session``.
         NoDeckVersionError: the deck has no version.
         DeckListError: a stored card no longer fits its zone in ``card_db``.
         UnknownCardError: a stored card is missing from ``card_db``.
 
     """
+    _check_session(session, deck)
     query = (
         select(DeckVersion.id)
         .where(DeckVersion.deck_id == deck.id)

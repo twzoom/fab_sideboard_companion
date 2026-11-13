@@ -891,26 +891,33 @@ that is not `Done`.
 - **Done:** `test_deck_reloads_last_state` and `test_find_deck_by_link` pass.
 - **Status:** Done (2026-11-13). `store/repo.py` (tests `tests/store/test_repo.py`). **Session contract:** every
   function takes the `Session` first and **never commits**; the caller owns the transaction
-  (`with get_session() as s: ...; s.commit()`), so T26's confirm_sync can move a link, add a version and update the
-  deck in one commit. Writers flush (ids are set on return); a failed flush needs `session.rollback()`. Returned
-  `Deck`s are ORM rows: read fields before the session closes or commits (`expire_on_commit=True`).
+  (`with get_session() as s: ...; s.commit()`), so T26's confirm_sync can move a link, set the hero, add a version
+  and update the deck in one commit. Writers flush (ids are set on return); a failed flush needs
+  `session.rollback()`, after which the session is usable again. A `deck` argument must be loaded in the SAME
+  session (`object_session(deck) is session`), else `ValueError` before any change: **keep deck ids across
+  sessions and Streamlit reruns (T27), never `Deck` rows**, and reload with `get_deck`. Returned `Deck`s are ORM
+  rows: read fields before the session closes or commits (`expire_on_commit=True`).
   API: `create_deck(session, *, name, deck_format, decklist, card_db_version) -> Deck` (hero from `decklist.hero`;
-  always adds the first version, so a deck made here never lacks one; no link: call `set_link`; turn order default
-  SECOND and no loadout choice: set them on the returned deck); `get_deck(session, deck_id) -> Deck` (raises
-  `DeckNotFoundError(LookupError)`); `list_decks(session) -> list[Deck]` ordered by `lower(name)` (ASCII case only,
-  SQLite's `lower`), then `id`; `find_deck_by_link(session, link: str) -> Deck | None`;
+  always adds the first version, so a deck made here never lacks one; turn order default SECOND and no loadout
+  choice: set them on the returned deck; a blank `card_db_version` raises `ValueError`. `CardDatabase` does not
+  carry its version, so T26 must pass the version string of the db it built the decklist with). It takes no link:
+  `set_link` applies the link rule and returns the deck it took the link from, for T26's review note; both calls
+  run in one caller-owned transaction. `get_deck(session, deck_id) -> Deck` (raises
+  `DeckNotFoundError(LookupError)`); `list_decks(session) -> list[Deck]`, sorted in Python ignoring accents and
+  case (owner decision 2026-11-13: NFKD, combining marks dropped, casefold), then by name, then id;
+  `find_deck_by_link(session, link: str) -> Deck | None`; `set_link(session, deck, link | None) -> Deck | None`
+  (DB mechanics of the link rule only: clears the link from any other holder, flushes, sets it on `deck`,
+  replacing its own, flushes; returns the deck it was taken from, None if none or `deck` already held it, compared
+  by id; `None` clears `deck`'s own link; the deck must be flushed). Links must be canonical deck ids,
+  `domain.deck_id.is_deck_id` (26 upper-case Crockford base32, what `parse_deck_link` returns; also used by the
+  importer), else `ValueError` in `set_link` and `find_deck_by_link`. Which deck takes the link, and when, stays
+  T26's. `set_hero(session, deck, hero: CardKey)` for a confirmed hero change, before `add_version`.
   `add_version(session, deck, decklist) -> DeckVersion` (deck must be flushed and have `decklist.hero`, else
-  `ValueError`: a confirmed hero change updates `Deck.hero_name/hero_pitch` first, then adds the version; format is
-  not checked, `DeckList` has none); `latest_version(session, deck, card_db) -> DeckList` (highest version id;
-  needs a `CardDatabase` to rebuild and validate; raises `NoDeckVersionError(LookupError)` for a deck without
-  versions, and `DeckListError`/`UnknownCardError` if a stored card no longer fits `card_db`). **Helper for T26:**
-  `set_link(session, deck, link | None) -> Deck | None` does only the DB mechanics of the link rule: clears the
-  link from any other holder, flushes, sets it on `deck` (replacing its own), flushes, and returns the deck it was
-  taken from (None if none or `deck` already held it) so T26 can write the review note; `None` clears `deck`'s own
-  link; a blank link raises `ValueError`. Which deck takes the link, and when, stays T26's. No `delete_deck` (not in
-  the spec; the FK cascade is covered by `test_models.py`). T26: `previous` for `build_deck` =
-  `latest_version(session, deck, card_db)`; a new deck = `create_deck` then `set_link` (create_deck takes no link to
-  stay within ruff's 5-argument limit).
+  `ValueError`; format is not checked, `DeckList` has none); `latest_version(session, deck, card_db) -> DeckList`
+  (highest version id; needs a `CardDatabase` to rebuild and validate; raises `NoDeckVersionError(LookupError)` for
+  a deck without versions, and `DeckListError`/`UnknownCardError` if a stored card no longer fits `card_db`). No
+  `delete_deck` (not in the spec; the FK cascade is covered by `test_models.py`). T26: `previous` for `build_deck`
+  = `latest_version(session, deck, card_db)`; a new deck = `create_deck` then `set_link`.
 
 ### T25: Decklist diff (interim sync)
 

@@ -680,8 +680,9 @@ def _forced_hands(
 
     Forced means exactly one inclusion-maximal legal sub-multiset exists and it
     is not empty (a hero that can equip none of the cards still gets asked).
-    A legal selection holds at most one item more than the hero has hand slots
-    (a quiver beside a bow), so only selections up to that size are tried.
+    A legal selection never holds more items than the hero has hand slots (a
+    bow and its quiver are two items in two slots), so only selections up to
+    that size plus one, as a safety margin, are tried.
     """
     if not validate(Loadout(hands=tuple(hands)), cards, hero):
         return None

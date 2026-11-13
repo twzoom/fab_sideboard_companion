@@ -1,0 +1,811 @@
+"""Parser for Fabrary's PDF export, the "deck registration sheet" (``docs/fabrary.md``).
+
+Page 1 holds the whole decklist (main and sideboard merged) and personal data
+(full name, GEM ID, pronouns, date, event). The personal fields are skipped:
+they are never returned, and error messages never quote the text above the
+"Weapon / Equipment" table. Pages 2+ hold the matchups.
+
+The parser is pure: it knows nothing about card data. The "Pitch 0 / Pitch 1
+(Red)" column can't tell pitchless from red cards, so its lines keep
+``SheetColumn.WHITE_OR_RED``; resolve them with card data later (T18).
+
+Reading the PDF (``read_pdf_pages``) and parsing its words
+(``parse_pdf_pages``) are separate, so the parsing can be tested on words.
+"""
+
+import io
+import re
+from enum import StrEnum
+from pathlib import Path
+from typing import TYPE_CHECKING, BinaryIO, NamedTuple
+
+import pdfplumber
+from pdfminer.pdfexceptions import PDFException
+from pdfminer.psexceptions import PSException
+from pdfplumber.utils.exceptions import PdfminerException
+from pydantic import BaseModel, ConfigDict
+
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import Pitch, TurnOrder
+from fab_sideboard_companion.importers.fabrary.text import split_color
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Sequence
+
+    from pdfplumber.page import Page
+
+    from fab_sideboard_companion.importers.fabrary.text import FabraryTextExport
+
+# Layout constants, measured on Deck 1's export (jsPDF, points).
+_ROW_TOLERANCE = 2.0
+"""Words whose tops differ by at most this much are on the same line."""
+_CELL_GAP = 20.0
+"""A horizontal gap wider than this starts a new cell on page 1."""
+_COUNT_GAP = 6.0
+"""A gap wider than this before an all-digit word also starts a new cell."""
+_NAME_SIZE_STEP = 1.0
+"""A matchup name's font is larger than the body font (the smallest on the
+matchup pages: 10 pt; names are 14 pt) by more than this."""
+
+_TITLE = "deck registration sheet"
+_EQUIPMENT_LABEL = "Weapon / Equipment"
+_PITCH_HEADINGS = ("Pitch 0 / Pitch 1 (Red)", "Pitch 2 (Yellow)", "Pitch 3 (Blue)")
+_PITCH_TOTALS = ("Total Pitch 0 / Pitch 1", "Total Pitch 2", "Total Pitch 3")
+_MADE_WITH = "made with love at the fabrary"
+_MATCHUP_HEADING = "matchup configurations"
+_MATCHUP_SUBHEADING = "(relative to default deck configuration)"
+_SIDES = ("left", "right")
+_FIRST_MATCHUP_PAGE = 2
+
+_ENTRY = re.compile(r"(?P<count>[0-9]+) (?P<name>\S.*)")
+_EQUIPMENT_TOTAL = re.compile(r"(?P<count>[0-9]+) Total Weapon / Equipment")
+_PITCH_TOTAL = re.compile(r"(?P<count>[0-9]+) (?P<label>Total Pitch .*)")
+_TOTAL_CARDS = re.compile(r"Total cards:\s*(?P<count>[0-9]+)")
+_SIZE = re.compile(r"(?P<count>[0-9]+) cards in deck")
+_CHANGE_START = re.compile(r"[+-][0-9]+\s*x", re.IGNORECASE)
+_CHANGE = re.compile(r"(?P<sign>[+-])(?P<count>[0-9]+)x (?P<rest>\S.*)")
+
+
+class FabraryPdfError(ValueError):
+    """A PDF export could not be parsed; ``errors`` lists every problem found.
+
+    Each error starts with where it is: ``page N:``, ``page 1, line M:`` or, on
+    matchup pages, ``page N, left column, line M:`` (lines counted per column).
+    """
+
+    def __init__(self, errors: list[str]) -> None:
+        """Join the problems into the message."""
+        self.errors = tuple(errors)
+        super().__init__("; ".join(errors))
+
+
+class PdfWord(NamedTuple):
+    """One word of a PDF page, with its position (points) and font size."""
+
+    text: str
+    x0: float
+    x1: float
+    top: float
+    size: float
+
+
+class PdfPage(NamedTuple):
+    """The words of one PDF page."""
+
+    width: float
+    words: tuple[PdfWord, ...]
+
+
+class SheetColumn(StrEnum):
+    """Where a page-1 decklist entry is listed, which bounds its pitch."""
+
+    EQUIPMENT = "equipment"
+    """The "Weapon / Equipment" table: pitchless."""
+    WHITE_OR_RED = "white or red"
+    """The "Pitch 0 / Pitch 1 (Red)" column: pitchless or red, unknown which."""
+    YELLOW = "yellow"
+    BLUE = "blue"
+
+    @property
+    def pitches(self) -> tuple[Pitch, ...]:
+        """Return the pitches an entry of this column can have."""
+        return _COLUMN_PITCHES[self]
+
+
+_COLUMN_PITCHES: dict[SheetColumn, tuple[Pitch, ...]] = {
+    SheetColumn.EQUIPMENT: (Pitch.WHITE,),
+    SheetColumn.WHITE_OR_RED: (Pitch.WHITE, Pitch.RED),
+    SheetColumn.YELLOW: (Pitch.YELLOW,),
+    SheetColumn.BLUE: (Pitch.BLUE,),
+}
+_PITCH_COLUMNS = (SheetColumn.WHITE_OR_RED, SheetColumn.YELLOW, SheetColumn.BLUE)
+
+
+class PdfCardLine(BaseModel):
+    """One page-1 decklist entry: name, count, column and line on page 1.
+
+    A name listed twice in one column is merged: ``count`` is the sum and
+    ``line`` that of its first entry.
+    """
+
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    name: str
+    count: int
+    column: SheetColumn
+    line: int
+
+
+class PdfTurnOrder(StrEnum):
+    """A matchup's turn order line, as written in the PDF."""
+
+    FIRST = "Go first"
+    SECOND = "Go second"
+    NO_PREFERENCE = "No preference"
+
+    @property
+    def preference(self) -> TurnOrder | None:
+        """Return the domain turn order; ``None`` for no preference."""
+        return _PREFERENCES[self]
+
+
+_PREFERENCES: dict[PdfTurnOrder, TurnOrder | None] = {
+    PdfTurnOrder.FIRST: TurnOrder.FIRST,
+    PdfTurnOrder.SECOND: TurnOrder.SECOND,
+    PdfTurnOrder.NO_PREFERENCE: None,
+}
+_TURN_ORDERS = {order.value.casefold(): order for order in PdfTurnOrder}
+
+
+class ChangeAction(StrEnum):
+    """Whether a matchup line adds (``+``) or removes (``-``) cards."""
+
+    ADD = "+"
+    REMOVE = "-"
+
+
+class MatchupChange(BaseModel):
+    """One ``+Nx Name (Color)`` / ``-Nx Name`` line of a matchup.
+
+    ``key`` has the line's color as pitch, or ``Pitch.WHITE`` without one.
+    ``count`` is at least 1; ``action`` gives the sign.
+    """
+
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    key: CardKey
+    count: int
+    action: ChangeAction
+
+    @property
+    def delta(self) -> int:
+        """Return the signed count: positive for adds, negative for removes."""
+        return self.count if self.action is ChangeAction.ADD else -self.count
+
+
+class FabraryMatchup(BaseModel):
+    """One matchup block: changes against the default configuration.
+
+    ``note`` is the note's lines stripped and joined by single spaces, or
+    ``""`` when the matchup has none.
+    """
+
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    name: str
+    turn_order: PdfTurnOrder
+    deck_size: int
+    changes: tuple[MatchupChange, ...]
+    note: str
+
+
+class FabraryPdfExport(BaseModel):
+    """A parsed PDF export: hero, page-1 decklist and matchups (in PDF order).
+
+    It holds no personal data and no deck link, deck name or format (the PDF
+    has none of them). ``hero`` is the name as written. ``warnings`` reports
+    tolerated oddities, such as merged duplicate entries.
+    """
+
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    hero: str
+    lines: tuple[PdfCardLine, ...]
+    matchups: tuple[FabraryMatchup, ...]
+    warnings: tuple[str, ...] = ()
+
+
+class _Errors:
+    """Errors sorted by (page, column, line) when raised."""
+
+    def __init__(self) -> None:
+        self.found: list[tuple[tuple[int, int, int], str]] = []
+
+    def page(self, page: int, message: str) -> None:
+        self.found.append(((page, -1, 0), f"page {page}: {message}"))
+
+    def sheet(self, line: int, message: str) -> None:
+        self.found.append(((1, 0, line), f"page 1, line {line}: {message}"))
+
+    def at(self, line: _Line, message: str) -> None:
+        self.found.append(((line.page, line.side, line.number), f"{line}: {message}"))
+
+    def raise_if_any(self) -> None:
+        if self.found:
+            raise FabraryPdfError(
+                [message for _, message in sorted(self.found, key=_location)]
+            )
+
+
+def _location(error: tuple[tuple[int, int, int], str]) -> tuple[int, int, int]:
+    """Sort errors by where they are; errors at one place keep their order."""
+    return error[0]
+
+
+class _Line(NamedTuple):
+    """A text line of a matchup page column."""
+
+    page: int
+    side: int
+    number: int
+    top: float
+    size: float
+    text: str
+
+    def __str__(self) -> str:
+        return f"page {self.page}, {_SIDES[self.side]} column, line {self.number}"
+
+
+def _rows(words: Iterable[PdfWord]) -> list[list[PdfWord]]:
+    """Group words into lines (by top), each sorted left to right."""
+    rows: list[list[PdfWord]] = []
+    for word in sorted(words, key=lambda word: (word.top, word.x0)):
+        if rows and abs(word.top - rows[-1][0].top) <= _ROW_TOLERANCE:
+            rows[-1].append(word)
+        else:
+            rows.append([word])
+    return [sorted(row, key=lambda word: word.x0) for row in rows]
+
+
+def _text(words: Iterable[PdfWord]) -> str:
+    return " ".join(word.text for word in words)
+
+
+def _cells(row: list[PdfWord]) -> list[list[PdfWord]]:
+    """Split a page-1 line into cells at wide gaps (columns of the sheet)."""
+    cells: list[list[PdfWord]] = []
+    for word in row:
+        gap = word.x0 - cells[-1][-1].x1 if cells else 0.0
+        if not cells or gap > _CELL_GAP or (gap > _COUNT_GAP and word.text.isdigit()):
+            cells.append([word])
+        else:
+            cells[-1].append(word)
+    return cells
+
+
+def _center(cell: list[PdfWord]) -> float:
+    return (cell[0].x0 + cell[-1].x1) / 2
+
+
+class _Entry:
+    """A decklist entry being read (a wrapped name may still grow)."""
+
+    def __init__(self, name: str, count: int, column: SheetColumn, line: int) -> None:
+        self.name = name
+        self.count = count
+        self.column = column
+        self.line = line
+
+
+class _SheetParser:
+    """Reads page 1: hero, equipment table, pitch columns and totals."""
+
+    def __init__(self, page: PdfPage, errors: _Errors) -> None:
+        self.page = page
+        self.errors = errors
+        self.rows = _rows(page.words)
+        self.entries: list[_Entry] = []
+        self.hero = ""
+        self.centers: tuple[float, ...] = ()
+
+    def column(self, cell: list[PdfWord]) -> int:
+        """Return the index of the sheet column (0-2) a cell sits in."""
+        middle = _center(cell)
+        distances = [abs(middle - center) for center in self.centers]
+        return distances.index(min(distances))
+
+    def run(self) -> None:
+        if not self.rows or _text(self.rows[0]).casefold() != _TITLE:
+            self.errors.page(
+                1,
+                "not a Fabrary deck registration sheet (no 'DECK REGISTRATION "
+                "SHEET' title); export the deck as PDF from Fabrary",
+            )
+            return
+        label = self.find(lambda cells: _text(cells[0]) == _EQUIPMENT_LABEL)
+        if label is None:
+            self.errors.page(1, f"no '{_EQUIPMENT_LABEL}' table")
+            return
+        self.read_hero(self.rows[1:label])
+        headings = self.find(
+            lambda cells: tuple(_text(cell) for cell in cells) == _PITCH_HEADINGS
+        )
+        if headings is None or headings < label:
+            quoted = ", ".join(f"'{heading}'" for heading in _PITCH_HEADINGS)
+            self.errors.page(1, f"no pitch column headings ({quoted})")
+            return
+        self.centers = tuple(_center(cell) for cell in _cells(self.rows[headings]))
+        equipment = self.read_equipment(label, headings)
+        self.read_pitch_columns(headings + 1, equipment)
+
+    def find(self, test: Callable[[list[list[PdfWord]]], bool]) -> int | None:
+        for index, row in enumerate(self.rows):
+            if test(_cells(row)):
+                return index
+        return None
+
+    def read_hero(self, rows: list[list[PdfWord]]) -> None:
+        """Read the hero; the other header fields are personal and skipped."""
+        for index, row in enumerate(rows):
+            if row[0].text != "Hero":
+                continue
+            words: list[PdfWord] = []
+            for word in row[1:]:
+                if word.text == "Event" or word.x0 >= self.page.width / 2:
+                    break
+                words.append(word)
+            self.hero = _text(words)
+            if not self.hero:
+                self.errors.sheet(index + 2, "empty Hero field")
+            return
+        self.errors.page(1, "no Hero field")
+
+    def add(self, number: int, match: re.Match[str], column: SheetColumn) -> _Entry:
+        count = int(match["count"])
+        if count < 1:
+            self.errors.sheet(number, f"count must be at least 1: {match[0]!r}")
+        entry = _Entry(match["name"], count, column, number)
+        self.entries.append(entry)
+        return entry
+
+    def read_equipment(self, label: int, headings: int) -> int:
+        """Read the equipment table; return its cards."""
+        last: dict[int, _Entry] = {}
+        total: int | None = None
+        for index in range(label, headings):
+            number = index + 1
+            cells = _cells(self.rows[index])
+            for cell in cells[1:] if index == label else cells:
+                text, column = _text(cell), self.column(cell)
+                if total is not None:
+                    self.errors.sheet(number, f"unexpected {text!r} after the total")
+                elif found := _EQUIPMENT_TOTAL.fullmatch(text):
+                    total = int(found["count"])
+                elif found := _ENTRY.fullmatch(text):
+                    last[column] = self.add(number, found, SheetColumn.EQUIPMENT)
+                elif column in last:
+                    last[column].name += f" {text}"
+                else:
+                    self.errors.sheet(number, f"cannot parse {text!r}")
+        cards = sum(entry.count for entry in self.entries)
+        if total is None:
+            self.errors.page(1, "no 'N Total Weapon / Equipment' line")
+        elif total != cards:
+            self.errors.page(
+                1, f"the equipment table lists {cards} cards but its total says {total}"
+            )
+        return cards
+
+    def read_pitch_columns(self, start: int, equipment: int) -> None:
+        last: dict[int, _Entry] = {}
+        totals: dict[int, int] = {}
+        total_cards: int | None = None
+        for index in range(start, len(self.rows)):
+            number = index + 1
+            for cell in _cells(self.rows[index]):
+                text, column = _text(cell), self.column(cell)
+                if text.casefold() == _MADE_WITH:
+                    continue
+                if found := _TOTAL_CARDS.fullmatch(text):
+                    if total_cards is not None:
+                        self.errors.sheet(number, "a second 'Total cards' line")
+                    total_cards = int(found["count"])
+                elif found := _PITCH_TOTAL.fullmatch(text):
+                    self.column_total(number, column, found, totals)
+                elif column in totals:
+                    self.errors.sheet(number, f"unexpected {text!r} after the total")
+                elif found := _ENTRY.fullmatch(text):
+                    last[column] = self.add(number, found, _PITCH_COLUMNS[column])
+                elif column in last:
+                    last[column].name += f" {text}"
+                else:
+                    self.errors.sheet(number, f"cannot parse {text!r}")
+        self.check_totals(totals, total_cards, equipment)
+
+    def column_total(
+        self, number: int, column: int, found: re.Match[str], totals: dict[int, int]
+    ) -> None:
+        if found["label"] != _PITCH_TOTALS[column]:
+            self.errors.sheet(
+                number,
+                f"{found[0]!r} is under the '{_PITCH_HEADINGS[column]}' column "
+                f"(expected '{_PITCH_TOTALS[column]}')",
+            )
+        elif column in totals:
+            self.errors.sheet(number, f"a second {found['label']!r} line")
+        else:
+            totals[column] = int(found["count"])
+
+    def check_totals(
+        self, totals: dict[int, int], total_cards: int | None, equipment: int
+    ) -> None:
+        for column, heading in enumerate(_PITCH_HEADINGS):
+            cards = sum(
+                entry.count
+                for entry in self.entries
+                if entry.column is _PITCH_COLUMNS[column]
+            )
+            if column not in totals:
+                self.errors.page(1, f"no total line for the '{heading}' column")
+            elif totals[column] != cards:
+                self.errors.page(
+                    1,
+                    f"the '{heading}' column lists {cards} cards but its total "
+                    f"says {totals[column]}",
+                )
+        cards = sum(entry.count for entry in self.entries)
+        if total_cards is None:
+            self.errors.page(1, "no 'Total cards' line")
+        elif total_cards != cards:
+            self.errors.page(
+                1,
+                f"the sheet lists {cards} cards ({equipment} equipment) but "
+                f"'Total cards' says {total_cards}",
+            )
+
+    def lines(self, warnings: list[str]) -> tuple[PdfCardLine, ...]:
+        """Return the entries, merging a name listed twice in one column."""
+        merged: dict[tuple[str, SheetColumn], PdfCardLine] = {}
+        for entry in self.entries:
+            key = (entry.name, entry.column)
+            first = merged.get(key)
+            if first is None:
+                merged[key] = PdfCardLine(
+                    name=entry.name,
+                    count=entry.count,
+                    column=entry.column,
+                    line=entry.line,
+                )
+                continue
+            warnings.append(
+                f"page 1, line {entry.line}: {entry.name!r} ({entry.column}) is "
+                f"listed again (first on line {first.line}); counts merged"
+            )
+            merged[key] = first.model_copy(update={"count": first.count + entry.count})
+        return tuple(merged.values())
+
+
+def _matchup_lines(
+    pages: Sequence[PdfPage], errors: _Errors
+) -> tuple[list[_Line], list[_Line]]:
+    """Return the lines of the left and right columns, page after page."""
+    columns: tuple[list[_Line], list[_Line]] = ([], [])
+    for page_number, page in enumerate(pages, _FIRST_MATCHUP_PAGE):
+        rows = _rows(page.words)
+        texts = [_text(row).casefold() for row in rows]
+        if page_number == _FIRST_MATCHUP_PAGE and _MATCHUP_HEADING not in texts:
+            errors.page(
+                2,
+                "expected the 'Matchup configurations' heading; export the deck "
+                "as PDF from Fabrary",
+            )
+            return columns
+        words = [
+            word
+            for row, text in zip(rows, texts, strict=True)
+            if text not in {_MATCHUP_HEADING, _MATCHUP_SUBHEADING}
+            for word in row
+        ]
+        for side in (0, 1):
+            half = [word for word in words if (word.x0 >= page.width / 2) == bool(side)]
+            for number, row in enumerate(_rows(half), 1):
+                size = max(word.size for word in row)
+                columns[side].append(
+                    _Line(page_number, side, number, row[0].top, size, _text(row))
+                )
+    return columns
+
+
+class _Block:
+    """A matchup block being read."""
+
+    def __init__(self, first: _Line, name: str) -> None:
+        self.first = first
+        self.name = name
+        self.turn_order: PdfTurnOrder | None = None
+        self.deck_size: int | None = None
+        self.changes: list[MatchupChange] = []
+        self.note: list[str] = []
+
+    def matchup(self) -> FabraryMatchup | None:
+        if self.turn_order is None or self.deck_size is None:
+            return None
+        return FabraryMatchup(
+            name=self.name,
+            turn_order=self.turn_order,
+            deck_size=self.deck_size,
+            changes=tuple(self.changes),
+            note=" ".join(self.note),
+        )
+
+
+class _MatchupParser:
+    """Reads the matchup blocks of one column (all pages, top to bottom)."""
+
+    def __init__(self, lines: list[_Line], name_size: float, errors: _Errors) -> None:
+        self.lines = lines
+        self.name_size = name_size
+        self.errors = errors
+        self.index = 0
+        self.blocks: list[_Block] = []
+
+    def is_name(self, index: int) -> bool:
+        return index < len(self.lines) and self.lines[index].size > self.name_size
+
+    def next_line(self) -> _Line | None:
+        if self.index < len(self.lines):
+            return self.lines[self.index]
+        return None
+
+    def run(self) -> list[_Block]:
+        while self.index < len(self.lines):
+            line = self.lines[self.index]
+            if not self.is_name(self.index):
+                self.errors.at(line, f"{line.text!r} before the first matchup name")
+                self.index += 1
+                continue
+            self.block()
+        return self.blocks
+
+    def block(self) -> None:
+        first = self.lines[self.index]
+        names = []
+        while self.is_name(self.index):
+            names.append(self.lines[self.index].text)
+            self.index += 1
+        block = _Block(first, " ".join(names))
+        self.blocks.append(block)
+        self.header(block)
+        notes = False
+        while self.index < len(self.lines) and not self.is_name(self.index):
+            line = self.lines[self.index]
+            self.index += 1
+            if not notes and _CHANGE_START.match(line.text):
+                self.change(block, line)
+            else:
+                notes = True
+                block.note.append(line.text.strip())
+
+    def header(self, block: _Block) -> None:
+        where = f"matchup {block.name!r}:"
+        line = self.next_line()
+        found = "the end" if line is None else repr(line.text)
+        order = None if line is None else _TURN_ORDERS.get(line.text.casefold())
+        if order is None:
+            self.errors.at(
+                line or block.first,
+                f"{where} expected a turn order (Go first, Go second or No "
+                f"preference), found {found}",
+            )
+        else:
+            block.turn_order = order
+            self.index += 1
+        line = self.next_line()
+        found = "the end" if line is None else repr(line.text)
+        size = None if line is None else _SIZE.fullmatch(line.text)
+        if size is None:
+            self.errors.at(
+                line or block.first,
+                f"{where} expected 'N cards in deck', found {found}",
+            )
+        else:
+            block.deck_size = int(size["count"])
+            self.index += 1
+
+    def change(self, block: _Block, line: _Line) -> None:
+        found = _CHANGE.fullmatch(line.text)
+        if found is None or int(found["count"]) < 1:
+            self.errors.at(
+                line,
+                f"matchup {block.name!r}: cannot parse change line {line.text!r} "
+                "(expected '+Nx Name (Color)' or '-Nx Name', N at least 1)",
+            )
+            return
+        name, pitch = split_color(found["rest"])
+        block.changes.append(
+            MatchupChange(
+                key=CardKey(name, pitch),
+                count=int(found["count"]),
+                action=ChangeAction(found["sign"]),
+            )
+        )
+
+
+def _parse_matchups(
+    pages: Sequence[PdfPage], errors: _Errors
+) -> tuple[FabraryMatchup, ...]:
+    columns = _matchup_lines(pages, errors)
+    sizes = [line.size for column in columns for line in column]
+    if not sizes:
+        return ()
+    name_size = min(sizes) + _NAME_SIZE_STEP
+    blocks = [
+        block
+        for column in columns
+        for block in _MatchupParser(column, name_size, errors).run()
+    ]
+    blocks.sort(key=lambda block: (block.first.page, block.first.top, block.first.side))
+    return tuple(
+        matchup for block in blocks if (matchup := block.matchup()) is not None
+    )
+
+
+def parse_pdf_pages(pages: Sequence[PdfPage]) -> FabraryPdfExport:
+    """Parse the words of a Fabrary PDF export (see ``read_pdf_pages``).
+
+    Page 1 must be the registration sheet; its equipment table, pitch columns
+    and "Total cards" are checked against their totals. Pages 2+ are matchup
+    pages ("Matchup configurations" heading on page 2); a PDF with only page 1
+    has no matchups. Matchups are returned in reading order: blocks side by
+    side are read left, then right. A block whose lines continue at the top
+    of the next page (same column) is joined.
+
+    Raises:
+        FabraryPdfError: every problem found, each naming its page and line.
+
+    """
+    errors = _Errors()
+    if not pages:
+        errors.page(1, "the PDF has no pages")
+        errors.raise_if_any()
+    sheet = _SheetParser(pages[0], errors)
+    sheet.run()
+    matchups = _parse_matchups(pages[1:], errors)
+    errors.raise_if_any()
+    warnings: list[str] = []
+    lines = sheet.lines(warnings)
+    return FabraryPdfExport(
+        hero=sheet.hero, lines=lines, matchups=matchups, warnings=tuple(warnings)
+    )
+
+
+def read_pdf_pages(source: Path | bytes | BinaryIO) -> tuple[PdfPage, ...]:
+    """Return the words of every page of a PDF (a path, its bytes or a file).
+
+    Page 1's words include the personal fields: never store or log them; pass
+    them to ``parse_pdf_pages``, which drops them.
+
+    Raises:
+        FabraryPdfError: the data is not a readable PDF.
+        OSError: the file can't be read.
+
+    """
+    if isinstance(source, Path):
+        data = source.read_bytes()
+    elif isinstance(source, bytes):
+        data = source
+    else:
+        data = source.read()
+    try:
+        with pdfplumber.open(io.BytesIO(data)) as pdf:
+            return tuple(_page(page) for page in pdf.pages)
+    except (PdfminerException, PDFException, PSException) as error:
+        msg = f"not a PDF file, or a damaged one ({error}); export it again"
+        raise FabraryPdfError([msg]) from error
+
+
+def _page(page: Page) -> PdfPage:
+    words = tuple(
+        PdfWord(
+            text=str(word["text"]),
+            x0=float(word["x0"]),
+            x1=float(word["x1"]),
+            top=float(word["top"]),
+            size=float(word["size"]),
+        )
+        for word in page.extract_words(extra_attrs=["size"])
+    )
+    return PdfPage(width=float(page.width), words=words)
+
+
+def parse_pdf_export(source: Path | bytes | BinaryIO) -> FabraryPdfExport:
+    """Read and parse a Fabrary PDF export (a path, its bytes or a file).
+
+    Raises:
+        FabraryPdfError: not a PDF, or every problem found in it (see
+            ``parse_pdf_pages``).
+
+    """
+    return parse_pdf_pages(read_pdf_pages(source))
+
+
+class DecklistDifference(BaseModel):
+    """A name whose count differs between the PDF sheet and the text export.
+
+    ``pitches`` are the pitches compared together: the PDF's "white or red"
+    column and equipment table are compared with the text export's white and
+    red versions of the name at once.
+    """
+
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    name: str
+    pitches: tuple[Pitch, ...]
+    pdf_count: int
+    text_count: int
+
+    def __str__(self) -> str:
+        """Return e.g. ``"Sink Below (white or red): PDF 3, text export 2"``."""
+        colors = " or ".join(pitch.name.lower() for pitch in self.pitches)
+        return (
+            f"{self.name} ({colors}): PDF {self.pdf_count}, text export "
+            f"{self.text_count}"
+        )
+
+
+class DecklistComparison(BaseModel):
+    """The result of ``compare_decklists``; ``matches`` when nothing differs."""
+
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    pdf_hero: str
+    text_hero: str
+    differences: tuple[DecklistDifference, ...]
+
+    @property
+    def matches(self) -> bool:
+        """Return whether hero and every count agree."""
+        return self.pdf_hero == self.text_hero and not self.differences
+
+    def messages(self) -> tuple[str, ...]:
+        """Return one readable line per difference (hero first)."""
+        hero = (
+            ()
+            if self.pdf_hero == self.text_hero
+            else (f"hero: PDF {self.pdf_hero!r}, text export {self.text_hero!r}",)
+        )
+        return hero + tuple(str(difference) for difference in self.differences)
+
+
+def _bucket(pitch: Pitch) -> tuple[Pitch, ...]:
+    if pitch in {Pitch.WHITE, Pitch.RED}:
+        return (Pitch.WHITE, Pitch.RED)
+    return (pitch,)
+
+
+def compare_decklists(
+    pdf: FabraryPdfExport, text: FabraryTextExport
+) -> DecklistComparison:
+    """Compare the PDF's page-1 decklist with a text export of the same deck.
+
+    White and red versions of a name are compared together (the PDF can't
+    tell them apart), as are equipment entries. It never raises: the caller
+    decides what a mismatch means.
+    """
+    counts: dict[tuple[str, tuple[Pitch, ...]], list[int]] = {}
+    for line in pdf.lines:
+        key = (line.name, _bucket(line.column.pitches[-1]))
+        counts.setdefault(key, [0, 0])[0] += line.count
+    for card in text.lines:
+        key = (card.key.name, _bucket(card.key.pitch))
+        counts.setdefault(key, [0, 0])[1] += card.count
+    differences = tuple(
+        DecklistDifference(
+            name=name, pitches=pitches, pdf_count=pdf_count, text_count=text_count
+        )
+        for (name, pitches), (pdf_count, text_count) in sorted(counts.items())
+        if pdf_count != text_count
+    )
+    return DecklistComparison(
+        pdf_hero=pdf.hero, text_hero=text.hero, differences=differences
+    )

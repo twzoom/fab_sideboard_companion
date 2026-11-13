@@ -124,7 +124,11 @@ def parse_deck_link(text_or_url: str) -> str:
     raise FabraryTextError([msg])
 
 
-def _parse_card(rest: str) -> tuple[str, Pitch]:
+def split_color(rest: str) -> tuple[str, Pitch]:
+    """Split ``"Name (red)"`` into name and pitch; no known color is white.
+
+    Colors are matched case-insensitively (the PDF export capitalizes them).
+    """
     match = _COLOR.fullmatch(rest)
     if match and match["color"].casefold() in PITCH_WORDS:
         return match["name"], PITCH_WORDS[match["color"].casefold()]
@@ -148,7 +152,7 @@ class _Parser:
             self.headers[key] = (number, value.strip())
 
     def card(self, number: int, count: int, rest: str) -> None:
-        name, pitch = _parse_card(rest.strip())
+        name, pitch = split_color(rest.strip())
         if count < 1:
             self.errors.append(f"line {number}: count must be at least 1: {rest!r}")
             return

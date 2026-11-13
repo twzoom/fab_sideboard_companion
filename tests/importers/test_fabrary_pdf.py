@@ -1,0 +1,505 @@
+"""Tests for the Fabrary PDF export parser."""
+
+import io
+from collections import Counter
+from typing import TYPE_CHECKING
+
+import pytest
+
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import Pitch, TurnOrder
+from fab_sideboard_companion.importers.fabrary.pdf import (
+    ChangeAction,
+    FabraryPdfError,
+    FabraryPdfExport,
+    PdfPage,
+    PdfTurnOrder,
+    PdfWord,
+    SheetColumn,
+    compare_decklists,
+    parse_pdf_export,
+    parse_pdf_pages,
+    read_pdf_pages,
+)
+from fab_sideboard_companion.importers.fabrary.text import parse_text_export
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from syrupy.assertion import SnapshotAssertion
+
+WIDTH = 595.28
+CHAR = 5.0
+SPACE = 2.6
+Row = tuple[float, list[tuple[float, str]]]
+
+SECRETS = ("Jane Secretname", "98765432", "they/them", "2026-11-13", "Secret Open")
+SHEET: list[Row] = [
+    (32.0, [(28.3, "DECK REGISTRATION SHEET")]),
+    (70.0, [(33.4, "Full Name"), (90.0, SECRETS[0]), (290.3, "GEM ID"), (330, SECRETS[1])]),
+    (93.0, [(33.4, "Pronouns"), (90.0, SECRETS[2]), (290.3, "Date"), (330, SECRETS[3])]),
+    (104.0, [(90.0, "a wrapped secret value")]),
+    (116.0, [(33.4, "Hero"), (64.4, "Dorinthea Ironsong"), (290.3, "Event"), (330, SECRETS[4])]),
+    (150.0, [(65.8, "Weapon / Equipment"), (205.7, "1 Dawnblade"), (375.8, "1 Helm")]),
+    (168.0, [(375.8, "2 Total Weapon / Equipment")]),
+    (253.0, [(76.5, "Pitch 0 / Pitch 1 (Red)"), (225.6, "Pitch 2 (Yellow)"), (395.7, "Pitch 3 (Blue)")]),
+    (272.0, [(35.6, "3 Foo"), (205.7, "2 Bar"), (375.8, "1 Baz")]),
+    (290.0, [(35.6, "1 Qux"), (375.8, "3 Foo")]),
+    (530.0, [(33.0, "4 Total Pitch 0 / Pitch 1"), (205.7, "2 Total Pitch 2"), (373.2, "4 Total Pitch 3")]),
+    (556.0, [(28.3, "Made with love at the FaBrary"), (475.7, "Total cards: 12")]),
+]  # fmt: skip
+"""A valid synthetic page 1: 2 equipment, 10 deck cards, personal fields filled."""
+
+
+def cell(x: float, top: float, text: str, size: float = 10.5) -> list[PdfWord]:
+    """Return the words of a text placed at ``x`` (5 points per character)."""
+    words = []
+    for token in text.split():
+        words.append(PdfWord(token, x, x + CHAR * len(token), top, size))
+        x += CHAR * len(token) + SPACE
+    return words
+
+
+def sheet(swap: dict[str, str] | None = None, extra: tuple[Row, ...] = ()) -> PdfPage:
+    """Return page 1 with cell texts swapped ("" drops a cell) and rows added."""
+    swap = swap or {}
+    words = [
+        word
+        for top, cells in [*SHEET, *extra]
+        for x, text in cells
+        if swap.get(text, text)
+        for word in cell(x, top, swap.get(text, text), 24.0 if top < 40 else 10.5)
+    ]
+    return PdfPage(WIDTH, tuple(words))
+
+
+def matchup_page(
+    left: list[str], right: tuple[str, ...] = (), *, heading: bool = True
+) -> PdfPage:
+    """Return a matchup page; lines starting with ``# `` are names (14 pt)."""
+    words: list[PdfWord] = []
+    if heading:
+        words += cell(221.1, 38.4, "Matchup configurations", 16.0)
+        words += cell(210.8, 57.6, "(Relative to default deck configuration)", 11.0)
+    for x, lines in ((28.3, left), (306.1, right)):
+        for number, line in enumerate(lines):
+            name = line.startswith("# ")
+            text = line.removeprefix("# ")
+            words += cell(x, 93.0 + 13.0 * number, text, 14.0 if name else 10.0)
+    return PdfPage(WIDTH, tuple(words))
+
+
+def errors_of(pages: list[PdfPage]) -> tuple[str, ...]:
+    """Return the errors of pages that must fail to parse."""
+    with pytest.raises(FabraryPdfError) as info:
+        parse_pdf_pages(pages)
+    return info.value.errors
+
+
+@pytest.fixture(scope="module")
+def deck1(deck1_pdf_path: Path) -> FabraryPdfExport:
+    """Return Deck 1's parsed PDF export."""
+    return parse_pdf_export(deck1_pdf_path)
+
+
+def test_parse_deck1_pdf(deck1: FabraryPdfExport, snapshot: SnapshotAssertion) -> None:
+    assert deck1.hero == "Zyggy Starlight"
+    assert len(deck1.matchups) == 22
+    assert sum(line.count for line in deck1.lines) == 80
+    assert not deck1.warnings
+    assert deck1.model_dump(mode="json") == snapshot
+
+
+def test_deck1_matchups_in_name_order(deck1: FabraryPdfExport) -> None:
+    """Blocks side by side are read left, then right (Fabrary sorts by name)."""
+    names = [matchup.name for matchup in deck1.matchups]
+    assert names == sorted(names)
+    assert names[:3] == ["Aggro", "Arakni, Huntsman", "Arakni, Marionette"]
+
+
+def test_deck1_matchup_details(deck1: FabraryPdfExport) -> None:
+    by_name = {matchup.name: matchup for matchup in deck1.matchups}
+    zyggy = by_name["Zyggy"]
+    assert zyggy.turn_order is PdfTurnOrder.NO_PREFERENCE
+    assert zyggy.deck_size == 65
+    assert zyggy.note == ""
+    first, *_, last = zyggy.changes
+    assert first.key == CardKey("Crown of Reflection")
+    assert first.action is ChangeAction.ADD
+    assert first.delta == 1
+    assert last.key == CardKey("Enlightened Strike", Pitch.RED)
+    assert last.delta == -3
+    assert by_name["Aggro"].changes[0].key == CardKey(
+        "Restless Coalescence", Pitch.YELLOW
+    )
+    assert by_name["Cindra First"].turn_order.preference is TurnOrder.FIRST
+
+
+def test_note_wrapping(deck1: FabraryPdfExport) -> None:
+    by_name = {matchup.name: matchup for matchup in deck1.matchups}
+    assert by_name["Cindra 2nd"].note == (
+        "You want to go 2nd. Prioritize blocking out Mask of momentum. Try to play "
+        "around breaking point when possible. Save armor for key on hits like "
+        "snatch or BP"
+    )
+    # Hala's note sits next to Ira's change lines (different line tops).
+    assert by_name["Hala"].note.startswith("Warmongers is insane in this matchup.")
+    apostrophe = chr(0x2019)  # typographic quote, kept as written
+    assert by_name["Hala"].note.endswith(
+        f"It{apostrophe}s a racing mu, I prefer to go 2nd."
+    )
+    assert by_name["Ira"].note == (
+        "Idk, this matchup is bad. Try pitch stacking a late game giaf combo."
+    )
+    assert "  " not in "".join(matchup.note for matchup in deck1.matchups)
+
+
+def test_white_or_red_column(deck1: FabraryPdfExport) -> None:
+    spears = [line for line in deck1.lines if line.name == "Spears of Surreality"]
+    assert {line.column for line in spears} == {
+        SheetColumn.WHITE_OR_RED,
+        SheetColumn.BLUE,
+    }
+    assert SheetColumn.WHITE_OR_RED.pitches == (Pitch.WHITE, Pitch.RED)
+    assert SheetColumn.EQUIPMENT.pitches == (Pitch.WHITE,)
+    equipment = [x for x in deck1.lines if x.column is SheetColumn.EQUIPMENT]
+    assert len(equipment) == 9
+
+
+def test_pdf_decklist_matches_text_export(
+    deck1: FabraryPdfExport, deck1_text: str
+) -> None:
+    comparison = compare_decklists(deck1, parse_text_export(deck1_text))
+    assert comparison.matches
+    assert comparison.messages() == ()
+
+    doctored = (
+        deck1_text.replace("3x Sink Below (red)", "2x Sink Below (red)")
+        .replace("3x Haze Bending (blue)\n", "")
+        .replace("Hero: Zyggy Starlight", "Hero: Zyggy")
+        + "1x Snatch (red)\n"
+    )
+    comparison = compare_decklists(deck1, parse_text_export(doctored))
+    assert not comparison.matches
+    assert comparison.messages() == (
+        "hero: PDF 'Zyggy Starlight', text export 'Zyggy'",
+        "Haze Bending (blue): PDF 3, text export 0",
+        "Sink Below (white or red): PDF 3, text export 2",
+        "Snatch (white or red): PDF 0, text export 1",
+    )
+
+
+def test_white_text_card_matches_white_or_red_entry(deck1: FabraryPdfExport) -> None:
+    """A pitchless text line matches the PDF's "white or red" column too."""
+    text = parse_text_export(
+        "Name: X\nHero: Zyggy Starlight\nFormat: Classic Constructed\n\n"
+        "Deck cards\n"
+        + "\n".join(
+            f"{line.count}x {line.name}"
+            + (" (blue)" if line.column is SheetColumn.BLUE else "")
+            + (" (yellow)" if line.column is SheetColumn.YELLOW else "")
+            for line in deck1.lines
+        )
+    )
+    assert compare_decklists(deck1, text).matches
+
+
+def test_matchup_adds_agree_with_split(
+    deck1: FabraryPdfExport,
+    deck1_split_counts: tuple[Counter[CardKey], Counter[CardKey]],
+) -> None:
+    """Every card's largest add equals its sideboard count (T18's inference)."""
+    _, side = deck1_split_counts
+    adds: Counter[CardKey] = Counter()
+    for matchup in deck1.matchups:
+        for change in matchup.changes:
+            if change.action is ChangeAction.ADD:
+                adds[change.key] = max(adds[change.key], change.count)
+    assert adds == +side
+
+
+def test_export_holds_no_personal_fields(deck1: FabraryPdfExport) -> None:
+    assert set(FabraryPdfExport.model_fields) == {
+        "hero",
+        "lines",
+        "matchups",
+        "warnings",
+    }
+    export = parse_pdf_pages([sheet()])
+    dumped = repr(export) + str(export.model_dump())
+    for secret in (*SECRETS, "Full Name", "GEM", "Pronouns", "Event", "wrapped"):
+        assert secret not in dumped
+
+
+def test_errors_never_quote_personal_fields() -> None:
+    page = sheet(
+        {"Hero": "", "Dorinthea Ironsong": "", "1 Baz": "1 Baz ???", "Event": ""}
+    )
+    errors = errors_of([page])
+    assert errors
+    for secret in SECRETS:
+        assert all(secret not in error for error in errors)
+
+
+def test_synthetic_sheet() -> None:
+    export = parse_pdf_pages([sheet()])
+    assert export.hero == "Dorinthea Ironsong"
+    assert export.matchups == ()
+    assert [
+        (line.name, line.count, line.column, line.line) for line in export.lines
+    ] == [
+        ("Dawnblade", 1, SheetColumn.EQUIPMENT, 6),
+        ("Helm", 1, SheetColumn.EQUIPMENT, 6),
+        ("Foo", 3, SheetColumn.WHITE_OR_RED, 9),
+        ("Bar", 2, SheetColumn.YELLOW, 9),
+        ("Baz", 1, SheetColumn.BLUE, 9),
+        ("Qux", 1, SheetColumn.WHITE_OR_RED, 10),
+        ("Foo", 3, SheetColumn.BLUE, 10),
+    ]
+
+
+def test_wrapped_names_on_sheet() -> None:
+    page = sheet(extra=((160.0, [(223.4, "Blade")]), (300.0, [(53.3, "Long Name")])))
+    names = [line.name for line in parse_pdf_pages([page]).lines]
+    assert "Dawnblade Blade" in names
+    assert "Qux Long Name" in names
+
+
+def test_duplicate_sheet_entry_merged() -> None:
+    page = sheet(
+        {
+            "2 Bar": "1 Bar",
+            "4 Total Pitch 0 / Pitch 1": "5 Total Pitch 0 / Pitch 1",
+            "Total cards: 12": "Total cards: 13",
+        },
+        extra=((300.0, [(35.6, "1 Foo"), (205.7, "1 Bar")]),),
+    )
+    export = parse_pdf_pages([page])
+    counts = {(line.name, line.column): line.count for line in export.lines}
+    assert counts[("Foo", SheetColumn.WHITE_OR_RED)] == 4
+    assert counts[("Bar", SheetColumn.YELLOW)] == 2
+    assert len(export.warnings) == 2
+    assert export.warnings[0].startswith("page 1, line 11: 'Foo' (white or red)")
+
+
+@pytest.mark.parametrize(
+    ("swap", "expected"),
+    [
+        (
+            {"2 Total Weapon / Equipment": "3 Total Weapon / Equipment"},
+            "page 1: the equipment table lists 2 cards but its total says 3",
+        ),
+        (
+            {"2 Total Pitch 2": "3 Total Pitch 2"},
+            "page 1: the 'Pitch 2 (Yellow)' column lists 2 cards but its total says 3",
+        ),
+        (
+            {"Total cards: 12": "Total cards: 13"},
+            "page 1: the sheet lists 12 cards (2 equipment) but 'Total cards' says 13",
+        ),
+        ({"Total cards: 12": ""}, "page 1: no 'Total cards' line"),
+        (
+            {"4 Total Pitch 3": ""},
+            "page 1: no total line for the 'Pitch 3 (Blue)' column",
+        ),
+        (
+            {"2 Total Weapon / Equipment": ""},
+            "page 1: no 'N Total Weapon / Equipment' line",
+        ),
+        (
+            {"DECK REGISTRATION SHEET": "SOMETHING ELSE"},
+            "page 1: not a Fabrary deck registration sheet",
+        ),
+        ({"Weapon / Equipment": "Gear"}, "page 1: no 'Weapon / Equipment' table"),
+        ({"Pitch 2 (Yellow)": "Pitch Two"}, "page 1: no pitch column headings"),
+        ({"Hero": "Hereo"}, "page 1: no Hero field"),
+        ({"Dorinthea Ironsong": ""}, "page 1, line 5: empty Hero field"),
+        ({"1 Baz": "x Baz"}, "page 1, line 9: cannot parse 'x Baz'"),
+        ({"1 Baz": "0 Baz", "4 Total Pitch 3": "3 Total Pitch 3",
+          "Total cards: 12": "Total cards: 11"},
+         "page 1, line 9: count must be at least 1: '0 Baz'"),
+        (
+            {"2 Total Pitch 2": "2 Total Pitch 9"},
+            ("page 1, line 11: '2 Total Pitch 9' is under the 'Pitch 2 (Yellow)' "
+            "column (expected 'Total Pitch 2')"),
+        ),
+    ],
+)  # fmt: skip
+def test_sheet_errors(swap: dict[str, str], expected: str) -> None:
+    errors = errors_of([sheet(swap)])
+    assert any(error.startswith(expected) for error in errors), errors
+
+
+def test_sheet_text_after_totals_is_an_error() -> None:
+    page = sheet(extra=((540.0, [(205.7, "1 Late")]), (200.0, [(35.6, "1 After")])))
+    assert errors_of([page]) == (
+        "page 1, line 8: unexpected '1 After' after the total",
+        "page 1, line 13: unexpected '1 Late' after the total",
+    )
+
+
+def test_pdf_with_only_page_one_has_no_matchups(deck1_pdf_path: Path) -> None:
+    pages = read_pdf_pages(deck1_pdf_path)
+    assert parse_pdf_pages(pages[:1]).matchups == ()
+
+
+def test_read_from_path_bytes_and_file(deck1_pdf_path: Path) -> None:
+    data = deck1_pdf_path.read_bytes()
+    from_path = parse_pdf_export(deck1_pdf_path)
+    assert parse_pdf_export(data) == from_path
+    assert parse_pdf_export(io.BytesIO(data)) == from_path
+
+
+@pytest.mark.parametrize("data", [b"", b"hello", b"%PDF-1.4\nbroken"])
+def test_not_a_pdf(data: bytes) -> None:
+    with pytest.raises(FabraryPdfError) as info:
+        parse_pdf_export(data)
+    assert info.value.errors[0].startswith("not a PDF file, or a damaged one")
+
+
+def test_no_pages() -> None:
+    assert errors_of([]) == ("page 1: the PDF has no pages",)
+
+
+def test_matchup_blocks() -> None:
+    page = matchup_page(
+        [
+            "# Boltyn",
+            "Go first",
+            "61 cards in deck",
+            "+1x Sigil (Red)",
+            "-2x Helm",
+            "note first",
+            "+3x looks like a change but is note text",
+            "# Kano",
+            "No preference",
+            "60 cards in deck",
+        ],
+        ("# Arakni,", "# Marionette", "Go second", "60 cards in deck", "a note"),
+    )
+    matchups = parse_pdf_pages([sheet(), page]).matchups
+    assert [matchup.name for matchup in matchups] == [
+        "Boltyn",
+        "Arakni, Marionette",
+        "Kano",
+    ]
+    boltyn, arakni, kano = matchups
+    assert boltyn.deck_size == 61
+    assert [(c.key, c.delta) for c in boltyn.changes] == [
+        (CardKey("Sigil", Pitch.RED), 1),
+        (CardKey("Helm"), -2),
+    ]
+    assert boltyn.note == "note first +3x looks like a change but is note text"
+    assert arakni.turn_order is PdfTurnOrder.SECOND
+    assert arakni.note == "a note"
+    assert kano.changes == ()
+    assert kano.note == ""
+    assert kano.turn_order.preference is None
+
+
+def test_block_continued_on_next_page() -> None:
+    first = matchup_page(["# Boltyn", "Go first", "60 cards in deck", "+1x Sigil"])
+    second = matchup_page(
+        ["-1x Helm", "wrapped", "note", "# Kano", "Go first", "60 cards in deck"],
+        heading=False,
+    )
+    boltyn, kano = parse_pdf_pages([sheet(), first, second]).matchups
+    assert [change.delta for change in boltyn.changes] == [1, -1]
+    assert boltyn.note == "wrapped note"
+    assert kano.name == "Kano"
+
+
+def test_matchup_errors() -> None:
+    page = matchup_page(
+        [
+            "stray text",
+            "# Boltyn",
+            "60 cards in deck",
+            "# Kano",
+            "Go first",
+            "+0x Sigil",
+            "+2x",
+            "-1x Helm",
+        ],
+        ("# Iyslander", "No preference", "-1x Helm"),
+    )
+    assert errors_of([sheet(), page]) == (
+        "page 2, left column, line 1: 'stray text' before the first matchup name",
+        (
+            "page 2, left column, line 3: matchup 'Boltyn': expected a turn order "
+            "(Go first, Go second or No preference), found '60 cards in deck'"
+        ),
+        (
+            "page 2, left column, line 6: matchup 'Kano': expected 'N cards in deck', "
+            "found '+0x Sigil'"
+        ),
+        (
+            "page 2, left column, line 6: matchup 'Kano': cannot parse change line "
+            "'+0x Sigil' (expected '+Nx Name (Color)' or '-Nx Name', N at least 1)"
+        ),
+        (
+            "page 2, left column, line 7: matchup 'Kano': cannot parse change line "
+            "'+2x' (expected '+Nx Name (Color)' or '-Nx Name', N at least 1)"
+        ),
+        (
+            "page 2, right column, line 3: matchup 'Iyslander': expected 'N cards in "
+            "deck', found '-1x Helm'"
+        ),
+    )
+
+
+def test_matchup_block_cut_off_at_the_end() -> None:
+    page = matchup_page(["# Boltyn"], ("# Kano", "Go first", "60 cards in deck"))
+    assert errors_of([sheet(), page]) == (
+        (
+            "page 2, left column, line 1: matchup 'Boltyn': expected a turn order "
+            "(Go first, Go second or No preference), found the end"
+        ),
+        (
+            "page 2, left column, line 1: matchup 'Boltyn': expected 'N cards in "
+            "deck', found the end"
+        ),
+    )
+
+
+def test_matchup_page_without_heading() -> None:
+    page = matchup_page(["# Boltyn", "Go first", "60 cards in deck"], heading=False)
+    assert errors_of([sheet(), page]) == (
+        (
+            "page 2: expected the 'Matchup configurations' heading; export the deck "
+            "as PDF from Fabrary"
+        ),
+    )
+
+
+def test_errors_sorted_by_page_and_line() -> None:
+    page = matchup_page(["oops"])
+    errors = errors_of([sheet({"1 Baz": "x Baz"}), page])
+    assert errors[0].startswith("page 1")
+    assert errors[-1].startswith("page 2, left column, line 1:")
+
+
+def test_error_message_joins_errors() -> None:
+    error = FabraryPdfError(["a", "b"])
+    assert str(error) == "a; b"
+    assert error.errors == ("a", "b")
+
+
+def test_hero_without_event_label() -> None:
+    """Without the "Event" label, the hero ends at the middle of the page."""
+    assert parse_pdf_pages([sheet({"Event": ""})]).hero == "Dorinthea Ironsong"
+
+
+def test_sheet_duplicate_and_stray_lines() -> None:
+    page = sheet(
+        extra=(
+            (160.0, [(35.6, "Stray")]),
+            (535.0, [(205.7, "2 Total Pitch 2")]),
+            (560.0, [(475.7, "Total cards: 12")]),
+        )
+    )
+    assert errors_of([page]) == (
+        "page 1, line 7: cannot parse 'Stray'",
+        "page 1, line 13: a second 'Total Pitch 2' line",
+        "page 1, line 15: a second 'Total cards' line",
+    )

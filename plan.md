@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T17
+**Next up:** T18
 
 ---
 
@@ -537,6 +537,39 @@ that is not `Done`.
   line.
 - **Done:** `test_parse_deck1_pdf` (syrupy snapshot of all 22 matchups), `test_note_wrapping` and
   `test_pdf_decklist_matches_text_export` pass.
+- **Status:** Done (2026-11-13). Module `fab_sideboard_companion.importers.fabrary.pdf` (not `pkg/`):
+  `parse_pdf_export(source: Path | bytes | BinaryIO) -> FabraryPdfExport` = `parse_pdf_pages(read_pdf_pages(source))`
+  (`read_pdf_pages` -> `tuple[PdfPage(width, words: tuple[PdfWord(text, x0, x1, top, size)])]`; parsing is pure and
+  tested on synthetic words). `FabraryPdfError(ValueError)`, `.errors` each start with `page N:`, `page 1, line M:`
+  or `page N, left|right column, line M:` (matchup lines counted per column), sorted by place; non-PDF bytes give
+  "not a PDF file, or a damaged one". `FabraryPdfExport(hero: str, lines: tuple[PdfCardLine, ...], matchups:
+  tuple[FabraryMatchup, ...], warnings)`: self-contained (could serve as the only decklist source later), no
+  personal fields, and the PDF has no deck link, deck name or format. `PdfCardLine(name, count, column:
+  SheetColumn, line)`; `SheetColumn` = `EQUIPMENT` (pitchless), `WHITE_OR_RED` (the "Pitch 0 / Pitch 1 (Red)"
+  column: pitchless or red, T18 resolves it with card data), `YELLOW`, `BLUE`; `SheetColumn.pitches` gives the
+  candidate pitches. Lines are in sheet order (row by row); a name twice in one column is merged with a warning.
+  `FabraryMatchup(name, turn_order: PdfTurnOrder, deck_size: int, changes: tuple[MatchupChange, ...], note: str)`,
+  in PDF order (blocks side by side: left, then right; = Fabrary's name order). `PdfTurnOrder` FIRST/SECOND/
+  NO_PREFERENCE (values are the PDF texts), `.preference -> TurnOrder | None` for T51. `MatchupChange(key:
+  CardKey, count >= 1, action: ChangeAction ADD/REMOVE)`, `.delta` signed; no color = `Pitch.WHITE`. Notes: lines
+  stripped and joined by single spaces, `""` when none; typographic quotes kept. Cross-check (owner decision 3):
+  `compare_decklists(pdf, text) -> DecklistComparison(pdf_hero, text_hero, differences: tuple[DecklistDifference(
+  name, pitches, pdf_count, text_count), ...])`, `.matches`, `.messages()`; white and red of a name (and equipment)
+  are compared together; it never raises. **Open for T18/T19:** the mismatch policy (likely fail and ask to
+  re-export both). Page 1 checks: title "DECK REGISTRATION SHEET", hero row (text before the "Event" label),
+  "Weapon / Equipment" table, the three pitch headings, every column total, the equipment total and "Total
+  cards"; any unrecognised text below the personal header is an error. Nothing above the equipment table except
+  the hero is read or quoted (personal fields). Cells split by x gaps and assigned to the column whose heading
+  centre is nearest; a cell without a count continues the name above it in that column (wrapped names: assumed,
+  not seen in a real export). Matchup pages: page 2 must carry the "Matchup configurations" heading (a PDF with
+  only page 1 has no matchups); columns split at half the page width; a name line is recognised by its larger
+  font (14 pt vs 10 pt body), several in a row are one wrapped name; it must be followed by a turn order and an
+  `N cards in deck` line (else an error). Change lines run until the first other line; after that everything is
+  note. A line starting `+Nx`/`-Nx` that doesn't parse (or N < 1) is an error. Lines at the top of a column on a
+  later page continue the last block of that column (assumed layout, not seen in Deck 1). `split_color` in
+  `text.py` is now public (shared color parsing). `test_matchup_adds_agree_with_split` confirms Deck 1's max adds
+  equal `deck1_split.json`'s side counts. Layout uncertainty: a decklist overflowing page 1 (no "Total cards" on
+  page 1) is an error; where purple (pitch 4) cards and Demi-Heroes are listed is unknown.
 
 ### T18: Fabrary export to DeckList (split inference)
 

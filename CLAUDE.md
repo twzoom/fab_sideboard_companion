@@ -149,3 +149,6 @@ After creating/modifying Python files:
   data (PDF name/GEM ID/pronoun fields blank); the folder is `-text` in `.gitattributes`. Never commit captures.
 - Fabrary text parser (`importers/fabrary/text.py`) is pure; callers must also run `check_cards(export, db)` for
   unknown names and no-color lines on pitched-only cards. Duplicate lines merge with a warning.
+- Fabrary PDF parser (`importers/fabrary/pdf.py`) is pure on extracted words (`parse_pdf_pages`; build `PdfWord`s in
+  tests). Its "white or red" column (`SheetColumn.WHITE_OR_RED`) needs card data to pick the pitch. Never read or
+  quote page-1 text above the equipment table (personal fields); `read_pdf_pages` output must not be stored.

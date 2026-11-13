@@ -1,0 +1,1282 @@
+# serializer version: 1
+# name: test_parse_deck1_pdf
+  dict({
+    'hero': 'Zyggy Starlight',
+    'lines': list([
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 5,
+        'name': 'Balance of Justice',
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 5,
+        'name': 'Calming Gesture',
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 6,
+        'name': 'Crown of Providence',
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 6,
+        'name': 'Crown of Reflection',
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 6,
+        'name': "Fyendal's Spring Tunic",
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 7,
+        'name': 'Iris of Reality',
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 7,
+        'name': 'Lightning Greaves',
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 7,
+        'name': 'Phantasmal Footsteps',
+      }),
+      dict({
+        'column': 'equipment',
+        'count': 1,
+        'line': 8,
+        'name': 'Reality Refractor',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 2,
+        'line': 11,
+        'name': 'Astral Etchings',
+      }),
+      dict({
+        'column': 'yellow',
+        'count': 3,
+        'line': 11,
+        'name': 'Restless Coalescence',
+      }),
+      dict({
+        'column': 'blue',
+        'count': 3,
+        'line': 11,
+        'name': 'Cosmic Duality',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 3,
+        'line': 12,
+        'name': 'Command and Conquer',
+      }),
+      dict({
+        'column': 'blue',
+        'count': 3,
+        'line': 12,
+        'name': 'Crackle from Afar',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 3,
+        'line': 13,
+        'name': 'Enlightened Strike',
+      }),
+      dict({
+        'column': 'blue',
+        'count': 3,
+        'line': 13,
+        'name': 'Enigma Chimera',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 3,
+        'line': 14,
+        'name': 'Fate Foreseen',
+      }),
+      dict({
+        'column': 'blue',
+        'count': 3,
+        'line': 14,
+        'name': 'Fleeing Starbreeze',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 3,
+        'line': 15,
+        'name': 'Gone in a Flash',
+      }),
+      dict({
+        'column': 'blue',
+        'count': 3,
+        'line': 15,
+        'name': 'Haze Bending',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 3,
+        'line': 16,
+        'name': 'Miraging Metamorph',
+      }),
+      dict({
+        'column': 'blue',
+        'count': 3,
+        'line': 16,
+        'name': 'Nourishing Glow',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 3,
+        'line': 17,
+        'name': 'Phantasmaclasm',
+      }),
+      dict({
+        'column': 'blue',
+        'count': 3,
+        'line': 17,
+        'name': 'Ripple Away',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 3,
+        'line': 18,
+        'name': 'Shelter from the Storm',
+      }),
+      dict({
+        'column': 'blue',
+        'count': 3,
+        'line': 18,
+        'name': 'Shimmering Mirage',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 3,
+        'line': 19,
+        'name': 'Sigil of Solace',
+      }),
+      dict({
+        'column': 'blue',
+        'count': 3,
+        'line': 19,
+        'name': 'Shimmers of Silver',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 3,
+        'line': 20,
+        'name': 'Sink Below',
+      }),
+      dict({
+        'column': 'blue',
+        'count': 3,
+        'line': 20,
+        'name': 'Spears of Surreality',
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 3,
+        'line': 21,
+        'name': 'Spears of Surreality',
+      }),
+      dict({
+        'column': 'blue',
+        'count': 3,
+        'line': 21,
+        'name': "Warmonger's Diplomacy",
+      }),
+      dict({
+        'column': 'white or red',
+        'count': 3,
+        'line': 22,
+        'name': 'Stardust Spike',
+      }),
+    ]),
+    'matchups': list([
+      dict({
+        'changes': list([
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Restless Coalescence',
+              'pitch': 2,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Aggro',
+        'note': '',
+        'turn_order': 'No preference',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 2,
+            'key': dict({
+              'name': 'Astral Etchings',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 3,
+            'key': dict({
+              'name': 'Enigma Chimera',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Balance of Justice',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Reality Refractor',
+              'pitch': 0,
+            }),
+          }),
+        ]),
+        'deck_size': 68,
+        'name': 'Arakni, Huntsman',
+        'note': '',
+        'turn_order': 'Go second',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 2,
+            'key': dict({
+              'name': 'Enigma Chimera',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Balance of Justice',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Iris of Reality',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 2,
+            'key': dict({
+              'name': 'Enlightened Strike',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Shimmers of Silver',
+              'pitch': 3,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Arakni, Marionette',
+        'note': '1st bring pierce, 2nd bring flittering',
+        'turn_order': 'No preference',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 2,
+            'key': dict({
+              'name': 'Astral Etchings',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Balance of Justice',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 2,
+            'key': dict({
+              'name': 'Enlightened Strike',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Sigil of Solace',
+              'pitch': 1,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Betsy',
+        'note': '',
+        'turn_order': 'Go first',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 3,
+            'key': dict({
+              'name': 'Enigma Chimera',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 3,
+            'key': dict({
+              'name': 'Shimmering Mirage',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Iris of Reality',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 2,
+            'key': dict({
+              'name': 'Enlightened Strike',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Crackle from Afar',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Haze Bending',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Shimmers of Silver',
+              'pitch': 3,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Cindra 2nd',
+        'note': 'You want to go 2nd. Prioritize blocking out Mask of momentum. Try to play around breaking point when possible. Save armor for key on hits like snatch or BP',
+        'turn_order': 'Go second',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 3,
+            'key': dict({
+              'name': 'Enigma Chimera',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 3,
+            'key': dict({
+              'name': 'Shimmering Mirage',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Iris of Reality',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Crackle from Afar',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Shimmers of Silver',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': "Warmonger's Diplomacy",
+              'pitch': 3,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Cindra First',
+        'note': '',
+        'turn_order': 'Go first',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 1,
+            'key': dict({
+              'name': 'Phantasmal Footsteps',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 2,
+            'key': dict({
+              'name': 'Astral Etchings',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 3,
+            'key': dict({
+              'name': 'Enigma Chimera',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 1,
+            'key': dict({
+              'name': 'Shimmering Mirage',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Calming Gesture',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Lightning Greaves',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Reality Refractor',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Crackle from Afar',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Fleeing Starbreeze',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Shimmers of Silver',
+              'pitch': 3,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Dash IO',
+        'note': 'Look to arsenal dreacts and play for fatigue. Make sure to use 1 resource from stardust spike to get footsteps value. Force them to close chain with shimmering mirage for extra footsteps value or to punish trebuchet. Warmongers is good but it’s better to block with it. Don’t take dmg to play it. Haze bending is best card to use with single AP. Save ward for end of turn and cash in to stop boom grenades.',
+        'turn_order': 'Go first',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 3,
+            'key': dict({
+              'name': 'Shimmering Mirage',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Shimmers of Silver',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': "Warmonger's Diplomacy",
+              'pitch': 3,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Fai and Cindra, Draconic',
+        'note': '',
+        'turn_order': 'No preference',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 1,
+            'key': dict({
+              'name': 'Enigma Chimera',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Balance of Justice',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 2,
+            'key': dict({
+              'name': 'Enlightened Strike',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 2,
+            'key': dict({
+              'name': "Warmonger's Diplomacy",
+              'pitch': 3,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Fang',
+        'note': 'Look to race and say no blocks as much as possible. It’s worth giving up 1 value on defense in order to push a little more. Keeping them from marking you and delaying them going online is big. The more they have to pitch the better off you are. Once they are online try to end quick. Clasm is big for hand info and preventing them from getting online early. Use calming and equip if it seems like it will help convert more dmg.',
+        'turn_order': 'Go second',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 3,
+            'key': dict({
+              'name': 'Enigma Chimera',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Reality Refractor',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Fate Foreseen',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Restless Coalescence',
+              'pitch': 2,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Gravy Bones',
+        'note': '2 main strategies: Can either fatigue them or race. I prefer to race, especially if you see humper. If no humper it’s a lot easier to fatigue. It may make sense to throw spears at allies and auras face to avoid getting popped. Warmongers is a great way to press tempo or advantage after you hit them with a full grip and they full keep.',
+        'turn_order': 'No preference',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Balance of Justice',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Reality Refractor',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Enlightened Strike',
+              'pitch': 1,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Hala',
+        'note': 'Warmongers is insane in this matchup. They can’t edict or do anything above rate if you mongers them. Clasm to snipe edicts, use ripple away to snipe flurry tokens. Spectra is very good they can’t clear efficiently. It’s a racing mu, I prefer to go 2nd.',
+        'turn_order': 'Go second',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 2,
+            'key': dict({
+              'name': 'Astral Etchings',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 1,
+            'key': dict({
+              'name': 'Enigma Chimera',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Balance of Justice',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Reality Refractor',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Enlightened Strike',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Spears of Surreality',
+              'pitch': 1,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Ira',
+        'note': 'Idk, this matchup is bad. Try pitch stacking a late game giaf combo.',
+        'turn_order': 'No preference',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 2,
+            'key': dict({
+              'name': 'Astral Etchings',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 1,
+            'key': dict({
+              'name': 'Enigma Chimera',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Reality Refractor',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Enlightened Strike',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Sigil of Solace',
+              'pitch': 1,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Jarl',
+        'note': '',
+        'turn_order': 'Go first',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 2,
+            'key': dict({
+              'name': 'Astral Etchings',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 1,
+            'key': dict({
+              'name': 'Enigma Chimera',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Reality Refractor',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Enlightened Strike',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Fate Foreseen',
+              'pitch': 1,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Kassai',
+        'note': '',
+        'turn_order': 'Go second',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 1,
+            'key': dict({
+              'name': 'Enigma Chimera',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 3,
+            'key': dict({
+              'name': 'Shimmering Mirage',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Iris of Reality',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 2,
+            'key': dict({
+              'name': 'Enlightened Strike',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 2,
+            'key': dict({
+              'name': 'Haze Bending',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Shimmers of Silver',
+              'pitch': 3,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Katsu',
+        'note': '',
+        'turn_order': 'No preference',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 2,
+            'key': dict({
+              'name': 'Astral Etchings',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 1,
+            'key': dict({
+              'name': 'Enigma Chimera',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Phantasmaclasm',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Spears of Surreality',
+              'pitch': 1,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Lyath',
+        'note': '',
+        'turn_order': 'No preference',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 2,
+            'key': dict({
+              'name': 'Enigma Chimera',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 2,
+            'key': dict({
+              'name': 'Enlightened Strike',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Spears of Surreality',
+              'pitch': 1,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Marlynn',
+        'note': '',
+        'turn_order': 'Go first',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 1,
+            'key': dict({
+              'name': 'Crown of Reflection',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 2,
+            'key': dict({
+              'name': 'Enigma Chimera',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Balance of Justice',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Iris of Reality',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 2,
+            'key': dict({
+              'name': 'Enlightened Strike',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Crackle from Afar',
+              'pitch': 3,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Oscilio',
+        'note': 'Play for fatigue, but can pivot aggro if needed. If first bring in pierceIf you see sigil try to fatigue b/c they went aggro board. if you see meteroic/comet storm expect anti fatigue.',
+        'turn_order': 'Go first',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 2,
+            'key': dict({
+              'name': 'Astral Etchings',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 1,
+            'key': dict({
+              'name': 'Enigma Chimera',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Crown of Providence',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Reality Refractor',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Phantasmaclasm',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Spears of Surreality',
+              'pitch': 1,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Rhinar',
+        'note': '',
+        'turn_order': 'No preference',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 2,
+            'key': dict({
+              'name': 'Astral Etchings',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 2,
+            'key': dict({
+              'name': 'Enigma Chimera',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Reality Refractor',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 2,
+            'key': dict({
+              'name': 'Enlightened Strike',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 2,
+            'key': dict({
+              'name': 'Phantasmaclasm',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Spears of Surreality',
+              'pitch': 1,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Valda',
+        'note': '',
+        'turn_order': 'Go first',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 1,
+            'key': dict({
+              'name': 'Crown of Reflection',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 1,
+            'key': dict({
+              'name': 'Phantasmal Footsteps',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 2,
+            'key': dict({
+              'name': 'Enigma Chimera',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Balance of Justice',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Lightning Greaves',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Reality Refractor',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 2,
+            'key': dict({
+              'name': 'Enlightened Strike',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Restless Coalescence',
+              'pitch': 2,
+            }),
+          }),
+        ]),
+        'deck_size': 60,
+        'name': 'Vynnset',
+        'note': '',
+        'turn_order': 'No preference',
+      }),
+      dict({
+        'changes': list([
+          dict({
+            'action': '+',
+            'count': 1,
+            'key': dict({
+              'name': 'Crown of Reflection',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 2,
+            'key': dict({
+              'name': 'Astral Etchings',
+              'pitch': 1,
+            }),
+          }),
+          dict({
+            'action': '+',
+            'count': 3,
+            'key': dict({
+              'name': 'Enigma Chimera',
+              'pitch': 3,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Balance of Justice',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 1,
+            'key': dict({
+              'name': 'Reality Refractor',
+              'pitch': 0,
+            }),
+          }),
+          dict({
+            'action': '-',
+            'count': 3,
+            'key': dict({
+              'name': 'Enlightened Strike',
+              'pitch': 1,
+            }),
+          }),
+        ]),
+        'deck_size': 65,
+        'name': 'Zyggy',
+        'note': '',
+        'turn_order': 'No preference',
+      }),
+    ]),
+    'warnings': list([
+    ]),
+  })
+# ---

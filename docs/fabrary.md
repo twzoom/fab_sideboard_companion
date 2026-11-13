@@ -94,10 +94,14 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   cards"); the matchups then start on page 3. An empty pitch column still prints its heading and `0 Total ...`.
   Matchup blocks sit side by side in pairs (left, then right, in name order); names are 14 pt, body text 10 pt.
 - Demi-Heroes (Deck 2's Levia PDF) are listed in the "Weapon / Equipment" table as "Front / Back", and long names
-  are cut with "...": `1 Levia, Redeemed / Blasmophet, Lev...`. The parser keeps the front face as the name and
-  marks a name that is still cut (`PdfCardLine.truncated`, the name is then the visible start, resolved by
-  prefix). The cut seems to be by length (over 36 characters: 33 + "..."), not width; "Convulsions from the
-  Bellows of Hell" (36) is complete. Where purple (pitch 4) cards are listed is still unseen.
+  are cut with "...": `1 Levia, Redeemed / Blasmophet, Lev...`. The parser splits only on " / " and keeps the
+  front face; single cards named "X // Y" ("Arcane Seeds // Life") stay whole. Other names keep the printed
+  text; one ending in "..." is marked `PdfCardLine.truncated` ("may be cut": real names such as "And Again..."
+  end in dots too), resolved by exact name first, then by a unique prefix. The cut seems to be by length (over 36
+  characters: 33 + "..."), not width; "Convulsions from the Bellows of Hell" (36) is complete.
+- The purple (pitch 4) card "Soul of Existence" is listed in the "Pitch 3 (Blue)" column. The explicit table
+  `PURPLE_CARD_NAMES` in `pdf.py` makes it `SheetColumn.PURPLE`, and "(Blue)" or no colour in a matchup line
+  `Pitch.PURPLE` ("(Purple)" is accepted too).
 - On a continuation page, text without a count continues a name only when it starts where the column's names
   start; anything else (a page number, a header) is an error. Sheet text on a matchup page is an error.
 - Parser: `importers/fabrary/pdf.py` (`parse_pdf_export`, `compare_decklists` for the cross-check against the

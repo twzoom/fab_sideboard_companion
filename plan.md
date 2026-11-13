@@ -512,7 +512,7 @@ that is not `Done`.
   `check_cards(export, database) -> None` (also checks the hero via `hero_line`; case or spelling
   mismatches say "did you mean"), `FabraryTextError(ValueError)` (`.errors: tuple[str, ...]`, one per
   problem, each starting `line N:` where it has a line; all collected, sorted by line), `PITCH_WORDS` (add
-  `"purple": Pitch.PURPLE` there if an export ever uses one), `FORMAT_NAMES` ("classic constructed", "silver age",
+  `"purple": Pitch.PURPLE` there if an export ever uses one; added in T17), `FORMAT_NAMES` ("classic constructed", "silver age",
   also "cc"/"sage", case-insensitive). `FabraryTextExport` (frozen, strict): `name`, `hero: str` (name as written,
   resolve via the database), `format`, `deck_link: str | None`, `lines: tuple[CardLine, ...]`, `warnings`, and the
   property `cards -> Mapping[CardKey, int]` (read-only `MappingProxyType`, a new view per call, so bind it once;
@@ -569,7 +569,7 @@ that is not `Done`.
   later page continue the last block of that column (assumed layout, not seen in Deck 1). `split_color` in
   `text.py` is now public (shared color parsing). `test_matchup_adds_agree_with_split` confirms Deck 1's max adds
   equal `deck1_split.json`'s side counts. Layout uncertainty: ~~a decklist overflowing page 1 (no "Total cards" on
-  page 1) is an error~~ (handled since round 3); where purple (pitch 4) cards and Demi-Heroes are listed is unknown.
+  page 1) is an error~~ (handled since round 3); ~~where purple (pitch 4) cards and Demi-Heroes are listed is unknown~~ (both seen, see below).
   Review round 1: fixture `sage.pdf` (Silver Age Fai, 2 pages, 4 matchups, size 40; conftest `sage_pdf_path`)
   shows a 19-row column fits on page 1 and the totals move down; page overflow (well over ~30 rows), purple
   cards and Demi-Heroes are still unseen. A matchup without changes prints `Cards unchanged` (dropped; a change
@@ -589,21 +589,33 @@ that is not `Done`.
   62, 60, 59, 53, one `Cards unchanged`) all give default size 51 in the size test. The hero row is now the
   first header row whose "Hero" label lines up with "Full Name" (a wrapped Event value below it is fine; wrapped
   personal values start further right). A hero name that wraps onto a second line is an error by design (no
-  Hero field found intact is safer than guessing). Still unseen: where purple cards and Demi-Heroes are listed.
+  Hero field found intact is safer than guessing). ~~Still unseen: where purple cards and Demi-Heroes are listed.~~ (Both seen since.)
   Post-approval: a count-less cell continues a name only when it starts where that column's names start (within
   3 pt of the first entry's name x on the sheet), so a page number or a header on a continuation page is a
   "cannot parse" error, not part of a name. Sheet text on a page with the "Matchup configurations" heading gives
   "page N: the decklist ends on the matchup page (unknown layout); export the deck as PDF from Fabrary again"
   and no matchups are read. Fixture `levia.pdf` (Deck 2's public Levia deck, 1 page, no matchups, 80 cards;
   conftest `levia_pdf_path`) shows the **Demi-Hero in the equipment table, printed "Front / Back" and cut short**:
-  `1 Levia, Redeemed / Blasmophet, Lev...`. Sheet names with " /" keep the front face (`name="Levia, Redeemed"`,
-  complete, so `truncated=False`). `PdfCardLine.truncated: bool` marks a name ending in "..." or "\u2026"; `name`
-  is then the visible start. `compare_decklists` matches a truncated name to the one text name it starts (same
-  pitch bucket); with none or several it reports `"<start>..."`. **For T18:** resolve a truncated name by prefix
-  against card data and fail when the prefix is ambiguous or unknown. Truncation seems to depend on the character
-  count, not the width: the Levia line is 33 visible characters + "..." (about 138 pt) while "Convulsions from
-  the Bellows of Hell" (36 characters, about 137 pt, blue column of the same width) is complete; so far likely
-  "names over 36 characters become 33 + '...'", from one sample. Purple cards are still unseen.
+  `1 Levia, Redeemed / Blasmophet, Lev...`. ~~(Superseded below: " /" splitting and the visible-start name.)~~
+  Truncation seems to depend on the character count, not the width: the Levia line is 33 visible characters +
+  "..." (about 138 pt) while "Convulsions from the Bellows of Hell" (36 characters, about 137 pt, blue column of
+  the same width) is complete; so far likely "names over 36 characters become 33 + '...'", from one sample.
+  Addendum (review of 3a07f49 + owner decision on purple): `split_sheet_name(printed) -> (name, truncated)`
+  (public) splits only on " / " (one slash, spaces around): the front face, complete, `truncated=False`. Real
+  single cards named "X // Y" (11 in the pinned data, e.g. "Arcane Seeds // Life") are kept whole (slow test runs
+  every pinned name through it). Otherwise `name` is the **printed text, dots included**, and `truncated=True`
+  when it ends in "..." or "\u2026", meaning "may be cut": real names end in "..." too ("And Again...", "To Be
+  Continued..."). `compare_decklists` tries the exact name first, then the one text name starting with the name
+  without the dots (same pitch bucket); otherwise it reports the printed name. **For T18:** resolve a `truncated`
+  line by exact name first, then by a unique prefix (dots removed) against card data; error when the prefix
+  matches nothing or several cards. Two cut names with the same visible start in one column would merge with only
+  a warning; not seen (Fabrary first shrinks the font to 9 pt, and the only cut seen is the Demi-Hero back face).
+  **Purple:** fixture `soul_of_existence.pdf` (a Levia deck, 1 page, no matchups, 80 cards; conftest
+  `soul_pdf_path`) lists the pitch-4 card "Soul of Existence" in the "Pitch 3 (Blue)" column. Owner decision: a
+  special case via the explicit table `PURPLE_CARD_NAMES` in `pdf.py`: a blue-column entry named there gets
+  `SheetColumn.PURPLE` (`pitches == (Pitch.PURPLE,)`), and a matchup change line naming it with "(Blue)" or no
+  colour gets `Pitch.PURPLE`; "(Purple)" is accepted too (T16's `PITCH_WORDS` now has `"purple"`). The set isn't
+  in the pinned card data yet, so there is no card-DB or size test for it. The "purple unseen" item is closed.
 
 ### T18: Fabrary export to DeckList (split inference)
 

@@ -109,6 +109,8 @@ class SheetColumn(StrEnum):
     """The "Pitch 0 / Pitch 1 (Red)" column: pitchless or red, unknown which."""
     YELLOW = "yellow"
     BLUE = "blue"
+    PURPLE = "purple"
+    """A "Pitch 3 (Blue)" entry named in ``PURPLE_CARD_NAMES`` (pitch 4)."""
 
     @property
     def pitches(self) -> tuple[Pitch, ...]:
@@ -121,8 +123,15 @@ _COLUMN_PITCHES: dict[SheetColumn, tuple[Pitch, ...]] = {
     SheetColumn.WHITE_OR_RED: (Pitch.WHITE, Pitch.RED),
     SheetColumn.YELLOW: (Pitch.YELLOW,),
     SheetColumn.BLUE: (Pitch.BLUE,),
+    SheetColumn.PURPLE: (Pitch.PURPLE,),
 }
 _PITCH_COLUMNS = (SheetColumn.WHITE_OR_RED, SheetColumn.YELLOW, SheetColumn.BLUE)
+
+PURPLE_CARD_NAMES: frozenset[str] = frozenset({"Soul of Existence"})
+"""Cards that pitch for 4 (``Pitch.PURPLE``). Fabrary lists them in the "Pitch 3
+(Blue)" column and writes them "(Blue)" or with no color in matchup lines; this
+table turns those into purple (owner decision: a special case, purple cards are
+rare). Add a name here when a new purple card appears."""
 
 
 class PdfCardLine(BaseModel):
@@ -133,9 +142,11 @@ class PdfCardLine(BaseModel):
     ``page`` and ``line`` are those of its first entry.
 
     A double-faced card is printed "Front / Back" (Demi-Heroes, in the
-    equipment table): ``name`` is the front face. Fabrary cuts long names
-    with "...": ``truncated`` is then true and ``name`` is only the visible
-    start of the real name (resolve it by prefix with card data).
+    equipment table): ``name`` is the front face (see ``split_sheet_name``).
+    Fabrary cuts long names with "...": ``truncated`` is true when ``name``
+    (the printed text, dots included) ends in "..." or "\u2026", meaning
+    "may be cut": resolve it by exact name first ("And Again..."), then by
+    a unique prefix (the name without the dots) with card data.
     """
 
     model_config = ConfigDict(frozen=True, strict=True)
@@ -580,14 +591,17 @@ class _SheetParser:
         """Return the entries, merging a name listed twice in one column."""
         merged: dict[tuple[str, SheetColumn], PdfCardLine] = {}
         for entry in self.entries:
-            name, truncated = _front_name(entry.name)
-            key = (name, entry.column)
+            name, truncated = split_sheet_name(entry.name)
+            column = entry.column
+            if column is SheetColumn.BLUE and name in PURPLE_CARD_NAMES:
+                column = SheetColumn.PURPLE
+            key = (name, column)
             first = merged.get(key)
             if first is None:
                 merged[key] = PdfCardLine(
                     name=name,
                     count=entry.count,
-                    column=entry.column,
+                    column=column,
                     page=entry.page,
                     line=entry.line,
                     truncated=truncated,
@@ -595,25 +609,34 @@ class _SheetParser:
                 continue
             warnings.append(
                 f"page {entry.page}, line {entry.line}: {name!r} "
-                f"({entry.column}) is listed again (first on page {first.page}, "
+                f"({column}) is listed again (first on page {first.page}, "
                 f"line {first.line}); counts merged"
             )
             merged[key] = first.model_copy(update={"count": first.count + entry.count})
         return tuple(merged.values())
 
 
-def _front_name(printed: str) -> tuple[str, bool]:
-    """Return a sheet name's front face and whether it is cut short.
+_ELLIPSES = ("...", "\u2026")
 
-    "Front / Back" is a double-faced card; a cut in the back face leaves the
-    front complete. A name ending in "..." (or "\u2026") is truncated.
+
+def split_sheet_name(printed: str) -> tuple[str, bool]:
+    """Return a sheet name's card name and whether it may be cut short.
+
+    "Front / Back" (one slash with spaces around it) is a double-faced card:
+    the front face is returned, complete even when the back face is cut. A
+    single card's name can contain " // " ("Arcane Seeds // Life"), which is
+    kept. Otherwise the printed text is returned as is; ending in "..." (or
+    "\u2026") it may be cut (or be a real name such as "And Again...").
     """
-    visible = printed.removesuffix("...").removesuffix("\u2026").rstrip()
-    truncated = visible != printed
-    front, slash, _ = visible.partition(" /")
+    visible = printed
+    for ellipsis in _ELLIPSES:
+        visible = visible.removesuffix(ellipsis)
+    front, slash, _ = visible.partition(" / ")
     if slash:
         return front, False
-    return visible, truncated
+    if visible.endswith(" /") and not visible.endswith("//"):
+        return visible.removesuffix(" /"), False
+    return printed, printed.endswith(_ELLIPSES)
 
 
 def _matchup_lines(
@@ -769,6 +792,8 @@ class _MatchupParser:
             )
             return
         name, pitch = split_color(found["rest"])
+        if name in PURPLE_CARD_NAMES and pitch in {Pitch.WHITE, Pitch.BLUE}:
+            pitch = Pitch.PURPLE
         block.changes.append(
             MatchupChange(
                 key=CardKey(name, pitch),
@@ -947,10 +972,10 @@ def compare_decklists(
     """Compare the PDF's page-1 decklist with a text export of the same deck.
 
     White and red versions of a name are compared together (the PDF can't
-    tell them apart), as are equipment entries. A truncated PDF name matches
-    the one text name it starts (same pitches); with none or several, it is
-    reported as ``"<start>..."``. It never raises: the caller decides what a
-    mismatch means.
+    tell them apart), as are equipment entries. A PDF name that may be cut
+    matches the same text name, else the one text name starting with it
+    (dots removed, same pitches); with none or several it is reported as
+    printed. It never raises: the caller decides what a mismatch means.
     """
     counts: dict[tuple[str, tuple[Pitch, ...]], list[int]] = {}
     for card in text.lines:
@@ -959,13 +984,17 @@ def compare_decklists(
     text_keys = list(counts)
     for line in pdf.lines:
         key = (line.name, _bucket(line.column.pitches[-1]))
-        if line.truncated:
+        if line.truncated and key not in counts:
+            prefix = line.name
+            for ellipsis in _ELLIPSES:
+                prefix = prefix.removesuffix(ellipsis)
             starts = [
                 (name, pitches)
                 for name, pitches in text_keys
-                if pitches == key[1] and name.startswith(line.name)
+                if pitches == key[1] and name.startswith(prefix)
             ]
-            key = starts[0] if len(starts) == 1 else (f"{line.name}...", key[1])
+            if len(starts) == 1:
+                key = starts[0]
         counts.setdefault(key, [0, 0])[0] += line.count
     differences = tuple(
         DecklistDifference(

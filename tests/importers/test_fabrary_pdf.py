@@ -21,6 +21,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     parse_pdf_export,
     parse_pdf_pages,
     read_pdf_pages,
+    split_sheet_name,
 )
 from fab_sideboard_companion.importers.fabrary.text import parse_text_export
 
@@ -817,7 +818,7 @@ Format: Classic Constructed
 def test_truncated_name(ellipsis: str) -> None:
     export = parse_pdf_pages([sheet({"1 Baz": f"1 Bazooka Lon{ellipsis}"})])
     line = next(line for line in export.lines if line.column is SheetColumn.BLUE)
-    assert (line.name, line.truncated) == ("Bazooka Lon", True)
+    assert (line.name, line.truncated) == (f"Bazooka Lon{ellipsis}", True)
     assert compare_decklists(export, parse_text_export(SYNTHETIC_TEXT)).matches
 
 
@@ -843,3 +844,104 @@ def test_double_faced_name_keeps_the_front(printed: str) -> None:
     export = parse_pdf_pages([sheet({"1 Dawnblade": printed})])
     first = export.lines[0]
     assert (first.name, first.truncated) == ("Front Face", False)
+
+
+@pytest.mark.parametrize(
+    ("printed", "expected"),
+    [
+        ("Levia, Redeemed / Blasmophet, Lev...", ("Levia, Redeemed", False)),
+        ("Levia, Redeemed / Blasmophet, Levia Consumed", ("Levia, Redeemed", False)),
+        ("Front Face /...", ("Front Face", False)),
+        ("Arcane Seeds // Life", ("Arcane Seeds // Life", False)),
+        ("Arcane Seeds //...", ("Arcane Seeds //...", True)),
+        ("And Again...", ("And Again...", True)),
+        ("To Be Continued…", ("To Be Continued…", True)),
+        ("Snatch", ("Snatch", False)),
+    ],
+)
+def test_split_sheet_name(printed: str, expected: tuple[str, bool]) -> None:
+    assert split_sheet_name(printed) == expected
+
+
+def test_single_card_with_double_slash_kept() -> None:
+    export = parse_pdf_pages([sheet({"1 Baz": "1 Arcane Seeds // Life"})])
+    line = next(line for line in export.lines if line.column is SheetColumn.BLUE)
+    assert (line.name, line.truncated) == ("Arcane Seeds // Life", False)
+
+
+@pytest.mark.slow
+def test_pinned_card_names_pass_unchanged() -> None:
+    """Every real name without " / " comes back as is (incl. " // ", "...")."""
+    version = (DEFAULT_DATA_DIR / "VERSION").read_text(encoding="utf-8").strip()
+    if not (DEFAULT_DATA_DIR / version / "card.json").is_file():
+        pytest.skip("pinned card.json not downloaded (scripts/fetch_cards.py)")
+    names = {card.key.name for card in CardDatabase.load(version)}
+    assert "Arcane Seeds // Life" in names
+    assert "And Again..." in names
+    changed = [
+        name
+        for name in names
+        if " / " not in name and split_sheet_name(name)[0] != name
+    ]
+    assert not changed
+
+
+def test_name_with_dots_matches_exactly_first() -> None:
+    export = parse_pdf_pages([sheet({"1 Baz": "1 And Again..."})])
+    text = SYNTHETIC_TEXT.replace("Bazooka Long Name", "And Again...")
+    assert compare_decklists(export, parse_text_export(text)).matches
+    text += "1x And Again Twice (blue)\n"
+    assert compare_decklists(export, parse_text_export(text)).messages() == (
+        "And Again Twice (blue): PDF 0, text export 1",
+    )
+
+
+def test_parse_soul_of_existence_pdf(
+    soul_pdf_path: Path, snapshot: SnapshotAssertion
+) -> None:
+    """Fabrary lists the purple card in the blue column."""
+    export = parse_pdf_export(soul_pdf_path)
+    assert export.matchups == ()
+    assert sum(line.count for line in export.lines) == 80
+    columns = {line.name: line.column for line in export.lines}
+    assert columns["Soul of Existence"] is SheetColumn.PURPLE
+    assert SheetColumn.PURPLE.pitches == (Pitch.PURPLE,)
+    assert columns["Doomsday"] is SheetColumn.BLUE
+    assert columns["Soul Harvest"] is SheetColumn.BLUE
+    assert export.model_dump(mode="json") == snapshot
+
+
+def test_purple_card_on_sheet_matches_purple_text_line() -> None:
+    export = parse_pdf_pages([sheet({"1 Baz": "1 Soul of Existence"})])
+    text = SYNTHETIC_TEXT.replace(
+        "Bazooka Long Name (blue)", "Soul of Existence (purple)"
+    )
+    assert compare_decklists(export, parse_text_export(text)).matches
+    blue = SYNTHETIC_TEXT.replace(
+        "Bazooka Long Name (blue)", "Soul of Existence (blue)"
+    )
+    assert compare_decklists(export, parse_text_export(blue)).messages() == (
+        "Soul of Existence (blue): PDF 0, text export 1",
+        "Soul of Existence (purple): PDF 1, text export 0",
+    )
+
+
+def test_purple_card_in_change_lines() -> None:
+    page = matchup_page(
+        [
+            "# Boltyn",
+            "Go first",
+            "60 cards in deck",
+            "+1x Soul of Existence (Blue)",
+            "+1x Soul of Existence (Purple)",
+            "-1x Soul of Existence",
+            "-1x Doomsday (Blue)",
+        ]
+    )
+    (boltyn,) = parse_pdf_pages([sheet(), page]).matchups
+    assert [change.key for change in boltyn.changes] == [
+        CardKey("Soul of Existence", Pitch.PURPLE),
+        CardKey("Soul of Existence", Pitch.PURPLE),
+        CardKey("Soul of Existence", Pitch.PURPLE),
+        CardKey("Doomsday", Pitch.BLUE),
+    ]

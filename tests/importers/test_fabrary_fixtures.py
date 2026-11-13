@@ -16,7 +16,13 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 PLACEHOLDER_ID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
-PDF_FIXTURES = ("deck1.pdf", "sage.pdf", "cindra_overflow.pdf", "levia.pdf")
+PDF_FIXTURES = (
+    "deck1.pdf",
+    "sage.pdf",
+    "cindra_overflow.pdf",
+    "levia.pdf",
+    "soul_of_existence.pdf",
+)
 
 
 def parse_cards(text: str) -> Counter[CardKey]:

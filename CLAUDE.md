@@ -152,4 +152,5 @@ After creating/modifying Python files:
 - Fabrary PDF parser (`importers/fabrary/pdf.py`) is pure on extracted words (`parse_pdf_pages`; build `PdfWord`s in
   tests). Its "white or red" column (`SheetColumn.WHITE_OR_RED`) needs card data to pick the pitch. Never read or
   quote page-1 text above the equipment table (personal fields); `read_pdf_pages` output must not be stored.
-  Sheet names are front faces of "Front / Back" and may be cut with "..." (`PdfCardLine.truncated`: prefix only).
+  Sheet names: only " / " splits a Demi-Hero ("X // Y" is one card); "..." means maybe cut (`truncated`). The
+  purple card is listed in the blue column: `PURPLE_CARD_NAMES` in `pdf.py` maps it to `Pitch.PURPLE`.

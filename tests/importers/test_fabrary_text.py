@@ -135,7 +135,7 @@ def test_white_and_ambiguous_lines(card_db: CardDatabase) -> None:
     export = parse_text_export(text)
     assert export.cards[white.key] == 1
     assert export.cards[pitched.key] == 1
-    assert CardKey(f"{pitched.key.name} (purple)") in export.cards
+    assert CardKey(pitched.key.name, Pitch.PURPLE) in export.cards
     with pytest.raises(FabraryTextError) as info:
         check_cards(export, card_db)
     ambiguous, unknown, bad_purple = info.value.errors
@@ -381,3 +381,8 @@ def test_round_trip(cards: dict[tuple[str, Pitch], int], newline: str) -> None:
     assert dict(export.cards) == {
         CardKey(name, pitch): count for (name, pitch), count in cards.items()
     }
+
+
+def test_purple_color_word() -> None:
+    export = parse_text_export(make("1x Soul of Existence (Purple)"))
+    assert export.cards == {CardKey("Soul of Existence", Pitch.PURPLE): 1}

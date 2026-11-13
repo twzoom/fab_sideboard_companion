@@ -21,10 +21,16 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
 
 PITCH_WORDS: Mapping[str, Pitch] = MappingProxyType(
-    {"red": Pitch.RED, "yellow": Pitch.YELLOW, "blue": Pitch.BLUE}
+    {
+        "red": Pitch.RED,
+        "yellow": Pitch.YELLOW,
+        "blue": Pitch.BLUE,
+        "purple": Pitch.PURPLE,
+    }
 )
-"""Color words of card lines. No export is known to use one for Pitch.PURPLE;
-add it here (``"purple": Pitch.PURPLE``) once one turns up."""
+"""Color words of card lines (matched case-insensitively). No export is known
+to write "purple" (the PDF lists the purple card as blue, see
+``pdf.PURPLE_CARD_NAMES``); it is accepted in case one does."""
 
 FORMAT_NAMES: Mapping[str, Format] = MappingProxyType(
     {

@@ -101,7 +101,8 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   characters: 33 + "..."), not width; "Convulsions from the Bellows of Hell" (36) is complete.
 - The purple (pitch 4) card "Soul of Existence" is listed in the "Pitch 3 (Blue)" column. The explicit table
   `PURPLE_CARD_NAMES` in `pdf.py` makes it `SheetColumn.PURPLE`, and "(Blue)" or no colour in a matchup line
-  `Pitch.PURPLE` ("(Purple)" is accepted too).
+  `Pitch.PURPLE` ("(Purple)" is accepted too). The text export writes it `1x Soul of Existence (purple)`
+  (confirmed, `tests/fixtures/fabrary/soul_of_existence.txt`); T16's parser reads that as `Pitch.PURPLE`.
 - On a continuation page, text without a count continues a name only when it starts where the column's names
   start; anything else (a page number, a header) is an error. Sheet text on a matchup page is an error.
 - Parser: `importers/fabrary/pdf.py` (`parse_pdf_export`, `compare_decklists` for the cross-check against the

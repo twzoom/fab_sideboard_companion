@@ -1,0 +1,48 @@
+Name: Gem Pack Levia
+Hero: Levia, Shadowborn Abomination
+Format: Classic Constructed
+
+Arena cards
+1x Boneseer Skullcap
+1x Carrion Husk
+1x Ebon Fold
+1x Gauntlets of Tyrannical Rex
+1x Hexagore, the Death Hydra
+1x Levia, Redeemed
+1x Nullrune Gloves
+1x Savage Sash
+1x Scabskin Leathers
+1x Scowling Flesh Bag
+1x Skullhorn
+1x Spoiled Skull
+1x Stonewall Gauntlet
+
+Deck cards
+3x Blood Harvest
+3x Beckoning Hunger (red)
+3x Cleave the Heavens (red)
+3x Dread Screamer (red)
+3x Endless Maw (red)
+3x Feeding Frenzy (red)
+3x Rumbling Hunger (red)
+3x Shadowrealm Horror (red)
+3x Wild Ride (red)
+3x Consuming Appetite (yellow)
+3x Consuming Lash (yellow)
+3x Consuming Strength (yellow)
+3x Engulfing Shadows (yellow)
+3x Fallen Herald (yellow)
+2x Graveling Growl (yellow)
+2x Mark of the Beast (yellow)
+3x Deadwood Rumbler (blue)
+3x Diabolic Offering (blue)
+1x Doomsday (blue)
+3x Dread Screamer (blue)
+3x Goremass Summoning (blue)
+3x Rockyard Rodeo (blue)
+1x Soul Harvest (blue)
+3x Wrecker Romp (blue)
+1x Soul of Existence (purple)
+
+Made with love at the FaBrary
+See the full deck @ https://fabrary.net/decks/01ARZ3NDEKTSV4RRFFQ69G5FAV

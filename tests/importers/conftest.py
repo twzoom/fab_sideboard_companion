@@ -67,6 +67,12 @@ def soul_pdf_path() -> Path:
 
 
 @pytest.fixture(scope="session")
+def soul_text() -> str:
+    """Return the text export of the Soul of Existence deck (writes "(purple)")."""
+    return (FABRARY_DIR / "soul_of_existence.txt").read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="session")
 def deck2_text_path() -> Path:
     """Return the path of Deck 2's text export (Levia, no matchups)."""
     return FABRARY_DIR / "deck2.txt"

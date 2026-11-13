@@ -512,7 +512,8 @@ that is not `Done`.
   `check_cards(export, database) -> None` (also checks the hero via `hero_line`; case or spelling
   mismatches say "did you mean"), `FabraryTextError(ValueError)` (`.errors: tuple[str, ...]`, one per
   problem, each starting `line N:` where it has a line; all collected, sorted by line), `PITCH_WORDS` (add
-  `"purple": Pitch.PURPLE` there if an export ever uses one; added in T17), `FORMAT_NAMES` ("classic constructed", "silver age",
+  `"purple": Pitch.PURPLE` there if an export ever uses one; added in T17: the text export writes
+  `1x Soul of Existence (purple)`, see `soul_of_existence.txt`), `FORMAT_NAMES` ("classic constructed", "silver age",
   also "cc"/"sage", case-insensitive). `FabraryTextExport` (frozen, strict): `name`, `hero: str` (name as written,
   resolve via the database), `format`, `deck_link: str | None`, `lines: tuple[CardLine, ...]`, `warnings`, and the
   property `cards -> Mapping[CardKey, int]` (read-only `MappingProxyType`, a new view per call, so bind it once;
@@ -616,6 +617,9 @@ that is not `Done`.
   `SheetColumn.PURPLE` (`pitches == (Pitch.PURPLE,)`), and a matchup change line naming it with "(Blue)" or no
   colour gets `Pitch.PURPLE`; "(Purple)" is accepted too (T16's `PITCH_WORDS` now has `"purple"`). The set isn't
   in the pinned card data yet, so there is no card-DB or size test for it. The "purple unseen" item is closed.
+  Its text export (`soul_of_existence.txt`, placeholder link; conftest `soul_text`) writes
+  `1x Soul of Existence (purple)` while the PDF puts the card in the blue column; `compare_decklists` finds no
+  differences. Tests never run `check_cards` on it (the card isn't in the pinned data).
 
 ### T18: Fabrary export to DeckList (split inference)
 

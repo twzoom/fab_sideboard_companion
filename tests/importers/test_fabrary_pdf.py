@@ -911,16 +911,18 @@ def test_parse_soul_of_existence_pdf(
     assert export.model_dump(mode="json") == snapshot
 
 
-def test_purple_card_on_sheet_matches_purple_text_line() -> None:
-    export = parse_pdf_pages([sheet({"1 Baz": "1 Soul of Existence"})])
-    text = SYNTHETIC_TEXT.replace(
-        "Bazooka Long Name (blue)", "Soul of Existence (purple)"
+def test_soul_of_existence_pdf_matches_text_export(
+    soul_pdf_path: Path, soul_text: str
+) -> None:
+    """The PDF's blue-column purple card matches the text's "(purple)" line."""
+    text = parse_text_export(soul_text)
+    assert text.cards[CardKey("Soul of Existence", Pitch.PURPLE)] == 1
+    pdf = parse_pdf_export(soul_pdf_path)
+    assert compare_decklists(pdf, text).matches
+    blue = parse_text_export(
+        soul_text.replace("Soul of Existence (purple)", "Soul of Existence (blue)")
     )
-    assert compare_decklists(export, parse_text_export(text)).matches
-    blue = SYNTHETIC_TEXT.replace(
-        "Bazooka Long Name (blue)", "Soul of Existence (blue)"
-    )
-    assert compare_decklists(export, parse_text_export(blue)).messages() == (
+    assert compare_decklists(pdf, blue).messages() == (
         "Soul of Existence (blue): PDF 0, text export 1",
         "Soul of Existence (purple): PDF 1, text export 0",
     )

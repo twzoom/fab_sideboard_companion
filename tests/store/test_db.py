@@ -18,11 +18,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-@pytest.fixture(autouse=True)
-def _no_env_db(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(db.DB_ENV_VAR, raising=False)
-
-
 def test_foreign_keys_are_on_for_every_connection(tmp_path: Path) -> None:
     engine = db.get_engine(tmp_path / "a.db")
     for _ in range(2):
@@ -40,7 +35,22 @@ def test_path_argument_beats_env_var(
     assert db.resolve_db_path() == tmp_path / "env.db"
 
 
+def test_path_argument_never_touches_the_env_var_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sentinel = tmp_path / "sentinel" / "env.db"
+    monkeypatch.setenv(db.DB_ENV_VAR, str(sentinel))
+    target = tmp_path / "arg.db"
+    db.upgrade_database(target)
+    assert db.current_revision(target) == db.head_revision()
+    with db.get_session(db.get_engine(target)) as session:
+        assert session.exec(select(Deck)).all() == []
+    assert not sentinel.parent.exists()
+
+
 def test_default_is_in_the_user_data_folder(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Only resolves a path (nothing is opened), so dropping the env var is safe.
+    monkeypatch.delenv(db.DB_ENV_VAR)
     monkeypatch.setattr(db, "user_data_dir", lambda *_a, **_k: "/data/app")
     path = db.resolve_db_path()
     assert path.name == "library.db"

@@ -7,9 +7,11 @@ every connection (SQLite has them off by default), which the ``ON DELETE
 CASCADE`` links of the deck tables rely on.
 """
 
+import logging
 import os
 import re
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -22,7 +24,10 @@ from alembic.script.revision import RevisionError
 from alembic.util.exc import CommandError
 from platformdirs import user_data_dir
 from sqlalchemy import event
+from sqlalchemy.exc import DBAPIError
 from sqlmodel import Session, create_engine
+
+from fab_sideboard_companion.store.models import Deck
 
 if TYPE_CHECKING:
     from sqlalchemy import Connection, Engine
@@ -35,15 +40,26 @@ DB_FILE_NAME = "library.db"
 _MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 _ENGINES: dict[Path, Engine] = {}
 KEEP_BACKUPS = 5
+_MAX_REASON_LENGTH = 200
+_LOG = logging.getLogger(__name__)
 
 
 class DatabaseUpgradeError(RuntimeError):
-    """The schema upgrade failed; the database was restored from its backup."""
+    """The upgrade failed (old data restored from the backup) or was refused."""
 
     def __init__(self, message: str, backup: Path | None = None) -> None:
         """Keep the backup file the old data was restored from (if any)."""
         super().__init__(message)
         self.backup = backup
+
+
+class UnversionedDatabaseError(DatabaseUpgradeError):
+    """The file holds the app's tables but no schema version; it was not touched.
+
+    It was not created by this app's migrations (no ``alembic_version`` row), so
+    upgrading it would fail or guess. No backup is made (``backup`` is None) and
+    the file is never stamped automatically.
+    """
 
 
 class DatabaseTooNewError(RuntimeError):
@@ -203,19 +219,72 @@ def _check_known_revision(current: str | None, db_path: Path) -> None:
         raise DatabaseTooNewError(msg)
 
 
-def _prune_backups(db_path: Path, keep: int = KEEP_BACKUPS) -> None:
-    """Delete all but the ``keep`` newest backups of this database file."""
+def _table_names(db_path: Path) -> set[str]:
+    with closing(sqlite3.connect(db_path)) as connection:
+        rows = connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).fetchall()
+    return {row[0] for row in rows}
+
+
+def _check_versioned(current: str | None, db_path: Path) -> None:
+    """Refuse a file that holds app tables but no schema version (nothing changed).
+
+    Only the app's own tables (``SQLModel.metadata``, filled by importing
+    ``store.models``) count: a file with no tables, or only unrelated ones, is
+    upgraded normally.
+    """
+    if current is not None:
+        return
+    found = sorted(_table_names(db_path) & set(Deck.metadata.tables))
+    if found:
+        msg = (
+            f"The database {db_path} holds this app's tables ({', '.join(found)}) "
+            "but no schema version: it was not created by this app's migrations. "
+            "It was left untouched (no backup was made). Move it away, or set "
+            f"{DB_ENV_VAR} to another file."
+        )
+        raise UnversionedDatabaseError(msg)
+
+
+def _reason(error: BaseException) -> str:
+    """Return a one-line summary: the error type and its message's first line."""
+    cause = error.orig if isinstance(error, DBAPIError) else error
+    lines = str(cause).strip().splitlines()
+    first = lines[0].strip() if lines else ""
+    if len(first) > _MAX_REASON_LENGTH:
+        first = first[: _MAX_REASON_LENGTH - 3] + "..."
+    name = type(cause).__name__
+    return f"{name}: {first}" if first else name
+
+
+def _prune_backups(db_path: Path, newest: Path, keep: int = KEEP_BACKUPS) -> None:
+    """Delete all but the ``keep`` newest backups of this file; best effort.
+
+    ``newest`` (the backup just made) is always kept, plus the ``keep - 1``
+    newest others, ordered by stamp then numeric ``-N`` suffix (a clock that
+    once ran ahead cannot make it delete the new backup). A file that cannot be
+    deleted (open elsewhere) is logged and skipped: the upgrade already
+    succeeded, so pruning never raises.
+    """
     pattern = re.compile(
         rf"{re.escape(db_path.name)}\.(\d{{8}}T\d{{12}}Z)(?:-(\d+))?\.bak"
     )
     found: list[tuple[str, int, Path]] = []
-    for candidate in db_path.parent.iterdir():
-        match = pattern.fullmatch(candidate.name)
-        if match and candidate.is_file():
-            found.append((match.group(1), int(match.group(2) or 0), candidate))
+    try:
+        for candidate in db_path.parent.iterdir():
+            match = pattern.fullmatch(candidate.name)
+            if match and candidate.name != newest.name and candidate.is_file():
+                found.append((match.group(1), int(match.group(2) or 0), candidate))
+    except OSError as error:
+        _LOG.warning("Could not list old backups of %s: %s", db_path, error)
+        return
     found.sort()
-    for _stamp, _number, old in found[: max(len(found) - keep, 0)]:
-        old.unlink(missing_ok=True)
+    for _stamp, _number, old in found[: max(len(found) - (keep - 1), 0)]:
+        try:
+            old.unlink(missing_ok=True)
+        except OSError as error:
+            _LOG.warning("Could not delete the old backup %s: %s", old, error)
 
 
 def upgrade_database(path: str | Path | None = None) -> Path | None:
@@ -225,11 +294,16 @@ def upgrade_database(path: str | Path | None = None) -> Path | None:
     at head is first copied to ``<name>.<UTC timestamp>.bak`` next to it, then
     upgraded in one transaction. A database already at head is left untouched.
     A database from a newer app version raises ``DatabaseTooNewError`` without a
-    backup. If the upgrade fails, the backup is restored over the file and
-    ``DatabaseUpgradeError`` (naming the backup) is raised, so the app stays on
-    the old data. A failed creation of a new file removes the file. After a
-    successful upgrade only the newest ``KEEP_BACKUPS`` (5) backups of this file
-    are kept; nothing is deleted after a failure.
+    backup. A file holding the app's tables but no schema version (not made by
+    these migrations) raises ``UnversionedDatabaseError`` (a
+    ``DatabaseUpgradeError``) without a backup or any change. If the upgrade
+    fails, the backup is restored over the file and ``DatabaseUpgradeError``
+    (naming the backup; the message gives the error type and first line, the
+    full error is its ``__cause__``) is raised, so the app stays on the old
+    data. A failed creation of a new file removes the file. After a successful
+    upgrade only the newest ``KEEP_BACKUPS`` (5) backups of this file are kept,
+    the new one always among them; pruning is best effort (a backup that cannot
+    be deleted is logged and kept). Nothing is deleted after a failure.
     """
     db_path = resolve_db_path(path)
     existed = db_path.exists()
@@ -237,6 +311,7 @@ def upgrade_database(path: str | Path | None = None) -> Path | None:
     if existed:
         current = current_revision(db_path)
         _check_known_revision(current, db_path)
+        _check_versioned(current, db_path)
         if current != head_revision():
             backup = _backup(db_path)
     try:
@@ -248,22 +323,22 @@ def upgrade_database(path: str | Path | None = None) -> Path | None:
                 _copy_database(backup, db_path)
             except (OSError, sqlite3.Error) as restore_error:
                 msg = (
-                    f"Upgrading the database {db_path} failed ({error}) and "
-                    f"restoring it failed too ({restore_error}). The old data is "
-                    f"in the backup {backup}."
+                    f"Upgrading the database {db_path} failed ({_reason(error)}) "
+                    f"and restoring it failed too ({_reason(restore_error)}). The "
+                    f"old data is in the backup {backup}."
                 )
                 raise DatabaseUpgradeError(msg, backup) from error
             msg = (
-                f"Upgrading the database {db_path} failed ({error}). The old data "
-                f"was restored from the backup {backup}."
+                f"Upgrading the database {db_path} failed ({_reason(error)}). The "
+                f"old data was restored from the backup {backup}."
             )
         else:
             if not existed:
                 db_path.unlink(missing_ok=True)
-            msg = f"Creating the database {db_path} failed ({error})."
+            msg = f"Creating the database {db_path} failed ({_reason(error)})."
         raise DatabaseUpgradeError(msg, backup) from error
     if backup is not None:
-        _prune_backups(db_path)
+        _prune_backups(db_path, backup)
     return backup
 
 
@@ -272,6 +347,7 @@ __all__ = [
     "KEEP_BACKUPS",
     "DatabaseTooNewError",
     "DatabaseUpgradeError",
+    "UnversionedDatabaseError",
     "alembic_config",
     "current_revision",
     "default_db_path",

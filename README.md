@@ -27,5 +27,7 @@ older file is copied to `library.db.<UTC timestamp>.bak` next to it, then upgrad
 and `uv run alembic upgrade head` use the same location (point the env var at a temp file when experimenting).
 
 If an upgrade fails, the backup is restored and the app reports an error naming the backup file; a database written
-by a newer app version is refused untouched. After a successful upgrade only the 5 newest backups are kept (older
-`.bak` files of that database are deleted; nothing is deleted after a failure).
+by a newer app version is refused untouched, and so is a file that holds the app's tables but was not created by its
+migrations (no schema version; no backup is made). After a successful upgrade only the 5 newest backups are kept,
+the new one always among them (older `.bak` files of that database are deleted where possible; a file that is in use
+is skipped and logged; nothing is deleted after a failure).

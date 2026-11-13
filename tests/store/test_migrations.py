@@ -1,8 +1,17 @@
-"""Tests for the real migrations: 0001 against the models, upgrade and backup."""
+"""Tests for the real migrations against the models, upgrade and backup.
 
+Nothing here is pinned to a revision id: the head comes from
+``db.head_revision()``, and the throwaway revision ``zz_test`` (written into a
+copied migrations folder) sits on top of whatever the real head is. Test data is
+inserted at ``0001`` and then upgraded through every real revision, so the data
+tests keep working with any number of real migrations.
+"""
+
+import logging
 import shutil
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -10,46 +19,43 @@ import sqlalchemy as sa
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
+from sqlalchemy.exc import OperationalError
 from sqlmodel import SQLModel
 
 from fab_sideboard_companion.store import db
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from sqlalchemy import Engine
 
-_REVISION_0002 = '''\
+_TEST_REVISION = "zz_test"
+_TEST_COLUMN = "zz_test_note"
+_REVISION_TEMPLATE = '''\
 """Test revision: recreates the deck table (the child tables point at it)."""
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0002"
-down_revision = "0001"
+revision = {revision!r}
+down_revision = {down!r}
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
     with op.batch_alter_table("deck", recreate="always") as batch_op:
-        batch_op.add_column(sa.Column("note", sa.String(), nullable=True))
+        batch_op.add_column(sa.Column({column!r}, sa.String(), nullable=True))
 {extra}
 
 
 def downgrade() -> None:
     pass
 '''
-
-
-@pytest.fixture(autouse=True)
-def _no_env_db(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(db.DB_ENV_VAR, raising=False)
+_FAIL = '    msg = "boom"\n    raise RuntimeError(msg)'
 
 
 @pytest.fixture
 def versions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Use a copy of the migrations folder (with 0001); return its versions dir."""
+    """Use a copy of the real migrations folder; return its versions dir."""
     target = tmp_path / "migrations"
     shutil.copytree(
         db._MIGRATIONS_DIR, target, ignore=shutil.ignore_patterns("__pycache__")
@@ -58,11 +64,19 @@ def versions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return target / "versions"
 
 
-def _write_0002(versions: Path, extra: str = "") -> None:
-    (versions / "0002_test.py").write_text(_REVISION_0002.format(extra=extra))
+def _write_test_revision(versions: Path, extra: str = "") -> str:
+    """Add ``zz_test`` on top of the current real head; return that real head."""
+    real_head = db.head_revision()
+    assert real_head is not None
+    source = _REVISION_TEMPLATE.format(
+        revision=_TEST_REVISION, down=real_head, column=_TEST_COLUMN, extra=extra
+    )
+    (versions / f"{_TEST_REVISION}.py").write_text(source)
+    return real_head
 
 
 def _insert_deck_with_children(path: Path) -> None:
+    """Insert one deck, version and card (the 0001 schema)."""
     with closing(sqlite3.connect(path)) as connection:
         connection.execute(
             "INSERT INTO deck (id, name, format, hero_name, hero_pitch,"
@@ -80,6 +94,14 @@ def _insert_deck_with_children(path: Path) -> None:
         connection.commit()
 
 
+def _real_head_with_data(path: Path) -> None:
+    """Create the file at 0001, add a deck with children, upgrade to the real head."""
+    config = db.alembic_config(path)
+    command.upgrade(config, "0001")
+    _insert_deck_with_children(path)
+    command.upgrade(config, "head")
+
+
 def _count(path: Path, table: str) -> int:
     query = sa.select(sa.func.count()).select_from(sa.table(table))
     engine = sa.create_engine(f"sqlite:///{path.as_posix()}")
@@ -95,6 +117,11 @@ def _columns(path: Path, table: str) -> list[str]:
         return [r[1] for r in connection.execute(f"PRAGMA table_info({table})")]
 
 
+def _tables(path: Path) -> list[str]:
+    with closing(sqlite3.connect(path)) as connection:
+        return [r[0] for r in connection.execute("SELECT name FROM sqlite_master")]
+
+
 def _schema(engine: Engine) -> dict[str, Any]:
     """Reflect tables, columns, constraints and indexes (check constraints included)."""
     inspector = sa.inspect(engine)
@@ -103,10 +130,11 @@ def _schema(engine: Engine) -> dict[str, Any]:
         if table == "alembic_version":
             continue
         result[table] = {
-            "columns": [
+            # Order-insensitive: a batch add_column appends, the model may not.
+            "columns": sorted(
                 (c["name"], str(c["type"]), c["nullable"], c["default"])
                 for c in inspector.get_columns(table)
-            ],
+            ),
             "pk": inspector.get_pk_constraint(table),
             "fks": inspector.get_foreign_keys(table),
             "uniques": sorted(
@@ -130,11 +158,18 @@ def _autogen_diff(engine: Engine) -> list[Any]:
         return compare_metadata(context, SQLModel.metadata)
 
 
+def _sql(check: sa.CheckConstraint, table: str) -> str:
+    compiled = check.sqltext.compile(compile_kwargs={"literal_binds": True})
+    return " ".join(str(compiled).replace(f"{table}.", "").split())
+
+
 def test_upgrade_downgrade(tmp_path: Path) -> None:
     target = tmp_path / "up.db"
     config = db.alembic_config(target)
     command.upgrade(config, "head")
-    assert db.current_revision(target) == db.head_revision() == "0001"
+    head = db.head_revision()
+    assert head is not None
+    assert db.current_revision(target) == head
     assert {"deck", "deckversion", "deckversioncard"} <= set(
         sa.inspect(db.get_engine(target)).get_table_names()
     )
@@ -143,7 +178,7 @@ def test_upgrade_downgrade(tmp_path: Path) -> None:
     db.dispose_engines()
     assert sa.inspect(db.get_engine(target)).get_table_names() == ["alembic_version"]
     command.upgrade(config, "head")
-    assert db.current_revision(target) == "0001"
+    assert db.current_revision(target) == head
 
 
 def test_no_pending_autogen_diff(tmp_path: Path) -> None:
@@ -178,6 +213,32 @@ def test_check_constraints_at_head_match_the_models(tmp_path: Path) -> None:
     assert reflected == expected
 
 
+def test_migration_constraint_names_do_not_use_the_live_convention(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Migrations are frozen: changing the models' naming convention later must
+    # not rename what an old revision creates.
+    monkeypatch.setattr(
+        SQLModel.metadata, "naming_convention", {"ck": "changed_%(constraint_name)s"}
+    )
+    target = tmp_path / "frozen.db"
+    command.upgrade(db.alembic_config(target), "0001")
+    inspector = sa.inspect(db.get_engine(target))
+    names = {
+        str(c["name"])
+        for table in ("deck", "deckversioncard")
+        for c in inspector.get_check_constraints(table)
+    }
+    assert names == {
+        "ck_deck_format",
+        "ck_deck_turn_order_default",
+        "ck_deck_hero_pitch",
+        "ck_deckversioncard_zone",
+        "ck_deckversioncard_count",
+        "ck_deckversioncard_pitch",
+    }
+
+
 def test_head_schema_equals_create_all(tmp_path: Path) -> None:
     migrated = tmp_path / "migrated.db"
     db.upgrade_database(migrated)
@@ -191,14 +252,13 @@ def test_head_schema_equals_create_all(tmp_path: Path) -> None:
 def test_new_file_is_created_at_head(tmp_path: Path) -> None:
     target = tmp_path / "sub" / "new.db"
     assert db.upgrade_database(target) is None
-    assert db.current_revision(target) == "0001"
+    assert db.current_revision(target) == db.head_revision()
     assert list(target.parent.glob("*.bak")) == []
 
 
 def test_database_at_head_is_untouched(tmp_path: Path) -> None:
     target = tmp_path / "head.db"
-    db.upgrade_database(target)
-    _insert_deck_with_children(target)
+    _real_head_with_data(target)
     before = target.read_bytes()
     assert db.upgrade_database(target) is None
     assert target.read_bytes() == before
@@ -215,38 +275,84 @@ def test_unversioned_database_is_backed_up_then_brought_to_head(
         old.commit()
     backup = db.upgrade_database(target)
     assert backup is not None
-    assert db.current_revision(target) == "0001"
+    assert db.current_revision(target) == db.head_revision()
     assert db.current_revision(backup) is None
     with closing(sqlite3.connect(backup)) as copy:
         assert copy.execute("SELECT x FROM marker").fetchall() == [(1,)]
     assert "deck" not in _tables(backup)
 
 
-def _tables(path: Path) -> list[str]:
-    with closing(sqlite3.connect(path)) as connection:
-        return [r[0] for r in connection.execute("SELECT name FROM sqlite_master")]
+def test_empty_file_is_brought_to_head(tmp_path: Path) -> None:
+    target = tmp_path / "empty.db"
+    target.touch()
+    db.upgrade_database(target)
+    assert db.current_revision(target) == db.head_revision()
+
+
+def test_database_made_without_migrations_is_refused(tmp_path: Path) -> None:
+    target = tmp_path / "created.db"
+    engine = sa.create_engine(f"sqlite:///{target.as_posix()}")
+    SQLModel.metadata.create_all(engine)
+    engine.dispose()
+    before = target.read_bytes()
+    with pytest.raises(db.UnversionedDatabaseError) as info:
+        db.upgrade_database(target)
+    message = str(info.value)
+    assert isinstance(info.value, db.DatabaseUpgradeError)
+    assert info.value.backup is None
+    assert str(target) in message
+    assert "not created by this app's migrations" in message
+    assert "deck, deckversion, deckversioncard" in message
+    assert len(message) < 400
+    assert target.read_bytes() == before
+    assert list(tmp_path.glob("*.bak")) == []
+
+
+@pytest.mark.parametrize(
+    "statements",
+    [
+        ["CREATE TABLE deck (id INTEGER PRIMARY KEY)", "CREATE TABLE marker (x)"],
+        [
+            "CREATE TABLE deckversion (id INTEGER)",
+            "CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)",
+        ],
+    ],
+    ids=["one-app-table", "empty-version-table"],
+)
+def test_any_app_table_without_a_version_is_refused(
+    tmp_path: Path, statements: list[str]
+) -> None:
+    target = tmp_path / "partial.db"
+    with closing(sqlite3.connect(target)) as connection:
+        for statement in statements:
+            connection.execute(statement)
+        connection.commit()
+    before = target.read_bytes()
+    with pytest.raises(db.UnversionedDatabaseError):
+        db.upgrade_database(target)
+    assert target.read_bytes() == before
+    assert list(tmp_path.glob("*.bak")) == []
 
 
 def test_backup_holds_the_pre_upgrade_data(tmp_path: Path, versions: Path) -> None:
     target = tmp_path / "data.db"
-    command.upgrade(db.alembic_config(target), "0001")
-    _insert_deck_with_children(target)
-    _write_0002(versions)
+    _real_head_with_data(target)
+    real_head = _write_test_revision(versions)
     backup = db.upgrade_database(target)
     assert backup is not None
-    assert db.current_revision(backup) == "0001"
+    assert db.current_revision(backup) == real_head
     assert _count(backup, "deckversioncard") == 1
-    assert "note" not in _columns(backup, "deck")
-    assert db.current_revision(target) == "0002"
-    assert "note" in _columns(target, "deck")
+    assert _TEST_COLUMN not in _columns(backup, "deck")
+    assert db.current_revision(target) == _TEST_REVISION
+    assert _TEST_COLUMN in _columns(target, "deck")
 
 
 def test_child_rows_survive_a_batch_migration(tmp_path: Path, versions: Path) -> None:
     target = tmp_path / "batch.db"
-    command.upgrade(db.alembic_config(target), "0001")
-    _insert_deck_with_children(target)
-    _write_0002(versions)
+    _real_head_with_data(target)
+    _write_test_revision(versions)
     db.upgrade_database(target)
+    assert db.current_revision(target) == _TEST_REVISION
     assert _count(target, "deck") == 1
     assert _count(target, "deckversion") == 1
     assert _count(target, "deckversioncard") == 1
@@ -258,17 +364,39 @@ def test_failed_migration_keeps_the_database_at_the_old_state(
     tmp_path: Path, versions: Path
 ) -> None:
     target = tmp_path / "fail.db"
-    command.upgrade(db.alembic_config(target), "0001")
-    _insert_deck_with_children(target)
-    _write_0002(versions, '    msg = "boom"\n    raise RuntimeError(msg)')
-    with pytest.raises(db.DatabaseUpgradeError, match="boom") as info:
+    _real_head_with_data(target)
+    real_head = _write_test_revision(versions, _FAIL)
+    with pytest.raises(db.DatabaseUpgradeError, match="RuntimeError: boom") as info:
         db.upgrade_database(target)
     assert info.value.backup is not None
-    assert db.current_revision(target) == "0001"
+    assert db.current_revision(target) == real_head
     assert _count(target, "deck") == 1
     assert _count(target, "deckversioncard") == 1
-    assert "note" not in _columns(target, "deck")
+    assert _TEST_COLUMN not in _columns(target, "deck")
     assert _autogen_diff(db.get_engine(target)) == []
+
+
+def test_failure_message_is_one_line_and_chains_the_error(
+    tmp_path: Path, versions: Path
+) -> None:
+    target = tmp_path / "sqlfail.db"
+    _real_head_with_data(target)
+    _write_test_revision(versions, '    op.execute("CREATE TABLE deck (x INTEGER)")')
+    with pytest.raises(db.DatabaseUpgradeError) as info:
+        db.upgrade_database(target)
+    message = str(info.value)
+    assert "(OperationalError: table deck already exists)" in message
+    assert "[SQL" not in message
+    assert "\n" not in message
+    assert isinstance(info.value.__cause__, OperationalError)
+
+
+def test_failure_reason_is_type_and_first_line() -> None:
+    assert db._reason(ValueError("first\nsecond")) == "ValueError: first"
+    assert db._reason(ValueError()) == "ValueError"
+    long = db._reason(ValueError("x" * 1000))
+    assert len(long) <= len("ValueError: ") + 200
+    assert long.endswith("...")
 
 
 def _fake_backups(directory: Path, name: str, stamps: list[str]) -> list[Path]:
@@ -278,13 +406,17 @@ def _fake_backups(directory: Path, name: str, stamps: list[str]) -> list[Path]:
     return paths
 
 
+def _unversioned(path: Path) -> None:
+    with closing(sqlite3.connect(path)) as connection:
+        connection.execute("CREATE TABLE marker (x)")
+
+
 _STAMPS = [f"2026010{n}T000000000000Z" for n in range(1, 7)]
 
 
 def test_only_the_five_newest_backups_are_kept(tmp_path: Path) -> None:
     target = tmp_path / "keep.db"
-    with closing(sqlite3.connect(target)) as connection:
-        connection.execute("CREATE TABLE marker (x)")
+    _unversioned(target)
     old = _fake_backups(tmp_path, "keep.db", _STAMPS)
     other = tmp_path / "other.db.20260101T000000000000Z.bak"
     other.write_text("x")
@@ -302,17 +434,126 @@ def test_only_the_five_newest_backups_are_kept(tmp_path: Path) -> None:
     assert notes.exists()
 
 
+def test_new_backup_is_kept_despite_future_stamps(tmp_path: Path) -> None:
+    # The clock once ran ahead: five older backups have stamps in the future.
+    target = tmp_path / "clock.db"
+    _unversioned(target)
+    future = _fake_backups(
+        tmp_path, "clock.db", [f"2099010{n}T000000000000Z" for n in range(1, 6)]
+    )
+    backup = db.upgrade_database(target)
+    assert backup is not None
+    assert backup.exists()
+    assert not future[0].exists()
+    assert all(path.exists() for path in future[1:])
+    assert len(list(tmp_path.glob("clock.db.*.bak"))) == db.KEEP_BACKUPS
+
+
+def test_a_backup_that_cannot_be_deleted_is_skipped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    target = tmp_path / "locked.db"
+    _unversioned(target)
+    old = _fake_backups(tmp_path, "locked.db", _STAMPS)
+    original = Path.unlink
+
+    def unlink(self: Path, *, missing_ok: bool = False) -> None:
+        if self == old[0]:
+            msg = "The file is being used by another process"
+            raise PermissionError(msg)
+        original(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    with caplog.at_level(logging.WARNING, logger=db.__name__):
+        backup = db.upgrade_database(target)
+    assert backup is not None
+    assert backup.exists()
+    assert old[0].exists()
+    assert not old[1].exists()
+    assert all(path.exists() for path in old[2:])
+    assert db.current_revision(target) == db.head_revision()
+    assert str(old[0]) in caplog.text
+
+
+_A = "20260101T000000000000Z"
+_B = "20260102T000000000000Z"
+_NEW = "20260109T000000000000Z"
+
+
+@pytest.mark.parametrize(
+    ("db_name", "others", "keep", "deleted"),
+    [
+        pytest.param(
+            "lib.db",
+            [
+                f"lib.db.{_A}.bak",
+                f"lib.db.{_A}-1.bak",
+                f"lib.db.{_A}-2.bak",
+                f"lib.db.{_A}-10.bak",
+            ],
+            2,
+            {f"lib.db.{_A}.bak", f"lib.db.{_A}-1.bak", f"lib.db.{_A}-2.bak"},
+            id="numeric-suffix-order",
+        ),
+        pytest.param(
+            "library.db",
+            [
+                f"library.db.{_A}.bak",
+                f"library.db.{_B}.bak",
+                f"library.db2.{_A}.bak",
+                f"library.db.old.{_A}.bak",
+                f"library.db.{_A}.bak.txt",
+                f"xlibrary.db.{_A}.bak",
+            ],
+            2,
+            {f"library.db.{_A}.bak"},
+            id="similar-names",
+        ),
+        pytest.param(
+            "lib (1)+[a].db",
+            [
+                f"lib (1)+[a].db.{_A}.bak",
+                f"lib (1)+[a].db.{_B}.bak",
+                f"lib 1a.db.{_A}.bak",
+                f"lib (1)+[a]xdb.{_A}.bak",
+            ],
+            2,
+            {f"lib (1)+[a].db.{_A}.bak"},
+            id="regex-characters",
+        ),
+        pytest.param(
+            "lib.db",
+            [
+                f"lib.db.{_A}.bak",
+                "lib.db.2026.bak",
+                "lib.db.20260101T000000Z.bak",
+                f"lib.db.{_A}-x.bak",
+                f"lib.db.{_A}--1.bak",
+                "lib.db.latest.bak",
+            ],
+            1,
+            {f"lib.db.{_A}.bak"},
+            id="unparsable-stamps",
+        ),
+    ],
+)
+def test_prune_matches_only_this_files_backups(
+    tmp_path: Path, db_name: str, others: list[str], keep: int, deleted: set[str]
+) -> None:
+    newest = tmp_path / f"{db_name}.{_NEW}.bak"
+    for name in [*others, newest.name]:
+        (tmp_path / name).write_text("x")
+    db._prune_backups(tmp_path / db_name, newest, keep)
+    remaining = {path.name for path in tmp_path.iterdir()}
+    assert remaining == ({*others, newest.name} - deleted)
+
+
 def test_failed_upgrade_deletes_no_backups(tmp_path: Path, versions: Path) -> None:
     target = tmp_path / "fail.db"
-    command.upgrade(db.alembic_config(target), "0001")
+    command.upgrade(db.alembic_config(target), "head")
     old = _fake_backups(tmp_path, "fail.db", _STAMPS)
-    _write_0002(versions, '    msg = "boom"\n    raise RuntimeError(msg)')
+    _write_test_revision(versions, _FAIL)
     with pytest.raises(db.DatabaseUpgradeError):
         db.upgrade_database(target)
     assert all(path.exists() for path in old)
     assert len(list(tmp_path.glob("fail.db.*.bak"))) == len(old) + 1
-
-
-def _sql(check: sa.CheckConstraint, table: str) -> str:
-    compiled = check.sqltext.compile(compile_kwargs={"literal_binds": True})
-    return " ".join(str(compiled).replace(f"{table}.", "").split())

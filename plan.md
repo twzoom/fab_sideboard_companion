@@ -860,13 +860,28 @@ that is not `Done`.
   **Adding a migration:** change `store/models.py`, autogenerate with `FAB_SIDEBOARD_DB` at a scratch file and
   `--rev-id 000N`, rename, review by hand (CHECK changes need a hand-written batch migration: drop and recreate the named
   CHECK; use `recreate="always"` if needed), run ruff. `tests/store/test_migrations.py` guards: `test_upgrade_downgrade`,
-  `test_no_pending_autogen_diff` (type and server default compare), check constraints at head equal the models' (autogenerate skips them),
+  `test_no_pending_autogen_diff` (type and server default compare), check constraints at head equal the models' (autogenerate does not compare them on existing tables),
   head schema equals `create_all` (columns, pk, fk, unique, checks, indexes), new file created at head, head DB byte-identical,
   unversioned DB backed up, then upgraded; with a throwaway `0002` (copied migrations dir) the backup holds pre-upgrade data,
   a batch table recreate keeps child rows, and a failed migration leaves the DB at `0001` with its data.
   **Backup retention (owner decision 2026-11-13):** after a SUCCESSFUL upgrade that made a backup, `db._prune_backups` keeps
   the 5 newest `<db>.<stamp>[-N].bak` (`KEEP_BACKUPS`), ordered by stamp then suffix; never after a failure, never other files.
   Skipped: a real downgrade-with-data test (0001 downgrade only drops tables).
+  **Review round 1 fixes (2026-11-13):** `test_migrations.py` is not pinned to `0001`: it compares with
+  `db.head_revision()`, its throwaway revision is `zz_test` (down_revision = the real head when written), and test
+  data is inserted at `0001` then upgraded through every real revision (verified with a throwaway real `0002` +
+  model field in a scratch copy: all pass; the old file failed 8). Schema comparison sorts columns by name. The
+  enum CHECK names in `0001` are frozen as `op.f("ck_deck_format")`, `op.f("ck_deck_turn_order_default")`,
+  `op.f("ck_deckversioncard_zone")` (a test runs 0001 under a changed naming convention); later migrations must do
+  the same. **Unversioned files (owner decision 2026-11-13, "detect and refuse"):** a file with no
+  `alembic_version` row but any of the app's tables (the narrower check: tables in `SQLModel.metadata`; unrelated
+  tables or an empty file still upgrade normally) raises `UnversionedDatabaseError(DatabaseUpgradeError)` naming the
+  file and the tables; no backup, nothing changed, never stamped. T27 catches it as a `DatabaseUpgradeError`
+  (`.backup` is None). Upgrade-failure messages now hold only the error type and first line (`error.orig` for a
+  `DBAPIError`); the full error is chained (`__cause__`). Pruning: `_prune_backups(db_path, newest, keep)` never
+  deletes the new backup (keeps it plus the 4 newest others, so a clock that ran ahead can't remove it), is best
+  effort (an `OSError` per file is logged via `logging` and skipped; it never raises after a successful upgrade).
+  The test modules no longer `delenv` `FAB_SIDEBOARD_DB` in autouse fixtures (conftest's isolation stays on).
 
 ### T24: Deck repository
 

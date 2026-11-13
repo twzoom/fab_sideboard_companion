@@ -31,7 +31,7 @@ def upgrade() -> None:
             sa.Enum(
                 "CC",
                 "SAGE",
-                name="format",
+                name=op.f("ck_deck_format"),
                 native_enum=False,
                 create_constraint=True,
                 length=16,
@@ -45,7 +45,7 @@ def upgrade() -> None:
             sa.Enum(
                 "first",
                 "second",
-                name="turn_order_default",
+                name=op.f("ck_deck_turn_order_default"),
                 native_enum=False,
                 create_constraint=True,
                 length=16,
@@ -90,7 +90,7 @@ def upgrade() -> None:
                 "side_cards",
                 "side_equipment",
                 "demi_heroes",
-                name="zone",
+                name=op.f("ck_deckversioncard_zone"),
                 native_enum=False,
                 create_constraint=True,
                 length=16,

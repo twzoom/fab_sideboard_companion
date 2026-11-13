@@ -137,7 +137,7 @@ class DeckVersion(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     deck_id: int = Field(
         sa_column=sa.Column(
-            sa.ForeignKey("deck.id", ondelete="CASCADE"), nullable=False
+            sa.ForeignKey("deck.id", ondelete="CASCADE"), nullable=False, index=True
         )
     )
     imported_at: datetime = Field(

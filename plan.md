@@ -791,6 +791,8 @@ that is not `Done`.
   2026-11-13): hero, name and format live on `Deck`; a hero or format change found on sync is part of T26's staged
   review and is applied to `Deck` when the user confirms. Fixtures: `tests/store/conftest.py` (`engine`, `session`,
   in-memory, foreign keys on, `Deck.metadata.create_all`, not migrations).
+  The naming convention lives on the shared `SQLModel.metadata` in `store/models.py` (chosen over a `store/base.py`),
+  so later table modules (T48, ...) must import `store.models` before defining tables.
   For T22/T23: import `store.models` so `SQLModel.metadata` is filled; the engine sets `PRAGMA foreign_keys=ON` on
   connect; decide explicitly whether the Alembic env does too (batch table copies and cascades depend on it).
   Alembic autogenerate does not compare CHECK constraints: changing an enum's values needs a hand-written batch

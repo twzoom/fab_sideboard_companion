@@ -327,6 +327,9 @@ def test_constraints_have_stable_names(engine: Engine) -> None:
         "fk_deckversioncard_version_id_deckversion"
     }
     assert inspector.get_pk_constraint("deck")["name"] == "pk_deck"
+    assert {i["name"] for i in inspector.get_indexes("deckversion")} == {
+        "ix_deckversion_deck_id"
+    }
     checks = {c["name"] for c in inspector.get_check_constraints("deckversioncard")}
     assert {"ck_deckversioncard_count", "ck_deckversioncard_pitch"} <= checks
     assert "ck_deck_hero_pitch" in {

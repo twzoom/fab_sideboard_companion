@@ -105,8 +105,9 @@ class ImportedDeck:
 
     ``decklist`` holds the imported split (main equipment stays in
     ``default_loadout``; the caller derives the default loadout with
-    ``derive_default`` and the deck's stored choice). ``deck_link`` is the text export's deck id, else ``None``. ``warnings``
-    holds the exports' warnings, then this step's (dropped tokens, ...).
+    ``derive_default`` and the deck's stored choice). ``deck_link`` is the
+    text export's deck id, else ``None``. ``warnings`` holds the exports'
+    warnings, then this step's (dropped tokens, ...).
     The main deck is not size-checked.
     """
 

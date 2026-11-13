@@ -651,7 +651,8 @@ that is not `Done`.
   split is always inferred again and `previous` is not used (a PDF sync proposes it as staged changes, T26); its
   matchups serve only the split inference here (T51 imports matchups, never on a sync). 4. Route
   to zones by card data: main/side deck cards, default loadout/side equipment, Demi-Heroes (never sideboard); drop
-  tokens and back faces. 5. ~~Feed the default loadout through T13~~ (dropped in review: the caller derives it with the stored choice).
+  tokens and back faces. 5. The default loadout is not derived here: the caller
+  derives it with T13's `derive_default` and the deck's stored choice (review round 1).
   6. Return `ImportedDeck(decklist, name, format, deck_link | None, split_notes, warnings)` (`warnings` carries the
   exports' `warnings`, e.g. T16's merged duplicate lines); the main deck is not size-checked.
   Note (2026-11-12): `DeckList` keeps the imported split (main equipment stays in `default_loadout`); spare copies

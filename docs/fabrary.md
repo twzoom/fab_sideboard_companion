@@ -112,8 +112,9 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   PDF-only import infers the format from the hero and names the deck after the hero.
 - The "Pitch 0 / Pitch 1 (Red)" column can't tell pitchless from red cards: the parser keeps such entries as
   "white or red" (`SheetColumn.WHITE_OR_RED`) and card data resolves them later (T18) by a rule: take
-  the one version, pitchless or red, that is not a token; when every such version is a token, the token (dropped with a warning, like a token in a text export); if several remain, or none, it is an error. In v8.2.0 the
-  only name that exists both pitchless and red is Hyper Driver, whose pitchless version is a token, so it is red.
+  the one version, pitchless or red, that is not a token; when every such version is a token, the token (dropped
+  with a warning, like a token in a text export); if several remain, or none, it is an error. In v8.2.0 the only
+  name that exists both pitchless and red is Hyper Driver, whose pitchless version is a token, so it is red.
   The "Weapon / Equipment" table is pitchless. The same name can sit in several columns (Spears of Surreality red
   and blue).
 - Layout (Deck 1 and the Silver Age fixture, jsPDF): page 1 has three columns (equipment table filled row by
@@ -162,9 +163,9 @@ confirmation (owner decision 2026-11-12). Per card key:
 On Deck 1 this is exact: Astral Etchings 2, Enigma Chimera 3, Shimmering Mirage 3, Phantasmal Footsteps 1 and
 Crown of Reflection 1 in the sideboard; every matchup gives a default size of 63 = 71 deck cards - 8. Without a PDF,
 everything starts in main. On later syncs from a re-pasted text export the last approved split carries over, and
-only new or changed cards are asked about (added copies go to main; removed copies come out of the
-sideboard first, then main: 2 main + 1 side, now 2 copies, is 2 main; owner decision 2026-11-13); a sync from a new PDF export infers the split again and proposes the
-differences as staged changes (owner decision 2026-11-13).
+only new or changed cards are asked about (added copies go to main; removed copies come out of the sideboard
+first, then main: 2 main + 1 side, now 2 copies, is 2 main; owner decision 2026-11-13); a sync from a new PDF
+export infers the split again and proposes the differences as staged changes (owner decision 2026-11-13).
 
 Implementation: `importers/fabrary/deck.py` (`deck_from_exports`). A matchup line naming an unknown card, a card
 not in the decklist, more copies than the decklist has, or more cuts than main can hold fails the import (the line

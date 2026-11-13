@@ -335,12 +335,12 @@ that is not `Done`.
   `hands_overfull` / `too_many_quivers` / `modular_overflow` with their messages); the `modular` conflict's
   candidates are the modular items plus every zoned item (leaving a zone free also makes room); `fixed` = keys in
   no conflict. T56 can show one picker per option plus `fixed`, build a choice and call `derive_default` again.
-  With a choice: it must be a sub-multiset of the main equipment and legal on its own; the chosen keys alone form
-  the loadout (a choice is applied even without overflow). Errors: `DefaultLoadoutError` (`ValueError`) for a
-  choice not in the main equipment (names the missing keys), a choice that does not fit (lists the flag messages),
-  counts < 1, or a non-loadout key; `UnknownCardError` for unknown cards. T18 passes `DeckList.default_loadout`;
+  With a choice: the chosen keys alone form the loadout when legal (a non-stale choice is applied even without
+  overflow). ~~A choice not in the main equipment or that does not fit raises `DefaultLoadoutError`.~~ (Superseded
+  by the follow-ups below: stale/illegal choices no longer raise.) Errors: `DefaultLoadoutError` (`ValueError`) for
+  counts < 1 or a non-loadout key; `UnknownCardError` for unknown cards. T18 passes `DeckList.default_loadout`;
   on `NeedsChoice` the deck needs a stored choice (T56). T33 `default_config` should call it with the deck's stored
-  choice; a stale choice (no longer a subset after a sync) raises, so T33/M5 must catch it and fall back to asking.
+  choice. ~~A stale choice raises, so T33/M5 must catch it.~~ (Superseded: see the stale-choice follow-ups.)
   Refactor: `_zone_overfull_flag` shared by `validate` and derivation. Tests: `tests/domain/test_default_loadout.py`
   (`test_overflow_requires_choice`, `test_choice_applied`, fits/modular/quiver/bad-choice cases).
   Follow-up (2026-11-11): `derive_default(main_equipment, db, hero: CardKey, choice=None) -> DerivedLoadout |
@@ -348,8 +348,8 @@ that is not `Done`.
   dropped: tuple[CardKey, ...])` replaces the bare `Loadout`; `flags` = `empty_slot_flags` with pool = main
   equipment, plus an INFO `loadout.choice_dropped` (subject `"loadout"`, condition the dropped keys). **Stale choice:**
   choice keys/excess copies not in the main equipment are dropped (never looked up, so cards gone from the data are
-  fine) and listed in `dropped`; if the rest is legal it is the loadout (honoured even when nothing overflows, with
-  empty-slot warnings), otherwise (stale or illegal choice) the result is the no-choice `NeedsChoice`, which now also
+  fine) and listed in `dropped`; if the rest is legal it is the loadout (~~honoured even when nothing overflows~~; since
+  review round 1 a stale choice is ignored when nothing overflows or nothing is left, see below), otherwise (stale or illegal choice) the result is the no-choice `NeedsChoice`, which now also
   carries `dropped` and `flags`. `DefaultLoadoutError` only for counts < 1 and non-loadout main-equipment keys.
   T33/M5 no longer need to catch a stale choice; they should forget/update the stored choice when `dropped` is
   non-empty.
@@ -360,6 +360,18 @@ that is not `Done`.
   `loadout.spare_modular` (one per spare modular key, subject = str(key), condition `{card, zones: open zone names
   in zone order}`): replaces the per-zone listing, so an ack lapses when the open zones change. Zoned items keep the
   per-zone `empty_slot`. Taylor's rule is deliberately not handled (noted under T12).
+  Review round 1 (2026-11-12, A4-1..A4-4): **Stale choice (owner decision 2026-11-12):** a stale choice (some keys
+  dropped) is ignored, as if there were none, when nothing of it is left or when the main equipment no longer
+  overflows (so: `NeedsChoice` again, or the full main equipment); the `choice_dropped` info flag and `dropped` are
+  still reported. A partly stale choice whose rest is legal while main still overflows is the loadout; a rest that
+  does not fit asks again. A non-stale explicit choice is still honoured without overflow (pending owner
+  confirmation). **Empty slot vs modular:** `loadout.empty_slot` is emitted only for zones still open after
+  `assign_modular` (what UI/PDF show). A zoned spare whose zone holds a modular item is listed on the first open
+  zone's warning (where the modular item would move), message "X could fill head, moving Adaptive Plating to legs",
+  condition key `displacing` (sorted keys, present only when non-empty; `candidates` stays the direct ones, so T42/T56
+  add both kinds by card data). Tests: `tests/domain/test_loadout_properties.py` (slow hypothesis test over fixture
+  loadout items incl. Polly Cranka x Dorinthea/Kayo/Bolfar/Gravy Bones: derived loadouts legal sub-multisets,
+  warnings name exactly the addable spares, `fixed` + conflict candidates = main).
 
 ### T13a: Legality from the official card vault
 

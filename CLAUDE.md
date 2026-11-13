@@ -91,6 +91,8 @@ After creating/modifying Python files:
   2H bow). Zone-less Modular equipment (`Adaptive Plating`) takes a free zone (`domain/loadout.py`). Loadout
   checks take the hero: `HERO_SLOT_EXCEPTIONS` (`domain/hero_slots.py`: Kayo 1 weapon zone, Bolfar no weapons;
   slow test checks the text). An empty slot an available card could legally fill is a `loadout.empty_slot` warning.
+  A zone `assign_modular` fills is never "empty". A stale default-loadout choice is ignored when nothing of it
+  is left or the main equipment no longer overflows (`derive_default`).
 - **Store intent, compute results:** rules are the source of truth; resolved configurations are regenerated on
   demand and never persisted as truth. Nothing stored points at a specific deck version.
 - **Resolution order:** default config → collect protected set (`core`, cards/slots named by hero-specific

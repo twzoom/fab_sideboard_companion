@@ -376,8 +376,16 @@ def empty_slots(
             DORINTHEA,
             Loadout(chest=CHEST, modular=(PLATING,)),
             {CHEST: 1, PLATING: 1, HEAD: 1, ARMS: 1},
-            {"head": [HEAD], "arms": [ARMS]},
+            # Plating is named as the modular item that would move to arms.
+            {"arms": [PLATING, ARMS, HEAD]},
             id="zone-item-can-displace-modular",
+        ),
+        pytest.param(
+            DORINTHEA,
+            Loadout(chest=CHEST, arms=ARMS, modular=(PLATING,)),
+            {CHEST: 1, ARMS: 1, PLATING: 1, HEAD: 1, LEGS: 1},
+            {"legs": [LEGS, PLATING, HEAD]},
+            id="modular-zone-is-not-empty",
         ),
         pytest.param(
             DORINTHEA,
@@ -489,3 +497,35 @@ def test_each_spare_modular_item_gets_its_own_flag(card_db: CardDatabase) -> Non
         (EMPTY_SLOT, "legs"),
         (SPARE_MODULAR, str(PLATING)),
     }
+
+
+def test_displacing_spare_names_the_move(card_db: CardDatabase) -> None:
+    """A zone shown holding a modular item is never called empty.
+
+    The spare head item goes on the open legs warning, saying the modular item
+    would move there; the condition lists it apart from direct candidates.
+    """
+    loadout = Loadout(chest=CHEST, arms=ARMS, modular=(PLATING,))
+    assert assign_modular(loadout).placed == ((PLATING, EquipZone.HEAD),)
+    (flag,) = empty_slot_flags(
+        loadout, {CHEST: 1, ARMS: 1, PLATING: 1, HEAD: 1, LEGS: 1}, card_db, DORINTHEA
+    )
+    assert (flag.code, flag.subject) == (EMPTY_SLOT, "legs")
+    assert flag.message == (
+        f"legs slot is left empty, but {LEGS} could fill it; "
+        f"{HEAD} could fill head, moving {PLATING} to legs"
+    )
+    expected = Flag.create(
+        FlagLevel.WARNING,
+        EMPTY_SLOT,
+        "",
+        "legs",
+        condition={"slot": "legs", "candidates": [LEGS], "displacing": [HEAD]},
+    )
+    assert flag.fingerprint == expected.fingerprint
+    (only_move,) = empty_slot_flags(
+        loadout, {CHEST: 1, ARMS: 1, PLATING: 1, HEAD: 1}, card_db, DORINTHEA
+    )
+    assert only_move.message == (
+        f"legs slot is left empty, but {HEAD} could fill head, moving {PLATING} to legs"
+    )

@@ -21,9 +21,9 @@ and back faces are not loadout items.
 
 ``empty_slot_flags`` warns when a slot is left empty although an available
 card could legally fill it, when a quiver is left unused beside a bow, and
-when a spare modular item could fill open zones. ``derive_default`` turns the main deck's equipment
-into the default loadout (``DerivedLoadout``), or reports the overflowing slots
-(``NeedsChoice``) so the user can pick one.
+when a spare modular item could fill open zones. ``derive_default`` turns the
+main deck's equipment into the default loadout (``DerivedLoadout``), or reports
+the overflowing slots (``NeedsChoice``) so the user can pick one.
 """
 
 from collections import Counter
@@ -327,14 +327,36 @@ def validate(loadout: Loadout, cards: CardDatabase, hero: CardKey) -> FlagSet:
 # --- Empty-slot warning ------------------------------------------------------
 
 
-def _empty_slot_flag(slot: str, candidates: set[CardKey]) -> Flag:
+@dataclass(frozen=True, slots=True, order=True)
+class _Displacing:
+    """A zoned spare whose zone holds a modular item that would move."""
+
+    key: CardKey
+    zone: EquipZone
+    modular: CardKey
+
+
+def _empty_slot_flag(
+    slot: str, candidates: set[CardKey], displacing: set[_Displacing]
+) -> Flag:
     cards = sorted(candidates)
+    moves = sorted(displacing)
+    parts: list[str] = []
+    if cards:
+        parts.append(f"{', '.join(map(str, cards))} could fill it")
+    parts.extend(
+        f"{move.key} could fill {move.zone.value}, moving {move.modular} to {slot}"
+        for move in moves
+    )
+    condition: dict[str, object] = {"slot": slot, "candidates": cards}
+    if moves:
+        condition["displacing"] = [move.key for move in moves]
     return Flag.create(
         FlagLevel.WARNING,
         EMPTY_SLOT,
-        f"{slot} slot is left empty, but {', '.join(map(str, cards))} could fill it",
+        f"{slot} slot is left empty, but {'; '.join(parts)}",
         slot,
-        condition={"slot": slot, "candidates": cards},
+        condition=condition,
     )
 
 
@@ -381,15 +403,19 @@ class _SpareScan:
     cards: CardDatabase
     hero: CardKey
     slots: dict[str, set[CardKey]] = field(default_factory=dict)
+    displacing: dict[str, set[_Displacing]] = field(default_factory=dict)
     quivers: set[CardKey] = field(default_factory=set)
     modular: dict[CardKey, list[EquipZone]] = field(default_factory=dict)
     open_zones: tuple[EquipZone, ...] = field(init=False)
+    reserved: dict[EquipZone, CardKey] = field(init=False)
     hands_open: bool = field(init=False)
     bow: CardKey | None = field(init=False)
 
     def __post_init__(self) -> None:
         loadout = self.loadout
         self.open_zones = loadout.free_zones[len(loadout.modular) :]
+        placed = assign_modular(loadout).placed
+        self.reserved = {zone: key for key, zone in placed}
         held = [self.cards.get(key) for key in loadout.hands]
         uses = [(card.hand_use, card) for card in held if card.hand_use is not None]
         weapon_zones = slot_rules(self.cards.get(self.hero)).weapon_zones
@@ -423,11 +449,24 @@ class _SpareScan:
     def _zoned(self, key: CardKey, zone: EquipZone) -> None:
         if not self.open_zones or self.loadout.zone(zone) is not None:
             return
-        if self._fits(self.loadout.with_zone(zone, key)):
+        if not self._fits(self.loadout.with_zone(zone, key)):
+            return
+        if zone in self.open_zones:
             self.slots.setdefault(zone.value, set()).add(key)
+        else:
+            # The modular item shown in ``zone`` moves to the first open zone:
+            # ``assign_modular`` fills free zones in zone order.
+            target = self.open_zones[0].value
+            move = _Displacing(key, zone, self.reserved[zone])
+            self.displacing.setdefault(target, set()).add(move)
 
     def flags(self) -> FlagSet:
-        found = [_empty_slot_flag(slot, keys) for slot, keys in self.slots.items()]
+        found = [
+            _empty_slot_flag(
+                slot, self.slots.get(slot, set()), self.displacing.get(slot, set())
+            )
+            for slot in self.slots.keys() | self.displacing.keys()
+        ]
         if self.bow is not None and self.quivers:
             found.append(_unused_quiver_flag(self.bow, self.quivers))
         found.extend(_spare_modular_flag(k, zones) for k, zones in self.modular.items())
@@ -458,9 +497,13 @@ def empty_slot_flags(
     * ``loadout.empty_slot``: a zone or the hands are left empty. Subject is
       the zone name or ``"hands"``; condition is the slot plus its sorted
       distinct candidates. A hand slot is empty when the hands use fewer
-      slots than the hero has. Each zone without an item that is still open
-      after the modular assignment (``assign_modular``) gets the available
-      zoned equipment for it.
+      slots than the hero has. Only zones still open after the modular
+      assignment (``assign_modular``, what the UI and PDF show) count as
+      empty; each gets the available zoned equipment for it. A zoned spare
+      whose own zone holds a modular item is listed on the first open zone's
+      warning instead (the zone that modular item would move to), under the
+      condition key ``displacing`` (sorted keys; only present when
+      non-empty), and the message says which modular item would move.
     * ``loadout.unused_quiver``: a bow is equipped, no quiver is, and an
       available quiver could legally sit beside it (it takes no slot).
       Subject ``"quiver"``; condition is the bow plus sorted candidate quivers.
@@ -622,6 +665,17 @@ def _dropped_flags(dropped: tuple[CardKey, ...]) -> FlagSet:
     )
 
 
+def _derived(
+    loadout: Loadout,
+    equipment: Counter[CardKey],
+    cards: CardDatabase,
+    hero: CardKey,
+    dropped: tuple[CardKey, ...],
+) -> DerivedLoadout:
+    flags = empty_slot_flags(loadout, equipment, cards, hero)
+    return DerivedLoadout(loadout, flags | _dropped_flags(dropped), dropped)
+
+
 def derive_default(
     main_equipment: LoadoutChoice,
     cards: CardDatabase,
@@ -641,11 +695,14 @@ def derive_default(
     With a ``choice`` (the saved selection, normally a sub-multiset of
     ``main_equipment``): keys and excess copies no longer in the main equipment
     (a stale choice after a sync) are dropped and reported (``dropped`` plus a
-    ``loadout.choice_dropped`` info flag). If the rest is legal, it alone forms
-    the loadout, even when the main equipment would fit without a choice (the
-    user may leave an item out on purpose; ``loadout.empty_slot`` warnings
-    point that out). Otherwise the result is ``NeedsChoice`` for the full main
-    equipment, carrying the dropped keys and flag.
+    ``loadout.choice_dropped`` info flag, whatever the result). A stale choice
+    is ignored, as if there were none, when nothing of it is left or when the
+    main equipment no longer overflows. Otherwise, if the rest is legal, it
+    alone forms the loadout; a non-stale choice does so even when the main
+    equipment would fit without one (the user may leave an item out on
+    purpose; ``loadout.empty_slot`` warnings point that out). If the rest does
+    not fit, the result is ``NeedsChoice`` for the full main equipment,
+    carrying the dropped keys and flag.
 
     Raises ``DefaultLoadoutError`` for counts below 1 and for main-equipment
     keys that are not loadout items (dropped choice keys are not looked up);
@@ -654,20 +711,18 @@ def derive_default(
     """
     equipment = _counts(main_equipment, "main equipment")
     full = _place(equipment, cards)
+    conflicts = _conflicts(full, cards, hero)
     dropped: tuple[CardKey, ...] = ()
     if choice is not None:
         chosen = _counts(choice, "choice")
         dropped = tuple(sorted((chosen - equipment).elements()))
-        placement = _place(chosen & equipment, cards)
-        if not _conflicts(placement, cards, hero):
-            loadout = placement.loadout()
-            flags = empty_slot_flags(loadout, equipment, cards, hero)
-            return DerivedLoadout(loadout, flags | _dropped_flags(dropped), dropped)
-    conflicts = _conflicts(full, cards, hero)
+        rest = chosen & equipment
+        if not (dropped and (not rest or not conflicts)):
+            placement = _place(rest, cards)
+            if not _conflicts(placement, cards, hero):
+                return _derived(placement.loadout(), equipment, cards, hero, dropped)
     if not conflicts:
-        loadout = full.loadout()
-        flags = empty_slot_flags(loadout, equipment, cards, hero)
-        return DerivedLoadout(loadout, flags | _dropped_flags(dropped), dropped)
+        return _derived(full.loadout(), equipment, cards, hero, dropped)
     contested = {key for conflict in conflicts for key in conflict.candidates}
     fixed = tuple(key for key in sorted(equipment.elements()) if key not in contested)
     return NeedsChoice(tuple(conflicts), fixed, dropped, _dropped_flags(dropped))

@@ -209,6 +209,38 @@ def test_stale_choice_that_no_longer_fits_needs_choice(card_db: CardDatabase) ->
     assert [f.code for f in result.flags] == [CHOICE_DROPPED]
 
 
+def test_fully_stale_choice_asks_again(card_db: CardDatabase) -> None:
+    """Nothing left of the choice: treated as no choice, so the overflow is asked.
+
+    Regression (review A4-1): the empty rest used to form an empty loadout.
+    """
+    main = Counter({CHEST: 1, CHEST_2: 1})
+    result = derive_default(main, card_db, HERO, {LEGS: 1})
+    assert isinstance(result, NeedsChoice)
+    assert conflict_codes(result) == {"chest": [ZONE_OVERFULL]}
+    assert result.dropped == (LEGS,)
+    assert [f.code for f in result.flags] == [CHOICE_DROPPED]
+    fits = derived(derive_default({HEAD: 1, CHEST: 1}, card_db, HERO, {LEGS: 1}))
+    assert fits.loadout == Loadout(head=HEAD, chest=CHEST)
+    assert fits.dropped == (LEGS,)
+    assert [f.code for f in fits.flags] == [CHOICE_DROPPED]
+
+
+def test_stale_choice_ignored_when_main_fits(card_db: CardDatabase) -> None:
+    """Once the main equipment fits, a stale choice no longer restricts it.
+
+    Regression (review A4-1); a non-stale choice is still honoured.
+    """
+    main = Counter({HEAD: 1, CHEST: 1, BALL_BREAKER: 1})
+    choice = {HEAD: 1, CHEST_2: 1, BALL_BREAKER: 1}
+    result = derived(derive_default(main, card_db, HERO, choice))
+    assert result.loadout == Loadout(head=HEAD, chest=CHEST, hands=(BALL_BREAKER,))
+    assert result.dropped == (CHEST_2,)
+    assert [f.code for f in result.flags] == [CHOICE_DROPPED]
+    kept = derived(derive_default(main, card_db, HERO, {HEAD: 1, BALL_BREAKER: 1}))
+    assert kept.loadout == Loadout(head=HEAD, hands=(BALL_BREAKER,))
+
+
 def test_illegal_choice_needs_choice(card_db: CardDatabase) -> None:
     """A choice that does not fit the slots is ignored and the user is asked."""
     main = Counter({CHEST: 1, CHEST_2: 1})

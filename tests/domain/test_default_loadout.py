@@ -14,7 +14,6 @@ from fab_sideboard_companion.domain.loadout import (
     HANDS_OVERFULL,
     MODULAR_OVERFLOW,
     SPARE_MODULAR,
-    TOO_MANY_QUIVERS,
     UNUSED_QUIVER,
     ZONE_OVERFULL,
     DefaultLoadoutError,
@@ -103,11 +102,12 @@ def test_overflow_requires_choice(card_db: CardDatabase) -> None:
     assert derive_default(dict(reversed(main.items())), card_db, HERO) == result
 
 
-def test_two_quivers_need_choice(card_db: CardDatabase) -> None:
-    """Two quivers beside a bow are one hands conflict with both flags."""
-    result = derive_default({BOW: 1, QUIVER: 2}, card_db, HERO)
-    assert isinstance(result, NeedsChoice)
-    assert conflict_codes(result) == {"hands": [HANDS_OVERFULL, TOO_MANY_QUIVERS]}
+def test_bow_with_two_quivers_is_forced(card_db: CardDatabase) -> None:
+    """A bow takes one quiver; the second copy is a spare, not a choice."""
+    result = derived(derive_default({BOW: 1, QUIVER: 2}, card_db, HERO))
+    assert result.loadout == Loadout(hands=(BOW, QUIVER))
+    assert result.spares == (QUIVER,)
+    assert not result.flags
 
 
 def test_modular_overflow_requires_choice(card_db: CardDatabase) -> None:
@@ -143,7 +143,8 @@ def test_choice_applied(card_db: CardDatabase) -> None:
     )
     choice = Counter({HEAD: 1, CHEST_2: 1, BALL_BREAKER: 1, LANTERN: 1})
     assert derive_default(main, card_db, HERO, choice) == DerivedLoadout(
-        Loadout(head=HEAD, chest=CHEST_2, hands=(BALL_BREAKER, LANTERN))
+        Loadout(head=HEAD, chest=CHEST_2, hands=(BALL_BREAKER, LANTERN)),
+        spares=(CHEST, ANOTHOS),
     )
     # A Loadout converts back to a choice.
     loadout = Loadout(head=HEAD, chest=CHEST, hands=(ANOTHOS,))
@@ -258,7 +259,7 @@ def test_kayo_has_one_weapon_zone(card_db: CardDatabase) -> None:
     assert isinstance(result, NeedsChoice)
     assert conflict_codes(result) == {"hands": [HANDS_OVERFULL]}
     assert derived(derive_default(main, card_db, KAYO, {LANTERN: 1})) == (
-        DerivedLoadout(Loadout(hands=(LANTERN,)))
+        DerivedLoadout(Loadout(hands=(LANTERN,)), spares=(ANOTHOS, BALL_BREAKER))
     )
     assert isinstance(derive_default(main, card_db, KAYO, {ANOTHOS: 1}), NeedsChoice)
 
@@ -267,7 +268,9 @@ def test_gravy_bones_compass_without_2h_warning(card_db: CardDatabase) -> None:
     """Compass of Sunken Depths leaves one hand free, but a 2H cannot use it."""
     main = Counter({COMPASS: 1, TALISHAR: 1})
     result = derive_default(main, card_db, GRAVY, {COMPASS: 1})
-    assert result == DerivedLoadout(Loadout(hands=(COMPASS,)), FlagSet())
+    assert result == DerivedLoadout(
+        Loadout(hands=(COMPASS,)), FlagSet(), spares=(TALISHAR,)
+    )
 
 
 @pytest.mark.parametrize(
@@ -316,7 +319,10 @@ def test_extra_one_handed_copies_need_no_choice(
 ) -> None:
     """Spare copies of a 1H weapon stay unequipped, without a flag or a choice."""
     result = derived(derive_default({BALL_BREAKER: copies}, card_db, HERO))
-    assert result == DerivedLoadout(Loadout(hands=(BALL_BREAKER, BALL_BREAKER)))
+    assert result == DerivedLoadout(
+        Loadout(hands=(BALL_BREAKER, BALL_BREAKER)),
+        spares=(BALL_BREAKER,) * (copies - 2),
+    )
     assert not result.flags
 
 
@@ -332,19 +338,21 @@ def test_extra_copies_with_other_slots_filled(card_db: CardDatabase) -> None:
 def test_kayo_equips_one_of_many_copies(card_db: CardDatabase) -> None:
     """Kayo's single weapon zone takes one copy of three."""
     result = derived(derive_default({BALL_BREAKER: 3}, card_db, KAYO))
-    assert result == DerivedLoadout(Loadout(hands=(BALL_BREAKER,)))
+    assert result == DerivedLoadout(
+        Loadout(hands=(BALL_BREAKER,)), spares=(BALL_BREAKER,) * 2
+    )
 
 
 def test_two_handed_copies_equip_one(card_db: CardDatabase) -> None:
     """Two copies of a 2H weapon equip one."""
     result = derived(derive_default({ANOTHOS: 2}, card_db, HERO))
-    assert result == DerivedLoadout(Loadout(hands=(ANOTHOS,)))
+    assert result == DerivedLoadout(Loadout(hands=(ANOTHOS,)), spares=(ANOTHOS,))
 
 
 def test_extra_zone_copies_equip_one(card_db: CardDatabase) -> None:
     """Two copies of a head piece equip one."""
     result = derived(derive_default({HEAD: 2}, card_db, HERO))
-    assert result == DerivedLoadout(Loadout(head=HEAD))
+    assert result == DerivedLoadout(Loadout(head=HEAD), spares=(HEAD,))
 
 
 def test_extra_quiver_copies_equip_one(card_db: CardDatabase) -> None:
@@ -385,3 +393,69 @@ def test_stale_choice_ignored_when_copies_fit(card_db: CardDatabase) -> None:
     result = derived(derive_default({BALL_BREAKER: 3}, card_db, HERO, stale))
     assert result.loadout == Loadout(hands=(BALL_BREAKER, BALL_BREAKER))
     assert result.dropped == (HEAD,)
+
+
+def test_spares_on_every_path(card_db: CardDatabase) -> None:
+    """Spares are the main equipment minus the equipped items on each path."""
+    fits = derived(derive_default({HEAD: 1, BALL_BREAKER: 1}, card_db, HERO))
+    assert fits.spares == ()
+    trimmed = derived(derive_default({BALL_BREAKER: 3, HEAD: 1}, card_db, HERO))
+    assert trimmed.spares == (BALL_BREAKER,)
+    main = Counter({BALL_BREAKER: 2, PARRY_BLADE: 1, PLATING: 1})
+    picked = derived(derive_default(main, card_db, HERO, {PARRY_BLADE: 1}))
+    assert picked.spares == (PLATING, BALL_BREAKER, BALL_BREAKER)
+    stale = derived(derive_default(main, card_db, HERO, {PARRY_BLADE: 1, HEAD: 1}))
+    assert stale.dropped == (HEAD,)
+    assert stale.spares == (PLATING, BALL_BREAKER, BALL_BREAKER)
+    ignored = derived(derive_default({BALL_BREAKER: 3}, card_db, HERO, {HEAD: 1}))
+    assert ignored.spares == (BALL_BREAKER,)
+
+
+def test_needs_choice_reports_forced_spares(card_db: CardDatabase) -> None:
+    """Copies no choice could keep are spares; the rest is fixed or contested."""
+    main = Counter({BALL_BREAKER: 3, CHEST: 1, CHEST_2: 1, HEAD: 2})
+    result = derive_default(main, card_db, HERO)
+    assert isinstance(result, NeedsChoice)
+    assert result.spares == (BALL_BREAKER, HEAD)
+    assert result.fixed == (BALL_BREAKER, BALL_BREAKER, HEAD)
+
+
+def test_zone_and_hands_trim_together(card_db: CardDatabase) -> None:
+    """A zone trim and a hands trim in the same main equipment both apply."""
+    result = derived(derive_default({HEAD: 2, BALL_BREAKER: 3}, card_db, HERO))
+    assert result.loadout == Loadout(head=HEAD, hands=(BALL_BREAKER, BALL_BREAKER))
+    assert result.spares == (BALL_BREAKER, HEAD)
+
+
+def test_two_handed_copies_with_a_one_handed_still_ask(card_db: CardDatabase) -> None:
+    """Anothos x2 beside a 1H weapon: 2H or 1H is a real choice."""
+    result = derive_default({ANOTHOS: 2, BALL_BREAKER: 1}, card_db, HERO)
+    assert isinstance(result, NeedsChoice)
+    assert result.options[0].candidates == (ANOTHOS, ANOTHOS, BALL_BREAKER)
+
+
+def test_unequippable_copies_still_ask(card_db: CardDatabase) -> None:
+    """A hero who can equip none of the copies keeps the prompt."""
+    bolfar = CardKey("Bolfar, Bear Hands")
+    result = derive_default({BALL_BREAKER: 3}, card_db, bolfar)
+    assert isinstance(result, NeedsChoice)
+    assert result.spares == ()
+    kayo = derive_default({ANOTHOS: 2}, card_db, KAYO)
+    assert isinstance(kayo, NeedsChoice)
+    assert kayo.options[0].candidates == (ANOTHOS, ANOTHOS)
+
+
+def test_kayo_bow_and_quiver_resolve_to_the_quiver(card_db: CardDatabase) -> None:
+    """Kayo's one weapon zone cannot hold the bow, so the quiver is forced."""
+    result = derived(derive_default({BOW: 1, QUIVER: 1}, card_db, KAYO))
+    assert result.loadout == Loadout(hands=(QUIVER,))
+    assert result.spares == (BOW,)
+
+
+def test_illegal_choice_is_replaced_by_trimmed_main(card_db: CardDatabase) -> None:
+    """A choice naming all three copies is ignored once main fits trimmed."""
+    result = derived(
+        derive_default({BALL_BREAKER: 3}, card_db, HERO, {BALL_BREAKER: 3})
+    )
+    assert result.loadout == Loadout(hands=(BALL_BREAKER, BALL_BREAKER))
+    assert not result.flags

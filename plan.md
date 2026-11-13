@@ -393,7 +393,18 @@ that is not `Done`.
   `displacing` message names the item `assign_modular` actually puts in the open zone ("... shifting modular items
   so Adaptive Plating moves to legs" when it is not the displaced one). Fixture: added `Adaptive Dissolver`
   (verbatim, + vault row); the property test draws it too.
-Follow-up (2026-11-12, owner statement): extra copies of a weapon or equipment piece are normal (a hero may bring  3x a 1H weapon with 2 hands; format copy limit and Legendary 1 still apply). A conflict whose candidates are all  copies of one key is a forced pick, not a choice: `derive_default` equips as many as fit (zone 1, hands up to the  hero's slots, one quiver) and leaves the rest unequipped, no flag (`_trim_copies`). Mixed candidates (3x Ball  Breaker + Parry Blade, bow + 2 quivers) and modular conflicts are unchanged (modular candidates include zoned items,  so left as an owner question). `NeedsChoice.fixed` counts the trimmed copies; an explicit `{key: 2}` of 3 works.
+  Follow-up (2026-11-12, owner statements): extra copies of a weapon or equipment piece are normal (a hero may bring
+  3x a 1H weapon with 2 hands; the format copy limit and Legendary 1 still apply). If the largest legal selection of
+  a zone or of the hands is the same whatever the user picks (copies of one key; a bow with 2 copies of one quiver),
+  `derive_default` applies it with no `NeedsChoice` and no flag (`_trim_copies`/`_forced_hands`). A hero who can
+  equip none of the cards (Bolfar with only weapons, Kayo with only 2H weapons) is still asked; mixed candidates
+  (3x Ball Breaker + Parry Blade) too. Kayo + bow + quiver resolves to the quiver only (the bow is a spare).
+  Modular conflicts are unchanged: a pure-copies modular overflow needs 5+ copies, impossible under CC 3 / SAGE 2.
+  **Spares (owner decision):** `DerivedLoadout.spares` (sorted, with repeats) = main equipment minus equipped items
+  on every path (trim, choice, stale choice); `NeedsChoice.spares` = the copies no choice could keep (`fixed` +
+  candidates + `spares` = main). Spares are sideboard equipment: the sideboard equipment pool is
+  `DeckList.side_equipment` + `spares` (DeckList itself still mirrors the import). A non-stale choice that does not
+  fit is ignored silently when the trimmed main fits (no flag).
 
 ### T13a: Legality from the official card vault
 
@@ -507,6 +518,8 @@ Follow-up (2026-11-12, owner statement): extra copies of a weapon or equipment p
   are reported. 3. Route to zones by card data: main/side deck cards, default loadout/side equipment, Demi-Heroes
   (never sideboard); drop tokens and back faces. 4. Feed the default loadout through T13 (`NeedsChoice` is passed
   on, not an error). 5. Return `ImportedDeck(decklist, deck_link, split_notes)`; the main deck is not size-checked.
+  Note (2026-11-12): `DeckList` keeps the imported split (main equipment stays in `default_loadout`); spare copies
+  and loadout leftovers are `DerivedLoadout.spares`, not moved to `side_equipment`.
 - **Done:** `test_deck1_split_matches_api` (against `deck1_split.json`), `test_no_pdf_all_main`,
   `test_unused_sideboard_gap_reported`, `test_previous_split_carries_over` and `test_deck_from_exports` (syrupy
   snapshot of the DeckList) pass.
@@ -621,6 +634,8 @@ Follow-up (2026-11-12, owner statement): extra copies of a weapon or equipment p
 - **Files:** `pkg/engine/config.py`, `tests/engine/test_config.py`
 - **Steps:** 1. `Configuration(match_deck: Counter, loadout: Loadout, flags)`. 2. `default_config(decklist)`. 3.
   `available_sideboard(config, decklist)`.
+  Note (2026-11-12): sideboard equipment = `decklist.side_equipment` + `DerivedLoadout.spares` (spare copies, choice
+  leftovers, spare modular items); `default_config` must pass `spares` on to `available_sideboard`.
 - **Done:** `test_default_config_from_decklist` passes.
 
 ### T34: General rule matching
@@ -685,7 +700,8 @@ Follow-up (2026-11-12, owner statement): extra copies of a weapon or equipment p
 - **Steps:** 1. Match-deck size: in CC, under 60 is an error and over 60 is a warning. 2. Copy limits. 3. No count above
   the decklist count. 4. Loadout (reuse T12). 5. Legality and bans.
   Note (2026-11-11): pass the deck hero to `validate`, and apply `empty_slot_flags(loadout, pool, db, hero)` to the
-  matchup loadout with pool = decklist equipment (`default_loadout` + `side_equipment`).
+  matchup loadout with pool = decklist equipment (`default_loadout` + `side_equipment`). The sideboard equipment pool
+  is `side_equipment` + the default loadout's `spares` (2026-11-12), so spares can be swapped in as well.
 - **Done:** a parametrized `test_matchup_validation` passes.
 
 ### T43: Pitch curve check

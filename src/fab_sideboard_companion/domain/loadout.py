@@ -26,6 +26,7 @@ main deck's equipment into the default loadout (``DerivedLoadout``), or reports
 the overflowing slots (``NeedsChoice``) so the user can pick one.
 """
 
+import itertools
 from collections import Counter
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
@@ -558,7 +559,8 @@ class LoadoutConflict:
     ``"modular"``, like flag subjects. ``candidates`` are the competing keys
     (sorted, with repeats for copies); ``flags`` explain the overflow. For
     ``"modular"`` the candidates are the modular items plus every zoned item,
-    since leaving a zone empty also makes room for a modular item.
+    since leaving a zone empty also makes room for a modular item. Copies that
+    no choice could keep (see ``NeedsChoice.spares``) are not listed.
     """
 
     subject: str
@@ -574,6 +576,9 @@ class NeedsChoice:
     hands, modular); ``fixed`` holds the main-equipment keys that are in no
     conflict (sorted, with repeats). A key can be a candidate in two
     conflicts (a zoned item in its zone and under ``"modular"``).
+    Main equipment that is certainly left out whatever the user picks (spare
+    copies of one key, a bow's second quiver, ...) is in ``spares``, so
+    ``fixed`` plus the candidates equals the main equipment minus ``spares``.
     ``dropped`` and ``flags`` are as in ``DerivedLoadout``: a saved choice
     that no longer fits (stale or illegal) also ends here.
     """
@@ -582,6 +587,7 @@ class NeedsChoice:
     fixed: tuple[CardKey, ...]
     dropped: tuple[CardKey, ...] = ()
     flags: FlagSet = field(default_factory=FlagSet)
+    spares: tuple[CardKey, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -594,11 +600,16 @@ class DerivedLoadout:
     in the main equipment, one ``loadout.choice_dropped`` info flag.
     ``dropped`` lists those dropped choice keys (sorted, with repeats for
     excess copies) so the caller can update or forget the stored choice.
+    ``spares`` is the main equipment minus the equipped items (sorted, with
+    repeats): spare copies and anything a choice left out. They count as
+    sideboard equipment, so the sideboard equipment pool is
+    ``DeckList.side_equipment`` plus ``spares`` (owner decision 2026-11-12).
     """
 
     loadout: Loadout
     flags: FlagSet = field(default_factory=FlagSet)
     dropped: tuple[CardKey, ...] = ()
+    spares: tuple[CardKey, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -662,28 +673,55 @@ def _conflicts(
     return conflicts
 
 
+def _forced_hands(
+    hands: list[CardKey], cards: CardDatabase, hero: CardKey
+) -> Counter[CardKey] | None:
+    """Return the one largest legal hands selection, or ``None`` if unforced.
+
+    Forced means exactly one inclusion-maximal legal sub-multiset exists and it
+    is not empty (a hero that can equip none of the cards still gets asked).
+    """
+    if not validate(Loadout(hands=tuple(hands)), cards, hero):
+        return None
+    counts = Counter(hands)
+    keys = sorted(counts)
+    legal: list[tuple[int, ...]] = []
+    for picks in itertools.product(*(range(counts[key] + 1) for key in keys)):
+        held = tuple(k for key, n in zip(keys, picks, strict=True) for k in [key] * n)
+        if not validate(Loadout(hands=held), cards, hero):
+            legal.append(picks)
+    maximal = [
+        a
+        for a in legal
+        if not any(
+            a != b and all(x <= y for x, y in zip(a, b, strict=True)) for b in legal
+        )
+    ]
+    if len(maximal) != 1 or not any(maximal[0]):
+        return None
+    return Counter(dict(zip(keys, maximal[0], strict=True)))
+
+
 def _trim_copies(
     equipment: Counter[CardKey], cards: CardDatabase, hero: CardKey
 ) -> Counter[CardKey]:
-    """Drop extra copies of one key that only compete with each other.
+    """Drop main equipment that no choice could keep anyway.
 
-    When every candidate of an overflowing zone or the hands is a copy of the
-    same key, any selection gives the same loadout, so no choice is needed:
-    equip as many copies as fit and leave the rest in the sideboard. Mixed
-    candidates and modular items are left alone.
+    When the largest legal selection of an overflowing zone or the hands is
+    the same whatever the user picks (copies of one key, or a bow with two
+    copies of a quiver), no choice is needed: equip it and leave the rest
+    unequipped (spares). Modular items are left alone.
     """
     placement = _place(equipment, cards)
     trimmed = Counter(equipment)
     for keys in placement.zones.values():
         if len(keys) > 1 and len(set(keys)) == 1:
             trimmed[keys[0]] = 1
-    hands = placement.hands
-    if len(hands) > 1 and len(set(hands)) == 1:
-        for count in range(len(hands), 0, -1):
-            if not validate(Loadout(hands=(hands[0],) * count), cards, hero):
-                trimmed[hands[0]] = count
-                break
-    return trimmed
+    forced = _forced_hands(placement.hands, cards, hero)
+    if forced is not None:
+        for key in set(placement.hands):
+            trimmed[key] = forced[key]
+    return +trimmed
 
 
 def _dropped_flags(dropped: tuple[CardKey, ...]) -> FlagSet:
@@ -711,7 +749,8 @@ def _derived(
     dropped: tuple[CardKey, ...],
 ) -> DerivedLoadout:
     flags = empty_slot_flags(loadout, equipment, cards, hero)
-    return DerivedLoadout(loadout, flags | _dropped_flags(dropped), dropped)
+    spares = tuple(sorted((equipment - Counter(loadout.items)).elements()))
+    return DerivedLoadout(loadout, flags | _dropped_flags(dropped), dropped, spares)
 
 
 def derive_default(
@@ -728,22 +767,28 @@ def derive_default(
 
     Without a ``choice``: a ``DerivedLoadout`` of all the main equipment when
     it passes ``validate``, else ``NeedsChoice`` describing each overflowing
-    slot group. Extra copies of one key that only compete with each other
-    (three one-handed weapons for two hands, two copies of a head piece) are
-    not a choice: as many as fit are equipped and the rest stay unequipped,
-    without a flag (owner statement 2026-11-12).
+    slot group. When the largest legal selection of a slot group is the same
+    whatever the user picks, it is no choice: it is equipped and the rest
+    stays unequipped (``spares``), without a flag (owner statement
+    2026-11-12). This covers copies of one key (three one-handed weapons for
+    two hands, two head pieces) and a bow with two copies of one quiver. A
+    hero who can equip none of the cards (Bolfar with only weapons) is still
+    asked.
 
     With a ``choice`` (the saved selection, normally a sub-multiset of
     ``main_equipment``): keys and excess copies no longer in the main equipment
     (a stale choice after a sync) are dropped and reported (``dropped`` plus a
     ``loadout.choice_dropped`` info flag, whatever the result). A stale choice
     is ignored, as if there were none, when nothing of it is left or when the
-    main equipment no longer overflows. Otherwise, if the rest is legal, it
+    main equipment, after trimming spare copies, no longer overflows. Otherwise, if the rest is legal, it
     alone forms the loadout; a non-stale choice does so even when the main
     equipment would fit without one (the user may leave an item out on
     purpose; ``loadout.empty_slot`` warnings point that out). If the rest does
-    not fit, the result is ``NeedsChoice`` for the full main equipment,
-    carrying the dropped keys and flag.
+    not fit, it is ignored too: the result is the no-choice result (the
+    trimmed loadout when the main equipment fits after trimming, e.g. main
+    {Ball Breaker: 3} with choice {Ball Breaker: 3}, else ``NeedsChoice``),
+    carrying the dropped keys and flag. No flag reports an ignored illegal
+    choice.
 
     Raises ``DefaultLoadoutError`` for counts below 1 and for main-equipment
     keys that are not loadout items (dropped choice keys are not looked up);
@@ -751,7 +796,8 @@ def derive_default(
     a hero. The result is deterministic.
     """
     equipment = _counts(main_equipment, "main equipment")
-    full = _place(_trim_copies(equipment, cards, hero), cards)
+    trimmed = _trim_copies(equipment, cards, hero)
+    full = _place(trimmed, cards)
     conflicts = _conflicts(full, cards, hero)
     dropped: tuple[CardKey, ...] = ()
     if choice is not None:
@@ -768,4 +814,6 @@ def derive_default(
     kept = [*full.hands, *full.modular]
     kept += [key for keys in full.zones.values() for key in keys]
     fixed = tuple(key for key in sorted(kept) if key not in contested)
-    return NeedsChoice(tuple(conflicts), fixed, dropped, _dropped_flags(dropped))
+    spares = tuple(sorted((equipment - trimmed).elements()))
+    flags = _dropped_flags(dropped)
+    return NeedsChoice(tuple(conflicts), fixed, dropped, flags, spares)

@@ -92,8 +92,9 @@ After creating/modifying Python files:
   checks take the hero: `HERO_SLOT_EXCEPTIONS` (`domain/hero_slots.py`: Kayo 1 weapon zone, Bolfar no weapons;
   slow test checks the text). An empty slot an available card could legally fill is a `loadout.empty_slot` warning.
   A zone `assign_modular` fills is never "empty". A stale default-loadout choice is ignored when nothing of it
-  is left or the main equipment no longer overflows (`derive_default`). Spare copies of one key that only compete
-  with each other (3x a 1H for 2 hands) are equipped as far as they fit, never a choice or a flag.
+  is left or the main equipment (after trimming) no longer overflows (`derive_default`). A forced selection (copies of
+  one key, a bow with 2 quivers) is applied without a choice or flag; the rest is `DerivedLoadout.spares`, which
+  count as sideboard equipment: pool = `DeckList.side_equipment` + `spares`. Heroes that fit none still get asked.
 - **Store intent, compute results:** rules are the source of truth; resolved configurations are regenerated on
   demand and never persisted as truth. Nothing stored points at a specific deck version.
 - **Resolution order:** default config → collect protected set (`core`, cards/slots named by hero-specific

@@ -1,5 +1,6 @@
 """Property tests for default-loadout derivation and the empty-slot warnings."""
 
+import itertools
 from collections import Counter
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -70,6 +71,50 @@ def check_warnings(
     assert named - set(loadout.items) <= addable
 
 
+def group_of(key: CardKey, db: CardDatabase) -> str:
+    """Return the slot group of ``key``: a zone name, "hands" or "modular"."""
+    card = db.get(key)
+    if card.hand_use is not None:
+        return "hands"
+    return "modular" if card.equip_zone is None else card.equip_zone.value
+
+
+def largest_hands(
+    hands: Counter[CardKey], db: CardDatabase, hero: CardKey
+) -> Counter[CardKey] | None:
+    """Return the unique largest legal sub-multiset of ``hands``, if it is non-empty."""
+    keys = sorted(hands)
+    legal = []
+    for picks in itertools.product(*(range(hands[key] + 1) for key in keys)):
+        sub = +Counter(dict(zip(keys, picks, strict=True)))
+        if not validate(Loadout(hands=tuple(sub.elements())), db, hero):
+            legal.append(sub)
+    best = [s for s in legal if not any(s != t and s <= t for t in legal)]
+    return best[0] if len(best) == 1 and best[0] else None
+
+
+def check_trimmed(
+    result: DerivedLoadout | NeedsChoice,
+    main: Counter[CardKey],
+    db: CardDatabase,
+    hero: CardKey,
+) -> None:
+    """Spares are exactly the copies a forced selection leaves out."""
+    groups: dict[str, Counter[CardKey]] = {}
+    for key, count in main.items():
+        groups.setdefault(group_of(key, db), Counter())[key] = count
+    expected: Counter[CardKey] = Counter()
+    for name, held in groups.items():
+        if name == "hands":
+            if validate(Loadout(hands=tuple(held.elements())), db, hero):
+                best = largest_hands(held, db, hero)
+                if best is not None:
+                    expected += held - best
+        elif name != "modular" and len(held) == 1:
+            expected += Counter({next(iter(held)): held.total() - 1})
+    assert Counter(result.spares) == expected
+
+
 @pytest.mark.slow
 @settings(max_examples=300, deadline=None)
 @given(data=st.data())
@@ -80,7 +125,7 @@ def test_derivation_properties(card_db: CardDatabase, data: st.DataObject) -> No
     hero = data.draw(st.sampled_from(HEROES), label="hero")
     main = Counter(
         data.draw(
-            st.dictionaries(st.sampled_from(items), st.integers(1, 2), max_size=8),
+            st.dictionaries(st.sampled_from(items), st.integers(1, 3), max_size=8),
             label="main",
         )
     )
@@ -99,6 +144,7 @@ def test_derivation_properties(card_db: CardDatabase, data: st.DataObject) -> No
         if isinstance(result, DerivedLoadout):
             assert not validate(result.loadout, card_db, hero)
             assert Counter(result.loadout.items) <= main
+            assert Counter(result.spares) == main - Counter(result.loadout.items)
             check_warnings(result.loadout, main, card_db, hero)
         else:
             assert isinstance(result, NeedsChoice)
@@ -107,9 +153,8 @@ def test_derivation_properties(card_db: CardDatabase, data: st.DataObject) -> No
             for conflict in result.options:
                 union |= Counter(conflict.candidates)
             assert not set(result.fixed) & set(union)
-            covered = Counter(result.fixed) + union
-            # Only spare copies of an already covered key may be left out.
-            assert covered <= main
-            assert set(covered) == set(main)
+            assert Counter(result.fixed) + union + Counter(result.spares) == main
+        if chosen is None:
+            check_trimmed(result, main, card_db, hero)
         expected_dropped = (stale,) if chosen and stale and stale not in main else ()
         assert result.dropped == expected_dropped

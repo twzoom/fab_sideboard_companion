@@ -7,18 +7,30 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Oldest supported patch (requires-python >= 3.14) and the newest 3.14.
+        # 3.14.0-3.14.6 have a frozen+slots dataclass bug the newer ones don't.
+        python: ["3.14.0", "3.14"]
+    name: check (Python ${{ matrix.python }})
+    env:
+      UV_PYTHON: ${{ matrix.python }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install WeasyPrint system libraries
         run: sudo apt-get update && sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
 
       - name: Install dependencies
         run: uv sync --all-extras --locked
+
+      - name: Show Python version
+        run: uv run python -VV
 
       # card.json (23 MB) is gitignored; the full-data tests skip without it.
       # The cache key is the tracked pin, so a new pin means a fresh download.

@@ -16,6 +16,9 @@ jobs:
     name: check (Python ${{ matrix.python }})
     env:
       UV_PYTHON: ${{ matrix.python }}
+      # Only uv's own builds: otherwise "3.14" matches the runner's
+      # preinstalled (older) 3.14 instead of the newest release.
+      UV_PYTHON_PREFERENCE: only-managed
     steps:
       - uses: actions/checkout@v5
 

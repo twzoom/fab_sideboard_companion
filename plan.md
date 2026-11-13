@@ -1000,9 +1000,10 @@ that is not `Done`.
   staged, decklist=None, loadout_choice=None)` → `session.commit()` (rollback on any error). Review: `deck_changes()`,
   `diff.human_summary()`, `split_notes`, `warnings`, a loadout picker when `staged.loadout` is a `NeedsChoice`
   (re-run `derive_default(corrected.default_loadout, db, hero, staged.kept_choice)` after a correction that moves
-  equipment); `staged.is_empty` = show "No changes". **Keep across reruns:** `ParsedExports`, `DeckChoice` / chosen
+  equipment); `staged.is_empty` = show "No changes" (still show split notes and
+  warnings). **Keep across reruns:** `ParsedExports`, `DeckChoice` / chosen
   `SyncTarget`, `StagedSync` (plain data, deck ids); never `Deck` rows. **Drop** the stage after confirm (a second
-  confirm is stale). **Errors to catch:** `ImportFailed` (parse, and the build inside `stage_sync`); `SyncError`,
+  confirm is stale or a harmless no-op). **Errors to catch:** `ImportFailed` (parse, and the build inside `stage_sync`); `SyncError`,
   with subclass `StaleSyncError` = re-pick or re-stage (missing open/target deck; at confirm: deck deleted or
   changed, link holder moved, newer deck for a new-deck stage, another card data version). Plain `SyncError`: deck
   without a version or no longer fitting the card data (stage); bad correction, empty/illegal loadout choice, or
@@ -1019,7 +1020,8 @@ that is not `Done`.
   new deck's diff is against an empty decklist of its hero (every card "added" with its zones); the NO_MATCH /
   NO_LINK reasons split by whether the export has a link. **Support changes:** repo `latest_version_id`,
   `newest_deck_id`, `update_deck`, `set_loadout_choice`; `engine`/`session`/`pinned_card_db` fixtures moved to
-  `tests/conftest.py`.
+  `tests/conftest.py`. **For M5:** syncs update `Deck.card_db_version`, so M5 must not use it as its
+  "card-DB review pending" marker (see T83).
 
 ### T27: Streamlit shell: import & deck view
 
@@ -1445,7 +1447,8 @@ that is not `Done`.
 ### T83: Apply card-db update through review
 
 - **Files:** `pkg/changes/review.py`, `tests/changes/test_db_update_review.py`
-- **Steps:** Errata and bans become causes; the deck's `card_db_version` is set on apply.
+- **Steps:** Errata and bans become causes; the deck's `card_db_version` is set on apply. Syncs (T26) also
+  set it, so it is not a "review pending" marker: track that separately.
 - **Done:** `test_erratum_preserve_default` passes.
 
 ### T84: New-hero suggestion

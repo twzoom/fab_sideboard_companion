@@ -11,7 +11,7 @@ never ``Deck`` rows: ``SyncTarget``, ``DeckChoice`` and ``StagedSync``.
 transaction and never commits; it refuses a stage that no longer matches the
 deck or the card data (``StaleSyncError``: re-stage), a bad correction and a
 missing or illegal loadout choice (``SyncError``). Drop the stage after a
-confirm: a second confirm of it is stale.
+confirm: a second confirm of it is stale or a harmless no-op.
 
 Rules (spec "Deck import & sync", owner decisions 2026-11-13):
 
@@ -395,8 +395,9 @@ class StagedSync:
         """Return whether an existing deck's sync changes nothing to review.
 
         No decklist, deck-fact or link change and no loadout to pick: the UI
-        can say "No changes". Confirming it still records the card data
-        version (no new version is added).
+        can say "No changes" (still showing split notes and warnings).
+        Confirming it still records the card data version (no new version
+        is added).
         """
         return (
             self.before is not None

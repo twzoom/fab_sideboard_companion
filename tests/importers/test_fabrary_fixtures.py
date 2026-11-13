@@ -30,19 +30,6 @@ def parse_cards(text: str) -> Counter[CardKey]:
     return counts
 
 
-def split_counts(
-    split: list[dict[str, str | int]],
-) -> tuple[Counter[CardKey], Counter[CardKey]]:
-    """Return the (main + side totals, side) counters of the split answer key."""
-    totals: Counter[CardKey] = Counter()
-    side: Counter[CardKey] = Counter()
-    for row in split:
-        key = CardKey(str(row["name"]), Pitch(int(row["pitch"])))
-        totals[key] += int(row["main"]) + int(row["side"])
-        side[key] += int(row["side"])
-    return totals, side
-
-
 def test_pdf_personal_fields_are_blank(deck1_pdf_path: Path) -> None:
     """Full Name, GEM ID and Pronouns have no text after their labels."""
     with pdfplumber.open(deck1_pdf_path) as pdf:
@@ -64,35 +51,66 @@ def test_pdf_metadata_holds_no_personal_data(deck1_pdf_path: Path) -> None:
 
 
 def test_no_real_deck_links(fabrary_dir: Path) -> None:
-    """Fixture files only link to the placeholder deck id."""
-    pattern = re.compile(rb"fabrary\.net/decks/([0-9A-Za-z]+)")
+    """Fixture files only link to, or mention, the placeholder deck id."""
+    link = re.compile(rb"fabrary\.net/decks/([0-9A-Za-z]+)")
+    bare = re.compile(rb"\b[0-9A-HJKMNP-TV-Z]{26}\b")
+    placeholder = PLACEHOLDER_ID.encode()
     for path in sorted(fabrary_dir.iterdir()):
-        for found in pattern.findall(path.read_bytes()):
-            assert found == PLACEHOLDER_ID.encode(), path.name
+        data = path.read_bytes()
+        for found in link.findall(data):
+            assert found == placeholder, path.name
+        if path.suffix == ".txt":
+            assert set(bare.findall(data)) <= {placeholder}, path.name
     assert PLACEHOLDER_ID in (fabrary_dir / "deck1.txt").read_text(encoding="utf-8")
 
 
 def test_split_totals_match_text_export(
-    deck1_text: str, deck1_split: list[dict[str, str | int]]
+    deck1_text: str, deck1_split_counts: tuple[Counter[CardKey], Counter[CardKey]]
 ) -> None:
-    """Main + side per card equals the text export's merged count."""
-    totals, side = split_counts(deck1_split)
-    assert totals == parse_cards(deck1_text)
-    assert sum(totals.values()) == 80
-    assert sum(side.values()) == 10
+    """Main + side per card equals the text export's count; the side is exact."""
+    main, side = deck1_split_counts
+    assert main + side == parse_cards(deck1_text)
+    assert sum(main.values()) == 70
+    assert +side == Counter(
+        {
+            CardKey("Astral Etchings", Pitch.RED): 2,
+            CardKey("Enigma Chimera", Pitch.BLUE): 3,
+            CardKey("Shimmering Mirage", Pitch.BLUE): 3,
+            CardKey("Phantasmal Footsteps"): 1,
+            CardKey("Crown of Reflection"): 1,
+        }
+    )
+
+
+def test_deck2_text_counts(deck2_text: str) -> None:
+    """Deck 2 has 80 cards, including the Demi-Hero and two Mandible Claws."""
+    counts = parse_cards(deck2_text)
+    assert sum(counts.values()) == 80
+    assert counts[CardKey("Levia, Redeemed", Pitch.WHITE)] == 1
+    assert counts[CardKey("Mandible Claw", Pitch.WHITE)] == 2
 
 
 @pytest.mark.slow
 def test_every_fixture_card_resolves(
-    deck1_text: str, deck2_text: str, deck1_split: list[dict[str, str | int]]
+    deck1_text: str,
+    deck2_text: str,
+    deck1_split_counts: tuple[Counter[CardKey], Counter[CardKey]],
 ) -> None:
-    """Every card of the fixtures is in the pinned card database."""
+    """Every card and hero of the fixtures is in the pinned card database."""
     version = (DEFAULT_DATA_DIR / "VERSION").read_text(encoding="utf-8").strip()
     if not (DEFAULT_DATA_DIR / version / "card.json").is_file():
         pytest.skip("pinned card.json not downloaded (scripts/fetch_cards.py)")
     db = CardDatabase.load(version)
+    main, side = deck1_split_counts
     keys = set(parse_cards(deck1_text)) | set(parse_cards(deck2_text))
-    keys |= set(split_counts(deck1_split)[0])
-    assert keys
+    keys |= set(main) | set(side)
+    for text in (deck1_text, deck2_text):
+        heroes = re.findall(r"^Hero: (.+)$", text, re.MULTILINE)
+        assert len(heroes) == 1
+        keys.add(CardKey(heroes[0], Pitch.WHITE))
+    assert {
+        CardKey("Zyggy Starlight"),
+        CardKey("Levia, Shadowborn Abomination"),
+    } <= keys
     missing = sorted(key for key in keys if key not in db)
     assert not missing

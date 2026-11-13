@@ -491,8 +491,9 @@ that is not `Done`.
   CreationDate, no XMP. `deck1_split.json` is `{"cards": [{"name", "pitch" (0 = none), "main", "side"}]}` sorted
   by name then pitch, 33 cards, main 70 + side 10 = 80; no hero (the API's `deckCards` doesn't list it; the hero
   is in `deck1.txt`) and no tokens. `tests/importers/conftest.py` fixtures: `fabrary_dir`, `deck1_text_path`,
-  `deck1_text`, `deck1_pdf_path`, `deck2_text_path`, `deck2_text`, `deck1_split_path`, `deck1_split` (list of
-  dicts). `tests/importers/test_fabrary_fixtures.py` holds a minimal `parse_cards` helper (T16 replaces it).
+  `deck1_text`, `deck1_pdf_path`, `deck2_text_path`, `deck2_text`, `deck1_split_path`,
+  `deck1_split_counts` (function-scoped `(main, side)` tuple of `Counter[CardKey]`, the T18 answer key).
+  `tests/importers/test_fabrary_fixtures.py` holds a minimal `parse_cards` helper (T16 replaces it).
   All fixture cards resolve in pinned v8.2.0. `pdfplumber` added as a core dependency (T17).
 
 ### T16: Fabrary text export parser

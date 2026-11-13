@@ -1,9 +1,13 @@
 """Fixtures for the Fabrary export samples in ``tests/fixtures/fabrary``."""
 
 import json
+from collections import Counter
 from pathlib import Path
 
 import pytest
+
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import Pitch
 
 FABRARY_DIR = Path(__file__).parents[1] / "fixtures" / "fabrary"
 
@@ -50,8 +54,16 @@ def deck1_split_path() -> Path:
     return FABRARY_DIR / "deck1_split.json"
 
 
-@pytest.fixture(scope="session")
-def deck1_split(deck1_split_path: Path) -> list[dict[str, str | int]]:
-    """Return Deck 1's true split: dicts with name, pitch (0 = none), main, side."""
+@pytest.fixture
+def deck1_split_counts(
+    deck1_split_path: Path,
+) -> tuple[Counter[CardKey], Counter[CardKey]]:
+    """Return Deck 1's true (main, side) counts per card key (answer key for T18)."""
     data = json.loads(deck1_split_path.read_text(encoding="utf-8"))
-    return data["cards"]
+    main: Counter[CardKey] = Counter()
+    side: Counter[CardKey] = Counter()
+    for row in data["cards"]:
+        key = CardKey(str(row["name"]), Pitch(int(row["pitch"])))
+        main[key] += int(row["main"])
+        side[key] += int(row["side"])
+    return main, side

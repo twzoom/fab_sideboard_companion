@@ -145,3 +145,5 @@ After creating/modifying Python files:
 - Hero text that changes deckbuilding or slots lives in small explicit tables (`domain/hero_restrictions.py`,
   `domain/hero_slots.py`) with a slow test checking the phrase against pinned `card.json`. Crouching Tiger is
   Ephemeral: use Goldfin Harpoon as the pitchless deck card in tests.
+- Fabrary fixtures (`tests/fixtures/fabrary/`) hold no real deck links or ids (placeholder only) and no personal
+  data (PDF name/GEM ID/pronoun fields blank); the folder is `-text` in `.gitattributes`. Never commit captures.

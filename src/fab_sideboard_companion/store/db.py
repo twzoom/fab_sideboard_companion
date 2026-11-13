@@ -8,6 +8,7 @@ CASCADE`` links of the deck tables rely on.
 """
 
 import os
+import re
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,6 +34,7 @@ APP_DIR_NAME = "fab-sideboard-companion"
 DB_FILE_NAME = "library.db"
 _MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 _ENGINES: dict[Path, Engine] = {}
+KEEP_BACKUPS = 5
 
 
 class DatabaseUpgradeError(RuntimeError):
@@ -201,6 +203,21 @@ def _check_known_revision(current: str | None, db_path: Path) -> None:
         raise DatabaseTooNewError(msg)
 
 
+def _prune_backups(db_path: Path, keep: int = KEEP_BACKUPS) -> None:
+    """Delete all but the ``keep`` newest backups of this database file."""
+    pattern = re.compile(
+        rf"{re.escape(db_path.name)}\.(\d{{8}}T\d{{12}}Z)(?:-(\d+))?\.bak"
+    )
+    found: list[tuple[str, int, Path]] = []
+    for candidate in db_path.parent.iterdir():
+        match = pattern.fullmatch(candidate.name)
+        if match and candidate.is_file():
+            found.append((match.group(1), int(match.group(2) or 0), candidate))
+    found.sort()
+    for _stamp, _number, old in found[: max(len(found) - keep, 0)]:
+        old.unlink(missing_ok=True)
+
+
 def upgrade_database(path: str | Path | None = None) -> Path | None:
     """Bring the database to the newest schema; return the backup path, if any.
 
@@ -210,7 +227,9 @@ def upgrade_database(path: str | Path | None = None) -> Path | None:
     A database from a newer app version raises ``DatabaseTooNewError`` without a
     backup. If the upgrade fails, the backup is restored over the file and
     ``DatabaseUpgradeError`` (naming the backup) is raised, so the app stays on
-    the old data. A failed creation of a new file removes the file.
+    the old data. A failed creation of a new file removes the file. After a
+    successful upgrade only the newest ``KEEP_BACKUPS`` (5) backups of this file
+    are kept; nothing is deleted after a failure.
     """
     db_path = resolve_db_path(path)
     existed = db_path.exists()
@@ -243,11 +262,14 @@ def upgrade_database(path: str | Path | None = None) -> Path | None:
                 db_path.unlink(missing_ok=True)
             msg = f"Creating the database {db_path} failed ({error})."
         raise DatabaseUpgradeError(msg, backup) from error
+    if backup is not None:
+        _prune_backups(db_path)
     return backup
 
 
 __all__ = [
     "DB_ENV_VAR",
+    "KEEP_BACKUPS",
     "DatabaseTooNewError",
     "DatabaseUpgradeError",
     "alembic_config",

@@ -1,12 +1,16 @@
 """Tests for the decklist diff shown on a sync (T25)."""
 
 import dataclasses
-from typing import TYPE_CHECKING
+from collections import Counter
+from typing import TYPE_CHECKING, cast
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.changes.diff import (
+    ZONE_PAIRS,
     CardChange,
     DecklistDiff,
     Move,
@@ -152,13 +156,19 @@ def test_count_changed_in_each_zone(
             {"default_loadout": {HEAD: 1}},
             {"side_equipment": {HEAD: 1}},
             Move(HEAD, LOADOUT, SIDE_EQUIPMENT, 1),
-            "Teklo Base Head: 1 copy moved from default loadout to sideboard equipment",
+            (
+                "Teklo Base Head: 1 copy moved from main-deck equipment to sideboard "
+                "equipment"
+            ),
         ),
         (
             {"side_equipment": {HEAD: 1}},
             {"default_loadout": {HEAD: 1}},
             Move(HEAD, SIDE_EQUIPMENT, LOADOUT, 1),
-            "Teklo Base Head: 1 copy moved from sideboard equipment to default loadout",
+            (
+                "Teklo Base Head: 1 copy moved from sideboard equipment to main-deck "
+                "equipment"
+            ),
         ),
     ],
     ids=["to_sideboard", "to_loadout"],
@@ -170,7 +180,7 @@ def test_equipment_moves(
     move: Move,
     line: str,
 ) -> None:
-    """Equipment between the default loadout and the sideboard moves."""
+    """Equipment between main-deck and sideboard equipment moves."""
     result = diff(deck(card_db, **old), deck(card_db, **new))
     assert result.moves == (move,)
     assert (result.added, result.cut, result.count_changed) == ((), (), ())
@@ -341,7 +351,7 @@ def test_reclassified_card_is_not_a_move(card_db: CardDatabase) -> None:
     assert result.human_summary() == (
         (
             "Evo Battery Pack (yellow): 2 copies, zones changed: -2 in main, "
-            "+2 in default loadout"
+            "+2 in main-deck equipment"
         ),
     )
 
@@ -389,7 +399,10 @@ def test_human_summary_groups(card_db: CardDatabase) -> None:
         "Levia, Redeemed: added, 1 copy in Demi-Heroes",
         "Singularity (red): cut, 3 copies: 2 from main, 1 from sideboard",
         "Ball Lightning (red): 1 copy moved from main to sideboard",
-        "Teklo Base Head: 1 copy moved from default loadout to sideboard equipment",
+        (
+            "Teklo Base Head: 1 copy moved from main-deck equipment to sideboard "
+            "equipment"
+        ),
         "Ball Lightning (red): 2 copies, was 3; -1 in main",
         "Ball Lightning (yellow): 3 copies, was 2; +1 in sideboard",
     )
@@ -419,3 +432,113 @@ def test_diff_rejects_unsorted_changes() -> None:
         DecklistDiff(changes=(red, red))
     with pytest.raises(ValueError, match="two different heroes"):
         DecklistDiff(hero_changed=(DASH, DASH))
+
+
+def test_zone_count_rejects_bad_values() -> None:
+    """A zone count needs a ``DeckZone`` and counts of 0 or more."""
+    with pytest.raises(ValueError, match="must not be negative"):
+        ZoneCount(MAIN, -1, 2)
+    with pytest.raises(ValueError, match="must not be negative"):
+        ZoneCount(MAIN, 2, -1)
+    with pytest.raises(TypeError, match="must be a DeckZone"):
+        ZoneCount(cast("DeckZone", "main"), 1, 2)
+
+
+@pytest.mark.parametrize(
+    ("zones", "match"),
+    [
+        pytest.param((), "at least one zone", id="empty"),
+        pytest.param(
+            (ZoneCount(SIDE, 0, 1), ZoneCount(MAIN, 1, 0)),
+            "DeckZone order",
+            id="unordered",
+        ),
+        pytest.param(
+            (ZoneCount(MAIN, 0, 2), ZoneCount(MAIN, 1, 0)),
+            "DeckZone order",
+            id="repeated",
+        ),
+        pytest.param(
+            (ZoneCount(MAIN, 1, 2), ZoneCount(SIDE, 0, 0)),
+            "zone with no copies",
+            id="zero_zone",
+        ),
+        pytest.param((ZoneCount(MAIN, 2, 2),), "no zone that changed", id="no_delta"),
+    ],
+)
+def test_card_change_rejects_bad_zones(
+    zones: tuple[ZoneCount, ...], match: str
+) -> None:
+    """A change must list each zone once, in order, with copies and a delta."""
+    with pytest.raises(ValueError, match=match):
+        CardChange(BALL_RED, zones)
+
+
+def test_card_change_and_diff_need_tuples() -> None:
+    """Lists are rejected, so a rebuilt change stays hashable and immutable."""
+    zones = [ZoneCount(MAIN, 0, 1)]
+    with pytest.raises(TypeError, match="zones must be a tuple"):
+        CardChange(BALL_RED, cast("tuple[ZoneCount, ...]", zones))
+    change = CardChange(BALL_RED, tuple(zones))
+    with pytest.raises(TypeError, match="changes must be a tuple"):
+        DecklistDiff(changes=cast("tuple[CardChange, ...]", [change]))
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "count", "match"),
+    [
+        pytest.param(MAIN, SIDE, 0, "at least 1", id="zero"),
+        pytest.param(MAIN, SIDE, -1, "at least 1", id="negative"),
+        pytest.param(MAIN, LOADOUT, 1, "zone pair", id="across_pairs"),
+        pytest.param(MAIN, MAIN, 1, "zone pair", id="same_zone"),
+        pytest.param(DEMI, MAIN, 1, "zone pair", id="demi_heroes"),
+    ],
+)
+def test_move_rejects_bad_values(
+    source: DeckZone, target: DeckZone, count: int, match: str
+) -> None:
+    """A move needs at least one copy and a ``ZONE_PAIRS`` pair."""
+    with pytest.raises(ValueError, match=match):
+        Move(BALL_RED, source, target, count)
+
+
+_ZONE_COUNTS = st.tuples(st.integers(0, 4), st.integers(0, 4))
+
+
+@settings(max_examples=500, deadline=None, derandomize=True)
+@given(st.fixed_dictionaries(dict.fromkeys(DeckZone, _ZONE_COUNTS)))
+def test_card_change_arithmetic(counts: dict[DeckZone, tuple[int, int]]) -> None:
+    """Moves and residual explain every zone's delta, maximally and exactly."""
+    zones = tuple(
+        ZoneCount(zone, *counts[zone]) for zone in DeckZone if any(counts[zone])
+    )
+    if not any(count.delta for count in zones):
+        return
+    change = CardChange(BALL_RED, zones)
+    by_zone = {count.zone: count for count in zones}
+    explained: Counter[DeckZone] = Counter()
+    for move in change.moves:
+        explained[move.source] -= move.count
+        explained[move.target] += move.count
+        assert move.count <= by_zone[move.source].before
+        assert move.count <= by_zone[move.target].after
+    for zone, delta in change.residual:
+        explained[zone] += delta
+    for zone in DeckZone:
+        assert explained[zone] == (by_zone[zone].delta if zone in by_zone else 0)
+    residual = dict(change.residual)
+    assert sum(residual.values()) == change.after - change.before
+    for first, second in ZONE_PAIRS:
+        assert residual.get(first, 0) * residual.get(second, 0) >= 0
+    if change.is_added or change.is_cut:
+        assert change.moves == ()
+    moved_only = bool(change.moves) and not change.residual
+    kinds = [
+        change.is_added,
+        change.is_cut,
+        change.is_count_changed,
+        change.is_rezoned,
+        moved_only,
+    ]
+    assert kinds.count(True) == 1
+    assert DecklistDiff(changes=(change,)).human_summary()

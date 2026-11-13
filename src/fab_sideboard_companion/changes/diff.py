@@ -52,12 +52,18 @@ ZONE_PAIRS: tuple[tuple[DeckZone, DeckZone], ...] = (
 
 ZONE_LABELS: dict[DeckZone, str] = {
     DeckZone.MAIN: "main",
-    DeckZone.DEFAULT_LOADOUT: "default loadout",
+    DeckZone.DEFAULT_LOADOUT: "main-deck equipment",
     DeckZone.SIDE_CARDS: "sideboard",
     DeckZone.SIDE_EQUIPMENT: "sideboard equipment",
     DeckZone.DEMI_HEROES: "Demi-Heroes",
 }
-"""How ``human_summary`` names each zone."""
+"""How ``human_summary`` names each zone.
+
+``default_loadout`` holds Fabrary's main-deck equipment (spares included), not
+the derived default loadout (``derive_default``), hence its label.
+"""
+
+_ZONE_ORDER: dict[DeckZone, int] = {zone: index for index, zone in enumerate(DeckZone)}
 
 
 @dataclass(frozen=True)
@@ -67,6 +73,15 @@ class ZoneCount:
     zone: DeckZone
     before: int
     after: int
+
+    def __post_init__(self) -> None:
+        """Reject a zone that is not a ``DeckZone`` and negative counts."""
+        if not isinstance(self.zone, DeckZone):
+            msg = f"ZoneCount zone must be a DeckZone, got {self.zone!r}"
+            raise TypeError(msg)
+        if self.before < 0 or self.after < 0:
+            msg = f"ZoneCount counts must not be negative, got {self!r}"
+            raise ValueError(msg)
 
     @property
     def delta(self) -> int:
@@ -83,17 +98,56 @@ class Move:
     target: DeckZone
     count: int
 
+    def __post_init__(self) -> None:
+        """Reject a count below 1 and zones that are not a ``ZONE_PAIRS`` pair."""
+        if self.count < 1:
+            msg = f"Move count must be at least 1, got {self.count}"
+            raise ValueError(msg)
+        pair = (self.source, self.target)
+        if pair not in ZONE_PAIRS and pair[::-1] not in ZONE_PAIRS:
+            msg = f"Move needs a zone pair from ZONE_PAIRS, got {pair}"
+            raise ValueError(msg)
+
 
 @dataclass(frozen=True)
 class CardChange:
     """How one key's copies changed (see the module docstring).
 
     ``zones`` holds every zone the key is in, in either version (unchanged
-    zones too, so the totals add up), in ``DeckZone`` order.
+    zones too, so the totals add up), in ``DeckZone`` order. Construction
+    checks this shape, so a change rebuilt from stored rows fails loudly.
     """
 
     key: CardKey
     zones: tuple[ZoneCount, ...]
+
+    def __post_init__(self) -> None:
+        """Reject zones that are empty, unordered, repeated, zero or unchanged.
+
+        Raises:
+            TypeError: ``zones`` is not a tuple.
+            ValueError: no zones; zones not strictly in ``DeckZone`` order; a
+                zone with 0 copies before and after; no zone changed.
+
+        """
+        if not isinstance(self.zones, tuple):
+            msg = f"CardChange zones must be a tuple, got {type(self.zones).__name__}"
+            raise TypeError(msg)
+        if not self.zones:
+            msg = f"CardChange for {self.key} needs at least one zone"
+            raise ValueError(msg)
+        order = [_ZONE_ORDER[count.zone] for count in self.zones]
+        if any(a >= b for a, b in pairwise(order)):
+            msg = (
+                f"CardChange zones for {self.key} must be in DeckZone order, once each"
+            )
+            raise ValueError(msg)
+        if any(not count.before and not count.after for count in self.zones):
+            msg = f"CardChange for {self.key} lists a zone with no copies"
+            raise ValueError(msg)
+        if not any(count.delta for count in self.zones):
+            msg = f"CardChange for {self.key} has no zone that changed"
+            raise ValueError(msg)
 
     @property
     def before(self) -> int:
@@ -178,6 +232,10 @@ class DecklistDiff:
 
     def __post_init__(self) -> None:
         """Reject unsorted or repeated keys and a hero "change" to itself."""
+        if not isinstance(self.changes, tuple):
+            name = type(self.changes).__name__
+            msg = f"DecklistDiff changes must be a tuple, got {name}"
+            raise TypeError(msg)
         keys = [change.key for change in self.changes]
         if any(a >= b for a, b in pairwise(keys)):
             msg = "DecklistDiff changes must be sorted by key, each key once"
@@ -221,14 +279,14 @@ class DecklistDiff:
 
         Groups, in order: hero, added, cut, moved, count changes, other zone
         changes (``rezoned``); keys sorted by name, then pitch. Zones are named
-        by ``ZONE_LABELS``. Examples::
+        by ``ZONE_LABELS``. Other zone changes read ``K: 2 copies, zones
+        changed: -2 in main, +2 in main-deck equipment``. Examples::
 
             Hero changed from Dash, Inventor Extraordinaire to Puffin
             Copper Cog (blue): added, 2 copies in main
             Singularity (red): cut, 3 copies: 2 from main, 1 from sideboard
             Ball Lightning (red): 1 copy moved from main to sideboard
             Ball Lightning (red): 2 copies, was 3; -1 in main
-            Evo Recall (blue): 1 copy, zones changed: -1 in main, +1 in default loadout
         """
         lines: list[str] = []
         if self.hero_changed is not None:

@@ -930,10 +930,14 @@ that is not `Done`.
   `diff(old: DeckList, new: DeckList) -> DecklistDiff` (no card data needed; deterministic). **Data** (frozen
   dataclasses, no slots, tuples only; the record is just the fields, everything else is derived properties):
   `DecklistDiff(hero_changed: tuple[CardKey, CardKey] | None, changes: tuple[CardChange, ...])`, `changes`
-  sorted by key (name, then pitch; white before red), one per key whose count changed in any zone (validated in
-  `__post_init__`); `CardChange(key, zones: tuple[ZoneCount, ...])` holds every zone the key is in in either
-  version (unchanged zones too, so totals add up), in `DeckZone` order; `ZoneCount(zone: DeckZone, before, after)`
-  (`.delta`); `Move(key, source, target, count)`. **Semantics (PM decisions 2026-11-13):** per `CardKey`;
+  sorted by key (name, then pitch; white before red), one per key whose count changed in any zone; `CardChange(key, zones: tuple[ZoneCount, ...])` holds every
+  zone the key is in in either version (unchanged zones too, so totals add up), in `DeckZone` order;
+  `ZoneCount(zone: DeckZone, before, after)` (`.delta`); `Move(key, source, target, count)`. **Every
+  `__post_init__` validates** (review round 1), so M5 rows rebuilt into these fail loudly: `ZoneCount` needs a
+  `DeckZone` (`TypeError`) and counts >= 0; `CardChange` needs a tuple (`TypeError`) of at least one zone,
+  strictly in `DeckZone` order (no repeats), no zone with 0 before and after, and at least one nonzero delta;
+  `Move` needs count >= 1 and a `ZONE_PAIRS` pair either way round; `DecklistDiff` needs a tuple of `changes`
+  sorted by key, each key once, and a `hero_changed` of two different heroes (else `ValueError`). **Semantics (PM decisions 2026-11-13):** per `CardKey`;
   `is_added` (old total 0), `is_cut` (new total 0), `is_count_changed` (both > 0, totals differ); `moves` within
   `ZONE_PAIRS` = `main`<->`side_cards` and `default_loadout`<->`side_equipment` (A to B: min(decrease in A,
   increase in B)); `demi_heroes` has no partner. `residual`: `(zone, delta)` per zone not explained by moves
@@ -944,16 +948,24 @@ that is not `Done`.
   its residual. Added/cut keys never move. `DecklistDiff` views: `is_empty`, `added`, `cut`, `count_changed`,
   `moves` (by key, then pair order), `rezoned`. **`human_summary() -> tuple[str, ...]`**: `()` when empty (the UI
   shows its own "No changes"); one line per item, grouped hero, added, cut, moved, count changes, other zone
-  changes; zone names from `ZONE_LABELS` ("main", "default loadout", "sideboard", "sideboard equipment",
-  "Demi-Heroes"); keys via `str(CardKey)` ("Name (red)", white bare); "1 copy"/"N copies". Lines:
+  changes; zone names from `ZONE_LABELS` ("main", "main-deck equipment", "sideboard", "sideboard equipment",
+  "Demi-Heroes"; owner decision 2026-11-13: `default_loadout` holds Fabrary's main-deck equipment, spares
+  included, so "default loadout" wording is reserved for reports of what `derive_default` changes); keys via `str(CardKey)` ("Name (red)", white bare); "1 copy"/"N copies". Lines:
   `Hero changed from A to B`; `K: added, 2 copies in main` / `K: added, 3 copies: 2 in main, 1 in sideboard`;
   `K: cut, 2 copies from main` (same split form with "from"); `K: 1 copy moved from main to sideboard`;
   `K: 2 copies, was 3; -1 in main` (residual deltas signed, comma-joined); `K: 2 copies, zones changed: -2 in
-  main, +2 in default loadout`. A key with a move and a count change gets both lines. **Moved `DeckZone`** from
+  main, +2 in main-deck equipment`. Grouping by kind stays (PM, review round 1): M5's causes are per kind
+  (move: Preserve, count: Follow). A key with a move and a count change gets both lines. **Moved `DeckZone`** from
   `store/models.py` to `domain/decklist.py` (store imports it; values unchanged, no migration) so the engine
   diff needs no store import. For T26: `stage_sync` returns `diff(latest_version(...), imported.decklist)`; the
-  hero change is `hero_changed`. For M5: record `changes` (key, zone, before, after rows) plus `hero_changed`;
-  moves/residuals are derived.
+  hero change is `hero_changed`. **Boundary with T18's split notes (review round 1):** the sync review shows the
+  diff and drops T18's `NEW_CARD`/`COUNT_CHANGED` notes (the diff reports the same facts); only
+  `UNUSED_SIDEBOARD`/`SIZE_MISMATCH` (PDF split inference) are shown beside it. T18's code is unchanged.
+  **Reclassification:** `latest_version` raises `DeckListError` when a stored card no longer fits the current card
+  data, so the `rezoned`/cross-pair paths are reachable only when the old version is rebuilt with its old card
+  data; T26/M5 must not assume `rezoned` shows up on its own after a card-DB update. For M5: record `changes`
+  (key, zone, before, after rows) plus `hero_changed`; moves/residuals are derived. Tests include a hypothesis
+  property test of the move/residual arithmetic (`test_card_change_arithmetic`, 500 derandomized examples).
 
 ### T26: Sync service (M1–M4 behaviour)
 
@@ -969,7 +981,8 @@ that is not `Done`.
   or "new deck". 2. `stage_sync(deck, parsed)` calls `build_deck` with the deck's last approved split for a
   text-only export (it carries over) or `None` with a PDF (the split is re-inferred; the moves show up in the diff
   as proposed changes the user confirms; the PDF's matchups are not imported) and returns the diff (T25) without
-  saving. 3. `confirm_sync` creates a new
+  saving. The review shows the diff (`human_summary`) and drops T18's `NEW_CARD`/`COUNT_CHANGED` split notes,
+  which repeat it; only `UNUSED_SIDEBOARD`/`SIZE_MISMATCH` notes (PDF inference) are shown beside it. 3. `confirm_sync` creates a new
   DeckVersion. Link rule (also for a new deck): a deck updated or created from an export with a link takes that
   link, replacing its own; any other deck holding it has it cleared, with a note in the review, and keeps
   everything else.

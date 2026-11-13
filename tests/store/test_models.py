@@ -11,13 +11,12 @@ from sqlalchemy.exc import IntegrityError, StatementError
 from sqlmodel import Session, select
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.decklist import DeckList
+from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
 from fab_sideboard_companion.domain.enums import Format, Pitch, TurnOrder
 from fab_sideboard_companion.store.models import (
     Deck,
     DeckVersion,
     DeckVersionCard,
-    DeckZone,
     decklist_from_rows,
     decode_choice,
     encode_choice,

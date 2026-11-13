@@ -19,7 +19,7 @@ import sqlalchemy as sa
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DBAPIError, OperationalError
 from sqlmodel import SQLModel
 
 from fab_sideboard_companion.store import db
@@ -316,8 +316,10 @@ def test_database_made_without_migrations_is_refused(tmp_path: Path) -> None:
             "CREATE TABLE deckversion (id INTEGER)",
             "CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)",
         ],
+        ["CREATE TABLE DeckVersionCard (id INTEGER)"],
+        ["CREATE TABLE marker (x)", "CREATE VIEW deck AS SELECT x FROM marker"],
     ],
-    ids=["one-app-table", "empty-version-table"],
+    ids=["one-app-table", "empty-version-table", "other-case", "view"],
 )
 def test_any_app_table_without_a_version_is_refused(
     tmp_path: Path, statements: list[str]
@@ -394,6 +396,11 @@ def test_failure_message_is_one_line_and_chains_the_error(
 def test_failure_reason_is_type_and_first_line() -> None:
     assert db._reason(ValueError("first\nsecond")) == "ValueError: first"
     assert db._reason(ValueError()) == "ValueError"
+    wrapped = DBAPIError("SELECT 1", None, ValueError("inner"))
+    assert db._reason(wrapped) == "ValueError: inner"
+    wrapped.orig = None
+    assert db._reason(wrapped).startswith("DBAPIError: ")
+    assert "NoneType" not in db._reason(wrapped)
     long = db._reason(ValueError("x" * 1000))
     assert len(long) <= len("ValueError: ") + 200
     assert long.endswith("...")

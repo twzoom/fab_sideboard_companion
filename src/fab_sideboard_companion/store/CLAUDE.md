@@ -22,8 +22,9 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `foreign_key_check` before commit. `upgrade_database(path)` backs up (`<db>.<UTC>.bak`) only when a
   file exists and is not at head; a failure restores the backup and raises `DatabaseUpgradeError` (`.backup`; the
   message has only the error type + first line, `error.orig` for a `DBAPIError`, the full error is `__cause__`); an
-  unknown revision raises `DatabaseTooNewError`. A file with no version but any of the app's tables
-  (`SQLModel.metadata`, which `db.py` fills by importing `store.models`; unrelated tables don't count) raises
+  unknown revision raises `DatabaseTooNewError`. A file with no version but any of the app's tables, as a table or
+  view in any case (`SQLModel.metadata`, which `db.py` fills by importing `store.models`; unrelated tables don't
+  count) raises
   `UnversionedDatabaseError` (a `DatabaseUpgradeError`, `.backup` None): no backup, nothing changed, never
   auto-stamped. `env.py` rejects `-x`/`sqlalchemy.url`, renders app types as `sa.String(n)`/`sa.DateTime()`
   (`render_item`); run ruff on a new revision (import order).

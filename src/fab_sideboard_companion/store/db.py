@@ -220,9 +220,10 @@ def _check_known_revision(current: str | None, db_path: Path) -> None:
 
 
 def _table_names(db_path: Path) -> set[str]:
+    """Return the names of the file's tables and views."""
     with closing(sqlite3.connect(db_path)) as connection:
         rows = connection.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table'"
+            "SELECT name FROM sqlite_master WHERE type IN ('table', 'view')"
         ).fetchall()
     return {row[0] for row in rows}
 
@@ -230,13 +231,15 @@ def _table_names(db_path: Path) -> set[str]:
 def _check_versioned(current: str | None, db_path: Path) -> None:
     """Refuse a file that holds app tables but no schema version (nothing changed).
 
-    Only the app's own tables (``SQLModel.metadata``, filled by importing
-    ``store.models``) count: a file with no tables, or only unrelated ones, is
+    Only the app's own table names (``SQLModel.metadata``, filled by importing
+    ``store.models``) count, as a table or a view and in any case (SQLite names
+    are case-insensitive): a file with no tables, or only unrelated ones, is
     upgraded normally.
     """
     if current is not None:
         return
-    found = sorted(_table_names(db_path) & set(Deck.metadata.tables))
+    app_tables = {name.lower() for name in Deck.metadata.tables}
+    found = sorted(n for n in _table_names(db_path) if n.lower() in app_tables)
     if found:
         msg = (
             f"The database {db_path} holds this app's tables ({', '.join(found)}) "
@@ -249,7 +252,9 @@ def _check_versioned(current: str | None, db_path: Path) -> None:
 
 def _reason(error: BaseException) -> str:
     """Return a one-line summary: the error type and its message's first line."""
-    cause = error.orig if isinstance(error, DBAPIError) else error
+    cause = error
+    if isinstance(error, DBAPIError) and error.orig is not None:
+        cause = error.orig
     lines = str(cause).strip().splitlines()
     first = lines[0].strip() if lines else ""
     if len(first) > _MAX_REASON_LENGTH:

@@ -16,17 +16,15 @@ version. The working process is the `pm-task-loop` skill (`.claude/skills/pm-tas
   - backup retention (`_prune_backups`, `KEEP_BACKUPS=5`): similar DB names (`library.db` vs `library.db2`),
     `-N` suffix order, unparsable names, and that it never deletes the backup just made;
   - a DB that has the tables (from `create_all`) but no `alembic_version`: what does `upgrade_database` do?
-- "Next up" in plan.md already says T24; review T23 first. Push T23 after its review passes.
-- **Uncommitted working-tree edits from a `/doctor` cleanup (owner reviews and commits them):**
-  - `CLAUDE.md` was trimmed (package layout table, derivable stack and command lines).
-  - The store and importer gotchas moved to `src/fab_sideboard_companion/store/CLAUDE.md` and
-    `src/fab_sideboard_companion/importers/CLAUDE.md`, and the pm-task-loop skill now says subsystem gotchas go
-    there.
-  - Agents must stage only their own files, so these stay out of their commits.
+- "Next up" in plan.md already says T24; review T23 first. T23 is already pushed, so review fixes land as new
+  commits on top.
+- **CLAUDE.md restructure (committed in 2cec9d8):**
+  - The store and importer gotchas now live in `src/fab_sideboard_companion/store/CLAUDE.md` and
+    `src/fab_sideboard_companion/importers/CLAUDE.md`.
   - Tell every author/reviewer working on store or importers (including the T23 reviewer) to read the
     folder's `CLAUDE.md`. A nested `CLAUDE.md` does not load for `tests/` edits on its own.
-- The superseded stash ("partial spec.md edit for import decisions") can be dropped by the owner with
-  `git stash drop` (the agent is blocked from doing it).
+  - New subsystem gotchas go there, not in the root `CLAUDE.md`.
+- main is fully pushed; the stash is empty.
 
 ## Owner decisions this session (all written into spec/plan/Status notes)
 

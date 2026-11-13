@@ -47,6 +47,7 @@ BOLFAR = CardKey("Bolfar, Bear Hands")  # can't equip weapons
 GRAVY = CardKey("Gravy Bones, Shipwrecked Looter")
 COMPASS = CardKey("Compass of Sunken Depths")  # off-hand
 TALISHAR = CardKey("Talishar, the Lost Prince")  # generic 2H
+POLLY = CardKey("Polly Cranka")  # Perched companion ally: off-hand
 
 
 def codes(loadout: Loadout, db: CardDatabase, hero: CardKey = DORINTHEA) -> list[str]:
@@ -65,6 +66,11 @@ def codes(loadout: Loadout, db: CardDatabase, hero: CardKey = DORINTHEA) -> list
             id="legal-full",
         ),
         pytest.param(Loadout(), [], id="legal-empty"),
+        pytest.param(Loadout(hands=(BALL_BREAKER, POLLY)), [], id="legal-perched"),
+        pytest.param(
+            Loadout(hands=(ANOTHOS, POLLY)), [HANDS_OVERFULL], id="2h-plus-perched"
+        ),
+        pytest.param(Loadout(head=POLLY), [WRONG_ZONE], id="perched-in-head"),
         pytest.param(Loadout(hands=(ANOTHOS,)), [], id="legal-2h"),
         pytest.param(Loadout(hands=(PARRY_BLADE, BALL_BREAKER)), [], id="legal-two-1h"),
         pytest.param(
@@ -288,6 +294,13 @@ def empty_slots(
             {BALL_BREAKER: 2},
             {"hands": [BALL_BREAKER]},
             id="second-copy-fits-free-hand",
+        ),
+        pytest.param(
+            DORINTHEA,
+            Loadout(hands=(BALL_BREAKER,)),
+            {BALL_BREAKER: 1, POLLY: 1},
+            {"hands": [POLLY]},
+            id="perched-companion-fits-free-hand",
         ),
         pytest.param(
             DORINTHEA,

@@ -21,6 +21,7 @@ HEAD = CardKey("Teklo Base Head")
 BLASTER = CardKey("Teklo Blaster")
 LEGS = CardKey("Achilles Accelerator")
 ARAKNI = CardKey("Arakni, Redback")
+POLLY = CardKey("Polly Cranka")  # Perched companion: off-hand loadout item
 
 
 def mixed(db: CardDatabase) -> DeckList:
@@ -89,6 +90,23 @@ def test_token_message_is_clear(card_db: CardDatabase) -> None:
     """The token error names the card and the fix."""
     with pytest.raises(DeckListError, match=r"Agility is a token"):
         DeckList(DASH, card_db, main={CardKey("Agility"): 1})
+
+
+def test_perched_companion_is_loadout_equipment(card_db: CardDatabase) -> None:
+    """A Perched companion goes in the loadout zones, never the match deck."""
+    deck = DeckList(
+        DASH,
+        card_db,
+        main={BALL_LIGHTNING: 3},
+        default_loadout={POLLY: 1},
+        side_equipment={POLLY: 1},
+    )
+    assert deck.decklist_total == 5
+    assert deck.match_deck_count == 3
+    with pytest.raises(DeckListError, match="Polly Cranka"):
+        DeckList(DASH, card_db, main={POLLY: 1})
+    with pytest.raises(DeckListError, match="Polly Cranka"):
+        DeckList(DASH, card_db, side_cards={POLLY: 1})
 
 
 @pytest.mark.parametrize("name", ["Marked", "Treasure Island"])

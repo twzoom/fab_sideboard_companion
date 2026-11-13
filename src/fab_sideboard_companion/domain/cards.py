@@ -159,16 +159,26 @@ class Card(BaseModel):
         return "equipment" in self.types and not self.types.isdisjoint(_PLAYABLE_TYPES)
 
     @property
+    def is_perched(self) -> bool:
+        """A card with the Perched keyword and a hand use (a perched companion).
+
+        ``Polly Cranka`` and ``Sticky Fingers`` (``Companion - Off-Hand Ally``)
+        start the game equipped in an off-hand slot. Owner decision: they are
+        loadout equipment (``is_equipment``), not deck cards.
+        """
+        return "perched" in self.keywords and self.hand_use is not None
+
+    @property
     def is_equipment(self) -> bool:
         """Loadout equipment for a zone or hand slot (incl. off-hand, quiver).
 
-        Deck equipment (``is_deck_equipment``) and back faces are not loadout
-        equipment.
+        Includes perched companions (``is_perched``). Deck equipment
+        (``is_deck_equipment``) and back faces are not loadout equipment.
         """
-        return (
-            "equipment" in self.types
-            and not self.is_deck_equipment
-            and not self.is_back_face
+        if self.is_back_face:
+            return False
+        return self.is_perched or (
+            "equipment" in self.types and not self.is_deck_equipment
         )
 
     @property

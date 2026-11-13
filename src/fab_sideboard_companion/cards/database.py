@@ -5,6 +5,8 @@ from the pinned official card vault snapshot (``cards/legality.py``).
 """
 
 import difflib
+import hashlib
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
@@ -27,12 +29,19 @@ if TYPE_CHECKING:
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[3] / "data" / "cards"
 """``data/cards`` of the project checkout (the package uses a src layout)."""
 
+CARD_POINTER = "card.sha256"
+"""File in ``data/cards`` pinning each card.json: ``<sha256>  <version>/card.json``."""
+
 _MAX_SUGGESTIONS = 3
 _CUTOFF = 0.6
 
 
 class CardDataMissingError(FileNotFoundError):
     """The pinned ``card.json`` has not been downloaded."""
+
+
+class CardDataError(ValueError):
+    """The card data is not the pinned file, or its pin is missing or malformed."""
 
 
 class UnknownCardError(LookupError):
@@ -61,6 +70,61 @@ def _check_card_data(path: Path) -> None:
         raise CardDataMissingError(msg)
 
 
+def pinned_card_sha256(data_dir: Path, version: str) -> str:
+    """Return the pinned SHA-256 of ``<version>/card.json`` from ``card.sha256``.
+
+    ``data_dir/card.sha256`` is tracked and in ``sha256sum`` format, one line
+    per pinned version. ``scripts/fetch_cards.py`` checks downloads against it.
+
+    Raises:
+        CardDataError: if the file is missing or malformed, or has no line for
+            ``version``.
+
+    """
+    pointer = data_dir / CARD_POINTER
+    if not pointer.is_file():
+        msg = f"card data pin not found at {pointer}"
+        raise CardDataError(msg)
+    pins: dict[str, str] = {}
+    for line in pointer.read_text(encoding="utf-8").splitlines():
+        parts = line.split()
+        if not parts:
+            continue
+        if len(parts) != len(("sha256", "path")) or not re.fullmatch(
+            r"[0-9a-f]{64}", parts[0]
+        ):
+            msg = f"{pointer}: expected lines '<sha256>  <version>/card.json'"
+            raise CardDataError(msg)
+        pins[parts[1]] = parts[0]
+    expected = pins.get(f"{version}/card.json")
+    if expected is None:
+        msg = f"{pointer}: no pinned SHA-256 for {version}/card.json"
+        raise CardDataError(msg)
+    return expected
+
+
+def check_card_data(data_dir: Path, version: str) -> Path:
+    """Check ``<data_dir>/<version>/card.json`` against its pin; return its path.
+
+    Raises:
+        CardDataMissingError: if the file has not been downloaded.
+        CardDataError: if the pin is missing, or the file does not match it
+            (partly downloaded, edited by hand, or another version).
+
+    """
+    path = data_dir / version / "card.json"
+    _check_card_data(path)
+    expected = pinned_card_sha256(data_dir, version)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest != expected:
+        msg = (
+            f"{path}: SHA-256 mismatch: expected {expected}, got {digest}; "
+            "run `uv run python scripts/fetch_cards.py` to download it again"
+        )
+        raise CardDataError(msg)
+    return path
+
+
 class CardDatabase:
     """Read-only card database over ``dict[CardKey, Card]``.
 
@@ -83,7 +147,8 @@ class CardDatabase:
         """Load a ``card.json`` file, with legality from a vault snapshot.
 
         ``legality`` is a snapshot file or a loaded snapshot; without one, every
-        card uses the community legality flags.
+        card uses the community legality flags. The file is not hash-checked
+        (test fixtures use this); ``load`` checks the pinned data.
 
         Raises:
             CardDataMissingError: if the file does not exist.
@@ -106,16 +171,17 @@ class CardDatabase:
     def load(cls, version: str, base_dir: Path | None = None) -> Self:
         """Load ``<base_dir>/<version>/card.json`` (default: ``data/cards``).
 
-        Legality comes from the snapshot pinned in ``<base_dir>/legality.sha256``.
+        ``card.json`` must match its SHA-256 pinned in ``<base_dir>/card.sha256``;
+        legality comes from the snapshot pinned in ``<base_dir>/legality.sha256``.
 
         Raises:
             CardDataMissingError: if ``card.json`` has not been downloaded.
+            CardDataError: if ``card.json`` does not match its pinned SHA-256.
             LegalityError: if the pinned snapshot is missing or was altered.
 
         """
         data_dir = base_dir or DEFAULT_DATA_DIR
-        path = data_dir / version / "card.json"
-        _check_card_data(path)
+        path = check_card_data(data_dir, version)
         return cls.from_path(path, load_pinned_snapshot(data_dir))
 
     def __len__(self) -> int:

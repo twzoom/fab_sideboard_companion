@@ -102,6 +102,8 @@ that is not `Done`.
   post-release changes and to mark SAGE sit-outs vs bans (both appear as `silver_age_banned`). Data gap: the set
   "Usurp the Shadow Throne" (incl. `Soul of Existence`, the purple pitch-4 card) is in neither v8.2.0 nor `develop`
   yet (open upstream PR #553).
+  Review follow-up (2026-11-12): the SHA-256 moved from the script to the tracked `data/cards/card.sha256`
+  (`<sha256>  <version>/card.json`, `-text`); `fetch_cards.SHA256` reads it via `pinned_card_sha256`.
 
 ### T5: Raw card JSON schema
 
@@ -149,6 +151,9 @@ that is not `Done`.
   Levia's `back_face_types`; `map_cards` raises `ValueError` if only one of the pair is in the data (it is the only
   mutual-front pair in v8.2.0). Both cards are in the fixture (35 cards). New `Card.living_legend: bool` (required):
   `cc_living_legend` and hero only (18 heroes; non-hero Living Legend cards stay False), `legality` unchanged; for T85.
+  Review follow-up (2026-11-12, owner decision): new `Card.is_perched` (`perched` keyword + a hand use) is part
+  of `is_equipment`, so the Perched companions `Polly Cranka` and `Sticky Fingers` (`Companion - Off-Hand Ally`)
+  are off-hand loadout equipment, not deck cards. `Polly Cranka` (and its vault row) is in the fixtures.
 
 ### T7: CardDatabase loader
 
@@ -167,6 +172,10 @@ that is not `Done`.
   (a `FileNotFoundError`) tells the user to run `uv run python scripts/fetch_cards.py`. **Tests:** use the session
   fixture `card_db` from `tests/conftest.py` (the sample fixture as a `CardDatabase`). In the fixture only Dorinthea
   is a CC hero (Aurora and Dash are Living Legends; Kano is young, not CC legal, and SAGE-banned, so no SAGE hero).
+  Review follow-up (2026-11-12): `load` hash-checks card.json against `<base_dir>/card.sha256` before parsing
+  (`check_card_data`, `pinned_card_sha256`; new `CardDataError(ValueError)` names `scripts/fetch_cards.py`);
+  `from_path`/`from_raw` don't check (fixtures). Tests calling `load` on a tmp dir must write `card.sha256`.
+  A legality/card-version consistency check (area 6) fits in `load` after both pins are read.
 
 ### T8: Flag model
 

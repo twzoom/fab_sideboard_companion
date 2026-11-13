@@ -44,6 +44,7 @@ KAYO = CardKey("Kayo, Armed and Dangerous")  # 1 weapon zone
 GRAVY = CardKey("Gravy Bones, Shipwrecked Looter")
 COMPASS = CardKey("Compass of Sunken Depths")  # off-hand
 TALISHAR = CardKey("Talishar, the Lost Prince")  # generic 2H
+POLLY = CardKey("Polly Cranka")  # Perched companion ally: off-hand
 
 
 def conflict_codes(result: NeedsChoice) -> dict[str, list[str]]:
@@ -74,6 +75,12 @@ def test_two_one_handers_fit(card_db: CardDatabase) -> None:
     """Two copies of a 1H weapon fill both hands."""
     result = derived(derive_default({BALL_BREAKER: 2, LEGS: 1}, card_db, HERO))
     assert result.loadout == Loadout(legs=LEGS, hands=(BALL_BREAKER, BALL_BREAKER))
+
+
+def test_perched_companion_takes_a_hand(card_db: CardDatabase) -> None:
+    """A Perched companion in the main equipment goes beside a 1H weapon."""
+    result = derived(derive_default({BALL_BREAKER: 1, POLLY: 1}, card_db, HERO))
+    assert result.loadout == Loadout(hands=(BALL_BREAKER, POLLY))
 
 
 def test_overflow_requires_choice(card_db: CardDatabase) -> None:

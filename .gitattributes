@@ -1,3 +1,4 @@
 # The vault legality snapshot is pinned by SHA-256 over its exact bytes: never convert line endings.
 data/cards/legality/** -text
 data/cards/legality.sha256 -text
+data/cards/card.sha256 -text

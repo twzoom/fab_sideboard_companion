@@ -81,7 +81,9 @@ After creating/modifying Python files:
   Demi-Heroes. Match-deck counts include deck cards only (incl. Mechanologist action equipment and cards that
   flip into a Demi-Hero); not equipment/weapons in zones, Demi-Heroes, hero or tokens.
 - **Deck equipment:** equipment that is also Action or Instant (Mechanologist Evo cards) is a deck card
-  (`Card.is_deck_equipment`), never loadout equipment. Quivers use `HandUse.QUIVER`.
+  (`Card.is_deck_equipment`), never loadout equipment. Quivers use `HandUse.QUIVER`. Perched companions
+  (`Perched` keyword + a hand use: `Polly Cranka`, `Sticky Fingers`) are allies but loadout equipment
+  (`Card.is_perched`, part of `is_equipment`): they fill the off-hand slot and never count in the match deck.
 - **Back faces** of double-faced cards are mapped (`Card.is_back_face`) but never count, are not sideboardable
   and are not loadout cards; `is_demi_hero` still holds (Teklovossen). Classes/talents come from the fixed
   `CLASSES`/`TALENTS` lists in `cards/mapping.py`.
@@ -110,7 +112,8 @@ After creating/modifying Python files:
   main and sideboard, so the split is inferred from the PDF matchups and confirmed by the user (`docs/fabrary.md`).
   PDF exports hold personal data on page 1 (name, GEM ID, pronouns): never store it, and commit only redacted fixtures.
 - Card data comes only from the pinned card database; never edit card data by hand (except a documented
-  override file for missing SAGE legality).
+  override file for missing SAGE legality). `CardDatabase.load` checks card.json against
+  `data/cards/card.sha256` (the only copy of the hash; `fetch_cards.py` reads it); `from_path` does not.
 - Legality/bans come from the pinned card vault snapshot (`cards/legality.py`, hash-checked on load), not the
   community flags; match vault cards by `vault_key` (normalized name + pitch), never by slug. `.gitattributes`
   marks the snapshot `-text`: autocrlf would change its bytes and break the pinned hash.

@@ -189,6 +189,15 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
         "keywords": {"dorinthea-specialization", "go-again"},
     },
     CardKey("Copper Cog", Pitch.BLUE): {"keywords": {"unlimited", "crank"}},
+    CardKey("Polly Cranka"): {  # Perched companion ally: loadout equipment
+        "types": {"puffin", "companion", "off-hand", "ally"},
+        "keywords": {"crank", "perched"}, "supertypes": set(),
+        "hand_use": HandUse.OFF_HAND, "equip_zone": None,
+        "is_perched": True, "is_equipment": True, "is_weapon": False,
+        "is_deck_equipment": False, "legality": CC_ONLY, "banned": NEITHER,
+        "counts_toward_decklist": True, "counts_in_match_deck": False,
+        "sideboardable": True,
+    },
 }  # fmt: skip
 
 
@@ -488,5 +497,19 @@ def test_map_full_pinned_card_json() -> None:
     deck_equipment = [card for card in cards.values() if card.is_deck_equipment]
     assert len(deck_equipment) == 25 + 13
     assert all(card.counts_in_match_deck for card in deck_equipment)
+    perched = sorted(card.key.name for card in cards.values() if card.is_perched)
+    assert perched == ["Polly Cranka", "Sticky Fingers"]
+    # Every card with a hand use is a loadout item, deck equipment or back face.
+    assert not [
+        card.key
+        for card in cards.values()
+        if card.hand_use is not None
+        and not (
+            card.is_equipment
+            or card.is_weapon
+            or card.is_deck_equipment
+            or card.is_back_face
+        )
+    ]
     assert all(card.key.pitch is Pitch.WHITE for card in cards.values() if card.is_hero)
     assert all(card.classes <= CLASSES for card in cards.values())

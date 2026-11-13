@@ -13,12 +13,16 @@ uv run python scripts/fetch_cards.py
 ```
 
 The script downloads `json/english/card.json` at the pinned tag into `data/cards/<version>/card.json`,
-checks it against a pinned SHA-256, parses it as JSON (it is untrusted data and is never executed) and
-writes the tag to `data/cards/VERSION`. Running it again keeps a file whose hash matches.
+checks it against the SHA-256 pinned in `data/cards/card.sha256` (`<sha256>  <version>/card.json`,
+`sha256sum` format, one line per version, tracked and `-text`), parses it as JSON (it is untrusted data and
+is never executed) and writes the tag to `data/cards/VERSION`. Running it again keeps a file whose hash
+matches. `CardDatabase.load` checks the same pin on every load (`CardDataError` on a mismatch: a partial,
+hand-edited or wrong-version file never loads); `CardDatabase.from_path` (test fixtures) does not.
 
 - **Pinned version:** `v8.2.0` (released 2026-06-30), the latest stable release. The `develop` branch is
   94 commits ahead (errata, Armory Deck AMO, promos) but untagged; pinning a release tag keeps the data
-  reproducible. To move to a new release, change `VERSION` and `SHA256` in the script.
+  reproducible. To move to a new release, change `VERSION` in the script and add the new file's line to
+  `data/cards/card.sha256`.
 - **Not committed:** `card.json` is about 23 MB per version, so `data/cards/*/` is gitignored and fetched on
   setup. `data/cards/VERSION` is committed. Tests never read it: they use the small hand-picked fixture in
   `tests/fixtures/` (T5).
@@ -124,12 +128,19 @@ entry has `card_unique_id`, `status_active`, `date_announced`, `date_in_effect`,
 | Token                   | `Token` (41 cards, all pitchless, all `cc_legal: true`) | `Agility`, `Ash`, pitchless `Hyper Driver`      |
 | Equipment zone          | `Head`, `Chest`, `Arms`, `Legs`                        | `Teklo Base Head`                                |
 | Off-hand                | `Off-Hand` (29 cards, all pitchless, none weapons)     | `Arcane Lantern`, `Bastion of Duty`              |
+| Perched companion       | `Companion` + `Off-Hand` + `Ally`, keyword `Perched`   | `Polly Cranka`, `Sticky Fingers`                 |
 | Quiver                  | `Quiver` (5 Ranger equipment)                          | `Driftwood Quiver`                               |
 | Weapon                  | `Weapon` plus `1H` (37) or `2H` (74)                   | `Teklo Blaster` (2H), `Parry Blade` (1H)         |
 | Evo / deck equipment    | `Equipment` + `Evo` + (`Action` or `Instant`), pitched | `Evo Battery Pack`, `Evo Atom Breaker`           |
 
 Edge cases:
 
+- **Perched companions** (`Polly Cranka`, `Sticky Fingers`; the only two in v8.2.0) are allies, not
+  `Equipment`, but start the game equipped in an off-hand slot. Owner decision (2026-11-12): any card with
+  the `Perched` keyword and a hand use is loadout equipment (`Card.is_perched`, folded into
+  `is_equipment`): it fills the off-hand slot, counts toward the decklist, not the match deck, and is
+  sideboarded as a loadout change. A slow test checks that every card with a hand use is loadout
+  equipment, a weapon, deck equipment or a back face.
 - **Equipment with no zone:** `Adaptive Alpha Mold`, `Adaptive Dissolver`, `Adaptive Plating` (Modular:
   equip to any zone) and `Nitro Mechanoid`; `Teklovossen, the Mechropotent` (a Demi-Hero) has no zone.
 - **Weapon + Equipment:** `Parry Blade` (`Weapon`, `Equipment`, `1H`) and `Nitro Mechanoid` (`Weapon`,

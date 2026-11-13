@@ -5,9 +5,10 @@ https://github.com/the-fab-cube/flesh-and-blood-cards into
 ``data/cards/<version>/card.json`` and records the version in
 ``data/cards/VERSION``. Run it with ``uv run python scripts/fetch_cards.py``.
 
-The download is untrusted data: it is checked against a pinned SHA-256 and then
-only parsed as JSON, never executed. An existing file with the right hash is
-kept, so the script is safe to run again. See ``docs/card_data.md``.
+The download is untrusted data: it is checked against the SHA-256 pinned in
+``data/cards/card.sha256`` and then only parsed as JSON, never executed. An
+existing file with the right hash is kept, so the script is safe to run again.
+See ``docs/card_data.md``.
 """
 
 import hashlib
@@ -18,20 +19,26 @@ from typing import TYPE_CHECKING
 
 import httpx
 
+from fab_sideboard_companion.cards.database import pinned_card_sha256
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 VERSION = "v8.2.0"
 """Pinned release tag (latest stable release, published 2026-06-30)."""
 
-SHA256 = "243162c827dc9becc3dad46894b15e6ed4dfb7ceb63eee10efb3568f6730219e"
-"""SHA-256 of ``json/english/card.json`` at ``VERSION``."""
-
 URL = (
     "https://raw.githubusercontent.com/the-fab-cube/flesh-and-blood-cards/"
     f"{VERSION}/json/english/card.json"
 )
 CARDS_DIR = Path(__file__).resolve().parent.parent / "data" / "cards"
+
+SHA256 = pinned_card_sha256(CARDS_DIR, VERSION)
+"""SHA-256 of ``json/english/card.json`` at ``VERSION``, from ``card.sha256``.
+
+``data/cards/card.sha256`` is the one place the hash is pinned;
+``CardDatabase.load`` checks the downloaded file against it on every load.
+"""
 TIMEOUT = httpx.Timeout(30.0, read=120.0)
 
 

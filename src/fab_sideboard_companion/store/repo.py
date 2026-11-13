@@ -139,7 +139,11 @@ def list_decks(session: Session) -> list[Deck]:
 
 
 def newest_deck_id(session: Session) -> int | None:
-    """Return the highest deck id ever given, None when no deck was ever saved.
+    """Return the highest deck id ever given; None or 0 when no deck was ever saved.
+
+    A file built by the migrations has ``('deck', 0)`` in ``sqlite_sequence``
+    before its first deck; one made with ``create_all`` (the test fixtures)
+    has no row until then (None).
 
     Deck ids are ``AUTOINCREMENT``, so this reads SQLite's ``sqlite_sequence``:
     it counts deleted decks too and never goes down (migrations that recreate

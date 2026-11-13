@@ -78,7 +78,10 @@ def upgrade() -> None:
         batch_op.add_column(
             sa.Column("pdf_split_mode", mode, nullable=False, server_default="infer")
         )
-    # Not AUTOINCREMENT before the first recreate: its sequence is max(id) now.
+    # Not AUTOINCREMENT before the first recreate, so its sequence is max(id)
+    # now and the restore below changes nothing here: in 0002 it only shows
+    # the pattern later revisions must copy. The real guard is
+    # test_deleted_deck_ids_stay_used_through_later_migrations.
     saved = _saved_deck_seq()
     with op.batch_alter_table(
         "deck", recreate="always", table_kwargs=autoincrement

@@ -33,7 +33,7 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
 - Split mode: a PDF sync of an existing deck passes `keep_split=deck.pdf_split_mode is KEEP` to `build_deck`; a new
   deck always infers. `StagedSync.split_mode` (None without a PDF), `.pdf_has_matchups` and `.split_label` feed
   the review. KEEP gives only carry-over notes (dropped like a text sync's): no `UNUSED_SIDEBOARD`/`SIZE_MISMATCH`
-  (provisional, pending owner confirmation). The stale check compares `pdf_split_mode` only for a stage with a
+  (owner decision 2026-11-13). The stale check compares `pdf_split_mode` only for a stage with a
   PDF (`split_mode` set).
 - `StagedSync.link_warning`: the review's WARNING when an existing deck's own link is replaced (owner
   2026-11-13); `deck_changes()` still lists the plain change line.

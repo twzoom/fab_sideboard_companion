@@ -1078,7 +1078,7 @@ that is not `Done`.
   main" (INFER with a matchup-less PDF, `StagedSync.pdf_has_matchups` False) / "Split: kept from your saved
   split" / "Split: everything in main (a text export doesn't mark sideboard cards)"); `DeckState.pdf_split_mode`
   makes a mode change between stage and confirm stale, only for a stage with a PDF (a text-only stage ignores
-  it). **Provisional (author decision, pending owner confirmation):** with KEEP the matchups give no
+  it). **Owner decision (2026-11-13):** with KEEP the matchups give no
   `UNUSED_SIDEBOARD`/`SIZE_MISMATCH` notes (they would judge a split the user chose to keep, on every sync); the
   carry-over notes are dropped as for a text sync. **Hero guard (review round 1, PM):** `stage_sync(..., *,
   allow_hero_change=False)` refuses an existing target with another hero (`SyncError`: "X is a A deck, but the

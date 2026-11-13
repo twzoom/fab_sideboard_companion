@@ -771,6 +771,22 @@ that is not `Done`.
   `DeckVersion` + `DeckVersionCard` (zone, key, count, imported_at). 2. An in-memory SQLite fixture.
 - **Done:** `test_roundtrip_deck_version` and `test_fabrary_link_optional_unique` (two decks without a link are
   fine; two with the same link are not) pass.
+- **Status:** Done (2026-11-13). `store/models.py` (no relationships, plain FKs; table names are SQLModel's defaults).
+  `Deck` (`deck`): `id` PK, `fabrary_link` str|None (constraint `uq_deck_fabrary_link`; SQLite lets many NULLs
+  through), `name`, `format` (`Format`, VARCHAR+CHECK `deck_format`), `hero_name` + `hero_pitch` (int; `hero_key`
+  property gives the `CardKey`), `turn_order_default` (`TurnOrder`, NOT NULL, default FIRST), `default_loadout_choice`
+  (JSON, NULL = no choice, else `[[name, pitch, count], ...]`; `encode_choice`/`decode_choice` convert to/from
+  T13's `Counter[CardKey]`), `card_db_version` str. `DeckVersion` (`deckversion`): `id`, `deck_id` FK (ON DELETE
+  CASCADE, indexed), `imported_at` (`UtcDateTime`, default now UTC, naive rejected). `DeckVersionCard`
+  (`deckversioncard`): `id`, `version_id` FK (cascade), `zone` (`DeckZone` = DeckList's five zone names: `main`,
+  `default_loadout`, `side_cards`, `side_equipment`, `demi_heroes`), `name`, `pitch` int, `count`; unique
+  (`version_id`, `zone`, `name`, `pitch`) `uq_deck_version_card_key`, `count > 0`, `pitch BETWEEN 0 AND 4`.
+  Helpers: `version_cards(decklist) -> list[DeckVersionCard]` (set `version_id` before adding) and
+  `decklist_from_rows(hero, rows, db) -> DeckList` (T24 can use both; no repo yet). Version rows hold cards only:
+  hero, name and format are on the `Deck` (a changed hero on sync is T26's problem). Fixtures:
+  `tests/store/conftest.py` (`engine`, `session`, in-memory, foreign keys on, uses `Deck.metadata.create_all`, not
+  migrations). T22 must set `PRAGMA foreign_keys=ON` on connect and import `store.models` so
+  `SQLModel.metadata` is filled for env.py/T23.
 
 ### T22: DB session + Alembic wiring
 

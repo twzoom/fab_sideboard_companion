@@ -535,6 +535,16 @@ def test_map_full_pinned_card_json() -> None:
     for name in ("Kano", "Kayo", "Ira, Crimson Haze"):
         assert sage[name].legality[Format.SAGE]
         assert not sage[name].banned[Format.SAGE]
+    for name in (  # legal in neither format, no Living Legend (owner-verified)
+        "Brutus, Summa Rudis",
+        "Ruu'di, Gem Keeper",
+        "Taipanis, Dracai of Judgement",
+        "The Librarian, Magister of History",
+        "Theryon, Magister of Justice",
+    ):
+        assert sage[name].legality == {Format.CC: False, Format.SAGE: False}
+        assert not sage[name].living_legend
+        assert sage[name].legality_source is LegalitySource.VAULT
     assert "Fyendal's Spring Tunic" not in back_faces
     flips = [card.key.name for card in cards.values() if card.flips_to_demi_hero]
     assert flips == ["Singularity"]

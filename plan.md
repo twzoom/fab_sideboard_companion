@@ -413,9 +413,10 @@ that is not `Done`.
   of all cards, 5 + 4 pages of the CC/SAGE legal lists, 68 hero card pages. `cards/legality.py`: `VaultCard`
   (`card_id`, vault `name`, `pitch` 0-4, `cc`/`sage` in `legal|not legal|banned|restricted`, `checked`,
   `living_legend`), `LegalitySnapshot` (`source`, `fetched`, `community_version`, `requests`, `cards`),
-  `normalize_name`/`vault_key`, `VAULT_NAME_ALIASES`, `LegalityIndex` (agreeing duplicates merge, conflicts raise
-  `LegalityError`), `load_snapshot`, `load_pinned_snapshot(data_dir)` (hash-checked). `CardDatabase.load(version)`
-  now loads the pinned snapshot; `from_path(path, legality=None)` / `from_raw(raws, legality=None)` take a snapshot
+  `normalize_name`/`vault_key`, `VAULT_NAME_ALIASES`, `LegalityIndex` (duplicates merge when `cc`, `sage`,
+  `living_legend` and `checked` agree, else `LegalityError`), `load_snapshot`, `load_pinned_snapshot(data_dir)`
+  (hash-checked). `CardDatabase.load(version)` now loads the pinned snapshot and raises `LegalityError` unless its
+  `community_version` equals `version` (owner decision 2026-11-12: a card-data bump needs a new snapshot); `from_path(path, legality=None)` / `from_raw(raws, legality=None)` take a snapshot
   path or object (without one, community flags as before); `map_cards(raws, legality: LegalityIndex | None)`,
   `map_card(..., vault=None)`. New required `Card.legality_source: LegalitySource` (`VAULT`/`COMMUNITY`, in
   `domain/enums.py`). **Mapping:** `legal`/`restricted` -> legal; `banned` -> legal + banned; `not legal` -> not
@@ -423,9 +424,9 @@ that is not `Done`.
   vault's Living Legend format) is "not legal (Living Legend)" in CC, never banned; `Card.living_legend` = hero and
   that and not CC legal (26 heroes: 18 + 8 new, e.g. Dash I/O, Kayo Armed and Dangerous). Statuses of non-heroes
   missing from a legal list are inferred (banned if community-programmatically legal, else not legal); see
-  `docs/card_data.md`. **Missing from the vault:** 24 DFC back faces plus `Bank Breaker`, `Inner Chi`,
-  `Intellect Penalty` (`KNOWN_MISSING` in the script) use community flags; the script refuses to write if any other
-  hero or decklist card is unmatched. 23 name mismatches all handled by normalization plus one alias (`Ezy Sqeez` ->
+  `docs/card_data.md`. **Missing from the vault:** 24 DFC back faces plus `Bank Breaker`, `Inner Chi`
+  (`KNOWN_MISSING` in the script) and `Intellect Penalty` (a Macro, not a deck card, so it never blocks) use
+  community flags; the script refuses to write if any other hero or decklist card is unmatched. 23 name mismatches all handled by normalization plus one alias (`Ezy Sqeez` ->
   `Ez Sqeez`). Diffs vs v8.2.0: CC 41 cards (13 heroes no longer legal, 15 bans, 4 unbans, 9 newly legal incl. Hala
   Goldenhelm), SAGE 126 (98 bans incl. the 4 benched heroes, 16 unbans incl. Kano/Kayo/Ira, 12 newly legal).
   **Fixture:** `tests/conftest.py` `card_db` = sample cards + `tests/fixtures/legality_sample.json`; added Chane,

@@ -104,11 +104,17 @@ def vault_key(name: str, pitch: int) -> tuple[str, int]:
     return normalize_name(name), int(pitch)
 
 
+def _merge_fields(card: VaultCard) -> tuple[str, str, bool, bool]:
+    """Return the fields two duplicate vault entries must agree on."""
+    return card.cc, card.sage, card.living_legend, card.checked
+
+
 class LegalityIndex:
     """Vault cards indexed by ``vault_key``.
 
     The vault lists a few cards twice under one name (e.g. ``Olé``); such
-    duplicates merge when their statuses agree.
+    duplicates merge when their statuses, ``living_legend`` and ``checked``
+    agree, so the merged entry never depends on the vault's order.
 
     Raises:
         LegalityError: if two entries with the same key disagree.
@@ -121,10 +127,10 @@ class LegalityIndex:
         for card in cards:
             key = vault_key(card.name, card.pitch)
             other = self._cards.setdefault(key, card)
-            if (other.cc, other.sage) != (card.cc, card.sage):
+            if _merge_fields(other) != _merge_fields(card):
                 msg = (
-                    f"vault cards {other.card_id!r} and {card.card_id!r} "
-                    "share a name and pitch but differ in legality"
+                    f"vault cards {other.card_id!r} and {card.card_id!r} share a "
+                    "name and pitch but differ in legality, Living Legend or checked"
                 )
                 raise LegalityError(msg)
 

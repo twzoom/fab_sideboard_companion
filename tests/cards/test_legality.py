@@ -25,6 +25,14 @@ from fab_sideboard_companion.domain.enums import Format, Pitch
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 SAMPLE = FIXTURES / "legality_sample.json"
 PINNED_DIR = Path(__file__).parents[2] / "data" / "cards"
+NOT_LEGAL_HEROES = (
+    "Brutus, Summa Rudis",
+    "Ruu'di, Gem Keeper",
+    "Taipanis, Dracai of Judgement",
+    "The Librarian, Magister of History",
+    "Theryon, Magister of Justice",
+)
+"""Heroes legal in neither CC nor SAGE and not Living Legends (owner-verified)."""
 
 
 def _vault(name: str, pitch: int = 0, **fields: object) -> VaultCard:
@@ -84,9 +92,28 @@ def test_index_merges_agreeing_duplicates() -> None:
     assert len(index) == 1
 
 
-def test_index_rejects_conflicting_duplicates() -> None:
-    with pytest.raises(LegalityError, match="differ in legality"):
-        LegalityIndex([_vault("Olé", 3), _vault("Ole", 3, cc="banned")])
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"cc": "banned"},
+        {"sage": "not legal"},
+        {"cc": "not legal", "checked": True, "living_legend": True},
+        {"checked": True},
+    ],
+)
+def test_index_rejects_conflicting_duplicates(fields: dict[str, object]) -> None:
+    """Duplicates differing in any merged field fail, whatever their order."""
+    first, second = _vault("Olé", 3), _vault("Ole", 3, **fields)
+    for cards in ([first, second], [second, first]):
+        with pytest.raises(LegalityError, match="differ in legality"):
+            LegalityIndex(cards)
+
+
+def test_index_rejects_duplicates_differing_in_living_legend() -> None:
+    hero = _vault("Kayo", cc="not legal", checked=True)
+    legend = hero.model_copy(update={"living_legend": True})
+    with pytest.raises(LegalityError, match="Living Legend"):
+        LegalityIndex([hero, legend])
 
 
 @pytest.mark.parametrize(
@@ -158,3 +185,9 @@ def test_pinned_snapshot_in_repo_is_intact() -> None:
         card = index.get(CardKey(name))
         assert card is not None
         assert card.sage == "legal"
+    for name in NOT_LEGAL_HEROES:  # legal in neither format (owner-verified)
+        card = index.get(CardKey(name))
+        assert card is not None
+        assert (card.cc, card.sage) == ("not legal", "not legal")
+        assert card.checked
+        assert not card.living_legend

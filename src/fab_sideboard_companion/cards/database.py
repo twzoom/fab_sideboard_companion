@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
 from fab_sideboard_companion.cards.legality import (
+    LegalityError,
     LegalityIndex,
     LegalitySnapshot,
     load_pinned_snapshot,
@@ -172,17 +173,29 @@ class CardDatabase:
         """Load ``<base_dir>/<version>/card.json`` (default: ``data/cards``).
 
         ``card.json`` must match its SHA-256 pinned in ``<base_dir>/card.sha256``;
-        legality comes from the snapshot pinned in ``<base_dir>/legality.sha256``.
+        legality comes from the snapshot pinned in ``<base_dir>/legality.sha256``,
+        which must have been fetched for ``version`` (its ``community_version``):
+        otherwise cards new in ``version`` would silently fall back to the
+        community legality (owner decision 2026-11-12: a hard error).
 
         Raises:
             CardDataMissingError: if ``card.json`` has not been downloaded.
             CardDataError: if ``card.json`` does not match its pinned SHA-256.
-            LegalityError: if the pinned snapshot is missing or was altered.
+            LegalityError: if the pinned snapshot is missing, was altered, or
+                was fetched for another card data version.
 
         """
         data_dir = base_dir or DEFAULT_DATA_DIR
         path = check_card_data(data_dir, version)
-        return cls.from_path(path, load_pinned_snapshot(data_dir))
+        snapshot = load_pinned_snapshot(data_dir)
+        if snapshot.community_version != version:
+            msg = (
+                f"legality snapshot was fetched for card data "
+                f"{snapshot.community_version}, not {version}; run "
+                "`uv run python scripts/fetch_legality.py` to fetch a new one"
+            )
+            raise LegalityError(msg)
+        return cls.from_path(path, snapshot)
 
     def __len__(self) -> int:
         """Return the number of cards (one per name + pitch)."""

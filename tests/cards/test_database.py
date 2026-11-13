@@ -81,18 +81,36 @@ def _write_card_data(data_dir: Path, content: bytes, version: str = "v0") -> Non
     (data_dir / "card.sha256").write_text(f"{digest}  {version}/card.json\n")
 
 
-def test_load_uses_pinned_legality(tmp_path: Path) -> None:
-    sample = Path(__file__).parents[1] / "fixtures"
-    _write_card_data(tmp_path, (sample / "cards_sample.json").read_bytes())
-    (tmp_path / "legality").mkdir()
-    content = (sample / "legality_sample.json").read_bytes()
-    (tmp_path / "legality" / "vault.json").write_bytes(content)
+FIXTURES = Path(__file__).parents[1] / "fixtures"
+SAMPLE_VERSION = "v8.2.0"
+"""``community_version`` of ``legality_sample.json``."""
+
+
+def _write_sample_data(data_dir: Path, version: str = SAMPLE_VERSION) -> None:
+    """Pin the sample cards as ``version`` and the sample legality snapshot."""
+    _write_card_data(data_dir, (FIXTURES / "cards_sample.json").read_bytes(), version)
+    (data_dir / "legality").mkdir()
+    content = (FIXTURES / "legality_sample.json").read_bytes()
+    (data_dir / "legality" / "vault.json").write_bytes(content)
     digest = hashlib.sha256(content).hexdigest()
-    (tmp_path / "legality.sha256").write_text(f"{digest}  legality/vault.json\n")
-    db = CardDatabase.load("v0", base_dir=tmp_path)
+    (data_dir / "legality.sha256").write_text(f"{digest}  legality/vault.json\n")
+
+
+def test_load_uses_pinned_legality(tmp_path: Path) -> None:
+    _write_sample_data(tmp_path)
+    db = CardDatabase.load(SAMPLE_VERSION, base_dir=tmp_path)
     kano = db.get(CardKey("Kano"))
     assert kano.legality_source is LegalitySource.VAULT
     assert not kano.banned[Format.SAGE]
+
+
+def test_load_rejects_snapshot_of_other_version(tmp_path: Path) -> None:
+    """A card-data bump needs a new snapshot (owner decision 2026-11-12)."""
+    _write_sample_data(tmp_path, version="v8.3.0")
+    with pytest.raises(
+        LegalityError, match=r"for card data v8\.2\.0, not v8\.3\.0.*fetch_legality"
+    ):
+        CardDatabase.load("v8.3.0", base_dir=tmp_path)
 
 
 def test_load_without_legality_pointer_fails(tmp_path: Path) -> None:

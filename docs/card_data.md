@@ -225,7 +225,9 @@ A full snapshot takes **83 requests** (about 2 minutes).
 with 0 for none, `cc`, `sage`, and `checked`/`living_legend` when true). It is committed (about 0.5 MB;
 `!data/cards/legality/` in `.gitignore`) and pinned by `data/cards/legality.sha256` (`<sha256>  <path>`,
 `sha256sum` format; `.gitattributes` marks both `-text` so line endings never change). `CardDatabase.load`
-checks the hash, so a hand-edited snapshot fails to load. Tests use
+checks the hash, so a hand-edited snapshot fails to load, and it fails with `LegalityError` when the snapshot's
+`community_version` is not the card data version being loaded: after a card-data bump, re-run
+`scripts/fetch_legality.py` (otherwise new cards would silently fall back to the community flags). Tests use
 `tests/fixtures/legality_sample.json` (entries copied from the snapshot for the fixture cards).
 
 **Matching** is by name + pitch, never by vault slug. `normalize_name` (`cards/legality.py`) writes split
@@ -235,7 +237,7 @@ Bookie Syndicate` -> `Ez Sqeez Bookie Syndicate`). The vault's own names vary ac
 red, `Bolt'n' Shot` yellow; `Tremor of i'Arathael` red, `Tremor of íArathael` yellow; `One-two-punch` blue).
 23 community names differ from the vault's; all match after normalization, and normalization merges no two
 community cards (slow test). The vault lists `Olé` (blue) twice (`ol-3`, `ole-3`); duplicates merge when
-their statuses agree and fail loudly otherwise.
+their statuses, `living_legend` and `checked` agree and fail loudly otherwise.
 
 **Cards missing from the vault** (27): 24 double-faced back faces (the vault lists a DFC once, under its
 front, e.g. `singularity-1--teklovossen-the-mechropotent`), plus `Bank Breaker` and `Inner Chi` (back faces

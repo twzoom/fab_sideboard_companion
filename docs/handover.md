@@ -7,12 +7,12 @@ of truth; this file is the short version. The working process is the `pm-task-lo
 ## Where things stand
 
 - **T17 is done** (PDF parser `importers/fabrary/pdf.py`, approved after 3 rounds plus addendum checks). main is
-  ahead of origin; the owner pushes. "Next up" in plan.md says T18, but **first** do the docs update below.
-- **Paused mid-way:** an agent was updating spec.md, plan.md, docs/fabrary.md and CLAUDE.md with the owner's new
-  import decisions and was stopped (usage limit). Its partial spec.md edit is in `git stash` ("partial spec.md
-  edit for import decisions"); restart the update from scratch (drop or consult the stash), then review it, then T18.
+  ahead of origin; the owner pushes. "Next up" in plan.md is T18.
+- **Docs update done:** the owner's import decisions below are now in spec.md ("Deck import & sync", data model,
+  Fabrary integration), plan.md (T18, T19, T21, T24, T26, T27, T51, T86), docs/fabrary.md and CLAUDE.md. The old
+  partial spec.md edit in `git stash` ("partial spec.md edit for import decisions") is superseded and can be dropped.
 
-## Owner decisions (2026-11-13), not yet in spec/plan
+## Owner decisions (2026-11-13), now in spec/plan
 
 1. The deck has its own internal id; the Fabrary link is optional metadata (stored when a text export carries
    it, never asked for; drop `MissingDeckLink`; `Deck.fabrary_link` nullable, unique when set).

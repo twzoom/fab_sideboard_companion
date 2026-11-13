@@ -467,7 +467,8 @@ that is not `Done`.
   firewall returns 403 to non-browser clients, so the importer reads Fabrary's exports instead** (owner decision):
   the text export (decklist + deck link, main and side merged) and the PDF export (per-matchup +/- lines against the
   default, turn order, size, notes; personal data on page 1). Owner decisions: main/side is inferred from the PDF
-  matchups and confirmed by the user, carried over on syncs; matchup names map to heroes by full name or unique
+  matchups and confirmed by the user, carried over on syncs (text syncs; since 2026-11-13 a PDF sync re-infers it,
+  see T26); matchup names map to heroes by full name or unique
   moniker, otherwise the user picks one or more heroes or skips; Fabrary turn order is imported; main deck size is
   free (under, at or over 60); T15-T20 reworked below; per-turn-order / deck-type / player plans and class or
   archetype targets are future work. Captures (HAR, raw JSON, unredacted PDF) live outside the repo.
@@ -524,7 +525,7 @@ that is not `Done`.
   `warnings`, not an error. A heading is any line after a blank/header line and directly before a card line, but not one
   starting with a digit or ending in (red|yellow|blue) (error: a mistyped card line); a heading other than
   "Arena cards"/"Deck cards" adds a warning. Other unparsable lines are errors. A bare name without
-  `Nx` is an error. A malformed link line is an error; no link is `deck_link=None` (T19 raises `MissingDeckLink`).
+  `Nx` is an error. A malformed link line is an error; no link is `deck_link=None` (~~T19 raises `MissingDeckLink`~~ superseded 2026-11-13: the link is optional, see T19).
 
 ### T17: Fabrary PDF export parser
 
@@ -557,7 +558,7 @@ that is not `Done`.
   `compare_decklists(pdf, text) -> DecklistComparison(pdf_hero, text_hero, differences: tuple[DecklistDifference(
   name, pitches, pdf_count, text_count), ...])`, `.matches`, `.messages()`; white and red of a name (and equipment)
   are compared together; it never raises. **Open for T18/T19:** the mismatch policy (likely fail and ask to
-  re-export both). Page 1 checks: title "DECK REGISTRATION SHEET", hero row (text before the "Event" label),
+  re-export both; decided 2026-11-13: the import stops and asks for new exports, T19). Page 1 checks: title "DECK REGISTRATION SHEET", hero row (text before the "Event" label),
   "Weapon / Equipment" table, the three pitch headings, every column total, the equipment total and "Total
   cards"; any unrecognised text below the personal header is an error. Nothing above the equipment table except
   the hero is read or quoted (personal fields). Cells split by x gaps and assigned to the column whose heading
@@ -627,27 +628,46 @@ that is not `Done`.
 ### T18: Fabrary export to DeckList (split inference)
 
 - **Files:** `pkg/importers/fabrary/deck.py`, `tests/importers/test_fabrary_deck.py`
-- **Steps:** 1. Resolve each card through `CardDatabase`. 2. Infer main vs side from the PDF matchups as in
-  `docs/fabrary.md` (side = max adds; sizes cross-check; a gap means unused sideboard deck cards, reported for the
-  user). Without a PDF everything is main; with a `previous` split (sync) it carries over and only new/changed keys
-  are reported. 3. Route to zones by card data: main/side deck cards, default loadout/side equipment, Demi-Heroes
-  (never sideboard); drop tokens and back faces. 4. Feed the default loadout through T13 (`NeedsChoice` is passed
-  on, not an error). 5. Return `ImportedDeck(decklist, deck_link, split_notes, warnings)` (`warnings` carries T16's
-  `export.warnings`, e.g. merged duplicate lines); the main deck is not size-checked.
+- **Steps:** Input: a parsed text export, a parsed PDF export, or both (owner decisions 2026-11-13, spec "Deck
+  import & sync"; with both, T19 has already checked that their decklists agree). 1. Resolve each card through
+  `CardDatabase`. A card missing from the pinned data (e.g. set "Usurp the Shadow Throne", incl. Soul of Existence,
+  upstream PR #553) fails with a clear message naming it; no vault-provisional fallback. PDF sheet lines: a
+  `SheetColumn.WHITE_OR_RED` entry takes the pitch the card exists in (the only name that exists both pitchless and
+  red is Hyper Driver, whose pitchless version is a token, so it resolves to red); a `truncated` name matches the
+  exact name first, then a unique prefix (dots removed), else an error (no match or several). An unknown card in a
+  matchup change line may be the start of a note (notes may start with `+Nx`): say so in the error. 2. Deck facts:
+  hero from either export; format and name from the text export; PDF only: format inferred from the hero's legality
+  (no hero is legal in both CC and SAGE) and the name defaults to the hero's name; `deck_link` only from a text
+  export (else `None`, never asked for). 3. Infer main vs side from the PDF matchups as in `docs/fabrary.md` (side =
+  max adds; sizes cross-check; a gap means unused sideboard deck cards, reported for the user). Without a PDF
+  everything is main, or, with a `previous` split (text sync), it carries over and only new/changed keys are
+  reported. With a PDF the split is always inferred again (a PDF sync proposes it as staged changes, T26). 4. Route
+  to zones by card data: main/side deck cards, default loadout/side equipment, Demi-Heroes (never sideboard); drop
+  tokens and back faces. 5. Feed the default loadout through T13 (`NeedsChoice` is passed on, not an error).
+  6. Return `ImportedDeck(decklist, name, format, deck_link | None, split_notes, warnings)` (`warnings` carries the
+  exports' `warnings`, e.g. T16's merged duplicate lines); the main deck is not size-checked.
   Note (2026-11-12): `DeckList` keeps the imported split (main equipment stays in `default_loadout`); spare copies
   and loadout leftovers are `DerivedLoadout.spares`, not moved to `side_equipment`.
 - **Done:** `test_deck1_split_matches_api` (against `deck1_split.json`), `test_no_pdf_all_main`,
+  `test_pdf_only_deck` (Deck 1 PDF alone: same DeckList as with the text, format CC, name = hero),
+  `test_white_or_red_and_truncated_resolved` (levia: the cut Demi-Hero name), `test_unknown_card_fails`
+  (`soul_pdf_path` and `soul_text`: the message names Soul of Existence), `test_export_warnings_carried`,
   `test_unused_sideboard_gap_reported`, `test_previous_split_carries_over` and `test_deck_from_exports` (syrupy
   snapshot of the DeckList) pass.
 
 ### T19: Import facade
 
 - **Files:** `pkg/importers/__init__.py`, `tests/importers/test_facade.py`
-- **Steps:** `import_deck(text, pdf=None, previous_split=None) -> ImportedDeck` wraps T16-T18 and calls
-  T16's `check_cards(export, database)` after parsing (its line-numbered errors go into `ImportFailed`); every parse failure
-  becomes `ImportFailed(reason)` with a message that says what to re-export or fix; a text without a deck link
-  raises `MissingDeckLink` so the UI can ask for it.
-- **Done:** `test_import_failed_message` and `test_missing_link_asks` pass.
+- **Steps:** 1. One import box (owner decision 2026-11-13): `import_deck(text=None, pdf=None,
+  previous_split=None) -> ImportedDeck` takes a text export, a PDF export, or both (at least one), plus a small
+  content check the UI uses to tell a pasted or dropped input apart (a PDF starts with `%PDF-`; anything else is
+  read as text). 2. It wraps T16-T18 and calls T16's `check_cards(export, database)` after parsing a text export (its
+  line-numbered errors go into `ImportFailed`). 3. With both exports it runs T17's `compare_decklists`; if they
+  differ, the import stops with `ImportFailed` listing `.messages()` and asking for new exports of both. 4. Every
+  parse failure and every unknown card becomes `ImportFailed(reason)` with a message that says what to re-export
+  or fix. A missing deck link is fine (`deck_link=None`); there is no `MissingDeckLink`.
+- **Done:** `test_import_failed_message`, `test_text_only_pdf_only_and_both`, `test_mismatched_exports_stop` and
+  `test_check_cards_runs` pass.
 
 ### T20: (merged into T19)
 
@@ -657,10 +677,11 @@ that is not `Done`.
 ### T21: Store tables: Deck, DeckVersion
 
 - **Files:** `pkg/store/models.py`, `tests/store/test_models.py`
-- **Steps:** 1. SQLModel tables `Deck` (fabrary_link unique, name, format, hero, turn_order_default,
-  default_loadout_choice, card_db_version) and `DeckVersion` + `DeckVersionCard` (zone, key, count, imported_at). 2. An
-  in-memory SQLite fixture.
-- **Done:** `test_roundtrip_deck_version` passes.
+- **Steps:** 1. SQLModel tables `Deck` (own `id` primary key: the deck's identity; `fabrary_link` nullable,
+  unique when set; name, format, hero, turn_order_default, default_loadout_choice, card_db_version) and
+  `DeckVersion` + `DeckVersionCard` (zone, key, count, imported_at). 2. An in-memory SQLite fixture.
+- **Done:** `test_roundtrip_deck_version` and `test_fabrary_link_optional_unique` (two decks without a link are
+  fine; two with the same link are not) pass.
 
 ### T22: DB session + Alembic wiring
 
@@ -681,8 +702,9 @@ that is not `Done`.
 ### T24: Deck repository
 
 - **Files:** `pkg/store/repo.py`, `tests/store/test_repo.py`
-- **Steps:** `get_deck_by_link`, `create_deck`, `add_version(deck, decklist)`, `latest_version(deck) -> DeckList`.
-- **Done:** `test_link_reloads_last_state` passes.
+- **Steps:** `create_deck`, `get_deck(deck_id)`, `list_decks()`, `find_deck_by_link(link) -> Deck | None`,
+  `add_version(deck, decklist)`, `latest_version(deck) -> DeckList`.
+- **Done:** `test_deck_reloads_last_state` and `test_find_deck_by_link` pass.
 
 ### T25: Decklist diff (interim sync)
 
@@ -694,17 +716,23 @@ that is not `Done`.
 ### T26: Sync service (M1–M4 behaviour)
 
 - **Files:** `pkg/changes/sync.py`, `tests/changes/test_sync.py`
-- **Steps:** 1. `stage_sync(deck)` fetches and returns the diff without saving. 2. `confirm_sync` creates a new
-  DeckVersion.
-- **Done:** `test_nothing_saved_until_confirm` passes.
+- **Steps:** 1. Sync target (owner decision 2026-11-13): an import (T19, a re-pasted text or a re-dropped PDF)
+  goes to the open deck, or to the deck whose `fabrary_link` matches; when it could be a fork or copy (e.g. its
+  link differs from the open deck's), the user picks "new deck" or "update deck X". 2. `stage_sync(deck,
+  imported)` returns the diff (T25) without saving. A text sync keeps the last approved split (T18's `previous`);
+  a PDF sync re-infers the split and the moves show up in the diff as proposed changes the user confirms.
+  3. `confirm_sync` creates a new DeckVersion and stores the export's link if the deck has none.
+- **Done:** `test_nothing_saved_until_confirm`, `test_pdf_sync_proposes_split` and `test_sync_target` pass.
 
 ### T27: Streamlit shell: import & deck view
 
 - **Files:** `pkg/ui/app.py`, `pkg/ui/pages/deck.py`, `pkg/ui/services.py` (thin calls into the library)
-- **Steps:** 1. A link or text input that imports or loads a deck. 2. Show the decklist by zone and the deck flags. 3. A
-  sync button that shows the diff with a warning and a confirm step.
-- **Done:** run `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py`, import a real link, then
-  re-sync. Checked by hand. **M1 complete.**
+- **Steps:** 1. A deck list to open a saved deck, and one import box (paste the text export and/or drop the PDF
+  export, told apart by content, T19) that imports a new deck or syncs the open one (T26, with the "new deck" /
+  "update deck X" choice). 2. Show the decklist by zone and the deck flags. 3. The sync shows the diff with a
+  warning and a confirm step.
+- **Done:** run `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py`, import real exports (text,
+  PDF, both), then re-sync. Checked by hand. **M1 complete.**
 
 ---
 
@@ -881,7 +909,8 @@ that is not `Done`.
 
 - **Files:** `pkg/importers/fabrary/matchups.py`, `tests/importers/test_matchup_import.py`
 - **Steps:** 1. Input: T17's `FabraryPdfExport` matchups. Turn each into concrete swap rules (deck-card +/- lines)
-  plus loadout changes (equipment and weapon lines). 2. Map the matchup name to heroes (`docs/fabrary.md`): full
+  plus loadout changes (equipment and weapon lines). A note may start with `+Nx` and then reads as a change line,
+  so an unknown card in a change line may be the start of a note: say so in the error. 2. Map the matchup name to heroes (`docs/fabrary.md`): full
   hero name, else a moniker unique among format-legal heroes; anything else (class, archetype, custom, several
   heroes, or two matchups on one hero) goes into a `NeedsHeroChoice` list for the UI, where the user picks one or
   more heroes (same rules copied to each) or skips. 3. Notes go in the full note; turn order "Go first"/"Go second"
@@ -1136,7 +1165,8 @@ that is not `Done`.
 ### T86: Forked decks
 
 - **Files:** `pkg/services.py`, `tests/test_fork.py`
-- **Steps:** A new link can copy tags, rules, matchups and opponent tags from an existing deck.
+- **Steps:** A new deck (a first import, or "new deck" on T26's fork choice) can copy tags, rules, matchups and
+  opponent tags from an existing deck.
 - **Done:** `test_fork_copies_state` passes.
 
 ### T87: UI: review screen
@@ -1211,7 +1241,7 @@ that is not `Done`.
   that target a class or an archetype (Fabrary offers "Aggro" / "Fatigue"). Until then the T51 import asks the user
   to map such matchups onto heroes.
 - **Live Fabrary sync** (T14, 2026-11-12): Fabrary's GraphQL API (`docs/fabrary.md`) returns the deck, the exact
-  main/side split and all matchups, but rejects non-browser clients. If the developer grants access, a live fetch
+  main/side split and all matchups, but rejects non-browser clients. No access request for now (owner decision 2026-11-13). If the developer grants access, a live fetch
   could replace re-pasting exports and the split inference.
 
 ---

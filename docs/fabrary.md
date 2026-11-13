@@ -14,7 +14,22 @@ the placeholder id `01ARZ3NDEKTSV4RRFFQ69G5FAV`.
 export for the one-time matchup import). It does not call Fabrary's API: the API is behind a firewall that rejects
 non-browser clients (see "API" below), and getting around it would mean impersonating the website.
 
-## Text export (decklist, every import and sync)
+**Decisions (owner, 2026-11-13):**
+
+- The deck has its own id in the tool; that is its identity. The Fabrary link is optional metadata: stored when a
+  text export carries it, never asked for, unique when set.
+- One import box takes a text export, a PDF export, or both, told apart by content. Either export alone is enough.
+  PDF only: the format is inferred from the hero (no hero is legal in both CC and SAGE) and the deck name defaults
+  to the hero's name; the "white or red" column and cut names are resolved with card data (see below).
+- Text and PDF together whose decklists differ (`compare_decklists`): the import stops and asks for new exports.
+- Syncs: a re-pasted text or a re-dropped PDF goes to the open deck, or to the deck with the same link. A text
+  sync keeps the last approved main/side split; a PDF sync infers it again and proposes the differences as staged
+  changes the user confirms. For a fork or copy the user picks "new deck" or "update deck X".
+- A card missing from the pinned card data (set "Usurp the Shadow Throne", incl. Soul of Existence, upstream
+  PR #553) fails the import with a clear message; no provisional fallback from the card vault for now.
+- No request to Fabrary for API access for now (exports only).
+
+## Text export (deck name, format, decklist, link)
 
 Fabrary's "copy as text" export. Deck 1, shortened:
 
@@ -48,10 +63,10 @@ See the full deck @ https://fabrary.net/decks/01ARZ3NDEKTSV4RRFFQ69G5FAV
   without a color is white; whether that is ambiguous (the card only exists pitched) is checked against card
   data by `check_cards`. Duplicate lines are merged with a warning.
 - The footer carries the deck link (`See the full deck @ https://fabrary.net/decks/<id>`). The deck id is a
-  26-character ULID (Crockford base32, e.g. `01ARZ3NDEKTSV4RRFFQ69G5FAV`). The link is the deck's identity in
-  this tool; if a pasted text has no footer, ask for the link.
+  26-character ULID (Crockford base32, e.g. `01ARZ3NDEKTSV4RRFFQ69G5FAV`). The link is optional
+  metadata (stored when present, never asked for); the deck's identity is its own id in the tool.
 
-## PDF export (one-time matchup import)
+## PDF export (decklist and matchups)
 
 Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
 
@@ -83,9 +98,11 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   so in that error.
 - The changes are against the **default** configuration (main deck + default loadout), so they map directly onto
   the spec's concrete swap / add-or-cut rules; equipment lines are loadout changes.
-- The PDF has **no deck link, deck name or format**; only the hero, the page-1 decklist and the matchups.
+- The PDF has **no deck link, deck name or format**; only the hero, the page-1 decklist and the matchups. A
+  PDF-only import infers the format from the hero and names the deck after the hero.
 - The "Pitch 0 / Pitch 1 (Red)" column can't tell pitchless from red cards: the parser keeps such entries as
-  "white or red" (`SheetColumn.WHITE_OR_RED`) and card data resolves them later. The "Weapon / Equipment"
+  "white or red" (`SheetColumn.WHITE_OR_RED`) and card data resolves them later (T18). The only name that exists
+  both pitchless and red is Hyper Driver, and its pitchless version is a token. The "Weapon / Equipment"
   table is pitchless. The same name can sit in several columns (Spears of Surreality red and blue).
 - Layout (Deck 1 and the Silver Age fixture, jsPDF): page 1 has three columns (equipment table filled row by
   row, then one column per pitch) with `N Total ...` lines and "Total cards: N". The pitch rows, the totals and
@@ -132,8 +149,9 @@ confirmation (owner decision 2026-11-12). Per card key:
 
 On Deck 1 this is exact: Astral Etchings 2, Enigma Chimera 3, Shimmering Mirage 3, Phantasmal Footsteps 1 and
 Crown of Reflection 1 in the sideboard; every matchup gives a default size of 63 = 71 deck cards - 8. Without a PDF,
-everything starts in main. On later syncs (a re-pasted text export) the last approved split carries over, and only
-new or changed cards are asked about.
+everything starts in main. On later syncs from a re-pasted text export the last approved split carries over, and
+only new or changed cards are asked about; a sync from a new PDF export infers the split again and proposes the
+differences as staged changes (owner decision 2026-11-13).
 
 **Main-deck size is free.** Players build mains under 60 (add when siding), at 60 (swap) or over 60 (trim);
 Deck 1's main is 63 deck cards with two heads and two 2H weapons. Only the resolved matchup decks are size-checked,

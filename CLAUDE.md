@@ -16,7 +16,8 @@ task. When asked to "do the next item", start from "Next up". When a task is fin
 - Engine is a standalone library; Streamlit UI (`ui` extra) and Jinja2 + WeasyPrint PDF (`pdf` extra) sit on top.
   The UI reads and edits the library; the PDF renderer only reads resolved matchups.
 - Storage: SQLite via SQLModel, schema changes via Alembic migrations (`store/migrations/`) from day one.
-- Import: Fabrary's text export (decklist + deck link) and PDF export (matchups), never its API (`docs/fabrary.md`).
+- Import: Fabrary's text export (name, format, decklist, optional link) and/or PDF export (decklist + matchups),
+  never its API (`docs/fabrary.md`).
   HTTP: httpx, only in the card-data fetch scripts. Card data: pinned flesh-and-blood-cards data set in `data/cards/`.
 - Validation of external data (parsed Fabrary exports, card DB JSON): pydantic, so format changes fail loudly at import.
 - Tests: pytest, saved Fabrary exports in `tests/fixtures/fabrary/`, hypothesis, syrupy (pytest-recording is set up
@@ -117,6 +118,11 @@ After creating/modifying Python files:
   the line or page. Fabrary's API firewalls non-browser clients: don't call it or imitate a browser. Exports merge
   main and sideboard, so the split is inferred from the PDF matchups and confirmed by the user (`docs/fabrary.md`).
   PDF exports hold personal data on page 1 (name, GEM ID, pronouns): never store it, and commit only redacted fixtures.
+- Deck identity is the tool's own deck id. `Deck.fabrary_link` is optional (nullable, unique when set), stored when
+  a text export has it, never asked for (no `MissingDeckLink`). Import takes text, PDF or both (by content); both
+  must agree (`compare_decklists`) or the import stops. PDF only: format from the hero, name = hero. A card missing
+  from the pinned card data fails the import. Syncs go to the open deck or the link match; a PDF sync re-infers
+  the split as staged changes.
 - Card data comes only from the pinned card database; never edit card data by hand (except a documented
   override file for missing SAGE legality). `CardDatabase.load` checks card.json against
   `data/cards/card.sha256` (the only copy of the hash; `fetch_cards.py` reads it); `from_path` does not.

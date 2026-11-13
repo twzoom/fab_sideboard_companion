@@ -1,6 +1,8 @@
 """Tests for the flag model."""
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import FlagLevel, Pitch
@@ -64,3 +66,42 @@ def test_flagset_value_semantics() -> None:
     assert a in FlagSet([a])
     assert FlagSet() != 1
     assert "FlagSet" in repr(FlagSet([a]))
+
+
+def test_blocking_rejects_bare_string() -> None:
+    """A str would match fingerprints by substring, so it is refused."""
+    warn = _flag(FlagLevel.WARNING, "w")
+    with pytest.raises(TypeError, match="not a str"):
+        FlagSet([warn]).blocking(f"zz{warn.fingerprint}zz")
+
+
+_KEYS = st.builds(
+    CardKey,
+    st.text(alphabet="abcXYZ", min_size=1, max_size=8),
+    st.sampled_from([Pitch.RED, Pitch.YELLOW, Pitch.BLUE]),
+)
+
+
+@given(
+    st.lists(_KEYS, unique=True, max_size=8).flatmap(
+        lambda ks: st.tuples(st.just(ks), st.permutations(ks))
+    )
+)
+def test_fingerprint_ignores_order_of_sets_and_mappings(
+    pair: tuple[list[CardKey], list[CardKey]],
+) -> None:
+    """Shuffled card keys give the same fingerprint as sets and as mappings."""
+    keys, shuffled = pair
+    assert fingerprint_of("c", set(keys)) == fingerprint_of("c", frozenset(shuffled))
+    assert fingerprint_of("c", dict.fromkeys(keys, 1)) == fingerprint_of(
+        "c", dict.fromkeys(shuffled, 1)
+    )
+
+
+def test_fingerprint_separates_pitch_and_types() -> None:
+    """Pitch and type tags keep otherwise similar conditions apart."""
+    assert fingerprint_of("c", RED) != fingerprint_of("c", BLUE)
+    assert fingerprint_of("c", {1, 2}) != fingerprint_of("c", [1, 2])
+    assert fingerprint_of("c", Pitch.RED) != fingerprint_of("c", 1)
+    assert fingerprint_of("c", FlagLevel.INFO) != fingerprint_of("c", "info")
+    assert fingerprint_of("c", CardKey("A", Pitch.RED)) != fingerprint_of("c", ("A", 1))

@@ -21,6 +21,7 @@ HEAD = CardKey("Teklo Base Head")
 BLASTER = CardKey("Teklo Blaster")
 LEGS = CardKey("Achilles Accelerator")
 ARAKNI = CardKey("Arakni, Redback")
+LEVIA = CardKey("Levia, Redeemed")  # Demi-Hero front of a double-faced card
 POLLY = CardKey("Polly Cranka")  # Perched companion: off-hand loadout item
 
 
@@ -33,15 +34,15 @@ def mixed(db: CardDatabase) -> DeckList:
         default_loadout={HEAD: 1, BLASTER: 1},
         side_cards={BALL_LIGHTNING: 1, SINGULARITY: 1},
         side_equipment={LEGS: 1},
-        demi_heroes={ARAKNI: 1},
+        demi_heroes={ARAKNI: 1, LEVIA: 1},
     )
 
 
 def test_totals_follow_spec(card_db: CardDatabase) -> None:
     """Decklist counts everything but the hero; match deck only deck cards."""
     deck = mixed(card_db)
-    # 9 main + 2 loadout + 2 side cards + 1 side equipment + 1 demi-hero
-    assert deck.decklist_total == 15
+    # 9 main + 2 loadout + 2 side cards + 1 side equipment + 2 demi-heroes
+    assert deck.decklist_total == 16
     # Evo action/instant equipment and the flip card count; loadout, demi-hero
     # and sideboard do not.
     assert deck.match_deck_count == 9
@@ -78,6 +79,8 @@ def test_empty_zones_default(card_db: CardDatabase) -> None:
         ("side_equipment", BATTERY_PACK),  # deck equipment is a deck card
         ("main", ARAKNI),  # demi-hero in a deck zone
         ("demi_heroes", BALL_LIGHTNING),
+        ("demi_heroes", SINGULARITY),
+        ("main", LEVIA),  # demi-hero in a deck zone
     ],
 )
 def test_wrong_cards_rejected(card_db: CardDatabase, zone: str, key: CardKey) -> None:
@@ -148,5 +151,5 @@ def test_zone_views(card_db: CardDatabase) -> None:
     assert deck.default_loadout == {HEAD: 1, BLASTER: 1}
     assert deck.side_cards == {BALL_LIGHTNING: 1, SINGULARITY: 1}
     assert deck.side_equipment == {LEGS: 1}
-    assert deck.demi_heroes == {ARAKNI: 1}
+    assert deck.demi_heroes == {ARAKNI: 1, LEVIA: 1}
     assert deck.sideboard[LEGS] == 1

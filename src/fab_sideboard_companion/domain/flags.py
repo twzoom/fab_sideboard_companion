@@ -26,11 +26,10 @@ def _dump(value: Json) -> str:
 def _canonical(value: object) -> Json:
     """Convert a condition value to a JSON-able structure, deterministically."""
     result: Json
-    if value is None or isinstance(value, (bool, str)):
-        result = value
-    elif isinstance(value, Enum):
+    if isinstance(value, Enum):
+        # Before str/int: StrEnum and IntEnum members must not equal their values.
         result = ["enum", type(value).__name__, _canonical(value.value)]
-    elif isinstance(value, int):
+    elif value is None or isinstance(value, (bool, str, int)):
         result = value
     elif isinstance(value, CardKey):
         result = ["card", value.name, int(value.pitch)]
@@ -151,10 +150,15 @@ class FlagSet:
         """Return flags that block Ready.
 
         Errors always block; warnings block unless their fingerprint is in
-        ``acked``; infos never block.
+        ``acked``; infos never block. A bare string is rejected: it would match
+        fingerprints by substring.
         """
+        if isinstance(acked, str):
+            msg = "acked must be a collection of fingerprints, not a str"
+            raise TypeError(msg)
+        acked_set = frozenset(acked)
         return self.errors + tuple(
-            f for f in self.warnings if f.fingerprint not in acked
+            f for f in self.warnings if f.fingerprint not in acked_set
         )
 
     def _at(self, level: FlagLevel) -> tuple[Flag, ...]:

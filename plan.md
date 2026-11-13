@@ -620,6 +620,9 @@ that is not `Done`.
   Its text export (`soul_of_existence.txt`, placeholder link; conftest `soul_text`) writes
   `1x Soul of Existence (purple)` while the PDF puts the card in the blue column; `compare_decklists` finds no
   differences. Tests never run `check_cards` on it (the card isn't in the pinned data).
+  **For T18:** Soul of Existence isn't in the pinned card data v8.2.0 (upstream PR #553). Owner decision: a card
+  missing from the card data fails the import with a clear message; test that failure with the `soul_of_existence`
+  fixtures (`soul_pdf_path`, `soul_text`).
 
 ### T18: Fabrary export to DeckList (split inference)
 

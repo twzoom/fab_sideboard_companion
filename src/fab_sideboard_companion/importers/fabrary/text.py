@@ -28,9 +28,9 @@ PITCH_WORDS: Mapping[str, Pitch] = MappingProxyType(
         "purple": Pitch.PURPLE,
     }
 )
-"""Color words of card lines (matched case-insensitively). No export is known
-to write "purple" (the PDF lists the purple card as blue, see
-``pdf.PURPLE_CARD_NAMES``); it is accepted in case one does."""
+"""Color words of card lines (matched case-insensitively). The text export
+writes the pitch-4 card as ``1x Soul of Existence (purple)``; the PDF export
+prints it with "(Blue)" or no color instead (see ``pdf.PURPLE_CARD_NAMES``)."""
 
 FORMAT_NAMES: Mapping[str, Format] = MappingProxyType(
     {

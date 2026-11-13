@@ -59,6 +59,12 @@ _MISMATCH_ADVICE = (
     "The text and PDF exports differ, so they may be of different decks or "
     "versions. Export both again from the same deck version."
 )
+_UNKNOWN_CARD = "not in the pinned card data"
+_PDF_UNKNOWN_ADVICE = (
+    "A card named above is not in the card data yet. Wait for updated card "
+    "data, or remove the card on Fabrary and export the PDF again."
+)
+_PDF_BUILD_ADVICE = "Export the PDF again from Fabrary, or fix what is named above."
 _BUILD_ADVICE = "Fix the lines named above, or export again from Fabrary."
 _TEXT_ENCODINGS = ("utf-8-sig", "cp1252")
 
@@ -205,7 +211,14 @@ def _dry_build(
     try:
         deck_from_exports(database, text=text, pdf=pdf)
     except FabraryDeckError as error:
-        _fail("exports", error.errors, _BUILD_ADVICE)
+        if text is not None and pdf is not None:
+            _fail("exports", error.errors, _BUILD_ADVICE)
+        if text is not None:
+            _fail("text export", error.errors, _TEXT_ADVICE)
+        advice = _PDF_BUILD_ADVICE
+        if any(_UNKNOWN_CARD in problem for problem in error.errors):
+            advice = _PDF_UNKNOWN_ADVICE
+        _fail("PDF export", error.errors, advice)
 
 
 def parse_exports(

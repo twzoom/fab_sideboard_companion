@@ -255,6 +255,9 @@ def test_unknown_card_fails(
         parse_exports(pinned_card_db, pdf=soul_pdf_path)
     assert any("Soul of Existence" in p for p in pdf_failure.value.problems)
     assert any(p.startswith("page ") for p in pdf_failure.value.problems)
+    assert str(pdf_failure.value).startswith("The PDF export can't be imported")
+    assert "Wait for updated card data" in str(pdf_failure.value)
+    assert "fix the lines" not in str(pdf_failure.value)
 
 
 @pytest.mark.slow

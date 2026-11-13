@@ -831,7 +831,8 @@ that is not `Done`.
 - **Steps:** 1. A deck list to open a saved deck, and one import box (paste the text export and/or drop the PDF
   export, told apart by content): parse (T19), pick the target (T26; show the `DeckChoice` when there is one),
   then import a new deck or stage a sync. 2. Show the decklist by zone and the deck flags. 3. The sync shows the
-  diff with a warning and a confirm step.
+  diff with a warning and a confirm step. 4. The upload box caps the PDF size (the T19 reviewer measured a 20 MB
+  garbage "PDF" taking 24 s to be rejected); the cap value is decided here.
 - **Done:** run `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py`, import real exports (text,
   PDF, both), then re-sync. Checked by hand. **M1 complete.**
 

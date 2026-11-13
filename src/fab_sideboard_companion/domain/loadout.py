@@ -329,11 +329,25 @@ def validate(loadout: Loadout, cards: CardDatabase, hero: CardKey) -> FlagSet:
 
 @dataclass(frozen=True, slots=True, order=True)
 class _Displacing:
-    """A zoned spare whose zone holds a modular item that would move."""
+    """A zoned spare whose zone holds a modular item that would move.
+
+    ``modular`` is the item ``assign_modular`` would then place in the open
+    zone; ``chain`` is set when that is not the item displaced from ``zone``
+    (with two or more different modular items they shift along the zones).
+    """
 
     key: CardKey
     zone: EquipZone
     modular: CardKey
+    chain: bool
+
+
+def _move_text(move: _Displacing, slot: str) -> str:
+    how = "shifting modular items so " if move.chain else "moving "
+    verb = " moves" if move.chain else ""
+    return (
+        f"{move.key} could fill {move.zone.value}, {how}{move.modular}{verb} to {slot}"
+    )
 
 
 def _empty_slot_flag(
@@ -344,10 +358,7 @@ def _empty_slot_flag(
     parts: list[str] = []
     if cards:
         parts.append(f"{', '.join(map(str, cards))} could fill it")
-    parts.extend(
-        f"{move.key} could fill {move.zone.value}, moving {move.modular} to {slot}"
-        for move in moves
-    )
+    parts.extend(_move_text(move, slot) for move in moves)
     condition: dict[str, object] = {"slot": slot, "candidates": cards}
     if moves:
         condition["displacing"] = [move.key for move in moves]
@@ -449,16 +460,19 @@ class _SpareScan:
     def _zoned(self, key: CardKey, zone: EquipZone) -> None:
         if not self.open_zones or self.loadout.zone(zone) is not None:
             return
-        if not self._fits(self.loadout.with_zone(zone, key)):
+        added = self.loadout.with_zone(zone, key)
+        if not self._fits(added):
             return
         if zone in self.open_zones:
             self.slots.setdefault(zone.value, set()).add(key)
         else:
-            # The modular item shown in ``zone`` moves to the first open zone:
-            # ``assign_modular`` fills free zones in zone order.
-            target = self.open_zones[0].value
-            move = _Displacing(key, zone, self.reserved[zone])
-            self.displacing.setdefault(target, set()).add(move)
+            # Modular items then fill the first open zone too (``assign_modular``
+            # fills free zones in zone order); name the item that lands there.
+            target = self.open_zones[0]
+            landed = {z: k for k, z in assign_modular(added).placed}[target]
+            chain = landed != self.reserved[zone]
+            move = _Displacing(key, zone, landed, chain)
+            self.displacing.setdefault(target.value, set()).add(move)
 
     def flags(self) -> FlagSet:
         found = [

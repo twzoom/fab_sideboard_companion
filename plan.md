@@ -364,14 +364,18 @@ that is not `Done`.
   dropped) is ignored, as if there were none, when nothing of it is left or when the main equipment no longer
   overflows (so: `NeedsChoice` again, or the full main equipment); the `choice_dropped` info flag and `dropped` are
   still reported. A partly stale choice whose rest is legal while main still overflows is the loadout; a rest that
-  does not fit asks again. A non-stale explicit choice is still honoured without overflow (pending owner
-  confirmation). **Empty slot vs modular:** `loadout.empty_slot` is emitted only for zones still open after
+  does not fit asks again. A non-stale explicit choice is still honoured without overflow (owner
+  confirmed 2026-11-12). **Empty slot vs modular:** `loadout.empty_slot` is emitted only for zones still open after
   `assign_modular` (what UI/PDF show). A zoned spare whose zone holds a modular item is listed on the first open
   zone's warning (where the modular item would move), message "X could fill head, moving Adaptive Plating to legs",
   condition key `displacing` (sorted keys, present only when non-empty; `candidates` stays the direct ones, so T42/T56
   add both kinds by card data). Tests: `tests/domain/test_loadout_properties.py` (slow hypothesis test over fixture
   loadout items incl. Polly Cranka x Dorinthea/Kayo/Bolfar/Gravy Bones: derived loadouts legal sub-multisets,
   warnings name exactly the addable spares, `fixed` + conflict candidates = main).
+  Review round 2 (2026-11-12, A4-5): with two or more different modular items they shift along the zones, so the
+  `displacing` message names the item `assign_modular` actually puts in the open zone ("... shifting modular items
+  so Adaptive Plating moves to legs" when it is not the displaced one). Fixture: added `Adaptive Dissolver`
+  (verbatim, + vault row); the property test draws it too.
 
 ### T13a: Legality from the official card vault
 

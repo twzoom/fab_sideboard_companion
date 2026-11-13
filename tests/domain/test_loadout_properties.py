@@ -28,6 +28,7 @@ HEROES = (
     CardKey("Gravy Bones, Shipwrecked Looter"),
 )
 POLLY = CardKey("Polly Cranka")  # Perched companion: off-hand loadout equipment
+DISSOLVER = CardKey("Adaptive Dissolver")  # second modular item: items shift
 
 
 def loadout_items(db: CardDatabase) -> list[CardKey]:
@@ -75,7 +76,7 @@ def check_warnings(
 def test_derivation_properties(card_db: CardDatabase, data: st.DataObject) -> None:
     """Derived loadouts are legal sub-multisets; warnings and options add up."""
     items = loadout_items(card_db)
-    assert POLLY in items
+    assert {POLLY, DISSOLVER} <= set(items)
     hero = data.draw(st.sampled_from(HEROES), label="hero")
     main = Counter(
         data.draw(

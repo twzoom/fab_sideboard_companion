@@ -529,3 +529,26 @@ def test_displacing_spare_names_the_move(card_db: CardDatabase) -> None:
     assert only_move.message == (
         f"legs slot is left empty, but {HEAD} could fill head, moving {PLATING} to legs"
     )
+
+
+def test_displacing_names_the_modular_item_that_lands(card_db: CardDatabase) -> None:
+    """With two modular items they shift; the message names the one that lands.
+
+    Regression (review A4-5): Dissolver sits in head and Plating in chest; a
+    head item pushes Dissolver to chest and Plating to legs, not Dissolver.
+    """
+    dissolver = CardKey("Adaptive Dissolver")
+    loadout = Loadout(arms=ARMS, modular=(dissolver, PLATING))
+    assert assign_modular(loadout).placed == (
+        (dissolver, EquipZone.HEAD),
+        (PLATING, EquipZone.CHEST),
+    )
+    pool = {ARMS: 1, dissolver: 1, PLATING: 1, HEAD: 1}
+    (flag,) = empty_slot_flags(loadout, pool, card_db, DORINTHEA)
+    assert (flag.code, flag.subject) == (EMPTY_SLOT, "legs")
+    after = assign_modular(loadout.with_zone(EquipZone.HEAD, HEAD)).placed
+    assert (PLATING, EquipZone.LEGS) in after
+    assert flag.message == (
+        f"legs slot is left empty, but {HEAD} could fill head, "
+        f"shifting modular items so {PLATING} moves to legs"
+    )

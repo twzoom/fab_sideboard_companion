@@ -5971,5 +5971,97 @@
     "tcgplayer_url": "https://www.tcgplayer.com/product/633686?Language=English&Printing=Cold+Foil"
    }
   ]
+ },
+ {
+  "unique_id": "8TPwpCdF6GRn7cQRRGjQJ",
+  "name": "Adaptive Dissolver",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "Mechanologist",
+   "Equipment",
+   "Base"
+  ],
+  "traits": [],
+  "card_keywords": [
+   "Modular",
+   "Arcane Barrier 1"
+  ],
+  "abilities_and_effects": [
+   "Action"
+  ],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "**Modular**\n\n**Action** - 0: Equip this to another equipment zone.\n\n**Arcane Barrier 1**",
+  "functional_text_plain": "Modular\nAction - 0: Equip this to another equipment zone.\nArcane Barrier 1",
+  "type_text": "Mechanologist Equipment - Base",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": false,
+  "ll_legal": true,
+  "silver_age_legal": false,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "6CzJM7Ww9N98Rk8fDnqPp",
+    "set_printing_unique_id": "fH8hKWnpHw9MWq7jFhkKT",
+    "id": "ROS246",
+    "set_id": "ROS",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "M",
+    "expansion_slot": true,
+    "artists": [
+     "Carlos Cruchaga"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2024-ROS/EN/ROS246.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "563809",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/563809?Language=English&Printing=Normal"
+   },
+   {
+    "unique_id": "6CWjgt8Phb8tJLD6kcfMb",
+    "set_printing_unique_id": "fH8hKWnpHw9MWq7jFhkKT",
+    "id": "ROS246",
+    "set_id": "ROS",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "M",
+    "expansion_slot": true,
+    "artists": [
+     "Carlos Cruchaga"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2024-ROS/EN/ROS246.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "563809",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/563809?Language=English&Printing=Cold+Foil"
+   }
+  ]
  }
 ]

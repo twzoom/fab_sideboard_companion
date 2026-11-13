@@ -173,5 +173,10 @@ After creating/modifying Python files:
   `parse_exports` ends with a dry build, so input errors fail at parse and `build_deck` only on `previous`.
 - Store tables (`store/models.py`) use default table names (`deck`, `deckversion`, `deckversioncard`; an explicit
   `__tablename__` fails pyrefly). Pitch is an int 0-4 NOT NULL with a CHECK, enums are VARCHAR + CHECK of the
-  values, timestamps use `UtcDateTime` (naive datetimes rejected). Name every constraint (batch migrations need
-  it). SQLite enforces foreign keys only with `PRAGMA foreign_keys=ON` (the test engine and T22's engine set it).
+  values, timestamps use `UtcDateTime` (naive datetimes rejected). `metadata.naming_convention` names every
+  constraint (give uq/ck a short name, the table is prefixed); batch migrations need names. Alembic autogenerate
+  does not compare check constraints: an enum value change needs a hand-written batch migration recreating the named check.
+  SQLite enforces foreign keys only with `PRAGMA foreign_keys=ON`. JSON columns (`default_loadout_choice`) are not
+  change-tracked: assign a fresh `encode_choice(...)`, never edit in place. UNIQUE is checked per statement and
+  the unit of work updates in PK order: moving a Fabrary link between decks = clear the holder, `session.flush()`,
+  then set it, in one transaction.

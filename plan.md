@@ -772,21 +772,35 @@ that is not `Done`.
 - **Done:** `test_roundtrip_deck_version` and `test_fabrary_link_optional_unique` (two decks without a link are
   fine; two with the same link are not) pass.
 - **Status:** Done (2026-11-13). `store/models.py` (no relationships, plain FKs; table names are SQLModel's defaults).
-  `Deck` (`deck`): `id` PK, `fabrary_link` str|None (constraint `uq_deck_fabrary_link`; SQLite lets many NULLs
-  through), `name`, `format` (`Format`, VARCHAR+CHECK `deck_format`), `hero_name` + `hero_pitch` (int; `hero_key`
-  property gives the `CardKey`), `turn_order_default` (`TurnOrder`, NOT NULL, default FIRST), `default_loadout_choice`
-  (JSON, NULL = no choice, else `[[name, pitch, count], ...]`; `encode_choice`/`decode_choice` convert to/from
-  T13's `Counter[CardKey]`), `card_db_version` str. `DeckVersion` (`deckversion`): `id`, `deck_id` FK (ON DELETE
-  CASCADE, indexed), `imported_at` (`UtcDateTime`, default now UTC, naive rejected). `DeckVersionCard`
-  (`deckversioncard`): `id`, `version_id` FK (cascade), `zone` (`DeckZone` = DeckList's five zone names: `main`,
-  `default_loadout`, `side_cards`, `side_equipment`, `demi_heroes`), `name`, `pitch` int, `count`; unique
-  (`version_id`, `zone`, `name`, `pitch`) `uq_deck_version_card_key`, `count > 0`, `pitch BETWEEN 0 AND 4`.
-  Helpers: `version_cards(decklist) -> list[DeckVersionCard]` (set `version_id` before adding) and
-  `decklist_from_rows(hero, rows, db) -> DeckList` (T24 can use both; no repo yet). Version rows hold cards only:
-  hero, name and format are on the `Deck` (a changed hero on sync is T26's problem). Fixtures:
-  `tests/store/conftest.py` (`engine`, `session`, in-memory, foreign keys on, uses `Deck.metadata.create_all`, not
-  migrations). T22 must set `PRAGMA foreign_keys=ON` on connect and import `store.models` so
-  `SQLModel.metadata` is filled for env.py/T23.
+  `SQLModel.metadata.naming_convention` is set at the top of the module (ix/uq/ck/fk/pk; uq and ck are
+  `<kind>_<table>_<given name>`), so all constraints have stable names for T23: `pk_deck`, `uq_deck_fabrary_link`,
+  `ck_deck_format`, `ck_deck_turn_order_default`, `ck_deck_hero_pitch`, `fk_deckversion_deck_id_deck`,
+  `fk_deckversioncard_version_id_deckversion`, `uq_deckversioncard_key`, `ck_deckversioncard_zone/count/pitch`.
+  `Deck` (`deck`): `id` PK, `fabrary_link` str|None (SQLite lets many NULLs through), `name`, `format` (`Format`,
+  VARCHAR+CHECK), `hero_name` + `hero_pitch` (int 0-4; `hero_key` property gives the `CardKey`),
+  `turn_order_default` (`TurnOrder`, NOT NULL, **default SECOND**, owner decision 2026-11-13),
+  `default_loadout_choice` (JSON, NULL = no choice, else `[[name, pitch, count], ...]`; `encode_choice` /
+  `decode_choice` convert to/from T13's `Counter[CardKey]`; **in-place edits of the list are not persisted, always
+  assign a fresh `encode_choice(...)`**), `card_db_version` str. `DeckVersion` (`deckversion`): `id`, `deck_id` FK
+  (ON DELETE CASCADE, indexed), `imported_at` (`UtcDateTime`, default now UTC, naive rejected). `DeckVersionCard`
+  (`deckversioncard`): `id`, `version_id` FK (cascade; no own index, the unique key leads with it), `zone`
+  (`DeckZone` = DeckList's five zone names: `main`, `default_loadout`, `side_cards`, `side_equipment`,
+  `demi_heroes`), `name`, `pitch` int, `count`; unique (`version_id`, `zone`, `name`, `pitch`), `count > 0`,
+  `pitch BETWEEN 0 AND 4`. Helpers: `version_cards(decklist) -> list[DeckVersionCard]` (set `version_id` before
+  adding) and `decklist_from_rows(hero, rows, db) -> DeckList`. **Versions store cards only** (owner decision
+  2026-11-13): hero, name and format live on `Deck`; a hero or format change found on sync is part of T26's staged
+  review and is applied to `Deck` when the user confirms. Fixtures: `tests/store/conftest.py` (`engine`, `session`,
+  in-memory, foreign keys on, `Deck.metadata.create_all`, not migrations).
+  For T22/T23: import `store.models` so `SQLModel.metadata` is filled; the engine sets `PRAGMA foreign_keys=ON` on
+  connect; decide explicitly whether the Alembic env does too (batch table copies and cascades depend on it).
+  Alembic autogenerate does not compare CHECK constraints: changing an enum's values needs a hand-written batch
+  migration that drops and recreates the named CHECK (a test compares each enum CHECK with its enum).
+  For T24/T26/M5: the newest version (by `id`, not `imported_at`) is the last approved state in M1-M4, because only
+  confirm_sync writes versions; M5's persisted "review pending" state will need a status column or staging storage;
+  after a card-DB update only the latest version needs rebuilding. **Link ordering (T26):** SQLite checks UNIQUE
+  per statement and the unit of work updates in PK order, so deck X (lower id) taking deck Y's link in one commit
+  fails with `IntegrityError`; clear the other holder, `session.flush()`, then set the link, all in one transaction
+  (`test_link_swap_needs_the_other_holder_cleared_first`).
 
 ### T22: DB session + Alembic wiring
 

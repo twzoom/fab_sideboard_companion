@@ -27,7 +27,16 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.cards.database import CardDatabase
 
-_PITCH_CHECK = f"pitch BETWEEN {min(Pitch)} AND {max(Pitch)}"
+_PITCH_BOUNDS = f"BETWEEN {min(Pitch)} AND {max(Pitch)}"
+
+# Set before the tables below so every constraint gets a stable, explicit name.
+SQLModel.metadata.naming_convention = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(constraint_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
 
 
 class DeckZone(StrEnum):
@@ -91,21 +100,25 @@ class Deck(SQLModel, table=True):
     ``hero_name`` and ``hero_pitch`` are the hero's ``CardKey`` (see
     ``hero_key``). ``default_loadout_choice`` is the T13 ``LoadoutChoice`` as
     ``[[name, pitch, count], ...]`` (use ``encode_choice`` / ``decode_choice``),
-    ``None`` for no choice. ``card_db_version`` is the pinned card data version
+    ``None`` for no choice. JSON edits in place are NOT persisted: always assign a
+    fresh ``encode_choice(...)``. ``card_db_version`` is the pinned card data version
     the deck was last reviewed against.
     """
 
-    __table_args__ = (sa.UniqueConstraint("fabrary_link", name="uq_deck_fabrary_link"),)
+    __table_args__ = (
+        sa.UniqueConstraint("fabrary_link", name="fabrary_link"),
+        sa.CheckConstraint(f"hero_pitch {_PITCH_BOUNDS}", name="hero_pitch"),
+    )
 
     id: int | None = Field(default=None, primary_key=True)
     fabrary_link: str | None = Field(default=None)
     name: str
-    format: Format = Field(sa_column=_enum_column(Format, "deck_format"))
+    format: Format = Field(sa_column=_enum_column(Format, "format"))
     hero_name: str
     hero_pitch: int = Field(default=Pitch.WHITE.value)
     turn_order_default: TurnOrder = Field(
-        default=TurnOrder.FIRST,
-        sa_column=_enum_column(TurnOrder, "deck_turn_order"),
+        default=TurnOrder.SECOND,
+        sa_column=_enum_column(TurnOrder, "turn_order_default"),
     )
     default_loadout_choice: list[list[Any]] | None = Field(
         default=None, sa_column=sa.Column(sa.JSON, nullable=True)
@@ -124,7 +137,7 @@ class DeckVersion(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     deck_id: int = Field(
         sa_column=sa.Column(
-            sa.ForeignKey("deck.id", ondelete="CASCADE"), nullable=False, index=True
+            sa.ForeignKey("deck.id", ondelete="CASCADE"), nullable=False
         )
     )
     imported_at: datetime = Field(
@@ -136,11 +149,9 @@ class DeckVersionCard(SQLModel, table=True):
     """``count`` copies of a card (name + pitch) in one zone of a version."""
 
     __table_args__ = (
-        sa.UniqueConstraint(
-            "version_id", "zone", "name", "pitch", name="uq_deck_version_card_key"
-        ),
-        sa.CheckConstraint("count > 0", name="ck_deck_version_card_count"),
-        sa.CheckConstraint(_PITCH_CHECK, name="ck_deck_version_card_pitch"),
+        sa.UniqueConstraint("version_id", "zone", "name", "pitch", name="key"),
+        sa.CheckConstraint("count > 0", name="count"),
+        sa.CheckConstraint(f"pitch {_PITCH_BOUNDS}", name="pitch"),
     )
 
     id: int | None = Field(default=None, primary_key=True)
@@ -148,10 +159,9 @@ class DeckVersionCard(SQLModel, table=True):
         sa_column=sa.Column(
             sa.ForeignKey("deckversion.id", ondelete="CASCADE"),
             nullable=False,
-            index=True,
         )
     )
-    zone: DeckZone = Field(sa_column=_enum_column(DeckZone, "deck_version_card_zone"))
+    zone: DeckZone = Field(sa_column=_enum_column(DeckZone, "zone"))
     name: str
     pitch: int
     count: int
@@ -172,7 +182,9 @@ def decklist_from_rows(
     """Rebuild a ``DeckList`` from stored rows (validated against ``db``)."""
     zones: dict[str, Counter[CardKey]] = {zone.value: Counter() for zone in DeckZone}
     for row in rows:
-        zones[row.zone.value][CardKey(row.name, Pitch(row.pitch))] += row.count
+        zones[DeckZone(row.zone).value][CardKey(row.name, Pitch(row.pitch))] += (
+            row.count
+        )
     return DeckList(hero, db, **zones)
 
 

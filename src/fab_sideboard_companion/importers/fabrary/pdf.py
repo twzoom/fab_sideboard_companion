@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO, NamedTuple
 
 import pdfplumber
-from pdfplumber.utils.exceptions import PdfminerException
+from pdfplumber.utils.exceptions import MalformedPDFException, PdfminerException
 from pydantic import BaseModel, ConfigDict
 
 from fab_sideboard_companion.domain.cards import CardKey
@@ -862,6 +862,19 @@ def parse_pdf_pages(pages: Sequence[PdfPage]) -> FabraryPdfExport:
     )
 
 
+_DAMAGED_PDF = (
+    MalformedPDFException,
+    PdfminerException,
+    ValueError,
+    TypeError,
+    IndexError,
+    KeyError,
+    AttributeError,
+)
+"""What pdfplumber raises for damaged PDFs (a bad MediaBox leaks a raw
+IndexError or TypeError from page construction)."""
+
+
 def read_pdf_pages(source: Path | bytes | BinaryIO) -> tuple[PdfPage, ...]:
     """Return the words of every page of a PDF (a path, its bytes or a file).
 
@@ -882,7 +895,7 @@ def read_pdf_pages(source: Path | bytes | BinaryIO) -> tuple[PdfPage, ...]:
     try:
         with pdfplumber.open(io.BytesIO(data)) as pdf:
             return tuple(_page(page) for page in pdf.pages)
-    except PdfminerException as error:
+    except _DAMAGED_PDF as error:
         msg = f"not a PDF file, or a damaged one ({error}); export it again"
         raise FabraryPdfError([msg]) from error
 

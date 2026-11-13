@@ -747,7 +747,16 @@ that is not `Done`.
   on the sample DB; PDF and fixture tests are slow on `pinned_card_db`). For T21/T26/T27: a PDF-only import has
   `deck_link=None` and the hero as the name; T26 calls `parse_exports`/`parse_inputs`, picks the target, then
   `build_deck(db, parsed, previous)` with the target's last approved `DeckList`; T27 shows `ImportFailed.reason`
-  and may list `.problems`.
+  and may list `.problems`. Review round 1: **parse validates fully**: after the parsers, `check_cards` and the
+  comparison, `parse_exports` runs a dry `deck_from_exports` (no `previous`), so unknown sheet cards, hero-format
+  failures and matchup-line errors fail at parse, before T26's target pick; `build_deck` can then fail only on
+  `previous`-related problems. Errors of both exports are reported in one `ImportFailed`. `build_deck` does not
+  derive the default loadout: T26 calls `derive_default` with the deck's stored choice. Input handling: `input_kind`
+  finds `%PDF-` in the first 1024 bytes after BOM/whitespace; empty or whitespace-only inputs are skipped by
+  `parse_inputs`, and an empty `text` fails ("The text export is empty"); UTF-16 text (BOM) is decoded, text with
+  NUL fails; a `str` PDF fails; the unreadable-file message omits the path. `read_pdf_pages` maps pdfplumber's
+  malformed-PDF errors (bad MediaBox, ...) to `FabraryPdfError`. No Living Legend PDF fixture exists, so that parse
+  failure is covered only by T18's hero-format tests.
 
 ### T20: (merged into T19)
 

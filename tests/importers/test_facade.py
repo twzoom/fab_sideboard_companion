@@ -1,7 +1,7 @@
 """Tests for the import facade (parse, then build)."""
 
 from collections import Counter
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -57,6 +57,17 @@ def test_input_kind_by_content() -> None:
     assert input_kind(TEXT) is InputKind.TEXT
     assert input_kind(TEXT.encode()) is InputKind.TEXT
     assert input_kind(b"") is InputKind.TEXT
+
+
+@pytest.mark.parametrize("prefix", [b"\xef\xbb\xbf", b"  \r\n", b"\xff\xfe", b""])
+def test_input_kind_ignores_bom_and_whitespace(prefix: bytes) -> None:
+    assert input_kind(prefix + b"%PDF-1.7") is InputKind.PDF
+    assert input_kind(prefix.decode("latin-1") + "%PDF-1.7") is InputKind.PDF
+
+
+def test_input_kind_scans_first_kilobyte() -> None:
+    assert input_kind(b"junk" * 100 + b"%PDF-1.4") is InputKind.PDF
+    assert input_kind(b"x" * 2000 + b"%PDF-1.4") is InputKind.TEXT
 
 
 def test_nothing_given_fails(card_db: CardDatabase) -> None:
@@ -115,8 +126,43 @@ def test_damaged_pdf_fails(card_db: CardDatabase) -> None:
 
 
 def test_missing_pdf_file_fails(card_db: CardDatabase, tmp_path: Path) -> None:
-    with pytest.raises(ImportFailedError, match="can't be read"):
+    with pytest.raises(ImportFailedError, match="can't be read") as failure:
         parse_exports(card_db, pdf=tmp_path / "missing.pdf")
+    assert str(tmp_path) not in str(failure.value)
+
+
+def test_pdf_given_as_str_fails(card_db: CardDatabase) -> None:
+    pasted: Any = "%PDF-1.7"
+    with pytest.raises(ImportFailedError, match="pasted as text"):
+        parse_exports(card_db, pdf=pasted)
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-16-be"])
+def test_utf16_text_is_decoded(card_db: CardDatabase, encoding: str) -> None:
+    data = TEXT.encode(encoding)
+    if encoding == "utf-16-be":
+        data = b"\xfe\xff" + data
+    assert parse_exports(card_db, text=data).hero == "Dorinthea Ironsong"
+
+
+def test_text_with_nul_is_rejected(card_db: CardDatabase) -> None:
+    with pytest.raises(ImportFailedError, match="save the text as UTF-8"):
+        parse_exports(card_db, text=TEXT.replace("Test", "T\x00est"))
+
+
+@pytest.mark.parametrize("empty", ["", "  \n ", b"", b"\xef\xbb\xbf \n"])
+def test_empty_text_fails(card_db: CardDatabase, empty: str | bytes) -> None:
+    with pytest.raises(ImportFailedError, match="text export is empty"):
+        parse_exports(card_db, text=empty)
+
+
+@pytest.mark.parametrize("blank", ["", "  \n", b"", b" \r\n"])
+def test_parse_inputs_skips_blank_inputs(
+    card_db: CardDatabase, blank: str | bytes
+) -> None:
+    assert parse_inputs(card_db, blank, TEXT).text is not None
+    with pytest.raises(ImportFailedError, match="Nothing to import"):
+        parse_inputs(card_db, blank)
 
 
 def test_parse_inputs_rejects_two_of_a_kind(card_db: CardDatabase) -> None:
@@ -176,10 +222,14 @@ def test_pdf_ignores_previous(
     pinned_card_db: CardDatabase, deck1_text: str, deck1_pdf_path: Path
 ) -> None:
     both = parse_exports(pinned_card_db, text=deck1_text, pdf=deck1_pdf_path)
-    previous = DeckList(CardKey("Zyggy Starlight"), pinned_card_db)
-    assert build_deck(pinned_card_db, both, previous) == build_deck(
-        pinned_card_db, both
-    )
+    inferred = build_deck(pinned_card_db, both).decklist
+    assert inferred.sideboard
+    key = next(k for k in inferred.main if k not in inferred.sideboard)
+    previous = DeckList(inferred.hero, pinned_card_db, side_cards={key: 1})
+    deck = build_deck(pinned_card_db, both, previous)
+    assert deck.decklist.sideboard == inferred.sideboard
+    assert deck.decklist.sideboard != previous.sideboard
+    assert not deck.split_notes
 
 
 @pytest.mark.slow
@@ -201,8 +251,17 @@ def test_unknown_card_fails(
         parse_exports(pinned_card_db, text=soul_text)
     assert any("Soul of Existence" in p for p in text_failure.value.problems)
     assert all(p.startswith("line ") for p in text_failure.value.problems)
-    parsed = parse_exports(pinned_card_db, pdf=soul_pdf_path)
-    with pytest.raises(ImportFailedError) as build_failure:
-        build_deck(pinned_card_db, parsed)
-    assert any("Soul of Existence" in p for p in build_failure.value.problems)
-    assert any(p.startswith("page ") for p in build_failure.value.problems)
+    with pytest.raises(ImportFailedError) as pdf_failure:
+        parse_exports(pinned_card_db, pdf=soul_pdf_path)
+    assert any("Soul of Existence" in p for p in pdf_failure.value.problems)
+    assert any(p.startswith("page ") for p in pdf_failure.value.problems)
+
+
+@pytest.mark.slow
+def test_both_exports_errors_reported_together(
+    pinned_card_db: CardDatabase, soul_text: str
+) -> None:
+    with pytest.raises(ImportFailedError) as failure:
+        parse_exports(pinned_card_db, text=soul_text, pdf=b"%PDF-1.4 broken")
+    assert "text export" in str(failure.value)
+    assert "PDF export" in str(failure.value)

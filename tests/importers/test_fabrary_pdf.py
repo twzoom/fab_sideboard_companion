@@ -947,3 +947,20 @@ def test_purple_card_in_change_lines() -> None:
         CardKey("Soul of Existence", Pitch.PURPLE),
         CardKey("Doomsday", Pitch.BLUE),
     ]
+
+
+def _minimal_pdf(page_entries: str) -> bytes:
+    return (
+        "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
+        f"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+        f"3 0 obj<</Type/Page/Parent 2 0 R{page_entries}>>endobj\n"
+        "trailer<</Root 1 0 R/Size 4>>\n%%EOF\n"
+    ).encode()
+
+
+@pytest.mark.parametrize("entries", ["/MediaBox[0 0]", ""])
+def test_malformed_page_box_is_a_pdf_error(entries: str) -> None:
+    """A bad or missing MediaBox must not leak IndexError or TypeError."""
+    with pytest.raises(FabraryPdfError) as info:
+        parse_pdf_export(_minimal_pdf(entries))
+    assert info.value.errors[0].startswith("not a PDF file, or a damaged one")

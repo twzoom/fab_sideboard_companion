@@ -170,3 +170,4 @@ After creating/modifying Python files:
 - Import facade (`importers/__init__.py`): `parse_exports`/`parse_inputs` then `build_deck(db, parsed, previous)`; all
   failures are `ImportFailed` (alias of `ImportFailedError`) whose `.problems` keep line/page/matchup locations.
   Exports that differ stop the import; `previous` is used only without a PDF. Don't keep `read_pdf_pages` output.
+  `parse_exports` ends with a dry build, so input errors fail at parse and `build_deck` only on `previous`.

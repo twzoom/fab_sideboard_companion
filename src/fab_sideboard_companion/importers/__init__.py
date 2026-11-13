@@ -30,7 +30,7 @@ from fab_sideboard_companion.importers.fabrary.text import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
     from typing import NoReturn
 
     from fab_sideboard_companion.cards.database import CardDatabase
@@ -49,6 +49,10 @@ __all__ = [
 ]
 
 _PDF_MAGIC = "%PDF-"
+_PDF_SCAN = 1024
+_UTF16_BOMS = (b"\xff\xfe", b"\xfe\xff")
+_MARKS = "﻿ \t\r\n\x00"
+_MARK_BYTES = b"\xef\xbb\xbf\xff\xfe \t\r\n\x00"
 _TEXT_ADVICE = "Copy the text export again from Fabrary, or fix the lines named above."
 _PDF_ADVICE = "Export the PDF again from Fabrary."
 _MISMATCH_ADVICE = (
@@ -84,12 +88,27 @@ class InputKind(StrEnum):
     PDF = "pdf"
 
 
+def _strip_marks(data: str | bytes) -> str | bytes:
+    """Return the input without leading BOMs and whitespace."""
+    if isinstance(data, str):
+        return data.lstrip(_MARKS)
+    return data.lstrip(_MARK_BYTES)
+
+
+def _is_blank(data: str | bytes) -> bool:
+    return not _strip_marks(data)
+
+
 def input_kind(data: str | bytes) -> InputKind:
-    """Return ``PDF`` when the input starts with ``%PDF-``, else ``TEXT``."""
-    head = data[: len(_PDF_MAGIC)]
+    """Return ``PDF`` when ``%PDF-`` starts the input, else ``TEXT``.
+
+    A BOM and whitespace before it are ignored, and the marker may sit
+    anywhere in the first 1024 bytes (as PDF readers allow).
+    """
+    head = _strip_marks(data)[:_PDF_SCAN]
     if isinstance(head, bytes):
         head = head.decode("latin-1")
-    return InputKind.PDF if head == _PDF_MAGIC else InputKind.TEXT
+    return InputKind.PDF if _PDF_MAGIC in head else InputKind.TEXT
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,18 +134,30 @@ def _fail(source: str, problems: Iterable[str], advice: str) -> NoReturn:
 
 
 def _decode(data: str | bytes) -> str:
-    if isinstance(data, str):
-        return data
-    for encoding in _TEXT_ENCODINGS:
-        try:
-            return data.decode(encoding)
-        except UnicodeDecodeError:
-            continue
-    msg = "The text export can't be read as text; copy it again from Fabrary."
-    raise ImportFailedError(msg)
+    if isinstance(data, bytes):
+        text = None
+        encodings = ("utf-16",) if data.startswith(_UTF16_BOMS) else _TEXT_ENCODINGS
+        for encoding in encodings:
+            try:
+                text = data.decode(encoding)
+            except UnicodeDecodeError:
+                continue
+            break
+        if text is None:
+            msg = "The text export can't be read as text; save it as UTF-8."
+            raise ImportFailedError(msg)
+    else:
+        text = data
+    if "\x00" in text:
+        msg = "The text export is not plain text; save the text as UTF-8 or paste it."
+        raise ImportFailedError(msg)
+    return text
 
 
 def _parse_text(data: str | bytes, database: CardDatabase) -> FabraryTextExport:
+    if _is_blank(data):
+        msg = "The text export is empty; copy it again from Fabrary."
+        raise ImportFailedError(msg)
     if input_kind(data) is InputKind.PDF:
         msg = (
             "The text export slot holds a PDF; give the PDF as the PDF export "
@@ -142,6 +173,9 @@ def _parse_text(data: str | bytes, database: CardDatabase) -> FabraryTextExport:
 
 
 def _parse_pdf(data: bytes | Path) -> FabraryPdfExport:
+    if isinstance(data, str):
+        msg = "A PDF was pasted as text; drop the PDF file itself instead."
+        raise ImportFailedError(msg)
     if not isinstance(data, Path) and input_kind(data) is not InputKind.PDF:
         msg = "The PDF export is not a PDF file; export the PDF again from Fabrary."
         raise ImportFailedError(msg)
@@ -150,8 +184,28 @@ def _parse_pdf(data: bytes | Path) -> FabraryPdfExport:
     except FabraryPdfError as error:
         _fail("PDF export", error.errors, _PDF_ADVICE)
     except OSError as error:
-        msg = f"The PDF export can't be read ({error}); export it again."
+        reason = error.strerror or type(error).__name__
+        msg = f"The PDF file can't be read ({reason}); check that it can be opened."
         raise ImportFailedError(msg) from error
+
+
+def _attempt[T](parse: Callable[[], T]) -> T | ImportFailedError:
+    try:
+        return parse()
+    except ImportFailedError as error:
+        return error
+
+
+def _dry_build(
+    database: CardDatabase,
+    text: FabraryTextExport | None,
+    pdf: FabraryPdfExport | None,
+) -> None:
+    """Build once without a previous deck so input errors surface at parse."""
+    try:
+        deck_from_exports(database, text=text, pdf=pdf)
+    except FabraryDeckError as error:
+        _fail("exports", error.errors, _BUILD_ADVICE)
 
 
 def parse_exports(
@@ -161,43 +215,56 @@ def parse_exports(
 ) -> ParsedExports:
     """Parse a text export, a PDF export or both (at least one).
 
-    The text export is checked against the card database (``check_cards``).
-    With both, their decklists must agree (``compare_decklists``).
+    Parsing validates fully: the text export is checked against the card
+    database (``check_cards``), with both their decklists must agree
+    (``compare_decklists``), and a trial build (``deck_from_exports`` without
+    a previous deck) finds unknown sheet cards, an unusable hero and bad
+    matchup lines. After it ``build_deck`` can only fail on problems with the
+    previous deck. Errors of both exports are reported together.
 
     Raises:
-        ImportFailedError: nothing given, a parse failure, an unknown card, or
-            exports that differ (new exports of both are needed).
+        ImportFailedError: nothing given, a parse failure, an unknown card,
+            exports that differ (new exports of both are needed), or a deck
+            the exports can't make.
 
     """
-    if text is None and pdf is None:
-        msg = "Nothing to import: give a text export, a PDF export or both."
-        raise ImportFailedError(msg)
-    text_export = None if text is None else _parse_text(text, database)
-    pdf_export = None if pdf is None else _parse_pdf(pdf)
-    if text_export is not None and pdf_export is not None:
-        comparison = compare_decklists(pdf_export, text_export)
-        if not comparison.matches:
-            _fail("exports", comparison.messages(), _MISMATCH_ADVICE)
-    if text_export is not None:
-        return ParsedExports(
-            text=text_export,
-            pdf=pdf_export,
-            hero=text_export.hero,
-            deck_link=text_export.deck_link,
-        )
-    if pdf_export is None:  # unreachable: one input is always given
-        msg = "Nothing to import: give a text export, a PDF export or both."
-        raise ImportFailedError(msg)
-    return ParsedExports(
-        text=None, pdf=pdf_export, hero=pdf_export.hero, deck_link=None
+    parsed_text = (
+        None if text is None else _attempt(lambda: _parse_text(text, database))
     )
+    parsed_pdf = None if pdf is None else _attempt(lambda: _parse_pdf(pdf))
+    failures = [
+        found
+        for found in (parsed_text, parsed_pdf)
+        if isinstance(found, ImportFailedError)
+    ]
+    if failures:
+        reasons = "\n".join(failure.reason for failure in failures)
+        problems = tuple(p for failure in failures for p in failure.problems)
+        raise ImportFailedError(reasons, problems)
+    match parsed_text, parsed_pdf:
+        case FabraryTextExport() as text_export, FabraryPdfExport() as pdf_export:
+            comparison = compare_decklists(pdf_export, text_export)
+            if not comparison.matches:
+                _fail("exports", comparison.messages(), _MISMATCH_ADVICE)
+            hero, link = text_export.hero, text_export.deck_link
+        case FabraryTextExport() as text_export, None:
+            pdf_export = None
+            hero, link = text_export.hero, text_export.deck_link
+        case None, FabraryPdfExport() as pdf_export:
+            text_export = None
+            hero, link = pdf_export.hero, None
+        case _:
+            msg = "Nothing to import: give a text export, a PDF export or both."
+            raise ImportFailedError(msg)
+    _dry_build(database, text_export, pdf_export)
+    return ParsedExports(text=text_export, pdf=pdf_export, hero=hero, deck_link=link)
 
 
 def parse_inputs(database: CardDatabase, *inputs: str | bytes) -> ParsedExports:
     """Parse the contents of one import box: one or two inputs, any order.
 
     Each input is told apart by content (``input_kind``); one of each kind at
-    most.
+    most. Empty inputs (a blank paste box) are skipped.
 
     Raises:
         ImportFailedError: as ``parse_exports``, or two inputs of one kind.
@@ -206,6 +273,8 @@ def parse_inputs(database: CardDatabase, *inputs: str | bytes) -> ParsedExports:
     text: list[str | bytes] = []
     pdf: list[bytes] = []
     for data in inputs:
+        if _is_blank(data):
+            continue
         if input_kind(data) is InputKind.TEXT:
             text.append(data)
         elif isinstance(data, bytes):
@@ -230,10 +299,12 @@ def build_deck(
 
     ``previous`` is the target deck's last approved decklist. It is used only
     for a text-only import (a text sync carries the split over); with a PDF
-    the split is always inferred again.
+    the split is always inferred again. The default loadout is not derived
+    here (``derive_default`` with the deck's stored choice does that).
 
     Raises:
-        ImportFailedError: the exports can't be turned into a deck.
+        ImportFailedError: the exports can't be turned into a deck (after
+            ``parse_exports`` only problems with ``previous`` remain).
 
     """
     try:

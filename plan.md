@@ -658,7 +658,8 @@ that is not `Done`.
   `test_pdf_only_deck` (Deck 1 PDF alone: same DeckList as with the text, format CC, name = hero),
   `test_pdf_only_hero_format` (a SAGE-banned hero maps to SAGE; a hero legal in neither fails naming the hero),
   `test_white_or_red_resolved` (deck1/levia sheets), `test_white_or_red_rule_covers_pinned_names` (slow, pinned
-  data: the rule resolves every name that has a pitchless or red version), `test_truncated_name_resolution`
+  data: every name with a non-token pitchless or red version resolves to exactly one, 2,256 names in v8.2.0;
+  token-only names, 40 such as Agility, Ash, Runechant and Gold, give an error), `test_truncated_name_resolution`
   (synthetic `PdfCardLine`s: unique prefix, no match, several matches, and the exact name winning for a real
   name like "And Again..."; levia has no truncated line since `split_sheet_name`), `test_unknown_card_fails`
   (`soul_pdf_path` and `soul_text`: the message names Soul of Existence), `test_export_warnings_carried`,
@@ -730,19 +731,24 @@ that is not `Done`.
 
 - **Files:** `pkg/changes/sync.py`, `tests/changes/test_sync.py`
 - **Steps:** Order: T19 `parse_exports` → this task's target pick → T19 `build_deck` → stage. 1.
-  `pick_target(parsed, open_deck) -> Deck | DeckChoice` (owner decisions 2026-11-13): the open deck or the deck
-  whose `fabrary_link` matches the export's link, when they agree or only one exists. Otherwise the user chooses
-  (`DeckChoice`): no deck open and no link match (or no link, e.g. a PDF): "new deck" or "update deck X" (any
-  saved deck; with no saved decks it is simply a new deck); a deck open but the link belongs to another saved
-  deck: "update <open deck>", "update <linked deck>" or "new deck". 2. `stage_sync(deck, parsed)` calls
-  `build_deck` with the deck's last approved split for a text-only export (it carries over) or `None` with a PDF
-  (the split is re-inferred; the moves show up in the diff as proposed changes the user confirms; the PDF's
-  matchups are not imported) and returns the diff (T25) without saving. 3. `confirm_sync` creates a new
-  DeckVersion and stores the export's link if the deck has none.
-  If the link is stored on another deck Y, it moves to the updated deck: Y's link is cleared with a note in the
-  review, and Y keeps everything else.
-- **Done:** `test_nothing_saved_until_confirm`, `test_pdf_sync_proposes_split`, `test_sync_target` (agree, one
-  only, no match, open deck vs linked deck) and `test_link_moves_to_updated_deck` pass.
+  `pick_target(parsed, open_deck) -> Deck | DeckChoice` (owner decisions 2026-11-13, spec "Forked or copied
+  decks"). No question only when unambiguous: a deck is open and the export has no link (e.g. a PDF), or its link
+  is the open deck's, or the open deck has no link and no other deck holds it: the open deck; no deck open and a
+  saved deck holds the link: that deck. Otherwise the user chooses (`DeckChoice`): no deck open and no deck holds
+  the link (or no link): "new deck" or "update deck X" (any saved deck; with no saved decks it is simply a new
+  deck); a deck open but the link belongs to another saved deck: "update <open deck>", "update <linked deck>" or
+  "new deck"; a deck open with a different link and no deck holding the export's (a fork): "update <open deck>"
+  or "new deck". 2. `stage_sync(deck, parsed)` calls `build_deck` with the deck's last approved split for a
+  text-only export (it carries over) or `None` with a PDF (the split is re-inferred; the moves show up in the diff
+  as proposed changes the user confirms; the PDF's matchups are not imported) and returns the diff (T25) without
+  saving. 3. `confirm_sync` creates a new
+  DeckVersion. Link rule (also for a new deck): a deck updated or created from an export with a link takes that
+  link, replacing its own; any other deck holding it has it cleared, with a note in the review, and keeps
+  everything else.
+- **Done:** `test_nothing_saved_until_confirm`, `test_pdf_sync_proposes_split`, `test_sync_target` (each
+  unambiguous case; no deck open and no match; open deck vs linked deck; open deck with a different link and no
+  deck holding the export's: a fork) and `test_link_rule` (updating X moves the link from Y; a new deck takes the
+  link from Y; a moved link replaces X's own link) pass.
 
 ### T27: Streamlit shell: import & deck view
 
@@ -931,11 +937,11 @@ that is not `Done`.
 - **Steps:** 1. Input: T17's `FabraryPdfExport` matchups. Turn each into concrete swap rules (deck-card +/- lines)
   plus loadout changes (equipment and weapon lines). A note may start with `+Nx` and then reads as a change line,
   so an unknown card in a change line may be the start of a note: say so in the error. 2. Map the matchup name to
-  heroes (`docs/fabrary.md`): full
-  hero name, else a moniker unique among format-legal heroes; anything else (class, archetype, custom, several
-  heroes, or two matchups on one hero) goes into a `NeedsHeroChoice` list for the UI, where the user picks one or
-  more heroes (same rules copied to each) or skips. 3. Notes go in the full note; turn order "Go first"/"Go second"
-  is set, "No preference" stays unset; the short note stays empty; over 60 cards marks the matchup fat deck.
+  heroes (`docs/fabrary.md`): full hero name, else a moniker unique among format-legal heroes; anything else
+  (class, archetype, custom, several heroes, or two matchups on one hero) goes into a `NeedsHeroChoice` list for
+  the UI, where the user picks one or more heroes (same rules copied to each) or skips. 3. Notes go in the full
+  note; turn order "Go first"/"Go second" is set, "No preference" stays unset; the short note stays empty; over
+  60 cards marks the matchup fat deck.
 - **Done:** `test_import_from_pdf_fixture` (Deck 1: "Aggro", "Fai and Cindra, Draconic", "Cindra First" and
   "Cindra 2nd" need a choice; check by hand which of the other 18 map directly against the pinned heroes), `test_turn_order_imported` and `test_fat_deck_marked` pass, and
   the imported matchups have status Needs attention.
@@ -1263,8 +1269,8 @@ that is not `Done`.
   to map such matchups onto heroes.
 - **Live Fabrary sync** (T14, 2026-11-12): Fabrary's GraphQL API (`docs/fabrary.md`) returns the deck, the exact
   main/side split and all matchups, but rejects non-browser clients. No access request for now (owner decision
-  2026-11-13). If the developer grants access, a live fetch
-  could replace re-pasting exports and the split inference.
+  2026-11-13). If the developer grants access, a live fetch could replace re-pasting exports and the split
+  inference.
 
 ---
 

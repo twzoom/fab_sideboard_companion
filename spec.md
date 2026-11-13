@@ -99,7 +99,7 @@ Decks come in through Fabrary's exports, not its API (see Fabrary integration). 
 * **Unknown cards:** a card missing from the pinned card database (for example from a set the pinned data doesn't have yet) fails the import with a clear message naming it.
 
 1. **First import of a deck.** Give the text export, the PDF export, or both. With a PDF, the tool infers main vs sideboard from its matchups (a card a matchup adds was in the sideboard; one that is only cut was in main; the matchup sizes cross-check the result) and shows the split for you to confirm or correct. Without a PDF everything starts in main. Then it offers the one-time matchup import (see below). Declining isn't final: the import stays available in deck settings (with a PDF), and a later run only fills heroes that don't have a matchup yet.
-2. **Later syncs.** Re-paste the text export or drop a new PDF export and stage it. The sync goes to the open deck or to the deck with the same Fabrary link, when they agree or only one exists; otherwise you choose (see Forked or copied decks). After a text export, the last approved main/sideboard split carries over; new cards and changed counts are placed in the sync review. After a PDF export, the tool infers the split again from its matchups and proposes the differences as staged changes for you to confirm. Nothing changes until you finish the sync review (see Change handling); the approved decklist then becomes a new deck version. Matchups are never re-imported: a re-dropped PDF's matchups serve only the split inference. Moving a card between main and sideboard can also be done in the tool.
+2. **Later syncs.** Re-paste the text export or drop a new PDF export and stage it. The sync goes to the open deck or to the deck with the same Fabrary link when that is unambiguous; otherwise you choose (see Forked or copied decks). After a text export, the last approved main/sideboard split carries over; new cards and changed counts are placed in the sync review. After a PDF export, the tool infers the split again from its matchups and proposes the differences as staged changes for you to confirm. Nothing changes until you finish the sync review (see Change handling); the approved decklist then becomes a new deck version. Matchups are never re-imported: a re-dropped PDF's matchups serve only the split inference. Moving a card between main and sideboard can also be done in the tool.
 3. **Change log.** Each approved sync records what changed (cards added, cut, moved between main and side, count changes) and which matchups were affected.
 
 **One-time matchup import from Fabrary (PDF export)**
@@ -111,11 +111,18 @@ Decks come in through Fabrary's exports, not its API (see Fabrary integration). 
 * A matchup bigger than 60 cards is imported as a fat-deck matchup.
 * Once rule suggestions exist (M6), they run after import so repeated patterns can become general rules. Until then, imported plans stay as concrete swaps.
 
-**Forked or copied decks.** When an import doesn't point at one deck, you choose:
+**Forked or copied decks.** An import goes to a deck without asking only when that is unambiguous:
 
-* No deck is open and no saved deck has the export's link (or it has none, like a PDF): "new deck" or "update deck X", picked from your saved decks.
+* A deck is open and the export has no link (like a PDF), or its link is the open deck's, or the open deck has no link and no other deck holds the export's link: the open deck.
+* No deck is open and a saved deck holds the export's link: that deck.
+
+Otherwise you choose:
+
+* No deck is open and no saved deck holds the export's link (or it has none): "new deck" or "update deck X", picked from your saved decks.
 * A deck is open, but the export's link belongs to another saved deck: "update" the open deck, "update" the linked deck, or "new deck".
-* Updating deck X with a link that is stored on another deck Y moves the link to X: Y's link is cleared, with a note in the review, and Y keeps everything else.
+* A deck is open with a different link, and no saved deck holds the export's link (a fork): "update" the open deck or "new deck".
+
+**Link rule.** A deck updated or created from an export that carries a link takes that link, replacing its own. Any other deck holding the link has it cleared, with a note in the review, and keeps everything else.
 
 A new deck starts empty, but the tool offers to copy tags, rules and matchups from a deck you've used before.
 

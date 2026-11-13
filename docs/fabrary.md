@@ -25,11 +25,14 @@ impersonating the website.
   (e.g. a Living Legend) or both fails the import, naming the hero and suggesting the text export. The "white or
   red" column and cut names are resolved with card data (see below).
 - Text and PDF together whose decklists differ (`compare_decklists`): the import stops and asks for new exports.
-- Syncs: a re-pasted text or a re-dropped PDF goes to the open deck or to the deck with the same link, when they
-  agree or only one exists. Otherwise the user chooses: with no deck open and no link match (or no link), "new
-  deck" or "update deck X"; with a deck open but the link belonging to another saved deck, "update <open deck>",
-  "update <linked deck>" or "new deck". Updating X with a link stored on deck Y moves the link to X; Y's link is
-  cleared with a note in the review and Y keeps everything else.
+- Sync target, without asking only when unambiguous: a deck is open and the export has no link, or its link is
+  the open deck's, or the open deck has no link and no other deck holds it: the open deck; no deck open and a
+  saved deck holds the link: that deck. Otherwise the user chooses: no deck open and no deck holds the link (or
+  no link): "new deck" or "update deck X"; a deck open but the link belongs to another saved deck: "update <open
+  deck>", "update <linked deck>" or "new deck"; a deck open with a different link and no deck holding the
+  export's (a fork): "update <open deck>" or "new deck".
+- Link rule: a deck updated or created from an export with a link takes that link, replacing its own; any other
+  deck holding it has it cleared, with a note in the review, and keeps everything else.
 - A text sync keeps the last approved main/side split; a PDF sync infers it again and proposes the differences as
   staged changes the user confirms. A re-dropped PDF's matchups serve only that inference (never re-imported).
 - A card missing from the pinned card data (set "Usurp the Shadow Throne", incl. Soul of Existence, upstream

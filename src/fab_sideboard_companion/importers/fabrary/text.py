@@ -6,7 +6,6 @@ a missing color is ambiguous, is checked by ``check_cards``, which takes the
 """
 
 import re
-from functools import cached_property
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
@@ -95,14 +94,14 @@ class FabraryTextExport(BaseModel):
     lines: tuple[CardLine, ...]
     warnings: tuple[str, ...] = ()
 
-    @cached_property
+    @property
     def cards(self) -> Mapping[CardKey, int]:
         """Return the whole decklist (main and side merged) as read-only counts."""
         return MappingProxyType({line.key: line.count for line in self.lines})
 
 
 def parse_deck_link(text_or_url: str) -> str:
-    """Return the deck id (26-character ULID) of the first Fabrary deck link.
+    """Return the first valid deck id (26-character ULID) of a Fabrary link.
 
     The link can be anywhere in the input, so a whole export works too. The id
     is returned upper-case.

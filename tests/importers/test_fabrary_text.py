@@ -1,5 +1,7 @@
 """Tests for the Fabrary text export parser."""
 
+import copy
+import pickle
 import re
 from typing import TYPE_CHECKING
 
@@ -82,6 +84,21 @@ def test_cards_are_read_only(deck1_text: str) -> None:
     with pytest.raises(ValidationError, match="frozen"):
         setattr(export, field, "other")
     assert isinstance(export.lines, tuple)
+
+
+def test_export_survives_pickle_and_copy_after_reading_cards(
+    deck1_text: str,
+) -> None:
+    export = parse_text_export(deck1_text)
+    assert export.cards
+    assert pickle.loads(pickle.dumps(export)) == export
+    assert copy.deepcopy(export) == export
+    assert export.model_copy(deep=True) == export
+    field = "cards"
+    with pytest.raises(ValueError, match="cards"):
+        setattr(export, field, {})
+    emptied = export.model_copy(update={"lines": ()})
+    assert not emptied.cards
 
 
 def test_bad_line_reported() -> None:
@@ -334,7 +351,7 @@ def test_name_with_parentheses_and_unknown_color() -> None:
 _COLORS = {Pitch.RED: "red", Pitch.YELLOW: "yellow", Pitch.BLUE: "blue"}
 
 
-_NAME_ALPHABET = "abcXx0129 ,:'()-\u00e9\u00df\u65e5"
+_NAME_ALPHABET = "abcXxrdeylowbu0129 ,:'()-\u00e9\u00df\u65e5"
 _COLOR_END = re.compile(r"\((?:red|yellow|blue)\)$", re.IGNORECASE)
 
 

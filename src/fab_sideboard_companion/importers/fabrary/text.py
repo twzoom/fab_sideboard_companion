@@ -6,6 +6,7 @@ a missing color is ambiguous, is checked by ``check_cards``, which takes the
 """
 
 import re
+from functools import cached_property
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
@@ -34,13 +35,18 @@ FORMAT_NAMES: Mapping[str, Format] = MappingProxyType(
         "sage": Format.SAGE,
     }
 )
-"""``Format:`` values (case-insensitive) and the format each stands for."""
+"""``Format:`` values (case-insensitive) and the format each stands for.
+
+Confirmed against a real Silver Age export (tests/fixtures/fabrary/sage.txt).
+"""
 
 _ULID = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}")
-_LINK = re.compile(r"fabrary\.net/decks/([^\s/?#]*)", re.IGNORECASE)
+_LINK = re.compile(r"\bfabrary\.net/decks/([0-9A-Za-z]*)", re.IGNORECASE)
 _HEADER = re.compile(r"(?P<key>name|hero|format)\s*:\s*(?P<value>.*)", re.IGNORECASE)
-_CARD = re.compile(r"(?P<count>\d+)\s*x\s+(?P<rest>\S.*)", re.IGNORECASE)
+_CARD = re.compile(r"(?P<count>[0-9]+)\s*x\s+(?P<rest>\S.*)", re.IGNORECASE)
 _COLOR = re.compile(r"(?P<name>.*\S)\s+\((?P<color>[^()]+)\)")
+_BAD_HEADING = re.compile(r"[0-9]|.*\((?:red|yellow|blue)\)$", re.IGNORECASE)
+_HEADINGS = frozenset({"arena cards", "deck cards"})
 _LINE_PREFIX = re.compile(r"line (\d+):")
 _MADE_WITH = "made with love at the fabrary"
 _HEADER_KEYS = ("name", "hero", "format")
@@ -83,12 +89,13 @@ class FabraryTextExport(BaseModel):
 
     name: str
     hero: str
+    hero_line: int
     format: Format
     deck_link: str | None
     lines: tuple[CardLine, ...]
     warnings: tuple[str, ...] = ()
 
-    @property
+    @cached_property
     def cards(self) -> Mapping[CardKey, int]:
         """Return the whole decklist (main and side merged) as read-only counts."""
         return MappingProxyType({line.key: line.count for line in self.lines})
@@ -104,18 +111,18 @@ def parse_deck_link(text_or_url: str) -> str:
         FabraryTextError: no ``fabrary.net/decks/<id>`` link, or a malformed id.
 
     """
-    match = _LINK.search(text_or_url)
-    if match is None:
+    candidates = [found[1] for found in _LINK.finditer(text_or_url)]
+    if not candidates:
         msg = "no Fabrary deck link (https://fabrary.net/decks/<id>) found"
         raise FabraryTextError([msg])
-    deck_id = match[1].upper()
-    if not _ULID.fullmatch(deck_id):
-        msg = (
-            f"malformed deck id {match[1]!r} in Fabrary link: expected 26 "
-            "letters and digits (e.g. 01ARZ3NDEKTSV4RRFFQ69G5FAV)"
-        )
-        raise FabraryTextError([msg])
-    return deck_id
+    for candidate in candidates:
+        if _ULID.fullmatch(candidate.upper()):
+            return candidate.upper()
+    msg = (
+        f"malformed deck id {candidates[0]!r} in Fabrary link: expected 26 "
+        "letters and digits (e.g. 01ARZ3NDEKTSV4RRFFQ69G5FAV)"
+    )
+    raise FabraryTextError([msg])
 
 
 def _parse_card(rest: str) -> tuple[str, Pitch]:
@@ -170,20 +177,29 @@ class _Parser:
         elif self.link != deck_id:
             self.errors.append(f"line {number}: a second, different deck link")
 
+    def heading(self, number: int, line: str) -> None:
+        if _BAD_HEADING.match(line):
+            self.unparsable = True
+            self.errors.append(f"line {number}: cannot parse {line!r}")
+            return
+        if line.casefold() not in _HEADINGS:
+            self.warnings.append(f"line {number}: unknown section heading {line!r}")
+        self.section = line
+
     def run(self, text: str) -> None:
-        lines = text.lstrip("﻿").splitlines()
+        lines = text.lstrip("\ufeff").splitlines()
         for index, raw in enumerate(lines):
             number, line = index + 1, raw.strip()
             if not line or line.casefold() == _MADE_WITH:
                 continue
-            if _LINK.search(line):
-                self.footer(number, line)
-            elif header := _HEADER.fullmatch(line):
+            if header := _HEADER.fullmatch(line):
                 self.header(number, header["key"].casefold(), header["value"])
+            elif _LINK.search(line):
+                self.footer(number, line)
             elif card := _CARD.fullmatch(line):
                 self.card(number, int(card["count"]), card["rest"])
             elif self._is_heading(lines, index):
-                self.section = line
+                self.heading(number, line)
             else:
                 self.unparsable = True
                 self.errors.append(f"line {number}: cannot parse {line!r}")
@@ -252,6 +268,7 @@ def parse_text_export(text: str) -> FabraryTextExport:
     return FabraryTextExport(
         name=parser.headers["name"][1],
         hero=parser.headers["hero"][1],
+        hero_line=parser.headers["hero"][0],
         format=fmt,
         deck_link=parser.link,
         lines=tuple(parser.cards.values()),
@@ -259,33 +276,59 @@ def parse_text_export(text: str) -> FabraryTextExport:
     )
 
 
-def check_cards(export: FabraryTextExport, database: CardDatabase) -> None:
-    """Check every card line against the card database.
+def _hero_error(export: FabraryTextExport, database: CardDatabase) -> str | None:
+    where = f"line {export.hero_line}: hero {export.hero!r}"
+    try:
+        versions = database.by_name(export.hero)
+    except UnknownCardError as error:
+        return f"line {export.hero_line}: {error}"
+    heroes = [card for card in versions if card.is_hero and not card.is_back_face]
+    if not heroes:
+        return f"{where} is not a hero"
+    if heroes[0].key.name != export.hero:
+        return f"{where} is not spelled like the card: did you mean {heroes[0].key.name!r}?"
+    return None
 
-    Reports unknown names (with suggestions) and ambiguous lines: a card with no
-    color that only exists in pitched versions. A color the card does not have
-    is reported with the versions it does have.
+
+def _card_error(line: CardLine, database: CardDatabase) -> str | None:
+    if line.key in database:
+        return None
+    where = f"line {line.line}:"
+    try:
+        versions = database.by_name(line.key.name)
+    except UnknownCardError as error:
+        return f"{where} {error}"
+    real = versions[0].key.name
+    if real != line.key.name and CardKey(real, line.key.pitch) in database:
+        return (
+            f"{where} {line.key.name!r} is not spelled like the card: did you "
+            f"mean {CardKey(real, line.key.pitch)}?"
+        )
+    have = ", ".join(str(card.key) for card in versions)
+    if line.key.pitch is Pitch.WHITE and all(
+        card.key.pitch is not Pitch.WHITE for card in versions
+    ):
+        return (
+            f"{where} {line.key.name!r} has no color but exists only in "
+            f"pitched versions (ambiguous; one of: {have})"
+        )
+    return f"{where} unknown card {line.key} (known: {have})"
+
+
+def check_cards(export: FabraryTextExport, database: CardDatabase) -> None:
+    """Check the hero and every card line against the card database.
+
+    Reports an unknown hero or one that is not a hero, unknown names (with
+    suggestions), spelling or case differences (with the card's real name) and
+    ambiguous lines: a card with no color that only exists in pitched versions.
+    A color the card does not have is reported with the versions it does have.
 
     Raises:
         FabraryTextError: every problem found, each naming its line number.
 
     """
-    errors: list[str] = []
-    for line in export.lines:
-        if line.key in database:
-            continue
-        try:
-            versions = database.by_name(line.key.name)
-        except UnknownCardError as error:
-            errors.append(f"line {line.line}: {error}")
-            continue
-        have = ", ".join(str(card.key) for card in versions)
-        if line.key.pitch is Pitch.WHITE:
-            errors.append(
-                f"line {line.line}: {line.key.name!r} has no color but exists "
-                f"only in pitched versions (ambiguous; one of: {have})"
-            )
-        else:
-            errors.append(f"line {line.line}: unknown card {line.key} (known: {have})")
+    found = [_hero_error(export, database)]
+    found += [_card_error(line, database) for line in export.lines]
+    errors = [error for error in found if error]
     if errors:
         raise FabraryTextError(errors)

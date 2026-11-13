@@ -1,16 +1,17 @@
 """Tests for the Fabrary text export parser."""
 
+import re
 from typing import TYPE_CHECKING
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+from pydantic import ValidationError
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.importers.fabrary.text import (
     FabraryTextError,
-    FabraryTextExport,
     check_cards,
     parse_deck_link,
     parse_text_export,
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
 
 LINK_ID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
-HEADER = "Name: Test\nHero: Zyggy Starlight\nFormat: Classic Constructed\n\n"
+HEADER = "Name: Test\nHero: Dorinthea Ironsong\nFormat: Classic Constructed\n\n"
 
 
 def make(cards: str, header: str = HEADER, footer: str = "") -> str:
@@ -51,6 +52,18 @@ def test_parse_deck1_export(deck1_text: str) -> None:
     assert export.lines[-1].section == "Deck cards"
 
 
+def test_parse_sage_export(sage_text: str) -> None:
+    export = parse_text_export(sage_text)
+    assert export.format is Format.SAGE
+    assert export.hero == "Fai"
+    assert export.name == "Current SAGE"
+    assert sum(export.cards.values()) == 55
+    assert export.cards[CardKey("Art of the Dragon: Fire", Pitch.RED)] == 2
+    assert export.cards[CardKey("Fire Tenet: Strike First", Pitch.RED)] == 2
+    assert export.deck_link == LINK_ID
+    assert not export.warnings
+
+
 def test_parse_deck2_export(deck2_text: str) -> None:
     export = parse_text_export(deck2_text)
     assert export.name == "Latvia National Championship 2025 1st \U0001f1f1\U0001f1fb"
@@ -65,7 +78,9 @@ def test_parse_deck2_export(deck2_text: str) -> None:
 def test_cards_are_read_only(deck1_text: str) -> None:
     export = parse_text_export(deck1_text)
     assert not hasattr(export.cards, "__setitem__")
-    assert FabraryTextExport.model_config["frozen"]
+    field = "name"
+    with pytest.raises(ValidationError, match="frozen"):
+        setattr(export, field, "other")
     assert isinstance(export.lines, tuple)
 
 
@@ -126,12 +141,72 @@ def test_check_cards_suggests(card_db: CardDatabase) -> None:
         check_cards(export, card_db)
 
 
+def check_errors(text: str, card_db: CardDatabase) -> tuple[str, ...]:
+    """Return the check_cards errors of a text."""
+    with pytest.raises(FabraryTextError) as info:
+        check_cards(parse_text_export(text), card_db)
+    return info.value.errors
+
+
+def test_case_mismatch_is_not_ambiguous(card_db: CardDatabase) -> None:
+    pitched = next(c for c in card_db if c.key.pitch is Pitch.RED)
+    name = pitched.key.name.lower()
+    assert name != pitched.key.name
+    (white_error,) = check_errors(make("1x teklo blaster"), card_db)
+    assert "did you mean Teklo Blaster" in white_error
+    assert "ambiguous" not in white_error
+    (red_error,) = check_errors(make(f"1x {name} (red)"), card_db)
+    assert f"did you mean {pitched.key}" in red_error
+    assert "unknown card" not in red_error
+
+
+def test_wrong_color_lists_versions(card_db: CardDatabase) -> None:
+    (error,) = check_errors(make("1x Teklo Blaster (red)"), card_db)
+    assert error.startswith("line 6: unknown card Teklo Blaster (red)")
+    assert "known: Teklo Blaster" in error
+
+
+def test_hero_checked(card_db: CardDatabase) -> None:
+    deck = "1x Teklo Blaster"
+    header = HEADER.replace("Dorinthea Ironsong", "Dorinthea Ironsog")
+    (error,) = check_errors(make(deck, header), card_db)
+    assert error.startswith("line 2:")
+    assert "Dorinthea Ironsong" in error
+    header = HEADER.replace("Dorinthea Ironsong", "Teklo Blaster")
+    (error,) = check_errors(make(deck, header), card_db)
+    assert error.startswith("line 2:")
+    assert "not a hero" in error
+    header = HEADER.replace("Dorinthea Ironsong", "dorinthea ironsong")
+    (error,) = check_errors(make(deck, header), card_db)
+    assert "did you mean 'Dorinthea Ironsong'" in error
+
+
+def test_back_face_hero_rejected(card_db: CardDatabase) -> None:
+    back = next(c for c in card_db if c.is_back_face)
+    header = HEADER.replace("Dorinthea Ironsong", back.key.name)
+    (error,) = check_errors(make("1x Teklo Blaster", header), card_db)
+    assert "not a hero" in error
+
+
 def test_parse_deck_link() -> None:
     url = f"https://fabrary.net/decks/{LINK_ID}"
     assert parse_deck_link(url) == LINK_ID
     assert parse_deck_link(f"see {url}?x=1 ok") == LINK_ID
     assert parse_deck_link(url.lower()) == LINK_ID
     assert parse_deck_link(f"fabrary.net/decks/{LINK_ID}/") == LINK_ID
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"https://fabrary.net/decks/{LINK_ID}.",
+        f"(https://fabrary.net/decks/{LINK_ID})",
+        f"[deck](https://fabrary.net/decks/{LINK_ID}), thanks",
+        f"https://fabrary.net/decks/{LINK_ID}#top",
+    ],
+)
+def test_parse_deck_link_punctuation(text: str) -> None:
+    assert parse_deck_link(text) == LINK_ID
 
 
 def test_parse_deck_link_in_export(deck1_text: str) -> None:
@@ -145,6 +220,7 @@ def test_parse_deck_link_in_export(deck1_text: str) -> None:
         ("https://example.com/decks/" + LINK_ID, "no Fabrary deck link"),
         ("https://fabrary.net/decks/", "malformed deck id ''"),
         ("https://fabrary.net/decks/short", "malformed deck id 'short'"),
+        (f"notfabrary.net/decks/{LINK_ID}", "no Fabrary deck link"),
         (f"https://fabrary.net/decks/{LINK_ID}X", "malformed"),
         ("https://fabrary.net/decks/" + "U" * 26, "malformed"),
     ],
@@ -157,6 +233,37 @@ def test_parse_deck_link_errors(text: str, message: str) -> None:
 def test_bad_footer_link_reported() -> None:
     errors = errors_of(make("1x A", footer="See the full deck @ fabrary.net/decks/x"))
     assert errors[0].startswith("line 7: malformed deck id")
+
+
+def test_second_different_link_reported() -> None:
+    other = "01ARZ3NDEKTSV4RRFFQ69G5FAW"
+    footer = f"fabrary.net/decks/{LINK_ID}\nfabrary.net/decks/{other}"
+    errors = errors_of(make("1x A", footer=footer))
+    assert errors == ("line 8: a second, different deck link",)
+
+
+def test_name_header_with_link_is_not_the_footer() -> None:
+    header = HEADER.replace("Name: Test", f"Name: fabrary.net/decks/{LINK_ID}")
+    export = parse_text_export(make("1x A", header))
+    assert export.deck_link is None
+    assert LINK_ID in export.name
+
+
+def test_bom_tolerated(deck1_text: str) -> None:
+    export = parse_text_export("\ufeff" + deck1_text)
+    assert export.name == "Current"
+
+
+def test_arabic_indic_digits_rejected() -> None:
+    errors = errors_of(make("\u0661x Foo"))
+    assert any(error.startswith("line 6: cannot parse") for error in errors)
+
+
+def test_mistyped_card_is_not_a_heading() -> None:
+    text = f"{HEADER}Deck cards\n1x A\n\nl1x Foo (red)\n1x Bar"
+    assert errors_of(text) == ("line 8: cannot parse 'l1x Foo (red)'",)
+    text = f"{HEADER}Deck cards\n1x A\n\nSink Below (red)\n1x Bar"
+    assert errors_of(text) == ("line 8: cannot parse 'Sink Below (red)'",)
 
 
 def test_duplicate_cards_merge_and_warn() -> None:
@@ -214,6 +321,8 @@ def test_unknown_section_headings_tolerated() -> None:
         ("Tokens", 2),
         ("Maybe cards", 1),
     ]
+    assert len(export.warnings) == 2
+    assert "line 5: unknown section heading 'Tokens'" in export.warnings[0]
 
 
 def test_name_with_parentheses_and_unknown_color() -> None:
@@ -225,26 +334,33 @@ def test_name_with_parentheses_and_unknown_color() -> None:
 _COLORS = {Pitch.RED: "red", Pitch.YELLOW: "yellow", Pitch.BLUE: "blue"}
 
 
+_NAME_ALPHABET = "abcXx0129 ,:'()-\u00e9\u00df\u65e5"
+_COLOR_END = re.compile(r"\((?:red|yellow|blue)\)$", re.IGNORECASE)
+
+
 @pytest.mark.slow
 @given(
     st.dictionaries(
         st.tuples(
-            st.text("abcdefghij ,'", min_size=1, max_size=12)
+            st.text(_NAME_ALPHABET, min_size=1, max_size=12)
             .map(str.strip)
             .filter(bool),
             st.sampled_from([Pitch.WHITE, Pitch.RED, Pitch.YELLOW, Pitch.BLUE]),
+        ).filter(
+            lambda item: item[1] is not Pitch.WHITE or not _COLOR_END.search(item[0])
         ),
         st.integers(1, 3),
         min_size=1,
         max_size=20,
-    )
+    ),
+    st.sampled_from(["\n", "\r\n"]),
 )
-def test_round_trip(cards: dict[tuple[str, Pitch], int]) -> None:
+def test_round_trip(cards: dict[tuple[str, Pitch], int], newline: str) -> None:
     lines = [
         f"{count}x {name}" + (f" ({_COLORS[pitch]})" if pitch in _COLORS else "")
         for (name, pitch), count in cards.items()
     ]
-    export = parse_text_export(make("\n".join(lines)))
+    export = parse_text_export(make("\n".join(lines)).replace("\n", newline))
     assert dict(export.cards) == {
         CardKey(name, pitch): count for (name, pitch), count in cards.items()
     }

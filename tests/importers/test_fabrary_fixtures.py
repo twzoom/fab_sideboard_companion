@@ -87,6 +87,7 @@ def test_deck2_text_counts(deck2_text: str) -> None:
 def test_every_fixture_card_resolves(
     deck1_text: str,
     deck2_text: str,
+    sage_text: str,
     deck1_split_counts: tuple[Counter[CardKey], Counter[CardKey]],
 ) -> None:
     """Every card and hero of the fixtures is in the pinned card database."""
@@ -96,8 +97,9 @@ def test_every_fixture_card_resolves(
     db = CardDatabase.load(version)
     main, side = deck1_split_counts
     keys = set(parse_cards(deck1_text)) | set(parse_cards(deck2_text))
+    keys |= set(parse_cards(sage_text))
     keys |= set(main) | set(side)
-    for text in (deck1_text, deck2_text):
+    for text in (deck1_text, deck2_text, sage_text):
         heroes = re.findall(r"^Hero: (.+)$", text, re.MULTILINE)
         assert len(heroes) == 1
         keys.add(CardKey(heroes[0], Pitch.WHITE))

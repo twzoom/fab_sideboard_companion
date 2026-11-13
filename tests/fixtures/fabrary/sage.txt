@@ -1,0 +1,43 @@
+Name: Current SAGE
+Hero: Fai
+Format: Silver Age
+
+Arena cards
+1x Blade Beckoner Helm
+1x Blood Scent
+1x Double Cross Strap
+1x Hope Merchant's Hood
+1x Mask of the Swarming Claw
+1x Pouncing Paws
+1x Searing Emberblade
+1x Tearing Shuko
+
+Deck cards
+2x Arcane Polarity (red)
+2x Art of the Dragon: Fire (red)
+2x Blaze Headlong (red)
+2x Brand with Cinderclaw (red)
+1x Burn Away (red)
+1x Compounding Anger (red)
+2x Display Loyalty (red)
+2x Enflame the Firebrand (red)
+2x Fire Tenet: Strike First (red)
+2x Fire that Burns Within (red)
+2x Flamecall Awakening (red)
+2x Lava Burst (red)
+2x Mounting Anger (red)
+2x Phoenix Flame (red)
+2x Rise from the Ashes (red)
+2x Rising Resentment (red)
+2x Ronin Renegade (red)
+1x Snatch (red)
+2x Wax On (red)
+2x Brand with Cinderclaw (yellow)
+2x Brand with Cinderclaw (blue)
+2x Cinderskin Devotion (blue)
+2x Dragon Power (blue)
+2x Lava Vein Loyalty (blue)
+2x Rising Resentment (blue)
+
+Made with love at the FaBrary
+See the full deck @ https://fabrary.net/decks/01ARZ3NDEKTSV4RRFFQ69G5FAV

@@ -42,6 +42,8 @@ See the full deck @ https://fabrary.net/decks/01ARZ3NDEKTSV4RRFFQ69G5FAV
 - Card lines are `<n>x <name>` with ` (red|yellow|blue)` for pitched cards; pitchless cards have no color.
 - **Main and sideboard are merged**: the counts are the whole decklist. The export doesn't say which cards
   are sideboard.
+- Silver Age exports (`tests/fixtures/fabrary/sage.txt`, hero Fai) read exactly `Format: Silver Age`
+  (confirmed). Card names can contain colons (`Art of the Dragon: Fire`).
 - Parser: `importers/fabrary/text.py` (`parse_text_export`, `check_cards`, `parse_deck_link`). A card line
   without a color is white; whether that is ambiguous (the card only exists pitched) is checked against card
   data by `check_cards`. Duplicate lines are merged with a warning.

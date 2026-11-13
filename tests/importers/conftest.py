@@ -49,6 +49,12 @@ def deck2_text(deck2_text_path: Path) -> str:
 
 
 @pytest.fixture(scope="session")
+def sage_text(fabrary_dir: Path) -> str:
+    """Return the Silver Age text export (Fai, 55 cards, names with colons)."""
+    return (fabrary_dir / "sage.txt").read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="session")
 def deck1_split_path() -> Path:
     """Return the path of Deck 1's true main/side counts."""
     return FABRARY_DIR / "deck1_split.json"

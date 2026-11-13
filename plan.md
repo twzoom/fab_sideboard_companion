@@ -509,7 +509,8 @@ that is not `Done`.
   `test_parse_deck_link` pass.
 - **Status:** Done (2026-11-13). Module `fab_sideboard_companion.importers.fabrary.text` (not `pkg/`):
   `parse_text_export(text) -> FabraryTextExport`, `parse_deck_link(text_or_url) -> str` (upper-case 26-char ULID),
-  `check_cards(export, database) -> None`, `FabraryTextError(ValueError)` (`.errors: tuple[str, ...]`, one per
+  `check_cards(export, database) -> None` (also checks the hero via `hero_line`; case or spelling
+  mismatches say "did you mean"), `FabraryTextError(ValueError)` (`.errors: tuple[str, ...]`, one per
   problem, each starting `line N:` where it has a line; all collected, sorted by line), `PITCH_WORDS` (add
   `"purple": Pitch.PURPLE` there if an export ever uses one), `FORMAT_NAMES` ("classic constructed", "silver age",
   also "cc"/"sage", case-insensitive). `FabraryTextExport` (frozen, strict): `name`, `hero: str` (name as written,
@@ -519,8 +520,9 @@ that is not `Done`.
   step is `check_cards` (unknown names with `suggest()` hints; a no-color line whose card only exists pitched is
   reported as ambiguous; a color the card lacks lists its versions), and T18/T19 must call it (it is not run by
   the parser). Duplicate name+pitch lines are merged (counts summed, first line/section kept) and reported in
-  `warnings`, not an error. A heading is any line after a blank/header line and directly before a card line;
-  other unparsable lines are errors (a mistyped card line is not swallowed as a heading). A bare name without
+  `warnings`, not an error. A heading is any line after a blank/header line and directly before a card line, but not one
+  starting with a digit or ending in (red|yellow|blue) (error: a mistyped card line); a heading other than
+  "Arena cards"/"Deck cards" adds a warning. Other unparsable lines are errors. A bare name without
   `Nx` is an error. A malformed link line is an error; no link is `deck_link=None` (T19 raises `MissingDeckLink`).
 
 ### T17: Fabrary PDF export parser
@@ -544,7 +546,8 @@ that is not `Done`.
   user). Without a PDF everything is main; with a `previous` split (sync) it carries over and only new/changed keys
   are reported. 3. Route to zones by card data: main/side deck cards, default loadout/side equipment, Demi-Heroes
   (never sideboard); drop tokens and back faces. 4. Feed the default loadout through T13 (`NeedsChoice` is passed
-  on, not an error). 5. Return `ImportedDeck(decklist, deck_link, split_notes)`; the main deck is not size-checked.
+  on, not an error). 5. Return `ImportedDeck(decklist, deck_link, split_notes, warnings)` (`warnings` carries T16's
+  `export.warnings`, e.g. merged duplicate lines); the main deck is not size-checked.
   Note (2026-11-12): `DeckList` keeps the imported split (main equipment stays in `default_loadout`); spare copies
   and loadout leftovers are `DerivedLoadout.spares`, not moved to `side_equipment`.
 - **Done:** `test_deck1_split_matches_api` (against `deck1_split.json`), `test_no_pdf_all_main`,
@@ -554,7 +557,8 @@ that is not `Done`.
 ### T19: Import facade
 
 - **Files:** `pkg/importers/__init__.py`, `tests/importers/test_facade.py`
-- **Steps:** `import_deck(text, pdf=None, previous_split=None) -> ImportedDeck` wraps T16-T18; every parse failure
+- **Steps:** `import_deck(text, pdf=None, previous_split=None) -> ImportedDeck` wraps T16-T18 and calls
+  T16's `check_cards(export, database)` after parsing (its line-numbered errors go into `ImportFailed`); every parse failure
   becomes `ImportFailed(reason)` with a message that says what to re-export or fix; a text without a deck link
   raises `MissingDeckLink` so the UI can ask for it.
 - **Done:** `test_import_failed_message` and `test_missing_link_asks` pass.

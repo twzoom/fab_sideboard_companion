@@ -163,3 +163,7 @@ After creating/modifying Python files:
   quote page-1 text above the equipment table (personal fields); `read_pdf_pages` output must not be stored.
   Sheet names: only " / " splits a Demi-Hero ("X // Y" is one card); "..." means maybe cut (`truncated`). The
   purple card is listed in the blue column: `PURPLE_CARD_NAMES` in `pdf.py` maps it to `Pitch.PURPLE`.
+- Fabrary exports to a deck: `importers/fabrary/deck.py` `deck_from_exports(db, text=, pdf=, previous=)` ->
+  `ImportedDeck`; errors are `FabraryDeckError(.errors)`. With both exports the text decklist is used and the PDF
+  only for its matchups (caller ran `compare_decklists` and `check_cards`). Cut sheet names never prefix-match a
+  back face. Every test that loads the pinned card DB (`pinned_card_db` fixture) is marked slow.

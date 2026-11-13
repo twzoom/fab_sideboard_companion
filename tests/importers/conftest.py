@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from fab_sideboard_companion.cards.database import DEFAULT_DATA_DIR, CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 
@@ -109,3 +110,15 @@ def deck1_split_counts(
         main[key] += int(row["main"])
         side[key] += int(row["side"])
     return main, side
+
+
+@pytest.fixture(scope="session")
+def pinned_card_db() -> CardDatabase:
+    """Return the pinned card database; skip when card.json isn't downloaded.
+
+    Tests using it are marked slow, like every test on the pinned data.
+    """
+    version = (DEFAULT_DATA_DIR / "VERSION").read_text(encoding="utf-8").strip()
+    if not (DEFAULT_DATA_DIR / version / "card.json").is_file():
+        pytest.skip("pinned card.json not downloaded (scripts/fetch_cards.py)")
+    return CardDatabase.load(version)

@@ -1,0 +1,152 @@
+# serializer version: 1
+# name: test_deck_from_exports
+  dict({
+    'format': 'CC',
+    'hero': 'Zyggy Starlight',
+    'name': 'Current',
+    'zones': dict({
+      'default_loadout': list([
+        tuple(
+          'Balance of Justice',
+          1,
+        ),
+        tuple(
+          'Calming Gesture',
+          1,
+        ),
+        tuple(
+          'Crown of Providence',
+          1,
+        ),
+        tuple(
+          "Fyendal's Spring Tunic",
+          1,
+        ),
+        tuple(
+          'Iris of Reality',
+          1,
+        ),
+        tuple(
+          'Lightning Greaves',
+          1,
+        ),
+        tuple(
+          'Reality Refractor',
+          1,
+        ),
+      ]),
+      'demi_heroes': list([
+      ]),
+      'main': list([
+        tuple(
+          'Command and Conquer (red)',
+          3,
+        ),
+        tuple(
+          'Cosmic Duality (blue)',
+          3,
+        ),
+        tuple(
+          'Crackle from Afar (blue)',
+          3,
+        ),
+        tuple(
+          'Enlightened Strike (red)',
+          3,
+        ),
+        tuple(
+          'Fate Foreseen (red)',
+          3,
+        ),
+        tuple(
+          'Fleeing Starbreeze (blue)',
+          3,
+        ),
+        tuple(
+          'Gone in a Flash (red)',
+          3,
+        ),
+        tuple(
+          'Haze Bending (blue)',
+          3,
+        ),
+        tuple(
+          'Miraging Metamorph (red)',
+          3,
+        ),
+        tuple(
+          'Nourishing Glow (blue)',
+          3,
+        ),
+        tuple(
+          'Phantasmaclasm (red)',
+          3,
+        ),
+        tuple(
+          'Restless Coalescence (yellow)',
+          3,
+        ),
+        tuple(
+          'Ripple Away (blue)',
+          3,
+        ),
+        tuple(
+          'Shelter from the Storm (red)',
+          3,
+        ),
+        tuple(
+          'Shimmers of Silver (blue)',
+          3,
+        ),
+        tuple(
+          'Sigil of Solace (red)',
+          3,
+        ),
+        tuple(
+          'Sink Below (red)',
+          3,
+        ),
+        tuple(
+          'Spears of Surreality (blue)',
+          3,
+        ),
+        tuple(
+          'Spears of Surreality (red)',
+          3,
+        ),
+        tuple(
+          'Stardust Spike (red)',
+          3,
+        ),
+        tuple(
+          "Warmonger's Diplomacy (blue)",
+          3,
+        ),
+      ]),
+      'side_cards': list([
+        tuple(
+          'Astral Etchings (red)',
+          2,
+        ),
+        tuple(
+          'Enigma Chimera (blue)',
+          3,
+        ),
+        tuple(
+          'Shimmering Mirage (blue)',
+          3,
+        ),
+      ]),
+      'side_equipment': list([
+        tuple(
+          'Crown of Reflection',
+          1,
+        ),
+        tuple(
+          'Phantasmal Footsteps',
+          1,
+        ),
+      ]),
+    }),
+  })
+# ---

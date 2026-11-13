@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T18
+**Next up:** T19
 
 ---
 
@@ -665,6 +665,45 @@ that is not `Done`.
   (`soul_pdf_path` and `soul_text`: the message names Soul of Existence), `test_export_warnings_carried`,
   `test_unused_sideboard_gap_reported`, `test_previous_split_carries_over` and `test_deck_from_exports` (syrupy
   snapshot of the DeckList) pass.
+- **Status:** Done (2026-11-13). Module `fab_sideboard_companion.importers.fabrary.deck`:
+  `deck_from_exports(database, *, text=None, pdf=None, previous: DeckList | None = None) -> ImportedDeck`
+  (T19's `build_deck` wraps it; `previous` is the target deck's last approved `DeckList`, used only without a
+  PDF). `ImportedDeck(decklist, name, format, deck_link, loadout: DerivedLoadout | NeedsChoice, split_notes:
+  tuple[SplitNote, ...], warnings)` (frozen dataclass): **deviation:** an extra `loadout` field carries T13's
+  `derive_default(decklist.default_loadout, db, hero)` result without a choice (`NeedsChoice` is passed on; Deck 1
+  and Levia give `NeedsChoice`). `SplitNote(kind: SplitNoteKind, message, key: CardKey | None, count)`, kinds
+  `UNUSED_SIDEBOARD` (the gap, `count` = k), `SIZE_MISMATCH` (see below), `NEW_CARD` and `COUNT_CHANGED` (text
+  sync). Errors: `FabraryDeckError(ValueError)` with `.errors` (all collected per phase: hero + decklist, then
+  matchups), each starting `line N:` (text), `page N, line M:` (sheet), `page 1:` / `line N:` + hero, or
+  `matchup 'X':`; T19 turns them into `ImportFailed`. Public helpers: `resolve_sheet_line(line, db) -> CardKey`
+  (exact name via `by_name`, then for `truncated` lines the one prefix match among names with a version fitting
+  the column, **never back faces** (else "Teklo..." would also match Teklovossen); the column bounds the pitch;
+  white-or-red takes the one non-token version; errors suggest the text export), `hero_format(hero) -> Format`,
+  `FORMAT_TITLES`. **Decisions:** with both exports the text decklist is used (exact keys) and the PDF only for
+  the matchups; the hero comes from the text export when given (its line number in errors). A text export's
+  format wins (no hero-legality check). Unknown cards (text or sheet) say "not in the pinned card data"; the
+  Soul of Existence fixtures fail on 12 unknown cards (the whole "Usurp the Shadow Throne" set), Soul of
+  Existence among them. Matchup change lines are checked before inference: an unknown card, a card not in the
+  decklist, adds above the decklist count or cuts above the inferred main count are errors with the "may be the
+  start of a note" hint (none can happen in a consistent export); a change on a non-sideboardable card
+  (Demi-Hero, token) is an error without it. Side = max adds per matchup (adds and cuts summed per key within a
+  matchup). Size cross-check (deck cards only): one default size equal to the inferred main count: no note; one
+  default below it: `UNUSED_SIDEBOARD` with k; anything else (sizes disagree, or a default above main):
+  `SIZE_MISMATCH` note listing each matchup's default, **not an error (open for the owner)**. A PDF without
+  matchups (Levia, Soul) gives everything in main and no notes. Text sync carry-over: side = min(previous
+  sideboard copies, new total), so added copies go to main and removed copies leave main first; keys not in the
+  previous decklist are `NEW_CARD` (main), changed totals `COUNT_CHANGED`; non-sideboardable keys (Demi-Heroes)
+  get no note; cut keys are left to T25's diff. Routing: Demi-Heroes -> `demi_heroes` (all copies), equipment
+  and weapons -> `default_loadout`/`side_equipment`, deck cards -> `main`/`side_cards`; tokens, back faces, hero
+  cards and non-deck entries are dropped with a warning (`"1x Agility dropped: a token"`) after the exports'
+  warnings (text first, then PDF). Tests: `tests/importers/test_fabrary_deck.py` (fast ones on the sample DB with
+  synthetic `FabraryPdfExport`s and `copy_card`/`with_cards` for extra cards; every test on the pinned DB is
+  slow, via the new session fixture `pinned_card_db` in `tests/importers/conftest.py`). Names: the Done list's
+  `test_white_or_red_resolved` and `test_no_pdf_all_main` are split into a fast synthetic test and a slow
+  fixture test (`test_no_pdf_all_main_deck1`); `test_pdf_only_hero_format` is parametrized plus
+  `test_pdf_only_hero_legal_in_neither_fails` / `..._in_both_fails`. Counts in v8.2.0: 2,256 names resolve, 40
+  token-only names fail; a name that is only a back face (Nitro Mechanoid) resolves to it and routing drops it. For T26: a PDF sync passes `previous=None` and gets no carry-over notes; diff the result against the
+  approved DeckList. For T51: matchup changes are validated here only for split inference; T51 maps them again.
 
 ### T19: Import facade
 

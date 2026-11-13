@@ -1,0 +1,659 @@
+"""Tests for turning Fabrary exports into a DeckList (split inference)."""
+
+from collections import Counter
+from typing import TYPE_CHECKING
+
+import pytest
+
+from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.decklist import DeckList
+from fab_sideboard_companion.domain.enums import Format, Pitch
+from fab_sideboard_companion.domain.loadout import NeedsChoice
+from fab_sideboard_companion.importers.fabrary.deck import (
+    FabraryDeckError,
+    ImportedDeck,
+    SplitNoteKind,
+    deck_from_exports,
+    resolve_sheet_line,
+)
+from fab_sideboard_companion.importers.fabrary.pdf import (
+    ChangeAction,
+    FabraryMatchup,
+    FabraryPdfExport,
+    MatchupChange,
+    PdfCardLine,
+    PdfTurnOrder,
+    SheetColumn,
+    parse_pdf_export,
+    split_sheet_name,
+)
+from fab_sideboard_companion.importers.fabrary.text import parse_text_export
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from syrupy.assertion import SnapshotAssertion
+
+    from fab_sideboard_companion.domain.cards import Card
+    from fab_sideboard_companion.importers.fabrary.text import FabraryTextExport
+
+DORINTHEA = CardKey("Dorinthea Ironsong")
+SINK = CardKey("Sink Below", Pitch.RED)
+STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
+BLOOD = CardKey("Blood on Her Hands", Pitch.YELLOW)
+HALA = CardKey("Hala Goldenhelm")
+TALISHAR = CardKey("Talishar, the Lost Prince")
+PARRY = CardKey("Parry Blade")
+LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+
+TEXT = f"""Name: Test deck
+Hero: Dorinthea Ironsong
+Format: Classic Constructed
+
+Arena cards
+1x Talishar, the Lost Prince
+1x Parry Blade
+
+Deck cards
+3x Sink Below (red)
+2x Glistening Steelblade (yellow)
+2x Blood on Her Hands (yellow)
+1x Hala Goldenhelm
+
+See the full deck @ https://fabrary.net/decks/{LINK}
+"""
+"""A small CC deck of sample cards: 2 loadout cards and 8 deck cards."""
+
+SHEET: list[tuple[int, str, SheetColumn]] = [
+    (1, "Talishar, the Lost Prince", SheetColumn.EQUIPMENT),
+    (1, "Parry Blade", SheetColumn.EQUIPMENT),
+    (3, "Sink Below", SheetColumn.WHITE_OR_RED),
+    (1, "Hala Goldenhelm", SheetColumn.WHITE_OR_RED),
+    (2, "Glistening Steelblade", SheetColumn.YELLOW),
+    (2, "Blood on Her Hands", SheetColumn.YELLOW),
+]
+"""The same deck as ``TEXT``, as PDF sheet lines."""
+
+
+def sheet_line(
+    name: str, column: SheetColumn, count: int = 1, line: int = 1
+) -> PdfCardLine:
+    """Return a sheet line on page 1; a name ending in dots may be cut."""
+    name, truncated = split_sheet_name(name)
+    return PdfCardLine(
+        name=name, count=count, column=column, page=1, line=line, truncated=truncated
+    )
+
+
+def change(delta: int, key: CardKey) -> MatchupChange:
+    """Return a ``+Nx``/``-Nx`` change line."""
+    action = ChangeAction.ADD if delta > 0 else ChangeAction.REMOVE
+    return MatchupChange(key=key, count=abs(delta), action=action)
+
+
+def matchup(name: str, size: int, *changes: MatchupChange) -> FabraryMatchup:
+    """Return a matchup block without a note."""
+    return FabraryMatchup(
+        name=name,
+        turn_order=PdfTurnOrder.NO_PREFERENCE,
+        deck_size=size,
+        changes=changes,
+        note="",
+    )
+
+
+def pdf_export(
+    *matchups: FabraryMatchup,
+    hero: str = "Dorinthea Ironsong",
+    lines: list[tuple[int, str, SheetColumn]] | None = None,
+    warnings: tuple[str, ...] = (),
+) -> FabraryPdfExport:
+    """Return a PDF export of ``SHEET`` (or ``lines``) with the matchups."""
+    sheet = [
+        sheet_line(name, column, count, number)
+        for number, (count, name, column) in enumerate(lines or SHEET, start=1)
+    ]
+    return FabraryPdfExport(
+        hero=hero, lines=tuple(sheet), matchups=matchups, warnings=warnings
+    )
+
+
+def with_cards(card_db: CardDatabase, *cards: Card) -> CardDatabase:
+    """Return the sample database plus extra cards."""
+    return CardDatabase(
+        {**{card.key: card for card in card_db}, **{c.key: c for c in cards}}
+    )
+
+
+def copy_card(card_db: CardDatabase, key: CardKey, new: CardKey) -> Card:
+    """Return a copy of a sample card under another key."""
+    return card_db.get(key).model_copy(update={"key": new})
+
+
+def errors_of(
+    card_db: CardDatabase,
+    *,
+    text: FabraryTextExport | None = None,
+    pdf: FabraryPdfExport | None = None,
+) -> tuple[str, ...]:
+    """Return the errors of exports that must fail."""
+    with pytest.raises(FabraryDeckError) as info:
+        deck_from_exports(card_db, text=text, pdf=pdf)
+    return info.value.errors
+
+
+def zones(deck: DeckList) -> dict[str, list[tuple[str, int]]]:
+    """Return the decklist's zones as sorted (key, count) lists."""
+    return {
+        name: sorted((str(key), count) for key, count in counts.items())
+        for name, counts in (
+            ("main", deck.main),
+            ("default_loadout", deck.default_loadout),
+            ("side_cards", deck.side_cards),
+            ("side_equipment", deck.side_equipment),
+            ("demi_heroes", deck.demi_heroes),
+        )
+    }
+
+
+# --- Deck facts and zones -----------------------------------------------------
+
+
+def test_no_pdf_all_main(card_db: CardDatabase) -> None:
+    deck = deck_from_exports(card_db, text=parse_text_export(TEXT))
+    assert (deck.name, deck.format, deck.deck_link) == ("Test deck", Format.CC, LINK)
+    assert deck.decklist.hero == DORINTHEA
+    assert deck.decklist.main == Counter({SINK: 3, STEELBLADE: 2, BLOOD: 2, HALA: 1})
+    assert deck.decklist.default_loadout == Counter({TALISHAR: 1, PARRY: 1})
+    assert not deck.decklist.sideboard
+    assert not deck.split_notes
+    assert not deck.warnings
+
+
+def test_pdf_only_same_decklist_as_text(card_db: CardDatabase) -> None:
+    from_pdf = deck_from_exports(card_db, pdf=pdf_export())
+    from_text = deck_from_exports(card_db, text=parse_text_export(TEXT))
+    assert from_pdf.decklist == from_text.decklist
+    assert (from_pdf.name, from_pdf.format) == ("Dorinthea Ironsong", Format.CC)
+    assert from_pdf.deck_link is None
+
+
+def test_loadout_needs_choice_passed_on(card_db: CardDatabase) -> None:
+    """Talishar (2H) and Parry Blade (1H) overflow two hands: a choice, no error."""
+    deck = deck_from_exports(card_db, text=parse_text_export(TEXT))
+    assert isinstance(deck.loadout, NeedsChoice)
+    assert [option.subject for option in deck.loadout.options] == ["hands"]
+
+
+EXTRA_CARDS = """1x Parry Blade
+1x Levia, Redeemed
+1x Blasmophet, Levia Consumed
+1x Agility
+1x Kano
+1x Marked
+"""
+"""A Demi-Hero, a back face, a token, a hero and a non-deck entry."""
+
+
+def test_demi_hero_tokens_and_back_faces_routed(card_db: CardDatabase) -> None:
+    text = TEXT.replace("1x Parry Blade\n", EXTRA_CARDS)
+    deck = deck_from_exports(card_db, text=parse_text_export(text))
+    assert deck.decklist.demi_heroes == Counter({CardKey("Levia, Redeemed"): 1})
+    assert deck.warnings == (
+        "1x Agility dropped: a token",
+        "1x Blasmophet, Levia Consumed dropped: a back face (its front face is listed)",
+        "1x Kano dropped: a hero card",
+        "1x Marked dropped: not a playable card",
+    )
+
+
+def test_no_export_given(card_db: CardDatabase) -> None:
+    assert errors_of(card_db) == (
+        "no export given: give the text export, the PDF export or both",
+    )
+
+
+@pytest.mark.parametrize(
+    ("hero", "expected"),
+    [
+        ("Dorinthea Ironsong", Format.CC),
+        ("Kano", Format.SAGE),
+        ("Chane", Format.SAGE),  # SAGE-banned (benched): still Silver Age
+        ("Oscilio", Format.SAGE),
+    ],
+)
+def test_pdf_only_hero_format(
+    card_db: CardDatabase, hero: str, expected: Format
+) -> None:
+    deck = deck_from_exports(card_db, pdf=pdf_export(hero=hero))
+    assert (deck.format, deck.name) == (expected, hero)
+
+
+def test_pdf_only_hero_legal_in_neither_fails(card_db: CardDatabase) -> None:
+    """A Living Legend is legal in neither format: name it, suggest the text."""
+    (error,) = errors_of(card_db, pdf=pdf_export(hero="Kayo, Armed and Dangerous"))
+    assert "'Kayo, Armed and Dangerous'" in error
+    assert "neither Classic Constructed nor Silver Age" in error
+    assert "text export" in error
+
+
+def test_pdf_only_hero_legal_in_both_fails(card_db: CardDatabase) -> None:
+    both = copy_card(card_db, DORINTHEA, CardKey("Twin Hero")).model_copy(
+        update={"legality": {Format.CC: True, Format.SAGE: True}}
+    )
+    database = with_cards(card_db, both)
+    (error,) = errors_of(database, pdf=pdf_export(hero="Twin Hero"))
+    assert "'Twin Hero' is legal in both Classic Constructed and Silver Age" in error
+    assert "text export" in error
+
+
+def test_text_export_hero_legality_not_used(card_db: CardDatabase) -> None:
+    """With a text export, its format wins (no inference from the hero)."""
+    text = TEXT.replace("Dorinthea Ironsong", "Kayo, Armed and Dangerous")
+    deck = deck_from_exports(card_db, text=parse_text_export(text))
+    assert deck.format is Format.CC
+
+
+@pytest.mark.parametrize(
+    ("hero", "expected"),
+    [
+        ("Nobody Known", "page 1: hero unknown card: Nobody Known"),
+        ("Sink Below", "page 1: 'Sink Below' is not a hero"),
+    ],
+)
+def test_bad_hero(card_db: CardDatabase, hero: str, expected: str) -> None:
+    (error,) = errors_of(card_db, pdf=pdf_export(hero=hero))
+    assert error.startswith(expected)
+
+
+def test_unknown_card_named(card_db: CardDatabase) -> None:
+    text = TEXT.replace("1x Hala Goldenhelm", "1x Soul of Existence (purple)")
+    (error,) = errors_of(card_db, text=parse_text_export(text))
+    assert error.startswith("line 13: unknown card: Soul of Existence (purple)")
+    assert "not in the pinned card data" in error
+    lines = [*SHEET[:3], (1, "Soul of Existence", SheetColumn.PURPLE)]
+    (error,) = errors_of(card_db, pdf=pdf_export(lines=lines))
+    assert error.startswith("page 1, line 4: unknown card: Soul of Existence")
+
+
+def test_export_warnings_carried(card_db: CardDatabase) -> None:
+    text = parse_text_export(TEXT + "\nMore cards\n1x Hala Goldenhelm\n")
+    assert text.warnings
+    pdf = pdf_export(warnings=("page 1, line 9: 'Foo' (yellow) is listed again",))
+    deck = deck_from_exports(card_db, text=text, pdf=pdf)
+    assert deck.warnings == (*text.warnings, *pdf.warnings)
+    assert deck.decklist.main[HALA] == 2
+
+
+# --- PDF sheet lines ------------------------------------------------------------
+
+
+def test_white_or_red_rule(card_db: CardDatabase) -> None:
+    """Pitchless or red, whichever exists and is not a token."""
+    column = SheetColumn.WHITE_OR_RED
+    assert resolve_sheet_line(sheet_line("Sink Below", column), card_db) == SINK
+    assert resolve_sheet_line(sheet_line("Goldfin Harpoon", column), card_db) == (
+        CardKey("Goldfin Harpoon")
+    )
+    red_driver = copy_card(card_db, SINK, CardKey("Hyper Driver", Pitch.RED))
+    database = with_cards(card_db, red_driver)
+    line = sheet_line("Hyper Driver", column)
+    assert resolve_sheet_line(line, database) == red_driver.key
+
+
+@pytest.mark.parametrize(
+    ("name", "column", "expected"),
+    [
+        (
+            "Hyper Driver",
+            SheetColumn.WHITE_OR_RED,
+            (
+                "page 1, line 1: 'Hyper Driver' is listed in the white or red column, "
+                "but has no such version that is not a token (versions: Hyper Driver)"
+            ),
+        ),
+        (
+            "Sink Below",
+            SheetColumn.BLUE,
+            (
+                "page 1, line 1: 'Sink Below' is listed in the blue column, but has no "
+                "such version (versions: Sink Below (red))"
+            ),
+        ),
+        (
+            "Two Faced",
+            SheetColumn.WHITE_OR_RED,
+            (
+                "page 1, line 1: 'Two Faced' exists as Two Faced, Two Faced (red); the "
+                "PDF can't tell which (import the text export too)"
+            ),
+        ),
+    ],
+)
+def test_white_or_red_errors(
+    card_db: CardDatabase, name: str, column: SheetColumn, expected: str
+) -> None:
+    database = with_cards(
+        card_db,
+        copy_card(card_db, HALA, CardKey("Two Faced")),
+        copy_card(card_db, SINK, CardKey("Two Faced", Pitch.RED)),
+    )
+    with pytest.raises(FabraryDeckError) as info:
+        resolve_sheet_line(sheet_line(name, column), database)
+    assert info.value.errors == (expected,)
+
+
+def test_truncated_name_resolution(card_db: CardDatabase) -> None:
+    database = with_cards(
+        card_db,
+        copy_card(card_db, SINK, CardKey("And Again...", Pitch.RED)),
+        copy_card(card_db, SINK, CardKey("And Again and Again", Pitch.RED)),
+    )
+    column = SheetColumn.WHITE_OR_RED
+
+    def resolve(name: str, col: SheetColumn = column) -> CardKey:
+        return resolve_sheet_line(sheet_line(name, col), database)
+
+    assert resolve("Talishar, the Lo...", SheetColumn.EQUIPMENT) == TALISHAR
+    assert resolve("Talishar, the Lo…", SheetColumn.EQUIPMENT) == TALISHAR
+    # Only the blue "Hyper" card fits the blue column.
+    assert resolve("Hyper...", SheetColumn.BLUE) == CardKey(
+        "Hyper Scrapper", Pitch.BLUE
+    )
+    # The exact name wins over the prefix (real names end in dots too).
+    assert resolve("And Again...") == CardKey("And Again...", Pitch.RED)
+    for name, col, expected in [
+        (
+            "Teklo...",
+            SheetColumn.EQUIPMENT,
+            (
+                "'Teklo...' looks cut short and could be any of 'Teklo Base Head', "
+                "'Teklo Blaster'; import the text export too"
+            ),
+        ),
+        (
+            "And Ag...",
+            column,
+            (
+                "'And Ag...' looks cut short and could be any of 'And Again and "
+                "Again', 'And Again...'"
+            ),
+        ),
+        (
+            "Zzz...",
+            column,
+            "'Zzz...' looks cut short, but no card name starts with 'Zzz'",
+        ),
+    ]:
+        with pytest.raises(FabraryDeckError) as info:
+            resolve(name, col)
+        assert expected in info.value.errors[0]
+
+
+def test_sheet_errors_collected(card_db: CardDatabase) -> None:
+    lines = [*SHEET, (1, "Nope One", SheetColumn.BLUE), (1, "Zzz...", SheetColumn.BLUE)]
+    errors = errors_of(card_db, pdf=pdf_export(lines=lines))
+    assert [error.split(":")[0] for error in errors] == [
+        "page 1, line 7",
+        "page 1, line 8",
+    ]
+
+
+# --- Split inference --------------------------------------------------------------
+
+
+def test_split_inferred_from_matchups(card_db: CardDatabase) -> None:
+    """Side = most copies one matchup adds; the sizes agree (default 5)."""
+    pdf = pdf_export(
+        matchup("Kano", 6, change(+2, SINK), change(-1, HALA), change(+1, PARRY)),
+        matchup(
+            "Chane", 5, change(+1, SINK), change(+1, BLOOD), change(-2, STEELBLADE)
+        ),
+    )
+    deck = deck_from_exports(card_db, pdf=pdf)
+    assert deck.decklist.side_cards == Counter({SINK: 2, BLOOD: 1})
+    assert deck.decklist.side_equipment == Counter({PARRY: 1})
+    assert deck.decklist.main == Counter({SINK: 1, STEELBLADE: 2, BLOOD: 1, HALA: 1})
+    assert deck.decklist.default_loadout == Counter({TALISHAR: 1})
+    assert deck.decklist.match_deck_count == 5
+    assert not deck.split_notes
+
+
+def test_unused_sideboard_gap_reported(card_db: CardDatabase) -> None:
+    """Sizes say default 5, but 6 deck cards look like main: a gap of 1."""
+    pdf = pdf_export(
+        matchup("Kano", 5, change(+2, SINK), change(-2, STEELBLADE)),
+        matchup("Chane", 4, change(-1, HALA)),
+    )
+    deck = deck_from_exports(card_db, pdf=pdf)
+    (note,) = deck.split_notes
+    assert (note.kind, note.count, note.key) == (
+        SplitNoteKind.UNUSED_SIDEBOARD,
+        1,
+        None,
+    )
+    assert "default deck of 5 cards, but 6 deck cards are in main" in note.message
+
+
+def test_size_mismatch_reported(card_db: CardDatabase) -> None:
+    pdf = pdf_export(
+        matchup("Kano", 6, change(+2, SINK), change(-2, STEELBLADE)),
+        matchup("Chane", 4, change(-1, HALA)),
+    )
+    (note,) = deck_from_exports(card_db, pdf=pdf).split_notes
+    assert note.kind is SplitNoteKind.SIZE_MISMATCH
+    assert "'Kano' 6, 'Chane' 5" in note.message
+
+
+def test_pdf_without_matchups_all_main(card_db: CardDatabase) -> None:
+    deck = deck_from_exports(card_db, pdf=pdf_export())
+    assert not deck.decklist.sideboard
+    assert not deck.split_notes
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        (
+            [change(+1, CardKey("Foo Bar", Pitch.RED))],
+            "matchup 'Kano': '+1x Foo Bar (red)': unknown card: Foo Bar (red)",
+        ),
+        (
+            [change(+1, CardKey("Ball Lightning", Pitch.RED))],
+            (
+                "matchup 'Kano': '+1x Ball Lightning (red)': the card is not in the "
+                "decklist"
+            ),
+        ),
+        (
+            [change(+4, SINK)],
+            "matchup 'Kano': adds 4x Sink Below (red), but the decklist has 3",
+        ),
+        (
+            [change(+1, SINK), change(-3, SINK)],
+            (
+                "matchup 'Kano': cuts 3x Sink Below (red), but only 2 can be in the "
+                "main deck (other matchups add 1)"
+            ),
+        ),
+    ],
+)
+def test_bad_change_lines_may_be_notes(
+    card_db: CardDatabase, changes: list[MatchupChange], expected: str
+) -> None:
+    (error,) = errors_of(card_db, pdf=pdf_export(matchup("Kano", 8, *changes)))
+    assert error.startswith(expected)
+    assert "start of the matchup's note" in error
+
+
+def test_change_on_unsideboardable_card(card_db: CardDatabase) -> None:
+    lines = [*SHEET, (1, "Levia, Redeemed", SheetColumn.EQUIPMENT)]
+    levia = CardKey("Levia, Redeemed")
+    pdf = pdf_export(matchup("Kano", 8, change(-1, levia)), lines=lines)
+    assert errors_of(card_db, pdf=pdf) == (
+        "matchup 'Kano': '-1x Levia, Redeemed': the card can't be sideboarded",
+    )
+
+
+def test_previous_split_carries_over(card_db: CardDatabase) -> None:
+    previous = DeckList(
+        DORINTHEA,
+        card_db,
+        main={SINK: 2, HALA: 1},
+        side_cards={SINK: 1, STEELBLADE: 2},
+        default_loadout={TALISHAR: 1},
+        side_equipment={PARRY: 1},
+    )
+    text = TEXT.replace("2x Glistening Steelblade", "1x Glistening Steelblade")
+    text = text.replace("1x Parry Blade\n", "1x Parry Blade\n1x Levia, Redeemed\n")
+    deck = deck_from_exports(card_db, text=parse_text_export(text), previous=previous)
+    assert deck.decklist.main == Counter({SINK: 2, HALA: 1, BLOOD: 2})
+    assert deck.decklist.side_cards == Counter({SINK: 1, STEELBLADE: 1})
+    assert deck.decklist.side_equipment == Counter({PARRY: 1})
+    assert [(note.kind, note.key, note.count) for note in deck.split_notes] == [
+        (SplitNoteKind.NEW_CARD, BLOOD, 2),
+        (SplitNoteKind.COUNT_CHANGED, STEELBLADE, 1),
+    ]
+    assert deck.split_notes[1].message == (
+        "Glistening Steelblade (yellow): 1 copies, was 2; 0 in main, 1 in the sideboard"
+    )
+
+
+def test_pdf_ignores_previous_split(card_db: CardDatabase) -> None:
+    previous = DeckList(DORINTHEA, card_db, side_cards={SINK: 3})
+    pdf = pdf_export(matchup("Kano", 8, change(+1, SINK)))
+    deck = deck_from_exports(card_db, pdf=pdf, previous=previous)
+    assert deck.decklist.side_cards == Counter({SINK: 1})
+    assert not deck.split_notes
+
+
+# --- Fixtures on the pinned card data (slow) --------------------------------------
+
+
+def _deck1(
+    database: CardDatabase, deck1_text: str, deck1_pdf_path: Path
+) -> ImportedDeck:
+    return deck_from_exports(
+        database,
+        text=parse_text_export(deck1_text),
+        pdf=parse_pdf_export(deck1_pdf_path),
+    )
+
+
+@pytest.mark.slow
+def test_deck1_split_matches_api(
+    pinned_card_db: CardDatabase,
+    deck1_text: str,
+    deck1_pdf_path: Path,
+    deck1_split_counts: tuple[Counter[CardKey], Counter[CardKey]],
+) -> None:
+    deck = _deck1(pinned_card_db, deck1_text, deck1_pdf_path)
+    main, side = deck1_split_counts
+    assert deck.decklist.main + deck.decklist.default_loadout == +main
+    assert deck.decklist.sideboard == +side
+    assert deck.decklist.match_deck_count == 63
+    assert not deck.split_notes
+    assert isinstance(deck.loadout, NeedsChoice)  # two heads, two 2H weapons
+
+
+@pytest.mark.slow
+def test_pdf_only_deck(
+    pinned_card_db: CardDatabase, deck1_text: str, deck1_pdf_path: Path
+) -> None:
+    both = _deck1(pinned_card_db, deck1_text, deck1_pdf_path)
+    deck = deck_from_exports(pinned_card_db, pdf=parse_pdf_export(deck1_pdf_path))
+    assert deck.decklist == both.decklist
+    assert (deck.format, deck.name, deck.deck_link) == (
+        Format.CC,
+        "Zyggy Starlight",
+        None,
+    )
+
+
+@pytest.mark.slow
+def test_no_pdf_all_main_deck1(pinned_card_db: CardDatabase, deck1_text: str) -> None:
+    deck = deck_from_exports(pinned_card_db, text=parse_text_export(deck1_text))
+    assert not deck.decklist.sideboard
+    assert deck.decklist.decklist_total == 80
+    assert deck.deck_link == LINK
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    ("pdf_name", "text_name"),
+    [("deck1.pdf", "deck1.txt"), ("levia.pdf", "deck2.txt"), ("sage.pdf", "sage.txt")],
+)
+def test_white_or_red_resolved(
+    pinned_card_db: CardDatabase, fabrary_dir: Path, pdf_name: str, text_name: str
+) -> None:
+    """The PDF sheet alone gives the same keys as the text export."""
+    pdf = parse_pdf_export(fabrary_dir / pdf_name)
+    text = parse_text_export((fabrary_dir / text_name).read_text(encoding="utf-8"))
+    pdf_only = pdf.model_copy(update={"matchups": ()})
+    from_pdf = deck_from_exports(pinned_card_db, pdf=pdf_only)
+    from_text = deck_from_exports(pinned_card_db, text=text)
+    assert from_pdf.decklist == from_text.decklist
+
+
+@pytest.mark.slow
+def test_levia_demi_hero(pinned_card_db: CardDatabase, levia_pdf_path: Path) -> None:
+    deck = deck_from_exports(pinned_card_db, pdf=parse_pdf_export(levia_pdf_path))
+    assert deck.decklist.demi_heroes == Counter({CardKey("Levia, Redeemed"): 1})
+    assert deck.decklist.decklist_total == 80
+
+
+@pytest.mark.slow
+def test_white_or_red_rule_covers_pinned_names(pinned_card_db: CardDatabase) -> None:
+    """Every name with a non-token pitchless or red version resolves to it."""
+    versions: dict[str, list[Card]] = {}
+    for card in pinned_card_db:
+        versions.setdefault(card.key.name, []).append(card)
+    resolved = token_only = 0
+    for name, cards in versions.items():
+        white_or_red = [c for c in cards if c.key.pitch in {Pitch.WHITE, Pitch.RED}]
+        if not white_or_red:
+            continue
+        line = sheet_line(name, SheetColumn.WHITE_OR_RED)
+        expected = [card.key for card in white_or_red if not card.is_token]
+        if expected:
+            assert [resolve_sheet_line(line, pinned_card_db)] == expected
+            resolved += 1
+        else:
+            with pytest.raises(FabraryDeckError):
+                resolve_sheet_line(line, pinned_card_db)
+            token_only += 1
+    # Counts of the pinned v8.2.0 data (docs/fabrary.md).
+    assert (resolved, token_only) == (2256, 40)
+    hyper = sheet_line("Hyper Driver", SheetColumn.WHITE_OR_RED)
+    assert resolve_sheet_line(hyper, pinned_card_db) == CardKey(
+        "Hyper Driver", Pitch.RED
+    )
+
+
+@pytest.mark.slow
+def test_unknown_card_fails(
+    pinned_card_db: CardDatabase, soul_pdf_path: Path, soul_text: str
+) -> None:
+    """Soul of Existence (not in v8.2.0) fails the import, named."""
+    pdf_errors = errors_of(pinned_card_db, pdf=parse_pdf_export(soul_pdf_path))
+    text_errors = errors_of(pinned_card_db, text=parse_text_export(soul_text))
+    for errors in (pdf_errors, text_errors):
+        assert any("Soul of Existence" in error for error in errors)
+        assert all("not in the pinned card data" in error for error in errors)
+
+
+@pytest.mark.slow
+def test_deck_from_exports(
+    pinned_card_db: CardDatabase,
+    deck1_text: str,
+    deck1_pdf_path: Path,
+    snapshot: SnapshotAssertion,
+) -> None:
+    deck = _deck1(pinned_card_db, deck1_text, deck1_pdf_path)
+    assert {
+        "hero": str(deck.decklist.hero),
+        "name": deck.name,
+        "format": deck.format.value,
+        "zones": zones(deck.decklist),
+    } == snapshot

@@ -165,6 +165,11 @@ everything starts in main. On later syncs from a re-pasted text export the last 
 only new or changed cards are asked about; a sync from a new PDF export infers the split again and proposes the
 differences as staged changes (owner decision 2026-11-13).
 
+Implementation: `importers/fabrary/deck.py` (`deck_from_exports`). A matchup line naming an unknown card, a card
+not in the decklist, more copies than the decklist has, or more cuts than main can hold fails the import (the line
+may be the start of a note). A gap is reported as a `SplitNote` (`UNUSED_SIDEBOARD`); matchup sizes that don't give
+one default at or below the inferred main count are reported as `SIZE_MISMATCH`, not an error.
+
 **Main-deck size is free.** Players build mains under 60 (add when siding), at 60 (swap) or over 60 (trim);
 Deck 1's main is 63 deck cards with two heads and two 2H weapons. Only the resolved matchup decks are size-checked,
 never the default.

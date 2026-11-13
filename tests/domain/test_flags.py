@@ -105,3 +105,11 @@ def test_fingerprint_separates_pitch_and_types() -> None:
     assert fingerprint_of("c", Pitch.RED) != fingerprint_of("c", 1)
     assert fingerprint_of("c", FlagLevel.INFO) != fingerprint_of("c", "info")
     assert fingerprint_of("c", CardKey("A", Pitch.RED)) != fingerprint_of("c", ("A", 1))
+
+
+def test_golden_fingerprint_with_card_key_and_enum() -> None:
+    """Pin the CardKey and enum encodings; acknowledgments persist these."""
+    condition = {"card": CardKey("A", Pitch.RED), "level": FlagLevel.INFO}
+    assert fingerprint_of("stacking", condition) == (
+        "3ade962d0fbcbd8d5fd5c714d6b10e9a9320c5e78c2891fa983b91b77e91ae0b"
+    )

@@ -166,6 +166,19 @@ def test_pinned_card_json_matches_its_pin() -> None:
     assert path == DEFAULT_DATA_DIR / version / "card.json"
 
 
+@pytest.mark.slow
+def test_pinned_data_loads() -> None:
+    """The pinned card.json and legality snapshot load together.
+
+    Bumping ``VERSION`` without re-fetching the snapshot fails here.
+    """
+    version = (DEFAULT_DATA_DIR / "VERSION").read_text(encoding="utf-8").strip()
+    if not (DEFAULT_DATA_DIR / version / "card.json").is_file():
+        pytest.skip("pinned card.json not downloaded (scripts/fetch_cards.py)")
+    db = CardDatabase.load(version)
+    assert db.get(CardKey("Kano")).legality_source is LegalitySource.VAULT
+
+
 def test_from_path_without_legality_uses_community(card_db: CardDatabase) -> None:
     sample = Path(__file__).parents[1] / "fixtures" / "cards_sample.json"
     community = CardDatabase.from_path(sample)

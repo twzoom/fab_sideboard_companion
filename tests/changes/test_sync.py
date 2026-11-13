@@ -48,7 +48,9 @@ from fab_sideboard_companion.store.repo import (
     create_deck,
     get_deck,
     latest_version,
+    latest_version_id,
     set_link,
+    set_loadout_choice,
     update_deck,
 )
 
@@ -84,15 +86,22 @@ class TextFields(TypedDict, total=False):
     fmt: str
     link: str | None
     cards: str
+    arena: str
+
+
+TWO_WEAPONS = """1x Talishar, the Lost Prince
+1x Parry Blade"""
+"""Arena cards that overflow Dorinthea's hands (a 2H and a 1H weapon)."""
 
 
 def text_export(**fields: Unpack[TextFields]) -> str:
-    """Return a text export of sample cards: 2 weapons and 8 deck cards."""
+    """Return a text export of sample cards: Talishar and 8 deck cards."""
     name = fields.get("name", "Test deck")
     hero = fields.get("hero", "Dorinthea Ironsong")
     fmt = fields.get("fmt", "Classic Constructed")
     link = fields.get("link", LINK)
     cards = fields.get("cards", DECK_CARDS)
+    arena = fields.get("arena", "1x Talishar, the Lost Prince")
     footer = (
         ""
         if link is None
@@ -103,8 +112,7 @@ Hero: {hero}
 Format: {fmt}
 
 Arena cards
-1x Talishar, the Lost Prince
-1x Parry Blade
+{arena}
 
 Deck cards
 {cards}
@@ -113,7 +121,6 @@ Deck cards
 
 SHEET: list[tuple[int, str, SheetColumn]] = [
     (1, "Talishar, the Lost Prince", SheetColumn.EQUIPMENT),
-    (1, "Parry Blade", SheetColumn.EQUIPMENT),
     (3, "Sink Below", SheetColumn.WHITE_OR_RED),
     (1, "Hala Goldenhelm", SheetColumn.WHITE_OR_RED),
     (2, "Glistening Steelblade", SheetColumn.YELLOW),
@@ -177,7 +184,7 @@ def make_deck(
         DORINTHEA,
         db,
         main={SINK: 3, STEELBLADE: 2, BLOOD: 2, HALA: 1},
-        default_loadout={TALISHAR: 1, PARRY: 1},
+        default_loadout={TALISHAR: 1},
     )
     deck = create_deck(
         session,
@@ -197,9 +204,16 @@ def sync_into(
     session: Session, db: CardDatabase, parsed: ParsedExports, target: SyncTarget
 ) -> sync.SyncResult:
     """Stage and confirm a sync, then commit."""
-    result = confirm_sync(session, stage_sync(session, db, parsed, target))
+    result = confirm_sync(session, db, stage_sync(session, db, parsed, target))
     session.commit()
     return result
+
+
+def first_pick(needs: NeedsChoice) -> dict[CardKey, int]:
+    """Return a loadout choice: the fixed items plus each conflict's first one."""
+    picks = Counter(needs.fixed)
+    picks.update(option.candidates[0] for option in needs.options)
+    return dict(picks)
 
 
 def deck_rows(session: Session) -> list[Deck]:
@@ -231,17 +245,20 @@ def test_sync_target(session: Session, db: CardDatabase) -> None:
     beta = make_deck(session, db, "beta", link=OTHER_LINK)
 
     # No deck open and no deck holds the link (or there is none): choose.
-    expected = DeckChoice(
-        ChoiceReason.NO_MATCH,
-        (
-            TargetOption(OptionKind.NEW, NEW_DECK),
-            TargetOption(OptionKind.SAVED, SyncTarget(alpha), "Alpha"),
-            TargetOption(OptionKind.SAVED, SyncTarget(beta), "beta"),
-        ),
+    options = (
+        TargetOption(OptionKind.NEW, NEW_DECK),
+        TargetOption(OptionKind.SAVED, SyncTarget(alpha), "Alpha"),
+        TargetOption(OptionKind.SAVED, SyncTarget(beta), "beta"),
     )
-    assert pick_target(session, with_link, None) == expected
-    assert pick_target(session, without_link, None) == expected
-    assert pick_target(session, pdf_only, None) == expected
+    no_match = DeckChoice(ChoiceReason.NO_MATCH, options)
+    assert pick_target(session, with_link, None) == no_match
+    assert "link" in no_match.message
+    no_link = DeckChoice(ChoiceReason.NO_LINK, options)
+    assert pick_target(session, without_link, None) == no_link
+    assert pick_target(session, pdf_only, None) == no_link
+    assert no_link.message == (
+        "The export has no Fabrary link, so it can't be matched to a saved deck."
+    )
 
     # A deck open and the export has no link: the open deck.
     assert pick_target(session, pdf_only, beta) == SyncTarget(beta)
@@ -333,7 +350,7 @@ def test_nothing_saved_until_confirm(session: Session, db: CardDatabase) -> None
     assert (deck.name, deck.fabrary_link) == ("Old", OTHER_LINK)
     assert latest_version(session, deck, db).main[SINK] == 3
 
-    result = confirm_sync(session, staged)
+    result = confirm_sync(session, db, staged)
     session.commit()
     assert version_count(session) == 2
     deck = get_deck(session, deck_id)
@@ -353,7 +370,6 @@ def test_new_deck_from_text(session: Session, db: CardDatabase) -> None:
         BLOOD,
         HALA,
         TALISHAR,
-        PARRY,
     }
     assert not staged.diff.cut
     assert (staged.name_change, staged.format_change) == (None, None)
@@ -380,7 +396,7 @@ def test_pdf_sync_proposes_split(session: Session, db: CardDatabase) -> None:
     assert staged.link_change is None
     assert latest_version(session, get_deck(session, deck_id), db).main[SINK] == 3
 
-    confirm_sync(session, staged)
+    confirm_sync(session, db, staged)
     session.commit()
     deck = get_deck(session, deck_id)
     stored = latest_version(session, deck, db)
@@ -401,21 +417,25 @@ def test_pdf_only_sync_keeps_the_name(session: Session, db: CardDatabase) -> Non
     staged = stage_sync(session, db, pdf_parsed(SINK_SIDE), SyncTarget(deck_id))
     assert (staged.name, staged.format) == ("My deck", Format.CC)
     assert (staged.name_change, staged.format_change) == (None, None)
-    confirm_sync(session, staged)
+    confirm_sync(session, db, staged)
     session.commit()
     assert get_deck(session, deck_id).name == "My deck"
 
 
-def test_pdf_only_sync_format(session: Session, db: CardDatabase) -> None:
-    """The PDF has no format: kept, unless the hero changes (then inferred)."""
+def test_pdf_only_sync_keeps_the_format(session: Session, db: CardDatabase) -> None:
+    """The PDF has no format: kept, even with another hero (owner 2026-11-13)."""
     deck_id = make_deck(session, db, "My deck")
     update_deck(session, get_deck(session, deck_id), deck_format=Format.SAGE)
     session.commit()
     staged = stage_sync(session, db, pdf_parsed(), SyncTarget(deck_id))
     assert (staged.format, staged.format_change) == (Format.SAGE, None)
     staged = stage_sync(session, db, pdf_parsed(hero=GRAVY.name), SyncTarget(deck_id))
-    assert staged.format_change == (Format.SAGE, Format.CC)
+    assert (staged.format, staged.format_change) == (Format.SAGE, None)
     assert (staged.name_change, staged.hero_change) == (None, (DORINTHEA, GRAVY))
+    confirm_sync(session, db, staged)
+    session.commit()
+    deck = get_deck(session, deck_id)
+    assert (deck.format, deck.hero_key) == (Format.SAGE, GRAVY)
 
 
 def test_pdf_only_new_deck_is_named_after_the_hero(
@@ -424,7 +444,7 @@ def test_pdf_only_new_deck_is_named_after_the_hero(
     staged = stage_sync(session, db, pdf_parsed(), NEW_DECK)
     assert (staged.name, staged.format) == ("Dorinthea Ironsong", Format.CC)
     assert staged.link_change is None
-    result = confirm_sync(session, staged)
+    result = confirm_sync(session, db, staged)
     assert get_deck(session, result.deck_id).fabrary_link is None
 
 
@@ -450,7 +470,7 @@ def test_name_hero_and_format_changes_staged_then_applied(
     deck = get_deck(session, deck_id)
     assert (deck.name, deck.format, deck.hero_key) == ("My deck", Format.CC, DORINTHEA)
 
-    confirm_sync(session, staged)
+    confirm_sync(session, db, staged)
     session.commit()
     deck = get_deck(session, deck_id)
     assert (deck.name, deck.format, deck.hero_key) == ("Gravy deck", Format.SAGE, GRAVY)
@@ -492,6 +512,20 @@ def test_stage_needs_a_versioned_card_db(
 ) -> None:
     with pytest.raises(ValueError, match="no version"):
         stage_sync(session, card_db, text_parsed(db), NEW_DECK)
+    blank = CardDatabase({card.key: card for card in db}, version="")
+    with pytest.raises(ValueError, match="no version"):
+        stage_sync(session, blank, text_parsed(db), NEW_DECK)
+
+
+def test_stage_of_a_deck_without_versions(session: Session, db: CardDatabase) -> None:
+    deck = Deck(
+        name="Bare", format=Format.CC, hero_name=DORINTHEA.name, card_db_version="v0"
+    )
+    session.add(deck)
+    session.commit()
+    assert deck.id is not None
+    with pytest.raises(SyncError, match="no saved version"):
+        stage_sync(session, db, text_parsed(db), SyncTarget(deck.id))
 
 
 def test_stage_of_a_deleted_deck_is_stale(session: Session, db: CardDatabase) -> None:
@@ -540,7 +574,7 @@ def test_link_rule(session: Session, db: CardDatabase) -> None:
     )
     assert staged.deck_changes()[0] == f"Fabrary link set to {LINK}"
     assert staged.deck_changes()[1].startswith(note)
-    result = confirm_sync(session, staged)
+    result = confirm_sync(session, db, staged)
     session.commit()
     assert result.link_change == staged.link_change
     assert result.link_note is not None
@@ -548,7 +582,8 @@ def test_link_rule(session: Session, db: CardDatabase) -> None:
     assert links(session) == {"X": LINK, "Y": None}
     y = get_deck(session, y_id)
     assert (y.name, y.format) == ("Y", Format.CC)
-    assert version_count(session) == 3
+    assert not result.version_added  # same decklist: only the link moved
+    assert version_count(session) == 2
 
     # A new deck takes the link from X (open deck Y, user picks "new deck").
     choice = pick_target(session, text_parsed(db, name="Z"), y_id)
@@ -556,7 +591,7 @@ def test_link_rule(session: Session, db: CardDatabase) -> None:
     assert choice.options[-1].kind is OptionKind.NEW
     staged = stage_sync(session, db, text_parsed(db, name="Z"), NEW_DECK)
     assert staged.link_change == LinkChange(LINK, None, DeckRef(x_id, "X"))
-    result = confirm_sync(session, staged)
+    result = confirm_sync(session, db, staged)
     session.commit()
     assert links(session) == {"X": None, "Y": None, "Z": LINK}
     assert result.link_change is not None
@@ -571,7 +606,7 @@ def test_link_rule(session: Session, db: CardDatabase) -> None:
     assert staged.deck_changes()[0] == (
         f"Fabrary link changed from {OTHER_LINK} to {LINK}"
     )
-    confirm_sync(session, staged)
+    confirm_sync(session, db, staged)
     session.commit()
     assert links(session) == {"X": LINK, "Y": None, "Z": None}
 
@@ -583,7 +618,7 @@ def test_no_link_change_without_a_link_or_when_held(
     for parsed in (pdf_parsed(), text_parsed(db, name="X", link=None)):
         staged = stage_sync(session, db, parsed, SyncTarget(deck_id))
         assert staged.link_change is None
-        assert confirm_sync(session, staged).link_change is None
+        assert confirm_sync(session, db, staged).link_change is None
         session.commit()
         assert links(session) == {"X": OTHER_LINK}
     staged = stage_sync(
@@ -603,31 +638,74 @@ def test_stale_stage_refused(session: Session, db: CardDatabase) -> None:
 
     first = stage_sync(session, db, text_parsed(db, name="X"), target)
     second = stage_sync(session, db, pdf_parsed(SINK_SIDE), target)
-    confirm_sync(session, second)
+    confirm_sync(session, db, second)
     session.commit()
     with pytest.raises(StaleSyncError, match="changed since"):
-        confirm_sync(session, first)
+        confirm_sync(session, db, first)
     session.rollback()
 
     staged = stage_sync(session, db, pdf_parsed(), target)
     update_deck(session, get_deck(session, deck_id), name="Renamed")
     session.commit()
     with pytest.raises(StaleSyncError, match="changed since"):
-        confirm_sync(session, staged)
+        confirm_sync(session, db, staged)
     session.rollback()
 
     new = stage_sync(session, db, text_parsed(db, link=THIRD_LINK), NEW_DECK)
     set_link(session, get_deck(session, deck_id), THIRD_LINK)
     session.commit()
     with pytest.raises(StaleSyncError, match="link"):
-        confirm_sync(session, new)
+        confirm_sync(session, db, new)
     session.rollback()
 
     staged = stage_sync(session, db, pdf_parsed(), target)
     session.delete(get_deck(session, deck_id))
     session.commit()
     with pytest.raises(StaleSyncError, match="no longer exists"):
-        confirm_sync(session, staged)
+        confirm_sync(session, db, staged)
+
+
+def test_stale_loadout_choice_or_card_data(session: Session, db: CardDatabase) -> None:
+    deck_id = make_deck(session, db, "X")
+    target = SyncTarget(deck_id)
+
+    staged = stage_sync(session, db, pdf_parsed(), target)
+    set_loadout_choice(session, get_deck(session, deck_id), {TALISHAR: 1})
+    session.commit()
+    with pytest.raises(StaleSyncError, match="loadout choice"):
+        confirm_sync(session, db, staged)
+    session.rollback()
+
+    staged = stage_sync(session, db, pdf_parsed(), target)
+    update_deck(session, get_deck(session, deck_id), card_db_version="v1")
+    session.commit()
+    with pytest.raises(StaleSyncError, match="changed since"):
+        confirm_sync(session, db, staged)
+    session.rollback()
+
+    staged = stage_sync(session, db, pdf_parsed(), target)
+    other = CardDatabase({card.key: card for card in db}, version="sample-2")
+    with pytest.raises(StaleSyncError, match="card data sample-1, not sample-2"):
+        confirm_sync(session, other, staged)
+
+
+def test_new_deck_stage_confirmed_twice(session: Session, db: CardDatabase) -> None:
+    """Without a link nothing else ties the stage to the store: deck ids do."""
+    staged = stage_sync(session, db, pdf_parsed(), NEW_DECK)
+    assert staged.newest_deck_id is None
+    confirm_sync(session, db, staged)
+    session.commit()
+    with pytest.raises(StaleSyncError, match="confirmed already"):
+        confirm_sync(session, db, staged)
+    session.rollback()
+    assert len(deck_rows(session)) == 1
+
+    first = make_deck(session, db, "Other")
+    staged = stage_sync(session, db, pdf_parsed(), NEW_DECK)
+    assert staged.newest_deck_id == first
+    confirm_sync(session, db, staged)
+    session.commit()
+    assert len(deck_rows(session)) == 3
 
 
 def test_split_correction(session: Session, db: CardDatabase) -> None:
@@ -638,16 +716,15 @@ def test_split_correction(session: Session, db: CardDatabase) -> None:
         db,
         main={SINK: 2, STEELBLADE: 1, BLOOD: 2, HALA: 1},
         side_cards={SINK: 1, STEELBLADE: 1},
-        default_loadout={TALISHAR: 1},
-        side_equipment={PARRY: 1},
+        side_equipment={TALISHAR: 1},
     )
-    confirm_sync(session, staged, decklist=corrected)
+    confirm_sync(session, db, staged, decklist=corrected)
     session.commit()
     assert latest_version(session, get_deck(session, deck_id), db) == corrected
 
 
 ALL_MAIN = {SINK: 3, STEELBLADE: 2, BLOOD: 2, HALA: 1}
-WEAPONS = {TALISHAR: 1, PARRY: 1}
+WEAPONS = {TALISHAR: 1}
 
 
 type Correction = tuple[CardKey, dict[CardKey, int], dict[CardKey, int]]
@@ -659,7 +736,7 @@ type Correction = tuple[CardKey, dict[CardKey, int], dict[CardKey, int]]
     [
         ((DORINTHEA, {**ALL_MAIN, HALA: 0}, WEAPONS), "Hala Goldenhelm: 0 deck cards"),
         ((DORINTHEA, {**ALL_MAIN, HALA: 2}, WEAPONS), "Hala Goldenhelm: 2 deck cards"),
-        ((DORINTHEA, ALL_MAIN, {TALISHAR: 1}), "Parry Blade: 0 equipment"),
+        ((DORINTHEA, ALL_MAIN, {}), "Talishar, the Lost Prince: 0 equipment"),
         ((GRAVY, ALL_MAIN, WEAPONS), "hero"),
     ],
 )
@@ -672,7 +749,7 @@ def test_bad_split_correction_refused(
     main = {key: count for key, count in main.items() if count}
     bad = DeckList(hero, db, main=main, default_loadout=equipment)
     with pytest.raises(SyncError, match=match):
-        confirm_sync(session, staged, decklist=bad)
+        confirm_sync(session, db, staged, decklist=bad)
     assert not session.new
     assert not session.dirty
     assert version_count(session) == 1
@@ -680,33 +757,98 @@ def test_bad_split_correction_refused(
 
 def test_default_loadout_passed_through(session: Session, db: CardDatabase) -> None:
     """Talishar (2H) + Parry Blade overflow the hands: the user picks."""
-    staged = stage_sync(session, db, text_parsed(db), NEW_DECK)
+    parsed = text_parsed(db, arena=TWO_WEAPONS)
+    staged = stage_sync(session, db, parsed, NEW_DECK)
     assert isinstance(staged.loadout, NeedsChoice)
-    assert staged.stored_choice is None
-    result = confirm_sync(session, staged, loadout_choice={PARRY: 1})
+    assert staged.kept_choice is None
+    with pytest.raises(SyncError, match="pick a default loadout"):
+        confirm_sync(session, db, staged)
+    assert not deck_rows(session)
+    result = confirm_sync(session, db, staged, loadout_choice={PARRY: 1})
     session.commit()
     deck = get_deck(session, result.deck_id)
     assert decode_choice(deck.default_loadout_choice) == Counter({PARRY: 1})
 
-    staged = stage_sync(session, db, text_parsed(db), SyncTarget(result.deck_id))
-    assert staged.stored_choice == ((PARRY, 1),)
+    staged = stage_sync(session, db, parsed, SyncTarget(result.deck_id))
+    assert staged.kept_choice == {PARRY: 1}
     assert isinstance(staged.loadout, DerivedLoadout)
     assert staged.loadout.loadout.hands == (PARRY,)
     assert staged.loadout.spares == (TALISHAR,)
-    confirm_sync(session, staged)
+    confirm_sync(session, db, staged)
     session.commit()
     deck = get_deck(session, result.deck_id)
     assert decode_choice(deck.default_loadout_choice) == Counter({PARRY: 1})
 
 
-@pytest.mark.parametrize("choice", [{HALA: 1}, {PARRY: 2}, {PARRY: 0}])
+@pytest.mark.parametrize(
+    "choice",
+    [{HALA: 1}, {PARRY: 2}, {PARRY: 0}, {}, {TALISHAR: 1, PARRY: 1}],
+    ids=["not-equipment", "too-many", "zero", "empty", "does-not-fit"],
+)
 def test_bad_loadout_choice_refused(
     session: Session, db: CardDatabase, choice: dict[CardKey, int]
 ) -> None:
-    staged = stage_sync(session, db, text_parsed(db), NEW_DECK)
-    with pytest.raises(SyncError, match="main-deck equipment"):
-        confirm_sync(session, staged, loadout_choice=choice)
+    staged = stage_sync(session, db, text_parsed(db, arena=TWO_WEAPONS), NEW_DECK)
+    with pytest.raises(SyncError, match="loadout choice"):
+        confirm_sync(session, db, staged, loadout_choice=choice)
     assert not deck_rows(session)
+
+
+def test_hero_change_clears_the_loadout_choice(
+    session: Session, db: CardDatabase
+) -> None:
+    """The new hero starts without a choice (owner decision 2026-11-13)."""
+    two = DeckList(
+        DORINTHEA, db, main=ALL_MAIN, default_loadout={TALISHAR: 1, PARRY: 1}
+    )
+    deck_id = make_deck(session, db, "X", decklist=two)
+    set_loadout_choice(session, get_deck(session, deck_id), {PARRY: 1})
+    session.commit()
+    gravy = text_parsed(db, hero=GRAVY.name, arena=TWO_WEAPONS)
+    staged = stage_sync(session, db, gravy, SyncTarget(deck_id))
+    assert staged.kept_choice is None
+    assert isinstance(staged.loadout, NeedsChoice)
+    with pytest.raises(SyncError, match="pick a default loadout"):
+        confirm_sync(session, db, staged)
+    confirm_sync(session, db, staged, loadout_choice={TALISHAR: 1})
+    session.commit()
+    deck = get_deck(session, deck_id)
+    assert decode_choice(deck.default_loadout_choice) == Counter({TALISHAR: 1})
+
+    staged = stage_sync(session, db, text_parsed(db), SyncTarget(deck_id))
+    assert staged.hero_change == (GRAVY, DORINTHEA)
+    assert isinstance(staged.loadout, DerivedLoadout)
+    confirm_sync(session, db, staged)
+    session.commit()
+    assert get_deck(session, deck_id).default_loadout_choice is None
+
+
+def test_unchanged_sync_adds_no_version(session: Session, db: CardDatabase) -> None:
+    """Same decklist: no version, but deck facts and card data version apply."""
+    deck_id = make_deck(session, db, "Test deck", link=LINK)
+    version = latest_version_id(session, get_deck(session, deck_id))
+    staged = stage_sync(session, db, text_parsed(db), SyncTarget(deck_id))
+    assert staged.is_empty
+    result = confirm_sync(session, db, staged)
+    session.commit()
+    assert (result.version_id, result.version_added) == (version, False)
+    assert version_count(session) == 1
+    assert get_deck(session, deck_id).card_db_version == VERSION
+
+    staged = stage_sync(session, db, text_parsed(db, name="New"), SyncTarget(deck_id))
+    assert not staged.is_empty
+    assert staged.diff.is_empty
+    result = confirm_sync(session, db, staged)
+    session.commit()
+    assert (result.version_id, result.version_added) == (version, False)
+    assert get_deck(session, deck_id).name == "New"
+
+    staged = stage_sync(session, db, pdf_parsed(SINK_SIDE), SyncTarget(deck_id))
+    assert not staged.is_empty
+    result = confirm_sync(session, db, staged)
+    assert result.version_added
+    assert result.version_id > version
+    assert not stage_sync(session, db, pdf_parsed(), NEW_DECK).is_empty
 
 
 def test_rollback_leaves_nothing(
@@ -725,7 +867,7 @@ def test_rollback_leaves_nothing(
     for target in (SyncTarget(deck_id), NEW_DECK):
         staged = stage_sync(session, db, parsed, target)
         with pytest.raises(RuntimeError, match="disk full"):
-            confirm_sync(session, staged)
+            confirm_sync(session, db, staged)
         session.rollback()
         assert sorted(links(session).items()) == [("X", None), ("Y", LINK)]
         assert version_count(session) == 2
@@ -742,7 +884,11 @@ def test_pdf_sync_proposes_split_deck1(
     """Deck 1's text import is all main; its PDF moves the true sideboard."""
     db = pinned_card_db
     text = (FABRARY_DIR / "deck1.txt").read_text(encoding="utf-8")
-    result = sync_into(session, db, parse_exports(db, text=text), NEW_DECK)
+    staged = stage_sync(session, db, parse_exports(db, text=text), NEW_DECK)
+    assert isinstance(staged.loadout, NeedsChoice)
+    choice = first_pick(staged.loadout)
+    result = confirm_sync(session, db, staged, loadout_choice=choice)
+    session.commit()
     pdf = parse_exports(db, pdf=FABRARY_DIR / "deck1.pdf")
     target = pick_target(session, pdf, result.deck_id)
     assert isinstance(target, SyncTarget)
@@ -765,8 +911,9 @@ def test_pdf_sync_proposes_split_deck1(
         note.kind in {SplitNoteKind.UNUSED_SIDEBOARD, SplitNoteKind.SIZE_MISMATCH}
         for note in staged.split_notes
     )
-    confirm_sync(session, staged)
+    confirm_sync(session, db, staged)
     session.commit()
     deck = get_deck(session, result.deck_id)
     assert latest_version(session, deck, db).sideboard == Counter(side)
     assert deck.card_db_version == db.version
+    assert decode_choice(deck.default_loadout_choice) == Counter(choice)

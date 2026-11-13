@@ -115,9 +115,6 @@ After creating/modifying Python files:
   unambiguous, e.g. not when the open deck has a different link; else the user's "new deck" / "update deck X"
   choice) → build. The updated or new deck takes the export's link; any other holder loses it (noted). A PDF
   sync re-infers the split as staged changes and never re-imports matchups.
-- Sync (`changes/sync.py`): parse → `pick_target` → `stage_sync` (saves nothing) → `confirm_sync` (one caller-owned
-  transaction, never commits). Keep `SyncTarget`/`StagedSync` (deck ids, no ORM rows) across reruns; a stage the
-  deck moved past raises `StaleSyncError`. Staging needs `CardDatabase.version` (set by `load`; fixtures: None).
 - Card data comes only from the pinned card database; never edit card data by hand (except a documented
   override file for missing SAGE legality). `CardDatabase.load` checks card.json against
   `data/cards/card.sha256` (the only copy of the hash; `fetch_cards.py` reads it); `from_path` does not.
@@ -150,6 +147,7 @@ After creating/modifying Python files:
   data (PDF name/GEM ID/pronoun fields blank); the folder is `-text` in `.gitattributes`. Never commit captures.
 - Subsystem gotchas live next to the code and load only there. Read them before changing the subsystem OR its
   tests (they don't load for `tests/` edits on their own): `src/fab_sideboard_companion/importers/CLAUDE.md`
-  (Fabrary parsers, deck building, import facade) and `src/fab_sideboard_companion/store/CLAUDE.md` (tables,
-  DB access, upgrades/backups, migrations). New subsystem gotchas go there, not here.
+  (Fabrary parsers, deck building, import facade), `src/fab_sideboard_companion/store/CLAUDE.md` (tables,
+  DB access, upgrades/backups, migrations) and `src/fab_sideboard_companion/changes/CLAUDE.md` (decklist diff,
+  sync service). New subsystem gotchas go there, not here.
 - The user's DB is never touched by tests: an autouse fixture points `FAB_SIDEBOARD_DB` at a tmp file.

@@ -16,6 +16,7 @@ before the session closes, or keep the session open while using it.
 import unicodedata
 from typing import TYPE_CHECKING
 
+from sqlalchemy import func
 from sqlalchemy.orm import object_session
 from sqlmodel import col, select
 
@@ -135,6 +136,11 @@ def list_decks(session: Session) -> list[Deck]:
     """Return every deck, by name ignoring accents and case, then name, then id."""
     decks = session.exec(select(Deck)).all()
     return sorted(decks, key=lambda deck: (_sort_name(deck.name), deck.name, deck.id))
+
+
+def newest_deck_id(session: Session) -> int | None:
+    """Return the highest deck id, None when no deck is saved."""
+    return session.exec(select(func.max(Deck.id))).one()
 
 
 def find_deck_by_link(session: Session, link: str) -> Deck | None:

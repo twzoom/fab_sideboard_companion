@@ -33,6 +33,7 @@ from fab_sideboard_companion.store.repo import (
     latest_version,
     latest_version_id,
     list_decks,
+    newest_deck_id,
     set_hero,
     set_link,
     set_loadout_choice,
@@ -268,6 +269,14 @@ def test_latest_version_id_is_the_newest(
     assert latest_version_id(session, deck) == version.id
     assert version.id is not None
     assert version.id > first
+
+
+def test_newest_deck_id(session: Session, card_db: CardDatabase) -> None:
+    assert newest_deck_id(session) is None
+    first = deck_id(new_deck(session, card_db, "A"))
+    second = deck_id(new_deck(session, card_db, "B"))
+    assert newest_deck_id(session) == second
+    assert second > first
 
 
 def test_update_deck(session: Session, card_db: CardDatabase) -> None:

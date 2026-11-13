@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T26
+**Next up:** T27
 
 ---
 
@@ -993,6 +993,60 @@ that is not `Done`.
   unambiguous case; no deck open and no match; open deck vs linked deck; open deck with a different link and no
   deck holding the export's: a fork) and `test_link_rule` (updating X moves the link from Y; a new deck takes the
   link from Y; a moved link replaces X's own link) pass.
+- **Status:** Done (2026-11-13). `changes/sync.py` (tests `tests/changes/test_sync.py`: fast ones on the sample
+  DB with a versioned copy and synthetic `FabraryPdfExport`s, plus slow `test_pdf_sync_proposes_split_deck1` on
+  the pinned data and the deck1 fixtures). **Flow for T27:** `parse_inputs`/`parse_exports` → `pick_target` →
+  (a `DeckChoice`: show `options`, the user picks one) → `stage_sync` → review → `confirm_sync` →
+  `session.commit()` (on any error `session.rollback()`). **API:** `pick_target(session, parsed, open_deck_id:
+  int | None) -> SyncTarget | DeckChoice` (deviation: returns a `SyncTarget`, not a `Deck`, because "no saved
+  decks: simply a new deck" needs a target with no deck, and ids survive reruns). `SyncTarget(deck_id: int |
+  None)` (`None` = new deck, constant `NEW_DECK`, `.is_new`). `DeckChoice(reason: ChoiceReason, options:
+  tuple[TargetOption, ...])` + `.message`; `ChoiceReason` `NO_MATCH` / `LINK_ELSEWHERE` / `FORK`;
+  `TargetOption(kind: OptionKind, target: SyncTarget, deck_name)` + `.label` ("New deck", "Update X (the open
+  deck)", "Update X (holds the export's Fabrary link)", "Update X"); `OptionKind` `NEW`/`OPEN`/`LINKED`/`SAVED`.
+  Option order: NO_MATCH = new deck, then every saved deck in `list_decks` order; LINK_ELSEWHERE = open, linked,
+  new; FORK = open, new. Pass the chosen `option.target` to `stage_sync(session, database, parsed, target) ->
+  StagedSync` (saves nothing; `database` must have a `version`, see below). `StagedSync` (frozen, no slots,
+  hashable; deck ids only): `target`, `before: DeckState | None` (deck id, latest version id, name, format, hero,
+  own link as staged; `None` = new deck), `name`, `format`, `decklist` (after the sync), `diff`, `split_notes`
+  (only `UNUSED_SIDEBOARD`/`SIZE_MISMATCH`, `KEPT_SPLIT_NOTES`), `warnings`, `deck_link` (the export's),
+  `link_holder: DeckRef(deck_id, name) | None` (holder when staged, maybe the target), `loadout: DerivedLoadout
+  | NeedsChoice` (`derive_default(decklist.default_loadout, db, hero, stored choice)`), `stored_choice` (sorted
+  `(key, count)` pairs or None), `card_db_version`; derived: `is_new`, `hero_change` (= `diff.hero_changed`),
+  `name_change`, `format_change` (`(old, new)` or None), `link_change: LinkChange(link, replaces, taken_from:
+  DeckRef | None) | None` (`.note` is the review note about the deck losing the link), `deck_changes()` (lines:
+  name, format, link set/changed, the note; the hero line is the first of `diff.human_summary()`). The review
+  shows `deck_changes()`, `diff.human_summary()` (`()` = "No changes"), kept split notes, warnings, and a loadout
+  picker on `NeedsChoice`. `confirm_sync(session, staged, *, decklist=None, loadout_choice=None) -> SyncResult(
+  deck_id, version_id, link_change)` + `.link_note`: checks first (nothing written on a `SyncError`), then
+  `create_deck` (new) or `set_hero` (hero change) + `add_version` + `update_deck(name, format, card_db_version)`,
+  then `set_link` when `link_change`, then `set_loadout_choice` when a choice is given. It always adds a version,
+  even with an empty diff (T27 may skip confirming when `diff.is_empty` and `deck_changes()` is empty).
+  **Decisions:** new deck's diff = against an empty decklist of its hero (every card "added" with its zones: the
+  split to confirm; no hero change). Deck facts: text export's name/format win; PDF-only sync keeps the name
+  (owner) and keeps the format unless the hero changed, then the hero-inferred format is proposed (PM/author
+  choice, see open items); a new PDF-only deck is named after the hero. A text export without a link (or a PDF)
+  changes no link; a target already holding the link: no change. **Stale stage (PM):** `confirm_sync` reloads
+  the deck and compares its `DeckState` (newer version, rename, format/hero/link change) and the export link's
+  current holder with the staged ones; any difference, or the deck deleted, raises `StaleSyncError` (re-stage).
+  **Split correction (PM):** `decklist` must have the staged hero and, per key, the same main + side deck cards,
+  main + side equipment and Demi-Heroes (only main/side moves), else `SyncError` naming each key. After a
+  correction that moves equipment, `staged.loadout` is stale: T27 re-runs `derive_default(corrected.
+  default_loadout, db, hero, choice)`. **Loadout choice (PM):** must be a sub-multiset of the final main
+  equipment (counts >= 1), else `SyncError`; stored with `encode_choice`; without one the stored choice stays
+  (T33/M5 handle `dropped`). **`card_db_version`:** `CardDatabase.version` (new, read-only; `load(version)` sets
+  it, `__init__`/`from_path`/`from_raw` take `version=`; fixtures have `None`); `stage_sync` raises `ValueError`
+  without one and records it in the stage; confirm writes it. **Errors T27 must catch:** `ImportFailed` (parse,
+  and `stage_sync`'s build), `SyncError` (incl. `StaleSyncError`: `pick_target` with a missing open deck,
+  `stage_sync` with a missing target, `confirm_sync` stale; plain `SyncError`: the saved version no longer fits
+  the card data at stage, a bad correction or loadout choice at confirm). Keep across reruns: the
+  `ParsedExports`, the `DeckChoice`/chosen `SyncTarget`, the `StagedSync`; never `Deck` rows. **Support
+  changes:** `store/repo.py` gained `latest_version_id`, `update_deck(session, deck, *, name, deck_format,
+  card_db_version)` (None = unchanged, blanks rejected) and `set_loadout_choice(session, deck, choice | None)`;
+  `cards/database.py` `CardDatabase.version`; test fixtures `engine`/`session` (was `tests/store/conftest.py`,
+  deleted) and `pinned_card_db` (was `tests/importers/conftest.py`) moved to `tests/conftest.py`. **Open items
+  (owner):** PDF-only format rule above; whether an unchanged sync should add a version; whether a hero change
+  should clear the stored loadout choice (now left to `derive_default`'s stale handling).
 
 ### T27: Streamlit shell: import & deck view
 

@@ -25,6 +25,7 @@ from fab_sideboard_companion.store.models import (
     DeckVersion,
     DeckVersionCard,
     decklist_from_rows,
+    encode_choice,
     version_cards,
 )
 
@@ -35,6 +36,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import Format
+    from fab_sideboard_companion.domain.loadout import LoadoutChoice
 
 
 class DeckNotFoundError(LookupError):
@@ -194,6 +196,56 @@ def set_hero(session: Session, deck: Deck, hero: CardKey) -> None:
     session.flush()
 
 
+def update_deck(
+    session: Session,
+    deck: Deck,
+    *,
+    name: str | None = None,
+    deck_format: Format | None = None,
+    card_db_version: str | None = None,
+) -> None:
+    """Set the deck's name, format or card data version (None: unchanged); flush.
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
+            ``name`` or ``card_db_version`` is blank.
+
+    """
+    _check_session(session, deck)
+    _flushed_id(deck)
+    for what, value in (("name", name), ("card_db_version", card_db_version)):
+        if value is not None and not value.strip():
+            msg = f"{what} must not be blank"
+            raise ValueError(msg)
+    if name is not None:
+        deck.name = name
+    if deck_format is not None:
+        deck.format = deck_format
+    if card_db_version is not None:
+        deck.card_db_version = card_db_version
+    session.add(deck)
+    session.flush()
+
+
+def set_loadout_choice(
+    session: Session, deck: Deck, choice: LoadoutChoice | None
+) -> None:
+    """Store ``choice`` as the deck's default loadout choice (None clears); flush.
+
+    The choice is not checked against the deck's equipment (``derive_default``
+    drops what is stale).
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet.
+
+    """
+    _check_session(session, deck)
+    _flushed_id(deck)
+    deck.default_loadout_choice = encode_choice(choice)
+    session.add(deck)
+    session.flush()
+
+
 def add_version(session: Session, deck: Deck, decklist: DeckList) -> DeckVersion:
     """Store ``decklist`` as the deck's newest version; return it, flushed.
 
@@ -225,6 +277,28 @@ def add_version(session: Session, deck: Deck, decklist: DeckList) -> DeckVersion
     return version
 
 
+def latest_version_id(session: Session, deck: Deck) -> int:
+    """Return the id of the deck's newest version (the highest version id).
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session``.
+        NoDeckVersionError: the deck has no version.
+
+    """
+    _check_session(session, deck)
+    query = (
+        select(DeckVersion.id)
+        .where(DeckVersion.deck_id == deck.id)
+        .order_by(col(DeckVersion.id).desc())
+        .limit(1)
+    )
+    version_id = session.exec(query).first()
+    if version_id is None:
+        msg = f"Deck {deck.id} ({deck.name!r}) has no saved version"
+        raise NoDeckVersionError(msg)
+    return version_id
+
+
 def latest_version(session: Session, deck: Deck, card_db: CardDatabase) -> DeckList:
     """Return the deck's newest version (highest version id) as a ``DeckList``.
 
@@ -239,17 +313,7 @@ def latest_version(session: Session, deck: Deck, card_db: CardDatabase) -> DeckL
         UnknownCardError: a stored card is missing from ``card_db``.
 
     """
-    _check_session(session, deck)
-    query = (
-        select(DeckVersion.id)
-        .where(DeckVersion.deck_id == deck.id)
-        .order_by(col(DeckVersion.id).desc())
-        .limit(1)
-    )
-    version_id = session.exec(query).first()
-    if version_id is None:
-        msg = f"Deck {deck.id} ({deck.name!r}) has no saved version"
-        raise NoDeckVersionError(msg)
+    version_id = latest_version_id(session, deck)
     rows = session.exec(
         select(DeckVersionCard).where(DeckVersionCard.version_id == version_id)
     ).all()

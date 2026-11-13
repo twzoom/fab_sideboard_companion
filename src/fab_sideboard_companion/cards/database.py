@@ -130,10 +130,15 @@ class CardDatabase:
     """Read-only card database over ``dict[CardKey, Card]``.
 
     Back faces stay gettable by key and name; ``heroes`` leaves them out.
+    ``version`` names the card data (``load`` sets it to the pinned version,
+    e.g. ``v8.2.0``); ``None`` for unversioned data such as test fixtures.
     """
 
-    def __init__(self, cards: Mapping[CardKey, Card]) -> None:
+    def __init__(
+        self, cards: Mapping[CardKey, Card], *, version: str | None = None
+    ) -> None:
         """Index the given cards (a mapping from ``map_cards``)."""
+        self._version = version
         self._cards = dict(cards)
         self._keys_by_name: dict[str, list[CardKey]] = {}
         self._names_by_folded: dict[str, str] = {}
@@ -143,13 +148,18 @@ class CardDatabase:
 
     @classmethod
     def from_path(
-        cls, path: Path, legality: Path | LegalitySnapshot | None = None
+        cls,
+        path: Path,
+        legality: Path | LegalitySnapshot | None = None,
+        *,
+        version: str | None = None,
     ) -> Self:
         """Load a ``card.json`` file, with legality from a vault snapshot.
 
         ``legality`` is a snapshot file or a loaded snapshot; without one, every
         card uses the community legality flags. The file is not hash-checked
-        (test fixtures use this); ``load`` checks the pinned data.
+        (test fixtures use this); ``load`` checks the pinned data. ``version``
+        becomes the database's ``version``.
 
         Raises:
             CardDataMissingError: if the file does not exist.
@@ -158,19 +168,25 @@ class CardDatabase:
         _check_card_data(path)
         if legality is not None and not isinstance(legality, LegalitySnapshot):
             legality = load_snapshot(legality)
-        return cls.from_raw(load_raw_cards(path), legality)
+        return cls.from_raw(load_raw_cards(path), legality, version=version)
 
     @classmethod
     def from_raw(
-        cls, raws: Iterable[RawCard], legality: LegalitySnapshot | None = None
+        cls,
+        raws: Iterable[RawCard],
+        legality: LegalitySnapshot | None = None,
+        *,
+        version: str | None = None,
     ) -> Self:
         """Map raw cards (``RawCard`` objects) and index them."""
         index = None if legality is None else LegalityIndex(legality.cards)
-        return cls(map_cards(raws, index))
+        return cls(map_cards(raws, index), version=version)
 
     @classmethod
     def load(cls, version: str, base_dir: Path | None = None) -> Self:
         """Load ``<base_dir>/<version>/card.json`` (default: ``data/cards``).
+
+        The database's ``version`` is ``version``.
 
         ``card.json`` must match its SHA-256 pinned in ``<base_dir>/card.sha256``;
         legality comes from the snapshot pinned in ``<base_dir>/legality.sha256``,
@@ -195,7 +211,12 @@ class CardDatabase:
                 "`uv run python scripts/fetch_legality.py` to fetch a new one"
             )
             raise LegalityError(msg)
-        return cls.from_path(path, snapshot)
+        return cls.from_path(path, snapshot, version=version)
+
+    @property
+    def version(self) -> str | None:
+        """The card data version (``load`` sets it), ``None`` when unversioned."""
+        return self._version
 
     def __len__(self) -> int:
         """Return the number of cards (one per name + pitch)."""

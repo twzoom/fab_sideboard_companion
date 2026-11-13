@@ -38,7 +38,9 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   link: `set_link` applies the link rule and returns the deck it took the link from (for T26's review note); both
   calls run in one caller-owned transaction. The newest version is the highest `DeckVersion.id`, never
   `imported_at`. Change the hero with `set_hero`, always followed by `add_version` in the same transaction (it
-  requires the decklist's hero).
+  requires the decklist's hero). Name/format/`card_db_version` change via `update_deck` (None = unchanged), the
+  loadout choice via `set_loadout_choice`; `latest_version_id` is what T26's stale-stage check compares. The
+  in-memory `engine`/`session` test fixtures live in `tests/conftest.py` (the sync tests use them too).
 - Migrations: new one = change models, then with `FAB_SIDEBOARD_DB` at a scratch file run
   `uv run alembic revision --autogenerate -m "<msg>" --rev-id 000N`, rename the file to `000N_<slug>.py` (the ini
   template adds a date), hand-check it (CHECK changes on existing tables are not detected), ruff it. Freeze

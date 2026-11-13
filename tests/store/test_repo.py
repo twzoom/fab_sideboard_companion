@@ -1,5 +1,6 @@
 """Tests for the deck repository."""
 
+from collections import Counter
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -16,7 +17,12 @@ from fab_sideboard_companion.store.db import (
     get_session,
     upgrade_database,
 )
-from fab_sideboard_companion.store.models import Deck, DeckVersion, DeckVersionCard
+from fab_sideboard_companion.store.models import (
+    Deck,
+    DeckVersion,
+    DeckVersionCard,
+    decode_choice,
+)
 from fab_sideboard_companion.store.repo import (
     DeckNotFoundError,
     NoDeckVersionError,
@@ -25,9 +31,12 @@ from fab_sideboard_companion.store.repo import (
     find_deck_by_link,
     get_deck,
     latest_version,
+    latest_version_id,
     list_decks,
     set_hero,
     set_link,
+    set_loadout_choice,
+    update_deck,
 )
 
 if TYPE_CHECKING:
@@ -246,6 +255,75 @@ def test_latest_version_without_versions_raises(
     session.commit()
     with pytest.raises(NoDeckVersionError, match="Bare"):
         latest_version(session, deck, card_db)
+    with pytest.raises(NoDeckVersionError, match="Bare"):
+        latest_version_id(session, deck)
+
+
+def test_latest_version_id_is_the_newest(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    first = latest_version_id(session, deck)
+    version = add_version(session, deck, second_list(card_db))
+    assert latest_version_id(session, deck) == version.id
+    assert version.id is not None
+    assert version.id > first
+
+
+def test_update_deck(session: Session, card_db: CardDatabase) -> None:
+    deck = new_deck(session, card_db)
+    update_deck(session, deck)
+    assert (deck.name, deck.format, deck.card_db_version) == (
+        "Dash",
+        Format.CC,
+        CARD_DB_VERSION,
+    )
+    update_deck(
+        session, deck, name="Renamed", deck_format=Format.SAGE, card_db_version="v9"
+    )
+    saved_id = deck_id(deck)
+    session.commit()
+    session.expunge_all()
+    loaded = get_deck(session, saved_id)
+    assert (loaded.name, loaded.format, loaded.card_db_version) == (
+        "Renamed",
+        Format.SAGE,
+        "v9",
+    )
+
+
+def test_update_deck_rejects_blanks(session: Session, card_db: CardDatabase) -> None:
+    deck = new_deck(session, card_db)
+    with pytest.raises(ValueError, match="name must not be blank"):
+        update_deck(session, deck, name=" ")
+    with pytest.raises(ValueError, match="card_db_version must not be blank"):
+        update_deck(session, deck, name="Renamed", card_db_version="")
+    assert (deck.name, deck.card_db_version) == ("Dash", CARD_DB_VERSION)
+
+
+def test_set_loadout_choice(session: Session, card_db: CardDatabase) -> None:
+    deck = new_deck(session, card_db)
+    set_loadout_choice(session, deck, {HEAD: 1})
+    saved_id = deck_id(deck)
+    session.commit()
+    session.expunge_all()
+    loaded = get_deck(session, saved_id)
+    assert decode_choice(loaded.default_loadout_choice) == Counter({HEAD: 1})
+    set_loadout_choice(session, loaded, None)
+    session.commit()
+    assert get_deck(session, saved_id).default_loadout_choice is None
+
+
+def test_new_writers_need_a_saved_deck(session: Session) -> None:
+    deck = unsaved_deck()
+    with session.no_autoflush:
+        session.add(deck)
+        with pytest.raises(ValueError, match="saved"):
+            update_deck(session, deck, name="X")
+        with pytest.raises(ValueError, match="saved"):
+            set_loadout_choice(session, deck, None)
+    session.expunge(deck)
+    assert list_decks(session) == []
 
 
 def test_add_version_rejects_another_hero(

@@ -115,6 +115,9 @@ After creating/modifying Python files:
   unambiguous, e.g. not when the open deck has a different link; else the user's "new deck" / "update deck X"
   choice) → build. The updated or new deck takes the export's link; any other holder loses it (noted). A PDF
   sync re-infers the split as staged changes and never re-imports matchups.
+- Sync (`changes/sync.py`): parse → `pick_target` → `stage_sync` (saves nothing) → `confirm_sync` (one caller-owned
+  transaction, never commits). Keep `SyncTarget`/`StagedSync` (deck ids, no ORM rows) across reruns; a stage the
+  deck moved past raises `StaleSyncError`. Staging needs `CardDatabase.version` (set by `load`; fixtures: None).
 - Card data comes only from the pinned card database; never edit card data by hand (except a documented
   override file for missing SAGE legality). `CardDatabase.load` checks card.json against
   `data/cards/card.sha256` (the only copy of the hash; `fetch_cards.py` reads it); `from_path` does not.

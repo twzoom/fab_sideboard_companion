@@ -26,6 +26,8 @@ Decks live in one SQLite file, `library.db`, in the OS user data folder (on Wind
 older file is copied to `library.db.<UTC timestamp>.bak` next to it, then upgraded. `uv run alembic current`
 and `uv run alembic upgrade head` use the same location (point the env var at a temp file when experimenting).
 Code reads and writes decks and their versions through `store.repo` (functions take a session; the caller commits).
+Imports and syncs go through `changes.sync`: `pick_target`, then `stage_sync` (a review, nothing saved), then
+`confirm_sync` (writes in the caller's transaction).
 
 If an upgrade fails, the backup is restored and the app reports an error naming the backup file; a database written
 by a newer app version is refused untouched, and so is a file that holds the app's tables but was not created by its

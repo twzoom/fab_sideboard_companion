@@ -104,6 +104,16 @@ def test_load_uses_pinned_legality(tmp_path: Path) -> None:
     assert not kano.banned[Format.SAGE]
 
 
+def test_load_records_the_version(tmp_path: Path, card_db: CardDatabase) -> None:
+    """``load`` names its card data version; fixture data has none (T26)."""
+    _write_sample_data(tmp_path)
+    assert CardDatabase.load(SAMPLE_VERSION, base_dir=tmp_path).version == (
+        SAMPLE_VERSION
+    )
+    assert card_db.version is None
+    assert CardDatabase({}, version="v0").version == "v0"
+
+
 def test_load_rejects_snapshot_of_other_version(tmp_path: Path) -> None:
     """A card-data bump needs a new snapshot (owner decision 2026-11-12)."""
     _write_sample_data(tmp_path, version="v8.3.0")

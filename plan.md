@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T25
+**Next up:** T26
 
 ---
 
@@ -926,6 +926,34 @@ that is not `Done`.
 - **Steps:** 1. `diff(old, new) -> DecklistDiff` covering added, cut, moved main↔side (including partial moves), and
   count changes. 2. `human_summary()`.
 - **Done:** `test_partial_move_detected` (3 main becomes 2 main + 1 side) and `test_add_cut_count` pass.
+- **Status:** Done (2026-11-13). `changes/diff.py` (tests `tests/changes/test_diff.py`, sample DB only, fast).
+  `diff(old: DeckList, new: DeckList) -> DecklistDiff` (no card data needed; deterministic). **Data** (frozen
+  dataclasses, no slots, tuples only; the record is just the fields, everything else is derived properties):
+  `DecklistDiff(hero_changed: tuple[CardKey, CardKey] | None, changes: tuple[CardChange, ...])`, `changes`
+  sorted by key (name, then pitch; white before red), one per key whose count changed in any zone (validated in
+  `__post_init__`); `CardChange(key, zones: tuple[ZoneCount, ...])` holds every zone the key is in in either
+  version (unchanged zones too, so totals add up), in `DeckZone` order; `ZoneCount(zone: DeckZone, before, after)`
+  (`.delta`); `Move(key, source, target, count)`. **Semantics (PM decisions 2026-11-13):** per `CardKey`;
+  `is_added` (old total 0), `is_cut` (new total 0), `is_count_changed` (both > 0, totals differ); `moves` within
+  `ZONE_PAIRS` = `main`<->`side_cards` and `default_loadout`<->`side_equipment` (A to B: min(decrease in A,
+  increase in B)); `demi_heroes` has no partner. `residual`: `(zone, delta)` per zone not explained by moves
+  (sums to the total change); a count change shows there which zone gained/lost (2 main -> 2 main + 1 side:
+  count 2->3, residual +1 side_cards, no move; 3 main -> 1 main + 1 side: move 1 plus count 3->2, residual -1
+  main). A key that changes zones outside a pair (card-data reclassification, e.g. `main` -> `default_loadout`)
+  is never a move: same total is `is_rezoned` (residual only), another total is a count change with both zones in
+  its residual. Added/cut keys never move. `DecklistDiff` views: `is_empty`, `added`, `cut`, `count_changed`,
+  `moves` (by key, then pair order), `rezoned`. **`human_summary() -> tuple[str, ...]`**: `()` when empty (the UI
+  shows its own "No changes"); one line per item, grouped hero, added, cut, moved, count changes, other zone
+  changes; zone names from `ZONE_LABELS` ("main", "default loadout", "sideboard", "sideboard equipment",
+  "Demi-Heroes"); keys via `str(CardKey)` ("Name (red)", white bare); "1 copy"/"N copies". Lines:
+  `Hero changed from A to B`; `K: added, 2 copies in main` / `K: added, 3 copies: 2 in main, 1 in sideboard`;
+  `K: cut, 2 copies from main` (same split form with "from"); `K: 1 copy moved from main to sideboard`;
+  `K: 2 copies, was 3; -1 in main` (residual deltas signed, comma-joined); `K: 2 copies, zones changed: -2 in
+  main, +2 in default loadout`. A key with a move and a count change gets both lines. **Moved `DeckZone`** from
+  `store/models.py` to `domain/decklist.py` (store imports it; values unchanged, no migration) so the engine
+  diff needs no store import. For T26: `stage_sync` returns `diff(latest_version(...), imported.decklist)`; the
+  hero change is `hero_changed`. For M5: record `changes` (key, zone, before, after rows) plus `hero_changed`;
+  moves/residuals are derived.
 
 ### T26: Sync service (M1–M4 behaviour)
 

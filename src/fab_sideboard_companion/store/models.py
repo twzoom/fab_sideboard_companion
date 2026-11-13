@@ -12,18 +12,18 @@ loadout choice is JSON, ``None`` when there is none.
 
 from collections import Counter
 from datetime import UTC, datetime
-from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
 import sqlalchemy as sa
 from sqlmodel import Field, SQLModel
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.decklist import DeckList
+from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
 from fab_sideboard_companion.domain.enums import Format, Pitch, TurnOrder
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
+    from enum import StrEnum
 
     from fab_sideboard_companion.cards.database import CardDatabase
 
@@ -37,16 +37,6 @@ SQLModel.metadata.naming_convention = {
     "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
     "pk": "pk_%(table_name)s",
 }
-
-
-class DeckZone(StrEnum):
-    """A zone of a stored decklist; the values are ``DeckList``'s zone names."""
-
-    MAIN = "main"
-    DEFAULT_LOADOUT = "default_loadout"
-    SIDE_CARDS = "side_cards"
-    SIDE_EQUIPMENT = "side_equipment"
-    DEMI_HEROES = "demi_heroes"
 
 
 class UtcDateTime(sa.TypeDecorator[datetime]):

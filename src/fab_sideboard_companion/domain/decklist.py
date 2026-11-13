@@ -2,6 +2,7 @@
 
 from collections import Counter
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import TYPE_CHECKING, TypedDict, Unpack
 
 if TYPE_CHECKING:
@@ -11,6 +12,19 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import Card, CardKey
 
 type _Zone = frozenset[tuple[CardKey, int]]
+
+
+class DeckZone(StrEnum):
+    """A zone of a ``DeckList``; the values are its zone property names.
+
+    The store keeps these values in ``DeckVersionCard.zone``, so they are stable.
+    """
+
+    MAIN = "main"
+    DEFAULT_LOADOUT = "default_loadout"
+    SIDE_CARDS = "side_cards"
+    SIDE_EQUIPMENT = "side_equipment"
+    DEMI_HEROES = "demi_heroes"
 
 
 class ZoneCounts(TypedDict, total=False):

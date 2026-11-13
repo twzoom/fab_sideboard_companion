@@ -540,12 +540,12 @@ that is not `Done`.
 - **Status:** Done (2026-11-13). Module `fab_sideboard_companion.importers.fabrary.pdf` (not `pkg/`):
   `parse_pdf_export(source: Path | bytes | BinaryIO) -> FabraryPdfExport` = `parse_pdf_pages(read_pdf_pages(source))`
   (`read_pdf_pages` -> `tuple[PdfPage(width, words: tuple[PdfWord(text, x0, x1, top, size)])]`; parsing is pure and
-  tested on synthetic words). `FabraryPdfError(ValueError)`, `.errors` each start with `page N:`, `page 1, line M:`
+  tested on synthetic words). `FabraryPdfError(ValueError)`, `.errors` each start with `page N:`, `page N, line M:` (sheet)
   or `page N, left|right column, line M:` (matchup lines counted per column), sorted by place; non-PDF bytes give
   "not a PDF file, or a damaged one". `FabraryPdfExport(hero: str, lines: tuple[PdfCardLine, ...], matchups:
   tuple[FabraryMatchup, ...], warnings)`: self-contained (could serve as the only decklist source later), no
   personal fields, and the PDF has no deck link, deck name or format. `PdfCardLine(name, count, column:
-  SheetColumn, line)`; `SheetColumn` = `EQUIPMENT` (pitchless), `WHITE_OR_RED` (the "Pitch 0 / Pitch 1 (Red)"
+  SheetColumn, page, line)`; `SheetColumn` = `EQUIPMENT` (pitchless), `WHITE_OR_RED` (the "Pitch 0 / Pitch 1 (Red)"
   column: pitchless or red, T18 resolves it with card data), `YELLOW`, `BLUE`; `SheetColumn.pitches` gives the
   candidate pitches. Lines are in sheet order (row by row); a name twice in one column is merged with a warning.
   `FabraryMatchup(name, turn_order: PdfTurnOrder, deck_size: int, changes: tuple[MatchupChange, ...], note: str)`,
@@ -568,18 +568,28 @@ that is not `Done`.
   note. A line starting `+Nx`/`-Nx` that doesn't parse (or N < 1) is an error. Lines at the top of a column on a
   later page continue the last block of that column (assumed layout, not seen in Deck 1). `split_color` in
   `text.py` is now public (shared color parsing). `test_matchup_adds_agree_with_split` confirms Deck 1's max adds
-  equal `deck1_split.json`'s side counts. Layout uncertainty: a decklist overflowing page 1 (no "Total cards" on
-  page 1) is an error; where purple (pitch 4) cards and Demi-Heroes are listed is unknown.
+  equal `deck1_split.json`'s side counts. Layout uncertainty: ~~a decklist overflowing page 1 (no "Total cards" on
+  page 1) is an error~~ (handled since round 3); where purple (pitch 4) cards and Demi-Heroes are listed is unknown.
   Review round 1: fixture `sage.pdf` (Silver Age Fai, 2 pages, 4 matchups, size 40; conftest `sage_pdf_path`)
   shows a 19-row column fits on page 1 and the totals move down; page overflow (well over ~30 rows), purple
   cards and Demi-Heroes are still unseen. A matchup without changes prints `Cards unchanged` (dropped; a change
-  line right after it is an error). The hero is read only from the last header row, whose "Hero" label lines up
+  line right after it is an error). ~~The hero is read only from the last header row~~ (round 3: the first row), whose "Hero" label lines up
   with "Full Name" (a wrapped personal value can't become the hero). Name detection uses the size of the turn
   order / size lines as the body size. Only pdfplumber's `PdfminerException` is caught (it wraps pdfminer's
   errors). `test_matchup_sizes_give_one_default` (slow, pinned card DB): size - added + removed deck cards is
   63 for every Deck 1 matchup and 40 for every Silver Age one. **For T18/T51:** a note whose first line starts
   with `+Nx`/`-Nx` is read as a change line (ambiguous text); when a change line names an unknown card, say it may
   be the start of a note.
+  Review round 3: the sheet may continue on later pages (fixture `cindra_overflow.pdf` / `.txt`, CC Cindra,
+  Dracai of Retribution, 80 cards, 3 pages; conftest `cindra_pdf_path`, `cindra_text`): page 2 continues the red
+  column without headings (cells go to page 1's column centres), then the totals and "Total cards"; the yellow
+  column is empty but its heading and `0 Total Pitch 2` still print. The sheet ends on the page with "Total
+  cards" (or before the first page with the "Matchup configurations" heading); matchups start on the next page,
+  which must carry the heading. `PdfCardLine.page` added; sheet errors name their page. Its 5 matchups (sizes 51,
+  62, 60, 59, 53, one `Cards unchanged`) all give default size 51 in the size test. The hero row is now the
+  first header row whose "Hero" label lines up with "Full Name" (a wrapped Event value below it is fine; wrapped
+  personal values start further right). A hero name that wraps onto a second line is an error by design (no
+  Hero field found intact is safer than guessing). Still unseen: where purple cards and Demi-Heroes are listed.
 
 ### T18: Fabrary export to DeckList (split inference)
 

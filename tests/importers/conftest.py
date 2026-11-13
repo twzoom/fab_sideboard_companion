@@ -43,6 +43,18 @@ def sage_pdf_path() -> Path:
 
 
 @pytest.fixture(scope="session")
+def cindra_pdf_path() -> Path:
+    """Return the path of the Cindra PDF export (decklist overflows to page 2)."""
+    return FABRARY_DIR / "cindra_overflow.pdf"
+
+
+@pytest.fixture(scope="session")
+def cindra_text() -> str:
+    """Return the Cindra deck's text export (80 cards, CC)."""
+    return (FABRARY_DIR / "cindra_overflow.txt").read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="session")
 def deck2_text_path() -> Path:
     """Return the path of Deck 2's text export (Levia, no matchups)."""
     return FABRARY_DIR / "deck2.txt"

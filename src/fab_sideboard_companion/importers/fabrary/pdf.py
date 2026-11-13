@@ -1,9 +1,10 @@
 """Parser for Fabrary's PDF export, the "deck registration sheet" (``docs/fabrary.md``).
 
-Page 1 holds the whole decklist (main and sideboard merged) and personal data
-(full name, GEM ID, pronouns, date, event). The personal fields are skipped:
-they are never returned, and error messages never quote the text above the
-"Weapon / Equipment" table. Pages 2+ hold the matchups.
+Page 1 holds the decklist (main and sideboard merged; a long list continues
+on the next pages) and personal data (full name, GEM ID, pronouns, date,
+event). The personal fields are skipped: they are never returned, and error
+messages never quote the text above the "Weapon / Equipment" table. The
+matchup pages follow the decklist.
 
 The parser is pure: it knows nothing about card data. The "Pitch 0 / Pitch 1
 (Red)" column can't tell pitchless from red cards, so its lines keep
@@ -58,7 +59,6 @@ _UNCHANGED_TEXT = "Cards unchanged"
 """Printed instead of change lines by a matchup with no changes; dropped."""
 _MATCHUP_SUBHEADING = "(relative to default deck configuration)"
 _SIDES = ("left", "right")
-_FIRST_MATCHUP_PAGE = 2
 
 _ENTRY = re.compile(r"(?P<count>[0-9]+) (?P<name>\S.*)")
 _EQUIPMENT_TOTAL = re.compile(r"(?P<count>[0-9]+) Total Weapon / Equipment")
@@ -72,7 +72,7 @@ _CHANGE = re.compile(r"(?P<sign>[+-])(?P<count>[0-9]+)x (?P<rest>\S.*)")
 class FabraryPdfError(ValueError):
     """A PDF export could not be parsed; ``errors`` lists every problem found.
 
-    Each error starts with where it is: ``page N:``, ``page 1, line M:`` or, on
+    Each error starts with where it is: ``page N:``, ``page N, line M:`` or, on
     matchup pages, ``page N, left column, line M:`` (lines counted per column).
     """
 
@@ -125,10 +125,11 @@ _PITCH_COLUMNS = (SheetColumn.WHITE_OR_RED, SheetColumn.YELLOW, SheetColumn.BLUE
 
 
 class PdfCardLine(BaseModel):
-    """One page-1 decklist entry: name, count, column and line on page 1.
+    """One decklist entry of the sheet: name, count, column, page and line.
 
+    The sheet starts on page 1 and a long list continues on the next pages.
     A name listed twice in one column is merged: ``count`` is the sum and
-    ``line`` that of its first entry.
+    ``page`` and ``line`` are those of its first entry.
     """
 
     model_config = ConfigDict(frozen=True, strict=True)
@@ -136,6 +137,7 @@ class PdfCardLine(BaseModel):
     name: str
     count: int
     column: SheetColumn
+    page: int
     line: int
 
 
@@ -227,8 +229,8 @@ class _Errors:
     def page(self, page: int, message: str) -> None:
         self.found.append(((page, -1, 0), f"page {page}: {message}"))
 
-    def sheet(self, line: int, message: str) -> None:
-        self.found.append(((1, 0, line), f"page 1, line {line}: {message}"))
+    def sheet(self, page: int, line: int, message: str) -> None:
+        self.found.append(((page, 0, line), f"page {page}, line {line}: {message}"))
 
     def at(self, line: _Line, message: str) -> None:
         self.found.append(((line.page, line.side, line.number), f"{line}: {message}"))
@@ -293,20 +295,34 @@ def _center(cell: list[PdfWord]) -> float:
 class _Entry:
     """A decklist entry being read (a wrapped name may still grow)."""
 
-    def __init__(self, name: str, count: int, column: SheetColumn, line: int) -> None:
+    def __init__(
+        self, name: str, count: int, column: SheetColumn, page: int, line: int
+    ) -> None:
         self.name = name
         self.count = count
         self.column = column
+        self.page = page
         self.line = line
 
 
-class _SheetParser:
-    """Reads page 1: hero, equipment table, pitch columns and totals."""
+def _is_matchup_page(rows: list[list[PdfWord]]) -> bool:
+    return any(_text(row).casefold() == _MATCHUP_HEADING for row in rows)
 
-    def __init__(self, page: PdfPage, errors: _Errors) -> None:
-        self.page = page
+
+class _SheetParser:
+    """Reads the sheet: hero, equipment table, pitch columns and totals.
+
+    The sheet starts on page 1; the pitch columns may continue on the next
+    pages (no headings there), up to the page with "Total cards".
+    """
+
+    def __init__(self, pages: Sequence[PdfPage], errors: _Errors) -> None:
+        self.pages = pages
+        self.page = pages[0]
+        self.current = 1
+        self.used = 1
         self.errors = errors
-        self.rows = _rows(page.words)
+        self.rows = _rows(self.page.words)
         self.entries: list[_Entry] = []
         self.hero = ""
         self.centers: tuple[float, ...] = ()
@@ -317,7 +333,12 @@ class _SheetParser:
         distances = [abs(middle - center) for center in self.centers]
         return distances.index(min(distances))
 
+    def error(self, number: int, message: str) -> None:
+        """Report a problem on a line of the current sheet page."""
+        self.errors.sheet(self.current, number, message)
+
     def run(self) -> None:
+        """Read the sheet; ``used`` is then the number of pages it takes."""
         if not self.rows or _text(self.rows[0]).casefold() != _TITLE:
             self.errors.page(
                 1,
@@ -348,30 +369,35 @@ class _SheetParser:
         return None
 
     def read_hero(self, label: int) -> None:
-        """Read the hero from the last header row, the one above the table.
+        """Read the hero from the header rows above the equipment table.
 
         The other header fields are personal: a filled value that wraps onto a
-        line of its own must never be taken for the hero. So the "Hero" label
-        must start the last row before the equipment table and line up with
-        the "Full Name" label.
+        line of its own must never be taken for the hero. So the hero row is
+        the first one whose first word "Hero" lines up with the "Full Name"
+        label (wrapped values start further right, after their label).
         """
         rows = self.rows[1:label]
         anchor = next(
             (row[0].x0 for row in rows if _text(row[:2]) == "Full Name"), None
         )
-        row = rows[-1] if rows else []
-        if (
-            anchor is None
-            or not row
-            or row[0].text != "Hero"
-            or abs(row[0].x0 - anchor) > _LABEL_TOLERANCE
-        ):
+        found = None
+        if anchor is not None:
+            found = next(
+                (
+                    (index, row)
+                    for index, row in enumerate(rows, 2)
+                    if row[0].text == "Hero"
+                    and abs(row[0].x0 - anchor) <= _LABEL_TOLERANCE
+                ),
+                None,
+            )
+        if found is None:
             self.errors.page(
                 1,
-                "no Hero field (expected 'Hero <name>' right above the "
-                f"'{_EQUIPMENT_LABEL}' table)",
+                "no Hero field (expected 'Hero <name>' under the 'Full Name' label)",
             )
             return
+        number, row = found
         words: list[PdfWord] = []
         for word in row[1:]:
             if word.text == "Event" or word.x0 >= self.page.width / 2:
@@ -379,13 +405,13 @@ class _SheetParser:
             words.append(word)
         self.hero = _text(words)
         if not self.hero:
-            self.errors.sheet(label, "empty Hero field")
+            self.error(number, "empty Hero field")
 
     def add(self, number: int, match: re.Match[str], column: SheetColumn) -> _Entry:
         count = int(match["count"])
         if count < 1:
-            self.errors.sheet(number, f"count must be at least 1: {match[0]!r}")
-        entry = _Entry(match["name"], count, column, number)
+            self.error(number, f"count must be at least 1: {match[0]!r}")
+        entry = _Entry(match["name"], count, column, self.current, number)
         self.entries.append(entry)
         return entry
 
@@ -399,7 +425,7 @@ class _SheetParser:
             for cell in cells[1:] if index == label else cells:
                 text, column = _text(cell), self.column(cell)
                 if total is not None:
-                    self.errors.sheet(number, f"unexpected {text!r} after the total")
+                    self.error(number, f"unexpected {text!r} after the total")
                 elif found := _EQUIPMENT_TOTAL.fullmatch(text):
                     total = int(found["count"])
                 elif found := _ENTRY.fullmatch(text):
@@ -407,7 +433,7 @@ class _SheetParser:
                 elif column in last:
                     last[column].name += f" {text}"
                 else:
-                    self.errors.sheet(number, f"cannot parse {text!r}")
+                    self.error(number, f"cannot parse {text!r}")
         cards = sum(entry.count for entry in self.entries)
         if total is None:
             self.errors.page(1, "no 'N Total Weapon / Equipment' line")
@@ -418,42 +444,71 @@ class _SheetParser:
         return cards
 
     def read_pitch_columns(self, start: int, equipment: int) -> None:
+        """Read the pitch columns, continuing on the next pages if needed.
+
+        A continuation page has no headings: its cells go to the columns of
+        page 1's headings. The sheet ends on the page with "Total cards", or
+        before the first matchup page.
+        """
         last: dict[int, _Entry] = {}
         totals: dict[int, int] = {}
         total_cards: int | None = None
-        for index in range(start, len(self.rows)):
-            number = index + 1
-            for cell in _cells(self.rows[index]):
-                text, column = _text(cell), self.column(cell)
-                if text.casefold() == _MADE_WITH:
-                    continue
-                if found := _TOTAL_CARDS.fullmatch(text):
-                    if total_cards is not None:
-                        self.errors.sheet(number, "a second 'Total cards' line")
-                    total_cards = int(found["count"])
-                elif found := _PITCH_TOTAL.fullmatch(text):
-                    self.column_total(number, column, found, totals)
-                elif column in totals:
-                    self.errors.sheet(number, f"unexpected {text!r} after the total")
-                elif found := _ENTRY.fullmatch(text):
-                    last[column] = self.add(number, found, _PITCH_COLUMNS[column])
-                elif column in last:
-                    last[column].name += f" {text}"
-                else:
-                    self.errors.sheet(number, f"cannot parse {text!r}")
+        rows = list(enumerate(self.rows, 1))[start:]
+        while True:
+            for number, row in rows:
+                total_cards = self.read_pitch_row(
+                    number, row, (last, totals), total_cards
+                )
+            if total_cards is not None or self.used == len(self.pages):
+                break
+            following = _rows(self.pages[self.used].words)
+            if _is_matchup_page(following):
+                break
+            self.used += 1
+            self.current = self.used
+            rows = list(enumerate(following, 1))
         self.check_totals(totals, total_cards, equipment)
+
+    def read_pitch_row(
+        self,
+        number: int,
+        row: list[PdfWord],
+        state: tuple[dict[int, _Entry], dict[int, int]],
+        total_cards: int | None,
+    ) -> int | None:
+        """Read one row of the pitch columns; return the "Total cards" so far."""
+        last, totals = state
+        for cell in _cells(row):
+            text, column = _text(cell), self.column(cell)
+            if text.casefold() == _MADE_WITH:
+                continue
+            if found := _TOTAL_CARDS.fullmatch(text):
+                if total_cards is not None:
+                    self.error(number, "a second 'Total cards' line")
+                total_cards = int(found["count"])
+            elif found := _PITCH_TOTAL.fullmatch(text):
+                self.column_total(number, column, found, totals)
+            elif column in totals:
+                self.error(number, f"unexpected {text!r} after the total")
+            elif found := _ENTRY.fullmatch(text):
+                last[column] = self.add(number, found, _PITCH_COLUMNS[column])
+            elif column in last:
+                last[column].name += f" {text}"
+            else:
+                self.error(number, f"cannot parse {text!r}")
+        return total_cards
 
     def column_total(
         self, number: int, column: int, found: re.Match[str], totals: dict[int, int]
     ) -> None:
         if found["label"] != _PITCH_TOTALS[column]:
-            self.errors.sheet(
+            self.error(
                 number,
                 f"{found[0]!r} is under the '{_PITCH_HEADINGS[column]}' column "
                 f"(expected '{_PITCH_TOTALS[column]}')",
             )
         elif column in totals:
-            self.errors.sheet(number, f"a second {found['label']!r} line")
+            self.error(number, f"a second {found['label']!r} line")
         else:
             totals[column] = int(found["count"])
 
@@ -467,19 +522,21 @@ class _SheetParser:
                 if entry.column is _PITCH_COLUMNS[column]
             )
             if column not in totals:
-                self.errors.page(1, f"no total line for the '{heading}' column")
+                self.errors.page(
+                    self.current, f"no total line for the '{heading}' column"
+                )
             elif totals[column] != cards:
                 self.errors.page(
-                    1,
+                    self.current,
                     f"the '{heading}' column lists {cards} cards but its total "
                     f"says {totals[column]}",
                 )
         cards = sum(entry.count for entry in self.entries)
         if total_cards is None:
-            self.errors.page(1, "no 'Total cards' line")
+            self.errors.page(self.current, "no 'Total cards' line")
         elif total_cards != cards:
             self.errors.page(
-                1,
+                self.current,
                 f"the sheet lists {cards} cards ({equipment} equipment) but "
                 f"'Total cards' says {total_cards}",
             )
@@ -495,28 +552,34 @@ class _SheetParser:
                     name=entry.name,
                     count=entry.count,
                     column=entry.column,
+                    page=entry.page,
                     line=entry.line,
                 )
                 continue
             warnings.append(
-                f"page 1, line {entry.line}: {entry.name!r} ({entry.column}) is "
-                f"listed again (first on line {first.line}); counts merged"
+                f"page {entry.page}, line {entry.line}: {entry.name!r} "
+                f"({entry.column}) is listed again (first on page {first.page}, "
+                f"line {first.line}); counts merged"
             )
             merged[key] = first.model_copy(update={"count": first.count + entry.count})
         return tuple(merged.values())
 
 
 def _matchup_lines(
-    pages: Sequence[PdfPage], errors: _Errors
+    pages: Sequence[PdfPage], first: int, errors: _Errors
 ) -> tuple[list[_Line], list[_Line]]:
-    """Return the lines of the left and right columns, page after page."""
+    """Return the lines of the left and right columns, page after page.
+
+    ``first`` is the page number of ``pages[0]``, which must carry the
+    "Matchup configurations" heading.
+    """
     columns: tuple[list[_Line], list[_Line]] = ([], [])
-    for page_number, page in enumerate(pages, _FIRST_MATCHUP_PAGE):
+    for page_number, page in enumerate(pages, first):
         rows = _rows(page.words)
         texts = [_text(row).casefold() for row in rows]
-        if page_number == _FIRST_MATCHUP_PAGE and _MATCHUP_HEADING not in texts:
+        if page_number == first and _MATCHUP_HEADING not in texts:
             errors.page(
-                2,
+                first,
                 "expected the 'Matchup configurations' heading; export the deck "
                 "as PDF from Fabrary",
             )
@@ -665,9 +728,9 @@ class _MatchupParser:
 
 
 def _parse_matchups(
-    pages: Sequence[PdfPage], errors: _Errors
+    pages: Sequence[PdfPage], first: int, errors: _Errors
 ) -> tuple[FabraryMatchup, ...]:
-    columns = _matchup_lines(pages, errors)
+    columns = _matchup_lines(pages, first, errors)
     lines = [line for column in columns for line in column]
     if not lines:
         return ()
@@ -692,10 +755,11 @@ def _parse_matchups(
 def parse_pdf_pages(pages: Sequence[PdfPage]) -> FabraryPdfExport:
     """Parse the words of a Fabrary PDF export (see ``read_pdf_pages``).
 
-    Page 1 must be the registration sheet; its equipment table, pitch columns
-    and "Total cards" are checked against their totals. Pages 2+ are matchup
-    pages ("Matchup configurations" heading on page 2); a PDF with only page 1
-    has no matchups. Matchups are returned in reading order: blocks side by
+    Page 1 must be the registration sheet; its pitch columns may continue on
+    the next pages, up to the page with "Total cards". The equipment table,
+    pitch columns and "Total cards" are checked against their totals. The
+    matchup pages follow (the first carries the "Matchup configurations"
+    heading); a PDF without them has no matchups. Matchups are returned in reading order: blocks side by
     side are read left, then right. A block whose lines continue at the top
     of the next page (same column) is joined.
 
@@ -707,9 +771,9 @@ def parse_pdf_pages(pages: Sequence[PdfPage]) -> FabraryPdfExport:
     if not pages:
         errors.page(1, "the PDF has no pages")
         errors.raise_if_any()
-    sheet = _SheetParser(pages[0], errors)
+    sheet = _SheetParser(pages, errors)
     sheet.run()
-    matchups = _parse_matchups(pages[1:], errors)
+    matchups = _parse_matchups(pages[sheet.used :], sheet.used + 1, errors)
     errors.raise_if_any()
     warnings: list[str] = []
     lines = sheet.lines(warnings)

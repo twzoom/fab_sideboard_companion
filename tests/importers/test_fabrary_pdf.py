@@ -605,7 +605,8 @@ def test_small_footer_does_not_make_names() -> None:
 
 @pytest.mark.slow
 @pytest.mark.parametrize(
-    ("name", "default_size"), [("deck1.pdf", 63), ("sage.pdf", 40)]
+    ("name", "default_size"),
+    [("deck1.pdf", 63), ("sage.pdf", 40), ("cindra_overflow.pdf", 51)],
 )
 def test_matchup_sizes_give_one_default(
     fabrary_dir: Path, name: str, default_size: int
@@ -624,3 +625,113 @@ def test_matchup_sizes_give_one_default(
             if database.get(change.key).counts_in_match_deck
         )
         assert matchup.deck_size - deck_delta == default_size, matchup.name
+
+
+def test_parse_overflow_pdf(cindra_pdf_path: Path, snapshot: SnapshotAssertion) -> None:
+    """The decklist continues on page 2; the matchups start on page 3."""
+    export = parse_pdf_export(cindra_pdf_path)
+    assert export.hero == "Cindra, Dracai of Retribution"
+    assert sum(line.count for line in export.lines) == 80
+    assert {line.page for line in export.lines} == {1, 2}
+    assert not [x for x in export.lines if x.column is SheetColumn.YELLOW]
+    assert [(matchup.name, matchup.deck_size) for matchup in export.matchups] == [
+        ("3 Dreacts", 51),
+        ("6 Dreacts", 62),
+        ("Aggro", 60),
+        ("True Damage", 59),
+        ("Warmongers", 53),
+    ]
+    assert export.matchups[0].changes == ()
+    assert export.matchups[1].note == (
+        "Mario, Cindra, Dori, Dash, Kayo (if 1st), Uzuri"
+    )
+    assert export.model_dump(mode="json") == snapshot
+
+
+def test_overflow_pdf_matches_text_export(
+    cindra_pdf_path: Path, cindra_text: str
+) -> None:
+    pdf = parse_pdf_export(cindra_pdf_path)
+    assert compare_decklists(pdf, parse_text_export(cindra_text)).matches
+
+
+def test_empty_pitch_column() -> None:
+    page = sheet(
+        {
+            "2 Bar": "",
+            "2 Total Pitch 2": "0 Total Pitch 2",
+            "Total cards: 12": "Total cards: 10",
+        }
+    )
+    export = parse_pdf_pages([page])
+    assert not [x for x in export.lines if x.column is SheetColumn.YELLOW]
+    assert sum(line.count for line in export.lines) == 10
+
+
+NO_TOTALS = {
+    "4 Total Pitch 0 / Pitch 1": "",
+    "2 Total Pitch 2": "",
+    "4 Total Pitch 3": "",
+    "Made with love at the FaBrary": "",
+    "Total cards: 12": "",
+}
+"""Swaps that leave page 1 without totals (the list goes on on page 2)."""
+
+
+def continuation(*rows: Row) -> PdfPage:
+    """Return a sheet continuation page (no headings) with the given rows."""
+    words = [
+        word for top, cells in rows for x, text in cells for word in cell(x, top, text)
+    ]
+    return PdfPage(WIDTH, tuple(words))
+
+
+def test_totals_on_a_later_page() -> None:
+    page2 = continuation(
+        (33.0, [(35.6, "1 Extra"), (375.8, "2 Blue")]),
+        (51.0, [(53.3, "Wrapped")]),
+        (69.0, [(35.6, "1 Last")]),
+        (
+            120.0,
+            [
+                (33.0, "6 Total Pitch 0 / Pitch 1"),
+                (205.7, "2 Total Pitch 2"),
+                (373.2, "6 Total Pitch 3"),
+            ],
+        ),
+        (146.0, [(28.3, "Made with love at the FaBrary"), (475.7, "Total cards: 16")]),
+    )
+    matchups = matchup_page(["# Boltyn", "Go first", "60 cards in deck"])
+    export = parse_pdf_pages([sheet(NO_TOTALS), page2, matchups])
+    tail = [(x.name, x.count, x.column, x.page, x.line) for x in export.lines[-3:]]
+    assert tail == [
+        ("Extra Wrapped", 1, SheetColumn.WHITE_OR_RED, 2, 1),
+        ("Blue", 2, SheetColumn.BLUE, 2, 1),
+        ("Last", 1, SheetColumn.WHITE_OR_RED, 2, 3),
+    ]
+    assert [matchup.name for matchup in export.matchups] == ["Boltyn"]
+
+
+def test_later_sheet_page_errors_name_their_page() -> None:
+    page2 = continuation((33.0, [(35.6, "0 Bad")]), (51.0, [(35.6, "1 Extra")]))
+    errors = errors_of([sheet(NO_TOTALS), page2])
+    assert errors == (
+        "page 2: no total line for the 'Pitch 0 / Pitch 1 (Red)' column",
+        "page 2: no total line for the 'Pitch 2 (Yellow)' column",
+        "page 2: no total line for the 'Pitch 3 (Blue)' column",
+        "page 2: no 'Total cards' line",
+        "page 2, line 1: count must be at least 1: '0 Bad'",
+    )
+
+
+def test_sheet_stops_before_the_matchup_page() -> None:
+    """Without "Total cards", the sheet still ends at the matchup heading."""
+    matchups = matchup_page(["# Boltyn", "Go first", "60 cards in deck"])
+    errors = errors_of([sheet(NO_TOTALS), matchups])
+    assert errors[-1] == "page 1: no 'Total cards' line"
+
+
+def test_wrapped_event_value_keeps_the_hero() -> None:
+    """A filled Event value wrapping below the Hero row doesn't hide the hero."""
+    page = sheet(extra=((128.0, [(330.0, "Regional Championship Finals")]),))
+    assert parse_pdf_pages([page]).hero == "Dorinthea Ironsong"

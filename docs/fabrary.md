@@ -89,8 +89,10 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   table is pitchless. The same name can sit in several columns (Spears of Surreality red and blue).
 - Layout (Deck 1 and the Silver Age fixture, jsPDF): page 1 has three columns (equipment table filled row by
   row, then one column per pitch) with `N Total ...` lines and "Total cards: N". The pitch rows, the totals and
-  "Total cards" move down with the longest column (the Silver Age red column has 19 rows). Matchup blocks sit side
-  by side in pairs (left, then right, in name order); names are 14 pt, body text 10 pt.
+  "Total cards" move down with the longest column (the Silver Age red column has 19 rows). A longer list
+  continues on page 2 without headings (the Cindra fixture: the red column goes on, then the totals and "Total
+  cards"); the matchups then start on page 3. An empty pitch column still prints its heading and `0 Total ...`.
+  Matchup blocks sit side by side in pairs (left, then right, in name order); names are 14 pt, body text 10 pt.
 - Parser: `importers/fabrary/pdf.py` (`parse_pdf_export`, `compare_decklists` for the cross-check against the
   text export). It never returns or quotes the personal fields; errors name page, column and line.
 

@@ -77,11 +77,10 @@ MAX_PAGES = 50
 
 CARDS_DIR = Path(__file__).resolve().parent.parent / "data" / "cards"
 
-KNOWN_MISSING = frozenset({"Bank Breaker", "Inner Chi", "Intellect Penalty"})
+KNOWN_MISSING = frozenset({"Bank Breaker", "Inner Chi"})
 """Community card names that count toward a decklist but have no vault entry.
 
-``Intellect Penalty`` is a Macro, not a playable card. ``Bank Breaker`` and
-``Inner Chi`` are back faces that the community data also lists as standalone
+``Bank Breaker`` and ``Inner Chi`` are back faces that the community data also lists as standalone
 printings; the vault has them only on their double-faced cards. They keep the
 community flags.
 """

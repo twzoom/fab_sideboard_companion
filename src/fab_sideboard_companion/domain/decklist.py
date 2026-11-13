@@ -64,8 +64,8 @@ class DeckList:
 
     The hero is not in any zone. Cards are classified once, on construction,
     against the card database; a card in the wrong zone, a token, a back face, a
-    hero, a non-deck entry (macro, event) or an unknown card raises ``DeckListError`` (or ``UnknownCardError``),
-    so counts afterwards need no card data. The zone properties return copies;
+    hero, a non-deck entry (macro, event) or an unknown card raises
+    ``DeckListError`` (or ``UnknownCardError``), so counts afterwards need no card data. The zone properties return copies;
     equality and hashing use the hero and the zone contents.
     """
 

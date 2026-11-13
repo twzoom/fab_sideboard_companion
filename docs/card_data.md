@@ -222,9 +222,9 @@ their statuses agree and fail loudly otherwise.
 
 **Cards missing from the vault** (27): 24 double-faced back faces (the vault lists a DFC once, under its
 front, e.g. `singularity-1--teklovossen-the-mechropotent`), plus `Bank Breaker` and `Inner Chi` (back faces
-the community data also lists standalone) and `Intellect Penalty` (a Macro). They keep the **community
+the community data also lists standalone) (`Intellect Penalty`, a Macro, is not a deck card and needs no entry). They keep the **community
 flags**, and `Card.legality_source` is `COMMUNITY` (`VAULT` for every other card). The fetch script fails
-without writing if any other hero or decklist card is unmatched (`KNOWN_MISSING` lists the three accepted
+without writing if any other hero or decklist card is unmatched (`KNOWN_MISSING` lists the two accepted
 names). 553 vault cards are not in community v8.2.0 (newer sets); they are ignored.
 
 **Mapping** (`cards/mapping.py`): `legal` and `restricted` -> legal; `banned` -> legal and banned (like the

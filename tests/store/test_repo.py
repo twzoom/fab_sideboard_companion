@@ -1,0 +1,311 @@
+"""Tests for the deck repository."""
+
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+import pytest
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, select
+
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.decklist import DeckList
+from fab_sideboard_companion.domain.enums import Format, Pitch, TurnOrder
+from fab_sideboard_companion.store.db import (
+    dispose_engines,
+    get_engine,
+    get_session,
+    upgrade_database,
+)
+from fab_sideboard_companion.store.models import Deck, DeckVersion, DeckVersionCard
+from fab_sideboard_companion.store.repo import (
+    DeckNotFoundError,
+    NoDeckVersionError,
+    add_version,
+    create_deck,
+    find_deck_by_link,
+    get_deck,
+    latest_version,
+    list_decks,
+    set_link,
+)
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from fab_sideboard_companion.cards.database import CardDatabase
+
+LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+OTHER_LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAW"
+CARD_DB_VERSION = "v8.2.0"
+DASH = CardKey("Dash, Inventor Extraordinaire")
+KAYO = CardKey("Kayo, Armed and Dangerous")
+SINGULARITY = CardKey("Singularity", Pitch.RED)
+BALL_LIGHTNING = CardKey("Ball Lightning", Pitch.RED)
+BATTERY_PACK = CardKey("Evo Battery Pack", Pitch.YELLOW)
+HEAD = CardKey("Teklo Base Head")
+BLASTER = CardKey("Teklo Blaster")
+LEGS = CardKey("Achilles Accelerator")
+ARAKNI = CardKey("Arakni, Redback")
+
+
+def first_list(db: CardDatabase) -> DeckList:
+    return DeckList(
+        DASH,
+        db,
+        main={SINGULARITY: 3, BATTERY_PACK: 1, BALL_LIGHTNING: 3},
+        default_loadout={HEAD: 1, BLASTER: 1},
+        side_cards={BALL_LIGHTNING: 1, SINGULARITY: 1},
+        side_equipment={LEGS: 1},
+        demi_heroes={ARAKNI: 1},
+    )
+
+
+def second_list(db: CardDatabase) -> DeckList:
+    return DeckList(
+        DASH,
+        db,
+        main={SINGULARITY: 2, BALL_LIGHTNING: 3},
+        default_loadout={BLASTER: 1},
+        side_cards={SINGULARITY: 2, BATTERY_PACK: 1},
+        side_equipment={HEAD: 1, LEGS: 1},
+    )
+
+
+def new_deck(session: Session, db: CardDatabase, name: str = "Dash") -> Deck:
+    return create_deck(
+        session,
+        name=name,
+        deck_format=Format.CC,
+        decklist=first_list(db),
+        card_db_version=CARD_DB_VERSION,
+    )
+
+
+def deck_id(deck: Deck) -> int:
+    assert deck.id is not None
+    return deck.id
+
+
+def test_create_deck_stores_the_first_version(
+    session: Session, card_db: CardDatabase
+) -> None:
+    saved_id = deck_id(new_deck(session, card_db))  # flushed: the id is set
+    session.commit()
+    session.expunge_all()
+
+    loaded = get_deck(session, saved_id)
+    assert loaded.name == "Dash"
+    assert loaded.format is Format.CC
+    assert loaded.hero_key == DASH
+    assert loaded.card_db_version == CARD_DB_VERSION
+    assert loaded.fabrary_link is None
+    assert loaded.turn_order_default is TurnOrder.SECOND
+    assert loaded.default_loadout_choice is None
+    assert len(session.exec(select(DeckVersion)).all()) == 1
+    assert latest_version(session, loaded, card_db) == first_list(card_db)
+
+
+def test_nothing_is_committed_by_the_repository(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    set_link(session, deck, LINK)
+    add_version(session, deck, second_list(card_db))
+    session.rollback()
+    assert list_decks(session) == []
+    assert session.exec(select(DeckVersion)).all() == []
+    assert session.exec(select(DeckVersionCard)).all() == []
+
+
+def test_deck_reloads_last_state(tmp_path: Path, card_db: CardDatabase) -> None:
+    db_file = tmp_path / "library.db"
+    upgrade_database(db_file)
+    with get_session(get_engine(db_file)) as session:
+        deck = new_deck(session, card_db)
+        set_link(session, deck, LINK)
+        add_version(session, deck, second_list(card_db))
+        saved_id = deck_id(deck)
+        session.commit()
+    dispose_engines()
+
+    with get_session(get_engine(db_file)) as session:
+        loaded = get_deck(session, saved_id)
+        assert [d.id for d in list_decks(session)] == [saved_id]
+        assert find_deck_by_link(session, LINK) is loaded
+        assert loaded.hero_key == DASH
+        assert loaded.format is Format.CC
+        assert latest_version(session, loaded, card_db) == second_list(card_db)
+
+
+def test_find_deck_by_link(session: Session, card_db: CardDatabase) -> None:
+    linked = new_deck(session, card_db, "Linked")
+    unlinked_id = deck_id(new_deck(session, card_db, "Unlinked"))
+    set_link(session, linked, LINK)
+    linked_id = deck_id(linked)
+    session.commit()
+    session.expunge_all()
+
+    found = find_deck_by_link(session, LINK)
+    assert found is not None
+    assert found.id == linked_id
+    assert find_deck_by_link(session, OTHER_LINK) is None
+    assert get_deck(session, unlinked_id).fabrary_link is None
+
+
+def test_get_deck_unknown_id_raises(session: Session, card_db: CardDatabase) -> None:
+    deck = new_deck(session, card_db)
+    with pytest.raises(DeckNotFoundError, match=f"id {deck_id(deck) + 1}"):
+        get_deck(session, deck_id(deck) + 1)
+
+
+def test_list_decks_by_name_ignoring_case_then_id(
+    session: Session, card_db: CardDatabase
+) -> None:
+    assert list_decks(session) == []
+    names = ["beta", "Alpha", "alpha", "Gamma", "Alpha"]
+    ids = [deck_id(new_deck(session, card_db, name)) for name in names]
+    session.commit()
+    listed = [(deck.name, deck.id) for deck in list_decks(session)]
+    assert listed == [
+        ("Alpha", ids[1]),
+        ("alpha", ids[2]),
+        ("Alpha", ids[4]),
+        ("beta", ids[0]),
+        ("Gamma", ids[3]),
+    ]
+
+
+def test_latest_version_is_the_highest_id(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    newest = add_version(session, deck, second_list(card_db))
+    # A newer version with an older timestamp still wins: order is by id.
+    newest.imported_at = datetime(2000, 1, 1, tzinfo=UTC)
+    session.add(newest)
+    session.commit()
+    versions = session.exec(select(DeckVersion)).all()
+    assert len(versions) == 2
+    assert max(v.id or 0 for v in versions) == newest.id
+    assert latest_version(session, deck, card_db) == second_list(card_db)
+
+
+def test_add_version_keeps_older_versions(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    first = session.exec(select(DeckVersion)).one()
+    before = session.exec(
+        select(DeckVersionCard).where(DeckVersionCard.version_id == first.id)
+    ).all()
+    add_version(session, deck, second_list(card_db))
+    session.commit()
+    after = session.exec(
+        select(DeckVersionCard).where(DeckVersionCard.version_id == first.id)
+    ).all()
+    assert [(r.zone, r.name, r.pitch, r.count) for r in after] == [
+        (r.zone, r.name, r.pitch, r.count) for r in before
+    ]
+
+
+def test_versions_belong_to_their_deck(session: Session, card_db: CardDatabase) -> None:
+    first = new_deck(session, card_db, "First")
+    second = new_deck(session, card_db, "Second")
+    add_version(session, second, second_list(card_db))
+    session.commit()
+    assert latest_version(session, first, card_db) == first_list(card_db)
+    assert latest_version(session, second, card_db) == second_list(card_db)
+
+
+def test_latest_version_without_versions_raises(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = Deck(
+        name="Bare",
+        format=Format.CC,
+        hero_name=DASH.name,
+        card_db_version=CARD_DB_VERSION,
+    )
+    session.add(deck)
+    session.commit()
+    with pytest.raises(NoDeckVersionError, match="Bare"):
+        latest_version(session, deck, card_db)
+
+
+def test_add_version_rejects_another_hero(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    kayo = DeckList(KAYO, card_db, main={BALL_LIGHTNING: 1})
+    with pytest.raises(ValueError, match="update the deck's hero first"):
+        add_version(session, deck, kayo)
+
+
+def test_add_version_needs_a_saved_deck(card_db: CardDatabase) -> None:
+    deck = Deck(
+        name="Unsaved",
+        format=Format.CC,
+        hero_name=DASH.name,
+        card_db_version=CARD_DB_VERSION,
+    )
+    with Session() as empty, pytest.raises(ValueError, match="saved"):
+        add_version(empty, deck, first_list(card_db))
+
+
+def test_link_is_optional(session: Session, card_db: CardDatabase) -> None:
+    new_deck(session, card_db, "A")
+    new_deck(session, card_db, "B")
+    session.commit()
+    assert [deck.fabrary_link for deck in list_decks(session)] == [None, None]
+
+
+def test_link_is_unique(session: Session, card_db: CardDatabase) -> None:
+    holder = new_deck(session, card_db, "Holder")
+    other = new_deck(session, card_db, "Other")
+    set_link(session, holder, LINK)
+    session.commit()
+    other.fabrary_link = LINK
+    session.add(other)
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+
+@pytest.mark.parametrize("taker_is_lower", [True, False])
+def test_set_link_takes_it_from_the_other_holder(
+    session: Session, card_db: CardDatabase, *, taker_is_lower: bool
+) -> None:
+    lower = new_deck(session, card_db, "Lower")
+    higher = new_deck(session, card_db, "Higher")
+    taker, holder = (lower, higher) if taker_is_lower else (higher, lower)
+    set_link(session, taker, OTHER_LINK)
+    set_link(session, holder, LINK)
+    session.commit()
+
+    taker_id, holder_id = deck_id(taker), deck_id(holder)
+
+    assert set_link(session, taker, LINK) is holder
+    session.commit()
+    session.expunge_all()
+    assert get_deck(session, taker_id).fabrary_link == LINK
+    assert get_deck(session, holder_id).fabrary_link is None
+    assert find_deck_by_link(session, OTHER_LINK) is None
+
+
+def test_set_link_own_link_or_none(session: Session, card_db: CardDatabase) -> None:
+    deck = new_deck(session, card_db)
+    assert set_link(session, deck, LINK) is None
+    assert set_link(session, deck, LINK) is None
+    assert deck.fabrary_link == LINK
+    assert set_link(session, deck, None) is None
+    session.commit()
+    assert find_deck_by_link(session, LINK) is None
+    assert get_deck(session, deck_id(deck)).fabrary_link is None
+
+
+@pytest.mark.parametrize("link", ["", "  "])
+def test_set_link_rejects_a_blank_link(
+    session: Session, card_db: CardDatabase, link: str
+) -> None:
+    deck = new_deck(session, card_db)
+    with pytest.raises(ValueError, match="non-blank"):
+        set_link(session, deck, link)

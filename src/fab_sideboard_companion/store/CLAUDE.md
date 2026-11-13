@@ -31,6 +31,9 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   After a successful upgrade `_prune_backups(db, new_backup)` keeps the new backup plus the 4 newest other
   `<db>.<stamp>[-N].bak` (`KEEP_BACKUPS` = 5, `-N` numeric); best effort: an undeletable file is logged
   (`logging`) and skipped, it never raises. Never after a failure.
+- Repository (`store/repo.py`): functions take the `Session` first, flush but never commit (the caller owns the
+  transaction). Move a link only via `set_link` (it does the clear-flush-set order). The newest version is the
+  highest `DeckVersion.id`, never `imported_at`. `add_version` requires the deck to have the decklist's hero.
 - Migrations: new one = change models, then with `FAB_SIDEBOARD_DB` at a scratch file run
   `uv run alembic revision --autogenerate -m "<msg>" --rev-id 000N`, rename the file to `000N_<slug>.py` (the ini
   template adds a date), hand-check it (CHECK changes on existing tables are not detected), ruff it. Freeze

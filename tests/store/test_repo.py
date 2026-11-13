@@ -286,6 +286,17 @@ def test_set_link_needs_a_saved_deck(session: Session) -> None:
     assert list_decks(session) == []
 
 
+def test_set_hero_needs_a_saved_deck(session: Session) -> None:
+    deck = unsaved_deck()
+    with session.no_autoflush:
+        session.add(deck)
+        with pytest.raises(ValueError, match="saved"):
+            set_hero(session, deck, KAYO)
+        assert deck.hero_name == DASH.name
+    session.expunge(deck)
+    assert list_decks(session) == []
+
+
 @pytest.mark.parametrize("version", ["", "  "])
 def test_create_deck_rejects_a_blank_card_db_version(
     session: Session, card_db: CardDatabase, version: str
@@ -439,7 +450,7 @@ def test_session_is_usable_after_a_rolled_back_integrity_error(
     assert [deck.fabrary_link for deck in list_decks(session)] == [None, LINK]
 
 
-def deck_count_and_links(session: Session) -> tuple[int, list[str | None]]:
+def version_count_and_links(session: Session) -> tuple[int, list[str | None]]:
     versions = len(session.exec(select(DeckVersion)).all())
     return versions, [deck.fabrary_link for deck in list_decks(session)]
 
@@ -464,11 +475,10 @@ def test_detached_deck_is_rejected_before_any_change(
         first.commit()
     # ``deck`` is now detached (and expired).
     with Session(engine) as second:
-        before = deck_count_and_links(second)
+        before = version_count_and_links(second)
         with pytest.raises(ValueError, match="not loaded in this session"):
             foreign_calls(card_db)[call](second, deck)
-        second.rollback()
-        assert deck_count_and_links(second) == before
+        assert version_count_and_links(second) == before
         assert before == (1, [LINK])
 
 
@@ -480,12 +490,11 @@ def test_deck_from_another_session_is_rejected(
         deck = new_deck(first, card_db)
         set_link(first, deck, LINK)
         first.commit()
-        before = deck_count_and_links(second)
+        before = version_count_and_links(second)
         with pytest.raises(ValueError, match="get_deck"):
             foreign_calls(card_db)[call](second, deck)
         assert not second.new
         assert not second.dirty
         assert not first.dirty
-        second.rollback()
-        assert deck_count_and_links(second) == before
+        assert version_count_and_links(second) == before
         assert before == (1, [LINK])

@@ -178,13 +178,16 @@ def set_link(session: Session, deck: Deck, link: str | None) -> Deck | None:
 def set_hero(session: Session, deck: Deck, hero: CardKey) -> None:
     """Give ``deck`` the ``hero`` (a confirmed hero change); flush.
 
-    Do it before ``add_version`` with the new hero's decklist.
+    Always follow it with ``add_version`` of the new hero's decklist in the
+    same transaction (``add_version`` re-checks the hero; the hero key is not
+    checked against card data here).
 
     Raises:
-        ValueError: ``deck`` is not loaded in ``session``.
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet.
 
     """
     _check_session(session, deck)
+    _flushed_id(deck)
     deck.hero_name = hero.name
     deck.hero_pitch = hero.pitch.value
     session.add(deck)

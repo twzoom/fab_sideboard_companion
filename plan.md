@@ -911,7 +911,8 @@ that is not `Done`.
   by id; `None` clears `deck`'s own link; the deck must be flushed). Links must be canonical deck ids,
   `domain.deck_id.is_deck_id` (26 upper-case Crockford base32, what `parse_deck_link` returns; also used by the
   importer), else `ValueError` in `set_link` and `find_deck_by_link`. Which deck takes the link, and when, stays
-  T26's. `set_hero(session, deck, hero: CardKey)` for a confirmed hero change, before `add_version`.
+  T26's. `set_hero(session, deck, hero: CardKey)` for a confirmed hero change (flushed deck; always follow it
+  with `add_version` in the same transaction: the hero key is checked only there).
   `add_version(session, deck, decklist) -> DeckVersion` (deck must be flushed and have `decklist.hero`, else
   `ValueError`; format is not checked, `DeckList` has none); `latest_version(session, deck, card_db) -> DeckList`
   (highest version id; needs a `CardDatabase` to rebuild and validate; raises `NoDeckVersionError(LookupError)` for

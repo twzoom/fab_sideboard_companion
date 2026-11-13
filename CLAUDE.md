@@ -184,7 +184,7 @@ After creating/modifying Python files:
   autouse fixture in `tests/conftest.py` points the env var at a tmp file: never touch the user folder. `get_engine`
   caches one engine per path (`dispose_engines()` before deleting/replacing a file on Windows), `foreign_keys=ON`.
   Migrations use `get_migration_engine`: driver autocommit + explicit `BEGIN` (pysqlite commits each DDL otherwise),
-  FKs OFF, `foreign_key_check` before commit. `upgrade_database(path)` backs up (`<db>.<UTC>.bak`) only when a
+  `transactional_ddl=True` (no `begin_transaction()`: all pending migrations are one transaction), FKs OFF, `foreign_key_check` before commit. `upgrade_database(path)` backs up (`<db>.<UTC>.bak`) only when a
   file exists and is not at head; a failure restores the backup and raises `DatabaseUpgradeError` (`.backup`); an
   unknown revision raises `DatabaseTooNewError`. `env.py` rejects `-x`/`sqlalchemy.url`, renders app types as
   `sa.String(n)`/`sa.DateTime()` (`render_item`); run ruff on a new revision (import order).

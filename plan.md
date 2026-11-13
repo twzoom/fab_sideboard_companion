@@ -821,10 +821,10 @@ that is not `Done`.
   head is untouched (None). **T27 must call `upgrade_database()` at app start** (not done here). `env.py` takes the DB
   from `config.attributes["db_path"]` (set by `alembic_config`) or the same default/env logic for the CLI; online only.
   **PRAGMA decision:** migrations use `get_migration_engine` (driver autocommit + explicit `BEGIN`, so all migrations
-  of a run are ONE real transaction; pysqlite alone commits each DDL statement) with `foreign_keys=OFF` set on connect
+  of a run are ONE real transaction: env.py also sets `transactional_ddl=True` and does not call `begin_transaction()`, else Alembic commits per migration; pysqlite alone commits each DDL statement) with `foreign_keys=OFF` set on connect
   (a no-op inside a transaction), so batch table copies cannot cascade-delete children; `PRAGMA foreign_key_check`
   runs before the commit and a violation rolls everything back (RuntimeError). **Failure (owner decision 2026-11-13):**
-  if the upgrade raises, the backup is copied back over the file (engines disposed first) and `DatabaseUpgradeError`
+  if the upgrade raises, the backup is restored over the file with the sqlite3 backup API (engines disposed first; if the restore itself fails the error says so and still names the backup) and `DatabaseUpgradeError`
   (`.backup` = the file) is raised, naming the backup; a failed creation of a new file deletes it. The app must not
   start then. A DB at a revision this app does not know raises `DatabaseTooNewError` before any backup. A backup name
   that exists gets a `-N` suffix. `get_engine` caches one engine per path (`dispose_engines()` for tests and restore);

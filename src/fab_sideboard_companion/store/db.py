@@ -8,7 +8,6 @@ CASCADE`` links of the deck tables rely on.
 """
 
 import os
-import shutil
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -98,7 +97,7 @@ def get_engine(path: str | Path | None = None) -> Engine:
     open, which locks the file on Windows). Every connection has
     ``PRAGMA foreign_keys=ON``. See ``dispose_engines``.
     """
-    db_path = resolve_db_path(path)
+    db_path = resolve_db_path(path).resolve()
     if db_path not in _ENGINES:
         _ENGINES[db_path] = _new_engine(db_path)
     return _ENGINES[db_path]
@@ -163,6 +162,18 @@ def current_revision(path: str | Path | None = None) -> str | None:
         engine.dispose()
 
 
+def _copy_database(source_path: Path, target_path: Path) -> None:
+    # The sqlite3 backup API gives a consistent copy even if a journal exists,
+    # and replaces the content of an existing target without replaying its journal.
+    source = sqlite3.connect(source_path)
+    target = sqlite3.connect(target_path)
+    try:
+        source.backup(target)
+    finally:
+        target.close()
+        source.close()
+
+
 def _backup(db_path: Path) -> Path:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     target = db_path.with_name(f"{db_path.name}.{stamp}.bak")
@@ -170,14 +181,7 @@ def _backup(db_path: Path) -> Path:
     while target.exists():
         target = db_path.with_name(f"{db_path.name}.{stamp}-{number}.bak")
         number += 1
-    # The sqlite3 backup API gives a consistent copy even if a journal exists.
-    source = sqlite3.connect(db_path)
-    copy = sqlite3.connect(target)
-    try:
-        source.backup(copy)
-    finally:
-        copy.close()
-        source.close()
+    _copy_database(db_path, target)
     return target
 
 
@@ -221,7 +225,15 @@ def upgrade_database(path: str | Path | None = None) -> Path | None:
     except Exception as error:
         dispose_engines()
         if backup is not None:
-            shutil.copyfile(backup, db_path)
+            try:
+                _copy_database(backup, db_path)
+            except (OSError, sqlite3.Error) as restore_error:
+                msg = (
+                    f"Upgrading the database {db_path} failed ({error}) and "
+                    f"restoring it failed too ({restore_error}). The old data is "
+                    f"in the backup {backup}."
+                )
+                raise DatabaseUpgradeError(msg, backup) from error
             msg = (
                 f"Upgrading the database {db_path} failed ({error}). The old data "
                 f"was restored from the backup {backup}."

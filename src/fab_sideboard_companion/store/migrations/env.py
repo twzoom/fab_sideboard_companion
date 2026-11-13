@@ -5,10 +5,12 @@ The database file comes from ``config.attributes["db_path"]`` (set by
 default and env-var logic as the app (``FAB_SIDEBOARD_DB``). Offline mode,
 ``sqlalchemy.url`` and ``-x`` arguments are not supported and raise an error.
 
-Transactions: pysqlite does not wrap DDL in a transaction by itself, so the
-migration engine (``get_migration_engine``) uses driver-level autocommit plus an
-explicit ``BEGIN``. All migrations of one run are a single transaction: a failure
-rolls back everything, tables included.
+Transactions: pysqlite does not wrap DDL in a transaction by itself, and Alembic
+commits after each SQLite migration by default. The migration engine
+(``get_migration_engine``) uses driver-level autocommit plus an explicit ``BEGIN``,
+and ``transactional_ddl=True`` is set without ``begin_transaction()``, so all
+pending migrations run in one autobegun transaction that is committed here after
+the foreign key check. A failure in any of them rolls back the whole run.
 
 Foreign keys: the app engine turns them ON for every connection, but a migration
 runs with them OFF (the PRAGMA cannot change inside a transaction, so it is set
@@ -71,6 +73,7 @@ def run_migrations_online() -> None:
                 target_metadata=target_metadata,
                 render_as_batch=True,
                 render_item=render_item,
+                transactional_ddl=True,
             )
             context.run_migrations()
             violations = connection.exec_driver_sql("PRAGMA foreign_key_check").all()

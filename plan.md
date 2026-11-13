@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T14
+**Next up:** T15
 
 ---
 
@@ -399,55 +399,86 @@ that is not `Done`.
 
 ### T14: Fabrary discovery spike (manual)
 
-- **Files:** `docs/fabrary_api.md`
+- **Files:** `docs/fabrary.md`
 - **Steps:** 1. Follow the spec's steps in browser devtools. 2. Record the endpoints, required headers, deck-id format,
   and how equipment is placed in main vs. side (open question 4). 3. Record the matchup payload shape and whether it
   carries notes and loadout data (open question 1).
 - **Done:** the doc exists, and open questions 1 and 4 are answered in `spec.md`.
+- **Status:** Done (2026-11-12). Owner captured Deck 1 (Zyggy, 22 matchups) and Deck 2 (Levia with Levia, Redeemed)
+  in devtools, plus Deck 1's PDF and text exports. Findings in `docs/fabrary.md` (named `fabrary.md`, not
+  `fabrary_api.md`, since it covers the exports too). **The API (AppSync GraphQL `getDeck`) has everything, but its
+  firewall returns 403 to non-browser clients, so the importer reads Fabrary's exports instead** (owner decision):
+  the text export (decklist + deck link, main and side merged) and the PDF export (per-matchup +/- lines against the
+  default, turn order, size, notes; personal data on page 1). Owner decisions: main/side is inferred from the PDF
+  matchups and confirmed by the user, carried over on syncs; matchup names map to heroes by full name or unique
+  moniker, otherwise the user picks one or more heroes or skips; Fabrary turn order is imported; main deck size is
+  free (under, at or over 60); T15-T20 reworked below; per-turn-order / deck-type / player plans and class or
+  archetype targets are future work. Captures (HAR, raw JSON, unredacted PDF) live outside the repo.
 
-### T15: Record Fabrary cassettes
+### T15: Fabrary export fixtures
 
-- **Files:** `tests/cassettes/fabrary/*.yaml`, `tests/importers/conftest.py`
-- **Steps:** 1. Record two or three public CC decks with `--record-mode=once`, including one with matchups and one with
-  sideboard equipment. 2. Scrub any auth headers.
-- **Done:** the cassettes are committed and `grep -i authorization tests/cassettes` returns nothing.
+- **Files:** `tests/fixtures/fabrary/` (`deck1.txt`, `deck1.pdf`, `deck2.txt`, `deck1_split.json`),
+  `tests/importers/conftest.py`
+- **Steps:** 1. Add the owner's text exports (footer link replaced by the placeholder id from `docs/fabrary.md`:
+  no real deck links anywhere in the repo, they break when decks are deleted) and the owner's redacted Deck 1 PDF
+  export (verify with a text dump and the PDF metadata that no name, GEM ID or pronouns remain). Source files are in the session
+  scratchpad `fabrary/` folder (`deck1.txt`, `deck2.txt`, `deck1.pdf`, `deck1_getDeck.json`). 2. `deck1_split.json`: the true main/side
+  counts per card from the T14 API capture (card name, pitch, main, side only; no ids, prices or author data), as the
+  answer key for split inference. 3. Make sure the pinned card data knows every card in the fixtures (else pick
+  other decks). 4. Fixtures in `conftest.py` that return the paths/text.
+- **Done:** the fixtures are committed, a test checks the PDF text holds no name, GEM ID or pronouns, and every
+  fixture card resolves in `CardDatabase`.
 
-### T16: Fabrary response schema
+### T16: Fabrary text export parser
 
-- **Files:** `pkg/importers/fabrary/schema.py`, `tests/importers/test_fabrary_schema.py`
-- **Steps:** Pydantic models for the deck and matchup responses, following `docs/fabrary_api.md`.
-- **Done:** `test_cassette_payload_parses` validates the JSON body of each cassette.
+- **Files:** `pkg/importers/fabrary/text.py`, `tests/importers/test_fabrary_text.py`
+- **Steps:** 1. Parse the format in `docs/fabrary.md`: `Name:`/`Hero:`/`Format:` headers, `Arena cards` and `Deck
+  cards` sections, `<n>x Name (red|yellow|blue)` lines (no color = white, pitchless), the footer link. Tolerate
+  unknown sections and blank lines; cards are classified later by card data, not section. 2. `parse_deck_link(
+  text_or_url) -> deck_id` (26-char ULID from `fabrary.net/decks/<id>`). 3. Errors name the line number: unparsable
+  lines, a missing color on a card that has pitched versions (ambiguous), unknown format. 4. Return a pydantic
+  `FabraryTextExport(name, hero, format, deck_link | None, cards: counts by CardKey)`.
+- **Done:** `test_parse_deck1_export`, `test_bad_line_reported`, `test_white_and_ambiguous_lines` and
+  `test_parse_deck_link` pass.
 
-### T17: Fabrary client
+### T17: Fabrary PDF export parser
 
-- **Files:** `pkg/importers/fabrary/client.py`, `tests/importers/test_fabrary_client.py`
-- **Steps:** 1. `parse_deck_link(url) -> deck_id`. 2. `fetch_deck(deck_id)` with httpx and a timeout. 3. Wrap every
-  failure in `FabraryUnavailable(reason)`.
-- **Done:** `@pytest.mark.vcr test_fetch_deck` passes, `test_bad_link_rejected` passes, and `test_http_error_wrapped`
-  passes using `httpx.MockTransport`.
+- **Files:** `pkg/importers/fabrary/pdf.py`, `tests/importers/test_fabrary_pdf.py`
+- **Steps:** 1. Extract text with a PDF library (pdfplumber suggested: it can split the two matchup columns by x
+  position; add it as a core dependency with `uv add`). 2. Page 1: hero, equipment table and pitch columns (the
+  merged decklist, used as a cross-check against the text export); never keep the name, GEM ID or pronouns.
+  3. Pages 2+: matchup blocks per `docs/fabrary.md`: name, turn order (`Go first` / `Go second` / `No
+  preference`), `N cards in deck`, `+Nx` / `-Nx` lines (color `(Red)` etc. optional), note text (wrapped lines
+  joined). 4. Pydantic `FabraryPdfExport(hero, cards, matchups: tuple[FabraryMatchup, ...])`; errors name page and
+  line.
+- **Done:** `test_parse_deck1_pdf` (syrupy snapshot of all 22 matchups), `test_note_wrapping` and
+  `test_pdf_decklist_matches_text_export` pass.
 
-### T18: Fabrary deck to DeckList
+### T18: Fabrary export to DeckList (split inference)
 
 - **Files:** `pkg/importers/fabrary/deck.py`, `tests/importers/test_fabrary_deck.py`
-- **Steps:** 1. Resolve each card through `CardDatabase`. 2. Route cards to zones: main or side, equipment, demi-hero;
-  drop tokens. 3. Feed the default loadout through T13.
-- **Done:** `test_deck_from_cassette` passes with a syrupy snapshot of the DeckList.
+- **Steps:** 1. Resolve each card through `CardDatabase`. 2. Infer main vs side from the PDF matchups as in
+  `docs/fabrary.md` (side = max adds; sizes cross-check; a gap means unused sideboard deck cards, reported for the
+  user). Without a PDF everything is main; with a `previous` split (sync) it carries over and only new/changed keys
+  are reported. 3. Route to zones by card data: main/side deck cards, default loadout/side equipment, Demi-Heroes
+  (never sideboard); drop tokens and back faces. 4. Feed the default loadout through T13 (`NeedsChoice` is passed
+  on, not an error). 5. Return `ImportedDeck(decklist, deck_link, split_notes)`; the main deck is not size-checked.
+- **Done:** `test_deck1_split_matches_api` (against `deck1_split.json`), `test_no_pdf_all_main`,
+  `test_unused_sideboard_gap_reported`, `test_previous_split_carries_over` and `test_deck_from_exports` (syrupy
+  snapshot of the DeckList) pass.
 
-### T19: Pasted-text decklist parser
-
-- **Files:** `pkg/importers/text.py`, `tests/importers/test_text.py`
-- **Steps:** 1. Parse lines like `3x Name (red)`, plus `Hero:`, `Sideboard`, and equipment sections (the Fabrary text
-  export format). `2x Name` with no color is valid for white (pitchless) cards. 2. Report unparsable lines with their line
-  numbers, and a missing color on a card that has pitched versions as ambiguous.
-- **Done:** `test_parse_fabrary_text_export` (fixture file), `test_bad_line_reported` and
-  `test_white_and_ambiguous_lines` pass.
-
-### T20: Import facade
+### T19: Import facade
 
 - **Files:** `pkg/importers/__init__.py`, `tests/importers/test_facade.py`
-- **Steps:** `import_deck(link=None, text=None)` tries Fabrary first and raises `ImportFailed` with a "paste the
-  decklist text instead" hint.
-- **Done:** `test_fallback_message_on_unavailable` passes.
+- **Steps:** `import_deck(text, pdf=None, previous_split=None) -> ImportedDeck` wraps T16-T18; every parse failure
+  becomes `ImportFailed(reason)` with a message that says what to re-export or fix; a text without a deck link
+  raises `MissingDeckLink` so the UI can ask for it.
+- **Done:** `test_import_failed_message` and `test_missing_link_asks` pass.
+
+### T20: (merged into T19)
+
+- **Status:** Removed (2026-11-12): the old T19 text parser became T16 and the facade moved to T19 when the API
+  client was dropped.
 
 ### T21: Store tables: Deck, DeckVersion
 
@@ -672,9 +703,15 @@ that is not `Done`.
 ### T51: Fabrary matchup import
 
 - **Files:** `pkg/importers/fabrary/matchups.py`, `tests/importers/test_matchup_import.py`
-- **Steps:** 1. Turn each Fabrary matchup into a hero matchup with concrete swap rules, plus loadout changes when
-  present. 2. Put notes in the full note if they exist. 3. Leave the turn order unset and the short note empty.
-- **Done:** `test_import_from_cassette` passes, and the result has status Needs attention.
+- **Steps:** 1. Input: T17's `FabraryPdfExport` matchups. Turn each into concrete swap rules (deck-card +/- lines)
+  plus loadout changes (equipment and weapon lines). 2. Map the matchup name to heroes (`docs/fabrary.md`): full
+  hero name, else a moniker unique among format-legal heroes; anything else (class, archetype, custom, several
+  heroes, or two matchups on one hero) goes into a `NeedsHeroChoice` list for the UI, where the user picks one or
+  more heroes (same rules copied to each) or skips. 3. Notes go in the full note; turn order "Go first"/"Go second"
+  is set, "No preference" stays unset; the short note stays empty; over 60 cards marks the matchup fat deck.
+- **Done:** `test_import_from_pdf_fixture` (Deck 1: "Aggro", "Fai and Cindra, Draconic", "Cindra First" and
+  "Cindra 2nd" need a choice; check by hand which of the other 18 map directly against the pinned heroes), `test_turn_order_imported` and `test_fat_deck_marked` pass, and
+  the imported matchups have status Needs attention.
 
 ### T52: Re-run import fills only missing heroes
 
@@ -704,7 +741,8 @@ that is not `Done`.
 ### T56: UI: deck settings
 
 - **Files:** `pkg/ui/pages/settings.py`
-- **Steps:** Turn-order default, default-loadout choice when ambiguous, and the "import Fabrary matchups" button.
+- **Steps:** Turn-order default, default-loadout choice when ambiguous, and the "import Fabrary matchups" button
+  (upload the PDF export; resolve T51's `NeedsHeroChoice` list with a multi-hero picker or skip).
 - **Done:** checked by hand. **M2 complete.**
 
 ---
@@ -929,7 +967,8 @@ that is not `Done`.
 - **Files:** `pkg/ui/pages/review.py`
 - **Steps:** Show "review pending" on the deck; list causes with their matchups and before/after; Follow/Preserve for
   all or per matchup; a breaks table with fixes; an apply button.
-- **Done:** checked by hand: move a card main→side in Fabrary, re-sync, Preserve, and confirm the PDF is unchanged.
+- **Done:** checked by hand: move a card main→side in the tool's split editor (Fabrary's exports don't carry the
+  split), review, Preserve, and confirm the PDF is unchanged.
 
 ### T88: UI: card-db update screen
 
@@ -989,6 +1028,14 @@ that is not `Done`.
   already reports a "Living Legend" format), and **restricted** cards: a decklist may hold at most one copy of a
   restricted card. "Restricted" is currently only used in Living Legend, so T13a treats it as legal and nothing else
   handles it until this format is added.
+- **Richer matchup targets** (owner request, 2026-11-12): separate plans for going first vs second against the same
+  hero (common; Fabrary users fake it with two matchups such as "Cindra First" / "Cindra 2nd"); plans against a
+  specific deck type of a hero with several builds, or a specific player (open-decklist invitationals); matchups
+  that target a class or an archetype (Fabrary offers "Aggro" / "Fatigue"). Until then the T51 import asks the user
+  to map such matchups onto heroes.
+- **Live Fabrary sync** (T14, 2026-11-12): Fabrary's GraphQL API (`docs/fabrary.md`) returns the deck, the exact
+  main/side split and all matchups, but rejects non-browser clients. If the developer grants access, a live fetch
+  could replace re-pasting exports and the split inference.
 
 ---
 

@@ -1,0 +1,147 @@
+# Fabrary: import sources
+
+Findings from the T14 discovery spike (2026-11-12), done by hand in browser devtools on two decks:
+
+- **Deck 1**: the owner's Zyggy Starlight deck, CC, 22 matchups with notes, sideboard cards and equipment, two
+  heads and two 2H weapons in main.
+- **Deck 2**: a public Levia, Shadowborn Abomination tournament deck, CC, no matchups, everything in main; it
+  contains the Demi-Hero Levia, Redeemed and 2x the 1H weapon Mandible Claw.
+
+Real deck links are deliberately not recorded here or in fixtures: decks get deleted, so links break. Examples use
+the placeholder id `01ARZ3NDEKTSV4RRFFQ69G5FAV`.
+
+**Decision (owner, 2026-11-12):** the tool imports from Fabrary's **exports** (pasted text export, plus the PDF
+export for the one-time matchup import). It does not call Fabrary's API: the API is behind a firewall that rejects
+non-browser clients (see "API" below), and getting around it would mean impersonating the website.
+
+## Text export (decklist, every import and sync)
+
+Fabrary's "copy as text" export. Deck 1, shortened:
+
+```text
+Name: Current
+Hero: Zyggy Starlight
+Format: Classic Constructed
+
+Arena cards
+1x Balance of Justice
+1x Reality Refractor
+
+Deck cards
+2x Astral Etchings (red)
+3x Restless Coalescence (yellow)
+3x Cosmic Duality (blue)
+
+Made with love at the FaBrary
+See the full deck @ https://fabrary.net/decks/01ARZ3NDEKTSV4RRFFQ69G5FAV
+```
+
+- Header lines `Name:`, `Hero:`, `Format:`; then sections `Arena cards` (equipment, weapons and Demi-Heroes: Deck 2
+  lists `1x Levia, Redeemed` there) and `Deck cards`. Where tokens land is unknown; classify each card by card
+  data, not by section. The `Name:` line can hold emoji (Deck 2 ends in a flag).
+- Card lines are `<n>x <name>` with ` (red|yellow|blue)` for pitched cards; pitchless cards have no color.
+- **Main and sideboard are merged**: the counts are the whole decklist. The export doesn't say which cards
+  are sideboard.
+- The footer carries the deck link (`See the full deck @ https://fabrary.net/decks/<id>`). The deck id is a
+  26-character ULID (Crockford base32, e.g. `01ARZ3NDEKTSV4RRFFQ69G5FAV`). The link is the deck's identity in
+  this tool; if a pasted text has no footer, ask for the link.
+
+## PDF export (one-time matchup import)
+
+Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
+
+- **Page 1, registration sheet.** It holds **personal data**: full name, GEM ID, pronouns, plus hero, a "Weapon /
+  Equipment" table and deck cards in three pitch columns ("Pitch 0 / Pitch 1 (Red)", "Pitch 2 (Yellow)",
+  "Pitch 3 (Blue)"). Like the text export, it merges main and sideboard (Deck 1 says "Total cards: 80").
+  Never commit an unredacted copy.
+- **Pages 2+, "Matchup configurations (Relative to default deck configuration)".** Matchups flow in two columns,
+  sorted by name. Each block is:
+
+  ```text
+  Arakni, Marionette            <- matchup name (free text, see below)
+  No preference                 <- "Go first" | "Go second" | "No preference"
+  60 cards in deck              <- match-deck size of this matchup
+  +2x Enigma Chimera (Blue)     <- cards added vs the default (deck cards and equipment)
+  -1x Balance of Justice        <- cards removed vs the default (after a thin rule)
+  -1x Iris of Reality
+  -2x Enlightened Strike (Red)
+  -3x Shimmers of Silver (Blue)
+  1st bring pierce, 2nd bring flittering    <- the note, plain text (optional, may wrap)
+  ```
+
+  Colors are capitalized here (`(Red)`), lowercase in the text export. Equipment and weapons have no color.
+  A matchup with no changes still has its name, turn order and size lines. Notes may contain typographic quotes
+  (`’`).
+- The changes are against the **default** configuration (main deck + default loadout), so they map directly onto
+  the spec's concrete swap / add-or-cut rules; equipment lines are loadout changes.
+
+### Matchup names are free text
+
+When creating a matchup, Fabrary offers a hero, a class, an archetype ("Aggro" / "Fatigue") or a custom name. The
+PDF only has the name. In Deck 1: hero full names ("Arakni, Huntsman"), hero short names ("Hala", "Zyggy"), an
+archetype ("Aggro"), several heroes plus a talent ("Fai and Cindra, Draconic"), and turn-order variants of one hero
+("Cindra First", "Cindra 2nd"). Mapping (owner decision): match a full hero name, else a unique moniker (text before
+the comma) among the heroes legal in the deck's format; anything else is asked, and the user picks **one or more**
+heroes for that matchup (or skips it).
+
+## Inferring main vs sideboard
+
+Neither export marks the sideboard, so the first import infers the split from the PDF matchups and shows it for
+confirmation (owner decision 2026-11-12). Per card key:
+
+1. `side = max(adds of that key over all matchups)`, `main = total - side`. A card a matchup adds must have been
+   in the sideboard; one that is only ever cut was in main.
+2. Check with the sizes: for every matchup, `size - added deck cards + removed deck cards` is the default
+   match-deck size, so it must be the same for all matchups and equal the inferred main deck-card count. A gap of
+   `k` means `k` sideboard deck cards no matchup ever brings in: say so and ask the user to mark them.
+3. Sideboard **equipment** that no matchup brings in can't be detected (equipment isn't in the size). The
+   confirmation screen lets the user move it.
+
+On Deck 1 this is exact: Astral Etchings 2, Enigma Chimera 3, Shimmering Mirage 3, Phantasmal Footsteps 1 and
+Crown of Reflection 1 in the sideboard; every matchup gives a default size of 63 = 71 deck cards - 8. Without a PDF,
+everything starts in main. On later syncs (a re-pasted text export) the last approved split carries over, and only
+new or changed cards are asked about.
+
+**Main-deck size is free.** Players build mains under 60 (add when siding), at 60 (swap) or over 60 (trim);
+Deck 1's main is 63 deck cards with two heads and two 2H weapons. Only the resolved matchup decks are size-checked,
+never the default.
+
+## API (reference only, not used)
+
+Kept in case Fabrary grants access later.
+
+- **Endpoint:** AWS AppSync GraphQL, `POST https://42xrd23ihbd47fjvsrt27ufpfe.appsync-api.us-east-2.amazonaws.com/graphql`.
+- **Auth:** header `x-api-key: da2-...`, a public key served to every visitor inside the site's main bundle
+  (`https://fabrary.net/assets/index-<hash>.js`, as `aws_appsync_apiKey`). It is not the user's login, but AppSync
+  keys expire. Public decks load logged out.
+- **Firewall:** the same request from a script (the key plus a plain user agent, no browser `Origin`) gets
+  `403 {"errorType": "WAFForbiddenException"}`, both for an introspection query and for a minimal `getDeck`
+  (2026-11-12). Only browser traffic from fabrary.net is let through.
+- **Deck query:** `getDeck(deckId: ID!)` returns everything in one response (~300 KB, mostly card prices from
+  `printingsWithPrices`; a client could ask for far fewer fields):
+  - deck: `deckId`, `name`, `format` ("Classic Constructed"), `heroIdentifier` (slug), `visibility`, `notes`,
+    `preferredTurnOrder`, `matchupsCount`, `createdAt`, `updatedAt`.
+  - `deckCards[]`: `cardIdentifier` (slug, e.g. `enigma-chimera-blue`), `quantity` (main), `sideboardQuantity`,
+    `maybeQuantity`, `tokenQuantity`, and `card` with `name`, `pitch` (`null` for pitchless), `types`, `subtypes`,
+    `classes`, `talents`, `legalFormats`, `bannedFormats`, `oppositeSideCardIdentifier` (Levia, Redeemed ->
+    `blasmophet-levia-consumed`).
+  - `matchups[]`: `matchupId`, `name`, `heroIdentifiers` (a list, or `null` / `[]` for class, archetype or custom
+    targets), `notes` (HTML, e.g. `<p>...</p>`), `preferredTurnOrder` (`First` / `Second` / `NoPreference`).
+  - Per-matchup counts live on the card: `deckCards[].matchupQuantities[] = {matchupId, quantity,
+    sideboardQuantity}`. A missing entry means "as default". An entry keeps the card's total
+    (`quantity + sideboardQuantity` never changes), and some entries just repeat the default.
+- **Quirks:** `sideboardQuantity` / `maybeQuantity` can be `null` (treat as 0); `hasNotes` is unreliable
+  (`false` on a deck whose matchups have notes); the site also loads `content.fabrary.net/info/cards-<version>.json`
+  (its card list, ~12 MB) and per-card price queries.
+- **So:** open question 1 (matchup notes and loadout changes) is answered: notes come with matchups, and equipment
+  changes are ordinary per-matchup counts. Open question 4: main vs sideboard is `quantity` vs
+  `sideboardQuantity`; there is no separate "default loadout" marker, equipment is simply in main or side.
+
+## Test fixtures and privacy
+
+- Captures (HAR files, the raw `getDeck` JSON) contain user ids, and HARs can hold more. They stay out of the repo.
+- Fixture text exports get the placeholder deck id in their footer instead of the real link.
+- Someone else's public deck exports without its sideboard information, so its PDF has no matchups to infer a
+  split from: everything starts in main and the user moves sideboard cards by hand.
+- Fixture PDFs must have the name, GEM ID and pronouns removed (re-export with those profile fields blank, or
+  redact) before they are committed.

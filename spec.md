@@ -10,7 +10,7 @@ A companion tool you run after building a deck on Fabrary: it stores sideboard p
 
 * Classic Constructed first, then Silver Age (SAGE); other constructed formats later. Draft and sealed are out.
 * Per-matchup card swaps, turn-order choice (go first or second), and free-form notes.
-* Import from a Fabrary deck link, including a one-time import of existing Fabrary matchups.
+* Import from Fabrary's exports: the pasted text export for the decklist, plus the PDF export for a one-time import of existing Fabrary matchups.
 * A single user for now; sharing is a possible later step.
 
 **Out of scope**
@@ -51,7 +51,9 @@ Legendary cards are limited to 1 copy in every format.
 
 **Terms used in this spec.** The *main deck* and *default loadout* are what you'd play with no sideboarding. The *sideboard* is the remaining deck cards, equipment and weapons in the decklist; Demi-Hero cards are never part of it. A matchup's configuration is chosen from the main deck plus the sideboard.
 
-**Where the default loadout comes from.** Equipment and weapons in Fabrary's main deck form the default loadout; those in Fabrary's sideboard are sideboard equipment. If the main deck holds more than the slots allow, you pick the default in the tool.
+**Where the default loadout comes from.** Equipment and weapons in the main deck form the default loadout; those in the sideboard are sideboard equipment. If the main deck holds more than the slots allow, you pick the default in the tool.
+
+**Main-deck size is free.** Players build mains under 60 (add when siding), at exactly 60 (swap) or over 60 (trim when siding), so the main deck itself is never size-checked; only resolved matchup decks are.
 
 ## Core concepts \& data model
 
@@ -59,7 +61,7 @@ The central idea: plans store intent (rules), and the concrete in/out list for a
 
 |Entity|What it holds|Scope and notes|
 |-|-|-|
-|Deck|Fabrary link (its identity), name, one format, your hero, turn-order default, default-loadout choice (when Fabrary's main deck holds more equipment than the slots allow), current card-database version|The link reloads the deck's last state. A new link can copy state from an existing deck (for forks and copies)|
+|Deck|Fabrary link (its identity), name, one format, your hero, turn-order default, default-loadout choice (when the main deck holds more equipment than the slots allow), current card-database version|The link reloads the deck's last state. A new link can copy state from an existing deck (for forks and copies)|
 |Deck version|The decklist by zone (main-deck cards, default loadout, sideboard cards, sideboard equipment and weapons, Demi-Heroes) with counts, import time|One per approved sync|
 |Card|Identified by name and pitch, or by name alone for cards without pitch; cost, power, defense, types, keywords, class/talent, Legendary, equipment zone or hand use, legality per format|From the pinned card database, never edited by hand|
 |Card tag|Inferred tags and your role tags, including the `core` lock. Every tag keeps a ranked list of its cards|Per deck. New cards join the bottom of a ranking|
@@ -86,22 +88,26 @@ A matchup exists only once it is created: by the Fabrary import, by hand, or by 
 
 ## Deck import \& sync
 
-The Fabrary deck link is the deck's identity: paste a link the tool has seen before and it loads the last known sideboard state.
+Decks come in through Fabrary's exports, not its API (see Fabrary integration). The **text export** carries the decklist and, in its footer, the deck link; the **PDF export** additionally carries every matchup's changes, turn order and notes. Neither says which cards are in the main deck and which are in the sideboard.
 
-1. **First import of a deck.** Fetch the decklist, create the deck, then offer a one-time import of the deck's existing Fabrary matchups (see below). Declining isn't final: the import stays available in deck settings, and a later run only fills heroes that don't have a matchup yet.
-2. **Later syncs.** Fetch the decklist only and stage it. Nothing changes until you finish the sync review (see Change handling); the approved decklist then becomes a new deck version. Matchups are never re-imported.
+The Fabrary deck link is the deck's identity: paste an export of a deck the tool has seen before and it loads the last known sideboard state. If an export has no link, the tool asks for it.
+
+1. **First import of a deck.** Paste the text export, optionally with the PDF export. The tool infers main vs sideboard from the PDF's matchups (a card a matchup adds was in the sideboard; one that is only cut was in main; the matchup sizes cross-check the result) and shows the split for you to confirm or correct. Without a PDF everything starts in main. Then it offers the one-time matchup import (see below). Declining isn't final: the import stays available in deck settings (with a PDF), and a later run only fills heroes that don't have a matchup yet.
+2. **Later syncs.** Re-paste the text export and stage it. The last approved main/sideboard split carries over; new cards and changed counts are placed in the sync review. Nothing changes until you finish the sync review (see Change handling); the approved decklist then becomes a new deck version. Matchups are never re-imported. Since Fabrary's exports don't show the split, moving a card between main and sideboard is done in the tool.
 3. **Change log.** Each approved sync records what changed (cards added, cut, moved between main and side, count changes) and which matchups were affected.
 
-**One-time matchup import from Fabrary**
+**One-time matchup import from Fabrary (PDF export)**
 
-* Each Fabrary matchup becomes a hero-specific matchup whose swaps are stored as concrete swap rules.
-* Notes are imported into the full-note field if the data includes them; if not, they are dropped.
-* Turn order starts unset, so the deck default applies. The short note starts empty, so the matchup shows as Needs attention until you add one.
+* Each Fabrary matchup's added and removed cards become concrete swap rules; equipment and weapon lines become loadout changes.
+* Fabrary matchup names are free text: a hero, a class, an archetype ("Aggro", "Fatigue") or a custom name. A name that is a hero's full name, or a moniker only one hero legal in the format has, maps to that hero. Anything else is shown to you: pick one or more heroes for it (each gets its own matchup with the same rules), or skip it. Two Fabrary matchups landing on one hero (e.g. "Cindra First" and "Cindra 2nd") are both shown, and you pick which plan the hero gets.
+* Notes go into the full-note field.
+* Turn order comes from Fabrary: "Go first" and "Go second" set the matchup's turn order; "No preference" leaves it unset, so the deck default applies. The short note starts empty, so the matchup shows as Needs attention until you add one.
+* A matchup bigger than 60 cards is imported as a fat-deck matchup.
 * Once rule suggestions exist (M6), they run after import so repeated patterns can become general rules. Until then, imported plans stay as concrete swaps.
 
 **Forked or copied decks.** A new Fabrary link starts empty, but the tool offers to copy tags, rules and matchups from a deck you've used before.
 
-**Other import sources.** Pasted decklist text is in v1 as the fallback when the Fabrary API is unavailable; it covers decklists, not matchups. The official fabtcg.com decklists come in v2.
+**Other import sources.** The official fabtcg.com decklists come in v2.
 
 ## Tags
 
@@ -131,7 +137,7 @@ A matchup's configuration is the default configuration (main deck plus default l
 |Add or cut|"+1 Card A" or "−1 Card A"|Changes by exactly its count. Used for count changes, fat decks, and Preserve choices in a sync review|
 |Loadout change|"Equipment X in chest", "Weapon Y (two-handed)"|None: equipment and weapons aren't deck cards|
 
-What the Fabrary import creates: concrete swaps, plus loadout changes where the import includes them.
+What the Fabrary matchup import creates: concrete swaps, plus loadout changes for equipment and weapon lines.
 
 **Conditions and scope**
 
@@ -299,13 +305,14 @@ The UI both reads and edits the library (tags, rules, notes); the PDF renderer o
 |Storage|SQLite|One file, easy to back up, no server. Accessed through SQLModel, with Alembic migrations from day one|
 |UI|Streamlit|Python-only, fast to build, good for one user|
 |PDF|Jinja2 HTML templates + WeasyPrint|Text flows across pages instead of being cut; layouts are editable CSS|
-|HTTP|httpx|Fetching Fabrary decks from Python, outside the browser|
+|Import|Fabrary text and PDF exports|Fabrary's API rejects non-browser clients (see Fabrary integration)|
+|HTTP|httpx|Card data and card-vault fetch scripts|
 |Card data|flesh-and-blood-cards open data set|The same source Fabrary uses ([Fabrary – About](https://fabrary.net/about))|
-|Tests|pytest with recorded Fabrary cassettes|Importer and engine testable offline|
+|Tests|pytest with saved Fabrary export fixtures|Importer and engine testable offline|
 
 ## Dev toolchain
 
-PyCharm with uv, ruff, pyrefly, prek, pytest and pytest-cov covers editing, environments, linting, typing, hooks and tests. The additions below target this project's two riskiest parts: an undocumented API and a rules engine whose output has to stay correct.
+PyCharm with uv, ruff, pyrefly, prek, pytest and pytest-cov covers editing, environments, linting, typing, hooks and tests. The additions below target this project's two riskiest parts: undocumented import formats and a rules engine whose output has to stay correct.
 
 **Core toolchain**
 
@@ -318,13 +325,13 @@ PyCharm with uv, ruff, pyrefly, prek, pytest and pytest-cov covers editing, envi
 |prek|Git hooks|Runs ruff, pyrefly and fast tests before each commit|
 |pytest + pytest-cov|Tests and coverage|Keep coverage high on the engine and validator; the UI matters less|
 |SQLModel + Alembic|Typed tables and schema migrations|Required from day one, so saved sideboard state survives every data-model change|
-|pytest-recording (vcrpy)|Recorded Fabrary responses|Cassettes replay real responses in tests; re-record when the API changes|
+|pytest-recording (vcrpy)|Recorded HTTP responses|Only if a live fetch is ever added; the export-based import needs none|
 
 **Recommended additions**
 
 |Tool|Why it fits this project|
 |-|-|
-|pydantic|Validates Fabrary and card-database JSON on the way in, so an API change fails loudly at import instead of deep in the engine|
+|pydantic|Validates parsed Fabrary exports and card-database JSON on the way in, so a format change fails loudly at import instead of deep in the engine|
 |hypothesis|Property-based tests for per-rule invariants: fully applied tag swaps keep match-deck size; concrete swaps and add/cut rules change it by exactly their stated counts; tag picks never choose protected cards; loadouts never exceed their slots; Preserve either reaches its target deck or raises an error|
 |syrupy|Snapshot tests for resolved matchups and for the rendered PDF HTML, so layout or logic changes show up as reviewable diffs|
 |GitHub Actions|Runs the same prek hooks and tests on every push|
@@ -336,21 +343,16 @@ PyCharm with uv, ruff, pyrefly, prek, pytest and pytest-cov covers editing, envi
 
 ## Fabrary integration
 
-Reading from Fabrary's private API is usually an afternoon of work; writing back is a different and riskier job, and is left out of v1.
+**Reading: exports, not the API.** The discovery spike (2026-11-12, details in `docs/fabrary.md`) found that one GraphQL request returns the whole deck, sideboard and matchups, but a firewall rejects it from anything other than a browser on fabrary.net. Getting around that would mean impersonating the website, so v1 reads Fabrary's exports instead:
 
-**Finding the read endpoint**
-
-1. Open a public Fabrary deck in the browser, open developer tools, and filter the Network tab to Fetch/XHR.
-2. Reload and find the response that contains the card list, then the one with matchups.
-3. Copy the request as cURL and reproduce it in Python with `httpx`. Note any headers it needs; a public client key in the headers is normal.
-4. Record a few responses as pytest-recording cassettes, so parsing is tested without hitting Fabrary.
+* **Text export:** the decklist (main and sideboard merged) and the deck link. Used for every import and sync.
+* **PDF export:** additionally every matchup's changes relative to the default, turn order, match-deck size and notes. Used for the one-time matchup import and to infer main vs sideboard.
 
 **Risks and mitigations**
 
-* The API is undocumented and can change without notice. Keep the importer in one small module, fail with a clear message, and fall back to pasted text import.
-* Fetch only when you sync, never in a loop.
-* Fabrary matchup data is already read by Talishar ([Fabrary – About](https://fabrary.net/about)), so it should be reachable, but whether notes come with it needs confirming during discovery.
-* Fabrary's developer lists Bluesky, Discord and email contacts. Asking first could get you a stable endpoint, or a heads-up before changes.
+* The export formats are undocumented and can change without notice. Keep the parsers in one small module, fail with a clear message naming the line or page, and test against saved real exports.
+* PDF exports carry personal data on page 1 (name, GEM ID, pronouns). The importer ignores it and never stores it; test fixtures are redacted.
+* Fabrary's developer lists Bluesky, Discord and email contacts. Asking could get API access later, which would allow a one-click live sync.
 
 **Writing back to Fabrary**
 
@@ -365,18 +367,21 @@ v1 is split into milestones, each usable on its own. M1 to M3 cover CC only; M4 
 
 |Milestone|Includes|Usable result|
 |-|-|-|
-|M1 Foundations|Pinned card database, Fabrary deck import with pasted-text fallback, deck store with migrations, CC decklist validation|Decks load and validate|
-|M2 Matchups|All rule types, tags and rankings, core lock, resolution, flags with acknowledge, turn order, statuses, one-time Fabrary matchup import as concrete swaps|Plans can be built and checked in the UI|
+|M1 Foundations|Pinned card database, Fabrary deck import from the text export (main/sideboard inferred from the PDF export), deck store with migrations, CC decklist validation|Decks load and validate|
+|M2 Matchups|All rule types, tags and rankings, core lock, resolution, flags with acknowledge, turn order, statuses, one-time Fabrary matchup import (PDF export) as concrete swaps|Plans can be built and checked in the UI|
 |M3 PDF|Both layout modes, page budget, overflow handling|First tournament use|
 |M4 Silver Age|SAGE format rules, copy limits and legality checks (an illegal hero's matchup is flagged)|SAGE decks supported; archiving and season sit-outs arrive with M5|
 |M5 Change handling|Outcome-based review for syncs and card-database updates with Follow and Preserve, breaks and fixes, new-hero suggestions, automatic archiving for Living Legend, bans and SAGE season sit-outs, forked decks|Deck edits and meta shifts are cheap|
 |M6 Suggestions|Rule suggestions from patterns (including after import), turn-order suggestions|Plans get smarter over time|
 |v2|Meta data from fablazing to suggest opponent tags and sideboard inclusions; fabtcg.com import||
-|Later|Sharing with other players; a hosted web app (FastAPI or Django); writing back to Fabrary if the developer agrees||
+|Later|Sharing with other players; a hosted web app (FastAPI or Django); live Fabrary sync and writing back to Fabrary if the developer agrees; separate plans per turn order, per opponent deck type and per opponent player; matchups that target a class or archetype||
 
 ## Open questions
 
-* \[ ] What exactly does Fabrary's API return for matchups: are notes and loadout changes included?
+* \[x] What exactly does Fabrary's API return for matchups: are notes and loadout changes included?
+  Yes to both (T14, `docs/fabrary.md`): notes come with each matchup, and equipment changes are ordinary
+  per-matchup card counts. The API is firewalled against non-browser clients, so the tool reads the PDF export,
+  which carries the same changes (as +/− lines against the default), turn order, size and notes.
 * \[x] Does the card database track Silver Age legality, bans and season sit-outs, or is an override file needed?
   The community data set does, but lags behind (v8.2.0 has the SAGE heroes backwards). Legality and bans for CC
   and SAGE now come from a pinned snapshot of the official card vault (cardvault.fabtcg.com), which matches the
@@ -384,7 +389,10 @@ v1 is split into milestones, each usable on its own. M1 to M3 cover CC only; M4 
   ban (benched heroes show as banned), so the override file layers over the vault legality for post-snapshot
   changes and sit-out vs ban (see `docs/card_data.md`).
 * \[ ] Which data does fablazing expose, and on what terms?
-* \[ ] Does Fabrary's deck data mark which equipment and weapons are in the main deck (the default loadout)?
+* \[x] Does Fabrary's deck data mark which equipment and weapons are in the main deck (the default loadout)?
+  The API has main and sideboard counts per card but no separate loadout marker (a main deck may hold two heads).
+  The exports merge main and sideboard, so the split is inferred from the PDF's matchups and confirmed by you;
+  an over-full main loadout goes through the default-loadout choice.
 
 ## Sources
 

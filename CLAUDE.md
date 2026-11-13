@@ -16,9 +16,11 @@ task. When asked to "do the next item", start from "Next up". When a task is fin
 - Engine is a standalone library; Streamlit UI (`ui` extra) and Jinja2 + WeasyPrint PDF (`pdf` extra) sit on top.
   The UI reads and edits the library; the PDF renderer only reads resolved matchups.
 - Storage: SQLite via SQLModel, schema changes via Alembic migrations (`store/migrations/`) from day one.
-- HTTP: httpx (Fabrary's undocumented API). Card data: pinned flesh-and-blood-cards data set in `data/cards/`.
-- Validation of external JSON (Fabrary, card DB): pydantic, so API changes fail loudly at import.
-- Tests: pytest, pytest-recording cassettes (`tests/cassettes/`, record mode `none`), hypothesis, syrupy.
+- Import: Fabrary's text export (decklist + deck link) and PDF export (matchups), never its API (`docs/fabrary.md`).
+  HTTP: httpx, only in the card-data fetch scripts. Card data: pinned flesh-and-blood-cards data set in `data/cards/`.
+- Validation of external data (parsed Fabrary exports, card DB JSON): pydantic, so format changes fail loudly at import.
+- Tests: pytest, saved Fabrary exports in `tests/fixtures/fabrary/`, hypothesis, syrupy (pytest-recording is set up
+  with record mode `none` but unused).
 
 ## Package layout (`src/fab_sideboard_companion/`)
 
@@ -27,7 +29,7 @@ task. When asked to "do the next item", start from "Next up". When a task is fin
 | `domain`     | Core value objects and enums (CardKey, Card, Format, Pitch, ...)       |
 | `cards`      | Pinned card database: raw schema, mapping to domain, loading           |
 | `formats`    | Format rules (CC, SAGE): sizes, copy limits, legality                  |
-| `importers`  | Fabrary deck/matchup import, pasted-text fallback (keep isolated)      |
+| `importers`  | Fabrary text/PDF export parsing, main/side inference (keep isolated)   |
 | `engine`     | Tags, rules, resolution, validation, flags                             |
 | `changes`    | Sync/card-DB update review: Follow/Preserve, breaks and fixes          |
 | `store`      | SQLModel tables, persistence, Alembic migrations                       |
@@ -103,8 +105,10 @@ After creating/modifying Python files:
 
 ## Architectural rules and gotchas
 
-- Keep the Fabrary importer in one small module; it must fail with a clear message, and tests must never hit
-  the network (use recorded cassettes).
+- Keep the Fabrary importer in one small package (`importers/fabrary/`); it must fail with a clear message naming
+  the line or page. Fabrary's API firewalls non-browser clients: don't call it or imitate a browser. Exports merge
+  main and sideboard, so the split is inferred from the PDF matchups and confirmed by the user (`docs/fabrary.md`).
+  PDF exports hold personal data on page 1 (name, GEM ID, pronouns): never store it, and commit only redacted fixtures.
 - Card data comes only from the pinned card database; never edit card data by hand (except a documented
   override file for missing SAGE legality).
 - Legality/bans come from the pinned card vault snapshot (`cards/legality.py`, hash-checked on load), not the

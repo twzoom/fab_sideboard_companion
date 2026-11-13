@@ -17,3 +17,11 @@ checked on every load) and recorded in `data/cards/VERSION`;
 Legality and bans come from a snapshot of the official card vault, committed in `data/cards/legality/`
 and pinned by `data/cards/legality.sha256`, so setup needs no extra step. To refresh it (owner only, about
 80 requests to the vault): `uv run python scripts/fetch_legality.py`.
+
+## Database
+
+Decks live in one SQLite file, `library.db`, in the OS user data folder (on Windows
+`%LOCALAPPDATA%\fab-sideboard-companion\library.db`). Set `FAB_SIDEBOARD_DB` to another file to override it
+(`get_engine(path)` overrides both). `store.db.upgrade_database()` creates a new file at the newest schema; an
+older file is copied to `library.db.<UTC timestamp>.bak` next to it, then upgraded. `uv run alembic current`
+and `uv run alembic upgrade head` use the same location (point the env var at a temp file when experimenting).

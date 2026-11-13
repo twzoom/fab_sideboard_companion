@@ -180,3 +180,8 @@ After creating/modifying Python files:
   change-tracked: assign a fresh `encode_choice(...)`, never edit in place. UNIQUE is checked per statement and
   the unit of work updates in PK order: moving a Fabrary link between decks = clear the holder, `session.flush()`,
   then set it, in one transaction.
+- DB access (`store/db.py`): path = argument > `FAB_SIDEBOARD_DB` > `platformdirs` user data dir `library.db`; tests
+  must always pass a tmp path or set the env var. `get_engine` sets `foreign_keys=ON` per connection. Alembic's
+  `env.py` runs migrations with it OFF (batch copies would cascade-delete), checks `foreign_key_check`, then ON.
+  `upgrade_database(path)` backs up (`<db>.<UTC>.bak`) only when a file exists and is not at head. Migration files:
+  `env.py` renders app types as `sa.String()`/`sa.DateTime()` (`render_item`); run ruff on a new revision (import order).

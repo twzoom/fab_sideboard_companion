@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T22
+**Next up:** T23
 
 ---
 
@@ -811,6 +811,27 @@ that is not `Done`.
 - **Steps:** 1. `get_engine(path)` with the default path under the user data dir. 2. Point env.py `target_metadata` at
   `SQLModel.metadata`. 3. Enable `render_as_batch=True` for SQLite.
 - **Done:** `uv run alembic current` runs without error.
+- **Status:** Done (2026-11-13). `store/db.py`: `get_engine(path=None)` (creates the folder; `PRAGMA foreign_keys=ON`
+  on every connect), `get_session(engine=None) -> Session` (use as a context manager), `resolve_db_path(path=None)`
+  (argument > env var `FAB_SIDEBOARD_DB` > `default_db_path()` = `platformdirs.user_data_dir("fab-sideboard-companion",
+  appauthor=False)/library.db`), `alembic_config(path)`, `head_revision()`, `current_revision(path)`,
+  `upgrade_database(path=None) -> Path | None`. **Upgrade/backup:** a missing file is created at head with no backup;
+  an existing file whose revision differs from head is first copied (sqlite3 backup API) to
+  `<name>.<UTC %Y%m%dT%H%M%S%fZ>.bak` next to it (the path is returned), then `alembic upgrade head` runs; a file at
+  head is untouched (None). **T27 must call `upgrade_database()` at app start** (not done here). `env.py` takes the DB
+  from `config.attributes["db_path"]` (set by `alembic_config`) or the same default/env logic for the CLI; online only.
+  **PRAGMA decision:** migrations run with `foreign_keys=OFF` (set and committed before the transaction, since it is a
+  no-op inside one), so batch table copies cannot cascade-delete children; after them `PRAGMA foreign_key_check` must
+  be empty (else RuntimeError) and the PRAGMA is set back ON. `render_item` in env.py renders `AutoString` as
+  `sa.String()` and `UtcDateTime` as `sa.DateTime()`, so revisions import neither sqlmodel nor the app. `script.py.mako`
+  output (verified with a throwaway autogenerate) is lint and pyrefly clean except import order, which the repo's fix
+  hook sorts: run the ruff fix on a new revision. Its docstring is `Migration <id>.` then the
+  message. Added `versions/__init__.py` (INP001), the `platformdirs` dependency and `tests/store/test_db.py`.
+  **T23 must add:** the `0001` revision (autogenerate with `FAB_SIDEBOARD_DB` at a temp file, review by hand; enum
+  CHECK constraints are not compared by autogenerate); `test_upgrade_downgrade`; `test_no_pending_autogen_diff`; and the upgrade
+  tests that need a real older revision: a DB at an older revision gets a `.bak` holding the pre-upgrade data and
+  then reaches head, a failed migration keeps the backup, and child rows survive a batch migration.
+  Today's tests cover the backup rule with a patched `head_revision` and `command.upgrade`.
 
 ### T23: Initial migration + migration test
 

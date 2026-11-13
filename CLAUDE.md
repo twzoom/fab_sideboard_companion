@@ -77,7 +77,7 @@ After creating/modifying Python files:
 - **Card identity is name + pitch.** Pitchless cards use `Pitch.WHITE` (0), never `None`; it is falsy, so never
   write `if pitch:`. Pitch 4 (purple) exists for one card. Copy limits, tags, rules and counts all
   use this key.
-- **Counting:** hero and tokens never count. Decklist totals include deck cards, equipment, weapons and
+- **Counting:** hero, tokens and non-playable entries (macros, events, placeholders, empty type line: `Card.is_non_deck`) never count. Decklist totals include deck cards, equipment, weapons and
   Demi-Heroes. Match-deck counts include deck cards only (incl. Mechanologist action equipment and cards that
   flip into a Demi-Hero); not equipment/weapons in zones, Demi-Heroes, hero or tokens.
 - **Deck equipment:** equipment that is also Action or Instant (Mechanologist Evo cards) is a deck card

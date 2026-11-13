@@ -1,11 +1,15 @@
 """Tests for the CardKey value object."""
 
 import dataclasses
+from typing import TYPE_CHECKING
 
 import pytest
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def test_card_key_identity_by_name_and_pitch() -> None:
@@ -70,3 +74,10 @@ def test_frozen() -> None:
 def test_blank_name_rejected(name: str) -> None:
     with pytest.raises(ValueError, match="blank"):
         CardKey(name, Pitch.RED)
+
+
+@pytest.mark.parametrize("pitch", [None, 1, 0, "red"])
+def test_non_pitch_rejected(pitch: object) -> None:
+    make: Callable[..., CardKey] = CardKey
+    with pytest.raises(TypeError, match="Pitch"):
+        make("Snatch", pitch)

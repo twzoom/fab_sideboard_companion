@@ -64,7 +64,7 @@ class DeckList:
 
     The hero is not in any zone. Cards are classified once, on construction,
     against the card database; a card in the wrong zone, a token, a back face, a
-    hero or an unknown card raises ``DeckListError`` (or ``UnknownCardError``),
+    hero, a non-deck entry (macro, event) or an unknown card raises ``DeckListError`` (or ``UnknownCardError``),
     so counts afterwards need no card data. The zone properties return copies;
     equality and hashing use the hero and the zone contents.
     """
@@ -130,6 +130,9 @@ class DeckList:
                 raise DeckListError(msg)
             if card.is_hero:
                 msg = f"{name}: {key} is a hero (the hero is not in any zone)"
+                raise DeckListError(msg)
+            if card.is_non_deck:
+                msg = f"{name}: {key} is not a playable card (macro, event, marker)"
                 raise DeckListError(msg)
             if not belongs(card):
                 msg = f"{name}: {key} does not belong here, expected {what}"

@@ -72,7 +72,7 @@ that is not `Done`.
   slugs: hero `hero`, token `token`, Demi-Hero `demi-hero`, weapon `weapon`; `is_equipment` = `equipment`
   without `action` (so action equipment such as Evo cards is a deck card and never loadout equipment);
   `is_mech_action_equipment` = class `mechanologist` + `action` + `equipment`. Match-deck cards are defined by
-  exclusion (not hero/token/Demi-Hero/equipment/weapon), so any non-Mechanologist action equipment also counts.
+  exclusion (not hero/token/Demi-Hero/equipment/weapon), so any non-Mechanologist action equipment also counts. **Review fix (round 1, owner decision):** non-playable card.json entries are not deck cards: `Card.is_non_deck` (empty type line, or type `macro`, `placeholder-card` or `event`; set `_NON_DECK_TYPES`) makes `counts_toward_decklist` False, and `DeckList` rejects them with "not a playable card". `CardKey` now raises `TypeError` for a pitch that is not a `Pitch` (no coercion).
 
 ### T4: Card-database spike and pinning script
 

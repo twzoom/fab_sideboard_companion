@@ -5594,5 +5594,287 @@
     ]
    }
   ]
+ },
+ {
+  "unique_id": "d7MHfCqtjhKzp6cLRJQCQ",
+  "name": "Marked",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [],
+  "traits": [],
+  "card_keywords": [
+   "Mark"
+  ],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "You are **marked** until an opponent hits you",
+  "functional_text_plain": "You are marked until an opponent hits you",
+  "type_text": "",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "printings": [
+   {
+    "unique_id": "LQcNzP97r6pwHtgnTdHFw",
+    "set_printing_unique_id": "qcgTbrR8GHqQhRGTRTtNr",
+    "id": "AAC031",
+    "set_id": "AAC",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "B",
+    "expansion_slot": false,
+    "artists": [
+     "Jessketchin"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://legendstory-production-s3-public.s3.amazonaws.com/media/cards/large/AAC031.webp",
+    "image_rotation_degrees": 0
+   },
+   {
+    "unique_id": "6hNfFmnk7tbKmCJQCbqrB",
+    "set_printing_unique_id": "8GcbnHRjkMGphRrTRqwBk",
+    "id": "CIN029",
+    "set_id": "CIN",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "T",
+    "expansion_slot": false,
+    "artists": [
+     "Jessketchin"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://d2wlb52bya4y8z.cloudfront.net/media/cards/large/CIN029.webp",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "618076",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/618076?Language=English&Printing=Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "6hNfFmnk7tbKmCJQCbqrB",
+      "is_front": false,
+      "is_DFC": false
+     }
+    ]
+   },
+   {
+    "unique_id": "n7Jt6tTRdHGdLzCtgPwhr",
+    "set_printing_unique_id": "j76qTFctqc8krqh9GKGmT",
+    "id": "FAB333",
+    "set_id": "FAB",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "P",
+    "expansion_slot": false,
+    "artists": [
+     "Jessketchin"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://d2wlb52bya4y8z.cloudfront.net/media/cards/large/FAB333-CF.webp",
+    "image_rotation_degrees": 0
+   },
+   {
+    "unique_id": "qJT8nHMh7P7PFkCJkCzCt",
+    "set_printing_unique_id": "RPbcG8Ht9nwcTCd6FHwcj",
+    "id": "FNG029",
+    "set_id": "FNG",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "T",
+    "expansion_slot": false,
+    "artists": [
+     "Jessketchin"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://d2wlb52bya4y8z.cloudfront.net/media/cards/large/FNG029.webp",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "617933",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/617933?Language=English&Printing=Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "qJT8nHMh7P7PFkCJkCzCt",
+      "is_front": false,
+      "is_DFC": false
+     }
+    ]
+   },
+   {
+    "unique_id": "NFLGGb6nhwkBDDdd8JwF6",
+    "set_printing_unique_id": "MNCKJJ98TkBTPbBFKL689",
+    "id": "HNT244",
+    "set_id": "HNT",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "T",
+    "expansion_slot": false,
+    "artists": [
+     "Jessketchin"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2025-HNT/EN/HNT244.png",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "618125",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/618125?Language=English&Printing=Normal",
+    "double_sided_card_info": [
+     {
+      "other_face_unique_id": "fpLNCkh8mknLKNPNLdHc6",
+      "is_front": true,
+      "is_DFC": false
+     }
+    ]
+   },
+   {
+    "unique_id": "8RK9CGfwWGBBQQcNJwWQ7",
+    "set_printing_unique_id": "wwRLKLgMjRWNfjtGBJzLC",
+    "id": "WOD034",
+    "set_id": "WOD",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "T",
+    "expansion_slot": false,
+    "artists": [
+     "Jessketchin"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://d2wlb52bya4y8z.cloudfront.net/media/cards/large/WOD034.webp",
+    "image_rotation_degrees": 0,
+    "tcgplayer_product_id": "618092",
+    "tcgplayer_url": "https://www.tcgplayer.com/product/618092?Language=English&Printing=Normal"
+   }
+  ]
+ },
+ {
+  "unique_id": "jnR9QPhTfLmGWF7TPTQgp",
+  "name": "Treasure Island",
+  "color": "",
+  "pitch": "",
+  "cost": "",
+  "power": "",
+  "defense": "",
+  "health": "",
+  "intelligence": "",
+  "arcane": "",
+  "types": [
+   "High Seas",
+   "Macro",
+   "Landmark"
+  ],
+  "traits": [],
+  "card_keywords": [],
+  "abilities_and_effects": [],
+  "ability_and_effect_keywords": [],
+  "granted_keywords": [],
+  "removed_keywords": [],
+  "interacts_with_keywords": [],
+  "functional_text": "The first time a hero is attacked each turn, put a gold counter on this.\n\nWhenever you or an ally you control deals damage to an opposing hero, you remove that many gold counters from this, then create Gold tokens equal to the number of counters removed this way.",
+  "functional_text_plain": "The first time a hero is attacked each turn, put a gold counter on this.\nWhenever you or an ally you control deals damage to an opposing hero, you remove that many gold counters from this, then create Gold tokens equal to the number of counters removed this way.",
+  "type_text": "High Seas Macro - Landmark",
+  "played_horizontally": false,
+  "blitz_legal": true,
+  "cc_legal": true,
+  "commoner_legal": true,
+  "ll_legal": true,
+  "silver_age_legal": true,
+  "blitz_living_legend": false,
+  "cc_living_legend": false,
+  "blitz_banned": false,
+  "cc_banned": false,
+  "commoner_banned": false,
+  "ll_banned": false,
+  "silver_age_banned": false,
+  "upf_banned": false,
+  "blitz_suspended": false,
+  "cc_suspended": false,
+  "commoner_suspended": false,
+  "ll_restricted": false,
+  "referenced_cards": [
+   "8qdmprPg7kckn8ktMTKQh"
+  ],
+  "cards_referenced_by": [
+   "MnFBFMRFhmwWQLLKQFJQc",
+   "Rwgrgc7rDQbtj6KhkfjTb",
+   "jmdFFT8D6MhJWJLRbz6dt",
+   "wBNFNMMLnnBTDczrjjgRH",
+   "LhN9jPcQHGJ796r79BqGR",
+   "qpnnMW6TWQPQqMLqrbD8d",
+   "nDzNGcF9bfPwfHrztkHdL",
+   "bMq9wnBF99pzRHDq6qNFR",
+   "KddkfBmzB78rpH6j6CfBC",
+   "mGJzBdWQ7W7FHH6QnLzNj"
+  ],
+  "printings": [
+   {
+    "unique_id": "twMmBQF6Ljg7KdTHRcfDt",
+    "set_printing_unique_id": "j76qTFctqc8krqh9GKGmT",
+    "id": "FAB340",
+    "set_id": "FAB",
+    "edition": "N",
+    "foiling": "C",
+    "rarity": "P",
+    "expansion_slot": false,
+    "artists": [
+     "Jessada Sutthi"
+    ],
+    "art_variations": [
+     "FA"
+    ],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/promos/FAB340.png",
+    "image_rotation_degrees": 0
+   },
+   {
+    "unique_id": "KgRLNmdnJLDTQWLLqMCCL",
+    "set_printing_unique_id": "7BqWG8Lr8FRNHwWtP8GN6",
+    "id": "SEA247",
+    "set_id": "SEA",
+    "edition": "N",
+    "foiling": "S",
+    "rarity": "B",
+    "expansion_slot": false,
+    "artists": [
+     "Jessada Sutthi"
+    ],
+    "art_variations": [],
+    "flavor_text": "",
+    "flavor_text_plain": "",
+    "image_url": "https://storage.googleapis.com/fabmaster/cardfaces/2025-SEA/EN/SEA247.png",
+    "image_rotation_degrees": 0
+   }
+  ]
  }
 ]

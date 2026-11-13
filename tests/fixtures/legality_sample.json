@@ -56,6 +56,8 @@
   {"card_id":"singularity-1--teklovossen-the-mechropotent","name":"Singularity","pitch":1,"cc":"legal","sage":"not legal"},
   {"card_id":"sink-below-1","name":"Sink Below","pitch":1,"cc":"legal","sage":"banned"},
   {"card_id":"talishar-the-lost-prince","name":"Talishar, the Lost Prince","pitch":0,"cc":"legal","sage":"legal"},
+  {"card_id":"marked","name":"Marked","pitch":0,"cc":"legal","sage":"legal"},
+  {"card_id":"treasure-island","name":"Treasure Island","pitch":0,"cc":"banned","sage":"banned"},
   {"card_id":"teklo-base-head","name":"Teklo Base Head","pitch":0,"cc":"legal","sage":"legal"},
   {"card_id":"teklo-blaster","name":"Teklo Blaster","pitch":0,"cc":"legal","sage":"legal"}
  ]

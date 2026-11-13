@@ -27,10 +27,16 @@ class CardKey:
     pitch: Pitch = Pitch.WHITE
 
     def __post_init__(self) -> None:
-        """Reject blank names."""
+        """Reject blank names and a pitch that is not a ``Pitch``."""
         if not self.name.strip():
             msg = "CardKey name must not be blank"
             raise ValueError(msg)
+        if not isinstance(self.pitch, Pitch):
+            msg = (
+                "CardKey pitch must be a Pitch (use Pitch.WHITE for pitchless "
+                f"cards), got {self.pitch!r}"
+            )
+            raise TypeError(msg)
 
     def __str__(self) -> str:
         """Return ``"Name (red)"``, or just ``"Name"`` for white cards."""
@@ -58,6 +64,9 @@ def _check_slugs(values: frozenset[str]) -> frozenset[str]:
 
 _PLAYABLE_TYPES = frozenset({"action", "instant"})
 """Card types played from the deck; equipment with one of them is a deck card."""
+
+_NON_DECK_TYPES = frozenset({"macro", "placeholder-card", "event"})
+"""Types of card.json entries that are not playable cards."""
 
 type SlugSet = Annotated[frozenset[str], AfterValidator(_check_slugs)]
 """Set of lowercase slugs, e.g. ``{"action", "attack-reaction"}``."""
@@ -177,12 +186,25 @@ class Card(BaseModel):
         return "demi-hero" in self.back_face_types and not self.is_demi_hero
 
     @property
+    def is_non_deck(self) -> bool:
+        """A card.json entry that is not a playable card.
+
+        Macros, events, placeholder cards and entries with an empty type line
+        (status markers such as ``Marked``): some are format legal in the data,
+        but they are never in a deck.
+        """
+        return not self.types or not self.types.isdisjoint(_NON_DECK_TYPES)
+
+    @property
     def counts_toward_decklist(self) -> bool:
         """Deck cards, equipment, weapons and Demi-Heroes.
 
-        Not the hero, tokens or back faces (a back face comes with its front).
+        Not the hero, tokens, back faces (a back face comes with its front) or
+        non-deck entries (``is_non_deck``).
         """
-        return not (self.is_hero or self.is_token or self.is_back_face)
+        return not (
+            self.is_hero or self.is_token or self.is_back_face or self.is_non_deck
+        )
 
     @property
     def counts_in_match_deck(self) -> bool:

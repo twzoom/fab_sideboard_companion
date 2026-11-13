@@ -157,6 +157,18 @@ TOKEN = make_card(
     Pitch.WHITE,
     types=frozenset({"generic", "token", "aura"}),
 )
+MARKED = make_card("Marked", Pitch.WHITE)  # empty type line: a status marker
+MACRO = make_card(
+    "Treasure Island",
+    Pitch.WHITE,
+    types=frozenset({"high-seas", "macro", "landmark"}),
+)
+EVENT = make_card("Air of a Comeback", Pitch.WHITE, types=frozenset({"event"}))
+PLACEHOLDER = make_card(
+    "Dragons of Legend",
+    Pitch.WHITE,
+    types=frozenset({"invocation", "placeholder-card"}),
+)
 
 
 @dataclass(frozen=True)
@@ -186,6 +198,10 @@ COUNTING_TABLE = [
     CountingRow("back face demi-hero", BACK_FACE_DEMI_HERO, counts_toward_decklist=False, sideboardable=False, counts_in_match_deck=False),
     CountingRow("back face weapon", BACK_FACE_WEAPON, counts_toward_decklist=False, sideboardable=False, counts_in_match_deck=False),
     CountingRow("token", TOKEN, counts_toward_decklist=False, sideboardable=False, counts_in_match_deck=False),
+    CountingRow("status marker (empty type line)", MARKED, counts_toward_decklist=False, sideboardable=False, counts_in_match_deck=False),
+    CountingRow("macro", MACRO, counts_toward_decklist=False, sideboardable=False, counts_in_match_deck=False),
+    CountingRow("event", EVENT, counts_toward_decklist=False, sideboardable=False, counts_in_match_deck=False),
+    CountingRow("placeholder card", PLACEHOLDER, counts_toward_decklist=False, sideboardable=False, counts_in_match_deck=False),
 ]  # fmt: skip
 
 
@@ -223,6 +239,10 @@ EXPECTED_CLASSIFICATIONS: dict[str, set[str]] = {
     "back face demi-hero": {"is_demi_hero"},
     "back face weapon": set(),
     "token": {"is_token"},
+    "status marker (empty type line)": set(),
+    "macro": set(),
+    "event": set(),
+    "placeholder card": set(),
 }
 
 

@@ -91,6 +91,13 @@ def test_token_message_is_clear(card_db: CardDatabase) -> None:
         DeckList(DASH, card_db, main={CardKey("Agility"): 1})
 
 
+@pytest.mark.parametrize("name", ["Marked", "Treasure Island"])
+def test_non_deck_entry_rejected(card_db: CardDatabase, name: str) -> None:
+    """Status markers and macros are not cards; the error says so."""
+    with pytest.raises(DeckListError, match="not a playable card"):
+        DeckList(DASH, card_db, main={CardKey(name): 1})
+
+
 def test_bad_count_hero_and_unknown(card_db: CardDatabase) -> None:
     """Zero counts, non-hero heroes and unknown cards fail."""
     with pytest.raises(DeckListError, match="count 0"):

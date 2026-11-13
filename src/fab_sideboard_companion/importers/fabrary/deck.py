@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format
-from fab_sideboard_companion.domain.loadout import derive_default
 from fab_sideboard_companion.importers.fabrary.pdf import (
     ChangeAction,
     SheetColumn,
@@ -31,7 +30,6 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card, CardKey
-    from fab_sideboard_companion.domain.loadout import DerivedLoadout, NeedsChoice
     from fab_sideboard_companion.importers.fabrary.pdf import (
         FabraryMatchup,
         FabraryPdfExport,
@@ -106,9 +104,8 @@ class ImportedDeck:
     """A deck built from Fabrary exports, before the user confirms the split.
 
     ``decklist`` holds the imported split (main equipment stays in
-    ``default_loadout``); ``loadout`` is ``derive_default`` of it without a
-    choice (a ``NeedsChoice`` is passed on for the user, not an error).
-    ``deck_link`` is the text export's deck id, else ``None``. ``warnings``
+    ``default_loadout``; the caller derives the default loadout with
+    ``derive_default`` and the deck's stored choice). ``deck_link`` is the text export's deck id, else ``None``. ``warnings``
     holds the exports' warnings, then this step's (dropped tokens, ...).
     The main deck is not size-checked.
     """
@@ -117,7 +114,6 @@ class ImportedDeck:
     name: str
     format: Format
     deck_link: str | None
-    loadout: DerivedLoadout | NeedsChoice
     split_notes: tuple[SplitNote, ...] = ()
     warnings: tuple[str, ...] = ()
 
@@ -137,10 +133,8 @@ def _listed(names: Iterable[str]) -> str:
 
 
 def _fits(card: Card, column: SheetColumn) -> bool:
-    """Whether a card version can be listed in a sheet column."""
-    if card.key.pitch not in column.pitches:
-        return False
-    return column is not SheetColumn.WHITE_OR_RED or not card.is_token
+    """Whether a card version can be listed in a sheet column (by pitch)."""
+    return card.key.pitch in column.pitches
 
 
 def _sheet_versions(line: PdfCardLine, database: CardDatabase) -> list[Card]:
@@ -190,6 +184,8 @@ def resolve_sheet_line(line: PdfCardLine, database: CardDatabase) -> CardKey:
     a name that may be cut (``truncated``), as the one card name starting with
     it (dots removed). The column bounds the pitch; in the "white or red"
     column the one version, pitchless or red, that is not a token is taken.
+    When every fitting version is a token, the one token is taken (routing
+    drops it with a warning, as for a text export; owner decision 2026-11-13).
 
     Raises:
         FabraryDeckError: unknown card, a cut name matching no or several
@@ -199,17 +195,15 @@ def resolve_sheet_line(line: PdfCardLine, database: CardDatabase) -> CardKey:
     where = f"page {line.page}, line {line.line}"
     versions = _sheet_versions(line, database)
     fitting = [card for card in versions if _fits(card, line.column)]
+    fitting = [card for card in fitting if not card.is_token] or fitting
     name = versions[0].key.name
     if len(fitting) == 1:
         return fitting[0].key
     have = ", ".join(str(card.key) for card in versions)
     if not fitting:
-        token = (
-            " that is not a token" if line.column is SheetColumn.WHITE_OR_RED else ""
-        )
         msg = (
             f"{where}: {name!r} is listed in the {line.column} column, but has no "
-            f"such version{token} (versions: {have})"
+            f"such version (versions: {have})"
         )
     else:
         msg = (
@@ -393,10 +387,18 @@ def _size_notes(
     return [SplitNote(SplitNoteKind.SIZE_MISMATCH, message)]
 
 
+def _copies(count: int) -> str:
+    return f"{count} copy" if count == 1 else f"{count} copies"
+
+
 def _carry_over(
     totals: Mapping[CardKey, int], previous: DeckList, database: CardDatabase
 ) -> tuple[Counter[CardKey], list[SplitNote]]:
-    """Return the previous sideboard counts, capped, and notes on new/changed keys."""
+    """Return the carried-over sideboard counts and notes on new/changed keys.
+
+    Added copies go to main; removed copies come out of the sideboard first,
+    then main (owner decision 2026-11-13).
+    """
     before = previous.sideboard
     side: Counter[CardKey] = Counter()
     notes: list[SplitNote] = []
@@ -404,13 +406,13 @@ def _carry_over(
         if not database.get(key).sideboardable:
             continue
         was = previous.total_copies(key)
-        side[key] = min(before[key], total)
+        side[key] = max(0, before[key] - max(0, was - total))
         if not was:
-            message = f"{key}: new, {total} in main"
+            message = f"{key}: new, {_copies(total)} in main"
             notes.append(SplitNote(SplitNoteKind.NEW_CARD, message, key, total))
         elif was != total:
             message = (
-                f"{key}: {total} copies, was {was}; {total - side[key]} in "
+                f"{key}: {_copies(total)}, was {was}; {total - side[key]} in "
                 f"main, {side[key]} in the sideboard"
             )
             notes.append(SplitNote(SplitNoteKind.COUNT_CHANGED, message, key, total))
@@ -465,7 +467,7 @@ def _why_dropped(card: Card) -> str:
     if card.is_token:
         return "a token"
     if card.is_back_face:
-        return "a back face (its front face is listed)"
+        return "a back face (only front faces count)"
     if card.is_hero:
         return "a hero card"
     return "not a playable card"
@@ -475,8 +477,12 @@ def _resolve(
     database: CardDatabase,
     text: FabraryTextExport | None,
     pdf: FabraryPdfExport | None,
-) -> tuple[Card, Counter[CardKey]]:
-    """Return the hero and the decklist counts (text export first)."""
+) -> tuple[Card, Format, Counter[CardKey]]:
+    """Return the hero, the format and the decklist counts (text export first).
+
+    Without a text export the format comes from the hero (``hero_format``);
+    its error is reported with the decklist's.
+    """
     errors: list[str] = []
     hero: Card | None = None
     try:
@@ -486,6 +492,12 @@ def _resolve(
             hero = _hero(pdf.hero, "page 1", database)
     except FabraryDeckError as error:
         errors.extend(error.errors)
+    fmt: Format | None = text.format if text is not None else None
+    if hero is not None and fmt is None:
+        try:
+            fmt = hero_format(hero)
+        except FabraryDeckError as error:
+            errors.extend(error.errors)
     if text is not None:
         totals = _text_counts(text, database, errors)
     elif pdf is not None:
@@ -493,9 +505,9 @@ def _resolve(
     else:
         errors.append("no export given: give the text export, the PDF export or both")
         totals = Counter()
-    if errors or hero is None:
+    if errors or hero is None or fmt is None:
         raise FabraryDeckError(errors)
-    return hero, totals
+    return hero, fmt, totals
 
 
 def deck_from_exports(
@@ -525,11 +537,11 @@ def deck_from_exports(
             cards the decklist can't account for).
 
     """
-    hero, totals = _resolve(database, text, pdf)
+    hero, fmt, totals = _resolve(database, text, pdf)
     if text is not None:
-        name, fmt, link = text.name, text.format, text.deck_link
+        name, link = text.name, text.deck_link
     else:
-        name, fmt, link = hero.key.name, hero_format(hero), None
+        name, link = hero.key.name, None
     warnings = [*(text.warnings if text else ()), *(pdf.warnings if pdf else ())]
     notes: list[SplitNote] = []
     if pdf is not None:
@@ -550,13 +562,11 @@ def deck_from_exports(
     else:
         side = Counter()
     decklist = _route(hero.key, totals, side, database, warnings)
-    loadout = derive_default(decklist.default_loadout, database, decklist.hero)
     return ImportedDeck(
         decklist=decklist,
         name=name,
         format=fmt,
         deck_link=link,
-        loadout=loadout,
         split_notes=tuple(notes),
         warnings=tuple(warnings),
     )

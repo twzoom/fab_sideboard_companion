@@ -634,7 +634,8 @@ that is not `Done`.
   target deck's `previous` split (T26 picks the target first). 1. Resolve each card through `CardDatabase`. A card
   missing from the pinned data (e.g. set "Usurp the Shadow Throne", incl. Soul of Existence, upstream PR #553)
   fails with a clear message naming it; no vault-provisional fallback. PDF sheet lines: a
-  `SheetColumn.WHITE_OR_RED` entry takes the one version, pitchless or red, that exists and is not a token; if
+  `SheetColumn.WHITE_OR_RED` entry takes the one version, pitchless or red, that exists and is not a token; when
+  every such version is a token, the token (routing drops it with a warning; owner decision 2026-11-13); if
   none or still several remain, it is an error (v8.2.0 example: Hyper Driver exists pitchless, a token, and red,
   so it resolves to red). A `truncated` name matches the exact name first (real names end in "..." too, e.g. "And
   Again..."), then a unique prefix (dots removed), else an error (no match or several). An unknown card in a
@@ -645,11 +646,12 @@ that is not `Done`.
   message naming the hero and suggesting the text export. `deck_link` only from a text export (else `None`, never
   asked for). 3. Infer main vs side from the PDF matchups as in `docs/fabrary.md` (side = max adds; sizes
   cross-check; a gap means unused sideboard deck cards, reported for the user). Without a PDF everything is main,
-  or, with a `previous` split (text sync), it carries over and only new/changed keys are reported. With a PDF the
+  or, with a `previous` split (text sync), it carries over and only new/changed keys are reported (added copies
+  to main; removed copies leave the sideboard first, then main; owner decision 2026-11-13). With a PDF the
   split is always inferred again and `previous` is not used (a PDF sync proposes it as staged changes, T26); its
   matchups serve only the split inference here (T51 imports matchups, never on a sync). 4. Route
   to zones by card data: main/side deck cards, default loadout/side equipment, Demi-Heroes (never sideboard); drop
-  tokens and back faces. 5. Feed the default loadout through T13 (`NeedsChoice` is passed on, not an error).
+  tokens and back faces. 5. ~~Feed the default loadout through T13~~ (dropped in review: the caller derives it with the stored choice).
   6. Return `ImportedDeck(decklist, name, format, deck_link | None, split_notes, warnings)` (`warnings` carries the
   exports' `warnings`, e.g. T16's merged duplicate lines); the main deck is not size-checked.
   Note (2026-11-12): `DeckList` keeps the imported split (main equipment stays in `default_loadout`); spare copies
@@ -659,7 +661,7 @@ that is not `Done`.
   `test_pdf_only_hero_format` (a SAGE-banned hero maps to SAGE; a hero legal in neither fails naming the hero),
   `test_white_or_red_resolved` (deck1/levia sheets), `test_white_or_red_rule_covers_pinned_names` (slow, pinned
   data: every name with a non-token pitchless or red version resolves to exactly one, 2,256 names in v8.2.0;
-  token-only names, 40 such as Agility, Ash, Runechant and Gold, give an error), `test_truncated_name_resolution`
+  token-only names, 40 such as Agility, Ash, Runechant and Gold, resolve to the token: 2,296 in all), `test_truncated_name_resolution`
   (synthetic `PdfCardLine`s: unique prefix, no match, several matches, and the exact name winning for a real
   name like "And Again..."; levia has no truncated line since `split_sheet_name`), `test_unknown_card_fails`
   (`soul_pdf_path` and `soul_text`: the message names Soul of Existence), `test_export_warnings_carried`,
@@ -668,17 +670,18 @@ that is not `Done`.
 - **Status:** Done (2026-11-13). Module `fab_sideboard_companion.importers.fabrary.deck`:
   `deck_from_exports(database, *, text=None, pdf=None, previous: DeckList | None = None) -> ImportedDeck`
   (T19's `build_deck` wraps it; `previous` is the target deck's last approved `DeckList`, used only without a
-  PDF). `ImportedDeck(decklist, name, format, deck_link, loadout: DerivedLoadout | NeedsChoice, split_notes:
-  tuple[SplitNote, ...], warnings)` (frozen dataclass): **deviation:** an extra `loadout` field carries T13's
-  `derive_default(decklist.default_loadout, db, hero)` result without a choice (`NeedsChoice` is passed on; Deck 1
-  and Levia give `NeedsChoice`). `SplitNote(kind: SplitNoteKind, message, key: CardKey | None, count)`, kinds
+  PDF). `ImportedDeck(decklist, name, format, deck_link, split_notes:
+  tuple[SplitNote, ...], warnings)` (frozen dataclass). No loadout field (review round 1, PM): T19/T26 call
+  `derive_default(decklist.default_loadout, db, decklist.hero, choice)` themselves with the deck's stored choice
+  (`NeedsChoice` is a result, not an error; Deck 1 and Levia give `NeedsChoice`). `SplitNote(kind: SplitNoteKind, message, key: CardKey | None, count)`, kinds
   `UNUSED_SIDEBOARD` (the gap, `count` = k), `SIZE_MISMATCH` (see below), `NEW_CARD` and `COUNT_CHANGED` (text
-  sync). Errors: `FabraryDeckError(ValueError)` with `.errors` (all collected per phase: hero + decklist, then
-  matchups), each starting `line N:` (text), `page N, line M:` (sheet), `page 1:` / `line N:` + hero, or
+  sync). Errors: `FabraryDeckError(ValueError)` with `.errors` (all collected per phase: hero, PDF-only format and
+  decklist together, then matchups), each starting `line N:` (text), `page N, line M:` (sheet), `page 1:` / `line N:` + hero, or
   `matchup 'X':`; T19 turns them into `ImportFailed`. Public helpers: `resolve_sheet_line(line, db) -> CardKey`
   (exact name via `by_name`, then for `truncated` lines the one prefix match among names with a version fitting
   the column, **never back faces** (else "Teklo..." would also match Teklovossen); the column bounds the pitch;
-  white-or-red takes the one non-token version; errors suggest the text export), `hero_format(hero) -> Format`,
+  white-or-red takes the one non-token version, else the one token (owner decision 2026-11-13; routing drops it
+  with a warning); errors suggest the text export), `hero_format(hero) -> Format`,
   `FORMAT_TITLES`. **Decisions:** with both exports the text decklist is used (exact keys) and the PDF only for
   the matchups; the hero comes from the text export when given (its line number in errors). A text export's
   format wins (no hero-legality check). Unknown cards (text or sheet) say "not in the pinned card data"; the
@@ -689,20 +692,25 @@ that is not `Done`.
   (Demi-Hero, token) is an error without it. Side = max adds per matchup (adds and cuts summed per key within a
   matchup). Size cross-check (deck cards only): one default size equal to the inferred main count: no note; one
   default below it: `UNUSED_SIDEBOARD` with k; anything else (sizes disagree, or a default above main):
-  `SIZE_MISMATCH` note listing each matchup's default, **not an error (open for the owner)**. A PDF without
-  matchups (Levia, Soul) gives everything in main and no notes. Text sync carry-over: side = min(previous
-  sideboard copies, new total), so added copies go to main and removed copies leave main first; keys not in the
+  `SIZE_MISMATCH` note listing each matchup's default, not an error (owner confirmed 2026-11-13). A PDF without
+  matchups (Levia, Soul) gives everything in main and no notes. Text sync carry-over (owner decision 2026-11-13): side = max(0, previous sideboard copies - removed
+  copies), so added copies go to main and removed copies leave the sideboard first, then main (2 main + 1
+  side, now 2 copies: 2 main); keys not in the
   previous decklist are `NEW_CARD` (main), changed totals `COUNT_CHANGED`; non-sideboardable keys (Demi-Heroes)
   get no note; cut keys are left to T25's diff. Routing: Demi-Heroes -> `demi_heroes` (all copies), equipment
   and weapons -> `default_loadout`/`side_equipment`, deck cards -> `main`/`side_cards`; tokens, back faces, hero
-  cards and non-deck entries are dropped with a warning (`"1x Agility dropped: a token"`) after the exports'
+  cards and non-deck entries are dropped with a warning (`"1x Agility dropped: a token"`; back faces: "a back face (only front faces count)"); note messages
+  say "1 copy" / "N copies" after the exports'
   warnings (text first, then PDF). Tests: `tests/importers/test_fabrary_deck.py` (fast ones on the sample DB with
   synthetic `FabraryPdfExport`s and `copy_card`/`with_cards` for extra cards; every test on the pinned DB is
   slow, via the new session fixture `pinned_card_db` in `tests/importers/conftest.py`). Names: the Done list's
   `test_white_or_red_resolved` and `test_no_pdf_all_main` are split into a fast synthetic test and a slow
   fixture test (`test_no_pdf_all_main_deck1`); `test_pdf_only_hero_format` is parametrized plus
-  `test_pdf_only_hero_legal_in_neither_fails` / `..._in_both_fails`. Counts in v8.2.0: 2,256 names resolve, 40
-  token-only names fail; a name that is only a back face (Nitro Mechanoid) resolves to it and routing drops it. For T26: a PDF sync passes `previous=None` and gets no carry-over notes; diff the result against the
+  `test_pdf_only_hero_legal_in_neither_fails` / `..._in_both_fails`. Counts in v8.2.0: 2,256 names resolve to a
+  non-token, 40 token-only names to the token (2,296 in all); a name that is only a back face (Nitro Mechanoid)
+  resolves to it and routing drops it. Round 1 also added `test_routing_through_split_inference` (Evo
+  deck equipment, Polly Cranka, a quiver, a synthetic purple card), `test_token_only_name_resolves_to_the_token`
+  and `test_hero_format_error_reported_with_card_errors`. For T26: a PDF sync passes `previous=None` and gets no carry-over notes; diff the result against the
   approved DeckList. For T51: matchup changes are validated here only for split inference; T51 maps them again.
 
 ### T19: Import facade

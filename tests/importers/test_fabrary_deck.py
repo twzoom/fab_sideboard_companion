@@ -9,7 +9,6 @@ from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format, Pitch
-from fab_sideboard_companion.domain.loadout import NeedsChoice
 from fab_sideboard_companion.importers.fabrary.deck import (
     FabraryDeckError,
     ImportedDeck,
@@ -179,11 +178,47 @@ def test_pdf_only_same_decklist_as_text(card_db: CardDatabase) -> None:
     assert from_pdf.deck_link is None
 
 
-def test_loadout_needs_choice_passed_on(card_db: CardDatabase) -> None:
-    """Talishar (2H) and Parry Blade (1H) overflow two hands: a choice, no error."""
-    deck = deck_from_exports(card_db, text=parse_text_export(TEXT))
-    assert isinstance(deck.loadout, NeedsChoice)
-    assert [option.subject for option in deck.loadout.options] == ["hands"]
+EVO = CardKey("Evo Battery Pack", Pitch.YELLOW)
+POLLY = CardKey("Polly Cranka")
+QUIVER = CardKey("Driftwood Quiver")
+PURPLE = CardKey("Soul of Purple", Pitch.PURPLE)
+
+
+@pytest.mark.parametrize(
+    ("key", "column", "zone_names", "added_deck_cards"),
+    [
+        (EVO, SheetColumn.YELLOW, ("main", "side_cards"), 1),
+        (POLLY, SheetColumn.EQUIPMENT, ("default_loadout", "side_equipment"), 0),
+        (QUIVER, SheetColumn.EQUIPMENT, ("default_loadout", "side_equipment"), 0),
+        (PURPLE, SheetColumn.PURPLE, ("main", "side_cards"), 1),
+    ],
+)
+def test_routing_through_split_inference(
+    card_db: CardDatabase,
+    key: CardKey,
+    column: SheetColumn,
+    zone_names: tuple[str, str],
+    added_deck_cards: int,
+) -> None:
+    """Deck equipment, perched companions, quivers and purple cards (2 copies).
+
+    A matchup adds one copy, so one is main and one side. Only deck cards
+    count in the sizes: the default is the 8 sample deck cards plus the main
+    copy of a deck card, and the matchup adds the side copy.
+    """
+    database = with_cards(card_db, copy_card(card_db, SINK, PURPLE))
+    lines = [*SHEET, (2, key.name, column)]
+    default = 8 + added_deck_cards
+    pdf = pdf_export(
+        matchup("Kano", default + added_deck_cards, change(+1, key)), lines=lines
+    )
+    deck = deck_from_exports(database, pdf=pdf)
+    found = zones(deck.decklist)
+    main_zone, side_zone = zone_names
+    assert (str(key), 1) in found[main_zone]
+    assert found[side_zone] == [(str(key), 1)]
+    assert deck.decklist.match_deck_count == default
+    assert not deck.split_notes
 
 
 EXTRA_CARDS = """1x Parry Blade
@@ -202,7 +237,7 @@ def test_demi_hero_tokens_and_back_faces_routed(card_db: CardDatabase) -> None:
     assert deck.decklist.demi_heroes == Counter({CardKey("Levia, Redeemed"): 1})
     assert deck.warnings == (
         "1x Agility dropped: a token",
-        "1x Blasmophet, Levia Consumed dropped: a back face (its front face is listed)",
+        "1x Blasmophet, Levia Consumed dropped: a back face (only front faces count)",
         "1x Kano dropped: a hero card",
         "1x Marked dropped: not a playable card",
     )
@@ -236,6 +271,15 @@ def test_pdf_only_hero_legal_in_neither_fails(card_db: CardDatabase) -> None:
     assert "'Kayo, Armed and Dangerous'" in error
     assert "neither Classic Constructed nor Silver Age" in error
     assert "text export" in error
+
+
+def test_hero_format_error_reported_with_card_errors(card_db: CardDatabase) -> None:
+    lines = [*SHEET, (1, "Nope One", SheetColumn.BLUE)]
+    pdf = pdf_export(hero="Kayo, Armed and Dangerous", lines=lines)
+    errors = errors_of(card_db, pdf=pdf)
+    assert len(errors) == 2
+    assert errors[0].startswith("hero 'Kayo, Armed and Dangerous' is legal in neither")
+    assert errors[1].startswith("page 1, line 7: unknown card: Nope One")
 
 
 def test_pdf_only_hero_legal_in_both_fails(card_db: CardDatabase) -> None:
@@ -302,15 +346,24 @@ def test_white_or_red_rule(card_db: CardDatabase) -> None:
     assert resolve_sheet_line(line, database) == red_driver.key
 
 
+def test_token_only_name_resolves_to_the_token(card_db: CardDatabase) -> None:
+    """Every version a token: take the token; routing drops it with a warning."""
+    line = sheet_line("Hyper Driver", SheetColumn.WHITE_OR_RED)
+    assert resolve_sheet_line(line, card_db) == CardKey("Hyper Driver")
+    lines = [*SHEET, (1, "Hyper Driver", SheetColumn.WHITE_OR_RED)]
+    deck = deck_from_exports(card_db, pdf=pdf_export(lines=lines))
+    assert deck.warnings == ("1x Hyper Driver dropped: a token",)
+
+
 @pytest.mark.parametrize(
     ("name", "column", "expected"),
     [
         (
-            "Hyper Driver",
+            "Two Tokens",
             SheetColumn.WHITE_OR_RED,
             (
-                "page 1, line 1: 'Hyper Driver' is listed in the white or red column, "
-                "but has no such version that is not a token (versions: Hyper Driver)"
+                "page 1, line 1: 'Two Tokens' exists as Two Tokens, Two Tokens (red); "
+                "the PDF can't tell which (import the text export too)"
             ),
         ),
         (
@@ -338,6 +391,8 @@ def test_white_or_red_errors(
         card_db,
         copy_card(card_db, HALA, CardKey("Two Faced")),
         copy_card(card_db, SINK, CardKey("Two Faced", Pitch.RED)),
+        copy_card(card_db, CardKey("Agility"), CardKey("Two Tokens")),
+        copy_card(card_db, CardKey("Agility"), CardKey("Two Tokens", Pitch.RED)),
     )
     with pytest.raises(FabraryDeckError) as info:
         resolve_sheet_line(sheet_line(name, column), database)
@@ -497,6 +552,7 @@ def test_change_on_unsideboardable_card(card_db: CardDatabase) -> None:
 
 
 def test_previous_split_carries_over(card_db: CardDatabase) -> None:
+    """Added copies go to main; removed ones leave the sideboard first."""
     previous = DeckList(
         DORINTHEA,
         card_db,
@@ -506,18 +562,26 @@ def test_previous_split_carries_over(card_db: CardDatabase) -> None:
         side_equipment={PARRY: 1},
     )
     text = TEXT.replace("2x Glistening Steelblade", "1x Glistening Steelblade")
+    text = text.replace("3x Sink Below", "2x Sink Below")
+    text = text.replace("1x Hala Goldenhelm", "3x Hala Goldenhelm")
     text = text.replace("1x Parry Blade\n", "1x Parry Blade\n1x Levia, Redeemed\n")
     deck = deck_from_exports(card_db, text=parse_text_export(text), previous=previous)
-    assert deck.decklist.main == Counter({SINK: 2, HALA: 1, BLOOD: 2})
-    assert deck.decklist.side_cards == Counter({SINK: 1, STEELBLADE: 1})
+    assert deck.decklist.main == Counter({SINK: 2, HALA: 3, BLOOD: 2})
+    assert deck.decklist.side_cards == Counter({STEELBLADE: 1})
     assert deck.decklist.side_equipment == Counter({PARRY: 1})
-    assert [(note.kind, note.key, note.count) for note in deck.split_notes] == [
+    notes = [(note.kind, note.key, note.count) for note in deck.split_notes]
+    assert notes == [
         (SplitNoteKind.NEW_CARD, BLOOD, 2),
         (SplitNoteKind.COUNT_CHANGED, STEELBLADE, 1),
+        (SplitNoteKind.COUNT_CHANGED, HALA, 3),
+        (SplitNoteKind.COUNT_CHANGED, SINK, 2),
     ]
-    assert deck.split_notes[1].message == (
-        "Glistening Steelblade (yellow): 1 copies, was 2; 0 in main, 1 in the sideboard"
-    )
+    assert [note.message for note in deck.split_notes] == [
+        "Blood on Her Hands (yellow): new, 2 copies in main",
+        "Glistening Steelblade (yellow): 1 copy, was 2; 0 in main, 1 in the sideboard",
+        "Hala Goldenhelm: 3 copies, was 1; 3 in main, 0 in the sideboard",
+        "Sink Below (red): 2 copies, was 3; 2 in main, 0 in the sideboard",
+    ]
 
 
 def test_pdf_ignores_previous_split(card_db: CardDatabase) -> None:
@@ -554,7 +618,6 @@ def test_deck1_split_matches_api(
     assert deck.decklist.sideboard == +side
     assert deck.decklist.match_deck_count == 63
     assert not deck.split_notes
-    assert isinstance(deck.loadout, NeedsChoice)  # two heads, two 2H weapons
 
 
 @pytest.mark.slow
@@ -605,7 +668,7 @@ def test_levia_demi_hero(pinned_card_db: CardDatabase, levia_pdf_path: Path) -> 
 
 @pytest.mark.slow
 def test_white_or_red_rule_covers_pinned_names(pinned_card_db: CardDatabase) -> None:
-    """Every name with a non-token pitchless or red version resolves to it."""
+    """Every pitchless-or-red name resolves: the non-token, else the token."""
     versions: dict[str, list[Card]] = {}
     for card in pinned_card_db:
         versions.setdefault(card.key.name, []).append(card)
@@ -616,15 +679,13 @@ def test_white_or_red_rule_covers_pinned_names(pinned_card_db: CardDatabase) -> 
             continue
         line = sheet_line(name, SheetColumn.WHITE_OR_RED)
         expected = [card.key for card in white_or_red if not card.is_token]
-        if expected:
-            assert [resolve_sheet_line(line, pinned_card_db)] == expected
-            resolved += 1
-        else:
-            with pytest.raises(FabraryDeckError):
-                resolve_sheet_line(line, pinned_card_db)
+        if not expected:
+            expected = [card.key for card in white_or_red]
             token_only += 1
+        assert [resolve_sheet_line(line, pinned_card_db)] == expected
+        resolved += 1
     # Counts of the pinned v8.2.0 data (docs/fabrary.md).
-    assert (resolved, token_only) == (2256, 40)
+    assert (resolved, token_only) == (2296, 40)
     hyper = sheet_line("Hyper Driver", SheetColumn.WHITE_OR_RED)
     assert resolve_sheet_line(hyper, pinned_card_db) == CardKey(
         "Hyper Driver", Pitch.RED

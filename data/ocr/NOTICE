@@ -1,0 +1,9 @@
+eng.traineddata: Tesseract's English "fast" (integer LSTM) text recognition model,
+from https://github.com/tesseract-ocr/tessdata_fast, release 4.1.0
+(commit 65727574dfcd264acbb0c3e07860e4e9e9b22185), unmodified.
+
+Copyright the Tesseract OCR contributors. Licensed under the Apache License,
+Version 2.0 (see LICENSE in this folder, copied from the same commit).
+
+The file is pinned by model.sha256 and checked before every use. Restore or
+update it with `uv run python scripts/fetch_ocr_model.py`; never edit it by hand.

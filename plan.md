@@ -1233,6 +1233,19 @@ that is not `Done`.
   warnings, deck checks, import problems, split notes, all alerts) keep "(red)"; dots only in card listings
   (decklist, review changes, loadout lines, split editor). `markup.message_md`/`bullets` take no dots setting,
   `common.alert` is the plain Streamlit alert (the look-alike box is gone), alert card lists use `names_text`.
+  **Image names by OCR (owner decision 2026-11-14, closes the hold):** `tesserocr` is a core dependency (wheels
+  bundle Tesseract 5.5; ~57 MB on Windows), `pillow` is now declared too (used directly). Model: tessdata_fast
+  4.1.0 `eng.traineddata` committed in `data/ocr/` (`-text`) with `model.sha256` (the only copy of the hash,
+  checked before every use), `LICENSE` (Apache-2.0) and `NOTICE`; `scripts/fetch_ocr_model.py` restores it.
+  `importers/fabrary/name_images.py`: `read_image_names` (run by `parse_pdf_export`, not `parse_pdf_pages`) reads
+  each `name_as_image` line's JPEG stream (else a 576 dpi render) into `PdfCardLine.image_text`, or sets
+  `image_problem` (never raises). Candidates are names outside Windows-1252 (`printed_as_text`; é/í print as
+  text) fitting the column's pitch and kind; the reading must equal exactly one after `normalize_name`, else the
+  import fails naming page/column/line and asks for the text export. With a text export `compare_decklists`
+  cross-checks the reading (unread: the one such text name). Fixtures `name_images.pdf` (the real Riches image
+  + a rendered Kāṣāya) and `name_image_unknown.pdf` (made-up "Riches of Trōpal-Dhanu"); conftest
+  `name_images_pdf_path`, `name_image_unknown_pdf_path`. The owner's `color_pitch_example.pdf` now resolves the
+  image to Riches; its import still fails on Violent Gusto (not in pinned v8.2.0: a later card-data update).
 
 ---
 

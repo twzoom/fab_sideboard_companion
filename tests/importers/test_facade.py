@@ -17,6 +17,7 @@ from fab_sideboard_companion.importers import (
     parse_exports,
     parse_inputs,
 )
+from fab_sideboard_companion.importers.fabrary import name_images
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -303,3 +304,80 @@ def test_both_exports_errors_reported_together(
         parse_exports(pinned_card_db, text=soul_text, pdf=b"%PDF-1.4 broken")
     assert "text export" in str(failure.value)
     assert "PDF export" in str(failure.value)
+
+
+NAME_IMAGES_TEXT = """Name: Image names
+Hero: Cindra, Dracai of Retribution
+Format: Classic Constructed
+
+Arena cards
+1x Twelve Petal Kāṣāya
+1x Mask of Momentum
+
+Deck cards
+3x Snatch (red)
+1x Riches of Trōpal-Dhani (yellow)
+"""
+"""The text export matching ``name_images.pdf``."""
+RICHES = CardKey("Riches of Trōpal-Dhani", Pitch.YELLOW)
+KASAYA = CardKey("Twelve Petal Kāṣāya")
+
+
+@pytest.mark.slow
+def test_name_images_resolved_by_ocr(
+    pinned_card_db: CardDatabase, name_images_pdf_path: Path
+) -> None:
+    """A PDF alone imports: OCR reads the names its font can't print."""
+    data = name_images_pdf_path.read_bytes()
+    alone = build_deck(pinned_card_db, parse_inputs(pinned_card_db, data))
+    both = build_deck(
+        pinned_card_db, parse_inputs(pinned_card_db, data, NAME_IMAGES_TEXT)
+    )
+    assert alone.decklist == both.decklist
+    cards = alone.decklist.main + alone.decklist.default_loadout
+    assert (cards[RICHES], cards[KASAYA]) == (1, 1)
+    assert alone.decklist.decklist_total == 6
+
+
+@pytest.mark.slow
+def test_made_up_name_image_fails(
+    pinned_card_db: CardDatabase, name_image_unknown_pdf_path: Path
+) -> None:
+    """A name that matches no card is never guessed, with or without text."""
+    data = name_image_unknown_pdf_path.read_bytes()
+    with pytest.raises(ImportFailedError) as alone:
+        parse_inputs(pinned_card_db, data)
+    (problem,) = alone.value.problems
+    assert problem.startswith(
+        "page 1, line 8: the card name in the yellow column is printed as an "
+        "image that reads '"
+    )
+    assert "which matches no known card (a card newer than the card data?)" in (problem)
+    assert "import the text export together with the PDF" in problem
+    with pytest.raises(ImportFailedError) as both:
+        parse_inputs(pinned_card_db, data, NAME_IMAGES_TEXT)
+    assert "Riches of Trōpal-Dhani (yellow): PDF 0, text export 1" in (
+        both.value.problems
+    )
+
+
+@pytest.mark.slow
+def test_name_images_without_ocr_model(
+    pinned_card_db: CardDatabase,
+    name_images_pdf_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """No usable model: a PDF alone fails safely; with the text export it works."""
+    monkeypatch.setattr(name_images, "OCR_DIR", tmp_path)
+    data = name_images_pdf_path.read_bytes()
+    with pytest.raises(ImportFailedError) as alone:
+        parse_inputs(pinned_card_db, data)
+    assert len(alone.value.problems) == 2
+    for problem in alone.value.problems:
+        assert "is printed as an image that can't be read (the text recognition " in (
+            problem
+        )
+    parsed = parse_inputs(pinned_card_db, data, NAME_IMAGES_TEXT)
+    deck = build_deck(pinned_card_db, parsed)
+    assert (deck.decklist.main + deck.decklist.default_loadout)[RICHES] == 1

@@ -35,6 +35,11 @@ from pydantic import BaseModel, ConfigDict
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch, TurnOrder
+from fab_sideboard_companion.importers.fabrary.name_images import (
+    normalize_name,
+    printed_as_text,
+    read_image_names,
+)
 from fab_sideboard_companion.importers.fabrary.text import split_color
 
 if TYPE_CHECKING:
@@ -199,7 +204,10 @@ class PdfCardLine(BaseModel):
     image: ``name_as_image`` is true and ``name`` is ``""``; card data
     resolves it (the one such name fitting the column), and such lines are
     never merged. ``image_box`` is the image's ``(x0, x1, top, bottom)`` on
-    page ``page`` (points), so the picture can be found again.
+    page ``page`` (points). ``parse_pdf_export`` reads the image with OCR
+    (``name_images.read_image_names``): ``image_text`` is the reading, or
+    ``None`` with the reason in ``image_problem`` (``parse_pdf_pages`` alone
+    leaves both unset).
     """
 
     model_config = ConfigDict(frozen=True, strict=True)
@@ -212,6 +220,8 @@ class PdfCardLine(BaseModel):
     truncated: bool = False
     name_as_image: bool = False
     image_box: tuple[float, float, float, float] | None = None
+    image_text: str | None = None
+    image_problem: str = ""
 
 
 class PdfTurnOrder(StrEnum):
@@ -1017,8 +1027,9 @@ def _dot_pitch(line: _Line) -> Pitch | str:
 
     The dots must start at or after the line's last word (Fabrary places them
     from a kerned width estimate, so they may overlap it), be in one run, be
-    1 to 4 and share one colour. A colour known for another number of dots is a problem; an
-    unknown colour (purple is unseen) leaves the number alone to decide.
+    1 to 4 and share one colour. A colour known for another number of dots
+    is a problem; an unknown colour (purple is unseen) leaves the number
+    alone to decide.
     """
     dots = line.dots
     if dots[0].x0 < line.last_word:
@@ -1131,18 +1142,21 @@ def read_pdf_pages(source: Path | bytes | BinaryIO) -> tuple[PdfPage, ...]:
         OSError: the file can't be read.
 
     """
-    if isinstance(source, Path):
-        data = source.read_bytes()
-    elif isinstance(source, bytes):
-        data = source
-    else:
-        data = source.read()
+    data = _pdf_bytes(source)
     try:
         with pdfplumber.open(io.BytesIO(data)) as pdf:
             return tuple(_page(page) for page in pdf.pages)
     except _DAMAGED_PDF as error:
         msg = f"not a PDF file, or a damaged one ({error}); export it again"
         raise FabraryPdfError([msg]) from error
+
+
+def _pdf_bytes(source: Path | bytes | BinaryIO) -> bytes:
+    if isinstance(source, Path):
+        return source.read_bytes()
+    if isinstance(source, bytes):
+        return source
+    return source.read()
 
 
 def _page(page: Page) -> PdfPage:
@@ -1198,12 +1212,16 @@ def _colour(value: object) -> tuple[float, ...]:
 def parse_pdf_export(source: Path | bytes | BinaryIO) -> FabraryPdfExport:
     """Read and parse a Fabrary PDF export (a path, its bytes or a file).
 
+    Sheet names printed as images are then read with OCR
+    (``read_image_names``); a reading problem stays on the line.
+
     Raises:
         FabraryPdfError: not a PDF, or every problem found in it (see
             ``parse_pdf_pages``).
 
     """
-    return parse_pdf_pages(read_pdf_pages(source))
+    data = _pdf_bytes(source)
+    return read_image_names(data, parse_pdf_pages(read_pdf_pages(data)))
 
 
 class DecklistDifference(BaseModel):
@@ -1256,7 +1274,33 @@ class DecklistComparison(BaseModel):
 
 IMAGE_NAME = "(a name printed as an image)"
 """How ``compare_decklists`` names a sheet entry drawn as an image that
-matches no single text export name."""
+matches no single text export name (with its reading, if any)."""
+
+_Bucket = tuple[str, tuple[Pitch, ...]]
+
+
+def _pictured_key(
+    line: PdfCardLine,
+    pitches: tuple[Pitch, ...],
+    text_keys: Iterable[_Bucket],
+    printed: set[_Bucket],
+) -> _Bucket:
+    """Return the text export name a sheet entry drawn as an image stands for."""
+    names = [
+        (name, bucket)
+        for name, bucket in text_keys
+        if bucket == pitches
+        and not printed_as_text(name)
+        and (name, bucket) not in printed
+    ]
+    if line.image_text is not None:
+        reading = normalize_name(line.image_text)
+        names = [key for key in names if normalize_name(key[0]) == reading]
+    if len(names) == 1:
+        return names[0]
+    if line.image_text is None:
+        return IMAGE_NAME, pitches
+    return f"{IMAGE_NAME.removesuffix(')')} reading {line.image_text!r})", pitches
 
 
 def _bucket(pitch: Pitch) -> tuple[Pitch, ...]:
@@ -1274,10 +1318,12 @@ def compare_decklists(
     tell them apart), as are equipment entries. A PDF name that may be cut
     matches the same text name, else the one text name starting with it
     (dots removed, same pitches); with none or several it is reported as
-    printed. A name printed as an image (``name_as_image``) matches the one
-    text name with a non-ASCII letter (same pitches) that the sheet doesn't
-    print as text; else it is reported as ``IMAGE_NAME``. It never raises:
-    the caller decides what a mismatch means.
+    printed. A name printed as an image (``name_as_image``) matches the
+    text names (same pitches) that the PDF font can't print and the sheet
+    doesn't list as text; when it was read (``image_text``) only one whose
+    ``normalize_name`` equals the reading's. With exactly one match it is
+    that name, else it is reported as ``IMAGE_NAME`` (with the reading). It
+    never raises: the caller decides what a mismatch means.
     """
     counts: dict[tuple[str, tuple[Pitch, ...]], list[int]] = {}
     for card in text.lines:
@@ -1292,14 +1338,7 @@ def compare_decklists(
     for line in pdf.lines:
         key = (line.name, _bucket(line.column.pitches[-1]))
         if line.name_as_image:
-            pictured = [
-                (name, pitches)
-                for name, pitches in text_keys
-                if pitches == key[1]
-                and not name.isascii()
-                and (name, pitches) not in printed
-            ]
-            key = pictured[0] if len(pictured) == 1 else (IMAGE_NAME, key[1])
+            key = _pictured_key(line, key[1], text_keys, printed)
         elif line.truncated and key not in counts:
             prefix = line.name
             for ellipsis in _ELLIPSES:

@@ -21,6 +21,10 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format
+from fab_sideboard_companion.importers.fabrary.name_images import (
+    normalize_name,
+    printed_as_text,
+)
 from fab_sideboard_companion.importers.fabrary.pdf import (
     ChangeAction,
     SheetColumn,
@@ -49,6 +53,10 @@ _MAX_LISTED = 5
 _MISSING_HINT = (
     "it is not in the pinned card data (a card from a newer set can't be "
     "imported until the card data is updated)"
+)
+_TEXT_TOO = (
+    "import the text export together with the PDF (Fabrary prints a name with "
+    "letters its PDF font lacks, such as 'ō', as an image)"
 )
 _NOTE_HINT = (
     "if this line is really the start of the matchup's note (a note starting "
@@ -155,37 +163,45 @@ def _kind_fits(card: Card, column: SheetColumn) -> bool:
 def _pictured_versions(line: PdfCardLine, database: CardDatabase) -> list[Card]:
     """Return the versions of a card whose sheet name is drawn as an image.
 
-    Fabrary draws a name its PDF font can't print as an image, so the name
-    must have a non-ASCII letter. It is the one such name with a version
-    fitting the column by pitch and kind (``_kind_fits``).
+    Fabrary draws a name its PDF font can't print (a letter outside
+    Windows-1252) as an image. The candidates are such names with a version
+    fitting the column by pitch and kind (``_kind_fits``); the OCR reading
+    (``image_text``) must equal exactly one of them after ``normalize_name``.
+    Never a guess: no reading, no match or several matches fail.
 
     Raises:
-        FabraryDeckError: no such name, or several.
+        FabraryDeckError: the image wasn't read, or the reading matches no
+            candidate (maybe a card newer than the card data) or several.
 
     """
-    where = f"page {line.page}, line {line.line}"
+    what = (
+        f"page {line.page}, line {line.line}: the card name in the {line.column} "
+        "column is printed as an image"
+    )
+    if line.image_text is None:
+        why = line.image_problem or "it was not read"
+        msg = f"{what} that can't be read ({why}); {_TEXT_TOO}"
+        raise FabraryDeckError([msg])
+    reading = normalize_name(line.image_text)
     names = {
         card.key.name
         for card in database
-        if not card.key.name.isascii()
+        if not printed_as_text(card.key.name)
         and _fits(card, line.column)
         and _kind_fits(card, line.column)
+        and normalize_name(card.key.name) == reading
     }
-    what = (
-        f"{where}: the card name in the {line.column} column is printed as an "
-        "image (Fabrary does this for names with letters its PDF font lacks, "
-        "such as 'ō')"
-    )
-    if not names:
+    if len(names) == 1:
+        return database.by_name(names.pop())
+    reads = f"{what} that reads {line.image_text!r}"
+    if names:
+        msg = f"{reads}, which matches several cards ({_listed(names)}); {_TEXT_TOO}"
+    else:
         msg = (
-            f"{what}, and no card with such a name fits the {line.column} column; "
-            f"{_MISSING_HINT}"
+            f"{reads}, which matches no known card (a card newer than the card "
+            f"data?); {_TEXT_TOO}"
         )
-        raise FabraryDeckError([msg])
-    if len(names) > 1:
-        msg = f"{what}; it could be any of {_listed(names)}: import the text export too"
-        raise FabraryDeckError([msg])
-    return database.by_name(names.pop())
+    raise FabraryDeckError([msg])
 
 
 def _sheet_versions(line: PdfCardLine, database: CardDatabase) -> list[Card]:
@@ -235,8 +251,8 @@ def resolve_sheet_line(line: PdfCardLine, database: CardDatabase) -> CardKey:
 
     The name is matched exactly first (real names end in "..." too), then, for
     a name that may be cut (``truncated``), as the one card name starting with
-    it (dots removed); a name drawn as an image (``name_as_image``) as the one
-    non-ASCII name fitting the column. The column bounds the pitch; in the "white or red"
+    it (dots removed); a name drawn as an image (``name_as_image``) by its OCR
+    reading (``_pictured_versions``). The column bounds the pitch; in the "white or red"
     column the one version, pitchless or red, that is not a token is taken.
     When every fitting version is a token, the one token is taken (routing
     drops it with a warning, as for a text export; owner decision 2026-11-13).

@@ -17,6 +17,7 @@ task. When asked to "do the next item", start from "Next up". When a task is fin
 - Import: Fabrary's text export (name, format, decklist, optional link) and/or PDF export (decklist + matchups),
   never its API (`docs/fabrary.md`).
   HTTP: httpx, only in the card-data fetch scripts. Card data: pinned flesh-and-blood-cards data set in `data/cards/`.
+  OCR (PDF names printed as images): tesserocr + pinned model in `data/ocr/` (`importers/CLAUDE.md`).
 - Validation of external data (parsed Fabrary exports, card DB JSON): pydantic, so format changes fail loudly at import.
 
 Tests mirror the package layout under `tests/`.

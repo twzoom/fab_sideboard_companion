@@ -23,6 +23,8 @@ PDF_FIXTURES = (
     "cindra_dots.pdf",
     "levia.pdf",
     "soul_of_existence.pdf",
+    "name_images.pdf",
+    "name_image_unknown.pdf",
 )
 
 
@@ -43,8 +45,14 @@ def test_pdf_personal_fields_are_blank(fabrary_dir: Path, name: str) -> None:
     assert lines[3].endswith(" Event")
 
 
-COMPOSED = {"cindra_dots.pdf"}
-"""Fixtures put together from two exports' pages with pypdfium2 (its producer)."""
+PRODUCERS = {
+    "cindra_dots.pdf": "PDFium",
+    "name_images.pdf": "fab-sideboard-companion synthetic test fixture",
+    "name_image_unknown.pdf": "fab-sideboard-companion synthetic test fixture",
+}
+"""Producers of the fixtures that are not plain Fabrary exports (jsPDF):
+``cindra_dots.pdf`` joins two exports' pages with pypdfium2; the name-image
+fixtures are written by a script (``docs/fabrary.md``)."""
 
 
 @pytest.mark.parametrize("name", PDF_FIXTURES)
@@ -53,9 +61,11 @@ def test_pdf_metadata_holds_no_personal_data(fabrary_dir: Path, name: str) -> No
     with pdfplumber.open(fabrary_dir / name) as pdf:
         metadata = pdf.metadata
     assert set(metadata) <= {"Producer", "CreationDate"}
-    producer = "PDFium" if name in COMPOSED else "jsPDF"
-    assert metadata["Producer"].startswith(producer)
-    assert b"<x:xmpmeta" not in (fabrary_dir / name).read_bytes()
+    assert metadata["Producer"].startswith(PRODUCERS.get(name, "jsPDF"))
+    data = (fabrary_dir / name).read_bytes()
+    assert b"<x:xmpmeta" not in data
+    if name.startswith("name_image"):
+        assert b"/ID" not in data  # written by a script: no file identifier
 
 
 def test_no_real_deck_links(fabrary_dir: Path) -> None:

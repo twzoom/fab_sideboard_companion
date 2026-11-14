@@ -1327,22 +1327,71 @@ def test_lone_count_without_its_image_fails(image: PdfImage) -> None:
     assert "page 1, line 11: cannot parse '1'" in errors_of([page])
 
 
+def _read_as(pdf: FabraryPdfExport, reading: str) -> FabraryPdfExport:
+    """Return ``pdf`` with every yellow image name read as ``reading``."""
+    lines = tuple(
+        line.model_copy(update={"image_text": reading})
+        if line.name_as_image and line.column is SheetColumn.YELLOW
+        else line
+        for line in pdf.lines
+    )
+    return pdf.model_copy(update={"lines": lines})
+
+
+IMAGE_TEXT_EXPORT = """Name: X
+Hero: Dorinthea Ironsong
+Format: Classic Constructed
+
+Arena cards
+1x Dawnblade
+1x Helm
+1x Twelve Petal Kāṣāya
+
+Deck cards
+3x Foo (red)
+2x Bar (yellow)
+1x Baz (blue)
+1x Qux (red)
+3x Foo (blue)
+2x Riches of Trōpal-Dhani (yellow)
+1x Tremor of íArathael (yellow)
+1x Potion of Déjà Vu (blue)
+"""
+"""Matches the ``NAME_IMAGES`` sheet with Tremor and Potion printed as text."""
+
+
 def test_image_name_compared_with_the_text_export() -> None:
-    page = name_images(sheet(NAME_IMAGES, NAME_IMAGE_ROWS))
-    pdf = parse_pdf_pages([page])
-    head = "Name: X\nHero: Dorinthea Ironsong\nFormat: Classic Constructed\n\n"
-    body = (
-        "Arena cards\n1x Dawnblade\n1x Helm\n1x Twelve Petal Kāṣāya\n\n"
-        "Deck cards\n3x Foo (red)\n2x Bar (yellow)\n1x Baz (blue)\n1x Qux (red)\n"
-        "3x Foo (blue)\n2x Riches of Trōpal-Dhani (yellow)\n"
+    """Text names the PDF font can print (é, í) are never image candidates."""
+    rows = (
+        *NAME_IMAGE_ROWS,
+        (344.0, [(205.7, "1 Tremor of íArathael")]),
+        (344.0, [(375.8, "1 Potion of Déjà Vu")]),
     )
-    assert compare_decklists(pdf, parse_text_export(head + body)).matches
-    two = body.replace(
+    swap = {
+        **NAME_IMAGES,
+        "2 Total Pitch 2": "5 Total Pitch 2",
+        "4 Total Pitch 3": "5 Total Pitch 3",
+        "Total cards: 12": "Total cards: 17",
+    }
+    pdf = parse_pdf_pages([name_images(sheet(swap, rows))])
+    text = parse_text_export(IMAGE_TEXT_EXPORT)
+    # Unread (no OCR): the one such text name of the pitch, Tremor excluded.
+    assert compare_decklists(pdf, text).matches
+    assert compare_decklists(_read_as(pdf, "Riches of Tropal-Dhani"), text).matches
+    misread = compare_decklists(_read_as(pdf, "Riches of Tropal-Dhanu"), text)
+    unread = f"{IMAGE_NAME.removesuffix(')')} reading 'Riches of Tropal-Dhanu')"
+    assert misread.messages() == (
+        f"{unread} (yellow): PDF 2, text export 0",
+        "Riches of Trōpal-Dhani (yellow): PDF 0, text export 2",
+    )
+    other = IMAGE_TEXT_EXPORT.replace(
         "2x Riches of Trōpal-Dhani (yellow)",
-        "1x Riches of Trōpal-Dhani (yellow)\n1x Tremor of íArathael (yellow)",
+        "1x Riches of Trōpal-Dhani (yellow)\n1x Ōna (yellow)",
     )
-    assert compare_decklists(pdf, parse_text_export(head + two)).messages() == (
+    assert compare_decklists(pdf, parse_text_export(other)).messages() == (
         f"{IMAGE_NAME} (yellow): PDF 2, text export 0",
         "Riches of Trōpal-Dhani (yellow): PDF 0, text export 1",
-        "Tremor of íArathael (yellow): PDF 0, text export 1",
+        "Ōna (yellow): PDF 0, text export 1",
     )
+    read = compare_decklists(_read_as(pdf, "Riches of Tropal-Dhani"), text)
+    assert read.matches

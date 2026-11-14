@@ -59,6 +59,23 @@ def cindra_dots_pdf_path() -> Path:
 
 
 @pytest.fixture(scope="session")
+def name_images_pdf_path() -> Path:
+    """Return a synthetic sheet whose names Riches and Kāṣāya are images.
+
+    The yellow "Riches of Trōpal-Dhani" image is the real one from an owner's
+    export (only that image); the equipment "Twelve Petal Kāṣāya" is rendered.
+    Hero Cindra, 6 cards, no matchups (``docs/fabrary.md``).
+    """
+    return FABRARY_DIR / "name_images.pdf"
+
+
+@pytest.fixture(scope="session")
+def name_image_unknown_pdf_path() -> Path:
+    """Return ``name_images.pdf`` with a made-up yellow name image instead."""
+    return FABRARY_DIR / "name_image_unknown.pdf"
+
+
+@pytest.fixture(scope="session")
 def cindra_text() -> str:
     """Return the Cindra deck's text export (80 cards, CC)."""
     return (FABRARY_DIR / "cindra_overflow.txt").read_text(encoding="utf-8")

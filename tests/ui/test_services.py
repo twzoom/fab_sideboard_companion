@@ -313,6 +313,20 @@ def test_dropped_dot_style_pdf_parses(
 
 
 @pytest.mark.slow
+def test_dropped_pdf_with_name_images_parses(
+    monkeypatch: pytest.MonkeyPatch, engine: Engine, pinned_card_db: CardDatabase
+) -> None:
+    """Names the PDF prints as images are read with OCR (M1 check)."""
+    found = services.Library(engine, pinned_card_db)
+    monkeypatch.setattr(services, "library", lambda: found)
+    data = (FABRARY / "name_images.pdf").read_bytes()
+    parsed = services.parse_inputs(None, DroppedFile("names.pdf", len(data), data))
+    assert parsed.pdf is not None
+    staged = services.stage_sync(parsed, NEW_DECK)
+    assert staged.decklist.main[CardKey("Riches of Trōpal-Dhani", Pitch.YELLOW)] == 1
+
+
+@pytest.mark.slow
 def test_library_holds_the_pinned_card_data(
     pinned_card_db: CardDatabase, tmp_path: Path
 ) -> None:

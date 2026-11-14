@@ -18,6 +18,12 @@ Legality and bans come from a snapshot of the official card vault, committed in 
 and pinned by `data/cards/legality.sha256`, so setup needs no extra step. To refresh it (owner only, about
 80 requests to the vault): `uv run python scripts/fetch_legality.py`.
 
+Card names a Fabrary PDF prints as images (letters its font lacks, such as "ō") are read with Tesseract
+OCR: `tesserocr` is a core dependency (its wheels bundle Tesseract; about 57 MB installed on Windows),
+and the model `data/ocr/eng.traineddata` (tessdata_fast 4.1.0, Apache-2.0, 4 MB) is committed and
+pinned by `data/ocr/model.sha256`, checked before every use. To restore it:
+`uv run python scripts/fetch_ocr_model.py`.
+
 ## Database
 
 Decks live in one SQLite file, `library.db`, in the OS user data folder (on Windows

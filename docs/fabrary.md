@@ -150,19 +150,29 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   leaves the count to decide.
   Dots on any other line, on no line or on the sheet fail ("unknown layout"). Both styles give the same keys
   (fixture `cindra_dots.pdf` parses equal to `cindra_overflow.pdf`).
-- **Names drawn as images** (both styles): a name with letters the PDF's Times font can't print ("Riches of
-  Trōpal-Dhani", ō) is a JPEG of the name where the text would be; the count stays text. The image is as wide as
-  the name set in Times 10.5 pt (99.5 vs 99.7 pt). The parser keeps a lone count followed by an image on its line
-  in the same column as `PdfCardLine(name="", name_as_image=True)` (never merged; `image_box` keeps the image's
-  x0, x1, top, bottom on its page for a later fix). Card data resolves it as the one name with a non-ASCII letter
-  fitting the column by pitch and kind (equipment table: equipment, weapons, Demi-Heroes; pitch columns: deck
-  cards); several (yellow: Riches of Trōpal-Dhani or Tremor of íArathael) or none fail and ask for the text
-  export, which `compare_decklists`
-  matches by the one such text name in the same pitch bucket that the sheet doesn't print as text. Pinned v8.2.0
-  has 7 non-ASCII names (only Riches and Twelve Petal Kāṣāya fall outside Windows-1252; whether names with
-  é/í are printed as text is unknown). An image on a matchup change line is an error (unseen). **Open (review,
-  2026-11-14):** the PDF-only resolution picks a wrong card when the real one is missing from the pinned data;
-  the owner is looking into reading the image (OCR) first.
+- **Names drawn as images** (both styles): jsPDF prints text in Times-Roman with WinAnsi (Windows-1252), so
+  accented letters such as é, í and ’ print as text, but a name with a letter outside Windows-1252 ("Riches of
+  Trōpal-Dhani", ō) is a raster JPEG of the name (drawn by the browser in the user's serif font, about
+  quality 85, 4 px/pt: 398x59 px for a 99.5x14.75 pt box) where the text would be; the count stays text. Pinned
+  v8.2.0 has 7 non-ASCII names but only 2 outside Windows-1252: Riches of Trōpal-Dhani (yellow) and Twelve
+  Petal Kāṣāya (pitchless equipment). The parser keeps a lone count followed by an image on its line in the same
+  column as `PdfCardLine(name="", name_as_image=True, image_box=...)` (never merged).
+- **Reading them (owner decision 2026-11-14, after an OCR evaluation):** `parse_pdf_export` reads each such image
+  with Tesseract (`tesserocr`, single-line mode, tessdata_fast `eng` model pinned in `data/ocr/`): from the
+  image's own JPEG pixels, else a 576 dpi render of the box (288 dpi, the images' own resolution, blurs when the
+  box isn't on whole pixels: "Dhani" read as "Dhan1"). The reading goes into `image_text` (ō comes back as o:
+  "Riches of Tropal-Dhani"). Card data accepts it only if, after `normalize_name` (accents dropped, casefold,
+  curly apostrophes and other dashes made plain, whitespace collapsed), it equals exactly one candidate: a name
+  outside Windows-1252 whose version fits the column by pitch and kind (equipment table: equipment, weapons,
+  Demi-Heroes; pitch columns: deck cards; never heroes, tokens or back faces). No match (a card newer than the
+  card data, or a misreading), several matches, nothing read or an unusable model (missing, wrong hash,
+  Tesseract can't start) fail naming page, column and line and ask for the text export; never a guess. The
+  evaluation (real image + 56 rendered names in 4 serif fonts, incl. 7 made-up "newer" names) gave no wrong
+  pick: misses all failed safely. With a text export the text decklist is used and `compare_decklists` matches
+  the image to the text names (same pitch, outside Windows-1252, not printed as text on the sheet) whose
+  normalised name equals the reading; unread (no usable model), to the one such name. A width check against the
+  font was left out: the browser's font differs per OS and ō/ṣ have no Times metrics. An image on a matchup
+  change line is an error (unseen).
 - Parser: `importers/fabrary/pdf.py` (`parse_pdf_export`, `compare_decklists` for the cross-check against the
   text export). It never returns or quotes the personal fields; errors name page, column and line.
 
@@ -248,3 +258,10 @@ Kept in case Fabrary grants access later.
   (matchups only, no personal data) of the owner's dot-style export of the same deck, joined with pypdfium2
   (`PdfDocument.import_pages`, Producer "PDFium"). Checked before committing: page 1's header equals the redacted
   fixture's, and none of the source's personal values occur in the file's text, streams or metadata.
+- `name_images.pdf` and `name_image_unknown.pdf` are synthetic one-page sheets (hero Cindra, 6 cards, blank
+  personal fields, no /ID, Producer "fab-sideboard-companion synthetic test fixture") written by a scratch
+  script: Times-Roman text laid out like Fabrary's sheet plus JPEG images. The yellow "Riches of Trōpal-Dhani"
+  image in `name_images.pdf` is the real image stream from an owner's export (only that stream: JFIF + sRGB
+  profile, no EXIF or comments); "Twelve Petal Kāṣāya" and the made-up "Riches of Trōpal-Dhanu" (in
+  `name_image_unknown.pdf`) are rendered in Liberation Serif at 4 px/pt, JPEG quality 85. Checked before
+  committing: none of the source export's personal values occur in the bytes, and no links or ids.

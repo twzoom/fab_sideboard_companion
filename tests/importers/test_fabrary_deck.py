@@ -16,6 +16,7 @@ from fab_sideboard_companion.importers.fabrary.deck import (
     deck_from_exports,
     resolve_sheet_line,
 )
+from fab_sideboard_companion.importers.fabrary.name_images import printed_as_text
 from fab_sideboard_companion.importers.fabrary.pdf import (
     ChangeAction,
     FabraryMatchup,
@@ -766,41 +767,127 @@ def test_dot_style_pdf_builds_the_same_deck(
     assert both.decklist == dots.decklist
 
 
-def pictured(column: SheetColumn) -> PdfCardLine:
-    """Return a sheet line whose name is printed as an image."""
+def pictured(
+    column: SheetColumn, reading: str | None, problem: str = ""
+) -> PdfCardLine:
+    """Return a sheet line whose name is an image that OCR read as ``reading``."""
     return PdfCardLine(
-        name="", count=1, column=column, page=1, line=7, name_as_image=True
+        name="",
+        count=1,
+        column=column,
+        page=1,
+        line=7,
+        name_as_image=True,
+        image_box=(223.4, 322.9, 269.2, 283.95),
+        image_text=reading,
+        image_problem=problem,
+    )
+
+
+RICHES = CardKey("Riches of Trōpal-Dhani", Pitch.YELLOW)
+KASAYA = CardKey("Twelve Petal Kāṣāya")
+TREMOR = CardKey("Tremor of íArathael", Pitch.YELLOW)
+
+
+@pytest.fixture
+def image_db(card_db: CardDatabase) -> CardDatabase:
+    """Return the sample cards plus copies named like the image-name cards.
+
+    Riches and Tremor are copies of a yellow deck card, Kāṣāya of an
+    equipment; "Ōna" and "Ŏna" (both outside Windows-1252) read the same.
+    """
+    deck_card = card_db.get(STEELBLADE)
+    equipment = card_db.get(CardKey("Arcane Lantern"))
+    copies = {
+        RICHES: deck_card,
+        TREMOR: deck_card,
+        CardKey("Ōna", Pitch.YELLOW): deck_card,
+        CardKey("Ŏna", Pitch.YELLOW): deck_card,
+        KASAYA: equipment,
+    }
+    cards = {card.key: card for card in card_db}
+    cards |= {key: card.model_copy(update={"key": key}) for key, card in copies.items()}
+    return CardDatabase(cards)
+
+
+def _image_error(line: PdfCardLine, database: CardDatabase) -> str:
+    with pytest.raises(FabraryDeckError) as info:
+        resolve_sheet_line(line, database)
+    (error,) = info.value.errors
+    return error
+
+
+TEXT_TOO = (
+    "import the text export together with the PDF (Fabrary prints a name with "
+    "letters its PDF font lacks, such as 'ō', as an image)"
+)
+
+
+def test_name_image_resolved_by_its_reading(image_db: CardDatabase) -> None:
+    """The reading must equal one candidate after normalising (owner decision)."""
+    yellow = SheetColumn.YELLOW
+    assert resolve_sheet_line(pictured(yellow, "Riches of Tropal-Dhani"), image_db) == (
+        RICHES
+    )
+    en_dash = chr(0x2013)
+    loose = pictured(yellow, f"  riches OF  TRŌPAL{en_dash}dhani ")
+    assert resolve_sheet_line(loose, image_db) == RICHES
+    equipment = pictured(SheetColumn.EQUIPMENT, "Twelve Petal Kasaya")
+    assert resolve_sheet_line(equipment, image_db) == KASAYA
+
+
+@pytest.mark.parametrize(
+    ("column", "reading", "end"),
+    [
+        # A made-up (newer) name: no candidate reads like it.
+        (SheetColumn.YELLOW, "Riches of Tropal-Dhanu", "matches no known card"),
+        # "í" is in Windows-1252, so Tremor prints as text: never a candidate.
+        (SheetColumn.YELLOW, "Tremor of iArathael", "matches no known card"),
+        # The column bounds pitch and kind: equipment is no pitch-column card.
+        (SheetColumn.WHITE_OR_RED, "Twelve Petal Kasaya", "matches no known card"),
+        (SheetColumn.EQUIPMENT, "Riches of Tropal-Dhani", "matches no known card"),
+    ],
+)
+def test_name_image_without_a_match_fails(
+    image_db: CardDatabase, column: SheetColumn, reading: str, end: str
+) -> None:
+    error = _image_error(pictured(column, reading), image_db)
+    assert error == (
+        f"page 1, line 7: the card name in the {column} column is printed as an "
+        f"image that reads {reading!r}, which {end} (a card newer than the card "
+        f"data?); {TEXT_TOO}"
+    )
+
+
+def test_name_image_matching_several_cards_fails(image_db: CardDatabase) -> None:
+    error = _image_error(pictured(SheetColumn.YELLOW, "Ona"), image_db)
+    assert error == (
+        "page 1, line 7: the card name in the yellow column is printed as an image "
+        f"that reads 'Ona', which matches several cards ('Ōna', 'Ŏna'); {TEXT_TOO}"
+    )
+
+
+def test_unread_name_image_fails(image_db: CardDatabase) -> None:
+    line = pictured(SheetColumn.YELLOW, None, "no text could be read in it")
+    assert _image_error(line, image_db) == (
+        "page 1, line 7: the card name in the yellow column is printed as an image "
+        f"that can't be read (no text could be read in it); {TEXT_TOO}"
+    )
+    assert "(it was not read)" in _image_error(
+        pictured(SheetColumn.YELLOW, None), image_db
     )
 
 
 @pytest.mark.slow
-def test_name_printed_as_image_resolution(pinned_card_db: CardDatabase) -> None:
-    """The one non-ASCII name fitting the column (pinned v8.2.0), else an error.
-
-    The column bounds the kind too: the pitchless equipment Twelve Petal Kāṣāya
-    is no candidate in the "white or red" column, so that is Tremor (red).
-    """
-    equipment = resolve_sheet_line(pictured(SheetColumn.EQUIPMENT), pinned_card_db)
-    assert equipment == CardKey("Twelve Petal Kāṣāya")
-    red = resolve_sheet_line(pictured(SheetColumn.WHITE_OR_RED), pinned_card_db)
-    assert red == CardKey("Tremor of íArathael", Pitch.RED)
-
-    def what(column: str) -> str:
-        return (
-            f"page 1, line 7: the card name in the {column} column is printed as "
-            "an image (Fabrary does this for names with letters its PDF font "
-            "lacks, such as 'ō')"
-        )
-
-    with pytest.raises(FabraryDeckError) as info:
-        resolve_sheet_line(pictured(SheetColumn.YELLOW), pinned_card_db)
-    names = "'Riches of Trōpal-Dhani', 'Tremor of íArathael'"
-    assert info.value.errors == (
-        f"{what('yellow')}; it could be any of {names}: import the text export too",
-    )
-    with pytest.raises(FabraryDeckError) as info:
-        resolve_sheet_line(pictured(SheetColumn.PURPLE), pinned_card_db)
-    assert info.value.errors[0].startswith(
-        f"{what('purple')}, and no card with such a name fits the purple column; "
-        "it is not in the pinned card data"
-    )
+def test_name_images_in_the_pinned_data(pinned_card_db: CardDatabase) -> None:
+    """Pinned v8.2.0: only Riches and Kāṣāya fall outside Windows-1252."""
+    yellow = pictured(SheetColumn.YELLOW, "Riches of Tropal-Dhani")
+    assert resolve_sheet_line(yellow, pinned_card_db) == RICHES
+    equipment = pictured(SheetColumn.EQUIPMENT, "Twelve Petal Kasaya")
+    assert resolve_sheet_line(equipment, pinned_card_db) == KASAYA
+    tremor = pictured(SheetColumn.YELLOW, "Tremor of iArathael")
+    assert "matches no known card" in _image_error(tremor, pinned_card_db)
+    outside = {
+        card.key.name for card in pinned_card_db if not printed_as_text(card.key.name)
+    }
+    assert outside == {RICHES.name, KASAYA.name}

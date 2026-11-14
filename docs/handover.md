@@ -15,9 +15,10 @@ version. The working process is the `pm-task-loop` skill (`.claude/skills/pm-tas
   - On local branch **`t27-skeleton`** (from main `78361c3`, nothing committed yet, never push it).
   - No tests, no review round; owner clicks around and asks for changes; then the real T27 build continues
     from it with tests + review and lands on main.
-  - Partial, **untracked** files exist on the branch: `src/fab_sideboard_companion/ui/demo.py`,
-    `ui/fake_engine.py`, `ui/models.py`. Not checked; the IDE showed type warnings (may be stale). A fresh
-    author should inspect them and reuse or replace them.
+  - The interrupted author's partial files (`src/fab_sideboard_companion/ui/demo.py`, `ui/fake_engine.py`,
+    `ui/models.py`) are in **`stash@{0}`** ("t27-skeleton: partial ui files ..."), so the tree passes pyrefly.
+    They had 10 pyrefly errors (`fake_engine.py:221`, `replace(..., **_pdf_extras(pdf))` typed as `object`).
+    A fresh author may `git stash pop` on `t27-skeleton` and reuse them, or drop the stash and start over.
   - Requirements given to the skeleton author (restart with a fresh `opus` author):
     - Screens talk only to `ui/services.py` (shaped like the real T27 calls); the skeleton's implementation returns
       canned data from `ui/demo.py` and keeps state in `st.session_state`. Never touch a DB or FAB_SIDEBOARD_DB.

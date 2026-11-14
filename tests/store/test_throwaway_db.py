@@ -1,7 +1,9 @@
 """Tests for the ``--test-db`` throwaway database (``store/throwaway_db.py``)."""
 
+import os
 import sqlite3
 import sys
+import time
 from contextlib import closing
 from typing import TYPE_CHECKING
 
@@ -22,13 +24,20 @@ if TYPE_CHECKING:
     from types import SimpleNamespace
 
 
+def age(folder: Path) -> Path:
+    """Make ``folder`` older than the cleanup's grace period."""
+    old = time.time() - throwaway_db.GRACE_SECONDS - 60
+    os.utime(folder, (old, old))
+    return folder
+
+
 def leftover(base: Path, name: str = "dead", *files: str) -> Path:
-    """Make a throwaway folder as a killed run leaves it."""
+    """Make a throwaway folder as a killed run leaves it (old enough to clean)."""
     folder = base / f"{PREFIX}{name}"
     folder.mkdir()
     for file in files or (DB_NAME, f"{DB_NAME}-journal", LOCK_NAME):
         (folder / file).write_bytes(b"x")
-    return folder
+    return age(folder)
 
 
 def test_database_file_is_made_once(
@@ -96,6 +105,7 @@ def test_folder_in_use_is_kept(tmp_path: Path) -> None:
         )
     finally:
         handle.close()
+    age(busy)
     assert remove_leftovers(tmp_path) == [busy]
 
 
@@ -155,3 +165,77 @@ def test_remove_own_folder(throwaway_state: SimpleNamespace) -> None:
 def test_no_folder_no_cleanup(throwaway_state: SimpleNamespace) -> None:
     remove_own_folder()
     assert throwaway_state.calls == []
+
+
+# --- Post-approval nits: start race, re-check, backups ----------------------------
+
+
+def test_young_folder_is_kept(tmp_path: Path) -> None:
+    """A starting run's new folder may not be locked yet (two starts at once)."""
+    young = tmp_path / f"{PREFIX}starting"
+    young.mkdir()
+    assert remove_leftovers(tmp_path) == []
+    assert young.exists()
+    assert remove_leftovers(tmp_path) == []
+    assert remove_leftovers(tmp_path, keep=None) == []
+    age(young)
+    assert remove_leftovers(tmp_path) == [young]
+
+
+def test_new_folder_is_made_again_when_it_vanished(
+    throwaway_state: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_lock = throwaway_db._try_lock
+    tries: list[Path] = []
+
+    def flaky(path: Path) -> object:
+        tries.append(path)
+        if len(tries) == 1:
+            path.parent.rmdir()  # another start's cleanup got there first
+            raise FileNotFoundError(path)
+        if len(tries) == 2:
+            return None  # or locked it
+        return real_lock(path)
+
+    monkeypatch.setattr(throwaway_db, "_try_lock", flaky)
+    path = database_file()
+    assert len(tries) == 3
+    assert path.parent == tries[-1].parent
+    assert (path.parent / LOCK_NAME).exists()
+
+
+def test_no_folder_after_all_attempts_is_an_error(
+    throwaway_state: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(throwaway_db, "_try_lock", lambda _path: None)
+    with pytest.raises(OSError, match="Could not make a test database folder"):
+        database_file()
+    assert throwaway_state.folder is None
+    assert throwaway_state.calls == []
+
+
+def test_contents_are_checked_again_once_locked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = leftover(tmp_path, "changing")
+    real_lock = throwaway_db._try_lock
+
+    def lock_then_add(path: Path) -> object:
+        handle = real_lock(path)
+        (folder / "notes.txt").write_text("arrived late", encoding="utf-8")
+        return handle
+
+    monkeypatch.setattr(throwaway_db, "_try_lock", lock_then_add)
+    assert remove_leftovers(tmp_path) == []
+    assert (folder / DB_NAME).exists()
+    assert (folder / "notes.txt").exists()
+
+
+def test_backups_count_as_the_databases_files(tmp_path: Path) -> None:
+    """An upgrade (after "Clear cache") can leave a backup next to the DB."""
+    backup = f"{DB_NAME}.20261114T010203123456Z.bak"
+    numbered = f"{DB_NAME}.20261114T010203123456Z-2.bak"
+    dead = leftover(tmp_path, "upgraded", DB_NAME, backup, numbered, LOCK_NAME)
+    odd = leftover(tmp_path, "odd", DB_NAME, f"{DB_NAME}.old.bak", LOCK_NAME)
+    assert remove_leftovers(tmp_path) == [dead]
+    assert (odd / f"{DB_NAME}.old.bak").exists()

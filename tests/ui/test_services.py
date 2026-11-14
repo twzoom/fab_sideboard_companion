@@ -374,6 +374,11 @@ def test_test_db_survives_a_reimport_of_the_app_modules(
         or name == "fab_sideboard_companion.store.throwaway_db"
     ]
     for name in names:
+        # The re-import binds each fresh module on its parent package
+        # (``fab_sideboard_companion.ui``, ``store.throwaway_db``): restore those.
+        parent, _, attribute = name.rpartition(".")
+        if parent not in names:
+            monkeypatch.setattr(sys.modules[parent], attribute, sys.modules[name])
         monkeypatch.delitem(sys.modules, name)
     fresh = importlib.import_module("fab_sideboard_companion.ui.services")
     assert fresh is not services
@@ -385,3 +390,10 @@ def test_unknown_argument_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sys, "argv", ["app.py", "--nope"])
     with pytest.raises(UsageError, match="--nope"):
         services.app_options()
+
+
+def test_reimport_test_left_the_packages_as_they_were() -> None:
+    """Runs after the re-import test: the packages point at the live modules."""
+    package = importlib.import_module("fab_sideboard_companion.store")
+    assert package.throwaway_db is throwaway_db
+    assert importlib.import_module("fab_sideboard_companion.ui").services is services

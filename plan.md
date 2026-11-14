@@ -1204,6 +1204,11 @@ that is not `Done`.
   leftover folders of killed runs, safely (direct temp children with the prefix, no symlinks/junctions, only
   the DB's files + `in-use.lock`, lock takeable, DB deleted first; failures logged). The exit cleanup is
   injectable (tests record it). An unwritable temp folder gives an error screen with the banner.
+  **Approved in round 2; post-approval nits:** leftover folders younger than 60 s are kept and `database_file`
+  retries a vanished/locked new folder (two starts at once), contents are checked again once locked, backup files
+  (`db.BACKUP_SUFFIX`) count as the database's own, the re-import test restores the package attributes. Owner's
+  `.idea` run configurations no longer put `src` on `PYTHONPATH` (the watcher would re-import `store.models`;
+  gotcha in `ui/CLAUDE.md`).
 
 ---
 

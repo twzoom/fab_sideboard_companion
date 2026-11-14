@@ -11,8 +11,8 @@
     <option name="SDK_NAME" value="C:\dev\fab_sideboard_companion\.venv" />
     <option name="WORKING_DIRECTORY" value="" />
     <option name="IS_MODULE_SDK" value="false" />
-    <option name="ADD_CONTENT_ROOTS" value="true" />
-    <option name="ADD_SOURCE_ROOTS" value="true" />
+    <option name="ADD_CONTENT_ROOTS" value="false" />
+    <option name="ADD_SOURCE_ROOTS" value="false" />
     <option name="RUN_TOOL" value="true" />
     <option name="RUN_AS_SCRIPT" value="false" />
     <option name="SCRIPT_NAME" value="streamlit" />

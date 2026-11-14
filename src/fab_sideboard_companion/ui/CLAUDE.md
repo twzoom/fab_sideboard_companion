@@ -9,6 +9,10 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   `markup.py` (escaping + pitch dots, no Streamlit), `icons.py` (SVG icons from card data), `models.py` (view
   dataclasses), `state.py` (session-state keys and accessors), `flow.py` (import flow steps, catches the library's
   errors), `screens/` (drawing only). Keep logic out of `screens/` (omitted from coverage, tested only by AppTest).
+- Never put `src` on `PYTHONPATH` when running the app (IDE run configurations included: PyCharm's "Add content
+  roots / source roots to PYTHONPATH" must be off). Streamlit's source watcher then watches the whole package and,
+  after any save, re-imports `store.models`: SQLModel raises "Table 'deck' is already defined" and the app is
+  broken until restarted. The editable install already makes the package importable.
 - The screens folder is `screens/`, never `pages/`: Streamlit turns a `pages/` folder next to the entry script
   into page links in the sidebar.
 - Startup: `services.open_library()` runs `upgrade_database()` once per DB path (`st.cache_resource` keyed by the

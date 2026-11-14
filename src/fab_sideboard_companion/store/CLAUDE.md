@@ -58,9 +58,11 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   process. Its state is a `SimpleNamespace` on `sys` (`STATE_NAME`), so re-imports of app modules (Streamlit's
   source watcher) and "Clear cache" can't reset it. The running process holds an OS lock on `in-use.lock`
   (`msvcrt`/`fcntl`). At start, leftover folders are removed only if they are direct children of the temp folder,
-  real directories (no symlink/junction), hold only `library.db[-journal|-wal|-shm]` and the lock file, and their
-  lock can be taken; the DB file is deleted first, so a failure leaves the folder whole. Tests use the root
-  `throwaway_state` fixture (fresh state in tmp, no real `atexit`).
+  real directories (no symlink/junction), at least `GRACE_SECONDS` (60) old (a starting run's folder isn't
+  locked yet; `database_file` also retries `ATTEMPTS` times if its new folder vanishes), hold only
+  `library.db[-journal|-wal|-shm]`, `library.db` + `db.BACKUP_SUFFIX` backups and the lock file (checked again
+  once locked), and their lock can be taken; the DB file is deleted first, so a failure leaves the folder whole.
+  Tests use the root `throwaway_state` fixture (fresh state in tmp, no real `atexit`).
 - Migrations: new one = change models, then with `FAB_SIDEBOARD_DB` at a scratch file run
   `uv run alembic revision --autogenerate -m "<msg>" --rev-id 000N`, rename the file to `000N_<slug>.py` (the ini
   template adds a date), hand-check it (CHECK changes on existing tables are not detected), ruff it. Freeze

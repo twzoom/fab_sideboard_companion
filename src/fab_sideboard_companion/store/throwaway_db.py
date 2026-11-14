@@ -28,11 +28,16 @@ import re
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import IO, TYPE_CHECKING
 
-from fab_sideboard_companion.store.db import DB_FILE_NAME, dispose_engines
+from fab_sideboard_companion.store.db import (
+    BACKUP_SUFFIX,
+    DB_FILE_NAME,
+    dispose_engines,
+)
 
 if sys.platform == "win32":
     import msvcrt
@@ -49,7 +54,14 @@ LOCK_NAME = "in-use.lock"
 STATE_NAME = "_fab_sideboard_companion_throwaway_db"
 """Attribute of ``sys`` holding the process-wide state (see the module doc)."""
 
-_DB_FILES = re.compile(re.escape(DB_NAME) + r"(-journal|-wal|-shm)?")
+_DB_FILES = re.compile(re.escape(DB_NAME) + rf"(?:-journal|-wal|-shm|{BACKUP_SUFFIX})?")
+"""The database's own files: itself, SQLite's journals, ``upgrade_database``
+backups (an upgrade after "Clear cache" can make one)."""
+GRACE_SECONDS = 60
+"""A leftover folder younger than this is kept: it may be a starting run's
+new folder, not locked yet (two ``--test-db`` starts at the same moment)."""
+ATTEMPTS = 3
+"""How often ``database_file`` makes a new folder when the last one vanished."""
 _LOG = logging.getLogger(__name__)
 
 
@@ -109,15 +121,41 @@ def database_file() -> Path:
     with state.guard:
         if state.folder is None:
             base = Path(state.base or tempfile.gettempdir())
-            folder = Path(tempfile.mkdtemp(prefix=PREFIX, dir=base))
-            handle = _try_lock(folder / LOCK_NAME)
-            if handle is None:  # a brand-new folder: nobody else can hold it
-                msg = f"Could not lock the new test database folder {folder}"
-                raise OSError(msg)
+            folder, handle = _new_locked_folder(base)
             state.folder, state.handle = folder, handle
             state.register(remove_own_folder)
             remove_leftovers(base, keep=folder)
         return Path(state.folder) / DB_NAME
+
+
+def _new_locked_folder(base: Path) -> tuple[Path, IO[bytes]]:
+    """Make a new throwaway folder in ``base`` and lock it.
+
+    Another run's cleanup should leave a folder this young alone
+    (``GRACE_SECONDS``); if it vanished or got locked anyway, a new one is
+    made, up to ``ATTEMPTS`` times.
+
+    Raises:
+        OSError: ``base`` can't be written, or no folder could be locked.
+
+    """
+    problem: OSError | None = None
+    for _ in range(ATTEMPTS):
+        folder = Path(tempfile.mkdtemp(prefix=PREFIX, dir=base))
+        try:
+            handle = _try_lock(folder / LOCK_NAME)
+        except FileNotFoundError as error:  # removed before it was locked
+            problem = error
+            continue
+        if handle is not None:
+            return folder, handle
+        problem = OSError(f"Could not lock the new test database folder {folder}")
+    msg = f"Could not make a test database folder in {base}: {problem}"
+    raise OSError(msg)
+
+
+def _is_young(folder: Path) -> bool:
+    return time.time() - folder.stat().st_mtime < GRACE_SECONDS
 
 
 def _contents_are_ours(folder: Path) -> bool:
@@ -162,8 +200,9 @@ def remove_leftovers(base: Path, keep: Path | None = None) -> list[Path]:
 
     Only direct children of ``base`` named ``PREFIX...`` that are real
     directories (not symlinks or junctions), are not ``keep`` (this
-    process's own folder), hold only the database's files and the lock file,
-    and whose lock can be taken (no running ``--test-db`` app holds it). A
+    process's own folder), are at least ``GRACE_SECONDS`` old, hold only the
+    database's files and the lock file (checked again once locked), and
+    whose lock can be taken (no running ``--test-db`` app holds it). A
     folder that fails any check, or whose deletion fails, is logged and kept;
     nothing here raises.
     """
@@ -175,13 +214,19 @@ def remove_leftovers(base: Path, keep: Path | None = None) -> list[Path]:
         return removed
     for child in children:
         try:
-            if not _is_candidate(child, keep) or not _contents_are_ours(child):
+            if (
+                not _is_candidate(child, keep)
+                or _is_young(child)
+                or not _contents_are_ours(child)
+            ):
                 continue
             handle = _try_lock(child / LOCK_NAME)
             if handle is None:
                 _LOG.info("Test database %s is in use; kept", child)
                 continue
             try:
+                if not _contents_are_ours(child):  # changed before the lock
+                    continue
                 _delete_files(child, handle)
             finally:
                 handle.close()

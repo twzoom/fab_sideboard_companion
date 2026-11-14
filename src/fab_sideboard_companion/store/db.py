@@ -40,6 +40,8 @@ DB_FILE_NAME = "library.db"
 _MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 _ENGINES: dict[Path, Engine] = {}
 KEEP_BACKUPS = 5
+BACKUP_SUFFIX = r"\.(\d{8}T\d{12}Z)(?:-(\d+))?\.bak"
+"""Regex of a backup's name after the database name (``<stamp>[-N].bak``)."""
 _MAX_REASON_LENGTH = 200
 _LOG = logging.getLogger(__name__)
 
@@ -272,9 +274,7 @@ def _prune_backups(db_path: Path, newest: Path, keep: int = KEEP_BACKUPS) -> Non
     deleted (open elsewhere) is logged and skipped: the upgrade already
     succeeded, so pruning never raises.
     """
-    pattern = re.compile(
-        rf"{re.escape(db_path.name)}\.(\d{{8}}T\d{{12}}Z)(?:-(\d+))?\.bak"
-    )
+    pattern = re.compile(re.escape(db_path.name) + BACKUP_SUFFIX)
     found: list[tuple[str, int, Path]] = []
     try:
         for candidate in db_path.parent.iterdir():

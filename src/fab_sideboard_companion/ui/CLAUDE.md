@@ -52,12 +52,14 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   guard. Unit tests of services monkeypatch `services.library` with the in-memory engine and the versioned
   sample cards (`tests/ui/conftest.py`). Flow keys (incl. the split editor's `SPLIT_CLAMP` messages) must be in
   `state._FLOW_KEYS`. An autouse fixture sets `sys.argv` to `["app.py"]` (pytest's own argv would be refused
-  as unknown arguments) and gives `services._TEST_DATABASE` a holder in the test's tmp folder.
+  as unknown arguments); the root `throwaway_state` fixture gives `store.throwaway_db` fresh state in the test's
+  tmp folder and records the exit cleanup instead of registering it.
 - Script arguments (`ui/options.py`): Streamlit passes what follows `--` as `sys.argv[1:]`
   (`streamlit run .../app.py -- --test-db`). Only `--test-db` exists; any other argument stops the app with an
   error screen. `--test-db` (owner decision): `services.db_path()` passes a temp file as the path ARGUMENT of
-  `store.db.resolve_db_path` (argument > env > default stays decided there; no env var is set). The file is made
-  once per process in a new `fab-sideboard-test-db-*` temp folder (module state with a lock, not
-  `st.cache_resource`, so "Clear cache" can't swap it mid-run), created at head by the normal `open_library()`,
-  and the folder is deleted at process exit (`atexit`, engines disposed first; only that folder). Every page,
-  error screens included, shows the test-database banner with the escaped path.
+  `store.db.resolve_db_path` (argument > env > default stays decided there; no env var is set). The file comes
+  from `store.throwaway_db` (once per process, cleanup of dead runs' folders; see its module doc and
+  `store/CLAUDE.md`). Never keep process-wide state in a `ui/` module: Streamlit's source watcher evicts
+  changed app modules from `sys.modules` on a save, and a re-import resets their globals. Every page, error
+  screens included, shows the test-database banner with the escaped path; a temp folder that can't be written
+  gives its own error screen.

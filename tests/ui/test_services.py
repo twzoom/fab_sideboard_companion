@@ -1,5 +1,6 @@
 """Tests for the screens' door to the library (``ui/services.py``)."""
 
+import importlib
 import sys
 from collections import Counter
 from typing import TYPE_CHECKING
@@ -25,7 +26,7 @@ from fab_sideboard_companion.domain.enums import (
 from fab_sideboard_companion.formats.validate import DECKLIST_UNDER_MAX
 from fab_sideboard_companion.importers import ImportFailedError
 from fab_sideboard_companion.store import db as store_db
-from fab_sideboard_companion.store import repo
+from fab_sideboard_companion.store import repo, throwaway_db
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.ui import services
 from fab_sideboard_companion.ui.models import ChoiceNeeded, DroppedFile, LoadoutView
@@ -34,6 +35,7 @@ from fab_sideboard_companion.ui.options import UsageError
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
+    from types import SimpleNamespace
 
 LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 """The placeholder deck link of the sample text export (``conftest``)."""
@@ -354,9 +356,29 @@ def test_test_folder_is_removed_at_exit(
     assert path.exists()
     sibling = tmp_path / "keep.txt"
     sibling.write_text("not ours", encoding="utf-8")
-    services._remove_test_folder(path.parent)
+    throwaway_db.remove_own_folder()
     assert not path.parent.exists()
     assert sibling.exists()
+
+
+def test_test_db_survives_a_reimport_of_the_app_modules(
+    monkeypatch: pytest.MonkeyPatch, throwaway_state: SimpleNamespace
+) -> None:
+    """Streamlit evicts changed app modules on a source save: same file after."""
+    monkeypatch.setattr(sys, "argv", ["app.py", "--test-db"])
+    first = services.db_path()
+    names = [
+        name
+        for name in sys.modules
+        if name.startswith("fab_sideboard_companion.ui")
+        or name == "fab_sideboard_companion.store.throwaway_db"
+    ]
+    for name in names:
+        monkeypatch.delitem(sys.modules, name)
+    fresh = importlib.import_module("fab_sideboard_companion.ui.services")
+    assert fresh is not services
+    assert fresh.db_path() == first
+    assert len(throwaway_state.calls) == 1  # one exit cleanup, one folder
 
 
 def test_unknown_argument_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,0 +1,157 @@
+"""Tests for the ``--test-db`` throwaway database (``store/throwaway_db.py``)."""
+
+import sqlite3
+import sys
+from contextlib import closing
+from typing import TYPE_CHECKING
+
+import pytest
+
+from fab_sideboard_companion.store import throwaway_db
+from fab_sideboard_companion.store.throwaway_db import (
+    DB_NAME,
+    LOCK_NAME,
+    PREFIX,
+    database_file,
+    remove_leftovers,
+    remove_own_folder,
+)
+
+if TYPE_CHECKING:
+    from pathlib import Path
+    from types import SimpleNamespace
+
+
+def leftover(base: Path, name: str = "dead", *files: str) -> Path:
+    """Make a throwaway folder as a killed run leaves it."""
+    folder = base / f"{PREFIX}{name}"
+    folder.mkdir()
+    for file in files or (DB_NAME, f"{DB_NAME}-journal", LOCK_NAME):
+        (folder / file).write_bytes(b"x")
+    return folder
+
+
+def test_database_file_is_made_once(
+    throwaway_state: SimpleNamespace, tmp_path: Path
+) -> None:
+    path = database_file()
+    assert path.name == DB_NAME
+    assert path.parent.parent == tmp_path
+    assert path.parent.name.startswith(PREFIX)
+    assert (path.parent / LOCK_NAME).exists()
+    assert database_file() == path
+    assert throwaway_state.calls == [remove_own_folder]
+
+
+def test_state_lives_on_sys(throwaway_state: SimpleNamespace) -> None:
+    """Module re-imports find it: ``sys`` is never re-imported."""
+    assert getattr(sys, throwaway_db.STATE_NAME) is throwaway_state
+
+
+def test_own_folder_is_locked_and_kept(
+    throwaway_state: SimpleNamespace, tmp_path: Path
+) -> None:
+    own = database_file().parent
+    assert remove_leftovers(tmp_path) == []  # its lock is held
+    assert own.exists()
+    assert remove_leftovers(tmp_path, keep=own) == []
+
+
+def test_start_removes_leftovers_of_dead_runs(
+    throwaway_state: SimpleNamespace, tmp_path: Path
+) -> None:
+    dead = leftover(tmp_path)
+    no_lock = leftover(tmp_path, "old", DB_NAME, f"{DB_NAME}-wal", f"{DB_NAME}-shm")
+    empty = leftover(tmp_path, "empty", LOCK_NAME)
+    own = database_file().parent
+    assert not dead.exists()
+    assert not no_lock.exists()
+    assert not empty.exists()
+    assert own.exists()
+
+
+def test_folders_that_are_not_ours_are_kept(tmp_path: Path) -> None:
+    foreign = leftover(tmp_path, "foreign", DB_NAME, "notes.txt")
+    nested = leftover(tmp_path, "nested", DB_NAME)
+    (nested / "sub").mkdir()
+    other_name = tmp_path / "fab-sideboard-other"
+    other_name.mkdir()
+    (other_name / DB_NAME).write_bytes(b"x")
+    a_file = tmp_path / f"{PREFIX}file"
+    a_file.write_bytes(b"x")
+    assert remove_leftovers(tmp_path) == []
+    for kept in (foreign / "notes.txt", nested / "sub", other_name, a_file):
+        assert kept.exists()
+
+
+def test_folder_in_use_is_kept(tmp_path: Path) -> None:
+    """Another running --test-db app holds the lock."""
+    busy = leftover(tmp_path, "busy")
+    handle = throwaway_db._try_lock(busy / LOCK_NAME)
+    assert handle is not None
+    try:
+        assert remove_leftovers(tmp_path) == []
+        assert sorted(p.name for p in busy.iterdir()) == sorted(
+            [DB_NAME, f"{DB_NAME}-journal", LOCK_NAME]
+        )
+    finally:
+        handle.close()
+    assert remove_leftovers(tmp_path) == [busy]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows locks open files")
+def test_open_database_is_kept_whole(tmp_path: Path) -> None:
+    """A DB another process has open can't be deleted: nothing is touched."""
+    folder = leftover(tmp_path, "open", LOCK_NAME)
+    with closing(sqlite3.connect(folder / DB_NAME)) as connection:
+        connection.execute("CREATE TABLE t (x)")
+        connection.commit()
+        (folder / f"{DB_NAME}-wal").write_bytes(b"x")  # after SQLite's own files
+        assert remove_leftovers(tmp_path) == []
+        assert (folder / DB_NAME).exists()
+        assert (folder / f"{DB_NAME}-wal").exists()
+        assert (folder / LOCK_NAME).exists()
+
+
+def test_symlink_is_kept(tmp_path: Path) -> None:
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / DB_NAME).write_bytes(b"x")
+    link = tmp_path / f"{PREFIX}link"
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except OSError:
+        pytest.skip("this system can't create a symlink here")
+    assert remove_leftovers(tmp_path) == []
+    assert (target / DB_NAME).exists()
+    assert link.is_symlink()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="junctions are Windows-only")
+def test_junction_is_kept(tmp_path: Path) -> None:
+    winapi = pytest.importorskip("_winapi")  # Windows-only: makes a junction
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / DB_NAME).write_bytes(b"x")
+    junction = tmp_path / f"{PREFIX}junction"
+    winapi.CreateJunction(str(target), str(junction))
+    assert junction.is_junction()
+    assert remove_leftovers(tmp_path) == []
+    assert (target / DB_NAME).exists()
+
+
+def test_unreadable_base_is_logged(tmp_path: Path) -> None:
+    assert remove_leftovers(tmp_path / "missing") == []
+
+
+def test_remove_own_folder(throwaway_state: SimpleNamespace) -> None:
+    folder = database_file().parent
+    (folder / DB_NAME).write_bytes(b"x")
+    remove_own_folder()
+    assert not folder.exists()
+    remove_own_folder()  # again: nothing left to do
+
+
+def test_no_folder_no_cleanup(throwaway_state: SimpleNamespace) -> None:
+    remove_own_folder()
+    assert throwaway_state.calls == []

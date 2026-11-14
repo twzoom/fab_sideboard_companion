@@ -1198,6 +1198,12 @@ that is not `Done`.
   included. Tests: `tests/ui/test_options.py`, services (`db_path`, made once, env DB untouched, folder removal),
   AppTest (banner, file reused across reruns and sessions, real DB untouched, unknown argument screen, banner on
   the card-data error screen).
+  **`--test-db` review round 1:** the state moved to `store/throwaway_db.py`, kept as a `SimpleNamespace` on `sys`
+  so Streamlit's source watcher re-importing `ui/` (or all of the package, with `PYTHONPATH=src`) after a save
+  keeps the same file (regression test re-imports the modules). Owner decision: a `--test-db` start removes
+  leftover folders of killed runs, safely (direct temp children with the prefix, no symlinks/junctions, only
+  the DB's files + `in-use.lock`, lock takeable, DB deleted first; failures logged). The exit cleanup is
+  injectable (tests record it). An unwritable temp folder gives an error screen with the banner.
 
 ---
 

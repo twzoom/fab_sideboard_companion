@@ -10,7 +10,7 @@ from fab_sideboard_companion.ui import services
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
+    from types import SimpleNamespace
 
     from sqlalchemy import Engine
 
@@ -18,16 +18,16 @@ SAMPLE_VERSION = "sample-1"
 
 
 @pytest.fixture(autouse=True)
-def _app_argv(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Give the app no script arguments, and a fresh ``--test-db`` holder.
+def _app_argv(
+    monkeypatch: pytest.MonkeyPatch, throwaway_state: SimpleNamespace
+) -> None:
+    """Give the app no script arguments, and fresh ``--test-db`` state.
 
     In tests ``sys.argv`` is pytest's own (the app would refuse it as unknown
-    arguments). Any test database goes in this test's tmp folder.
+    arguments). Any test database goes in this test's tmp folder, and no real
+    ``atexit`` handler is registered (``throwaway_state``).
     """
     monkeypatch.setattr(sys, "argv", ["app.py"])
-    monkeypatch.setattr(
-        services, "_TEST_DATABASE", services._TestDatabase(base=tmp_path)
-    )
 
 
 @pytest.fixture(scope="session")

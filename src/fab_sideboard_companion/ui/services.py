@@ -14,13 +14,9 @@ Errors are the library's: ``ImportFailedError``, ``SyncError`` /
 errors in ``CARD_DATA_ERRORS``.
 """
 
-import atexit
-import shutil
 import sys
-import tempfile
 import threading
 from dataclasses import dataclass, replace
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import streamlit as st
@@ -44,10 +40,8 @@ from fab_sideboard_companion.domain.loadout import (
 from fab_sideboard_companion.formats.validate import validate_deck
 from fab_sideboard_companion.importers import ImportFailedError
 from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
-from fab_sideboard_companion.store import repo
+from fab_sideboard_companion.store import repo, throwaway_db
 from fab_sideboard_companion.store.db import (
-    DB_FILE_NAME,
-    dispose_engines,
     get_engine,
     get_session,
     resolve_db_path,
@@ -65,6 +59,7 @@ from fab_sideboard_companion.ui.options import AppOptions, parse_args
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
+    from pathlib import Path
 
     from sqlalchemy import Engine
     from sqlmodel import Session
@@ -115,8 +110,7 @@ class Library:
 
 # --- Startup ------------------------------------------------------------------
 
-TEST_DB_PREFIX = "fab-sideboard-test-db-"
-"""Prefix of the temp folder ``--test-db`` creates (and deletes at exit)."""
+TEST_DB_PREFIX = throwaway_db.PREFIX
 
 
 def app_options() -> AppOptions:
@@ -129,46 +123,17 @@ def app_options() -> AppOptions:
     return parse_args(sys.argv[1:])
 
 
-class _TestDatabase:
-    """The ``--test-db`` file: created once per process, in its own temp folder.
-
-    Module state, not ``st.cache_resource``: the app's "Clear cache" must not
-    hand out a second, empty database in the middle of a run. ``base`` is the
-    folder the temp folder goes in (``None``: the system temp folder).
-    """
-
-    def __init__(self, base: Path | None = None) -> None:
-        self.base = base
-        self.lock = threading.Lock()
-        self.path: Path | None = None
-
-    def file(self) -> Path:
-        """Return the test database file, making its temp folder the first time.
-
-        The folder is new and empty, so the file is new: ``open_library``
-        creates it at head. At process exit the folder is deleted (it holds
-        only that file and its backups/journals; nothing else is touched).
-        """
-        with self.lock:
-            if self.path is None:
-                folder = Path(tempfile.mkdtemp(prefix=TEST_DB_PREFIX, dir=self.base))
-                atexit.register(_remove_test_folder, folder)
-                self.path = folder / DB_FILE_NAME
-            return self.path
-
-
-def _remove_test_folder(folder: Path) -> None:
-    """Delete the ``--test-db`` temp folder (best effort, at process exit)."""
-    dispose_engines()  # Windows can't delete an open SQLite file
-    shutil.rmtree(folder, ignore_errors=True)
-
-
-_TEST_DATABASE = _TestDatabase()
-
-
 def test_db_path() -> Path | None:
-    """Return the test database file when the app runs with ``--test-db``."""
-    return _TEST_DATABASE.file() if app_options().test_db else None
+    """Return the test database file when the app runs with ``--test-db``.
+
+    Made once per process (``store.throwaway_db``: its state survives
+    Streamlit re-importing the app's modules after a source change).
+
+    Raises:
+        OSError: the temp folder can't be written.
+
+    """
+    return throwaway_db.database_file() if app_options().test_db else None
 
 
 def db_path() -> Path:

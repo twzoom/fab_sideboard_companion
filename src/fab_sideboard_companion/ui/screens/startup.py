@@ -14,13 +14,28 @@ _TITLE = "FaB Sideboard Companion"
 TEST_DB_BANNER = "Test database: emptied every time the app starts."
 
 
-def draw_test_db_banner(path: Path) -> None:
-    """Show, on every page, that the app runs on a throwaway test database."""
+def draw_test_db_banner(path: Path | None) -> None:
+    """Show, on every page, that the app runs on a throwaway test database.
+
+    ``path`` is ``None`` when the test database couldn't be made.
+    """
+    where = "" if path is None else f" File: {plain(str(path))}"
     st.warning(
-        f"**{TEST_DB_BANNER}** Nothing here touches your deck library. "
-        f"File: {plain(str(path))}",
+        f"**{TEST_DB_BANNER}** Nothing here touches your deck library.{where}",
         icon=":material/science:",
     )
+
+
+def draw_test_db_error(error: OSError) -> NoReturn:
+    """Show why the test database couldn't be made (temp folder), then stop."""
+    st.title(_TITLE)
+    st.error(
+        "**The test database can't be created.**\n\n"
+        f"{plain(str(error))}\n\nCheck that the temp folder exists and can be "
+        "written (the TEMP or TMPDIR environment variable), then start the app "
+        "again."
+    )
+    st.stop()
 
 
 def draw_usage_error(error: Exception) -> NoReturn:

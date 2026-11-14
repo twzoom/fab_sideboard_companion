@@ -1,5 +1,6 @@
 """Shared pytest fixtures."""
 
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -13,11 +14,13 @@ from fab_sideboard_companion.cards.database import (
     CardDatabase,
     pinned_version,
 )
+from fab_sideboard_companion.store import throwaway_db
 from fab_sideboard_companion.store.db import DB_ENV_VAR, dispose_engines
 from fab_sideboard_companion.store.models import Deck
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from types import SimpleNamespace
 
     from sqlalchemy import Engine
     from sqlalchemy.engine.interfaces import DBAPIConnection
@@ -83,3 +86,20 @@ def _isolated_database(
     monkeypatch.setenv(DB_ENV_VAR, str(tmp_path / "isolated" / "library.db"))
     yield
     dispose_engines()
+
+
+@pytest.fixture
+def throwaway_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[SimpleNamespace]:
+    """Give ``store.throwaway_db`` fresh process state in this test's tmp folder.
+
+    Its exit cleanup is recorded in ``.calls`` instead of a real ``atexit``
+    handler; the folder (if made) is removed at teardown.
+    """
+    calls: list[object] = []
+    state = throwaway_db.new_state(base=tmp_path, register=calls.append)
+    state.calls = calls
+    monkeypatch.setitem(vars(sys), throwaway_db.STATE_NAME, state)
+    yield state
+    throwaway_db.remove_own_folder()

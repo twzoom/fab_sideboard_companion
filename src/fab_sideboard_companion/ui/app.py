@@ -24,6 +24,7 @@ from fab_sideboard_companion.ui.screens.startup import (
     draw_card_data_error,
     draw_db_error,
     draw_test_db_banner,
+    draw_test_db_error,
     draw_usage_error,
 )
 from fab_sideboard_companion.ui.state import Flash, Page
@@ -67,7 +68,12 @@ def main() -> None:
     except UsageError as error:
         draw_usage_error(error)
     if options.test_db:
-        draw_test_db_banner(services.db_path())
+        try:
+            test_file = services.db_path()
+        except OSError as error:
+            draw_test_db_banner(None)
+            draw_test_db_error(error)
+        draw_test_db_banner(test_file)
     _open_library()
     state.put(state.PITCH_DISPLAY, services.pitch_display())
     sidebar.draw()

@@ -28,6 +28,7 @@ from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from types import SimpleNamespace
 
     from fab_sideboard_companion.cards.database import CardDatabase
 
@@ -160,6 +161,21 @@ def test_test_db_banner_shows_on_the_card_data_error_screen(
     app = start()
     assert app.warning[0].value.startswith(f"**{TEST_DB_BANNER}**")
     assert app.error[0].value.startswith("**The card data can't be loaded.**")
+
+
+def test_unwritable_temp_folder_shows_a_test_db_error(
+    monkeypatch: pytest.MonkeyPatch,
+    throwaway_state: SimpleNamespace,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["app.py", "--test-db"])
+    throwaway_state.base = tmp_path / "no-such-folder"
+    app = start()
+    assert app.warning[0].value.startswith(f"**{TEST_DB_BANNER}**")
+    assert "File:" not in app.warning[0].value
+    assert app.error[0].value.startswith("**The test database can't be created.**")
+    assert len(app.sidebar.button) == 0
+    assert not resolve_db_path().exists()
 
 
 # --- Import, sync, delete (pinned card data) ----------------------------------------

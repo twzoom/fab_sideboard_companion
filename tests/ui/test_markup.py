@@ -94,20 +94,22 @@ def test_card_name_is_escaped_before_the_dots() -> None:
         assert "&lt;img" in found
 
 
-def test_messages_get_dots_after_escaping() -> None:
+def test_messages_keep_pitch_words() -> None:
+    """Owner decision: messages never get dots, whatever the setting."""
     message = "3 copies of Sink Below (red), <b>at most</b> 2 allowed"
-    text = message_md(message, dots=True)
-    assert text.startswith("3 copies of Sink Below <span")
+    text = message_md(message)
+    assert text == plain(message)
+    assert "Sink Below (red)" in text
     assert "<b>" not in text
-    assert message_md(message, dots=False) == plain(message)
+    assert DOT not in text
     assert pitch_md("Purple (purple)", dots=True).count(DOT) == 4
     assert pitch_md("Purple (purple)", dots=False) == "Purple (purple)"
 
 
 def test_bullets() -> None:
-    found = bullets(["line 1: A (yellow)", "x_y"], dots=False)
+    found = bullets(["line 1: A (yellow)", "x_y"])
     assert found == "- line 1: A (yellow)\n- x\\_y"
-    assert bullets(["A (yellow)"], dots=True).count(DOT) == 2
+    assert DOT not in bullets(["A (yellow)"])
 
 
 def test_pitch_image_is_an_svg_of_the_dots() -> None:

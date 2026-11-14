@@ -61,8 +61,6 @@ _DOT_SIZES = (2.0, 8.0)
 """A filled, round shape this wide and high is a pitch dot (Fabrary: 4.5 pt)."""
 _DOT_ROUNDNESS = 1.0
 """A pitch dot's width and height differ by at most this much."""
-_DOT_OVERLAP = 2.0
-"""A line's first dot may start this much before the end of its text."""
 _DOT_SPACING = 4.0
 """Dots of one line are at most this far apart (Fabrary: 2 pt)."""
 _COLOUR_TOLERANCE = 0.2
@@ -200,7 +198,8 @@ class PdfCardLine(BaseModel):
     A name the PDF font can't print (letters such as "ō") is drawn as an
     image: ``name_as_image`` is true and ``name`` is ``""``; card data
     resolves it (the one such name fitting the column), and such lines are
-    never merged.
+    never merged. ``image_box`` is the image's ``(x0, x1, top, bottom)`` on
+    page ``page`` (points), so the picture can be found again.
     """
 
     model_config = ConfigDict(frozen=True, strict=True)
@@ -212,6 +211,7 @@ class PdfCardLine(BaseModel):
     line: int
     truncated: bool = False
     name_as_image: bool = False
+    image_box: tuple[float, float, float, float] | None = None
 
 
 class PdfTurnOrder(StrEnum):
@@ -324,7 +324,7 @@ def _location(error: tuple[tuple[int, int, int], str]) -> tuple[int, int, int]:
 class _Line(NamedTuple):
     """A text line of a matchup page column, with the dots and images on it.
 
-    ``end`` is where its text ends (x).
+    ``last_word`` is where its last word starts (x).
     """
 
     page: int
@@ -333,7 +333,7 @@ class _Line(NamedTuple):
     top: float
     size: float
     text: str
-    end: float
+    last_word: float
     dots: tuple[PdfDot, ...]
     images: int
 
@@ -382,13 +382,13 @@ class _Entry:
         column: SheetColumn,
         where: tuple[int, int],
         *,
-        as_image: bool = False,
+        image: PdfImage | None = None,
     ) -> None:
         self.name = name
         self.count = count
         self.column = column
         self.page, self.line = where
-        self.as_image = as_image
+        self.image = image
 
 
 def _is_matchup_page(rows: list[list[PdfWord]]) -> bool:
@@ -433,21 +433,25 @@ class _SheetParser:
                 "PDF from Fabrary again",
             )
 
-    def pictured(self, cell: list[PdfWord], column: int) -> bool:
-        """Return whether a lone count is followed by its name as an image.
+    def pictured(self, cell: list[PdfWord], column: int) -> PdfImage | None:
+        """Return the image of a lone count's name, if it has one.
 
         The image must sit on the count's line (its middle), start after the
         count within a cell gap and lie in the same column.
         """
         count = cell[-1]
         if len(cell) != 1 or not count.text.isdigit():
-            return False
+            return None
         middle = count.top + count.size / 2
-        return any(
-            image.top <= middle <= image.bottom
-            and 0 <= image.x0 - count.x1 <= _CELL_GAP
-            and self.column_at((image.x0 + image.x1) / 2) == column
-            for image in self.pages[self.current - 1].images
+        return next(
+            (
+                image
+                for image in self.pages[self.current - 1].images
+                if image.top <= middle <= image.bottom
+                and 0 <= image.x0 - count.x1 <= _CELL_GAP
+                and self.column_at((image.x0 + image.x1) / 2) == column
+            ),
+            None,
         )
 
     def error(self, number: int, message: str) -> None:
@@ -533,13 +537,15 @@ class _SheetParser:
         self.entries.append(entry)
         return entry
 
-    def add_pictured(self, number: int, text: str, column: SheetColumn) -> None:
-        """Add an entry whose name is an image (``text`` is its count)."""
+    def add_pictured(
+        self, number: int, text: str, column: SheetColumn, image: PdfImage
+    ) -> None:
+        """Add an entry whose name is ``image`` (``text`` is its count)."""
         count = int(text)
         if count < 1:
             self.error(number, f"count must be at least 1: {text!r}")
         where = (self.current, number)
-        self.entries.append(_Entry("", count, column, where, as_image=True))
+        self.entries.append(_Entry("", count, column, where, image=image))
 
     def read_equipment(self, label: int, headings: int) -> int:
         """Read the equipment table; return its cards."""
@@ -556,8 +562,8 @@ class _SheetParser:
                     total = int(found["count"])
                 elif found := _ENTRY.fullmatch(text):
                     last[column] = self.add(number, found, SheetColumn.EQUIPMENT)
-                elif self.pictured(cell, column):
-                    self.add_pictured(number, text, SheetColumn.EQUIPMENT)
+                elif image := self.pictured(cell, column):
+                    self.add_pictured(number, text, SheetColumn.EQUIPMENT, image)
                     last.pop(column, None)
                 elif column in last:
                     last[column].name += f" {text}"
@@ -648,8 +654,8 @@ class _SheetParser:
             last[column] = self.add(number, found, _PITCH_COLUMNS[column])
             if len(cell) > 1:
                 self.name_x.setdefault(column, cell[1].x0)
-        elif self.pictured(cell, column):
-            self.add_pictured(number, text, _PITCH_COLUMNS[column])
+        elif image := self.pictured(cell, column):
+            self.add_pictured(number, text, _PITCH_COLUMNS[column], image)
             last.pop(column, None)
         elif column in last and self.is_wrapped(column, cell):
             last[column].name += f" {text}"
@@ -719,7 +725,8 @@ class _SheetParser:
             column = entry.column
             if column is SheetColumn.BLUE and name in PURPLE_CARD_NAMES:
                 column = SheetColumn.PURPLE
-            page, line = (entry.page, entry.line) if entry.as_image else (0, 0)
+            pictured = entry.image is not None
+            page, line = (entry.page, entry.line) if pictured else (0, 0)
             key = (name, column, page, line)
             first = merged.get(key)
             if first is None:
@@ -730,7 +737,8 @@ class _SheetParser:
                     page=entry.page,
                     line=entry.line,
                     truncated=truncated,
-                    name_as_image=entry.as_image,
+                    name_as_image=pictured,
+                    image_box=None if entry.image is None else tuple(entry.image),
                 )
                 continue
             warnings.append(
@@ -818,7 +826,7 @@ def _matchup_lines(
                         row[0].top,
                         size,
                         _text(row),
-                        row[-1].x1,
+                        row[-1].x0,
                         dots,
                         images,
                     )
@@ -1007,12 +1015,13 @@ def _known_colour(colour: tuple[float, ...]) -> Pitch | None:
 def _dot_pitch(line: _Line) -> Pitch | str:
     """Return the pitch a line's dots give (their number), or the problem.
 
-    The dots must follow the text in one run, be 1 to 4 and share one
-    colour. A colour known for another number of dots is a problem; an
+    The dots must start at or after the line's last word (Fabrary places them
+    from a kerned width estimate, so they may overlap it), be in one run, be
+    1 to 4 and share one colour. A colour known for another number of dots is a problem; an
     unknown colour (purple is unseen) leaves the number alone to decide.
     """
     dots = line.dots
-    if dots[0].x0 < line.end - _DOT_OVERLAP:
+    if dots[0].x0 < line.last_word:
         return "they are not after the card name"
     if any(
         not -_DOT_ROUNDNESS <= right.x0 - left.x1 <= _DOT_SPACING
@@ -1031,8 +1040,9 @@ def _dot_pitch(line: _Line) -> Pitch | str:
     pitch = Pitch(len(dots))
     known = _known_colour(colour)
     if known is not None and known is not pitch:
+        what = "1 dot" if len(dots) == 1 else f"{len(dots)} dots"
         return (
-            f"{len(dots)} dots ({pitch.name.lower()}) in the color of "
+            f"{what} (pitch {pitch.value}, {pitch.name.lower()}) drawn in "
             f"{known.name.lower()}"
         )
     return pitch

@@ -6,6 +6,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 5,
         'name': 'Balance of Justice',
         'name_as_image': False,
@@ -15,6 +16,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 5,
         'name': 'Calming Gesture',
         'name_as_image': False,
@@ -24,6 +26,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 6,
         'name': 'Crown of Providence',
         'name_as_image': False,
@@ -33,6 +36,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 6,
         'name': 'Crown of Reflection',
         'name_as_image': False,
@@ -42,6 +46,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 6,
         'name': "Fyendal's Spring Tunic",
         'name_as_image': False,
@@ -51,6 +56,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 7,
         'name': 'Iris of Reality',
         'name_as_image': False,
@@ -60,6 +66,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 7,
         'name': 'Lightning Greaves',
         'name_as_image': False,
@@ -69,6 +76,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 7,
         'name': 'Phantasmal Footsteps',
         'name_as_image': False,
@@ -78,6 +86,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 8,
         'name': 'Reality Refractor',
         'name_as_image': False,
@@ -87,6 +96,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 11,
         'name': 'Astral Etchings',
         'name_as_image': False,
@@ -96,6 +106,7 @@
       dict({
         'column': 'yellow',
         'count': 3,
+        'image_box': None,
         'line': 11,
         'name': 'Restless Coalescence',
         'name_as_image': False,
@@ -105,6 +116,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 11,
         'name': 'Cosmic Duality',
         'name_as_image': False,
@@ -114,6 +126,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 12,
         'name': 'Command and Conquer',
         'name_as_image': False,
@@ -123,6 +136,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 12,
         'name': 'Crackle from Afar',
         'name_as_image': False,
@@ -132,6 +146,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 13,
         'name': 'Enlightened Strike',
         'name_as_image': False,
@@ -141,6 +156,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 13,
         'name': 'Enigma Chimera',
         'name_as_image': False,
@@ -150,6 +166,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 14,
         'name': 'Fate Foreseen',
         'name_as_image': False,
@@ -159,6 +176,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 14,
         'name': 'Fleeing Starbreeze',
         'name_as_image': False,
@@ -168,6 +186,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 15,
         'name': 'Gone in a Flash',
         'name_as_image': False,
@@ -177,6 +196,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 15,
         'name': 'Haze Bending',
         'name_as_image': False,
@@ -186,6 +206,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 16,
         'name': 'Miraging Metamorph',
         'name_as_image': False,
@@ -195,6 +216,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 16,
         'name': 'Nourishing Glow',
         'name_as_image': False,
@@ -204,6 +226,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 17,
         'name': 'Phantasmaclasm',
         'name_as_image': False,
@@ -213,6 +236,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 17,
         'name': 'Ripple Away',
         'name_as_image': False,
@@ -222,6 +246,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 18,
         'name': 'Shelter from the Storm',
         'name_as_image': False,
@@ -231,6 +256,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 18,
         'name': 'Shimmering Mirage',
         'name_as_image': False,
@@ -240,6 +266,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 19,
         'name': 'Sigil of Solace',
         'name_as_image': False,
@@ -249,6 +276,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 19,
         'name': 'Shimmers of Silver',
         'name_as_image': False,
@@ -258,6 +286,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 20,
         'name': 'Sink Below',
         'name_as_image': False,
@@ -267,6 +296,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 20,
         'name': 'Spears of Surreality',
         'name_as_image': False,
@@ -276,6 +306,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 21,
         'name': 'Spears of Surreality',
         'name_as_image': False,
@@ -285,6 +316,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 21,
         'name': "Warmonger's Diplomacy",
         'name_as_image': False,
@@ -294,6 +326,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 22,
         'name': 'Stardust Spike',
         'name_as_image': False,
@@ -1386,6 +1419,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 5,
         'name': 'Levia, Redeemed',
         'name_as_image': False,
@@ -1395,6 +1429,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 5,
         'name': 'Apex Bonebreaker',
         'name_as_image': False,
@@ -1404,6 +1439,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 6,
         'name': 'Carrion Husk',
         'name_as_image': False,
@@ -1413,6 +1449,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 6,
         'name': 'Cloak of Darkness',
         'name_as_image': False,
@@ -1422,6 +1459,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 6,
         'name': "Gambler's Gloves",
         'name_as_image': False,
@@ -1431,6 +1469,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 7,
         'name': 'Grasp of Darkness',
         'name_as_image': False,
@@ -1440,6 +1479,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 7,
         'name': 'Hooves of the Shadowbeast',
         'name_as_image': False,
@@ -1449,6 +1489,7 @@
       dict({
         'column': 'equipment',
         'count': 2,
+        'image_box': None,
         'line': 7,
         'name': 'Mandible Claw',
         'name_as_image': False,
@@ -1458,6 +1499,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 8,
         'name': 'Savage Sash',
         'name_as_image': False,
@@ -1467,6 +1509,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 8,
         'name': 'Scabskin Leathers',
         'name_as_image': False,
@@ -1476,6 +1519,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 8,
         'name': 'Scowling Flesh Bag',
         'name_as_image': False,
@@ -1485,6 +1529,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 9,
         'name': 'Skullhorn',
         'name_as_image': False,
@@ -1494,6 +1539,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 9,
         'name': 'Spoiled Skull',
         'name_as_image': False,
@@ -1503,6 +1549,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 12,
         'name': 'Boneyard Marauder',
         'name_as_image': False,
@@ -1512,6 +1559,7 @@
       dict({
         'column': 'yellow',
         'count': 2,
+        'image_box': None,
         'line': 12,
         'name': 'Agile Windup',
         'name_as_image': False,
@@ -1521,6 +1569,7 @@
       dict({
         'column': 'blue',
         'count': 2,
+        'image_box': None,
         'line': 12,
         'name': 'Barraging Beatdown',
         'name_as_image': False,
@@ -1530,6 +1579,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 13,
         'name': 'Command and Conquer',
         'name_as_image': False,
@@ -1539,6 +1589,7 @@
       dict({
         'column': 'yellow',
         'count': 3,
+        'image_box': None,
         'line': 13,
         'name': 'Beast Within',
         'name_as_image': False,
@@ -1548,6 +1599,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 13,
         'name': 'Call to the Grave',
         'name_as_image': False,
@@ -1557,6 +1609,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 14,
         'name': 'Dread Screamer',
         'name_as_image': False,
@@ -1566,6 +1619,7 @@
       dict({
         'column': 'yellow',
         'count': 3,
+        'image_box': None,
         'line': 14,
         'name': 'Bloodrush Bellow',
         'name_as_image': False,
@@ -1575,6 +1629,7 @@
       dict({
         'column': 'blue',
         'count': 1,
+        'image_box': None,
         'line': 14,
         'name': 'Convulsions from the Bellows of Hell',
         'name_as_image': False,
@@ -1584,6 +1639,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 15,
         'name': 'Endless Maw',
         'name_as_image': False,
@@ -1593,6 +1649,7 @@
       dict({
         'column': 'yellow',
         'count': 3,
+        'image_box': None,
         'line': 15,
         'name': 'Graveling Growl',
         'name_as_image': False,
@@ -1602,6 +1659,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 15,
         'name': 'Deadwood Rumbler',
         'name_as_image': False,
@@ -1611,6 +1669,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 16,
         'name': 'Erase Face',
         'name_as_image': False,
@@ -1620,6 +1679,7 @@
       dict({
         'column': 'yellow',
         'count': 3,
+        'image_box': None,
         'line': 16,
         'name': 'Mark of the Beast',
         'name_as_image': False,
@@ -1629,6 +1689,7 @@
       dict({
         'column': 'blue',
         'count': 2,
+        'image_box': None,
         'line': 16,
         'name': 'Diabolic Offering',
         'name_as_image': False,
@@ -1638,6 +1699,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 17,
         'name': 'Guardian of the Shadowrealm',
         'name_as_image': False,
@@ -1647,6 +1709,7 @@
       dict({
         'column': 'yellow',
         'count': 3,
+        'image_box': None,
         'line': 17,
         'name': 'Send Packing',
         'name_as_image': False,
@@ -1656,6 +1719,7 @@
       dict({
         'column': 'blue',
         'count': 1,
+        'image_box': None,
         'line': 17,
         'name': 'Doomsday',
         'name_as_image': False,
@@ -1665,6 +1729,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 18,
         'name': 'Howl from Beyond',
         'name_as_image': False,
@@ -1674,6 +1739,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 18,
         'name': 'Dread Screamer',
         'name_as_image': False,
@@ -1683,6 +1749,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 19,
         'name': 'Pulping',
         'name_as_image': False,
@@ -1692,6 +1759,7 @@
       dict({
         'column': 'blue',
         'count': 2,
+        'image_box': None,
         'line': 19,
         'name': 'Reckless Swing',
         'name_as_image': False,
@@ -1701,6 +1769,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 20,
         'name': 'Shadowrealm Horror',
         'name_as_image': False,
@@ -1710,6 +1779,7 @@
       dict({
         'column': 'blue',
         'count': 2,
+        'image_box': None,
         'line': 20,
         'name': 'Snag',
         'name_as_image': False,
@@ -1719,6 +1789,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 21,
         'name': 'Swing Big',
         'name_as_image': False,
@@ -1728,6 +1799,7 @@
       dict({
         'column': 'blue',
         'count': 1,
+        'image_box': None,
         'line': 21,
         'name': 'Soul Harvest',
         'name_as_image': False,
@@ -1737,6 +1809,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 22,
         'name': 'Wild Ride',
         'name_as_image': False,
@@ -1746,6 +1819,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 22,
         'name': 'Wrecker Romp',
         'name_as_image': False,
@@ -1755,6 +1829,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 23,
         'name': 'Writhing Beast Hulk',
         'name_as_image': False,
@@ -1775,6 +1850,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 5,
         'name': 'Blood Splattered Vest',
         'name_as_image': False,
@@ -1784,6 +1860,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 5,
         'name': 'Boots of Omnis Ward',
         'name_as_image': False,
@@ -1793,6 +1870,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 6,
         'name': 'Claw of Vynserakai',
         'name_as_image': False,
@@ -1802,6 +1880,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 6,
         'name': 'Dragonscaler Flight Path',
         'name_as_image': False,
@@ -1811,6 +1890,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 6,
         'name': 'Flick Knives',
         'name_as_image': False,
@@ -1820,6 +1900,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 7,
         'name': "Fyendal's Spring Tunic",
         'name_as_image': False,
@@ -1829,6 +1910,7 @@
       dict({
         'column': 'equipment',
         'count': 2,
+        'image_box': None,
         'line': 7,
         'name': 'Kunai of Retribution',
         'name_as_image': False,
@@ -1838,6 +1920,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 7,
         'name': 'Mask of Momentum',
         'name_as_image': False,
@@ -1847,6 +1930,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 10,
         'name': 'Ancestral Empowerment',
         'name_as_image': False,
@@ -1856,6 +1940,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 10,
         'name': "Warmonger's Diplomacy",
         'name_as_image': False,
@@ -1865,6 +1950,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 11,
         'name': 'Art of the Dragon: Blood',
         'name_as_image': False,
@@ -1874,6 +1960,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 12,
         'name': 'Art of the Dragon: Claw',
         'name_as_image': False,
@@ -1883,6 +1970,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 13,
         'name': 'Art of the Dragon: Fire',
         'name_as_image': False,
@@ -1892,6 +1980,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 14,
         'name': 'Art of the Dragon: Scale',
         'name_as_image': False,
@@ -1901,6 +1990,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 15,
         'name': 'Be Like Water',
         'name_as_image': False,
@@ -1910,6 +2000,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 16,
         'name': 'Become the Bottle',
         'name_as_image': False,
@@ -1919,6 +2010,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 17,
         'name': 'Become the Cup',
         'name_as_image': False,
@@ -1928,6 +2020,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 18,
         'name': 'Biting Breeze',
         'name_as_image': False,
@@ -1937,6 +2030,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 19,
         'name': 'Bittering Thorns',
         'name_as_image': False,
@@ -1946,6 +2040,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 20,
         'name': 'Blackout Kick',
         'name_as_image': False,
@@ -1955,6 +2050,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 21,
         'name': 'Blaze Headlong',
         'name_as_image': False,
@@ -1964,6 +2060,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 22,
         'name': 'Bleed Out',
         'name_as_image': False,
@@ -1973,6 +2070,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 23,
         'name': 'Blessing of Qi',
         'name_as_image': False,
@@ -1982,6 +2080,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 24,
         'name': 'Blood Drop',
         'name_as_image': False,
@@ -1991,6 +2090,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 25,
         'name': 'Blood Line',
         'name_as_image': False,
@@ -2000,6 +2100,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 26,
         'name': 'Blood Runs Deep',
         'name_as_image': False,
@@ -2009,6 +2110,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 27,
         'name': 'Bonds of Ancestry',
         'name_as_image': False,
@@ -2018,6 +2120,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 28,
         'name': 'Brand with Cinderclaw',
         'name_as_image': False,
@@ -2027,6 +2130,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 29,
         'name': 'Breaking Point',
         'name_as_image': False,
@@ -2036,6 +2140,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 30,
         'name': 'Breed Anger',
         'name_as_image': False,
@@ -2045,6 +2150,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 31,
         'name': 'Burning Blade Dance',
         'name_as_image': False,
@@ -2054,6 +2160,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 32,
         'name': 'Chase the Tail',
         'name_as_image': False,
@@ -2063,6 +2170,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 33,
         'name': 'Cinderskin Devotion',
         'name_as_image': False,
@@ -2072,6 +2180,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 34,
         'name': 'Combustion Point',
         'name_as_image': False,
@@ -2081,6 +2190,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 35,
         'name': 'Crane Dance',
         'name_as_image': False,
@@ -2090,6 +2200,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 1,
         'name': 'Cut Through',
         'name_as_image': False,
@@ -2099,6 +2210,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 2,
         'name': 'Deadly Duo',
         'name_as_image': False,
@@ -2108,6 +2220,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 3,
         'name': 'Demonstrate Devotion',
         'name_as_image': False,
@@ -2117,6 +2230,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 4,
         'name': 'Descendent Gustwave',
         'name_as_image': False,
@@ -2126,6 +2240,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 5,
         'name': 'Devotion Never Dies',
         'name_as_image': False,
@@ -2135,6 +2250,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 6,
         'name': 'Display Loyalty',
         'name_as_image': False,
@@ -2144,6 +2260,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 7,
         'name': 'Double Strike',
         'name_as_image': False,
@@ -2153,6 +2270,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 8,
         'name': 'Draco Fire',
         'name_as_image': False,
@@ -2162,6 +2280,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 9,
         'name': 'Dragon Power',
         'name_as_image': False,
@@ -2171,6 +2290,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 10,
         'name': 'Dust Runner Outlaw',
         'name_as_image': False,
@@ -2180,6 +2300,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 11,
         'name': 'Enact Vengeance',
         'name_as_image': False,
@@ -2189,6 +2310,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 12,
         'name': 'Enflame the Firebrand',
         'name_as_image': False,
@@ -2198,6 +2320,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 13,
         'name': 'Engulfing Flamewave',
         'name_as_image': False,
@@ -2207,6 +2330,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 14,
         'name': 'Fire Tenet: Strike First',
         'name_as_image': False,
@@ -2216,6 +2340,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 15,
         'name': 'Flex Claws',
         'name_as_image': False,
@@ -2225,6 +2350,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 16,
         'name': 'Flic Flak',
         'name_as_image': False,
@@ -2234,6 +2360,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 17,
         'name': 'Growl',
         'name_as_image': False,
@@ -2243,6 +2370,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 18,
         'name': 'Gustwave of the Second Wind',
         'name_as_image': False,
@@ -2252,6 +2380,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 19,
         'name': 'Head Jab',
         'name_as_image': False,
@@ -2261,6 +2390,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 20,
         'name': 'Head Leads the Tail',
         'name_as_image': False,
@@ -2270,6 +2400,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 21,
         'name': 'Hot on Their Heels',
         'name_as_image': False,
@@ -2279,6 +2410,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 22,
         'name': 'Hunt the Hunter',
         'name_as_image': False,
@@ -2288,6 +2420,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 23,
         'name': 'Ignite',
         'name_as_image': False,
@@ -2297,6 +2430,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 24,
         'name': 'Lava Burst',
         'name_as_image': False,
@@ -2306,6 +2440,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 25,
         'name': 'Oath of Loyalty',
         'name_as_image': False,
@@ -2315,6 +2450,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 26,
         'name': 'Pain in the Backside',
         'name_as_image': False,
@@ -2324,6 +2460,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 27,
         'name': 'Ravenous Rabble',
         'name_as_image': False,
@@ -2333,6 +2470,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 28,
         'name': 'Rising Resentment',
         'name_as_image': False,
@@ -2342,6 +2480,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 29,
         'name': 'Ronin Renegade',
         'name_as_image': False,
@@ -2351,6 +2490,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 30,
         'name': 'Shelter from the Storm',
         'name_as_image': False,
@@ -2360,6 +2500,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 31,
         'name': 'Sink Below',
         'name_as_image': False,
@@ -2369,6 +2510,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 32,
         'name': 'Snatch',
         'name_as_image': False,
@@ -2557,6 +2699,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 5,
         'name': 'Blade Beckoner Helm',
         'name_as_image': False,
@@ -2566,6 +2709,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 5,
         'name': 'Blood Scent',
         'name_as_image': False,
@@ -2575,6 +2719,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 6,
         'name': 'Double Cross Strap',
         'name_as_image': False,
@@ -2584,6 +2729,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 6,
         'name': "Hope Merchant's Hood",
         'name_as_image': False,
@@ -2593,6 +2739,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 6,
         'name': 'Mask of the Swarming Claw',
         'name_as_image': False,
@@ -2602,6 +2749,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 7,
         'name': 'Pouncing Paws',
         'name_as_image': False,
@@ -2611,6 +2759,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 7,
         'name': 'Searing Emberblade',
         'name_as_image': False,
@@ -2620,6 +2769,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 7,
         'name': 'Tearing Shuko',
         'name_as_image': False,
@@ -2629,6 +2779,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 10,
         'name': 'Arcane Polarity',
         'name_as_image': False,
@@ -2638,6 +2789,7 @@
       dict({
         'column': 'yellow',
         'count': 2,
+        'image_box': None,
         'line': 10,
         'name': 'Brand with Cinderclaw',
         'name_as_image': False,
@@ -2647,6 +2799,7 @@
       dict({
         'column': 'blue',
         'count': 2,
+        'image_box': None,
         'line': 10,
         'name': 'Brand with Cinderclaw',
         'name_as_image': False,
@@ -2656,6 +2809,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 11,
         'name': 'Art of the Dragon: Fire',
         'name_as_image': False,
@@ -2665,6 +2819,7 @@
       dict({
         'column': 'blue',
         'count': 2,
+        'image_box': None,
         'line': 11,
         'name': 'Cinderskin Devotion',
         'name_as_image': False,
@@ -2674,6 +2829,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 12,
         'name': 'Blaze Headlong',
         'name_as_image': False,
@@ -2683,6 +2839,7 @@
       dict({
         'column': 'blue',
         'count': 2,
+        'image_box': None,
         'line': 12,
         'name': 'Dragon Power',
         'name_as_image': False,
@@ -2692,6 +2849,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 13,
         'name': 'Brand with Cinderclaw',
         'name_as_image': False,
@@ -2701,6 +2859,7 @@
       dict({
         'column': 'blue',
         'count': 2,
+        'image_box': None,
         'line': 13,
         'name': 'Lava Vein Loyalty',
         'name_as_image': False,
@@ -2710,6 +2869,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 14,
         'name': 'Burn Away',
         'name_as_image': False,
@@ -2719,6 +2879,7 @@
       dict({
         'column': 'blue',
         'count': 2,
+        'image_box': None,
         'line': 14,
         'name': 'Rising Resentment',
         'name_as_image': False,
@@ -2728,6 +2889,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 15,
         'name': 'Compounding Anger',
         'name_as_image': False,
@@ -2737,6 +2899,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 16,
         'name': 'Display Loyalty',
         'name_as_image': False,
@@ -2746,6 +2909,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 17,
         'name': 'Enflame the Firebrand',
         'name_as_image': False,
@@ -2755,6 +2919,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 18,
         'name': 'Fire Tenet: Strike First',
         'name_as_image': False,
@@ -2764,6 +2929,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 19,
         'name': 'Fire that Burns Within',
         'name_as_image': False,
@@ -2773,6 +2939,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 20,
         'name': 'Flamecall Awakening',
         'name_as_image': False,
@@ -2782,6 +2949,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 21,
         'name': 'Lava Burst',
         'name_as_image': False,
@@ -2791,6 +2959,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 22,
         'name': 'Mounting Anger',
         'name_as_image': False,
@@ -2800,6 +2969,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 23,
         'name': 'Phoenix Flame',
         'name_as_image': False,
@@ -2809,6 +2979,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 24,
         'name': 'Rise from the Ashes',
         'name_as_image': False,
@@ -2818,6 +2989,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 25,
         'name': 'Rising Resentment',
         'name_as_image': False,
@@ -2827,6 +2999,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 26,
         'name': 'Ronin Renegade',
         'name_as_image': False,
@@ -2836,6 +3009,7 @@
       dict({
         'column': 'white or red',
         'count': 1,
+        'image_box': None,
         'line': 27,
         'name': 'Snatch',
         'name_as_image': False,
@@ -2845,6 +3019,7 @@
       dict({
         'column': 'white or red',
         'count': 2,
+        'image_box': None,
         'line': 28,
         'name': 'Wax On',
         'name_as_image': False,
@@ -3025,6 +3200,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 5,
         'name': 'Levia, Redeemed',
         'name_as_image': False,
@@ -3034,6 +3210,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 5,
         'name': 'Boneseer Skullcap',
         'name_as_image': False,
@@ -3043,6 +3220,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 6,
         'name': 'Carrion Husk',
         'name_as_image': False,
@@ -3052,6 +3230,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 6,
         'name': 'Ebon Fold',
         'name_as_image': False,
@@ -3061,6 +3240,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 6,
         'name': 'Gauntlets of Tyrannical Rex',
         'name_as_image': False,
@@ -3070,6 +3250,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 7,
         'name': 'Hexagore, the Death Hydra',
         'name_as_image': False,
@@ -3079,6 +3260,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 7,
         'name': 'Nullrune Gloves',
         'name_as_image': False,
@@ -3088,6 +3270,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 7,
         'name': 'Savage Sash',
         'name_as_image': False,
@@ -3097,6 +3280,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 8,
         'name': 'Scabskin Leathers',
         'name_as_image': False,
@@ -3106,6 +3290,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 8,
         'name': 'Scowling Flesh Bag',
         'name_as_image': False,
@@ -3115,6 +3300,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 8,
         'name': 'Skullhorn',
         'name_as_image': False,
@@ -3124,6 +3310,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 9,
         'name': 'Spoiled Skull',
         'name_as_image': False,
@@ -3133,6 +3320,7 @@
       dict({
         'column': 'equipment',
         'count': 1,
+        'image_box': None,
         'line': 9,
         'name': 'Stonewall Gauntlet',
         'name_as_image': False,
@@ -3142,6 +3330,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 12,
         'name': 'Blood Harvest',
         'name_as_image': False,
@@ -3151,6 +3340,7 @@
       dict({
         'column': 'yellow',
         'count': 3,
+        'image_box': None,
         'line': 12,
         'name': 'Consuming Appetite',
         'name_as_image': False,
@@ -3160,6 +3350,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 12,
         'name': 'Deadwood Rumbler',
         'name_as_image': False,
@@ -3169,6 +3360,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 13,
         'name': 'Beckoning Hunger',
         'name_as_image': False,
@@ -3178,6 +3370,7 @@
       dict({
         'column': 'yellow',
         'count': 3,
+        'image_box': None,
         'line': 13,
         'name': 'Consuming Lash',
         'name_as_image': False,
@@ -3187,6 +3380,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 13,
         'name': 'Diabolic Offering',
         'name_as_image': False,
@@ -3196,6 +3390,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 14,
         'name': 'Cleave the Heavens',
         'name_as_image': False,
@@ -3205,6 +3400,7 @@
       dict({
         'column': 'yellow',
         'count': 3,
+        'image_box': None,
         'line': 14,
         'name': 'Consuming Strength',
         'name_as_image': False,
@@ -3214,6 +3410,7 @@
       dict({
         'column': 'blue',
         'count': 1,
+        'image_box': None,
         'line': 14,
         'name': 'Doomsday',
         'name_as_image': False,
@@ -3223,6 +3420,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 15,
         'name': 'Dread Screamer',
         'name_as_image': False,
@@ -3232,6 +3430,7 @@
       dict({
         'column': 'yellow',
         'count': 3,
+        'image_box': None,
         'line': 15,
         'name': 'Engulfing Shadows',
         'name_as_image': False,
@@ -3241,6 +3440,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 15,
         'name': 'Dread Screamer',
         'name_as_image': False,
@@ -3250,6 +3450,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 16,
         'name': 'Endless Maw',
         'name_as_image': False,
@@ -3259,6 +3460,7 @@
       dict({
         'column': 'yellow',
         'count': 3,
+        'image_box': None,
         'line': 16,
         'name': 'Fallen Herald',
         'name_as_image': False,
@@ -3268,6 +3470,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 16,
         'name': 'Goremass Summoning',
         'name_as_image': False,
@@ -3277,6 +3480,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 17,
         'name': 'Feeding Frenzy',
         'name_as_image': False,
@@ -3286,6 +3490,7 @@
       dict({
         'column': 'yellow',
         'count': 2,
+        'image_box': None,
         'line': 17,
         'name': 'Graveling Growl',
         'name_as_image': False,
@@ -3295,6 +3500,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 17,
         'name': 'Rockyard Rodeo',
         'name_as_image': False,
@@ -3304,6 +3510,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 18,
         'name': 'Rumbling Hunger',
         'name_as_image': False,
@@ -3313,6 +3520,7 @@
       dict({
         'column': 'yellow',
         'count': 2,
+        'image_box': None,
         'line': 18,
         'name': 'Mark of the Beast',
         'name_as_image': False,
@@ -3322,6 +3530,7 @@
       dict({
         'column': 'blue',
         'count': 1,
+        'image_box': None,
         'line': 18,
         'name': 'Soul Harvest',
         'name_as_image': False,
@@ -3331,6 +3540,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 19,
         'name': 'Shadowrealm Horror',
         'name_as_image': False,
@@ -3340,6 +3550,7 @@
       dict({
         'column': 'blue',
         'count': 3,
+        'image_box': None,
         'line': 19,
         'name': 'Wrecker Romp',
         'name_as_image': False,
@@ -3349,6 +3560,7 @@
       dict({
         'column': 'white or red',
         'count': 3,
+        'image_box': None,
         'line': 20,
         'name': 'Wild Ride',
         'name_as_image': False,
@@ -3358,6 +3570,7 @@
       dict({
         'column': 'purple',
         'count': 1,
+        'image_box': None,
         'line': 20,
         'name': 'Soul of Existence',
         'name_as_image': False,

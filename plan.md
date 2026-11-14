@@ -1224,6 +1224,15 @@ that is not `Done`.
   seen). Fixture `cindra_dots.pdf` (conftest `cindra_dots_pdf_path`): `cindra_overflow.pdf`'s redacted pages 1-2 +
   page 3 of the owner's dot export of the same deck (page 3 holds no personal data; joined with pypdfium2, Producer
   "PDFium"); it parses equal to `cindra_overflow.pdf`.
+  Review round 1: the first dot must only start at or after the line's last word (Fabrary places dots from a kerned
+  width estimate); the colour mismatch reads "2 dots (pitch 2, yellow) drawn in red"; image-name candidates must
+  fit the column's kind too (equipment table: equipment/weapons/Demi-Heroes; pitch columns: deck cards), and the
+  error names the column; `PdfCardLine.image_box` (x0, x1, top, bottom on `page`) is kept for a later fix. **On
+  hold (owner):** the PDF-only image-name resolution can pick a wrong card when the real one is missing from the
+  pinned data; OCR options are being researched first. **Owner decision:** with pitch dots on, messages (errors,
+  warnings, deck checks, import problems, split notes, all alerts) keep "(red)"; dots only in card listings
+  (decklist, review changes, loadout lines, split editor). `markup.message_md`/`bullets` take no dots setting,
+  `common.alert` is the plain Streamlit alert (the look-alike box is gone), alert card lists use `names_text`.
 
 ---
 

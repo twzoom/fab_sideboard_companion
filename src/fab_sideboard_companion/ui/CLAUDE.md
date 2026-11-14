@@ -37,8 +37,11 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   them. Other colons (paths, times, URLs) stay untouched, so copied text has no hidden character.
   `selectbox` options and `st.data_editor` cells are plain text: no escaping, and no HTML.
 - Pitch dots: the setting (`PitchDisplay`, DB table `appsetting` via `services.pitch_display`) is read once per
-  run into `state.PITCH_DISPLAY`; `state.dots_on()` reads that, never the DB. Streamlit alerts can't hold HTML:
-  `screens/common.alert` draws a look-alike box when the body has a `<span`. `data_editor` can't render HTML:
+  run into `state.PITCH_DISPLAY`; `state.dots_on()` reads that, never the DB. Dots only in card listings
+  (decklist, review changes, loadout lines, split editor); messages (errors, warnings, deck checks, import
+  problems, split notes, every alert) always keep "(red)" (owner decision 2026-11-14): `message_md`/`lines`
+  take no dots setting, and card names inside an alert use `names_text`, never `names`/`card_md`. `common.alert`
+  is the plain Streamlit alert (alerts can't hold HTML). `data_editor` can't render HTML:
   the split editor's Pitch column is an `ImageColumn` of SVG data URIs (`markup.pitch_image`). Radio options
   fall back to "Name (red)".
 - Theme: `.streamlit/config.toml` sets `primaryColor` under `[theme.light]` and `[theme.dark]` (a plain `[theme]`

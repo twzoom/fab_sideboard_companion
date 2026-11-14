@@ -139,12 +139,25 @@ def _fits(card: Card, column: SheetColumn) -> bool:
     return card.key.pitch in column.pitches
 
 
+def _kind_fits(card: Card, column: SheetColumn) -> bool:
+    """Whether a card of this kind is listed in a sheet column.
+
+    The equipment table holds equipment, weapons and Demi-Heroes; the pitch
+    columns hold deck cards. Heroes, tokens and back faces are never listed.
+    """
+    if not card.counts_toward_decklist:
+        return False
+    if column is SheetColumn.EQUIPMENT:
+        return card.is_equipment or card.is_weapon or card.is_demi_hero
+    return card.counts_in_match_deck
+
+
 def _pictured_versions(line: PdfCardLine, database: CardDatabase) -> list[Card]:
     """Return the versions of a card whose sheet name is drawn as an image.
 
     Fabrary draws a name its PDF font can't print as an image, so the name
     must have a non-ASCII letter. It is the one such name with a version
-    fitting the column that is not a hero, token or back face.
+    fitting the column by pitch and kind (``_kind_fits``).
 
     Raises:
         FabraryDeckError: no such name, or several.
@@ -156,11 +169,12 @@ def _pictured_versions(line: PdfCardLine, database: CardDatabase) -> list[Card]:
         for card in database
         if not card.key.name.isascii()
         and _fits(card, line.column)
-        and not (card.is_hero or card.is_token or card.is_back_face)
+        and _kind_fits(card, line.column)
     }
     what = (
-        f"{where}: the card name is printed as an image (Fabrary does this for "
-        "names with letters its PDF font lacks, such as 'ō')"
+        f"{where}: the card name in the {line.column} column is printed as an "
+        "image (Fabrary does this for names with letters its PDF font lacks, "
+        "such as 'ō')"
     )
     if not names:
         msg = (

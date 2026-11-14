@@ -22,14 +22,6 @@ plain = markup.plain
 cap = markup.cap
 label = markup.label
 
-_ALERT_BACKGROUNDS = {
-    "error": "rgba(255, 43, 43, 0.09)",
-    "warning": "rgba(255, 227, 18, 0.1)",
-    "info": "rgba(28, 131, 225, 0.1)",
-    "success": "rgba(33, 195, 84, 0.1)",
-}
-"""Translucent like Streamlit's alerts, so they suit light and dark themes."""
-
 
 def deck_url(link: str) -> str:
     """Return the Fabrary page of a deck id (ids are checked Crockford base32)."""
@@ -52,13 +44,13 @@ def card_label(key: CardKey) -> str:
 
 
 def message_md(message: str) -> str:
-    """Return a library message escaped and capitalised, pitch as the setting."""
-    return markup.message_md(message, dots=state.dots_on())
+    """Return a library message escaped and capitalised; pitch stays words."""
+    return markup.message_md(message)
 
 
 def lines(items: Iterable[str]) -> str:
-    """Return messages as an escaped Markdown bullet list (pitch setting)."""
-    return markup.bullets(items, dots=state.dots_on())
+    """Return messages as an escaped Markdown bullet list (pitch as words)."""
+    return markup.bullets(items)
 
 
 def names(keys: Iterable[CardKey]) -> str:
@@ -66,17 +58,15 @@ def names(keys: Iterable[CardKey]) -> str:
     return ", ".join(card_md(key) for key in keys)
 
 
-def alert(kind: str, body: str) -> None:
-    """Show escaped Markdown ``body`` like ``st.error``/``warning``/``info``.
+def names_text(keys: Iterable[CardKey]) -> str:
+    """Return card keys as an escaped list with pitch words (for messages)."""
+    return ", ".join(plain(str(key)) for key in keys)
 
-    A body with HTML (pitch dots) can't go in Streamlit's alerts, so it gets
-    a look-alike box drawn with HTML; any other body uses the real alert.
+
+def alert(kind: str, body: str) -> None:
+    """Show escaped Markdown ``body`` with ``st.error``/``warning``/``info``.
+
+    Alerts can't hold HTML, and messages keep their pitch words with the dots
+    setting on too (owner decision 2026-11-14), so ``body`` never has dots.
     """
-    if "<span" not in body:
-        getattr(st, kind)(body)
-        return
-    style = (
-        f"background:{_ALERT_BACKGROUNDS[kind]};border-radius:0.5rem;"
-        "padding:16px;margin-bottom:1rem"
-    )
-    st.markdown(f'<div style="{style}">\n\n{body}\n\n</div>', unsafe_allow_html=True)
+    getattr(st, kind)(body)

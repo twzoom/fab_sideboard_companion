@@ -10,6 +10,10 @@ Pitch dots (owner decision): with the "dots" setting, a pitch written as
 pitchless (white) card has no pitch text, so no dots. Places where no HTML
 renders (radio options, the split editor's cells) keep the text form, and the
 split editor's Pitch column shows the dots as an SVG image (``pitch_image``).
+Dots are only for card listings (decklist, review changes, loadout lines):
+messages (errors, warnings, deck checks, import problems, split notes) always
+keep the pitch words (owner decision 2026-11-14), so ``message_md`` and
+``bullets`` take no dots setting.
 """
 
 import base64
@@ -116,14 +120,14 @@ def card_md(key: CardKey, *, dots: bool) -> str:
     return f"{plain(key.name)} {dots_html(key.pitch)}"
 
 
-def message_md(message: str, *, dots: bool) -> str:
-    """Return a library message escaped, capitalised, pitch words as dots."""
-    return pitch_md(plain(cap(message)), dots=dots)
+def message_md(message: str) -> str:
+    """Return a library message escaped and capitalised; pitch stays words."""
+    return plain(cap(message))
 
 
-def bullets(items: Iterable[str], *, dots: bool) -> str:
-    """Return messages as an escaped Markdown bullet list."""
-    return "\n".join(f"- {pitch_md(plain(item), dots=dots)}" for item in items)
+def bullets(items: Iterable[str]) -> str:
+    """Return messages as an escaped Markdown bullet list (pitch as words)."""
+    return "\n".join(f"- {plain(item)}" for item in items)
 
 
 def pitch_image(key: CardKey) -> str | None:

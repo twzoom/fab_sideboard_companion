@@ -19,6 +19,7 @@ from fab_sideboard_companion.cards.database import CardDataMissingError
 from fab_sideboard_companion.changes.sync import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import PdfSplitMode, Pitch, PitchDisplay
+from fab_sideboard_companion.domain.flags import Flag, FlagLevel
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
 from fab_sideboard_companion.ui import services, state
@@ -439,6 +440,30 @@ def test_pitch_dots_on_the_deck_page(
     assert 'Sink Below <span style="color:#d01007' in main
     assert "Sink Below (red)" not in main
     assert app.sidebar.radio(key="pitch_radio").value is PitchDisplay.DOTS
+
+
+def test_messages_keep_pitch_words_with_dots_on(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    text_export: Callable[..., str],
+) -> None:
+    """Owner decision: dots only in card listings, never in alerts."""
+    services.open_library()
+    services.set_pitch_display(PitchDisplay.DOTS)
+    wrong = text_export().replace("Sink Below (red)", "Sink Below (blue)")
+    body = paste(start(), wrong).error[0].value
+    assert "Sink Below (blue)" in body
+    assert "Sink Below (red)" in body  # the suggestion
+    assert "<span" not in body
+    deck_id = saved_deck(text_export())
+    message = "3 copies of Sink Below (red), at most 2 allowed"
+    flag = Flag.create(FlagLevel.WARNING, "test.flag", message, "Sink Below")
+    monkeypatch.setattr(services, "deck_flags", lambda *_args: (flag,))
+    app = open_deck(deck_id)
+    assert [w.value for w in app.warning] == [message]
+    assert not [m for m in app.markdown if "<div style=" in m.value]
+    main = next(m.value for m in app.markdown if "Sink Below" in m.value)
+    assert 'Sink Below <span style="color:#d01007' in main  # the decklist
 
 
 def test_delete_guard_ignores_early_clicks(

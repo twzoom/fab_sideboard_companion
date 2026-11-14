@@ -15,6 +15,7 @@ from fab_sideboard_companion.ui.screens.common import (
     label,
     message_md,
     names,
+    names_text,
     plain,
 )
 
@@ -183,7 +184,7 @@ def describe(loadout: LoadoutView | ChoiceNeeded, hero: str) -> None:
             )
         return
     conflicts = "\n".join(
-        f"- {c.title}: {names(c.candidates)}" for c in loadout.conflicts
+        f"- {c.title}: {names_text(c.candidates)}" for c in loadout.conflicts
     )
     reason = (
         "and the saved choice no longer applies"

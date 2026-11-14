@@ -1144,6 +1144,18 @@ def test_dots_right_after_the_name_and_in_the_right_column() -> None:
     assert kano.changes[0].key == CardKey("Sink Below", Pitch.RED)
 
 
+def test_dots_placed_from_a_kerned_width_estimate() -> None:
+    """Fabrary places the dots from an estimated width: they may overlap the text.
+
+    Measured gaps run from 3.2 pt down to 0.6 pt; a name with more kerning
+    pairs could put the first dot inside its last word, which is accepted.
+    """
+    page = dotted([*MATCHUP, "+3x Warmonger's Diplomacy"])
+    page = dots_after(page, 3, 3, spacing=(-6.0, DOT_GAP))
+    (boltyn,) = parse_pdf_pages([sheet(), page]).matchups
+    assert boltyn.changes[0].key == CardKey("Warmonger's Diplomacy", Pitch.BLUE)
+
+
 def test_purple_dots() -> None:
     """Four dots are purple; the purple card with three blue dots is too."""
     page = dotted(
@@ -1177,13 +1189,17 @@ def _red_pair(page: PdfPage) -> PdfPage:
     return dots_after(page, 3, 2, COLOURS[1])
 
 
+def _blue_one(page: PdfPage) -> PdfPage:
+    return dots_after(page, 3, 1, COLOURS[3])
+
+
 def _mixed(page: PdfPage) -> PdfPage:
     page = dots_after(page, 3, 1, COLOURS[2])
     return dots_after(page, 3, 1, COLOURS[1], spacing=(3.2 + DOT + DOT_GAP, DOT_GAP))
 
 
 def _inside(page: PdfPage) -> PdfPage:
-    return dots_after(page, 3, 2, spacing=(-12.0, DOT_GAP))
+    return dots_after(page, 3, 2, spacing=(-17.0, DOT_GAP))
 
 
 def _spread(page: PdfPage) -> PdfPage:
@@ -1198,7 +1214,8 @@ def _one(page: PdfPage) -> PdfPage:
     ("change", "add", "problem"),
     [
         ("+1x Foo", _five, "5 dots (expected 1 to 4)"),
-        ("+1x Foo", _red_pair, "2 dots (yellow) in the color of red"),
+        ("+1x Foo", _red_pair, "2 dots (pitch 2, yellow) drawn in red"),
+        ("+1x Foo", _blue_one, "1 dot (pitch 1, red) drawn in blue"),
         ("+1x Foo", _mixed, "they have different colors"),
         ("+1x Foo", _inside, "they are not after the card name"),
         ("+1x Foo", _spread, "they are not in one row"),
@@ -1287,6 +1304,10 @@ def test_names_printed_as_images_on_the_sheet() -> None:
     ]
     assert not export.warnings  # never merged
     assert sum(line.count for line in export.lines) == 15
+    assert [line.image_box for line in pictured] == [
+        (223.4, 322.9, top - 2.8, top + 12.0) for top in NAME_IMAGE_TOPS
+    ]
+    assert all(line.image_box is None for line in export.lines if line.name)
     zero = tuple(w._replace(text="0") if w.top == 160.0 else w for w in page.words)
     errors = errors_of([page._replace(words=zero)])
     assert "page 1, line 7: count must be at least 1: '0'" in errors

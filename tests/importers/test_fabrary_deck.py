@@ -775,22 +775,32 @@ def pictured(column: SheetColumn) -> PdfCardLine:
 
 @pytest.mark.slow
 def test_name_printed_as_image_resolution(pinned_card_db: CardDatabase) -> None:
-    """The one non-ASCII name fitting the column (pinned v8.2.0), else an error."""
+    """The one non-ASCII name fitting the column (pinned v8.2.0), else an error.
+
+    The column bounds the kind too: the pitchless equipment Twelve Petal Kāṣāya
+    is no candidate in the "white or red" column, so that is Tremor (red).
+    """
     equipment = resolve_sheet_line(pictured(SheetColumn.EQUIPMENT), pinned_card_db)
     assert equipment == CardKey("Twelve Petal Kāṣāya")
-    what = (
-        "page 1, line 7: the card name is printed as an image (Fabrary does this "
-        "for names with letters its PDF font lacks, such as 'ō')"
-    )
+    red = resolve_sheet_line(pictured(SheetColumn.WHITE_OR_RED), pinned_card_db)
+    assert red == CardKey("Tremor of íArathael", Pitch.RED)
+
+    def what(column: str) -> str:
+        return (
+            f"page 1, line 7: the card name in the {column} column is printed as "
+            "an image (Fabrary does this for names with letters its PDF font "
+            "lacks, such as 'ō')"
+        )
+
     with pytest.raises(FabraryDeckError) as info:
         resolve_sheet_line(pictured(SheetColumn.YELLOW), pinned_card_db)
     names = "'Riches of Trōpal-Dhani', 'Tremor of íArathael'"
     assert info.value.errors == (
-        f"{what}; it could be any of {names}: import the text export too",
+        f"{what('yellow')}; it could be any of {names}: import the text export too",
     )
     with pytest.raises(FabraryDeckError) as info:
         resolve_sheet_line(pictured(SheetColumn.PURPLE), pinned_card_db)
     assert info.value.errors[0].startswith(
-        f"{what}, and no card with such a name fits the purple column; it is not "
-        "in the pinned card data"
+        f"{what('purple')}, and no card with such a name fits the purple column; "
+        "it is not in the pinned card data"
     )

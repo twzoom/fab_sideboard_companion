@@ -144,19 +144,25 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   `(0.0, 0.63, 0.9)` (RGB fill), 2 pt apart, starting about 3 pt after the text (once 0.6 pt: the name's width is
   estimated). Equipment and weapons get none. Text extraction returns just `+2x Breaking Point`, so the old parser
   read such lines as pitchless. Purple (Soul of Existence) is unseen in this style. The parser reads the dots
-  (`PdfPage.dots`) of each change line: their count is the pitch (more than 4, gaps, dots before the text end or
-  mixed colours fail); a colour known for another count fails, an unknown colour leaves the count to decide.
+  (`PdfPage.dots`) of each change line: their count is the pitch (more than 4, gaps, dots before the start of the
+  line's last word or mixed colours fail; dots may overlap the last word, as Fabrary places them from a kerned
+  width estimate: measured gaps 3.2 pt down to 0.6 pt); a colour known for another count fails, an unknown colour
+  leaves the count to decide.
   Dots on any other line, on no line or on the sheet fail ("unknown layout"). Both styles give the same keys
   (fixture `cindra_dots.pdf` parses equal to `cindra_overflow.pdf`).
 - **Names drawn as images** (both styles): a name with letters the PDF's Times font can't print ("Riches of
   Trōpal-Dhani", ō) is a JPEG of the name where the text would be; the count stays text. The image is as wide as
   the name set in Times 10.5 pt (99.5 vs 99.7 pt). The parser keeps a lone count followed by an image on its line
-  in the same column as `PdfCardLine(name="", name_as_image=True)` (never merged). Card data resolves it as the one
-  name with a non-ASCII letter fitting the column (not a hero, token or back face); several (yellow: Riches of
-  Trōpal-Dhani or Tremor of íArathael) or none fail and ask for the text export, which `compare_decklists`
+  in the same column as `PdfCardLine(name="", name_as_image=True)` (never merged; `image_box` keeps the image's
+  x0, x1, top, bottom on its page for a later fix). Card data resolves it as the one name with a non-ASCII letter
+  fitting the column by pitch and kind (equipment table: equipment, weapons, Demi-Heroes; pitch columns: deck
+  cards); several (yellow: Riches of Trōpal-Dhani or Tremor of íArathael) or none fail and ask for the text
+  export, which `compare_decklists`
   matches by the one such text name in the same pitch bucket that the sheet doesn't print as text. Pinned v8.2.0
   has 7 non-ASCII names (only Riches and Twelve Petal Kāṣāya fall outside Windows-1252; whether names with
-  é/í are printed as text is unknown). An image on a matchup change line is an error (unseen).
+  é/í are printed as text is unknown). An image on a matchup change line is an error (unseen). **Open (review,
+  2026-11-14):** the PDF-only resolution picks a wrong card when the real one is missing from the pinned data;
+  the owner is looking into reading the image (OCR) first.
 - Parser: `importers/fabrary/pdf.py` (`parse_pdf_export`, `compare_decklists` for the cross-check against the
   text export). It never returns or quotes the personal fields; errors name page, column and line.
 

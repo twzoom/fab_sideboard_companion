@@ -13,7 +13,8 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
 - PDF pitch-dot exports: a change line's pitch is not in its text but in vector circles after it (`PdfPage.dots`,
   read from pdfplumber `curves`); words alone lose it. Build `PdfDot`s in tests (`dots_after` in
   `test_fabrary_pdf.py`). Names the PDF font can't print are images (`PdfPage.images`): the sheet entry is
-  `name_as_image` with `name == ""`, resolved by card data (`_pictured_versions`) or the text export. Any new shape or
+  `name_as_image` with `name == ""` and `image_box`, resolved by card data (`_pictured_versions`, pitch
+  and kind must fit the column) or the text export (PDF-only resolution is on hold: see `docs/fabrary.md`). Any new shape or
   image reading must keep failing loudly on what it doesn't recognise (dots off change lines are errors).
 - Fabrary exports to a deck: `importers/fabrary/deck.py` `deck_from_exports(db, text=, pdf=, previous=,
   keep_split=)` -> `ImportedDeck`; errors are `FabraryDeckError(.errors)`. With both exports the text decklist is

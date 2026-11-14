@@ -62,7 +62,8 @@ After creating/modifying Python files:
 - `uv run typos` — spell check
 - `uv run prek run --all-files` — all hooks (same as CI)
 - `uv run alembic revision --autogenerate -m "<msg>"` / `uv run alembic upgrade head` — migrations
-- `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py` — the app (DB: `FAB_SIDEBOARD_DB`)
+- `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py` — the app (DB: `FAB_SIDEBOARD_DB`); add
+  `-- --test-db` for a fresh, empty temp database per app start (the real one is never touched)
 
 ## Domain essentials (from spec.md)
 

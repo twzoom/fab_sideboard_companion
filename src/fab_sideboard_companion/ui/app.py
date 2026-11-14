@@ -11,6 +11,7 @@ import streamlit as st
 
 from fab_sideboard_companion.store.db import DatabaseTooNewError, DatabaseUpgradeError
 from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui.options import UsageError
 from fab_sideboard_companion.ui.screens import (
     choice,
     deck,
@@ -22,6 +23,8 @@ from fab_sideboard_companion.ui.screens.common import plain
 from fab_sideboard_companion.ui.screens.startup import (
     draw_card_data_error,
     draw_db_error,
+    draw_test_db_banner,
+    draw_usage_error,
 )
 from fab_sideboard_companion.ui.state import Flash, Page
 
@@ -59,6 +62,12 @@ def _flashes() -> None:
 def main() -> None:
     """Draw one run of the app."""
     st.set_page_config(page_title="FaB Sideboard Companion", layout="wide")
+    try:
+        options = services.app_options()
+    except UsageError as error:
+        draw_usage_error(error)
+    if options.test_db:
+        draw_test_db_banner(services.db_path())
     _open_library()
     state.put(state.PITCH_DISPLAY, services.pitch_display())
     sidebar.draw()

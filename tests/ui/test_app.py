@@ -6,6 +6,7 @@ slow (and skip without it); the startup error screens need none.
 """
 
 import sqlite3
+import sys
 import time
 from contextlib import closing
 from pathlib import Path
@@ -23,6 +24,7 @@ from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db
 from fab_sideboard_companion.ui import services, state
 from fab_sideboard_companion.ui.models import DroppedFile
 from fab_sideboard_companion.ui.screens import importing
+from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -133,6 +135,31 @@ def test_backup_notice_survives_a_card_data_error(
     assert not app.toast  # once per process
     services._upgraded.clear()
     services._announced.clear()
+
+
+def test_unknown_argument_stops_the_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "argv", ["app.py", "--tset-db"])
+    app = start()
+    assert app.error[0].value.startswith("**The app can't start.**")
+    assert "--tset-db" in app.error[0].value
+    assert "-- --test-db" in app.error[0].value
+    assert len(app.sidebar.button) == 0
+    assert not resolve_db_path().exists()  # nothing opened
+
+
+def test_test_db_banner_shows_on_the_card_data_error_screen(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["app.py", "--test-db"])
+
+    def missing() -> str:
+        msg = "card data version not found; run scripts/fetch_cards.py"
+        raise CardDataMissingError(msg)
+
+    monkeypatch.setattr(services, "pinned_version", missing)
+    app = start()
+    assert app.warning[0].value.startswith(f"**{TEST_DB_BANNER}**")
+    assert app.error[0].value.startswith("**The card data can't be loaded.**")
 
 
 # --- Import, sync, delete (pinned card data) ----------------------------------------
@@ -311,7 +338,7 @@ def sample_app(monkeypatch: pytest.MonkeyPatch, db: CardDatabase) -> None:
     monkeypatch.setattr(
         services,
         "library",
-        lambda: services.Library(get_engine(resolve_db_path()), db),
+        lambda: services.Library(get_engine(services.db_path()), db),
     )
 
 
@@ -487,3 +514,34 @@ def test_two_megabyte_drop_is_refused_in_the_box(
     assert "at most 2 MB" in app.error[0].value
     read = next(b for b in app.main.button if b.label == "Read exports")
     assert read.disabled
+
+
+def test_test_db_mode(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    text_export: Callable[..., str],
+) -> None:
+    """--test-db: a fresh temp file once per process, the real DB untouched."""
+    real = resolve_db_path()  # FAB_SIDEBOARD_DB (the autouse tmp file)
+    monkeypatch.setattr(sys, "argv", ["app.py", "--test-db"])
+    app = start()
+    test_file = services.db_path()
+    assert test_file != real
+    assert test_file.parent.parent == tmp_path
+    assert test_file.parent.name.startswith(services.TEST_DB_PREFIX)
+    assert test_file.exists()
+    assert not real.exists()
+    banner = app.warning[0].value
+    assert banner.startswith(f"**{TEST_DB_BANNER}**")
+    assert test_file.name in banner
+    assert [s.value for s in app.subheader] == ["Import your first deck"]
+    app = click(paste(app, text_export()), "Create deck")
+    assert app.success[0].value == "Created Test deck."
+    # Reruns and a new session (another tab) of this process share the file.
+    app.run()
+    again = start()
+    assert services.db_path() == test_file
+    assert again.sidebar.radio(key=state.DECK_RADIO).options == ["Test deck"]
+    assert again.warning[0].value == banner
+    assert not real.exists()

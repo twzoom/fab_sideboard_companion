@@ -11,6 +11,24 @@ if TYPE_CHECKING:
 
 _TITLE = "FaB Sideboard Companion"
 
+TEST_DB_BANNER = "Test database: emptied every time the app starts."
+
+
+def draw_test_db_banner(path: Path) -> None:
+    """Show, on every page, that the app runs on a throwaway test database."""
+    st.warning(
+        f"**{TEST_DB_BANNER}** Nothing here touches your deck library. "
+        f"File: {plain(str(path))}",
+        icon=":material/science:",
+    )
+
+
+def draw_usage_error(error: Exception) -> NoReturn:
+    """Show an unknown command-line argument, then stop the app."""
+    st.title(_TITLE)
+    st.error(f"**The app can't start.**\n\n{plain(str(error))}")
+    st.stop()
+
 
 def draw_db_error(error: Exception) -> NoReturn:
     """Show why the deck library can't be opened, then stop the app."""

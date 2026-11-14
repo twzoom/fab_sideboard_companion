@@ -49,5 +49,15 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   fixture to skip without it); the `sample_app` fixture runs the app fast on the tmp DB with the sample cards
   (`services.library` monkeypatched; sample exports from the `text_export` fixture: pyrefly can't resolve imports
   between test modules, so shared test helpers are fixtures). Set `DELETE_OPENED_AT` in the future to test the
-  guard. Unit tests of services monkeypatch `services.library` with the in-memory engine and the versioned sample cards (`tests/ui/conftest.py`). Flow
-  keys (incl. the split editor's `SPLIT_CLAMP` messages) must be in `state._FLOW_KEYS`.
+  guard. Unit tests of services monkeypatch `services.library` with the in-memory engine and the versioned
+  sample cards (`tests/ui/conftest.py`). Flow keys (incl. the split editor's `SPLIT_CLAMP` messages) must be in
+  `state._FLOW_KEYS`. An autouse fixture sets `sys.argv` to `["app.py"]` (pytest's own argv would be refused
+  as unknown arguments) and gives `services._TEST_DATABASE` a holder in the test's tmp folder.
+- Script arguments (`ui/options.py`): Streamlit passes what follows `--` as `sys.argv[1:]`
+  (`streamlit run .../app.py -- --test-db`). Only `--test-db` exists; any other argument stops the app with an
+  error screen. `--test-db` (owner decision): `services.db_path()` passes a temp file as the path ARGUMENT of
+  `store.db.resolve_db_path` (argument > env > default stays decided there; no env var is set). The file is made
+  once per process in a new `fab-sideboard-test-db-*` temp folder (module state with a lock, not
+  `st.cache_resource`, so "Clear cache" can't swap it mid-run), created at head by the normal `open_library()`,
+  and the folder is deleted at process exit (`atexit`, engines disposed first; only that folder). Every page,
+  error screens included, shows the test-database banner with the escaped path.

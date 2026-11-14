@@ -1,5 +1,6 @@
 """Tests for the screens' door to the library (``ui/services.py``)."""
 
+import sys
 from collections import Counter
 from typing import TYPE_CHECKING
 
@@ -28,6 +29,7 @@ from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.ui import services
 from fab_sideboard_companion.ui.models import ChoiceNeeded, DroppedFile, LoadoutView
+from fab_sideboard_companion.ui.options import UsageError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -317,3 +319,47 @@ def test_upgrade_backup_is_announced_once_per_process(
 def test_no_upgrade_no_notice(tmp_path: Path) -> None:
     services._upgraded.clear()
     assert services.upgrade_notice() is None
+
+
+# --- --test-db ---------------------------------------------------------------------
+
+
+def test_db_path_without_flag_is_the_store_path() -> None:
+    assert services.db_path() == store_db.resolve_db_path()
+    assert services.test_db_path() is None
+
+
+def test_test_db_beats_the_env_var_and_is_made_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    real = store_db.resolve_db_path()
+    monkeypatch.setattr(sys, "argv", ["app.py", "--test-db"])
+    first = services.db_path()
+    assert first != real
+    assert first.parent.parent == tmp_path
+    assert services.db_path() == first  # once per process, not per call
+    services._upgraded.clear()
+    assert services.open_library() is None  # a new file: created, no backup
+    assert store_db.current_revision(first) == store_db.head_revision()
+    assert not real.exists()
+
+
+def test_test_folder_is_removed_at_exit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["app.py", "--test-db"])
+    path = services.db_path()
+    services._upgraded.clear()
+    services.open_library()
+    assert path.exists()
+    sibling = tmp_path / "keep.txt"
+    sibling.write_text("not ours", encoding="utf-8")
+    services._remove_test_folder(path.parent)
+    assert not path.parent.exists()
+    assert sibling.exists()
+
+
+def test_unknown_argument_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "argv", ["app.py", "--nope"])
+    with pytest.raises(UsageError, match="--nope"):
+        services.app_options()

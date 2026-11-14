@@ -44,7 +44,14 @@ App-wide settings (for now the pitch display: text or coloured dots) live in the
 
 ```sh
 uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py
+uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db   # try it on a throwaway database
 ```
+
+With `-- --test-db` (Streamlit passes what follows `--` to the app) the app runs on a new, empty database in a
+temp folder, made once per app start and shared by every tab; a banner on every page says so. It wins over
+`FAB_SIDEBOARD_DB`, never reads or changes your deck library, and its temp folder is deleted when the app stops
+(a killed process can leave a `fab-sideboard-test-db-*` folder in the temp folder). Any other argument stops the
+app with a message.
 
 It needs the pinned card data (`scripts/fetch_cards.py`, see Setup) and opens the database above (set
 `FAB_SIDEBOARD_DB` to try it on a scratch file). On start it upgrades the database once (a toast names the backup

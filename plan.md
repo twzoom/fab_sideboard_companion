@@ -1187,6 +1187,17 @@ that is not `Done`.
   points at the Equipment tab and its filter; the delete-guard test is deterministic; the pyrefly `search-path`
   is gone and the sample export is the `text_export` fixture in `tests/ui/conftest.py` (relative imports between
   test modules don't resolve in pyrefly either).
+  **Owner addition (2026-11-14): `--test-db`.** `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py
+  -- --test-db` runs on a new, empty database (Streamlit 1.67 passes the args after `--` as `sys.argv[1:]`).
+  `ui/options.py` `parse_args` (only `--test-db`; anything else is a `UsageError` error screen);
+  `services.db_path()` = `resolve_db_path(test file or None)`, so the test file beats `FAB_SIDEBOARD_DB` and the
+  default through store's own precedence (no env var mutation). The file lives in a `fab-sideboard-test-db-*`
+  temp folder made once per server process (module state + lock; shared by reruns and tabs), is created at head
+  by `open_library()`, and the folder is deleted at exit (`atexit`; a killed process can leave it). A banner "Test
+  database: emptied every time the app starts." with the escaped path shows on every page, error screens
+  included. Tests: `tests/ui/test_options.py`, services (`db_path`, made once, env DB untouched, folder removal),
+  AppTest (banner, file reused across reruns and sessions, real DB untouched, unknown argument screen, banner on
+  the card-data error screen).
 
 ---
 

@@ -14,8 +14,13 @@ Errors are the library's: ``ImportFailedError``, ``SyncError`` /
 errors in ``CARD_DATA_ERRORS``.
 """
 
+import atexit
+import shutil
+import sys
+import tempfile
 import threading
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import streamlit as st
@@ -41,6 +46,8 @@ from fab_sideboard_companion.importers import ImportFailedError
 from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import (
+    DB_FILE_NAME,
+    dispose_engines,
     get_engine,
     get_session,
     resolve_db_path,
@@ -54,10 +61,10 @@ from fab_sideboard_companion.ui.models import (
     DeckView,
     format_title,
 )
+from fab_sideboard_companion.ui.options import AppOptions, parse_args
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
-    from pathlib import Path
 
     from sqlalchemy import Engine
     from sqlmodel import Session
@@ -108,6 +115,71 @@ class Library:
 
 # --- Startup ------------------------------------------------------------------
 
+TEST_DB_PREFIX = "fab-sideboard-test-db-"
+"""Prefix of the temp folder ``--test-db`` creates (and deletes at exit)."""
+
+
+def app_options() -> AppOptions:
+    """Return the app's options from ``sys.argv`` (Streamlit's script args).
+
+    Raises:
+        UsageError: an unknown argument (the app shows it and stops).
+
+    """
+    return parse_args(sys.argv[1:])
+
+
+class _TestDatabase:
+    """The ``--test-db`` file: created once per process, in its own temp folder.
+
+    Module state, not ``st.cache_resource``: the app's "Clear cache" must not
+    hand out a second, empty database in the middle of a run. ``base`` is the
+    folder the temp folder goes in (``None``: the system temp folder).
+    """
+
+    def __init__(self, base: Path | None = None) -> None:
+        self.base = base
+        self.lock = threading.Lock()
+        self.path: Path | None = None
+
+    def file(self) -> Path:
+        """Return the test database file, making its temp folder the first time.
+
+        The folder is new and empty, so the file is new: ``open_library``
+        creates it at head. At process exit the folder is deleted (it holds
+        only that file and its backups/journals; nothing else is touched).
+        """
+        with self.lock:
+            if self.path is None:
+                folder = Path(tempfile.mkdtemp(prefix=TEST_DB_PREFIX, dir=self.base))
+                atexit.register(_remove_test_folder, folder)
+                self.path = folder / DB_FILE_NAME
+            return self.path
+
+
+def _remove_test_folder(folder: Path) -> None:
+    """Delete the ``--test-db`` temp folder (best effort, at process exit)."""
+    dispose_engines()  # Windows can't delete an open SQLite file
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+_TEST_DATABASE = _TestDatabase()
+
+
+def test_db_path() -> Path | None:
+    """Return the test database file when the app runs with ``--test-db``."""
+    return _TEST_DATABASE.file() if app_options().test_db else None
+
+
+def db_path() -> Path:
+    """Return the deck library file this app uses.
+
+    ``--test-db`` beats ``FAB_SIDEBOARD_DB`` and the default: its file is
+    passed as the path argument of ``store.db.resolve_db_path``, which ranks
+    argument > env var > default (the one place that decides).
+    """
+    return resolve_db_path(test_db_path())
+
 
 @st.cache_resource(show_spinner=False)
 def _upgraded(path: str) -> Path | None:
@@ -144,7 +216,7 @@ def open_library() -> Path | None:
         DatabaseTooNewError: the file was written by a newer app.
 
     """
-    return _upgraded(str(resolve_db_path()))
+    return _upgraded(str(db_path()))
 
 
 def upgrade_notice() -> Path | None:
@@ -172,7 +244,7 @@ def library() -> Library:
             data is missing or does not match its pin (``CARD_DATA_ERRORS``).
 
     """
-    return Library(get_engine(resolve_db_path()), _card_database(pinned_version()))
+    return Library(get_engine(db_path()), _card_database(pinned_version()))
 
 
 def _session() -> Session:

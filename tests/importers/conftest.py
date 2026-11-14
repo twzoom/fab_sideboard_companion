@@ -49,6 +49,16 @@ def cindra_pdf_path() -> Path:
 
 
 @pytest.fixture(scope="session")
+def cindra_dots_pdf_path() -> Path:
+    """Return the Cindra PDF with pitch dots instead of colour words.
+
+    Pages 1-2 are ``cindra_overflow.pdf``'s; page 3 (the matchups) is the same
+    deck's export with Fabrary's pitch-dots option, so it parses the same.
+    """
+    return FABRARY_DIR / "cindra_dots.pdf"
+
+
+@pytest.fixture(scope="session")
 def cindra_text() -> str:
     """Return the Cindra deck's text export (80 cards, CC)."""
     return (FABRARY_DIR / "cindra_overflow.txt").read_text(encoding="utf-8")

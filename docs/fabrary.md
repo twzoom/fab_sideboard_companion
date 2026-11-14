@@ -137,6 +137,26 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   (confirmed, `tests/fixtures/fabrary/soul_of_existence.txt`); T16's parser reads that as `Pitch.PURPLE`.
 - On a continuation page, text without a count continues a name only when it starts where the column's names
   start; anything else (a page number, a header) is an error. Sheet text on a matchup page is an error.
+- **Pitch as dots** (an export option, seen 2026-11-14 on two exports): page 1 (and its continuation) is the
+  same as in the text style (pitch columns, no dots). Matchup change lines carry **no colour word and no glyph**:
+  the pitch is drawn after the name as filled vector circles (pdfplumber `curves`, 4.5 pt, 5 path points, no
+  stroke), one per pitch point: 1 red `(0.81, 0.07, 0.07)`, 2 yellow `(1.0, 0.93, 0.0)`, 3 blue
+  `(0.0, 0.63, 0.9)` (RGB fill), 2 pt apart, starting about 3 pt after the text (once 0.6 pt: the name's width is
+  estimated). Equipment and weapons get none. Text extraction returns just `+2x Breaking Point`, so the old parser
+  read such lines as pitchless. Purple (Soul of Existence) is unseen in this style. The parser reads the dots
+  (`PdfPage.dots`) of each change line: their count is the pitch (more than 4, gaps, dots before the text end or
+  mixed colours fail); a colour known for another count fails, an unknown colour leaves the count to decide.
+  Dots on any other line, on no line or on the sheet fail ("unknown layout"). Both styles give the same keys
+  (fixture `cindra_dots.pdf` parses equal to `cindra_overflow.pdf`).
+- **Names drawn as images** (both styles): a name with letters the PDF's Times font can't print ("Riches of
+  Trōpal-Dhani", ō) is a JPEG of the name where the text would be; the count stays text. The image is as wide as
+  the name set in Times 10.5 pt (99.5 vs 99.7 pt). The parser keeps a lone count followed by an image on its line
+  in the same column as `PdfCardLine(name="", name_as_image=True)` (never merged). Card data resolves it as the one
+  name with a non-ASCII letter fitting the column (not a hero, token or back face); several (yellow: Riches of
+  Trōpal-Dhani or Tremor of íArathael) or none fail and ask for the text export, which `compare_decklists`
+  matches by the one such text name in the same pitch bucket that the sheet doesn't print as text. Pinned v8.2.0
+  has 7 non-ASCII names (only Riches and Twelve Petal Kāṣāya fall outside Windows-1252; whether names with
+  é/í are printed as text is unknown). An image on a matchup change line is an error (unseen).
 - Parser: `importers/fabrary/pdf.py` (`parse_pdf_export`, `compare_decklists` for the cross-check against the
   text export). It never returns or quotes the personal fields; errors name page, column and line.
 
@@ -218,3 +238,7 @@ Kept in case Fabrary grants access later.
   split from: everything starts in main and the user moves sideboard cards by hand.
 - Fixture PDFs must have the name, GEM ID and pronouns removed (re-export with those profile fields blank, or
   redact) before they are committed.
+- `cindra_dots.pdf` is put together, not exported: pages 1-2 of the committed `cindra_overflow.pdf` and page 3
+  (matchups only, no personal data) of the owner's dot-style export of the same deck, joined with pypdfium2
+  (`PdfDocument.import_pages`, Producer "PDFium"). Checked before committing: page 1's header equals the redacted
+  fixture's, and none of the source's personal values occur in the file's text, streams or metadata.

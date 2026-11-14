@@ -12,14 +12,22 @@ The parser is pure: it knows nothing about card data. The "Pitch 0 / Pitch 1
 
 Reading the PDF (``read_pdf_pages``) and parsing its words
 (``parse_pdf_pages``) are separate, so the parsing can be tested on words.
+
+Fabrary's "pitch as dots" option draws a matchup line's pitch as filled
+circles after the name (1 red, 2 yellow, 3 blue) instead of writing
+"(Red)"; the sheet is the same in both styles. The reader keeps those dots
+(``PdfPage.dots``) and the images (a name the PDF font can't print, such as
+"Riches of Trōpal-Dhani", is drawn as a picture; ``PdfPage.images``).
 """
 
 import io
+import itertools
+import math
 import re
 from collections import Counter
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, BinaryIO, NamedTuple
+from typing import TYPE_CHECKING, Any, BinaryIO, NamedTuple
 
 import pdfplumber
 from pdfplumber.utils.exceptions import MalformedPDFException, PdfminerException
@@ -30,7 +38,7 @@ from fab_sideboard_companion.domain.enums import Pitch, TurnOrder
 from fab_sideboard_companion.importers.fabrary.text import split_color
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     from pdfplumber.page import Page
 
@@ -49,6 +57,22 @@ a wrapped card name starts within this of its column's name start."""
 _NAME_SIZE_STEP = 1.0
 """A matchup name's font is larger than the body font by more than this (the
 body is the turn order and size lines: 10 pt; names are 14 pt)."""
+_DOT_SIZES = (2.0, 8.0)
+"""A filled, round shape this wide and high is a pitch dot (Fabrary: 4.5 pt)."""
+_DOT_ROUNDNESS = 1.0
+"""A pitch dot's width and height differ by at most this much."""
+_DOT_OVERLAP = 2.0
+"""A line's first dot may start this much before the end of its text."""
+_DOT_SPACING = 4.0
+"""Dots of one line are at most this far apart (Fabrary: 2 pt)."""
+_COLOUR_TOLERANCE = 0.2
+"""A dot colour this close (RGB distance) to a known one is that colour."""
+_DOT_COLOURS: dict[Pitch, tuple[float, float, float]] = {
+    Pitch.RED: (0.81, 0.07, 0.07),
+    Pitch.YELLOW: (1.0, 0.93, 0.0),
+    Pitch.BLUE: (0.0, 0.63, 0.9),
+}
+"""The dot colours of Fabrary's export (RGB 0-1); purple is unseen."""
 
 _TITLE = "deck registration sheet"
 _EQUIPMENT_LABEL = "Weapon / Equipment"
@@ -93,11 +117,36 @@ class PdfWord(NamedTuple):
     size: float
 
 
+class PdfDot(NamedTuple):
+    """A small filled circle of a PDF page (a pitch dot), with its fill colour.
+
+    ``colour`` holds the fill's components as read (3 for RGB, 1 for grey,
+    4 for CMYK, none when unknown).
+    """
+
+    x0: float
+    x1: float
+    top: float
+    bottom: float
+    colour: tuple[float, ...] = ()
+
+
+class PdfImage(NamedTuple):
+    """Where an image sits on a PDF page."""
+
+    x0: float
+    x1: float
+    top: float
+    bottom: float
+
+
 class PdfPage(NamedTuple):
-    """The words of one PDF page."""
+    """The words, pitch dots and images of one PDF page."""
 
     width: float
     words: tuple[PdfWord, ...]
+    dots: tuple[PdfDot, ...] = ()
+    images: tuple[PdfImage, ...] = ()
 
 
 class SheetColumn(StrEnum):
@@ -147,6 +196,11 @@ class PdfCardLine(BaseModel):
     (the printed text, dots included) ends in "..." or "\u2026", meaning
     "may be cut": resolve it by exact name first ("And Again..."), then by
     a unique prefix (the name without the dots) with card data.
+
+    A name the PDF font can't print (letters such as "ō") is drawn as an
+    image: ``name_as_image`` is true and ``name`` is ``""``; card data
+    resolves it (the one such name fitting the column), and such lines are
+    never merged.
     """
 
     model_config = ConfigDict(frozen=True, strict=True)
@@ -157,6 +211,7 @@ class PdfCardLine(BaseModel):
     page: int
     line: int
     truncated: bool = False
+    name_as_image: bool = False
 
 
 class PdfTurnOrder(StrEnum):
@@ -190,7 +245,8 @@ class ChangeAction(StrEnum):
 class MatchupChange(BaseModel):
     """One ``+Nx Name (Color)`` / ``-Nx Name`` line of a matchup.
 
-    ``key`` has the line's color as pitch, or ``Pitch.WHITE`` without one.
+    ``key`` has the line's color as pitch, or ``Pitch.WHITE`` without one. In
+    an export with pitch dots the color is the number of dots after the name.
     ``count`` is at least 1; ``action`` gives the sign.
     """
 
@@ -266,7 +322,10 @@ def _location(error: tuple[tuple[int, int, int], str]) -> tuple[int, int, int]:
 
 
 class _Line(NamedTuple):
-    """A text line of a matchup page column."""
+    """A text line of a matchup page column, with the dots and images on it.
+
+    ``end`` is where its text ends (x).
+    """
 
     page: int
     side: int
@@ -274,6 +333,9 @@ class _Line(NamedTuple):
     top: float
     size: float
     text: str
+    end: float
+    dots: tuple[PdfDot, ...]
+    images: int
 
     def __str__(self) -> str:
         return f"page {self.page}, {_SIDES[self.side]} column, line {self.number}"
@@ -314,13 +376,19 @@ class _Entry:
     """A decklist entry being read (a wrapped name may still grow)."""
 
     def __init__(
-        self, name: str, count: int, column: SheetColumn, page: int, line: int
+        self,
+        name: str,
+        count: int,
+        column: SheetColumn,
+        where: tuple[int, int],
+        *,
+        as_image: bool = False,
     ) -> None:
         self.name = name
         self.count = count
         self.column = column
-        self.page = page
-        self.line = line
+        self.page, self.line = where
+        self.as_image = as_image
 
 
 def _is_matchup_page(rows: list[list[PdfWord]]) -> bool:
@@ -349,9 +417,38 @@ class _SheetParser:
 
     def column(self, cell: list[PdfWord]) -> int:
         """Return the index of the sheet column (0-2) a cell sits in."""
-        middle = _center(cell)
-        distances = [abs(middle - center) for center in self.centers]
+        return self.column_at(_center(cell))
+
+    def column_at(self, x: float) -> int:
+        """Return the index of the sheet column (0-2) whose centre is nearest."""
+        distances = [abs(x - center) for center in self.centers]
         return distances.index(min(distances))
+
+    def check_no_dots(self, number: int) -> None:
+        """Report pitch dots on a sheet page (the sheet has pitch columns)."""
+        if self.pages[number - 1].dots:
+            self.errors.page(
+                number,
+                "pitch dots on the decklist (unknown layout); export the deck as "
+                "PDF from Fabrary again",
+            )
+
+    def pictured(self, cell: list[PdfWord], column: int) -> bool:
+        """Return whether a lone count is followed by its name as an image.
+
+        The image must sit on the count's line (its middle), start after the
+        count within a cell gap and lie in the same column.
+        """
+        count = cell[-1]
+        if len(cell) != 1 or not count.text.isdigit():
+            return False
+        middle = count.top + count.size / 2
+        return any(
+            image.top <= middle <= image.bottom
+            and 0 <= image.x0 - count.x1 <= _CELL_GAP
+            and self.column_at((image.x0 + image.x1) / 2) == column
+            for image in self.pages[self.current - 1].images
+        )
 
     def error(self, number: int, message: str) -> None:
         """Report a problem on a line of the current sheet page."""
@@ -366,6 +463,7 @@ class _SheetParser:
                 "SHEET' title); export the deck as PDF from Fabrary",
             )
             return
+        self.check_no_dots(1)
         label = self.find(lambda cells: _text(cells[0]) == _EQUIPMENT_LABEL)
         if label is None:
             self.errors.page(1, f"no '{_EQUIPMENT_LABEL}' table")
@@ -431,9 +529,17 @@ class _SheetParser:
         count = int(match["count"])
         if count < 1:
             self.error(number, f"count must be at least 1: {match[0]!r}")
-        entry = _Entry(match["name"], count, column, self.current, number)
+        entry = _Entry(match["name"], count, column, (self.current, number))
         self.entries.append(entry)
         return entry
+
+    def add_pictured(self, number: int, text: str, column: SheetColumn) -> None:
+        """Add an entry whose name is an image (``text`` is its count)."""
+        count = int(text)
+        if count < 1:
+            self.error(number, f"count must be at least 1: {text!r}")
+        where = (self.current, number)
+        self.entries.append(_Entry("", count, column, where, as_image=True))
 
     def read_equipment(self, label: int, headings: int) -> int:
         """Read the equipment table; return its cards."""
@@ -450,6 +556,9 @@ class _SheetParser:
                     total = int(found["count"])
                 elif found := _ENTRY.fullmatch(text):
                     last[column] = self.add(number, found, SheetColumn.EQUIPMENT)
+                elif self.pictured(cell, column):
+                    self.add_pictured(number, text, SheetColumn.EQUIPMENT)
+                    last.pop(column, None)
                 elif column in last:
                     last[column].name += f" {text}"
                 else:
@@ -492,6 +601,7 @@ class _SheetParser:
                 break
             self.used += 1
             self.current = self.used
+            self.check_no_dots(self.current)
             rows = list(enumerate(following, 1))
         self.check_totals(totals, total_cards, equipment)
 
@@ -525,15 +635,26 @@ class _SheetParser:
                 self.column_total(number, column, found, totals)
             elif column in totals:
                 self.error(number, f"unexpected {text!r} after the total")
-            elif found := _ENTRY.fullmatch(text):
-                last[column] = self.add(number, found, _PITCH_COLUMNS[column])
-                if len(cell) > 1:
-                    self.name_x.setdefault(column, cell[1].x0)
-            elif column in last and self.is_wrapped(column, cell):
-                last[column].name += f" {text}"
             else:
-                self.error(number, f"cannot parse {text!r}")
+                self.read_pitch_entry(number, cell, column, last)
         return total_cards
+
+    def read_pitch_entry(
+        self, number: int, cell: list[PdfWord], column: int, last: dict[int, _Entry]
+    ) -> None:
+        """Read a pitch column cell: an entry, its name as an image, or a wrap."""
+        text = _text(cell)
+        if found := _ENTRY.fullmatch(text):
+            last[column] = self.add(number, found, _PITCH_COLUMNS[column])
+            if len(cell) > 1:
+                self.name_x.setdefault(column, cell[1].x0)
+        elif self.pictured(cell, column):
+            self.add_pictured(number, text, _PITCH_COLUMNS[column])
+            last.pop(column, None)
+        elif column in last and self.is_wrapped(column, cell):
+            last[column].name += f" {text}"
+        else:
+            self.error(number, f"cannot parse {text!r}")
 
     def is_wrapped(self, column: int, cell: list[PdfWord]) -> bool:
         """Return whether a cell without a count continues a name.
@@ -588,14 +709,18 @@ class _SheetParser:
             )
 
     def lines(self, warnings: list[str]) -> tuple[PdfCardLine, ...]:
-        """Return the entries, merging a name listed twice in one column."""
-        merged: dict[tuple[str, SheetColumn], PdfCardLine] = {}
+        """Return the entries, merging a name listed twice in one column.
+
+        Names drawn as images are unknown here, so they are never merged.
+        """
+        merged: dict[tuple[str, SheetColumn, int, int], PdfCardLine] = {}
         for entry in self.entries:
             name, truncated = split_sheet_name(entry.name)
             column = entry.column
             if column is SheetColumn.BLUE and name in PURPLE_CARD_NAMES:
                 column = SheetColumn.PURPLE
-            key = (name, column)
+            page, line = (entry.page, entry.line) if entry.as_image else (0, 0)
+            key = (name, column, page, line)
             first = merged.get(key)
             if first is None:
                 merged[key] = PdfCardLine(
@@ -605,6 +730,7 @@ class _SheetParser:
                     page=entry.page,
                     line=entry.line,
                     truncated=truncated,
+                    name_as_image=entry.as_image,
                 )
                 continue
             warnings.append(
@@ -639,6 +765,17 @@ def split_sheet_name(printed: str) -> tuple[str, bool]:
     return printed, printed.endswith(_ELLIPSES)
 
 
+def _on_row(item: PdfDot | PdfImage, span: tuple[float, int, float, float]) -> bool:
+    """Return whether a dot or image sits on a matchup line.
+
+    ``span`` is the page width, the column (0 left, 1 right) and the line's
+    top and bottom; the item's middle must be between them, in that column.
+    """
+    width, side, top, bottom = span
+    middle = (item.top + item.bottom) / 2
+    return (item.x0 >= width / 2) == bool(side) and top <= middle <= bottom
+
+
 def _matchup_lines(
     pages: Sequence[PdfPage], first: int, errors: _Errors
 ) -> tuple[list[_Line], list[_Line]]:
@@ -664,13 +801,34 @@ def _matchup_lines(
             if text not in {_MATCHUP_HEADING, _MATCHUP_SUBHEADING}
             for word in row
         ]
+        placed: set[PdfDot] = set()
         for side in (0, 1):
             half = [word for word in words if (word.x0 >= page.width / 2) == bool(side)]
             for number, row in enumerate(_rows(half), 1):
                 size = max(word.size for word in row)
+                span = (page.width, side, row[0].top, row[0].top + size)
+                dots = tuple(sorted(dot for dot in page.dots if _on_row(dot, span)))
+                placed.update(dots)
+                images = sum(1 for image in page.images if _on_row(image, span))
                 columns[side].append(
-                    _Line(page_number, side, number, row[0].top, size, _text(row))
+                    _Line(
+                        page_number,
+                        side,
+                        number,
+                        row[0].top,
+                        size,
+                        _text(row),
+                        row[-1].x1,
+                        dots,
+                        images,
+                    )
                 )
+        if len(placed) < len(set(page.dots)):
+            errors.page(
+                page_number,
+                "pitch dots next to no text line (unknown layout); export the deck "
+                "as PDF from Fabrary again",
+            )
     return columns
 
 
@@ -716,16 +874,26 @@ class _MatchupParser:
         return None
 
     def run(self) -> list[_Block]:
+        changes: set[_Line] = set()
         while self.index < len(self.lines):
             line = self.lines[self.index]
             if not self.is_name(self.index):
                 self.errors.at(line, f"{line.text!r} before the first matchup name")
                 self.index += 1
                 continue
-            self.block()
+            changes.update(self.block())
+        for line in self.lines:
+            if line.dots and line not in changes:
+                self.errors.at(
+                    line,
+                    f"pitch dots on {line.text!r}, which is not a change line "
+                    "(unknown layout); export the deck as PDF from Fabrary again",
+                )
         return self.blocks
 
-    def block(self) -> None:
+    def block(self) -> list[_Line]:
+        """Read one block; return its change lines."""
+        changes: list[_Line] = []
         first = self.lines[self.index]
         names = []
         while self.is_name(self.index):
@@ -739,6 +907,7 @@ class _MatchupParser:
             line = self.lines[self.index]
             self.index += 1
             if not notes and _CHANGE_START.match(line.text):
+                changes.append(line)
                 if unchanged:
                     self.errors.at(
                         line,
@@ -755,6 +924,7 @@ class _MatchupParser:
             else:
                 notes = True
                 block.note.append(line.text.strip())
+        return changes
 
     def header(self, block: _Block) -> None:
         where = f"matchup {block.name!r}:"
@@ -783,6 +953,15 @@ class _MatchupParser:
             self.index += 1
 
     def change(self, block: _Block, line: _Line) -> None:
+        where = f"matchup {block.name!r}: change line {line.text!r}"
+        if line.images:
+            self.errors.at(
+                line,
+                f"{where}: the card name is printed as an image (Fabrary does this "
+                "for names with letters its PDF font lacks, such as 'ō'); such "
+                "matchup lines can't be read yet",
+            )
+            return
         found = _CHANGE.fullmatch(line.text)
         if found is None or int(found["count"]) < 1:
             self.errors.at(
@@ -792,6 +971,18 @@ class _MatchupParser:
             )
             return
         name, pitch = split_color(found["rest"])
+        if line.dots:
+            dotted = _dot_pitch(line)
+            if name != found["rest"]:
+                dotted = "it has both a color word and pitch dots"
+            if isinstance(dotted, str):
+                self.errors.at(
+                    line,
+                    f"{where}: cannot read its pitch dots: {dotted}; export the "
+                    "deck as PDF from Fabrary again",
+                )
+                return
+            pitch = dotted
         if name in PURPLE_CARD_NAMES and pitch in {Pitch.WHITE, Pitch.BLUE}:
             pitch = Pitch.PURPLE
         block.changes.append(
@@ -801,6 +992,50 @@ class _MatchupParser:
                 action=ChangeAction(found["sign"]),
             )
         )
+
+
+def _known_colour(colour: tuple[float, ...]) -> Pitch | None:
+    """Return the pitch whose dot colour this is, or ``None`` if unknown."""
+    if len(colour) != len(_DOT_COLOURS[Pitch.RED]):
+        return None
+    for pitch, known in _DOT_COLOURS.items():
+        if math.dist(colour, known) <= _COLOUR_TOLERANCE:
+            return pitch
+    return None
+
+
+def _dot_pitch(line: _Line) -> Pitch | str:
+    """Return the pitch a line's dots give (their number), or the problem.
+
+    The dots must follow the text in one run, be 1 to 4 and share one
+    colour. A colour known for another number of dots is a problem; an
+    unknown colour (purple is unseen) leaves the number alone to decide.
+    """
+    dots = line.dots
+    if dots[0].x0 < line.end - _DOT_OVERLAP:
+        return "they are not after the card name"
+    if any(
+        not -_DOT_ROUNDNESS <= right.x0 - left.x1 <= _DOT_SPACING
+        for left, right in itertools.pairwise(dots)
+    ):
+        return "they are not in one row"
+    if len(dots) > Pitch.PURPLE:
+        return f"{len(dots)} dots (expected 1 to 4)"
+    colour = dots[0].colour
+    if any(
+        len(dot.colour) != len(colour)
+        or math.dist(dot.colour, colour) > _COLOUR_TOLERANCE
+        for dot in dots
+    ):
+        return "they have different colors"
+    pitch = Pitch(len(dots))
+    known = _known_colour(colour)
+    if known is not None and known is not pitch:
+        return (
+            f"{len(dots)} dots ({pitch.name.lower()}) in the color of "
+            f"{known.name.lower()}"
+        )
+    return pitch
 
 
 def _parse_matchups(
@@ -911,7 +1146,43 @@ def _page(page: Page) -> PdfPage:
         )
         for word in page.extract_words(extra_attrs=["size"])
     )
-    return PdfPage(width=float(page.width), words=words)
+    dots = tuple(dot for curve in page.curves if (dot := _dot(curve)) is not None)
+    images = tuple(
+        PdfImage(
+            x0=float(image["x0"]),
+            x1=float(image["x1"]),
+            top=float(image["top"]),
+            bottom=float(image["bottom"]),
+        )
+        for image in page.images
+    )
+    return PdfPage(width=float(page.width), words=words, dots=dots, images=images)
+
+
+def _dot(curve: Mapping[str, Any]) -> PdfDot | None:
+    """Return a pdfplumber curve as a pitch dot: small, round and filled."""
+    x0, x1 = float(curve["x0"]), float(curve["x1"])
+    top, bottom = float(curve["top"]), float(curve["bottom"])
+    width, height = x1 - x0, bottom - top
+    low, high = _DOT_SIZES
+    if (
+        not curve.get("fill")
+        or not low <= width <= high
+        or abs(width - height) > _DOT_ROUNDNESS
+    ):
+        return None
+    return PdfDot(x0, x1, top, bottom, _colour(curve.get("non_stroking_color")))
+
+
+def _colour(value: object) -> tuple[float, ...]:
+    """Return a fill colour's components; ``()`` for anything else (a pattern)."""
+    if isinstance(value, int | float):
+        return (float(value),)
+    if isinstance(value, tuple | list) and all(
+        isinstance(part, int | float) for part in value
+    ):
+        return tuple(float(part) for part in value)
+    return ()
 
 
 def parse_pdf_export(source: Path | bytes | BinaryIO) -> FabraryPdfExport:
@@ -973,6 +1244,11 @@ class DecklistComparison(BaseModel):
         return hero + tuple(str(difference) for difference in self.differences)
 
 
+IMAGE_NAME = "(a name printed as an image)"
+"""How ``compare_decklists`` names a sheet entry drawn as an image that
+matches no single text export name."""
+
+
 def _bucket(pitch: Pitch) -> tuple[Pitch, ...]:
     if pitch in {Pitch.WHITE, Pitch.RED}:
         return (Pitch.WHITE, Pitch.RED)
@@ -988,16 +1264,33 @@ def compare_decklists(
     tell them apart), as are equipment entries. A PDF name that may be cut
     matches the same text name, else the one text name starting with it
     (dots removed, same pitches); with none or several it is reported as
-    printed. It never raises: the caller decides what a mismatch means.
+    printed. A name printed as an image (``name_as_image``) matches the one
+    text name with a non-ASCII letter (same pitches) that the sheet doesn't
+    print as text; else it is reported as ``IMAGE_NAME``. It never raises:
+    the caller decides what a mismatch means.
     """
     counts: dict[tuple[str, tuple[Pitch, ...]], list[int]] = {}
     for card in text.lines:
         key = (card.key.name, _bucket(card.key.pitch))
         counts.setdefault(key, [0, 0])[1] += card.count
     text_keys = list(counts)
+    printed = {
+        (line.name, _bucket(line.column.pitches[-1]))
+        for line in pdf.lines
+        if not line.name_as_image
+    }
     for line in pdf.lines:
         key = (line.name, _bucket(line.column.pitches[-1]))
-        if line.truncated and key not in counts:
+        if line.name_as_image:
+            pictured = [
+                (name, pitches)
+                for name, pitches in text_keys
+                if pitches == key[1]
+                and not name.isascii()
+                and (name, pitches) not in printed
+            ]
+            key = pictured[0] if len(pictured) == 1 else (IMAGE_NAME, key[1])
+        elif line.truncated and key not in counts:
             prefix = line.name
             for ellipsis in _ELLIPSES:
                 prefix = prefix.removesuffix(ellipsis)

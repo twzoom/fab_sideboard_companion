@@ -10,9 +10,12 @@ from fab_sideboard_companion.cards.database import DEFAULT_DATA_DIR, CardDatabas
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch, TurnOrder
 from fab_sideboard_companion.importers.fabrary.pdf import (
+    IMAGE_NAME,
     ChangeAction,
     FabraryPdfError,
     FabraryPdfExport,
+    PdfDot,
+    PdfImage,
     PdfPage,
     PdfTurnOrder,
     PdfWord,
@@ -26,6 +29,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
 from fab_sideboard_companion.importers.fabrary.text import parse_text_export
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from syrupy.assertion import SnapshotAssertion
@@ -964,3 +968,360 @@ def test_malformed_page_box_is_a_pdf_error(entries: str) -> None:
     with pytest.raises(FabraryPdfError) as info:
         parse_pdf_export(_minimal_pdf(entries))
     assert info.value.errors[0].startswith("not a PDF file, or a damaged one")
+
+
+# --- Pitch dots and names printed as images -----------------------------------------
+
+DOT = 4.5
+DOT_GAP = 2.0
+COLOURS = {
+    1: (0.81, 0.07, 0.07),
+    2: (1.0, 0.93, 0.0),
+    3: (0.0, 0.63, 0.9),
+    4: (0.75, 0.58, 0.75),  # purple is unseen: an unknown colour
+}
+"""Fabrary's dot colours (RGB 0-1), as read from a dot-style export."""
+MATCHUP = ["# Boltyn", "Go first", "60 cards in deck"]
+
+
+def dots_after(
+    page: PdfPage,
+    line: int,
+    count: int,
+    colour: tuple[float, ...] | None = None,
+    *,
+    spacing: tuple[float, float] = (3.2, DOT_GAP),
+) -> PdfPage:
+    """Add ``count`` dots after the end of left-column line ``line``.
+
+    Lines are numbered from 0 as passed to ``matchup_page``. ``spacing`` is
+    the gap before the first dot and the gap between dots.
+    """
+    shift, gap = spacing
+    top = 93.0 + 13.0 * line
+    end = max(w.x1 for w in page.words if w.top == top and w.x0 < WIDTH / 2)
+    start = end + shift
+    dots = tuple(
+        PdfDot(
+            x0=start + index * (DOT + gap),
+            x1=start + index * (DOT + gap) + DOT,
+            top=top + 2.0,
+            bottom=top + 2.0 + DOT,
+            colour=COLOURS[count] if colour is None else colour,
+        )
+        for index in range(count)
+    )
+    return page._replace(dots=page.dots + dots)
+
+
+def dotted(lines: list[str], *dots: tuple[int, int]) -> PdfPage:
+    """Return a matchup page with ``(line, count)`` dots after its lines."""
+    page = matchup_page(lines)
+    for line, count in dots:
+        page = dots_after(page, line, count)
+    return page
+
+
+def test_dot_style_pdf_parses_like_the_text_style(
+    cindra_dots_pdf_path: Path, cindra_pdf_path: Path
+) -> None:
+    """The same deck exported with pitch dots gives the same export."""
+    dots = parse_pdf_export(cindra_dots_pdf_path)
+    assert dots == parse_pdf_export(cindra_pdf_path)
+    pitches = Counter(
+        change.key.pitch for matchup in dots.matchups for change in matchup.changes
+    )
+    assert pitches == Counter({Pitch.RED: 15, Pitch.BLUE: 1})
+
+
+def test_dots_and_images_are_read(
+    cindra_dots_pdf_path: Path, cindra_pdf_path: Path
+) -> None:
+    """Dots are small filled circles; page 1's images are the heading icons."""
+    pages = read_pdf_pages(cindra_dots_pdf_path)
+    assert [len(page.dots) for page in pages] == [0, 0, 18]
+    assert Counter(dot.colour for dot in pages[2].dots) == Counter(
+        {COLOURS[1]: 15, COLOURS[3]: 3}
+    )
+    assert len(pages[0].images) == 4
+    assert [len(page.dots) for page in read_pdf_pages(cindra_pdf_path)] == [0, 0, 0]
+
+
+def _circle(x: float, y: float, size: float) -> str:
+    """Return a PDF path drawing a circle of diameter ``size`` (4 Beziers)."""
+    r = size / 2
+    k = r * 0.5523
+    cx, cy = x + r, y + r
+    return (
+        f"{cx - r} {cy} m {cx - r} {cy + k} {cx - k} {cy + r} {cx} {cy + r} c "
+        f"{cx + k} {cy + r} {cx + r} {cy + k} {cx + r} {cy} c "
+        f"{cx + r} {cy - k} {cx + k} {cy - r} {cx} {cy - r} c "
+        f"{cx - k} {cy - r} {cx - r} {cy - k} {cx - r} {cy} c"
+    )
+
+
+def _pdf_drawing(content: str) -> bytes:
+    """Return a one-page PDF whose page draws ``content``."""
+    data = content.encode("latin-1")
+    return (
+        b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
+        b"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+        b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.28 841.89]"
+        b"/Contents 4 0 R>>endobj\n"
+        + f"4 0 obj<</Length {len(data)}>>stream\n".encode()
+        + data
+        + b"\nendstream endobj\ntrailer<</Root 1 0 R/Size 5>>\n%%EOF\n"
+    )
+
+
+def test_only_small_filled_circles_are_dots() -> None:
+    content = " ".join(
+        [
+            f"0.81 0.07 0.07 rg {_circle(100, 700, DOT)} f",
+            f"0.5 g {_circle(110, 700, DOT)} f",  # grey: one component
+            f"0 0 1 RG {_circle(120, 700, DOT)} S",  # outline only
+            f"0 1 0 rg {_circle(130, 600, 40)} f",  # too big
+            f"0 1 1 0 k {_circle(140, 700, DOT)} f",  # CMYK: four components
+            f"/Pattern cs /P1 scn {_circle(150, 700, DOT)} f",  # no colour values
+            "q 50 0 0 10 200 600 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \xff EI Q",
+        ]
+    )
+    (page,) = read_pdf_pages(_pdf_drawing(content))
+    top = 841.89 - 700 - DOT
+    assert [(dot.x0, dot.x1, dot.colour) for dot in page.dots] == [
+        (100.0, 104.5, COLOURS[1]),
+        (110.0, 114.5, (0.5,)),
+        (140.0, 144.5, (0.0, 1.0, 1.0, 0.0)),
+        (150.0, 154.5, ()),
+    ]
+    assert [dot.top for dot in page.dots] == pytest.approx([top] * 4)
+    (image,) = page.images
+    assert (image.x0, image.x1) == (200.0, 250.0)
+    assert (image.top, image.bottom) == pytest.approx((231.89, 241.89))
+
+
+def test_dots_give_the_pitch() -> None:
+    page = dotted(
+        [
+            *MATCHUP,
+            "+1x Sink Below",
+            "+2x Glistening Steelblade",
+            "-3x Haze Bending",
+            "-1x Helm",
+            "+1x Enlightened Strike",
+            "note",
+        ],
+        (3, 1),
+        (4, 2),
+        (5, 3),
+        (7, 1),
+    )
+    (boltyn,) = parse_pdf_pages([sheet(), page]).matchups
+    assert [(change.key, change.delta) for change in boltyn.changes] == [
+        (CardKey("Sink Below", Pitch.RED), 1),
+        (CardKey("Glistening Steelblade", Pitch.YELLOW), 2),
+        (CardKey("Haze Bending", Pitch.BLUE), -3),
+        (CardKey("Helm"), -1),
+        (CardKey("Enlightened Strike", Pitch.RED), 1),
+    ]
+    assert boltyn.note == "note"
+
+
+def test_dots_right_after_the_name_and_in_the_right_column() -> None:
+    """The first dot may touch the text; right-column dots go to that column."""
+    page = matchup_page(
+        [*MATCHUP, "+1x Avast Ye!"],
+        ("# Kano", "No preference", "60 cards in deck", "-1x Sink Below"),
+    )
+    page = dots_after(page, 3, 3, spacing=(-1.5, DOT_GAP))
+    top = 93.0 + 13.0 * 3
+    right = [w for w in page.words if w.top == top and w.x0 > WIDTH / 2]
+    start = right[-1].x1 + 3.0
+    dot = PdfDot(start, start + DOT, top + 2.0, top + 2.0 + DOT, COLOURS[1])
+    page = page._replace(dots=(*page.dots, dot))
+    boltyn, kano = parse_pdf_pages([sheet(), page]).matchups
+    assert boltyn.changes[0].key == CardKey("Avast Ye!", Pitch.BLUE)
+    assert kano.changes[0].key == CardKey("Sink Below", Pitch.RED)
+
+
+def test_purple_dots() -> None:
+    """Four dots are purple; the purple card with three blue dots is too."""
+    page = dotted(
+        [
+            *MATCHUP,
+            "+1x Soul of Existence",
+            "-1x Soul of Existence",
+            "+1x Foo",
+            "+1x Bar",
+        ],
+        (3, 4),
+        (4, 3),
+    )
+    # Unknown colours, or not RGB: the number of dots decides.
+    page = dots_after(page, 5, 1, (0.2, 0.3, 0.4))
+    page = dots_after(page, 6, 2, (0.0, 1.0, 1.0, 0.0))
+    (boltyn,) = parse_pdf_pages([sheet(), page]).matchups
+    assert [change.key for change in boltyn.changes] == [
+        CardKey("Soul of Existence", Pitch.PURPLE),
+        CardKey("Soul of Existence", Pitch.PURPLE),
+        CardKey("Foo", Pitch.RED),
+        CardKey("Bar", Pitch.YELLOW),
+    ]
+
+
+def _five(page: PdfPage) -> PdfPage:
+    return dots_after(page, 3, 5, COLOURS[3])
+
+
+def _red_pair(page: PdfPage) -> PdfPage:
+    return dots_after(page, 3, 2, COLOURS[1])
+
+
+def _mixed(page: PdfPage) -> PdfPage:
+    page = dots_after(page, 3, 1, COLOURS[2])
+    return dots_after(page, 3, 1, COLOURS[1], spacing=(3.2 + DOT + DOT_GAP, DOT_GAP))
+
+
+def _inside(page: PdfPage) -> PdfPage:
+    return dots_after(page, 3, 2, spacing=(-12.0, DOT_GAP))
+
+
+def _spread(page: PdfPage) -> PdfPage:
+    return dots_after(page, 3, 2, spacing=(3.2, 10.0))
+
+
+def _one(page: PdfPage) -> PdfPage:
+    return dots_after(page, 3, 1)
+
+
+@pytest.mark.parametrize(
+    ("change", "add", "problem"),
+    [
+        ("+1x Foo", _five, "5 dots (expected 1 to 4)"),
+        ("+1x Foo", _red_pair, "2 dots (yellow) in the color of red"),
+        ("+1x Foo", _mixed, "they have different colors"),
+        ("+1x Foo", _inside, "they are not after the card name"),
+        ("+1x Foo", _spread, "they are not in one row"),
+        ("+1x Foo (Red)", _one, "it has both a color word and pitch dots"),
+    ],
+)
+def test_bad_dots_fail(
+    change: str, add: Callable[[PdfPage], PdfPage], problem: str
+) -> None:
+    page = add(matchup_page([*MATCHUP, change]))
+    assert errors_of([sheet(), page]) == (
+        (
+            f"page 2, left column, line 4: matchup 'Boltyn': change line "
+            f"{change!r}: cannot read its pitch dots: {problem}; export the deck "
+            "as PDF from Fabrary again"
+        ),
+    )
+
+
+def test_dots_off_change_lines_fail() -> None:
+    page = dotted([*MATCHUP, "+1x Foo", "a note"], (1, 1), (4, 2))
+    stray = PdfDot(100.0, 104.5, 500.0, 504.5, COLOURS[1])
+    page = page._replace(dots=(*page.dots, stray))
+    again = "(unknown layout); export the deck as PDF from Fabrary again"
+    off = "which is not a change line"
+    assert errors_of([sheet(), page]) == (
+        f"page 2: pitch dots next to no text line {again}",
+        f"page 2, left column, line 2: pitch dots on 'Go first', {off} {again}",
+        f"page 2, left column, line 5: pitch dots on 'a note', {off} {again}",
+    )
+
+
+def test_dots_on_the_sheet_fail() -> None:
+    page = sheet()._replace(dots=(PdfDot(100.0, 104.5, 300.0, 304.5, COLOURS[1]),))
+    assert errors_of([page]) == (
+        (
+            "page 1: pitch dots on the decklist (unknown layout); export the deck "
+            "as PDF from Fabrary again"
+        ),
+    )
+
+
+def test_name_image_on_a_change_line_fails() -> None:
+    page = matchup_page([*MATCHUP, "+1x"])
+    image = PdfImage(48.2, 147.7, 130.0, 144.8)
+    errors = errors_of([sheet(), page._replace(images=(image,))])
+    assert errors == (
+        (
+            "page 2, left column, line 4: matchup 'Boltyn': change line '+1x': the "
+            "card name is printed as an image (Fabrary does this for names with "
+            "letters its PDF font lacks, such as 'ō'); such matchup lines can't "
+            "be read yet"
+        ),
+    )
+
+
+NAME_IMAGES = {
+    "2 Total Pitch 2": "4 Total Pitch 2",
+    "2 Total Weapon / Equipment": "3 Total Weapon / Equipment",
+    "Total cards: 12": "Total cards: 15",
+}
+"""Totals for the sheet with ``NAME_IMAGE_ROWS``."""
+NAME_IMAGE_TOPS = (160.0, 308.0, 326.0)
+NAME_IMAGE_ROWS: tuple[Row, ...] = tuple(
+    (top, [(205.7, "1")]) for top in NAME_IMAGE_TOPS
+)
+"""A lone count in the equipment table and two in the yellow column."""
+
+
+def name_images(page: PdfPage) -> PdfPage:
+    """Add the images of the names of ``NAME_IMAGE_ROWS``."""
+    images = tuple(
+        PdfImage(223.4, 322.9, top - 2.8, top + 12.0) for top in NAME_IMAGE_TOPS
+    )
+    return page._replace(images=page.images + images)
+
+
+def test_names_printed_as_images_on_the_sheet() -> None:
+    page = name_images(sheet(NAME_IMAGES, NAME_IMAGE_ROWS))
+    export = parse_pdf_pages([page])
+    pictured = [line for line in export.lines if line.name_as_image]
+    assert [(line.name, line.count, line.column, line.line) for line in pictured] == [
+        ("", 1, SheetColumn.EQUIPMENT, 7),
+        ("", 1, SheetColumn.YELLOW, 12),
+        ("", 1, SheetColumn.YELLOW, 13),
+    ]
+    assert not export.warnings  # never merged
+    assert sum(line.count for line in export.lines) == 15
+    zero = tuple(w._replace(text="0") if w.top == 160.0 else w for w in page.words)
+    errors = errors_of([page._replace(words=zero)])
+    assert "page 1, line 7: count must be at least 1: '0'" in errors
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        PdfImage(393.4, 492.9, 305.2, 320.0),  # in the next column
+        PdfImage(223.4, 322.9, 330.0, 344.8),  # on another line
+        PdfImage(260.0, 360.0, 305.2, 320.0),  # too far from the count
+    ],
+)
+def test_lone_count_without_its_image_fails(image: PdfImage) -> None:
+    swap = {"2 Total Pitch 2": "3 Total Pitch 2", "Total cards: 12": "Total cards: 13"}
+    page = sheet(swap, ((308.0, [(205.7, "1")]),))._replace(images=(image,))
+    assert "page 1, line 11: cannot parse '1'" in errors_of([page])
+
+
+def test_image_name_compared_with_the_text_export() -> None:
+    page = name_images(sheet(NAME_IMAGES, NAME_IMAGE_ROWS))
+    pdf = parse_pdf_pages([page])
+    head = "Name: X\nHero: Dorinthea Ironsong\nFormat: Classic Constructed\n\n"
+    body = (
+        "Arena cards\n1x Dawnblade\n1x Helm\n1x Twelve Petal Kāṣāya\n\n"
+        "Deck cards\n3x Foo (red)\n2x Bar (yellow)\n1x Baz (blue)\n1x Qux (red)\n"
+        "3x Foo (blue)\n2x Riches of Trōpal-Dhani (yellow)\n"
+    )
+    assert compare_decklists(pdf, parse_text_export(head + body)).matches
+    two = body.replace(
+        "2x Riches of Trōpal-Dhani (yellow)",
+        "1x Riches of Trōpal-Dhani (yellow)\n1x Tremor of íArathael (yellow)",
+    )
+    assert compare_decklists(pdf, parse_text_export(head + two)).messages() == (
+        f"{IMAGE_NAME} (yellow): PDF 2, text export 0",
+        "Riches of Trōpal-Dhani (yellow): PDF 0, text export 1",
+        "Tremor of íArathael (yellow): PDF 0, text export 1",
+    )

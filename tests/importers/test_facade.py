@@ -232,6 +232,24 @@ def test_parse_inputs_detects_by_content(
 
 
 @pytest.mark.slow
+def test_dot_style_pdf_imports(
+    pinned_card_db: CardDatabase,
+    cindra_dots_pdf_path: Path,
+    cindra_pdf_path: Path,
+    cindra_text: str,
+) -> None:
+    """A PDF with pitch dots imports alone or with the text export (M1 check)."""
+    alone = parse_inputs(pinned_card_db, cindra_dots_pdf_path.read_bytes())
+    both = parse_inputs(pinned_card_db, cindra_text, cindra_dots_pdf_path.read_bytes())
+    words = parse_exports(pinned_card_db, pdf=cindra_pdf_path)
+    assert alone.hero_key == CardKey("Cindra, Dracai of Retribution")
+    deck = build_deck(pinned_card_db, alone)
+    assert deck.decklist == build_deck(pinned_card_db, words).decklist
+    assert build_deck(pinned_card_db, both).decklist == deck.decklist
+    assert deck.decklist.sideboard[CardKey("Breaking Point", Pitch.RED)] == 3
+
+
+@pytest.mark.slow
 def test_pdf_ignores_previous(
     pinned_card_db: CardDatabase, deck1_text: str, deck1_pdf_path: Path
 ) -> None:

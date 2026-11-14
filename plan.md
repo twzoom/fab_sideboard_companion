@@ -1209,6 +1209,21 @@ that is not `Done`.
   (`db.BACKUP_SUFFIX`) count as the database's own, the re-import test restores the package attributes. Owner's
   `.idea` run configurations no longer put `src` on `PYTHONPATH` (the watcher would re-import `store.models`;
   gotcha in `ui/CLAUDE.md`).
+  **Fix during the M1 hands-on check (2026-11-14): PDFs with pitch dots.** Fabrary's "pitch as dots" export draws
+  a matchup line's pitch as filled vector circles after the name (no text), so change lines read as pitchless and
+  failed ("unknown card: Breaking Point", the app shows the suggestion "(red)" as dots). The sheet is the same in
+  both styles. `read_pdf_pages` now keeps `PdfPage.dots` (small filled round curves, `PdfDot` with fill colour)
+  and `PdfPage.images`; a change line's pitch is its dot count (1-4), cross-checked with the known colours
+  (`_DOT_COLOURS`; unknown colour: count decides); malformed dots, dots off change lines or on the sheet, and dots
+  plus a colour word fail naming the line. Also found on the owner's second dot export (affects both styles): a
+  name with letters outside the PDF font ("Riches of Trōpal-Dhani") is drawn as an image. The sheet keeps such an
+  entry (`PdfCardLine.name_as_image`, name `""`, never merged); `resolve_sheet_line` takes the one non-ASCII,
+  non-hero/token/back-face name fitting the column (pinned v8.2.0: equipment = Twelve Petal Kāṣāya; yellow is
+  ambiguous with Tremor of íArathael, so the import asks for the text export); `compare_decklists` matches it to
+  the one such text name not printed on the sheet (else `IMAGE_NAME`). An image on a change line is an error (not
+  seen). Fixture `cindra_dots.pdf` (conftest `cindra_dots_pdf_path`): `cindra_overflow.pdf`'s redacted pages 1-2 +
+  page 3 of the owner's dot export of the same deck (page 3 holds no personal data; joined with pypdfium2, Producer
+  "PDFium"); it parses equal to `cindra_overflow.pdf`.
 
 ---
 

@@ -20,6 +20,7 @@ PDF_FIXTURES = (
     "deck1.pdf",
     "sage.pdf",
     "cindra_overflow.pdf",
+    "cindra_dots.pdf",
     "levia.pdf",
     "soul_of_existence.pdf",
 )
@@ -42,13 +43,18 @@ def test_pdf_personal_fields_are_blank(fabrary_dir: Path, name: str) -> None:
     assert lines[3].endswith(" Event")
 
 
+COMPOSED = {"cindra_dots.pdf"}
+"""Fixtures put together from two exports' pages with pypdfium2 (its producer)."""
+
+
 @pytest.mark.parametrize("name", PDF_FIXTURES)
 def test_pdf_metadata_holds_no_personal_data(fabrary_dir: Path, name: str) -> None:
     """Only the producer and creation date are set; no XMP packet."""
     with pdfplumber.open(fabrary_dir / name) as pdf:
         metadata = pdf.metadata
     assert set(metadata) <= {"Producer", "CreationDate"}
-    assert metadata["Producer"].startswith("jsPDF")
+    producer = "PDFium" if name in COMPOSED else "jsPDF"
+    assert metadata["Producer"].startswith(producer)
     assert b"<x:xmpmeta" not in (fabrary_dir / name).read_bytes()
 
 

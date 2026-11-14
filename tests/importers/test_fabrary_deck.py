@@ -744,3 +744,53 @@ def test_deck_from_exports(
         "format": deck.format.value,
         "zones": zones(deck.decklist),
     } == snapshot
+
+
+@pytest.mark.slow
+def test_dot_style_pdf_builds_the_same_deck(
+    pinned_card_db: CardDatabase,
+    cindra_dots_pdf_path: Path,
+    cindra_pdf_path: Path,
+    cindra_text: str,
+) -> None:
+    """Pitch dots give the matchup lines the decklist's keys (no unknown cards)."""
+    dots = deck_from_exports(pinned_card_db, pdf=parse_pdf_export(cindra_dots_pdf_path))
+    words = deck_from_exports(pinned_card_db, pdf=parse_pdf_export(cindra_pdf_path))
+    assert dots == words
+    assert dots.decklist.sideboard[CardKey("Breaking Point", Pitch.RED)] == 3
+    both = deck_from_exports(
+        pinned_card_db,
+        text=parse_text_export(cindra_text),
+        pdf=parse_pdf_export(cindra_dots_pdf_path),
+    )
+    assert both.decklist == dots.decklist
+
+
+def pictured(column: SheetColumn) -> PdfCardLine:
+    """Return a sheet line whose name is printed as an image."""
+    return PdfCardLine(
+        name="", count=1, column=column, page=1, line=7, name_as_image=True
+    )
+
+
+@pytest.mark.slow
+def test_name_printed_as_image_resolution(pinned_card_db: CardDatabase) -> None:
+    """The one non-ASCII name fitting the column (pinned v8.2.0), else an error."""
+    equipment = resolve_sheet_line(pictured(SheetColumn.EQUIPMENT), pinned_card_db)
+    assert equipment == CardKey("Twelve Petal Kāṣāya")
+    what = (
+        "page 1, line 7: the card name is printed as an image (Fabrary does this "
+        "for names with letters its PDF font lacks, such as 'ō')"
+    )
+    with pytest.raises(FabraryDeckError) as info:
+        resolve_sheet_line(pictured(SheetColumn.YELLOW), pinned_card_db)
+    names = "'Riches of Trōpal-Dhani', 'Tremor of íArathael'"
+    assert info.value.errors == (
+        f"{what}; it could be any of {names}: import the text export too",
+    )
+    with pytest.raises(FabraryDeckError) as info:
+        resolve_sheet_line(pictured(SheetColumn.PURPLE), pinned_card_db)
+    assert info.value.errors[0].startswith(
+        f"{what}, and no card with such a name fits the purple column; it is not "
+        "in the pinned card data"
+    )

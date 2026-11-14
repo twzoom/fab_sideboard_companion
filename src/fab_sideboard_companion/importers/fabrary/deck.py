@@ -139,6 +139,41 @@ def _fits(card: Card, column: SheetColumn) -> bool:
     return card.key.pitch in column.pitches
 
 
+def _pictured_versions(line: PdfCardLine, database: CardDatabase) -> list[Card]:
+    """Return the versions of a card whose sheet name is drawn as an image.
+
+    Fabrary draws a name its PDF font can't print as an image, so the name
+    must have a non-ASCII letter. It is the one such name with a version
+    fitting the column that is not a hero, token or back face.
+
+    Raises:
+        FabraryDeckError: no such name, or several.
+
+    """
+    where = f"page {line.page}, line {line.line}"
+    names = {
+        card.key.name
+        for card in database
+        if not card.key.name.isascii()
+        and _fits(card, line.column)
+        and not (card.is_hero or card.is_token or card.is_back_face)
+    }
+    what = (
+        f"{where}: the card name is printed as an image (Fabrary does this for "
+        "names with letters its PDF font lacks, such as 'ō')"
+    )
+    if not names:
+        msg = (
+            f"{what}, and no card with such a name fits the {line.column} column; "
+            f"{_MISSING_HINT}"
+        )
+        raise FabraryDeckError([msg])
+    if len(names) > 1:
+        msg = f"{what}; it could be any of {_listed(names)}: import the text export too"
+        raise FabraryDeckError([msg])
+    return database.by_name(names.pop())
+
+
 def _sheet_versions(line: PdfCardLine, database: CardDatabase) -> list[Card]:
     """Return the versions of the line's card name: exact name, else prefix.
 
@@ -150,6 +185,8 @@ def _sheet_versions(line: PdfCardLine, database: CardDatabase) -> list[Card]:
 
     """
     where = f"page {line.page}, line {line.line}"
+    if line.name_as_image:
+        return _pictured_versions(line, database)
     try:
         return database.by_name(line.name)
     except UnknownCardError as error:
@@ -184,7 +221,8 @@ def resolve_sheet_line(line: PdfCardLine, database: CardDatabase) -> CardKey:
 
     The name is matched exactly first (real names end in "..." too), then, for
     a name that may be cut (``truncated``), as the one card name starting with
-    it (dots removed). The column bounds the pitch; in the "white or red"
+    it (dots removed); a name drawn as an image (``name_as_image``) as the one
+    non-ASCII name fitting the column. The column bounds the pitch; in the "white or red"
     column the one version, pitchless or red, that is not a token is taken.
     When every fitting version is a token, the one token is taken (routing
     drops it with a warning, as for a text export; owner decision 2026-11-13).

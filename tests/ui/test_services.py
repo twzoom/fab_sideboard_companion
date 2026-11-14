@@ -3,6 +3,7 @@
 import importlib
 import sys
 from collections import Counter
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -34,8 +35,9 @@ from fab_sideboard_companion.ui.options import UsageError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
     from types import SimpleNamespace
+
+    from sqlalchemy import Engine
 
 LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 """The placeholder deck link of the sample text export (``conftest``)."""
@@ -43,6 +45,7 @@ HERO = CardKey("Dorinthea Ironsong")
 SINK = CardKey("Sink Below", Pitch.RED)
 TALISHAR = CardKey("Talishar, the Lost Prince")
 PARRY = CardKey("Parry Blade")
+FABRARY = Path(__file__).parents[1] / "fixtures" / "fabrary"
 
 
 def import_new(text: str, **confirm: object) -> int:
@@ -292,6 +295,21 @@ def test_open_library_upgrades_once_per_file(tmp_path: Path) -> None:
     path = store_db.resolve_db_path()
     assert store_db.current_revision(path) == store_db.head_revision()
     assert services.open_library() is None
+
+
+@pytest.mark.slow
+def test_dropped_dot_style_pdf_parses(
+    monkeypatch: pytest.MonkeyPatch, engine: Engine, pinned_card_db: CardDatabase
+) -> None:
+    """A PDF with pitch dots reads like one with colour words (M1 check)."""
+    found = services.Library(engine, pinned_card_db)
+    monkeypatch.setattr(services, "library", lambda: found)
+    data = (FABRARY / "cindra_dots.pdf").read_bytes()
+    parsed = services.parse_inputs(None, DroppedFile("cindra.pdf", len(data), data))
+    assert parsed.pdf is not None
+    assert parsed.hero_key == CardKey("Cindra, Dracai of Retribution")
+    keys = {change.key for m in parsed.pdf.matchups for change in m.changes}
+    assert CardKey("Breaking Point", Pitch.RED) in keys
 
 
 @pytest.mark.slow

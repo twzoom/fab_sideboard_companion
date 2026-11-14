@@ -10,6 +10,11 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   quote page-1 text above the equipment table (personal fields); `read_pdf_pages` output must not be stored.
   Sheet names: only " / " splits a Demi-Hero ("X // Y" is one card); "..." means maybe cut (`truncated`). The
   purple card is listed in the blue column: `PURPLE_CARD_NAMES` in `pdf.py` maps it to `Pitch.PURPLE`.
+- PDF pitch-dot exports: a change line's pitch is not in its text but in vector circles after it (`PdfPage.dots`,
+  read from pdfplumber `curves`); words alone lose it. Build `PdfDot`s in tests (`dots_after` in
+  `test_fabrary_pdf.py`). Names the PDF font can't print are images (`PdfPage.images`): the sheet entry is
+  `name_as_image` with `name == ""`, resolved by card data (`_pictured_versions`) or the text export. Any new shape or
+  image reading must keep failing loudly on what it doesn't recognise (dots off change lines are errors).
 - Fabrary exports to a deck: `importers/fabrary/deck.py` `deck_from_exports(db, text=, pdf=, previous=,
   keep_split=)` -> `ImportedDeck`; errors are `FabraryDeckError(.errors)`. With both exports the text decklist is
   used and the PDF only for its matchups (caller ran `compare_decklists` and `check_cards`). `keep_split` (a deck in

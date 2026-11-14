@@ -15,12 +15,15 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from fab_sideboard_companion.cards.database import CardDataMissingError
-from fab_sideboard_companion.domain.enums import PdfSplitMode, PitchDisplay
+from fab_sideboard_companion.changes.sync import NEW_DECK
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import PdfSplitMode, Pitch, PitchDisplay
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
 from fab_sideboard_companion.ui import services, state
 from fab_sideboard_companion.ui.models import DroppedFile
 from fab_sideboard_companion.ui.screens import importing
+from tests.ui.exports import text_export
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
@@ -28,6 +31,7 @@ if TYPE_CHECKING:
 APP = Path(services.__file__).parent / "app.py"
 FABRARY = Path(__file__).parents[1] / "fixtures" / "fabrary"
 TIMEOUT = 60
+SINK_RED = CardKey("Sink Below", Pitch.RED)
 
 
 def start() -> AppTest:
@@ -258,3 +262,173 @@ def test_pdf_only_choice_then_stale_stage_again(
     assert app.success[0].value.startswith("No changes.")
     app = click(app, "Done")
     assert app.success[0].value.startswith("Synced Finalizing Deck")
+
+
+# --- Fast app tests on the sample card data ------------------------------------------
+
+
+@pytest.fixture
+def sample_app(monkeypatch: pytest.MonkeyPatch, db: CardDatabase) -> None:
+    """Run the app on the tmp database with the sample cards (no pinned data)."""
+    monkeypatch.setattr(
+        services,
+        "library",
+        lambda: services.Library(get_engine(resolve_db_path()), db),
+    )
+
+
+def paste(app: AppTest, text: str) -> AppTest:
+    """Paste ``text`` into the import box and read it."""
+    app.text_area(key=state.IMPORT_TEXT).input(text).run()
+    return click(app, "Read exports")
+
+
+def saved_deck(text: str | None = None) -> int:
+    """Create a deck from a sample export through the services; return its id."""
+    services.open_library()
+    parsed = services.parse_inputs(text or text_export(), None)
+    return services.confirm_sync(services.stage_sync(parsed, NEW_DECK)).deck_id
+
+
+def open_deck(deck_id: int) -> AppTest:
+    """Start the app with ``deck_id`` open."""
+    app = AppTest.from_file(str(APP), default_timeout=TIMEOUT)
+    app.session_state[state.OPEN_DECK] = deck_id
+    app.run()
+    assert not app.exception, app.exception
+    return app
+
+
+def test_leave_empty_hands_enables_create(sample_app: None) -> None:
+    """Owner decision: a group can be left empty (here: no weapon at all)."""
+    arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Teklo Base Head"
+    app = paste(start(), text_export(arena=arena))
+    create = next(b for b in app.main.button if b.label == "Create deck")
+    assert create.disabled
+    leave = next(
+        c for c in app.main.checkbox if c.label == "Leave empty (no weapon or off-hand)"
+    )
+    leave.check().run()
+    app = click(app, "Create deck")
+    assert app.success[0].value == "Created Test deck."
+    loadout = next(m.value for m in app.markdown if "Hands: empty" in m.value)
+    assert "Teklo Base Head" in loadout
+
+
+def test_deck_page_counts_and_checks(
+    sample_app: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deck_id = saved_deck()
+    app = open_deck(deck_id)
+    assert [(m.label, m.value) for m in app.metric] == [
+        ("Decklist", "9"),
+        ("Main Cards", "9"),
+        ("Sideboard Cards", "0"),
+    ]
+    captions = [c.value for c in app.main.caption]
+    assert "8 deck cards + 1 equipment" in captions
+    assert "0 deck cards + 0 equipment cards" in captions
+    assert "Deck checks" in [s.value for s in app.subheader]
+    flags = services.deck_view(deck_id).flags
+    assert flags
+    groups = {"error": "Errors", "warning": "Warnings", "info": "Info"}
+    expected = {groups[f.level.value] for f in flags}
+    shown = {
+        title
+        for title in groups.values()
+        if any(m.value.startswith(f"**{title} (") for m in app.markdown)
+    }
+    assert shown == expected  # only the groups with messages
+    monkeypatch.setattr(services, "deck_flags", lambda *_args: ())
+    app.run()
+    assert "Deck checks" not in [s.value for s in app.subheader]
+
+
+def test_pitch_dots_on_the_deck_page(sample_app: None) -> None:
+    deck_id = saved_deck()
+    services.set_pitch_display(PitchDisplay.DOTS)
+    app = open_deck(deck_id)
+    main = next(m.value for m in app.markdown if "Sink Below" in m.value)
+    assert 'Sink Below <span style="color:#d01007' in main
+    assert "Sink Below (red)" not in main
+    assert app.sidebar.radio(key="pitch_radio").value is PitchDisplay.DOTS
+
+
+def test_delete_guard_ignores_early_clicks(sample_app: None) -> None:
+    app = click(open_deck(saved_deck()), "Delete deck")
+    confirm = next(b for b in app.button if b.label == "Delete permanently")
+    assert confirm.disabled  # within the first second
+    app.session_state[state.DELETE_OPENED_AT] = time.monotonic() - 5
+    app.run()
+    confirm = next(b for b in app.button if b.label == "Delete permanently")
+    assert not confirm.disabled
+    confirm.click().run()
+    assert app.success[0].value == "Deleted Test deck."
+    assert services.list_decks() == []
+
+
+def test_open_deck_deleted_elsewhere(sample_app: None) -> None:
+    """Another tab deleted the open deck: it and the import flow are dropped."""
+    deck_id = saved_deck()
+    other = saved_deck(text_export(name="Other"))
+    app = open_deck(deck_id)
+    app.session_state[state.SIDE_EDITS] = {0: {}}
+    services.delete_deck(deck_id)
+    app.run()
+    assert not app.exception, app.exception
+    assert app.session_state[state.OPEN_DECK] is None
+    assert state.SIDE_EDITS not in app.session_state
+    assert "no longer exists" in app.info[0].value
+    assert [s.value for s in app.subheader] == ["No deck open"]
+    assert app.sidebar.radio(key=state.DECK_RADIO).options == ["Other"]
+    assert other != deck_id
+
+
+def test_deck_gone_between_list_and_page(
+    sample_app: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A deck deleted after the sidebar listed it: back to the deck list."""
+    deck_id = saved_deck()
+
+    def gone(_deck_id: int) -> None:
+        msg = "gone"
+        raise repo.DeckNotFoundError(msg)
+
+    monkeypatch.setattr(services, "deck_view", gone)
+    app = open_deck(deck_id)
+    assert app.session_state[state.OPEN_DECK] is None
+    assert [s.value for s in app.subheader] == ["No deck open"]
+
+
+def test_your_edit_tag_and_clamp_errors_end_with_the_flow(sample_app: None) -> None:
+    app = paste(start(), text_export())
+    assert [t.value for t in app.title] == ["Review the new deck"]
+    app.session_state[state.SIDE_EDITS] = {0: {SINK_RED: 1}}
+    app.session_state[state.SPLIT_CLAMP] = ["Sink Below has 3 copies: not 9."]
+    app.run()
+    edited = next(m.value for m in app.markdown if "Sink Below" in m.value)
+    assert "Sink Below (red): added, 3 copies: 2 in main, 1 in sideboard" in edited
+    assert ":orange-badge[your edit]" in edited
+    assert "not 9" in app.error[0].value
+    assert any(
+        c.value.startswith("Main Cards: 8 (7 deck cards + 1 equipment)")
+        for c in app.main.caption
+    )
+    app = click(app, "Cancel")
+    app.sidebar.button[0].click().run()
+    app = paste(app, text_export())
+    assert [t.value for t in app.title] == ["Review the new deck"]
+    assert not app.error
+    assert not any("your edit" in m.value for m in app.markdown)
+
+
+def test_two_megabyte_drop_is_refused_in_the_box(
+    sample_app: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    big = DroppedFile("scan.pdf", 3 * 1024 * 1024, b"")
+    monkeypatch.setattr(importing, "dropped", lambda: big)
+    app = start()
+    assert "scan.pdf is 3.0 MB" in app.error[0].value
+    assert "at most 2 MB" in app.error[0].value
+    read = next(b for b in app.main.button if b.label == "Read exports")
+    assert read.disabled

@@ -1171,6 +1171,16 @@ that is not `Done`.
   (placeholders), pitch dots and look-alike alerts in light and dark themes; real file drops (2 MB message);
   the delete dialog's double-click guard; the split editor's live "your edit" tags. **M1 complete** once the
   owner confirms.
+  **Review round 1 (2026-11-14):** loadout picker: every group offers "Leave empty" (owner decision; checkbox for
+  number groups, "no weapon or off-hand" for hands), `views.check_picks(..., empty=...)`; an all-empty choice is a
+  problem (the library refuses an empty choice). Headings "Decklist changes"/"Decklist" fixed. The split editor's
+  clamp messages (`state.SPLIT_CLAMP`) are a flow key and cleared on stage. The backup toast shows once per
+  process (`services.upgrade_notice`). The sidebar drops the flow when the open deck was deleted elsewhere (info
+  flash, page kept). Colons that start a word get a word joiner in `plain`/`label` (no `:fire:`/`:material/..:`
+  codes). The engine is no longer `st.cache_resource`d (`get_engine` already caches per path; handover's wish
+  dropped on review). Fast AppTests on the sample cards (`sample_app`) cover the delete guard, captions, hidden
+  checks, "your edit", the 2 MB message, pitch dots and a deck deleted elsewhere. A leaked `sqlite3` connection in
+  `tests/store/test_db.py` (a `with sqlite3.connect()` doesn't close) was the ResourceWarning.
 
 ---
 

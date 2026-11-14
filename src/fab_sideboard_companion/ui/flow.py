@@ -80,6 +80,7 @@ def stage(target: SyncTarget) -> None:
     state.put(state.CHOICE_ERROR, None)
     state.put(state.STAGED, staged)
     state.put(state.SIDE_EDITS, {})
+    state.put(state.SPLIT_CLAMP, [])
     state.go(Page.REVIEW)
 
 

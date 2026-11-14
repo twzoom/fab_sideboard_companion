@@ -21,6 +21,7 @@ from fab_sideboard_companion.ui.screens.common import (
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
 
+    from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.ui.models import ConflictView, Counts
@@ -55,44 +56,76 @@ def slots_markdown(loadout: LoadoutView) -> str:
     return "  \n".join(rows)
 
 
+LEAVE_EMPTY = "Leave empty"
+"""The radio option (or checkbox) that answers a group with nothing equipped."""
+
+
 def _signature(conflict: ConflictView) -> str:
     return "|".join(f"{key}:{n}" for key, n in sorted(conflict.copies.items()))
 
 
-def _conflict(conflict: ConflictView, picks: dict[str, Counts]) -> DeltaGenerator:
+def _leave_empty_label(conflict: ConflictView) -> str:
+    if conflict.subject == "hands":
+        return f"{LEAVE_EMPTY} (no weapon or off-hand)"
+    return LEAVE_EMPTY
+
+
+def _option_label(option: CardKey | str) -> str:
+    return option if isinstance(option, str) else card_label(option)
+
+
+def _numbers(
+    conflict: ConflictView, signature: str, picked: Counts, empty: set[str]
+) -> None:
+    left_empty = st.checkbox(
+        _leave_empty_label(conflict), key=f"pick_{signature}_empty"
+    )
+    if left_empty:
+        empty.add(conflict.subject)
+    for key in conflict.candidates:
+        copies = conflict.copies[key]
+        label_col, input_col = st.columns([3, 1], vertical_alignment="center")
+        label_col.markdown(f"{card_md(key)} (of {copies})", unsafe_allow_html=True)
+        count = input_col.number_input(
+            f"{card_label(key)} (of {copies})",
+            min_value=0,
+            max_value=copies,
+            value=0,
+            step=1,
+            key=f"pick_{signature}_{key}",
+            label_visibility="collapsed",
+            disabled=left_empty,
+        )
+        if count:
+            picked[key] = count
+
+
+def _conflict(
+    conflict: ConflictView, picks: dict[str, Counts], empty: set[str]
+) -> DeltaGenerator:
     signature = _signature(conflict)
     picked: Counts = {}
     with st.container(border=True):
         st.markdown(f"**{conflict.title}**")
         st.caption(message_md(conflict.message), unsafe_allow_html=True)
         if conflict.uses_numbers:
-            for key in conflict.candidates:
-                copies = conflict.copies[key]
-                label_col, input_col = st.columns([3, 1], vertical_alignment="center")
-                label_col.markdown(
-                    f"{card_md(key)} (of {copies})", unsafe_allow_html=True
-                )
-                count = input_col.number_input(
-                    f"{card_label(key)} (of {copies})",
-                    min_value=0,
-                    max_value=copies,
-                    value=0,
-                    step=1,
-                    key=f"pick_{signature}_{key}",
-                    label_visibility="collapsed",
-                )
-                if count:
-                    picked[key] = count
+            _numbers(conflict, signature, picked, empty)
         else:
+            options: list[CardKey | str] = [
+                *conflict.candidates,
+                _leave_empty_label(conflict),
+            ]
             answer = st.radio(
                 label(conflict.title),
-                conflict.candidates,
+                options,
                 index=None,
-                format_func=card_label,
+                format_func=_option_label,
                 key=f"pick_{signature}",
                 label_visibility="collapsed",
             )
-            if answer is not None:
+            if isinstance(answer, str):
+                empty.add(conflict.subject)
+            elif answer is not None:
                 picked[answer] = 1
         picks[conflict.subject] = picked
         return st.empty()
@@ -106,16 +139,17 @@ def draw(decklist: DeckList, kept_choice: LoadoutChoice | None) -> Picked:
     st.subheader("Default loadout")
     st.write(
         f"The main-deck equipment doesn't fit {label(str(decklist.hero))}'s slots. "
-        "Pick what is equipped by default; the rest stays available as sideboard "
-        "equipment."
+        "Pick what is equipped by default, or leave a group empty; the rest stays "
+        "available as sideboard equipment."
     )
     if needed.fixed:
         st.markdown(
             f"**Always equipped:** {names(needed.fixed)}", unsafe_allow_html=True
         )
     picks: dict[str, Counts] = {}
-    slots = {c.subject: _conflict(c, picks) for c in needed.conflicts}
-    result = services.check_loadout_picks(decklist, needed, picks)
+    empty: set[str] = set()
+    slots = {c.subject: _conflict(c, picks, empty) for c in needed.conflicts}
+    result = services.check_loadout_picks(decklist, needed, picks, empty)
     for subject, slot in slots.items():
         if subject in result.problems:
             slot.error(plain(result.problems[subject]))
@@ -131,7 +165,10 @@ def draw(decklist: DeckList, kept_choice: LoadoutChoice | None) -> Picked:
         with st.container(border=True):
             st.markdown(slots_markdown(result.loadout), unsafe_allow_html=True)
         return Picked(answered=True, choice=result.choice)
-    missing = tuple(titles.get(s, s) for s in (*result.unanswered, *result.problems))
+    missing = tuple(
+        titles.get(s, "a default loadout")
+        for s in (*result.unanswered, *result.problems)
+    )
     return Picked(answered=False, missing=missing)
 
 

@@ -12,17 +12,24 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
 - The screens folder is `screens/`, never `pages/`: Streamlit turns a `pages/` folder next to the entry script
   into page links in the sidebar.
 - Startup: `services.open_library()` runs `upgrade_database()` once per DB path (`st.cache_resource` keyed by the
-  path, so tests with different tmp DBs don't share it; a raised error is not cached). Engine and card database
-  are `st.cache_resource` too (card data keyed by `pinned_version()`). `DatabaseUpgradeError` (incl.
+  path, so tests with different tmp DBs don't share it; a raised error is not cached). Every session sees that
+  cached result, so the backup toast goes through `services.upgrade_notice()` (hands the backup over once per
+  process). The card database is `st.cache_resource` (keyed by `pinned_version()`); the engine is NOT (it is
+  `get_engine`'s own per-path cache, which `dispose_engines()` resets in tests). `DatabaseUpgradeError` (incl.
   `UnversionedDatabaseError`), `DatabaseTooNewError` and `services.CARD_DATA_ERRORS` stop the app before the
   sidebar is drawn (board 8: no sidebar).
+- Loadout picker (owner decision, review round 1): every overflowing group offers "Leave empty" (radio option; a
+  checkbox for number-input groups, "no weapon or off-hand" for the hands), which counts as answered;
+  `views.check_picks(..., empty=...)`. An all-empty choice is a problem (`confirm_sync` refuses an empty choice).
 - Session state holds deck ids and the library's plain data (`ParsedExports`, `DeckChoice`, `StagedSync`,
   chosen `SyncTarget`), never `Deck` rows. `state.drop_flow()` drops the flow keys (incl. the stage and the
   chosen target): after confirm, cancel, a new import, opening a deck, delete, and when the open deck is gone.
 - Escaping: anything rendered with `unsafe_allow_html=True` (and every alert) goes through `markup.plain`
   (HTML-escape, then backslash-escape Markdown) BEFORE pitch words become dot spans (`pitch_md`). Widget labels,
   radio options, titles and captions (no HTML there) use `markup.label` (Markdown escape only; an entity would
-  show as typed). `selectbox` options and `st.data_editor` cells are plain text: no escaping, and no HTML.
+  show as typed). Both put a word joiner (U+2060) after a colon that starts a word: Streamlit's emoji/icon
+  plugins (`:fire:`, `:material/home:`) run on parsed text, so neither `\:` nor `&#58;` stops them.
+  `selectbox` options and `st.data_editor` cells are plain text: no escaping, and no HTML.
 - Pitch dots: the setting (`PitchDisplay`, DB table `appsetting` via `services.pitch_display`) is read once per
   run into `state.PITCH_DISPLAY`; `state.dots_on()` reads that, never the DB. Streamlit alerts can't hold HTML:
   `screens/common.alert` draws a look-alike box when the body has a `<span`. `data_editor` can't render HTML:
@@ -37,5 +44,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   works (e.g. `importing.dropped`, since AppTest can't drive `st.file_uploader`). Dialog buttons are found in
   `app.button`, not `app.main.button`. The delete guard reads `state.DELETE_OPENED_AT`: set it in the past to
   click "Delete permanently". Tests that load the pinned card data are `slow` (they take the `pinned_card_db`
-  fixture to skip without it); the startup-error tests are fast. Unit tests of services monkeypatch
-  `services.library` with the in-memory engine and the versioned sample cards (`tests/ui/conftest.py`).
+  fixture to skip without it); the `sample_app` fixture runs the app fast on the tmp DB with the sample cards
+  (`services.library` monkeypatched; exports from `tests/ui/exports.py`). Unit tests of services monkeypatch
+  `services.library` with the in-memory engine and the versioned sample cards (`tests/ui/conftest.py`). Flow
+  keys (incl. the split editor's `SPLIT_CLAMP` messages) must be in `state._FLOW_KEYS`.

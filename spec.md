@@ -51,7 +51,7 @@ Legendary cards are limited to 1 copy in every format.
 
 **Terms used in this spec.** The *main deck* and *default loadout* are what you'd play with no sideboarding. The *sideboard* is the remaining deck cards, equipment and weapons in the decklist; Demi-Hero cards are never part of it. A matchup's configuration is chosen from the main deck plus the sideboard.
 
-**Where the default loadout comes from.** Equipment and weapons in the main deck form the default loadout; those in the sideboard are sideboard equipment, and so are main-deck equipment and weapons that aren't in the default loadout, such as spare copies. If the main deck holds more than the slots allow, you pick the default in the tool.
+**Where the default loadout comes from.** Equipment and weapons in the main deck form the default loadout; those in the sideboard are sideboard equipment, and so are main-deck equipment and weapons that aren't in the default loadout, such as spare copies. If the main deck holds more than the slots allow, you pick the default in the tool. Each overflowing slot group can also be left empty (for the hands: no weapon or off-hand), as long as something stays equipped.
 
 **Main-deck size is free.** Players build mains under 60 (add when siding), at exactly 60 (swap) or over 60 (trim when siding), so the main deck itself is never size-checked; only resolved matchup decks are.
 

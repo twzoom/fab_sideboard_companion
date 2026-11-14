@@ -1,8 +1,9 @@
 """The only door from the screens to the library: thin calls, one session each.
 
 The database is upgraded once per file and process (``open_library``, held
-by ``st.cache_resource``); the engine and the pinned card database are held
-the same way (``library``). Every call opens its own session and closes it
+by ``st.cache_resource``); the pinned card database is held the same way and
+the engine comes from ``get_engine``, which already keeps one per file
+(``library``). Every call opens its own session and closes it
 before returning; writers commit, and any error rolls back. Screens keep deck
 ids and the library's plain data (``ParsedExports``, ``DeckChoice``,
 ``StagedSync``) across reruns, never ``Deck`` rows.
@@ -13,6 +14,7 @@ Errors are the library's: ``ImportFailedError``, ``SyncError`` /
 errors in ``CARD_DATA_ERRORS``.
 """
 
+import threading
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -54,7 +56,7 @@ from fab_sideboard_companion.ui.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Collection, Mapping
     from pathlib import Path
 
     from sqlalchemy import Engine
@@ -112,9 +114,17 @@ def _upgraded(path: str) -> Path | None:
     return upgrade_database(path)
 
 
+class _Announced:
+    """The backups this process has announced (a toast once per process)."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.paths: set[str] = set()
+
+
 @st.cache_resource(show_spinner=False)
-def _engine(path: str) -> Engine:
-    return get_engine(path)
+def _announced() -> _Announced:
+    return _Announced()
 
 
 @st.cache_resource(show_spinner="Loading the card data...")
@@ -137,6 +147,23 @@ def open_library() -> Path | None:
     return _upgraded(str(resolve_db_path()))
 
 
+def upgrade_notice() -> Path | None:
+    """Return the backup of this process's upgrade the first time only.
+
+    ``open_library``'s result is cached for the process, so every browser
+    session (a refresh, a new tab) would see it: this hands it over once.
+    """
+    backup = open_library()
+    if backup is None:
+        return None
+    announced = _announced()
+    with announced.lock:
+        if str(backup) in announced.paths:
+            return None
+        announced.paths.add(str(backup))
+    return backup
+
+
 def library() -> Library:
     """Return the engine of the deck library and the pinned card database.
 
@@ -145,7 +172,7 @@ def library() -> Library:
             data is missing or does not match its pin (``CARD_DATA_ERRORS``).
 
     """
-    return Library(_engine(str(resolve_db_path())), _card_database(pinned_version()))
+    return Library(get_engine(resolve_db_path()), _card_database(pinned_version()))
 
 
 def _session() -> Session:
@@ -412,9 +439,13 @@ def check_loadout_picks(
     decklist: DeckList,
     needed: ChoiceNeeded,
     picks: Mapping[str, Mapping[CardKey, int]],
+    empty: Collection[str] = (),
 ) -> PickResult:
-    """Check the picker's answers live (``views.check_picks``)."""
-    return views.check_picks(decklist, _cards(), needed, picks)
+    """Check the picker's answers live (``views.check_picks``).
+
+    ``empty`` holds the groups answered "Leave empty".
+    """
+    return views.check_picks(decklist, _cards(), needed, picks, empty)
 
 
 def deck_counts(decklist: DeckList) -> tuple[Metric, Metric, Metric]:

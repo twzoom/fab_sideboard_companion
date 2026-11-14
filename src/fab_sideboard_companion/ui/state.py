@@ -54,9 +54,10 @@ REVIEW_STALE = "review_stale"
 SIDE_EDITS = "side_edits"
 """Per zone pair index: the sideboard copies the user set (all keys of the pair)."""
 EDITOR_VERSION = "editor_version"
+SPLIT_CLAMP = "split_clamp"
+"""The split editor's out-of-range messages (dropped with the flow)."""
 FLASHES = "flashes"
 DELETE_OPENED_AT = "delete_opened_at"
-TOASTED = "toasted_backup"
 PITCH_DISPLAY = "pitch_display"
 """The app-wide pitch display setting, read from the database once per run."""
 CHOSEN_TARGET = "chosen_target"
@@ -71,6 +72,7 @@ _FLOW_KEYS = (
     REVIEW_ERROR,
     REVIEW_STALE,
     SIDE_EDITS,
+    SPLIT_CLAMP,
     CHOSEN_TARGET,
 )
 

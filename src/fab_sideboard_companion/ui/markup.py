@@ -26,6 +26,16 @@ if TYPE_CHECKING:
 
 _MARKDOWN = re.compile(r"([\\`*_\[\]<>#|~$])")
 _PITCH_TEXT = re.compile(r" \((red|yellow|blue|purple)\)")
+_COLON = re.compile(r":(?=\S)")
+WORD_JOINER = chr(0x2060)
+"""An invisible, zero-width character put after a colon that starts a word.
+
+Streamlit's Markdown turns ``:fire:`` into an emoji, ``:material/home:`` into
+an icon and ``:red[...]`` into coloured text. A backslash before the colon or
+the entity ``&#58;`` does not stop the emoji and icon plugins: they run on the
+parsed text, where both are a plain colon again. A word joiner after the
+colon breaks every such code and shows nothing.
+"""
 
 DOT_COLOURS: dict[Pitch, str] = {
     Pitch.RED: "#d01007",
@@ -48,18 +58,23 @@ def plain(text: str) -> str:
     """Return ``text`` safe for Markdown rendered with HTML allowed.
 
     HTML special characters become entities (``<`` is ``&lt;``) and Markdown
-    characters are backslash-escaped, so the text shows exactly as written.
+    characters are backslash-escaped, so the text shows exactly as written; a
+    colon that starts a word gets a ``WORD_JOINER`` (no emoji or icon codes).
     """
-    return _MARKDOWN.sub(r"\\\1", html.escape(text, quote=False))
+    return _no_codes(_MARKDOWN.sub(r"\\\1", html.escape(text, quote=False)))
 
 
 def label(text: str) -> str:
     """Return ``text`` for a widget label or radio option (Markdown, no HTML).
 
     Only the Markdown characters are escaped: these places never render HTML,
-    so an entity would show as typed.
+    so an entity would show as typed. Colons as in ``plain``.
     """
-    return _MARKDOWN.sub(r"\\\1", text)
+    return _no_codes(_MARKDOWN.sub(r"\\\1", text))
+
+
+def _no_codes(text: str) -> str:
+    return _COLON.sub(":" + WORD_JOINER, text)
 
 
 def cap(message: str) -> str:

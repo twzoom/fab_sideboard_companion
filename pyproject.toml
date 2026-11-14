@@ -109,6 +109,8 @@ quote-style = "double"
 
 [tool.pyrefly]
 project-includes = ["src", "tests", "scripts"]
+# "." too, so tests can import shared helpers as `tests.<pkg>.<module>`.
+search-path = ["src", "."]
 python-version = "3.14"
 
 # Pytest

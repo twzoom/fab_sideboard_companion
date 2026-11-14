@@ -27,17 +27,16 @@ from fab_sideboard_companion.ui.state import Flash, Page
 
 
 def _open_library() -> None:
-    """Open the library or block the app; toast an upgrade backup once."""
+    """Open the library or block the app; toast an upgrade backup once per process."""
     try:
-        backup = services.open_library()
+        backup = services.upgrade_notice()
     except (DatabaseUpgradeError, DatabaseTooNewError) as error:
         draw_db_error(error)
     try:
         services.library()
     except services.CARD_DATA_ERRORS as error:
         draw_card_data_error(error)
-    if backup is not None and state.get(state.TOASTED) != str(backup):
-        state.put(state.TOASTED, str(backup))
+    if backup is not None:
         st.toast(
             "The deck library was upgraded. A backup of the old file was kept: "
             f"{plain(str(backup))}"

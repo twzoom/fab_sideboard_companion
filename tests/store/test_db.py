@@ -124,9 +124,10 @@ def test_backup_made_when_upgrade_pending(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     target = tmp_path / "old.db"
-    with sqlite3.connect(target) as old:
+    with closing(sqlite3.connect(target)) as old:
         old.execute("CREATE TABLE marker (x)")
         old.execute("INSERT INTO marker VALUES (1)")
+        old.commit()
     monkeypatch.setattr(db, "head_revision", lambda: "pending")
     ran: list[object] = []
     monkeypatch.setattr(db.command, "upgrade", lambda *args: ran.append(args))
@@ -136,7 +137,7 @@ def test_backup_made_when_upgrade_pending(
     assert backup.parent == tmp_path
     assert backup.name.startswith("old.db.")
     assert backup.suffix == ".bak"
-    with sqlite3.connect(backup) as copy:
+    with closing(sqlite3.connect(backup)) as copy:
         assert copy.execute("SELECT x FROM marker").fetchall() == [(1,)]
 
 

@@ -5,7 +5,7 @@ import streamlit as st
 from fab_sideboard_companion.domain.enums import PitchDisplay
 from fab_sideboard_companion.ui import services, state
 from fab_sideboard_companion.ui.screens.common import label
-from fab_sideboard_companion.ui.state import Page
+from fab_sideboard_companion.ui.state import Flash, Page
 
 PITCH_RADIO = "pitch_radio"
 PITCH_CHOICES = {
@@ -31,6 +31,17 @@ def _open_picked() -> None:
     state.open_deck(picked if isinstance(picked, int) else None)
 
 
+def _open_deck_gone() -> None:
+    """Forget the open deck, deleted elsewhere (another tab), and the flow.
+
+    The page stays (the import box keeps its text); a dropped choice or review
+    falls back to the home page.
+    """
+    state.drop_flow()
+    state.put(state.OPEN_DECK, None)
+    state.flash(Flash.INFO, "The open deck no longer exists (deleted in another tab).")
+
+
 def draw() -> None:
     """Draw the app's sidebar."""
     with st.sidebar:
@@ -43,15 +54,15 @@ def draw() -> None:
         )
         st.markdown("**Decks**")
         decks = services.list_decks()
+        ids = [deck.deck_id for deck in decks]
+        open_id = state.open_deck_id()
+        if open_id is not None and open_id not in ids:
+            _open_deck_gone()
+            open_id = None
         if not decks:
             st.caption("No decks yet.")
         else:
-            ids = [deck.deck_id for deck in decks]
             names = {deck.deck_id: deck.name for deck in decks}
-            open_id = state.open_deck_id()
-            if open_id not in ids:
-                state.put(state.OPEN_DECK, None)
-                open_id = None
             state.put(state.DECK_RADIO, open_id)
             height = _LIST_HEIGHT if len(decks) > _ROWS_BEFORE_SCROLL else "content"
             with st.container(height=height, border=True):

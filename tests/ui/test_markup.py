@@ -8,6 +8,7 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.ui.markup import (
     DOT_COLOURS,
+    WORD_JOINER,
     bullets,
     cap,
     card_md,
@@ -114,3 +115,20 @@ def test_pitch_image_is_an_svg_of_the_dots() -> None:
     assert svg.count("<circle") == 3
     assert "#1887b9" in svg
     assert 'height="14"' in svg
+
+
+def test_emoji_and_icon_codes_are_broken() -> None:
+    """``:fire:``, ``:material/home:`` and ``:red[x]`` must show as typed."""
+    for escape in (plain, label):
+        found = escape("A :fire: deck :material/home: :red[x]")
+        assert ":fire:" not in found
+        assert ":material/" not in found
+        assert ":red" not in found
+        assert found.replace(WORD_JOINER, "").replace("\\", "") == (
+            "A :fire: deck :material/home: :red[x]"
+        )
+
+
+def test_ordinary_colons_stay_as_written() -> None:
+    assert plain("Art of the Dragon: Blood") == "Art of the Dragon: Blood"
+    assert label("line 6: unknown card") == "line 6: unknown card"

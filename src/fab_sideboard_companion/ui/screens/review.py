@@ -176,7 +176,7 @@ def _draw_sync(staged: StagedSync) -> None:
         return
     st.warning(_INTERIM)
     _deck_section(staged)
-    st.subheader("DeckList changes")
+    st.subheader("Decklist changes")
     if _has_pdf(staged):
         st.markdown(f"**{plain(staged.split_label)}**")
         st.caption(
@@ -269,7 +269,7 @@ def _draw_new(staged: StagedSync) -> None:
     decklist = split_editor.corrected(staged)
     split_editor.draw(staged, decklist, only_default=False)
     picked = loadout_picker.draw(decklist, None)
-    st.subheader("DeckList")
+    st.subheader("Decklist")
     diff = services.review_diff(staged, decklist)
     staged_lines = set(services.review_diff(staged, staged.decklist).human_summary())
     summary = diff.human_summary()

@@ -28,36 +28,15 @@ from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.ui import services
 from fab_sideboard_companion.ui.models import ChoiceNeeded, DroppedFile, LoadoutView
+from tests.ui.exports import LINK, text_export
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 HERO = CardKey("Dorinthea Ironsong")
 SINK = CardKey("Sink Below", Pitch.RED)
 TALISHAR = CardKey("Talishar, the Lost Prince")
 PARRY = CardKey("Parry Blade")
-
-
-def text_export(
-    *, name: str = "Test deck", arena: str = "1x Talishar, the Lost Prince"
-) -> str:
-    """Return a text export of sample cards with the placeholder link."""
-    return f"""Name: {name}
-Hero: Dorinthea Ironsong
-Format: Classic Constructed
-
-Arena cards
-{arena}
-
-Deck cards
-3x Sink Below (red)
-2x Glistening Steelblade (yellow)
-2x Blood on Her Hands (yellow)
-1x Hala Goldenhelm
-
-See the full deck @ https://fabrary.net/decks/{LINK}
-"""
 
 
 def import_new(text: str, **confirm: object) -> int:
@@ -299,3 +278,23 @@ def test_library_holds_the_pinned_card_data(
     found = services.library()
     assert found.cards.version == pinned_card_db.version
     assert services.library().cards is found.cards
+
+
+def test_upgrade_backup_is_announced_once_per_process(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Every session sees the cached upgrade; only the first one toasts it."""
+    backup = tmp_path / "library.db.20261113T000000Z.bak"
+    monkeypatch.setattr(services, "upgrade_database", lambda _path: backup)
+    services._upgraded.clear()
+    services._announced.clear()
+    assert services.upgrade_notice() == backup
+    assert services.upgrade_notice() is None
+    assert services.open_library() == backup
+    services._upgraded.clear()
+    services._announced.clear()
+
+
+def test_no_upgrade_no_notice(tmp_path: Path) -> None:
+    services._upgraded.clear()
+    assert services.upgrade_notice() is None

@@ -32,6 +32,9 @@ LEGS = CardKey("Achilles Accelerator")
 PLATING = CardKey("Adaptive Plating")
 LEVIA = CardKey("Levia, Redeemed")
 ARAKNI = CardKey("Arakni, Redback")
+BOLFAR = CardKey("Bolfar, Bear Hands")  # can't equip weapons
+ANOTHOS = CardKey("Anothos")
+ARMS = CardKey("Aether Bindings of the Third Age")
 
 
 def deck(db: CardDatabase, **zones: Unpack[ZoneCounts]) -> DeckList:
@@ -307,3 +310,73 @@ def test_pair_totals(db: CardDatabase, pair: int) -> None:
     decklist = deck(db, main={SINK: 1}, side_cards={SINK: 2}, side_equipment={PARRY: 1})
     expected = Counter({SINK: 3}) if pair == 0 else Counter({PARRY: 1})
     assert views.pair_totals(decklist, pair) == expected
+
+
+# --- "Leave empty" (owner decision, review round 1) --------------------------
+
+
+def test_bolfar_leaves_the_hands_empty(db: CardDatabase) -> None:
+    """Every pick of a weapon fails for Bolfar; leaving the hands empty fits."""
+    decklist = DeckList(
+        BOLFAR, db, main={SINK: 3}, default_loadout={BALL: 2, ANOTHOS: 1, HEAD: 1}
+    )
+    needed = views.describe_loadout(decklist, db, None)
+    assert isinstance(needed, ChoiceNeeded)
+    assert [c.subject for c in needed.conflicts] == ["hands"]
+    assert needed.fixed == (HEAD,)
+    for weapon in (BALL, ANOTHOS):
+        picked = views.check_picks(decklist, db, needed, {"hands": {weapon: 1}})
+        assert set(picked.problems) == {"hands"}
+    result = views.check_picks(decklist, db, needed, {}, {"hands"})
+    assert result.choice == {HEAD: 1}
+    assert result.fits == {"hands": views.EMPTY_FITS}
+    assert result.loadout is not None
+    assert result.loadout.lines[0] == LoadoutLine("Hands", "hands", None)
+
+
+def test_leave_empty_ignores_the_groups_inputs(db: CardDatabase) -> None:
+    decklist = DeckList(
+        BOLFAR, db, main={SINK: 3}, default_loadout={BALL: 2, ANOTHOS: 1, HEAD: 1}
+    )
+    needed = views.describe_loadout(decklist, db, None)
+    assert isinstance(needed, ChoiceNeeded)
+    result = views.check_picks(decklist, db, needed, {"hands": {BALL: 2}}, {"hands"})
+    assert result.choice == {HEAD: 1}
+
+
+def test_an_empty_choice_is_a_problem(db: CardDatabase) -> None:
+    """Nothing equipped can't be saved (``confirm_sync`` refuses it)."""
+    decklist = DeckList(BOLFAR, db, main={SINK: 3}, default_loadout={BALL: 2})
+    needed = views.describe_loadout(decklist, db, None)
+    assert isinstance(needed, ChoiceNeeded)
+    assert needed.fixed == ()
+    result = views.check_picks(decklist, db, needed, {}, {"hands"})
+    assert result.loadout is None
+    assert result.problems == {"loadout": views.NOTHING_EQUIPPED}
+
+
+def test_modular_takes_a_zone_left_empty(db: CardDatabase) -> None:
+    """Two chests, a full body and Adaptive Plating: no chest, the Plating there."""
+    decklist = deck(
+        db,
+        main={SINK: 3},
+        default_loadout={
+            HEAD: 1,
+            CHEST: 1,
+            CHEST_2: 1,
+            ARMS: 1,
+            LEGS: 1,
+            PLATING: 1,
+        },
+    )
+    needed = views.describe_loadout(decklist, db, None)
+    assert isinstance(needed, ChoiceNeeded)
+    assert [c.subject for c in needed.conflicts] == ["chest", "modular"]
+    modular = {PLATING: 1, HEAD: 1, ARMS: 1, LEGS: 1}
+    result = views.check_picks(decklist, db, needed, {"modular": modular}, {"chest"})
+    assert result.problems == {}
+    assert result.choice == modular
+    assert result.loadout is not None
+    chest = next(line for line in result.loadout.lines if line.group == "Chest")
+    assert chest == LoadoutLine("Chest", "modular", PLATING)
+    assert result.loadout.spares == (CHEST_2, CHEST)

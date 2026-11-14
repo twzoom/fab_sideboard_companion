@@ -1,0 +1,260 @@
+"""Streamlit ``AppTest`` smoke tests of the whole app on a temp database.
+
+The autouse fixture points ``FAB_SIDEBOARD_DB`` at a tmp file, so the app
+never touches the user's library. Tests that load the pinned card data are
+slow (and skip without it); the startup error screens need none.
+"""
+
+import sqlite3
+import time
+from contextlib import closing
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from fab_sideboard_companion.cards.database import CardDataMissingError
+from fab_sideboard_companion.domain.enums import PdfSplitMode, PitchDisplay
+from fab_sideboard_companion.store import repo
+from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
+from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui.models import DroppedFile
+from fab_sideboard_companion.ui.screens import importing
+
+if TYPE_CHECKING:
+    from fab_sideboard_companion.cards.database import CardDatabase
+
+APP = Path(services.__file__).parent / "app.py"
+FABRARY = Path(__file__).parents[1] / "fixtures" / "fabrary"
+TIMEOUT = 60
+
+
+def start() -> AppTest:
+    """Run the app once and check it raised nothing."""
+    app = AppTest.from_file(str(APP), default_timeout=TIMEOUT).run()
+    assert not app.exception, app.exception
+    return app
+
+
+def click(app: AppTest, label: str) -> AppTest:
+    """Click the main-area button ``label`` and rerun."""
+    button = next(b for b in app.main.button if b.label == label)
+    assert not button.disabled, f"{label} is disabled"
+    button.click().run()
+    assert not app.exception, app.exception
+    return app
+
+
+def read_text(app: AppTest, name: str) -> AppTest:
+    """Paste a fixture text export into the import box and read it."""
+    text = (FABRARY / name).read_text(encoding="utf-8")
+    app.text_area(key=state.IMPORT_TEXT).input(text).run()
+    return click(app, "Read exports")
+
+
+# --- Startup errors (no card data needed) -----------------------------------------
+
+
+def test_database_too_new_blocks_the_app() -> None:
+    path = resolve_db_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path)) as connection:
+        connection.execute("CREATE TABLE alembic_version (version_num VARCHAR(32))")
+        connection.execute("INSERT INTO alembic_version VALUES ('9999_future')")
+        connection.commit()
+    app = start()
+    assert app.error[0].value.startswith("**The deck library can't be opened.**")
+    assert "9999" in app.error[0].value
+    assert len(app.sidebar.button) == 0
+    assert not app.text_area
+
+
+def test_unversioned_database_blocks_the_app() -> None:
+    path = resolve_db_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path)) as connection:
+        connection.execute("CREATE TABLE deck (id INTEGER PRIMARY KEY)")
+        connection.commit()
+    app = start()
+    assert "can't be opened" in app.error[0].value
+    assert "no schema version" in app.error[0].value
+    assert len(app.sidebar.button) == 0
+
+
+def test_missing_card_data_blocks_the_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    def missing() -> str:
+        msg = "card data version not found; run scripts/fetch_cards.py"
+        raise CardDataMissingError(msg)
+
+    monkeypatch.setattr(services, "pinned_version", missing)
+    app = start()
+    assert app.error[0].value.startswith("**The card data can't be loaded.**")
+    assert len(app.sidebar.button) == 0
+
+
+# --- Import, sync, delete (pinned card data) ----------------------------------------
+
+
+@pytest.mark.slow
+def test_starts_on_an_empty_database(pinned_card_db: CardDatabase) -> None:
+    app = start()
+    assert [s.value for s in app.subheader] == ["Import your first deck"]
+    assert [b.label for b in app.sidebar.button] == ["Import or sync a deck"]
+    assert "No decks yet." in [c.value for c in app.sidebar.caption]
+    assert f"Card data {pinned_card_db.version}" in [c.value for c in app.caption]
+
+
+@pytest.mark.slow
+def test_text_import_with_loadout_pick_resync_and_delete(
+    pinned_card_db: CardDatabase,
+) -> None:
+    app = read_text(start(), "cindra_overflow.txt")
+    assert [t.value for t in app.title] == ["Review the new deck"]
+    create = next(b for b in app.main.button if b.label == "Create deck")
+    assert create.disabled  # the loadout pick is not answered yet
+    for radio in app.main.radio:
+        if radio.label in {"Chest", "Legs"}:
+            radio.set_value(radio.options[0])
+    app.run()
+    for number in app.main.number_input:
+        number.set_value(1)
+    app.run()
+    app = click(app, "Create deck")
+    assert [s.value for s in app.success] == ["Created Finalizing Deck."]
+    assert [t.value for t in app.title] == ["Finalizing Deck"]
+    assert [(m.label, m.value) for m in app.metric] == [
+        ("Decklist", "80"),
+        ("Main Cards", "80"),
+        ("Sideboard Cards", "0"),
+    ]
+    assert "Default loadout" in [s.value for s in app.subheader]
+    # Re-sync the same export: the link matches, nothing changed.
+    app.sidebar.button[0].click().run()
+    app = read_text(app, "cindra_overflow.txt")
+    assert app.success[0].value.startswith("No changes.")
+    app = click(app, "Done")
+    assert app.success[0].value == (
+        "Synced Finalizing Deck: no new version: the decklist is unchanged."
+    )
+    # Pitch as dots: saved app-wide in the database.
+    pitch = app.sidebar.radio(key="pitch_radio")
+    pitch.set_value(PitchDisplay.DOTS).run()
+    with get_session(get_engine(resolve_db_path())) as session:
+        assert repo.get_pitch_display(session) is PitchDisplay.DOTS
+    # Delete: the confirm button ignores clicks for a moment after opening.
+    app = click(app, "Delete deck")
+    app.session_state[state.DELETE_OPENED_AT] = time.monotonic() - 5
+    app.run()
+    confirm = next(b for b in app.button if b.label == "Delete permanently")
+    assert not confirm.disabled
+    confirm.click().run()
+    assert not app.exception, app.exception
+    assert app.success[0].value == "Deleted Finalizing Deck."
+    assert [s.value for s in app.subheader] == ["Import your first deck"]
+
+
+@pytest.mark.slow
+def test_text_and_pdf_import(
+    pinned_card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AppTest can't drop a file: the uploader's reader is replaced."""
+    data = (FABRARY / "deck1.pdf").read_bytes()
+    monkeypatch.setattr(
+        importing, "dropped", lambda: DroppedFile("deck1.pdf", len(data), data)
+    )
+    app = read_text(start(), "deck1.txt")
+    assert [t.value for t in app.title] == ["Review the new deck"]
+    assert "Split: inferred from Fabrary's matchups" in [
+        m.value.strip("*") for m in app.markdown
+    ]
+    # Zyggy's main-deck equipment overflows the head and the hands: pick.
+    head = next(r for r in app.main.radio if r.label == "Head")
+    head.set_value(head.options[0])
+    app.main.number_input[0].set_value(1)
+    app.run()
+    app = click(app, "Create deck")
+    assert [s.value for s in app.success] == ["Created Current."]
+    metrics = {m.label: int(m.value) for m in app.metric}
+    assert metrics["Sideboard Cards"] > 0
+    assert metrics["Main Cards"] + metrics["Sideboard Cards"] == metrics["Decklist"]
+
+
+def answer_loadout(app: AppTest, button: str) -> AppTest:
+    """Answer the loadout picker.
+
+    First option of each pick radio, then 1 copy at a time in the number
+    inputs until ``button`` is enabled.
+    """
+    for radio in app.main.radio:
+        if radio.key is not None and radio.key.startswith("pick_"):
+            radio.set_value(radio.options[0])
+    app.run()
+    for number in app.main.number_input:
+        if next(b for b in app.main.button if b.label == button).disabled:
+            number.set_value(1).run()
+    return app
+
+
+def create_cindra() -> AppTest:
+    """Start the app and create the Cindra deck from its text export."""
+    app = read_text(start(), "cindra_overflow.txt")
+    app = click(answer_loadout(app, "Create deck"), "Create deck")
+    assert [s.value for s in app.success] == ["Created Finalizing Deck."]
+    return app
+
+
+@pytest.mark.slow
+def test_import_failure_lists_the_problems(pinned_card_db: CardDatabase) -> None:
+    app = read_text(start(), "soul_of_existence.txt")
+    body = app.error[0].value
+    assert body.startswith("**The text export can't be imported:**")
+    assert "line 6: unknown card: Boneseer Skullcap" in body
+    assert [e.label for e in app.main.expander] == ["Show all 12 problems"]
+    assert [t.value for t in app.title] == ["Import or sync a deck"]
+
+
+@pytest.mark.slow
+def test_link_held_by_another_hero_offers_only_a_new_deck(
+    pinned_card_db: CardDatabase,
+) -> None:
+    app = create_cindra()
+    app.sidebar.button[0].click().run()
+    app = read_text(app, "deck2.txt")
+    assert "A sync can't change a deck's hero" in app.error[0].value
+    assert [b.label for b in app.main.button] == ["Import as a new deck", "Cancel"]
+    app = click(app, "Import as a new deck")
+    assert [t.value for t in app.title] == ["Review the new deck"]
+    assert any("loses the Fabrary link" in i.value for i in app.info)
+    app = click(answer_loadout(app, "Create deck"), "Create deck")
+    assert app.success[0].value.startswith("Created Latvia National Championship")
+    assert "Finalizing Deck loses the Fabrary link" in app.info[0].value
+    assert len(app.sidebar.radio(key=state.DECK_RADIO).options) == 2
+
+
+@pytest.mark.slow
+def test_pdf_only_choice_then_stale_stage_again(
+    pinned_card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = create_cindra()
+    deck_id = state.OPEN_DECK
+    data = (FABRARY / "cindra_overflow.pdf").read_bytes()
+    monkeypatch.setattr(
+        importing, "dropped", lambda: DroppedFile("c.pdf", len(data), data)
+    )
+    app.sidebar.button[0].click().run()
+    app = click(app, "Read exports")
+    assert [t.value for t in app.title] == ["Where should this export go?"]
+    where = app.main.radio[0]
+    assert where.value == "Sync into an existing deck"  # the open deck preselects
+    app = click(app, "Continue")
+    assert [t.value for t in app.title] == ["Review the sync into Finalizing Deck"]
+    # The deck changes under the stage: confirming it is stale.
+    services.set_pdf_split_mode(int(str(app.session_state[deck_id])), PdfSplitMode.KEEP)
+    app = click(answer_loadout(app, "Confirm sync"), "Confirm sync")
+    assert "changed since this sync was staged" in app.error[0].value
+    app = click(app, "Stage again")
+    # Staged again with the kept split: the PDF matches the saved deck.
+    assert app.success[0].value.startswith("No changes.")
+    app = click(app, "Done")
+    assert app.success[0].value.startswith("Synced Finalizing Deck")

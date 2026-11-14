@@ -2,7 +2,7 @@
 
 from collections import Counter
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from sqlalchemy import event
@@ -15,6 +15,7 @@ from fab_sideboard_companion.domain.enums import (
     Format,
     PdfSplitMode,
     Pitch,
+    PitchDisplay,
     TurnOrder,
 )
 from fab_sideboard_companion.store.db import (
@@ -24,12 +25,14 @@ from fab_sideboard_companion.store.db import (
     upgrade_database,
 )
 from fab_sideboard_companion.store.models import (
+    AppSetting,
     Deck,
     DeckVersion,
     DeckVersionCard,
     decode_choice,
 )
 from fab_sideboard_companion.store.repo import (
+    PITCH_DISPLAY_SETTING,
     DeckNotFoundError,
     NoDeckVersionError,
     add_version,
@@ -37,6 +40,7 @@ from fab_sideboard_companion.store.repo import (
     delete_deck,
     find_deck_by_link,
     get_deck,
+    get_pitch_display,
     latest_version,
     latest_version_id,
     list_decks,
@@ -45,6 +49,7 @@ from fab_sideboard_companion.store.repo import (
     set_link,
     set_loadout_choice,
     set_pdf_split_mode,
+    set_pitch_display,
     update_deck,
 )
 
@@ -683,3 +688,46 @@ def test_deck_from_another_session_is_rejected(
         assert not first.dirty
         assert version_count_and_links(second) == before
         assert before == (1, [LINK])
+
+
+# --- App settings (T27) ----------------------------------------------------------
+
+
+def test_pitch_display_defaults_to_text(session: Session) -> None:
+    assert get_pitch_display(session) is PitchDisplay.TEXT
+
+
+def test_pitch_display_round_trip(session: Session) -> None:
+    set_pitch_display(session, PitchDisplay.DOTS)
+    session.commit()
+    assert get_pitch_display(session) is PitchDisplay.DOTS
+    set_pitch_display(session, PitchDisplay.TEXT)
+    session.commit()
+    assert get_pitch_display(session) is PitchDisplay.TEXT
+    assert len(session.exec(select(AppSetting)).all()) == 1
+
+
+def test_pitch_display_persists_in_the_file(tmp_path: Path) -> None:
+    """Saved app-wide in the database, so a new session (app start) sees it."""
+    target = tmp_path / "settings.db"
+    upgrade_database(target)
+    with get_session(get_engine(target)) as first:
+        set_pitch_display(first, PitchDisplay.DOTS)
+        first.commit()
+    dispose_engines()
+    with get_session(get_engine(target)) as second:
+        assert get_pitch_display(second) is PitchDisplay.DOTS
+
+
+def test_unknown_stored_pitch_display_reads_as_text(
+    session: Session, caplog: pytest.LogCaptureFixture
+) -> None:
+    session.add(AppSetting(name=PITCH_DISPLAY_SETTING, value="sparkles"))
+    session.flush()
+    assert get_pitch_display(session) is PitchDisplay.TEXT
+    assert "sparkles" in caplog.text
+
+
+def test_pitch_display_must_be_the_enum(session: Session) -> None:
+    with pytest.raises(TypeError, match="PitchDisplay"):
+        set_pitch_display(session, cast("PitchDisplay", "dots"))

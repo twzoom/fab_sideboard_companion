@@ -8,7 +8,11 @@ from sqlalchemy import event
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, create_engine
 
-from fab_sideboard_companion.cards.database import DEFAULT_DATA_DIR, CardDatabase
+from fab_sideboard_companion.cards.database import (
+    DEFAULT_DATA_DIR,
+    CardDatabase,
+    pinned_version,
+)
 from fab_sideboard_companion.store.db import DB_ENV_VAR, dispose_engines
 from fab_sideboard_companion.store.models import Deck
 
@@ -40,7 +44,7 @@ def pinned_card_db() -> CardDatabase:
 
     Tests using it are marked slow, like every test on the pinned data.
     """
-    version = (DEFAULT_DATA_DIR / "VERSION").read_text(encoding="utf-8").strip()
+    version = pinned_version()
     if not (DEFAULT_DATA_DIR / version / "card.json").is_file():
         pytest.skip("pinned card.json not downloaded (scripts/fetch_cards.py)")
     return CardDatabase.load(version)

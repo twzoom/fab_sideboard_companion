@@ -36,3 +36,19 @@ by a newer app version is refused untouched, and so is a file that holds the app
 migrations (no schema version; no backup is made). After a successful upgrade only the 5 newest backups are kept,
 the new one always among them (older `.bak` files of that database are deleted where possible; a file that is in use
 is skipped and logged; nothing is deleted after a failure).
+
+App-wide settings (for now the pitch display: text or coloured dots) live in the same file (`appsetting` table,
+`store.repo.get_pitch_display` / `set_pitch_display`).
+
+## Running the app
+
+```sh
+uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py
+```
+
+It needs the pinned card data (`scripts/fetch_cards.py`, see Setup) and opens the database above (set
+`FAB_SIDEBOARD_DB` to try it on a scratch file). On start it upgrades the database once (a toast names the backup
+when one was made); an upgrade error, a database from a newer app or missing card data stops it with a message.
+"Import or sync a deck" in the sidebar is the one way in: paste Fabrary's text export, drop its PDF export (or the
+text export as a `.txt` file, 2 MB at most), or both. The deck page shows the decklist, deck checks, the default
+loadout, the PDF split mode and "Delete deck". Code layout and gotchas: `src/fab_sideboard_companion/ui/CLAUDE.md`.

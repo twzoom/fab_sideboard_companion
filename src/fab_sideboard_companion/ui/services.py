@@ -1,0 +1,449 @@
+"""The only door from the screens to the library: thin calls, one session each.
+
+The database is upgraded once per file and process (``open_library``, held
+by ``st.cache_resource``); the engine and the pinned card database are held
+the same way (``library``). Every call opens its own session and closes it
+before returning; writers commit, and any error rolls back. Screens keep deck
+ids and the library's plain data (``ParsedExports``, ``DeckChoice``,
+``StagedSync``) across reruns, never ``Deck`` rows.
+
+Errors are the library's: ``ImportFailedError``, ``SyncError`` /
+``StaleSyncError``, ``DeckNotFoundError``, ``DatabaseUpgradeError`` (incl.
+``UnversionedDatabaseError``), ``DatabaseTooNewError`` and the card data
+errors in ``CARD_DATA_ERRORS``.
+"""
+
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
+
+import streamlit as st
+
+from fab_sideboard_companion.cards.database import (
+    CardDatabase,
+    CardDataError,
+    CardDataMissingError,
+    UnknownCardError,
+    pinned_version,
+)
+from fab_sideboard_companion.cards.legality import LegalityError
+from fab_sideboard_companion.changes import sync
+from fab_sideboard_companion.changes.diff import diff
+from fab_sideboard_companion.domain.decklist import DeckList, DeckListError
+from fab_sideboard_companion.domain.loadout import (
+    DerivedLoadout,
+    NeedsChoice,
+    derive_default,
+)
+from fab_sideboard_companion.formats.validate import validate_deck
+from fab_sideboard_companion.importers import ImportFailedError
+from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
+from fab_sideboard_companion.store import repo
+from fab_sideboard_companion.store.db import (
+    get_engine,
+    get_session,
+    resolve_db_path,
+    upgrade_database,
+)
+from fab_sideboard_companion.store.models import decode_choice
+from fab_sideboard_companion.ui import views
+from fab_sideboard_companion.ui.models import (
+    Confirmed,
+    DeckSummary,
+    DeckView,
+    format_title,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from pathlib import Path
+
+    from sqlalchemy import Engine
+    from sqlmodel import Session
+
+    from fab_sideboard_companion.changes.diff import DecklistDiff
+    from fab_sideboard_companion.changes.sync import (
+        DeckChoice,
+        StagedSync,
+        SyncTarget,
+    )
+    from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.enums import (
+        Format,
+        PdfSplitMode,
+        PitchDisplay,
+    )
+    from fab_sideboard_companion.domain.flags import Flag
+    from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.importers import ParsedExports
+    from fab_sideboard_companion.ui.models import (
+        ChoiceNeeded,
+        Counts,
+        DroppedFile,
+        LoadoutView,
+        Metric,
+        ParsedSummary,
+        PickResult,
+        SplitRow,
+    )
+
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024
+"""The import box's limit for a dropped file (owner decision: 2 MB)."""
+
+CARD_DATA_ERRORS = (CardDataMissingError, CardDataError, LegalityError)
+"""Why the pinned card data can't be loaded (the app stops on these)."""
+
+SPLIT_PAIRS = ("Deck cards", "Equipment")
+"""The split editor's tabs: main/sideboard, main-deck/sideboard equipment."""
+
+
+@dataclass(frozen=True)
+class Library:
+    """The open deck library: the database engine and the card database."""
+
+    engine: Engine
+    cards: CardDatabase
+
+
+# --- Startup ------------------------------------------------------------------
+
+
+@st.cache_resource(show_spinner=False)
+def _upgraded(path: str) -> Path | None:
+    return upgrade_database(path)
+
+
+@st.cache_resource(show_spinner=False)
+def _engine(path: str) -> Engine:
+    return get_engine(path)
+
+
+@st.cache_resource(show_spinner="Loading the card data...")
+def _card_database(version: str) -> CardDatabase:
+    return CardDatabase.load(version)
+
+
+def open_library() -> Path | None:
+    """Bring the deck library to the newest schema, once per file and process.
+
+    Returns the backup file when this upgrade kept one (for a one-time
+    toast), else ``None``. A failure is not cached: the next run tries again.
+
+    Raises:
+        DatabaseUpgradeError: the upgrade failed (backup restored) or the
+            file has the app's tables but no version.
+        DatabaseTooNewError: the file was written by a newer app.
+
+    """
+    return _upgraded(str(resolve_db_path()))
+
+
+def library() -> Library:
+    """Return the engine of the deck library and the pinned card database.
+
+    Raises:
+        CardDataMissingError, CardDataError, LegalityError: the pinned card
+            data is missing or does not match its pin (``CARD_DATA_ERRORS``).
+
+    """
+    return Library(_engine(str(resolve_db_path())), _card_database(pinned_version()))
+
+
+def _session() -> Session:
+    return get_session(library().engine)
+
+
+def _cards() -> CardDatabase:
+    return library().cards
+
+
+def card_data_version() -> str:
+    """Return the pinned card data's version (``CardDatabase.version``)."""
+    return _cards().version or ""
+
+
+# --- Settings -----------------------------------------------------------------
+
+
+def pitch_display() -> PitchDisplay:
+    """Return the app-wide pitch display setting (stored in the database)."""
+    with _session() as session:
+        return repo.get_pitch_display(session)
+
+
+def set_pitch_display(display: PitchDisplay) -> None:
+    """Save the app-wide pitch display setting."""
+    with _session() as session:
+        repo.set_pitch_display(session, display)
+        session.commit()
+
+
+# --- Decks --------------------------------------------------------------------
+
+
+def _id(deck_id: int | None) -> int:
+    if deck_id is None:
+        msg = "A saved deck has no id"
+        raise ValueError(msg)
+    return deck_id
+
+
+def list_decks() -> list[DeckSummary]:
+    """Return the saved decks, sorted ignoring accents and case (``list_decks``)."""
+    with _session() as session:
+        return [
+            DeckSummary(_id(deck.id), deck.name, deck.hero_name, deck.format)
+            for deck in repo.list_decks(session)
+        ]
+
+
+def deck_view(deck_id: int) -> DeckView:
+    """Return the open deck at its last approved version, with counts and flags.
+
+    Deck checks: ``validate_deck`` plus the default loadout's warnings (empty
+    slots); ``flags`` is ``None`` for a format without checks yet (SAGE). A
+    version that no longer fits the card data gives a view with ``problem``.
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id`` (it was deleted).
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        base = DeckView(
+            deck_id=deck_id,
+            name=deck.name,
+            hero=deck.hero_name,
+            format=deck.format,
+            link=deck.fabrary_link,
+            turn_order=deck.turn_order_default.value,
+            card_db_version=deck.card_db_version,
+            split_mode=deck.pdf_split_mode,
+        )
+        choice = decode_choice(deck.default_loadout_choice)
+        try:
+            decklist = repo.latest_version(session, deck, cards)
+        except (DeckListError, UnknownCardError, repo.NoDeckVersionError) as error:
+            problem = (
+                f"The last approved version of {deck.name} can't be read with the "
+                f"card data {cards.version}: {error}"
+            )
+            return replace(base, problem=problem)
+    return replace(
+        base,
+        metrics=views.deck_counts(decklist),
+        flags=deck_flags(decklist, cards, base.format, choice),
+        zones=views.zone_lists(decklist, cards),
+        loadout=views.describe_loadout(decklist, cards, choice),
+    )
+
+
+def deck_flags(
+    decklist: DeckList,
+    cards: CardDatabase,
+    deck_format: Format,
+    choice: LoadoutChoice | None,
+) -> tuple[Flag, ...] | None:
+    """Return the deck checks: ``validate_deck`` plus the loadout's warnings.
+
+    ``None`` for a format whose checks don't exist yet (SAGE, T66). The
+    loadout's warnings (empty slot, unused quiver, spare modular) come from
+    ``derive_default`` with the saved choice; an overflowing loadout has none
+    (the deck page shows it in the Default loadout section).
+    """
+    try:
+        flags = validate_deck(decklist, cards, deck_format)
+    except NotImplementedError:
+        return None
+    derived = derive_default(decklist.default_loadout, cards, decklist.hero, choice)
+    if isinstance(derived, DerivedLoadout):
+        flags |= derived.flags
+    return tuple(flags)
+
+
+def set_pdf_split_mode(deck_id: int, mode: PdfSplitMode) -> None:
+    """Save the deck's PDF split mode.
+
+    Raises:
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    with _session() as session:
+        repo.set_pdf_split_mode(session, repo.get_deck(session, deck_id), mode)
+        session.commit()
+
+
+def delete_deck(deck_id: int) -> str:
+    """Delete the deck and everything stored for it; return its name.
+
+    Raises:
+        DeckNotFoundError: the deck was already deleted.
+
+    """
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        name = deck.name
+        repo.delete_deck(session, deck)
+        session.commit()
+    return name
+
+
+# --- Import -------------------------------------------------------------------
+
+
+def too_big(dropped: DroppedFile) -> str | None:
+    """Return the 2 MB message for a dropped file over the limit, else ``None``."""
+    if dropped.size <= MAX_UPLOAD_BYTES:
+        return None
+    size = f"{dropped.size / (1024 * 1024):.1f} MB"
+    return (
+        f"{dropped.name} is {size}; a dropped file can be at most 2 MB. Drop the "
+        "PDF exported by Fabrary, or remove this file to import the text export "
+        "alone."
+    )
+
+
+def parse_inputs(text: str | None, dropped: DroppedFile | None) -> ParsedExports:
+    """Read the pasted text and/or the dropped file (``parse_inputs``).
+
+    Inputs are told apart by content (a PDF starts with ``%PDF-``), so a
+    dropped ``.txt`` is the text export. A file over 2 MB is refused unread.
+
+    Raises:
+        ImportFailedError: with ``reason`` and ``problems``.
+
+    """
+    inputs: list[str | bytes] = [] if text is None else [text]
+    if dropped is not None:
+        message = too_big(dropped)
+        if message is not None:
+            raise ImportFailedError(message)
+        inputs.append(dropped.data)
+    return parse_export_inputs(_cards(), *inputs)
+
+
+def parsed_summary(parsed: ParsedExports) -> ParsedSummary:
+    """Return what the exports say (sources, name, hero, format, link)."""
+    return views.parsed_summary(parsed, _cards())
+
+
+def pick_target(
+    parsed: ParsedExports, open_deck_id: int | None
+) -> SyncTarget | DeckChoice:
+    """Return where the export goes, or the user's choice (``pick_target``)."""
+    with _session() as session:
+        return sync.pick_target(session, parsed, open_deck_id)
+
+
+def stage_sync(parsed: ParsedExports, target: SyncTarget) -> StagedSync:
+    """Stage the sync for the review; nothing is saved (``stage_sync``).
+
+    Raises:
+        ImportFailedError: building the deck failed.
+        StaleSyncError: the target deck no longer exists.
+        SyncError: another hero, or the last version no longer fits the card data.
+
+    """
+    with _session() as session:
+        return sync.stage_sync(session, _cards(), parsed, target)
+
+
+def confirm_sync(
+    staged: StagedSync,
+    decklist: DeckList | None = None,
+    loadout_choice: LoadoutChoice | None = None,
+) -> Confirmed:
+    """Save the staged sync (``confirm_sync``, then commit).
+
+    ``decklist`` is the split editor's correction (``None``: unchanged);
+    ``loadout_choice`` the picker's answer (``None``: keep the saved one).
+
+    Raises:
+        StaleSyncError: the deck or the store moved since the stage.
+        SyncError: a bad correction or a missing loadout choice.
+
+    """
+    with _session() as session:
+        result = sync.confirm_sync(
+            session,
+            _cards(),
+            staged,
+            decklist=decklist,
+            loadout_choice=loadout_choice,
+        )
+        name = repo.get_deck(session, result.deck_id).name
+        session.commit()
+    return Confirmed(
+        result.deck_id, name, staged.is_new, result.version_added, result.link_note
+    )
+
+
+# --- Review -------------------------------------------------------------------
+
+
+def review_diff(staged: StagedSync, decklist: DeckList) -> DecklistDiff:
+    """Return the diff of ``decklist`` against the last approved version.
+
+    A new deck compares with an empty decklist, so every card is "added".
+    """
+    previous = staged.previous or DeckList(decklist.hero, _cards())
+    return diff(previous, decklist)
+
+
+def is_unchanged(staged: StagedSync, decklist: DeckList) -> bool:
+    """Return whether the review has nothing to show: "No changes"."""
+    return staged.is_empty and decklist == staged.decklist
+
+
+def loadout_choice_needed(
+    decklist: DeckList, kept_choice: LoadoutChoice | None
+) -> ChoiceNeeded | None:
+    """Return the picker's question when the main equipment overflows, else None."""
+    cards = _cards()
+    derived = derive_default(
+        decklist.default_loadout, cards, decklist.hero, kept_choice
+    )
+    if not isinstance(derived, NeedsChoice):
+        return None
+    return views.choice_needed(derived, stale=kept_choice is not None)
+
+
+def check_loadout_picks(
+    decklist: DeckList,
+    needed: ChoiceNeeded,
+    picks: Mapping[str, Mapping[CardKey, int]],
+) -> PickResult:
+    """Check the picker's answers live (``views.check_picks``)."""
+    return views.check_picks(decklist, _cards(), needed, picks)
+
+
+def deck_counts(decklist: DeckList) -> tuple[Metric, Metric, Metric]:
+    """Return Decklist, Main Cards and Sideboard Cards (``views.deck_counts``)."""
+    return views.deck_counts(decklist)
+
+
+def count_line(decklist: DeckList) -> str:
+    """Return the review's count line (the deck page's labels and captions)."""
+    return views.count_line(decklist)
+
+
+def split_rows(decklist: DeckList, pair: int) -> list[SplitRow]:
+    """Return the split editor's rows of one zone pair."""
+    return views.split_rows(decklist, pair, _cards())
+
+
+def with_side_edits(decklist: DeckList, edits: Mapping[int, Counts]) -> DeckList:
+    """Return ``decklist`` with the split editor's sideboard copies per pair."""
+    return views.with_side_edits(decklist, _cards(), edits)
+
+
+def describe_loadout(
+    decklist: DeckList, choice: LoadoutChoice | None
+) -> LoadoutView | ChoiceNeeded:
+    """Return the default loadout of ``decklist`` with ``choice``."""
+    return views.describe_loadout(decklist, _cards(), choice)
+
+
+def format_name(deck_format: Format) -> str:
+    """Return the format as Fabrary writes it ("Classic Constructed")."""
+    return format_title(deck_format)

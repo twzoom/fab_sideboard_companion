@@ -33,6 +33,9 @@ DEFAULT_DATA_DIR = Path(__file__).resolve().parents[3] / "data" / "cards"
 CARD_POINTER = "card.sha256"
 """File in ``data/cards`` pinning each card.json: ``<sha256>  <version>/card.json``."""
 
+VERSION_FILE = "VERSION"
+"""File in ``data/cards`` naming the card data version in use (``fetch_cards.py``)."""
+
 _MAX_SUGGESTIONS = 3
 _CUTOFF = 0.6
 
@@ -69,6 +72,31 @@ def _check_card_data(path: Path) -> None:
             "run `uv run python scripts/fetch_cards.py` to download it"
         )
         raise CardDataMissingError(msg)
+
+
+def pinned_version(data_dir: Path | None = None) -> str:
+    """Return the card data version in use, from ``<data_dir>/VERSION``.
+
+    ``data_dir`` defaults to ``data/cards``. ``scripts/fetch_cards.py`` writes
+    the file with the download; the app loads ``CardDatabase.load`` with it.
+
+    Raises:
+        CardDataMissingError: if the file is missing (card data not fetched).
+        CardDataError: if the file is blank.
+
+    """
+    path = (data_dir or DEFAULT_DATA_DIR) / VERSION_FILE
+    if not path.is_file():
+        msg = (
+            f"card data version not found at {path}; "
+            "run `uv run python scripts/fetch_cards.py` to download the card data"
+        )
+        raise CardDataMissingError(msg)
+    version = path.read_text(encoding="utf-8").strip()
+    if not version:
+        msg = f"{path} is empty; run `uv run python scripts/fetch_cards.py` again"
+        raise CardDataError(msg)
+    return version
 
 
 def pinned_card_sha256(data_dir: Path, version: str) -> str:

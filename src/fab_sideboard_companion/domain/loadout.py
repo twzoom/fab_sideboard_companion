@@ -815,3 +815,26 @@ def derive_default(
     spares = tuple(sorted((equipment - trimmed).elements()))
     flags = _dropped_flags(dropped)
     return NeedsChoice(tuple(conflicts), fixed, dropped, flags, spares)
+
+
+def choice_conflicts(
+    choice: LoadoutChoice, cards: CardDatabase, hero: CardKey
+) -> tuple[LoadoutConflict, ...]:
+    """Return why a default-loadout ``choice`` does not fit ``hero``'s slots.
+
+    Empty when every chosen item fits at once. Otherwise one
+    ``LoadoutConflict`` per overflowing slot group, as in ``NeedsChoice``
+    (subject ``"head"`` ... ``"legs"``, ``"hands"`` or ``"modular"``, with the
+    flags saying why), so a picker can show the problem next to the slot
+    group the user picked for. Spare copies are not trimmed: a choice names
+    exactly what is equipped. Whether the items are in the main equipment is
+    not checked (``derive_default`` with the choice does that).
+
+    Raises:
+        DefaultLoadoutError: counts below 1 or keys that are not loadout items.
+        UnknownCardError: unknown cards.
+        ValueError: ``hero`` is not a hero.
+
+    """
+    placement = _place(_counts(choice, "choice"), cards)
+    return tuple(_conflicts(placement, cards, hero))

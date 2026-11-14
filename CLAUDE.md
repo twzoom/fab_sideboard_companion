@@ -57,6 +57,7 @@ After creating/modifying Python files:
 - `uv run typos` — spell check
 - `uv run prek run --all-files` — all hooks (same as CI)
 - `uv run alembic revision --autogenerate -m "<msg>"` / `uv run alembic upgrade head` — migrations
+- `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py` — the app (DB: `FAB_SIDEBOARD_DB`)
 
 ## Domain essentials (from spec.md)
 
@@ -148,6 +149,7 @@ After creating/modifying Python files:
 - Subsystem gotchas live next to the code and load only there. Read them before changing the subsystem OR its
   tests (they don't load for `tests/` edits on their own): `src/fab_sideboard_companion/importers/CLAUDE.md`
   (Fabrary parsers, deck building, import facade), `src/fab_sideboard_companion/store/CLAUDE.md` (tables,
-  DB access, upgrades/backups, migrations) and `src/fab_sideboard_companion/changes/CLAUDE.md` (decklist diff,
-  sync service). New subsystem gotchas go there, not here.
+  DB access, upgrades/backups, migrations), `src/fab_sideboard_companion/changes/CLAUDE.md` (decklist diff,
+  sync service) and `src/fab_sideboard_companion/ui/CLAUDE.md` (Streamlit app: services door, escaping with
+  `unsafe_allow_html`, pitch dots, theme, `screens/` not `pages/`, AppTest). New subsystem gotchas go there.
 - The user's DB is never touched by tests: an autouse fixture points `FAB_SIDEBOARD_DB` at a tmp file.

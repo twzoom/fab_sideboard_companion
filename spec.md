@@ -121,6 +121,10 @@ Decks come in through Fabrary's exports, not its API (see Fabrary integration). 
 
 A new deck starts empty, but the tool offers to copy tags, rules and matchups from a deck you've used before.
 
+**Deck page (owner decisions, T27).** The deck page shows three display counts under the Fabrary link, each with its breakdown as a caption: **Decklist** (the total, no "of at most N"); **Main Cards** = main-deck cards plus main-deck equipment and weapons, including spare copies the slots can't hold ("60 deck cards + 6 equipment"); **Sideboard Cards** = sideboard deck cards plus sideboard equipment and weapons plus Demi-Heroes, which always count on the sideboard side ("6 deck cards + 7 equipment cards + 1 Demi-Hero", the Demi-Hero part only when there are any). Main + Sideboard = Decklist. The sync review and the split editor show the same labels and captions. These are display counts only: the format checks (match deck sizes) are unchanged. Deck checks are information only until matchups (acknowledging is M2); the section, and each of its Errors / Warnings / Info groups, is hidden when it has nothing to say. The default loadout lists the hands first ("(2H)" for a two-handed weapon), and each equipment card and weapon, there and in the decklist, gets a small black-and-white line icon taken from its card data: one per equipment type (head, chest, arms, legs, off-hand, quiver, perched companion, zone-less Modular, empty hands, unknown) and one per weapon subtype.
+
+**Pitch display (app setting).** Pitch shows as text ("Sink Below (red)", the default) or as coloured dots after the name, like Fabrary: 1 red, 2 yellow, 3 blue, 4 purple (pitchless cards: none), in #d01007, #fff000, #1887b9 and #be95be with a thin dark outline. The setting is app-wide and saved in the deck library file, so it survives restarts. Where no dots can be drawn (option lists) the text form is used.
+
 **Other import sources.** The official fabtcg.com decklists come in v2.
 
 ## Tags

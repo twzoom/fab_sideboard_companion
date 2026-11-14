@@ -1,0 +1,17 @@
+# The brand colour is set per light and dark theme (not in [theme]): a plain
+# [theme] colour makes Streamlit use one custom theme and hides its
+# Light/Dark/System picker; with [theme.light] and [theme.dark] the picker
+# stays and both keep the colour (the base of each is set by Streamlit).
+[theme.light]
+primaryColor = "#C4213A"
+
+[theme.dark]
+primaryColor = "#C4213A"
+
+[server]
+# The import box refuses files over 2 MB in code (never parsed); this cap stays a
+# little higher so the browser refuses huge files outright.
+maxUploadSize = 5
+
+[browser]
+gatherUsageStats = false

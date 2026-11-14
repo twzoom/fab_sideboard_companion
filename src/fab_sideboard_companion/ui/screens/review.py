@@ -1,0 +1,282 @@
+"""The review (boards 5 and 6): the staged sync or new deck, then Confirm."""
+
+from typing import TYPE_CHECKING
+
+import streamlit as st
+
+from fab_sideboard_companion.ui import flow, services, state
+from fab_sideboard_companion.ui.screens import loadout_picker, split_editor
+from fab_sideboard_companion.ui.screens.common import (
+    alert,
+    deck_url,
+    label,
+    message_md,
+    pitch_md,
+    plain,
+)
+from fab_sideboard_companion.ui.state import Page
+
+if TYPE_CHECKING:
+    from fab_sideboard_companion.changes.diff import DecklistDiff
+    from fab_sideboard_companion.changes.sync import StagedSync
+    from fab_sideboard_companion.domain.decklist import DeckList
+    from fab_sideboard_companion.ui.screens.loadout_picker import Picked
+
+_INTERIM = (
+    "Check every change below before you confirm. Once confirmed, this decklist "
+    "becomes the deck's approved version and every plan follows it. A "
+    "matchup-by-matchup review of syncs comes in a later version."
+)
+_EDIT_TAG = " :orange-badge[your edit]"
+_TURN_ORDER = "**Turn order default:** Second :gray[each matchup can set its own later]"
+_NEW_SPLIT_MODE = (
+    "**PDF split mode:** Infer from Fabrary's matchups :gray[always for a new deck "
+    "(nothing saved yet to keep); change it later in Deck settings]"
+)
+
+
+def _groups(diff: DecklistDiff) -> list[tuple[str, list[str]]]:
+    """Slice ``human_summary()`` into its groups (empty groups dropped)."""
+    summary = list(diff.human_summary())
+    sizes = (
+        ("Hero", 1 if diff.hero_changed is not None else 0),
+        ("Added", len(diff.added)),
+        ("Cut", len(diff.cut)),
+        ("Moved", len(diff.moves)),
+        ("Count changes", len(diff.count_changed)),
+        ("Other zone changes", len(diff.rezoned)),
+    )
+    groups: list[tuple[str, list[str]]] = []
+    start = 0
+    for title, size in sizes:
+        if size:
+            groups.append((title, summary[start : start + size]))
+        start += size
+    return groups
+
+
+def _line(text: str, staged_lines: set[str]) -> str:
+    return f"- {pitch_md(plain(text))}" + ("" if text in staged_lines else _EDIT_TAG)
+
+
+def _diff_lines(staged: StagedSync, decklist: DeckList) -> None:
+    diff = services.review_diff(staged, decklist)
+    staged_lines = set(services.review_diff(staged, staged.decklist).human_summary())
+    for title, group in _groups(diff):
+        st.markdown(f"**{title} · {len(group)}**")
+        st.markdown(
+            "\n".join(_line(text, staged_lines) for text in group),
+            unsafe_allow_html=True,
+        )
+
+
+def _has_text() -> bool:
+    parsed = state.parsed()
+    return parsed is not None and parsed.text is not None
+
+
+def _has_pdf(staged: StagedSync) -> bool:
+    return staged.split_mode is not None
+
+
+def _sources(staged: StagedSync) -> str:
+    if _has_text() and _has_pdf(staged):
+        return "Text export and PDF export"
+    return "Text export only" if _has_text() else "PDF export only"
+
+
+def _name_source() -> str:
+    return "from the text export" if _has_text() else "from the hero"
+
+
+def _notes(staged: StagedSync) -> None:
+    for note in staged.split_notes:
+        alert("warning", f"Split: {message_md(note.message)}")
+    for warning in staged.warnings:
+        alert("warning", f"Import: {message_md(warning)}")
+
+
+def _buttons(
+    staged: StagedSync, decklist: DeckList, picked: Picked, button: str
+) -> None:
+    error = state.text(state.REVIEW_ERROR)
+    if error is not None:
+        st.error(plain(error))
+    edited = decklist != staged.decklist
+    go_col, cancel_col, hint_col = st.columns([1, 1, 3], vertical_alignment="center")
+    if go_col.button(button, type="primary", disabled=not picked.answered):
+        flow.confirm(staged, decklist if edited else None, picked.choice)
+        st.rerun()
+    cancel_col.button("Cancel", on_click=flow.cancel)
+    if picked.missing:
+        hint_col.caption(
+            f"Pick {', '.join(s.lower() for s in picked.missing)} to continue."
+        )
+    elif staged.is_new:
+        hint_col.caption("Nothing is saved until you create the deck.")
+    else:
+        hint_col.caption(
+            "Confirm saves a new version of the deck and applies the name and link "
+            "changes. Cancel saves nothing."
+        )
+
+
+def _stale(message: str) -> None:
+    st.error(plain(message))
+    st.write(
+        "Nothing was saved. Stage again to rebuild the review from the same exports "
+        "against the deck as it is now."
+    )
+    again_col, cancel_col, _ = st.columns([1, 1, 4])
+    if again_col.button("Stage again", type="primary"):
+        flow.stage_again()
+        st.rerun()
+    cancel_col.button("Cancel", on_click=flow.cancel)
+
+
+def _stage_failed(message: str) -> None:
+    st.title("Review the sync")
+    st.error(plain(message))
+    if st.button("Back to the import box"):
+        state.go(Page.IMPORT)
+        st.rerun()
+
+
+def draw() -> None:
+    """Draw the review of the staged sync."""
+    staged = state.staged()
+    if staged is None:
+        error = state.text(state.STAGE_ERROR)
+        if error is None:
+            flow.cancel()
+            st.rerun()
+        _stage_failed(error)
+        return
+    if staged.is_new:
+        _draw_new(staged)
+    else:
+        _draw_sync(staged)
+
+
+def _draw_sync(staged: StagedSync) -> None:
+    before = staged.before
+    name = staged.name if before is None else before.name
+    st.title(f"Review the sync into {label(name)}")
+    st.caption(
+        f"{_sources(staged)} · {label(str(staged.decklist.hero))} · "
+        f"{services.format_name(staged.format)} · nothing is saved until you confirm"
+    )
+    stale = state.text(state.REVIEW_STALE)
+    if stale is not None:
+        _stale(stale)
+        return
+    decklist = split_editor.corrected(staged)
+    if services.is_unchanged(staged, decklist):
+        _draw_no_changes(staged, decklist)
+        return
+    st.warning(_INTERIM)
+    _deck_section(staged)
+    st.subheader("DeckList changes")
+    if _has_pdf(staged):
+        st.markdown(f"**{plain(staged.split_label)}**")
+        st.caption(
+            "This deck's PDF split mode, set in Deck settings. Moves are proposals: "
+            'change them in "Main and sideboard" below.'
+        )
+    _diff_lines(staged, decklist)
+    if staged.split_notes or staged.warnings:
+        st.subheader("Check these")
+        _notes(staged)
+    st.subheader("Main and sideboard")
+    st.caption(
+        "Move copies between main and sideboard. The cards and their totals come "
+        "from the export and can't change here."
+    )
+    split_editor.draw(staged, decklist, only_default=True)
+    picked = loadout_picker.draw(decklist, staged.kept_choice)
+    st.divider()
+    _buttons(staged, decklist, picked, "Confirm sync")
+
+
+def _deck_section(staged: StagedSync) -> None:
+    link = staged.link_change
+    note = None if link is None else link.note
+    changes = [line for line in staged.deck_changes() if line != note]
+    if not changes and note is None and staged.link_warning is None:
+        return
+    st.subheader("Deck")
+    if changes:
+        st.markdown("\n".join(f"- {plain(line)}" for line in changes))
+    if staged.link_warning is not None:
+        st.warning(plain(staged.link_warning))
+    if note is not None:
+        st.info(plain(note))
+
+
+def _draw_no_changes(staged: StagedSync, decklist: DeckList) -> None:
+    st.success(
+        "No changes. The exports match the deck's approved decklist, name, format "
+        "and link. No new version will be added."
+    )
+    _notes(staged)
+    with st.expander("Main and sideboard"):
+        split_editor.draw(staged, decklist, only_default=True)
+    error = state.text(state.REVIEW_ERROR)
+    if error is not None:
+        st.error(plain(error))
+    done_col, _ = st.columns([1, 5])
+    if done_col.button("Done", type="primary"):
+        flow.confirm(staged, None, None)
+        st.rerun()
+    st.caption("Done records the card data version and returns to the deck.")
+
+
+def _draw_new(staged: StagedSync) -> None:
+    st.title("Review the new deck")
+    st.caption(f"{_sources(staged)} · nothing is saved until you create the deck")
+    stale = state.text(state.REVIEW_STALE)
+    if stale is not None:
+        _stale(stale)
+        return
+    st.subheader("Deck")
+    link = staged.deck_link
+    shown_link = "none" if link is None else f"[{link}]({deck_url(link)})"
+    st.markdown(
+        "  \n".join(
+            (
+                f"**Name:** {plain(staged.name)} :gray[{_name_source()}]",
+                f"**Hero:** {plain(str(staged.decklist.hero))}",
+                f"**Format:** {services.format_name(staged.format)}",
+                _TURN_ORDER,
+                f"**Fabrary link:** {shown_link}",
+                _NEW_SPLIT_MODE,
+            )
+        )
+    )
+    change = staged.link_change
+    if change is not None and change.note is not None:
+        st.info(plain(change.note))
+    st.subheader("Main and sideboard")
+    if _has_pdf(staged):
+        st.markdown(f"**{plain(staged.split_label)}**")
+        _notes(staged)
+    else:
+        st.info(
+            "No PDF export, so every card starts in main. Mark the sideboard cards "
+            "here, or cancel and read the PDF export too: its matchups give the split."
+        )
+        _notes(staged)
+    decklist = split_editor.corrected(staged)
+    split_editor.draw(staged, decklist, only_default=False)
+    picked = loadout_picker.draw(decklist, None)
+    st.subheader("DeckList")
+    diff = services.review_diff(staged, decklist)
+    staged_lines = set(services.review_diff(staged, staged.decklist).human_summary())
+    summary = diff.human_summary()
+    with st.expander(f"{len(summary)} lines: every card of the export"):
+        st.markdown(
+            "\n".join(_line(text, staged_lines) for text in summary),
+            unsafe_allow_html=True,
+        )
+    st.divider()
+    _buttons(staged, decklist, picked, "Create deck")

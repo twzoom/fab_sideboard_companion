@@ -1,4 +1,4 @@
-"""SQLModel tables for decks and their imported versions.
+"""SQLModel tables for decks, their imported versions and the app settings.
 
 A ``Deck`` has its own id (its identity); the Fabrary link is optional metadata,
 unique when set. Every import or sync adds a ``DeckVersion`` holding the
@@ -171,6 +171,18 @@ class DeckVersionCard(SQLModel, table=True):
     name: str
     pitch: int
     count: int
+
+
+class AppSetting(SQLModel, table=True):
+    """One app-wide setting: its ``name`` and its ``value`` as a string.
+
+    Not per deck (no deck id). Read and write settings through the repo
+    (``get_pitch_display`` / ``set_pitch_display``), which own the names and
+    turn the strings into typed values.
+    """
+
+    name: str = Field(primary_key=True)
+    value: str
 
 
 def version_cards(decklist: DeckList) -> list[DeckVersionCard]:

@@ -22,6 +22,7 @@ from fab_sideboard_companion.domain.loadout import (
     Loadout,
     LoadoutConflict,
     NeedsChoice,
+    choice_conflicts,
     derive_default,
     validate,
 )
@@ -486,3 +487,37 @@ def test_many_distinct_hand_keys_stay_fast(
     result = derive_default(dict.fromkeys(keys, 3), card_db, hero)
     assert isinstance(result, NeedsChoice)
     assert time.perf_counter() - start < 2
+
+
+# --- choice_conflicts (T27's loadout picker) ----------------------------------
+
+
+def test_choice_that_fits_has_no_conflicts(card_db: CardDatabase) -> None:
+    choice = Counter({ANOTHOS: 1, HEAD: 1, PLATING: 1})
+    assert choice_conflicts(choice, card_db, HERO) == ()
+
+
+def test_choice_conflicts_name_the_slot_group(card_db: CardDatabase) -> None:
+    choice = Counter({ANOTHOS: 1, BALL_BREAKER: 1, CHEST: 1, CHEST_2: 1})
+    conflicts = choice_conflicts(choice, card_db, HERO)
+    assert {c.subject: [f.code for f in c.flags] for c in conflicts} == {
+        "chest": [ZONE_OVERFULL],
+        "hands": [HANDS_OVERFULL],
+    }
+
+
+def test_choice_conflicts_keep_copies(card_db: CardDatabase) -> None:
+    """Unlike ``derive_default``, copies are not trimmed: a choice is exact."""
+    conflicts = choice_conflicts(Counter({BALL_BREAKER: 3}), card_db, HERO)
+    assert [c.subject for c in conflicts] == ["hands"]
+
+
+def test_choice_conflicts_follow_hero_slots(card_db: CardDatabase) -> None:
+    choice = Counter({BALL_BREAKER: 2})
+    assert choice_conflicts(choice, card_db, HERO) == ()
+    assert [c.subject for c in choice_conflicts(choice, card_db, KAYO)] == ["hands"]
+
+
+def test_choice_conflicts_reject_bad_counts(card_db: CardDatabase) -> None:
+    with pytest.raises(DefaultLoadoutError, match="at least 1"):
+        choice_conflicts({HEAD: 0}, card_db, HERO)

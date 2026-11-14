@@ -1,0 +1,41 @@
+# UI: rules and gotchas
+
+Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the app with
+`uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py`.
+
+- Layout: `app.py` (entry: upgrade DB, load card data, read the pitch setting, sidebar, current screen),
+  `services.py` (the ONLY module screens call for library data; one session per call, writers commit),
+  `views.py` (pure view builders, no Streamlit: counts/captions, zones, loadout lines, picker check, split editor),
+  `markup.py` (escaping + pitch dots, no Streamlit), `icons.py` (SVG icons from card data), `models.py` (view
+  dataclasses), `state.py` (session-state keys and accessors), `flow.py` (import flow steps, catches the library's
+  errors), `screens/` (drawing only). Keep logic out of `screens/` (omitted from coverage, tested only by AppTest).
+- The screens folder is `screens/`, never `pages/`: Streamlit turns a `pages/` folder next to the entry script
+  into page links in the sidebar.
+- Startup: `services.open_library()` runs `upgrade_database()` once per DB path (`st.cache_resource` keyed by the
+  path, so tests with different tmp DBs don't share it; a raised error is not cached). Engine and card database
+  are `st.cache_resource` too (card data keyed by `pinned_version()`). `DatabaseUpgradeError` (incl.
+  `UnversionedDatabaseError`), `DatabaseTooNewError` and `services.CARD_DATA_ERRORS` stop the app before the
+  sidebar is drawn (board 8: no sidebar).
+- Session state holds deck ids and the library's plain data (`ParsedExports`, `DeckChoice`, `StagedSync`,
+  chosen `SyncTarget`), never `Deck` rows. `state.drop_flow()` drops the flow keys (incl. the stage and the
+  chosen target): after confirm, cancel, a new import, opening a deck, delete, and when the open deck is gone.
+- Escaping: anything rendered with `unsafe_allow_html=True` (and every alert) goes through `markup.plain`
+  (HTML-escape, then backslash-escape Markdown) BEFORE pitch words become dot spans (`pitch_md`). Widget labels,
+  radio options, titles and captions (no HTML there) use `markup.label` (Markdown escape only; an entity would
+  show as typed). `selectbox` options and `st.data_editor` cells are plain text: no escaping, and no HTML.
+- Pitch dots: the setting (`PitchDisplay`, DB table `appsetting` via `services.pitch_display`) is read once per
+  run into `state.PITCH_DISPLAY`; `state.dots_on()` reads that, never the DB. Streamlit alerts can't hold HTML:
+  `screens/common.alert` draws a look-alike box when the body has a `<span`. `data_editor` can't render HTML:
+  the split editor's Pitch column is an `ImageColumn` of SVG data URIs (`markup.pitch_image`). Radio options
+  fall back to "Name (red)".
+- Theme: `.streamlit/config.toml` sets `primaryColor` under `[theme.light]` and `[theme.dark]` (a plain `[theme]`
+  colour hides the Light/Dark picker), `maxUploadSize = 5` (MB; the 2 MB limit is checked in code, the file is
+  never read), `gatherUsageStats = false`.
+- Display counts (`views.deck_counts`): Main Cards = main + main-deck equipment (spares included), Sideboard
+  Cards = side cards + side equipment + Demi-Heroes; display only, the format checks are unchanged.
+- AppTest (`tests/ui/test_app.py`): runs the script in this process, so `monkeypatch` on module attributes
+  works (e.g. `importing.dropped`, since AppTest can't drive `st.file_uploader`). Dialog buttons are found in
+  `app.button`, not `app.main.button`. The delete guard reads `state.DELETE_OPENED_AT`: set it in the past to
+  click "Delete permanently". Tests that load the pinned card data are `slow` (they take the `pinned_card_db`
+  fixture to skip without it); the startup-error tests are fast. Unit tests of services monkeypatch
+  `services.library` with the in-memory engine and the versioned sample cards (`tests/ui/conftest.py`).

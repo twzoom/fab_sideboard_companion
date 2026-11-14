@@ -51,6 +51,9 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `newest_deck_id` (from `sqlite_sequence`: counts deleted decks) feed T26's stale-stage check. `delete_deck`
   relies on the DB's `ON DELETE CASCADE` (every per-deck table needs it) and refuses a connection with foreign keys
   off. The in-memory `engine`/`session` test fixtures live in `tests/conftest.py` (the sync tests use them too).
+  App settings (T27, migration `0003`): table `appsetting` (`name` PK, `value` string), app-wide, no deck id.
+  Read/write only through typed repo pairs (`get_pitch_display`/`set_pitch_display`, name constant
+  `PITCH_DISPLAY_SETTING`); an unknown stored value is logged and read as the default (display-only settings).
 - Migrations: new one = change models, then with `FAB_SIDEBOARD_DB` at a scratch file run
   `uv run alembic revision --autogenerate -m "<msg>" --rev-id 000N`, rename the file to `000N_<slug>.py` (the ini
   template adds a date), hand-check it (CHECK changes on existing tables are not detected), ruff it. Freeze

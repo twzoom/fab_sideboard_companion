@@ -276,7 +276,7 @@ def test_head_schema_equals_create_all(tmp_path: Path) -> None:
     created = db.get_engine(tmp_path / "created.db")
     SQLModel.metadata.create_all(created)
     expected = _schema(created)
-    assert set(expected) == {"deck", "deckversion", "deckversioncard"}
+    assert set(expected) == {"appsetting", "deck", "deckversion", "deckversioncard"}
     assert expected["deck"]["autoincrement"]
     assert _schema(db.get_engine(migrated)) == expected
 
@@ -409,6 +409,30 @@ def test_downgrade_to_0001_keeps_the_decks(tmp_path: Path) -> None:
     assert _count(target, "deckversioncard") == 4
     command.upgrade(config, "head")
     assert _rows(target, _DECK_COLUMNS) == decks
+
+
+def test_0003_adds_the_settings_table_and_keeps_the_decks(tmp_path: Path) -> None:
+    """0003 (T27): an empty ``appsetting`` table; the decks are untouched."""
+    target = tmp_path / "settings.db"
+    config = db.alembic_config(target)
+    command.upgrade(config, "0001")
+    _insert_decks_at_0001(target)
+    command.upgrade(config, "0002")
+    decks = _rows(target, _DECK_COLUMNS)
+    command.upgrade(config, "0003")
+    assert "appsetting" in _tables(target)
+    assert _count(target, "appsetting") == 0
+    assert _rows(target, _DECK_COLUMNS) == decks
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute(
+            "INSERT INTO appsetting (name, value) VALUES ('pitch_display', 'dots')"
+        )
+        connection.commit()
+    command.downgrade(config, "0002")
+    assert "appsetting" not in _tables(target)
+    assert _rows(target, _DECK_COLUMNS) == decks
+    command.upgrade(config, "head")
+    assert _count(target, "appsetting") == 0
 
 
 def test_new_file_is_created_at_head(tmp_path: Path) -> None:

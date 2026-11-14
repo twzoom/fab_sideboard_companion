@@ -1,5 +1,7 @@
 """Deck repository: create, find, list and delete decks, add and load versions.
 
+Also the app-wide settings (``get_pitch_display`` / ``set_pitch_display``).
+
 Every function takes the ``Session`` first and never commits: the caller owns
 the transaction (``with get_session() as session: ...; session.commit()``), so
 a sync can move a link, add a version and update the deck in one commit.
@@ -13,6 +15,7 @@ another session, or a detached one, raises ``ValueError`` before any change.
 before the session closes, or keep the session open while using it.
 """
 
+import logging
 import unicodedata
 from typing import TYPE_CHECKING
 
@@ -21,7 +24,9 @@ from sqlalchemy.orm import object_session
 from sqlmodel import col, select
 
 from fab_sideboard_companion.domain.deck_id import is_deck_id
+from fab_sideboard_companion.domain.enums import PitchDisplay
 from fab_sideboard_companion.store.models import (
+    AppSetting,
     Deck,
     DeckVersion,
     DeckVersionCard,
@@ -38,6 +43,12 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import Format, PdfSplitMode
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
+
+
+PITCH_DISPLAY_SETTING = "pitch_display"
+"""``AppSetting.name`` of the pitch display (a ``PitchDisplay`` value)."""
+
+_LOG = logging.getLogger(__name__)
 
 
 class DeckNotFoundError(LookupError):
@@ -375,3 +386,50 @@ def latest_version(session: Session, deck: Deck, card_db: CardDatabase) -> DeckL
         select(DeckVersionCard).where(DeckVersionCard.version_id == version_id)
     ).all()
     return decklist_from_rows(deck.hero_key, rows, card_db)
+
+
+# --- App settings -------------------------------------------------------------
+
+
+def _setting(session: Session, name: str) -> str | None:
+    row = session.get(AppSetting, name)
+    return None if row is None else row.value
+
+
+def _set_setting(session: Session, name: str, value: str) -> None:
+    row = session.get(AppSetting, name)
+    if row is None:
+        row = AppSetting(name=name, value=value)
+    else:
+        row.value = value
+    session.add(row)
+    session.flush()
+
+
+def get_pitch_display(session: Session) -> PitchDisplay:
+    """Return how the UI shows pitch; ``TEXT`` until the user picks another.
+
+    A stored value this app does not know (written by a newer app, or edited
+    by hand) is logged and read as ``TEXT``: it is a display choice only.
+    """
+    stored = _setting(session, PITCH_DISPLAY_SETTING)
+    if stored is None:
+        return PitchDisplay.TEXT
+    try:
+        return PitchDisplay(stored)
+    except ValueError:
+        _LOG.warning("Unknown pitch display setting %r, using text", stored)
+        return PitchDisplay.TEXT
+
+
+def set_pitch_display(session: Session, display: PitchDisplay) -> None:
+    """Store how the UI shows pitch (app-wide); flush, never commit.
+
+    Raises:
+        TypeError: ``display`` is not a ``PitchDisplay``.
+
+    """
+    if not isinstance(display, PitchDisplay):
+        msg = f"display must be a PitchDisplay, got {display!r}"
+        raise TypeError(msg)
+    _set_setting(session, PITCH_DISPLAY_SETTING, display.value)

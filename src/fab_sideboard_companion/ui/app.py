@@ -1,0 +1,74 @@
+"""Streamlit entry point (T27): ``uv run --extra ui streamlit run .../ui/app.py``.
+
+Opens the deck library first: the database is upgraded once (an upgrade or
+version error blocks the app with no sidebar), then the pinned card data is
+loaded (missing data blocks it too). Then it reads the pitch setting for this
+run, draws the sidebar and the current screen. Screens reach the library only
+through ``ui/services.py``.
+"""
+
+import streamlit as st
+
+from fab_sideboard_companion.store.db import DatabaseTooNewError, DatabaseUpgradeError
+from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui.screens import (
+    choice,
+    deck,
+    importing,
+    review,
+    sidebar,
+)
+from fab_sideboard_companion.ui.screens.common import plain
+from fab_sideboard_companion.ui.screens.startup import (
+    draw_card_data_error,
+    draw_db_error,
+)
+from fab_sideboard_companion.ui.state import Flash, Page
+
+
+def _open_library() -> None:
+    """Open the library or block the app; toast an upgrade backup once."""
+    try:
+        backup = services.open_library()
+    except (DatabaseUpgradeError, DatabaseTooNewError) as error:
+        draw_db_error(error)
+    try:
+        services.library()
+    except services.CARD_DATA_ERRORS as error:
+        draw_card_data_error(error)
+    if backup is not None and state.get(state.TOASTED) != str(backup):
+        state.put(state.TOASTED, str(backup))
+        st.toast(
+            "The deck library was upgraded. A backup of the old file was kept: "
+            f"{plain(str(backup))}"
+        )
+
+
+def _flashes() -> None:
+    for kind, message in state.take_flashes():
+        if kind is Flash.SUCCESS:
+            st.success(plain(message))
+        else:
+            st.info(plain(message))
+
+
+def main() -> None:
+    """Draw one run of the app."""
+    st.set_page_config(page_title="FaB Sideboard Companion", layout="wide")
+    _open_library()
+    state.put(state.PITCH_DISPLAY, services.pitch_display())
+    sidebar.draw()
+    _flashes()
+    match state.page():
+        case Page.IMPORT:
+            importing.draw()
+        case Page.CHOICE:
+            choice.draw()
+        case Page.REVIEW:
+            review.draw()
+        case Page.HOME:
+            deck.draw_home()
+
+
+if __name__ == "__main__":
+    main()

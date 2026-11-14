@@ -1,0 +1,309 @@
+"""Tests for the screens' views of library data (``ui/views.py``)."""
+
+from collections import Counter
+from typing import TYPE_CHECKING, Unpack
+
+import pytest
+
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.decklist import DeckList
+from fab_sideboard_companion.domain.enums import Format, Pitch
+from fab_sideboard_companion.domain.loadout import Loadout
+from fab_sideboard_companion.importers import parse_exports
+from fab_sideboard_companion.ui import views
+from fab_sideboard_companion.ui.models import ChoiceNeeded, LoadoutLine, LoadoutView
+
+if TYPE_CHECKING:
+    from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.domain.decklist import ZoneCounts
+
+HERO = CardKey("Dorinthea Ironsong")
+KAYO = CardKey("Kayo, Armed and Dangerous")
+SINK = CardKey("Sink Below", Pitch.RED)
+STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
+BLOOD = CardKey("Blood on Her Hands", Pitch.YELLOW)
+TALISHAR = CardKey("Talishar, the Lost Prince")
+PARRY = CardKey("Parry Blade")
+BALL = CardKey("Ball Breaker")
+HEAD = CardKey("Teklo Base Head")
+CHEST = CardKey("Alluvion Constellas")
+CHEST_2 = CardKey("Aether Ironweave")
+LEGS = CardKey("Achilles Accelerator")
+PLATING = CardKey("Adaptive Plating")
+LEVIA = CardKey("Levia, Redeemed")
+ARAKNI = CardKey("Arakni, Redback")
+
+
+def deck(db: CardDatabase, **zones: Unpack[ZoneCounts]) -> DeckList:
+    """Return a Dorinthea decklist of the given zones."""
+    return DeckList(HERO, db, **zones)
+
+
+# --- Counts --------------------------------------------------------------------
+
+
+def test_counts_and_captions(db: CardDatabase) -> None:
+    decklist = deck(
+        db,
+        main={SINK: 3, STEELBLADE: 3},
+        default_loadout={TALISHAR: 1, HEAD: 1},
+        side_cards={BLOOD: 2},
+        side_equipment={PARRY: 1, CHEST: 1},
+        demi_heroes={LEVIA: 1},
+    )
+    total, main, side = views.deck_counts(decklist)
+    assert (total.label, total.value, total.caption) == ("Decklist", 13, "")
+    assert (main.label, main.value) == ("Main Cards", 8)
+    assert main.caption == "6 deck cards + 2 equipment"
+    assert (side.label, side.value) == ("Sideboard Cards", 5)
+    assert side.caption == "2 deck cards + 2 equipment cards + 1 Demi-Hero"
+    assert main.value + side.value == total.value
+
+
+def test_count_captions_singular_plural_and_no_demi_hero(db: CardDatabase) -> None:
+    decklist = deck(
+        db,
+        main={SINK: 1},
+        default_loadout={TALISHAR: 1},
+        side_cards={BLOOD: 1},
+        side_equipment={PARRY: 1},
+    )
+    _, main, side = views.deck_counts(decklist)
+    assert main.caption == "1 deck card + 1 equipment"
+    assert side.caption == "1 deck card + 1 equipment card"
+
+
+def test_demi_heroes_always_count_on_the_sideboard_side(db: CardDatabase) -> None:
+    decklist = deck(db, main={SINK: 3}, demi_heroes={LEVIA: 1, ARAKNI: 1})
+    total, main, side = views.deck_counts(decklist)
+    assert (main.value, side.value, total.value) == (3, 2, 5)
+    assert side.caption == "0 deck cards + 0 equipment cards + 2 Demi-Heroes"
+
+
+def test_spares_count_in_main(db: CardDatabase) -> None:
+    """Main-deck equipment the slots can't hold still counts in Main Cards."""
+    decklist = deck(db, main={SINK: 2}, default_loadout={BALL: 3})
+    _, main, _ = views.deck_counts(decklist)
+    assert (main.value, main.caption) == (5, "2 deck cards + 3 equipment")
+
+
+def test_count_line(db: CardDatabase) -> None:
+    decklist = deck(db, main={SINK: 3}, side_cards={BLOOD: 1}, demi_heroes={LEVIA: 1})
+    assert views.count_line(decklist) == (
+        "Main Cards: 3 (3 deck cards + 0 equipment) · Sideboard Cards: 2 (1 deck "
+        "card + 0 equipment cards + 1 Demi-Hero) · Decklist: 5"
+    )
+
+
+# --- Decklist -------------------------------------------------------------------
+
+
+def test_zone_lists_skip_empty_zones_and_add_icons(db: CardDatabase) -> None:
+    decklist = deck(
+        db,
+        main={STEELBLADE: 2, SINK: 3},
+        default_loadout={TALISHAR: 1},
+        demi_heroes={LEVIA: 1},
+    )
+    zones = views.zone_lists(decklist, db)
+    assert [(z.label, z.total) for z in zones] == [
+        ("Main", 5),
+        ("Main-deck equipment", 1),
+        ("Demi-Heroes", 1),
+    ]
+    assert [(line.key, line.icon) for line in zones[0].lines] == [
+        (STEELBLADE, ""),
+        (SINK, ""),
+    ]
+    assert zones[1].lines[0].icon == "sword"
+    assert zones[2].lines[0].icon == ""
+
+
+# --- Default loadout -----------------------------------------------------------
+
+
+def test_loadout_lines_hands_first_with_icons(db: CardDatabase) -> None:
+    loadout = Loadout(head=HEAD, legs=LEGS, hands=(TALISHAR,), modular=(PLATING,))
+    assert views.loadout_lines(loadout, db) == (
+        LoadoutLine("Hands", "sword", TALISHAR, "2H"),
+        LoadoutLine("Head", "head", HEAD),
+        LoadoutLine("Chest", "modular", PLATING),
+        LoadoutLine("Arms", "arms", None),
+        LoadoutLine("Legs", "legs", LEGS),
+    )
+
+
+def test_loadout_lines_empty_hands_and_unplaced_modular(db: CardDatabase) -> None:
+    loadout = Loadout(
+        head=HEAD,
+        chest=CHEST,
+        arms=CardKey("Aether Bindings of the Third Age"),
+        legs=LEGS,
+        modular=(PLATING,),
+    )
+    lines = views.loadout_lines(loadout, db)
+    assert lines[0] == LoadoutLine("Hands", "hands", None)
+    assert lines[-1] == LoadoutLine("Other", "modular", PLATING)
+
+
+def test_describe_loadout_without_overflow(db: CardDatabase) -> None:
+    decklist = deck(db, main={SINK: 3}, default_loadout={PARRY: 1, BALL: 1})
+    view = views.describe_loadout(decklist, db, None)
+    assert isinstance(view, LoadoutView)
+    assert not view.from_choice
+    assert [line.key for line in view.lines[:2]] == [BALL, PARRY]
+
+
+def test_describe_loadout_spares(db: CardDatabase) -> None:
+    decklist = deck(db, main={SINK: 3}, default_loadout={BALL: 3})
+    view = views.describe_loadout(decklist, db, None)
+    assert isinstance(view, LoadoutView)
+    assert view.spares == (BALL,)
+
+
+def test_describe_loadout_overflow_needs_a_choice(db: CardDatabase) -> None:
+    decklist = deck(db, main={SINK: 3}, default_loadout={TALISHAR: 1, PARRY: 1})
+    needed = views.describe_loadout(decklist, db, None)
+    assert isinstance(needed, ChoiceNeeded)
+    assert not needed.stale
+    (hands,) = needed.conflicts
+    assert hands.subject == "hands"
+    assert hands.title == "Hands"
+    assert hands.copies == {PARRY: 1, TALISHAR: 1}
+    assert hands.uses_numbers
+    assert hands.message.startswith("Hands hold one two-handed weapon")
+    picked = views.describe_loadout(decklist, db, Counter({TALISHAR: 1}))
+    assert isinstance(picked, LoadoutView)
+    assert picked.from_choice
+    stale = views.describe_loadout(decklist, db, Counter({BALL: 1}))
+    assert isinstance(stale, ChoiceNeeded)
+    assert stale.stale
+
+
+def overflowing(db: CardDatabase) -> tuple[DeckList, ChoiceNeeded]:
+    decklist = deck(
+        db,
+        main={SINK: 3},
+        default_loadout={TALISHAR: 1, PARRY: 1, CHEST: 1, CHEST_2: 1, HEAD: 1},
+    )
+    needed = views.describe_loadout(decklist, db, None)
+    assert isinstance(needed, ChoiceNeeded)
+    return decklist, needed
+
+
+def test_check_picks_unanswered(db: CardDatabase) -> None:
+    decklist, needed = overflowing(db)
+    assert [c.subject for c in needed.conflicts] == ["chest", "hands"]
+    assert not needed.conflicts[0].uses_numbers
+    result = views.check_picks(decklist, db, needed, {"chest": {CHEST: 1}})
+    assert result.loadout is None
+    assert result.unanswered == ("hands",)
+    assert result.fits == {"chest": "Fits: 1 item."}
+
+
+def test_check_picks_overflow_is_a_problem(db: CardDatabase) -> None:
+    decklist, needed = overflowing(db)
+    picks = {"chest": {CHEST: 1}, "hands": {TALISHAR: 1, PARRY: 1}}
+    result = views.check_picks(decklist, db, needed, picks)
+    assert result.loadout is None
+    assert set(result.problems) == {"hands"}
+    assert result.problems["hands"].startswith("Doesn't fit: hands hold")
+
+
+def test_check_picks_answered(db: CardDatabase) -> None:
+    decklist, needed = overflowing(db)
+    picks = {"chest": {CHEST_2: 1, PARRY: 5}, "hands": {TALISHAR: 1}}
+    result = views.check_picks(decklist, db, needed, picks)
+    assert result.choice == {HEAD: 1, CHEST_2: 1, TALISHAR: 1}
+    assert result.fits["hands"] == "Fits: one two-handed weapon."
+    assert result.loadout is not None
+    assert result.loadout.from_choice
+    assert result.loadout.spares == (CHEST, PARRY)
+
+
+def test_check_picks_two_one_handers(db: CardDatabase) -> None:
+    decklist = deck(
+        db, main={SINK: 3}, default_loadout={TALISHAR: 1, PARRY: 1, BALL: 1}
+    )
+    needed = views.describe_loadout(decklist, db, None)
+    assert isinstance(needed, ChoiceNeeded)
+    result = views.check_picks(decklist, db, needed, {"hands": {PARRY: 1, BALL: 1}})
+    assert result.fits == {"hands": "Fits: 2 items."}
+    assert result.choice == {PARRY: 1, BALL: 1}
+
+
+# --- Split editor ----------------------------------------------------------------
+
+
+def test_split_rows(db: CardDatabase) -> None:
+    decklist = deck(
+        db,
+        main={SINK: 2},
+        side_cards={SINK: 1, BLOOD: 2},
+        default_loadout={TALISHAR: 1},
+        side_equipment={PARRY: 1},
+    )
+    cards = views.split_rows(decklist, 0, db)
+    assert [(r.key, r.slot, r.total, r.side, r.main) for r in cards] == [
+        (BLOOD, "", 2, 2, 0),
+        (SINK, "", 3, 1, 2),
+    ]
+    equipment = views.split_rows(decklist, 1, db)
+    assert [(r.key, r.slot, r.side) for r in equipment] == [
+        (PARRY, "1H weapon", 1),
+        (TALISHAR, "2H weapon", 0),
+    ]
+
+
+def test_with_side_moves_copies_and_clamps(db: CardDatabase) -> None:
+    decklist = deck(db, main={SINK: 3, BLOOD: 2}, side_cards={STEELBLADE: 1})
+    moved = views.with_side(decklist, db, 0, {SINK: 1, BLOOD: 9, STEELBLADE: -1})
+    assert moved.main == Counter({SINK: 2, STEELBLADE: 1})
+    assert moved.side_cards == Counter({SINK: 1, BLOOD: 2})
+    assert moved.decklist_total == decklist.decklist_total
+
+
+def test_with_side_edits_per_pair(db: CardDatabase) -> None:
+    decklist = deck(db, main={SINK: 3}, default_loadout={TALISHAR: 1, PARRY: 1})
+    edited = views.with_side_edits(decklist, db, {0: {SINK: 2}, 1: {PARRY: 1}})
+    assert edited.side_cards == Counter({SINK: 2})
+    assert edited.side_equipment == Counter({PARRY: 1})
+    assert edited.default_loadout == Counter({TALISHAR: 1})
+    assert views.with_side_edits(decklist, db, {}) == decklist
+
+
+# --- Import ---------------------------------------------------------------------
+
+TEXT = """Name: Test <deck>
+Hero: Dorinthea Ironsong
+Format: Classic Constructed
+
+Arena cards
+1x Talishar, the Lost Prince
+
+Deck cards
+3x Sink Below (red)
+"""
+
+
+def test_parsed_summary_of_a_text_export(db: CardDatabase) -> None:
+    summary = views.parsed_summary(parse_exports(db, text=TEXT), db)
+    assert summary.sources == "text"
+    assert summary.has_text
+    assert summary.name == "Test <deck>"
+    assert summary.hero == "Dorinthea Ironsong"
+    assert summary.format is Format.CC
+    assert summary.stated_format is Format.CC
+    assert summary.deck_link is None
+
+
+def test_plural() -> None:
+    assert views.plural(1, "card", "cards") == "1 card"
+    assert views.plural(0, "card", "cards") == "0 cards"
+
+
+@pytest.mark.parametrize("pair", [0, 1])
+def test_pair_totals(db: CardDatabase, pair: int) -> None:
+    decklist = deck(db, main={SINK: 1}, side_cards={SINK: 2}, side_equipment={PARRY: 1})
+    expected = Counter({SINK: 3}) if pair == 0 else Counter({PARRY: 1})
+    assert views.pair_totals(decklist, pair) == expected

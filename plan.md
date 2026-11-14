@@ -20,7 +20,7 @@ coverage regression below 85%.
 notes the next task needs. A task with no status line has not been started. The next task to work on is the first one
 that is not `Done`.
 
-**Next up:** T27
+**Next up:** T28
 
 ---
 
@@ -1124,6 +1124,53 @@ that is not `Done`.
   rejected).
 - **Done:** run `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py`, import real exports (text,
   PDF, both), then re-sync. Checked by hand. **M1 complete.**
+- **Status:** Done (2026-11-13), pending the owner's hands-on check (below). Built from the owner-approved
+  clickable skeleton (branch `t27-skeleton`, which wins over the mockups); all demo scaffolding removed.
+  **Layout (`pkg/ui/`):** `app.py` (entry), `services.py` (the only door to the library), `views.py` (pure view
+  builders), `markup.py` (escaping, pitch dots), `icons.py` (SVG icons), `models.py` (view dataclasses), `state.py`
+  (session keys), `flow.py` (import flow steps), `screens/` (drawing only; **named `screens/`, not the plan's
+  `pages/`**: Streamlit turns a `pages/` folder into sidebar page links). Gotchas: `pkg/ui/CLAUDE.md`.
+  **Services API:** startup `open_library() -> Path | None` (`upgrade_database()` once per DB path via
+  `st.cache_resource`; blocks on `DatabaseUpgradeError`/`UnversionedDatabaseError`/`DatabaseTooNewError` with no
+  sidebar; toast names the backup), `library() -> Library(engine, cards)` (engine and
+  `CardDatabase.load(pinned_version())` cached; `CARD_DATA_ERRORS` block the app); settings `pitch_display()`,
+  `set_pitch_display()`; decks `list_decks() -> list[DeckSummary]`, `deck_view(id) -> DeckView` (counts, flags =
+  `validate_deck` + the default loadout's warnings, `None` for SAGE; `problem` when the last version no longer
+  fits the card data), `deck_flags(...)`, `set_pdf_split_mode`, `delete_deck(id) -> name`; import
+  `too_big`, `parse_inputs(text, dropped)`, `parsed_summary`, `pick_target`, `stage_sync`, `confirm_sync(staged,
+  decklist=None, loadout_choice=None) -> Confirmed`; review `review_diff`, `is_unchanged`,
+  `loadout_choice_needed(decklist, kept_choice) -> ChoiceNeeded | None`, `check_loadout_picks`, `deck_counts`,
+  `count_line`, `split_rows`, `with_side_edits`, `describe_loadout`, `format_name`. Every call opens and closes
+  its own session; writers commit. **Counts:** `views.deck_counts(decklist) -> (Decklist, Main Cards, Sideboard
+  Cards)` `Metric`s with captions ("60 deck cards + 6 equipment"; "6 deck cards + 7 equipment cards + 1
+  Demi-Hero", Demi-Heroes always on the sideboard side, part shown only when > 0; spares count in Main);
+  `views.count_line` for the review and split editor. Display only. **Settings:** new table `appsetting` (`name`
+  PK, `value`; `store/models.py` `AppSetting`), migration **`0003_app_settings.py`** (new table only, downgrade
+  drops it), repo `get_pitch_display` (default/unknown value: `TEXT`) / `set_pitch_display`, enum
+  `PitchDisplay` (TEXT, DOTS) in `domain/enums.py`. **Icons:** `ui/icons.py` `icon_for(card)` (weapon subtype =
+  type words minus class/talent/`weapon`/`1h`/`2h`/`equipment`/`generic`/`token`; perched companion, quiver,
+  off-hand, zone, Modular, else `unknown`), `slot_label(card)`; slow tests check every weapon subtype and every
+  loadout card in the pinned data has an icon. Placeholder art. **Library helpers added:**
+  `cards.database.pinned_version()` (reads `data/cards/VERSION`; conftest uses it) and
+  `domain.loadout.choice_conflicts(choice, cards, hero)` (per slot group, for the picker's live check).
+  **Session-state keys** (`ui/state.py`): `page`, `open_deck`, `parsed` (`ParsedExports`), `choice`
+  (`DeckChoice`), `chosen_target`, `staged` (`StagedSync`), `side_edits`, error keys, `delete_opened_at`,
+  `pitch_display` (read from the DB once per run), `toasted_backup`; `drop_flow()` clears the flow keys after
+  confirm/cancel/new import/opening a deck/delete. **Decisions (author):** the loadout picker uses number
+  inputs for hands/modular groups and for repeated copies, radios otherwise; each group must get a pick;
+  `check_picks` merges picks with `fixed` and `derive_default` must equip exactly the choice. The startup also
+  blocks on missing card data (own error screen). Text in HTML-rendered Markdown is HTML- then Markdown-escaped
+  (`markup.plain`). **Coverage:** `ui/app.py` and `ui/screens/*` stay omitted; `services`, `views`, `markup`,
+  `icons`, `models`, `state`, `flow` are measured (AppTest covers flow/state partly). Tests: `tests/ui/`
+  (`test_services.py`, `test_views.py`, `test_markup.py`, `test_icons.py`, `test_app.py` AppTest smoke: empty
+  DB, text import with loadout pick, re-sync "No changes", pitch setting saved, delete, text + PDF (uploader
+  reader monkeypatched: AppTest can't drop files), import failure, link held by another hero, PDF-only choice
+  with the open deck preselected, stale stage then "Stage again", DB-too-new / unversioned / missing card data
+  screens), plus repo settings, migration 0003, `pinned_version`, `choice_conflicts` tests. **Left for the
+  owner's hands-on check:** real exports (text, PDF, both) and re-syncs in a browser; the look of the icons
+  (placeholders), pitch dots and look-alike alerts in light and dark themes; real file drops (2 MB message);
+  the delete dialog's double-click guard; the split editor's live "your edit" tags. **M1 complete** once the
+  owner confirms.
 
 ---
 
@@ -1639,6 +1686,7 @@ that is not `Done`.
   loadout choice is cleared), tested; by default `stage_sync` refuses it (`SyncError`), and `pick_target` offers
   only a new deck (`LINK_OTHER_HERO`) and never lists other-hero decks. Enabling it means a UI path passing
   `allow_hero_change=True`.
+- **Final equipment/weapon icon art** (owner, T27): the icons in `ui/icons.py` are placeholders.
 - **Live Fabrary sync** (T14, 2026-11-12): Fabrary's GraphQL API (`docs/fabrary.md`) returns the deck, the exact
   main/side split and all matchups, but rejects non-browser clients. No access request for now (owner decision
   2026-11-13). If the developer grants access, a live fetch could replace re-pasting exports and the split

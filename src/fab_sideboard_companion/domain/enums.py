@@ -81,3 +81,12 @@ class PdfSplitMode(StrEnum):
     """Infer the split again from the PDF's matchups and propose the moves."""
     KEEP = "keep"
     """Keep the last approved split, as a text sync does (matchups unused)."""
+
+
+class PitchDisplay(StrEnum):
+    """How the UI shows a card's pitch (an app-wide setting, default TEXT)."""
+
+    TEXT = "text"
+    """The colour in words after the name: "Sink Below (red)"."""
+    DOTS = "dots"
+    """Coloured dots after the name: 1 red, 2 yellow, 3 blue, 4 purple."""

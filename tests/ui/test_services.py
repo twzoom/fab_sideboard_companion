@@ -1,0 +1,301 @@
+"""Tests for the screens' door to the library (``ui/services.py``)."""
+
+from collections import Counter
+from typing import TYPE_CHECKING
+
+import pytest
+
+from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.changes.sync import (
+    NEW_DECK,
+    DeckChoice,
+    StaleSyncError,
+    SyncTarget,
+)
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.decklist import DeckList
+from fab_sideboard_companion.domain.enums import (
+    FlagLevel,
+    Format,
+    PdfSplitMode,
+    Pitch,
+    PitchDisplay,
+)
+from fab_sideboard_companion.formats.validate import DECKLIST_UNDER_MAX
+from fab_sideboard_companion.importers import ImportFailedError
+from fab_sideboard_companion.store import db as store_db
+from fab_sideboard_companion.store import repo
+from fab_sideboard_companion.store.db import get_session
+from fab_sideboard_companion.ui import services
+from fab_sideboard_companion.ui.models import ChoiceNeeded, DroppedFile, LoadoutView
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+HERO = CardKey("Dorinthea Ironsong")
+SINK = CardKey("Sink Below", Pitch.RED)
+TALISHAR = CardKey("Talishar, the Lost Prince")
+PARRY = CardKey("Parry Blade")
+
+
+def text_export(
+    *, name: str = "Test deck", arena: str = "1x Talishar, the Lost Prince"
+) -> str:
+    """Return a text export of sample cards with the placeholder link."""
+    return f"""Name: {name}
+Hero: Dorinthea Ironsong
+Format: Classic Constructed
+
+Arena cards
+{arena}
+
+Deck cards
+3x Sink Below (red)
+2x Glistening Steelblade (yellow)
+2x Blood on Her Hands (yellow)
+1x Hala Goldenhelm
+
+See the full deck @ https://fabrary.net/decks/{LINK}
+"""
+
+
+def import_new(text: str, **confirm: object) -> int:
+    """Parse, stage as a new deck and confirm; return the deck id."""
+    parsed = services.parse_inputs(text, None)
+    staged = services.stage_sync(parsed, NEW_DECK)
+    choice = confirm.get("loadout_choice")
+    result = services.confirm_sync(
+        staged, loadout_choice=choice if isinstance(choice, Counter) else None
+    )
+    assert result.is_new
+    return result.deck_id
+
+
+# --- Settings ----------------------------------------------------------------------
+
+
+def test_pitch_display_setting(library: services.Library) -> None:
+    assert services.pitch_display() is PitchDisplay.TEXT
+    services.set_pitch_display(PitchDisplay.DOTS)
+    assert services.pitch_display() is PitchDisplay.DOTS
+
+
+def test_card_data_version(library: services.Library) -> None:
+    assert services.card_data_version() == "sample-1"
+
+
+# --- Import flow -------------------------------------------------------------------
+
+
+def test_new_deck_then_unchanged_resync(library: services.Library) -> None:
+    assert services.list_decks() == []
+    parsed = services.parse_inputs(text_export(), None)
+    assert services.pick_target(parsed, None) == NEW_DECK
+    summary = services.parsed_summary(parsed)
+    assert (summary.name, summary.format, summary.deck_link) == (
+        "Test deck",
+        Format.CC,
+        LINK,
+    )
+    staged = services.stage_sync(parsed, NEW_DECK)
+    diff = services.review_diff(staged, staged.decklist)
+    assert len(diff.added) == 5
+    assert not services.is_unchanged(staged, staged.decklist)
+    result = services.confirm_sync(staged)
+    assert (result.deck_name, result.is_new, result.version_added) == (
+        "Test deck",
+        True,
+        True,
+    )
+    (summary_row,) = services.list_decks()
+    assert (summary_row.deck_id, summary_row.name, summary_row.hero) == (
+        result.deck_id,
+        "Test deck",
+        "Dorinthea Ironsong",
+    )
+    again = services.parse_inputs(text_export(), None)
+    target = services.pick_target(again, None)
+    assert isinstance(target, SyncTarget)
+    assert target == SyncTarget(result.deck_id)
+    restaged = services.stage_sync(again, target)
+    assert services.is_unchanged(restaged, restaged.decklist)
+    done = services.confirm_sync(restaged)
+    assert not done.is_new
+    assert not done.version_added
+
+
+def test_confirm_twice_is_stale(library: services.Library) -> None:
+    staged = services.stage_sync(services.parse_inputs(text_export(), None), NEW_DECK)
+    services.confirm_sync(staged)
+    with pytest.raises(StaleSyncError):
+        services.confirm_sync(staged)
+    assert len(services.list_decks()) == 1
+
+
+def test_choice_offers_same_hero_decks(library: services.Library) -> None:
+    first = import_new(text_export())
+    unlinked = text_export().split("\nSee the full")[0]
+    parsed = services.parse_inputs(unlinked, None)
+    choice = services.pick_target(parsed, first)
+    assert isinstance(choice, DeckChoice)
+    assert choice.preselected == SyncTarget(first)
+    assert [o.deck_name for o in choice.deck_options] == ["Test deck"]
+
+
+def test_dropped_text_file_is_the_text_export(library: services.Library) -> None:
+    data = text_export().encode()
+    parsed = services.parse_inputs(None, DroppedFile("deck.txt", len(data), data))
+    assert parsed.text is not None
+    assert parsed.pdf is None
+
+
+def test_dropped_file_over_two_megabytes_is_refused_unread(
+    library: services.Library,
+) -> None:
+    big = DroppedFile("scan.pdf", 3 * 1024 * 1024, b"")
+    message = services.too_big(big)
+    assert message is not None
+    assert "scan.pdf is 3.0 MB" in message
+    assert "at most 2 MB" in message
+    assert (
+        services.too_big(DroppedFile("a.pdf", services.MAX_UPLOAD_BYTES, b"")) is None
+    )
+    with pytest.raises(ImportFailedError, match="at most 2 MB"):
+        services.parse_inputs("", big)
+
+
+def test_bad_text_fails_with_the_line(library: services.Library) -> None:
+    with pytest.raises(ImportFailedError) as caught:
+        services.parse_inputs("Name: x\nHero: Nobody At All\n", None)
+    assert caught.value.reason.startswith("The text export can't be imported")
+
+
+# --- Deck page -----------------------------------------------------------------------
+
+
+def test_deck_view(library: services.Library) -> None:
+    deck_id = import_new(text_export())
+    view = services.deck_view(deck_id)
+    assert (view.name, view.hero, view.format, view.link) == (
+        "Test deck",
+        "Dorinthea Ironsong",
+        Format.CC,
+        LINK,
+    )
+    assert (view.turn_order, view.card_db_version) == ("second", "sample-1")
+    assert view.split_mode is PdfSplitMode.INFER
+    assert [(m.label, m.value) for m in view.metrics] == [
+        ("Decklist", 9),
+        ("Main Cards", 9),
+        ("Sideboard Cards", 0),
+    ]
+    assert [z.label for z in view.zones] == ["Main", "Main-deck equipment"]
+    assert view.flags is not None
+    codes = {flag.code for flag in view.flags}
+    assert DECKLIST_UNDER_MAX in codes
+    assert any(flag.level is FlagLevel.WARNING for flag in view.flags)
+    assert isinstance(view.loadout, LoadoutView)
+    assert view.loadout.lines[0].key == TALISHAR
+    assert view.problem is None
+
+
+def test_deck_view_with_a_loadout_choice(library: services.Library) -> None:
+    text = text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade")
+    parsed = services.parse_inputs(text, None)
+    staged = services.stage_sync(parsed, NEW_DECK)
+    needed = services.loadout_choice_needed(staged.decklist, staged.kept_choice)
+    assert isinstance(needed, ChoiceNeeded)
+    result = services.check_loadout_picks(
+        staged.decklist, needed, {"hands": {PARRY: 1}}
+    )
+    assert result.choice == {PARRY: 1}
+    confirmed = services.confirm_sync(staged, loadout_choice=Counter(result.choice))
+    view = services.deck_view(confirmed.deck_id)
+    assert isinstance(view.loadout, LoadoutView)
+    assert view.loadout.from_choice
+    assert view.loadout.spares == (TALISHAR,)
+    assert services.loadout_choice_needed(staged.decklist, Counter({PARRY: 1})) is None
+
+
+def test_sage_deck_has_no_checks_yet(
+    library: services.Library, db: CardDatabase
+) -> None:
+    with get_session(library.engine) as session:
+        deck = repo.create_deck(
+            session,
+            name="Young",
+            deck_format=Format.SAGE,
+            decklist=DeckList(HERO, db, main={SINK: 2}),
+            card_db_version="sample-1",
+        )
+        deck_id = deck.id
+        session.commit()
+    assert deck_id is not None
+    assert services.deck_view(deck_id).flags is None
+
+
+def test_deck_view_when_the_card_data_moved_on(
+    library: services.Library, monkeypatch: pytest.MonkeyPatch, db: CardDatabase
+) -> None:
+    deck_id = import_new(text_export())
+    fewer = CardDatabase({c.key: c for c in db if c.key != SINK}, version="sample-2")
+    monkeypatch.setattr(
+        services, "library", lambda: services.Library(library.engine, fewer)
+    )
+    view = services.deck_view(deck_id)
+    assert view.problem is not None
+    assert "can't be read with the card data sample-2" in view.problem
+    assert view.metrics == ()
+    assert view.loadout is None
+
+
+def test_split_mode_and_delete(library: services.Library) -> None:
+    deck_id = import_new(text_export())
+    services.set_pdf_split_mode(deck_id, PdfSplitMode.KEEP)
+    assert services.deck_view(deck_id).split_mode is PdfSplitMode.KEEP
+    assert services.delete_deck(deck_id) == "Test deck"
+    assert services.list_decks() == []
+    with pytest.raises(repo.DeckNotFoundError):
+        services.deck_view(deck_id)
+    with pytest.raises(repo.DeckNotFoundError):
+        services.delete_deck(deck_id)
+
+
+# --- Review helpers ----------------------------------------------------------------
+
+
+def test_split_editor_helpers(library: services.Library) -> None:
+    staged = services.stage_sync(services.parse_inputs(text_export(), None), NEW_DECK)
+    rows = services.split_rows(staged.decklist, 0)
+    assert [r.key for r in rows][-1] == SINK
+    edited = services.with_side_edits(staged.decklist, {0: {SINK: 1}})
+    assert edited.side_cards == Counter({SINK: 1})
+    assert services.count_line(edited).startswith("Main Cards: 8 (7 deck cards")
+    _, main, side = services.deck_counts(edited)
+    assert (main.value, side.value) == (8, 1)
+    confirmed = services.confirm_sync(staged, decklist=edited)
+    assert services.deck_view(confirmed.deck_id).metrics[2].value == 1
+    view = services.describe_loadout(edited, None)
+    assert isinstance(view, LoadoutView)
+    assert services.format_name(Format.SAGE) == "Silver Age"
+
+
+# --- Startup -----------------------------------------------------------------------
+
+
+def test_open_library_upgrades_once_per_file(tmp_path: Path) -> None:
+    services._upgraded.clear()
+    assert services.open_library() is None
+    path = store_db.resolve_db_path()
+    assert store_db.current_revision(path) == store_db.head_revision()
+    assert services.open_library() is None
+
+
+@pytest.mark.slow
+def test_library_holds_the_pinned_card_data(
+    pinned_card_db: CardDatabase, tmp_path: Path
+) -> None:
+    found = services.library()
+    assert found.cards.version == pinned_card_db.version
+    assert services.library().cards is found.cards

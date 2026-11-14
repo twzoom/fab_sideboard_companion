@@ -13,6 +13,7 @@ from fab_sideboard_companion.cards.database import (
     UnknownCardError,
     check_card_data,
     pinned_card_sha256,
+    pinned_version,
 )
 from fab_sideboard_companion.cards.legality import LegalityError
 from fab_sideboard_companion.domain.cards import CardKey
@@ -201,3 +202,25 @@ def test_from_path_without_legality_uses_community(card_db: CardDatabase) -> Non
 def test_missing_file_error(tmp_path: Path) -> None:
     with pytest.raises(CardDataMissingError, match=r"scripts/fetch_cards\.py"):
         CardDatabase.load("v0", base_dir=tmp_path)
+
+
+def test_pinned_version_reads_the_version_file(tmp_path: Path) -> None:
+    """The app loads the card data named in ``data/cards/VERSION`` (T27)."""
+    (tmp_path / "VERSION").write_text("v8.2.0\n", encoding="utf-8")
+    assert pinned_version(tmp_path) == "v8.2.0"
+
+
+def test_pinned_version_without_the_file_fails(tmp_path: Path) -> None:
+    with pytest.raises(CardDataMissingError, match="fetch_cards"):
+        pinned_version(tmp_path)
+
+
+def test_pinned_version_blank_file_fails(tmp_path: Path) -> None:
+    (tmp_path / "VERSION").write_text("  \n", encoding="utf-8")
+    with pytest.raises(CardDataError, match="empty"):
+        pinned_version(tmp_path)
+
+
+def test_pinned_version_default_is_the_checkout() -> None:
+    expected = (DEFAULT_DATA_DIR / "VERSION").read_text(encoding="utf-8").strip()
+    assert pinned_version() == expected

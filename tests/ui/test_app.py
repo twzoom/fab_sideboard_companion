@@ -23,9 +23,10 @@ from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db
 from fab_sideboard_companion.ui import services, state
 from fab_sideboard_companion.ui.models import DroppedFile
 from fab_sideboard_companion.ui.screens import importing
-from tests.ui.exports import text_export
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from fab_sideboard_companion.cards.database import CardDatabase
 
 APP = Path(services.__file__).parent / "app.py"
@@ -95,6 +96,43 @@ def test_missing_card_data_blocks_the_app(monkeypatch: pytest.MonkeyPatch) -> No
     app = start()
     assert app.error[0].value.startswith("**The card data can't be loaded.**")
     assert len(app.sidebar.button) == 0
+
+
+def test_backup_notice_survives_a_card_data_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, db: CardDatabase
+) -> None:
+    """A start blocked by card data names the backup; the toast comes later."""
+    backup = tmp_path / "library.db.20261114T000000Z.bak"
+    real_upgrade = services.upgrade_database
+
+    def upgrade(path: str) -> Path:
+        real_upgrade(path)
+        return backup
+
+    monkeypatch.setattr(services, "upgrade_database", upgrade)
+    services._upgraded.clear()
+    services._announced.clear()
+
+    def missing() -> str:
+        msg = "card data version not found; run scripts/fetch_cards.py"
+        raise CardDataMissingError(msg)
+
+    monkeypatch.setattr(services, "pinned_version", missing)
+    app = start()
+    assert app.error[0].value.startswith("**The card data can't be loaded.**")
+    assert backup.name in app.info[0].value
+    monkeypatch.setattr(
+        services,
+        "library",
+        lambda: services.Library(get_engine(resolve_db_path()), db),
+    )
+    app.run()
+    assert not app.exception, app.exception
+    assert [backup.name in toast.value for toast in app.toast] == [True]
+    app.run()
+    assert not app.toast  # once per process
+    services._upgraded.clear()
+    services._announced.clear()
 
 
 # --- Import, sync, delete (pinned card data) ----------------------------------------
@@ -283,10 +321,10 @@ def paste(app: AppTest, text: str) -> AppTest:
     return click(app, "Read exports")
 
 
-def saved_deck(text: str | None = None) -> int:
+def saved_deck(text: str) -> int:
     """Create a deck from a sample export through the services; return its id."""
     services.open_library()
-    parsed = services.parse_inputs(text or text_export(), None)
+    parsed = services.parse_inputs(text, None)
     return services.confirm_sync(services.stage_sync(parsed, NEW_DECK)).deck_id
 
 
@@ -299,7 +337,9 @@ def open_deck(deck_id: int) -> AppTest:
     return app
 
 
-def test_leave_empty_hands_enables_create(sample_app: None) -> None:
+def test_leave_empty_hands_enables_create(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
     """Owner decision: a group can be left empty (here: no weapon at all)."""
     arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Teklo Base Head"
     app = paste(start(), text_export(arena=arena))
@@ -316,9 +356,11 @@ def test_leave_empty_hands_enables_create(sample_app: None) -> None:
 
 
 def test_deck_page_counts_and_checks(
-    sample_app: None, monkeypatch: pytest.MonkeyPatch
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    text_export: Callable[..., str],
 ) -> None:
-    deck_id = saved_deck()
+    deck_id = saved_deck(text_export())
     app = open_deck(deck_id)
     assert [(m.label, m.value) for m in app.metric] == [
         ("Decklist", "9"),
@@ -344,8 +386,10 @@ def test_deck_page_counts_and_checks(
     assert "Deck checks" not in [s.value for s in app.subheader]
 
 
-def test_pitch_dots_on_the_deck_page(sample_app: None) -> None:
-    deck_id = saved_deck()
+def test_pitch_dots_on_the_deck_page(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
     services.set_pitch_display(PitchDisplay.DOTS)
     app = open_deck(deck_id)
     main = next(m.value for m in app.markdown if "Sink Below" in m.value)
@@ -354,10 +398,15 @@ def test_pitch_dots_on_the_deck_page(sample_app: None) -> None:
     assert app.sidebar.radio(key="pitch_radio").value is PitchDisplay.DOTS
 
 
-def test_delete_guard_ignores_early_clicks(sample_app: None) -> None:
-    app = click(open_deck(saved_deck()), "Delete deck")
+def test_delete_guard_ignores_early_clicks(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = click(open_deck(saved_deck(text_export())), "Delete deck")
+    # Opened "just now", whatever the machine's speed: the guard is still on.
+    app.session_state[state.DELETE_OPENED_AT] = time.monotonic() + 60
+    app.run()
     confirm = next(b for b in app.button if b.label == "Delete permanently")
-    assert confirm.disabled  # within the first second
+    assert confirm.disabled
     app.session_state[state.DELETE_OPENED_AT] = time.monotonic() - 5
     app.run()
     confirm = next(b for b in app.button if b.label == "Delete permanently")
@@ -367,9 +416,11 @@ def test_delete_guard_ignores_early_clicks(sample_app: None) -> None:
     assert services.list_decks() == []
 
 
-def test_open_deck_deleted_elsewhere(sample_app: None) -> None:
+def test_open_deck_deleted_elsewhere(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
     """Another tab deleted the open deck: it and the import flow are dropped."""
-    deck_id = saved_deck()
+    deck_id = saved_deck(text_export())
     other = saved_deck(text_export(name="Other"))
     app = open_deck(deck_id)
     app.session_state[state.SIDE_EDITS] = {0: {}}
@@ -385,10 +436,12 @@ def test_open_deck_deleted_elsewhere(sample_app: None) -> None:
 
 
 def test_deck_gone_between_list_and_page(
-    sample_app: None, monkeypatch: pytest.MonkeyPatch
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    text_export: Callable[..., str],
 ) -> None:
     """A deck deleted after the sidebar listed it: back to the deck list."""
-    deck_id = saved_deck()
+    deck_id = saved_deck(text_export())
 
     def gone(_deck_id: int) -> None:
         msg = "gone"
@@ -400,7 +453,9 @@ def test_deck_gone_between_list_and_page(
     assert [s.value for s in app.subheader] == ["No deck open"]
 
 
-def test_your_edit_tag_and_clamp_errors_end_with_the_flow(sample_app: None) -> None:
+def test_your_edit_tag_and_clamp_errors_end_with_the_flow(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
     app = paste(start(), text_export())
     assert [t.value for t in app.title] == ["Review the new deck"]
     app.session_state[state.SIDE_EDITS] = {0: {SINK_RED: 1}}

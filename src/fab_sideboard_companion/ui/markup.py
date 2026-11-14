@@ -26,15 +26,20 @@ if TYPE_CHECKING:
 
 _MARKDOWN = re.compile(r"([\\`*_\[\]<>#|~$])")
 _PITCH_TEXT = re.compile(r" \((red|yellow|blue|purple)\)")
-_COLON = re.compile(r":(?=\S)")
+_CODE_COLON = re.compile(r":(?=[\w+\\-]+(?::|\\?\[)|material/)")
+"""A colon that opens a Streamlit code: ``:fire:``, ``:smile_cat:`` (its ``_``
+is backslash-escaped by then), ``:material/home:``, ``:red[`` and
+``:blue-background[`` (the bracket maybe escaped)."""
 WORD_JOINER = chr(0x2060)
-"""An invisible, zero-width character put after a colon that starts a word.
+r"""An invisible, zero-width character put after a colon that opens a code.
 
 Streamlit's Markdown turns ``:fire:`` into an emoji, ``:material/home:`` into
 an icon and ``:red[...]`` into coloured text. A backslash before the colon or
 the entity ``&#58;`` does not stop the emoji and icon plugins: they run on the
 parsed text, where both are a plain colon again. A word joiner after the
-colon breaks every such code and shows nothing.
+colon breaks the code and shows nothing. Other colons (a Windows path,
+``10:30``, ``https://``) stay as they are, so copied text has no hidden
+character.
 """
 
 DOT_COLOURS: dict[Pitch, str] = {
@@ -59,7 +64,7 @@ def plain(text: str) -> str:
 
     HTML special characters become entities (``<`` is ``&lt;``) and Markdown
     characters are backslash-escaped, so the text shows exactly as written; a
-    colon that starts a word gets a ``WORD_JOINER`` (no emoji or icon codes).
+    colon that opens an emoji, icon or colour code gets a ``WORD_JOINER``.
     """
     return _no_codes(_MARKDOWN.sub(r"\\\1", html.escape(text, quote=False)))
 
@@ -74,7 +79,7 @@ def label(text: str) -> str:
 
 
 def _no_codes(text: str) -> str:
-    return _COLON.sub(":" + WORD_JOINER, text)
+    return _CODE_COLON.sub(":" + WORD_JOINER, text)
 
 
 def cap(message: str) -> str:

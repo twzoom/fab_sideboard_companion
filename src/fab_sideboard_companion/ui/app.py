@@ -27,15 +27,20 @@ from fab_sideboard_companion.ui.state import Flash, Page
 
 
 def _open_library() -> None:
-    """Open the library or block the app; toast an upgrade backup once per process."""
+    """Open the library or block the app; toast an upgrade backup once per process.
+
+    The one-time toast is taken only after a successful start; until then the
+    card-data error screen names the backup itself.
+    """
     try:
-        backup = services.upgrade_notice()
+        upgraded = services.open_library()
     except (DatabaseUpgradeError, DatabaseTooNewError) as error:
         draw_db_error(error)
     try:
         services.library()
     except services.CARD_DATA_ERRORS as error:
-        draw_card_data_error(error)
+        draw_card_data_error(error, upgraded)
+    backup = services.upgrade_notice()
     if backup is not None:
         st.toast(
             "The deck library was upgraded. A backup of the old file was kept: "

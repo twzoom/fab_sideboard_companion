@@ -1181,6 +1181,12 @@ that is not `Done`.
   dropped on review). Fast AppTests on the sample cards (`sample_app`) cover the delete guard, captions, hidden
   checks, "your edit", the 2 MB message, pitch dots and a deck deleted elsewhere. A leaked `sqlite3` connection in
   `tests/store/test_db.py` (a `with sqlite3.connect()` doesn't close) was the ResourceWarning.
+  **Approved in round 2 (2026-11-14), post-approval nits:** the word joiner goes only after a colon that opens a
+  code (`:fire:`, `:material/...`, `:red[`), so paths, times and URLs copy out clean; the backup toast is taken
+  only after a successful start (the card-data error screen names the backup); the "nothing equipped" message
+  points at the Equipment tab and its filter; the delete-guard test is deterministic; the pyrefly `search-path`
+  is gone and the sample export is the `text_export` fixture in `tests/ui/conftest.py` (relative imports between
+  test modules don't resolve in pyrefly either).
 
 ---
 

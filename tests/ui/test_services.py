@@ -28,11 +28,13 @@ from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.ui import services
 from fab_sideboard_companion.ui.models import ChoiceNeeded, DroppedFile, LoadoutView
-from tests.ui.exports import LINK, text_export
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
+LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+"""The placeholder deck link of the sample text export (``conftest``)."""
 HERO = CardKey("Dorinthea Ironsong")
 SINK = CardKey("Sink Below", Pitch.RED)
 TALISHAR = CardKey("Talishar, the Lost Prince")
@@ -67,7 +69,9 @@ def test_card_data_version(library: services.Library) -> None:
 # --- Import flow -------------------------------------------------------------------
 
 
-def test_new_deck_then_unchanged_resync(library: services.Library) -> None:
+def test_new_deck_then_unchanged_resync(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
     assert services.list_decks() == []
     parsed = services.parse_inputs(text_export(), None)
     assert services.pick_target(parsed, None) == NEW_DECK
@@ -104,7 +108,9 @@ def test_new_deck_then_unchanged_resync(library: services.Library) -> None:
     assert not done.version_added
 
 
-def test_confirm_twice_is_stale(library: services.Library) -> None:
+def test_confirm_twice_is_stale(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
     staged = services.stage_sync(services.parse_inputs(text_export(), None), NEW_DECK)
     services.confirm_sync(staged)
     with pytest.raises(StaleSyncError):
@@ -112,7 +118,9 @@ def test_confirm_twice_is_stale(library: services.Library) -> None:
     assert len(services.list_decks()) == 1
 
 
-def test_choice_offers_same_hero_decks(library: services.Library) -> None:
+def test_choice_offers_same_hero_decks(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
     first = import_new(text_export())
     unlinked = text_export().split("\nSee the full")[0]
     parsed = services.parse_inputs(unlinked, None)
@@ -122,7 +130,9 @@ def test_choice_offers_same_hero_decks(library: services.Library) -> None:
     assert [o.deck_name for o in choice.deck_options] == ["Test deck"]
 
 
-def test_dropped_text_file_is_the_text_export(library: services.Library) -> None:
+def test_dropped_text_file_is_the_text_export(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
     data = text_export().encode()
     parsed = services.parse_inputs(None, DroppedFile("deck.txt", len(data), data))
     assert parsed.text is not None
@@ -153,7 +163,7 @@ def test_bad_text_fails_with_the_line(library: services.Library) -> None:
 # --- Deck page -----------------------------------------------------------------------
 
 
-def test_deck_view(library: services.Library) -> None:
+def test_deck_view(library: services.Library, text_export: Callable[..., str]) -> None:
     deck_id = import_new(text_export())
     view = services.deck_view(deck_id)
     assert (view.name, view.hero, view.format, view.link) == (
@@ -179,7 +189,9 @@ def test_deck_view(library: services.Library) -> None:
     assert view.problem is None
 
 
-def test_deck_view_with_a_loadout_choice(library: services.Library) -> None:
+def test_deck_view_with_a_loadout_choice(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
     text = text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade")
     parsed = services.parse_inputs(text, None)
     staged = services.stage_sync(parsed, NEW_DECK)
@@ -215,7 +227,10 @@ def test_sage_deck_has_no_checks_yet(
 
 
 def test_deck_view_when_the_card_data_moved_on(
-    library: services.Library, monkeypatch: pytest.MonkeyPatch, db: CardDatabase
+    library: services.Library,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    text_export: Callable[..., str],
 ) -> None:
     deck_id = import_new(text_export())
     fewer = CardDatabase({c.key: c for c in db if c.key != SINK}, version="sample-2")
@@ -229,7 +244,9 @@ def test_deck_view_when_the_card_data_moved_on(
     assert view.loadout is None
 
 
-def test_split_mode_and_delete(library: services.Library) -> None:
+def test_split_mode_and_delete(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
     deck_id = import_new(text_export())
     services.set_pdf_split_mode(deck_id, PdfSplitMode.KEEP)
     assert services.deck_view(deck_id).split_mode is PdfSplitMode.KEEP
@@ -244,7 +261,9 @@ def test_split_mode_and_delete(library: services.Library) -> None:
 # --- Review helpers ----------------------------------------------------------------
 
 
-def test_split_editor_helpers(library: services.Library) -> None:
+def test_split_editor_helpers(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
     staged = services.stage_sync(services.parse_inputs(text_export(), None), NEW_DECK)
     rows = services.split_rows(staged.decklist, 0)
     assert [r.key for r in rows][-1] == SINK

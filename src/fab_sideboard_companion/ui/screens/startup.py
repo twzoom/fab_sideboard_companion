@@ -1,10 +1,13 @@
 """The startup errors (board 8): the app is blocked, with no sidebar."""
 
-from typing import NoReturn
+from typing import TYPE_CHECKING, NoReturn
 
 import streamlit as st
 
 from fab_sideboard_companion.ui.screens.common import plain
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _TITLE = "FaB Sideboard Companion"
 
@@ -30,12 +33,21 @@ def draw_db_error(error: Exception) -> NoReturn:
     st.stop()
 
 
-def draw_card_data_error(error: Exception) -> NoReturn:
-    """Show why the pinned card data can't be loaded, then stop the app."""
+def draw_card_data_error(error: Exception, backup: Path | None = None) -> NoReturn:
+    """Show why the pinned card data can't be loaded, then stop the app.
+
+    ``backup`` is the file this start's database upgrade kept, if any: the
+    usual one-time toast never comes on a blocked start, so it is named here.
+    """
     st.title(_TITLE)
     st.error(f"**The card data can't be loaded.**\n\n{plain(str(error))}")
     st.write(
         "Decks can't be read or imported without it. Run the command named above, "
         "then start the app again."
     )
+    if backup is not None:
+        st.info(
+            "The deck library was upgraded. A backup of the old file was kept: "
+            f"{plain(str(backup))}"
+        )
     st.stop()

@@ -1,6 +1,7 @@
 """Tests for escaping and pitch dots (``ui/markup.py``)."""
 
 import base64
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -19,6 +20,9 @@ from fab_sideboard_companion.ui.markup import (
     pitch_md,
     plain,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 DOT = "●"
 
@@ -117,18 +121,40 @@ def test_pitch_image_is_an_svg_of_the_dots() -> None:
     assert 'height="14"' in svg
 
 
-def test_emoji_and_icon_codes_are_broken() -> None:
-    """``:fire:``, ``:material/home:`` and ``:red[x]`` must show as typed."""
-    for escape in (plain, label):
-        found = escape("A :fire: deck :material/home: :red[x]")
-        assert ":fire:" not in found
-        assert ":material/" not in found
-        assert ":red" not in found
-        assert found.replace(WORD_JOINER, "").replace("\\", "") == (
-            "A :fire: deck :material/home: :red[x]"
-        )
+@pytest.mark.parametrize(
+    "text",
+    [
+        ":fire:",
+        "a:fire:b",
+        ":smile_cat:",
+        ":material/home:",
+        ":red[x]",
+        ":blue-background[x]",
+    ],
+)
+@pytest.mark.parametrize("escape", [plain, label])
+def test_emoji_icon_and_colour_codes_are_broken(
+    text: str, escape: Callable[[str], str]
+) -> None:
+    """Streamlit codes in a name must show as typed (a word joiner breaks them)."""
+    found = escape(text)
+    assert ":" + WORD_JOINER in found
+    assert found.replace(WORD_JOINER, "").replace("\\", "") == text
 
 
-def test_ordinary_colons_stay_as_written() -> None:
-    assert plain("Art of the Dragon: Blood") == "Art of the Dragon: Blood"
-    assert label("line 6: unknown card") == "line 6: unknown card"
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Art of the Dragon: Blood",
+        "line 6: unknown card",
+        "C:\\dev\\x",
+        "10:30",
+        "https://example.invalid",
+    ],
+)
+@pytest.mark.parametrize("escape", [plain, label])
+def test_other_colons_get_no_hidden_character(
+    text: str, escape: Callable[[str], str]
+) -> None:
+    """Paths, times and URLs copy out unchanged (review round 2)."""
+    assert WORD_JOINER not in escape(text)

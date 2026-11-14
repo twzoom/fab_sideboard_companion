@@ -65,7 +65,9 @@ _CONFLICT_TITLES = {HANDS_SUBJECT: "Hands", MODULAR_SUBJECT: "Modular equipment"
 EMPTY_FITS = "Left empty."
 NOTHING_EQUIPPED = (
     "Equip at least one item: a default loadout can't be empty. Pick an item, "
-    "or move the main-deck equipment to the sideboard."
+    'or move the main-deck equipment to the sideboard under "Main and '
+    'sideboard", Equipment tab (untick "Only cards with sideboard copies or '
+    'edits" to see every item).'
 )
 
 

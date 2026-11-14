@@ -16,6 +16,27 @@ version. The working process is the `pm-task-loop` skill (`.claude/skills/pm-tas
 - The clickable skeleton (`t27-skeleton` branch) was approved by the owner, used as the design source for T27,
   then deleted. The T27 Status in plan.md lists the services API, settings table, session keys and notes.
 
+## Paused mid-work (usage limit): pitch-dot PDF fix (found in the M1 hands-on check)
+
+- Bug: Fabrary PDFs with "pitch dots" (vector circles after matchup card names, no pitch text) failed to import;
+  also names with letters outside Windows-1252 are drawn as images. Commits on main, **NOT pushed**:
+  `9596db5` (fix), `0e4a575` (review round 1 fixes: dots only in card listings, never in messages; kind filter;
+  dot overlap; column in error). Review round 1 was CHANGES NEEDED; M1 (image names) was on hold for OCR research.
+- Owner decisions for M1: OCR with **tesserocr as a core dependency** + tessdata_fast `eng.traineddata` pinned
+  under `data/ocr/` (sha256 pin, fetch script, Apache-2.0 notice); candidates only names with letters outside
+  Windows-1252 (today Riches of Trōpal-Dhani, Twelve Petal Kāṣāya), filtered by column/kind; normalise (strip
+  accents, casefold) and accept only an exact match to exactly one candidate, else fail asking for the text
+  export; fixture = small synthetic PDF embedding only the real "Riches" name image crop from the owner's
+  `color_pitch_example.pdf` plus rendered images (made-up name, Kāṣāya). Research notes and scripts:
+  session scratchpad `research/ocr/` (may be gone).
+- The OCR author was stopped mid-way; its partial, unchecked work is in **`stash@{0}`** ("ocr-wip: ...":
+  `importers/fabrary/name_images.py`, `scripts/fetch_ocr_model.py`, `data/ocr/`, pyproject/uv.lock). Resume
+  the author (or a fresh opus author with the decisions above), then review round 2 covering `0e4a575` + the
+  OCR commit, then push. Mind `.gitattributes` for the binary model file.
+- Queued after that: fix the PostToolUse ruff hook decoding ruff output as cp1252 (owner said fix it; UTF-8 +
+  test in `tests/hooks/`); a card-data update task (owner's `color_pitch_example.pdf` has "Violent Gusto",
+  missing from pinned v8.2.0). T28 stays paused until the owner says go; then the owner's hands-on check closes M1.
+
 ## Owner decisions this session (all in spec/plan/Status notes)
 
 - Deck page counts: Decklist (no "of at most"); Main Cards = main deck cards + main equipment incl. weapons and

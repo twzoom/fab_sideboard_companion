@@ -29,8 +29,13 @@ After creating/modifying Python files:
    fix all errors, no `# noqa` or `# noqa r` unless user prescribed.
 2. Type check with `uv run pyrefly check` Don't use another type checker, fix ALL errors, no `# pyrefly: ignore` unless
    user prescribed.
-3. Test with 'uv run pytest' Write new tests for new behavior and regression tests for bug fixes. Investigate failing
-   tests and fix the ones that are failing because of an architectural change.
+3. Test only what you changed while coding: `src/fab_sideboard_companion/<pkg>/<mod>.py` maps to
+   `tests/<pkg>/test_<mod>*.py`; also run test files you added or changed and tests that import a changed module
+   (grep), with slow ones included, e.g.
+   `uv run pytest tests/store/test_deck.py tests/domain -m "slow or not slow" -q`. Write new tests for new
+   behavior and regression tests for bug fixes. Investigate failing tests and fix the ones that fail because of an
+   architectural change. Run the FULL suite (`uv run pytest -m "slow or not slow"`) and the oldest-Python run (see
+   gotchas) once, right before the final commit of a round/task, not after every change.
 4. After every major change, update the project documentation. Update `README.md` if public APIs, setup steps, or
    project structure change. Update `CLAUDE.md` by adding any new rules, patterns, gotchas, or common errors to the
    "Architectural rules and gotchas" section (subsystem-specific ones go in that subsystem's `CLAUDE.md`, e.g. `store/`,
@@ -52,7 +57,7 @@ After creating/modifying Python files:
 ## Commands
 
 - `uv sync --all-extras` — install everything (core, pdf, ui, dev group)
-- `uv run pytest` — full test suite; `uv run pytest --cov` for coverage (target ≥ 85%)
+- `uv run pytest` — full suite (once, before the final commit; add `-m "slow or not slow"` for slow tests); `uv run pytest --cov` for coverage (target ≥ 85%)
 - `uv run pytest -m "not slow" -x -q` — fast tests (what the pre-commit hook runs)
 - `uv run typos` — spell check
 - `uv run prek run --all-files` — all hooks (same as CI)

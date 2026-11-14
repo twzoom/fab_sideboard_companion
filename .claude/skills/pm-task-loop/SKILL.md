@@ -44,8 +44,10 @@ informed, relay between agents, and bring every real decision to the owner.
 - One commit per round on `main`, message written to a scratchpad file and passed with
   `git commit -F <file>` (hooks block command lines that start with tool names). End with the attribution
   trailer lines from the session's system reminder. Stage only the agent's own files.
-- Before committing: `uv run ruff check --fix .`, `uv run ruff format .`, `uv run pyrefly check`,
-  `uv run pytest -m "slow or not slow"`, and the suite on the oldest supported Python:
+- While coding run only the tests for the changed code (mirror path `tests/<pkg>/test_<mod>*.py`, added or
+  changed test files, tests importing a changed module; `-m "slow or not slow"` on them), not the full suite.
+- Once, right before the final commit: `uv run ruff check --fix .`, `uv run ruff format .`,
+  `uv run pyrefly check`, `uv run pytest -m "slow or not slow"`, and the suite on the oldest supported Python:
   `uv run --isolated --python 3.14.0 --all-extras pytest -q -p no:cacheprovider -m "slow or not slow"`.
 - Never bare python/pytest/ruff/pyrefly; no `# noqa`, no `# pyrefly: ignore`; don't dodge a lint rule
   (justify a test-only rule in `pyproject.toml` per-file-ignores instead). Lines <= 88.

@@ -7,8 +7,10 @@ the source of truth; this file is the short version. The working process is the 
 ## Where things stand
 
 - **M1 is complete** (owner hands-on check passed, CI green). Tasks and notes: `docs/plan_archive.md`.
-- **M2 under way:** T28 (inferred tags), T29 (tag rankings), T30 (role tags, core lock, opponent tags) are done,
-  reviewed, approved and pushed (main at `a22fc52`). "Next up" in plan.md reads T31 (rule model).
+- **M2 under way:** T28 (inferred tags), T29 (tag rankings), T30 (role tags, core lock, opponent tags) and T31
+  (rule model, `domain/rules.py`) are done, reviewed, approved and pushed (main at `9d766b2`).
+- **Paused by the owner after T31.** "Next up" in plan.md reads T32 (matchup model); start only when the owner
+  says go.
 - Running the app for checks: `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db`
   (or the PyCharm "Run (Test DB)" config).
 
@@ -25,9 +27,15 @@ the source of truth; this file is the short version. The working process is the 
 - **Role / opponent tags:** stored exactly as typed (outer whitespace trimmed); `core` reserved in any case;
   role tags that look like inferred tags (`kw:…`, case-insensitive, PM call) refused; opponent tags are a separate
   vocabulary. Role tags and locks on cards that leave the decklist are kept.
-- **Rules (for T31/T34):** "−N tagged core" refused, "+N tagged core" allowed; a general rule needs at least one
-  condition; a condition matches a hero with ANY listed opponent tag OR ANY listed class/talent; tag swaps use
-  one count for both sides (size unchanged; size changes are add/cut rules).
+- **Rules (T31, details in its Status):** "−N tagged core" refused in any case, "+N tagged core" allowed; the
+  same tag on both sides of a tag swap is allowed; a general rule needs at least one condition; a condition
+  matches a hero with ANY listed opponent tag OR ANY listed class/talent, Essence included; tag swaps use one
+  count for both sides; rules have an optional name (≤ 60 chars); order is `Rule.priority` only (T32 stores no
+  ordered rule ids). Loadout actions: `ZoneChange` (item or empty), `HandsChange` (full hands setup),
+  `ModularChange` (wear/remove; placed like the default loadout, flag if no free zone).
+- **Fabrary matchup import (T51 text):** equipment lines change the matchup's equipment pool, not what is worn;
+  for a slot with several candidates the added item wins, then the default's choice, else ask per matchup.
+- **Open for T35 (ask the owner then):** does a protected modular item also protect the zone it lands in?
 - **Later:** T93 must decide with the owner whether "always goes first" matching is exact or folds case/spacing.
 
 ## Open items

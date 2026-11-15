@@ -2,7 +2,7 @@
 
 One icon per equipment zone (head, chest, arms, legs), per hand item that is
 not a weapon (off-hand, quiver, perched companion), for zone-less Modular
-equipment, per weapon subtype in the pinned card data (24 subtypes), an
+equipment, per weapon subtype in the card data (25 subtypes), an
 empty-hands icon and a fallback. Each is a 16x16 inline SVG drawn with
 ``currentColor``, so it follows Streamlit's light and dark text colour; nothing
 is fetched at runtime and no game art is used. The art is a placeholder (owner:
@@ -67,12 +67,13 @@ WEAPON_ICONS: dict[str, str] = {
     "scroll": (
         "M4 3h8v10H4z M4 3a1.5 1.5 0 0 0 0 3 M12 13a1.5 1.5 0 0 0 0-3 M6 6h4 M6 8.5h4"
     ),
+    "shears": "M4.5 11a2 2 0 1 0 .01 0z M11.5 11a2 2 0 1 0 .01 0z M5.8 9.5 12 2 M10.2 9.5 4 2",
     "scythe": "M4 14 9.5 2.5 M9.5 2.5c3 0 5 2.5 4.5 5.5-1.2-2-3-3-5.5-3",
     "staff": "M3.5 14 11 4.5 M12.5 1.5a1.8 1.8 0 1 0 .01 0z",
     "sword": "M13.5 2.5 6 10 M13.5 2.5h-2.5 M13.5 2.5V5 M4.5 8.5l3 3 M6 10l-3.5 3.5",
     "wrench": "M10 2a3.5 3.5 0 0 0-3 5l-5 5 2 2 5-5a3.5 3.5 0 0 0 5-3l-2 1-2-2 1-2z",
 }
-"""Every weapon subtype in the pinned card data (a test checks it)."""
+"""Every weapon subtype in the card data (a slow test checks it)."""
 
 ICONS = EQUIPMENT_ICONS | WEAPON_ICONS
 

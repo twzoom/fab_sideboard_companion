@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from fab_sideboard_companion.cards.database import DEFAULT_DATA_DIR, CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch, TurnOrder
 from fab_sideboard_companion.importers.fabrary.pdf import (
@@ -33,6 +32,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from syrupy.assertion import SnapshotAssertion
+
+    from fab_sideboard_companion.cards.database import CardDatabase
 
 WIDTH = 595.28
 CHAR = 5.0
@@ -620,13 +621,10 @@ def test_small_footer_does_not_make_names() -> None:
     [("deck1.pdf", 63), ("sage.pdf", 40), ("cindra_overflow.pdf", 51)],
 )
 def test_matchup_sizes_give_one_default(
-    fabrary_dir: Path, name: str, default_size: int
+    pinned_card_db: CardDatabase, fabrary_dir: Path, name: str, default_size: int
 ) -> None:
     """Size - added deck cards + removed deck cards is the default deck size."""
-    version = (DEFAULT_DATA_DIR / "VERSION").read_text(encoding="utf-8").strip()
-    if not (DEFAULT_DATA_DIR / version / "card.json").is_file():
-        pytest.skip("pinned card.json not downloaded (scripts/fetch_cards.py)")
-    database = CardDatabase.load(version)
+    database = pinned_card_db
     export = parse_pdf_export(fabrary_dir / name)
     assert export.matchups
     for matchup in export.matchups:
@@ -874,12 +872,9 @@ def test_single_card_with_double_slash_kept() -> None:
 
 
 @pytest.mark.slow
-def test_pinned_card_names_pass_unchanged() -> None:
+def test_pinned_card_names_pass_unchanged(pinned_card_db: CardDatabase) -> None:
     """Every real name without " / " comes back as is (incl. " // ", "...")."""
-    version = (DEFAULT_DATA_DIR / "VERSION").read_text(encoding="utf-8").strip()
-    if not (DEFAULT_DATA_DIR / version / "card.json").is_file():
-        pytest.skip("pinned card.json not downloaded (scripts/fetch_cards.py)")
-    names = {card.key.name for card in CardDatabase.load(version)}
+    names = {card.key.name for card in pinned_card_db}
     assert "Arcane Seeds // Life" in names
     assert "And Again..." in names
     changed = [

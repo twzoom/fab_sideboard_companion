@@ -7,16 +7,19 @@ them when the decklist changes, and prints matchup notes as a PDF. See `docs/spe
 
 ```sh
 uv sync --all-extras
-uv run python scripts/fetch_cards.py   # download the pinned card database (~23 MB, gitignored)
+uv run python scripts/fetch_cards.py   # download the card data (card vault CSV, ~34 MB, gitignored)
 ```
 
-The card database version is pinned in `scripts/fetch_cards.py` (its SHA-256 in `data/cards/card.sha256`,
-checked on every load) and recorded in `data/cards/VERSION`;
-`docs/card_data.md` describes the data and the fields the tool uses. Tests do not need the download.
+The card data is Legend Story Studios' official card vault CSV ("Download Card Data" on cardvault.fabtcg.com).
+The URL always serves the latest data, so nothing is pinned: each download becomes a version
+`vault-YYYY-MM-DD-<first 8 hex of its SHA-256>` in `data/cards/<version>/` (with a `SHA256SUMS` file checked on
+every load), and `data/cards/VERSION` (local, not committed) names the one in use. Run the script again to
+update; identical data keeps its version and older version folders are kept. `docs/card_data.md` describes the
+data and the fields the tool uses. Fast tests do not need the download; slow tests use it when it is there.
 
 Legality and bans come from a snapshot of the official card vault, committed in `data/cards/legality/`
-and pinned by `data/cards/legality.sha256`, so setup needs no extra step. To refresh it (owner only, about
-80 requests to the vault): `uv run python scripts/fetch_legality.py`.
+and pinned by `data/cards/legality.sha256`, so setup needs no extra step (until T31b builds legality from LSS's
+policy pages). A card newer than the snapshot stops the card data from loading.
 
 Card names a Fabrary PDF prints as images (letters its font lacks, such as "ō") are read with Tesseract
 OCR: `tesserocr` is a core dependency (its wheels bundle Tesseract; about 57 MB installed on Windows),
@@ -60,7 +63,7 @@ A killed run leaves its `fab-sideboard-test-db-*` folder behind; the next `--tes
 when they hold only the test database's own files and no running app is using them. Any other argument stops
 the app with a message.
 
-It needs the pinned card data (`scripts/fetch_cards.py`, see Setup) and opens the database above (set
+It needs the downloaded card data (`scripts/fetch_cards.py`, see Setup) and opens the database above (set
 `FAB_SIDEBOARD_DB` to try it on a scratch file). On start it upgrades the database once (a toast names the backup
 when one was made); an upgrade error, a database from a newer app or missing card data stops it with a message.
 "Import or sync a deck" in the sidebar is the one way in: paste Fabrary's text export, drop its PDF export (or the

@@ -17,7 +17,7 @@ that is not `Done`.
 **Archive:** finished milestones move to `docs/plan_archive.md` with their full Status notes (APIs, names chosen,
 deviations, owner decisions). Look a task up there when later work builds on it.
 
-**Next up:** T31a
+**Next up:** T31b
 
 ---
 
@@ -252,6 +252,31 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   real-data invariant tests pass. Report for the owner: a diff against community v8.2.0 over the shared cards
   (which fields changed for how many cards, with examples: types, keywords, cost/power/defense, equip zone, hand
   use, perched). Owner check by hand: their real exports (incl. `Violent Gusto`) import.
+- **Status:** Done (2026-11-15). Layout: `data/cards/<version>/public_card_data.csv` + `SHA256SUMS`
+  (`<sha256>  public_card_data.csv`, sha256sum format, T31b adds its JSON lists there) and `data/cards/VERSION`
+  (gitignored now, like the version folders); version `vault-YYYY-MM-DD-<8 hex>` (`database.card_data_version`,
+  `VERSION_PATTERN`); identical data keeps its earlier version; old folders are kept. `card.sha256` is gone. API:
+  `cards/schema.py` `RawRow` (all 56 columns, `COLUMNS` = its fields), `RawFace`, `RawPrinting`, `RawCard(card_id,
+  front, back, printings)` with `rarities`/`set_codes`/`product_names` (for T31b), `parse_raw_cards(text)`,
+  `load_raw_cards(path)`, `CardDataError` (moved here, re-exported by `database`). `cards/mapping.py`:
+  `map_cards(raws, legality: LegalityIndex)` (legality now required), `map_face(face, *, vault, ...)`,
+  `type_words`, `map_name`, `combined_vault`, `MULTI_WORD_TYPES`; `MUTUAL_FRONT_BACKS` and the community-flag
+  fallback are gone (`legality_source` is always VAULT; T31b removes it). `cards/keywords.py`: `KEYWORDS`,
+  `NUMBERED_KEYWORDS`, `NON_KEYWORDS`, `COMPOUND_KEYWORDS`, `parse_keywords`, `unknown_terms`. `cards/legality.py`:
+  `LegalityIndex` keyed by `card_id` (`get(card_id)`), `normalize_name`/`vault_key`/`VAULT_NAME_ALIASES`/
+  `VAULT_FORMATS` gone, `community_version` kept in the model but unchecked; a card missing from the snapshot
+  raises `LegalityError`. `cards/database.py`: `installed_version()` (was `pinned_version`), `check_card_data`,
+  `read_hash_file`, `loose_name`, `CardDatabase.by_name` (exact, then loose when one name matches),
+  `real_name(name)`, `find(key)`; `from_path`/`from_raw` need the legality snapshot. Deviations: types come from
+  the type line, not the vault's type columns (they disagree on 14 cards, `docs/card_data.md`);
+  `scripts/fetch_legality.py` and its tests are removed now (it needed the community data; the committed snapshot
+  stays until T31b); the fetch verifies the full load before writing. Importers: text lines, heroes, sheet names
+  and matchup change keys resolve loosely (`find`), the "not spelled like the card" errors are gone, the missing
+  card hint says "not in the card data". Tests updated because the data changed: tag snapshot (granted keywords,
+  new fixture cards), `KNOWN_DROPPED_TYPES` (+shears, zombie, disease, outbreak; -placeholder-card), weapon icons
+  (+shears placeholder, 25), Soul of Existence imports now (unknown-card tests use `db_without_soul`), exact real-data
+  counts in importer tests made invariants, hero text tests read the CSV (`tests/factories.hero_texts`). The
+  community diff report and open owner items are in the T31a hand-off (PM).
 
 ### T31b: Legality from LSS's policy pages
 

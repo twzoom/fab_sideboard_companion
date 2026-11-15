@@ -18,8 +18,8 @@ and advance "Next up". Finished milestones (M1: T1–T27) are archived with thei
 - Storage: SQLite via SQLModel; schema changes only via Alembic migrations (`store/migrations/`).
 - Import: Fabrary's text and/or PDF export, never its API (`docs/fabrary.md`). HTTP (httpx) only in the fetch
   scripts (`scripts/`), with a plain client User-Agent or a browser.
-- Card data: pinned flesh-and-blood-cards set in `data/cards/`; legality from a pinned card vault snapshot; OCR
-  (tesserocr) model pinned in `data/ocr/` (`importers/CLAUDE.md`).
+- Card data: the official card vault CSV, downloaded at setup into `data/cards/<version>/` (not committed);
+  legality from a pinned card vault snapshot; OCR (tesserocr) model pinned in `data/ocr/` (`importers/CLAUDE.md`).
 - External data (parsed exports, card JSON) is validated with pydantic so format changes fail loudly.
 - Tests mirror the package layout under `tests/`.
 
@@ -96,13 +96,16 @@ and advance "Next up". Finished milestones (M1: T1–T27) are archived with thei
   Fixtures (`tests/fixtures/fabrary/`, `-text`) are redacted and use the placeholder id
   `01ARZ3NDEKTSV4RRFFQ69G5FAV`, never real deck links or ids. Never commit captures.
 - **Deck identity** is the tool's own deck id; `Deck.fabrary_link` is optional (unique when set), never asked for.
-  Text and PDF exports given together must agree or the import stops. A card missing from the pinned data fails
-  the import. Target pick and sync: `changes/CLAUDE.md`.
-- **Card data** comes only from the pinned database; never edit it by hand (except a documented SAGE legality
-  override file). `CardDatabase.load` hash-checks `card.json` (`data/cards/card.sha256` is the only copy of the
-  hash) and rejects a legality snapshot whose `community_version` differs: bump both together. Legality and bans
-  come from the vault snapshot (`cards/legality.py`), matched by `vault_key`, never by slug. Pinned files are `-text`
-  in `.gitattributes` (autocrlf would break their hashes). card.json quirks: `docs/card_data.md`.
+  Text and PDF exports given together must agree or the import stops. A card missing from the card data fails
+  the import; names match exactly, else loosely when unique (`CardDatabase.by_name`/`find`). Target pick
+  and sync: `changes/CLAUDE.md`.
+- **Card data** comes only from the card vault CSV (`scripts/fetch_cards.py`, version
+  `vault-YYYY-MM-DD-<8 hex>`); never edit it by hand (except a documented SAGE legality override file).
+  `CardDatabase.load` checks it against its local `SHA256SUMS`. Types come from the type line, keywords from the
+  bold text terms (`cards/keywords.py`: a new bold term or type word fails a slow test; the owner decides).
+  Legality and bans come from the vault snapshot (`cards/legality.py`), joined by `card_id`; a card missing from it
+  fails the load. Real-data slow tests check invariants, never exact counts (the data changes). Pinned files are
+  `-text` in `.gitattributes` (autocrlf would break their hashes). CSV quirks: `docs/card_data.md`.
 - Scripts in `scripts/` are type-checked and import-tested like code.
 - Every new test folder needs an `__init__.py` with a docstring (ruff D104). Annotation-only imports go under
   `if TYPE_CHECKING:` (ruff TC003; safe, 3.14 annotations are lazy).
@@ -110,7 +113,7 @@ and advance "Next up". Finished milestones (M1: T1–T27) are archived with thei
   non-field name (a property) is assigned, and slots break zero-arg `super()`. Frozen dataclasses tested that way
   don't use `slots=True` (see `DeckList`). CI also runs 3.14.0.
 - Hero text that changes deckbuilding or slots lives in small tables (`domain/hero_restrictions.py`,
-  `domain/hero_slots.py`) with a slow test checking the phrase in the pinned `card.json`. Crouching Tiger is
+  `domain/hero_slots.py`) with a slow test checking the phrase in the downloaded card data. Crouching Tiger is
   Ephemeral: use Goldfin Harpoon as the pitchless deck card in tests.
 - **Claude hooks / status line** (`.claude/hooks/*.py`, `.claude/statusline.py`, tests in `tests/hooks/`): stdlib
   only, run via `uv run --no-project`; no `python3` (Store stub) or `jq`. Set `cwd` to `CLAUDE_PROJECT_DIR` (it may

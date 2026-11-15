@@ -1,23 +1,33 @@
-"""Tests for the card database loader."""
+"""Tests for the card database loader and lookups."""
 
+import datetime as dt
 import hashlib
 from pathlib import Path
 
 import pytest
 
 from fab_sideboard_companion.cards.database import (
+    CARD_FILE,
     DEFAULT_DATA_DIR,
+    HASH_FILE,
+    VERSION_FILE,
     CardDatabase,
     CardDataError,
     CardDataMissingError,
     UnknownCardError,
+    card_data_version,
     check_card_data,
-    pinned_card_sha256,
-    pinned_version,
+    installed_version,
+    loose_name,
+    read_hash_file,
 )
 from fab_sideboard_companion.cards.legality import LegalityError
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Format, LegalitySource, Pitch
+from fab_sideboard_companion.domain.enums import Format, Pitch
+from tests.factories import make_card
+
+FIXTURES = Path(__file__).parents[1] / "fixtures"
+SAMPLE_CSV = (FIXTURES / "cards_sample.csv").read_bytes()
 
 
 def test_lookup(card_db: CardDatabase) -> None:
@@ -55,6 +65,58 @@ def test_unknown_pitch_suggests_existing_pitches(card_db: CardDatabase) -> None:
     assert str(pitched.key) in info.value.suggestions
 
 
+@pytest.mark.parametrize(
+    ("name", "loose"),
+    [
+        ("Olé", "ole"),
+        ("Bolt'n' Shot", "boltn shot"),
+        ("Bolt\N{RIGHT SINGLE QUOTATION MARK}n Shot", "boltn shot"),
+        ("One-two-punch", "one two punch"),
+        ("One\N{NON-BREAKING HYPHEN}Two  Punch", "one two punch"),
+        (
+            "Tremor of \N{LATIN SMALL LETTER I WITH ACUTE}Arathael",
+            "tremor of iarathael",
+        ),
+        ("Arakni, Redback", "arakni, redback"),  # commas kept
+        ("Comet Storm // Shock", "comet storm // shock"),
+    ],
+)
+def test_loose_name(name: str, loose: str) -> None:
+    assert loose_name(name) == loose
+
+
+def test_name_lookup_loose_unique(card_db: CardDatabase) -> None:
+    """Exact name first, then a loose match when exactly one card matches."""
+    ole = CardKey("Olé", Pitch.BLUE)
+    assert [card.key for card in card_db.by_name("Olé")] == [ole]
+    assert [card.key for card in card_db.by_name("OLE")] == [ole]
+    assert [card.key for card in card_db.by_name("dorinthea-ironsong")] == [
+        CardKey("Dorinthea Ironsong")
+    ]
+    assert card_db.real_name("glistening steelblade") == "Glistening Steelblade"
+    assert card_db.find(CardKey("ole", Pitch.BLUE)).key == ole
+    with pytest.raises(UnknownCardError) as info:
+        card_db.find(CardKey("ole", Pitch.RED))
+    assert info.value.suggestions == [str(ole)]
+    with pytest.raises(UnknownCardError):
+        card_db.find(CardKey("Olé Olé", Pitch.BLUE))
+
+
+def test_name_lookup_loose_ambiguous() -> None:
+    """Two names matching loosely: neither is picked; both are suggested."""
+    db = CardDatabase(
+        {
+            card.key: card
+            for card in (make_card("Cut 'n Carve"), make_card("Cut n' Carve"))
+        }
+    )
+    assert db.real_name("Cut 'n Carve") == "Cut 'n Carve"  # exact still wins
+    assert db.real_name("cut n carve") is None
+    with pytest.raises(UnknownCardError) as info:
+        db.by_name("cut n carve")
+    assert info.value.suggestions == ["Cut 'n Carve", "Cut n' Carve"]
+
+
 def test_legal_heroes_cc(card_db: CardDatabase) -> None:
     names = {h.key.name for h in card_db.heroes(Format.CC)}
     assert "Dorinthea Ironsong" in names
@@ -74,153 +136,130 @@ def test_legal_heroes_sage(card_db: CardDatabase) -> None:
         assert hero.banned[Format.SAGE]
 
 
-def _write_card_data(data_dir: Path, content: bytes, version: str = "v0") -> None:
-    """Write ``<version>/card.json`` and pin its hash in ``card.sha256``."""
-    (data_dir / version).mkdir()
-    (data_dir / version / "card.json").write_bytes(content)
-    digest = hashlib.sha256(content).hexdigest()
-    (data_dir / "card.sha256").write_text(f"{digest}  {version}/card.json\n")
+DIGEST = hashlib.sha256(SAMPLE_CSV).hexdigest()
+VERSION = card_data_version(dt.date(2026, 11, 15), DIGEST)
 
 
-FIXTURES = Path(__file__).parents[1] / "fixtures"
-SAMPLE_VERSION = "v8.2.0"
-"""``community_version`` of ``legality_sample.json``."""
+def test_card_data_version() -> None:
+    assert f"vault-2026-11-15-{DIGEST[:8]}" == VERSION
 
 
-def _write_sample_data(data_dir: Path, version: str = SAMPLE_VERSION) -> None:
-    """Pin the sample cards as ``version`` and the sample legality snapshot."""
-    _write_card_data(data_dir, (FIXTURES / "cards_sample.json").read_bytes(), version)
+def _write_card_data(data_dir: Path, content: bytes = SAMPLE_CSV) -> Path:
+    """Write ``<VERSION>/public_card_data.csv``, its hash file and the snapshot."""
+    folder = data_dir / VERSION
+    folder.mkdir(parents=True)
+    (folder / CARD_FILE).write_bytes(content)
+    (folder / HASH_FILE).write_text(f"{DIGEST}  {CARD_FILE}\n", encoding="utf-8")
+    snapshot = (FIXTURES / "legality_sample.json").read_bytes()
     (data_dir / "legality").mkdir()
-    content = (FIXTURES / "legality_sample.json").read_bytes()
-    (data_dir / "legality" / "vault.json").write_bytes(content)
-    digest = hashlib.sha256(content).hexdigest()
-    (data_dir / "legality.sha256").write_text(f"{digest}  legality/vault.json\n")
+    (data_dir / "legality" / "vault.json").write_bytes(snapshot)
+    digest = hashlib.sha256(snapshot).hexdigest()
+    pointer = f"{digest}  legality/vault.json\n"
+    (data_dir / "legality.sha256").write_text(pointer, encoding="utf-8")
+    return folder
 
 
-def test_load_uses_pinned_legality(tmp_path: Path) -> None:
-    _write_sample_data(tmp_path)
-    db = CardDatabase.load(SAMPLE_VERSION, base_dir=tmp_path)
-    kano = db.get(CardKey("Kano"))
-    assert kano.legality_source is LegalitySource.VAULT
-    assert not kano.banned[Format.SAGE]
-
-
-def test_load_records_the_version(tmp_path: Path, card_db: CardDatabase) -> None:
-    """``load`` names its card data version; fixture data has none (T26)."""
-    _write_sample_data(tmp_path)
-    assert CardDatabase.load(SAMPLE_VERSION, base_dir=tmp_path).version == (
-        SAMPLE_VERSION
-    )
+def test_load_checks_and_records_the_version(
+    tmp_path: Path, card_db: CardDatabase
+) -> None:
+    _write_card_data(tmp_path)
+    db = CardDatabase.load(VERSION, base_dir=tmp_path)
+    assert db.version == VERSION
+    assert len(db) == len(card_db)
     assert card_db.version is None
-    assert CardDatabase({}, version="v0").version == "v0"
+    assert not db.get(CardKey("Kano")).banned[Format.SAGE]
 
 
-def test_load_rejects_snapshot_of_other_version(tmp_path: Path) -> None:
-    """A card-data bump needs a new snapshot (owner decision 2026-11-12)."""
-    _write_sample_data(tmp_path, version="v8.3.0")
-    with pytest.raises(
-        LegalityError, match=r"for card data v8\.2\.0, not v8\.3\.0.*fetch_legality"
-    ):
-        CardDatabase.load("v8.3.0", base_dir=tmp_path)
+def test_load_rejects_edited_card_data(tmp_path: Path) -> None:
+    """A truncated or edited file fails before it is parsed."""
+    folder = _write_card_data(tmp_path)
+    (folder / CARD_FILE).write_bytes(SAMPLE_CSV[:-10])
+    with pytest.raises(CardDataError, match=r"does not match.*fetch_cards\.py"):
+        CardDatabase.load(VERSION, base_dir=tmp_path)
 
 
-def test_load_without_legality_pointer_fails(tmp_path: Path) -> None:
-    _write_card_data(tmp_path, b"[]")
-    with pytest.raises(LegalityError, match=r"scripts/fetch_legality\.py"):
-        CardDatabase.load("v0", base_dir=tmp_path)
+def test_load_rejects_a_version_naming_another_hash(tmp_path: Path) -> None:
+    folder = _write_card_data(tmp_path)
+    other = "vault-2026-11-15-00000000"
+    folder.rename(tmp_path / other)
+    with pytest.raises(CardDataError, match="does not match"):
+        CardDatabase.load(other, base_dir=tmp_path)
 
 
-def test_load_rejects_altered_card_json(tmp_path: Path) -> None:
-    """A card.json that does not match its pin fails before it is parsed."""
-    _write_card_data(tmp_path, b"[]")
-    (tmp_path / "v0" / "card.json").write_bytes(b"[] ")
-    with pytest.raises(CardDataError, match=r"SHA-256 mismatch.*fetch_cards\.py"):
-        CardDatabase.load("v0", base_dir=tmp_path)
+@pytest.mark.parametrize("version", ["v8.2.0", "vault-2026-11-15", "vault-x-12345678"])
+def test_load_rejects_malformed_versions(tmp_path: Path, version: str) -> None:
+    with pytest.raises(CardDataError, match="vault-YYYY-MM-DD"):
+        CardDatabase.load(version, base_dir=tmp_path)
 
 
-def test_load_without_card_pin_fails(tmp_path: Path) -> None:
-    _write_card_data(tmp_path, b"[]")
-    (tmp_path / "card.sha256").unlink()
-    with pytest.raises(CardDataError, match="pin not found"):
-        CardDatabase.load("v0", base_dir=tmp_path)
+def test_load_without_hash_file_fails(tmp_path: Path) -> None:
+    folder = _write_card_data(tmp_path)
+    (folder / HASH_FILE).unlink()
+    with pytest.raises(CardDataError, match="hash file not found"):
+        CardDatabase.load(VERSION, base_dir=tmp_path)
 
 
 @pytest.mark.parametrize(
-    ("pin", "message"),
+    ("content", "message"),
     [
-        (f"{'0' * 64}  v1/card.json\n", "no pinned SHA-256 for v0"),
-        ("not-a-hash  v0/card.json\n", "expected lines"),
+        (f"{'0' * 64}  other.csv\n", "no SHA-256 for public_card_data.csv"),
+        ("not-a-hash  public_card_data.csv\n", "expected lines"),
         (f"{'0' * 64}\n", "expected lines"),
     ],
 )
-def test_bad_card_pin_fails(tmp_path: Path, pin: str, message: str) -> None:
-    _write_card_data(tmp_path, b"[]")
-    (tmp_path / "card.sha256").write_text(pin)
+def test_bad_hash_file_fails(tmp_path: Path, content: str, message: str) -> None:
+    folder = _write_card_data(tmp_path)
+    (folder / HASH_FILE).write_text(content, encoding="utf-8")
     with pytest.raises(CardDataError, match=message):
-        CardDatabase.load("v0", base_dir=tmp_path)
+        CardDatabase.load(VERSION, base_dir=tmp_path)
 
 
-def test_pin_file_holds_several_versions(tmp_path: Path) -> None:
-    other = f"{'0' * 64}  v1/card.json\n"
-    (tmp_path / "card.sha256").write_text(f"{other}\n{'1' * 64}  v0/card.json\n")
-    assert pinned_card_sha256(tmp_path, "v0") == "1" * 64
-    assert pinned_card_sha256(tmp_path, "v1") == "0" * 64
+def test_hash_file_holds_several_files(tmp_path: Path) -> None:
+    path = tmp_path / HASH_FILE
+    path.write_text(f"{'0' * 64}  a.json\n\n{'1' * 64} *b.csv\n", encoding="utf-8")
+    assert read_hash_file(path) == {"a.json": "0" * 64, "b.csv": "1" * 64}
 
 
-@pytest.mark.slow
-def test_pinned_card_json_matches_its_pin() -> None:
-    """The tracked pin matches the pinned card.json (when downloaded)."""
-    version = (DEFAULT_DATA_DIR / "VERSION").read_text(encoding="utf-8").strip()
-    if not (DEFAULT_DATA_DIR / version / "card.json").is_file():
-        pytest.skip("pinned card.json not downloaded (scripts/fetch_cards.py)")
-    path = check_card_data(DEFAULT_DATA_DIR, version)
-    assert path == DEFAULT_DATA_DIR / version / "card.json"
-
-
-@pytest.mark.slow
-def test_pinned_data_loads() -> None:
-    """The pinned card.json and legality snapshot load together.
-
-    Bumping ``VERSION`` without re-fetching the snapshot fails here.
-    """
-    version = (DEFAULT_DATA_DIR / "VERSION").read_text(encoding="utf-8").strip()
-    if not (DEFAULT_DATA_DIR / version / "card.json").is_file():
-        pytest.skip("pinned card.json not downloaded (scripts/fetch_cards.py)")
-    db = CardDatabase.load(version)
-    assert db.get(CardKey("Kano")).legality_source is LegalitySource.VAULT
-
-
-def test_from_path_without_legality_uses_community(card_db: CardDatabase) -> None:
-    sample = Path(__file__).parents[1] / "fixtures" / "cards_sample.json"
-    community = CardDatabase.from_path(sample)
-    kano = community.get(CardKey("Kano"))
-    assert kano.legality_source is LegalitySource.COMMUNITY
-    assert kano.banned[Format.SAGE]  # community v8.2.0 still has Kano banned
-    assert card_db.get(CardKey("Kano")).legality_source is LegalitySource.VAULT
+def test_load_without_legality_pointer_fails(tmp_path: Path) -> None:
+    _write_card_data(tmp_path)
+    (tmp_path / "legality.sha256").unlink()
+    with pytest.raises(LegalityError, match="pointer not found"):
+        CardDatabase.load(VERSION, base_dir=tmp_path)
 
 
 def test_missing_file_error(tmp_path: Path) -> None:
     with pytest.raises(CardDataMissingError, match=r"scripts/fetch_cards\.py"):
-        CardDatabase.load("v0", base_dir=tmp_path)
+        CardDatabase.load(VERSION, base_dir=tmp_path)
+    with pytest.raises(CardDataMissingError, match="not found"):
+        CardDatabase.from_path(tmp_path / CARD_FILE, FIXTURES / "legality_sample.json")
 
 
-def test_pinned_version_reads_the_version_file(tmp_path: Path) -> None:
-    """The app loads the card data named in ``data/cards/VERSION`` (T27)."""
-    (tmp_path / "VERSION").write_text("v8.2.0\n", encoding="utf-8")
-    assert pinned_version(tmp_path) == "v8.2.0"
+def test_check_card_data_returns_the_path(tmp_path: Path) -> None:
+    folder = _write_card_data(tmp_path)
+    assert check_card_data(tmp_path, VERSION) == folder / CARD_FILE
 
 
-def test_pinned_version_without_the_file_fails(tmp_path: Path) -> None:
+def test_installed_version_reads_the_version_file(tmp_path: Path) -> None:
+    """The app loads the card data named in ``data/cards/VERSION``."""
+    (tmp_path / VERSION_FILE).write_text(f"{VERSION}\n", encoding="utf-8")
+    assert installed_version(tmp_path) == VERSION
+
+
+def test_installed_version_without_the_file_fails(tmp_path: Path) -> None:
     with pytest.raises(CardDataMissingError, match="fetch_cards"):
-        pinned_version(tmp_path)
+        installed_version(tmp_path)
 
 
-def test_pinned_version_blank_file_fails(tmp_path: Path) -> None:
-    (tmp_path / "VERSION").write_text("  \n", encoding="utf-8")
+def test_installed_version_blank_file_fails(tmp_path: Path) -> None:
+    (tmp_path / VERSION_FILE).write_text("  \n", encoding="utf-8")
     with pytest.raises(CardDataError, match="empty"):
-        pinned_version(tmp_path)
+        installed_version(tmp_path)
 
 
-def test_pinned_version_default_is_the_checkout() -> None:
-    expected = (DEFAULT_DATA_DIR / "VERSION").read_text(encoding="utf-8").strip()
-    assert pinned_version() == expected
+@pytest.mark.slow
+def test_downloaded_data_loads(pinned_card_db: CardDatabase) -> None:
+    """The downloaded card data matches its hash file and loads with the snapshot."""
+    version = installed_version()
+    assert pinned_card_db.version == version
+    assert check_card_data(DEFAULT_DATA_DIR, version).name == CARD_FILE
+    assert pinned_card_db.get(CardKey("Kano")).is_hero

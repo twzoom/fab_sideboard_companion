@@ -10,9 +10,9 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, create_engine
 
 from fab_sideboard_companion.cards.database import (
-    DEFAULT_DATA_DIR,
     CardDatabase,
-    pinned_version,
+    CardDataMissingError,
+    installed_version,
 )
 from fab_sideboard_companion.store import throwaway_db
 from fab_sideboard_companion.store.db import DB_ENV_VAR, dispose_engines
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from sqlalchemy.engine.interfaces import DBAPIConnection
     from sqlalchemy.pool import ConnectionPoolEntry
 
-SAMPLE_CARDS = Path(__file__).parent / "fixtures" / "cards_sample.json"
+SAMPLE_CARDS = Path(__file__).parent / "fixtures" / "cards_sample.csv"
 SAMPLE_LEGALITY = Path(__file__).parent / "fixtures" / "legality_sample.json"
 
 
@@ -34,23 +34,24 @@ SAMPLE_LEGALITY = Path(__file__).parent / "fixtures" / "legality_sample.json"
 def card_db() -> CardDatabase:
     """Return the sample card database with the sample vault legality.
 
-    Cards from ``tests/fixtures/cards_sample.json``; legality and bans from
-    ``tests/fixtures/legality_sample.json`` (entries copied from the pinned
-    vault snapshot).
+    Cards from ``tests/fixtures/cards_sample.csv`` (real English rows of the
+    card vault CSV); legality and bans from ``tests/fixtures/legality_sample.json``
+    (entries copied from the pinned vault snapshot).
     """
     return CardDatabase.from_path(SAMPLE_CARDS, SAMPLE_LEGALITY)
 
 
 @pytest.fixture(scope="session")
 def pinned_card_db() -> CardDatabase:
-    """Return the pinned card database; skip when card.json isn't downloaded.
+    """Return the downloaded card database; skip when it isn't downloaded.
 
-    Tests using it are marked slow, like every test on the pinned data.
+    Tests using it are marked slow, like every test on the real data. The data
+    changes with each download, so they check invariants, never exact counts.
     """
-    version = pinned_version()
-    if not (DEFAULT_DATA_DIR / version / "card.json").is_file():
-        pytest.skip("pinned card.json not downloaded (scripts/fetch_cards.py)")
-    return CardDatabase.load(version)
+    try:
+        return CardDatabase.load(installed_version())
+    except CardDataMissingError:
+        pytest.skip("card data not downloaded (scripts/fetch_cards.py)")
 
 
 @pytest.fixture

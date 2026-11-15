@@ -1,48 +1,63 @@
-"""Download the pinned flesh-and-blood-cards card database.
+"""Download the card data from Legend Story Studios' official card vault.
 
-Fetches the English ``card.json`` of one tagged release of
-https://github.com/the-fab-cube/flesh-and-blood-cards into
-``data/cards/<version>/card.json`` and records the version in
-``data/cards/VERSION``. Run it with ``uv run python scripts/fetch_cards.py``.
+Fetches ``public_card_data.csv`` (the "Download Card Data" link on
+https://cardvault.fabtcg.com) into ``data/cards/<version>/`` with a local
+``SHA256SUMS`` file, and records the version in ``data/cards/VERSION``. Run it
+with ``uv run python scripts/fetch_cards.py``.
 
-The download is untrusted data: it is checked against the SHA-256 pinned in
-``data/cards/card.sha256`` and then only parsed as JSON, never executed. An
-existing file with the right hash is kept, so the script is safe to run again.
-See ``docs/card_data.md``.
+The URL always serves the latest data, so nothing is pinned: the version is
+``vault-YYYY-MM-DD-<first 8 hex of the SHA-256>`` (download date, content).
+Data identical to a version already on disk keeps that version. The download is
+untrusted data: it is only parsed as CSV, never executed, and it must load as a
+card database (with the pinned legality snapshot) before anything is written.
+Earlier version folders are kept. See ``docs/card_data.md``.
 """
 
+import datetime as dt
 import hashlib
-import json
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import httpx
 
-from fab_sideboard_companion.cards.database import CardDataError, pinned_card_sha256
+from fab_sideboard_companion.cards.database import (
+    CARD_FILE,
+    HASH_FILE,
+    VERSION_FILE,
+    CardDatabase,
+    CardDataError,
+    card_data_version,
+    check_card_data,
+)
+from fab_sideboard_companion.cards.legality import LegalityError, load_pinned_snapshot
+from fab_sideboard_companion.cards.schema import parse_raw_cards
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-VERSION = "v8.2.0"
-"""Pinned release tag (latest stable release, published 2026-06-30)."""
+URL = "https://d1pn9y8e99aays.cloudfront.net/public_card_data.csv"
+"""The card vault's "Download Card Data" file (about 34 MB)."""
 
-URL = (
-    "https://raw.githubusercontent.com/the-fab-cube/flesh-and-blood-cards/"
-    f"{VERSION}/json/english/card.json"
-)
+USER_AGENT = "fab-sideboard-companion (card data fetch)"
+"""A plain client name."""
+
 CARDS_DIR = Path(__file__).resolve().parent.parent / "data" / "cards"
 TIMEOUT = httpx.Timeout(30.0, read=120.0)
 
 
 class FetchError(Exception):
-    """The download failed or does not match the pinned card database."""
+    """The download failed or is not usable card data."""
 
 
 def download(url: str) -> bytes:
     """Return the body of ``url``; raise ``FetchError`` on any HTTP failure."""
     try:
-        with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as client:
+        with httpx.Client(
+            timeout=TIMEOUT,
+            follow_redirects=True,
+            headers={"User-Agent": USER_AGENT},
+        ) as client:
             response = client.get(url)
             response.raise_for_status()
     except httpx.HTTPError as error:
@@ -51,23 +66,17 @@ def download(url: str) -> bytes:
     return response.content
 
 
-def verify(content: bytes, expected_sha256: str) -> int:
-    """Check the hash and JSON shape of ``content``; return the card count."""
-    digest = hashlib.sha256(content).hexdigest()
-    if digest != expected_sha256:
-        msg = f"SHA-256 mismatch: expected {expected_sha256}, got {digest}"
-        raise FetchError(msg)
+def verify(content: bytes, cards_dir: Path) -> CardDatabase:
+    """Load ``content`` as a card database with the pinned legality snapshot."""
     try:
-        cards = json.loads(content)
-    except ValueError as error:
-        msg = f"card.json is not valid JSON: {error}"
+        raws = parse_raw_cards(content.decode("utf-8"))
+        return CardDatabase.from_raw(raws, load_pinned_snapshot(cards_dir))
+    except UnicodeDecodeError as error:
+        msg = f"the card data is not UTF-8: {error}"
         raise FetchError(msg) from error
-    if not isinstance(cards, list) or not all(
-        isinstance(card, dict) and "name" in card for card in cards
-    ):
-        msg = "card.json is not a list of card objects"
-        raise FetchError(msg)
-    return len(cards)
+    except (CardDataError, LegalityError) as error:
+        msg = f"the card data does not load: {error}"
+        raise FetchError(msg) from error
 
 
 def _write_atomic(path: Path, content: bytes) -> None:
@@ -77,55 +86,55 @@ def _write_atomic(path: Path, content: bytes) -> None:
     tmp.replace(path)
 
 
+def _existing_version(cards_dir: Path, digest: str) -> str | None:
+    """Return a version on disk holding exactly this data, if any."""
+    for folder in sorted(cards_dir.glob(f"vault-*-{digest[:8]}")):
+        try:
+            check_card_data(cards_dir, folder.name)
+        except CardDataError, FileNotFoundError:
+            continue
+        if (folder / HASH_FILE).read_text(encoding="utf-8").startswith(digest):
+            return folder.name
+    return None
+
+
 def fetch(
     cards_dir: Path = CARDS_DIR,
     get: Callable[[str], bytes] = download,
-    expected_sha256: str | None = None,
-) -> Path:
-    """Make sure the pinned ``card.json`` is in ``cards_dir``; return its path.
+    today: dt.date | None = None,
+) -> tuple[str, int]:
+    """Download, check and install the card data; return its version and size.
 
-    ``expected_sha256`` defaults to the pin for ``VERSION`` in
-    ``cards_dir/card.sha256``, the one place the hash is pinned
-    (``CardDatabase.load`` checks the same pin on every load).
+    The size is the number of cards in the database. ``today`` defaults to
+    the local date.
     """
-    if expected_sha256 is None:
-        expected_sha256 = pinned_sha256(cards_dir)
-    target = cards_dir / VERSION / "card.json"
-    if not _is_current(target, expected_sha256):
-        content = get(URL)
-        verify(content, expected_sha256)
-        _write_atomic(target, content)
-    _write_atomic(cards_dir / "VERSION", f"{VERSION}\n".encode())
-    return target
-
-
-def pinned_sha256(cards_dir: Path = CARDS_DIR) -> str:
-    """Return the pinned SHA-256 of ``VERSION``; raise ``FetchError`` if unpinned."""
+    content = get(URL)
+    digest = hashlib.sha256(content).hexdigest()
+    database = verify(content, cards_dir)
+    version = _existing_version(cards_dir, digest)
+    if version is None:
+        version = card_data_version(
+            today or dt.datetime.now().astimezone().date(), digest
+        )
+        folder = cards_dir / version
+        _write_atomic(folder / CARD_FILE, content)
+        _write_atomic(folder / HASH_FILE, f"{digest}  {CARD_FILE}\n".encode())
     try:
-        return pinned_card_sha256(cards_dir, VERSION)
+        check_card_data(cards_dir, version)
     except CardDataError as error:
         raise FetchError(str(error)) from error
-
-
-def _is_current(target: Path, expected_sha256: str) -> bool:
-    if not target.is_file():
-        return False
-    try:
-        verify(target.read_bytes(), expected_sha256)
-    except FetchError:
-        return False  # stale or corrupt: download again
-    return True
+    _write_atomic(cards_dir / VERSION_FILE, f"{version}\n".encode())
+    return version, len(database)
 
 
 def main() -> int:
-    """Fetch the pinned card database; return a process exit code."""
+    """Fetch the card data; return a process exit code."""
     try:
-        target = fetch()
+        version, count = fetch()
     except FetchError as error:
         sys.stderr.write(f"fetch_cards: {error}\n")
         return 1
-    count = len(json.loads(target.read_bytes()))
-    sys.stdout.write(f"{VERSION}: {count} cards in {target}\n")
+    sys.stdout.write(f"{version}: {count} cards in {CARDS_DIR / version}\n")
     return 0
 
 

@@ -462,7 +462,7 @@ The UI both reads and edits the library (tags, rules, notes); the PDF renderer o
 | PDF       | Jinja2 HTML templates + WeasyPrint        | Text flows across pages instead of being cut; layouts are editable CSS                                |
 | Import    | Fabrary text and PDF exports              | Fabrary's API rejects non-browser clients (see Fabrary integration)                                   |
 | HTTP      | httpx                                     | Card data and card-vault fetch scripts                                                                |
-| Card data | flesh-and-blood-cards open data set       | The same source Fabrary uses ([Fabrary – About](https://fabrary.net/about))                           |
+| Card data | Official card vault CSV (cardvault.fabtcg.com) | LSS's own data, downloaded at setup (owner decision 2026-11-15, T31a)                            |
 | Tests     | pytest with saved Fabrary export fixtures | Importer and engine testable offline                                                                  |
 
 ## Dev toolchain
@@ -553,7 +553,8 @@ review arrives in M5.
 * \[x] Does the card database track Silver Age legality, bans and season sit-outs, or is an override file needed?
   The community data set does, but lags behind (v8.2.0 has the SAGE heroes backwards). Legality and bans for CC
   and SAGE now come from a pinned snapshot of the official card vault (cardvault.fabtcg.com), which matches the
-  current bench; the community data is kept for everything else. Neither source tells a season sit-out from a
+  current bench; since T31a the card data itself also comes from the vault (its CSV), T31b moves legality to
+  LSS's policy pages. Neither source tells a season sit-out from a
   ban (benched heroes show as banned), so the override file layers over the vault legality for post-snapshot
   changes and sit-out vs ban (see `docs/card_data.md`).
 * \[ ] Which data does fablazing expose, and on what terms?

@@ -1,33 +1,41 @@
-"""Tests for mapping raw card data to domain cards."""
+"""Tests for mapping raw vault cards to domain cards."""
 
-import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from fab_sideboard_companion.cards.legality import (
+    LegalityError,
     LegalityIndex,
     VaultCard,
-    load_pinned_snapshot,
     load_snapshot,
-    vault_key,
 )
 from fab_sideboard_companion.cards.mapping import (
-    MUTUAL_FRONT_BACKS,
+    combined_vault,
     hero_monikers,
-    map_card,
     map_cards,
+    map_face,
+    map_name,
     map_named_heroes,
     map_pitch,
     map_stat,
+    type_words,
 )
 from fab_sideboard_companion.cards.schema import (
+    CardDataError,
     RawCard,
+    RawFace,
     load_raw_cards,
-    parse_raw_cards,
 )
-from fab_sideboard_companion.domain.cards import CLASSES, TALENTS, Card, CardKey
+from fab_sideboard_companion.domain.cards import (
+    CLASSES,
+    SUPERTYPES,
+    TALENTS,
+    Card,
+    CardKey,
+    to_slug,
+)
 from fab_sideboard_companion.domain.enums import (
     EquipZone,
     Format,
@@ -35,24 +43,40 @@ from fab_sideboard_companion.domain.enums import (
     LegalitySource,
     Pitch,
 )
+from tests.factories import downloaded_card_csv
 
-SAMPLE = Path(__file__).parent.parent / "fixtures" / "cards_sample.json"
+if TYPE_CHECKING:
+    from fab_sideboard_companion.cards.database import CardDatabase
+
+SAMPLE = Path(__file__).parent.parent / "fixtures" / "cards_sample.csv"
 SAMPLE_LEGALITY = Path(__file__).parent.parent / "fixtures" / "legality_sample.json"
-PINNED_DIR = Path(__file__).parents[2] / "data" / "cards"
 
 
 @pytest.fixture(scope="module")
-def cards() -> dict[CardKey, Card]:
-    return map_cards(load_raw_cards(SAMPLE), _sample_index())
+def raws() -> list[RawCard]:
+    return load_raw_cards(SAMPLE)
+
+
+@pytest.fixture(scope="module")
+def cards(raws: list[RawCard]) -> dict[CardKey, Card]:
+    return map_cards(raws, _sample_index())
 
 
 def _sample_index() -> LegalityIndex:
     return LegalityIndex(load_snapshot(SAMPLE_LEGALITY).cards)
 
 
-def _raw(name: str, pitch: str = "") -> dict[str, Any]:
-    data: list[dict[str, Any]] = json.loads(SAMPLE.read_text(encoding="utf-8"))
-    return next(c for c in data if c["name"] == name and c["pitch"] == pitch)
+def _raw(card_id: str) -> RawCard:
+    return next(raw for raw in load_raw_cards(SAMPLE) if raw.card_id == card_id)
+
+
+def _face(card_id: str, **changes: object) -> RawFace:
+    return _raw(card_id).front.model_copy(update=changes)
+
+
+def _vault(card_id: str = "x", **fields: object) -> VaultCard:
+    data: dict[str, Any] = {"card_id": card_id, "name": card_id, "pitch": 0}
+    return VaultCard.model_validate(data | {"cc": "legal", "sage": "legal"} | fields)
 
 
 BOTH = {Format.CC: True, Format.SAGE: True}
@@ -89,13 +113,13 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
     CardKey("Evo Battery Pack", Pitch.YELLOW): {  # Action + Equipment
         "is_deck_equipment": True, "counts_in_match_deck": True,
     },
-    CardKey("Singularity", Pitch.RED): {
+    CardKey("Singularity", Pitch.RED): {  # "Legendary X Specialization" splits
+        "keywords": {"legendary", "teklovossen-specialization", "transform"},
         "legendary": True, "is_back_face": False, "flips_to_demi_hero": True,
         "back_face_types": {"shadow", "mechanologist", "demi-hero", "equipment", "evo"},
         "counts_in_match_deck": True, "sideboardable": True,
     },
-    CardKey("Teklovossen, the Mechropotent"): {  # back face: not in the vault
-        "legality_source": LegalitySource.COMMUNITY,
+    CardKey("Teklovossen, the Mechropotent"): {  # back face of Singularity
         "is_back_face": True, "is_demi_hero": True, "back_face_types": set(),
         "classes": {"mechanologist"}, "talents": {"shadow"}, "equip_zone": None,
         "is_equipment": False, "counts_toward_decklist": False,
@@ -130,17 +154,16 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
         "classes": {"runeblade"}, "talents": {"elemental"}, "living_legend": True,
         "counts_toward_decklist": False,
     },
-    CardKey("Dash, Inventor Extraordinaire"): {"is_hero": True, "living_legend": True},
     CardKey("Dorinthea Ironsong"): {
         "is_hero": True, "living_legend": False, "legality": CC_ONLY,
     },
-    CardKey("Levia, Redeemed"): {  # front face of a mutual-front pair
+    CardKey("Levia, Redeemed"): {  # front face (the vault names it)
         "is_back_face": False, "is_demi_hero": True, "living_legend": False,
         "back_face_types": {"shadow", "demi-hero", "demon"},
         "flips_to_demi_hero": False, "counts_toward_decklist": True,
         "counts_in_match_deck": False, "sideboardable": False,
     },
-    CardKey("Blasmophet, Levia Consumed"): {  # back face by override
+    CardKey("Blasmophet, Levia Consumed"): {  # its back face
         "is_back_face": True, "is_demi_hero": True, "back_face_types": set(),
         "counts_toward_decklist": False, "sideboardable": False,
     },
@@ -156,7 +179,8 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
         "legality": NEITHER, "banned": NEITHER, "living_legend": True,
     },
     CardKey("Dash, Inventor Extraordinaire"): {  # vault: CC "banned"
-        "legality": NEITHER, "banned": NEITHER,
+        "legality": NEITHER, "banned": NEITHER, "is_hero": True,
+        "living_legend": True,
     },
     CardKey("Nebula Blade"): {  # non-hero Living Legend
         "legality": {Format.CC: False, Format.SAGE: True}, "banned": NEITHER,
@@ -175,6 +199,7 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
     CardKey("Hyper Driver"): {"is_token": True, "counts_toward_decklist": False},
     CardKey("A Drop in the Ocean", Pitch.BLUE): {
         "legendary": True, "talents": {"mystic"}, "classes": set(),
+        "back_face_types": {"mystic", "resource", "chi"},
     },
     CardKey("A Bit off the Side", Pitch.RED): {  # hybrid "Guardian / Warrior"
         "classes": {"guardian", "warrior"},
@@ -183,6 +208,8 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
     },
     CardKey("Comet Storm // Shock", Pitch.RED): {  # split card: not hybrid
         "supertypes": {"wizard", "lightning"}, "hybrid_supertypes": (),
+        "types": {"wizard", "action", "lightning", "instant"},
+        "keywords": {"meld"}, "cost": 2, "defense": 3,  # both halves
     },
     CardKey("Sink Below", Pitch.RED): {"supertypes": set()},  # generic
     CardKey("Glistening Steelblade", Pitch.YELLOW): {
@@ -198,25 +225,68 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
         "counts_toward_decklist": True, "counts_in_match_deck": False,
         "sideboardable": True,
     },
+    CardKey("Soul of Existence", Pitch.PURPLE): {  # the one purple card
+        "types": {"shadow", "resource", "gem"}, "talents": {"shadow"},
+        "legendary": True, "counts_in_match_deck": True, "legality": CC_ONLY,
+    },
+    CardKey("Violent Gusto", Pitch.RED): {  # newer than community v8.2.0
+        "cost": 2, "power": 6, "defense": 3, "keywords": set(),
+        "types": {"generic", "action", "attack"}, "counts_in_match_deck": True,
+    },
+    CardKey("Bravo, Star of the Show"): {  # Essence written with commas
+        "essence": {"earth", "ice", "lightning"},
+        "keywords": {"essence-of-earth-ice-and-lightning", "dominate", "go-again"},
+    },
+    CardKey("Fabric of Spring", Pitch.YELLOW): {
+        "back_face_types": {"generic", "equipment", "chest"},
+        "keywords": {"legendary", "negate"},
+    },
+    CardKey("Fyendal's Spring Tunic"): {  # a back face printed on its own too
+        "is_back_face": False, "is_equipment": True, "equip_zone": EquipZone.CHEST,
+        "counts_toward_decklist": True,
+    },
+    CardKey("Inner Chi"): {  # back face of 12 Mystic cards
+        "is_back_face": True, "types": {"mystic", "resource", "chi"},
+        "counts_toward_decklist": False, "sideboardable": False,
+    },
+    CardKey("Olé", Pitch.BLUE): {  # two vault card ids, one card
+        "types": {"warrior", "attack-reaction"}, "cost": 1, "defense": 3,
+    },
+    CardKey("Marked"): {"types": set(), "is_non_deck": True},
+    CardKey("Treasure Island"): {  # "High Seas Macro - Landmark"
+        "types": {"high-seas", "macro", "landmark"}, "is_non_deck": True,
+    },
 }  # fmt: skip
 
 
-def test_sample_maps_one_card_per_entry(cards: dict[CardKey, Card]) -> None:
-    assert len(cards) == len(load_raw_cards(SAMPLE))
-
-
 @pytest.mark.parametrize("key", EXPECTED, ids=str)
-def test_mapping_sample(cards: dict[CardKey, Card], key: CardKey) -> None:
+def test_vault_csv_mapping(cards: dict[CardKey, Card], key: CardKey) -> None:
+    """Fixture rows -> cards, field by field (double-faced, split, hybrid, ...)."""
     card = cards[key]
     assert card.key == key
     actual = {field: getattr(card, field) for field in EXPECTED[key]}
     assert actual == EXPECTED[key]
 
 
+def test_sample_maps_fronts_and_back_faces(
+    raws: list[RawCard], cards: dict[CardKey, Card]
+) -> None:
+    """One card per card id (Olé's two ids merge) plus one per new back face."""
+    back_faces = {key for key, card in cards.items() if card.is_back_face}
+    assert back_faces == {
+        CardKey("Teklovossen, the Mechropotent"),
+        CardKey("Nitro Mechanoid"),
+        CardKey("Blasmophet, Levia Consumed"),
+        CardKey("Inner Chi"),
+    }
+    assert len(cards) == len(raws) - 1 + len(back_faces)
+
+
 def test_every_card_has_every_format(cards: dict[CardKey, Card]) -> None:
     for card in cards.values():
         assert set(card.legality) == set(Format)
         assert set(card.banned) == set(Format)
+        assert card.legality_source is LegalitySource.VAULT
 
 
 @pytest.mark.parametrize(
@@ -233,31 +303,49 @@ def test_map_pitch(raw: str, pitch: Pitch) -> None:
     assert map_pitch(raw) is pitch
 
 
-def test_purple_card_maps_to_purple() -> None:
-    card = map_card(
-        RawCard.model_validate(_raw("Ball Lightning", "1") | {"pitch": "4"})
-    )
-    assert card.key == CardKey("Ball Lightning", Pitch.PURPLE)
-
-
 @pytest.mark.parametrize(
     ("raw", "value"),
     [("0", 0), ("12", 12), ("", None), ("X", None), ("XX", None), ("X1", None),
-     ("*", None), ("٣", None)],
+     ("*", None), ("\N{ARABIC-INDIC DIGIT THREE}", None)],
 )  # fmt: skip
 def test_map_stat(raw: str, value: int | None) -> None:
     assert map_stat(raw) == value
 
 
-def test_living_legend_and_suspended_are_not_cc_legal() -> None:
-    suspended = RawCard.model_validate(_raw("Goldfin Harpoon") | {"cc_suspended": True})
-    assert map_card(suspended).legality[Format.CC] is False
-    assert map_card(suspended).banned[Format.CC] is False
+@pytest.mark.parametrize(
+    ("raw", "name"),
+    [
+        ("Comet Storm||Shock", "Comet Storm // Shock"),
+        ("Null || Shock", "Null // Shock"),
+        (" Inner Chi ", "Inner Chi"),
+        ("Olé", "Olé"),
+    ],
+)
+def test_map_name(raw: str, name: str) -> None:
+    assert map_name(raw) == name
 
 
-def _vault(name: str, **fields: object) -> VaultCard:
-    data: dict[str, Any] = {"card_id": "x", "name": name, "pitch": 0}
-    return VaultCard.model_validate(data | {"cc": "legal", "sage": "legal"} | fields)
+@pytest.mark.parametrize(
+    ("typebox", "words"),
+    [
+        ("Warrior Weapon - Sword (2H)", {"warrior", "weapon", "sword", "2h"}),
+        ("Generic Attack Reaction", {"generic", "attack-reaction"}),
+        ("Shadow Runeblade Hero - Demon ", {"shadow", "runeblade", "hero", "demon"}),
+        (
+            "Generic Token \N{EN DASH} Disease Aura",
+            {"generic", "token", "disease", "aura"},
+        ),
+        (
+            "Wizard Action||Lightning Instant",
+            {"wizard", "action", "lightning", "instant"},
+        ),
+        ("High Seas Macro - Landmark", {"high-seas", "macro", "landmark"}),
+        ("Omens of the Third Age Macro", {"omens-of-the-third-age", "macro"}),
+        ("", set()),
+    ],
+)
+def test_type_words(typebox: str, words: set[str]) -> None:
+    assert type_words(typebox) == words
 
 
 @pytest.mark.parametrize(
@@ -272,166 +360,99 @@ def _vault(name: str, **fields: object) -> VaultCard:
 def test_vault_status_maps_to_legality_and_ban(
     cc: str, *, legal: bool, banned: bool
 ) -> None:
-    card = map_card(
-        RawCard.model_validate(_raw("Goldfin Harpoon")), vault=_vault("x", cc=cc)
-    )
+    card = map_face(_face("goldfin-harpoon"), vault=_vault(cc=cc))
     assert (card.legality[Format.CC], card.banned[Format.CC]) == (legal, banned)
     assert card.legality_source is LegalitySource.VAULT
 
 
-def test_vault_overrides_community_flags() -> None:
-    raw = RawCard.model_validate(_raw("Kano"))
-    community = map_card(raw)
-    assert community.banned[Format.SAGE]
-    assert community.legality_source is LegalitySource.COMMUNITY
-    vault = map_card(raw, vault=_vault("Kano", cc="not legal"))
-    assert vault.legality == {Format.CC: False, Format.SAGE: True}
-    assert not vault.banned[Format.SAGE]
-
-
 def test_living_legend_banned_in_vault_stays_not_legal() -> None:
     """The vault shows Dash (a Living Legend) as CC "banned"."""
-    raw = RawCard.model_validate(_raw("Dash, Inventor Extraordinaire"))
-    card = map_card(raw, vault=_vault("Dash", cc="banned", sage="not legal"))
+    face = _face("dash-inventor-extraordinaire")
+    retired = _vault(cc="banned", sage="not legal", living_legend=True)
+    card = map_face(face, vault=retired)
     assert (card.legality[Format.CC], card.banned[Format.CC]) == (False, False)
     assert card.living_legend
+    assert not map_face(face, vault=_vault()).living_legend
 
 
-def test_vault_living_legend_flag_marks_new_living_legends() -> None:
-    raw = RawCard.model_validate(_raw("Dorinthea Ironsong"))
-    retired = _vault("Dorinthea Ironsong", cc="banned", living_legend=True)
-    card = map_card(raw, vault=retired)
-    assert card.living_legend
-    assert (card.legality[Format.CC], card.banned[Format.CC]) == (False, False)
-    assert not map_card(raw, vault=_vault("Dorinthea Ironsong")).living_legend
+def test_living_legend_is_only_set_for_heroes() -> None:
+    legend = _vault(cc="not legal", living_legend=True)
+    assert not map_face(_face("nebula-blade"), vault=legend).living_legend
+    assert map_face(_face("dorinthea-ironsong"), vault=legend).living_legend
 
 
-def test_living_legend_legal_in_vault_is_not_retired() -> None:
-    hero = RawCard.model_validate(_raw("Aurora, Shooting Star"))
-    assert map_card(hero).living_legend
-    card = map_card(hero, vault=_vault("Aurora, Shooting Star"))
+def test_living_legend_legal_in_cc_is_not_retired() -> None:
+    card = map_face(_face("aurora-shooting-star"), vault=_vault(living_legend=True))
     assert not card.living_legend
     assert card.legality[Format.CC]
 
 
-def test_cards_missing_from_vault_use_community_flags(
-    cards: dict[CardKey, Card],
-) -> None:
-    missing = {
-        key.name
-        for key, card in cards.items()
-        if card.legality_source is LegalitySource.COMMUNITY
-    }
-    assert missing == {
-        "Teklovossen, the Mechropotent",
-        "Nitro Mechanoid",
-        "Blasmophet, Levia Consumed",
-    }
-    assert all(cards[CardKey(name)].is_back_face for name in missing)
+def test_combined_vault_is_the_most_permissive() -> None:
+    adult = _vault("viserai-the-forsaken", cc="legal", sage="not legal")
+    young = _vault("viserai-between-worlds", cc="not legal", sage="banned")
+    both = combined_vault([adult, young])
+    assert (both.cc, both.sage) == ("legal", "banned")
+    assert combined_vault([adult]) is adult
+    legends = [_vault(living_legend=True), _vault(living_legend=False)]
+    assert not combined_vault(legends).living_legend
 
 
-def test_mutual_front_pair_is_resolved_by_override() -> None:
-    assert MUTUAL_FRONT_BACKS == {"Levia, Redeemed": "Blasmophet, Levia Consumed"}
-    raws = parse_raw_cards(
-        [_raw("Levia, Redeemed"), _raw("Blasmophet, Levia Consumed")]
+def test_shared_back_face_takes_its_fronts_status(cards: dict[CardKey, Card]) -> None:
+    chi = cards[CardKey("Inner Chi")]
+    front = cards[CardKey("A Drop in the Ocean", Pitch.BLUE)]
+    assert chi.legality == front.legality
+
+
+def test_card_missing_from_the_snapshot_fails(raws: list[RawCard]) -> None:
+    index = LegalityIndex(
+        card for card in load_snapshot(SAMPLE_LEGALITY).cards if card.card_id != "kano"
     )
-    cards = map_cards(raws)
-    assert not cards[CardKey("Levia, Redeemed")].is_back_face
-    assert cards[CardKey("Blasmophet, Levia Consumed")].is_back_face
+    with pytest.raises(LegalityError, match=r"1 cards are not in .*: kano"):
+        map_cards(raws, index)
+    with pytest.raises(LegalityError, match=r"cards are not in .*, \.\.\.; the"):
+        map_cards(raws, LegalityIndex([]))
 
 
-def test_mutual_front_pair_with_one_name_missing_fails() -> None:
-    raws = parse_raw_cards([_raw("Levia, Redeemed")])
-    with pytest.raises(ValueError, match="only one of the two"):
-        map_cards(raws)
+def test_same_key_different_cards_fail(raws: list[RawCard]) -> None:
+    ole = next(raw for raw in raws if raw.card_id == "ol-3")
+    other = ole.model_copy(update={"front": ole.front.model_copy(update={"cost": "5"})})
+    with pytest.raises(CardDataError, match=r"Olé \(blue\): conflicting cards"):
+        map_cards([*raws, other], _sample_index())
 
 
-def test_living_legend_is_only_set_for_heroes() -> None:
-    legend = _raw("Goldfin Harpoon") | {"cc_living_legend": True}
-    assert not map_card(RawCard.model_validate(legend)).living_legend
-    hero = _raw("Dorinthea Ironsong") | {"cc_living_legend": True}
-    assert map_card(RawCard.model_validate(hero)).living_legend
+def test_differing_back_faces_of_one_key_fail(raws: list[RawCard]) -> None:
+    drop = _raw("a-drop-in-the-ocean-3--inner-chi-3")
+    assert drop.back is not None
+    back = drop.back.model_copy(update={"textbox": "**Go again**"})
+    kano = _raw("kano").model_copy(update={"back": back})
+    others = [raw for raw in raws if raw.card_id != "kano"]
+    with pytest.raises(CardDataError, match=r"Inner Chi: the back faces .* differ"):
+        map_cards([*others, kano], _sample_index())
 
 
-def test_partial_back_face_is_not_a_back_face() -> None:
-    # A card printed on its own as well as on the back of a DFC is a normal card.
-    raw = _raw("Teklovossen, the Mechropotent")
-    raw["printings"].append({"unique_id": "standalone", "id": "X001", "set_id": "X"})
-    cards = map_cards(parse_raw_cards([_raw("Singularity", "1"), raw]))
-    assert not cards[CardKey("Teklovossen, the Mechropotent")].is_back_face
-
-
-def test_non_dfc_pairs_do_not_link() -> None:
-    front = _raw("Singularity", "1")
-    for printing in front["printings"]:
-        for info in printing["double_sided_card_info"]:
-            info["is_DFC"] = False
-    back = _raw("Teklovossen, the Mechropotent")
-    back["printings"] = [p | {"double_sided_card_info": []} for p in back["printings"]]
-    cards = map_cards(parse_raw_cards([front, back]))
-    assert not cards[CardKey("Singularity", Pitch.RED)].flips_to_demi_hero
-    assert not cards[CardKey("Teklovossen, the Mechropotent")].is_back_face
-
-
-def test_two_back_faces_fail() -> None:
-    front = _raw("Singularity", "1")
-    nitro = _raw("Nitro Mechanoid")
-    extra = json.loads(json.dumps(front["printings"][0]))
-    extra["unique_id"] = "second-front"
-    extra["double_sided_card_info"][0]["other_face_unique_id"] = nitro["printings"][0][
-        "unique_id"
-    ]
-    front["printings"].append(extra)
-    raws = [front, _raw("Teklovossen, the Mechropotent"), nitro]
-    with pytest.raises(ValueError, match="more than one back face"):
-        map_cards(parse_raw_cards(raws))
-
-
-def test_duplicate_key_identical_is_merged() -> None:
-    raw = _raw("Goldfin Harpoon")
-    assert len(map_cards(parse_raw_cards([raw, raw]))) == 1
-
-
-def test_duplicate_key_conflict_fails() -> None:
-    raw = _raw("Goldfin Harpoon")
-    with pytest.raises(ValueError, match="conflicting"):
-        map_cards(parse_raw_cards([raw, raw | {"power": "5"}]))
+def test_back_face_named_like_its_front_is_the_front() -> None:
+    """The vault repeats Min, Genius as its own back face: no back-face card."""
+    kano = _raw("kano")
+    looped = kano.model_copy(update={"back": kano.front})
+    cards = map_cards([looped], _sample_index())
+    assert list(cards) == [CardKey("Kano")]
+    assert not cards[CardKey("Kano")].is_back_face
+    assert cards[CardKey("Kano")].back_face_types == cards[CardKey("Kano")].types
 
 
 @pytest.mark.parametrize(
-    ("types", "what"),
-    [(["Generic", "Equipment", "Head", "Chest"], "zone"),
-     (["Generic", "Weapon", "1H", "2H"], "hand use")],
+    ("typebox", "what"),
+    [("Generic Equipment - Head Chest", "zone"),
+     ("Generic Weapon - Sword (1H) (2H)", "hand use")],
 )  # fmt: skip
-def test_ambiguous_zone_or_hand_fails(types: list[str], what: str) -> None:
-    raw = RawCard.model_validate(_raw("Goldfin Harpoon") | {"types": types})
-    with pytest.raises(ValueError, match=what):
-        map_card(raw)
+def test_ambiguous_zone_or_hand_fails(typebox: str, what: str) -> None:
+    with pytest.raises(CardDataError, match=what):
+        map_face(_face("goldfin-harpoon", typebox=typebox), vault=_vault())
 
 
 def test_classes_and_talents_do_not_overlap() -> None:
     assert CLASSES.isdisjoint(TALENTS)
     assert "generic" not in CLASSES
-
-
-def _pinned_card_json() -> Path | None:
-    version_file = PINNED_DIR / "VERSION"
-    if not version_file.exists():
-        return None
-    path = PINNED_DIR / version_file.read_text(encoding="utf-8").strip() / "card.json"
-    return path if path.exists() else None
-
-
-def test_essence_split_at_commas_is_joined() -> None:
-    """card.json splits "Essence of Earth, Ice, and Lightning" at its commas."""
-    raw = _raw("Aurora, Shooting Star") | {
-        "card_keywords": ["Essence of Earth", "Ice", "and Lightning", "Go again"]
-    }
-    assert map_card(RawCard.model_validate(raw)).essence == {
-        "earth",
-        "ice",
-        "lightning",
-    }
 
 
 def test_named_heroes(cards: dict[CardKey, Card]) -> None:
@@ -444,19 +465,17 @@ def test_named_heroes(cards: dict[CardKey, Card]) -> None:
 
 
 def test_hero_monikers() -> None:
-    raws = [
-        RawCard.model_validate(_raw(name))
-        for name in ("Scurv, Stowaway", "Kano", "Dorinthea Ironsong", "Parry Blade")
+    faces = [
+        _raw(card_id).front
+        for card_id in ("scurv-stowaway", "kano", "dorinthea-ironsong", "parry-blade")
     ]
-    assert hero_monikers(raws) == {"scurv", "kano", "dorinthea-ironsong"}
+    assert hero_monikers(faces) == {"scurv", "kano", "dorinthea-ironsong"}
 
 
 def test_hero_monikers_include_specializations() -> None:
     """Specialization keywords add monikers that are only part of a name."""
-    steelblade = RawCard.model_validate(_raw("Glistening Steelblade", "2"))
-    two = steelblade.model_copy(
-        update={"card_keywords": ["Dromai or Fai Specialization"]}
-    )
+    steelblade = _face("glistening-steelblade-2")
+    two = steelblade.model_copy(update={"textbox": "**Dromai or Fai Specialization**"})
     assert hero_monikers([steelblade, two]) == {"dorinthea", "dromai", "fai"}
 
 
@@ -464,7 +483,7 @@ MONIKERS = frozenset({"scurv", "arakni", "ser-boltyn", "kassai-of-the-golden-san
 
 
 @pytest.mark.parametrize(
-    ("type_text", "expected"),
+    ("typebox", "expected"),
     [
         ("Scurv Companion - Off-Hand Ally", {"scurv"}),
         ("Arakni Mentor", {"arakni"}),
@@ -472,113 +491,114 @@ MONIKERS = frozenset({"scurv", "arakni", "ser-boltyn", "kassai-of-the-golden-san
         ("Kassai of the Golden Sand Ally", {"kassai-of-the-golden-sand"}),
         ("Omens of the Third Age Macro", set()),  # "of", "the" are no monikers
         ("Ser - Boltyn Ally", set()),  # a run does not cross a separator
+        ("Ser||Boltyn Ally", set()),  # nor the halves of a split card
         ("Generic Action - Attack", set()),
     ],
 )
-def test_map_named_heroes(type_text: str, expected: set[str]) -> None:
-    raw = RawCard.model_validate(_raw("Sticky Fingers") | {"type_text": type_text})
-    assert map_named_heroes(raw, MONIKERS) == expected
+def test_map_named_heroes(typebox: str, expected: set[str]) -> None:
+    face = _face("sticky-fingers", typebox=typebox)
+    assert map_named_heroes(face, MONIKERS) == expected
 
 
 def test_heroes_name_no_hero() -> None:
-    hero = RawCard.model_validate(_raw("Scurv, Stowaway"))
+    hero = _face("scurv-stowaway")
     assert map_named_heroes(hero, frozenset({"scurv", "pirate"})) == frozenset()
 
 
 @pytest.mark.parametrize(
-    "type_text",
+    "typebox",
     [
         "Guardian / Action",  # right side has no supertype
-        "Guardian / Wizard Action",  # sides differ from the types
         "Guardian Action / Warrior",  # left side is not only supertypes
-        "Guardian / Warrior Action // Generic Instant",  # hybrid split card
+        "Guardian / Warrior Action||Generic Instant",  # hybrid split card
     ],
 )
-def test_unreadable_hybrid_type_line_fails(type_text: str) -> None:
-    raw = _raw("A Bit off the Side", "1") | {"type_text": type_text}
-    with pytest.raises(ValueError, match="hybrid type line"):
-        map_card(RawCard.model_validate(raw))
+def test_unreadable_hybrid_type_line_fails(typebox: str) -> None:
+    face = _face("a-bit-off-the-side-1", typebox=typebox)
+    with pytest.raises(CardDataError, match="hybrid type line"):
+        map_face(face, vault=_vault())
+
+
+NOT_TALENT_WORDS = frozenset({"Arakni", "Puffin", "Scurv"})
+"""Words of the vault's talent column that are hero monikers, not talents."""
+
+SET_NAME_WORDS = frozenset({"Omens of the Third Age", "Outbreak", "Rosetta"})
+"""Words of the vault's talent column that are set names (Macro and token types)."""
 
 
 @pytest.mark.slow
-def test_map_full_pinned_card_json() -> None:
-    path = _pinned_card_json()
+def test_vault_class_and_talent_columns_are_known() -> None:
+    """A new class or talent in the card data fails here (extend the lists)."""
+    path = downloaded_card_csv()
     if path is None:
-        pytest.skip("pinned card.json not downloaded (scripts/fetch_cards.py)")
-    raws = load_raw_cards(path)
-    cards = map_cards(raws, LegalityIndex(load_pinned_snapshot(PINNED_DIR).cards))
-    assert len(cards) == len(raws)
-    back_faces = {card.key.name for card in cards.values() if card.is_back_face}
-    assert {"Teklovossen, the Mechropotent", "Nitro Mechanoid"} <= back_faces
-    for front, back in MUTUAL_FRONT_BACKS.items():
-        assert back in back_faces
-        assert front not in back_faces
-        assert cards[CardKey(front)].back_face_types == cards[CardKey(back)].types
+        pytest.skip("card data not downloaded (scripts/fetch_cards.py)")
+    classes: set[str] = set()
+    talents: set[str] = set()
+    for raw in load_raw_cards(path):
+        for face in (raw.front, raw.back):
+            if face is not None:
+                classes.update(face.classes)
+                talents.update(face.talents)
+    assert {to_slug(word) for word in classes} - CLASSES == {"generic"}
+    unknown = talents - NOT_TALENT_WORDS - SET_NAME_WORDS
+    assert {to_slug(word) for word in unknown} <= TALENTS
+
+
+@pytest.mark.slow
+def test_map_downloaded_card_data(pinned_card_db: CardDatabase) -> None:
+    """Invariants of the real data (it changes under the test: no exact counts)."""
+    cards = {card.key: card for card in pinned_card_db}
+    back_faces = {key.name for key, card in cards.items() if card.is_back_face}
+    assert {
+        "Teklovossen, the Mechropotent",
+        "Nitro Mechanoid",
+        "Blasmophet, Levia Consumed",
+        "Inner Chi",
+    } <= back_faces
+    assert "Fyendal's Spring Tunic" not in back_faces  # also printed on its own
+    levia = cards[CardKey("Levia, Redeemed")]
+    assert not levia.is_back_face
+    assert levia.back_face_types == cards[CardKey("Blasmophet, Levia Consumed")].types
     assert all(card.is_hero for card in cards.values() if card.living_legend)
-    # 18 in community v8.2.0, plus 8 new ones the vault shows (e.g. Dash I/O).
-    assert sum(card.living_legend for card in cards.values()) == 26
     assert cards[CardKey("Dash I/O")].living_legend
-    # Name normalization for vault matching never merges two community cards.
-    assert len({vault_key(key.name, key.pitch) for key in cards}) == len(cards)
-    # Cards the vault lacks: back faces, plus KNOWN_MISSING in fetch_legality.py.
-    fallback = {
-        card.key.name
-        for card in cards.values()
-        if card.legality_source is LegalitySource.COMMUNITY and not card.is_back_face
-    }
-    assert fallback == {"Bank Breaker", "Inner Chi", "Intellect Penalty"}
-    sage = {card.key.name: card for card in cards.values() if card.is_hero}
-    for name in ("Chane", "Briar", "Oldhim", "Oscilio"):
-        assert sage[name].banned[Format.SAGE]
+    heroes = {card.key.name: card for card in cards.values() if card.is_hero}
+    for name in ("Chane", "Briar", "Oldhim", "Oscilio"):  # benched in SAGE
+        assert heroes[name].banned[Format.SAGE]
     for name in ("Kano", "Kayo", "Ira, Crimson Haze"):
-        assert sage[name].legality[Format.SAGE]
-        assert not sage[name].banned[Format.SAGE]
-    for name in (  # legal in neither format, no Living Legend (owner-verified)
-        "Brutus, Summa Rudis",
-        "Ruu'di, Gem Keeper",
-        "Taipanis, Dracai of Judgement",
-        "The Librarian, Magister of History",
-        "Theryon, Magister of Justice",
-    ):
-        assert sage[name].legality == {Format.CC: False, Format.SAGE: False}
-        assert not sage[name].living_legend
-        assert sage[name].legality_source is LegalitySource.VAULT
-    assert "Fyendal's Spring Tunic" not in back_faces
-    flips = [card.key.name for card in cards.values() if card.flips_to_demi_hero]
-    assert flips == ["Singularity"]
-    hybrids = {card.key.name for card in cards.values() if card.hybrid_supertypes}
-    assert len(hybrids) == 82
-    essence = {card.key.name for card in cards.values() if card.essence}
-    assert len(essence) == 19
-    assert cards[CardKey("Bravo, Star of the Show")].essence == {
-        "earth",
-        "ice",
-        "lightning",
-    }
-    deck_equipment = [card for card in cards.values() if card.is_deck_equipment]
-    assert len(deck_equipment) == 25 + 13
-    assert all(card.counts_in_match_deck for card in deck_equipment)
-    perched = sorted(card.key.name for card in cards.values() if card.is_perched)
-    assert perched == ["Polly Cranka", "Sticky Fingers"]
+        assert heroes[name].legality[Format.SAGE]
+        assert not heroes[name].banned[Format.SAGE]
+    flips = {card.key for card in cards.values() if card.flips_to_demi_hero}
+    assert CardKey("Singularity", Pitch.RED) in flips
+    assert all(cards[key].counts_in_match_deck for key in flips)
+    for card in cards.values():
+        if card.hybrid_supertypes:
+            first, second = card.hybrid_supertypes
+            assert first
+            assert second
+            assert first | second == card.supertypes, card.key
+        assert card.essence <= SUPERTYPES
+        assert not card.essence or card.is_hero, card.key
+        if card.is_hero:
+            assert card.key.pitch is Pitch.WHITE
+        if card.is_deck_equipment:  # Evo cards, Necromancer action equipment
+            assert card.counts_in_match_deck
+        # Every card with a hand use is a loadout item, deck equipment or back face.
+        if card.hand_use is not None:
+            assert (
+                card.is_equipment
+                or card.is_weapon
+                or card.is_deck_equipment
+                or card.is_back_face
+            ), card.key
+    assert sum(bool(card.hybrid_supertypes) for card in cards.values()) > 0
+    bravo = cards[CardKey("Bravo, Star of the Show")]
+    assert bravo.essence == {"earth", "ice", "lightning"}
+    perched = {card.key.name for card in cards.values() if card.is_perched}
+    assert {"Polly Cranka", "Sticky Fingers"} <= perched
     named = {
         card.key.name: card.named_heroes for card in cards.values() if card.named_heroes
     }
-    assert named == {
-        "Polly Cranka": {"puffin"},
-        "Sticky Fingers": {"scurv"},
-        "The Hand that Pulls the Strings": {"arakni"},
-    }
-    # Every card with a hand use is a loadout item, deck equipment or back face.
-    assert not [
-        card.key
-        for card in cards.values()
-        if card.hand_use is not None
-        and not (
-            card.is_equipment
-            or card.is_weapon
-            or card.is_deck_equipment
-            or card.is_back_face
-        )
-    ]
-    assert all(card.key.pitch is Pitch.WHITE for card in cards.values() if card.is_hero)
-    assert all(card.classes <= CLASSES for card in cards.values())
+    assert named["Polly Cranka"] == {"puffin"}
+    assert named["Sticky Fingers"] == {"scurv"}
+    assert named["The Hand that Pulls the Strings"] == {"arakni"}
+    assert cards[CardKey("Soul of Existence", Pitch.PURPLE)].counts_in_match_deck

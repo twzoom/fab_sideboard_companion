@@ -83,7 +83,7 @@ CLASSES = frozenset(
         "wizard",
     }
 )
-"""Every FaB class, as type slugs (taken from the type words of card.json v8.2.0).
+"""Every FaB class, as type slugs (the class words of the card data).
 
 ``generic`` is not a class: generic cards have no class. Hero subtypes such as
 ``pit-fighter`` and ally subtypes such as ``mercenary`` are not classes either.
@@ -106,7 +106,7 @@ TALENTS = frozenset(
         "shadow",
     }
 )
-"""Every FaB talent, as type slugs (taken from the type words of card.json v8.2.0).
+"""Every FaB talent, as type slugs (the talent words of the card data).
 
 Extend this list when a card-data update brings a new talent.
 """
@@ -119,14 +119,14 @@ _PLAYABLE_TYPES = frozenset({"action", "instant"})
 """Card types played from the deck; equipment with one of them is a deck card."""
 
 _NON_DECK_TYPES = frozenset({"macro", "placeholder-card", "event"})
-"""Types of card.json entries that are not playable cards."""
+"""Types of card data entries that are not playable cards."""
 
 type SlugSet = Annotated[frozenset[str], AfterValidator(_check_slugs)]
 """Set of lowercase slugs, e.g. ``{"action", "attack-reaction"}``."""
 
 
 class Card(BaseModel):
-    """One card from the pinned card database (never edited by hand).
+    """One card from the card database (never edited by hand).
 
     ``types`` holds every word of the type line as a slug: class, talent, card
     type and subtypes alike (``{"mechanologist", "action", "equipment", "evo",
@@ -255,7 +255,7 @@ class Card(BaseModel):
 
     @property
     def is_non_deck(self) -> bool:
-        """A card.json entry that is not a playable card.
+        """A card data entry that is not a playable card.
 
         Macros, events, placeholder cards and entries with an empty type line
         (status markers such as ``Marked``): some are format legal in the data,

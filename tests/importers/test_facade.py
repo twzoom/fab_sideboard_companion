@@ -281,14 +281,14 @@ def test_mismatched_exports_stop(
 
 @pytest.mark.slow
 def test_unknown_card_fails(
-    pinned_card_db: CardDatabase, soul_text: str, soul_pdf_path: Path
+    db_without_soul: CardDatabase, soul_text: str, soul_pdf_path: Path
 ) -> None:
     with pytest.raises(ImportFailedError) as text_failure:
-        parse_exports(pinned_card_db, text=soul_text)
+        parse_exports(db_without_soul, text=soul_text)
     assert any("Soul of Existence" in p for p in text_failure.value.problems)
     assert all(p.startswith("line ") for p in text_failure.value.problems)
     with pytest.raises(ImportFailedError) as pdf_failure:
-        parse_exports(pinned_card_db, pdf=soul_pdf_path)
+        parse_exports(db_without_soul, pdf=soul_pdf_path)
     assert any("Soul of Existence" in p for p in pdf_failure.value.problems)
     assert any(p.startswith("page ") for p in pdf_failure.value.problems)
     assert str(pdf_failure.value).startswith("The PDF export can't be imported")
@@ -298,10 +298,10 @@ def test_unknown_card_fails(
 
 @pytest.mark.slow
 def test_both_exports_errors_reported_together(
-    pinned_card_db: CardDatabase, soul_text: str
+    db_without_soul: CardDatabase, soul_text: str
 ) -> None:
     with pytest.raises(ImportFailedError) as failure:
-        parse_exports(pinned_card_db, text=soul_text, pdf=b"%PDF-1.4 broken")
+        parse_exports(db_without_soul, text=soul_text, pdf=b"%PDF-1.4 broken")
     assert "text export" in str(failure.value)
     assert "PDF export" in str(failure.value)
 

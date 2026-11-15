@@ -57,7 +57,11 @@ def click(app: AppTest, label: str) -> AppTest:
 
 def read_text(app: AppTest, name: str) -> AppTest:
     """Paste a fixture text export into the import box and read it."""
-    text = (FABRARY / name).read_text(encoding="utf-8")
+    return paste_text(app, (FABRARY / name).read_text(encoding="utf-8"))
+
+
+def paste_text(app: AppTest, text: str) -> AppTest:
+    """Paste a text export into the import box and read it."""
     app.text_area(key=state.IMPORT_TEXT).input(text).run()
     return click(app, "Read exports")
 
@@ -96,7 +100,7 @@ def test_missing_card_data_blocks_the_app(monkeypatch: pytest.MonkeyPatch) -> No
         msg = "card data version not found; run scripts/fetch_cards.py"
         raise CardDataMissingError(msg)
 
-    monkeypatch.setattr(services, "pinned_version", missing)
+    monkeypatch.setattr(services, "installed_version", missing)
     app = start()
     assert app.error[0].value.startswith("**The card data can't be loaded.**")
     assert len(app.sidebar.button) == 0
@@ -121,7 +125,7 @@ def test_backup_notice_survives_a_card_data_error(
         msg = "card data version not found; run scripts/fetch_cards.py"
         raise CardDataMissingError(msg)
 
-    monkeypatch.setattr(services, "pinned_version", missing)
+    monkeypatch.setattr(services, "installed_version", missing)
     app = start()
     assert app.error[0].value.startswith("**The card data can't be loaded.**")
     assert backup.name in app.info[0].value
@@ -158,7 +162,7 @@ def test_test_db_banner_shows_on_the_card_data_error_screen(
         msg = "card data version not found; run scripts/fetch_cards.py"
         raise CardDataMissingError(msg)
 
-    monkeypatch.setattr(services, "pinned_version", missing)
+    monkeypatch.setattr(services, "installed_version", missing)
     app = start()
     assert app.warning[0].value.startswith(f"**{TEST_DB_BANNER}**")
     assert app.error[0].value.startswith("**The card data can't be loaded.**")
@@ -292,11 +296,16 @@ def create_cindra() -> AppTest:
 
 @pytest.mark.slow
 def test_import_failure_lists_the_problems(pinned_card_db: CardDatabase) -> None:
-    app = read_text(start(), "soul_of_existence.txt")
+    text = (FABRARY / "soul_of_existence.txt").read_text(encoding="utf-8")
+    unknown = "".join(f"1x Unreal Card {number} (red)\n" for number in range(8))
+    soul = "1x Soul of Existence (purple)\n"
+    text = text.replace("Boneseer Skullcap", "Boneseer Skullcrown")
+    text = text.replace(soul, soul + unknown)
+    app = paste_text(start(), text)
     body = app.error[0].value
     assert body.startswith("**The text export can't be imported:**")
-    assert "line 6: unknown card: Boneseer Skullcap" in body
-    assert [e.label for e in app.main.expander] == ["Show all 12 problems"]
+    assert "line 6: unknown card: Boneseer Skullcrown" in body
+    assert [e.label for e in app.main.expander] == ["Show all 9 problems"]
     assert [t.value for t in app.title] == ["Import or sync a deck"]
 
 

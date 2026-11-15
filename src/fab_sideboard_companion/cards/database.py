@@ -1,26 +1,39 @@
-"""The pinned card database: lookups by key or name, legal heroes per format.
+"""The card database: lookups by key or name, legal heroes per format.
 
-Card data comes from the pinned community ``card.json``; legality and bans come
-from the pinned official card vault snapshot (``cards/legality.py``).
+Card data comes from the official card vault's ``public_card_data.csv``,
+downloaded at setup by ``scripts/fetch_cards.py`` into
+``data/cards/<version>/`` (never committed); legality and bans come from the
+pinned vault legality snapshot (``cards/legality.py``).
+
+Layout of ``data/cards``:
+
+* ``VERSION``: the version in use, ``vault-YYYY-MM-DD-<first 8 hex of the
+  CSV's SHA-256>`` (download date, content hash).
+* ``<version>/public_card_data.csv``: the card data.
+* ``<version>/SHA256SUMS``: ``<sha256>  public_card_data.csv`` (``sha256sum``
+  format), written with the download. ``load`` checks it, so a truncated or
+  edited file never loads.
 """
 
 import difflib
 import hashlib
 import re
+import unicodedata
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
 from fab_sideboard_companion.cards.legality import (
-    LegalityError,
     LegalityIndex,
     LegalitySnapshot,
     load_pinned_snapshot,
     load_snapshot,
 )
 from fab_sideboard_companion.cards.mapping import map_cards
-from fab_sideboard_companion.cards.schema import load_raw_cards
+from fab_sideboard_companion.cards.schema import CardDataError, load_raw_cards
 
 if TYPE_CHECKING:
+    import datetime as dt
     from collections.abc import Iterable, Iterator, Mapping
 
     from fab_sideboard_companion.cards.schema import RawCard
@@ -30,22 +43,30 @@ if TYPE_CHECKING:
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[3] / "data" / "cards"
 """``data/cards`` of the project checkout (the package uses a src layout)."""
 
-CARD_POINTER = "card.sha256"
-"""File in ``data/cards`` pinning each card.json: ``<sha256>  <version>/card.json``."""
+CARD_FILE = "public_card_data.csv"
+"""The card data file in ``data/cards/<version>/``."""
+
+HASH_FILE = "SHA256SUMS"
+"""The local hash file in ``data/cards/<version>/`` (``sha256sum`` format)."""
 
 VERSION_FILE = "VERSION"
 """File in ``data/cards`` naming the card data version in use (``fetch_cards.py``)."""
 
+VERSION_PATTERN = re.compile(r"vault-\d{4}-\d{2}-\d{2}-(?P<hash>[0-9a-f]{8})")
+"""A card data version: ``vault-YYYY-MM-DD-<first 8 hex of the SHA-256>``."""
+
+_HASH_LINE = re.compile(r"(?P<sha256>[0-9a-f]{64}) [ *](?P<name>\S.*)")
 _MAX_SUGGESTIONS = 3
 _CUTOFF = 0.6
+_QUOTES = re.compile(
+    "[\"'`\N{LEFT SINGLE QUOTATION MARK}\N{RIGHT SINGLE QUOTATION MARK}"
+    "\N{LEFT DOUBLE QUOTATION MARK}\N{RIGHT DOUBLE QUOTATION MARK}]"
+)
+_DASHES = re.compile("[-\N{HYPHEN}-\N{HORIZONTAL BAR}]")
 
 
 class CardDataMissingError(FileNotFoundError):
-    """The pinned ``card.json`` has not been downloaded."""
-
-
-class CardDataError(ValueError):
-    """The card data is not the pinned file, or its pin is missing or malformed."""
+    """The card data has not been downloaded."""
 
 
 class UnknownCardError(LookupError):
@@ -65,16 +86,25 @@ class UnknownCardError(LookupError):
         super().__init__(msg)
 
 
-def _check_card_data(path: Path) -> None:
-    if not path.is_file():
-        msg = (
-            f"card data not found at {path}; "
-            "run `uv run python scripts/fetch_cards.py` to download it"
-        )
-        raise CardDataMissingError(msg)
+def loose_name(name: str) -> str:
+    """Return a card name compared loosely (owner decision 2026-11-15).
+
+    Case, accents, quotes and apostrophes, hyphens and dashes (as spaces)
+    and repeated spaces are ignored: ``"Olé"`` and ``"ole"`` match, as do
+    ``"Bolt'n Shot"`` and ``"Bolt'n' Shot"``.
+    """
+    text = unicodedata.normalize("NFKD", name.casefold())
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    text = _DASHES.sub(" ", _QUOTES.sub("", text))
+    return " ".join(text.split())
 
 
-def pinned_version(data_dir: Path | None = None) -> str:
+def card_data_version(fetched: dt.date, sha256: str) -> str:
+    """Return the version of card data downloaded on ``fetched`` with ``sha256``."""
+    return f"vault-{fetched.isoformat()}-{sha256[:8]}"
+
+
+def installed_version(data_dir: Path | None = None) -> str:
     """Return the card data version in use, from ``<data_dir>/VERSION``.
 
     ``data_dir`` defaults to ``data/cards``. ``scripts/fetch_cards.py`` writes
@@ -99,56 +129,63 @@ def pinned_version(data_dir: Path | None = None) -> str:
     return version
 
 
-def pinned_card_sha256(data_dir: Path, version: str) -> str:
-    """Return the pinned SHA-256 of ``<version>/card.json`` from ``card.sha256``.
-
-    ``data_dir/card.sha256`` is tracked and in ``sha256sum`` format, one line
-    per pinned version. ``scripts/fetch_cards.py`` checks downloads against it.
+def read_hash_file(path: Path) -> dict[str, str]:
+    """Return file name -> SHA-256 from a ``sha256sum``-format file.
 
     Raises:
-        CardDataError: if the file is missing or malformed, or has no line for
-            ``version``.
+        CardDataError: if the file is missing or a line is malformed.
 
     """
-    pointer = data_dir / CARD_POINTER
-    if not pointer.is_file():
-        msg = f"card data pin not found at {pointer}"
+    if not path.is_file():
+        msg = f"card data hash file not found at {path}"
         raise CardDataError(msg)
-    pins: dict[str, str] = {}
-    for line in pointer.read_text(encoding="utf-8").splitlines():
-        parts = line.split()
-        if not parts:
+    hashes: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
             continue
-        if len(parts) != len(("sha256", "path")) or not re.fullmatch(
-            r"[0-9a-f]{64}", parts[0]
-        ):
-            msg = f"{pointer}: expected lines '<sha256>  <version>/card.json'"
+        match = _HASH_LINE.fullmatch(line.strip())
+        if match is None:
+            msg = f"{path}: expected lines '<sha256>  <file name>'"
             raise CardDataError(msg)
-        pins[parts[1]] = parts[0]
-    expected = pins.get(f"{version}/card.json")
-    if expected is None:
-        msg = f"{pointer}: no pinned SHA-256 for {version}/card.json"
-        raise CardDataError(msg)
-    return expected
+        hashes[match["name"]] = match["sha256"]
+    return hashes
 
 
 def check_card_data(data_dir: Path, version: str) -> Path:
-    """Check ``<data_dir>/<version>/card.json`` against its pin; return its path.
+    """Check ``<data_dir>/<version>/public_card_data.csv``; return its path.
+
+    The file's SHA-256 must match the version folder's ``SHA256SUMS`` and the
+    hash part of ``version``.
 
     Raises:
         CardDataMissingError: if the file has not been downloaded.
-        CardDataError: if the pin is missing, or the file does not match it
-            (partly downloaded, edited by hand, or another version).
+        CardDataError: if ``version`` is malformed, the hash file is missing or
+            malformed, or the file does not match it (partly downloaded or
+            edited by hand).
 
     """
-    path = data_dir / version / "card.json"
-    _check_card_data(path)
-    expected = pinned_card_sha256(data_dir, version)
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    if digest != expected:
+    match = VERSION_PATTERN.fullmatch(version)
+    if match is None:
+        msg = f"card data version {version!r} is not vault-YYYY-MM-DD-<8 hex>"
+        raise CardDataError(msg)
+    folder = data_dir / version
+    path = folder / CARD_FILE
+    if not path.is_file():
         msg = (
-            f"{path}: SHA-256 mismatch: expected {expected}, got {digest}; "
-            "run `uv run python scripts/fetch_cards.py` to download it again"
+            f"card data not found at {path}; "
+            "run `uv run python scripts/fetch_cards.py` to download it"
+        )
+        raise CardDataMissingError(msg)
+    expected = read_hash_file(folder / HASH_FILE).get(CARD_FILE)
+    if expected is None:
+        msg = f"{folder / HASH_FILE}: no SHA-256 for {CARD_FILE}"
+        raise CardDataError(msg)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest != expected or not digest.startswith(match["hash"]):
+        msg = (
+            f"{path}: SHA-256 {digest} does not match {expected} (version "
+            f"{version}); run `uv run python scripts/fetch_cards.py` to download "
+            "it again"
         )
         raise CardDataError(msg)
     return path
@@ -158,8 +195,9 @@ class CardDatabase:
     """Read-only card database over ``dict[CardKey, Card]``.
 
     Back faces stay gettable by key and name; ``heroes`` leaves them out.
-    ``version`` names the card data (``load`` sets it to the pinned version,
-    e.g. ``v8.2.0``); ``None`` for unversioned data such as test fixtures.
+    ``version`` names the card data (``load`` sets it, e.g.
+    ``vault-2026-11-15-1a2b3c4d``); ``None`` for unversioned data such as test
+    fixtures.
     """
 
     def __init__(
@@ -169,32 +207,37 @@ class CardDatabase:
         self._version = version
         self._cards = dict(cards)
         self._keys_by_name: dict[str, list[CardKey]] = {}
-        self._names_by_folded: dict[str, str] = {}
+        self._names_by_loose: dict[str, list[str]] = {}
         for key in sorted(self._cards):
+            if key.name not in self._keys_by_name:
+                loose = self._names_by_loose.setdefault(loose_name(key.name), [])
+                loose.append(key.name)
             self._keys_by_name.setdefault(key.name, []).append(key)
-            self._names_by_folded.setdefault(key.name.casefold(), key.name)
 
     @classmethod
     def from_path(
         cls,
         path: Path,
-        legality: Path | LegalitySnapshot | None = None,
+        legality: Path | LegalitySnapshot,
         *,
         version: str | None = None,
     ) -> Self:
-        """Load a ``card.json`` file, with legality from a vault snapshot.
+        """Load a card data CSV, with legality from a vault snapshot.
 
-        ``legality`` is a snapshot file or a loaded snapshot; without one, every
-        card uses the community legality flags. The file is not hash-checked
-        (test fixtures use this); ``load`` checks the pinned data. ``version``
-        becomes the database's ``version``.
+        ``legality`` is a snapshot file or a loaded snapshot. The CSV is not
+        hash-checked (test fixtures use this); ``load`` checks the downloaded
+        data. ``version`` becomes the database's ``version``.
 
         Raises:
             CardDataMissingError: if the file does not exist.
+            CardDataError: if the data is malformed (``schema``, ``mapping``).
+            LegalityError: if a card is not in the snapshot.
 
         """
-        _check_card_data(path)
-        if legality is not None and not isinstance(legality, LegalitySnapshot):
+        if not path.is_file():
+            msg = f"card data not found at {path}"
+            raise CardDataMissingError(msg)
+        if not isinstance(legality, LegalitySnapshot):
             legality = load_snapshot(legality)
         return cls.from_raw(load_raw_cards(path), legality, version=version)
 
@@ -202,44 +245,32 @@ class CardDatabase:
     def from_raw(
         cls,
         raws: Iterable[RawCard],
-        legality: LegalitySnapshot | None = None,
+        legality: LegalitySnapshot,
         *,
         version: str | None = None,
     ) -> Self:
         """Map raw cards (``RawCard`` objects) and index them."""
-        index = None if legality is None else LegalityIndex(legality.cards)
-        return cls(map_cards(raws, index), version=version)
+        return cls(map_cards(raws, LegalityIndex(legality.cards)), version=version)
 
     @classmethod
     def load(cls, version: str, base_dir: Path | None = None) -> Self:
-        """Load ``<base_dir>/<version>/card.json`` (default: ``data/cards``).
+        """Load ``<base_dir>/<version>/public_card_data.csv`` (default: ``data/cards``).
 
-        The database's ``version`` is ``version``.
-
-        ``card.json`` must match its SHA-256 pinned in ``<base_dir>/card.sha256``;
-        legality comes from the snapshot pinned in ``<base_dir>/legality.sha256``,
-        which must have been fetched for ``version`` (its ``community_version``):
-        otherwise cards new in ``version`` would silently fall back to the
-        community legality (owner decision 2026-11-12: a hard error).
+        The database's ``version`` is ``version``. The CSV must match its
+        local hash file (``check_card_data``); legality comes from the snapshot
+        pinned in ``<base_dir>/legality.sha256``.
 
         Raises:
-            CardDataMissingError: if ``card.json`` has not been downloaded.
-            CardDataError: if ``card.json`` does not match its pinned SHA-256.
-            LegalityError: if the pinned snapshot is missing, was altered, or
-                was fetched for another card data version.
+            CardDataMissingError: if the card data has not been downloaded.
+            CardDataError: if the card data does not match its hash or is
+                malformed.
+            LegalityError: if the pinned snapshot is missing or was altered, or
+                a card is not in it.
 
         """
         data_dir = base_dir or DEFAULT_DATA_DIR
         path = check_card_data(data_dir, version)
-        snapshot = load_pinned_snapshot(data_dir)
-        if snapshot.community_version != version:
-            msg = (
-                f"legality snapshot was fetched for card data "
-                f"{snapshot.community_version}, not {version}; run "
-                "`uv run python scripts/fetch_legality.py` to fetch a new one"
-            )
-            raise LegalityError(msg)
-        return cls.from_path(path, snapshot, version=version)
+        return cls.from_path(path, load_pinned_snapshot(data_dir), version=version)
 
     @property
     def version(self) -> str | None:
@@ -259,7 +290,7 @@ class CardDatabase:
         return iter(sorted(self._cards.values(), key=lambda card: card.key))
 
     def get(self, key: CardKey) -> Card:
-        """Return the card for a key.
+        """Return the card for a key (exact name).
 
         Raises:
             UnknownCardError: with the other pitches of the name, or similar names.
@@ -273,28 +304,59 @@ class CardDatabase:
             raise UnknownCardError(str(key), [str(other) for other in same_name])
         raise UnknownCardError(str(key), self.suggest(key.name))
 
+    def find(self, key: CardKey) -> Card:
+        """Return the card for a key, matching its name like ``by_name``.
+
+        ``CardKey("ole", Pitch.BLUE)`` finds ``Olé`` (blue).
+
+        Raises:
+            UnknownCardError: as ``get`` does for the matched name, or with
+                similar names when no name matches.
+
+        """
+        if key in self._cards:
+            return self._cards[key]
+        name = self.real_name(key.name)
+        if name is None:
+            raise UnknownCardError(str(key), self.suggest(key.name))
+        return self.get(replace(key, name=name))
+
+    def real_name(self, name: str) -> str | None:
+        """Return the card name ``name`` stands for, or None.
+
+        The exact name first, then a loose match (``loose_name``: case,
+        accents, quotes, hyphens) when exactly one card name matches loosely.
+        """
+        if name in self._keys_by_name:
+            return name
+        matches = self._names_by_loose.get(loose_name(name), [])
+        return matches[0] if len(matches) == 1 else None
+
     def by_name(self, name: str) -> list[Card]:
         """Return all pitches of a name, sorted by pitch.
 
+        The name matches exactly, or loosely when exactly one card name
+        matches loosely (``real_name``).
+
         Raises:
-            UnknownCardError: with similar names.
+            UnknownCardError: with similar names (all loose matches when
+                several names match loosely).
 
         """
-        keys = self._keys_by_name.get(name)
-        if keys is None:
-            keys = self._keys_by_name.get(
-                self._names_by_folded.get(name.casefold(), "")
-            )
-        if keys is None:
-            raise UnknownCardError(name, self.suggest(name))
-        return [self._cards[key] for key in keys]
+        real = self.real_name(name)
+        if real is None:
+            loose = self._names_by_loose.get(loose_name(name))
+            raise UnknownCardError(name, loose or self.suggest(name))
+        return [self._cards[key] for key in self._keys_by_name[real]]
 
     def suggest(self, name: str) -> list[str]:
-        """Return up to three card names close to ``name`` (case-insensitive)."""
-        folded = difflib.get_close_matches(
-            name.casefold(), self._names_by_folded, _MAX_SUGGESTIONS, _CUTOFF
+        """Return up to three card names close to ``name`` (compared loosely)."""
+        matches = difflib.get_close_matches(
+            loose_name(name), self._names_by_loose, _MAX_SUGGESTIONS, _CUTOFF
         )
-        return [self._names_by_folded[match] for match in folded]
+        return [real for match in matches for real in self._names_by_loose[match]][
+            :_MAX_SUGGESTIONS
+        ]
 
     def heroes(self, fmt: Format) -> list[Card]:
         """Return heroes legal and not banned in a format, sorted by key.

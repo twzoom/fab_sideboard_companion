@@ -96,7 +96,7 @@ class Deck(SQLModel, table=True):
     ``hero_key``). ``default_loadout_choice`` is the T13 ``LoadoutChoice`` as
     ``[[name, pitch, count], ...]`` (use ``encode_choice`` / ``decode_choice``),
     ``None`` for no choice. JSON edits in place are NOT persisted: always assign a
-    fresh ``encode_choice(...)``. ``card_db_version`` is the pinned card data version
+    fresh ``encode_choice(...)``. ``card_db_version`` is the card data version
     the deck was last reviewed against. ``pdf_split_mode`` is how a PDF re-sync
     treats the main/sideboard split (default ``INFER``).
 

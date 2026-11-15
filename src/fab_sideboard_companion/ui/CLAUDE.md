@@ -19,7 +19,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   path, so tests with different tmp DBs don't share it; a raised error is not cached). Every session sees that
   cached result, so the backup toast goes through `services.upgrade_notice()` (hands the backup over once per
   process, taken only after a successful start: a card-data error screen names the backup instead).
-  The card database is `st.cache_resource` (keyed by `pinned_version()`); the engine is NOT (it is
+  The card database is `st.cache_resource` (keyed by `installed_version()`); the engine is NOT (it is
   `get_engine`'s own per-path cache, which `dispose_engines()` resets in tests). `DatabaseUpgradeError` (incl.
   `UnversionedDatabaseError`), `DatabaseTooNewError` and `services.CARD_DATA_ERRORS` stop the app before the
   sidebar is drawn (board 8: no sidebar).
@@ -52,7 +52,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
 - AppTest (`tests/ui/test_app.py`): runs the script in this process, so `monkeypatch` on module attributes
   works (e.g. `importing.dropped`, since AppTest can't drive `st.file_uploader`). Dialog buttons are found in
   `app.button`, not `app.main.button`. The delete guard reads `state.DELETE_OPENED_AT`: set it in the past to
-  click "Delete permanently". Tests that load the pinned card data are `slow` (they take the `pinned_card_db`
+  click "Delete permanently". Tests that load the downloaded card data are `slow` (they take the `pinned_card_db`
   fixture to skip without it); the `sample_app` fixture runs the app fast on the tmp DB with the sample cards
   (`services.library` monkeypatched; sample exports from the `text_export` fixture: pyrefly can't resolve imports
   between test modules, so shared test helpers are fixtures). Set `DELETE_OPENED_AT` in the future to test the

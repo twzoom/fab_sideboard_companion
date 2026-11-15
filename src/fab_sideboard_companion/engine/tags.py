@@ -49,10 +49,11 @@ _CARD_TYPE_KEYWORDS = frozenset(
         "weapon",
     }
 )
-"""Card-type words that card.json also lists among a card's keywords.
+"""Card-type words that are never play keywords.
 
-Pinned v8.2.0 has ``Attack``, ``Attack Reaction`` and ``Instant`` there. The
-type already gives ``type:...`` tags, so they are not keywords.
+The community card data listed ``Attack``, ``Attack Reaction`` and ``Instant``
+among keywords; the vault mapping leaves them out (``cards/keywords.py``), and
+the type already gives ``type:...`` tags.
 """
 
 _SUPERTYPE_FRAGMENT_WORDS = frozenset({"and", "or", "and/or"})

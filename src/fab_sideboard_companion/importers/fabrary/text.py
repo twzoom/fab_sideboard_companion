@@ -294,25 +294,17 @@ def _hero_error(export: FabraryTextExport, database: CardDatabase) -> str | None
     heroes = [card for card in versions if card.is_hero and not card.is_back_face]
     if not heroes:
         return f"{where} is not a hero"
-    if heroes[0].key.name != export.hero:
-        return f"{where} is not spelled like the card: did you mean {heroes[0].key.name!r}?"
     return None
 
 
 def _card_error(line: CardLine, database: CardDatabase) -> str | None:
-    if line.key in database:
-        return None
     where = f"line {line.line}:"
     try:
         versions = database.by_name(line.key.name)
     except UnknownCardError as error:
         return f"{where} {error}"
-    real = versions[0].key.name
-    if real != line.key.name and CardKey(real, line.key.pitch) in database:
-        return (
-            f"{where} {line.key.name!r} is not spelled like the card: did you "
-            f"mean {CardKey(real, line.key.pitch)}?"
-        )
+    if any(card.key.pitch is line.key.pitch for card in versions):
+        return None
     have = ", ".join(str(card.key) for card in versions)
     if line.key.pitch is Pitch.WHITE and all(
         card.key.pitch is not Pitch.WHITE for card in versions
@@ -328,8 +320,9 @@ def check_cards(export: FabraryTextExport, database: CardDatabase) -> None:
     """Check the hero and every card line against the card database.
 
     Reports an unknown hero or one that is not a hero, unknown names (with
-    suggestions), spelling or case differences (with the card's real name) and
-    ambiguous lines: a card with no color that only exists in pitched versions.
+    suggestions) and ambiguous lines: a card with no color that only exists in
+    pitched versions. Names match like ``CardDatabase.by_name``: exactly, or
+    loosely (case, accents, quotes, hyphens) when only one card matches.
     A color the card does not have is reported with the versions it does have.
 
     Raises:

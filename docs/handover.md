@@ -41,8 +41,8 @@ the source of truth; this file is the short version. The working process is the 
 ## Open items
 
 - M5: "review pending" needs its own marker (syncs update `Deck.card_db_version`).
-- Unconfirmed: whether Fabrary exports accented card names with accents (e.g. "Olé").
-- `fetch_legality.py`'s plain client User-Agent is not yet confirmed live with a 200.
-- Card data stays at v8.2.0; owner wants to revisit with the official card vault as source (docs/plan.md Future).
+- Card names now match loosely when unique (T31a), so accents in Fabrary exports (e.g. "Olé") no longer matter.
+- Card data comes from the official card vault CSV since T31a (downloaded at setup, `docs/card_data.md`); legality
+  is still the 2026-11-11 vault snapshot until T31b.
 - Owner rules: no real Fabrary deck links or ids in the repo (placeholder `01ARZ3NDEKTSV4RRFFQ69G5FAV`); no
   personal data from PDF exports.

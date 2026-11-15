@@ -1,19 +1,30 @@
-"""Map raw ``card.json`` entries (``cards.schema``) to domain ``Card`` objects.
+"""Map raw vault cards (``cards.schema``) to domain ``Card`` objects.
 
-One raw entry is one name + pitch, so one ``CardKey``; printings are folded
-into that one card. Double-faced cards are linked through the front
-printing's ``double_sided_card_info`` (see ``docs/card_data.md``): the front
-gets the back face's types in ``back_face_types``, and a card whose printings
-are all back faces is marked ``is_back_face``. Mutual-front pairs, where each face
-points at the other as a front, are resolved by ``MUTUAL_FRONT_BACKS``.
+One vault card (``card_id``) is one name + pitch, so one ``CardKey``; its
+printings are folded into that card. Split cards (``Comet Storm||Shock``) are
+named ``Comet Storm // Shock``. A double-faced card (a ``--`` card id with a
+second face) gives the front ``Card``, with the back face's types in
+``back_face_types``, and a back-face ``Card`` (``is_back_face``), one per
+distinct back face (``Inner Chi`` backs 12 cards). A back face that is also a
+card of its own (``Fyendal's Spring Tunic``) is that card, not a back face.
 
+Types are the words of the printed type line (``typebox``); keywords are the
+known keywords among the bold terms of the text (``cards/keywords.py``).
 Legality and bans come from the official card vault snapshot
-(``cards/legality.py``) when one is given; cards it lacks, or every card when no
-snapshot is given, use the community flags (``Card.legality_source`` says which).
+(``cards/legality.py``), joined by ``card_id``; a back face takes its fronts'
+status. See ``docs/card_data.md``.
 """
 
+import re
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.cards.keywords import (
+    essence_supertypes,
+    is_specialization,
+    parse_keywords,
+)
+from fab_sideboard_companion.cards.legality import LegalityError, VaultCard
+from fab_sideboard_companion.cards.schema import CardDataError
 from fab_sideboard_companion.domain.cards import (
     CLASSES,
     SUPERTYPES,
@@ -33,8 +44,8 @@ from fab_sideboard_companion.domain.enums import (
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from fab_sideboard_companion.cards.legality import LegalityIndex, VaultCard
-    from fab_sideboard_companion.cards.schema import RawCard, RawPrinting
+    from fab_sideboard_companion.cards.legality import LegalityIndex, VaultStatus
+    from fab_sideboard_companion.cards.schema import RawCard, RawFace
 
 _EQUIP_ZONES = {
     "head": EquipZone.HEAD,
@@ -50,17 +61,38 @@ _HAND_USES = {
     "quiver": HandUse.QUIVER,
 }
 
+SPLIT_MARK = "||"
+"""How the vault joins the halves of a split card's name, type line and text."""
 
-MUTUAL_FRONT_BACKS = {"Levia, Redeemed": "Blasmophet, Levia Consumed"}
-"""Front name -> back name for double-faced cards that card.json marks as mutual.
+SPLIT_NAME_SEPARATOR = " // "
+"""How card names write a split card (``Comet Storm // Shock``)."""
 
-In card.json each face of ``Levia, Redeemed`` / ``Blasmophet, Levia Consumed``
-points at the other as a front, so the printings alone cannot tell the faces
-apart. Owner decision: Levia is the front face and Blasmophet the back face.
-Both are pitchless. ``map_cards`` applies this when either name is in the card
-set and raises ``ValueError`` if only one of them is (a data change). Pinned
-v8.2.0 has no other mutual-front pair; check again on card-data updates.
+MULTI_WORD_TYPES = (
+    ("attack", "reaction"),
+    ("defense", "reaction"),
+    ("omens", "of", "the", "third", "age"),
+    ("high", "seas"),
+)
+"""Type-line phrases that are one type word (``attack-reaction``).
+
+A new phrase shows up as unknown single type words in the slow type-word test
+(``tests/engine/test_inferred_tags.py``).
 """
+
+_TYPE_LINE_SEPARATORS = frozenset({"-", "\N{EN DASH}", "/", "//"})
+"""Separators in a type line; the vault has an en dash on a few tokens."""
+
+_SPLIT_RE = re.compile(r"\s*\|\|\s*")
+
+_SHOWN_MISSING = 10
+"""How many missing card ids an error names."""
+
+_STATUS_RANK: dict[VaultStatus, int] = {
+    "legal": 3,
+    "restricted": 2,
+    "banned": 1,
+    "not legal": 0,
+}
 
 
 def map_pitch(raw_pitch: str) -> Pitch:
@@ -75,40 +107,63 @@ def map_stat(raw_value: str) -> int | None:
     return None
 
 
-def card_key(raw: RawCard) -> CardKey:
-    """Return the ``CardKey`` (name + pitch) of a raw card."""
-    return CardKey(raw.name, map_pitch(raw.pitch))
+def map_name(raw_name: str) -> str:
+    """Return the card name: split halves joined by `` // `` instead of ``||``."""
+    return _SPLIT_RE.sub(SPLIT_NAME_SEPARATOR, raw_name.strip())
 
 
-def _slugs(values: Iterable[str]) -> frozenset[str]:
-    return frozenset(to_slug(value) for value in values)
+def face_key(face: RawFace) -> CardKey:
+    """Return the ``CardKey`` (name + pitch) of a raw face."""
+    return CardKey(map_name(face.name), map_pitch(face.pitch))
+
+
+def _type_line_segments(typebox: str) -> list[list[str]]:
+    """Split a type line into runs of words between separators and halves."""
+    segments: list[list[str]] = [[]]
+    for word in typebox.replace(SPLIT_MARK, " // ").split():
+        if word in _TYPE_LINE_SEPARATORS:
+            segments.append([])
+        else:
+            segments[-1].append(word)
+    return [segment for segment in segments if segment]
+
+
+def type_words(typebox: str) -> frozenset[str]:
+    """Return the slugs of every word of a type line.
+
+    Hand use loses its parentheses (``(2H)`` is ``2h``) and the phrases in
+    ``MULTI_WORD_TYPES`` stay one word (``attack-reaction``).
+    """
+    words: set[str] = set()
+    for segment in _type_line_segments(typebox):
+        slugs = [to_slug(word.strip("()")) for word in segment]
+        index = 0
+        while index < len(slugs):
+            for phrase in MULTI_WORD_TYPES:
+                if tuple(slugs[index : index + len(phrase)]) == phrase:
+                    words.add("-".join(phrase))
+                    index += len(phrase)
+                    break
+            else:
+                words.add(slugs[index])
+                index += 1
+    words.discard("")
+    return frozenset(words)
 
 
 def _single[T](name: str, found: list[T], what: str) -> T | None:
     if len(found) > 1:
         msg = f"{name}: more than one {what}: {found}"
-        raise ValueError(msg)
+        raise CardDataError(msg)
     return found[0] if found else None
-
-
-def _community_legality(raw: RawCard) -> tuple[dict[Format, bool], dict[Format, bool]]:
-    # Living Legend and suspended cards keep cc_legal, so they are excluded
-    # here; bans are kept apart. SAGE has no Living Legend or suspension;
-    # season sit-outs appear as SAGE bans.
-    legality = {
-        Format.CC: raw.cc_legal and not raw.cc_living_legend and not raw.cc_suspended,
-        Format.SAGE: raw.silver_age_legal,
-    }
-    banned = {Format.CC: raw.cc_banned, Format.SAGE: raw.silver_age_banned}
-    return legality, banned
 
 
 def _vault_legality(
     vault: VaultCard, *, living_legend: bool
 ) -> tuple[dict[Format, bool], dict[Format, bool]]:
-    # "banned" keeps legality (as the community bans do); "restricted" counts
-    # as legal. The vault shows a Living Legend as banned or not legal in CC;
-    # it stays "not legal (Living Legend)" here, as before.
+    # "banned" keeps legality (bans are flagged, not hidden); "restricted"
+    # counts as legal. The vault shows a Living Legend as banned or not legal
+    # in CC; it stays "not legal (Living Legend)" here.
     legality: dict[Format, bool] = {}
     banned: dict[Format, bool] = {}
     for fmt in Format:
@@ -125,69 +180,52 @@ def _supertype_words(text: str) -> list[str]:
     return [to_slug(word) for word in text.split()]
 
 
-def map_hybrid(raw: RawCard) -> tuple[frozenset[str], ...]:
+def map_hybrid(name: str, typebox: str) -> tuple[frozenset[str], ...]:
     """Return the two supertype sets of a hybrid card, or ``()`` if not hybrid.
 
     A hybrid card prints ``[SUPERTYPES-1] / [SUPERTYPES-2]`` in its type line
-    (CR 2.14.1b), e.g. ``"Guardian / Warrior Action"``; ``types`` holds both
-    sides without the slash, so the sides come from ``type_text``. Split cards
-    (``" // "``, e.g. ``Comet Storm // Shock``) are not hybrid: they have the
-    supertypes of both halves.
+    (CR 2.14.1b), e.g. ``"Guardian / Warrior Action"``. Split cards
+    (``||``) are not hybrid: they have the supertypes of both halves.
 
     Raises:
-        ValueError: if the type line does not split into two supertype sets
+        CardDataError: if the type line does not split into two supertype sets
             that together are the card's classes and talents.
 
     """
-    text = raw.type_text
-    if " / " not in text:
+    if " / " not in typebox:
         return ()
-    left, right = text.split(" / ", 1)
+    left, right = typebox.split(" / ", 1)
     first = _supertype_words(left)
     second: list[str] = []
     for word in _supertype_words(right):
         if word not in SUPERTYPES:
             break
         second.append(word)
-    supertypes = _slugs(raw.types) & SUPERTYPES
+    supertypes = type_words(typebox) & SUPERTYPES
     sides = (frozenset(first), frozenset(second))
     if (
-        " // " in text
+        SPLIT_MARK in typebox
         or not set(first) <= SUPERTYPES
         or not all(sides)
         or sides[0] | sides[1] != supertypes
     ):
-        msg = f"{raw.name}: cannot read the hybrid type line {text!r}"
-        raise ValueError(msg)
+        msg = f"{name}: cannot read the hybrid type line {typebox!r}"
+        raise CardDataError(msg)
     return sides
 
 
-def map_essence(raw: RawCard) -> frozenset[str]:
-    """Return the supertypes a hero's Essence keyword grants (CR 8.3.16).
-
-    ``"Essence of Earth and Lightning"`` grants earth and lightning. card.json
-    splits a three-part list at its commas (``Bravo, Star of the Show``:
-    ``"Essence of Earth", "Ice", "and Lightning"``), so the keywords right
-    after an Essence keyword that are only supertypes (and ``and``) belong to it.
-    """
+def map_essence(keywords: Iterable[str]) -> frozenset[str]:
+    """Return the supertypes a hero's Essence keyword(s) grant (CR 8.3.16)."""
     granted: set[str] = set()
-    in_essence = False
-    for keyword in raw.card_keywords:
-        words = _supertype_words(keyword)
-        if words[:2] == ["essence", "of"]:
-            in_essence = True
-            words = words[2:]
-        elif not in_essence:
-            continue
-        words = [word for word in words if word != "and"]
-        if not words or not set(words) <= SUPERTYPES:
-            in_essence = False
-            continue
-        granted.update(words)
+    for keyword in keywords:
+        granted |= essence_supertypes(keyword) or frozenset()
     return frozenset(granted)
 
 
-def hero_monikers(raw_cards: Iterable[RawCard]) -> frozenset[str]:
+_SPECIALIZATION_SUFFIX = "-specialization"
+
+
+def hero_monikers(faces: Iterable[RawFace]) -> frozenset[str]:
     """Return the hero monikers known from the card data, as slugs.
 
     Two sources (CR 2.7.3 has no moniker field in the data):
@@ -202,216 +240,184 @@ def hero_monikers(raw_cards: Iterable[RawCard]) -> frozenset[str]:
     Demi-Heroes are not heroes.
     """
     monikers: set[str] = set()
-    for raw in raw_cards:
-        if "hero" in _slugs(raw.types):
-            monikers.add(to_slug(raw.name.split(",", 1)[0]))
-        for keyword in _slugs(raw.card_keywords):
-            if keyword.endswith(_SPECIALIZATION_SUFFIX):
+    for face in faces:
+        if "hero" in type_words(face.typebox):
+            monikers.add(to_slug(face.name.split(",", 1)[0]))
+        for keyword in parse_keywords(face.textbox):
+            if is_specialization(keyword):
                 named = keyword.removesuffix(_SPECIALIZATION_SUFFIX)
                 monikers.update(named.split("-or-"))
     return frozenset(monikers)
 
 
-_SPECIALIZATION_SUFFIX = "-specialization"
-
-
-_TYPE_LINE_SEPARATORS = frozenset({"-", "/", "//"})
-
-
-def map_named_heroes(raw: RawCard, monikers: frozenset[str]) -> frozenset[str]:
+def map_named_heroes(face: RawFace, monikers: frozenset[str]) -> frozenset[str]:
     """Return the hero monikers that the card's type line names, as slugs.
 
     ``Sticky Fingers`` (``"Scurv Companion - Off-Hand Ally"``) names ``scurv``,
     ``The Hand that Pulls the Strings`` (``"Arakni Mentor"``) names ``arakni``.
-    Every run of whole type words (not crossing a ``-``, ``/`` or ``//``) is
-    compared with ``monikers`` (``hero_monikers``), so multi-word monikers
-    match too. Heroes themselves name no hero.
+    Every run of whole type words (not crossing a ``-``, ``/``, ``//`` or
+    ``||``) is compared with ``monikers`` (``hero_monikers``), so multi-word
+    monikers match too. Heroes themselves name no hero.
     """
-    if "hero" in _slugs(raw.types):
+    if "hero" in type_words(face.typebox):
         return frozenset()
-    segments: list[list[str]] = [[]]
-    for word in raw.type_text.split():
-        if word in _TYPE_LINE_SEPARATORS:
-            segments.append([])
-        else:
-            segments[-1].append(word)
     return frozenset(
         run
-        for words in segments
+        for words in _type_line_segments(face.typebox)
         for start in range(len(words))
         for end in range(start + 1, len(words) + 1)
         if (run := to_slug(" ".join(words[start:end]))) in monikers
     )
 
 
-def map_card(
-    raw: RawCard,
+def map_face(
+    face: RawFace,
     *,
+    vault: VaultCard,
     back_face_types: frozenset[str] = frozenset(),
     is_back_face: bool = False,
     monikers: frozenset[str] = frozenset(),
-    vault: VaultCard | None = None,
 ) -> Card:
-    """Map one raw card to a ``Card``.
+    """Map one raw face to a ``Card``.
 
-    The double-faced card fields and the hero ``monikers`` (for
-    ``Card.named_heroes``) need the whole card set, so they are passed in
-    (``map_cards`` works them out). ``vault`` is the card's entry in the
-    legality snapshot; without one, legality and bans come from the community
-    flags. A card is a Living Legend when the community data or the vault
-    (``VaultCard.living_legend``) says so and it is not legal in CC;
-    ``Card.living_legend`` is set for heroes only.
+    ``vault`` is the card's entry in the legality snapshot (a back face: its
+    fronts' combined entry). The double-faced card fields and the hero
+    ``monikers`` (for ``Card.named_heroes``) need the whole card set, so they
+    are passed in (``map_cards`` works them out). ``Card.living_legend`` is
+    set for heroes the vault marks as Living Legends that are not legal in CC.
 
     Raises:
-        ValueError: if the card names more than one equipment zone or hand use.
+        CardDataError: if the card names more than one equipment zone or hand
+            use, or has an unreadable hybrid type line.
 
     """
-    types = _slugs(raw.types)
-    keywords = _slugs(raw.card_keywords)
-    if vault is None:
-        legality, banned = _community_legality(raw)
-        source = LegalitySource.COMMUNITY
-    else:
-        legality, banned = _vault_legality(
-            vault, living_legend=raw.cc_living_legend or vault.living_legend
-        )
-        source = LegalitySource.VAULT
+    key = face_key(face)
+    types = type_words(face.typebox)
+    keywords = parse_keywords(face.textbox)
+    living_legend = vault.living_legend and "hero" in types
+    legality, banned = _vault_legality(vault, living_legend=living_legend)
     zones = [zone for slug, zone in _EQUIP_ZONES.items() if slug in types]
     hands = [hand for slug, hand in _HAND_USES.items() if slug in types]
     return Card(
-        key=card_key(raw),
-        cost=map_stat(raw.cost),
-        power=map_stat(raw.power),
-        defense=map_stat(raw.defense),
+        key=key,
+        cost=map_stat(face.cost),
+        power=map_stat(face.power),
+        defense=map_stat(face.defense),
         types=types,
         keywords=keywords,
         classes=types & CLASSES,
         talents=types & TALENTS,
-        hybrid_supertypes=map_hybrid(raw),
-        essence=map_essence(raw),
-        named_heroes=map_named_heroes(raw, monikers),
+        hybrid_supertypes=map_hybrid(key.name, face.typebox),
+        essence=map_essence(keywords),
+        named_heroes=map_named_heroes(face, monikers),
         legendary="legendary" in keywords,
-        equip_zone=_single(raw.name, zones, "equipment zone"),
-        hand_use=_single(raw.name, hands, "hand use"),
+        equip_zone=_single(key.name, zones, "equipment zone"),
+        hand_use=_single(key.name, hands, "hand use"),
         back_face_types=back_face_types,
         is_back_face=is_back_face,
-        living_legend=(
-            raw.cc_living_legend or (vault is not None and vault.living_legend)
-        )
-        and "hero" in types
-        and not legality[Format.CC],
+        living_legend=living_legend and not legality[Format.CC],
         legality=legality,
         banned=banned,
-        legality_source=source,
+        legality_source=LegalitySource.VAULT,
     )
 
 
-class _FaceLinks:
-    """Double-faced card links worked out over the whole card set."""
+def combined_vault(fronts: list[VaultCard]) -> VaultCard:
+    """Return the legality entry of a back face shared by several fronts.
 
-    def __init__(self, raws: list[RawCard]) -> None:
-        owner: dict[str, CardKey] = {}
-        for raw in raws:
-            for printing in raw.printings:
-                owner[printing.unique_id] = card_key(raw)
-        self.back_printings: set[str] = set()
-        self.back_of: dict[CardKey, CardKey] = {}
-        self.forced_back_faces: set[CardKey] = set()
-        for raw in raws:
-            for printing in raw.printings:
-                self._add_printing(card_key(raw), printing, owner)
-        self.printings_by_key: dict[CardKey, set[str]] = {}
-        for printing_id, key in owner.items():
-            self.printings_by_key.setdefault(key, set()).add(printing_id)
+    Per format the most permissive status of its fronts (legal, restricted,
+    banned, not legal, in that order); a Living Legend only when every front
+    is one. Back faces never count or get sideboarded, so this only keeps
+    their shown status sensible (``Viserai, Usurper`` backs an adult and a
+    young hero).
+    """
+    first = fronts[0]
+    if len(fronts) == 1:
+        return first
+    return first.model_copy(
+        update={
+            "cc": max((front.cc for front in fronts), key=_STATUS_RANK.__getitem__),
+            "sage": max((front.sage for front in fronts), key=_STATUS_RANK.__getitem__),
+            "living_legend": all(front.living_legend for front in fronts),
+        }
+    )
 
-    def _add_printing(
-        self, key: CardKey, printing: RawPrinting, owner: dict[str, CardKey]
-    ) -> None:
-        for info in printing.double_sided_card_info:
-            if not info.is_dfc:
-                continue
-            if not info.is_front:
-                self.back_printings.add(printing.unique_id)
-                continue
-            back_key = owner.get(info.other_face_unique_id)
-            if back_key is None or back_key == key:
-                continue
-            if self.back_of.setdefault(key, back_key) != back_key:
-                msg = (
-                    f"{key}: more than one back face ({self.back_of[key]}, {back_key})"
-                )
-                raise ValueError(msg)
-            self.back_printings.add(info.other_face_unique_id)
 
-    def apply_mutual_fronts(self, present: set[CardKey]) -> None:
-        """Apply ``MUTUAL_FRONT_BACKS`` for the pairs present in the card set."""
-        for front_name, back_name in MUTUAL_FRONT_BACKS.items():
-            front, back = CardKey(front_name), CardKey(back_name)
-            if (front in present) != (back in present):
-                msg = (
-                    f"mutual-front pair {front_name!r} / {back_name!r}: "
-                    "only one of the two is in the card data"
-                )
-                raise ValueError(msg)
-            if front in present:
-                self.back_of[front] = back
-                self.back_of.pop(back, None)
-                self.forced_back_faces.add(back)
+def _vault_entries(
+    raws: list[RawCard], legality: LegalityIndex
+) -> dict[str, VaultCard]:
+    entries: dict[str, VaultCard] = {}
+    missing: list[str] = []
+    for raw in raws:
+        entry = legality.get(raw.card_id)
+        if entry is None:
+            missing.append(raw.card_id)
+        else:
+            entries[raw.card_id] = entry
+    if missing:
+        shown = ", ".join(missing[:_SHOWN_MISSING])
+        if len(missing) > _SHOWN_MISSING:
+            shown += ", ..."
+        msg = (
+            f"{len(missing)} cards are not in the legality snapshot: {shown}; "
+            "the snapshot is older than the card data"
+        )
+        raise LegalityError(msg)
+    return entries
 
-    def is_back_face(self, key: CardKey) -> bool:
-        if key in self.forced_back_faces:
-            return True
-        printings = self.printings_by_key.get(key, set())
-        return bool(printings) and printings <= self.back_printings
+
+def _put(cards: dict[CardKey, Card], card: Card, what: str) -> None:
+    if cards.setdefault(card.key, card) != card:
+        msg = f"{card.key}: conflicting {what} in the card data"
+        raise CardDataError(msg)
 
 
 def map_cards(
-    raw_cards: Iterable[RawCard], legality: LegalityIndex | None = None
+    raw_cards: Iterable[RawCard], legality: LegalityIndex
 ) -> dict[CardKey, Card]:
-    """Map raw cards to ``Card``s keyed (and deduplicated) by ``CardKey``.
+    """Map raw vault cards to ``Card``s keyed (and deduplicated) by ``CardKey``.
 
-    Double-faced cards: a front printing's ``is_DFC`` pointer links the front
-    to its back face (a back printing may point at itself, so only the front's
-    pointer is used to find the pair; ``is_front: false`` on a printing still
-    marks it a back printing). The front gets the back's types as
-    ``back_face_types``. A card is a back face when every printing of it is a
-    back printing; cards also printed on their own (e.g. ``Fyendal's Spring
-    Tunic``, ``Inner Chi``) are not. Pointers to printings that are not in the
-    data are ignored. ``MUTUAL_FRONT_BACKS`` settles pairs that point at each
-    other as fronts.
-
-    ``legality`` is the vault snapshot index; each card found in it (by
-    normalized name + pitch) takes its legality from there, the others from
-    the community flags.
+    Two card ids with the same name + pitch (the vault lists ``Olé`` blue
+    twice) merge when they map to the same card. Back faces: see the module
+    docstring; the back faces with one key must be the same face.
 
     Raises:
-        ValueError: if two entries share a key but map to different cards, or a
-            card has more than one back face, or only one card of a
-            ``MUTUAL_FRONT_BACKS`` pair is in the data.
+        LegalityError: if a card is not in the legality snapshot.
+        CardDataError: if two entries share a key but map to different cards,
+            or a card is malformed (see ``map_face``).
 
     """
     raws = list(raw_cards)
-    raw_by_key: dict[CardKey, RawCard] = {}
+    vault = _vault_entries(raws, legality)
+    backs: dict[CardKey, list[RawCard]] = {}
     for raw in raws:
-        raw_by_key.setdefault(card_key(raw), raw)
-    links = _FaceLinks(raws)
-    links.apply_mutual_fronts(set(raw_by_key))
-    monikers = hero_monikers(raws)
+        if raw.back is not None:
+            backs.setdefault(face_key(raw.back), []).append(raw)
+    faces = [raw.front for raw in raws] + [raw.back for raw in raws if raw.back]
+    monikers = hero_monikers(faces)
     cards: dict[CardKey, Card] = {}
     for raw in raws:
-        key = card_key(raw)
-        back_key = links.back_of.get(key)
-        back_types = (
-            frozenset() if back_key is None else _slugs(raw_by_key[back_key].types)
-        )
-        card = map_card(
-            raw,
+        back_types = frozenset() if raw.back is None else type_words(raw.back.typebox)
+        card = map_face(
+            raw.front,
+            vault=vault[raw.card_id],
             back_face_types=back_types,
-            is_back_face=links.is_back_face(key),
             monikers=monikers,
-            vault=None if legality is None else legality.get(key),
         )
-        if cards.setdefault(key, card) != card:
-            msg = f"{key}: conflicting entries in the card data"
-            raise ValueError(msg)
+        _put(cards, card, "cards")
+    for key, fronts in sorted(backs.items()):
+        if key in cards:  # also printed as a card of its own
+            continue
+        back = fronts[0].back
+        if back is None or any(front.back != back for front in fronts):
+            ids = ", ".join(front.card_id for front in fronts)
+            msg = f"{key}: the back faces of {ids} differ"
+            raise CardDataError(msg)
+        card = map_face(
+            back,
+            vault=combined_vault([vault[front.card_id] for front in fronts]),
+            is_back_face=True,
+            monikers=monikers,
+        )
+        _put(cards, card, "back faces")
     return cards

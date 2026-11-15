@@ -51,7 +51,7 @@ FORMAT_TITLES: Mapping[Format, str] = MappingProxyType(
 _ELLIPSES = ("...", "…")
 _MAX_LISTED = 5
 _MISSING_HINT = (
-    "it is not in the pinned card data (a card from a newer set can't be "
+    "it is not in the card data (a card from a newer set can't be "
     "imported until the card data is updated)"
 )
 _TEXT_TOO = (
@@ -286,15 +286,39 @@ def resolve_sheet_line(line: PdfCardLine, database: CardDatabase) -> CardKey:
 def _text_counts(
     text: FabraryTextExport, database: CardDatabase, errors: list[str]
 ) -> Counter[CardKey]:
+    """Count the text lines by card key (names matched by ``CardDatabase.find``)."""
     counts: Counter[CardKey] = Counter()
     for line in text.lines:
         try:
-            database.get(line.key)
+            card = database.find(line.key)
         except UnknownCardError as error:
             errors.append(f"line {line.line}: {error}; {_MISSING_HINT}")
             continue
-        counts[line.key] += line.count
+        counts[card.key] += line.count
     return counts
+
+
+def _real_change_keys(
+    pdf: FabraryPdfExport, database: CardDatabase
+) -> FabraryPdfExport:
+    """Return ``pdf`` with matchup change keys spelled as the card data does.
+
+    A name matching a card only loosely (``CardDatabase.find``: case, accents,
+    quotes, hyphens) takes the card's key; unknown names stay (checked later).
+    """
+
+    def real(change: MatchupChange) -> MatchupChange:
+        try:
+            key = database.find(change.key).key
+        except UnknownCardError:
+            return change
+        return change if key == change.key else change.model_copy(update={"key": key})
+
+    matchups = tuple(
+        matchup.model_copy(update={"changes": tuple(map(real, matchup.changes))})
+        for matchup in pdf.matchups
+    )
+    return pdf.model_copy(update={"matchups": matchups})
 
 
 def _pdf_counts(
@@ -616,6 +640,8 @@ def deck_from_exports(
     if keep_split and previous is None:
         msg = "keep_split needs the previous decklist (a new deck has no split)"
         raise ValueError(msg)
+    if pdf is not None:
+        pdf = _real_change_keys(pdf, database)
     hero, fmt, totals = _resolve(database, text, pdf)
     if text is not None:
         name, link = text.name, text.deck_link

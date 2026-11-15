@@ -3,7 +3,7 @@
 ``HERO_RESTRICTIONS`` lists the heroes whose text limits which deck cards they
 may have, keyed by the exact hero name, together with the phrase of the card text
 each entry is based on (the slow test ``tests/domain/test_hero_restrictions.py``
-checks the phrase against the pinned ``card.json``, so a card-data update that
+checks the phrase against the downloaded card data, so a card-data update that
 rewords a hero fails loudly).
 
 Only the Emperor is modelled. ``Emperor, Dracai of Aesir`` says "You may only
@@ -52,7 +52,7 @@ HERO_RESTRICTIONS: Mapping[str, HeroRestriction] = MappingProxyType(
         ),
     }
 )
-"""Heroes with a deckbuilding restriction, by exact hero name (card.json v8.2.0)."""
+"""Heroes with a deckbuilding restriction, by exact hero name (card vault data)."""
 
 
 def restriction_violated(hero: Card, card: Card) -> HeroRestriction | None:

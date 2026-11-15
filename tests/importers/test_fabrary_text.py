@@ -165,16 +165,15 @@ def check_errors(text: str, card_db: CardDatabase) -> tuple[str, ...]:
     return info.value.errors
 
 
-def test_case_mismatch_is_not_ambiguous(card_db: CardDatabase) -> None:
+def test_loose_names_are_accepted(card_db: CardDatabase) -> None:
+    """Case, accents, quotes and hyphens are ignored (owner decision 2026-11-15)."""
     pitched = next(c for c in card_db if c.key.pitch is Pitch.RED)
     name = pitched.key.name.lower()
     assert name != pitched.key.name
-    (white_error,) = check_errors(make("1x teklo blaster"), card_db)
-    assert "did you mean Teklo Blaster" in white_error
-    assert "ambiguous" not in white_error
-    (red_error,) = check_errors(make(f"1x {name} (red)"), card_db)
-    assert f"did you mean {pitched.key}" in red_error
-    assert "unknown card" not in red_error
+    check_cards(parse_text_export(make("1x teklo blaster")), card_db)
+    check_cards(parse_text_export(make(f"1x {name} (red)")), card_db)
+    header = HEADER.replace("Dorinthea Ironsong", "dorinthea ironsong")
+    check_cards(parse_text_export(make("1x Ole (blue)", header)), card_db)
 
 
 def test_wrong_color_lists_versions(card_db: CardDatabase) -> None:
@@ -193,9 +192,6 @@ def test_hero_checked(card_db: CardDatabase) -> None:
     (error,) = check_errors(make(deck, header), card_db)
     assert error.startswith("line 2:")
     assert "not a hero" in error
-    header = HEADER.replace("Dorinthea Ironsong", "dorinthea ironsong")
-    (error,) = check_errors(make(deck, header), card_db)
-    assert "did you mean 'Dorinthea Ironsong'" in error
 
 
 def test_back_face_hero_rejected(card_db: CardDatabase) -> None:

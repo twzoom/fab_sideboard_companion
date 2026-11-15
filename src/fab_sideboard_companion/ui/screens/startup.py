@@ -67,7 +67,7 @@ def draw_db_error(error: Exception) -> NoReturn:
 
 
 def draw_card_data_error(error: Exception, backup: Path | None = None) -> NoReturn:
-    """Show why the pinned card data can't be loaded, then stop the app.
+    """Show why the card data can't be loaded, then stop the app.
 
     ``backup`` is the file this start's database upgrade kept, if any: the
     usual one-time toast never comes on a blocked start, so it is named here.

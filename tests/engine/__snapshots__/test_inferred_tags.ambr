@@ -48,6 +48,8 @@
     'Aether Bindings of the Third Age': list([
       'class:wizard',
       'defense:1',
+      'kw:amp',
+      'kw:amp-1',
       'kw:battleworn',
       'pitch:0',
       'type:arms',
@@ -64,12 +66,14 @@
       'class:runeblade',
       'defense:1',
       'kw:battleworn',
+      'kw:go-again',
       'pitch:0',
       'type:chest',
       'type:equipment',
     ]),
     'Agility': list([
       'defense:none',
+      'kw:go-again',
       'pitch:0',
       'type:aura',
     ]),
@@ -92,6 +96,9 @@
     'Arakni, Redback': list([
       'class:assassin',
       'defense:none',
+      'kw:go-again',
+      'kw:return-to-the-brood',
+      'kw:stealth',
       'pitch:0',
       'talent:chaos',
       'type:demi-hero',
@@ -149,6 +156,7 @@
     ]),
     'Blasmophet, Levia Consumed': list([
       'defense:none',
+      'kw:blood-debt',
       'kw:transform',
       'pitch:0',
       'talent:shadow',
@@ -158,12 +166,15 @@
       'class:warrior',
       'cost:0',
       'defense:3',
+      'kw:go-again',
       'pitch:2',
       'type:action',
     ]),
     'Bolfar, Bear Hands': list([
       'class:guardian',
       'defense:none',
+      'kw:crush',
+      'kw:go-again',
       'pitch:0',
     ]),
     'Brand with Cinderclaw (red)': list([
@@ -177,6 +188,14 @@
       'type:action',
       'type:attack',
     ]),
+    'Bravo, Star of the Show': list([
+      'class:guardian',
+      'defense:none',
+      'kw:dominate',
+      'kw:go-again',
+      'pitch:0',
+      'talent:elemental',
+    ]),
     'Briar': list([
       'class:runeblade',
       'defense:none',
@@ -186,6 +205,7 @@
     'Chane': list([
       'class:runeblade',
       'defense:none',
+      'kw:go-again',
       'pitch:0',
       'talent:shadow',
     ]),
@@ -203,6 +223,7 @@
       'class:necromancer',
       'class:pirate',
       'defense:none',
+      'kw:go-again',
       'pitch:0',
       'type:equipment',
       'type:off-hand',
@@ -259,6 +280,7 @@
     'Dreadbore': list([
       'class:ranger',
       'defense:none',
+      'kw:go-again',
       'pitch:0',
       'type:weapon',
     ]),
@@ -281,6 +303,7 @@
       'class:mechanologist',
       'cost:0',
       'defense:none',
+      'kw:boost',
       'kw:transform',
       'pitch:1',
       'type:chest',
@@ -292,6 +315,7 @@
       'cost:0',
       'defense:2',
       'kw:blade-break',
+      'kw:crank',
       'kw:transform',
       'pitch:2',
       'type:action',
@@ -304,10 +328,25 @@
       'defense:none',
       'kw:arcane-barrier',
       'kw:arcane-barrier-1',
+      'kw:transform',
       'pitch:3',
       'type:equipment',
       'type:head',
       'type:instant',
+    ]),
+    'Fabric of Spring (yellow)': list([
+      'cost:0',
+      'defense:2',
+      'kw:negate',
+      'pitch:2',
+      'type:action',
+    ]),
+    "Fyendal's Spring Tunic": list([
+      'defense:1',
+      'kw:blade-break',
+      'pitch:0',
+      'type:chest',
+      'type:equipment',
     ]),
     'Glistening Steelblade (yellow)': list([
       'class:warrior',
@@ -336,12 +375,14 @@
     'Hala Goldenhelm': list([
       'class:warrior',
       'defense:3',
+      'kw:go-again',
       'pitch:0',
       'type:mentor',
     ]),
     'Hyper Driver': list([
       'class:mechanologist',
       'defense:none',
+      'kw:boost',
       'pitch:0',
       'type:item',
     ]),
@@ -353,6 +394,12 @@
       'power:2',
       'type:action',
       'type:attack',
+    ]),
+    'Inner Chi': list([
+      'defense:none',
+      'pitch:0',
+      'talent:mystic',
+      'type:resource',
     ]),
     'Kano': list([
       'class:wizard',
@@ -366,13 +413,14 @@
     ]),
     'Levia, Redeemed': list([
       'defense:none',
+      'kw:blood-debt',
+      'kw:transform',
       'pitch:0',
       'talent:shadow',
       'type:demi-hero',
     ]),
     'Marked': list([
       'defense:none',
-      'kw:mark',
       'pitch:0',
     ]),
     'Nebula Blade': list([
@@ -398,6 +446,13 @@
       'defense:none',
       'pitch:0',
       'talent:elemental',
+    ]),
+    'Olé (blue)': list([
+      'class:warrior',
+      'cost:1',
+      'defense:3',
+      'pitch:3',
+      'type:attack-reaction',
     ]),
     'Oscilio': list([
       'class:wizard',
@@ -451,6 +506,12 @@
       'pitch:1',
       'type:defense-reaction',
     ]),
+    'Soul of Existence (purple)': list([
+      'defense:none',
+      'pitch:4',
+      'talent:shadow',
+      'type:resource',
+    ]),
     'Sticky Fingers': list([
       'defense:none',
       'kw:perched',
@@ -487,6 +548,7 @@
       'class:mechanologist',
       'defense:6',
       'kw:battleworn',
+      'kw:go-again',
       'pitch:0',
       'power:6',
       'talent:shadow',
@@ -497,6 +559,14 @@
       'defense:none',
       'pitch:0',
       'type:landmark',
+    ]),
+    'Violent Gusto (red)': list([
+      'cost:2',
+      'defense:3',
+      'pitch:1',
+      'power:6',
+      'type:action',
+      'type:attack',
     ]),
   })
 # ---

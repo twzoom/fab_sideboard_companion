@@ -312,14 +312,24 @@ def test_bad_hero(card_db: CardDatabase, hero: str, expected: str) -> None:
     assert error.startswith(expected)
 
 
+def test_loose_names_take_the_card_key(card_db: CardDatabase) -> None:
+    """Text lines and matchup changes naming a card loosely count as that card."""
+    text = TEXT.replace("1x Hala Goldenhelm", "1x hala goldenhelm")
+    deck = deck_from_exports(card_db, text=parse_text_export(text))
+    assert deck.decklist.total_copies(CardKey("Hala Goldenhelm")) == 1
+    loose = change(-1, CardKey("hala goldenhelm"))
+    deck = deck_from_exports(card_db, pdf=pdf_export(matchup("Vs", 7, loose)))
+    assert deck.decklist.total_copies(CardKey("Hala Goldenhelm")) == 1
+
+
 def test_unknown_card_named(card_db: CardDatabase) -> None:
-    text = TEXT.replace("1x Hala Goldenhelm", "1x Soul of Existence (purple)")
+    text = TEXT.replace("1x Hala Goldenhelm", "1x Shadow of Nonexistence (purple)")
     (error,) = errors_of(card_db, text=parse_text_export(text))
-    assert error.startswith("line 13: unknown card: Soul of Existence (purple)")
-    assert "not in the pinned card data" in error
-    lines = [*SHEET[:3], (1, "Soul of Existence", SheetColumn.PURPLE)]
+    assert error.startswith("line 13: unknown card: Shadow of Nonexistence (purple)")
+    assert "not in the card data" in error
+    lines = [*SHEET[:3], (1, "Shadow of Nonexistence", SheetColumn.PURPLE)]
     (error,) = errors_of(card_db, pdf=pdf_export(lines=lines))
-    assert error.startswith("page 1, line 4: unknown card: Soul of Existence")
+    assert error.startswith("page 1, line 4: unknown card: Shadow of Nonexistence")
 
 
 def test_export_warnings_carried(card_db: CardDatabase) -> None:
@@ -711,8 +721,8 @@ def test_white_or_red_rule_covers_pinned_names(pinned_card_db: CardDatabase) -> 
             token_only += 1
         assert [resolve_sheet_line(line, pinned_card_db)] == expected
         resolved += 1
-    # Counts of the pinned v8.2.0 data (docs/fabrary.md).
-    assert (resolved, token_only) == (2296, 40)
+    # Most such names resolve to a deck card; a few exist only as tokens.
+    assert resolved > token_only > 0
     hyper = sheet_line("Hyper Driver", SheetColumn.WHITE_OR_RED)
     assert resolve_sheet_line(hyper, pinned_card_db) == CardKey(
         "Hyper Driver", Pitch.RED
@@ -721,14 +731,26 @@ def test_white_or_red_rule_covers_pinned_names(pinned_card_db: CardDatabase) -> 
 
 @pytest.mark.slow
 def test_unknown_card_fails(
-    pinned_card_db: CardDatabase, soul_pdf_path: Path, soul_text: str
+    db_without_soul: CardDatabase, soul_pdf_path: Path, soul_text: str
 ) -> None:
-    """Soul of Existence (not in v8.2.0) fails the import, named."""
-    pdf_errors = errors_of(pinned_card_db, pdf=parse_pdf_export(soul_pdf_path))
-    text_errors = errors_of(pinned_card_db, text=parse_text_export(soul_text))
+    """A card missing from the card data fails the import, named."""
+    pdf_errors = errors_of(db_without_soul, pdf=parse_pdf_export(soul_pdf_path))
+    text_errors = errors_of(db_without_soul, text=parse_text_export(soul_text))
     for errors in (pdf_errors, text_errors):
         assert any("Soul of Existence" in error for error in errors)
-        assert all("not in the pinned card data" in error for error in errors)
+        assert all("not in the card data" in error for error in errors)
+
+
+@pytest.mark.slow
+def test_soul_of_existence_imports(
+    pinned_card_db: CardDatabase, soul_pdf_path: Path, soul_text: str
+) -> None:
+    """The purple card is in the vault card data (it was not in community v8.2.0)."""
+    soul = CardKey("Soul of Existence", Pitch.PURPLE)
+    text = deck_from_exports(pinned_card_db, text=parse_text_export(soul_text))
+    pdf = deck_from_exports(pinned_card_db, pdf=parse_pdf_export(soul_pdf_path))
+    for deck in (text, pdf):
+        assert deck.decklist.total_copies(soul) == 1
 
 
 @pytest.mark.slow
@@ -880,7 +902,7 @@ def test_unread_name_image_fails(image_db: CardDatabase) -> None:
 
 @pytest.mark.slow
 def test_name_images_in_the_pinned_data(pinned_card_db: CardDatabase) -> None:
-    """Pinned v8.2.0: only Riches and Kāṣāya fall outside Windows-1252."""
+    """Riches and Kāṣāya fall outside Windows-1252 (and newer cards may)."""
     yellow = pictured(SheetColumn.YELLOW, "Riches of Tropal-Dhani")
     assert resolve_sheet_line(yellow, pinned_card_db) == RICHES
     equipment = pictured(SheetColumn.EQUIPMENT, "Twelve Petal Kasaya")
@@ -890,4 +912,4 @@ def test_name_images_in_the_pinned_data(pinned_card_db: CardDatabase) -> None:
     outside = {
         card.key.name for card in pinned_card_db if not printed_as_text(card.key.name)
     }
-    assert outside == {RICHES.name, KASAYA.name}
+    assert {RICHES.name, KASAYA.name} <= outside

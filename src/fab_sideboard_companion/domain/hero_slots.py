@@ -5,8 +5,8 @@ holds a weapon or off-hand equipment; a two-handed weapon needs two). Most heroe
 have two. A few heroes' functional text changes that; ``HERO_SLOT_EXCEPTIONS``
 lists them explicitly, keyed by the exact hero name, together with the phrase
 of the card text each exception is based on (the slow test
-``tests/domain/test_hero_slots.py`` checks the phrase against the pinned
-``card.json``, so a card-data update that rewords a hero fails loudly).
+``tests/domain/test_hero_slots.py`` checks the phrase against the downloaded
+card data, so a card-data update that rewords a hero fails loudly).
 
 Only effects that clearly change the *starting* loadout are applied:
 
@@ -68,7 +68,7 @@ HERO_SLOT_EXCEPTIONS: Mapping[str, SlotRules] = MappingProxyType(
         ),
     }
 )
-"""Heroes whose text changes their slots, by exact hero name (card.json v8.2.0)."""
+"""Heroes whose text changes their slots, by exact hero name (card vault data)."""
 
 
 def slot_rules(hero: Card) -> SlotRules:

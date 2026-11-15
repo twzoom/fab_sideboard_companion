@@ -14,13 +14,10 @@ from fab_sideboard_companion.cards.legality import (
     VaultCard,
     load_pinned_snapshot,
     load_snapshot,
-    normalize_name,
     parse_snapshot,
     pinned_snapshot_path,
-    vault_key,
 )
-from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Format, Pitch
+from fab_sideboard_companion.domain.enums import Format
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 SAMPLE = FIXTURES / "legality_sample.json"
@@ -46,74 +43,25 @@ def _vault(name: str, pitch: int = 0, **fields: object) -> VaultCard:
     return VaultCard.model_validate(data | fields)
 
 
-@pytest.mark.parametrize(
-    ("vault", "community"),
-    [
-        ("Comet Storm||Shock", "Comet Storm // Shock"),
-        ("Bolt'n Shot", "Bolt'n' Shot"),
-        ("Cut 'n Carve", "Cut n' Carve"),
-        ("Tremor of i'Arathael", "Tremor of íArathael"),
-        ("Knife through Butter", "Knife Through Butter"),
-        ("Longdraw Half-Glove", "Longdraw Half-glove"),
-        ("One-two-punch", "One-Two Punch"),
-        ("Visit the Winner Takes All", "Visit the 'Winner Takes All'"),
-        ("Ezy Sqeez Bookie Syndicate", "Ez Sqeez Bookie Syndicate"),
-        ("Olé", "Ole"),
-        ("10,000 Year Reunion", "10,000  Year Reunion"),
-    ],
-)
-def test_names_match_after_normalization(vault: str, community: str) -> None:
-    assert normalize_name(vault) == normalize_name(community)
-
-
-def test_different_names_stay_apart() -> None:
-    assert normalize_name("Knife Through") != normalize_name("Knife through Butter")
-    assert normalize_name("Arakni, Redback") == "arakni, redback"  # commas kept
-
-
-def test_vault_key_includes_pitch() -> None:
-    assert vault_key("Ball Lightning", 1) != vault_key("Ball Lightning", 2)
-    assert vault_key("Kano", Pitch.WHITE) == ("kano", 0)
-
-
-def test_index_looks_up_community_keys() -> None:
+def test_index_looks_up_card_ids() -> None:
     index = LegalityIndex([_vault("Comet Storm||Shock", 1, sage="banned")])
-    card = index.get(CardKey("Comet Storm // Shock", Pitch.RED))
+    card = index.get("comet storm||shock")
     assert card is not None
     assert card.status(Format.SAGE) == "banned"
     assert card.status(Format.CC) == "legal"
-    assert index.get(CardKey("Comet Storm // Shock", Pitch.YELLOW)) is None
+    assert index.get("comet-storm--shock-2") is None
     assert len(index) == 1
 
 
-def test_index_merges_agreeing_duplicates() -> None:
-    # The vault lists "Olé" (blue) twice: ol-3 and ole-3.
-    index = LegalityIndex([_vault("Olé", 3), _vault("Olé", 3, card_id="x")])
-    assert len(index) == 1
+def test_index_rejects_a_card_id_listed_twice() -> None:
+    with pytest.raises(LegalityError, match="twice"):
+        LegalityIndex([_vault("Olé", 3), _vault("Ole", 3, card_id="olé")])
 
 
-@pytest.mark.parametrize(
-    "fields",
-    [
-        {"cc": "banned"},
-        {"sage": "not legal"},
-        {"cc": "not legal", "checked": True, "living_legend": True},
-        {"checked": True},
-    ],
-)
-def test_index_rejects_conflicting_duplicates(fields: dict[str, object]) -> None:
-    """Duplicates differing in any merged field fail, whatever their order."""
-    first, second = _vault("Olé", 3), _vault("Ole", 3, **fields)
-    for cards in ([first, second], [second, first]):
-        with pytest.raises(LegalityError, match="differ in legality"):
-            LegalityIndex(cards)
-
-
-def test_index_rejects_duplicates_differing_in_living_legend() -> None:
-    hero = _vault("Kayo", cc="not legal", checked=True)
-    legend = hero.model_copy(update={"living_legend": True})
-    with pytest.raises(LegalityError, match="Living Legend"):
-        LegalityIndex([hero, legend])
+def test_index_keeps_same_named_cards_apart() -> None:
+    """The vault lists Olé (blue) twice, as ``ol-3`` and ``ole-3``."""
+    index = LegalityIndex([_vault("Olé", 3, card_id="ol-3"), _vault("Olé", 3)])
+    assert len(index) == 2
 
 
 @pytest.mark.parametrize(
@@ -129,7 +77,7 @@ def test_sample_snapshot_parses() -> None:
     snapshot = load_snapshot(SAMPLE)
     assert snapshot.fetched == "2026-11-11"
     index = LegalityIndex(snapshot.cards)
-    chane = index.get(CardKey("Chane"))
+    chane = index.get("chane")
     assert chane is not None
     assert (chane.sage, chane.checked) == ("banned", True)
 
@@ -176,18 +124,13 @@ def test_malformed_pointer_fails(tmp_path: Path, pointer: str) -> None:
 def test_pinned_snapshot_in_repo_is_intact() -> None:
     """The committed snapshot matches its pinned hash (it is never hand-edited)."""
     snapshot = load_pinned_snapshot(PINNED_DIR)
-    index = LegalityIndex(snapshot.cards)
+    by_name = {card.name: card for card in snapshot.cards if card.pitch == 0}
     for name in ("Chane", "Briar", "Oldhim", "Oscilio"):  # benched (owner-verified)
-        card = index.get(CardKey(name))
-        assert card is not None
-        assert card.sage == "banned"
+        assert by_name[name].sage == "banned"
     for name in ("Kano", "Kayo", "Ira, Crimson Haze"):  # back in SAGE
-        card = index.get(CardKey(name))
-        assert card is not None
-        assert card.sage == "legal"
+        assert by_name[name].sage == "legal"
     for name in NOT_LEGAL_HEROES:  # legal in neither format (owner-verified)
-        card = index.get(CardKey(name))
-        assert card is not None
+        card = by_name[name]
         assert (card.cc, card.sage) == ("not legal", "not legal")
         assert card.checked
         assert not card.living_legend

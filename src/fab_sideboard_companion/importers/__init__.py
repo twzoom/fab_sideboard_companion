@@ -61,7 +61,7 @@ _MISMATCH_ADVICE = (
     "The text and PDF exports differ, so they may be of different decks or "
     "versions. Export both again from the same deck version."
 )
-_UNKNOWN_CARD = "not in the pinned card data"
+_UNKNOWN_CARD = "not in the card data"
 _PDF_UNKNOWN_ADVICE = (
     "A card named above is not in the card data yet. Wait for updated card "
     "data, or remove the card on Fabrary and export the PDF again."

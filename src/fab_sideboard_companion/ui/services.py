@@ -1,7 +1,7 @@
 """The only door from the screens to the library: thin calls, one session each.
 
 The database is upgraded once per file and process (``open_library``, held
-by ``st.cache_resource``); the pinned card database is held the same way and
+by ``st.cache_resource``); the card database is held the same way and
 the engine comes from ``get_engine``, which already keeps one per file
 (``library``). Every call opens its own session and closes it
 before returning; writers commit, and any error rolls back. Screens keep deck
@@ -26,7 +26,7 @@ from fab_sideboard_companion.cards.database import (
     CardDataError,
     CardDataMissingError,
     UnknownCardError,
-    pinned_version,
+    installed_version,
 )
 from fab_sideboard_companion.cards.legality import LegalityError
 from fab_sideboard_companion.changes import sync
@@ -94,7 +94,7 @@ MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 """The import box's limit for a dropped file (owner decision: 2 MB)."""
 
 CARD_DATA_ERRORS = (CardDataMissingError, CardDataError, LegalityError)
-"""Why the pinned card data can't be loaded (the app stops on these)."""
+"""Why the card data can't be loaded (the app stops on these)."""
 
 SPLIT_PAIRS = ("Deck cards", "Equipment")
 """The split editor's tabs: main/sideboard, main-deck/sideboard equipment."""
@@ -202,14 +202,14 @@ def upgrade_notice() -> Path | None:
 
 
 def library() -> Library:
-    """Return the engine of the deck library and the pinned card database.
+    """Return the engine of the deck library and the card database.
 
     Raises:
-        CardDataMissingError, CardDataError, LegalityError: the pinned card
-            data is missing or does not match its pin (``CARD_DATA_ERRORS``).
+        CardDataMissingError, CardDataError, LegalityError: the card
+            data is missing or does not match its hash file (``CARD_DATA_ERRORS``).
 
     """
-    return Library(get_engine(db_path()), _card_database(pinned_version()))
+    return Library(get_engine(db_path()), _card_database(installed_version()))
 
 
 def _session() -> Session:
@@ -221,7 +221,7 @@ def _cards() -> CardDatabase:
 
 
 def card_data_version() -> str:
-    """Return the pinned card data's version (``CardDatabase.version``)."""
+    """Return the card data's version (``CardDatabase.version``)."""
     return _cards().version or ""
 
 

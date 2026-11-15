@@ -7,13 +7,14 @@ from typing import TYPE_CHECKING
 import pdfplumber
 import pytest
 
-from fab_sideboard_companion.cards.database import DEFAULT_DATA_DIR, CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.importers.fabrary.text import parse_text_export
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from fab_sideboard_companion.cards.database import CardDatabase
 
 PLACEHOLDER_ID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 PDF_FIXTURES = (
@@ -110,16 +111,14 @@ def test_deck2_text_counts(deck2_text: str) -> None:
 
 @pytest.mark.slow
 def test_every_fixture_card_resolves(
+    pinned_card_db: CardDatabase,
     deck1_text: str,
     deck2_text: str,
     sage_text: str,
     deck1_split_counts: tuple[Counter[CardKey], Counter[CardKey]],
 ) -> None:
-    """Every card and hero of the fixtures is in the pinned card database."""
-    version = (DEFAULT_DATA_DIR / "VERSION").read_text(encoding="utf-8").strip()
-    if not (DEFAULT_DATA_DIR / version / "card.json").is_file():
-        pytest.skip("pinned card.json not downloaded (scripts/fetch_cards.py)")
-    db = CardDatabase.load(version)
+    """Every card and hero of the fixtures is in the downloaded card data."""
+    db = pinned_card_db
     main, side = deck1_split_counts
     keys = set(parse_cards(deck1_text)) | set(parse_cards(deck2_text))
     keys |= set(parse_cards(sage_text))

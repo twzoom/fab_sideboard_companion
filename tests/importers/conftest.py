@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 
@@ -91,6 +92,22 @@ def levia_pdf_path() -> Path:
 def soul_pdf_path() -> Path:
     """Return the path of a Levia PDF export with the purple Soul of Existence."""
     return FABRARY_DIR / "soul_of_existence.pdf"
+
+
+@pytest.fixture(scope="session")
+def db_without_soul(pinned_card_db: CardDatabase) -> CardDatabase:
+    """Return the downloaded card data without ``Soul of Existence``.
+
+    It stands in for card data older than an export: the Soul of Existence
+    exports then name a card that is not in it (a card from a newer set).
+    """
+    return CardDatabase(
+        {
+            card.key: card
+            for card in pinned_card_db
+            if card.key.name != "Soul of Existence"
+        }
+    )
 
 
 @pytest.fixture(scope="session")

@@ -37,8 +37,9 @@ impersonating the website.
   (default) infers it again and proposes the differences as staged changes the user confirms; keep carries the
   last approved split over like a text sync (the matchups are only checked, not used for the split). A re-dropped PDF's matchups serve only
   that inference (never re-imported).
-- A card missing from the pinned card data (set "Usurp the Shadow Throne", incl. Soul of Existence, upstream
-  PR #553) fails the import with a clear message; no provisional fallback from the card vault for now.
+- A card missing from the card data (e.g. a card from a set newer than the downloaded vault data) fails the
+  import with a clear message ("not in the card data"); no provisional fallback. Card names match exactly, or
+  loosely (case, accents, quotes, hyphens) when exactly one card matches (owner decision 2026-11-15, T31a).
 - No request to Fabrary for API access for now (exports only).
 
 ## Text export (deck name, format, decklist, link)
@@ -115,8 +116,8 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
 - The "Pitch 0 / Pitch 1 (Red)" column can't tell pitchless from red cards: the parser keeps such entries as
   "white or red" (`SheetColumn.WHITE_OR_RED`) and card data resolves them later (T18) by a rule: take
   the one version, pitchless or red, that is not a token; when every such version is a token, the token (dropped
-  with a warning, like a token in a text export); if several remain, or none, it is an error. In v8.2.0 the only
-  name that exists both pitchless and red is Hyper Driver, whose pitchless version is a token, so it is red.
+  with a warning, like a token in a text export); if several remain, or none, it is an error. In community v8.2.0 the
+  only name that existed both pitchless and red was Hyper Driver, whose pitchless version is a token, so it is red.
   The "Weapon / Equipment" table is pitchless. The same name can sit in several columns (Spears of Surreality red
   and blue).
 - Layout (Deck 1 and the Silver Age fixture, jsPDF): page 1 has three columns (equipment table filled row by
@@ -153,9 +154,9 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
 - **Names drawn as images** (both styles): jsPDF prints text in Times-Roman with WinAnsi (Windows-1252), so
   accented letters such as é, í and ’ print as text, but a name with a letter outside Windows-1252 ("Riches of
   Trōpal-Dhani", ō) is a raster JPEG of the name (drawn by the browser in the user's serif font, about
-  quality 85, 4 px/pt: 398x59 px for a 99.5x14.75 pt box) where the text would be; the count stays text. Pinned
-  v8.2.0 has 7 non-ASCII names but only 2 outside Windows-1252: Riches of Trōpal-Dhani (yellow) and Twelve
-  Petal Kāṣāya (pitchless equipment). The parser keeps a lone count followed by an image on its line in the same
+  quality 85, 4 px/pt: 398x59 px for a 99.5x14.75 pt box) where the text would be; the count stays text. Community
+  v8.2.0 had 7 non-ASCII names but only 2 outside Windows-1252: Riches of Trōpal-Dhani (yellow) and Twelve
+  Petal Kāṣāya (pitchless equipment); the vault data (2026-11-15) adds α-01, First Cogwarden (a hero). The parser keeps a lone count followed by an image on its line in the same
   column as `PdfCardLine(name="", name_as_image=True, image_box=...)` (never merged).
 - **Reading them (owner decision 2026-11-14, after an OCR evaluation):** `parse_pdf_export` reads each such image
   with Tesseract (`tesserocr`, single-line mode, tessdata_fast `eng` model pinned in `data/ocr/`): from the

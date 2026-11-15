@@ -87,7 +87,7 @@ def test_icon_sets() -> None:
         "hands",
         UNKNOWN,
     }
-    assert len(WEAPON_ICONS) == 24
+    assert len(WEAPON_ICONS) == 25
 
 
 @pytest.mark.slow

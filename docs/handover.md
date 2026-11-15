@@ -1,17 +1,20 @@
 # Handover (2026-11-14, fifth session)
 
-The plan (`plan.md`, "Next up" line and per-task Status notes) is the source of truth; this file is the short
-version. The working process is the `pm-task-loop` skill (`.claude/skills/pm-task-loop/SKILL.md`).
+The plan (`plan.md`, "Next up" line and per-task Status notes; finished milestones in `docs/plan_archive.md`) is
+the source of truth; this file is the short version. The working process is the `pm-task-loop` skill
+(`.claude/skills/pm-task-loop/SKILL.md`).
 
 ## Where things stand
 
 - **M1 is complete (2026-11-14):** T27 built, reviewed, approved and pushed; the owner's hands-on check passed
-  (incl. the "Leave empty" / all-empty-refused rule) and the first Ubuntu CI run is green. Noted in the T27 Status.
+  (incl. the "Leave empty" / all-empty-refused rule) and the first Ubuntu CI run is green. Noted in the T27
+  Status (`docs/plan_archive.md`).
 - **T28 is paused** until the owner says go. "Next up" in plan.md reads T28.
 - Running the app for checks: `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db`
   (or the PyCharm "Run (Test DB)" config).
 - The clickable skeleton (`t27-skeleton` branch) was approved by the owner, used as the design source for T27,
-  then deleted. The T27 Status in plan.md lists the services API, settings table, session keys and notes.
+  then deleted. The T27 Status (`docs/plan_archive.md`) lists the services API, settings table, session keys
+  and notes.
 
 ## Fixes during the M1 hands-on check (all reviewed, approved and pushed; main at `6c582a8`)
 

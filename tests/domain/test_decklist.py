@@ -132,7 +132,9 @@ def test_perched_companion_is_loadout_equipment(card_db: CardDatabase) -> None:
         DeckList(DASH, card_db, side_cards={POLLY: 1})
 
 
-@pytest.mark.parametrize("name", ["Marked", "Treasure Island"])
+@pytest.mark.parametrize(
+    "name", ["Marked", "Treasure Island", "Placeholder Weapon", "Placeholder Equipment"]
+)
 def test_non_deck_entry_rejected(card_db: CardDatabase, name: str) -> None:
     """Status markers and macros are not cards; the error says so."""
     with pytest.raises(DeckListError, match="not a playable card"):

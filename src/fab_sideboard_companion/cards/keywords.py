@@ -85,6 +85,7 @@ COMPOUND_KEYWORDS = {"legend-of-the-watery-grave": ("legendary", "watery-grave")
 """Bold terms that stand for several keywords (as the community data read them)."""
 
 _BOLD = re.compile(r"\*\*(.*?)\*\*", re.DOTALL)
+_REMINDER = re.compile(r"_\(.*?\)_", re.DOTALL)
 _NUMBER = re.compile(r"(?P<name>.+)-(?P<number>\d+|x)")
 _SPECIALIZATION_SUFFIX = "-specialization"
 _ESSENCE_PREFIX = "essence-of-"
@@ -94,10 +95,12 @@ _LEGENDARY_PREFIX = "legendary-"
 def bold_terms(text: str) -> list[str]:
     """Return the bold terms of a textbox as slugs, in order.
 
-    Blank bold markers (``****``) are skipped; commas are dropped (``Essence
-    of Earth, Ice, and Lightning``).
+    Reminder text (``_(...)_``) is not the card's own text and is removed
+    first. Blank bold markers (``****``) are skipped; commas are dropped
+    (``Essence of Earth, Ice, and Lightning``).
     """
-    terms = (to_slug(match.replace(",", " ")) for match in _BOLD.findall(text))
+    own = _REMINDER.sub(" ", text)
+    terms = (to_slug(match.replace(",", " ")) for match in _BOLD.findall(own))
     return [term for term in terms if term]
 
 

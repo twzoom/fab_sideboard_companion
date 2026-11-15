@@ -26,9 +26,11 @@ always serves the latest data, so nothing is pinned or committed (`data/cards/*/
 gitignored); data identical to a version already on disk keeps that version, and older version folders are
 kept. `CardDatabase.load(version)` checks the CSV against `SHA256SUMS` and the version's hash part
 (`CardDataError` on a truncated or edited file); `CardDatabase.from_path` (test fixtures) does not.
-`installed_version()` reads `VERSION`. CI downloads the data on every run. Slow tests on the real data
-check invariants, never exact counts; a new LSS release that brings an unknown type word or bold term, or
-a card missing from the legality snapshot, turns them red on purpose (decide with the owner). Tests use the
+`installed_version()` reads `VERSION`. CI downloads the data on every run. **Until T31b, the fetch itself
+fails** (a fresh setup and every CI run, not just the slow tests) when LSS adds a card the 2026-11-11 legality
+snapshot lacks; the data already on disk is kept and still loads (owner decision 2026-11-15: no degraded mode).
+Slow tests on the real data check invariants, never exact counts; a new LSS release that brings an unknown
+type word or bold term turns them red on purpose (decide with the owner). Tests use the
 fixture `tests/fixtures/cards_sample.csv` (real English rows of about 70 cards; `-text`).
 
 ## Shape
@@ -50,7 +52,7 @@ and are ignored. Per printing the card keeps `rarity`, `set_code` and `product_n
 | `face_1_true_pitch`       | `""` (no pitch: `Pitch.WHITE`), `1`-`3`, or `4` (purple: only `Soul of Existence`).        |
 | `face_1_true_cost/power/defense` | A number, `""`, or variable (`X`, `XX`, `XXX`, `X1`, `X3`, `*`): only numbers map, the rest is `None`. |
 | `face_1_true_typebox`     | The printed type line: **types** come from it (see below).                                |
-| `face_1_true_textbox`     | Text without reminder text; keywords are the `**bold**` terms (see below).                |
+| `face_1_true_textbox`     | Card text; keywords are its `**bold**` terms outside reminder text (see below).           |
 | `face_2_*`                | The back face of a double-faced card.                                                     |
 
 Not used: `face_1_true_pitch_chi` (Chi resources), `face_1_true_color`, `life`/`intellect` (heroes),
@@ -100,6 +102,9 @@ also a keyword the card gives to other cards (`target attack gets **go again**`)
   Reaction`, `Once/Twice/Thrice per Turn ...`, the typo `One per Turn Action`), the `Attack` effect,
   inflected forms (`boosted`, `fused`, `marked`, `wagers`, ...: a reference, not the keyword), `specialization`
   alone and `mentor` (a card type).
+- Reminder text `_( ... )_` is not the card's own text (PM decision 2026-11-15): it is removed before the bold
+  terms are read. `true_textbox` mostly lacks it, but a few cards keep some (`Hala Specialization _(You may
+  only have this ...)_`, `**spellvoid 2**. _(If you would ...)_`).
 - Markup quirks: spaces inside the markers (`**Blood Debt **`), an empty pair (`****`), a bold run starting
   with a space (`.** Go again**`). Terms are slugged after trimming.
 
@@ -112,8 +117,22 @@ Unchanged from the community data (`Card` properties in `domain/cards.py`): hero
 zones, off-hand, quiver, weapons (`1H`/`2H`), perched companions (`Perched` keyword + a hand use: loadout
 equipment), zone-less Modular equipment, and **deck equipment** (equipment that is also Action or Instant).
 Deck equipment now includes five Necromancer cards (`Adaptive Cadaver`, an Instant with no zone, `Death's
-Door Knocker`, `Hemlock Heels`, `Skull Candy`, `Sugar Casket`), not only Mechanologist Evo cards.
-`Legendary` is a keyword, not a rarity.
+Door Knocker`, `Hemlock Heels`, `Skull Candy`, `Sugar Casket`), not only Mechanologist Evo cards (owner: they
+are deck cards). `Legendary` is a keyword, not a rarity.
+
+- **Weapon + Equipment:** `Parry Blade` (`Warrior Weapon Equipment - Sword (1H)`: a 1H weapon that is also
+  equipment) and `Nitro Mechanoid` (a back face: `Weapon`, `Equipment`, `Item`, no hand subtype).
+- **No zone:** `Nitro Mechanoid` and the Demi-Hero `Teklovossen, the Mechropotent` (both back faces), the
+  Modular `Adaptive ...` equipment, and `Adaptive Cadaver`.
+- **Same name, pitched and pitchless:** `Hyper Driver` is red/yellow/blue Action Items and a pitchless token;
+  name + pitch keeps them apart (a "white or red" PDF line resolves to the red card).
+- **Non-deck entries** (`Card.is_non_deck`: never counted, never offered, not loadout equipment or weapons):
+  Macros, Events (incl. event equipment such as `Bloodied Shield`, `Tourney Flip Visor`), entries with an empty
+  type line (`Marked`, `Dragons of Legend`) and the vault's **placeholders** `Placeholder Weapon` (set BDD,
+  `Guardian Weapon - Hammer (1H)`) and `Placeholder Equipment` (set XXX). Placeholders have a real type line,
+  so mapping marks every card named `Placeholder ...` with the type word `placeholder-card` (owner decision
+  2026-11-15); a slow test fails on any placeholder-looking entry (by id, name, type line or text) not named
+  that way.
 
 ### Double-faced cards and back faces
 
@@ -133,8 +152,9 @@ A `card_id` with `--` holds two faces (59 on 2026-11-15):
   card exists; by the rule above the "back face" is the front itself.
 - On other card ids a second face is a back-to-back printing (young heroes, tokens, 75 ids) and is ignored.
 
-Changes against community v8.2.0: `Inner Chi` is now only a back face (pitchless; the community listed a
-blue `Inner Chi` of its own), as is `Bank Breaker` (the back of `Construct Bank Breaker`, a 2H weapon:
+Changes against community v8.2.0: `Inner Chi` is now only a back face, and pitchless (the community listed a
+blue `Inner Chi` of its own; a text line `Inner Chi (blue)` now fails on the pitch instead of being dropped as
+a back face), as is `Bank Breaker` (the back of `Construct Bank Breaker`, a 2H weapon:
 no longer a decklist card). `Intellect Penalty` (a Macro) and the spelling `Ez Sqeez Bookie Syndicate` are
 gone (`Ezy Sqeez Bookie Syndicate`); `Knife Through Butter` is `Knife through Butter`, `Gate to íArathael`
 is `Gate to i'Arathael` (owner: no stored-data migration).

@@ -469,6 +469,17 @@
       'type:equipment',
       'type:weapon',
     ]),
+    'Placeholder Equipment': list([
+      'defense:none',
+      'pitch:0',
+      'type:equipment',
+    ]),
+    'Placeholder Weapon': list([
+      'class:guardian',
+      'defense:none',
+      'pitch:0',
+      'type:weapon',
+    ]),
     'Polly Cranka': list([
       'defense:none',
       'kw:crank',

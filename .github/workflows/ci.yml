@@ -36,9 +36,10 @@ jobs:
         run: uv run python -VV
 
       # The card vault CSV (~34 MB) is downloaded at setup, never committed or
-      # pinned: each run fetches the latest. New card data that brings an
-      # unknown type word, keyword or a card missing from the legality snapshot
-      # turns the slow tests red on purpose (decide it with the owner).
+      # pinned: each run fetches the latest. Until T31b this step itself fails
+      # (fresh setups too, not just the slow tests) when LSS adds a card the
+      # 2026-11-11 legality snapshot lacks (owner decision). An unknown type
+      # word or bold term turns the slow tests red on purpose (owner decides).
       - name: Download the card data (card vault CSV)
         run: uv run python scripts/fetch_cards.py
 

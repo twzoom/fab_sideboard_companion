@@ -79,6 +79,17 @@ A new phrase shows up as unknown single type words in the slow type-word test
 (``tests/engine/test_inferred_tags.py``).
 """
 
+PLACEHOLDER_PREFIX = "Placeholder "
+"""Name prefix of the vault's placeholder entries (``Placeholder Weapon``)."""
+
+PLACEHOLDER_TYPE = "placeholder-card"
+"""Type word given to placeholder entries: a non-deck type (``Card.is_non_deck``).
+
+The vault prints them with a real type line (``Guardian Weapon - Hammer (1H)``),
+so the name marks them (owner decision 2026-11-15: never counted, never offered,
+not loadout equipment).
+"""
+
 _TYPE_LINE_SEPARATORS = frozenset({"-", "\N{EN DASH}", "/", "//"})
 """Separators in a type line; the vault has an en dash on a few tokens."""
 
@@ -293,6 +304,8 @@ def map_face(
     """
     key = face_key(face)
     types = type_words(face.typebox)
+    if key.name.startswith(PLACEHOLDER_PREFIX):
+        types |= {PLACEHOLDER_TYPE}
     keywords = parse_keywords(face.textbox)
     living_legend = vault.living_legend and "hero" in types
     legality, banned = _vault_legality(vault, living_legend=living_legend)

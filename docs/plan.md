@@ -276,7 +276,13 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   new fixture cards), `KNOWN_DROPPED_TYPES` (+shears, zombie, disease, outbreak; -placeholder-card), weapon icons
   (+shears placeholder, 25), Soul of Existence imports now (unknown-card tests use `db_without_soul`), exact real-data
   counts in importer tests made invariants, hero text tests read the CSV (`tests/factories.hero_texts`). The
-  community diff report and open owner items are in the T31a hand-off (PM).
+  community diff report is in the T31a hand-off (PM). Decisions of 2026-11-15 (review round 1): inflected bold
+  forms (boosted, frozen, marked, wagered, ...) are NOT keywords (owner: ignore); "Legend of the Watery Grave"
+  counts as Legendary (owner); Necromancer action/instant equipment are deck cards (owner); the vault's
+  placeholders (`Placeholder Weapon`/`Equipment`) are non-deck entries (owner; mapping gives every `Placeholder
+  ...` name the type `placeholder-card`, and non-deck entries, Event equipment included, are no longer
+  `is_equipment`/`is_weapon`); the fetch keeps failing on a card the legality snapshot lacks until T31b (owner,
+  no degraded mode); reminder text `_(...)_` is ignored for keywords (PM).
 
 ### T31b: Legality from LSS's policy pages
 

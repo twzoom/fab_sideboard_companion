@@ -60,6 +60,8 @@
   {"card_id":"ole-3","name":"Olé","pitch":3,"cc":"legal","sage":"legal"},
   {"card_id":"oscilio","name":"Oscilio","pitch":0,"cc":"not legal","sage":"banned","checked":true},
   {"card_id":"parry-blade","name":"Parry Blade","pitch":0,"cc":"legal","sage":"legal"},
+  {"card_id":"placeholder-equipment","name":"Placeholder Equipment","pitch":0,"cc":"legal","sage":"not legal"},
+  {"card_id":"placeholder-weapon","name":"Placeholder Weapon","pitch":0,"cc":"legal","sage":"legal"},
   {"card_id":"polly-cranka","name":"Polly Cranka","pitch":0,"cc":"legal","sage":"not legal"},
   {"card_id":"puffin","name":"Puffin","pitch":0,"cc":"not legal","sage":"legal"},
   {"card_id":"scurv-stowaway","name":"Scurv, Stowaway","pitch":0,"cc":"not legal","sage":"legal"},

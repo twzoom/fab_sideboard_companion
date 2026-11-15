@@ -12,6 +12,7 @@ from fab_sideboard_companion.cards.legality import (
     load_snapshot,
 )
 from fab_sideboard_companion.cards.mapping import (
+    PLACEHOLDER_PREFIX,
     combined_vault,
     hero_monikers,
     map_cards,
@@ -253,6 +254,16 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
         "types": {"warrior", "attack-reaction"}, "cost": 1, "defense": 3,
     },
     CardKey("Marked"): {"types": set(), "is_non_deck": True},
+    CardKey("Placeholder Weapon"): {  # owner: non-deck, like Macros
+        "types": {"guardian", "weapon", "hammer", "1h", "placeholder-card"},
+        "is_non_deck": True, "is_weapon": False, "is_equipment": False,
+        "counts_toward_decklist": False, "sideboardable": False,
+    },
+    CardKey("Placeholder Equipment"): {
+        "types": {"equipment", "placeholder-card"}, "is_non_deck": True,
+        "is_equipment": False, "counts_toward_decklist": False,
+        "sideboardable": False,
+    },
     CardKey("Treasure Island"): {  # "High Seas Macro - Landmark"
         "types": {"high-seas", "macro", "landmark"}, "is_non_deck": True,
     },
@@ -582,13 +593,15 @@ def test_map_downloaded_card_data(pinned_card_db: CardDatabase) -> None:
             assert card.key.pitch is Pitch.WHITE
         if card.is_deck_equipment:  # Evo cards, Necromancer action equipment
             assert card.counts_in_match_deck
-        # Every card with a hand use is a loadout item, deck equipment or back face.
+        # A card with a hand use is a loadout item, deck equipment, a back face
+        # or a non-deck entry.
         if card.hand_use is not None:
             assert (
                 card.is_equipment
                 or card.is_weapon
                 or card.is_deck_equipment
                 or card.is_back_face
+                or card.is_non_deck  # Event equipment (Bloodied Shield), placeholders
             ), card.key
     assert sum(bool(card.hybrid_supertypes) for card in cards.values()) > 0
     bravo = cards[CardKey("Bravo, Star of the Show")]
@@ -602,3 +615,28 @@ def test_map_downloaded_card_data(pinned_card_db: CardDatabase) -> None:
     assert named["Sticky Fingers"] == {"scurv"}
     assert named["The Hand that Pulls the Strings"] == {"arakni"}
     assert cards[CardKey("Soul of Existence", Pitch.PURPLE)].counts_in_match_deck
+    placeholders = [
+        card for card in cards.values() if "placeholder" in card.key.name.casefold()
+    ]
+    assert placeholders
+    for card in placeholders:
+        assert card.is_non_deck, card.key
+        assert not card.is_equipment, card.key
+        assert not card.is_weapon, card.key
+        assert not card.counts_toward_decklist, card.key
+
+
+@pytest.mark.slow
+def test_placeholder_looking_entries_are_named_placeholder() -> None:
+    """A placeholder entry the name rule would miss fails here (owner decides)."""
+    path = downloaded_card_csv()
+    if path is None:
+        pytest.skip("card data not downloaded (scripts/fetch_cards.py)")
+    missed = [
+        raw.card_id
+        for raw in load_raw_cards(path)
+        if "placeholder"
+        in f"{raw.card_id} {raw.front.name} {raw.front.typebox} {raw.front.textbox}".casefold()
+        and not raw.front.name.startswith(PLACEHOLDER_PREFIX)
+    ]
+    assert not missed

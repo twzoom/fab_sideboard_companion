@@ -208,7 +208,7 @@ KNOWN_DROPPED_TYPES = frozenset(
         "demon", "dragon", "event", "fiddle", "figment", "flail", "gem",
         "generic", "gun", "hammer", "hero", "high-seas", "invocation", "log",
         "lute", "macro", "mercenary", "omens-of-the-third-age", "orb", "pistol",
-        "pit-fighter", "polearm", "rock",
+        "pit-fighter", "placeholder-card", "polearm", "rock",
         "rosetta", "scepter", "scroll", "scythe", "shuriken", "song", "staff",
         "sword", "token", "trap", "wrench", "young", "arrow", "evo",
         # new in the vault data (2026-11-15): weapon kind, subtypes, set name

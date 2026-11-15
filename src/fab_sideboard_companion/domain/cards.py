@@ -231,9 +231,11 @@ class Card(BaseModel):
         """Loadout equipment for a zone or hand slot (incl. off-hand, quiver).
 
         Includes perched companions (``is_perched``). Deck equipment
-        (``is_deck_equipment``) and back faces are not loadout equipment.
+        (``is_deck_equipment``), back faces and non-deck entries
+        (``is_non_deck``, e.g. ``Placeholder Equipment``) are not loadout
+        equipment.
         """
-        if self.is_back_face:
+        if self.is_back_face or self.is_non_deck:
             return False
         return self.is_perched or (
             "equipment" in self.types and not self.is_deck_equipment
@@ -241,8 +243,11 @@ class Card(BaseModel):
 
     @property
     def is_weapon(self) -> bool:
-        """A loadout weapon for one or both hand slots (back faces are not)."""
-        return "weapon" in self.types and not self.is_back_face
+        """A loadout weapon for one or both hand slots.
+
+        Back faces and non-deck entries (``Placeholder Weapon``) are not.
+        """
+        return "weapon" in self.types and not (self.is_back_face or self.is_non_deck)
 
     @property
     def flips_to_demi_hero(self) -> bool:
@@ -257,9 +262,10 @@ class Card(BaseModel):
     def is_non_deck(self) -> bool:
         """A card data entry that is not a playable card.
 
-        Macros, events, placeholder cards and entries with an empty type line
-        (status markers such as ``Marked``): some are format legal in the data,
-        but they are never in a deck.
+        Macros, events, placeholder cards (``placeholder-card``, which mapping
+        gives the vault's ``Placeholder ...`` entries) and entries with an empty
+        type line (status markers such as ``Marked``): some are format legal in
+        the data, but they are never in a deck, never loadout equipment.
         """
         return not self.types or not self.types.isdisjoint(_NON_DECK_TYPES)
 

@@ -35,6 +35,16 @@ def test_keywords_every_bold_keyword() -> None:
     }
 
 
+def test_reminder_text_is_not_read() -> None:
+    """Bold terms inside reminder text ``_(...)_`` are not the card's (PM)."""
+    text = (
+        "**Hala Specialization** _(You may only have this if your hero is "
+        "**Hala**.)_{br}Your attack gets **go again**. _(It **dominates**.)_"
+    )
+    assert bold_terms(text) == ["hala-specialization", "go-again"]
+    assert parse_keywords(text) == {"hala-specialization", "go-again"}
+
+
 def test_bold_terms_are_slugs_with_odd_markup_cleaned() -> None:
     text = '**Action **-- {t}: **Attack**.** Go again**"{br}**Blood Debt **'
     assert bold_terms(text) == ["action", "attack", "go-again", "blood-debt"]

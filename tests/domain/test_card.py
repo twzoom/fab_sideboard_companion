@@ -245,6 +245,24 @@ def test_non_mechanologist_action_equipment_is_still_a_deck_card() -> None:
     assert card.counts_in_match_deck
 
 
+@pytest.mark.parametrize(
+    "types",
+    [
+        {"generic", "equipment", "event", "off-hand"},  # Bloodied Shield
+        {"equipment", "placeholder-card"},  # Placeholder Equipment
+        {"guardian", "weapon", "hammer", "1h", "placeholder-card"},
+    ],
+)
+def test_non_deck_entries_are_not_loadout(types: set[str]) -> None:
+    """Events and placeholders are never loadout equipment (owner 2026-11-15)."""
+    card = make_card("Entry", Pitch.WHITE, types=frozenset(types))
+    assert card.is_non_deck
+    assert not card.is_equipment
+    assert not card.is_weapon
+    assert not card.counts_toward_decklist
+    assert not card.sideboardable
+
+
 def test_demi_hero_with_demi_hero_back_is_not_a_flip_card() -> None:
     card = make_card(
         "Levia, Redeemed",

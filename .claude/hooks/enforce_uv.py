@@ -142,10 +142,12 @@ def blocked(command: str) -> str | None:
 
 def main() -> int:
     """Read the PreToolUse payload from stdin; exit 2 (block) with a message."""
-    data = json.load(sys.stdin)
+    # Explicit UTF-8: sys.stdin/stderr use the locale (cp1252 on Windows).
+    data = json.loads(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
     message = blocked(data.get("tool_input", {}).get("command", ""))
     if message:
-        sys.stderr.write(message + "\n")
+        sys.stderr.buffer.write((message + "\n").encode("utf-8"))
+        sys.stderr.buffer.flush()
         return 2
     return 0
 

@@ -36,6 +36,11 @@ FULL = {
 }
 
 
+def stdin(text: str) -> io.TextIOWrapper:
+    """Return a stdin stand-in with a binary buffer, like the real one."""
+    return io.TextIOWrapper(io.BytesIO(text.encode("utf-8")), encoding="cp1252")
+
+
 def plain(text: str) -> str:
     return ANSI.sub("", text)
 
@@ -111,7 +116,7 @@ def test_fmt_duration(seconds: float, expected: str) -> None:
 def test_main_reads_stdin_and_prints_one_line(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(FULL)))
+    monkeypatch.setattr("sys.stdin", stdin(json.dumps(FULL)))
     statusline.main()
     out = capsys.readouterr().out
     assert out.count("\n") == 1
@@ -121,6 +126,6 @@ def test_main_reads_stdin_and_prints_one_line(
 def test_main_tolerates_invalid_json(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr("sys.stdin", io.StringIO("not json"))
+    monkeypatch.setattr("sys.stdin", stdin("not json"))
     statusline.main()
     assert capsys.readouterr().out == "\n"

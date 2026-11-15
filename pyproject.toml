@@ -92,6 +92,9 @@ ignore = [
 "scripts/*.py" = [
     "INP001", # standalone maintenance scripts, run with `uv run python scripts/...`
 ]
+"tests/hooks/test_hooks_utf8.py" = [
+    "S603", # runs the repo's own hook scripts with fixed arguments
+]
 "**/tests/**/*test*.py" = [
     "S101", # assert is needed for tests
     "S301", # tests only unpickle bytes they just pickled

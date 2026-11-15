@@ -148,7 +148,9 @@ def render(data: object, now: float) -> str:
 def main() -> None:
     """Read the payload from stdin and print the status line."""
     try:
-        data = json.loads(sys.stdin.read() or "{}")
+        data = json.loads(
+            sys.stdin.buffer.read().decode("utf-8", errors="replace") or "{}"
+        )
     except json.JSONDecodeError:
         data = {}
     # Windows consoles default to cp1252, which cannot encode │ or ↻.

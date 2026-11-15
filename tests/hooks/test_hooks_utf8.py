@@ -1,0 +1,83 @@
+"""The Claude hooks must read and write UTF-8 even under the Windows cp1252 locale."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).parents[2]
+HOOKS = ROOT / ".claude" / "hooks"
+STATUSLINE = ROOT / ".claude" / "statusline.py"
+NAME = "Ōkāsṣ ṣō"
+
+
+def run_hook(
+    script: Path, payload: dict[str, object]
+) -> subprocess.CompletedProcess[bytes]:
+    """Run a hook as a child process with a legacy (cp1252) locale and a UTF-8 payload."""
+    env = {
+        **os.environ,
+        "PYTHONUTF8": "0",
+        "PYTHONIOENCODING": "cp1252",
+        "CLAUDE_PROJECT_DIR": str(ROOT),
+    }
+    return subprocess.run(
+        [sys.executable, str(script)],
+        check=False,
+        capture_output=True,
+        input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        env=env,
+        cwd=ROOT,
+    )
+
+
+def test_ruff_hook_reports_non_cp1252_output(tmp_path: Path) -> None:
+    source = tmp_path / "nōṣ.py"
+    source.write_text("print(undefined_ōṣ)\n", encoding="utf-8")
+    result = run_hook(
+        HOOKS / "ruff_after_edit.py", {"tool_input": {"file_path": str(source)}}
+    )
+    assert b"Traceback" not in result.stderr
+    assert result.returncode == 2
+    assert "undefined_ōṣ" in result.stderr.decode("utf-8")
+
+
+def test_ruff_hook_accepts_clean_file(tmp_path: Path) -> None:
+    (tmp_path / "__init__.py").write_text('"""Package."""\n', encoding="utf-8")
+    source = tmp_path / "ok.py"
+    source.write_text('"""Ōkāsṣ."""\n', encoding="utf-8")
+    result = run_hook(
+        HOOKS / "ruff_after_edit.py", {"tool_input": {"file_path": str(source)}}
+    )
+    assert (result.returncode, result.stderr) == (0, b"")
+
+
+def test_stop_hook_reads_non_cp1252_payload() -> None:
+    result = run_hook(
+        HOOKS / "typecheck_on_stop.py", {"stop_hook_active": True, "note": NAME}
+    )
+    assert (result.returncode, result.stderr) == (0, b"")
+
+
+def test_enforce_uv_blocks_with_non_cp1252_command() -> None:
+    result = run_hook(
+        HOOKS / "enforce_uv.py", {"tool_input": {"command": f"echo {NAME} && pytest"}}
+    )
+    assert result.returncode == 2
+    assert b"Traceback" not in result.stderr
+    assert b"pytest" in result.stderr
+
+
+def test_enforce_uv_allows_non_cp1252_command() -> None:
+    result = run_hook(
+        HOOKS / "enforce_uv.py", {"tool_input": {"command": f"echo {NAME}"}}
+    )
+    assert (result.returncode, result.stderr) == (0, b"")
+
+
+def test_statusline_reads_non_cp1252_payload() -> None:
+    result = run_hook(STATUSLINE, {"model": {"display_name": NAME}})
+    assert result.returncode == 0
+    assert result.stderr == b""
+    assert NAME in result.stdout.decode("utf-8")

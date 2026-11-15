@@ -78,6 +78,11 @@ ALLOWED = [
 ]
 
 
+def stdin(text: str) -> io.TextIOWrapper:
+    """Return a stdin stand-in with a binary buffer, like the real one."""
+    return io.TextIOWrapper(io.BytesIO(text.encode("utf-8")), encoding="cp1252")
+
+
 @pytest.mark.parametrize("command", BLOCKED)
 def test_blocks_bare_tools(command: str) -> None:
     assert enforce_uv.blocked(command)
@@ -113,6 +118,6 @@ def test_main_exit_code(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     payload = json.dumps({"tool_input": {"command": command}})
-    monkeypatch.setattr("sys.stdin", io.StringIO(payload))
+    monkeypatch.setattr("sys.stdin", stdin(payload))
     assert enforce_uv.main() == exit_code
     assert bool(capsys.readouterr().err) == (exit_code == 2)

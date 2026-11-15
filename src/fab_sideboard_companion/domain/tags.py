@@ -4,10 +4,10 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.domain.cards import CardKey
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
-
-    from fab_sideboard_companion.domain.cards import CardKey
 
 
 @dataclass(frozen=True)
@@ -28,7 +28,15 @@ class TagRanking:
     order: tuple[CardKey, ...] = ()
 
     def __post_init__(self) -> None:
-        """Reject a ranking that lists a card twice."""
+        """Reject a blank tag, a non-tuple or non-CardKey order, or duplicates."""
+        if not self.tag.strip():
+            msg = "TagRanking tag must not be blank"
+            raise ValueError(msg)
+        if not isinstance(self.order, tuple) or not all(
+            isinstance(k, CardKey) for k in self.order
+        ):
+            msg = f"Ranking {self.tag!r} order must be a tuple of CardKey"
+            raise TypeError(msg)
         if len(set(self.order)) != len(self.order):
             dupes = sorted({k for k, n in Counter(self.order).items() if n > 1})
             msg = f"Ranking {self.tag!r} lists a card twice: {dupes}"

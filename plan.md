@@ -66,6 +66,10 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
   first fill is alphabetical. `move(key, index)` returns a new ranking with `key` at `index` (0 = top, `0..len-1`, no
   negative indexes): `ValueError` for an unranked key, `IndexError` for a bad index. Also `position(key)` (ValueError if
   absent), `key in ranking`, `len(ranking)`. The tag is a plain str (no engine import); T30 wraps a ranking per tag.
+  Runtime checks like `CardKey`: blank tag -> `ValueError`; `order` not a tuple of `CardKey` -> `TypeError` (T48 must
+  pass `tuple(...)` when loading from JSON/SQL; no `prefix:slug` check, since `core` and role tags have no prefix).
+  Equality and hash are by value (tag plus order); a ranking is replaced, never edited in place, and a stored order
+  cannot hold duplicates. Tested by `tests/domain/test_rankings.py` (and, from T30, `test_deck_tags.py`).
   spec.md got the alphabetical clause.
 
 ### T30: Role tags, core lock, opponent tags

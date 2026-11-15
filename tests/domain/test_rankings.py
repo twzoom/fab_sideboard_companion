@@ -1,6 +1,7 @@
 """Tests for TagRanking."""
 
 import dataclasses
+from typing import Any, cast
 
 import pytest
 from hypothesis import given
@@ -137,3 +138,35 @@ def test_sync_property(start: list[CardKey], current: list[CardKey]) -> None:
     assert len(synced) == len(set(current))
     retained = [k for k in start if k in set(current)]
     assert list(synced.order[: len(retained)]) == retained
+    assert list(synced.order[len(retained) :]) == sorted(set(current) - set(start))
+
+
+@given(st.lists(_keys, unique=True, min_size=1), st.data())
+def test_move_property(keys: list[CardKey], data: st.DataObject) -> None:
+    key = data.draw(st.sampled_from(keys))
+    index = data.draw(st.integers(0, len(keys) - 1))
+
+    moved = TagRanking(TAG, tuple(keys)).move(key, index)
+
+    assert set(moved.order) == set(keys)
+    assert len(moved) == len(keys)
+    assert moved.order[index] == key
+    assert [k for k in moved.order if k != key] == [k for k in keys if k != key]
+
+
+@pytest.mark.parametrize("order", [[A, B], "ab", (A, "b")])
+def test_order_must_be_a_tuple_of_card_keys(order: object) -> None:
+    with pytest.raises(TypeError, match="tuple of CardKey"):
+        TagRanking(TAG, cast("Any", order))
+
+
+@pytest.mark.parametrize("tag", ["", "  "])
+def test_blank_tag_rejected(tag: str) -> None:
+    with pytest.raises(ValueError, match="blank"):
+        TagRanking(tag, (A,))
+
+
+def test_equal_and_hashable_by_value() -> None:
+    assert _rank(A, B) == _rank(A, B)
+    assert hash(_rank(A, B)) == hash(_rank(A, B))
+    assert _rank(A, B) != _rank(B, A)

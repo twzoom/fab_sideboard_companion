@@ -70,7 +70,7 @@ and advance "Next up". Finished milestones (M1: T1–T27) are archived with thei
   as sideboard equipment. Details: `domain/loadout.py`.
 - **Card pool (`formats/validate.py`):** a card's classes + talents must fit the hero's (plus Essence); generic fits
   anyone; hybrids need one side; Specializations and hero-naming type lines need the hero's moniker. Classes and
-  talents come from the fixed `CLASSES`/`TALENTS` lists in `cards/mapping.py`. Of hero deckbuilding text only
+  talents come from the fixed `CLASSES`/`TALENTS` lists in `domain/cards.py`. Of hero deckbuilding text only
   Emperor's is applied (`domain/hero_restrictions.py`).
 - **Store intent, compute results:** rules are the source of truth; resolved configurations are regenerated on
   demand, never persisted as truth. Nothing stored points at a specific deck version.

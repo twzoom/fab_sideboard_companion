@@ -75,7 +75,7 @@ the same encoding (heroes have `health`/`intelligence`; `arcane` can be `"X"`); 
 There are no separate class/talent fields: classes and talents are the class and talent words in `types`
 (`Generic`, `Warrior`, `Mechanologist`, ...; `Light`, `Shadow`, `Draconic`, `Elemental`, `Ice`, `Earth`,
 `Lightning`, `Royal`, `Chaos`, `Revered`, `Reviled`, `Mystic`, ...). T6 needs a fixed list of class and
-talent names to split them out: `CLASSES` and `TALENTS` in `cards/mapping.py`.
+talent names to split them out: `CLASSES` and `TALENTS` in `domain/cards.py` (used by `cards/mapping.py`).
 
 **Hybrid cards** (`"Guardian / Warrior Action"`, 82 names) list both sides in `types`; only `type_text` has the
 ` / ` that separates the two supertype sets, so `map_hybrid` reads the sides from it (`Card.hybrid_supertypes`).

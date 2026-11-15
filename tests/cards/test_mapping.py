@@ -14,9 +14,7 @@ from fab_sideboard_companion.cards.legality import (
     vault_key,
 )
 from fab_sideboard_companion.cards.mapping import (
-    CLASSES,
     MUTUAL_FRONT_BACKS,
-    TALENTS,
     hero_monikers,
     map_card,
     map_cards,
@@ -29,7 +27,7 @@ from fab_sideboard_companion.cards.schema import (
     load_raw_cards,
     parse_raw_cards,
 )
-from fab_sideboard_companion.domain.cards import Card, CardKey
+from fab_sideboard_companion.domain.cards import CLASSES, TALENTS, Card, CardKey
 from fab_sideboard_companion.domain.enums import (
     EquipZone,
     Format,

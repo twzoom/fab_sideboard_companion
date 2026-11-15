@@ -14,7 +14,14 @@ snapshot is given, use the community flags (``Card.legality_source`` says which)
 
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.domain.cards import Card, CardKey, to_slug
+from fab_sideboard_companion.domain.cards import (
+    CLASSES,
+    SUPERTYPES,
+    TALENTS,
+    Card,
+    CardKey,
+    to_slug,
+)
 from fab_sideboard_companion.domain.enums import (
     EquipZone,
     Format,
@@ -28,55 +35,6 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.cards.legality import LegalityIndex, VaultCard
     from fab_sideboard_companion.cards.schema import RawCard, RawPrinting
-
-CLASSES = frozenset(
-    {
-        "adjudicator",
-        "assassin",
-        "bard",
-        "brute",
-        "guardian",
-        "illusionist",
-        "mechanologist",
-        "merchant",
-        "necromancer",
-        "ninja",
-        "pirate",
-        "ranger",
-        "runeblade",
-        "shapeshifter",
-        "thief",
-        "warrior",
-        "wizard",
-    }
-)
-"""Every FaB class, as type slugs (taken from the type words of card.json v8.2.0).
-
-``generic`` is not a class: generic cards have no class. Hero subtypes such as
-``pit-fighter`` and ally subtypes such as ``mercenary`` are not classes either.
-Extend this list when a card-data update brings a new class.
-"""
-
-TALENTS = frozenset(
-    {
-        "chaos",
-        "draconic",
-        "earth",
-        "elemental",
-        "ice",
-        "light",
-        "lightning",
-        "mystic",
-        "revered",
-        "reviled",
-        "royal",
-        "shadow",
-    }
-)
-"""Every FaB talent, as type slugs (taken from the type words of card.json v8.2.0).
-
-Extend this list when a card-data update brings a new talent.
-"""
 
 _EQUIP_ZONES = {
     "head": EquipZone.HEAD,
@@ -161,10 +119,6 @@ def _vault_legality(
         )
         banned[fmt] = status == "banned" and not retired
     return legality, banned
-
-
-SUPERTYPES = CLASSES | TALENTS
-"""Every supertype (CR 2.11.6: a supertype is either a class or a talent)."""
 
 
 def _supertype_words(text: str) -> list[str]:

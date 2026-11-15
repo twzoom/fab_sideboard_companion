@@ -62,6 +62,59 @@ def _check_slugs(values: frozenset[str]) -> frozenset[str]:
     return values
 
 
+CLASSES = frozenset(
+    {
+        "adjudicator",
+        "assassin",
+        "bard",
+        "brute",
+        "guardian",
+        "illusionist",
+        "mechanologist",
+        "merchant",
+        "necromancer",
+        "ninja",
+        "pirate",
+        "ranger",
+        "runeblade",
+        "shapeshifter",
+        "thief",
+        "warrior",
+        "wizard",
+    }
+)
+"""Every FaB class, as type slugs (taken from the type words of card.json v8.2.0).
+
+``generic`` is not a class: generic cards have no class. Hero subtypes such as
+``pit-fighter`` and ally subtypes such as ``mercenary`` are not classes either.
+Extend this list when a card-data update brings a new class.
+"""
+
+TALENTS = frozenset(
+    {
+        "chaos",
+        "draconic",
+        "earth",
+        "elemental",
+        "ice",
+        "light",
+        "lightning",
+        "mystic",
+        "revered",
+        "reviled",
+        "royal",
+        "shadow",
+    }
+)
+"""Every FaB talent, as type slugs (taken from the type words of card.json v8.2.0).
+
+Extend this list when a card-data update brings a new talent.
+"""
+
+SUPERTYPES = CLASSES | TALENTS
+"""Every supertype (CR 2.11.6: a supertype is either a class or a talent)."""
+
+
 _PLAYABLE_TYPES = frozenset({"action", "instant"})
 """Card types played from the deck; equipment with one of them is a deck card."""
 

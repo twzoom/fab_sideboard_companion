@@ -152,7 +152,7 @@ A matchup's configuration is the default configuration (main deck plus default l
 |Type|Example|Effect on match-deck size|
 |-|-|-|
 |Concrete swap|"−2 Card A, +2 Card B"|Unchanged unless the in and out counts differ|
-|Tag swap|"−2 tagged slow, +2 tagged anti-aggro"|Unchanged|
+|Tag swap|"−2 tagged slow, +2 tagged anti-aggro"|Unchanged: one count for both sides. The cut tag can't be `core`; the two tags differ|
 |Add or cut|"+1 Card A" or "−1 Card A"|Changes by exactly its count. Used for count changes, fat decks, and Preserve choices in a sync review|
 |Loadout change|"Equipment X in chest", "Weapon Y (two-handed)"|None: equipment and weapons aren't deck cards|
 
@@ -160,7 +160,7 @@ What the Fabrary matchup import creates: concrete swaps, plus loadout changes fo
 
 **Conditions and scope**
 
-* General rules match on opponent tags, class/talent, or both ("vs. any arcane-heavy hero"). Each deck has one format, so rules have no format condition.
+* General rules need a condition: opponent tags, classes/talents, or both ("vs. any arcane-heavy hero"). A hero matches when it has any one of them. Each deck has one format, so rules have no format condition.
 * Hero-specific rules apply to one opponent hero.
 * Rules have a priority order within their scope: one order for the deck's general rules, and one per matchup for its hero-specific rules. Rules that touch the same card or tag stack in that order and raise a stacking warning.
 * Any rule can be switched off for one matchup without deleting it.

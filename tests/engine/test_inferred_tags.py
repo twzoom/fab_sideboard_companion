@@ -4,48 +4,20 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from fab_sideboard_companion.cards.mapping import SUPERTYPES
-from fab_sideboard_companion.domain.cards import Card, CardKey
-from fab_sideboard_companion.domain.enums import Format, LegalitySource, Pitch
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.engine.tags import (
     PREFIXES,
+    TYPE_TAG_WORDS,
     inferred_tags,
     is_play_keyword,
 )
+from tests.factories import make_card
 
 if TYPE_CHECKING:
     from syrupy.assertion import SnapshotAssertion
 
     from fab_sideboard_companion.cards.database import CardDatabase
-
-
-def make_card(
-    name: str = "Test Card", pitch: Pitch = Pitch.RED, /, **overrides: object
-) -> Card:
-    """Build a Card with neutral defaults; ``overrides`` replace single fields."""
-    fields: dict[str, object] = {
-        "key": CardKey(name, pitch),
-        "cost": None,
-        "power": None,
-        "defense": None,
-        "types": frozenset(),
-        "keywords": frozenset(),
-        "classes": frozenset(),
-        "talents": frozenset(),
-        "hybrid_supertypes": (),
-        "essence": frozenset(),
-        "named_heroes": frozenset(),
-        "legendary": False,
-        "equip_zone": None,
-        "hand_use": None,
-        "back_face_types": frozenset(),
-        "is_back_face": False,
-        "living_legend": False,
-        "legality": {Format.CC: True},
-        "banned": {},
-        "legality_source": LegalitySource.VAULT,
-    }
-    return Card.model_validate(fields | overrides)
 
 
 def test_inferred_tags_snapshot(
@@ -119,6 +91,35 @@ def test_types_exclude_classes_and_talents() -> None:
     assert "type:lightning" not in tags
 
 
+def test_weapon_kind_and_hands_are_dropped() -> None:
+    card = make_card(
+        types=frozenset({"warrior", "weapon", "sword", "2h"}),
+        classes=frozenset({"warrior"}),
+    )
+    tags = {t for t in inferred_tags(card) if t.startswith("type:")}
+    assert tags == {"type:weapon"}
+
+
+def test_equipment_slot_is_kept() -> None:
+    card = make_card(types=frozenset({"generic", "equipment", "head"}))
+    tags = {t for t in inferred_tags(card) if t.startswith("type:")}
+    assert tags == {"type:equipment", "type:head"}
+
+
+def test_generic_gives_no_type_generic() -> None:
+    tags = inferred_tags(make_card(types=frozenset({"generic", "action"})))
+    assert "type:generic" not in tags
+
+
+def test_named_hero_moniker_is_kept() -> None:
+    card = make_card(
+        types=frozenset({"scurv", "companion", "off-hand", "ally"}),
+        named_heroes=frozenset({"scurv"}),
+    )
+    tags = {t for t in inferred_tags(card) if t.startswith("type:")}
+    assert tags == {"type:scurv", "type:companion", "type:off-hand", "type:ally"}
+
+
 def test_hybrid_has_both_class_tags() -> None:
     card = make_card(
         types=frozenset({"guardian", "warrior", "action"}),
@@ -162,8 +163,6 @@ def test_dropped_keywords_give_no_kw_tag() -> None:
                 "boltyn-specialization",
                 "dromai-or-fai-specialization",
                 "essence-of-earth-and-ice",
-                "ice",
-                "and-lightning",
                 "attack",
                 "attack-reaction",
                 "instant",
@@ -173,6 +172,17 @@ def test_dropped_keywords_give_no_kw_tag() -> None:
         legendary=True,
     )
     assert not {t for t in inferred_tags(card) if t.startswith("kw:")}
+
+
+def test_essence_fragments_dropped_only_on_essence_cards() -> None:
+    bravo = make_card(
+        keywords=frozenset({"ice", "and-lightning", "essence-of-earth"}),
+        essence=frozenset({"earth", "ice", "lightning"}),
+    )
+    assert not {t for t in inferred_tags(bravo) if t.startswith("kw:")}
+    other = make_card(keywords=frozenset({"earth"}))
+    assert "kw:earth" in inferred_tags(other)
+    assert is_play_keyword("ice")
 
 
 @pytest.mark.parametrize(
@@ -191,20 +201,49 @@ def test_real_keywords_with_supertype_words_are_kept(slug: str) -> None:
     assert is_play_keyword(slug)
 
 
+KNOWN_DROPPED_TYPES = frozenset(
+    {
+        "1h", "2h", "affliction", "angel", "ash", "axe", "base", "book", "bow",
+        "brush", "cannon", "chi", "claw", "club", "cog", "construct", "dagger",
+        "demon", "dragon", "event", "fiddle", "figment", "flail", "gem",
+        "generic", "gun", "hammer", "hero", "high-seas", "invocation", "log",
+        "lute", "macro", "mercenary", "omens-of-the-third-age", "orb", "pistol",
+        "pit-fighter", "placeholder-card", "polearm", "puffin", "rock",
+        "rosetta", "scepter", "scroll", "scythe", "shuriken", "song", "staff",
+        "sword", "token", "trap", "wrench", "young", "arrow", "evo",
+    }
+)  # fmt: skip
+"""Type words of the pinned data that give no type tag (owner decision)."""
+
+
+@pytest.mark.slow
+def test_pinned_type_words_are_all_decided(pinned_card_db: CardDatabase) -> None:
+    """A new type word in a card-data update fails here until it is decided."""
+    seen: set[str] = set()
+    for card in pinned_card_db:
+        seen |= card.types - card.classes - card.talents - card.named_heroes
+    unknown = seen - TYPE_TAG_WORDS - KNOWN_DROPPED_TYPES
+    assert not unknown, f"decide these type words (tag or drop): {sorted(unknown)}"
+
+
 @pytest.mark.slow
 def test_pinned_data_keywords(pinned_card_db: CardDatabase) -> None:
     """Dropped categories never leak into kw tags; real keywords survive."""
     kws: set[str] = set()
     for card in pinned_card_db:
-        kws.update(
+        card_kws = {
             t.removeprefix("kw:") for t in inferred_tags(card) if t.startswith("kw:")
-        )
-    for kw in kws:
-        assert not kw.endswith("-specialization"), kw
-        assert not kw.startswith("essence-of"), kw
-        assert kw != "legendary"
-        assert kw not in {"attack", "attack-reaction", "instant", "and-lightning"}
-        assert not all(w in SUPERTYPES | {"and"} for w in kw.split("-")), kw
+        }
+        kws |= card_kws
+        for kw in card_kws:
+            assert not kw.endswith("-specialization"), kw
+            assert not kw.startswith("essence-of"), kw
+    assert not kws & {"legendary", "attack", "attack-reaction", "instant"}
+    assert not kws & {"and-lightning"}
+    # Fragments are dropped on Essence cards only.
+    bravo = pinned_card_db.get(CardKey("Bravo, Star of the Show"))
+    assert bravo.essence
+    assert not any(t in {"kw:ice", "kw:and-lightning"} for t in inferred_tags(bravo))
     assert {
         "go-again",
         "arcane-barrier",

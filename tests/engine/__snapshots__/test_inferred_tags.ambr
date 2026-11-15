@@ -34,7 +34,6 @@
       'kw:arcane-barrier-1',
       'kw:modular',
       'pitch:0',
-      'type:base',
       'type:equipment',
     ]),
     'Adaptive Plating': list([
@@ -73,8 +72,6 @@
       'defense:none',
       'pitch:0',
       'type:aura',
-      'type:generic',
-      'type:token',
     ]),
     'Alluvion Constellas': list([
       'class:wizard',
@@ -90,8 +87,6 @@
       'defense:none',
       'pitch:0',
       'power:4',
-      'type:2h',
-      'type:hammer',
       'type:weapon',
     ]),
     'Arakni, Redback': list([
@@ -107,7 +102,6 @@
       'kw:arcane-barrier-1',
       'pitch:0',
       'type:equipment',
-      'type:generic',
       'type:off-hand',
     ]),
     'Aurora, Shooting Star': list([
@@ -115,15 +109,12 @@
       'defense:none',
       'pitch:0',
       'talent:elemental',
-      'type:hero',
     ]),
     'Ball Breaker': list([
       'class:brute',
       'defense:none',
       'pitch:0',
       'power:3',
-      'type:1h',
-      'type:flail',
       'type:weapon',
     ]),
     'Ball Lightning (blue)': list([
@@ -162,7 +153,6 @@
       'pitch:0',
       'talent:shadow',
       'type:demi-hero',
-      'type:demon',
     ]),
     'Blood on Her Hands (yellow)': list([
       'class:warrior',
@@ -175,8 +165,6 @@
       'class:guardian',
       'defense:none',
       'pitch:0',
-      'type:hero',
-      'type:pit-fighter',
     ]),
     'Brand with Cinderclaw (red)': list([
       'class:ninja',
@@ -194,16 +182,12 @@
       'defense:none',
       'pitch:0',
       'talent:elemental',
-      'type:hero',
-      'type:young',
     ]),
     'Chane': list([
       'class:runeblade',
       'defense:none',
       'pitch:0',
       'talent:shadow',
-      'type:hero',
-      'type:young',
     ]),
     'Comet Storm // Shock (red)': list([
       'class:wizard',
@@ -232,7 +216,6 @@
       'kw:transform',
       'pitch:2',
       'type:action',
-      'type:construct',
     ]),
     'Copper Cog (blue)': list([
       'class:mechanologist',
@@ -242,7 +225,6 @@
       'kw:unlimited',
       'pitch:3',
       'type:action',
-      'type:cog',
       'type:item',
     ]),
     'Cosmic Awakening (blue)': list([
@@ -268,20 +250,16 @@
       'class:mechanologist',
       'defense:none',
       'pitch:0',
-      'type:hero',
     ]),
     'Dorinthea Ironsong': list([
       'class:warrior',
       'defense:none',
       'pitch:0',
-      'type:hero',
     ]),
     'Dreadbore': list([
       'class:ranger',
       'defense:none',
       'pitch:0',
-      'type:2h',
-      'type:bow',
       'type:weapon',
     ]),
     'Driftwood Quiver': list([
@@ -298,8 +276,6 @@
       'pitch:0',
       'talent:draconic',
       'talent:royal',
-      'type:hero',
-      'type:young',
     ]),
     'Evo Atom Breaker (red)': list([
       'class:mechanologist',
@@ -309,7 +285,6 @@
       'pitch:1',
       'type:chest',
       'type:equipment',
-      'type:evo',
       'type:instant',
     ]),
     'Evo Battery Pack (yellow)': list([
@@ -322,7 +297,6 @@
       'type:action',
       'type:chest',
       'type:equipment',
-      'type:evo',
     ]),
     'Evo Recall (blue)': list([
       'class:mechanologist',
@@ -332,7 +306,6 @@
       'kw:arcane-barrier-1',
       'pitch:3',
       'type:equipment',
-      'type:evo',
       'type:head',
       'type:instant',
     ]),
@@ -352,7 +325,6 @@
       'pitch:0',
       'power:2',
       'type:action',
-      'type:arrow',
       'type:attack',
     ]),
     'Gravy Bones, Shipwrecked Looter': list([
@@ -360,7 +332,6 @@
       'class:pirate',
       'defense:none',
       'pitch:0',
-      'type:hero',
     ]),
     'Hala Goldenhelm': list([
       'class:warrior',
@@ -373,7 +344,6 @@
       'defense:none',
       'pitch:0',
       'type:item',
-      'type:token',
     ]),
     'Hyper Scrapper (blue)': list([
       'class:mechanologist',
@@ -388,14 +358,11 @@
       'class:wizard',
       'defense:none',
       'pitch:0',
-      'type:hero',
-      'type:young',
     ]),
     'Kayo, Armed and Dangerous': list([
       'class:brute',
       'defense:none',
       'pitch:0',
-      'type:hero',
     ]),
     'Levia, Redeemed': list([
       'defense:none',
@@ -413,8 +380,6 @@
       'defense:none',
       'pitch:0',
       'power:1',
-      'type:2h',
-      'type:sword',
       'type:weapon',
     ]),
     'Nitro Mechanoid': list([
@@ -433,16 +398,12 @@
       'defense:none',
       'pitch:0',
       'talent:elemental',
-      'type:hero',
-      'type:young',
     ]),
     'Oscilio': list([
       'class:wizard',
       'defense:none',
       'pitch:0',
       'talent:elemental',
-      'type:hero',
-      'type:young',
     ]),
     'Parry Blade': list([
       'class:warrior',
@@ -450,9 +411,7 @@
       'kw:blade-break',
       'pitch:0',
       'power:2',
-      'type:1h',
       'type:equipment',
-      'type:sword',
       'type:weapon',
     ]),
     'Polly Cranka': list([
@@ -470,8 +429,6 @@
       'class:pirate',
       'defense:none',
       'pitch:0',
-      'type:hero',
-      'type:young',
     ]),
     'Scurv, Stowaway': list([
       'class:pirate',
@@ -479,8 +436,6 @@
       'defense:none',
       'kw:go-again',
       'pitch:0',
-      'type:hero',
-      'type:young',
     ]),
     'Singularity (red)': list([
       'class:mechanologist',
@@ -489,14 +444,12 @@
       'kw:transform',
       'pitch:1',
       'type:action',
-      'type:construct',
     ]),
     'Sink Below (red)': list([
       'cost:0',
       'defense:4',
       'pitch:1',
       'type:defense-reaction',
-      'type:generic',
     ]),
     'Sticky Fingers': list([
       'defense:none',
@@ -513,9 +466,6 @@
       'defense:none',
       'pitch:0',
       'power:4',
-      'type:2h',
-      'type:generic',
-      'type:sword',
       'type:weapon',
     ]),
     'Teklo Base Head': list([
@@ -523,7 +473,6 @@
       'defense:1',
       'kw:blade-break',
       'pitch:0',
-      'type:base',
       'type:equipment',
       'type:head',
     ]),
@@ -532,8 +481,6 @@
       'defense:none',
       'pitch:0',
       'power:2',
-      'type:2h',
-      'type:gun',
       'type:weapon',
     ]),
     'Teklovossen, the Mechropotent': list([
@@ -545,14 +492,11 @@
       'talent:shadow',
       'type:demi-hero',
       'type:equipment',
-      'type:evo',
     ]),
     'Treasure Island': list([
       'defense:none',
       'pitch:0',
-      'type:high-seas',
       'type:landmark',
-      'type:macro',
     ]),
   })
 # ---

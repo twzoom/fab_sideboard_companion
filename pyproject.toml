@@ -114,6 +114,7 @@ quote-style = "double"
 
 [tool.pyrefly]
 project-includes = ["src", "tests", "scripts"]
+search-path = ["src", "."]
 python-version = "3.14"
 
 # Pytest

@@ -40,15 +40,17 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
   function of the `Card`. Tag format `prefix:slug`; prefix constants `PITCH COST POWER DEFENSE TYPE CLASS TALENT KEYWORD`
   (`"pitch"`, ..., `"kw"`), `PREFIXES` (all of them), `tag(prefix, value)` builds one, `NO_DEFENSE = "none"`,
   `is_play_keyword(slug)`. Rules (owner, 2026-11-14): `pitch:0..4` (white is `pitch:0`); `cost:N` / `power:N` only when
-  not None (power added beyond the original list); defense None or 0 gives only `defense:none` (variable X counts as
-  none, the model can't tell), else `defense:N`; `type:<slug>` for every type word that is not a class or talent,
+  not None (power added beyond the original list); defense None or 0 gives only `defense:none` (also variable `*`
+  defense; 0 merged by owner decision), else `defense:N`; `type:<slug>` only for the `TYPE_TAG_WORDS` allowlist (card types,
+  equipment slots; owner decision) plus `card.named_heroes` monikers (`type:scurv`, `type:arakni`); weapon kinds, 1h/2h,
+  generic, young, hero, token, set names, macro/event etc. give none and a slow test fails on any new type word,
   `class:` / `talent:` from `card.classes` / `card.talents` (hybrids get both sides, generic none); numbered keywords
   (last slug segment a number or `x`) give both `kw:ward` and `kw:ward-x`. Dropped keywords: `*-specialization`,
   `essence-of*`, `legendary`, card-type words (`_CARD_TYPE_KEYWORDS`: pinned data has `attack`, `attack-reaction`,
-  `instant`), and fragments made only of supertype words / `and` (`ice`, `and-lightning` from Bravo's split Essence
-  list); real keywords with a supertype word (`channel-ice`, `ice-bond`, `earth-and/or-ice-fusion`) stay. Odd but
-  untouched: `type:generic`, `type:1h` / `type:2h`, `type:young`, `type:hero`, and hero monikers in `types` (`type:scurv`,
-  `type:arakni`, one card each) do appear. Syrupy snapshot files are forced to LF in `.gitattributes`.
+  `instant`), and, on a card whose `essence` covers them, fragments made only of supertype words / `and` (`ice`,
+  `and-lightning` from Bravo's split Essence list; `is_play_keyword(slug, essence)`); real keywords with a supertype word (`channel-ice`, `ice-bond`, `earth-and/or-ice-fusion`) stay. Layering: `inferred_tags` lives in `engine`; `domain` must never import `engine`, so T30's
+  `DeckTags.tags_for` takes the inferred tags as a parameter (or lives in engine). Shared test factory:
+  `tests/factories.py` (`make_card`; the type checker's `search-path` has `.` for it). Syrupy snapshot files are forced to LF in `.gitattributes`.
 
 ### T29: Tag rankings
 

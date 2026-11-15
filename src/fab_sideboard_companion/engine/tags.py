@@ -9,8 +9,6 @@ cards matter (heroes, tokens and equipment are tagged like any other card).
 
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.cards.mapping import SUPERTYPES
-
 if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import Card
 
@@ -29,9 +27,10 @@ PREFIXES = (PITCH, COST, POWER, DEFENSE, TYPE, CLASS, TALENT, KEYWORD)
 NO_DEFENSE = "none"
 """Value of the defense tag for a card without a block value.
 
-A card with no printed defense, a defense of 0 and a variable (``X``) defense
-all get ``defense:none``: the card model keeps all three as no usable value
-(``None``, or 0) and cannot tell them apart. They never also get ``defense:0``.
+A card with no defense (``None``: nothing printed, or a variable ``*`` value as on
+Arcanite Fortress, see ``docs/card_data.md``) and a card with a defense of 0 all
+get ``defense:none``. Merging 0 into it is an owner decision (2026-11-14). They
+never also get ``defense:0``.
 """
 
 _SPECIALIZATION_SUFFIX = "-specialization"
@@ -58,13 +57,52 @@ type already gives ``type:...`` tags, so they are not keywords.
 
 _SUPERTYPE_FRAGMENT_WORDS = frozenset({"and", "or", "and/or"})
 
+TYPE_TAG_WORDS = frozenset(
+    {
+        # card types
+        "action",
+        "attack",
+        "attack-reaction",
+        "defense-reaction",
+        "instant",
+        "aura",
+        "item",
+        "equipment",
+        "weapon",
+        "resource",
+        "block",
+        "mentor",
+        "ally",
+        "demi-hero",
+        "landmark",
+        "companion",
+        # equipment slots
+        "head",
+        "chest",
+        "arms",
+        "legs",
+        "off-hand",
+        "quiver",
+    }
+)
+"""The type words that give a ``type:`` tag (owner decision, 2026-11-14).
+
+Card types and equipment slots only. Every other type word is dropped: weapon
+kinds (sword, bow), hand use (1h, 2h), other subtypes, ``generic``, ``young``,
+``hero``, ``token``, set names and non-deck words (``macro``, ``event``). The one
+addition is a hero moniker the type line names (``Card.named_heroes``, e.g.
+``type:scurv``). Classes and talents give ``class:`` / ``talent:`` tags instead.
+A new type word in the card data is dropped until the owner adds it here (a slow
+test fails on unknown words).
+"""
+
 
 def tag(prefix: str, value: str | int) -> str:
     """Return the tag ``prefix:value`` (``tag("pitch", 1)`` is ``"pitch:1"``)."""
     return f"{prefix}:{value}"
 
 
-def is_play_keyword(slug: str) -> bool:
+def is_play_keyword(slug: str, essence: frozenset[str] = frozenset()) -> bool:
     """Return whether a keyword slug is something the card does when played.
 
     Not play keywords, so they give no ``kw:`` tag (owner decision: drop all):
@@ -77,18 +115,18 @@ def is_play_keyword(slug: str) -> bool:
     * ``Legendary``: a deck-building property (``Card.legendary``).
     * Card-type words that appear among the keywords (``_CARD_TYPE_KEYWORDS``).
 
-    Real keywords that contain a supertype word (``Channel Ice``, ``Ice Bond``,
-    ``Earth Fusion``) stay: only a keyword made *entirely* of supertype words
-    and ``and`` is a fragment.
+    A fragment is dropped only on a card whose ``essence`` (``Card.essence``)
+    covers its supertype words, so a keyword that merely looks like a supertype
+    on another card stays. Real keywords that contain a supertype word
+    (``Channel Ice``, ``Ice Bond``, ``Earth Fusion``) are never fragments.
     """
     if slug.endswith(_SPECIALIZATION_SUFFIX) or slug.startswith(_ESSENCE_PREFIX):
         return False
     if slug == "legendary" or slug in _CARD_TYPE_KEYWORDS:
         return False
     words = slug.split("-")
-    return not all(
-        word in _SUPERTYPE_FRAGMENT_WORDS or word in SUPERTYPES for word in words
-    )
+    fragment = {word for word in words if word not in _SUPERTYPE_FRAGMENT_WORDS}
+    return not (essence and fragment <= essence)
 
 
 def _keyword_forms(slug: str) -> tuple[str, ...]:
@@ -109,9 +147,9 @@ def inferred_tags(card: Card) -> frozenset[str]:
     * ``pitch:N``: ``pitch:0`` for pitchless (white) cards, up to ``pitch:4``.
     * ``cost:N`` and ``power:N``: only when the card has a number.
     * ``defense:N``, or ``defense:none`` for no, zero or variable defense.
-    * ``type:<slug>`` for every type word that is not a class or talent;
-      ``class:<slug>`` and ``talent:<slug>`` for those (both sides of a hybrid;
-      none for a generic card, though it has ``type:generic``).
+    * ``type:<slug>`` for the words in ``TYPE_TAG_WORDS`` and for hero monikers
+      the type line names; ``class:<slug>`` and ``talent:<slug>`` from the
+      card's classes and talents (both sides of a hybrid; none for generic).
     * ``kw:<slug>`` for play keywords (``is_play_keyword``); a numbered keyword
       gives both ``kw:ward`` and ``kw:ward-x`` forms.
     """
@@ -124,11 +162,11 @@ def inferred_tags(card: Card) -> frozenset[str]:
         tags.add(tag(DEFENSE, NO_DEFENSE))
     else:
         tags.add(tag(DEFENSE, card.defense))
-    supertypes = card.classes | card.talents
-    tags.update(tag(TYPE, slug) for slug in card.types - supertypes)
+    tags.update(tag(TYPE, slug) for slug in card.types & TYPE_TAG_WORDS)
+    tags.update(tag(TYPE, slug) for slug in card.named_heroes)
     tags.update(tag(CLASS, slug) for slug in card.classes)
     tags.update(tag(TALENT, slug) for slug in card.talents)
     for keyword in card.keywords:
-        if is_play_keyword(keyword):
+        if is_play_keyword(keyword, card.essence):
             tags.update(tag(KEYWORD, form) for form in _keyword_forms(keyword))
     return frozenset(tags)

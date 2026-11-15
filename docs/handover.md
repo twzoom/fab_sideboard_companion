@@ -1,4 +1,4 @@
-# Handover (2026-11-14, fifth session)
+# Handover (2026-11-14, sixth session)
 
 The plan (`plan.md`, "Next up" line and per-task Status notes; finished milestones in `docs/plan_archive.md`) is
 the source of truth; this file is the short version. The working process is the `pm-task-loop` skill
@@ -6,56 +6,35 @@ the source of truth; this file is the short version. The working process is the 
 
 ## Where things stand
 
-- **M1 is complete (2026-11-14):** T27 built, reviewed, approved and pushed; the owner's hands-on check passed
-  (incl. the "Leave empty" / all-empty-refused rule) and the first Ubuntu CI run is green. Noted in the T27
-  Status (`docs/plan_archive.md`).
-- **T28 is paused** until the owner says go. "Next up" in plan.md reads T28.
+- **M1 is complete** (owner hands-on check passed, CI green). Tasks and notes: `docs/plan_archive.md`.
+- **M2 under way:** T28 (inferred tags), T29 (tag rankings), T30 (role tags, core lock, opponent tags) are done,
+  reviewed, approved and pushed (main at `a22fc52`). "Next up" in plan.md reads T31 (rule model).
 - Running the app for checks: `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db`
   (or the PyCharm "Run (Test DB)" config).
-- The clickable skeleton (`t27-skeleton` branch) was approved by the owner, used as the design source for T27,
-  then deleted. The T27 Status (`docs/plan_archive.md`) lists the services API, settings table, session keys
-  and notes.
 
-## Fixes during the M1 hands-on check (all reviewed, approved and pushed; main at `6c582a8`)
+## Owner decisions this session (details in the T28–T30 Status notes, spec "Tags", T31 task text)
 
-- **Pitch-dot PDFs:** Fabrary's "pitch dots" export (vector circles after matchup card names, no pitch text) now
-  imports; names with letters outside Windows-1252 are drawn as images and read with **OCR** (tesserocr, core
-  dependency, loaded lazily; tessdata_fast model pinned in `data/ocr/`; exact match to exactly one candidate,
-  else ask for the text export). Messages always keep pitch words; dots only in card listings. Notes in the T27
-  Status, `docs/fabrary.md`, `importers/CLAUDE.md`.
-- **Hooks:** decode/encode UTF-8 explicitly (Windows locale is cp1252); the ruff edit hook skips files outside the
-  project (`/tmp_hook_*/` gitignored for its tests).
-- **Fetch scripts:** `fetch_legality.py` sends a plain client User-Agent, never a browser's (not yet confirmed
-  live with a 200 for that exact string; the first real legality fetch will show).
-- **Card data:** not updated. "Violent Gusto" (owner's `color_pitch_example.pdf`) is only on an unreleased
-  community branch; newest release is still the pinned v8.2.0. Owner: revisit later, together with the wish to
-  use the official card vault as the card-data source (plan.md Future).
-- The first GitHub CI run on Ubuntu passed (tesserocr manylinux wheel included).
-
-## Owner decisions this session (all in spec/plan/Status notes)
-
-- Deck page counts: Decklist (no "of at most"); Main Cards = main deck cards + main equipment incl. weapons and
-  slot-overflow spares, caption "60 deck cards + 6 equipment"; Sideboard Cards caption
-  "6 deck cards + 7 equipment cards + 1 Demi-Hero" (Demi-Hero part only when > 0; Demi-Heroes always on the
-  sideboard side). Same labels on the review count line and split editor totals. Format checks unchanged.
-- Deck checks hidden when empty; empty Error/Warning/Info groups hidden.
-- Pitch display setting (text or dots), app-wide, stored in the DB (`appsetting` table, migration 0003). Dots
-  everywhere a pitch shows: red #d01007, yellow #fff000, blue #1887b9, purple #be95be, thin outline; no emoji;
-  table dots half size; radio options fall back to text.
-- Loadout: Hands line first, "(2H)"; line-art icons instead of slot labels, also in the decklist; one per
-  equipment type and per weapon subtype (placeholder art; "Final icon art" is in plan.md Future).
-- Loadout picker: every overflowing group has "Leave empty"; an all-empty choice is refused (library rule), the
-  user moves equipment to the sideboard in the split editor instead (confirmed at the hands-on check).
-- Theme: `[theme.light]`/`[theme.dark]` primaryColor #C4213A (keeps Streamlit's Light/Dark picker).
-- `--test-db` flag: fresh empty DB per app start (survives reloads), banner on every page, leftovers of killed
-  runs cleaned safely at the next test-mode start. Never put `src` on PYTHONPATH when running the app.
-- Demo scaffolding removed from the real app.
-- Test strategy (CLAUDE.md step 3): while coding run only the tests for changed code; the full suite and the
-  3.14.0 run once before the final commit. Optional later: `pytest-testmon` / `pytest-picked` (not added).
+- **Inferred tags (`engine/tags.py`):** `pitch:N` (0 white, 4 purple), `cost:N` / `power:N` only when set,
+  `defense:none` for no, variable (`*`) or 0 block (never `defense:0`), `class:` / `talent:`, `kw:` with numbered
+  keywords in both forms (`kw:ward`, `kw:ward-4`). Dropped keyword entries: Specialization, Essence pieces,
+  stray type words, Legendary. `type:` is an allowlist (card types + equipment slots) plus hero monikers from
+  `named_heroes` (arakni, scurv, puffin); weapon kinds, 1h/2h, other subtypes, generic, young and set names are
+  dropped. A slow test fails on any new type word after a card-data bump: decide it with the owner.
+- **Rankings (`domain/tags.py`):** first fill and new joiners alphabetical (name, then pitch) at the bottom; a card
+  that leaves and returns counts as new.
+- **Role / opponent tags:** stored exactly as typed (outer whitespace trimmed); `core` reserved in any case;
+  role tags that look like inferred tags (`kw:…`, case-insensitive, PM call) refused; opponent tags are a separate
+  vocabulary. Role tags and locks on cards that leave the decklist are kept.
+- **Rules (for T31/T34):** "−N tagged core" refused, "+N tagged core" allowed; a general rule needs at least one
+  condition; a condition matches a hero with ANY listed opponent tag OR ANY listed class/talent; tag swaps use
+  one count for both sides (size unchanged; size changes are add/cut rules).
+- **Later:** T93 must decide with the owner whether "always goes first" matching is exact or folds case/spacing.
 
 ## Open items
 
 - M5: "review pending" needs its own marker (syncs update `Deck.card_db_version`).
 - Unconfirmed: whether Fabrary exports accented card names with accents (e.g. "Olé").
+- `fetch_legality.py`'s plain client User-Agent is not yet confirmed live with a 200.
+- Card data stays at v8.2.0; owner wants to revisit with the official card vault as source (plan.md Future).
 - Owner rules: no real Fabrary deck links or ids in the repo (placeholder `01ARZ3NDEKTSV4RRFFQ69G5FAV`); no
   personal data from PDF exports.

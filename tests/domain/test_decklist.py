@@ -61,6 +61,24 @@ def test_total_copies_across_zones(card_db: CardDatabase) -> None:
     assert deck.total_copies(CardKey("Kano")) == 0
 
 
+def test_card_keys_cover_every_zone(card_db: CardDatabase) -> None:
+    """Every zone's cards once each; never the hero."""
+    keys = mixed(card_db).card_keys
+    assert keys == {
+        SINGULARITY,
+        BATTERY_PACK,
+        ATOM_BREAKER,
+        BALL_LIGHTNING,
+        HEAD,
+        BLASTER,
+        LEGS,
+        ARAKNI,
+        LEVIA,
+    }
+    assert DASH not in keys
+    assert DeckList(DASH, card_db).card_keys == frozenset()
+
+
 def test_empty_zones_default(card_db: CardDatabase) -> None:
     """Omitted zones are empty."""
     deck = DeckList(DASH, card_db)

@@ -87,8 +87,8 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
   names must already be trimmed and valid; `ValueError`). Methods: `role_tags(key)`, `role_tag_names`,
   `add_role_tag(key, name)`, `remove_role_tag(key, name)`, `lock(key)`, `unlock(key)`, `tags_for(key, inferred:
   frozenset[str]) -> frozenset[str]` (inferred | role tags | `{"core"}` when locked: `core` is a tag with its own
-  ranking, so T35 can read `ranking("core")` or `deck_tags.core`; T31/T37 may want to refuse `core` as a tag-swap
-  cut tag, since every such cut is protected), `opponent_tags(hero)`, `opponent_tag_names`, `add_opponent_tag(hero,
+  ranking, so T35 can read `ranking("core")` or `deck_tags.core`; owner: `core` can't be a tag-swap cut tag, see
+  T31), `opponent_tags(hero)`, `opponent_tag_names`, `add_opponent_tag(hero,
   name)`, `remove_opponent_tag(hero, name)`, `ranking(tag)` (an empty `TagRanking` when absent), `move(tag, key,
   index)` (T29 errors), `sync_rankings(inferred: Mapping[CardKey, frozenset[str]])`. Removals of absent entries are
   no-ops. Naming (owner + PM, 2026-11-14): names are stored exactly as typed (no case or space folding; `"Anti Aggro"`
@@ -99,13 +99,20 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
   rankings. Layering: the prefix constants `PITCH ... KEYWORD` and `PREFIXES` moved from `engine/tags.py` to
   `domain/tags.py` (plus `CORE = "core"`); `engine/tags.py` imports them, so import them from `domain.tags`
   (`tag()`, `NO_DEFENSE`, `TYPE_TAG_WORDS` stay in engine). Rankings: membership is the current decklist, never
-  role tags alone. `sync_rankings` takes every current decklist card's inferred tags (`{c.key: inferred_tags(c)}`,
-  e.g. from `DeckList` main + sideboard + loadout), adds role tags and `core` via `tags_for`, syncs each tag's ranking
-  with `TagRanking.sync_members` (kept order, joiners at the bottom alphabetically) and drops rankings of tags no
-  current card has; role tags and locks on cards outside it are kept, just unranked. Edits do not touch rankings:
-  call `sync_rankings` after them (T49 can sync in memory before resolving; T53 syncs and saves after an edit). No
-  engine helper was added (a dict comprehension suffices). Not done here: copying tags to a forked deck; whether
-  role tags of a card that leaves the decklist should be dropped (kept for now).
+  role tags alone. The only membership input is `DeckList.card_keys` (new: every key in all five zones, main,
+  default loadout, side cards, side equipment, Demi-Heroes; never the hero): call
+  `sync_rankings({k: inferred_tags(db.get(k)) for k in decklist.card_keys})`; never pass a narrower zone set, or
+  ranking positions of the left-out cards (e.g. equipment) are silently dropped. `sync_rankings` adds role tags and
+  `core` via `tags_for`, syncs each tag's ranking with `TagRanking.sync_members` (kept order, joiners at the bottom
+  alphabetically) and drops rankings of tags no current card has. Owner decision (2026-11-14): role tags and locks
+  on cards that leave the decklist are kept (just unranked). Edits do not touch rankings: call `sync_rankings` after
+  them (T53 syncs and saves after an edit). **Before resolving (T40/T49) callers MUST sync in memory against the
+  current decklist and card data**: a card-data update changes inferred tags without any `DeckTags` edit. Dual
+  resolution (T73) syncs each side against its own decklist and card data. A sync against a staged decklist (T80)
+  must not be saved before the review is approved: it would delete the approved positions of removed cards. The
+  rankings lookup is a `cached_property`, not a field (`fields()`/`asdict()` show the four fields only);
+  `TagRanking` also refuses a non-str tag (`TypeError`). No engine helper was added. Not done here: copying tags to
+  a forked deck.
 
 ### T31: Rule model
 
@@ -113,6 +120,9 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
 - **Steps:** 1. `Condition(opponent_tags, classes_talents)`. 2. A `Scope` that is either General or Hero(name). 3.
   Action variants: `ConcreteSwap(outs, ins)`, `TagSwap(cut_tag, n_out, add_tag, n_in, concentrate)`,
   `AddCut(key, delta)`, `LoadoutChange(slot, item)`. 4. `Rule(id, scope, condition, actions, priority)`.
+  Owner decision (2026-11-14): `core` (`domain.tags.CORE`) is refused as a `TagSwap` cut tag, so "−N tagged core"
+  can't be saved (every core card is protected); "+N tagged core" is allowed. Tag strings match exactly as typed
+  (T30).
 - **Done:** `test_rule_json_roundtrip` passes for every variant (used for storage).
 
 ### T32: Matchup model
@@ -156,7 +166,8 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
 
 - **Files:** `pkg/engine/picking.py`, `tests/engine/test_pick_cut.py`
 - **Steps:** 1. Walk the ranking and take one copy per card, cycling back to the top. 2. `concentrate` mode takes every
-  copy of the top card first. 3. Skip protected cards. 4. Report a shortfall.
+  copy of the top card first. 3. Skip protected cards. 4. Report a shortfall. A `core` cut tag can't occur (T31
+  refuses it).
 - **Done:** `test_minus2_slow_cuts_top_two`, `test_concentrate`, `test_cycle` and `test_skip_protected` pass.
 
 ### T38: Tag add picker
@@ -567,7 +578,8 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
 
 - **Files:** `pkg/importers/fabrary/matchups.py`, `pkg/engine/suggest.py`, `tests/engine/test_turn_order_suggest.py`
 - **Steps:** Run pattern detection after the matchup import. Suggest a turn-order override when the hero is tagged
-  "always goes first" and the deck default is second, or the reverse.
+  "always goes first" and the deck default is second, or the reverse. Note: opponent tags are stored exactly as
+  typed (T30), so decide with the owner whether matching "always goes first" is exact or folds case and spacing.
 - **Done:** `test_turn_order_suggestion` passes.
 
 ### T94: UI: suggestions panel

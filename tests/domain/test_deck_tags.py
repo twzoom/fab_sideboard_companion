@@ -2,7 +2,7 @@
 
 import dataclasses
 import pickle
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 from hypothesis import given
@@ -18,6 +18,9 @@ from fab_sideboard_companion.domain.tags import (
     opponent_tag_name,
     role_tag_name,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 A = CardKey("Alpha", Pitch.RED)
 B = CardKey("Bravo", Pitch.YELLOW)
@@ -253,6 +256,21 @@ def test_move_leaves_other_rankings_alone() -> None:
     assert deck.ranking("pitch:1").order == (A, B)
 
 
+def test_lock_twice_is_one_lock() -> None:
+    deck = DeckTags().lock(A)
+    assert deck.lock(A) == deck
+    assert deck.core == {A}
+    assert deck.unlock(A).core == frozenset()
+
+
+def test_not_a_dataclass_field() -> None:
+    deck = DeckTags().sync_rankings({A: INFERRED})
+    deck.ranking("pitch:1")  # fills the lookup cache
+    names = {f.name for f in dataclasses.fields(deck)}
+    assert names == {"role", "core", "opponent", "rankings"}
+    assert set(dataclasses.asdict(deck)) == names
+
+
 def test_methods_return_new_values() -> None:
     deck = DeckTags()
     deck.add_role_tag(A, "slow")
@@ -269,6 +287,8 @@ def test_is_frozen_equal_and_hashable() -> None:
     assert deck == same
     assert hash(deck) == hash(same)
     assert pickle.loads(pickle.dumps(deck)) == deck
+    # setattr with a variable name: a direct assignment is a type error that
+    # the checker would flag, and this test wants the runtime error.
     field = "core"
     with pytest.raises(dataclasses.FrozenInstanceError):
         setattr(deck, field, frozenset())
@@ -329,22 +349,23 @@ def test_constructor_value_guards(kwargs: dict[str, object], match: str) -> None
         DeckTags(**cast("Any", kwargs))
 
 
+_CALLS: dict[str, Callable[[DeckTags, Any], object]] = {
+    "add_role_tag": lambda deck, key: deck.add_role_tag(key, "slow"),
+    "remove_role_tag": lambda deck, key: deck.remove_role_tag(key, "slow"),
+    "lock": lambda deck, key: deck.lock(key),
+    "unlock": lambda deck, key: deck.unlock(key),
+    "tags_for": lambda deck, key: deck.tags_for(key, INFERRED),
+    "add_opponent_tag": lambda deck, key: deck.add_opponent_tag(key, "aggro"),
+    "remove_opponent_tag": lambda deck, key: deck.remove_opponent_tag(key, "aggro"),
+    "opponent_tags": lambda deck, key: deck.opponent_tags(key),
+}
+
+
+@pytest.mark.parametrize("method", sorted(_CALLS))
 @pytest.mark.parametrize("bad", ["Alpha", ("Alpha", Pitch.RED), None])
-def test_method_type_guards(bad: object) -> None:
-    key = cast("Any", bad)
-    deck = DeckTags()
-    for call in (
-        lambda: deck.add_role_tag(key, "slow"),
-        lambda: deck.remove_role_tag(key, "slow"),
-        lambda: deck.lock(key),
-        lambda: deck.unlock(key),
-        lambda: deck.tags_for(key, INFERRED),
-        lambda: deck.add_opponent_tag(key, "aggro"),
-        lambda: deck.remove_opponent_tag(key, "aggro"),
-        lambda: deck.opponent_tags(key),
-    ):
-        with pytest.raises(TypeError, match="CardKey"):
-            call()
+def test_method_type_guards(method: str, bad: object) -> None:
+    with pytest.raises(TypeError, match="CardKey"):
+        _CALLS[method](DeckTags(), bad)
 
 
 def test_name_and_inferred_type_guards() -> None:
@@ -382,3 +403,8 @@ def test_sync_property(
         assert set(ranking.order) == expected
     ranked = {r.tag for r in deck.rankings}
     assert ranked == {t for k, ts in inferred.items() for t in deck.tags_for(k, ts)}
+    reversed_order = dict(reversed(list(inferred.items())))
+    assert (
+        DeckTags(role=frozenset(role), core=core).sync_rankings(reversed_order) == deck
+    )
+    assert deck.sync_rankings(inferred) == deck

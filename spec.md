@@ -140,7 +140,7 @@ Tags are what rules match against, so they decide how smart propagation can be. 
 
 * Opponent tags let one general rule cover many heroes. A new hero is covered by class/talent rules from day one, and by tag rules as soon as you tag it.
 * Everything you set is per deck: role tags, the `core` lock and opponent-hero tags. A forked deck can copy them.
-* Tag names you type are kept exactly as typed ("Anti Aggro" and "anti-aggro" are two tags); only leading and trailing spaces are trimmed, and a blank name is refused. A role tag can't be named `core` in any letter case (use the lock) or start like an inferred tag (`pitch:`, `cost:`, `power:`, `defense:`, `type:`, `class:`, `talent:`, `kw:`). Opponent tags are a separate vocabulary: the same word as an opponent tag and a role tag never mixes.
+* Tag names you type are kept exactly as typed ("Anti Aggro" and "anti-aggro" are two tags); only leading and trailing whitespace is trimmed, and a blank name is refused. A role tag can't be named `core` in any letter case (use the lock) or start like an inferred tag in any letter case (`pitch:`, `cost:`, `power:`, `defense:`, `type:`, `class:`, `talent:`, `kw:`). Opponent tags are a separate vocabulary: the same word as an opponent tag and a role tag never mixes.
 * In v2, opponent tags can be suggested from meta data instead of set by hand.
 
 ## Rules engine \& live resolution

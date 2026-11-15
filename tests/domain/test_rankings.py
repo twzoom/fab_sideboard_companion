@@ -160,6 +160,12 @@ def test_order_must_be_a_tuple_of_card_keys(order: object) -> None:
         TagRanking(TAG, cast("Any", order))
 
 
+@pytest.mark.parametrize("tag", [None, 1, CardKey("x")])
+def test_non_str_tag_rejected(tag: object) -> None:
+    with pytest.raises(TypeError, match="tag must be a str"):
+        TagRanking(cast("Any", tag), (A,))
+
+
 @pytest.mark.parametrize("tag", ["", "  "])
 def test_blank_tag_rejected(tag: str) -> None:
     with pytest.raises(ValueError, match="blank"):

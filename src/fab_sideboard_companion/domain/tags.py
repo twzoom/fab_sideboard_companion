@@ -7,7 +7,8 @@ importing ``engine``. Everything a user sets is per deck and held in
 """
 
 from collections import Counter
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
+from functools import cached_property
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.cards import CardKey
@@ -53,7 +54,10 @@ class TagRanking:
     order: tuple[CardKey, ...] = ()
 
     def __post_init__(self) -> None:
-        """Reject a blank tag, a non-tuple or non-CardKey order, or duplicates."""
+        """Reject a non-str or blank tag, a non-tuple or non-CardKey order, or dupes."""
+        if not isinstance(self.tag, str):
+            msg = f"TagRanking tag must be a str, got {self.tag!r}"
+            raise TypeError(msg)
         if not self.tag.strip():
             msg = "TagRanking tag must not be blank"
             raise ValueError(msg)
@@ -204,9 +208,6 @@ class DeckTags:
     core: frozenset[CardKey] = frozenset()
     opponent: frozenset[tuple[CardKey, str]] = frozenset()
     rankings: frozenset[TagRanking] = frozenset()
-    _by_tag: dict[str, TagRanking] = field(
-        init=False, repr=False, compare=False, default_factory=dict
-    )
 
     def __post_init__(self) -> None:
         """Check every field's type and names; reject two rankings of one tag."""
@@ -224,13 +225,16 @@ class DeckTags:
         ):
             msg = "DeckTags rankings must be a frozenset of TagRanking"
             raise TypeError(msg)
-        by_tag = {r.tag: r for r in self.rankings}
-        if len(by_tag) != len(self.rankings):
-            counts = Counter(r.tag for r in self.rankings)
-            dupes = sorted(t for t, n in counts.items() if n > 1)
+        counts = Counter(r.tag for r in self.rankings)
+        dupes = sorted(t for t, n in counts.items() if n > 1)
+        if dupes:
             msg = f"DeckTags has two rankings for {dupes}"
             raise ValueError(msg)
-        object.__setattr__(self, "_by_tag", by_tag)
+
+    @cached_property
+    def _by_tag(self) -> dict[str, TagRanking]:
+        """Rankings by tag (not a field: kept out of ``fields()``/``asdict()``)."""
+        return {r.tag: r for r in self.rankings}
 
     # Role tags and the core lock
 

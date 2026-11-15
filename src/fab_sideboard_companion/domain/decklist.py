@@ -216,6 +216,15 @@ class DeckList:
         """
         return sum(count for _, count in self._main)
 
+    @property
+    def card_keys(self) -> frozenset[CardKey]:
+        """Every card in any zone (main, loadout, sideboard, Demi-Heroes).
+
+        The hero is not a zone card, so it is never included. This is the
+        membership input of ``DeckTags.sync_rankings``.
+        """
+        return frozenset(key for zone in self._zones() for key, _ in zone)
+
     def total_copies(self, key: CardKey) -> int:
         """Return the copies of ``key`` across all zones (for copy limits)."""
         return sum(count for zone in self._zones() for k, count in zone if k == key)

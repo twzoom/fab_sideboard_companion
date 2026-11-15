@@ -17,7 +17,7 @@ and advance "Next up". Finished milestones (M1: T1–T27) are archived with thei
   and depend on it, never the other way round. The PDF renderer only reads resolved matchups.
 - Storage: SQLite via SQLModel; schema changes only via Alembic migrations (`store/migrations/`).
 - Import: Fabrary's text and/or PDF export, never its API (`docs/fabrary.md`). HTTP (httpx) only in the fetch
-  scripts (`scripts/`), with a plain client User-Agent, never a browser's.
+  scripts (`scripts/`), with a plain client User-Agent or a browser.
 - Card data: pinned flesh-and-blood-cards set in `data/cards/`; legality from a pinned card vault snapshot; OCR
   (tesserocr) model pinned in `data/ocr/` (`importers/CLAUDE.md`).
 - External data (parsed exports, card JSON) is validated with pydantic so format changes fail loudly.
@@ -33,7 +33,8 @@ and advance "Next up". Finished milestones (M1: T1–T27) are archived with thei
    regression tests. Once, right before the final commit of a task/round: the full suite
    (`uv run pytest -m "slow or not slow"`) and the oldest Python
    (`uv run --isolated --python 3.14.0 --all-extras pytest -m "slow or not slow" -q -p no:cacheprovider`).
-4. Update docs after major changes: `docs/README.md` for public APIs/setup/structure; new rules and gotchas go below or in
+4. Update docs after major changes: `docs/README.md` for public APIs/setup/structure; new rules and gotchas go below or
+   in
    the subsystem's `CLAUDE.md`. Keep this file under 200 lines.
 
 ## Package management

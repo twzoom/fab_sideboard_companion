@@ -17,7 +17,7 @@ that is not `Done`.
 **Archive:** finished milestones move to `docs/plan_archive.md` with their full Status notes (APIs, names chosen,
 deviations, owner decisions). Look a task up there when later work builds on it.
 
-**Next up:** T32
+**Next up:** T31a
 
 ---
 
@@ -186,6 +186,104 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
   scope, several actions, the exact JSON shape, bounds, `replace`, every validation and malformed-JSON case, a
   Hypothesis roundtrip property). docs/spec.md rules section updated.
 
+### T31a: Card data from the official card vault CSV
+
+Owner decision (2026-11-15): switch fully from the community flesh-and-blood-cards set to Legend Story Studios'
+card vault. T31a switches the card data; T31b switches legality and removes what is left of the community data.
+
+- **Files:** `scripts/fetch_cards.py`, `pkg/cards/schema.py`, `pkg/cards/mapping.py`, `pkg/cards/database.py`,
+  `pkg/cards/legality.py`, `pkg/cards/keywords.py` (new), `tests/cards/`, `tests/fixtures/cards_sample.csv`
+  (replaces `cards_sample.json`), `tests/fixtures/legality_sample.json`, `docs/card_data.md`, `.gitignore`,
+  `.github/workflows/ci.yml`, `CLAUDE.md`
+- **Source (PM analysis 2026-11-15):** `https://d1pn9y8e99aays.cloudfront.net/public_card_data.csv` (the "Download
+  Card Data" link on cardvault.fabtcg.com; ~34 MB, 49k rows). One row per printing per language (en, fr, ja, it,
+  de, es, ...); `card_id` is one per name + pitch (5,389 cards, the same ids as the committed vault legality
+  snapshot) and every card has an English printing. Game fields: `face_1_true_*` (name, pitch `""`/1-4, cost,
+  power, defense, life, intellect, typebox, textbox, traitbox) and `face_1_talents/classes/types/subtypes`
+  (`;`-separated lists; `subtypes` writes hands as `(1H)`/`(2H)`; `talents` also holds type-line words such as
+  hero monikers `Puffin`, `Scurv`, `Arakni` and `Omens of the Third Age`). `face_2_*` is the back face: on a
+  `--` card_id (`singularity-1--teklovossen-the-mechropotent`, 59 cards) it is a double-faced card; on other ids
+  it is a back-to-back printing of some prints (young heroes, tokens) and is ignored. Split cards use `||` in
+  name and textbox (`Comet Storm||Shock`, 11 cards). No keyword column, no legality. Per printing: `rarity`,
+  `set_code`, `product_name`. Non-English rows can disagree (Heaven's Claws); English rows were consistent in
+  the sample. Only 2 names differ from community v8.2.0 beyond `||` (`Knife through Butter`, `Gate to
+  i'Arathael`); owner: no stored-data migration, they re-import. All but 3 community cards are in the CSV
+  (`Ezy Sqeez Bookie Syndicate` spelling, the `Inner Chi` back face, the Macro `Intellect Penalty`).
+- **Steps:**
+  1. **Fetch** (owner: download at setup, not committed): `fetch_cards.py` downloads the CSV with a plain client
+     User-Agent to `data/cards/<version>/public_card_data.csv`, version `vault-YYYY-MM-DD-<first 8 hex of its
+     SHA-256>`, and writes `data/cards/VERSION` (now gitignored) plus a local hash file that `CardDatabase.load`
+     checks (`CardDataError` on a truncated or edited file). No tracked pin: the URL always serves the latest, so
+     `data/cards/card.sha256` goes. CI fetches on each run (cache by date at most). Slow tests on real data
+     check invariants, never exact counts, since the data changes under them; a new LSS release that brings an
+     unknown type word or keyword turns CI red on purpose (decide with the owner).
+  2. **Schema:** a strict pydantic row model; the header must be exactly the expected columns (fail loudly on a
+     format change). Keep English rows, group by `card_id`; the game fields must agree across a card's English
+     printings or the load fails naming the card. Keep each card's rarities, set codes and product names (T31b).
+  3. **Mapping** to the existing `Card` model: name = `face_1_true_name` with `||` written ` // ` (as today), pitch
+     `""` -> `Pitch.WHITE`, 4 = purple (`Soul of Existence`); cost/power/defense as today; `types` = slugs of the
+     class, talent, type and subtype words (hand use as today); hybrids from the typebox ` / `; Essence,
+     Specialization and `named_heroes` as today. A `--` card_id gives the front `Card` (with `back_face_types`)
+     and a back-face `Card` from `face_2` (`is_back_face`), one per distinct back-face key (`Inner Chi` backs 12
+     cards). The vault names the front, so `MUTUAL_FRONT_BACKS` goes (check Levia is the front).
+  4. **Keywords** (owner: every bold keyword): `Card.keywords` = every `**bold**` term in the textbox that is a
+     known keyword, also keywords a card gives to other cards. Compounds are split (`Legendary Viserai
+     Specialization` -> `legendary`, `viserai-specialization`; Essence as today). Ability labels (`Action`,
+     `Attack`, `Instant`, `Once per Turn Action`, `Attack Reaction`, ...) are not keywords. A committed vocabulary
+     in `cards/keywords.py`, seeded from the community v8.2.0 `card_keywords` plus keyword-like bold terms of the
+     CSV (list the additions for the owner); a slow test fails on any bold term that is neither a keyword nor in
+     a reviewed non-keyword list (as `TYPE_TAG_WORDS` does for type words). Numbered keywords keep their number.
+  5. **Legality, interim until T31b:** join the committed vault snapshot by `card_id` (exact). Drop name
+     matching (`normalize_name` for legality, `VAULT_NAME_ALIASES`) and the community-flag fallback; a back face
+     takes its front's status; a card missing from the snapshot fails loudly. The snapshot's
+     `community_version` check goes.
+  6. **Name lookup** (owner): looking a card up by name tries the exact name, then a loose match (case, accents,
+     quotes, hyphens) accepted when exactly one card matches; otherwise `UnknownCardError` with suggestions as
+     today. The Fabrary importers use it (settles the open "Olé" question).
+  7. **Fixtures and tests:** `tests/fixtures/cards_sample.csv` holds the real English vault rows of today's
+     fixture cards plus `Soul of Existence` and `Violent Gusto`; `legality_sample.json` keyed by `card_id`.
+     Update tests that relied on community quirks (the `soul_of_existence` export now imports) and the syrupy
+     snapshots (inferred tags change with the keyword rule; owner accepted).
+  8. **Remove the community card data:** no `card.json` download; `docs/card_data.md` rewritten for the CSV (its
+     legality section stays until T31b); `CLAUDE.md` card-data bullet; module docstrings. The owner deletes the
+     local `data/cards/v8.2.0/`.
+- **Done:** `test_vault_csv_mapping` (fixture rows -> cards: double-faced, split, hybrid, perched, Essence,
+  Specialization, pitch 4), `test_keywords_every_bold_keyword`, `test_name_lookup_loose_unique` and the slow
+  real-data invariant tests pass. Report for the owner: a diff against community v8.2.0 over the shared cards
+  (which fields changed for how many cards, with examples: types, keywords, cost/power/defense, equip zone, hand
+  use, perched). Owner check by hand: their real exports (incl. `Violent Gusto`) import.
+
+### T31b: Legality from LSS's policy pages
+
+- **Files:** `scripts/fetch_cards.py`, `pkg/cards/legality.py`, `pkg/cards/mapping.py`, `pkg/domain/cards.py`,
+  `pkg/formats/validate.py`, `tests/cards/`, `tests/formats/`, `docs/card_data.md`; removed:
+  `scripts/fetch_legality.py`, `data/cards/legality/`, `data/cards/legality.sha256`
+- **Steps:**
+  1. **One fetch builds both** (owner): `fetch_cards.py` also fetches
+     `https://fabtcg.com/rules-and-policy-center/card-legality-policy/` and `.../special-use-promos/` with a
+     browser User-Agent (fabtcg.com answers 403 to plain clients; the owner allowed it, `CLAUDE.md`), and the
+     vault products list `https://api.cardvault.fabtcg.com/carddb/api/v1/products/` (plain client; 10 per page,
+     ~67 pages, filters ignored; 1 s apart). It writes the parsed lists as JSON (not the HTML) next to the CSV,
+     covered by the local hash file. Parsing fails loudly when a section is missing or a name matches no card (an
+     alias table for page typos such as `Briar, Warden of Thorn`). If CI can't reach fabtcg.com, report it; no
+     workarounds.
+  2. **Rules** (policy page, last updated 2026-09-18): **CC** = every card except young heroes, Living Legend
+     heroes and their signature weapons (the "Living Legend Heroes" table), the CC ban list, and special use
+     promos. **SAGE** = cards with a printing at common, rare, basic or token rarity (promo, marvel,
+     promo-marvel, gold, gold-marvel, majestic, super-rare, legendary and fabled don't count; Super Rare is its
+     own rarity, legal only when reprinted at rare or lower, owner); heroes need the Young subtype; except
+     benched heroes (the table), the SAGE ban list and special use promos. Ban entries `Name` cover every pitch,
+     `Name (Red)` one. Banned stays "legal + banned" as today; Living Legend heroes get `living_legend=True`.
+  3. **Unreleased cards** (owner): `Card.release_date` = the earliest English product release date among its
+     printings (products list). Unreleased cards are legal under the rules above; deck validation adds a Warning
+     naming them and their release dates while the system date is before it, and it disappears on release (the
+     date is a parameter, tests pass one). T42 adds the same warning to matchups.
+  4. **Remove** the committed vault snapshot, `fetch_legality.py`, `LegalitySource` / `Card.legality_source`;
+     update docs. Before deleting, report every status difference against the 2026-11-11 vault snapshot, with
+     its cause (Mastery Pack Assassin released 2026-11-14, Super Rare, ...), for the owner.
+- **Done:** `test_policy_page_parse` (small hand-made HTML fixtures, no copied pages), `test_cc_sage_rules` and
+  `test_unreleased_warning_until_release_date` pass; the setup fetch builds a working database from scratch.
+
 ### T32: Matchup model
 
 - **Files:** `pkg/domain/matchup.py`, `tests/domain/test_matchup.py`
@@ -281,6 +379,7 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
   Note (2026-11-11): pass the deck hero to `validate`, and apply `empty_slot_flags(loadout, pool, db, hero)` to the
   matchup loadout with pool = decklist equipment (`default_loadout` + `side_equipment`). The sideboard equipment pool
   is `side_equipment` + the default loadout's `spares` (2026-11-12), so spares can be swapped in as well.
+  Note (2026-11-15, owner): include T31b's "unreleased cards" warning for the match deck and loadout.
 - **Done:** a parametrized `test_matchup_validation` passes.
 
 ### T43: Pitch curve check
@@ -583,6 +682,9 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
 ### T82: Card-db update check
 
 - **Files:** `pkg/cards/update.py`, `tests/cards/test_update.py`
+- **Note (2026-11-15):** card data and legality now come from the vault CSV and LSS's policy pages, fetched
+  together at setup (T31a/T31b). Rework this task for that before starting it: the vault "legality delta"
+  plan below is obsolete.
 - **Steps:** Compare the pinned and new versions: new heroes, bans, legality changes, errata, and flagged rules across
   decks. The check is manual only.
 - **Legality delta update (owner decision 2026-11-11):** T13a currently infers "banned" vs "not legal" for non-hero
@@ -700,11 +802,6 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
   only a new deck (`LINK_OTHER_HERO`) and never lists other-hero decks. Enabling it means a UI path passing
   `allow_hero_change=True`.
 - **Final equipment/weapon icon art** (owner, T27): the icons in `ui/icons.py` are placeholders.
-- **Official card database as the card-data source** (owner wish, restated 2026-11-14): move card data from the
-  community flesh-and-blood-cards set to Legend Story Studios' card vault (https://cardvault.fabtcg.com/; T13a
-  already takes legality from it). Trigger: the owner's export with "Violent Gusto" fails because the newest
-  community release (v8.2.0, pinned) lacks it; the card is only on an unreleased community branch, while the
-  vault already lists it. Revisit together: wait for a community release vs. switch source (owner: "revisit later").
 - **Live Fabrary sync** (T14, 2026-11-12): Fabrary's GraphQL API (`docs/fabrary.md`) returns the deck, the exact
   main/side split and all matchups, but rejects non-browser clients. No access request for now (owner decision
   2026-11-13). If the developer grants access, a live fetch could replace re-pasting exports and the split

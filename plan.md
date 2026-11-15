@@ -151,7 +151,10 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
   hands setup, 0..`MAX_HAND_ITEMS` = 2 keys, sorted like `Loadout.hands`, a repeated key = two copies, empty = no
   hand items; subject `loadout.HANDS_SUBJECT`); `ModularChange(item: CardKey, wear: bool)` (`"modular_change"`;
   wear or remove a zone-less modular item; placement is the tool's, as in `assign_modular`; subject
-  `loadout.MODULAR_SUBJECT`). Only structure is checked here; fit against card data is T39's. **Rule:**
+  `loadout.MODULAR_SUBJECT`). Only structure is checked here; fit against card data is T39's. The Fabrary import
+  derives these from each matchup's equipment pool and emits only differences from the default loadout (T51).
+  Models share `revalidate_instances="always"`, so nested instances (also via `replace`) are re-checked; rule names
+  also refuse control characters (Unicode category Cc). `MAX_HAND_ITEMS` is `hero_slots.HAND_SLOTS`. **Rule:**
   `Rule(version=1, id, name=None, scope, condition=None, actions, priority)`: `name` optional, trimmed, non-blank,
   at most `MAX_NAME_LENGTH` = 60 characters; flags and lists show it when set and fall back to an action summary
   otherwise (T40/T41/T54). `actions` a non-empty tuple, run in order. A general rule needs a `Condition`; a hero
@@ -214,7 +217,9 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
 
 - **Files:** `pkg/engine/protection.py`, `tests/engine/test_protection.py`
 - **Steps:** 1. Collect `core` cards. 2. Add cards, zones and hand slots named by hero concrete rules or loadout
-  actions (T31: `ZoneChange` its zone, `HandsChange` the hands, `ModularChange` its item). 3. From hero tag rules, protect cut-tag cards against general cuts only and add-tag cards against general
+  actions (T31: `ZoneChange` its zone, `HandsChange` the hands, `ModularChange` its item). Open question for the
+  owner check: a worn modular item takes whichever zone is free, so a general `ZoneChange` filling that zone could
+  push it out. Does a protected modular item also protect the zone it lands in? 3. From hero tag rules, protect cut-tag cards against general cuts only and add-tag cards against general
   adds only.
 - **Done:** `test_protection_sides` passes.
 
@@ -340,10 +345,17 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
 
 - **Files:** `pkg/importers/fabrary/matchups.py`, `tests/importers/test_matchup_import.py`
 - **Steps:** 1. Input: T17's `FabraryPdfExport` matchups. Turn each into concrete swap rules (deck-card +/- lines)
-  plus T31 loadout actions for the `+Nx`/`-Nx` equipment and weapon lines, the slot taken from card data: zone
-  equipment becomes a `ZoneChange` (a removal-only line leaves the zone empty, `item=None`); all weapon and
-  other hand lines of a matchup become ONE `HandsChange` with the full resulting hands setup; modular items become
-  `ModularChange` wear/remove. Copies for several heroes get new rule ids. A note may start with `+Nx` and then reads as a change line,
+  plus T31 loadout actions. Fabrary's `+Nx`/`-Nx` equipment and weapon lines change the matchup's equipment POOL
+  (counts against main), not what is worn: Deck 1's Betsy `-1 Balance of Justice` with two heads in main means
+  "wear the other head (Crown of Providence)", not "no head"; Gravy Bones' `-1 Reality Refractor` means "use Iris
+  of Reality". So, per matchup: (a) build its pool: main equipment and weapons adjusted by its lines; (b) derive
+  the pool's loadout as `derive_default` does (`domain/loadout.py`), keeping the default loadout's choice where it
+  is still in the pool; (c) when the pool still has several candidates for a slot (Oscilio keeps Crown of
+  Providence and adds Crown of Reflection), wear the item the matchup ADDED (owner decision 2026-11-14); if that
+  still leaves a choice, ask during the import, one question per affected matchup (a list like `NeedsChoice` /
+  `NeedsHeroChoice`); (d) emit `ZoneChange` / `HandsChange` (the full hands setup) / `ModularChange` only where
+  the result differs from the deck's default loadout; `ZoneChange(item=None)` only when no pool item fits that
+  zone (Dash IO's `-1 Calming Gesture`). Copies for several heroes get new rule ids. A note may start with `+Nx` and then reads as a change line,
   so an unknown card in a change line may be the start of a note: say so in the error. 2. Map the matchup name to
   heroes (`docs/fabrary.md`): full hero name, else a moniker unique among format-legal heroes; anything else
   (class, archetype, custom, several heroes, or two matchups on one hero) goes into a `NeedsHeroChoice` list for
@@ -352,7 +364,9 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
   60 cards marks the matchup fat deck.
 - **Done:** `test_import_from_pdf_fixture` (Deck 1: "Aggro", "Fai and Cindra, Draconic", "Cindra First" and
   "Cindra 2nd" need a choice; check by hand which of the other 18 map directly against the pinned heroes), `test_turn_order_imported` and `test_fat_deck_marked` pass, and
-  the imported matchups have status Needs attention.
+  the imported matchups have status Needs attention. `test_matchup_loadout_from_pool` covers Deck 1: Betsy gets no
+  head change when the default loadout already wears Crown of Providence, else a `ZoneChange` to Crown of
+  Providence; Dash IO gets `ZoneChange(arms, None)`; Oscilio wears Crown of Reflection.
 
 ### T52: Re-run import fills only missing heroes
 

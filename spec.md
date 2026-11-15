@@ -104,7 +104,7 @@ Decks come in through Fabrary's exports, not its API (see Fabrary integration). 
 
 **One-time matchup import from Fabrary (PDF export)**
 
-* Each Fabrary matchup's added and removed cards become concrete swap rules; equipment and weapon lines become loadout changes (a removed piece with no replacement leaves its zone empty; weapon lines become the matchup's full hands setup).
+* Each Fabrary matchup's added and removed cards become concrete swap rules; equipment and weapon lines change the matchup's equipment pool (main equipment plus or minus those lines), not what is worn: the matchup wears that pool's loadout, derived like the default loadout and keeping its choices where they are still in the pool, and only differences from the default loadout become loadout changes. Where the pool still holds several items for one slot, the item the matchup added is worn; if that still leaves a choice, you are asked once per matchup. A zone is left empty only when no pool item fits it.
 * Fabrary matchup names are free text: a hero, a class, an archetype ("Aggro", "Fatigue") or a custom name. A name that is a hero's full name, or a moniker only one hero legal in the format has, maps to that hero. Anything else is shown to you: pick one or more heroes for it (each gets its own matchup with the same rules), or skip it. Two Fabrary matchups landing on one hero (e.g. "Cindra First" and "Cindra 2nd") are both shown, and you pick which plan the hero gets.
 * Notes go into the full-note field.
 * Turn order comes from Fabrary: "Go first" and "Go second" set the matchup's turn order; "No preference" leaves it unset, so the deck default applies. The short note starts empty, so the matchup shows as Needs attention until you add one.
@@ -168,7 +168,7 @@ What the Fabrary matchup import creates: concrete swaps, plus loadout changes fo
 **Resolution order**
 
 1. Start from the default configuration.
-2. Collect the protected set: `core` cards; every card, equipment zone and hand slot named by a hero-specific concrete rule or loadout change; and the ranked list of any tag a hero-specific tag rule uses, by side: a tag it cuts from is protected only from general cuts, and a tag it adds from only from general adds.
+2. Collect the protected set: `core` cards; every card, equipment zone, hand slot and modular item named by a hero-specific concrete rule or loadout change; and the ranked list of any tag a hero-specific tag rule uses, by side: a tag it cuts from is protected only from general cuts, and a tag it adds from only from general adds.
 3. Apply general rules in priority order. Actions on protected cards or slots are skipped with an info flag naming the rule, so a general rule never quietly does nothing. Tag picks choose only unprotected cards.
 4. Apply hero-specific rules in priority order. A concrete cut of a `core` card is skipped with a warning; adding copies of a core card is allowed.
 5. Validate and attach flags.

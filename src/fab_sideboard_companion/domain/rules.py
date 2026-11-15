@@ -50,6 +50,7 @@ happens to validate but is not the API); any invalid value raises
 validation. Use ``Rule.replace``.
 """
 
+import unicodedata
 import uuid
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
 
@@ -67,6 +68,7 @@ from pydantic import (
 
 from fab_sideboard_companion.domain.cards import SUPERTYPES, CardKey
 from fab_sideboard_companion.domain.enums import EquipZone, Pitch
+from fab_sideboard_companion.domain.hero_slots import HAND_SLOTS
 from fab_sideboard_companion.domain.tags import CORE
 
 if TYPE_CHECKING:
@@ -85,10 +87,15 @@ MAX_PRIORITY = 2**63 - 1
 MAX_NAME_LENGTH = 60
 """Longest rule name, in characters."""
 
-MAX_HAND_ITEMS = 2
-"""A hands change names at most two items (the hero's hand slots)."""
+MAX_HAND_ITEMS = HAND_SLOTS
+"""A hands change names at most this many items (a hero's usual hand slots)."""
 
-_CONFIG = ConfigDict(frozen=True, strict=True, extra="forbid")
+_CONFIG = ConfigDict(
+    frozen=True, strict=True, extra="forbid", revalidate_instances="always"
+)
+"""Shared model config. ``revalidate_instances="always"`` re-checks nested
+model instances too, so one built with ``model_copy(update=...)`` (which
+skips validation) can't slip into a rule."""
 
 
 def new_rule_id() -> str:
@@ -222,6 +229,10 @@ def _check_name(value: str) -> str:
         raise ValueError(msg)
     if value != value.strip():
         msg = f"a rule name must be trimmed (no outer whitespace), got {value!r}"
+        raise ValueError(msg)
+    controls = sorted({c for c in value if unicodedata.category(c) == "Cc"})
+    if controls:
+        msg = f"a rule name must not hold control characters, got {controls!r}"
         raise ValueError(msg)
     if len(value) > MAX_NAME_LENGTH:
         msg = f"a rule name has at most {MAX_NAME_LENGTH} characters, got {len(value)}"
@@ -434,7 +445,9 @@ class ZoneChange(BaseModel):
     """Equip ``item`` in an equipment ``zone``, or leave the zone empty.
 
     ``item=None`` empties the zone ("no head piece vs. X"; owner decision); it
-    is a required field, so JSON spells out ``"item": null``. Whether the item
+    is a required field, so JSON spells out ``"item": null``. The Fabrary
+    import (T51) emits it only when no item of the matchup's equipment pool
+    fits the zone, not for every removed piece. Whether the item
     fits the zone and is in the decklist is checked with card data when the
     rule is applied (T39). Zone-less modular items use ``ModularChange``.
     """

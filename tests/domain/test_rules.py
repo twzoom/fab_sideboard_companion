@@ -11,9 +11,11 @@ from pydantic import ValidationError
 
 from fab_sideboard_companion.domain.cards import SUPERTYPES, CardKey
 from fab_sideboard_companion.domain.enums import EquipZone, Pitch
+from fab_sideboard_companion.domain.hero_slots import HAND_SLOTS
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
     MAX_COUNT,
+    MAX_HAND_ITEMS,
     MAX_NAME_LENGTH,
     MAX_PRIORITY,
     MIN_PRIORITY,
@@ -557,6 +559,20 @@ def test_bad_name_refused(bad: str, message: str) -> None:
         _rule(name=bad)
 
 
+@pytest.mark.parametrize("control", ["\n", "\r", "\t", "\x00", "\x1b", "\x7f", "\x85"])
+def test_name_control_characters_refused(control: str) -> None:
+    with pytest.raises(ValidationError, match="control characters"):
+        _rule(name=f"Vs.{control}arcane")
+
+
+def test_name_other_unicode_allowed() -> None:
+    assert _rule(name="Gegen Ü-Helden, 2. Zug").name == "Gegen Ü-Helden, 2. Zug"
+
+
+def test_max_hand_items_is_the_hand_slot_count() -> None:
+    assert MAX_HAND_ITEMS == HAND_SLOTS == 2
+
+
 def test_new_rule_id() -> None:
     first, second = new_rule_id(), new_rule_id()
 
@@ -620,6 +636,35 @@ def test_replace_returns_a_validated_copy() -> None:
 def test_replace_validates(changes: dict[str, object]) -> None:
     with pytest.raises(ValidationError):
         _rule().replace(**changes)
+
+
+def test_nested_instances_are_revalidated() -> None:
+    # model_copy(update=...) skips validation; the rule re-checks the copy.
+    zero = TagSwap(cut_tag="slow", add_tag="fast", count=1).model_copy(
+        update={"count": 0}
+    )
+    core_cut = TagSwap(cut_tag="slow", add_tag="fast", count=1).model_copy(
+        update={"cut_tag": CORE}
+    )
+    red_hero = HeroScope(hero=KANO).model_copy(
+        update={"hero": CardKey("Kano", Pitch.RED)}
+    )
+
+    with pytest.raises(ValidationError, match="greater than or equal to 1"):
+        _rule(zero)
+    with pytest.raises(ValidationError, match="can't be a cut tag"):
+        _rule().replace(actions=(core_cut,))
+    with pytest.raises(ValidationError, match="pitchless"):
+        _rule(scope=red_hero, condition=None)
+    with pytest.raises(ValidationError, match="at most 2 items"):
+        _rule(HandsChange(items=()).model_copy(update={"items": (BOW, BOW, BOW)}))
+
+
+def test_revalidated_rule_equals_original() -> None:
+    rule = _rule(*ACTIONS.values(), name="Plan")
+
+    assert rule.replace() == rule
+    assert Rule(**{name: getattr(rule, name) for name in Rule.model_fields}) == rule
 
 
 # --- Loading malformed JSON --------------------------------------------------
@@ -776,6 +821,13 @@ _names = st.sampled_from(["Alpha", "Bravo", "Snatch", "Sink Below", "Ira's Ü"])
 _keys = st.builds(CardKey, _names, st.sampled_from(list(Pitch)))
 _tags = st.text(min_size=1, max_size=12).map(str.strip).filter(bool)
 _counts = st.integers(min_value=1, max_value=MAX_COUNT)
+_rule_names = (
+    st.text(
+        st.characters(exclude_categories=("Cc",)), min_size=1, max_size=MAX_NAME_LENGTH
+    )
+    .map(str.strip)
+    .filter(bool)
+)
 
 
 @st.composite
@@ -816,7 +868,7 @@ def _rules(draw: st.DrawFn) -> Rule:
         tags = frozenset({"aggro"})
     return Rule(
         id=str(uuid.UUID(int=draw(st.integers(min_value=0, max_value=2**128 - 1)))),
-        name=draw(st.none() | _tags.map(lambda t: t[:MAX_NAME_LENGTH].strip())),
+        name=draw(st.none() | _rule_names),
         scope=HeroScope(hero=CardKey(draw(_names))) if hero else GENERAL,
         condition=None
         if hero

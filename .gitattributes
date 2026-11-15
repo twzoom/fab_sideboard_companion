@@ -6,3 +6,5 @@ data/cards/card.sha256 -text
 tests/fixtures/fabrary/** -text
 # OCR model: Apache-2.0, never edit by hand.
 data/ocr/** -text
+# Syrupy snapshots: always LF, so they compare the same on every OS.
+tests/**/__snapshots__/** text eol=lf

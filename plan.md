@@ -17,7 +17,7 @@ that is not `Done`.
 **Archive:** finished milestones move to `docs/plan_archive.md` with their full Status notes (APIs, names chosen,
 deviations, owner decisions). Look a task up there when later work builds on it.
 
-**Next up:** T28
+**Next up:** T29
 
 ---
 
@@ -36,6 +36,19 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
 - **Steps:** `inferred_tags(card) -> set[str]`, with tags like `pitch:1` (`pitch:0` for white cards), `cost:0`,
   `type:attack`, `defense:3`, `kw:go-again`, `kw:arcane-barrier`, `class:...`, `talent:...`.
 - **Done:** `test_inferred_tags_snapshot` (syrupy) over the fixture cards passes.
+- **Status:** Done (2026-11-14). `engine/tags.py`: `inferred_tags(card) -> frozenset[str]` (frozenset, not set), a pure
+  function of the `Card`. Tag format `prefix:slug`; prefix constants `PITCH COST POWER DEFENSE TYPE CLASS TALENT KEYWORD`
+  (`"pitch"`, ..., `"kw"`), `PREFIXES` (all of them), `tag(prefix, value)` builds one, `NO_DEFENSE = "none"`,
+  `is_play_keyword(slug)`. Rules (owner, 2026-11-14): `pitch:0..4` (white is `pitch:0`); `cost:N` / `power:N` only when
+  not None (power added beyond the original list); defense None or 0 gives only `defense:none` (variable X counts as
+  none, the model can't tell), else `defense:N`; `type:<slug>` for every type word that is not a class or talent,
+  `class:` / `talent:` from `card.classes` / `card.talents` (hybrids get both sides, generic none); numbered keywords
+  (last slug segment a number or `x`) give both `kw:ward` and `kw:ward-x`. Dropped keywords: `*-specialization`,
+  `essence-of*`, `legendary`, card-type words (`_CARD_TYPE_KEYWORDS`: pinned data has `attack`, `attack-reaction`,
+  `instant`), and fragments made only of supertype words / `and` (`ice`, `and-lightning` from Bravo's split Essence
+  list); real keywords with a supertype word (`channel-ice`, `ice-bond`, `earth-and/or-ice-fusion`) stay. Odd but
+  untouched: `type:generic`, `type:1h` / `type:2h`, `type:young`, `type:hero`, and hero monikers in `types` (`type:scurv`,
+  `type:arakni`, one card each) do appear. Syrupy snapshot files are forced to LF in `.gitattributes`.
 
 ### T29: Tag rankings
 

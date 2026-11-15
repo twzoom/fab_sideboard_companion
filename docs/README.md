@@ -1,7 +1,7 @@
 # fab_sideboard_companion
 
 Companion tool for Flesh and Blood decks built on Fabrary: stores sideboard plans as rules, re-resolves
-them when the decklist changes, and prints matchup notes as a PDF. See `spec.md` and `plan.md`.
+them when the decklist changes, and prints matchup notes as a PDF. See `docs/spec.md` and `docs/plan.md`.
 
 ## Setup
 

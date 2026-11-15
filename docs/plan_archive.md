@@ -1,6 +1,6 @@
 # FaB Sideboard Companion: Archived Plan Tasks
 
-Completed milestones moved out of `plan.md`, with their full Status notes (APIs, names chosen, deviations,
+Completed milestones moved out of `docs/plan.md`, with their full Status notes (APIs, names chosen, deviations,
 owner decisions). Search here (e.g. `grep -n "### T21" docs/plan_archive.md`) when a later task builds on one.
 
 ## M1: Foundations (CC only)
@@ -439,7 +439,7 @@ owner decisions). Search here (e.g. `grep -n "### T21" docs/plan_archive.md`) wh
 - **Steps:** 1. Follow the spec's steps in browser devtools. 2. Record the endpoints, required headers, deck-id format,
   and how equipment is placed in main vs. side (open question 4). 3. Record the matchup payload shape and whether it
   carries notes and loadout data (open question 1).
-- **Done:** the doc exists, and open questions 1 and 4 are answered in `spec.md`.
+- **Done:** the doc exists, and open questions 1 and 4 are answered in `docs/spec.md`.
 - **Status:** Done (2026-11-12). Owner captured Deck 1 (Zyggy, 22 matchups) and Deck 2 (Levia with Levia, Redeemed)
   in devtools, plus Deck 1's PDF and text exports. Findings in `docs/fabrary.md` (named `fabrary.md`, not
   `fabrary_api.md`, since it covers the exports too). **The API (AppSync GraphQL `getDeck`) has everything, but its

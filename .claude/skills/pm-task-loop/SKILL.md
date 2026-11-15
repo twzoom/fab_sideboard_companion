@@ -1,6 +1,6 @@
 ---
 name: pm-task-loop
-description: Project-manager workflow for this repo - run plan.md tasks through an author subagent, then a fresh reviewer subagent for up to three rounds, escalating decisions to the owner. Use when asked to do the next plan item(s), continue the plan, or review/fix completed tasks.
+description: Project-manager workflow for this repo - run docs/plan.md tasks through an author subagent, then a fresh reviewer subagent for up to three rounds, escalating decisions to the owner. Use when asked to do the next plan item(s), continue the plan, or review/fix completed tasks.
 ---
 
 # PM task loop
@@ -10,7 +10,7 @@ every real decision to the owner.
 
 ## Per task (one at a time)
 
-1. **Prepare.** Read the task in `plan.md` ("Next up"), the Status notes of tasks it builds on (finished milestones:
+1. **Prepare.** Read the task in `docs/plan.md` ("Next up"), the Status notes of tasks it builds on (finished milestones:
    `docs/plan_archive.md`), the spec sections it touches and `docs/handover.md`. Ask the owner about decisions the
    plan leaves open **before** starting (AskUserQuestion, recommended option first, each question self-contained).
 2. **Author.** Spawn one background agent. Model: `sonnet` for mechanical, well-specified work; `opus` for tricky
@@ -49,7 +49,7 @@ every real decision to the owner.
 - Past-task reviews may run in parallel, but fixes land one at a time.
 - When the owner says pause: stop running agents (TaskStop) and check `git status` for leftovers.
 - When a milestone is done and approved, move its tasks to `docs/plan_archive.md` and leave a one-line summary in
-  `plan.md`.
+  `docs/plan.md`.
 - Pushing (owner decision 2026-11-13): once a task's review is APPROVED and any nit commit has landed, push only up
   to that commit (`git push origin <hash>:main`), never past an unreviewed one; never force-push. Tell the owner
   what was pushed.

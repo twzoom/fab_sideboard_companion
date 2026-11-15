@@ -2,10 +2,10 @@
 
 FaB Sideboard Companion: a companion tool for Flesh and Blood decks built on Fabrary. It stores sideboard
 plans as **rules** (intent), re-resolves them against the current decklist whenever it changes, and prints
-tournament-ready matchup notes as a PDF. `spec.md` is the product spec (read the relevant section before
-implementing a feature); `plan.md` is the task-by-task plan (milestones M1–M6).
+tournament-ready matchup notes as a PDF. `docs/spec.md` is the product spec (read the relevant section before
+implementing a feature); `docs/plan.md` is the task-by-task plan (milestones M1–M6).
 
-**Progress tracking:** "do the next item" starts from the "Next up" line in `plan.md`. When a task is finished, set
+**Progress tracking:** "do the next item" starts from the "Next up" line in `docs/plan.md`. When a task is finished, set
 its `- **Status:**` line to `Done (YYYY-MM-DD)` with notes later tasks need (names chosen, deviations from the plan)
 and advance "Next up". Finished milestones (M1: T1–T27) are archived with their full Status notes in
 `docs/plan_archive.md`: look up a task there when later work builds on it; move a milestone there once it is done.
@@ -33,7 +33,7 @@ and advance "Next up". Finished milestones (M1: T1–T27) are archived with thei
    regression tests. Once, right before the final commit of a task/round: the full suite
    (`uv run pytest -m "slow or not slow"`) and the oldest Python
    (`uv run --isolated --python 3.14.0 --all-extras pytest -m "slow or not slow" -q -p no:cacheprovider`).
-4. Update docs after major changes: `README.md` for public APIs/setup/structure; new rules and gotchas go below or in
+4. Update docs after major changes: `docs/README.md` for public APIs/setup/structure; new rules and gotchas go below or in
    the subsystem's `CLAUDE.md`. Keep this file under 200 lines.
 
 ## Package management
@@ -53,7 +53,7 @@ and advance "Next up". Finished milestones (M1: T1–T27) are archived with thei
 - `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py` — the app (DB: `FAB_SIDEBOARD_DB`);
   `-- --test-db` uses a fresh, empty temp database per start
 
-## Domain essentials (from spec.md)
+## Domain essentials (from docs/spec.md)
 
 - **Formats:** each deck has exactly one. CC: decklist ≤ 80, match deck ≥ 60 (over 60 only in fat-deck
   matchups), ≤ 3 copies. SAGE: decklist ≤ 55, match deck exactly 40, ≤ 2 copies. Legendary: 1 copy everywhere.

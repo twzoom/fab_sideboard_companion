@@ -2,7 +2,7 @@
 
 ## Context
 
-`spec.md` describes the whole product: a Python engine with SQLite storage, a Streamlit UI and a WeasyPrint PDF. The
+`docs/spec.md` describes the whole product: a Python engine with SQLite storage, a Streamlit UI and a WeasyPrint PDF. The
 plan breaks it into small sequential tasks in roadmap order (M1 to M6). Each task follows test-first: write the named
 test, make it pass, then run the checks in `CLAUDE.md`. Paths are relative to `src/fab_sideboard_companion/`
 (shortened to `pkg/`) or to `tests/`.
@@ -70,7 +70,7 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
   pass `tuple(...)` when loading from JSON/SQL; no `prefix:slug` check, since `core` and role tags have no prefix).
   Equality and hash are by value (tag plus order); a ranking is replaced, never edited in place, and a stored order
   cannot hold duplicates. Tested by `tests/domain/test_rankings.py` (and, from T30, `test_deck_tags.py`).
-  spec.md got the alphabetical clause.
+  docs/spec.md got the alphabetical clause.
 
 ### T30: Role tags, core lock, opponent tags
 
@@ -184,7 +184,7 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
   `SUPERTYPES` moved from `cards/mapping.py` to `domain/cards.py` (mapping imports them), so domain validates
   classes/talents without importing `cards`. Tests: `tests/domain/test_rules.py` (roundtrip per action variant x
   scope, several actions, the exact JSON shape, bounds, `replace`, every validation and malformed-JSON case, a
-  Hypothesis roundtrip property). spec.md rules section updated.
+  Hypothesis roundtrip property). docs/spec.md rules section updated.
 
 ### T32: Matchup model
 

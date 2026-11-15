@@ -15,7 +15,7 @@ from fab_sideboard_companion.domain.enums import (
 )
 from tests.factories import make_card
 
-# --- one representative card per row of spec.md "What counts toward a decklist" ---
+# --- one representative card per row of docs/spec.md "What counts toward a decklist" ---
 
 HERO = make_card(
     "Dash I/O",

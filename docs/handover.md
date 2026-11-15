@@ -1,6 +1,6 @@
 # Handover (2026-11-14, sixth session)
 
-The plan (`plan.md`, "Next up" line and per-task Status notes; finished milestones in `docs/plan_archive.md`) is
+The plan (`docs/plan.md`, "Next up" line and per-task Status notes; finished milestones in `docs/plan_archive.md`) is
 the source of truth; this file is the short version. The working process is the `pm-task-loop` skill
 (`.claude/skills/pm-task-loop/SKILL.md`).
 
@@ -9,7 +9,7 @@ the source of truth; this file is the short version. The working process is the 
 - **M1 is complete** (owner hands-on check passed, CI green). Tasks and notes: `docs/plan_archive.md`.
 - **M2 under way:** T28 (inferred tags), T29 (tag rankings), T30 (role tags, core lock, opponent tags) and T31
   (rule model, `domain/rules.py`) are done, reviewed, approved and pushed (main at `9d766b2`).
-- **Paused by the owner after T31.** "Next up" in plan.md reads T32 (matchup model); start only when the owner
+- **Paused by the owner after T31.** "Next up" in docs/plan.md reads T32 (matchup model); start only when the owner
   says go.
 - Running the app for checks: `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db`
   (or the PyCharm "Run (Test DB)" config).
@@ -43,6 +43,6 @@ the source of truth; this file is the short version. The working process is the 
 - M5: "review pending" needs its own marker (syncs update `Deck.card_db_version`).
 - Unconfirmed: whether Fabrary exports accented card names with accents (e.g. "Olé").
 - `fetch_legality.py`'s plain client User-Agent is not yet confirmed live with a 200.
-- Card data stays at v8.2.0; owner wants to revisit with the official card vault as source (plan.md Future).
+- Card data stays at v8.2.0; owner wants to revisit with the official card vault as source (docs/plan.md Future).
 - Owner rules: no real Fabrary deck links or ids in the repo (placeholder `01ARZ3NDEKTSV4RRFFQ69G5FAV`); no
   personal data from PDF exports.

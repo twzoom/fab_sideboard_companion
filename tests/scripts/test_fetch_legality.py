@@ -385,3 +385,12 @@ def test_main_prints_report(
     monkeypatch.setattr(fetch_legality, "fetch", lambda: (target, ["7 requests"]))
     assert fetch_legality.main() == 0
     assert capsys.readouterr().out == f"7 requests\nwrote {target}\n"
+
+
+def test_user_agent_is_a_plain_client_name() -> None:
+    """The fetch identifies itself honestly and never imitates a browser."""
+    agent = fetch_legality.USER_AGENT
+    assert agent == "fab-sideboard-companion (legality snapshot fetch)"
+    assert not any(
+        word in agent for word in ("Mozilla", "Chrome", "Safari", "AppleWebKit")
+    )

@@ -62,10 +62,8 @@ if TYPE_CHECKING:
 BASE_URL = "https://api.cardvault.fabtcg.com/carddb/api/v1/"
 """API root; every path needs its trailing slash (a missing one is a 301)."""
 
-USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/130.0 Safari/537.36"
-)
+USER_AGENT = "fab-sideboard-companion (legality snapshot fetch)"
+"""A plain client name: never a browser's User-Agent."""
 PAGE_SIZE = 1000
 """The API caps ``page_size`` at 1000."""
 DELAY = 1.0

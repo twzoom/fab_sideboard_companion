@@ -16,7 +16,8 @@ task. When asked to "do the next item", start from "Next up". When a task is fin
 - Storage: SQLite via SQLModel, schema changes via Alembic migrations (`store/migrations/`) from day one.
 - Import: Fabrary's text export (name, format, decklist, optional link) and/or PDF export (decklist + matchups),
   never its API (`docs/fabrary.md`).
-  HTTP: httpx, only in the fetch scripts (`scripts/`: card data, legality, OCR model). Card data: pinned
+  HTTP: httpx, only in the fetch scripts (`scripts/`: card data, legality, OCR model), with a plain client
+  User-Agent, never a browser's. Card data: pinned
   flesh-and-blood-cards data set in `data/cards/`.
   OCR (PDF names printed as images): tesserocr + pinned model in `data/ocr/` (`importers/CLAUDE.md`).
 - Validation of external data (parsed Fabrary exports, card DB JSON): pydantic, so format changes fail loudly at import.

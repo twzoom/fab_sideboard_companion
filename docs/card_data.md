@@ -199,7 +199,7 @@ and `Teklovossen, the Mechropotent` look like loadout equipment or weapons if ta
 
 The vault (`https://api.cardvault.fabtcg.com/carddb/api/v1/`) is LSS's own card database and the current
 source for legality. Its API is undocumented and unauthenticated; `scripts/fetch_legality.py` uses it
-politely (sequential requests, 1 s apart, browser User-Agent, 3 tries with backoff, clear errors, JSON
+politely (sequential requests, 1 s apart, plain client User-Agent (never a browser's), 3 tries with backoff, clear errors, JSON
 parsed only):
 
 ```sh

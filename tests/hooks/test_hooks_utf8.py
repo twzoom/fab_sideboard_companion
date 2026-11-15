@@ -16,6 +16,9 @@ def run_hook(
     script: Path, payload: dict[str, object]
 ) -> subprocess.CompletedProcess[bytes]:
     """Run a hook as a child process with a legacy (cp1252) locale and a UTF-8 payload."""
+    # The decode bug of `text=True` (locale encoding) only reproduces under a real cp1252
+    # locale (Windows): PYTHONIOENCODING does not change it, so on Linux CI this covers
+    # the stdin/stderr paths only.
     env = {
         **os.environ,
         "PYTHONUTF8": "0",

@@ -1,13 +1,16 @@
 """Tests for the Claude Code status line script."""
 
 import importlib.util
-import io
 import json
 import re
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 SCRIPT = Path(__file__).parents[2] / ".claude" / "statusline.py"
 _spec = importlib.util.spec_from_file_location("statusline", SCRIPT)
@@ -34,11 +37,6 @@ FULL = {
         "seven_day": {"used_percentage": 81.2, "resets_at": WEEKLY_RESET},
     },
 }
-
-
-def stdin(text: str) -> io.TextIOWrapper:
-    """Return a stdin stand-in with a binary buffer, like the real one."""
-    return io.TextIOWrapper(io.BytesIO(text.encode("utf-8")), encoding="cp1252")
 
 
 def plain(text: str) -> str:
@@ -114,9 +112,9 @@ def test_fmt_duration(seconds: float, expected: str) -> None:
 
 
 def test_main_reads_stdin_and_prints_one_line(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    set_stdin: Callable[[str], None], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr("sys.stdin", stdin(json.dumps(FULL)))
+    set_stdin(json.dumps(FULL))
     statusline.main()
     out = capsys.readouterr().out
     assert out.count("\n") == 1
@@ -124,8 +122,8 @@ def test_main_reads_stdin_and_prints_one_line(
 
 
 def test_main_tolerates_invalid_json(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    set_stdin: Callable[[str], None], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr("sys.stdin", stdin("not json"))
+    set_stdin("not json")
     statusline.main()
     assert capsys.readouterr().out == "\n"

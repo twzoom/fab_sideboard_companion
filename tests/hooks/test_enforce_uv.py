@@ -1,11 +1,14 @@
 """Tests for the PreToolUse hook that forces Python tooling through uv."""
 
 import importlib.util
-import io
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 HOOK = Path(__file__).parents[2] / ".claude" / "hooks" / "enforce_uv.py"
 _spec = importlib.util.spec_from_file_location("enforce_uv", HOOK)
@@ -78,11 +81,6 @@ ALLOWED = [
 ]
 
 
-def stdin(text: str) -> io.TextIOWrapper:
-    """Return a stdin stand-in with a binary buffer, like the real one."""
-    return io.TextIOWrapper(io.BytesIO(text.encode("utf-8")), encoding="cp1252")
-
-
 @pytest.mark.parametrize("command", BLOCKED)
 def test_blocks_bare_tools(command: str) -> None:
     assert enforce_uv.blocked(command)
@@ -114,10 +112,10 @@ def test_quoted_text_is_not_exempt() -> None:
 def test_main_exit_code(
     command: str,
     exit_code: int,
-    monkeypatch: pytest.MonkeyPatch,
+    set_stdin: Callable[[str], None],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     payload = json.dumps({"tool_input": {"command": command}})
-    monkeypatch.setattr("sys.stdin", stdin(payload))
+    set_stdin(payload)
     assert enforce_uv.main() == exit_code
     assert bool(capsys.readouterr().err) == (exit_code == 2)

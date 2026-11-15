@@ -125,53 +125,70 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
   (T30).
 - **Done:** `test_rule_json_roundtrip` passes for every variant (used for storage).
 - **Status:** Done (2026-11-14). `domain/rules.py`: frozen strict pydantic models (`frozen=True, strict=True,
-  extra="forbid"`, like `Card`; hashable, equality by value; every invalid value raises `pydantic.ValidationError`;
-  input built in code is strict too: tuples, frozensets, `CardKey` instances, enum members). **Deviation (owner):**
-  `TagSwap` has one `count` for both sides, not `n_out`/`n_in`. API: `Condition(opponent_tags: frozenset[str] = {},
-  classes_talents: frozenset[str] = {})`: at least one entry; opponent tags trimmed/non-blank, matched exactly;
-  `classes_talents` are class/talent slugs from `SUPERTYPES` (`"wizard"`, `"ice"`, not `class:wizard`).
-  `Condition.matches(opponent_tags, supertypes) -> bool` is "any of everything" (owner): ANY listed opponent tag OR
-  ANY listed class/talent. Scope: `GeneralScope()` (constant `GENERAL`) or `HeroScope(hero: CardKey)` (pitchless,
-  like T30's opponent tags; discriminated by `kind`). Actions (`Action` union, discriminator `kind`):
-  `ConcreteSwap(outs, ins)` with `tuple[CardCount(key, count >= 1), ...]` per side, held sorted by key, each card
-  once per side, never on both sides, not both sides empty, counts may differ; build with `ConcreteSwap.of(outs:
-  Mapping[CardKey, int], ins)`, read with `out_counts`/`in_counts` (new dicts). `TagSwap(cut_tag, add_tag, count
-  >= 1, concentrate=False)`: tags trimmed/non-blank (inferred or role); `cut_tag == "core"` refused (exact;
-  `"Core"` is an ordinary tag that no card can carry), `add_tag` core allowed; the same tag on both sides is
-  refused (one ranking serves both sides, so it would cut and add its own top cards). `AddCut(key, delta != 0)`.
-  `LoadoutChange(slot: EquipZone | "hands", item: CardKey)`: `"hands"` = `loadout.HANDS_SUBJECT` (the hand slots
-  are one slot, like flag/conflict subjects; T39 decides how an item enters them); `item` is required (emptying a
-  slot is an open owner item); slot/item fit is T39's check. `Rule(version=1, id, scope, condition=None, actions,
-  priority)`: `actions` a non-empty tuple, run in order; a general rule needs a `Condition`; a hero rule has
-  `condition=None` (chosen over "an empty condition": None says there is none, while an empty condition would
-  read "matches every hero", the case the owner refused); `rule.hero` gives the hero or None. `priority` is a
-  strict int, lower first, ties by id (T40). **Ids:** `new_rule_id()` = `str(uuid.uuid7())` (time-ordered); `id`
-  must be a canonical lowercase hyphenated UUID string. Not the deck scheme: the tool's deck ids are SQLite
-  integers assigned on insert, and `domain/deck_id.py` checks Fabrary's ULIDs; rules need ids before they are
-  saved (T51 import, T78 freeze, T92 suggestions), and T86 forks just make new ones. **JSON (T48):**
-  `rule.to_json()` / `Rule.from_json(str | bytes)`; shape `{"version": 1, "id", "scope": {"kind": "general"} |
-  {"kind": "hero", "hero": {"name", "pitch"}}, "condition": {"opponent_tags": [...], "classes_talents": [...]} |
-  null, "actions": [{"kind": "concrete_swap", "outs": [{"key": {"name", "pitch"}, "count"}], "ins": [...]} |
-  {"kind": "tag_swap", "cut_tag", "add_tag", "count", "concentrate"} | {"kind": "add_cut", "key", "delta"} |
-  {"kind": "loadout_change", "slot": "head".."legs"|"hands", "item"}], "priority"}` (the module docstring has an
-  example). Output is stable (fixed field order, sets and swap sides sorted). Loading refuses: a missing or other
-  `version` (`RULE_JSON_VERSION`; a format change bumps it and migrates stored rules), unknown/missing fields and
-  kinds, a card key without an explicit `pitch` or with extra fields, `true`/`1.0`/`"1"` for ints, pitch outside
-  0-4, duplicate set entries, plus every model check. T48: store the whole rule JSON as TEXT and load it with
-  `from_json` (`model_validate` on an already-parsed dict fails in strict mode); id/scope may be columns too.
-  **Order vs T32:** the spec has one priority order per scope, "one per matchup for its hero-specific rules"; T32
-  also stores ordered hero rule ids on the matchup. A hero rule belongs to one hero and a deck has at most one
-  matchup per hero, so both encode the same order: T32 must pick one source of truth (PM/owner item). Layering:
-  `CLASSES`, `TALENTS` and `SUPERTYPES` moved from `cards/mapping.py` to `domain/cards.py` (mapping imports them),
-  so domain validates classes/talents without importing `cards`. Tests: `tests/domain/test_rules.py` (roundtrip
-  per action variant x scope, several actions, the exact JSON shape, every validation and malformed-JSON case, a
-  Hypothesis roundtrip property). spec.md "Rule types" and "Conditions and scope" updated.
+  extra="forbid"`, like `Card`; hashable, equality by value; every invalid value raises `pydantic.ValidationError`).
+  **Building in code (T51, T53/T54):** pass tuples, frozensets, `CardKey` instances, enum members and model
+  instances (a dict for a nested model happens to validate but is not the API). Change a rule with
+  `rule.replace(**changes)` (rebuilds and validates); never `model_copy(update=...)`, which skips validation.
+  **Deviations:** `TagSwap` has one `count` for both sides, not `n_out`/`n_in` (owner); the plan's
+  `LoadoutChange(slot, item)` became three action kinds (owner redesign, below); `Rule` gained an optional `name`.
+  **Condition:** `Condition(opponent_tags: frozenset[str] = {}, classes_talents: frozenset[str] = {})`, at least
+  one entry; opponent tags trimmed/non-blank, matched exactly; `classes_talents` are class/talent slugs from
+  `SUPERTYPES` (`"wizard"`, `"ice"`, not `class:wizard`). `Condition.matches(*, opponent_tags, supertypes,
+  essence) -> bool` is "any of everything" (owner): ANY listed opponent tag OR ANY listed class/talent, where the
+  hero's Essence counts like its own supertypes (pass `card.supertypes` and `card.essence`). **Scope:**
+  `GeneralScope()` (constant `GENERAL`) or `HeroScope(hero: CardKey)` (pitchless, like T30's opponent tags).
+  **Actions** (`Action` union, discriminator `kind`; counts are 1..`MAX_COUNT` = 99):
+  `ConcreteSwap(outs, ins)` (`kind "concrete_swap"`): `tuple[CardCount(key, count), ...]` per side, held sorted by
+  key, each card once per side, never on both sides, not both empty, counts may differ; `ConcreteSwap.of(outs:
+  Mapping[CardKey, int], ins)`, `out_counts`/`in_counts`. `TagSwap(cut_tag, add_tag, count, concentrate=False)`
+  (`"tag_swap"`): tags trimmed/non-blank (inferred or role); `core` in any letter case refused as the cut tag
+  (like T30's role tags), allowed as the add tag; the same tag on both sides is allowed (owner: the cut picks from
+  the match deck, the add from the sideboard, so "-2 slow, +2 slow" is an upgrade). `AddCut(key, delta)`
+  (`"add_cut"`): -99..99, not 0. **Loadout actions** (owner redesign; `LoadoutAction = ZoneChange | HandsChange |
+  ModularChange`, separate kinds rather than one `LoadoutChange` with variants, because each has its own fields and
+  JSON kind): `ZoneChange(zone: EquipZone, item: CardKey | None)` (`"zone_change"`; `item` required, `None` =
+  zone left empty, JSON `null`); `HandsChange(items: tuple[CardKey, ...])` (`"hands_change"`; the FULL resulting
+  hands setup, 0..`MAX_HAND_ITEMS` = 2 keys, sorted like `Loadout.hands`, a repeated key = two copies, empty = no
+  hand items; subject `loadout.HANDS_SUBJECT`); `ModularChange(item: CardKey, wear: bool)` (`"modular_change"`;
+  wear or remove a zone-less modular item; placement is the tool's, as in `assign_modular`; subject
+  `loadout.MODULAR_SUBJECT`). Only structure is checked here; fit against card data is T39's. **Rule:**
+  `Rule(version=1, id, name=None, scope, condition=None, actions, priority)`: `name` optional, trimmed, non-blank,
+  at most `MAX_NAME_LENGTH` = 60 characters; flags and lists show it when set and fall back to an action summary
+  otherwise (T40/T41/T54). `actions` a non-empty tuple, run in order. A general rule needs a `Condition`; a hero
+  rule has `condition=None` (not an empty condition, which would read "matches every hero", the case the owner
+  refused). `rule.hero` gives the hero or None. **Order (PM decision):** `priority` is the ONLY source of rule
+  order, for general and hero rules alike: within a scope (the deck's general rules, or one hero's rules) lower
+  first, ties by id; a strict int in the signed 64-bit range (`MIN_PRIORITY`..`MAX_PRIORITY`, SQLite INTEGER).
+  Reordering in the UI rewrites priorities (T54/T55); the matchup stores no rule order (T32). **Ids:**
+  `new_rule_id()` = `str(uuid.uuid7())` (time-ordered); `id` must be a canonical lowercase hyphenated UUID string.
+  Not the deck scheme: the tool's deck ids are SQLite integers assigned on insert, and `domain/deck_id.py` checks
+  Fabrary's ULIDs; rules need ids before they are saved (T51 import, T78 freeze, T92 suggestions), and T86 forks
+  and T51's per-hero copies just make new ones. **JSON (T48):** `rule.to_json()` / `Rule.from_json(str | bytes)`;
+  `{"version": 1, "id", "name": str | null, "scope": {"kind": "general"} | {"kind": "hero", "hero": {"name",
+  "pitch"}}, "condition": {"opponent_tags": [...], "classes_talents": [...]} | null, "actions": [...],
+  "priority"}`; actions: `{"kind": "concrete_swap", "outs": [{"key": {"name", "pitch"}, "count"}], "ins": [...]}`,
+  `{"kind": "tag_swap", "cut_tag", "add_tag", "count", "concentrate"}`, `{"kind": "add_cut", "key", "delta"}`,
+  `{"kind": "zone_change", "zone": "head".."legs", "item": key | null}`, `{"kind": "hands_change", "items":
+  [key, ...]}`, `{"kind": "modular_change", "item", "wear"}` (module docstring has an example). Output is stable
+  (every field written in a fixed order; sets, swap sides and hand items sorted). Loading refuses: a missing or
+  other `version` (`RULE_JSON_VERSION`; a format change bumps it and migrates stored rules), unknown fields and
+  kinds, missing REQUIRED fields (fields with a default, i.e. `name`, `condition`, `concentrate`, a swap side, a
+  condition set, may be left out and take it), a card key without an explicit `pitch` or with extra fields,
+  `true`/`1.0`/`"1"` for ints, out-of-range numbers, duplicate set entries, plus every model check. T48: store
+  the whole rule JSON as TEXT and load it with `from_json` (`model_validate` on an already-parsed dict fails in
+  strict mode); don't duplicate scope or priority in separate columns unless one is clearly the source and the
+  other derived (e.g. an indexed hero column written from the JSON). Layering: `CLASSES`, `TALENTS` and
+  `SUPERTYPES` moved from `cards/mapping.py` to `domain/cards.py` (mapping imports them), so domain validates
+  classes/talents without importing `cards`. Tests: `tests/domain/test_rules.py` (roundtrip per action variant x
+  scope, several actions, the exact JSON shape, bounds, `replace`, every validation and malformed-JSON case, a
+  Hypothesis roundtrip property). spec.md rules section updated.
 
 ### T32: Matchup model
 
 - **Files:** `pkg/domain/matchup.py`, `tests/domain/test_matchup.py`
-- **Steps:** Fields: hero, ordered hero rule ids, disabled rule ids, turn_order (optional), short_note, full_note,
-  fat_deck, acknowledged fingerprints, and acknowledged stacking pairs.
+- **Steps:** Fields: hero, disabled rule ids, turn_order (optional), short_note, full_note, fat_deck, acknowledged
+  fingerprints, and acknowledged stacking pairs. No rule order (PM decision, T31): a matchup's hero rules are the
+  deck's rules with `HeroScope(hero)`, ordered by `Rule.priority` (ties by id).
 - **Done:** `test_effective_turn_order_falls_back_to_deck_default` passes.
 
 ### T33: Configuration + default configuration
@@ -188,15 +205,16 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
 - **Files:** `pkg/engine/matching.py`, `tests/engine/test_matching.py`
 - **Steps:** `applies(rule, hero, hero_tags, hero_card)` matches on opponent tags, class/talent, or both. Owner
   decision (2026-11-14): "any of everything": a hero matches when it has ANY listed opponent tag OR ANY listed
-  class/talent (`Condition.matches(opponent_tags, supertypes)`, T31). Hero rules have no condition. Decide what
-  `supertypes` holds (the hero card's `supertypes`; whether Essence counts) and test it.
+  class/talent, and the hero's Essence counts like its own classes/talents (owner): "vs. lightning" matches a
+  hero with Essence of Lightning. Use `Condition.matches(opponent_tags=..., supertypes=card.supertypes,
+  essence=card.essence)` (T31). Hero rules have no condition. Test an Essence-only match.
 - **Done:** `test_tag_class_and_combined_conditions` passes.
 
 ### T35: Protected set
 
 - **Files:** `pkg/engine/protection.py`, `tests/engine/test_protection.py`
 - **Steps:** 1. Collect `core` cards. 2. Add cards, zones and hand slots named by hero concrete rules or loadout
-  changes. 3. From hero tag rules, protect cut-tag cards against general cuts only and add-tag cards against general
+  actions (T31: `ZoneChange` its zone, `HandsChange` the hands, `ModularChange` its item). 3. From hero tag rules, protect cut-tag cards against general cuts only and add-tag cards against general
   adds only.
 - **Done:** `test_protection_sides` passes.
 
@@ -225,15 +243,21 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
 ### T39: Loadout change action
 
 - **Files:** `pkg/engine/actions.py`, `tests/engine/test_actions_loadout.py`
-- **Steps:** Equipping a 2H weapon clears both hands; the item must be in the decklist.
-- **Done:** `test_2h_replaces_both_hands` passes.
+- **Steps:** Apply T31's loadout actions; every item must be in the decklist. 1. `ZoneChange`: put the item in the
+  zone, or leave it empty (`item=None`). 2. `HandsChange` states the full resulting hands setup (0-2 items, never
+  "replace X with Y"): check it against card data and the hero's slots (`hero_slots`): a 2H weapon alone, a 2H bow
+  plus a quiver, 1H + 1H, weapon + off-hand, a perched companion; anything else is an error flag. 3.
+  `ModularChange`: wear puts the item among the modular items, placed into a free zone exactly as the default
+  loadout does (`assign_modular`); no free zone gives a flag (with T42); remove takes it out.
+- **Done:** `test_hands_setup_checked`, `test_empty_zone` and `test_modular_wear_needs_free_zone` pass.
 
 ### T40: Resolver orchestration
 
 - **Files:** `pkg/engine/resolve.py`, `tests/engine/test_resolve.py`
 - **Steps:** 1. Follow the spec's steps 1 to 5. 2. A general action that hits a protected item is skipped with an info
   flag naming the rule. 3. A hero concrete cut of a core card is skipped with a warning; adding copies of a core card is
-  allowed. 4. Respect per-matchup disabled rules. 5. Make the function pure and deterministic.
+  allowed. 4. Respect per-matchup disabled rules. 5. Make the function pure and deterministic. Order: each scope's
+  rules by `Rule.priority`, ties by id (T31). Flags name a rule by `Rule.name` when set, else an action summary.
 - **Done:** `test_resolution_order`, `test_general_skip_info_flag`, `test_core_cut_warning`,
   `test_disabled_rule_ignored` and `test_deterministic` pass.
 
@@ -241,6 +265,7 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
 
 - **Files:** `pkg/engine/resolve.py`, `tests/engine/test_stacking.py`
 - **Steps:** Raise a warning when two applied rules touch the same card or tag. The fingerprint is the pair of rule ids.
+  The message names each rule by `Rule.name` when set, else an action summary (T31).
 - **Done:** `test_stacking_warning_pair_fingerprint` passes.
 
 ### T42: Matchup validation
@@ -292,8 +317,10 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
 ### T48: Store tables for tags, rules, matchups
 
 - **Files:** `pkg/store/models.py`, `versions/0002_matchups.py`, `tests/store/test_matchup_store.py`
-- **Steps:** Tables for role tags, core, rankings, opponent tags, rules (actions as JSON), matchups, matchup-rule order,
-  disabled rules, and acknowledgments. Generate and review the migration.
+- **Steps:** Tables for role tags, core, rankings, opponent tags, rules (the whole rule as T31's JSON), matchups,
+  disabled rules, and acknowledgments. No matchup-rule order table: order is `Rule.priority` (T31). Don't keep
+  scope or priority in separate columns unless they are clearly derived from the JSON. Generate and review the
+  migration.
 - **Done:** `test_matchup_roundtrip` passes and `test_no_pending_autogen_diff` is still green.
 
 ### T49: Repository + resolve service
@@ -313,7 +340,10 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
 
 - **Files:** `pkg/importers/fabrary/matchups.py`, `tests/importers/test_matchup_import.py`
 - **Steps:** 1. Input: T17's `FabraryPdfExport` matchups. Turn each into concrete swap rules (deck-card +/- lines)
-  plus loadout changes (equipment and weapon lines). A note may start with `+Nx` and then reads as a change line,
+  plus T31 loadout actions for the `+Nx`/`-Nx` equipment and weapon lines, the slot taken from card data: zone
+  equipment becomes a `ZoneChange` (a removal-only line leaves the zone empty, `item=None`); all weapon and
+  other hand lines of a matchup become ONE `HandsChange` with the full resulting hands setup; modular items become
+  `ModularChange` wear/remove. Copies for several heroes get new rule ids. A note may start with `+Nx` and then reads as a change line,
   so an unknown card in a change line may be the start of a note: say so in the error. 2. Map the matchup name to
   heroes (`docs/fabrary.md`): full hero name, else a moniker unique among format-legal heroes; anything else
   (class, archetype, custom, several heroes, or two matchups on one hero) goes into a `NeedsHeroChoice` list for
@@ -339,7 +369,9 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
 ### T54: UI: general rules editor
 
 - **Files:** `pkg/ui/pages/rules.py`
-- **Steps:** Create, edit and reorder general rules for all four action types.
+- **Steps:** Create, edit and reorder general rules for every action type (T31: concrete swap, tag swap, add/cut,
+  zone, hands, modular). Reordering rewrites `Rule.priority` (the only order). Lists show `Rule.name` when set,
+  else an action summary. Build values as T31's Status says (tuples, frozensets, `CardKey`s; `Rule.replace`).
 - **Done:** checked by hand: a new tag rule appears in the resolved matchups.
 
 ### T55: UI: matchup page

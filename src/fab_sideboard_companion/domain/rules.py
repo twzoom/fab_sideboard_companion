@@ -2,16 +2,18 @@
 
 A ``Rule`` is stored intent (spec "Rules engine & live resolution"): the
 engine re-resolves it against the current decklist every time. It holds an
-id, a ``Scope`` (general, or one opponent hero), a ``Condition`` (general rules
-only), one or more actions and a priority. Every value is an immutable
-pydantic model (``frozen``, ``strict``, ``extra="forbid"``, like ``Card``):
-construction validates everything, equality and hash are by value, and a rule
-is replaced, never edited.
+id, an optional short name, a ``Scope`` (general, or one opponent hero), a
+``Condition`` (general rules only), one or more actions and a priority. Every
+value is an immutable pydantic model (``frozen``, ``strict``,
+``extra="forbid"``, like ``Card``): construction validates everything,
+equality and hash are by value, and a rule is replaced (``Rule.replace``),
+never edited.
 
 **JSON form** (stored by T48; ``Rule.to_json`` / ``Rule.from_json``)::
 
     {"version": 1,
      "id": "0196f0c2-...",                        # canonical UUID string
+     "name": "Arcane plan",                       # or null
      "scope": {"kind": "general"}                 # or
               {"kind": "hero", "hero": {"name": "Kano", "pitch": 0}},
      "condition": {"opponent_tags": ["aggro"],    # sorted
@@ -23,21 +25,29 @@ is replaced, never edited.
        {"kind": "tag_swap", "cut_tag": "slow", "add_tag": "anti-aggro",
         "count": 2, "concentrate": false},
        {"kind": "add_cut", "key": {"name": "A", "pitch": 1}, "delta": -1},
-       {"kind": "loadout_change", "slot": "chest",
-        "item": {"name": "X", "pitch": 0}}],
+       {"kind": "zone_change", "zone": "chest",
+        "item": {"name": "X", "pitch": 0}},         # item null: zone empty
+       {"kind": "hands_change", "items": [{"name": "Y", "pitch": 0}]},
+       {"kind": "modular_change", "item": {"name": "Z", "pitch": 0},
+        "wear": true}],
      "priority": 0}
 
 ``kind`` is the discriminator of scopes and actions. ``version`` is
 ``RULE_JSON_VERSION``; a stored rule must carry it, and any other value fails
 to load (a future format bump migrates stored rules). Loading is strict: an
-unknown or missing field, an unknown kind, a wrong type (``true`` for a pitch
-or count, ``1.5``, a string number) or a duplicate set entry raises
-``pydantic.ValidationError`` (a ``ValueError``). The output is stable: sets
-and card counts are sorted, fields come in a fixed order.
+unknown field, a missing required field, an unknown kind, a wrong type
+(``true`` for a pitch or count, ``1.5``, a string number) or a duplicate set
+entry raises ``pydantic.ValidationError`` (a ``ValueError``). Fields with a
+default (``name``, ``condition``, ``concentrate``, a swap side, a condition
+set) may be left out and then take it. The output is stable: every field is
+written, in a fixed order, and sets, swap sides and hand items are sorted.
 
-Building values in Python is strict too: tuples (not lists), frozensets (not
-sets), ``CardKey`` instances (not dicts or tuples) and enum members; any
-invalid value raises ``pydantic.ValidationError``.
+Building values in code (the UI, T53/T54) is strict too: pass tuples (not
+lists), frozensets (not sets), ``CardKey`` instances (not dicts or tuples),
+enum members and model instances for nested values (a dict for a nested model
+happens to validate but is not the API); any invalid value raises
+``pydantic.ValidationError``. Never use ``model_copy(update=...)``: it skips
+validation. Use ``Rule.replace``.
 """
 
 import uuid
@@ -64,6 +74,19 @@ if TYPE_CHECKING:
 
 RULE_JSON_VERSION = 1
 """Version of the stored rule JSON; bump it (and migrate) on a format change."""
+
+MAX_COUNT = 99
+"""Largest count of copies in an action (swap counts, tag-swap count, |delta|)."""
+
+MIN_PRIORITY = -(2**63)
+MAX_PRIORITY = 2**63 - 1
+"""Priorities fit a signed 64-bit integer (SQLite INTEGER)."""
+
+MAX_NAME_LENGTH = 60
+"""Longest rule name, in characters."""
+
+MAX_HAND_ITEMS = 2
+"""A hands change names at most two items (the hero's hand slots)."""
 
 _CONFIG = ConfigDict(frozen=True, strict=True, extra="forbid")
 
@@ -189,15 +212,21 @@ type SupertypeSet = Annotated[
 ]
 """A set of class/talent slugs (``SUPERTYPES``); sorted in JSON."""
 
-type Count = Annotated[int, Field(ge=1)]
-"""A positive count of copies (strict: ``True`` is not 1)."""
+type Count = Annotated[int, Field(ge=1, le=MAX_COUNT)]
+"""A count of copies, 1 to ``MAX_COUNT`` (strict: ``True`` is not 1)."""
 
-type LoadoutSlot = EquipZone | Literal["hands"]
-"""An equipment zone, or ``"hands"`` for the hand slots (``loadout.HANDS_SUBJECT``).
 
-The hand slots are one slot here, as in the loadout's flag and conflict
-subjects; T39 decides how an item enters them (a 2H weapon clears both).
-"""
+def _check_name(value: str) -> str:
+    if not value.strip():
+        msg = "a rule name must not be blank (use None for no name)"
+        raise ValueError(msg)
+    if value != value.strip():
+        msg = f"a rule name must be trimmed (no outer whitespace), got {value!r}"
+        raise ValueError(msg)
+    if len(value) > MAX_NAME_LENGTH:
+        msg = f"a rule name has at most {MAX_NAME_LENGTH} characters, got {len(value)}"
+        raise ValueError(msg)
+    return value
 
 
 class Condition(BaseModel):
@@ -207,8 +236,10 @@ class Condition(BaseModel):
     as typed. ``classes_talents`` are class and talent slugs (``SUPERTYPES``:
     ``"wizard"``, ``"ice"``), not ``class:``/``talent:`` tags. Matching is "any
     of everything" (owner decision 2026-11-14): a hero matches when it has ANY
-    listed opponent tag OR ANY listed class/talent (``matches``). A condition
-    needs at least one entry, so a general rule never matches every hero.
+    listed opponent tag OR ANY listed class/talent, where a hero's Essence
+    counts like its own classes and talents ("vs. lightning" matches a hero
+    with Essence of Lightning; ``matches``). A condition needs at least one
+    entry, so a general rule never matches every hero.
     """
 
     model_config = _CONFIG
@@ -224,16 +255,21 @@ class Condition(BaseModel):
         return self
 
     def matches(
-        self, opponent_tags: frozenset[str], supertypes: frozenset[str]
+        self,
+        *,
+        opponent_tags: frozenset[str],
+        supertypes: frozenset[str],
+        essence: frozenset[str],
     ) -> bool:
-        """Whether a hero with these opponent tags and supertypes matches.
+        """Whether a hero matches: any listed opponent tag or class/talent.
 
         ``opponent_tags`` are the hero's opponent tags in this deck,
-        ``supertypes`` its classes and talents (``Card.supertypes``).
+        ``supertypes`` its classes and talents (``Card.supertypes``) and
+        ``essence`` the supertypes its Essence names (``Card.essence``).
         """
         return not (
             self.opponent_tags.isdisjoint(opponent_tags)
-            and self.classes_talents.isdisjoint(supertypes)
+            and self.classes_talents.isdisjoint(supertypes | essence)
         )
 
 
@@ -347,10 +383,12 @@ class TagSwap(BaseModel):
     One count for both sides (owner decision 2026-11-14), so a fully applied
     tag swap keeps the match-deck size; size changes are ``AddCut`` actions.
     Tags are inferred (``kw:go-again``) or role tags, matched exactly as typed.
-    ``core`` can't be the cut tag (every core card is protected); ``+N tagged
-    core`` is fine. The two tags must differ: one ranking serves both sides,
-    so the same tag would cut and add its top cards. ``concentrate`` cuts every
-    copy of the top card before moving on (spec "How tag swaps pick cards").
+    ``core`` (in any letter case, like role tags) can't be the cut tag: every
+    core card is protected; ``+N tagged core`` is fine. Both sides may use the
+    same tag (owner decision): the cut picks from the match deck, the add from
+    the sideboard, so "-2 slow, +2 slow" is an upgrade swap. ``concentrate``
+    cuts every copy of the top card before moving on (spec "How tag swaps pick
+    cards").
     """
 
     model_config = _CONFIG
@@ -364,30 +402,24 @@ class TagSwap(BaseModel):
     @field_validator("cut_tag")
     @classmethod
     def _not_core(cls, tag: str) -> str:
-        if tag == CORE:
-            msg = f"{CORE!r} can't be a cut tag: core cards are never cut by a tag"
+        if tag.casefold() == CORE:
+            msg = f"{tag!r} can't be a cut tag: core cards are never cut by a tag"
             raise ValueError(msg)
         return tag
-
-    @model_validator(mode="after")
-    def _different_tags(self) -> Self:
-        if self.cut_tag == self.add_tag:
-            msg = f"a tag swap needs two different tags, got {self.cut_tag!r} twice"
-            raise ValueError(msg)
-        return self
 
 
 class AddCut(BaseModel):
     """Add (``delta > 0``) or cut (``delta < 0``) copies of one card.
 
-    Changes the match-deck size by exactly ``delta``; never zero.
+    Changes the match-deck size by exactly ``delta``; never zero, at most
+    ``MAX_COUNT`` either way.
     """
 
     model_config = _CONFIG
 
     kind: Literal["add_cut"] = "add_cut"
     key: StoredKey
-    delta: int
+    delta: Annotated[int, Field(ge=-MAX_COUNT, le=MAX_COUNT)]
 
     @field_validator("delta")
     @classmethod
@@ -398,23 +430,67 @@ class AddCut(BaseModel):
         return delta
 
 
-class LoadoutChange(BaseModel):
-    """Put ``item`` (equipment or a weapon) into ``slot``.
+class ZoneChange(BaseModel):
+    """Equip ``item`` in an equipment ``zone``, or leave the zone empty.
 
-    ``item`` is required: a change that leaves a slot empty is an open owner
-    question (plan T31). Whether the item fits the slot and is in the decklist
-    is checked when the rule is applied (T39), with card data.
+    ``item=None`` empties the zone ("no head piece vs. X"; owner decision); it
+    is a required field, so JSON spells out ``"item": null``. Whether the item
+    fits the zone and is in the decklist is checked with card data when the
+    rule is applied (T39). Zone-less modular items use ``ModularChange``.
     """
 
     model_config = _CONFIG
 
-    kind: Literal["loadout_change"] = "loadout_change"
-    slot: LoadoutSlot
-    item: StoredKey
+    kind: Literal["zone_change"] = "zone_change"
+    zone: EquipZone
+    item: StoredKey | None
 
+
+class HandsChange(BaseModel):
+    """Set the full hands setup to ``items`` (subject ``loadout.HANDS_SUBJECT``).
+
+    States the whole result, never "replace X with Y": 0 to ``MAX_HAND_ITEMS``
+    keys, held sorted like ``Loadout.hands``; a repeated key is two copies
+    (two identical daggers); empty means no weapon or off-hand. Only this
+    structure is checked here: whether the items fit together (a 2H weapon
+    alone, a 2H bow plus a quiver, 1H + 1H, weapon + off-hand, a perched
+    companion) and the hero's hand slots is T39's check, with card data.
+    """
+
+    model_config = _CONFIG
+
+    kind: Literal["hands_change"] = "hands_change"
+    items: Annotated[tuple[StoredKey, ...], Field(max_length=MAX_HAND_ITEMS)]
+
+    @field_validator("items")
+    @classmethod
+    def _sorted(cls, items: tuple[CardKey, ...]) -> tuple[CardKey, ...]:
+        return tuple(sorted(items))
+
+
+class ModularChange(BaseModel):
+    """Wear (``wear=True``) or remove (``wear=False``) a zone-less modular item.
+
+    Names the item only: the tool places a worn modular item into a free zone
+    exactly as the default loadout does (``loadout.assign_modular``); when no
+    zone is free the matchup gets a flag (T39/T42; subject
+    ``loadout.MODULAR_SUBJECT``). Whether ``item`` is modular
+    equipment in the decklist is checked with card data (T39).
+    """
+
+    model_config = _CONFIG
+
+    kind: Literal["modular_change"] = "modular_change"
+    item: StoredKey
+    wear: bool
+
+
+type LoadoutAction = ZoneChange | HandsChange | ModularChange
+"""The actions that change the loadout (no effect on the match-deck size)."""
 
 type Action = Annotated[
-    ConcreteSwap | TagSwap | AddCut | LoadoutChange, Field(discriminator="kind")
+    ConcreteSwap | TagSwap | AddCut | ZoneChange | HandsChange | ModularChange,
+    Field(discriminator="kind"),
 ]
 """One rule action; ``kind`` tells the variants apart (also in JSON)."""
 
@@ -423,20 +499,30 @@ class Rule(BaseModel):
     """A sideboard rule of one deck.
 
     ``id`` is a canonical UUID string (``new_rule_id``); matchups refer to
-    rules by it. A general rule (``GENERAL`` scope) needs a ``condition``; a
-    hero-specific rule (``HeroScope``) has none (``None``): its scope already
-    names the one hero. ``actions`` run in order (at least one).
-    ``priority`` orders rules within their scope, lower first; ties go by id.
+    rules by it. ``name`` is an optional short label (trimmed, non-blank, at
+    most ``MAX_NAME_LENGTH`` characters); flags and lists show it when set and
+    fall back to a summary of the actions otherwise. A general rule
+    (``GENERAL`` scope) needs a ``condition``; a hero-specific rule
+    (``HeroScope``) has none (``None``): its scope already names the one hero.
+    ``actions`` run in order (at least one).
+
+    ``priority`` is the only source of rule order, for general and hero rules
+    alike: within a scope (all general rules of the deck, or one hero's
+    rules), lower first, ties by id. It fits a signed 64-bit integer.
+
+    Change a rule with ``replace``, which validates; ``model_copy(update=...)``
+    skips validation and must not be used.
     """
 
     model_config = _CONFIG
 
     version: int = RULE_JSON_VERSION
     id: Annotated[str, AfterValidator(_check_rule_id)]
+    name: Annotated[str, AfterValidator(_check_name)] | None = None
     scope: Scope
     condition: Condition | None = None
     actions: Annotated[tuple[Action, ...], Field(min_length=1)]
-    priority: int
+    priority: Annotated[int, Field(ge=MIN_PRIORITY, le=MAX_PRIORITY)]
 
     @field_validator("version")
     @classmethod
@@ -463,6 +549,16 @@ class Rule(BaseModel):
     def hero(self) -> CardKey | None:
         """The hero of a hero-specific rule; ``None`` for a general rule."""
         return self.scope.hero if isinstance(self.scope, HeroScope) else None
+
+    def replace(self, **changes: object) -> Rule:
+        """Return a copy with ``changes`` applied, validated like a new rule.
+
+        Raises:
+            pydantic.ValidationError: an unknown field or an invalid result.
+
+        """
+        fields = {name: getattr(self, name) for name in type(self).model_fields}
+        return type(self).model_validate(fields | changes)
 
     def to_json(self) -> str:
         """Return the stable JSON form (see the module docstring)."""

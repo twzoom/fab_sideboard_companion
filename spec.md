@@ -66,7 +66,7 @@ The central idea: plans store intent (rules), and the concrete in/out list for a
 |Card|Identified by name and pitch, or by name alone for cards without pitch; cost, power, defense, types, keywords, class/talent, Legendary, equipment zone or hand use, legality per format|From the pinned card database, never edited by hand|
 |Card tag|Inferred tags and your role tags, including the `core` lock. Every tag keeps a ranked list of its cards|Per deck. New cards join the bottom of a ranking (several at once in alphabetical order)|
 |Opponent hero|Hero and legality per format (from the card database), plus your tags (e.g. "arcane-heavy", "always goes first")|Tags are per deck: which traits matter depends on the deck you're playing, and they change over time|
-|Rule|Condition, action, scope (general or one hero), priority within its scope, per-matchup on/off|Per deck|
+|Rule|Optional short name, condition, actions, scope (general or one hero), priority within its scope, per-matchup on/off|Per deck. Lists and flags show the name when set, else a summary of the actions|
 |Matchup|One opponent hero for one deck: its rules, turn order, short note, full note, fat-deck marker, acknowledged warnings, status|Exists only once created (see Matchup lifecycle)|
 |Resolved configuration|The computed match deck and loadout for one matchup, plus flags|Regenerated on demand, never the source of truth|
 |Change log|Every approved sync and applied card-database update: what changed and which matchups were affected|Per deck|
@@ -104,7 +104,7 @@ Decks come in through Fabrary's exports, not its API (see Fabrary integration). 
 
 **One-time matchup import from Fabrary (PDF export)**
 
-* Each Fabrary matchup's added and removed cards become concrete swap rules; equipment and weapon lines become loadout changes.
+* Each Fabrary matchup's added and removed cards become concrete swap rules; equipment and weapon lines become loadout changes (a removed piece with no replacement leaves its zone empty; weapon lines become the matchup's full hands setup).
 * Fabrary matchup names are free text: a hero, a class, an archetype ("Aggro", "Fatigue") or a custom name. A name that is a hero's full name, or a moniker only one hero legal in the format has, maps to that hero. Anything else is shown to you: pick one or more heroes for it (each gets its own matchup with the same rules), or skip it. Two Fabrary matchups landing on one hero (e.g. "Cindra First" and "Cindra 2nd") are both shown, and you pick which plan the hero gets.
 * Notes go into the full-note field.
 * Turn order comes from Fabrary: "Go first" and "Go second" set the matchup's turn order; "No preference" leaves it unset, so the deck default applies. The short note starts empty, so the matchup shows as Needs attention until you add one.
@@ -152,17 +152,17 @@ A matchup's configuration is the default configuration (main deck plus default l
 |Type|Example|Effect on match-deck size|
 |-|-|-|
 |Concrete swap|"−2 Card A, +2 Card B"|Unchanged unless the in and out counts differ|
-|Tag swap|"−2 tagged slow, +2 tagged anti-aggro"|Unchanged: one count for both sides. The cut tag can't be `core`; the two tags differ|
+|Tag swap|"−2 tagged slow, +2 tagged anti-aggro"|Unchanged: one count for both sides. The cut tag can't be `core` (in any letter case). Both sides may use the same tag ("−2 slow, +2 slow" swaps match-deck cards for sideboard ones)|
 |Add or cut|"+1 Card A" or "−1 Card A"|Changes by exactly its count. Used for count changes, fat decks, and Preserve choices in a sync review|
-|Loadout change|"Equipment X in chest", "Weapon Y (two-handed)"|None: equipment and weapons aren't deck cards|
+|Loadout change|"Equipment X in chest", "no head piece", "hands: Weapon Y" (the full hands setup: up to two items, or none), "wear modular Z" / "remove modular Z" (the tool picks its free zone)|None: equipment and weapons aren't deck cards|
 
 What the Fabrary matchup import creates: concrete swaps, plus loadout changes for equipment and weapon lines.
 
 **Conditions and scope**
 
-* General rules need a condition: opponent tags, classes/talents, or both ("vs. any arcane-heavy hero"). A hero matches when it has any one of them. Each deck has one format, so rules have no format condition.
+* General rules need a condition: opponent tags, classes/talents, or both ("vs. any arcane-heavy hero"). A hero matches when it has any one of them; its Essence counts like its own classes and talents ("vs. lightning" matches a hero with Essence of Lightning). Each deck has one format, so rules have no format condition.
 * Hero-specific rules apply to one opponent hero.
-* Rules have a priority order within their scope: one order for the deck's general rules, and one per matchup for its hero-specific rules. Rules that touch the same card or tag stack in that order and raise a stacking warning.
+* Rules have a priority order within their scope: one order for the deck's general rules, and one per hero for its hero-specific rules (stored as each rule's priority). Rules that touch the same card or tag stack in that order and raise a stacking warning.
 * Any rule can be switched off for one matchup without deleting it.
 
 **Resolution order**

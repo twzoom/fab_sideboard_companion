@@ -107,7 +107,7 @@ owner decisions). Search here (e.g. `grep -n "### T21" docs/plan_archive.md`) wh
   links double-faced cards and dedups by key, raising `ValueError` on conflicting duplicates or a card with two back
   faces), `map_card(raw, *, back_face_types, is_back_face)`, helpers `card_key`, `map_pitch` (blank -> WHITE, "4" ->
   PURPLE), `map_stat` (non-digit -> None). Class/talent lists: `CLASSES` (17) and `TALENTS` (12) frozensets in
-  `cards/mapping.py`, hardcoded from v8.2.0 type words (`generic` is not a class; `pit-fighter`, `mercenary` are
+  `cards/mapping.py` (moved to `domain/cards.py` in T31), hardcoded from v8.2.0 type words (`generic` is not a class; `pit-fighter`, `mercenary` are
   subtypes); extend them on card-data updates. **Owner decisions applied to T3's `Card`:**
   `is_mech_action_equipment` renamed to `is_deck_equipment` = `equipment` + (`action` or `instant`), any class
   (38 cards in v8.2.0, all count in the match deck); `is_equipment` = equipment that is neither deck equipment nor a

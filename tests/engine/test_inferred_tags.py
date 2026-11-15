@@ -6,8 +6,8 @@ import pytest
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.domain.tags import PREFIXES
 from fab_sideboard_companion.engine.tags import (
-    PREFIXES,
     TYPE_TAG_WORDS,
     inferred_tags,
     is_play_keyword,

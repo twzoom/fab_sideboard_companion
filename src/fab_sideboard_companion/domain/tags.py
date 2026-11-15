@@ -1,13 +1,38 @@
-"""Tag rankings: the ordered card list that every tag keeps."""
+"""Tags of one deck: rankings, role tags, the ``core`` lock and opponent tags.
+
+Inferred tags (``engine/tags.py``) come from card data; the prefix constants
+live here so ``domain`` can refuse role tags that look like them without
+importing ``engine``. Everything a user sets is per deck and held in
+``DeckTags``.
+"""
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import Pitch
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable, Mapping
+
+PITCH = "pitch"
+COST = "cost"
+POWER = "power"
+DEFENSE = "defense"
+TYPE = "type"
+CLASS = "class"
+TALENT = "talent"
+KEYWORD = "kw"
+
+PREFIXES = (PITCH, COST, POWER, DEFENSE, TYPE, CLASS, TALENT, KEYWORD)
+"""Every inferred-tag prefix. A role tag must not start with ``<prefix>:``."""
+
+CORE = "core"
+"""The lock tag. Never a role tag name, in any letter case."""
+
+_PAIR_LEN = 2
+"""A role or opponent entry is a ``(CardKey, name)`` pair."""
 
 
 @dataclass(frozen=True)
@@ -84,3 +109,231 @@ class TagRanking:
         rest = [k for k in self.order if k != key]
         rest.insert(index, key)
         return TagRanking(self.tag, tuple(rest))
+
+
+def _tag_name(name: object, what: str) -> str:
+    """Return ``name`` without outer whitespace; reject a non-str or blank."""
+    if not isinstance(name, str):
+        msg = f"{what} must be a str, got {name!r}"
+        raise TypeError(msg)
+    trimmed = name.strip()
+    if not trimmed:
+        msg = f"{what} must not be blank"
+        raise ValueError(msg)
+    return trimmed
+
+
+def role_tag_name(name: str) -> str:
+    """Return the role tag ``name`` as stored: trimmed, inner text as typed.
+
+    Raises ``TypeError`` for a non-str and ``ValueError`` for a blank name,
+    ``core`` in any letter case (the lock: use ``DeckTags.lock``) or a name
+    that looks like an inferred tag (``<prefix>:...`` for a prefix in
+    ``PREFIXES``, any letter case).
+    """
+    trimmed = _tag_name(name, "Role tag")
+    folded = trimmed.casefold()
+    if folded == CORE:
+        msg = f"{trimmed!r} is the core lock, not a role tag (use DeckTags.lock)"
+        raise ValueError(msg)
+    if any(folded.startswith(f"{prefix}:") for prefix in PREFIXES):
+        msg = f"Role tag {trimmed!r} looks like an inferred tag"
+        raise ValueError(msg)
+    return trimmed
+
+
+def opponent_tag_name(name: str) -> str:
+    """Return the opponent tag ``name`` as stored: trimmed, inner text as typed.
+
+    Raises ``TypeError`` for a non-str and ``ValueError`` for a blank name.
+    Opponent tags are their own vocabulary, so ``core`` and ``pitch:1`` are
+    allowed.
+    """
+    return _tag_name(name, "Opponent tag")
+
+
+def _check_pairs(pairs: object, what: str, check_name: Callable[[str], str]) -> None:
+    if not isinstance(pairs, frozenset):
+        msg = f"DeckTags {what} must be a frozenset of (CardKey, str) pairs"
+        raise TypeError(msg)
+    for pair in pairs:
+        if not (
+            isinstance(pair, tuple)
+            and len(pair) == _PAIR_LEN
+            and isinstance(pair[0], CardKey)
+        ):
+            msg = f"DeckTags {what} must be a frozenset of (CardKey, str) pairs"
+            raise TypeError(msg)
+        if check_name(pair[1]) != pair[1]:
+            msg = f"DeckTags {what} {pair[1]!r} has outer whitespace"
+            raise ValueError(msg)
+
+
+def _check_hero(hero: CardKey) -> None:
+    if not isinstance(hero, CardKey):
+        msg = f"Hero must be a CardKey, got {hero!r}"
+        raise TypeError(msg)
+    if hero.pitch is not Pitch.WHITE:
+        msg = f"Hero {hero} must be pitchless (Pitch.WHITE)"
+        raise ValueError(msg)
+
+
+def _check_key(key: CardKey) -> None:
+    if not isinstance(key, CardKey):
+        msg = f"Card must be a CardKey, got {key!r}"
+        raise TypeError(msg)
+
+
+@dataclass(frozen=True)
+class DeckTags:
+    """Everything one deck's user sets on tags, plus its rankings. Immutable.
+
+    * ``role``: ``(card, role tag)`` pairs. Names are stored as typed (outer
+      whitespace trimmed, see ``role_tag_name``), so ``"Anti Aggro"`` and
+      ``"anti-aggro"`` are two tags.
+    * ``core``: the locked cards; ``tags_for`` gives them the ``core`` tag.
+    * ``opponent``: ``(hero, opponent tag)`` pairs; the hero is its pitchless
+      ``CardKey``. A separate vocabulary: never part of a card's tags.
+    * ``rankings``: one ``TagRanking`` per tag (inferred, role and ``core``)
+      that a current decklist card has, from ``sync_rankings``.
+
+    Changing methods return a new value. No ``slots=True`` (see ``DeckList``).
+    """
+
+    role: frozenset[tuple[CardKey, str]] = frozenset()
+    core: frozenset[CardKey] = frozenset()
+    opponent: frozenset[tuple[CardKey, str]] = frozenset()
+    rankings: frozenset[TagRanking] = frozenset()
+    _by_tag: dict[str, TagRanking] = field(
+        init=False, repr=False, compare=False, default_factory=dict
+    )
+
+    def __post_init__(self) -> None:
+        """Check every field's type and names; reject two rankings of one tag."""
+        _check_pairs(self.role, "role", role_tag_name)
+        _check_pairs(self.opponent, "opponent", opponent_tag_name)
+        for hero, _ in self.opponent:
+            _check_hero(hero)
+        if not isinstance(self.core, frozenset) or not all(
+            isinstance(k, CardKey) for k in self.core
+        ):
+            msg = "DeckTags core must be a frozenset of CardKey"
+            raise TypeError(msg)
+        if not isinstance(self.rankings, frozenset) or not all(
+            isinstance(r, TagRanking) for r in self.rankings
+        ):
+            msg = "DeckTags rankings must be a frozenset of TagRanking"
+            raise TypeError(msg)
+        by_tag = {r.tag: r for r in self.rankings}
+        if len(by_tag) != len(self.rankings):
+            counts = Counter(r.tag for r in self.rankings)
+            dupes = sorted(t for t, n in counts.items() if n > 1)
+            msg = f"DeckTags has two rankings for {dupes}"
+            raise ValueError(msg)
+        object.__setattr__(self, "_by_tag", by_tag)
+
+    # Role tags and the core lock
+
+    def role_tags(self, key: CardKey) -> frozenset[str]:
+        """Return the role tags of ``key`` (without ``core``)."""
+        return frozenset(name for k, name in self.role if k == key)
+
+    @property
+    def role_tag_names(self) -> frozenset[str]:
+        """Every role tag in use in this deck."""
+        return frozenset(name for _, name in self.role)
+
+    def add_role_tag(self, key: CardKey, name: str) -> DeckTags:
+        """Return a copy with ``key`` tagged ``name`` (see ``role_tag_name``)."""
+        _check_key(key)
+        pair = (key, role_tag_name(name))
+        return replace(self, role=self.role | {pair})
+
+    def remove_role_tag(self, key: CardKey, name: str) -> DeckTags:
+        """Return a copy without that role tag on ``key`` (no-op if absent)."""
+        _check_key(key)
+        pair = (key, role_tag_name(name))
+        return replace(self, role=self.role - {pair})
+
+    def lock(self, key: CardKey) -> DeckTags:
+        """Return a copy with ``key`` in the ``core`` lock."""
+        _check_key(key)
+        return replace(self, core=self.core | {key})
+
+    def unlock(self, key: CardKey) -> DeckTags:
+        """Return a copy with ``key`` out of the ``core`` lock (no-op if absent)."""
+        _check_key(key)
+        return replace(self, core=self.core - {key})
+
+    def tags_for(self, key: CardKey, inferred: frozenset[str]) -> frozenset[str]:
+        """Return a card's tags: ``inferred`` plus its role tags plus ``core``.
+
+        ``inferred`` is ``engine.tags.inferred_tags(card)`` (``domain`` never
+        imports ``engine``). ``core`` is included when ``key`` is locked.
+        """
+        _check_key(key)
+        if not isinstance(inferred, frozenset):
+            msg = f"inferred tags must be a frozenset, got {inferred!r}"
+            raise TypeError(msg)
+        tags = inferred | self.role_tags(key)
+        return tags | {CORE} if key in self.core else tags
+
+    # Opponent tags
+
+    def opponent_tags(self, hero: CardKey) -> frozenset[str]:
+        """Return the opponent tags of ``hero`` in this deck."""
+        _check_hero(hero)
+        return frozenset(name for h, name in self.opponent if h == hero)
+
+    @property
+    def opponent_tag_names(self) -> frozenset[str]:
+        """Every opponent tag in use in this deck."""
+        return frozenset(name for _, name in self.opponent)
+
+    def add_opponent_tag(self, hero: CardKey, name: str) -> DeckTags:
+        """Return a copy with ``hero`` tagged ``name`` (see ``opponent_tag_name``)."""
+        _check_hero(hero)
+        pair = (hero, opponent_tag_name(name))
+        return replace(self, opponent=self.opponent | {pair})
+
+    def remove_opponent_tag(self, hero: CardKey, name: str) -> DeckTags:
+        """Return a copy without that tag on ``hero`` (no-op if absent)."""
+        _check_hero(hero)
+        pair = (hero, opponent_tag_name(name))
+        return replace(self, opponent=self.opponent - {pair})
+
+    # Rankings
+
+    def ranking(self, tag: str) -> TagRanking:
+        """Return the ranking of ``tag``; an empty one if no card has it."""
+        found = self._by_tag.get(tag)
+        return TagRanking(tag) if found is None else found
+
+    def sync_rankings(self, inferred: Mapping[CardKey, frozenset[str]]) -> DeckTags:
+        """Return a copy whose rankings match the current decklist.
+
+        ``inferred`` maps every current decklist card to its inferred tags.
+        Each card's full tag set comes from ``tags_for``; every tag gets a
+        ranking synced with ``TagRanking.sync_members`` (new cards join at the
+        bottom), and a tag no current card has loses its ranking. Role tags
+        and the lock on cards outside ``inferred`` are kept, just unranked.
+        """
+        members: dict[str, set[CardKey]] = {}
+        for key, tags in inferred.items():
+            for name in self.tags_for(key, tags):
+                members.setdefault(name, set()).add(key)
+        rankings = frozenset(
+            self.ranking(name).sync_members(keys) for name, keys in members.items()
+        )
+        return replace(self, rankings=rankings)
+
+    def move(self, tag: str, key: CardKey, index: int) -> DeckTags:
+        """Return a copy with ``key`` moved to ``index`` in the ranking of ``tag``.
+
+        Raises like ``TagRanking.move``: ``ValueError`` when ``key`` is not in
+        that ranking (also when ``tag`` has none), ``IndexError`` for a bad
+        index.
+        """
+        moved = self.ranking(tag).move(key, index)
+        others = frozenset(r for r in self.rankings if r.tag != tag)
+        return replace(self, rankings=others | {moved})

@@ -17,7 +17,7 @@ that is not `Done`.
 **Archive:** finished milestones move to `docs/plan_archive.md` with their full Status notes (APIs, names chosen,
 deviations, owner decisions). Look a task up there when later work builds on it.
 
-**Next up:** T30
+**Next up:** T31
 
 ---
 
@@ -78,6 +78,34 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
 - **Steps:** 1. `DeckTags`: role tags per CardKey, a `core` set, and opponent-hero tags per hero, all per deck. 2.
   `tags_for(card)` returns inferred plus role tags.
 - **Done:** `test_core_is_a_tag_with_ranking` and `test_opponent_tags_per_deck` pass.
+- **Status:** Done (2026-11-14). `domain/tags.py`: `DeckTags(role, core, opponent, rankings)`, a frozen dataclass (no
+  `slots`) holding everything one deck sets; methods return a new value, equality/hash by value, picklable. Fields
+  (relational, so T48 rows map 1:1): `role: frozenset[tuple[CardKey, str]]` (card, role tag), `core:
+  frozenset[CardKey]`, `opponent: frozenset[tuple[CardKey, str]]` (hero, opponent tag; the hero is its pitchless
+  `CardKey`, like `Deck.hero_name/hero_pitch`, non-white pitch -> `ValueError`), `rankings: frozenset[TagRanking]`
+  (at most one per tag). `__post_init__` checks types strictly (frozensets, not sets; `TypeError`) and names (stored
+  names must already be trimmed and valid; `ValueError`). Methods: `role_tags(key)`, `role_tag_names`,
+  `add_role_tag(key, name)`, `remove_role_tag(key, name)`, `lock(key)`, `unlock(key)`, `tags_for(key, inferred:
+  frozenset[str]) -> frozenset[str]` (inferred | role tags | `{"core"}` when locked: `core` is a tag with its own
+  ranking, so T35 can read `ranking("core")` or `deck_tags.core`; T31/T37 may want to refuse `core` as a tag-swap
+  cut tag, since every such cut is protected), `opponent_tags(hero)`, `opponent_tag_names`, `add_opponent_tag(hero,
+  name)`, `remove_opponent_tag(hero, name)`, `ranking(tag)` (an empty `TagRanking` when absent), `move(tag, key,
+  index)` (T29 errors), `sync_rankings(inferred: Mapping[CardKey, frozenset[str]])`. Removals of absent entries are
+  no-ops. Naming (owner + PM, 2026-11-14): names are stored exactly as typed (no case or space folding; `"Anti Aggro"`
+  and `"anti-aggro"` differ), outer whitespace trimmed (`str.strip`), blank -> `ValueError`, non-str -> `TypeError`.
+  Role tags (`role_tag_name(name)`) also refuse `core` in any case (use `lock`) and any name starting with an inferred
+  prefix + `:` in any case (`pitch:`, `Kw:x`; `pitch 1` and `cost-2` are fine). Opponent tags (`opponent_tag_name`)
+  are a separate vocabulary: only trim + blank check (`core`, `kw:x` allowed); they never enter `tags_for` or
+  rankings. Layering: the prefix constants `PITCH ... KEYWORD` and `PREFIXES` moved from `engine/tags.py` to
+  `domain/tags.py` (plus `CORE = "core"`); `engine/tags.py` imports them, so import them from `domain.tags`
+  (`tag()`, `NO_DEFENSE`, `TYPE_TAG_WORDS` stay in engine). Rankings: membership is the current decklist, never
+  role tags alone. `sync_rankings` takes every current decklist card's inferred tags (`{c.key: inferred_tags(c)}`,
+  e.g. from `DeckList` main + sideboard + loadout), adds role tags and `core` via `tags_for`, syncs each tag's ranking
+  with `TagRanking.sync_members` (kept order, joiners at the bottom alphabetically) and drops rankings of tags no
+  current card has; role tags and locks on cards outside it are kept, just unranked. Edits do not touch rankings:
+  call `sync_rankings` after them (T49 can sync in memory before resolving; T53 syncs and saves after an edit). No
+  engine helper was added (a dict comprehension suffices). Not done here: copying tags to a forked deck; whether
+  role tags of a card that leaves the decklist should be dropped (kept for now).
 
 ### T31: Rule model
 

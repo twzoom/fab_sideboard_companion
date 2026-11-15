@@ -1,28 +1,28 @@
 """Inferred tags: the tags a card gets from its card data alone.
 
 Every tag is lowercase ``prefix:slug`` (``pitch:1``, ``cost:0``, ``type:attack``,
-``kw:go-again``). The prefixes are module constants so rankings, rules and the
-UI can build and match tags without repeating the strings. The function is pure:
+``kw:go-again``). The prefix constants (``PITCH`` ... ``KEYWORD``, ``PREFIXES``)
+live in ``domain/tags.py`` so ``domain`` can check role tag names against them
+without importing ``engine``; import them from there. The function is pure:
 it reads one ``Card`` and knows nothing about decks, so callers decide which
 cards matter (heroes, tokens and equipment are tagged like any other card).
 """
 
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.domain.tags import (
+    CLASS,
+    COST,
+    DEFENSE,
+    KEYWORD,
+    PITCH,
+    POWER,
+    TALENT,
+    TYPE,
+)
+
 if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import Card
-
-PITCH = "pitch"
-COST = "cost"
-POWER = "power"
-DEFENSE = "defense"
-TYPE = "type"
-CLASS = "class"
-TALENT = "talent"
-KEYWORD = "kw"
-
-PREFIXES = (PITCH, COST, POWER, DEFENSE, TYPE, CLASS, TALENT, KEYWORD)
-"""Every inferred-tag prefix."""
 
 NO_DEFENSE = "none"
 """Value of the defense tag for a card without a block value.

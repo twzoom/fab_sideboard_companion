@@ -138,7 +138,8 @@ After creating/modifying Python files:
 - Every new test folder needs an `__init__.py` with a docstring (`tests` is a package; ruff D104). Imports used
   only in annotations go under `if TYPE_CHECKING:` (ruff TC003), which is safe because 3.14 annotations are lazy.
 - Claude hooks (`.claude/hooks/*.py`) run via `uv run --no-project`: `python3` here is the Microsoft Store
-  stub and `jq` is not installed, so neither may be used in hooks. Edits get ruff fix+format, leftover lint
+  stub and `jq` is not installed, so neither may be used in hooks. Edits to project files only (outside: skipped)
+  get ruff fix+format, leftover lint
   errors come back as hook feedback; Stop runs pyrefly once (honours `stop_hook_active`, no loops). Hooks that run
   project tools must set `cwd` to `CLAUDE_PROJECT_DIR`: the session's cwd may be outside the project. Hooks decode
   stdin and tool output as UTF-8 explicitly (`encoding="utf-8"`, never `text=True`) and write stderr as UTF-8

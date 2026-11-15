@@ -35,8 +35,8 @@ def run_hook(
     )
 
 
-def test_ruff_hook_reports_non_cp1252_output(tmp_path: Path) -> None:
-    source = tmp_path / "nōṣ.py"
+def test_ruff_hook_reports_non_cp1252_output(project_tmp: Path) -> None:
+    source = project_tmp / "nōṣ.py"
     source.write_text("print(undefined_ōṣ)\n", encoding="utf-8")
     result = run_hook(
         HOOKS / "ruff_after_edit.py", {"tool_input": {"file_path": str(source)}}
@@ -46,9 +46,9 @@ def test_ruff_hook_reports_non_cp1252_output(tmp_path: Path) -> None:
     assert "undefined_ōṣ" in result.stderr.decode("utf-8")
 
 
-def test_ruff_hook_accepts_clean_file(tmp_path: Path) -> None:
-    (tmp_path / "__init__.py").write_text('"""Package."""\n', encoding="utf-8")
-    source = tmp_path / "ok.py"
+def test_ruff_hook_accepts_clean_file(project_tmp: Path) -> None:
+    (project_tmp / "__init__.py").write_text('"""Package."""\n', encoding="utf-8")
+    source = project_tmp / "ok.py"
     source.write_text('"""Ōkāsṣ."""\n', encoding="utf-8")
     result = run_hook(
         HOOKS / "ruff_after_edit.py", {"tool_input": {"file_path": str(source)}}

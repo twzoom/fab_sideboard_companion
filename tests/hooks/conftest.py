@@ -1,12 +1,16 @@
 """Shared fixtures for the hook tests."""
 
 import io
+import tempfile
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
+
+ROOT = Path(__file__).parents[2]
 
 
 @pytest.fixture
@@ -18,3 +22,10 @@ def set_stdin(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], None]:
         monkeypatch.setattr("sys.stdin", stream)
 
     return _set
+
+
+@pytest.fixture
+def project_tmp() -> Iterator[Path]:
+    """Yield a scratch directory inside the project (hooks only lint project files)."""
+    with tempfile.TemporaryDirectory(dir=ROOT, prefix="tmp_hook_") as name:
+        yield Path(name)

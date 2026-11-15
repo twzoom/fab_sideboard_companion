@@ -1,0 +1,80 @@
+"""Tests for the PostToolUse hook: it lints project files only."""
+
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parents[2]
+HOOK = ROOT / ".claude" / "hooks" / "ruff_after_edit.py"
+_spec = importlib.util.spec_from_file_location("ruff_after_edit", HOOK)
+assert _spec is not None
+assert _spec.loader is not None
+ruff_after_edit = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ruff_after_edit)
+
+DIRTY = "import os\nx   =  1\n"
+
+
+def run_hook(file_path: str, cwd: Path = ROOT) -> subprocess.CompletedProcess[bytes]:
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(ROOT)}
+    return subprocess.run(
+        [sys.executable, str(HOOK)],
+        check=False,
+        capture_output=True,
+        input=json.dumps({"tool_input": {"file_path": file_path}}).encode("utf-8"),
+        env=env,
+        cwd=cwd,
+    )
+
+
+def test_file_outside_project_is_skipped(tmp_path: Path) -> None:
+    source = tmp_path / "scratch.py"
+    source.write_text(DIRTY, encoding="utf-8")
+    result = run_hook(str(source))
+    assert (result.returncode, result.stdout, result.stderr) == (0, b"", b"")
+    assert source.read_text(encoding="utf-8") == DIRTY
+
+
+def test_file_inside_project_is_linted(project_tmp: Path) -> None:
+    source = project_tmp / "dirty.py"
+    source.write_text(DIRTY, encoding="utf-8")
+    result = run_hook(str(source))
+    assert result.returncode == 2
+    assert b"INP001" in result.stderr
+    assert source.read_text(encoding="utf-8") == "x = 1\n"
+
+
+@pytest.mark.skipif(
+    os.name != "nt", reason="paths are case-insensitive on Windows only"
+)
+def test_path_differing_in_case_is_inside_project(project_tmp: Path) -> None:
+    source = project_tmp / "dirty.py"
+    source.write_text(DIRTY, encoding="utf-8")
+    assert ruff_after_edit.in_project(Path(str(source).swapcase()))
+
+
+def test_relative_path_is_resolved_against_cwd(project_tmp: Path) -> None:
+    source = project_tmp / "dirty.py"
+    source.write_text(DIRTY, encoding="utf-8")
+    result = run_hook("dirty.py", cwd=project_tmp)
+    assert result.returncode == 2
+    assert source.read_text(encoding="utf-8") == "x = 1\n"
+
+
+def test_relative_path_from_outside_project_is_skipped(tmp_path: Path) -> None:
+    source = tmp_path / "scratch.py"
+    source.write_text(DIRTY, encoding="utf-8")
+    result = run_hook("scratch.py", cwd=tmp_path)
+    assert (result.returncode, result.stderr) == (0, b"")
+    assert source.read_text(encoding="utf-8") == DIRTY
+
+
+def test_in_project_handles_dotdot_and_missing_files() -> None:
+    assert ruff_after_edit.in_project(ROOT / "nope" / "missing.py")
+    assert not ruff_after_edit.in_project(ROOT / ".." / "elsewhere.py")
+    assert not ruff_after_edit.in_project(ROOT.parent / (ROOT.name + "_other") / "a.py")

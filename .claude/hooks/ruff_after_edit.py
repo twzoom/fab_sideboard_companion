@@ -24,12 +24,31 @@ def run_ruff(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def in_project(file_path: Path) -> bool:
+    """Whether the file lies inside the project (resolved, case-insensitive on Windows)."""
+    try:
+        # Relative paths are relative to the session cwd; resolve() follows symlinks and
+        # junctions and tolerates a missing file.
+        resolved = os.path.normcase(str(file_path.resolve()))
+        root = os.path.normcase(str(Path(PROJECT_DIR).resolve()))
+    except OSError:
+        return False
+    return Path(resolved).is_relative_to(root)
+
+
 def main() -> int:
     """Read the PostToolUse payload from stdin; exit 2 with ruff's leftovers on stderr."""
     data = json.loads(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
     file_path = Path(data.get("tool_input", {}).get("file_path", ""))
-    if file_path.suffix != ".py" or not file_path.is_file():
+    # Scratch scripts outside the project must not get the project's lint config.
+    if (
+        file_path.suffix != ".py"
+        or not file_path.is_file()
+        or not in_project(file_path)
+    ):
         return 0
+    # Ruff runs in PROJECT_DIR, so a path relative to the session cwd must be made absolute.
+    file_path = file_path.resolve()
     run_ruff("check", "--fix", "--quiet", str(file_path))
     run_ruff("format", "--quiet", str(file_path))
     result = run_ruff("check", "--output-format", "concise", str(file_path))

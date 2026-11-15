@@ -108,7 +108,9 @@ def is_play_keyword(slug: str, essence: frozenset[str] = frozenset()) -> bool:
     Not play keywords, so they give no ``kw:`` tag (owner decision: drop all):
 
     * ``<Hero> Specialization`` entries (``...-specialization``): they restrict
-      who may play the card; the card data already has them as ``named_heroes``.
+      who may play the card. ``formats.validate.specializations(card)`` reads
+      them, not ``Card.named_heroes``, so Specialization cards get no
+      ``type:<moniker>`` tag (only hero-naming type lines do).
     * ``Essence of ...`` entries and the leftovers of their split list
       (``Bravo, Star of the Show``: ``"Ice"``, ``"and Lightning"``), which are
       just supertype words and ``and``. ``Card.essence`` holds what they grant.

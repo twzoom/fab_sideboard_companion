@@ -42,7 +42,7 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
   `is_play_keyword(slug)`. Rules (owner, 2026-11-14): `pitch:0..4` (white is `pitch:0`); `cost:N` / `power:N` only when
   not None (power added beyond the original list); defense None or 0 gives only `defense:none` (also variable `*`
   defense; 0 merged by owner decision), else `defense:N`; `type:<slug>` only for the `TYPE_TAG_WORDS` allowlist (card types,
-  equipment slots; owner decision) plus `card.named_heroes` monikers (`type:scurv`, `type:arakni`); weapon kinds, 1h/2h,
+  equipment slots; owner decision) plus `card.named_heroes` monikers (`type:scurv`, `type:arakni`, `type:puffin` for Polly Cranka); weapon kinds, 1h/2h,
   generic, young, hero, token, set names, macro/event etc. give none and a slow test fails on any new type word,
   `class:` / `talent:` from `card.classes` / `card.talents` (hybrids get both sides, generic none); numbered keywords
   (last slug segment a number or `x`) give both `kw:ward` and `kw:ward-x`. Dropped keywords: `*-specialization`,

@@ -114,6 +114,7 @@ quote-style = "double"
 
 [tool.pyrefly]
 project-includes = ["src", "tests", "scripts"]
+# src must come first: with "." first, files under src resolve as src.*
 search-path = ["src", "."]
 python-version = "3.14"
 

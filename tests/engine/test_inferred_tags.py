@@ -208,7 +208,7 @@ KNOWN_DROPPED_TYPES = frozenset(
         "demon", "dragon", "event", "fiddle", "figment", "flail", "gem",
         "generic", "gun", "hammer", "hero", "high-seas", "invocation", "log",
         "lute", "macro", "mercenary", "omens-of-the-third-age", "orb", "pistol",
-        "pit-fighter", "placeholder-card", "polearm", "puffin", "rock",
+        "pit-fighter", "placeholder-card", "polearm", "rock",
         "rosetta", "scepter", "scroll", "scythe", "shuriken", "song", "staff",
         "sword", "token", "trap", "wrench", "young", "arrow", "evo",
     }
@@ -222,6 +222,8 @@ def test_pinned_type_words_are_all_decided(pinned_card_db: CardDatabase) -> None
     seen: set[str] = set()
     for card in pinned_card_db:
         seen |= card.types - card.classes - card.talents - card.named_heroes
+    stale = KNOWN_DROPPED_TYPES - seen
+    assert not stale, f"not a plain type word in the data any more: {sorted(stale)}"
     unknown = seen - TYPE_TAG_WORDS - KNOWN_DROPPED_TYPES
     assert not unknown, f"decide these type words (tag or drop): {sorted(unknown)}"
 

@@ -349,11 +349,11 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
   (counts against main), not what is worn: Deck 1's Betsy `-1 Balance of Justice` with two heads in main means
   "wear the other head (Crown of Providence)", not "no head"; Gravy Bones' `-1 Reality Refractor` means "use Iris
   of Reality". So, per matchup: (a) build its pool: main equipment and weapons adjusted by its lines; (b) derive
-  the pool's loadout as `derive_default` does (`domain/loadout.py`), keeping the default loadout's choice where it
-  is still in the pool; (c) when the pool still has several candidates for a slot (Oscilio keeps Crown of
-  Providence and adds Crown of Reflection), wear the item the matchup ADDED (owner decision 2026-11-14); if that
-  still leaves a choice, ask during the import, one question per affected matchup (a list like `NeedsChoice` /
-  `NeedsHeroChoice`); (d) emit `ZoneChange` / `HandsChange` (the full hands setup) / `ModularChange` only where
+  the pool's loadout as `derive_default` does (`domain/loadout.py`); where the pool holds several candidates for
+  a slot, pick in this order (owner decision 2026-11-14): first the item the matchup ADDED (Oscilio keeps Crown
+  of Providence and adds Crown of Reflection: Reflection is worn, whatever the default wears), then the default
+  loadout's choice if it is still in the pool, else ask during the import, one question per affected matchup (a
+  list like `NeedsChoice` / `NeedsHeroChoice`); (c) emit `ZoneChange` / `HandsChange` (the full hands setup) / `ModularChange` only where
   the result differs from the deck's default loadout; `ZoneChange(item=None)` only when no pool item fits that
   zone (Dash IO's `-1 Calming Gesture`). Copies for several heroes get new rule ids. A note may start with `+Nx` and then reads as a change line,
   so an unknown card in a change line may be the start of a note: say so in the error. 2. Map the matchup name to

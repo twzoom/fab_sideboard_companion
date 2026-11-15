@@ -802,10 +802,14 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   only a new deck (`LINK_OTHER_HERO`) and never lists other-hero decks. Enabling it means a UI path passing
   `allow_hero_change=True`.
 - **Final equipment/weapon icon art** (owner, T27): the icons in `ui/icons.py` are placeholders.
-- **Live Fabrary sync** (T14, 2026-11-12): Fabrary's GraphQL API (`docs/fabrary.md`) returns the deck, the exact
-  main/side split and all matchups, but rejects non-browser clients. No access request for now (owner decision
-  2026-11-13). If the developer grants access, a live fetch could replace re-pasting exports and the split
-  inference.
+- **Import from a Fabrary link** (T14, 2026-11-12; owner request 2026-11-15): paste a deck link and load the deck
+  with its exact main/side split and all matchups (notes, turn order, per-matchup counts) from Fabrary's GraphQL
+  API (`getDeck`, `docs/fabrary.md` "API"), replacing re-pasted exports and the split inference. The API answers
+  only browser traffic from fabrary.net; a 2026-11-15 probe with browser headers was stopped by Claude Code's
+  permission check as unauthorized access, so feasibility is untested. Owner plan: ask Fabrary for API access
+  after all development milestones (M1-M6) are done, then schedule this. Until then: exports only. Alternative
+  if access is refused: import a `getDeck` response the user saves from the browser devtools (holds user ids:
+  read, never stored). Use a real test deck only outside the repo (fixtures keep the placeholder id).
 
 ---
 

@@ -1764,6 +1764,11 @@ that is not `Done`.
   only a new deck (`LINK_OTHER_HERO`) and never lists other-hero decks. Enabling it means a UI path passing
   `allow_hero_change=True`.
 - **Final equipment/weapon icon art** (owner, T27): the icons in `ui/icons.py` are placeholders.
+- **Official card database as the card-data source** (owner wish, restated 2026-11-14): move card data from the
+  community flesh-and-blood-cards set to Legend Story Studios' card vault (https://cardvault.fabtcg.com/; T13a
+  already takes legality from it). Trigger: the owner's export with "Violent Gusto" fails because the newest
+  community release (v8.2.0, pinned) lacks it; the card is only on an unreleased community branch, while the
+  vault already lists it. Revisit together: wait for a community release vs. switch source (owner: "revisit later").
 - **Live Fabrary sync** (T14, 2026-11-12): Fabrary's GraphQL API (`docs/fabrary.md`) returns the deck, the exact
   main/side split and all matchups, but rejects non-browser clients. No access request for now (owner decision
   2026-11-13). If the developer grants access, a live fetch could replace re-pasting exports and the split

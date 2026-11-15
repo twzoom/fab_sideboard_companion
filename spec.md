@@ -64,7 +64,7 @@ The central idea: plans store intent (rules), and the concrete in/out list for a
 |Deck|Its own id (its identity), name, one format, your hero, optional Fabrary link, turn-order default, default-loadout choice (when the main deck holds more equipment than the slots allow), PDF split mode (infer the split again or keep it; default infer), current card-database version|The Fabrary link is metadata: stored whenever a text export carries it, never asked for, unique when set; a sync can find the deck by it. The hero never changes on a sync. A new deck can copy state from an existing deck (for forks and copies). Deleting a deck (always confirmed) removes everything stored for it; its id is never given to another deck|
 |Deck version|The decklist by zone (main-deck cards, default loadout, sideboard cards, sideboard equipment and weapons, Demi-Heroes) with counts, import time|One per approved sync|
 |Card|Identified by name and pitch, or by name alone for cards without pitch; cost, power, defense, types, keywords, class/talent, Legendary, equipment zone or hand use, legality per format|From the pinned card database, never edited by hand|
-|Card tag|Inferred tags and your role tags, including the `core` lock. Every tag keeps a ranked list of its cards|Per deck. New cards join the bottom of a ranking|
+|Card tag|Inferred tags and your role tags, including the `core` lock. Every tag keeps a ranked list of its cards|Per deck. New cards join the bottom of a ranking (several at once in alphabetical order)|
 |Opponent hero|Hero and legality per format (from the card database), plus your tags (e.g. "arcane-heavy", "always goes first")|Tags are per deck: which traits matter depends on the deck you're playing, and they change over time|
 |Rule|Condition, action, scope (general or one hero), priority within its scope, per-matchup on/off|Per deck|
 |Matchup|One opponent hero for one deck: its rules, turn order, short note, full note, fat-deck marker, acknowledged warnings, status|Exists only once created (see Matchup lifecycle)|
@@ -176,7 +176,7 @@ Every action is checked before it's applied, so nothing is ever undone later in 
 
 **How tag swaps pick cards**
 
-* Every tag, inferred or role, has a ranked card list you can reorder. New cards join at the bottom.
+* Every tag, inferred or role, has a ranked card list you can reorder. New cards join at the bottom, several at once in alphabetical order; a card that leaves and returns counts as new.
 * Cutting "−N tagged X" walks the ranking and cuts one copy per card, cycling back to the top if N is larger than the number of cards. So "−2 slow" cuts one copy each of your two top-ranked slow cards. A rule can be set to *concentrate* instead, cutting every copy of the top card before moving on.
 * Adding "+N tagged Y" walks the ranking of sideboard cards the same way, and for each card cut by the same rule prefers one with the same pitch.
 * If not enough cards qualify, the rule applies as far as it can and raises an error.

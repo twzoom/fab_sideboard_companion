@@ -17,7 +17,7 @@ that is not `Done`.
 **Archive:** finished milestones move to `docs/plan_archive.md` with their full Status notes (APIs, names chosen,
 deviations, owner decisions). Look a task up there when later work builds on it.
 
-**Next up:** T29
+**Next up:** T30
 
 ---
 
@@ -58,6 +58,15 @@ import and deck view). Tasks and Status notes: `docs/plan_archive.md`.
 - **Steps:** 1. `TagRanking(tag, order: list[CardKey])`. 2. `sync_members(current)` appends new cards at the bottom and
   drops removed ones. 3. `move(key, index)`.
 - **Done:** `test_new_cards_join_bottom` and `test_reorder` pass.
+- **Status:** Done (2026-11-14). `domain/tags.py`: `TagRanking(tag: str, order: tuple[CardKey, ...] = ())`, a frozen
+  dataclass (no `slots`; immutable like `CardKey`/`DeckList`, so the store and UI replace a ranking rather than edit it;
+  `order` is a tuple, not the plan's list). Duplicate keys raise `ValueError`. `sync_members(current: Iterable[CardKey])`
+  returns a new ranking: kept cards keep their order, leavers are dropped, joiners go below sorted by `CardKey`
+  (name, then pitch), independent of input order and duplicates; a returning card is new (no remembered position), so
+  first fill is alphabetical. `move(key, index)` returns a new ranking with `key` at `index` (0 = top, `0..len-1`, no
+  negative indexes): `ValueError` for an unranked key, `IndexError` for a bad index. Also `position(key)` (ValueError if
+  absent), `key in ranking`, `len(ranking)`. The tag is a plain str (no engine import); T30 wraps a ranking per tag.
+  spec.md got the alphabetical clause.
 
 ### T30: Role tags, core lock, opponent tags
 

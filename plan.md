@@ -1246,6 +1246,8 @@ that is not `Done`.
   + a rendered Kāṣāya) and `name_image_unknown.pdf` (made-up "Riches of Trōpal-Dhanu"); conftest
   `name_images_pdf_path`, `name_image_unknown_pdf_path`. The owner's `color_pitch_example.pdf` now resolves the
   image to Riches; its import still fails on Violent Gusto (not in pinned v8.2.0: a later card-data update).
+  **Approved in round 2; post-approval nits:** tesserocr is imported lazily in `name_images._start_tesseract` (a
+  broken install fails only an image-name import), `tesserocr>=2.13`, root `CLAUDE.md` HTTP line fixed.
 
 ---
 

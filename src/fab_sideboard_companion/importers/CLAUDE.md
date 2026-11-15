@@ -23,9 +23,10 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   case, apostrophes/dashes, spaces), else fail naming page/column/line. Never guess, never fuzzy-match. With a
   text export `compare_decklists` uses the reading as a cross-check (unread: the one such text name).
 - OCR model: `data/ocr/eng.traineddata`, committed (`-text`), pinned only in `data/ocr/model.sha256`
-  (`check_model` hashes it before every use; `scripts/fetch_ocr_model.py` restores it). The tesserocr stubs type
-  the `PSM` members as `...`: use `name_images.SINGLE_LINE`. Readings vary a little by render: compare
-  normalised names in tests, never raw OCR text.
+  (`check_model` hashes it before every use; `scripts/fetch_ocr_model.py` restores it). tesserocr is a native
+  library imported only in `name_images._start_tesseract` (never at module level: a broken install must fail
+  only an import with an image name); its stubs type the `PSM` members as `...`. Readings vary a little by
+  render: compare normalised names in tests, never raw OCR text.
 - Fabrary exports to a deck: `importers/fabrary/deck.py` `deck_from_exports(db, text=, pdf=, previous=,
   keep_split=)` -> `ImportedDeck`; errors are `FabraryDeckError(.errors)`. With both exports the text decklist is
   used and the PDF only for its matchups (caller ran `compare_decklists` and `check_cards`). `keep_split` (a deck in

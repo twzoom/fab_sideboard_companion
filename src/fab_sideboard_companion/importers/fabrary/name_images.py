@@ -18,13 +18,13 @@ import fails only where the name is needed (a PDF without a text export).
 """
 
 import hashlib
+import importlib
 import io
 import re
 import unicodedata
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pdfplumber
-import tesserocr
 from PIL import Image
 
 from fab_sideboard_companion.cards.database import DEFAULT_DATA_DIR
@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
+    import tesserocr
     from pdfplumber.page import Page
 
     from fab_sideboard_companion.importers.fabrary.pdf import (
@@ -52,9 +53,6 @@ images' own 4 px/pt. At exactly 4 px/pt a box that doesn't sit on whole
 pixels is resampled and blurs ("Dhani" read as "Dhan1" in a test)."""
 _BOX_TOLERANCE = 0.01
 """An image's box matches a line's ``image_box`` within this (points)."""
-SINGLE_LINE = cast("tesserocr.PSM", tesserocr.PSM.SINGLE_LINE)
-"""Tesseract's page segmentation mode for one line of text (the stubs type
-the ``PSM`` members as ``...``, so the value is cast)."""
 PDF_TEXT_ENCODING = "cp1252"
 """The PDF font's encoding (WinAnsi): names it can't encode become images."""
 
@@ -198,20 +196,39 @@ def read_image_names(
     return export.model_copy(update={"lines": lines})
 
 
+def _start_tesseract(model: Path) -> tesserocr.PyTessBaseAPI:
+    """Load tesserocr and start it on ``model`` in single-line mode.
+
+    tesserocr (a native library) is imported only here, when an image name
+    needs it, so a broken install fails only such an import, not the app.
+
+    Raises:
+        OcrModelError: tesserocr can't be loaded.
+        RuntimeError: Tesseract can't start with the model.
+
+    """
+    try:
+        module = importlib.import_module("tesserocr")
+    except (ImportError, OSError) as error:
+        msg = f"Tesseract (tesserocr) can't be loaded ({error})"
+        raise OcrModelError(msg) from error
+    api: type[tesserocr.PyTessBaseAPI] = module.PyTessBaseAPI
+    # The stubs type the PSM members as "...": the module's value is used.
+    return api(path=str(model.parent), lang=MODEL_LANGUAGE, psm=module.PSM.SINGLE_LINE)
+
+
 def _read(data: bytes, lines: Sequence[PdfCardLine], model: Path) -> list[str]:
     """Return the OCR reading of each line's image (stripped, maybe "").
 
     Raises:
-        OcrModelError: Tesseract can't start with the model, or an image
-            can't be found or rendered.
+        OcrModelError: tesserocr can't be loaded, Tesseract can't start with
+            the model, or an image can't be found or rendered.
 
     """
     try:
         with (
             pdfplumber.open(io.BytesIO(data)) as pdf,
-            tesserocr.PyTessBaseAPI(
-                path=str(model.parent), lang=MODEL_LANGUAGE, psm=SINGLE_LINE
-            ) as api,
+            _start_tesseract(model) as api,
         ):
             readings = []
             for line in lines:

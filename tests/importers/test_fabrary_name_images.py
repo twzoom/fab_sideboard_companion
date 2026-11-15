@@ -1,10 +1,14 @@
 """Tests for reading card names a Fabrary PDF prints as images (OCR)."""
 
+import ast
 import hashlib
+import inspect
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion.importers.fabrary import deck, name_images, pdf
 from fab_sideboard_companion.importers.fabrary.name_images import (
     MODEL_POINTER,
     OCR_DIR,
@@ -89,7 +93,7 @@ def test_model_pin_problems(tmp_path: Path) -> None:
 
 
 @pytest.fixture(scope="module")
-def name_images(name_images_pdf_path: Path) -> FabraryPdfExport:
+def name_images_export(name_images_pdf_path: Path) -> FabraryPdfExport:
     """Return the parsed name-image fixture (read with the pinned model)."""
     return parse_pdf_export(name_images_pdf_path)
 
@@ -98,9 +102,9 @@ def _pictured(export: FabraryPdfExport) -> dict[SheetColumn, PdfCardLine]:
     return {line.column: line for line in export.lines if line.name_as_image}
 
 
-def test_real_name_image_is_read(name_images: FabraryPdfExport) -> None:
+def test_real_name_image_is_read(name_images_export: FabraryPdfExport) -> None:
     """The real "Riches" image and a rendered "Kāṣāya" read as their names."""
-    lines = _pictured(name_images)
+    lines = _pictured(name_images_export)
     assert set(lines) == {SheetColumn.EQUIPMENT, SheetColumn.YELLOW}
     yellow, equipment = lines[SheetColumn.YELLOW], lines[SheetColumn.EQUIPMENT]
     assert yellow.image_text is not None
@@ -140,6 +144,40 @@ def test_unusable_model_leaves_the_names_unread(
 
 INLINE_BOX = (200.0, 360.0, 227.89, 241.89)
 """Where ``_pdf_with_inline_image`` puts its image (x0, x1, top, bottom)."""
+
+
+def test_broken_tesserocr_fails_only_the_image_names(
+    name_images_pdf_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A tesserocr that can't be imported leaves the names unread (no crash)."""
+    monkeypatch.setitem(sys.modules, "tesserocr", None)  # import raises
+    data = name_images_pdf_path.read_bytes()
+    lines = _pictured(read_image_names(data, parse_pdf_pages(read_pdf_pages(data))))
+    for line in lines.values():
+        assert line.image_text is None
+        assert line.image_problem.startswith(
+            "the text recognition model can't be used: Tesseract (tesserocr) "
+            "can't be loaded"
+        )
+
+
+def test_tesserocr_is_not_imported_at_module_level() -> None:
+    """The native library loads only when an image name is read.
+
+    Module-level imports of the importer modules run on every app start; only
+    ``if TYPE_CHECKING:`` may name tesserocr there.
+    """
+    for module in (name_images, pdf, deck):
+        tree = ast.parse(inspect.getsource(module))
+        for node in tree.body:
+            names = (
+                [alias.name for alias in node.names]
+                if isinstance(node, ast.Import)
+                else [node.module or ""]
+                if isinstance(node, ast.ImportFrom)
+                else []
+            )
+            assert "tesserocr" not in names, module.__name__
 
 
 def _pdf_with_inline_image() -> bytes:

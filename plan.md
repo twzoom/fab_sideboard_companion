@@ -1169,8 +1169,8 @@ that is not `Done`.
   screens), plus repo settings, migration 0003, `pinned_version`, `choice_conflicts` tests. **Left for the
   owner's hands-on check:** real exports (text, PDF, both) and re-syncs in a browser; the look of the icons
   (placeholders), pitch dots and look-alike alerts in light and dark themes; real file drops (2 MB message);
-  the delete dialog's double-click guard; the split editor's live "your edit" tags. **M1 complete** once the
-  owner confirms.
+  the delete dialog's double-click guard; the split editor's live "your edit" tags. **M1 complete
+  (2026-11-14):** the owner's hands-on check passed (after the fixes below) and CI is green on Ubuntu.
   **Review round 1 (2026-11-14):** loadout picker: every group offers "Leave empty" (owner decision; checkbox for
   number groups, "no weapon or off-hand" for hands), `views.check_picks(..., empty=...)`; an all-empty choice is a
   problem (the library refuses an empty choice). Headings "Decklist changes"/"Decklist" fixed. The split editor's

@@ -5,14 +5,11 @@ version. The working process is the `pm-task-loop` skill (`.claude/skills/pm-tas
 
 ## Where things stand
 
-- **T27 is built, reviewed, approved and pushed** (main at `d73fd01`). Owner's instruction: **pause after T27; do
-  not start T28** until the owner says so. "Next up" in plan.md reads T28.
-- **M1 closes with the owner's hands-on check**, still pending. Start the app with
-  `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db` (or the PyCharm
-  "Run (Test DB)" config) and import real exports: text, PDF, both, `.txt` upload, re-sync ("No changes" and an
-  edited export with a split edit), the 2 MB message, pitch dots + restart + dark theme, the delete double-click
-  guard, "Leave empty" in the loadout picker. Fixes go through the usual author/review loop. When the owner is
-  happy: note "M1 complete" in plan.md.
+- **M1 is complete (2026-11-14):** T27 built, reviewed, approved and pushed; the owner's hands-on check passed
+  (incl. the "Leave empty" / all-empty-refused rule) and the first Ubuntu CI run is green. Noted in the T27 Status.
+- **T28 is paused** until the owner says go. "Next up" in plan.md reads T28.
+- Running the app for checks: `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db`
+  (or the PyCharm "Run (Test DB)" config).
 - The clickable skeleton (`t27-skeleton` branch) was approved by the owner, used as the design source for T27,
   then deleted. The T27 Status in plan.md lists the services API, settings table, session keys and notes.
 
@@ -30,7 +27,7 @@ version. The working process is the `pm-task-loop` skill (`.claude/skills/pm-tas
 - **Card data:** not updated. "Violent Gusto" (owner's `color_pitch_example.pdf`) is only on an unreleased
   community branch; newest release is still the pinned v8.2.0. Owner: revisit later, together with the wish to
   use the official card vault as the card-data source (plan.md Future).
-- Watch the first GitHub CI run on Ubuntu (tesserocr manylinux wheel; the junk-model test must raise, not abort).
+- The first GitHub CI run on Ubuntu passed (tesserocr manylinux wheel included).
 
 ## Owner decisions this session (all in spec/plan/Status notes)
 
@@ -45,7 +42,7 @@ version. The working process is the `pm-task-loop` skill (`.claude/skills/pm-tas
 - Loadout: Hands line first, "(2H)"; line-art icons instead of slot labels, also in the decklist; one per
   equipment type and per weapon subtype (placeholder art; "Final icon art" is in plan.md Future).
 - Loadout picker: every overflowing group has "Leave empty"; an all-empty choice is refused (library rule), the
-  user moves equipment to the sideboard in the split editor instead (owner to confirm at the hands-on check).
+  user moves equipment to the sideboard in the split editor instead (confirmed at the hands-on check).
 - Theme: `[theme.light]`/`[theme.dark]` primaryColor #C4213A (keeps Streamlit's Light/Dark picker).
 - `--test-db` flag: fresh empty DB per app start (survives reloads), banner on every page, leftovers of killed
   runs cleaned safely at the next test-mode start. Never put `src` on PYTHONPATH when running the app.

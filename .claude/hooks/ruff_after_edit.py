@@ -27,7 +27,8 @@ def run_ruff(*args: str) -> subprocess.CompletedProcess[str]:
 def in_project(file_path: Path) -> bool:
     """Whether the file lies inside the project (resolved, case-insensitive on Windows)."""
     try:
-        # Relative paths are relative to the session cwd; resolve() follows symlinks and
+        # Relative paths are relative to this hook process's cwd (where
+        # Claude Code starts it); resolve() follows symlinks and
         # junctions and tolerates a missing file.
         resolved = os.path.normcase(str(file_path.resolve()))
         root = os.path.normcase(str(Path(PROJECT_DIR).resolve()))

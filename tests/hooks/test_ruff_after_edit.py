@@ -52,7 +52,10 @@ def test_file_inside_project_is_linted(project_tmp: Path) -> None:
 @pytest.mark.skipif(
     os.name != "nt", reason="paths are case-insensitive on Windows only"
 )
-def test_path_differing_in_case_is_inside_project(project_tmp: Path) -> None:
+def test_path_differing_in_case_is_inside_project(
+    project_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ruff_after_edit, "PROJECT_DIR", str(ROOT))
     source = project_tmp / "dirty.py"
     source.write_text(DIRTY, encoding="utf-8")
     assert ruff_after_edit.in_project(Path(str(source).swapcase()))
@@ -74,7 +77,10 @@ def test_relative_path_from_outside_project_is_skipped(tmp_path: Path) -> None:
     assert source.read_text(encoding="utf-8") == DIRTY
 
 
-def test_in_project_handles_dotdot_and_missing_files() -> None:
+def test_in_project_handles_dotdot_and_missing_files(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ruff_after_edit, "PROJECT_DIR", str(ROOT))
     assert ruff_after_edit.in_project(ROOT / "nope" / "missing.py")
     assert not ruff_after_edit.in_project(ROOT / ".." / "elsewhere.py")
     assert not ruff_after_edit.in_project(ROOT.parent / (ROOT.name + "_other") / "a.py")

@@ -258,3 +258,6 @@ ehthumbs.db
 Thumbs.db
 *.swp
 ~$*
+
+# Scratch folders of tests/hooks (left behind by a hard kill)
+/tmp_hook_*/

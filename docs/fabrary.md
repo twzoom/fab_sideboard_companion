@@ -129,7 +129,8 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   cards"); the matchups then start on page 3. An empty pitch column still prints its heading and `0 Total ...`.
   Matchup blocks sit side by side in pairs (left, then right, in name order); names are 14 pt, body text 10 pt.
   Columns start at x 28.3 and 306.1 pt (A4, 595.28 pt wide); a removal line (`-1x ...`) starts about 2.3 pt
-  further right.
+  further right. Fabrary's registration PDF has no paper-size option: exports are always A4 (595.28 x 841.89 pt;
+  owner, 2026-11-18).
 - **Denser matchup grid** (an export option, seen 2026-11-17 on an export that also had pitch as dots): page 1 is
   unchanged; the matchup blocks flow in **three** columns starting at x 28.3, 213.5 and 398.7 pt (column width
   about 168 pt, 17 pt apart; the standard grid's columns are about 261 pt wide with the same gap), filled row by
@@ -142,9 +143,10 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   column widths and a 17 pt gutter, so an N-column grid starts its columns at `margin + i * (width - 2 * margin +
   17) / N`; the name starts of all matchup pages must fit the 2- or 3-column grid (within 3 pt; fewer starts than
   columns are fine), else the page whose names break it fails as an unknown layout (so does a mix of standard
-  and dense pages). A line reaching past the next column's start fails too. Unseen: a change line too long for a
-  dense column (about 40 characters with a colour word); it would fail loudly (as an unknown card if it wraps,
-  as running into the next column if it overflows).
+  and dense pages). The rule takes the width from the page itself, so a page of another size is not refused as
+  such: it fails only where its name starts miss the grid. A line reaching past the next column's start fails
+  too. Unseen: a change line too long for a dense column (about 40 characters with a colour word); it would fail
+  loudly (as an unknown card if it wraps, as running into the next column if it overflows).
 - **Colour word glued to the name** (seen 2026-11-17, standard grid, pitch as text): Fabrary draws the colour
   word apart from the name, placed from an estimated width; when the gap is under pdfplumber's 3 pt word
   tolerance the two merge into one word, `-1x Avast Ye!(Blue)` (2.85 pt after "!"). The parser accepts

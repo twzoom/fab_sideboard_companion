@@ -473,10 +473,44 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   all cases; a privacy test that fails if page 1 of a committed PDF has anything but the field labels in the
   personal area or a personal value in its metadata. Export options to cover: matchups on/off, pitch as colours
   (dots), denser matchup grid, and a dense-grid export with pitch as text whose change lines name long cards
-  (e.g. Convulsions from the Bellows of Hell, Sacred Art: Immortal Lunar Shrine: about 9 real names don't fit the
+  (e.g. Convulsions from the Bellows of Hell, Shifting Winds of the Mystic Beast: about 9 real names don't fit the
   dense grid's 168 pt column); whatever Fabrary does there is handled in T32d. Fabrary doesn't allow off-class
-  cards, so the cases need several class-matching decks; the export list is drafted with the owner before the task
-  starts. Existing fixtures stay. Parser fixes found go into T32d; product questions become new tasks.
+  cards, so the cases need several class-matching decks. Existing fixtures stay. Parser fixes found go into T32d;
+  product questions become new tasks.
+
+  **Export list (owner, 2026-11-18).** Seven decks, each with one card list txt (`<deck>.txt`); PDF names
+  `<deck>_<grid>_<pitch style>.pdf`. Cards were checked against each hero's card pool (vault 2026-11-15).
+  1. **Zyggy Starlight (CC)**, a copy of the owner's deck with its 22 matchups: `zyggy_standard_text.pdf`,
+     `zyggy_dense_dots.pdf`, `zyggy_decklist_only.pdf`. Adds generic cards: Riches of Trōpal-Dhani (yellow, name
+     image), Potion of Déjà Vu (accent), Money or Your Life? and Even Bigger Than That! (colour word glued after
+     `?` / `!`), Time Flies When You're Having Fun (long), Code of Conduct: Kill or Be Killed (colon), Cure-All
+     Elixir (pitchless, "white or red" column), Heart of Fyendal (Legendary). Matchups: one with no changes, all
+     three turn orders, a fat deck (61+), one under 60, 3+ pages with an odd count, class / archetype / custom /
+     two-hero / very long / emoji names, a long note with paragraphs, curly quotes and an emoji, a head swap, a
+     removed piece, a weapon swap, and adds/cuts of the generic cards (not Riches).
+  2. **Levia, Shadowborn Abomination (CC)**, new, a few matchups: `levia_dense_text.pdf`, `levia_standard_dots.pdf`.
+     Soul of Existence (purple; unseen in the dots style), Levia, Redeemed (Demi-Hero), Convulsions from the Bellows
+     of Hell in all three pitches (too long for the dense column), Blood Harvest (pitchless), Riches of
+     Trōpal-Dhani. Matchups add and cut these, including Riches on a change line (an image on a change line is
+     unseen and fails today; T32d reads it like a sheet image).
+  3. **α-01, First Cogwarden (SAGE)**, new: `alpha01_standard_dots.pdf`. Hero name printed as an image (unseen),
+     Evo deck equipment, Hyper Driver red and blue and no yellow cards (an empty pitch column), a few SAGE
+     matchups (40 cards).
+  4. **Gravy Bones, Shipwrecked Looter (CC)**, the owner's deck with its matchups: `gravy_standard_text.pdf`. The
+     original `Avast Ye!(Blue)` failure on a real export, Expedition to Blackwater Strait (long), the `???`
+     archetype matchup names.
+  5. **Puffin, Hightail (CC)**, new, a few matchups: `puffin_standard_dots.pdf`. Adaptive Plating (zone-less
+     modular, placed by the default loadout), Polly Cranka (perched, off-hand; Puffin's own card), CC Evo deck
+     equipment, Hyper Driver.
+  6. **Marlynn, Treasure Hunter (CC)**, new, a few matchups: `marlynn_dense_dots.pdf`. A quiver (Enchanted Quiver)
+     beside a 2H bow, Goldfin Harpoon (pitchless deck card).
+  7. **Zen, Tamer of Purpose (CC list; now a Living Legend)**, the owner's old list: `zen_dense_text.pdf` if it has
+     matchups, else `zen_decklist_only.pdf`. Twelve Petal Kāṣāya (equipment name image; first real one) and
+     Shifting Winds of the Mystic Beast (long). The PDF alone must fail asking for the card list (Living Legend);
+     PDF + card list imports. Kāṣāya on a change line, if added, is the unseen image case as in Levia.
+
+  Not buildable in Fabrary (no legal hero has both classes): Sacred Art: Immortal Lunar Shrine and `//` cards with
+  two classes; unit tests and the synthetic `name_images.pdf` keep covering those shapes.
 - **Done:** the cases test and the privacy test pass over every committed case.
 - **Status:** Not started.
 

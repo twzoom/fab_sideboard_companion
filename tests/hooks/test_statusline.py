@@ -3,7 +3,6 @@
 import importlib.util
 import json
 import re
-from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -20,21 +19,17 @@ statusline = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(statusline)
 
 NOW = 1_800_000_000.0
-WEEKLY_RESET = NOW + 3 * 86_400
 ANSI = re.compile(r"\033\[[0-9;]*m")
 
 FULL = {
     "model": {"id": "claude-opus-5-5", "display_name": "Opus 5.5"},
     "effort": {"level": "high"},
-    "context_window": {
-        "total_input_tokens": 84_000,
-        "context_window_size": 200_000,
-        "used_percentage": 42,
-    },
-    "cost": {"total_cost_usd": 3.214, "total_duration_ms": 4_320_000},
+    "thinking": {"enabled": True},
+    "context_window": {"used_percentage": 47.2},
+    "cost": {"total_duration_ms": 527_000},
     "rate_limits": {
-        "five_hour": {"used_percentage": 23.5, "resets_at": NOW + 7_500},
-        "seven_day": {"used_percentage": 81.2, "resets_at": WEEKLY_RESET},
+        "five_hour": {"used_percentage": 32, "resets_at": NOW + 7_500},
+        "seven_day": {"used_percentage": 18, "resets_at": NOW + 256_320},
     },
 }
 
@@ -43,12 +38,18 @@ def plain(text: str) -> str:
     return ANSI.sub("", text)
 
 
-def test_full_payload_renders_every_segment() -> None:
-    weekly = datetime.fromtimestamp(WEEKLY_RESET).astimezone().strftime("%a %H:%M")
-    assert plain(statusline.render(FULL, NOW)) == (
-        "Opus 5.5 · high │ ctx 42% 84k/200k │ 5h 24% ↻2h05m │ "
-        f"7d 81% ↻{weekly} │ 1h12m · ~$3.21"
-    )
+def test_full_payload_renders_four_gauge_lines() -> None:
+    assert plain(statusline.render(FULL, NOW)).splitlines() == [
+        " Opus 5.5  ~  high ",
+        " cw ▰▰▰▰▰▱▱▱▱▱ 47.2 % ~ 8m 47s ",
+        " 5h ▰▰▰▱▱▱▱▱▱▱ 32 % ~ T-2h05m",
+        " 7d ▰▰▱▱▱▱▱▱▱▱ 18 % ~ T-71h12m",
+    ]
+
+
+def test_effort_hidden_without_thinking() -> None:
+    data = {"model": {"display_name": "Sonnet"}, "effort": {"level": "high"}}
+    assert plain(statusline.render(data, NOW)) == " Sonnet "
 
 
 def test_empty_payload_renders_nothing() -> None:
@@ -59,13 +60,36 @@ def test_non_dict_payload_renders_nothing() -> None:
     assert statusline.render([1, 2], NOW) == ""
 
 
-def test_missing_and_null_fields_drop_segments() -> None:
+def test_missing_and_null_fields_drop_lines() -> None:
     data = {
         "model": {"display_name": "Sonnet"},
         "context_window": {"used_percentage": None},
         "rate_limits": {"five_hour": {"used_percentage": 10}},
     }
-    assert plain(statusline.render(data, NOW)) == "Sonnet │ 5h 10%"
+    assert plain(statusline.render(data, NOW)).splitlines() == [
+        " Sonnet ",
+        " 5h ▰▱▱▱▱▱▱▱▱▱ 10 %",
+    ]
+
+
+def test_workspace_line_shows_branch_and_dirty_mark(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    outputs = {"rev-parse": "main\n", "status": " M a.py\n"}
+    monkeypatch.setattr(statusline, "git", lambda _cwd, cmd, *_: outputs[cmd])
+    data = {"workspace": {"current_dir": "C:/dev/project"}}
+    assert plain(statusline.render(data, NOW)) == " project  ~  main  ✗ "
+    outputs["status"] = ""
+    assert plain(statusline.render(data, NOW)).endswith("✓ ")
+
+
+def test_workspace_line_outside_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(statusline, "git", lambda *_: None)
+    assert plain(statusline.render({"cwd": "/home/me/x"}, NOW)) == " x "
+
+
+def test_git_returns_none_outside_a_repo(tmp_path: Path) -> None:
+    assert statusline.git(str(tmp_path / "missing"), "status") is None
 
 
 def test_bool_is_not_a_number() -> None:
@@ -75,26 +99,12 @@ def test_bool_is_not_a_number() -> None:
 
 
 @pytest.mark.parametrize(
-    ("pct", "color"),
-    [
-        (0, statusline.GREEN),
-        (49.9, statusline.GREEN),
-        (50, statusline.YELLOW),
-        (79.9, statusline.YELLOW),
-        (80, statusline.RED),
-        (100, statusline.RED),
-    ],
+    ("pct", "expected"),
+    [(-5, 0), (0, 0), (4.9, 0), (5, 1), (47.2, 5), (100, 10), (150, 10)],
 )
-def test_pct_color_thresholds(pct: float, color: str) -> None:
-    assert statusline.pct_color(pct) == color
-
-
-@pytest.mark.parametrize(
-    ("n", "expected"),
-    [(950, "950"), (1_000, "1k"), (84_400, "84k"), (1_000_000, "1.0M")],
-)
-def test_fmt_tokens(n: float, expected: str) -> None:
-    assert statusline.fmt_tokens(n) == expected
+def test_bar_fill(pct: float, expected: int) -> None:
+    drawn = statusline.bar(pct)
+    assert (len(drawn), drawn.count("▰")) == (10, expected)
 
 
 @pytest.mark.parametrize(
@@ -103,21 +113,30 @@ def test_fmt_tokens(n: float, expected: str) -> None:
         (-5, "0s"),
         (45, "45s"),
         (240, "4m"),
-        (4_320, "1h12m"),
-        (183_600, "2d03h"),
+        (527, "8m 47s"),
+        (4_320, "1h 12m"),
+        (7_200, "2h"),
     ],
 )
 def test_fmt_duration(seconds: float, expected: str) -> None:
     assert statusline.fmt_duration(seconds) == expected
 
 
-def test_main_reads_stdin_and_prints_one_line(
+@pytest.mark.parametrize(
+    ("delta", "expected"),
+    [(0, ""), (-10, ""), (45, "T-45s"), (245, "T-4m05s"), (7_500, "T-2h05m")],
+)
+def test_fmt_countdown(delta: float, expected: str) -> None:
+    assert statusline.fmt_countdown(NOW + delta, NOW) == expected
+
+
+def test_main_reads_stdin_and_prints_lines(
     set_stdin: Callable[[str], None], capsys: pytest.CaptureFixture[str]
 ) -> None:
     set_stdin(json.dumps(FULL))
     statusline.main()
     out = capsys.readouterr().out
-    assert out.count("\n") == 1
+    assert out.count("\n") == 4
     assert "Opus 5.5" in out
 
 

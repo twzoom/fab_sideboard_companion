@@ -1,31 +1,40 @@
-"""Claude Code status line: model, context use, subscription limits, session time and cost.
+"""Claude Code status line: "Vertical Vital Signs" (statusline.sh community design by Carlos Dutra).
 
-Claude Code pipes a JSON payload on stdin (see code.claude.com/docs/en/statusline) and shows
-the first line printed. Many fields are optional or null (e.g. `rate_limits` only appears
-for subscribers after the first API response), so every segment is dropped when its data is
-missing instead of failing.
+Ported from the design's bash script to stdlib Python (the project's status line may not use
+jq or python3). Five lines::
+
+     Opus 5.5 ~ high
+     cw ▰▰▰▰▰▱▱▱▱▱ 47.2 % ~ 8m 47s
+     5h ▰▰▰▱▱▱▱▱▱▱ 32 % ~ T-2h05m
+     7d ▰▰▱▱▱▱▱▱▱▱ 18 % ~ T-71h12m
+     fab_sideboard_companion ~ main ✓
+
+Claude Code pipes a JSON payload on stdin (see code.claude.com/docs/en/statusline). Many
+fields are optional or null (e.g. `rate_limits` only appears for subscribers after the first
+API response), so a line is dropped when its data is missing instead of failing.
 """
 
 import io
 import json
+import subprocess
 import sys
 import time
-from datetime import datetime
+from pathlib import PurePath
 
-GREEN = "\033[32m"
-YELLOW = "\033[33m"
-RED = "\033[31m"
-DIM = "\033[2m"
 RESET = "\033[0m"
+CYAN = "38;2;0;247;255"
+ORANGE = "38;2;228;149;56"
+GOLD = "38;2;216;184;112"
+SAGE = "38;2;156;192;159"
+CLEAN = "38;2;26;255;0"
+DIRTY = "38;2;255;0;0"
 
-SEP = f" {DIM}│{RESET} "
-WARN_AT = 50
-CRIT_AT = 80
+BAR_WIDTH = 10
+FILLED = "▰"
+EMPTY = "▱"
 MINUTE = 60
 HOUR = 60 * MINUTE
-DAY = 24 * HOUR
-THOUSAND = 1_000
-MILLION = 1_000_000
+GIT_TIMEOUT = 2
 
 
 def get(data: object, *keys: str) -> object:
@@ -44,105 +53,136 @@ def number(value: object) -> float | None:
     return float(value)
 
 
-def pct_color(pct: float) -> str:
-    """Return the ANSI colour for a usage percentage."""
-    if pct >= CRIT_AT:
-        return RED
-    if pct >= WARN_AT:
-        return YELLOW
-    return GREEN
+def sgr(style: str, text: str) -> str:
+    """Wrap `text` in an ANSI SGR style."""
+    return f"\033[{style}m{text}{RESET}"
+
+
+def bar(pct: float) -> str:
+    """Draw a ten-cell bar filled to `pct` (clamped to 0-100, rounded to the nearest cell)."""
+    p = min(100, max(0, int(pct)))
+    filled = (p * BAR_WIDTH + 50) // 100
+    return FILLED * filled + EMPTY * (BAR_WIDTH - filled)
 
 
 def fmt_pct(pct: float) -> str:
-    """Format a percentage, coloured by how close it is to the limit."""
-    return f"{pct_color(pct)}{pct:.0f}%{RESET}"
-
-
-def fmt_tokens(n: float) -> str:
-    """Format a token count compactly: 950, 84k, 1.0M."""
-    if n >= MILLION:
-        return f"{n / MILLION:.1f}M"
-    if n >= THOUSAND:
-        return f"{n / THOUSAND:.0f}k"
-    return f"{n:.0f}"
+    """Format a percentage as given: 32, 47.2."""
+    return f"{pct:.0f}" if pct == int(pct) else f"{pct:.1f}"
 
 
 def fmt_duration(seconds: float) -> str:
-    """Format a duration: 45s, 4m, 1h12m, 2d03h."""
-    seconds = max(0, int(seconds))
-    if seconds < MINUTE:
-        return f"{seconds}s"
-    if seconds < HOUR:
-        return f"{seconds // MINUTE}m"
-    if seconds < DAY:
-        return f"{seconds // HOUR}h{seconds % HOUR // MINUTE:02d}m"
-    return f"{seconds // DAY}d{seconds % DAY // HOUR:02d}h"
+    """Format an elapsed time: 45s, 8m 47s, 8m, 1h 12m, 2h."""
+    total = max(0, int(seconds))
+    if total < MINUTE:
+        return f"{total}s"
+    minutes, secs = divmod(total, MINUTE)
+    if minutes < MINUTE:
+        return f"{minutes}m {secs}s" if secs else f"{minutes}m"
+    hours, minutes = divmod(minutes, MINUTE)
+    return f"{hours}h {minutes}m" if minutes else f"{hours}h"
 
 
-def fmt_reset(resets_at: float, now: float, *, weekly: bool) -> str:
-    """Format a limit reset: time left for the 5-hour window, local day+time for weekly."""
-    if weekly:
-        return datetime.fromtimestamp(resets_at).astimezone().strftime("%a %H:%M")
-    return fmt_duration(resets_at - now)
+def fmt_countdown(resets_at: float, now: float) -> str:
+    """Format the time until a reset: T-45s, T-4m05s, T-2h05m; empty once it has passed."""
+    diff = int(resets_at) - int(now)
+    if diff <= 0:
+        return ""
+    if diff < MINUTE:
+        return f"T-{diff}s"
+    if diff < HOUR:
+        return f"T-{diff // MINUTE}m{diff % MINUTE:02d}s"
+    return f"T-{diff // HOUR}h{diff % HOUR // MINUTE:02d}m"
 
 
-def model_segment(data: object) -> str | None:
-    """Model name, plus effort level when known."""
+def model_line(data: object) -> str | None:
+    """Model name, plus the effort level while extended thinking is on."""
     name = get(data, "model", "display_name")
     if not isinstance(name, str) or not name:
         return None
+    line = sgr(f"1;{CYAN}", f" {name} ")
     effort = get(data, "effort", "level")
-    return f"{name} · {effort}" if isinstance(effort, str) and effort else name
+    if get(data, "thinking", "enabled") is True and isinstance(effort, str) and effort:
+        line += " ~ " + sgr(f"1;{CYAN}", f" {effort} ")
+    return line
 
 
-def context_segment(data: object) -> str | None:
-    """Context window use as a percentage, with tokens used of the window size."""
+def context_line(data: object) -> str | None:
+    """Context window use as a bar and percentage, then the session's elapsed time."""
     pct = number(get(data, "context_window", "used_percentage"))
     if pct is None:
         return None
-    text = f"ctx {fmt_pct(pct)}"
-    used = number(get(data, "context_window", "total_input_tokens"))
-    size = number(get(data, "context_window", "context_window_size"))
-    if used is not None and size:
-        text += f" {DIM}{fmt_tokens(used)}/{fmt_tokens(size)}{RESET}"
-    return text
+    line = (
+        sgr(f"1;{ORANGE}", " cw")
+        + sgr(ORANGE, f" {bar(pct)} ")
+        + sgr(f"1;{ORANGE}", f"{fmt_pct(pct)} %")
+    )
+    duration_ms = number(get(data, "cost", "total_duration_ms"))
+    if duration_ms is not None:
+        line += sgr(f"1;{ORANGE}", f" ~ {fmt_duration(duration_ms / 1000)} ")
+    return line
 
 
-def limit_segment(data: object, window: str, label: str, now: float) -> str | None:
-    """Usage of one subscription rate-limit window and when it resets."""
+def limit_line(
+    data: object, window: str, label: str, color: str, now: float
+) -> str | None:
+    """Usage of one subscription rate-limit window and the countdown to its reset."""
     pct = number(get(data, "rate_limits", window, "used_percentage"))
     if pct is None:
         return None
-    text = f"{label} {fmt_pct(pct)}"
+    line = (
+        sgr(f"1;{color}", f" {label} ")
+        + sgr(color, f"{bar(pct)} ")
+        + sgr(f"1;{color}", f"{fmt_pct(pct)} %")
+    )
     resets_at = number(get(data, "rate_limits", window, "resets_at"))
-    if resets_at is not None:
-        reset = fmt_reset(resets_at, now, weekly=window == "seven_day")
-        text += f" {DIM}↻{reset}{RESET}"
-    return text
+    countdown = fmt_countdown(resets_at, now) if resets_at is not None else ""
+    if countdown:
+        line += sgr(f"1;{color}", f" ~ {countdown}")
+    return line
 
 
-def session_segment(data: object) -> str | None:
-    """Session wall-clock time and its estimated cost at API list price."""
-    parts = []
-    duration_ms = number(get(data, "cost", "total_duration_ms"))
-    if duration_ms is not None:
-        parts.append(fmt_duration(duration_ms / 1000))
-    cost = number(get(data, "cost", "total_cost_usd"))
-    if cost is not None:
-        parts.append(f"~${cost:.2f}")
-    return " · ".join(parts) or None
+def git(cwd: str, *args: str) -> str | None:
+    """Run git in `cwd`; return its stdout, or None when git fails or is missing."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", cwd, *args],
+            capture_output=True,
+            check=False,
+            timeout=GIT_TIMEOUT,
+        )
+    except OSError, subprocess.SubprocessError:
+        return None
+    if result.returncode != 0:
+        return None
+    return result.stdout.decode("utf-8", errors="replace")
+
+
+def workspace_line(data: object) -> str | None:
+    """Show the current folder, git branch, and a clean (✓) or dirty (✗) mark."""
+    cwd = get(data, "workspace", "current_dir")
+    if not isinstance(cwd, str) or not cwd:
+        cwd = get(data, "cwd")
+    if not isinstance(cwd, str) or not cwd:
+        return None
+    line = sgr("1;2", f" {PurePath(cwd).name} ")
+    branch = git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
+    if branch is None:
+        return line
+    status = git(cwd, "status", "--porcelain")
+    mark = sgr(DIRTY, "✗") if status else sgr(CLEAN, "✓")
+    return line + sgr("2", " ~ ") + sgr("1;2", f" {branch.strip()} ") + f" {mark} "
 
 
 def render(data: object, now: float) -> str:
-    """Build the status line from the Claude Code payload."""
-    segments = [
-        model_segment(data),
-        context_segment(data),
-        limit_segment(data, "five_hour", "5h", now),
-        limit_segment(data, "seven_day", "7d", now),
-        session_segment(data),
+    """Build the status line (one line per available gauge) from the Claude Code payload."""
+    lines = [
+        model_line(data),
+        context_line(data),
+        limit_line(data, "five_hour", "5h", GOLD, now),
+        limit_line(data, "seven_day", "7d", SAGE, now),
+        workspace_line(data),
     ]
-    return SEP.join(s for s in segments if s)
+    return "\n".join(line for line in lines if line)
 
 
 def main() -> None:
@@ -153,7 +193,7 @@ def main() -> None:
         )
     except json.JSONDecodeError:
         data = {}
-    # Windows consoles default to cp1252, which cannot encode │ or ↻.
+    # Windows consoles default to cp1252, which cannot encode ▰, ✓ or ✗.
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding="utf-8")
     sys.stdout.write(render(data, time.time()) + "\n")

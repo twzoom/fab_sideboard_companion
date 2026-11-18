@@ -1,78 +1,95 @@
 {
- "source": "https://api.cardvault.fabtcg.com/carddb/api/v1/",
- "fetched": "2026-11-11",
- "community_version": "v8.2.0",
- "requests": 83,
- "cards": [
-  {"card_id":"a-bit-off-the-side-1","name":"A Bit off the Side","pitch":1,"cc":"legal","sage":"not legal"},
-  {"card_id":"a-drop-in-the-ocean-3--inner-chi-3","name":"A Drop in the Ocean","pitch":3,"cc":"legal","sage":"legal"},
-  {"card_id":"achilles-accelerator","name":"Achilles Accelerator","pitch":0,"cc":"legal","sage":"legal"},
-  {"card_id":"adaptive-dissolver","name":"Adaptive Dissolver","pitch":0,"cc":"legal","sage":"not legal"},
-  {"card_id":"adaptive-plating","name":"Adaptive Plating","pitch":0,"cc":"legal","sage":"not legal"},
-  {"card_id":"aether-bindings-of-the-third-age","name":"Aether Bindings of the Third Age","pitch":0,"cc":"legal","sage":"not legal"},
-  {"card_id":"aether-flare-1","name":"Aether Flare","pitch":1,"cc":"legal","sage":"banned"},
-  {"card_id":"aether-ironweave","name":"Aether Ironweave","pitch":0,"cc":"legal","sage":"banned"},
-  {"card_id":"agility","name":"Agility","pitch":0,"cc":"legal","sage":"legal"},
-  {"card_id":"alluvion-constellas","name":"Alluvion Constellas","pitch":0,"cc":"legal","sage":"not legal"},
-  {"card_id":"anothos","name":"Anothos","pitch":0,"cc":"legal","sage":"legal"},
-  {"card_id":"arakni-redback","name":"Arakni, Redback","pitch":0,"cc":"legal","sage":"legal"},
-  {"card_id":"arcane-lantern","name":"Arcane Lantern","pitch":0,"cc":"legal","sage":"legal"},
-  {"card_id":"aurora-shooting-star","name":"Aurora, Shooting Star","pitch":0,"cc":"not legal","sage":"not legal","checked":true,"living_legend":true},
-  {"card_id":"ball-breaker","name":"Ball Breaker","pitch":0,"cc":"legal","sage":"legal"},
-  {"card_id":"ball-lightning-1","name":"Ball Lightning","pitch":1,"cc":"banned","sage":"banned"},
-  {"card_id":"ball-lightning-2","name":"Ball Lightning","pitch":2,"cc":"banned","sage":"banned"},
-  {"card_id":"ball-lightning-3","name":"Ball Lightning","pitch":3,"cc":"banned","sage":"banned"},
-  {"card_id":"blood-on-her-hands-2","name":"Blood on Her Hands","pitch":2,"cc":"legal","sage":"not legal"},
-  {"card_id":"bolfar-bear-hands","name":"Bolfar, Bear Hands","pitch":0,"cc":"not legal","sage":"not legal","checked":true},
-  {"card_id":"brand-with-cinderclaw-1","name":"Brand with Cinderclaw","pitch":1,"cc":"legal","sage":"legal"},
-  {"card_id":"bravo-star-of-the-show","name":"Bravo, Star of the Show","pitch":0,"cc":"not legal","sage":"not legal","checked":true,"living_legend":true},
-  {"card_id":"briar","name":"Briar","pitch":0,"cc":"not legal","sage":"banned","checked":true},
-  {"card_id":"chane","name":"Chane","pitch":0,"cc":"not legal","sage":"banned","checked":true},
-  {"card_id":"comet-storm--shock-1","name":"Comet Storm||Shock","pitch":1,"cc":"legal","sage":"legal"},
-  {"card_id":"compass-of-sunken-depths","name":"Compass of Sunken Depths","pitch":0,"cc":"legal","sage":"legal"},
-  {"card_id":"construct-nitro-mechanoid-2--nitro-mechanoid","name":"Construct Nitro Mechanoid","pitch":2,"cc":"legal","sage":"not legal"},
-  {"card_id":"copper-cog-3","name":"Copper Cog","pitch":3,"cc":"legal","sage":"legal"},
-  {"card_id":"cosmic-awakening-3","name":"Cosmic Awakening","pitch":3,"cc":"legal","sage":"not legal"},
-  {"card_id":"crouching-tiger","name":"Crouching Tiger","pitch":0,"cc":"legal","sage":"legal"},
-  {"card_id":"dash-inventor-extraordinaire","name":"Dash, Inventor Extraordinaire","pitch":0,"cc":"banned","sage":"not legal","checked":true,"living_legend":true},
-  {"card_id":"dorinthea-ironsong","name":"Dorinthea Ironsong","pitch":0,"cc":"legal","sage":"not legal"},
-  {"card_id":"dreadbore","name":"Dreadbore","pitch":0,"cc":"legal","sage":"not legal"},
-  {"card_id":"driftwood-quiver","name":"Driftwood Quiver","pitch":0,"cc":"legal","sage":"legal"},
-  {"card_id":"emperor-dracai-of-aesir","name":"Emperor, Dracai of Aesir","pitch":0,"cc":"not legal","sage":"not legal","checked":true},
-  {"card_id":"evo-atom-breaker-1","name":"Evo Atom Breaker","pitch":1,"cc":"legal","sage":"not legal"},
-  {"card_id":"evo-battery-pack-2","name":"Evo Battery Pack","pitch":2,"cc":"legal","sage":"legal"},
-  {"card_id":"evo-recall-3","name":"Evo Recall","pitch":3,"cc":"legal","sage":"not legal"},
-  {"card_id":"fabric-of-spring-2--fyendals-spring-tunic","name":"Fabric of Spring","pitch":2,"cc":"not legal","sage":"not legal"},
-  {"card_id":"fyendals-spring-tunic","name":"Fyendal's Spring Tunic","pitch":0,"cc":"legal","sage":"not legal"},
-  {"card_id":"glistening-steelblade-2","name":"Glistening Steelblade","pitch":2,"cc":"legal","sage":"not legal"},
-  {"card_id":"goldfin-harpoon","name":"Goldfin Harpoon","pitch":0,"cc":"legal","sage":"legal"},
-  {"card_id":"gravy-bones-shipwrecked-looter","name":"Gravy Bones, Shipwrecked Looter","pitch":0,"cc":"legal","sage":"not legal"},
-  {"card_id":"hala-goldenhelm","name":"Hala Goldenhelm","pitch":0,"cc":"legal","sage":"not legal"},
-  {"card_id":"hyper-driver","name":"Hyper Driver","pitch":0,"cc":"legal","sage":"legal"},
-  {"card_id":"hyper-scrapper-3","name":"Hyper Scrapper","pitch":3,"cc":"legal","sage":"not legal"},
-  {"card_id":"kano","name":"Kano","pitch":0,"cc":"not legal","sage":"legal"},
-  {"card_id":"kayo-armed-and-dangerous","name":"Kayo, Armed and Dangerous","pitch":0,"cc":"not legal","sage":"not legal","checked":true,"living_legend":true},
-  {"card_id":"levia-redeemed--blasmophet-levia-consumed","name":"Levia, Redeemed","pitch":0,"cc":"legal","sage":"not legal"},
-  {"card_id":"marked","name":"Marked","pitch":0,"cc":"legal","sage":"legal"},
-  {"card_id":"nebula-blade","name":"Nebula Blade","pitch":0,"cc":"not legal","sage":"legal"},
-  {"card_id":"ol-3","name":"Olé","pitch":3,"cc":"legal","sage":"legal"},
-  {"card_id":"oldhim","name":"Oldhim","pitch":0,"cc":"not legal","sage":"banned","checked":true},
-  {"card_id":"ole-3","name":"Olé","pitch":3,"cc":"legal","sage":"legal"},
-  {"card_id":"oscilio","name":"Oscilio","pitch":0,"cc":"not legal","sage":"banned","checked":true},
-  {"card_id":"parry-blade","name":"Parry Blade","pitch":0,"cc":"legal","sage":"legal"},
-  {"card_id":"placeholder-equipment","name":"Placeholder Equipment","pitch":0,"cc":"legal","sage":"not legal"},
-  {"card_id":"placeholder-weapon","name":"Placeholder Weapon","pitch":0,"cc":"legal","sage":"legal"},
-  {"card_id":"polly-cranka","name":"Polly Cranka","pitch":0,"cc":"legal","sage":"not legal"},
-  {"card_id":"puffin","name":"Puffin","pitch":0,"cc":"not legal","sage":"legal"},
-  {"card_id":"scurv-stowaway","name":"Scurv, Stowaway","pitch":0,"cc":"not legal","sage":"legal"},
-  {"card_id":"singularity-1--teklovossen-the-mechropotent","name":"Singularity","pitch":1,"cc":"legal","sage":"not legal"},
-  {"card_id":"sink-below-1","name":"Sink Below","pitch":1,"cc":"legal","sage":"banned"},
-  {"card_id":"soul-of-existence-4","name":"Soul of Existence","pitch":4,"cc":"legal","sage":"not legal"},
-  {"card_id":"sticky-fingers","name":"Sticky Fingers","pitch":0,"cc":"legal","sage":"legal"},
-  {"card_id":"talishar-the-lost-prince","name":"Talishar, the Lost Prince","pitch":0,"cc":"legal","sage":"legal"},
-  {"card_id":"teklo-base-head","name":"Teklo Base Head","pitch":0,"cc":"legal","sage":"legal"},
-  {"card_id":"teklo-blaster","name":"Teklo Blaster","pitch":0,"cc":"legal","sage":"legal"},
-  {"card_id":"treasure-island","name":"Treasure Island","pitch":0,"cc":"banned","sage":"banned"},
-  {"card_id":"violent-gusto-1","name":"Violent Gusto","pitch":1,"cc":"legal","sage":"not legal"}
- ]
+ "policy": {
+  "special_use_promos": [
+   "Fabric of Spring"
+  ],
+  "living_legends": [
+   {
+    "hero": "Aurora, Shooting Star",
+    "weapons": []
+   },
+   {
+    "hero": "Dash, Inventor Extraordinaire",
+    "weapons": [
+     "Nebula Blade"
+    ]
+   },
+   {
+    "hero": "Kayo, Armed and Dangerous",
+    "weapons": []
+   }
+  ],
+  "cc_banned": [
+   {
+    "name": "Ball Lightning",
+    "pitch": null
+   }
+  ],
+  "benched": [
+   "Chane",
+   "Briar",
+   "Oldhim",
+   "Oscilio"
+  ],
+  "sage_banned": [
+   {
+    "name": "Aether Flare",
+    "pitch": 1
+   },
+   {
+    "name": "Ball Lightning",
+    "pitch": null
+   },
+   {
+    "name": "Sink Below",
+    "pitch": null
+   }
+  ]
+ },
+ "release_dates": {
+  "Arcane Rising": "2020-03-27",
+  "Armory - Season 9": "2023-02-01",
+  "Armory Deck - Hala, Bladesaint of the Vow": "2026-04-17",
+  "Armory Deck - Ira, Scarlet Revenger": "2025-07-11",
+  "Armory Deck - Malice, Domina of the Dead": "2026-09-18",
+  "Armory Deck - Ser Boltyn, Breaker of Dawn": "2024-07-12",
+  "Bravo - Blitz Deck": "2023-04-07",
+  "Bravo Demo Deck": "2025-08-08",
+  "Bright Lights": "2023-10-06",
+  "Calling - 100th Calling": "2026-10-03",
+  "Calling - High Seas": "2025-05-23",
+  "Classic Battles: Rhinar vs Dorinthea": "2022-05-27",
+  "Compendium of Rathe - Antiquity Pack": "2026-02-13",
+  "Cosplay - 2023": "2023-01-01",
+  "Crucible of War": "2020-08-28",
+  "Dromai - Blitz Deck": "2022-06-24",
+  "Dusk till Dawn": "2023-07-14",
+  "Dynasty": "2022-11-11",
+  "Enigma - Blitz Deck": "2024-05-31",
+  "Everfest": "2022-02-04",
+  "Heavy Hitters": "2024-02-02",
+  "High Seas": "2025-06-06",
+  "History Pack 1": "2022-05-06",
+  "Judge Pack - Season 3": "2024-02-02",
+  "Marketing - Project Blue 2025": "2025-06-06",
+  "Mastery Pack Warrior": "2026-08-07",
+  "Monarch": "2021-05-07",
+  "Omens of the Third Age": "2026-06-05",
+  "Organized Play Support - Artists 2022": "2022-02-11",
+  "Part the Mistveil": "2024-05-31",
+  "Pro Tour - London 2025": "2025-04-11",
+  "Rosetta": "2024-09-20",
+  "Round the Table: TCC x LSS": "2023-09-29",
+  "Smash Palace": "2025-08-08",
+  "Tales of Aria": "2021-09-24",
+  "The Hunted Blitz Deck - Arakni, Web of Deceit": "2025-01-31",
+  "The Hunted Blitz Deck - Cindra": "2025-01-31",
+  "Uprising": "2022-06-24",
+  "Usurp the Shadow Throne": "2026-09-25",
+  "Viserai - Blitz Deck": "2023-04-07",
+  "Welcome to Rathe": "2019-10-11",
+  "Welcome to Rathe - Unlimited": "2020-11-06",
+  "Welcome to Rathe - Unlimited Revised": "2020-11-06",
+  "World Premiere - High Seas": "2025-06-06"
+ }
 }

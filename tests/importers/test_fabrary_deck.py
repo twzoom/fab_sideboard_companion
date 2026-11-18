@@ -771,18 +771,18 @@ def test_deck_from_exports(
 
 @pytest.mark.slow
 def test_dot_style_pdf_builds_the_same_deck(
-    pinned_card_db: CardDatabase,
+    pdf_card_db: CardDatabase,
     cindra_dots_pdf_path: Path,
     cindra_pdf_path: Path,
     cindra_text: str,
 ) -> None:
     """Pitch dots give the matchup lines the decklist's keys (no unknown cards)."""
-    dots = deck_from_exports(pinned_card_db, pdf=parse_pdf_export(cindra_dots_pdf_path))
-    words = deck_from_exports(pinned_card_db, pdf=parse_pdf_export(cindra_pdf_path))
+    dots = deck_from_exports(pdf_card_db, pdf=parse_pdf_export(cindra_dots_pdf_path))
+    words = deck_from_exports(pdf_card_db, pdf=parse_pdf_export(cindra_pdf_path))
     assert dots == words
     assert dots.decklist.sideboard[CardKey("Breaking Point", Pitch.RED)] == 3
     both = deck_from_exports(
-        pinned_card_db,
+        pdf_card_db,
         text=parse_text_export(cindra_text),
         pdf=parse_pdf_export(cindra_dots_pdf_path),
     )

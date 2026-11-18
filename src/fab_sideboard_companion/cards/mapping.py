@@ -10,9 +10,9 @@ card of its own (``Fyendal's Spring Tunic``) is that card, not a back face.
 
 Types are the words of the printed type line (``typebox``); keywords are the
 known keywords among the bold terms of the text (``cards/keywords.py``).
-Legality and bans come from the official card vault snapshot
-(``cards/legality.py``), joined by ``card_id``; a back face takes its fronts'
-status. See ``docs/card_data.md``.
+Legality, bans, Living Legend marks and release dates come from the policy
+rules (``cards/legality.py``), per ``card_id``; a back face takes its fronts'
+(``legality.combine``). See ``docs/card_data.md``.
 """
 
 import re
@@ -23,7 +23,7 @@ from fab_sideboard_companion.cards.keywords import (
     is_specialization,
     parse_keywords,
 )
-from fab_sideboard_companion.cards.legality import LegalityError, VaultCard
+from fab_sideboard_companion.cards.legality import CardFacts, combine, decide
 from fab_sideboard_companion.cards.schema import CardDataError
 from fab_sideboard_companion.domain.cards import (
     CLASSES,
@@ -33,18 +33,12 @@ from fab_sideboard_companion.domain.cards import (
     CardKey,
     to_slug,
 )
-from fab_sideboard_companion.domain.enums import (
-    EquipZone,
-    Format,
-    HandUse,
-    LegalitySource,
-    Pitch,
-)
+from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from fab_sideboard_companion.cards.legality import LegalityIndex, VaultStatus
+    from fab_sideboard_companion.cards.legality import CardLegality, LegalityData
     from fab_sideboard_companion.cards.schema import RawCard, RawFace
 
 _EQUIP_ZONES = {
@@ -94,16 +88,6 @@ _TYPE_LINE_SEPARATORS = frozenset({"-", "\N{EN DASH}", "/", "//"})
 """Separators in a type line; the vault has an en dash on a few tokens."""
 
 _SPLIT_RE = re.compile(r"\s*\|\|\s*")
-
-_SHOWN_MISSING = 10
-"""How many missing card ids an error names."""
-
-_STATUS_RANK: dict[VaultStatus, int] = {
-    "legal": 3,
-    "restricted": 2,
-    "banned": 1,
-    "not legal": 0,
-}
 
 
 def map_pitch(raw_pitch: str) -> Pitch:
@@ -167,24 +151,6 @@ def _single[T](name: str, found: list[T], what: str) -> T | None:
         msg = f"{name}: more than one {what}: {found}"
         raise CardDataError(msg)
     return found[0] if found else None
-
-
-def _vault_legality(
-    vault: VaultCard, *, living_legend: bool
-) -> tuple[dict[Format, bool], dict[Format, bool]]:
-    # "banned" keeps legality (bans are flagged, not hidden); "restricted"
-    # counts as legal. The vault shows a Living Legend as banned or not legal
-    # in CC; it stays "not legal (Living Legend)" here.
-    legality: dict[Format, bool] = {}
-    banned: dict[Format, bool] = {}
-    for fmt in Format:
-        status = vault.status(fmt)
-        retired = fmt is Format.CC and living_legend
-        legality[fmt] = status in {"legal", "restricted"} or (
-            status == "banned" and not retired
-        )
-        banned[fmt] = status == "banned" and not retired
-    return legality, banned
 
 
 def _supertype_words(text: str) -> list[str]:
@@ -284,18 +250,18 @@ def map_named_heroes(face: RawFace, monikers: frozenset[str]) -> frozenset[str]:
 def map_face(
     face: RawFace,
     *,
-    vault: VaultCard,
+    legality: CardLegality,
     back_face_types: frozenset[str] = frozenset(),
     is_back_face: bool = False,
     monikers: frozenset[str] = frozenset(),
 ) -> Card:
     """Map one raw face to a ``Card``.
 
-    ``vault`` is the card's entry in the legality snapshot (a back face: its
-    fronts' combined entry). The double-faced card fields and the hero
-    ``monikers`` (for ``Card.named_heroes``) need the whole card set, so they
-    are passed in (``map_cards`` works them out). ``Card.living_legend`` is
-    set for heroes the vault marks as Living Legends that are not legal in CC.
+    ``legality`` is the card's status (a back face: its fronts' combined
+    status). It, the double-faced card fields and the hero ``monikers`` (for
+    ``Card.named_heroes``) need the whole card set, so they are passed in
+    (``map_cards`` works them out). A ``banned`` status is legal and banned;
+    ``Card.living_legend`` is set for Living Legend heroes only.
 
     Raises:
         CardDataError: if the card names more than one equipment zone or hand
@@ -307,8 +273,6 @@ def map_face(
     if key.name.startswith(PLACEHOLDER_PREFIX):
         types |= {PLACEHOLDER_TYPE}
     keywords = parse_keywords(face.textbox)
-    living_legend = vault.living_legend and "hero" in types
-    legality, banned = _vault_legality(vault, living_legend=living_legend)
     zones = [zone for slug, zone in _EQUIP_ZONES.items() if slug in types]
     hands = [hand for slug, hand in _HAND_USES.items() if slug in types]
     return Card(
@@ -328,55 +292,24 @@ def map_face(
         hand_use=_single(key.name, hands, "hand use"),
         back_face_types=back_face_types,
         is_back_face=is_back_face,
-        living_legend=living_legend and not legality[Format.CC],
-        legality=legality,
-        banned=banned,
-        legality_source=LegalitySource.VAULT,
+        living_legend=legality.living_legend and "hero" in types,
+        legality={fmt: legality.status(fmt) != "not legal" for fmt in Format},
+        banned={fmt: legality.status(fmt) == "banned" for fmt in Format},
+        release_date=legality.release_date,
     )
 
 
-def combined_vault(fronts: list[VaultCard]) -> VaultCard:
-    """Return the legality entry of a back face shared by several fronts.
-
-    Per format the most permissive status of its fronts (legal, restricted,
-    banned, not legal, in that order); a Living Legend only when every front
-    is one. Back faces never count or get sideboarded, so this only keeps
-    their shown status sensible (``Viserai, Usurper`` backs an adult and a
-    young hero).
-    """
-    first = fronts[0]
-    if len(fronts) == 1:
-        return first
-    return first.model_copy(
-        update={
-            "cc": max((front.cc for front in fronts), key=_STATUS_RANK.__getitem__),
-            "sage": max((front.sage for front in fronts), key=_STATUS_RANK.__getitem__),
-            "living_legend": all(front.living_legend for front in fronts),
-        }
+def card_facts(raw: RawCard) -> CardFacts:
+    """Return what the legality rules need to know about a raw card."""
+    words = type_words(raw.front.typebox)
+    return CardFacts(
+        card_id=raw.card_id,
+        key=face_key(raw.front),
+        hero="hero" in words,
+        young="young" in words,
+        rarities=raw.rarities,
+        products=raw.product_names,
     )
-
-
-def _vault_entries(
-    raws: list[RawCard], legality: LegalityIndex
-) -> dict[str, VaultCard]:
-    entries: dict[str, VaultCard] = {}
-    missing: list[str] = []
-    for raw in raws:
-        entry = legality.get(raw.card_id)
-        if entry is None:
-            missing.append(raw.card_id)
-        else:
-            entries[raw.card_id] = entry
-    if missing:
-        shown = ", ".join(missing[:_SHOWN_MISSING])
-        if len(missing) > _SHOWN_MISSING:
-            shown += ", ..."
-        msg = (
-            f"{len(missing)} cards are not in the legality snapshot: {shown}; "
-            "the snapshot is older than the card data"
-        )
-        raise LegalityError(msg)
-    return entries
 
 
 def _put(cards: dict[CardKey, Card], card: Card, what: str) -> None:
@@ -386,7 +319,7 @@ def _put(cards: dict[CardKey, Card], card: Card, what: str) -> None:
 
 
 def map_cards(
-    raw_cards: Iterable[RawCard], legality: LegalityIndex
+    raw_cards: Iterable[RawCard], legality: LegalityData
 ) -> dict[CardKey, Card]:
     """Map raw vault cards to ``Card``s keyed (and deduplicated) by ``CardKey``.
 
@@ -395,13 +328,14 @@ def map_cards(
     docstring; the back faces with one key must be the same face.
 
     Raises:
-        LegalityError: if a card is not in the legality snapshot.
+        LegalityError: if the legality lists don't fit the cards
+            (``legality.decide``).
         CardDataError: if two entries share a key but map to different cards,
             or a card is malformed (see ``map_face``).
 
     """
     raws = list(raw_cards)
-    vault = _vault_entries(raws, legality)
+    status = decide((card_facts(raw) for raw in raws), legality)
     backs: dict[CardKey, list[RawCard]] = {}
     for raw in raws:
         if raw.back is not None:
@@ -413,7 +347,7 @@ def map_cards(
         back_types = frozenset() if raw.back is None else type_words(raw.back.typebox)
         card = map_face(
             raw.front,
-            vault=vault[raw.card_id],
+            legality=status[raw.card_id],
             back_face_types=back_types,
             monikers=monikers,
         )
@@ -428,7 +362,7 @@ def map_cards(
             raise CardDataError(msg)
         card = map_face(
             back,
-            vault=combined_vault([vault[front.card_id] for front in fronts]),
+            legality=combine([status[front.card_id] for front in fronts]),
             is_back_face=True,
             monikers=monikers,
         )

@@ -8,8 +8,10 @@ import pytest
 
 from fab_sideboard_companion.cards.database import (
     CARD_FILE,
+    DATA_FILES,
     DEFAULT_DATA_DIR,
     HASH_FILE,
+    LEGALITY_FILE,
     VERSION_FILE,
     CardDatabase,
     CardDataError,
@@ -17,6 +19,7 @@ from fab_sideboard_companion.cards.database import (
     UnknownCardError,
     card_data_version,
     check_card_data,
+    hash_file_content,
     installed_version,
     loose_name,
     read_hash_file,
@@ -28,6 +31,7 @@ from tests.factories import make_card
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 SAMPLE_CSV = (FIXTURES / "cards_sample.csv").read_bytes()
+SAMPLE_LEGALITY = (FIXTURES / "legality_sample.json").read_bytes()
 
 
 def test_lookup(card_db: CardDatabase) -> None:
@@ -123,11 +127,11 @@ def test_legal_heroes_cc(card_db: CardDatabase) -> None:
     assert "Kano" not in names  # young hero: not CC legal
     assert "Aurora, Shooting Star" not in names  # Living Legend
     assert "Teklovossen, the Mechropotent" not in names  # Demi-Hero back face
-    assert "Kayo, Armed and Dangerous" not in names  # Living Legend per the vault
+    assert "Kayo, Armed and Dangerous" not in names  # Living Legend (policy table)
 
 
 def test_legal_heroes_sage(card_db: CardDatabase) -> None:
-    """Vault legality: Kano is back, Chane/Briar/Oldhim/Oscilio are benched."""
+    """Kano is legal, Chane/Briar/Oldhim/Oscilio are benched (legal + banned)."""
     names = [h.key.name for h in card_db.heroes(Format.SAGE)]
     assert names == ["Kano", "Puffin", "Scurv, Stowaway"]
     for name in ("Chane", "Briar", "Oldhim", "Oscilio"):
@@ -136,7 +140,9 @@ def test_legal_heroes_sage(card_db: CardDatabase) -> None:
         assert hero.banned[Format.SAGE]
 
 
-DIGEST = hashlib.sha256(SAMPLE_CSV).hexdigest()
+FILES = {CARD_FILE: SAMPLE_CSV, LEGALITY_FILE: SAMPLE_LEGALITY}
+SUMS = hash_file_content(FILES)
+DIGEST = hashlib.sha256(SUMS).hexdigest()
 VERSION = card_data_version(dt.date(2026, 11, 15), DIGEST)
 
 
@@ -144,18 +150,19 @@ def test_card_data_version() -> None:
     assert f"vault-2026-11-15-{DIGEST[:8]}" == VERSION
 
 
-def _write_card_data(data_dir: Path, content: bytes = SAMPLE_CSV) -> Path:
-    """Write ``<VERSION>/public_card_data.csv``, its hash file and the snapshot."""
+def test_hash_file_content_covers_both_files_in_order() -> None:
+    lines = SUMS.decode().splitlines()
+    assert [line.split("  ")[1] for line in lines] == list(DATA_FILES)
+    assert lines[0] == f"{hashlib.sha256(SAMPLE_CSV).hexdigest()}  {CARD_FILE}"
+
+
+def _write_card_data(data_dir: Path) -> Path:
+    """Write ``<VERSION>/``: the CSV, ``legality.json`` and their hash file."""
     folder = data_dir / VERSION
     folder.mkdir(parents=True)
-    (folder / CARD_FILE).write_bytes(content)
-    (folder / HASH_FILE).write_text(f"{DIGEST}  {CARD_FILE}\n", encoding="utf-8")
-    snapshot = (FIXTURES / "legality_sample.json").read_bytes()
-    (data_dir / "legality").mkdir()
-    (data_dir / "legality" / "vault.json").write_bytes(snapshot)
-    digest = hashlib.sha256(snapshot).hexdigest()
-    pointer = f"{digest}  legality/vault.json\n"
-    (data_dir / "legality.sha256").write_text(pointer, encoding="utf-8")
+    for name, content in FILES.items():
+        (folder / name).write_bytes(content)
+    (folder / HASH_FILE).write_bytes(SUMS)
     return folder
 
 
@@ -170,11 +177,28 @@ def test_load_checks_and_records_the_version(
     assert not db.get(CardKey("Kano")).banned[Format.SAGE]
 
 
-def test_load_rejects_edited_card_data(tmp_path: Path) -> None:
+@pytest.mark.parametrize("name", DATA_FILES)
+def test_load_rejects_edited_files(tmp_path: Path, name: str) -> None:
     """A truncated or edited file fails before it is parsed."""
     folder = _write_card_data(tmp_path)
-    (folder / CARD_FILE).write_bytes(SAMPLE_CSV[:-10])
-    with pytest.raises(CardDataError, match=r"does not match.*fetch_cards\.py"):
+    (folder / name).write_bytes(FILES[name][:-10])
+    with pytest.raises(CardDataError, match=rf"{name}: SHA-256 .*fetch_cards\.py"):
+        CardDatabase.load(VERSION, base_dir=tmp_path)
+
+
+def test_load_rejects_an_edited_hash_file(tmp_path: Path) -> None:
+    """Hashes that match the files but not the version: edited by hand."""
+    folder = _write_card_data(tmp_path)
+    (folder / HASH_FILE).write_bytes(SUMS + b"\n")
+    with pytest.raises(CardDataError, match=r"SHA256SUMS: SHA-256 .* the version"):
+        CardDatabase.load(VERSION, base_dir=tmp_path)
+
+
+def test_folder_without_legality_lists_fails(tmp_path: Path) -> None:
+    """Card data fetched before T31b has no ``legality.json``: fetch again."""
+    folder = _write_card_data(tmp_path)
+    (folder / LEGALITY_FILE).unlink()
+    with pytest.raises(CardDataError, match=r"legality\.json is missing .*fetch_cards"):
         CardDatabase.load(VERSION, base_dir=tmp_path)
 
 
@@ -202,7 +226,7 @@ def test_load_without_hash_file_fails(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("content", "message"),
     [
-        (f"{'0' * 64}  other.csv\n", "no SHA-256 for public_card_data.csv"),
+        (f"{'0' * 64}  other.csv\n", "public_card_data.csv is missing or not in"),
         ("not-a-hash  public_card_data.csv\n", "expected lines"),
         (f"{'0' * 64}\n", "expected lines"),
     ],
@@ -220,11 +244,17 @@ def test_hash_file_holds_several_files(tmp_path: Path) -> None:
     assert read_hash_file(path) == {"a.json": "0" * 64, "b.csv": "1" * 64}
 
 
-def test_load_without_legality_pointer_fails(tmp_path: Path) -> None:
-    _write_card_data(tmp_path)
-    (tmp_path / "legality.sha256").unlink()
-    with pytest.raises(LegalityError, match="pointer not found"):
-        CardDatabase.load(VERSION, base_dir=tmp_path)
+def test_from_path_reads_the_legality_file(card_db: CardDatabase) -> None:
+    sample = FIXTURES / "legality_sample.json"
+    db = CardDatabase.from_path(FIXTURES / "cards_sample.csv", sample)
+    assert [card.key for card in db] == [card.key for card in card_db]
+
+
+def test_malformed_legality_file_fails(tmp_path: Path) -> None:
+    path = tmp_path / LEGALITY_FILE
+    path.write_text("{}", encoding="utf-8")
+    with pytest.raises(LegalityError, match="not in the expected format"):
+        CardDatabase.from_path(FIXTURES / "cards_sample.csv", path)
 
 
 def test_missing_file_error(tmp_path: Path) -> None:
@@ -234,9 +264,9 @@ def test_missing_file_error(tmp_path: Path) -> None:
         CardDatabase.from_path(tmp_path / CARD_FILE, FIXTURES / "legality_sample.json")
 
 
-def test_check_card_data_returns_the_path(tmp_path: Path) -> None:
+def test_check_card_data_returns_the_folder(tmp_path: Path) -> None:
     folder = _write_card_data(tmp_path)
-    assert check_card_data(tmp_path, VERSION) == folder / CARD_FILE
+    assert check_card_data(tmp_path, VERSION) == folder
 
 
 def test_installed_version_reads_the_version_file(tmp_path: Path) -> None:
@@ -258,8 +288,8 @@ def test_installed_version_blank_file_fails(tmp_path: Path) -> None:
 
 @pytest.mark.slow
 def test_downloaded_data_loads(pinned_card_db: CardDatabase) -> None:
-    """The downloaded card data matches its hash file and loads with the snapshot."""
+    """The downloaded data matches its hash file and loads with its legality."""
     version = installed_version()
     assert pinned_card_db.version == version
-    assert check_card_data(DEFAULT_DATA_DIR, version).name == CARD_FILE
+    assert check_card_data(DEFAULT_DATA_DIR, version).name == version
     assert pinned_card_db.get(CardKey("Kano")).is_hero

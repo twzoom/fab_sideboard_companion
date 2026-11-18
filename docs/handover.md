@@ -42,7 +42,8 @@ the source of truth; this file is the short version. The working process is the 
 
 - M5: "review pending" needs its own marker (syncs update `Deck.card_db_version`).
 - Card names now match loosely when unique (T31a), so accents in Fabrary exports (e.g. "Olé") no longer matter.
-- Card data comes from the official card vault CSV since T31a (downloaded at setup, `docs/card_data.md`); legality
-  is still the 2026-11-11 vault snapshot until T31b.
+- Card data comes from the official card vault CSV since T31a (downloaded at setup, `docs/card_data.md`); since
+  T31b the same fetch builds legality, bans and release dates from LSS's policy pages and the vault's products
+  list (`legality.json`); the committed vault snapshot is gone.
 - Owner rules: no real Fabrary deck links or ids in the repo (placeholder `01ARZ3NDEKTSV4RRFFQ69G5FAV`); no
   personal data from PDF exports.

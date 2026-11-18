@@ -1,136 +1,374 @@
-"""Tests for the official card vault legality snapshot."""
+"""Tests for the legality rules (policy lists, rarities, release dates)."""
 
-import hashlib
+import datetime as dt
 import json
+from dataclasses import replace
 from pathlib import Path
-from typing import Any
 
 import pytest
-from pydantic import ValidationError
 
+from fab_sideboard_companion.cards.database import (
+    DEFAULT_DATA_DIR,
+    LEGALITY_FILE,
+    CardDatabase,
+)
 from fab_sideboard_companion.cards.legality import (
+    KNOWN_RARITIES,
+    PAGE_NAME_ALIASES,
+    CardFacts,
+    CardLegality,
+    LegalityData,
     LegalityError,
-    LegalityIndex,
-    VaultCard,
-    load_pinned_snapshot,
-    load_snapshot,
-    parse_snapshot,
-    pinned_snapshot_path,
+    combine,
+    decide,
+    dump_legality_data,
+    load_legality_data,
+    parse_legality_data,
 )
-from fab_sideboard_companion.domain.enums import Format
+from fab_sideboard_companion.cards.policy import PolicyLists
+from fab_sideboard_companion.cards.schema import load_raw_cards
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import Format, Pitch
+from tests.factories import downloaded_card_csv
 
-FIXTURES = Path(__file__).parents[1] / "fixtures"
-SAMPLE = FIXTURES / "legality_sample.json"
-PINNED_DIR = Path(__file__).parents[2] / "data" / "cards"
-NOT_LEGAL_HEROES = (
-    "Brutus, Summa Rudis",
-    "Ruu'di, Gem Keeper",
-    "Taipanis, Dracai of Judgement",
-    "The Librarian, Magister of History",
-    "Theryon, Magister of Justice",
-)
-"""Heroes legal in neither CC nor SAGE and not Living Legends (owner-verified)."""
+SAMPLE = Path(__file__).parents[1] / "fixtures" / "legality_sample.json"
+DAY = dt.date(2025, 1, 31)
+LATER = dt.date(2027, 2, 12)
+CURLY = "\N{RIGHT SINGLE QUOTATION MARK}"
 
 
-def _vault(name: str, pitch: int = 0, **fields: object) -> VaultCard:
-    data: dict[str, Any] = {
-        "card_id": name.lower(),
-        "name": name,
-        "pitch": pitch,
-        "cc": "legal",
-        "sage": "legal",
+def _fact(
+    name: str,
+    pitch: Pitch = Pitch.WHITE,
+    *,
+    rarity: str = "common",
+    kind: str = "card",
+    products: tuple[str, ...] = ("Set",),
+) -> CardFacts:
+    """Facts of a card; ``kind`` is ``card``, ``hero`` or ``young`` (hero)."""
+    return CardFacts(
+        card_id=f"{name}-{int(pitch)}",
+        key=CardKey(name, pitch),
+        hero=kind != "card",
+        young=kind == "young",
+        rarities=frozenset({rarity}),
+        products=frozenset(products),
+    )
+
+
+def _data(**policy: object) -> LegalityData:
+    lists = {
+        "special_use_promos": [],
+        "living_legends": [],
+        "cc_banned": [],
+        "benched": [],
+        "sage_banned": [],
+    } | policy
+    content = {
+        "policy": lists,
+        "release_dates": {"Set": DAY.isoformat(), "Next Set": LATER.isoformat()},
     }
-    return VaultCard.model_validate(data | fields)
+    return parse_legality_data(json.dumps(content).encode())
 
 
-def test_index_looks_up_card_ids() -> None:
-    index = LegalityIndex([_vault("Comet Storm||Shock", 1, sage="banned")])
-    card = index.get("comet storm||shock")
-    assert card is not None
-    assert card.status(Format.SAGE) == "banned"
-    assert card.status(Format.CC) == "legal"
-    assert index.get("comet-storm--shock-2") is None
-    assert len(index) == 1
+FACTS = [
+    _fact("Common Card"),
+    _fact("Majestic Card", rarity="majestic"),
+    _fact("Super Rare Card", rarity="super-rare"),
+    _fact("Promo Card", rarity="promo"),
+    _fact("Marvel Card", rarity="marvel"),
+    _fact("Token Card", rarity="token"),
+    _fact("Basic Card", rarity="basic"),
+    _fact("Young Hero", rarity="token", kind="young"),
+    _fact("Young Hero, the Adult", rarity="majestic", kind="hero"),
+    _fact("Retired, Hero", rarity="majestic", kind="hero"),
+    _fact("Retired Weapon", rarity="rare"),
+    _fact("Promo Hero, Not Legal", rarity="promo", kind="hero"),
+    _fact("Ball Lightning", Pitch.RED),
+    _fact("Ball Lightning", Pitch.YELLOW),
+    _fact("Ball Lightning", Pitch.BLUE),
+    _fact("Snapback", rarity="rare"),
+    _fact("Fiddler's Green"),
+    _fact("Benched", rarity="basic", kind="young"),
+    _fact("Benched, Grown Up", rarity="majestic", kind="hero"),
+    _fact("Benched Again", rarity="basic", kind="young"),
+    replace(_fact("Olé", Pitch.BLUE, rarity="rare"), card_id="ol-3"),
+    replace(
+        _fact("Olé", Pitch.BLUE, rarity="promo", products=("Next Set",)),
+        card_id="ole-3",
+    ),
+    _fact("New Card", products=("Next Set",)),
+    _fact("Reprint", products=("Next Set", "Set")),
+]
+POLICY = {
+    "special_use_promos": ["Promo Card", "Promo Hero, Not Legal"],
+    "living_legends": [
+        {"hero": "Retired, Hero", "weapons": ["Retired Weapon"]},
+        {"hero": "Young Hero, the Adult", "weapons": []},
+    ],
+    "cc_banned": [{"name": "Ball Lightning", "pitch": 2}, {"name": "Young Hero"}],
+    "benched": ["Benched"],
+    "sage_banned": [
+        {"name": "Ball Lightning"},
+        {"name": f"Fiddler{CURLY}s Green"},
+        {"name": "Retired Weapon"},
+    ],
+}
+EXPECTED = {  # card id: (CC, SAGE, Living Legend)
+    "Common Card-0": ("legal", "legal", False),
+    "Majestic Card-0": ("legal", "not legal", False),
+    "Super Rare Card-0": ("legal", "not legal", False),  # owner: SR is not rare
+    "Promo Card-0": ("not legal", "not legal", False),  # special use promo
+    "Marvel Card-0": ("legal", "not legal", False),
+    "Token Card-0": ("legal", "legal", False),
+    "Basic Card-0": ("legal", "legal", False),
+    "Young Hero-0": ("not legal", "legal", False),  # CC ban on a young hero
+    "Young Hero, the Adult-0": ("not legal", "not legal", True),
+    "Retired, Hero-0": ("not legal", "not legal", True),
+    "Retired Weapon-0": ("not legal", "banned", False),
+    "Promo Hero, Not Legal-0": ("not legal", "not legal", False),
+    "Ball Lightning-1": ("legal", "banned", False),
+    "Ball Lightning-2": ("banned", "banned", False),  # "(Yellow)": one pitch
+    "Ball Lightning-3": ("legal", "banned", False),
+    "Snapback-0": ("legal", "legal", False),
+    "Fiddler's Green-0": ("legal", "banned", False),  # curly apostrophe
+    "Benched-0": ("not legal", "banned", False),
+    "Benched, Grown Up-0": ("legal", "not legal", False),
+    "Benched Again-0": ("not legal", "legal", False),
+    "ol-3": ("legal", "legal", False),  # Olé's two ids pool their printings
+    "ole-3": ("legal", "legal", False),
+    "New Card-0": ("legal", "legal", False),
+    "Reprint-0": ("legal", "legal", False),
+}
 
 
-def test_index_rejects_a_card_id_listed_twice() -> None:
-    with pytest.raises(LegalityError, match="twice"):
-        LegalityIndex([_vault("Olé", 3), _vault("Ole", 3, card_id="olé")])
+def test_cc_sage_rules() -> None:
+    """CC and SAGE status, Living Legends and release dates per card id."""
+    result = decide(FACTS, _data(**POLICY))
+    actual = {
+        card_id: (legality.cc, legality.sage, legality.living_legend)
+        for card_id, legality in result.items()
+    }
+    assert actual == EXPECTED
+    assert result["Common Card-0"].release_date == DAY
+    assert result["New Card-0"].release_date == LATER  # unreleased: still legal
+    assert result["Reprint-0"].release_date == DAY  # the earliest printing
+    assert result["ole-3"].release_date == result["ol-3"].release_date == DAY
 
 
-def test_index_keeps_same_named_cards_apart() -> None:
-    """The vault lists Olé (blue) twice, as ``ol-3`` and ``ole-3``."""
-    index = LegalityIndex([_vault("Olé", 3, card_id="ol-3"), _vault("Olé", 3)])
-    assert len(index) == 2
+def test_super_rare_with_a_rare_printing_is_sage_legal() -> None:
+    fact = CardFacts(
+        card_id="x",
+        key=CardKey("X"),
+        hero=False,
+        young=False,
+        rarities=frozenset({"super-rare", "rare"}),
+        products=frozenset({"Set"}),
+    )
+    assert decide([fact], _data())["x"].sage == "legal"
+
+
+def test_alias_fixes_a_page_typo() -> None:
+    facts = [_fact("Briar, Warden of Thorns", rarity="majestic", kind="hero")]
+    data = _data(living_legends=[{"hero": "Briar, Warden of Thorn", "weapons": []}])
+    assert decide(facts, data)["Briar, Warden of Thorns-0"].living_legend
+
+
+def test_benched_entry_falls_back_to_the_young_heroes_moniker() -> None:
+    facts = [
+        _fact("Arakni, Web of Deceit", rarity="basic", kind="young"),
+        _fact("Arakni, Huntsman", rarity="majestic", kind="hero"),
+    ]
+    result = decide(facts, _data(benched=["Arakni"]))
+    assert result["Arakni, Web of Deceit-0"].sage == "banned"
 
 
 @pytest.mark.parametrize(
-    "fields",
-    [{"cc": "suspended"}, {"pitch": 5}, {"pitch": None}, {"extra": 1}],
+    ("policy", "message"),
+    [
+        (
+            {"special_use_promos": ["Nope"]},
+            r"special use promos page: 'Nope' matches no card \(a typo",
+        ),
+        (
+            {"living_legends": [{"hero": "Nope", "weapons": []}]},
+            "Classic Constructed, Living Legend Heroes: 'Nope' matches no card",
+        ),
+        (
+            {"living_legends": [{"hero": "Retired, Hero", "weapons": ["Nope"]}]},
+            "Living Legend Heroes: 'Nope' matches no card",
+        ),
+        (
+            {"living_legends": [{"hero": "Common Card", "weapons": []}]},
+            "Living Legend Heroes: 'Common Card' is not a hero",
+        ),
+        (
+            {"cc_banned": [{"name": "Nope"}]},
+            "Classic Constructed, Banned: 'Nope' matches no card",
+        ),
+        (
+            {"cc_banned": [{"name": "Common Card", "pitch": 1}]},
+            "Classic Constructed, Banned: 'Common Card' has no red card",
+        ),
+        ({"sage_banned": [{"name": "Nope"}]}, "Silver Age, Banned: 'Nope'"),
+        (
+            {"benched": ["Nope"]},
+            "Benched heroes: 'Nope' names no hero card and 0 young heroes",
+        ),
+        ({"benched": ["Snapback"]}, "Benched heroes: 'Snapback' is not a hero"),
+    ],
 )
-def test_vault_card_is_strict(fields: dict[str, object]) -> None:
-    with pytest.raises(ValidationError):
-        VaultCard.model_validate(_vault("Kano").model_dump() | fields)
+def test_unmatched_names_fail_loudly(policy: dict[str, object], message: str) -> None:
+    with pytest.raises(LegalityError, match=message):
+        decide(FACTS, _data(**policy))
 
 
-def test_sample_snapshot_parses() -> None:
-    snapshot = load_snapshot(SAMPLE)
-    assert snapshot.fetched == "2026-11-11"
-    index = LegalityIndex(snapshot.cards)
-    chane = index.get("chane")
-    assert chane is not None
-    assert (chane.sage, chane.checked) == ("banned", True)
+def test_a_name_matching_several_cards_loosely_fails() -> None:
+    facts = [_fact("Bolt'n Shot"), _fact("Boltn Shot")]
+    with pytest.raises(LegalityError, match="'BOLTN SHOT' matches several cards"):
+        decide(facts, _data(special_use_promos=["BOLTN SHOT"]))
 
 
-def test_snapshot_date_is_checked() -> None:
-    data = json.loads(SAMPLE.read_bytes()) | {"fetched": "11/11/2026"}
-    with pytest.raises(ValidationError):
-        parse_snapshot(json.dumps(data).encode())
+def test_benched_moniker_of_several_young_heroes_fails() -> None:
+    facts = [
+        _fact("Kano, Young", rarity="basic", kind="young"),
+        _fact("Kano, Younger", rarity="basic", kind="young"),
+    ]
+    with pytest.raises(LegalityError, match="2 young heroes by moniker"):
+        decide(facts, _data(benched=["Kano"]))
 
 
-def _pin(directory: Path, content: bytes, digest: str | None = None) -> None:
-    (directory / "legality").mkdir()
-    (directory / "legality" / "vault.json").write_bytes(content)
-    digest = digest or hashlib.sha256(content).hexdigest()
-    pointer = f"{digest}  legality/vault.json\n"
-    (directory / "legality.sha256").write_text(pointer, encoding="utf-8")
+def test_product_without_a_release_date_fails() -> None:
+    facts = [_fact("A", products=("Set", "Unknown")), _fact("B", products=("Unknown",))]
+    with pytest.raises(
+        LegalityError, match=r"no release date for 1 products .*'Unknown' \(A-0, B-0\)"
+    ):
+        decide(facts, _data())
 
 
-def test_load_pinned_snapshot(tmp_path: Path) -> None:
-    _pin(tmp_path, SAMPLE.read_bytes())
-    assert load_pinned_snapshot(tmp_path) == load_snapshot(SAMPLE)
+def test_combine_is_the_most_permissive() -> None:
+    adult = CardLegality("legal", "not legal", living_legend=False, release_date=DAY)
+    young = CardLegality("not legal", "banned", living_legend=True, release_date=LATER)
+    both = combine([adult, young])
+    assert (both.cc, both.sage, both.living_legend) == ("legal", "banned", False)
+    assert both.release_date == DAY
+    assert combine([young]) is young
+    assert both.status(Format.CC) == "legal"
+    assert both.status(Format.SAGE) == "banned"
 
 
-def test_pinned_snapshot_edited_by_hand_fails(tmp_path: Path) -> None:
-    _pin(tmp_path, SAMPLE.read_bytes(), digest="0" * 64)
-    with pytest.raises(LegalityError, match="SHA-256 mismatch"):
-        load_pinned_snapshot(tmp_path)
+def test_legality_data_round_trip(tmp_path: Path) -> None:
+    data = load_legality_data(SAMPLE)
+    content = dump_legality_data(data)
+    assert content == SAMPLE.read_bytes()  # the sample is written by dump
+    assert parse_legality_data(content) == data
+    path = tmp_path / "legality.json"
+    path.write_bytes(content)
+    assert load_legality_data(path) == data
 
 
-def test_pinned_snapshot_missing_file_fails(tmp_path: Path) -> None:
-    _pin(tmp_path, b"{}")
-    (tmp_path / "legality" / "vault.json").unlink()
-    with pytest.raises(LegalityError, match="not found"):
-        load_pinned_snapshot(tmp_path)
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"[]",
+        b'{"policy": {}, "release_dates": {}}',
+        b'{"policy": null, "release_dates": {"Set": "31 Jan 2025"}}',
+    ],
+)
+def test_malformed_legality_data_fails(content: bytes) -> None:
+    with pytest.raises(LegalityError, match="not in the expected format"):
+        parse_legality_data(content)
 
 
-@pytest.mark.parametrize("pointer", ["", "abc legality/vault.json", "a b c"])
-def test_malformed_pointer_fails(tmp_path: Path, pointer: str) -> None:
-    (tmp_path / "legality.sha256").write_text(pointer, encoding="utf-8")
-    with pytest.raises(LegalityError, match="expected one line"):
-        pinned_snapshot_path(tmp_path)
+def test_policy_lists_are_strict() -> None:
+    with pytest.raises(ValueError, match="pitch"):
+        PolicyLists.model_validate_json(
+            '{"special_use_promos": [], "living_legends": [], "benched": [],'
+            ' "cc_banned": [{"name": "X", "pitch": 4}], "sage_banned": []}'
+        )
 
 
-def test_pinned_snapshot_in_repo_is_intact() -> None:
-    """The committed snapshot matches its pinned hash (it is never hand-edited)."""
-    snapshot = load_pinned_snapshot(PINNED_DIR)
-    by_name = {card.name: card for card in snapshot.cards if card.pitch == 0}
-    for name in ("Chane", "Briar", "Oldhim", "Oscilio"):  # benched (owner-verified)
-        assert by_name[name].sage == "banned"
-    for name in ("Kano", "Kayo", "Ira, Crimson Haze"):  # back in SAGE
-        assert by_name[name].sage == "legal"
-    for name in NOT_LEGAL_HEROES:  # legal in neither format (owner-verified)
-        card = by_name[name]
-        assert (card.cc, card.sage) == ("not legal", "not legal")
-        assert card.checked
-        assert not card.living_legend
+@pytest.mark.slow
+def test_rarities_are_known() -> None:
+    """A new rarity fails here: decide with the owner whether it is SAGE legal."""
+    path = downloaded_card_csv()
+    if path is None:
+        pytest.skip("card data not downloaded (scripts/fetch_cards.py)")
+    rarities = {rarity for raw in load_raw_cards(path) for rarity in raw.rarities}
+    assert rarities <= KNOWN_RARITIES
+
+
+NOT_LEGAL_PROMO_HEROES = (
+    "Brutus, Summa Rudis",
+    "Ruu'di, Gem Keeper",
+    "Taipanis, Dracai of Judgement",
+    "Theryon, Magister of Justice",
+)
+"""Special use promo heroes: legal in neither format (owner-verified, T13a)."""
+
+
+def _downloaded_policy(db: CardDatabase) -> PolicyLists:
+    """Return the policy lists of the downloaded card data ``db`` was loaded from."""
+    assert db.version is not None
+    return load_legality_data(DEFAULT_DATA_DIR / db.version / LEGALITY_FILE).policy
+
+
+@pytest.mark.slow
+def test_downloaded_legality_invariants(pinned_card_db: CardDatabase) -> None:
+    """The real lists and rules (the data changes: invariants, no exact counts)."""
+    policy = _downloaded_policy(pinned_card_db)
+    assert policy.special_use_promos
+    assert policy.living_legends
+    assert policy.cc_banned
+    assert policy.sage_banned
+    for legend in policy.living_legends:
+        (hero,) = pinned_card_db.by_name(
+            PAGE_NAME_ALIASES.get(legend.hero, legend.hero)
+        )
+        assert hero.living_legend
+        assert not hero.legality[Format.CC]
+        for weapon in legend.weapons:
+            assert not any(
+                card.legality[Format.CC] for card in pinned_card_db.by_name(weapon)
+            )
+    for name in NOT_LEGAL_PROMO_HEROES:
+        (hero,) = pinned_card_db.by_name(name)
+        assert not any(hero.legality.values()), name
+    for card in pinned_card_db:
+        assert card.release_date is not None, card.key
+        if card.is_hero and not card.is_back_face:
+            young = "young" in card.types
+            assert not (young and card.legality[Format.CC]), card.key
+            assert not (not young and card.legality[Format.SAGE]), card.key
+        assert not (card.living_legend and not card.is_hero), card.key
+
+
+@pytest.mark.slow
+def test_downloaded_lists_apply(pinned_card_db: CardDatabase) -> None:
+    """Promos are not legal; ban lists and benched heroes ban (real data)."""
+    policy = _downloaded_policy(pinned_card_db)
+    for name in policy.special_use_promos:
+        for card in pinned_card_db.by_name(PAGE_NAME_ALIASES.get(name, name)):
+            assert not any(card.legality.values()), card.key
+    bans = [(Format.CC, entry) for entry in policy.cc_banned]
+    bans += [(Format.SAGE, entry) for entry in policy.sage_banned]
+    for fmt, entry in bans:
+        cards = pinned_card_db.by_name(entry.name)
+        for card in cards:
+            if entry.pitch is None or card.key.pitch == entry.pitch:
+                # Banned, unless not legal anyway (a CC-banned young hero).
+                assert card.banned[fmt] or not card.legality[fmt], card.key
+    for name in policy.benched:
+        # The entry is a hero card's name (``Chane``), else a young hero's
+        # moniker; only that card is benched, not ``Oscilio, Scion of the
+        # Third Age`` for ``Oscilio`` (as in the vault snapshot; owner item).
+        heroes = [
+            card
+            for card in pinned_card_db
+            if card.is_hero
+            and "young" in card.types
+            and card.key.name.split(",", 1)[0] == name
+        ]
+        exact = [card for card in heroes if card.key.name == name] or heroes
+        assert len({card.key.name for card in exact}) == 1, name
+        assert all(card.banned[Format.SAGE] for card in exact), name

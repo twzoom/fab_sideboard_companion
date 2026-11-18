@@ -10,7 +10,7 @@ from fab_sideboard_companion.cards.database import (
 )
 from fab_sideboard_companion.cards.schema import load_raw_cards
 from fab_sideboard_companion.domain.cards import Card, CardKey
-from fab_sideboard_companion.domain.enums import Format, LegalitySource, Pitch
+from fab_sideboard_companion.domain.enums import Format, Pitch
 
 
 def make_card(
@@ -37,7 +37,7 @@ def make_card(
         "living_legend": False,
         "legality": {Format.CC: True},
         "banned": {},
-        "legality_source": LegalitySource.VAULT,
+        "release_date": None,
     }
     return Card.model_validate(fields | overrides)
 

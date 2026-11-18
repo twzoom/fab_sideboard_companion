@@ -1,10 +1,12 @@
 """Tests for deck-level validation."""
 
+import datetime as dt
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import FlagLevel, Format, Pitch
@@ -12,6 +14,7 @@ from fab_sideboard_companion.formats.rules import CC_RULES
 from fab_sideboard_companion.formats.validate import (
     CARD_BANNED,
     CARD_NOT_LEGAL,
+    CARDS_UNRELEASED,
     DECKLIST_TOO_LARGE,
     DECKLIST_UNDER_MAX,
     HERO_BANNED,
@@ -30,12 +33,17 @@ from fab_sideboard_companion.formats.validate import (
     has_moniker,
     legality_flags,
     specializations,
+    unreleased_flag,
     validate_deck,
 )
+from tests.factories import make_card
 
 if TYPE_CHECKING:
-    from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.decklist import ZoneCounts
+    from fab_sideboard_companion.domain.flags import Flag
+
+TODAY = dt.date(2026, 11, 15)
+"""The validation date of the tests: every sample card is released by then."""
 
 DORINTHEA = CardKey("Dorinthea Ironsong")  # Warrior, CC legal
 AURORA = CardKey("Aurora, Shooting Star")  # Elemental Runeblade, Living Legend
@@ -53,7 +61,7 @@ ARCANE_LANTERN = CardKey("Arcane Lantern")  # Generic off-hand
 COPPER_COG = CardKey("Copper Cog", Pitch.BLUE)  # Mechanologist, Unlimited
 DROP_IN_OCEAN = CardKey("A Drop in the Ocean", Pitch.BLUE)  # Mystic, Legendary
 BALL_LIGHTNING = CardKey("Ball Lightning", Pitch.RED)  # Lightning, CC banned
-HALA = CardKey("Hala Goldenhelm")  # Warrior Mentor, CC legal per the vault
+HALA = CardKey("Hala Goldenhelm")  # Warrior Mentor, CC legal
 NEBULA_BLADE = CardKey("Nebula Blade")  # Runeblade 2H weapon, Living Legend
 AETHER_FLARE = CardKey("Aether Flare", Pitch.RED)  # Wizard
 COSMIC_AWAKENING = CardKey("Cosmic Awakening", Pitch.BLUE)  # Mystic
@@ -218,7 +226,7 @@ CASES = [
 @pytest.mark.parametrize("case", CASES, ids=[case.id for case in CASES])
 def test_deck_validation_cases(card_db: CardDatabase, case: Case) -> None:
     deck = DeckList(case.hero, card_db, **case.zones)
-    flags = validate_deck(deck, card_db, Format.CC)
+    flags = validate_deck(deck, card_db, Format.CC, today=TODAY)
     assert {flag.code for flag in flags} == case.expected
     assert all(
         flag.level is (FlagLevel.WARNING if flag.code == UNDER else FlagLevel.ERROR)
@@ -233,7 +241,7 @@ def test_flags_name_the_cards(card_db: CardDatabase) -> None:
         main={AETHER_FLARE: 1},
         demi_heroes={ARAKNI_REDBACK: 1},
     )
-    flags = validate_deck(deck, card_db, Format.CC)
+    flags = validate_deck(deck, card_db, Format.CC, today=TODAY)
     mismatches = {f.subject: f.message for f in flags if f.code == SUPERTYPE_MISMATCH}
     assert mismatches == {
         str(AETHER_FLARE): (
@@ -381,7 +389,7 @@ def test_has_moniker(
 def test_sage_not_yet_supported(card_db: CardDatabase) -> None:
     deck = DeckList(DORINTHEA, card_db, main=LEGAL_MAIN)
     with pytest.raises(NotImplementedError, match="T66"):
-        validate_deck(deck, card_db, Format.SAGE)
+        validate_deck(deck, card_db, Format.SAGE, today=TODAY)
 
 
 def test_hero_restriction_flag(card_db: CardDatabase) -> None:
@@ -393,7 +401,9 @@ def test_hero_restriction_flag(card_db: CardDatabase) -> None:
         default_loadout={ALLUVION: 1},
     )
     flags = [
-        f for f in validate_deck(deck, card_db, Format.CC) if f.code == HERO_RESTRICTION
+        f
+        for f in validate_deck(deck, card_db, Format.CC, today=TODAY)
+        if f.code == HERO_RESTRICTION
     ]
     assert all(f.level is FlagLevel.ERROR for f in flags)
     assert sorted(f.subject for f in flags) == sorted(
@@ -414,3 +424,42 @@ def test_hero_restriction_ignores_other_heroes_and_non_deck_cards(
     for key in (ALLUVION, PARRY_BLADE, ARAKNI_REDBACK):
         flags = card_pool_flags(card_db.get(key), emperor)
         assert HERO_RESTRICTION not in {f.code for f in flags}
+
+
+def test_unreleased_warning_until_release_date(card_db: CardDatabase) -> None:
+    """Unreleased cards are legal; a warning names them until their release."""
+    cards = {card.key: card for card in card_db}
+    hero_day, card_day = dt.date(2027, 2, 5), dt.date(2027, 2, 12)
+    cards[DORINTHEA] = cards[DORINTHEA].model_copy(update={"release_date": hero_day})
+    cards[SINK_BELOW] = cards[SINK_BELOW].model_copy(update={"release_date": card_day})
+    db = CardDatabase(cards)
+    deck = DeckList(DORINTHEA, db, main=LEGAL_MAIN)
+    assert SINK_BELOW in deck.main
+
+    def unreleased(today: dt.date) -> list[Flag]:
+        flags = validate_deck(deck, db, Format.CC, today=today)
+        assert {flag.code for flag in flags} <= {UNDER, CARDS_UNRELEASED}
+        return [flag for flag in flags if flag.code == CARDS_UNRELEASED]
+
+    (before,) = unreleased(dt.date(2027, 2, 4))
+    assert before.level is FlagLevel.WARNING
+    assert before.subject == "decklist"
+    assert before.message == (
+        "Not released yet: Dorinthea Ironsong on 2027-02-05, "
+        "Sink Below (red) on 2027-02-12"
+    )
+    (between,) = unreleased(hero_day)  # the hero is out on its release day
+    assert between.message == "Not released yet: Sink Below (red) on 2027-02-12"
+    assert between.fingerprint != before.fingerprint  # a new ack is needed
+    assert unreleased(card_day) == []
+
+
+def test_unreleased_flag_ignores_unknown_dates() -> None:
+    undated = make_card("Undated")
+    later = make_card("Later", release_date=dt.date(2027, 1, 1))
+    assert unreleased_flag([undated], TODAY) is None
+    flag = unreleased_flag([undated, later], TODAY, subject="matchup")
+    assert flag is not None
+    assert flag.subject == "matchup"
+    assert flag.message == "Not released yet: Later (red) on 2027-01-01"
+    assert unreleased_flag([later], dt.date(2027, 1, 1)) is None

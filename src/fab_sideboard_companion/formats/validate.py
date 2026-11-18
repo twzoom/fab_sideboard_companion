@@ -1,8 +1,9 @@
 """Deck-level validation: hero, decklist size, copy limits, legality, card pool.
 
 ``validate_deck`` checks a whole decklist. The per-card helpers
-(``legality_flags``, ``copy_limit``, ``copy_limit_flag``) are public so that
-matchup validation (T42) reuses the same checks and flag codes.
+(``legality_flags``, ``copy_limit``, ``copy_limit_flag``, ``unreleased_flag``)
+are public so that matchup validation (T42) reuses the same checks and flag
+codes.
 
 Card-pool rules (Flesh and Blood Comprehensive Rules, rules.fabtcg.com):
 
@@ -22,6 +23,8 @@ Card-pool rules (Flesh and Blood Comprehensive Rules, rules.fabtcg.com):
   applied (``domain/hero_restrictions.py``), to deck cards, not equipment.
 * 8.3.21a / 8.3.46a: Ephemeral and Incarnate cards can't be in the card-pool.
 * 8.3.6 Legendary: one copy; 8.3.40 Unlimited: any number of copies.
+* Unreleased cards (owner decision 2026-11-15): legal, but a warning names
+  them and their release dates until the day they are released.
 """
 
 from typing import TYPE_CHECKING
@@ -33,6 +36,9 @@ from fab_sideboard_companion.domain.hero_restrictions import restriction_violate
 from fab_sideboard_companion.formats.rules import rules_for
 
 if TYPE_CHECKING:
+    import datetime as dt
+    from collections.abc import Iterable
+
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card
     from fab_sideboard_companion.domain.decklist import DeckList
@@ -52,6 +58,7 @@ NAMED_HERO_MISMATCH = "deck.named_hero_mismatch"
 MENTOR_NEEDS_YOUNG_HERO = "deck.mentor_needs_young_hero"
 NOT_IN_CARD_POOL = "deck.not_in_card_pool"
 HERO_RESTRICTION = "deck.hero_restriction"
+CARDS_UNRELEASED = "deck.cards_unreleased"
 
 DECKLIST_SUBJECT = "decklist"
 
@@ -125,6 +132,39 @@ def copy_limit_flag(card: Card, count: int, rules: FormatRules) -> Flag | None:
         f"{count} copies of {card.key}, at most {limit} allowed{legendary}",
         str(card.key),
         condition={"card": card.key, "count": count, "max": limit},
+    )
+
+
+def unreleased_flag(
+    cards: Iterable[Card], today: dt.date, subject: str = DECKLIST_SUBJECT
+) -> Flag | None:
+    """Return a warning naming the cards not released on ``today``, or None.
+
+    ``today`` is the system date (callers pass it; tests pass a fixed one).
+    Unreleased cards are legal (owner decision 2026-11-15), so this is a
+    warning, and it goes away on the release date. The condition is the cards
+    with their release dates, so an acknowledgment lasts until that set
+    changes.
+    """
+    unreleased = {
+        card.key: card.release_date
+        for card in cards
+        if card.release_date is not None and not card.released_by(today)
+    }
+    if not unreleased:
+        return None
+    named = ", ".join(
+        f"{key} on {date.isoformat()}"
+        for key, date in sorted(unreleased.items(), key=lambda item: item[::-1])
+    )
+    return Flag.create(
+        FlagLevel.WARNING,
+        CARDS_UNRELEASED,
+        f"Not released yet: {named}",
+        subject,
+        condition={
+            "cards": {key: date.isoformat() for key, date in unreleased.items()}
+        },
     )
 
 
@@ -271,16 +311,20 @@ def _size_flags(total: int, rules: FormatRules) -> list[Flag]:
     return []
 
 
-def validate_deck(decklist: DeckList, db: CardDatabase, fmt: Format) -> FlagSet:
-    """Validate a decklist against the rules of ``fmt``.
+def validate_deck(
+    decklist: DeckList, db: CardDatabase, fmt: Format, *, today: dt.date
+) -> FlagSet:
+    """Validate a decklist against the rules of ``fmt`` on the date ``today``.
 
     Flags: hero legality (``HERO_NOT_LEGAL``, ``HERO_BANNED``), decklist size
     (``DECKLIST_TOO_LARGE`` error, ``DECKLIST_UNDER_MAX`` warning), copy limits
     over all zones (``TOO_MANY_COPIES``), card legality (``CARD_NOT_LEGAL``,
-    ``CARD_BANNED``) and card-pool fit (``SUPERTYPE_MISMATCH``,
+    ``CARD_BANNED``), card-pool fit (``SUPERTYPE_MISMATCH``,
     ``SPECIALIZATION_MISMATCH``, ``NAMED_HERO_MISMATCH``,
-    ``MENTOR_NEEDS_YOUNG_HERO``, ``NOT_IN_CARD_POOL``, ``HERO_RESTRICTION``).
-    The match-deck size is a matchup check (T42).
+    ``MENTOR_NEEDS_YOUNG_HERO``, ``NOT_IN_CARD_POOL``, ``HERO_RESTRICTION``)
+    and cards (hero included) not released on ``today`` (``CARDS_UNRELEASED``
+    warning). ``today`` is the system date; tests pass a fixed one. The
+    match-deck size is a matchup check (T42).
 
     Raises:
         NotImplementedError: for a format without rules yet (SAGE, T66).
@@ -298,11 +342,16 @@ def validate_deck(decklist: DeckList, db: CardDatabase, fmt: Format) -> FlagSet:
         + decklist.side_equipment
         + decklist.demi_heroes
     )
+    cards = [hero]
     for key in sorted(keys):
         card = db.get(key)
+        cards.append(card)
         limit_flag = copy_limit_flag(card, decklist.total_copies(key), rules)
         if limit_flag is not None:
             flags.append(limit_flag)
         flags += legality_flags(card, fmt)
         flags += card_pool_flags(card, hero)
+    unreleased = unreleased_flag(cards, today)
+    if unreleased is not None:
+        flags.append(unreleased)
     return FlagSet(flags)

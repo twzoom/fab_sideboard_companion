@@ -1,5 +1,6 @@
 """Tests for the screens' door to the library (``ui/services.py``)."""
 
+import datetime as dt
 import importlib
 import sys
 from collections import Counter
@@ -24,7 +25,10 @@ from fab_sideboard_companion.domain.enums import (
     Pitch,
     PitchDisplay,
 )
-from fab_sideboard_companion.formats.validate import DECKLIST_UNDER_MAX
+from fab_sideboard_companion.formats.validate import (
+    CARDS_UNRELEASED,
+    DECKLIST_UNDER_MAX,
+)
 from fab_sideboard_companion.importers import ImportFailedError
 from fab_sideboard_companion.store import db as store_db
 from fab_sideboard_companion.store import repo, throwaway_db
@@ -216,6 +220,23 @@ def test_deck_view_with_a_loadout_choice(
     assert services.loadout_choice_needed(staged.decklist, Counter({PARRY: 1})) is None
 
 
+def test_deck_checks_warn_about_cards_unreleased_on_the_system_date(
+    library: services.Library,
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    deck_id = import_new(text_export())
+    flags = services.deck_view(deck_id).flags
+    assert flags is not None
+    assert CARDS_UNRELEASED not in {flag.code for flag in flags}
+    assert services.today() == dt.datetime.now().astimezone().date()
+    monkeypatch.setattr(services, "today", lambda: dt.date(2000, 1, 1))
+    flags = services.deck_view(deck_id).flags
+    assert flags is not None
+    (unreleased,) = [flag for flag in flags if flag.code == CARDS_UNRELEASED]
+    assert unreleased.message.startswith("Not released yet: ")
+
+
 def test_sage_deck_has_no_checks_yet(
     library: services.Library, db: CardDatabase
 ) -> None:
@@ -299,10 +320,10 @@ def test_open_library_upgrades_once_per_file(tmp_path: Path) -> None:
 
 @pytest.mark.slow
 def test_dropped_dot_style_pdf_parses(
-    monkeypatch: pytest.MonkeyPatch, engine: Engine, pinned_card_db: CardDatabase
+    monkeypatch: pytest.MonkeyPatch, engine: Engine, pdf_card_db: CardDatabase
 ) -> None:
     """A PDF with pitch dots reads like one with colour words (M1 check)."""
-    found = services.Library(engine, pinned_card_db)
+    found = services.Library(engine, pdf_card_db)
     monkeypatch.setattr(services, "library", lambda: found)
     data = (FABRARY / "cindra_dots.pdf").read_bytes()
     parsed = services.parse_inputs(None, DroppedFile("cindra.pdf", len(data), data))
@@ -314,10 +335,10 @@ def test_dropped_dot_style_pdf_parses(
 
 @pytest.mark.slow
 def test_dropped_pdf_with_name_images_parses(
-    monkeypatch: pytest.MonkeyPatch, engine: Engine, pinned_card_db: CardDatabase
+    monkeypatch: pytest.MonkeyPatch, engine: Engine, pdf_card_db: CardDatabase
 ) -> None:
     """Names the PDF prints as images are read with OCR (M1 check)."""
-    found = services.Library(engine, pinned_card_db)
+    found = services.Library(engine, pdf_card_db)
     monkeypatch.setattr(services, "library", lambda: found)
     data = (FABRARY / "name_images.pdf").read_bytes()
     parsed = services.parse_inputs(None, DroppedFile("names.pdf", len(data), data))

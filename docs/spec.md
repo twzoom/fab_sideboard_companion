@@ -403,8 +403,10 @@ Meta shifts reach the tool through card-database updates, which are applied only
 | CC: hero hits Living Legend, or is banned outright | Matchup archived, not deleted. Restored automatically, with a notice, if the hero becomes legal again.                                                                                                                                                                                               |
 | SAGE: hero sits out a season                       | Matchup archived for that season and restored automatically, with a notice, when the hero returns. In Silver Age, community votes and a development pick remove some heroes for one season ([StarCityGames](https://articles.starcitygames.com/?p=189903)).                                          |
 
-Legality and bans come from a pinned snapshot of the official card vault (the community card data lags behind for
-legality); a small hand-maintained override file fills any gap.
+Legality and bans are built at setup, with the card data, from Legend Story Studios' card legality policy pages
+(Living Legends, ban lists, benched heroes, special use promos) and card rarities; release dates come from the
+official card vault's products list, and unreleased cards are legal with a warning until their release date
+(`docs/card_data.md`). A small hand-maintained override file fills any gap.
 
 ## Turn order
 
@@ -551,12 +553,11 @@ review arrives in M5.
   per-matchup card counts. The API is firewalled against non-browser clients, so the tool reads the PDF export,
   which carries the same changes (as +/− lines against the default), turn order, size and notes.
 * \[x] Does the card database track Silver Age legality, bans and season sit-outs, or is an override file needed?
-  The community data set does, but lags behind (v8.2.0 has the SAGE heroes backwards). Legality and bans for CC
-  and SAGE now come from a pinned snapshot of the official card vault (cardvault.fabtcg.com), which matches the
-  current bench; since T31a the card data itself also comes from the vault (its CSV), T31b moves legality to
-  LSS's policy pages. Neither source tells a season sit-out from a
-  ban (benched heroes show as banned), so the override file layers over the vault legality for post-snapshot
-  changes and sit-out vs ban (see `docs/card_data.md`).
+  The community data set does, but lags behind (v8.2.0 has the SAGE heroes backwards). Since T31b, legality and
+  bans for CC and SAGE are built at setup from LSS's card legality policy pages (with the card data from the
+  official card vault's CSV, T31a). The page lists benched heroes in their own table (kept apart in
+  `legality.json`), but cards show them as SAGE banned, as the earlier vault snapshot did; the override file
+  (T67) still layers over the result (see `docs/card_data.md`).
 * \[ ] Which data does fablazing expose, and on what terms?
 * \[x] Does Fabrary's deck data mark which equipment and weapons are in the main deck (the default loadout)?
   The API has main and sideboard counts per card but no separate loadout marker (a main deck may hold two heads).

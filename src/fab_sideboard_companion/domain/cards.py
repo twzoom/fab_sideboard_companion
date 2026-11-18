@@ -1,17 +1,12 @@
 """Card identity and card model."""
 
+import datetime as dt
 from dataclasses import dataclass
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict
 
-from fab_sideboard_companion.domain.enums import (
-    EquipZone,
-    Format,
-    HandUse,
-    LegalitySource,
-    Pitch,
-)
+from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
 
 
 @dataclass(frozen=True, order=True, slots=True)
@@ -139,8 +134,8 @@ class Card(BaseModel):
     defense are ``None`` when the card has none or a variable value.
 
     ``living_legend`` is True for a hero that is a Living Legend in CC (retired
-    from play; M5 auto-archives its matchups). Only heroes carry it: the other
-    Living Legend cards (e.g. ``Nebula Blade``) are just not CC legal. It does
+    from play; M5 auto-archives its matchups). Only heroes carry it: their
+    signature weapons (e.g. ``Nebula Blade``) are just not CC legal. It does
     not change ``legality``, which already excludes Living Legends.
 
     ``hybrid_supertypes`` holds the two supertype sets of a hybrid card
@@ -156,9 +151,15 @@ class Card(BaseModel):
     ``legality`` and ``banned`` are per format; a format missing from a dict
     means not legal / not banned. A banned card keeps ``legality`` True; a card
     that is not legal (e.g. a young hero in CC, a Living Legend) is not also
-    marked banned. ``legality_source`` says whether they come from the official
-    card vault snapshot or, for cards the snapshot lacks, the community data. The model is frozen but not hashable (it holds
-    dicts): use ``key`` for identity.
+    marked banned. Both come from LSS's policy pages (``cards/legality.py``).
+
+    ``release_date`` is the earliest release date of the products the card is
+    printed in; a card is legal before it (owner decision 2026-11-15), and deck
+    validation warns while it is unreleased (``released_by``). ``None`` means
+    unknown (test cards) and counts as released.
+
+    The model is frozen but not hashable (it holds dicts): use ``key`` for
+    identity.
     """
 
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
@@ -182,7 +183,11 @@ class Card(BaseModel):
     living_legend: bool
     legality: dict[Format, bool]
     banned: dict[Format, bool]
-    legality_source: LegalitySource
+    release_date: dt.date | None
+
+    def released_by(self, today: dt.date) -> bool:
+        """Whether the card is released on ``today`` (or has no release date)."""
+        return self.release_date is None or self.release_date <= today
 
     @property
     def supertypes(self) -> frozenset[str]:

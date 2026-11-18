@@ -1,36 +1,67 @@
-"""Download the card data from Legend Story Studios' official card vault.
+"""Download the card data and build its legality lists.
 
-Fetches ``public_card_data.csv`` (the "Download Card Data" link on
-https://cardvault.fabtcg.com) into ``data/cards/<version>/`` with a local
-``SHA256SUMS`` file, and records the version in ``data/cards/VERSION``. Run it
-with ``uv run python scripts/fetch_cards.py``.
+Run it with ``uv run python scripts/fetch_cards.py``. One run fetches:
 
-The URL always serves the latest data, so nothing is pinned: the version is
-``vault-YYYY-MM-DD-<first 8 hex of the SHA-256>`` (download date, content).
-Data identical to a version already on disk keeps that version. The download is
-untrusted data: it is only parsed as CSV, never executed, and it must load as a
-card database (with the pinned legality snapshot) before anything is written.
-Earlier version folders are kept. See ``docs/card_data.md``.
+* ``public_card_data.csv``, the "Download Card Data" file of Legend Story
+  Studios' official card vault (https://cardvault.fabtcg.com), with a plain
+  client User-Agent;
+* LSS's card legality policy and special use promos pages on fabtcg.com, with
+  a browser User-Agent (fabtcg.com answers 403 to plain clients; owner
+  decision 2026-11-15);
+* the vault's products list (release dates), page by page, one request per
+  second, with a plain client User-Agent.
+
+It writes ``data/cards/<version>/public_card_data.csv`` (as downloaded),
+``legality.json`` (the parsed lists and release dates, never the HTML) and a
+local ``SHA256SUMS`` covering both, and records the version in
+``data/cards/VERSION``. The URLs always serve the latest data, so nothing is
+pinned: the version is ``vault-YYYY-MM-DD-<first 8 hex of the SHA-256 of
+SHA256SUMS>`` (download date, content). Data identical to a version already on
+disk keeps that version; earlier version folders are kept. Everything
+downloaded is untrusted data: it is only parsed (CSV, HTML text, JSON), never
+executed, and it must load as a card database before anything is written. See
+``docs/card_data.md``.
 """
 
 import datetime as dt
 import hashlib
 import sys
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 import httpx
 
 from fab_sideboard_companion.cards.database import (
     CARD_FILE,
     HASH_FILE,
+    LEGALITY_FILE,
     VERSION_FILE,
     CardDatabase,
     CardDataError,
     card_data_version,
     check_card_data,
+    hash_file_content,
 )
-from fab_sideboard_companion.cards.legality import LegalityError, load_pinned_snapshot
+from fab_sideboard_companion.cards.legality import (
+    LegalityData,
+    LegalityError,
+    dump_legality_data,
+)
+from fab_sideboard_companion.cards.policy import (
+    POLICY_URL,
+    PROMOS_URL,
+    PolicyPageError,
+    parse_policy,
+)
+from fab_sideboard_companion.cards.products import (
+    PRODUCTS_URL,
+    Product,
+    ProductsError,
+    parse_products_page,
+    release_dates,
+)
 from fab_sideboard_companion.cards.schema import parse_raw_cards
 
 if TYPE_CHECKING:
@@ -40,37 +71,169 @@ URL = "https://d1pn9y8e99aays.cloudfront.net/public_card_data.csv"
 """The card vault's "Download Card Data" file (about 34 MB)."""
 
 USER_AGENT = "fab-sideboard-companion (card data fetch)"
-"""A plain client name."""
+"""A plain client name, for the card vault."""
+
+BROWSER_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml",
+}
+"""Headers for fabtcg.com, which refuses plain clients (owner allowed it)."""
+
+BROWSER_HOSTS = frozenset({"fabtcg.com", "www.fabtcg.com"})
+"""Hosts fetched with ``BROWSER_HEADERS``."""
+
+PRODUCT_PAGE_DELAY = 1.0
+"""Seconds between two products pages (be polite: ~67 pages)."""
+
+MAX_PRODUCT_PAGES = 300
+"""Stop following ``next`` links after this many pages."""
+
+RETRIES = 3
+"""Extra attempts after a timeout, a connection error, 429 or a 5xx answer."""
+
+BACKOFF = 2.0
+"""Seconds before the first retry; doubled before each further one."""
 
 CARDS_DIR = Path(__file__).resolve().parent.parent / "data" / "cards"
 TIMEOUT = httpx.Timeout(30.0, read=120.0)
+_TOO_MANY_REQUESTS = 429
+_SERVER_ERROR = 500
+_FORBIDDEN = 403
 
 
 class FetchError(Exception):
-    """The download failed or is not usable card data."""
+    """A download failed or is not usable card data."""
 
 
-def download(url: str) -> bytes:
-    """Return the body of ``url``; raise ``FetchError`` on any HTTP failure."""
+def headers_for(url: str) -> dict[str, str]:
+    """Return the request headers for ``url``: a browser's for fabtcg.com."""
+    if urlsplit(url).hostname in BROWSER_HOSTS:
+        return dict(BROWSER_HEADERS)
+    return {"User-Agent": USER_AGENT}
+
+
+def _retryable(error: httpx.HTTPError) -> bool:
+    if isinstance(error, httpx.HTTPStatusError):
+        status = error.response.status_code
+        return status == _TOO_MANY_REQUESTS or status >= _SERVER_ERROR
+    return isinstance(error, httpx.TransportError)
+
+
+def _failure(url: str, error: httpx.HTTPError) -> str:
+    msg = f"could not download {url}: {error}"
+    if (
+        isinstance(error, httpx.HTTPStatusError)
+        and error.response.status_code == _FORBIDDEN
+        and urlsplit(url).hostname in BROWSER_HOSTS
+    ):
+        msg += (
+            " (fabtcg.com refused the request: it blocks some clients and"
+            " networks, e.g. cloud or CI machines; the legality lists can't be"
+            " built without it)"
+        )
+    return msg
+
+
+def download(url: str, *, sleep: Callable[[float], None] = time.sleep) -> bytes:
+    """Return the body of ``url``; raise ``FetchError`` on any HTTP failure.
+
+    Timeouts, connection errors, 429 and 5xx answers are retried
+    ``RETRIES`` times with a doubling ``BACKOFF``.
+    """
+    delay = BACKOFF
+    attempts = 0
+    while True:
+        try:
+            with httpx.Client(
+                timeout=TIMEOUT, follow_redirects=True, headers=headers_for(url)
+            ) as client:
+                response = client.get(url)
+                response.raise_for_status()
+        except httpx.HTTPError as error:
+            if attempts >= RETRIES or not _retryable(error):
+                raise FetchError(_failure(url, error)) from error
+            attempts += 1
+            sleep(delay)
+            delay *= 2
+        else:
+            return response.content
+
+
+def fetch_products(
+    get: Callable[[str], bytes], sleep: Callable[[float], None] = time.sleep
+) -> list[Product]:
+    """Download every page of the vault's products list.
+
+    Follows each page's ``next`` link (only to ``PRODUCTS_URL`` itself),
+    ``PRODUCT_PAGE_DELAY`` seconds apart.
+
+    Raises:
+        FetchError: if a page is malformed, a link leads elsewhere or back,
+            there are too many pages, or the total is not the stated count.
+
+    """
+    products: list[Product] = []
+    url: str | None = PRODUCTS_URL
+    seen: set[str] = set()
+    count = 0
+    while url is not None:
+        if len(seen) >= MAX_PRODUCT_PAGES:
+            msg = f"the products list has more than {MAX_PRODUCT_PAGES} pages"
+            raise FetchError(msg)
+        if not url.startswith(PRODUCTS_URL) or url in seen:
+            msg = f"the products list links to an unexpected page: {url}"
+            raise FetchError(msg)
+        if seen:
+            sleep(PRODUCT_PAGE_DELAY)
+        seen.add(url)
+        try:
+            page = parse_products_page(get(url), url)
+        except ProductsError as error:
+            raise FetchError(str(error)) from error
+        products.extend(page.results)
+        count = page.count
+        url = page.next
+    if len(products) != count:
+        msg = f"the products list says {count} products but has {len(products)}"
+        raise FetchError(msg)
+    return products
+
+
+def _text(content: bytes, url: str) -> str:
     try:
-        with httpx.Client(
-            timeout=TIMEOUT,
-            follow_redirects=True,
-            headers={"User-Agent": USER_AGENT},
-        ) as client:
-            response = client.get(url)
-            response.raise_for_status()
-    except httpx.HTTPError as error:
-        msg = f"could not download {url}: {error}"
+        return content.decode("utf-8")
+    except UnicodeDecodeError as error:
+        msg = f"{url} is not UTF-8: {error}"
         raise FetchError(msg) from error
-    return response.content
 
 
-def verify(content: bytes, cards_dir: Path) -> CardDatabase:
-    """Load ``content`` as a card database with the pinned legality snapshot."""
+def build_legality(
+    get: Callable[[str], bytes], sleep: Callable[[float], None] = time.sleep
+) -> LegalityData:
+    """Download and parse the policy pages and the products list.
+
+    Raises:
+        FetchError: if a download fails or a page or list can't be read.
+
+    """
+    try:
+        policy = parse_policy(
+            _text(get(POLICY_URL), POLICY_URL), _text(get(PROMOS_URL), PROMOS_URL)
+        )
+        dates = release_dates(fetch_products(get, sleep))
+    except (PolicyPageError, ProductsError) as error:
+        raise FetchError(str(error)) from error
+    return LegalityData(policy=policy, release_dates=dates)
+
+
+def verify(content: bytes, legality: LegalityData) -> CardDatabase:
+    """Load ``content`` as a card database with the legality lists."""
     try:
         raws = parse_raw_cards(content.decode("utf-8"))
-        return CardDatabase.from_raw(raws, load_pinned_snapshot(cards_dir))
+        return CardDatabase.from_raw(raws, legality)
     except UnicodeDecodeError as error:
         msg = f"the card data is not UTF-8: {error}"
         raise FetchError(msg) from error
@@ -93,7 +256,7 @@ def _existing_version(cards_dir: Path, digest: str) -> str | None:
             check_card_data(cards_dir, folder.name)
         except CardDataError, FileNotFoundError:
             continue
-        if (folder / HASH_FILE).read_text(encoding="utf-8").startswith(digest):
+        if hashlib.sha256((folder / HASH_FILE).read_bytes()).hexdigest() == digest:
             return folder.name
     return None
 
@@ -102,23 +265,28 @@ def fetch(
     cards_dir: Path = CARDS_DIR,
     get: Callable[[str], bytes] = download,
     today: dt.date | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> tuple[str, int]:
     """Download, check and install the card data; return its version and size.
 
     The size is the number of cards in the database. ``today`` defaults to
-    the local date.
+    the local date; ``sleep`` waits between products pages.
     """
     content = get(URL)
-    digest = hashlib.sha256(content).hexdigest()
-    database = verify(content, cards_dir)
+    legality = build_legality(get, sleep)
+    database = verify(content, legality)
+    files = {CARD_FILE: content, LEGALITY_FILE: dump_legality_data(legality)}
+    sums = hash_file_content(files)
+    digest = hashlib.sha256(sums).hexdigest()
     version = _existing_version(cards_dir, digest)
     if version is None:
         version = card_data_version(
             today or dt.datetime.now().astimezone().date(), digest
         )
         folder = cards_dir / version
-        _write_atomic(folder / CARD_FILE, content)
-        _write_atomic(folder / HASH_FILE, f"{digest}  {CARD_FILE}\n".encode())
+        for name, data in files.items():
+            _write_atomic(folder / name, data)
+        _write_atomic(folder / HASH_FILE, sums)
     try:
         check_card_data(cards_dir, version)
     except CardDataError as error:

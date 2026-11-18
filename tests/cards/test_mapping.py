@@ -1,19 +1,21 @@
 """Tests for mapping raw vault cards to domain cards."""
 
+import datetime as dt
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 from fab_sideboard_companion.cards.legality import (
+    CardLegality,
+    LegalityData,
     LegalityError,
-    LegalityIndex,
-    VaultCard,
-    load_snapshot,
+    Status,
+    load_legality_data,
 )
 from fab_sideboard_companion.cards.mapping import (
     PLACEHOLDER_PREFIX,
-    combined_vault,
+    card_facts,
     hero_monikers,
     map_cards,
     map_face,
@@ -37,13 +39,7 @@ from fab_sideboard_companion.domain.cards import (
     CardKey,
     to_slug,
 )
-from fab_sideboard_companion.domain.enums import (
-    EquipZone,
-    Format,
-    HandUse,
-    LegalitySource,
-    Pitch,
-)
+from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
 from tests.factories import downloaded_card_csv
 
 if TYPE_CHECKING:
@@ -60,11 +56,20 @@ def raws() -> list[RawCard]:
 
 @pytest.fixture(scope="module")
 def cards(raws: list[RawCard]) -> dict[CardKey, Card]:
-    return map_cards(raws, _sample_index())
+    return map_cards(raws, _sample_legality())
 
 
-def _sample_index() -> LegalityIndex:
-    return LegalityIndex(load_snapshot(SAMPLE_LEGALITY).cards)
+def _sample_legality() -> LegalityData:
+    return load_legality_data(SAMPLE_LEGALITY)
+
+
+def _no_lists() -> LegalityData:
+    """Return the sample release dates with empty policy lists (for a few cards)."""
+    sample = _sample_legality()
+    empty = sample.policy.model_copy(
+        update=dict.fromkeys(type(sample.policy).model_fields, ())
+    )
+    return sample.model_copy(update={"policy": empty})
 
 
 def _raw(card_id: str) -> RawCard:
@@ -75,9 +80,10 @@ def _face(card_id: str, **changes: object) -> RawFace:
     return _raw(card_id).front.model_copy(update=changes)
 
 
-def _vault(card_id: str = "x", **fields: object) -> VaultCard:
-    data: dict[str, Any] = {"card_id": card_id, "name": card_id, "pitch": 0}
-    return VaultCard.model_validate(data | {"cc": "legal", "sage": "legal"} | fields)
+def _legality(
+    cc: Status = "legal", sage: Status = "legal", *, living_legend: bool = False
+) -> CardLegality:
+    return CardLegality(cc, sage, living_legend, release_date=dt.date(2025, 1, 31))
 
 
 BOTH = {Format.CC: True, Format.SAGE: True}
@@ -170,20 +176,20 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
     },
     CardKey("Kano"): {  # young hero; SAGE-banned in community v8.2.0, legal now
         "legality": {Format.CC: False, Format.SAGE: True},
-        "banned": NEITHER, "legality_source": LegalitySource.VAULT,
+        "banned": NEITHER, "release_date": dt.date(2020, 3, 27),
     },
-    CardKey("Chane"): {  # benched in SAGE (vault "banned")
+    CardKey("Chane"): {  # benched in SAGE: legal and banned
         "legality": {Format.CC: False, Format.SAGE: True},
         "banned": {Format.CC: False, Format.SAGE: True}, "living_legend": False,
     },
-    CardKey("Kayo, Armed and Dangerous"): {  # Living Legend per the vault only
+    CardKey("Kayo, Armed and Dangerous"): {  # Living Legend (policy table)
         "legality": NEITHER, "banned": NEITHER, "living_legend": True,
     },
-    CardKey("Dash, Inventor Extraordinaire"): {  # vault: CC "banned"
+    CardKey("Dash, Inventor Extraordinaire"): {  # Living Legend (policy table)
         "legality": NEITHER, "banned": NEITHER, "is_hero": True,
         "living_legend": True,
     },
-    CardKey("Nebula Blade"): {  # non-hero Living Legend
+    CardKey("Nebula Blade"): {  # a Living Legend weapon (sample table)
         "legality": {Format.CC: False, Format.SAGE: True}, "banned": NEITHER,
         "living_legend": False,
     },
@@ -297,7 +303,7 @@ def test_every_card_has_every_format(cards: dict[CardKey, Card]) -> None:
     for card in cards.values():
         assert set(card.legality) == set(Format)
         assert set(card.banned) == set(Format)
-        assert card.legality_source is LegalitySource.VAULT
+        assert card.release_date is not None
 
 
 @pytest.mark.parametrize(
@@ -360,52 +366,22 @@ def test_type_words(typebox: str, words: set[str]) -> None:
 
 
 @pytest.mark.parametrize(
-    ("cc", "legal", "banned"),
-    [
-        ("legal", True, False),
-        ("restricted", True, False),
-        ("banned", True, True),
-        ("not legal", False, False),
-    ],
+    ("status", "legal", "banned"),
+    [("legal", True, False), ("banned", True, True), ("not legal", False, False)],
 )
-def test_vault_status_maps_to_legality_and_ban(
-    cc: str, *, legal: bool, banned: bool
+def test_status_maps_to_legality_and_ban(
+    status: Status, *, legal: bool, banned: bool
 ) -> None:
-    card = map_face(_face("goldfin-harpoon"), vault=_vault(cc=cc))
-    assert (card.legality[Format.CC], card.banned[Format.CC]) == (legal, banned)
-    assert card.legality_source is LegalitySource.VAULT
-
-
-def test_living_legend_banned_in_vault_stays_not_legal() -> None:
-    """The vault shows Dash (a Living Legend) as CC "banned"."""
-    face = _face("dash-inventor-extraordinaire")
-    retired = _vault(cc="banned", sage="not legal", living_legend=True)
-    card = map_face(face, vault=retired)
-    assert (card.legality[Format.CC], card.banned[Format.CC]) == (False, False)
-    assert card.living_legend
-    assert not map_face(face, vault=_vault()).living_legend
+    card = map_face(_face("goldfin-harpoon"), legality=_legality(sage=status))
+    assert (card.legality[Format.SAGE], card.banned[Format.SAGE]) == (legal, banned)
+    assert (card.legality[Format.CC], card.banned[Format.CC]) == (True, False)
+    assert card.release_date == dt.date(2025, 1, 31)
 
 
 def test_living_legend_is_only_set_for_heroes() -> None:
-    legend = _vault(cc="not legal", living_legend=True)
-    assert not map_face(_face("nebula-blade"), vault=legend).living_legend
-    assert map_face(_face("dorinthea-ironsong"), vault=legend).living_legend
-
-
-def test_living_legend_legal_in_cc_is_not_retired() -> None:
-    card = map_face(_face("aurora-shooting-star"), vault=_vault(living_legend=True))
-    assert not card.living_legend
-    assert card.legality[Format.CC]
-
-
-def test_combined_vault_is_the_most_permissive() -> None:
-    adult = _vault("viserai-the-forsaken", cc="legal", sage="not legal")
-    young = _vault("viserai-between-worlds", cc="not legal", sage="banned")
-    both = combined_vault([adult, young])
-    assert (both.cc, both.sage) == ("legal", "banned")
-    assert combined_vault([adult]) is adult
-    legends = [_vault(living_legend=True), _vault(living_legend=False)]
-    assert not combined_vault(legends).living_legend
+    legend = _legality(cc="not legal", living_legend=True)
+    assert not map_face(_face("nebula-blade"), legality=legend).living_legend
+    assert map_face(_face("dorinthea-ironsong"), legality=legend).living_legend
 
 
 def test_shared_back_face_takes_its_fronts_status(cards: dict[CardKey, Card]) -> None:
@@ -414,21 +390,33 @@ def test_shared_back_face_takes_its_fronts_status(cards: dict[CardKey, Card]) ->
     assert chi.legality == front.legality
 
 
-def test_card_missing_from_the_snapshot_fails(raws: list[RawCard]) -> None:
-    index = LegalityIndex(
-        card for card in load_snapshot(SAMPLE_LEGALITY).cards if card.card_id != "kano"
-    )
-    with pytest.raises(LegalityError, match=r"1 cards are not in .*: kano"):
-        map_cards(raws, index)
-    with pytest.raises(LegalityError, match=r"cards are not in .*, \.\.\.; the"):
-        map_cards(raws, LegalityIndex([]))
+def test_legality_lists_that_do_not_fit_fail(raws: list[RawCard]) -> None:
+    sample = _sample_legality()
+    promos = sample.policy.model_copy(update={"special_use_promos": ("Nope",)})
+    with pytest.raises(LegalityError, match="'Nope' matches no card"):
+        map_cards(raws, sample.model_copy(update={"policy": promos}))
+    dates = dict(sample.release_dates)
+    del dates["Arcane Rising"]
+    undated = sample.model_copy(update={"release_dates": dates})
+    with pytest.raises(LegalityError, match=r"no release date .*'Arcane Rising'"):
+        map_cards(raws, undated)
+
+
+def test_card_facts(raws: list[RawCard]) -> None:
+    kano = card_facts(_raw("kano"))
+    assert (kano.key, kano.hero, kano.young) == (CardKey("Kano"), True, True)
+    assert kano.rarities == {"token"}
+    assert kano.products == {"Arcane Rising"}
+    sink = card_facts(_raw("sink-below-1"))
+    assert (sink.hero, sink.young) == (False, False)
+    assert {"common", "gold", "promo", "promo-marvel", "rare"} == sink.rarities
 
 
 def test_same_key_different_cards_fail(raws: list[RawCard]) -> None:
     ole = next(raw for raw in raws if raw.card_id == "ol-3")
     other = ole.model_copy(update={"front": ole.front.model_copy(update={"cost": "5"})})
     with pytest.raises(CardDataError, match=r"Olé \(blue\): conflicting cards"):
-        map_cards([*raws, other], _sample_index())
+        map_cards([*raws, other], _sample_legality())
 
 
 def test_differing_back_faces_of_one_key_fail(raws: list[RawCard]) -> None:
@@ -438,14 +426,14 @@ def test_differing_back_faces_of_one_key_fail(raws: list[RawCard]) -> None:
     kano = _raw("kano").model_copy(update={"back": back})
     others = [raw for raw in raws if raw.card_id != "kano"]
     with pytest.raises(CardDataError, match=r"Inner Chi: the back faces .* differ"):
-        map_cards([*others, kano], _sample_index())
+        map_cards([*others, kano], _sample_legality())
 
 
 def test_back_face_named_like_its_front_is_the_front() -> None:
     """The vault repeats Min, Genius as its own back face: no back-face card."""
     kano = _raw("kano")
     looped = kano.model_copy(update={"back": kano.front})
-    cards = map_cards([looped], _sample_index())
+    cards = map_cards([looped], _no_lists())
     assert list(cards) == [CardKey("Kano")]
     assert not cards[CardKey("Kano")].is_back_face
     assert cards[CardKey("Kano")].back_face_types == cards[CardKey("Kano")].types
@@ -458,7 +446,7 @@ def test_back_face_named_like_its_front_is_the_front() -> None:
 )  # fmt: skip
 def test_ambiguous_zone_or_hand_fails(typebox: str, what: str) -> None:
     with pytest.raises(CardDataError, match=what):
-        map_face(_face("goldfin-harpoon", typebox=typebox), vault=_vault())
+        map_face(_face("goldfin-harpoon", typebox=typebox), legality=_legality())
 
 
 def test_classes_and_talents_do_not_overlap() -> None:
@@ -527,7 +515,7 @@ def test_heroes_name_no_hero() -> None:
 def test_unreadable_hybrid_type_line_fails(typebox: str) -> None:
     face = _face("a-bit-off-the-side-1", typebox=typebox)
     with pytest.raises(CardDataError, match="hybrid type line"):
-        map_face(face, vault=_vault())
+        map_face(face, legality=_legality())
 
 
 NOT_TALENT_WORDS = frozenset({"Arakni", "Puffin", "Scurv"})

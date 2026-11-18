@@ -17,7 +17,7 @@ that is not `Done`.
 **Archive:** finished milestones move to `docs/plan_archive.md` with their full Status notes (APIs, names chosen,
 deviations, owner decisions). Look a task up there when later work builds on it.
 
-**Next up:** T31b
+**Next up:** T32
 
 ---
 
@@ -314,6 +314,35 @@ card vault. T31a switches the card data; T31b switches legality and removes what
      its cause (Mastery Pack Assassin released 2026-11-14, Super Rare, ...), for the owner.
 - **Done:** `test_policy_page_parse` (small hand-made HTML fixtures, no copied pages), `test_cc_sage_rules` and
   `test_unreleased_warning_until_release_date` pass; the setup fetch builds a working database from scratch.
+- **Status:** Done (2026-11-17). Layout: `data/cards/<version>/` holds `public_card_data.csv` and `legality.json`;
+  `SHA256SUMS` lists both (`DATA_FILES` order, `hash_file_content`); the version's hash part is now the first 8 hex
+  of the SHA-256 of `SHA256SUMS` (a new ban alone makes a new version); a folder without `legality.json` fails to
+  load (`CardDataError`: fetch again). API: `cards/policy.py` (`POLICY_URL`, `PROMOS_URL`, `parse_policy(policy_html,
+  promos_html) -> PolicyLists(special_use_promos, living_legends: LivingLegend(hero, weapons), cc_banned:
+  BanEntry(name, pitch 1-3|None), benched, sage_banned)`, `parse_policy_page`, `parse_promos_page`, `page_blocks`,
+  `PolicyPageError`; html.parser, text only); `cards/products.py` (`PRODUCTS_URL`, `parse_products_page`,
+  `release_dates`, `ProductsError`); `cards/names.py` (`loose_name`, moved from `database`); `cards/legality.py`
+  (`LegalityData(policy, release_dates)`, `parse_/load_/dump_legality_data`, `LEGALITY_FILE`, `CardFacts`,
+  `CardLegality(cc, sage, living_legend, release_date)` with `status(fmt)`, `decide(facts, data) -> {card_id:
+  CardLegality}`, `combine` for back faces, `SAGE_RARITIES`, `KNOWN_RARITIES`, `PAGE_NAME_ALIASES`, `LegalityError`);
+  `mapping.card_facts(raw)`, `map_cards(raws, legality: LegalityData)`, `map_face(..., legality=CardLegality)`;
+  `Card.release_date` (`None` = unknown, counts as released) and `Card.released_by(today)`;
+  `formats/validate.py` `unreleased_flag(cards, today, subject="decklist")` (code `deck.cards_unreleased`, Warning,
+  condition = the cards with their dates, so an ack lasts until that set changes) and `validate_deck(...,
+  *, today)` (hero included); `ui/services.today()`. **T42 reuses `unreleased_flag` with its own subject.**
+  `scripts/fetch_cards.py`: `download` (browser headers for fabtcg.com only, `headers_for`; 3 retries with backoff
+  on timeouts/connection errors/429/5xx), `fetch_products` (follows `next`, 1 s apart, max 300 pages, total must
+  equal `count`), `build_legality`. Removed: `LegalitySource`, `Card.legality_source`, the snapshot
+  `data/cards/legality/` and `legality.sha256`, `LegalityIndex`/`load_pinned_snapshot`/`combined_vault`.
+  Decisions (author, for review): benched heroes stay SAGE "legal + banned" (as the vault showed; the page says
+  "not legal"; keeps PDF format inference working), `benched` kept as its own list in `legality.json`; a benched
+  entry is the exact young hero name (`Oscilio` does not bench `Oscilio, Scion of the Third Age`), else the one
+  young hero with that moniker; the bench table's From/Until dates and the Living Legend "effective Friday" are
+  not read (re-fetch to update); card ids with one name + pitch (`Olé`) pool rarities and products; products of
+  every language count for release dates (English printings name a few `[JA]` products). Tests: the Cindra and
+  name-image PDF tests use the new session fixture `pdf_card_db` (real data with Cindra and Kunai of Retribution
+  CC legal again: Cindra became a Living Legend, so a PDF alone no longer imports her decks). The owner report
+  against the 2026-11-11 snapshot is in the T31b hand-off (PM).
 
 ### T32: Matchup model
 

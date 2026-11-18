@@ -1,35 +1,35 @@
 """The card database: lookups by key or name, legal heroes per format.
 
-Card data comes from the official card vault's ``public_card_data.csv``,
-downloaded at setup by ``scripts/fetch_cards.py`` into
-``data/cards/<version>/`` (never committed); legality and bans come from the
-pinned vault legality snapshot (``cards/legality.py``).
+Card data comes from the official card vault's ``public_card_data.csv``;
+legality, bans and release dates from the legality lists built at the same
+time (``cards/legality.py``). ``scripts/fetch_cards.py`` downloads both at
+setup into ``data/cards/<version>/`` (never committed).
 
 Layout of ``data/cards``:
 
 * ``VERSION``: the version in use, ``vault-YYYY-MM-DD-<first 8 hex of the
-  CSV's SHA-256>`` (download date, content hash).
+  SHA-256 of SHA256SUMS>`` (download date, content hash of both files).
 * ``<version>/public_card_data.csv``: the card data.
-* ``<version>/SHA256SUMS``: ``<sha256>  public_card_data.csv`` (``sha256sum``
-  format), written with the download. ``load`` checks it, so a truncated or
-  edited file never loads.
+* ``<version>/legality.json``: the legality lists (``LegalityData``).
+* ``<version>/SHA256SUMS``: ``<sha256>  <file name>`` per file (``sha256sum``
+  format, ``DATA_FILES`` order), written with the download. ``load`` checks
+  it, so a truncated or edited file never loads.
 """
 
 import difflib
 import hashlib
 import re
-import unicodedata
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
 from fab_sideboard_companion.cards.legality import (
-    LegalityIndex,
-    LegalitySnapshot,
-    load_pinned_snapshot,
-    load_snapshot,
+    LEGALITY_FILE,
+    LegalityData,
+    load_legality_data,
 )
 from fab_sideboard_companion.cards.mapping import map_cards
+from fab_sideboard_companion.cards.names import loose_name
 from fab_sideboard_companion.cards.schema import CardDataError, load_raw_cards
 
 if TYPE_CHECKING:
@@ -49,20 +49,19 @@ CARD_FILE = "public_card_data.csv"
 HASH_FILE = "SHA256SUMS"
 """The local hash file in ``data/cards/<version>/`` (``sha256sum`` format)."""
 
+DATA_FILES = (CARD_FILE, LEGALITY_FILE)
+"""The files of a version folder that ``HASH_FILE`` covers, in its order."""
+
 VERSION_FILE = "VERSION"
 """File in ``data/cards`` naming the card data version in use (``fetch_cards.py``)."""
 
 VERSION_PATTERN = re.compile(r"vault-\d{4}-\d{2}-\d{2}-(?P<hash>[0-9a-f]{8})")
-"""A card data version: ``vault-YYYY-MM-DD-<first 8 hex of the SHA-256>``."""
+"""A card data version: ``vault-YYYY-MM-DD-<first 8 hex of SHA256SUMS' SHA-256>``."""
 
 _HASH_LINE = re.compile(r"(?P<sha256>[0-9a-f]{64}) [ *](?P<name>\S.*)")
 _MAX_SUGGESTIONS = 3
 _CUTOFF = 0.6
-_QUOTES = re.compile(
-    "[\"'`\N{LEFT SINGLE QUOTATION MARK}\N{RIGHT SINGLE QUOTATION MARK}"
-    "\N{LEFT DOUBLE QUOTATION MARK}\N{RIGHT DOUBLE QUOTATION MARK}]"
-)
-_DASHES = re.compile("[-\N{HYPHEN}-\N{HORIZONTAL BAR}]")
+_FETCH_AGAIN = "run `uv run python scripts/fetch_cards.py` to download it again"
 
 
 class CardDataMissingError(FileNotFoundError):
@@ -86,22 +85,20 @@ class UnknownCardError(LookupError):
         super().__init__(msg)
 
 
-def loose_name(name: str) -> str:
-    """Return a card name compared loosely (owner decision 2026-11-15).
-
-    Case, accents, quotes and apostrophes, hyphens and dashes (as spaces)
-    and repeated spaces are ignored: ``"Olé"`` and ``"ole"`` match, as do
-    ``"Bolt'n Shot"`` and ``"Bolt'n' Shot"``.
-    """
-    text = unicodedata.normalize("NFKD", name.casefold())
-    text = "".join(char for char in text if not unicodedata.combining(char))
-    text = _DASHES.sub(" ", _QUOTES.sub("", text))
-    return " ".join(text.split())
-
-
 def card_data_version(fetched: dt.date, sha256: str) -> str:
-    """Return the version of card data downloaded on ``fetched`` with ``sha256``."""
+    """Return the version of data downloaded on ``fetched``.
+
+    ``sha256`` is the SHA-256 (hex) of the version's ``SHA256SUMS`` content
+    (``hash_file_content``), so it covers the card data and the legality lists.
+    """
     return f"vault-{fetched.isoformat()}-{sha256[:8]}"
+
+
+def hash_file_content(files: Mapping[str, bytes]) -> bytes:
+    """Return the ``SHA256SUMS`` content for the ``DATA_FILES`` in ``files``."""
+    return "".join(
+        f"{hashlib.sha256(files[name]).hexdigest()}  {name}\n" for name in DATA_FILES
+    ).encode()
 
 
 def installed_version(data_dir: Path | None = None) -> str:
@@ -152,16 +149,18 @@ def read_hash_file(path: Path) -> dict[str, str]:
 
 
 def check_card_data(data_dir: Path, version: str) -> Path:
-    """Check ``<data_dir>/<version>/public_card_data.csv``; return its path.
+    """Check the files of ``<data_dir>/<version>/``; return that folder.
 
-    The file's SHA-256 must match the version folder's ``SHA256SUMS`` and the
-    hash part of ``version``.
+    Every file of ``DATA_FILES`` must match the folder's ``SHA256SUMS``, and
+    the SHA-256 of ``SHA256SUMS`` must start with the hash part of
+    ``version``.
 
     Raises:
-        CardDataMissingError: if the file has not been downloaded.
+        CardDataMissingError: if the card data has not been downloaded.
         CardDataError: if ``version`` is malformed, the hash file is missing or
-            malformed, or the file does not match it (partly downloaded or
-            edited by hand).
+            malformed, or a file is missing or does not match it (partly
+            downloaded, edited by hand, or downloaded before legality was
+            built from the policy pages).
 
     """
     match = VERSION_PATTERN.fullmatch(version)
@@ -169,26 +168,31 @@ def check_card_data(data_dir: Path, version: str) -> Path:
         msg = f"card data version {version!r} is not vault-YYYY-MM-DD-<8 hex>"
         raise CardDataError(msg)
     folder = data_dir / version
-    path = folder / CARD_FILE
-    if not path.is_file():
+    if not (folder / CARD_FILE).is_file():
         msg = (
-            f"card data not found at {path}; "
+            f"card data not found at {folder / CARD_FILE}; "
             "run `uv run python scripts/fetch_cards.py` to download it"
         )
         raise CardDataMissingError(msg)
-    expected = read_hash_file(folder / HASH_FILE).get(CARD_FILE)
-    if expected is None:
-        msg = f"{folder / HASH_FILE}: no SHA-256 for {CARD_FILE}"
-        raise CardDataError(msg)
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    if digest != expected or not digest.startswith(match["hash"]):
+    hashes = read_hash_file(folder / HASH_FILE)
+    for name in DATA_FILES:
+        path = folder / name
+        expected = hashes.get(name)
+        if expected is None or not path.is_file():
+            msg = f"{folder}: {name} is missing or not in {HASH_FILE}; {_FETCH_AGAIN}"
+            raise CardDataError(msg)
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest != expected:
+            msg = f"{path}: SHA-256 {digest} does not match {expected}; {_FETCH_AGAIN}"
+            raise CardDataError(msg)
+    sums = hashlib.sha256((folder / HASH_FILE).read_bytes()).hexdigest()
+    if not sums.startswith(match["hash"]):
         msg = (
-            f"{path}: SHA-256 {digest} does not match {expected} (version "
-            f"{version}); run `uv run python scripts/fetch_cards.py` to download "
-            "it again"
+            f"{folder / HASH_FILE}: SHA-256 {sums} does not match the version "
+            f"{version}; {_FETCH_AGAIN}"
         )
         raise CardDataError(msg)
-    return path
+    return folder
 
 
 class CardDatabase:
@@ -218,59 +222,61 @@ class CardDatabase:
     def from_path(
         cls,
         path: Path,
-        legality: Path | LegalitySnapshot,
+        legality: Path | LegalityData,
         *,
         version: str | None = None,
     ) -> Self:
-        """Load a card data CSV, with legality from a vault snapshot.
+        """Load a card data CSV, with its legality lists.
 
-        ``legality`` is a snapshot file or a loaded snapshot. The CSV is not
-        hash-checked (test fixtures use this); ``load`` checks the downloaded
-        data. ``version`` becomes the database's ``version``.
+        ``legality`` is a ``legality.json`` file or loaded ``LegalityData``.
+        Neither is hash-checked (test fixtures use this); ``load`` checks the
+        downloaded data. ``version`` becomes the database's ``version``.
 
         Raises:
-            CardDataMissingError: if the file does not exist.
+            CardDataMissingError: if the CSV does not exist.
             CardDataError: if the data is malformed (``schema``, ``mapping``).
-            LegalityError: if a card is not in the snapshot.
+            LegalityError: if the legality lists are malformed or don't fit
+                the cards (``legality.decide``).
 
         """
         if not path.is_file():
             msg = f"card data not found at {path}"
             raise CardDataMissingError(msg)
-        if not isinstance(legality, LegalitySnapshot):
-            legality = load_snapshot(legality)
+        if not isinstance(legality, LegalityData):
+            legality = load_legality_data(legality)
         return cls.from_raw(load_raw_cards(path), legality, version=version)
 
     @classmethod
     def from_raw(
         cls,
         raws: Iterable[RawCard],
-        legality: LegalitySnapshot,
+        legality: LegalityData,
         *,
         version: str | None = None,
     ) -> Self:
         """Map raw cards (``RawCard`` objects) and index them."""
-        return cls(map_cards(raws, LegalityIndex(legality.cards)), version=version)
+        return cls(map_cards(raws, legality), version=version)
 
     @classmethod
     def load(cls, version: str, base_dir: Path | None = None) -> Self:
-        """Load ``<base_dir>/<version>/public_card_data.csv`` (default: ``data/cards``).
+        """Load the version folder ``<base_dir>/<version>/`` (default: ``data/cards``).
 
-        The database's ``version`` is ``version``. The CSV must match its
-        local hash file (``check_card_data``); legality comes from the snapshot
-        pinned in ``<base_dir>/legality.sha256``.
+        The database's ``version`` is ``version``. The CSV and
+        ``legality.json`` must match the folder's hash file
+        (``check_card_data``).
 
         Raises:
             CardDataMissingError: if the card data has not been downloaded.
-            CardDataError: if the card data does not match its hash or is
-                malformed.
-            LegalityError: if the pinned snapshot is missing or was altered, or
-                a card is not in it.
+            CardDataError: if a file does not match its hash or the card data
+                is malformed.
+            LegalityError: if the legality lists are malformed or don't fit
+                the cards.
 
         """
-        data_dir = base_dir or DEFAULT_DATA_DIR
-        path = check_card_data(data_dir, version)
-        return cls.from_path(path, load_pinned_snapshot(data_dir), version=version)
+        folder = check_card_data(base_dir or DEFAULT_DATA_DIR, version)
+        return cls.from_path(
+            folder / CARD_FILE, folder / LEGALITY_FILE, version=version
+        )
 
     @property
     def version(self) -> str | None:

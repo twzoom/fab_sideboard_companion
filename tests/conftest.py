@@ -18,6 +18,7 @@ from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.store import throwaway_db
 from fab_sideboard_companion.store.db import DB_ENV_VAR, dispose_engines
 from fab_sideboard_companion.store.models import Deck
+from tests.factories import no_card_data
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -52,7 +53,7 @@ def pinned_card_db() -> CardDatabase:
     try:
         return CardDatabase.load(installed_version())
     except CardDataMissingError:
-        pytest.skip("card data not downloaded (scripts/fetch_cards.py)")
+        no_card_data()
 
 
 CINDRA = "Cindra, Dracai of Retribution"

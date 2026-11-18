@@ -33,9 +33,9 @@ dates) are not read (owner decision 2026-11-17). See ``docs/card_data.md``.
 import datetime as dt
 from collections import defaultdict
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
 from fab_sideboard_companion.cards.names import loose_name
 from fab_sideboard_companion.cards.policy import (
@@ -103,12 +103,28 @@ class LegalityData(BaseModel):
 
     ``release_dates`` holds the products the card data's English printings
     name; ``None`` when the vault's products list gives no date for one.
+    ``unlisted_products`` are those of them the list doesn't name at all (also
+    ``None`` in ``release_dates``; owner decision 2026-11-17: reported, kept
+    apart from listed-but-undated ones).
     """
 
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
     policy: PolicyLists
     release_dates: dict[str, dt.date | None]
+    unlisted_products: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _unlisted_are_undated(self) -> Self:
+        dated = [
+            name
+            for name in self.unlisted_products
+            if self.release_dates.get(name, dt.date.min) is not None
+        ]
+        if dated:
+            msg = f"unlisted products must have a null release date: {dated}"
+            raise ValueError(msg)
+        return self
 
 
 def parse_legality_data(content: bytes) -> LegalityData:

@@ -10,6 +10,7 @@ from fab_sideboard_companion.cards.products import (
     ProductsError,
     parse_products_page,
     release_dates,
+    unlisted_products,
 )
 
 URL = "https://api.cardvault.fabtcg.com/carddb/api/v1/products/"
@@ -79,6 +80,7 @@ def test_release_dates_by_name_of_every_language() -> None:
         "Undated": None,  # no date: the card counts as unreleased
         "Unlisted": None,  # not in the list at all: the same
     }  # products the card data doesn't name are left out
+    assert unlisted_products(products, wanted) == ("Unlisted",)
 
 
 def test_one_name_with_two_dates_fails() -> None:

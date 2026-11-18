@@ -37,10 +37,12 @@ already on disk keeps that version, and older version folders are kept. `CardDat
 both files against `SHA256SUMS` and `SHA256SUMS` against the version's hash part (`CardDataError` on a
 truncated or edited file, or on a folder fetched before T31b, which has no `legality.json`: fetch again);
 `CardDatabase.from_path` (test fixtures) does not. `installed_version()` reads `VERSION`. CI fetches once per
-workflow run in a `card-data` job, cached by UTC date (so at most once a day), and hands `data/cards/` to the
-test jobs as an artifact (owner decision 2026-11-17). There is no degraded mode (owner decision 2026-11-15):
-when a page can't be fetched or read, or a name on it matches no card, the fetch fails and the data already on
-disk is kept and still loads.
+workflow run in a `card-data` job, cached by UTC date and a hash of the fetch code (`scripts/fetch_cards.py`,
+`cards/`, `uv.lock`), so at most once a day per code version, and hands `data/cards/` to the test jobs as an
+artifact (owner decision 2026-11-17). There `FAB_REQUIRE_CARD_DATA=1` makes the real-data tests fail instead of
+skipping when the data is missing (`tests/factories.no_card_data`). There is no degraded mode (owner decision
+2026-11-15): when a page can't be fetched or read, or a name on it matches no card, the fetch fails and the
+data already on disk is kept and still loads.
 Slow tests on the real data check invariants, never exact counts; a new LSS release that brings an unknown
 type word, bold term or rarity turns them red on purpose (decide with the owner). Tests use the fixtures
 `tests/fixtures/cards_sample.csv` (real English rows of about 70 cards) and
@@ -206,7 +208,10 @@ owner decisions 2026-11-15) from three sources; the committed vault snapshot of 
   `next`): `product_name` and `release_date`, all print languages (the CSV's English printings name a few
   non-English products). Only the products the CSV's English printings name are kept (`release_dates(products,
   wanted)`), so a new unrelated product doesn't change `legality.json` or the version. A kept name the list
-  gives no date for, or doesn't list, is stored as `null`; a kept name with two different dates fails.
+  gives no date for, or doesn't list at all, is stored as `null`; the ones it doesn't list at all are also
+  recorded in `unlisted_products` and printed by the fetch as a notice (owner decision 2026-11-17: "unknown date +
+  notice"; a slow real-data test fails while any card is only in such products, so CI shows it). A kept name
+  with two different dates fails.
 
 **`legality.json`** (`cards.legality.LegalityData`, strict pydantic, written by `dump_legality_data`):
 
@@ -219,7 +224,8 @@ owner decisions 2026-11-15) from three sources; the committed vault snapshot of 
   "benched": ["Chane", "Briar", ...],
   "sage_banned": [{"name": "Aether Flare", "pitch": null}, ...]
  },
- "release_dates": {"Arcane Rising": "2020-03-27", "Some Product": null, ...}
+ "release_dates": {"Arcane Rising": "2020-03-27", "Some Product": null, ...},
+ "unlisted_products": []
 }
 ```
 

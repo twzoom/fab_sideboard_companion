@@ -90,3 +90,15 @@ def release_dates(
             raise ProductsError(msg)
         dates[name] = date
     return dict(sorted(dates.items()))
+
+
+def unlisted_products(
+    products: Iterable[Product], wanted: Iterable[str]
+) -> tuple[str, ...]:
+    """Return the ``wanted`` names the products list doesn't name at all, sorted.
+
+    They get no release date like undated products, but the fetch reports
+    them and ``legality.json`` keeps them apart (owner decision 2026-11-17).
+    """
+    listed = {product.product_name for product in products}
+    return tuple(sorted(set(wanted) - listed))

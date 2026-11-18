@@ -107,8 +107,10 @@ and advance "Next up". Finished milestones (M1: T1–T27) are archived with thei
   bold text terms (`cards/keywords.py`: a new bold term or type word fails a slow test; the owner decides).
   Legality and bans are decided by `cards/legality.py` from the policy pages and product release dates that
   `fetch_cards.py` saves as `legality.json` (covered by `SHA256SUMS`); a page name that matches no card raises
-  `LegalityError`. Real-data slow tests check invariants, never exact counts (the data changes). Pinned files are
-  `-text` in `.gitattributes` (autocrlf would break their hashes). CSV quirks: `docs/card_data.md`.
+  `LegalityError`. Real-data slow tests check invariants, never exact counts (the data changes), and call
+  `tests/factories.no_card_data()` when the download is missing (a skip; a failure with `FAB_REQUIRE_CARD_DATA=1`,
+  as in CI). Pinned files are `-text` in `.gitattributes` (autocrlf would break their hashes). CSV quirks:
+  `docs/card_data.md`.
 - Scripts in `scripts/` are type-checked and import-tested like code.
 - Every new test folder needs an `__init__.py` with a docstring (ruff D104). Annotation-only imports go under
   `if TYPE_CHECKING:` (ruff TC003; safe, 3.14 annotations are lazy).

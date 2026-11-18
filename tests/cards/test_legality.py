@@ -30,7 +30,7 @@ from fab_sideboard_companion.cards.policy import PolicyLists
 from fab_sideboard_companion.cards.schema import load_raw_cards
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, Pitch
-from tests.factories import downloaded_card_csv
+from tests.factories import downloaded_card_csv, no_card_data
 
 SAMPLE = Path(__file__).parents[1] / "fixtures" / "legality_sample.json"
 DAY = dt.date(2025, 1, 31)
@@ -325,6 +325,19 @@ def test_legality_data_round_trip(tmp_path: Path) -> None:
     assert load_legality_data(path) == data
 
 
+def test_unlisted_products_must_be_undated() -> None:
+    data = _data()
+    content = json.loads(dump_legality_data(data))
+    content["release_dates"]["Gone"] = None
+    content["unlisted_products"] = ["Gone"]
+    parsed = parse_legality_data(json.dumps(content).encode())
+    assert parsed.unlisted_products == ("Gone",)
+    for dates in ({"Gone": DAY.isoformat()}, {}):
+        content["release_dates"] = dates
+        with pytest.raises(LegalityError, match="must have a null release date"):
+            parse_legality_data(json.dumps(content).encode())
+
+
 @pytest.mark.parametrize(
     "content",
     [
@@ -351,9 +364,37 @@ def test_rarities_are_known() -> None:
     """A new rarity fails here: decide with the owner whether it is SAGE legal."""
     path = downloaded_card_csv()
     if path is None:
-        pytest.skip("card data not downloaded (scripts/fetch_cards.py)")
+        no_card_data()
     rarities = {rarity for raw in load_raw_cards(path) for rarity in raw.rarities}
     assert rarities <= KNOWN_RARITIES
+
+
+@pytest.mark.slow
+def test_downloaded_release_dates(pinned_card_db: CardDatabase) -> None:
+    """Real release dates (owner 2026-11-17: unknown date + notice).
+
+    A card whose products the vault's products list doesn't name at all fails
+    here, so CI shows it (the fetch only prints a notice). Every other card's
+    date is what its products give: ``None`` only when none is dated.
+    """
+    assert pinned_card_db.version is not None
+    folder = DEFAULT_DATA_DIR / pinned_card_db.version
+    data = load_legality_data(folder / LEGALITY_FILE)
+    unlisted = set(data.unlisted_products)
+    only_unlisted = []
+    for raw in load_raw_cards(folder / "public_card_data.csv"):
+        assert raw.product_names <= data.release_dates.keys(), raw.card_id
+        if raw.product_names <= unlisted:
+            only_unlisted.append(raw.card_id)
+        dated = [data.release_dates[name] for name in raw.product_names]
+        if all(date is None for date in dated):
+            continue
+        assert release_date(raw.product_names, data.release_dates) in dated
+    assert not only_unlisted, (
+        f"cards only in products the vault doesn't list: {only_unlisted}"
+    )
+    for card in pinned_card_db:
+        assert (card.release_date is None) is not card.released_by(dt.date.max)
 
 
 NOT_LEGAL_PROMO_HEROES = (

@@ -343,7 +343,10 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   entries are not used); a Living Legend's deck needs the text export (spec), follow-up T85a. **Release dates
   (owner):** `legality.json` `release_dates` holds only the products the CSV's English printings name
   (`products.release_dates(products, wanted)`), `null` when the products list gives no date or lacks the product
-  (never a fetch failure); `legality.release_date(products, dates)`: the earliest dated non-pre-release product
+  (never a fetch failure); round 3 (owner, "unknown date + notice"): the products the list lacks entirely are also
+  in `LegalityData.unlisted_products` (`products.unlisted_products`; must be `null` in `release_dates`), the fetch
+  prints them as a notice, and the slow `test_downloaded_release_dates` fails while a card is only in such
+  products; `legality.release_date(products, dates)`: the earliest dated non-pre-release product
   (`PRE_RELEASE_PREFIX` = `Pre-release - `, casefolded; Judge/Marketing/Pro Tour products count), else the
   earliest dated pre-release product (the fallback; no card is pre-release-only on 2026-11-17), else `None`.
   `Card.release_date is None` now means "no known date: unreleased" (`released_by` is False; test cards from
@@ -353,10 +356,13 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   Banned heading exactly one flat list (or none plus "There are no banned cards"); a second list, a table or a
   nested list (`Block.nested`) raises `PolicyPageError`, as does a nested promos list. Card ids with one name +
   pitch (`Olé`) pool rarities and products. `scripts/fetch_cards.py`: `read_cards`, `build_legality(get,
-  products, sleep)`, `verify(raws, legality)`. CI: a `card-data` job fetches once per run, cached by UTC date,
-  and passes `data/cards/` (VERSION + version folder) to the test jobs as an artifact. Tests: the Cindra and
-  name-image PDF tests use the session fixture `pdf_card_db` (real data with Cindra and Kunai of Retribution CC
-  legal again: Cindra became a Living Legend, so a PDF alone no longer imports her decks; `importers/CLAUDE.md`).
+  products, sleep)`, `verify(raws, legality)`. CI: a `card-data` job fetches once per run, cached by UTC date
+  plus `hashFiles` of the fetch code, and passes `data/cards/` (VERSION + version folder) to the test jobs as an
+  artifact; the test jobs re-check it with `CardDatabase.load` and set `FAB_REQUIRE_CARD_DATA=1`, which makes
+  `tests/factories.no_card_data()` (every real-data skip) fail instead of skip; `permissions: contents: read`.
+  Tests: the Cindra and name-image PDF tests use the session fixture `pdf_card_db` (real data with Cindra and
+  Kunai of Retribution CC legal again: Cindra became a Living Legend, so a PDF alone no longer imports her
+  decks; `importers/CLAUDE.md`).
   The owner report against the 2026-11-11 snapshot is in the T31b hand-off (PM).
 
 ### T32: Matchup model

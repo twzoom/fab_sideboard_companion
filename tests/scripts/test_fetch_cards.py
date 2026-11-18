@@ -175,17 +175,33 @@ def test_an_unrelated_new_product_keeps_the_version(tmp_path: Path) -> None:
     assert [path.name for path in tmp_path.glob("vault-*")] == [VERSION]
 
 
-def test_a_product_without_a_date_makes_its_cards_unreleased(tmp_path: Path) -> None:
-    """Owner 2026-11-17: never a fetch failure; the card's date is unknown."""
+@pytest.mark.parametrize("listed", [True, False])
+def test_a_product_without_a_date_makes_its_cards_unreleased(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], *, listed: bool
+) -> None:
+    """Owner 2026-11-17: never a fetch failure; the card's date is unknown.
+
+    A product the list names without a date is quiet; one it doesn't name at
+    all is reported and kept apart in ``unlisted_products``.
+    """
     renamed = CONTENT.replace(b",Dynasty,", b",Dynasty II,")
-    version, _ = _fetch(tmp_path, FakeGet(csv=renamed))
+    undated = {"product_name": "Dynasty II", "printed_language": "en"}
+    pages = _products_pages(undated | {"release_date": None}) if listed else {}
+    get = FakeGet(csv=renamed)
+    get.pages |= pages
+    version, _ = _fetch(tmp_path, get)
     legality = json.loads((tmp_path / version / LEGALITY_FILE).read_bytes())
     assert legality["release_dates"]["Dynasty II"] is None
     assert "Dynasty" not in legality["release_dates"]
+    assert legality["unlisted_products"] == ([] if listed else ["Dynasty II"])
+    notice = capsys.readouterr().err
+    assert ("notice" in notice) is not listed
+    assert listed or "doesn't name 1 products of the card data" in notice
+    assert listed or notice.rstrip().endswith(": Dynasty II")
     db = CardDatabase.load(version, base_dir=tmp_path)
-    undated = [card for card in db if card.release_date is None]
-    assert undated  # cards printed only in Dynasty
-    assert not any(card.released_by(dt.date.max) for card in undated)
+    undated_cards = [card for card in db if card.release_date is None]
+    assert undated_cards  # cards printed only in Dynasty
+    assert not any(card.released_by(dt.date.max) for card in undated_cards)
 
 
 def test_corrupt_earlier_copy_is_not_reused(tmp_path: Path) -> None:

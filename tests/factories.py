@@ -1,7 +1,11 @@
 """Shared test factories and card data helpers."""
 
 import datetime as dt
+import os
 from pathlib import Path
+from typing import NoReturn
+
+import pytest
 
 from fab_sideboard_companion.cards.database import (
     CARD_FILE,
@@ -52,6 +56,22 @@ def make_card(
 
 SAMPLE_CARDS_CSV = Path(__file__).parent / "fixtures" / "cards_sample.csv"
 """Real English rows of the card vault CSV (the ``card_db`` fixture's cards)."""
+
+
+REQUIRE_CARD_DATA = "FAB_REQUIRE_CARD_DATA"
+"""Set to ``1`` (CI does) to fail, not skip, tests that need the downloaded data."""
+
+
+def no_card_data() -> NoReturn:
+    """Skip a test that needs the downloaded card data, or fail it in CI.
+
+    With ``FAB_REQUIRE_CARD_DATA=1`` a missing download is an error, so the
+    real-data tests can't pass in CI by skipping.
+    """
+    msg = "card data not downloaded (scripts/fetch_cards.py)"
+    if os.environ.get(REQUIRE_CARD_DATA) == "1":
+        pytest.fail(f"{msg}; {REQUIRE_CARD_DATA}=1 requires it")
+    pytest.skip(msg)
 
 
 def downloaded_card_csv() -> Path | None:

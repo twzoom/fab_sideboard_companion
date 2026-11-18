@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   # The card data and its legality lists are built at setup, never committed
   # or pinned: scripts/fetch_cards.py downloads the latest card vault CSV
@@ -11,8 +14,10 @@ jobs:
   # fabtcg.com (browser User-Agent; the site refuses plain clients) and the
   # vault's products list (~67 pages, one per second). This job fetches once
   # per workflow run and caches the result by UTC date (owner, 2026-11-17),
-  # so CI hits fabtcg.com and the vault at most once a day; the test jobs get
-  # the same files as an artifact. Real data, no mocking. No degraded mode
+  # so CI hits fabtcg.com and the vault at most once a day per version of the
+  # fetch code (the key hashes it: a change to the fetch, parsers or legality
+  # format fetches with its own code); the test jobs get the same files as an
+  # artifact and fail, not skip, without them (FAB_REQUIRE_CARD_DATA). Real data, no mocking. No degraded mode
   # (owner): if fabtcg.com refuses the CI machine, a page section is missing
   # or a listed name matches no card, the fetch fails, nothing is cached and
   # every test job is skipped; report it, no workarounds. An unknown type
@@ -44,7 +49,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: data/cards
-          key: card-data-${{ steps.date.outputs.today }}
+          key: card-data-${{ steps.date.outputs.today }}-${{ hashFiles('scripts/fetch_cards.py', 'src/fab_sideboard_companion/cards/**', 'uv.lock') }}
 
       - name: Download the card data and build legality
         if: steps.cache.outputs.cache-hit != 'true'
@@ -86,6 +91,8 @@ jobs:
       # Only uv's own builds: otherwise "3.14" matches the runner's
       # preinstalled (older) 3.14 instead of the newest release.
       UV_PYTHON_PREFERENCE: only-managed
+      # Real-data tests fail instead of skipping when the card data is missing.
+      FAB_REQUIRE_CARD_DATA: "1"
     steps:
       - uses: actions/checkout@v5
 
@@ -108,6 +115,13 @@ jobs:
         with:
           name: card-data
           path: data/cards
+
+      # SHA256SUMS and the version hash again, after the artifact round trip.
+      - name: Check that the card data loads
+        run: >-
+          uv run python -c "from fab_sideboard_companion.cards.database import
+          CardDatabase, installed_version;
+          v = installed_version(); print(v, len(CardDatabase.load(v)), 'cards')"
 
       - name: Hooks (ruff, pyrefly, typos, fast tests)
         run: uv run prek run --all-files

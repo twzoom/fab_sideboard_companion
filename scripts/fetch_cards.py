@@ -62,6 +62,7 @@ from fab_sideboard_companion.cards.products import (
     ProductsError,
     parse_products_page,
     release_dates,
+    unlisted_products,
 )
 from fab_sideboard_companion.cards.schema import parse_raw_cards
 
@@ -248,10 +249,16 @@ def build_legality(
         policy = parse_policy(
             _text(get(POLICY_URL), POLICY_URL), _text(get(PROMOS_URL), PROMOS_URL)
         )
-        dates = release_dates(fetch_products(get, sleep), products)
+        listed = fetch_products(get, sleep)
+        wanted = set(products)
+        dates = release_dates(listed, wanted)
     except (PolicyPageError, ProductsError) as error:
         raise FetchError(str(error)) from error
-    return LegalityData(policy=policy, release_dates=dates)
+    return LegalityData(
+        policy=policy,
+        release_dates=dates,
+        unlisted_products=unlisted_products(listed, wanted),
+    )
 
 
 def verify(raws: list[RawCard], legality: LegalityData) -> CardDatabase:
@@ -298,6 +305,13 @@ def fetch(
     names = {product for raw in raws for product in raw.product_names}
     legality = build_legality(get, names, sleep)
     database = verify(raws, legality)
+    if legality.unlisted_products:
+        sys.stderr.write(
+            "fetch_cards: notice: the vault's products list doesn't name "
+            f"{len(legality.unlisted_products)} products of the card data; their "
+            "cards get no release date (unreleased, date unknown): "
+            f"{', '.join(legality.unlisted_products)}\n"
+        )
     files = {CARD_FILE: content, LEGALITY_FILE: dump_legality_data(legality)}
     sums = hash_file_content(files)
     digest = hashlib.sha256(sums).hexdigest()

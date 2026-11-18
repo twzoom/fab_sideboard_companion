@@ -40,7 +40,7 @@ from fab_sideboard_companion.domain.cards import (
     to_slug,
 )
 from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
-from tests.factories import downloaded_card_csv
+from tests.factories import downloaded_card_csv, no_card_data
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
@@ -530,7 +530,7 @@ def test_vault_class_and_talent_columns_are_known() -> None:
     """A new class or talent in the card data fails here (extend the lists)."""
     path = downloaded_card_csv()
     if path is None:
-        pytest.skip("card data not downloaded (scripts/fetch_cards.py)")
+        no_card_data()
     classes: set[str] = set()
     talents: set[str] = set()
     for raw in load_raw_cards(path):
@@ -619,7 +619,7 @@ def test_placeholder_looking_entries_are_named_placeholder() -> None:
     """A placeholder entry the name rule would miss fails here (owner decides)."""
     path = downloaded_card_csv()
     if path is None:
-        pytest.skip("card data not downloaded (scripts/fetch_cards.py)")
+        no_card_data()
     missed = [
         raw.card_id
         for raw in load_raw_cards(path)

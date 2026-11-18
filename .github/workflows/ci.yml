@@ -4,7 +4,15 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
+  # No card data here: fabtcg.com answers GitHub runners with 403, so the
+  # card data and legality lists (scripts/fetch_cards.py) can't be built in
+  # CI. The real-data tests skip (tests/factories.no_card_data) and run only
+  # locally (owner, 2026-11-17); the fetch, parsers and legality rules stay
+  # covered by hand-made fixtures.
   check:
     runs-on: ubuntu-latest
     strategy:
@@ -35,16 +43,9 @@ jobs:
       - name: Show Python version
         run: uv run python -VV
 
-      # The card vault CSV (~34 MB) is downloaded at setup, never committed or
-      # pinned: each run fetches the latest. Until T31b this step itself fails
-      # (fresh setups too, not just the slow tests) when LSS adds a card the
-      # 2026-11-11 legality snapshot lacks (owner decision). An unknown type
-      # word or bold term turns the slow tests red on purpose (owner decides).
-      - name: Download the card data (card vault CSV)
-        run: uv run python scripts/fetch_cards.py
-
       - name: Hooks (ruff, pyrefly, typos, fast tests)
         run: uv run prek run --all-files
 
+      # Every test, slow ones included; the real-data ones skip (see above).
       - name: Full test suite with coverage
         run: uv run pytest --cov

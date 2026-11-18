@@ -14,9 +14,11 @@ from fab_sideboard_companion.cards.database import (
     CardDataMissingError,
     installed_version,
 )
+from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.store import throwaway_db
 from fab_sideboard_companion.store.db import DB_ENV_VAR, dispose_engines
 from fab_sideboard_companion.store.models import Deck
+from tests.factories import no_card_data
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -32,11 +34,11 @@ SAMPLE_LEGALITY = Path(__file__).parent / "fixtures" / "legality_sample.json"
 
 @pytest.fixture(scope="session")
 def card_db() -> CardDatabase:
-    """Return the sample card database with the sample vault legality.
+    """Return the sample card database with the sample legality lists.
 
     Cards from ``tests/fixtures/cards_sample.csv`` (real English rows of the
     card vault CSV); legality and bans from ``tests/fixtures/legality_sample.json``
-    (entries copied from the pinned vault snapshot).
+    (hand-made policy lists and release dates for these cards).
     """
     return CardDatabase.from_path(SAMPLE_CARDS, SAMPLE_LEGALITY)
 
@@ -51,7 +53,36 @@ def pinned_card_db() -> CardDatabase:
     try:
         return CardDatabase.load(installed_version())
     except CardDataMissingError:
-        pytest.skip("card data not downloaded (scripts/fetch_cards.py)")
+        no_card_data()
+
+
+CINDRA = "Cindra, Dracai of Retribution"
+"""The hero of the Cindra export fixtures (a Living Legend since 2026-11)."""
+
+CINDRA_CARDS = frozenset({CINDRA, "Kunai of Retribution"})
+"""Cindra and her signature weapon."""
+
+
+@pytest.fixture(scope="session")
+def pdf_card_db(pinned_card_db: CardDatabase) -> CardDatabase:
+    """Return the downloaded card data from before Cindra became a Living Legend.
+
+    The Cindra and name-image PDF fixtures are Cindra decks. A PDF alone takes
+    its format from the hero's legality, so once Cindra became a Living Legend
+    (legal in no format; T31b data) those exports no longer import alone,
+    which is not what those tests are about. Here Cindra and her weapon are
+    CC legal again, as in the data the fixtures were exported with.
+    """
+    cards = {card.key: card for card in pinned_card_db}
+    for name in CINDRA_CARDS:
+        for card in pinned_card_db.by_name(name):
+            cards[card.key] = card.model_copy(
+                update={
+                    "legality": card.legality | {Format.CC: True},
+                    "living_legend": False,
+                }
+            )
+    return CardDatabase(cards, version=pinned_card_db.version)
 
 
 @pytest.fixture

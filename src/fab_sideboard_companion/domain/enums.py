@@ -10,18 +10,6 @@ class Format(StrEnum):
     SAGE = "SAGE"
 
 
-class LegalitySource(StrEnum):
-    """Where a card's legality and bans come from.
-
-    VAULT is the official card vault snapshot (the normal case); COMMUNITY is
-    the community data set's flags, used for cards the snapshot does not have
-    (mostly double-faced back faces, which the vault lists with their front).
-    """
-
-    VAULT = "vault"
-    COMMUNITY = "community"
-
-
 class Pitch(IntEnum):
     """Pitch value of a card; the member name is its color.
 

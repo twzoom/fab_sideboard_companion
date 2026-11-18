@@ -223,12 +223,10 @@ __marimo__/
 # Local databases
 *.sqlite
 *.sqlite-journal
-# Downloaded card data (~34 MB per version, fetched by scripts/fetch_cards.py at setup)
-# and the local VERSION file naming the one in use.
+# Downloaded card data and legality lists (~34 MB per version, fetched by
+# scripts/fetch_cards.py at setup) and the local VERSION file naming the one in use.
 data/cards/*/
 data/cards/VERSION
-# The official card vault legality snapshot is small and pinned: tracked.
-!data/cards/legality/
 # PyCharm: keep shared project files, ignore per-user state
 .idea/workspace.xml
 .idea/shelf/
@@ -262,3 +260,6 @@ Thumbs.db
 
 # Scratch folders of tests/hooks (left behind by a hard kill)
 /tmp_hook_*/
+
+# Git worktrees of the PM task loop (one per plan task)
+/.claude/worktrees/

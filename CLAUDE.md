@@ -19,8 +19,10 @@ and advance "Next up". Finished milestones (M1: T1–T27) are archived with thei
 - Import: Fabrary's text and/or PDF export, never its API (`docs/fabrary.md`). HTTP (httpx) only in the fetch
   scripts (`scripts/`), with a plain client User-Agent or a browser.
 - Card data: the official card vault CSV, downloaded at setup into `data/cards/<version>/` (not committed);
-  legality from a pinned card vault snapshot; OCR (tesserocr) model pinned in `data/ocr/` (`importers/CLAUDE.md`).
-- External data (parsed exports, card JSON) is validated with pydantic so format changes fail loudly.
+  legality built at setup from LSS's policy pages (`legality.json` beside the CSV); OCR (tesserocr) model pinned
+  in `data/ocr/` (`importers/CLAUDE.md`).
+- External data (parsed exports, the card CSV, legality JSON) is validated with pydantic so format changes fail
+  loudly.
 - Tests mirror the package layout under `tests/`.
 
 ## Mandatory steps after changing Python files
@@ -29,9 +31,11 @@ and advance "Next up". Finished milestones (M1: T1–T27) are archived with thei
 2. `uv run pyrefly check`; fix every error. No `# pyrefly: ignore` unless the user prescribes it.
 3. While coding, test only what changed: `pkg/<pkg>/<mod>.py` maps to `tests/<pkg>/test_<mod>*.py`, plus added or
    changed test files and tests importing a changed module, slow ones included
-   (`uv run pytest tests/store/test_deck.py -m "slow or not slow" -q`). New behavior gets tests, bug fixes get
-   regression tests. Once, right before the final commit of a task/round: the full suite
-   (`uv run pytest -m "slow or not slow"`) and the oldest Python
+   (`uv run pytest tests/store/test_repo.py -m "slow or not slow" -q`). New behavior gets tests, bug fixes get
+   regression tests. Once, right before the final commit of a task/round, with the card data installed
+   (`scripts/fetch_cards.py`; CI can't fetch it, see below): the full suite
+   (`uv run pytest -m "slow or not slow"`; `FAB_REQUIRE_CARD_DATA=1` makes missing data fail, not skip) and the
+   oldest Python
    (`uv run --isolated --python 3.14.0 --all-extras pytest -m "slow or not slow" -q -p no:cacheprovider`).
 4. Update docs after major changes: `docs/README.md` for public APIs/setup/structure; new rules and gotchas go below or
    in
@@ -90,8 +94,8 @@ and advance "Next up". Finished milestones (M1: T1–T27) are archived with thei
   for a subsystem before changing it OR its tests (they don't load for `tests/` edits on their own). New subsystem
   gotchas go there.
 - **Fabrary:** the importer stays in `importers/fabrary/` and fails with a clear message naming the line or page.
-  Its API firewalls non-browser clients: never call it or imitate a browser. Exports merge main and sideboard; the
-  split is inferred from the PDF matchups and confirmed by the user (`docs/fabrary.md`).
+  Exports merge main and sideboard; the split is inferred from the PDF matchups and confirmed by the user
+  (`docs/fabrary.md`).
 - **Privacy:** PDF exports hold personal data on page 1 (name, GEM ID, pronouns): never store or commit it.
   Fixtures (`tests/fixtures/fabrary/`, `-text`) are redacted and use the placeholder id
   `01ARZ3NDEKTSV4RRFFQ69G5FAV`, never real deck links or ids. Never commit captures.
@@ -100,12 +104,16 @@ and advance "Next up". Finished milestones (M1: T1–T27) are archived with thei
   the import; names match exactly, else loosely when unique (`CardDatabase.by_name`/`find`). Target pick
   and sync: `changes/CLAUDE.md`.
 - **Card data** comes only from the card vault CSV (`scripts/fetch_cards.py`, version
-  `vault-YYYY-MM-DD-<8 hex>`); never edit it by hand (except a documented SAGE legality override file).
+  `vault-YYYY-MM-DD-<8 hex>`); never edit it by hand (corrections go in a documented override file, T67).
   `CardDatabase.load` checks it against its local `SHA256SUMS`. Types come from the type line, keywords from the
   bold text terms (`cards/keywords.py`: a new bold term or type word fails a slow test; the owner decides).
-  Legality and bans come from the vault snapshot (`cards/legality.py`), joined by `card_id`; a card missing from it
-  fails the load. Real-data slow tests check invariants, never exact counts (the data changes). Pinned files are
-  `-text` in `.gitattributes` (autocrlf would break their hashes). CSV quirks: `docs/card_data.md`.
+  Legality and bans are decided by `cards/legality.py` from the policy pages and product release dates that
+  `fetch_cards.py` saves as `legality.json` (covered by `SHA256SUMS`); a page name that matches no card raises
+  `LegalityError`. Real-data slow tests check invariants, never exact counts (the data changes), and call
+  `tests/factories.no_card_data()` when the download is missing (a skip; a failure with `FAB_REQUIRE_CARD_DATA=1`).
+  CI can't fetch the card data (fabtcg.com answers 403), so the real-data tests run only locally (owner,
+  2026-11-17). Pinned files are `-text` in `.gitattributes` (autocrlf would break their hashes). CSV quirks:
+  `docs/card_data.md`.
 - Scripts in `scripts/` are type-checked and import-tested like code.
 - Every new test folder needs an `__init__.py` with a docstring (ruff D104). Annotation-only imports go under
   `if TYPE_CHECKING:` (ruff TC003; safe, 3.14 annotations are lazy).

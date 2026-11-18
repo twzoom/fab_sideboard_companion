@@ -7,19 +7,28 @@ them when the decklist changes, and prints matchup notes as a PDF. See `docs/spe
 
 ```sh
 uv sync --all-extras
-uv run python scripts/fetch_cards.py   # download the card data (card vault CSV, ~34 MB, gitignored)
+uv run python scripts/fetch_cards.py   # card data (vault CSV, ~34 MB) + legality lists; gitignored
 ```
 
 The card data is Legend Story Studios' official card vault CSV ("Download Card Data" on cardvault.fabtcg.com).
-The URL always serves the latest data, so nothing is pinned: each download becomes a version
-`vault-YYYY-MM-DD-<first 8 hex of its SHA-256>` in `data/cards/<version>/` (with a `SHA256SUMS` file checked on
-every load), and `data/cards/VERSION` (local, not committed) names the one in use. Run the script again to
-update; identical data keeps its version and older version folders are kept. `docs/card_data.md` describes the
-data and the fields the tool uses. Fast tests do not need the download; slow tests use it when it is there.
+The URLs always serve the latest data, so nothing is pinned: each download becomes a version
+`vault-YYYY-MM-DD-<first 8 hex of the SHA-256 of its SHA256SUMS>` in `data/cards/<version>/` (`SHA256SUMS`
+is checked on every load), and `data/cards/VERSION` (local, not committed) names the one in use. Run the
+script again to update; identical data keeps its version and older version folders are kept.
+`docs/card_data.md` describes the data and the fields the tool uses. Fast tests do not need the download; slow
+tests use it when it is there and skip without it (`FAB_REQUIRE_CARD_DATA=1` makes them fail instead). CI has
+no card data: fabtcg.com refuses GitHub's runners (403), so the real-data tests run only locally (owner,
+2026-11-17).
 
-Legality and bans come from a snapshot of the official card vault, committed in `data/cards/legality/`
-and pinned by `data/cards/legality.sha256`, so setup needs no extra step (until T31b builds legality from LSS's
-policy pages). A card newer than the snapshot stops the card data from loading.
+The same run builds legality: it reads Legend Story Studios' card legality policy and special use promos pages
+on fabtcg.com (with a browser User-Agent: the site refuses plain clients) and the vault's products list (about
+67 pages, one per second, for release dates), and saves the parsed lists as `legality.json` next to the CSV
+(covered by `SHA256SUMS`). `cards/legality.py` applies the rules: CC is every card except young heroes, Living
+Legend heroes and their signature weapons and special use promos; SAGE needs a common, rare, basic or token
+printing and young heroes; ban lists and benched heroes make cards "legal but banned". Unreleased cards are
+legal; deck validation warns about them until their release date (`validate_deck(..., today=...)`). Any
+failure (a site down, a page section missing, a listed name that matches no card) fails the fetch and keeps
+the data already on disk. Details: `docs/card_data.md`.
 
 Card names a Fabrary PDF prints as images (letters its font lacks, such as "ō") are read with Tesseract
 OCR: `tesserocr` is a core dependency (its wheels bundle Tesseract; about 57 MB installed on Windows),

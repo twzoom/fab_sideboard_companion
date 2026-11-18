@@ -9,8 +9,9 @@ the source of truth; this file is the short version. The working process is the 
 - **M1 is complete** (owner hands-on check passed, CI green). Tasks and notes: `docs/plan_archive.md`.
 - **M2 under way:** T28 (inferred tags), T29 (tag rankings), T30 (role tags, core lock, opponent tags) and T31
   (rule model, `domain/rules.py`) are done, reviewed, approved and pushed (main at `9d766b2`).
-- **Paused by the owner after T31.** "Next up" in docs/plan.md reads T32 (matchup model); start only when the owner
-  says go.
+- **T31a** (card data from the official card vault CSV) is done and merged; **T31b** (legality from LSS's policy
+  pages) is done, pending its PR.
+- **Paused before T32.** "Next up" in docs/plan.md reads T32 (matchup model); start only when the owner says go.
 - Running the app for checks: `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db`
   (or the PyCharm "Run (Test DB)" config).
 
@@ -42,7 +43,8 @@ the source of truth; this file is the short version. The working process is the 
 
 - M5: "review pending" needs its own marker (syncs update `Deck.card_db_version`).
 - Card names now match loosely when unique (T31a), so accents in Fabrary exports (e.g. "Olé") no longer matter.
-- Card data comes from the official card vault CSV since T31a (downloaded at setup, `docs/card_data.md`); legality
-  is still the 2026-11-11 vault snapshot until T31b.
+- Card data comes from the official card vault CSV since T31a (downloaded at setup, `docs/card_data.md`); since
+  T31b the same fetch builds legality, bans and release dates from LSS's policy pages and the vault's products
+  list (`legality.json`); the committed vault snapshot is gone.
 - Owner rules: no real Fabrary deck links or ids in the repo (placeholder `01ARZ3NDEKTSV4RRFFQ69G5FAV`); no
   personal data from PDF exports.

@@ -1,8 +1,7 @@
-# The vault legality snapshot is pinned by SHA-256 over its exact bytes: never convert line endings.
-data/cards/legality/** -text
-data/cards/legality.sha256 -text
 # The card data fixture holds real CSV rows (CRLF inside fields): keep its bytes.
 tests/fixtures/cards_sample.csv -text
+# The legality lists fixture is compared byte for byte with what the fetch writes.
+tests/fixtures/legality_sample.json -text
 # Fabrary export fixtures are compared byte for byte (emoji, line endings): never convert them.
 tests/fixtures/fabrary/** -text
 # OCR model: Apache-2.0, never edit by hand.

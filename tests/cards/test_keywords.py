@@ -15,7 +15,7 @@ from fab_sideboard_companion.cards.keywords import (
 )
 from fab_sideboard_companion.cards.schema import load_raw_cards
 from fab_sideboard_companion.domain.cards import to_slug
-from tests.factories import downloaded_card_csv
+from tests.factories import downloaded_card_csv, no_card_data
 
 
 def test_keywords_every_bold_keyword() -> None:
@@ -127,7 +127,7 @@ def test_real_bold_terms_are_all_decided() -> None:
     """
     path = downloaded_card_csv()
     if path is None:
-        pytest.skip("card data not downloaded (scripts/fetch_cards.py)")
+        no_card_data()
     unknown: dict[str, str] = {}
     for raw in load_raw_cards(path):
         for face in (raw.front, raw.back):

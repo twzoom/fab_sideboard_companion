@@ -33,7 +33,10 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   PDF split mode KEEP; needs `previous`) carries `previous` over with a PDF too: matchup lines are still checked,
   but give neither the split nor size notes. Cut sheet names never prefix-match a
   back face. Every test that loads the downloaded card DB (`pinned_card_db` fixture) is marked slow; the
-  `db_without_soul` fixture stands in for card data older than an export.
+  `db_without_soul` fixture stands in for card data older than an export. `pdf_card_db` (`tests/conftest.py`) is
+  the real data with Cindra and Kunai of Retribution made CC legal: Cindra became a Living Legend, so a PDF alone
+  (format inferred from the hero) no longer imports the Cindra and name-image fixtures; tests about reading those
+  PDFs use it.
 - Card names (owner decision 2026-11-15): exact name first, else a loose match (`cards.names.loose_name`: case,
   accents, quotes, hyphens) when exactly one card name matches (`CardDatabase.by_name`; `find` for a key). Text
   lines, heroes, sheet names and matchup changes all resolve that way and use the card's own key.

@@ -234,19 +234,19 @@ def test_parse_inputs_detects_by_content(
 
 @pytest.mark.slow
 def test_dot_style_pdf_imports(
-    pinned_card_db: CardDatabase,
+    pdf_card_db: CardDatabase,
     cindra_dots_pdf_path: Path,
     cindra_pdf_path: Path,
     cindra_text: str,
 ) -> None:
     """A PDF with pitch dots imports alone or with the text export (M1 check)."""
-    alone = parse_inputs(pinned_card_db, cindra_dots_pdf_path.read_bytes())
-    both = parse_inputs(pinned_card_db, cindra_text, cindra_dots_pdf_path.read_bytes())
-    words = parse_exports(pinned_card_db, pdf=cindra_pdf_path)
+    alone = parse_inputs(pdf_card_db, cindra_dots_pdf_path.read_bytes())
+    both = parse_inputs(pdf_card_db, cindra_text, cindra_dots_pdf_path.read_bytes())
+    words = parse_exports(pdf_card_db, pdf=cindra_pdf_path)
     assert alone.hero_key == CardKey("Cindra, Dracai of Retribution")
-    deck = build_deck(pinned_card_db, alone)
-    assert deck.decklist == build_deck(pinned_card_db, words).decklist
-    assert build_deck(pinned_card_db, both).decklist == deck.decklist
+    deck = build_deck(pdf_card_db, alone)
+    assert deck.decklist == build_deck(pdf_card_db, words).decklist
+    assert build_deck(pdf_card_db, both).decklist == deck.decklist
     assert deck.decklist.sideboard[CardKey("Breaking Point", Pitch.RED)] == 3
 
 
@@ -325,14 +325,12 @@ KASAYA = CardKey("Twelve Petal Kāṣāya")
 
 @pytest.mark.slow
 def test_name_images_resolved_by_ocr(
-    pinned_card_db: CardDatabase, name_images_pdf_path: Path
+    pdf_card_db: CardDatabase, name_images_pdf_path: Path
 ) -> None:
     """A PDF alone imports: OCR reads the names its font can't print."""
     data = name_images_pdf_path.read_bytes()
-    alone = build_deck(pinned_card_db, parse_inputs(pinned_card_db, data))
-    both = build_deck(
-        pinned_card_db, parse_inputs(pinned_card_db, data, NAME_IMAGES_TEXT)
-    )
+    alone = build_deck(pdf_card_db, parse_inputs(pdf_card_db, data))
+    both = build_deck(pdf_card_db, parse_inputs(pdf_card_db, data, NAME_IMAGES_TEXT))
     assert alone.decklist == both.decklist
     cards = alone.decklist.main + alone.decklist.default_loadout
     assert (cards[RICHES], cards[KASAYA]) == (1, 1)
@@ -341,12 +339,12 @@ def test_name_images_resolved_by_ocr(
 
 @pytest.mark.slow
 def test_made_up_name_image_fails(
-    pinned_card_db: CardDatabase, name_image_unknown_pdf_path: Path
+    pdf_card_db: CardDatabase, name_image_unknown_pdf_path: Path
 ) -> None:
     """A name that matches no card is never guessed, with or without text."""
     data = name_image_unknown_pdf_path.read_bytes()
     with pytest.raises(ImportFailedError) as alone:
-        parse_inputs(pinned_card_db, data)
+        parse_inputs(pdf_card_db, data)
     (problem,) = alone.value.problems
     assert problem.startswith(
         "page 1, line 8: the card name in the yellow column is printed as an "
@@ -355,7 +353,7 @@ def test_made_up_name_image_fails(
     assert "which matches no known card (a card newer than the card data?)" in (problem)
     assert "import the text export together with the PDF" in problem
     with pytest.raises(ImportFailedError) as both:
-        parse_inputs(pinned_card_db, data, NAME_IMAGES_TEXT)
+        parse_inputs(pdf_card_db, data, NAME_IMAGES_TEXT)
     assert "Riches of Trōpal-Dhani (yellow): PDF 0, text export 1" in (
         both.value.problems
     )
@@ -363,7 +361,7 @@ def test_made_up_name_image_fails(
 
 @pytest.mark.slow
 def test_name_images_without_ocr_model(
-    pinned_card_db: CardDatabase,
+    pdf_card_db: CardDatabase,
     name_images_pdf_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -372,12 +370,12 @@ def test_name_images_without_ocr_model(
     monkeypatch.setattr(name_images, "OCR_DIR", tmp_path)
     data = name_images_pdf_path.read_bytes()
     with pytest.raises(ImportFailedError) as alone:
-        parse_inputs(pinned_card_db, data)
+        parse_inputs(pdf_card_db, data)
     assert len(alone.value.problems) == 2
     for problem in alone.value.problems:
         assert "is printed as an image that can't be read (the text recognition " in (
             problem
         )
-    parsed = parse_inputs(pinned_card_db, data, NAME_IMAGES_TEXT)
-    deck = build_deck(pinned_card_db, parsed)
+    parsed = parse_inputs(pdf_card_db, data, NAME_IMAGES_TEXT)
+    deck = build_deck(pdf_card_db, parsed)
     assert (deck.decklist.main + deck.decklist.default_loadout)[RICHES] == 1

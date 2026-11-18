@@ -10,7 +10,12 @@ from fab_sideboard_companion.domain.hero_restrictions import (
     HERO_RESTRICTIONS,
     restriction_violated,
 )
-from tests.factories import SAMPLE_CARDS_CSV, downloaded_card_csv, hero_texts
+from tests.factories import (
+    SAMPLE_CARDS_CSV,
+    downloaded_card_csv,
+    hero_texts,
+    no_card_data,
+)
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
@@ -49,7 +54,7 @@ def test_restrictions_match_pinned_hero_text() -> None:
     """Each phrase is still on its hero in the pinned card data."""
     path = downloaded_card_csv()
     if path is None:
-        pytest.skip("card data not downloaded (scripts/fetch_cards.py)")
+        no_card_data()
     texts = hero_texts(path)
     for name, restriction in HERO_RESTRICTIONS.items():
         assert name in texts, name

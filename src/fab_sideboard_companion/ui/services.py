@@ -14,6 +14,7 @@ Errors are the library's: ``ImportFailedError``, ``SyncError`` /
 errors in ``CARD_DATA_ERRORS``.
 """
 
+import datetime as dt
 import sys
 import threading
 from dataclasses import dataclass, replace
@@ -302,6 +303,11 @@ def deck_view(deck_id: int) -> DeckView:
     )
 
 
+def today() -> dt.date:
+    """Return the local system date (unreleased-card warnings compare with it)."""
+    return dt.datetime.now().astimezone().date()
+
+
 def deck_flags(
     decklist: DeckList,
     cards: CardDatabase,
@@ -310,13 +316,15 @@ def deck_flags(
 ) -> tuple[Flag, ...] | None:
     """Return the deck checks: ``validate_deck`` plus the loadout's warnings.
 
+    Unreleased cards are checked against ``today()``.
+
     ``None`` for a format whose checks don't exist yet (SAGE, T66). The
     loadout's warnings (empty slot, unused quiver, spare modular) come from
     ``derive_default`` with the saved choice; an overflowing loadout has none
     (the deck page shows it in the Default loadout section).
     """
     try:
-        flags = validate_deck(decklist, cards, deck_format)
+        flags = validate_deck(decklist, cards, deck_format, today=today())
     except NotImplementedError:
         return None
     derived = derive_default(decklist.default_loadout, cards, decklist.hero, choice)

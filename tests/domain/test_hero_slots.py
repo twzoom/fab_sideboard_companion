@@ -12,7 +12,12 @@ from fab_sideboard_companion.domain.hero_slots import (
     SlotRules,
     slot_rules,
 )
-from tests.factories import SAMPLE_CARDS_CSV, downloaded_card_csv, hero_texts
+from tests.factories import (
+    SAMPLE_CARDS_CSV,
+    downloaded_card_csv,
+    hero_texts,
+    no_card_data,
+)
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
@@ -52,7 +57,7 @@ def test_exceptions_match_pinned_hero_text() -> None:
     """Each exception's phrase is still on its hero; no slot text is unreviewed."""
     path = downloaded_card_csv()
     if path is None:
-        pytest.skip("card data not downloaded (scripts/fetch_cards.py)")
+        no_card_data()
     heroes = hero_texts(path)
     for name, rules in HERO_SLOT_EXCEPTIONS.items():
         assert name in heroes, name

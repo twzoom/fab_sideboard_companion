@@ -16,7 +16,9 @@ The URLs always serve the latest data, so nothing is pinned: each download becom
 is checked on every load), and `data/cards/VERSION` (local, not committed) names the one in use. Run the
 script again to update; identical data keeps its version and older version folders are kept.
 `docs/card_data.md` describes the data and the fields the tool uses. Fast tests do not need the download; slow
-tests use it when it is there.
+tests use it when it is there and skip without it (`FAB_REQUIRE_CARD_DATA=1` makes them fail instead). CI has
+no card data: fabtcg.com refuses GitHub's runners (403), so the real-data tests run only locally (owner,
+2026-11-17).
 
 The same run builds legality: it reads Legend Story Studios' card legality policy and special use promos pages
 on fabtcg.com (with a browser User-Agent: the site refuses plain clients) and the vault's products list (about

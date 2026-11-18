@@ -217,6 +217,8 @@ card vault. T31a switches the card data; T31b switches legality and removes what
      `data/cards/card.sha256` goes. CI fetches on each run (cache by date at most). Slow tests on real data
      check invariants, never exact counts, since the data changes under them; a new LSS release that brings an
      unknown type word or keyword turns CI red on purpose (decide with the owner).
+     Note (2026-11-17, owner, T31b): CI no longer fetches (fabtcg.com answers GitHub runners with 403); the
+     real-data tests run only locally, so an unknown type word or keyword shows up in a local run.
   2. **Schema:** a strict pydantic row model; the header must be exactly the expected columns (fail loudly on a
      format change). Keep English rows, group by `card_id`; the game fields must agree across a card's English
      printings or the load fails naming the card. Keep each card's rarities, set codes and product names (T31b).
@@ -356,10 +358,12 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   Banned heading exactly one flat list (or none plus "There are no banned cards"); a second list, a table or a
   nested list (`Block.nested`) raises `PolicyPageError`, as does a nested promos list. Card ids with one name +
   pitch (`Olé`) pool rarities and products. `scripts/fetch_cards.py`: `read_cards`, `build_legality(get,
-  products, sleep)`, `verify(raws, legality)`. CI: a `card-data` job fetches once per run, cached by UTC date
-  plus `hashFiles` of the fetch code, and passes `data/cards/` (VERSION + version folder) to the test jobs as an
-  artifact; the test jobs re-check it with `CardDatabase.load` and set `FAB_REQUIRE_CARD_DATA=1`, which makes
-  `tests/factories.no_card_data()` (every real-data skip) fail instead of skip; `permissions: contents: read`.
+  products, sleep)`, `verify(raws, legality)`. **CI (owner decision 2026-11-17, after PR #1's CI failed):**
+  fabtcg.com answers GitHub runners with 403, so CI no longer fetches the card data (the round-2/3 `card-data`
+  job, cache and artifact are gone); the real-data tests skip there via `tests/factories.no_card_data()` and run
+  only locally; the fetch, parsers and rules stay covered by hand-made fixtures (CI-like coverage without card
+  data: 97.96%, target 85%). `FAB_REQUIRE_CARD_DATA=1` stays as a local switch that makes missing card data fail
+  instead of skip (use it for the full-suite run before a task's final commit); `permissions: contents: read`.
   Tests: the Cindra and name-image PDF tests use the session fixture `pdf_card_db` (real data with Cindra and
   Kunai of Retribution CC legal again: Cindra became a Living Legend, so a PDF alone no longer imports her
   decks; `importers/CLAUDE.md`).
@@ -779,12 +783,13 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   label changes for cards that stay off the list. The vault has no change feed (`orderby=-updated_at` is ignored).
 - **Done:** `test_update_summary` passes using two fixture versions.
 
-### T82a: New type words and keywords without a red CI
+### T82a: New type words and keywords without a red test run
 
 Owner request (2026-11-17, T31b review). Today a new LSS release that brings a type word missing from
 `TYPE_TAG_WORDS` (`engine/tags.py`) / `KNOWN_DROPPED_TYPES` (`tests/engine/test_inferred_tags.py`), a bold term
-missing from `cards/keywords.py` (`KEYWORDS`/`NON_KEYWORDS`) or a new rarity (`KNOWN_RARITIES`) fails a slow test and
-turns CI red until the owner classifies it by hand.
+missing from `cards/keywords.py` (`KEYWORDS`/`NON_KEYWORDS`) or a new rarity (`KNOWN_RARITIES`) fails a slow test
+until the owner classifies it by hand. Since 2026-11-17 CI has no card data (fabtcg.com refuses its runners), so
+this only shows up when the owner fetches locally and runs the suite.
 
 - **Files (guess):** `pkg/cards/keywords.py`, `pkg/cards/mapping.py`, `pkg/engine/tags.py` (inferred tags),
   `pkg/cards/update.py` (T82), `scripts/fetch_cards.py`, `tests/cards/`, `docs/card_data.md`
@@ -792,9 +797,10 @@ turns CI red until the owner classifies it by hand.
   bold terms and rarities with the cards they appear on. 2. Classify each by a default the owner picks (below)
   so the data loads and the app works. 3. Record them where the owner can review and confirm or reclassify them;
   confirmed ones join the committed vocabularies. 4. Replace the failing slow tests with whatever the owner
-  wants CI to do about unreviewed terms.
+  wants a local test run to do about unreviewed terms.
 - **Done:** a fixture CSV with a made-up type word, bold term and rarity loads, the terms are classified by the
-  default and listed for review (`test_unknown_terms_classified_and_listed`), and CI follows the owner's choice.
+  default and listed for review (`test_unknown_terms_classified_and_listed`), and a local test run follows the
+  owner's choice.
 - **Open questions for the owner before starting:**
   - Default for an unknown bold term: keyword (`Card.keywords`, so tags and rules see it) or ignored until
     reviewed? The same for an unknown type word: type tag or dropped?
@@ -802,7 +808,9 @@ turns CI red until the owner classifies it by hand.
   - A new rarity: SAGE legal or not until reviewed?
   - Where does the owner review them: a list in the app (card-db update screen, T88), a report from the fetch
     script, or a file to edit?
-  - Should CI still signal unreviewed terms (warning annotation, a non-blocking job), or stay silent?
+  - There is no CI signal now (CI has no card data); a new term shows up when the owner fetches locally and runs
+    the suite. Should that local run still fail on unreviewed terms, only warn, or stay silent (relying on the
+    review list)?
   - Are confirmed classifications still committed to `cards/keywords.py` and friends, or kept in local data?
 
 ### T83: Apply card-db update through review

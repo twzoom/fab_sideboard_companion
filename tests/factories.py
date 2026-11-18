@@ -59,14 +59,16 @@ SAMPLE_CARDS_CSV = Path(__file__).parent / "fixtures" / "cards_sample.csv"
 
 
 REQUIRE_CARD_DATA = "FAB_REQUIRE_CARD_DATA"
-"""Set to ``1`` (CI does) to fail, not skip, tests that need the downloaded data."""
+"""Set to ``1`` to fail, not skip, tests that need the downloaded data (local)."""
 
 
 def no_card_data() -> NoReturn:
-    """Skip a test that needs the downloaded card data, or fail it in CI.
+    """Skip a test that needs the downloaded card data, or fail it on request.
 
-    With ``FAB_REQUIRE_CARD_DATA=1`` a missing download is an error, so the
-    real-data tests can't pass in CI by skipping.
+    CI has no card data (fabtcg.com refuses its runners; owner 2026-11-17), so
+    the real-data tests skip there and run only locally. Locally,
+    ``FAB_REQUIRE_CARD_DATA=1`` makes a missing download an error, so the
+    full-suite run before a task's final commit can't pass by skipping them.
     """
     msg = "card data not downloaded (scripts/fetch_cards.py)"
     if os.environ.get(REQUIRE_CARD_DATA) == "1":

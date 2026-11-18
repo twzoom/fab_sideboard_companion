@@ -32,8 +32,10 @@ and advance "Next up". Finished milestones (M1: T1–T27) are archived with thei
 3. While coding, test only what changed: `pkg/<pkg>/<mod>.py` maps to `tests/<pkg>/test_<mod>*.py`, plus added or
    changed test files and tests importing a changed module, slow ones included
    (`uv run pytest tests/store/test_repo.py -m "slow or not slow" -q`). New behavior gets tests, bug fixes get
-   regression tests. Once, right before the final commit of a task/round: the full suite
-   (`uv run pytest -m "slow or not slow"`) and the oldest Python
+   regression tests. Once, right before the final commit of a task/round, with the card data installed
+   (`scripts/fetch_cards.py`; CI can't fetch it, see below): the full suite
+   (`uv run pytest -m "slow or not slow"`; `FAB_REQUIRE_CARD_DATA=1` makes missing data fail, not skip) and the
+   oldest Python
    (`uv run --isolated --python 3.14.0 --all-extras pytest -m "slow or not slow" -q -p no:cacheprovider`).
 4. Update docs after major changes: `docs/README.md` for public APIs/setup/structure; new rules and gotchas go below or
    in
@@ -108,8 +110,9 @@ and advance "Next up". Finished milestones (M1: T1–T27) are archived with thei
   Legality and bans are decided by `cards/legality.py` from the policy pages and product release dates that
   `fetch_cards.py` saves as `legality.json` (covered by `SHA256SUMS`); a page name that matches no card raises
   `LegalityError`. Real-data slow tests check invariants, never exact counts (the data changes), and call
-  `tests/factories.no_card_data()` when the download is missing (a skip; a failure with `FAB_REQUIRE_CARD_DATA=1`,
-  as in CI). Pinned files are `-text` in `.gitattributes` (autocrlf would break their hashes). CSV quirks:
+  `tests/factories.no_card_data()` when the download is missing (a skip; a failure with `FAB_REQUIRE_CARD_DATA=1`).
+  CI can't fetch the card data (fabtcg.com answers 403), so the real-data tests run only locally (owner,
+  2026-11-17). Pinned files are `-text` in `.gitattributes` (autocrlf would break their hashes). CSV quirks:
   `docs/card_data.md`.
 - Scripts in `scripts/` are type-checked and import-tested like code.
 - Every new test folder needs an `__init__.py` with a docstring (ruff D104). Annotation-only imports go under

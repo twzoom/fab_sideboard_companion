@@ -36,15 +36,16 @@ pinned or committed (`data/cards/*/` and `data/cards/VERSION` are gitignored); d
 already on disk keeps that version, and older version folders are kept. `CardDatabase.load(version)` checks
 both files against `SHA256SUMS` and `SHA256SUMS` against the version's hash part (`CardDataError` on a
 truncated or edited file, or on a folder fetched before T31b, which has no `legality.json`: fetch again);
-`CardDatabase.from_path` (test fixtures) does not. `installed_version()` reads `VERSION`. CI fetches once per
-workflow run in a `card-data` job, cached by UTC date and a hash of the fetch code (`scripts/fetch_cards.py`,
-`cards/`, `uv.lock`), so at most once a day per code version, and hands `data/cards/` to the test jobs as an
-artifact (owner decision 2026-11-17). There `FAB_REQUIRE_CARD_DATA=1` makes the real-data tests fail instead of
-skipping when the data is missing (`tests/factories.no_card_data`). There is no degraded mode (owner decision
-2026-11-15): when a page can't be fetched or read, or a name on it matches no card, the fetch fails and the
-data already on disk is kept and still loads.
+`CardDatabase.from_path` (test fixtures) does not. `installed_version()` reads `VERSION`. **CI doesn't fetch
+the card data:** fabtcg.com answers GitHub runners with 403, so the real-data tests run only locally (owner
+decision 2026-11-17); in CI they skip (`tests/factories.no_card_data`) and the fetch, parsers and rules are
+covered by the hand-made fixtures. Locally, `FAB_REQUIRE_CARD_DATA=1` makes the real-data tests fail instead of
+skipping when the data is missing (use it for the full-suite run before a task's final commit). There is no
+degraded mode (owner decision 2026-11-15): when a page can't be fetched or read, or a name on it matches no
+card, the fetch fails and the data already on disk is kept and still loads.
 Slow tests on the real data check invariants, never exact counts; a new LSS release that brings an unknown
-type word, bold term or rarity turns them red on purpose (decide with the owner). Tests use the fixtures
+type word, bold term or rarity turns them red on purpose when the owner fetches and runs the suite locally
+(decide with the owner). Tests use the fixtures
 `tests/fixtures/cards_sample.csv` (real English rows of about 70 cards) and
 `tests/fixtures/legality_sample.json` (hand-made lists for those cards, in `dump_legality_data`'s exact
 layout); both are `-text`.
@@ -210,8 +211,8 @@ owner decisions 2026-11-15) from three sources; the committed vault snapshot of 
   wanted)`), so a new unrelated product doesn't change `legality.json` or the version. A kept name the list
   gives no date for, or doesn't list at all, is stored as `null`; the ones it doesn't list at all are also
   recorded in `unlisted_products` and printed by the fetch as a notice (owner decision 2026-11-17: "unknown date +
-  notice"; a slow real-data test fails while any card is only in such products, so CI shows it). A kept name
-  with two different dates fails.
+  notice"; a slow real-data test fails while any card is only in such products, so a local run shows it). A
+  kept name with two different dates fails.
 
 **`legality.json`** (`cards.legality.LegalityData`, strict pydantic, written by `dump_legality_data`):
 
@@ -292,7 +293,7 @@ page and section:
   Living Legend or benched entry that is not a hero, a `Name (Red)` without a red card, a product of the card
   data missing from `release_dates` (lists built for other card data; a `null` date is fine);
 - `FetchError`: a 403 from fabtcg.com says the site refused the client (it blocks some networks, e.g. cloud or
-  CI machines); there is no fallback (owner).
+  CI machines such as GitHub's runners); there is no fallback (owner).
 
 **Against the 2026-11-11 vault snapshot** (report to the owner, T31b): the differences are cards released
 since (Mastery Pack Assassin and Armory Deck Dr. Mortimer, 2026-11-14) or not yet released (Outbreak), which

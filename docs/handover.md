@@ -1,4 +1,4 @@
-# Handover (2026-11-14, sixth session)
+# Handover (2026-11-17, seventh session)
 
 The plan (`docs/plan.md`, "Next up" line and per-task Status notes; finished milestones in `docs/plan_archive.md`) is
 the source of truth; this file is the short version. The working process is the `pm-task-loop` skill
@@ -8,10 +8,12 @@ the source of truth; this file is the short version. The working process is the 
 
 - **M1 is complete** (owner hands-on check passed, CI green). Tasks and notes: `docs/plan_archive.md`.
 - **M2 under way:** T28 (inferred tags), T29 (tag rankings), T30 (role tags, core lock, opponent tags) and T31
-  (rule model, `domain/rules.py`) are done, reviewed, approved and pushed (main at `9d766b2`).
-- **T31a** (card data from the official card vault CSV) is done and merged; **T31b** (legality from LSS's policy
-  pages) is done, pending its PR.
-- **Paused before T32.** "Next up" in docs/plan.md reads T32 (matchup model); start only when the owner says go.
+  (rule model, `domain/rules.py`) are done, reviewed, approved and pushed (T28 to T31b are merged to main).
+- **T31a** (card data from the official card vault CSV) and **T31b** (legality from LSS's policy pages) are done
+  and merged.
+- **T32** (matchup model `domain/matchup.py`, plus `RulePair` in `domain/rules.py`) is done and reviewed; its PR is
+  pending.
+- **Paused after T32.** "Next up" in docs/plan.md reads T33; start only when the owner says go.
 - Running the app for checks: `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db`
   (or the PyCharm "Run (Test DB)" config).
 
@@ -36,6 +38,10 @@ the source of truth; this file is the short version. The working process is the 
   `ModularChange` (wear/remove; placed like the default loadout, flag if no free zone).
 - **Fabrary matchup import (T51 text):** equipment lines change the matchup's equipment pool, not what is worn;
   for a slot with several candidates the added item wins, then the default's choice, else ask per matchup.
+- **Matchup (T32, 2026-11-17):** stacking acknowledgments are deck-wide (a deck-level set of `RulePair`s) and never
+  lapse on edits (until a rule of the pair is deleted or the user withdraws it); notes are stored exactly as typed
+  (only `""` counts as a missing short note).
+- **Open question:** should notes ever refuse control characters such as NUL? Revisit at T55/T59.
 - **Open for T35 (ask the owner then):** does a protected modular item also protect the zone it lands in?
 - **Later:** T93 must decide with the owner whether "always goes first" matching is exact or folds case/spacing.
 

@@ -1,0 +1,191 @@
+"""Tests for the matchup model and the stacking ``RulePair``."""
+
+import uuid
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import Pitch, TurnOrder
+from fab_sideboard_companion.domain.flags import fingerprint_of
+from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.rules import (
+    GENERAL,
+    AddCut,
+    Condition,
+    HeroScope,
+    Rule,
+    RulePair,
+    Scope,
+    new_rule_id,
+)
+
+KANO = CardKey("Kano")
+DORI = CardKey("Dori")
+CARD = CardKey("Some Card", Pitch.RED)
+FP = fingerprint_of("code", 1)
+
+
+def _rule(scope: Scope, priority: int = 0, rule_id: str | None = None) -> Rule:
+    return Rule(
+        id=rule_id or new_rule_id(),
+        scope=scope,
+        condition=Condition(opponent_tags=frozenset({"aggro"}))
+        if scope == GENERAL
+        else None,
+        actions=(AddCut(key=CARD, delta=1),),
+        priority=priority,
+    )
+
+
+def _id(n: int) -> str:
+    return str(uuid.UUID(int=n))
+
+
+@pytest.mark.parametrize("default", list(TurnOrder))
+@pytest.mark.parametrize("own", [None, TurnOrder.FIRST, TurnOrder.SECOND])
+def test_effective_turn_order_falls_back_to_deck_default(
+    own: TurnOrder | None, default: TurnOrder
+) -> None:
+    matchup = Matchup(hero=KANO, turn_order=own)
+    assert matchup.effective_turn_order(default) is (own or default)
+
+
+def test_defaults() -> None:
+    matchup = Matchup(hero=KANO)
+    assert matchup.disabled_rule_ids == frozenset()
+    assert matchup.turn_order is None
+    assert matchup.short_note == matchup.full_note == ""
+    assert not matchup.has_short_note
+    assert matchup.fat_deck is False
+    assert matchup.acknowledged_fingerprints == frozenset()
+    assert Matchup(hero=KANO) == matchup
+    assert hash(Matchup(hero=KANO)) == hash(matchup)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"hero": CardKey("Kano", Pitch.RED)},
+        {"hero": ("Kano", 0)},
+        {"disabled_rule_ids": frozenset({"nope"})},
+        {"disabled_rule_ids": frozenset({_id(0xAB).upper()})},
+        {"disabled_rule_ids": {_id(1)}},
+        {"disabled_rule_ids": [_id(1)]},
+        {"disabled_rule_ids": frozenset({1})},
+        {"acknowledged_fingerprints": frozenset({"abc"})},
+        {"acknowledged_fingerprints": frozenset({FP.upper()})},
+        {"acknowledged_fingerprints": frozenset({"g" * 64})},
+        {"acknowledged_fingerprints": frozenset({FP + "0"})},
+        {"acknowledged_fingerprints": [FP]},
+        {"turn_order": "first"},
+        {"short_note": None},
+        {"short_note": 1},
+        {"full_note": b"x"},
+        {"fat_deck": 1},
+        {"fat_deck": "yes"},
+        {"unknown": 1},
+    ],
+)
+def test_invalid_values_refused(bad: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        Matchup.model_validate({"hero": KANO, **bad})
+
+
+def test_valid_sets_accepted() -> None:
+    matchup = Matchup(
+        hero=KANO,
+        disabled_rule_ids=frozenset({_id(1), _id(2)}),
+        acknowledged_fingerprints=frozenset({FP}),
+        fat_deck=True,
+        turn_order=TurnOrder.SECOND,
+    )
+    assert matchup.disabled_rule_ids == {_id(1), _id(2)}
+    assert matchup.acknowledged_fingerprints == {FP}
+
+
+@pytest.mark.parametrize("note", ["  ", "\n", " x ", "a\r\nb\tc\x00", "é" * 5000])
+def test_notes_kept_exactly(note: str) -> None:
+    matchup = Matchup(hero=KANO, short_note=note, full_note=note)
+    assert matchup.short_note == matchup.full_note == note
+    assert matchup.has_short_note
+
+
+def test_empty_short_note_is_missing() -> None:
+    assert not Matchup(hero=KANO, short_note="").has_short_note
+    assert Matchup(hero=KANO, full_note="long").has_short_note is False
+
+
+def test_replace_revalidates() -> None:
+    matchup = Matchup(hero=KANO, short_note="a")
+    changed = matchup.replace(short_note="b", fat_deck=True)
+    assert (changed.short_note, changed.fat_deck) == ("b", True)
+    assert matchup.short_note == "a"
+    assert changed.hero == KANO
+    with pytest.raises(ValidationError):
+        matchup.replace(hero=CardKey("Kano", Pitch.BLUE))
+    with pytest.raises(ValidationError):
+        matchup.replace(disabled_rule_ids=frozenset({"x"}))
+    with pytest.raises(ValidationError):
+        matchup.replace(nope=1)
+
+
+def test_hero_rules_filters_and_orders() -> None:
+    a = _rule(HeroScope(hero=KANO), 5, _id(3))
+    b = _rule(HeroScope(hero=KANO), 1, _id(9))
+    c = _rule(HeroScope(hero=KANO), 1, _id(2))
+    other = _rule(HeroScope(hero=DORI), 0)
+    general = _rule(GENERAL, 0)
+    matchup = Matchup(hero=KANO)
+    assert matchup.hero_rules([a, other, b, general, c]) == [c, b, a]
+    assert Matchup(hero=DORI).hero_rules([a, other, general]) == [other]
+    assert matchup.hero_rules([]) == []
+
+
+def test_is_enabled() -> None:
+    rule = _rule(GENERAL)
+    assert Matchup(hero=KANO).is_enabled(rule)
+    off = Matchup(hero=KANO, disabled_rule_ids=frozenset({rule.id}))
+    assert not off.is_enabled(rule)
+
+
+def test_rule_pair_is_unordered() -> None:
+    a, b = _id(1), _id(2)
+    assert RulePair.of(a, b) == RulePair.of(b, a) == RulePair(first=b, second=a)
+    assert hash(RulePair.of(a, b)) == hash(RulePair.of(b, a))
+    assert len({RulePair.of(a, b), RulePair.of(b, a)}) == 1
+    assert RulePair.of(b, a).first == a
+    assert RulePair.of(a, b) != RulePair.of(a, _id(3))
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [(_id(1), _id(1)), (_id(1), "nope"), ("x", _id(1)), (_id(1), _id(0xAB).upper())],
+)
+def test_rule_pair_refuses_invalid(a: str, b: str) -> None:
+    with pytest.raises(ValidationError):
+        RulePair.of(a, b)
+
+
+def test_rule_pair_refuses_wrong_types() -> None:
+    with pytest.raises(ValidationError):
+        RulePair.model_validate({"first": _id(1), "second": 2})
+
+
+def test_rule_pair_is_frozen_and_strict() -> None:
+    pair = RulePair.of(_id(1), _id(2))
+    with pytest.raises(ValidationError):
+        pair.first = _id(3)
+    with pytest.raises(ValidationError):
+        RulePair.model_validate({"first": _id(1), "second": _id(2), "extra": 1})
+    assert RulePair.model_validate(pair) == pair
+    with pytest.raises(ValidationError):
+        RulePair.model_validate([_id(1), _id(2)])
+
+
+def test_hero_rules_keep_disabled_rules() -> None:
+    rule = _rule(HeroScope(hero=KANO))
+    matchup = Matchup(hero=KANO, disabled_rule_ids=frozenset({rule.id}))
+    assert matchup.hero_rules([rule]) == [rule]
+    assert not matchup.is_enabled(rule)

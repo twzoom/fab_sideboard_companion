@@ -17,7 +17,7 @@ that is not `Done`.
 **Archive:** finished milestones move to `docs/plan_archive.md` with their full Status notes (APIs, names chosen,
 deviations, owner decisions). Look a task up there when later work builds on it.
 
-**Next up:** T32
+**Next up:** T33
 
 ---
 
@@ -373,9 +373,35 @@ card vault. T31a switches the card data; T31b switches legality and removes what
 
 - **Files:** `pkg/domain/matchup.py`, `tests/domain/test_matchup.py`
 - **Steps:** Fields: hero, disabled rule ids, turn_order (optional), short_note, full_note, fat_deck, acknowledged
-  fingerprints, and acknowledged stacking pairs. No rule order (PM decision, T31): a matchup's hero rules are the
-  deck's rules with `HeroScope(hero)`, ordered by `Rule.priority` (ties by id).
+  fingerprints. No rule order (PM decision, T31): a matchup's hero rules are the deck's rules with
+  `HeroScope(hero)`, ordered by `Rule.priority` (ties by id). Owner decision (2026-11-17): stacking
+  acknowledgments are deck-level, not on the matchup: a deck holds a set of `RulePair`s (two different rule ids,
+  unordered), acknowledged once and quiet in every matchup where the pair overlaps.
 - **Done:** `test_effective_turn_order_falls_back_to_deck_default` passes.
+- **Status:** Done (2026-11-17). `domain/matchup.py`: `Matchup(hero, disabled_rule_ids=frozenset(),
+  turn_order=None, short_note="", full_note="", fat_deck=False, acknowledged_fingerprints=frozenset())`, a frozen
+  strict pydantic model like `Rule` (every invalid value raises `ValidationError`; `replace(**changes)` re-validates;
+  no JSON form, T48 uses tables). `hero` pitchless (like `HeroScope`); `disabled_rule_ids` entries must be canonical
+  rule ids (`rules._check_rule_id`), the model does not check the rules exist; fingerprints must be 64 lowercase hex
+  characters (`flags.fingerprint_of`). **Notes (owner, 2026-11-17):** stored exactly as typed (no trimming, no length
+  limit, newlines kept, control characters NOT refused: reported to the owner); `has_short_note` is `short_note !=
+  ""`, so a whitespace-only note counts as present. Methods: `effective_turn_order(deck_default)` (own value wins),
+  `is_enabled(rule)`, `hero_rules(rules) -> list[Rule]` (this hero's `HeroScope` rules, disabled ones included, in
+  `rules.rule_order` = `(priority, id)`; T40 reuses `rule_order` for general rules). **`RulePair`** lives in
+  `domain/rules.py`: `RulePair.of(a, b)` (or `RulePair(first=, second=)`) stores the two ids sorted, so equality and
+  hash ignore order; the same id twice or a non-canonical id is refused. Status is not stored (T45).
+  **Notes for later tasks:** T41's stacking fingerprint is that pair; T44 applies the deck's `RulePair` set to
+  every matchup; T48 stores the pairs per deck and must drop a deleted rule from every matchup's
+  `disabled_rule_ids` and every pair naming it; T42/T44: `fat_deck` has no effect in SAGE (no fat-deck path; the model
+  does not know the format); T45: missing short note is `not has_short_note`, Archived = hero not legal.
+  **Owner decision (2026-11-17):** a pair acknowledgment never lapses on edits (until a rule of the pair is deleted
+  or the user un-acknowledges), so `RulePair` is ids only. `fingerprint_of(code, RulePair)` raises `TypeError`: T41
+  builds the flag's fingerprint from the ids and exposes the `RulePair`; T44 suppresses stacking warnings only via
+  the deck's `RulePair` set, never `Matchup.acknowledged_fingerprints`. **T48:** the frozensets have no stable JSON
+  order (no `model_dump_json` for storage without sorted serializers; `RuleIdSet` has one); notes could in theory
+  hold lone surrogates (SQLite refuses them on encode; typed UI input can't produce them). **Shared helpers**
+  (`domain/rules.py`, public): `MODEL_CONFIG`, `RuleId`, `RuleIdSet`, `check_rule_id`, `check_hero_key`, `HeroKey`
+  (pitchless, used by `HeroScope` and `Matchup`), `string_set`.
 
 ### T33: Configuration + default configuration
 
@@ -452,8 +478,10 @@ card vault. T31a switches the card data; T31b switches legality and removes what
 ### T41: Stacking detection
 
 - **Files:** `pkg/engine/resolve.py`, `tests/engine/test_stacking.py`
-- **Steps:** Raise a warning when two applied rules touch the same card or tag. The fingerprint is the pair of rule ids.
-  The message names each rule by `Rule.name` when set, else an action summary (T31).
+- **Steps:** Raise a warning when two applied rules touch the same card or tag. The fingerprint is the pair of rule ids
+  (`rules.RulePair`, T32; acknowledged per deck, not per matchup). `fingerprint_of(code, RulePair)` raises
+  `TypeError`: build the fingerprint from the ids (`frozenset({pair.first, pair.second})`) and expose the `RulePair`
+  with the flag. The message names each rule by `Rule.name` when set, else an action summary (T31).
 - **Done:** `test_stacking_warning_pair_fingerprint` passes.
 
 ### T42: Matchup validation
@@ -481,7 +509,11 @@ card vault. T31a switches the card data; T31b switches legality and removes what
 
 - **Files:** `pkg/engine/status.py`, `tests/engine/test_ack.py`
 - **Steps:** 1. A warning is suppressed when its fingerprint is acknowledged and comes back when the condition
-  changes. 2. Stacking acknowledgments are global per rule pair. 3. A fat-deck marker acknowledges the over-60 warning.
+  changes. 2. Stacking acknowledgments are global per rule pair: the deck's set of `RulePair`s (T32), the ONLY
+  way a stacking warning is suppressed; acknowledging one writes to that set, never to
+  `Matchup.acknowledged_fingerprints`. Owner decision (2026-11-17): a pair acknowledgment never lapses on edits (it
+  holds until a rule of the pair is deleted or the user un-acknowledges), the exception to "comes back when the
+  condition changes". 3. A fat-deck marker acknowledges the over-60 warning.
 - **Done:** `test_ack_holds_until_condition_changes` and `test_stacking_pair_ack_global` pass.
 
 ### T45: Status computation
@@ -509,9 +541,10 @@ card vault. T31a switches the card data; T31b switches legality and removes what
 
 - **Files:** `pkg/store/models.py`, `versions/0002_matchups.py`, `tests/store/test_matchup_store.py`
 - **Steps:** Tables for role tags, core, rankings, opponent tags, rules (the whole rule as T31's JSON), matchups,
-  disabled rules, and acknowledgments. No matchup-rule order table: order is `Rule.priority` (T31). Don't keep
-  scope or priority in separate columns unless they are clearly derived from the JSON. Generate and review the
-  migration.
+  disabled rules, and acknowledgments (a deck-level table of stacking `RulePair`s, T32; deleting a rule also drops
+  it from every matchup's disabled set and every pair naming it). No matchup-rule order table: order is
+  `Rule.priority` (T31). Don't keep scope or priority in separate columns unless they are clearly derived from the
+  JSON. Generate and review the migration.
 - **Done:** `test_matchup_roundtrip` passes and `test_no_pending_autogen_diff` is still green.
 
 ### T49: Repository + resolve service

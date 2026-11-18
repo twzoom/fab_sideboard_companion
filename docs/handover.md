@@ -8,7 +8,7 @@ the source of truth; this file is the short version. The working process is the 
 
 - **M1 is complete** (owner hands-on check passed, CI green). Tasks and notes: `docs/plan_archive.md`.
 - **M2 under way:** T28 (inferred tags), T29 (tag rankings), T30 (role tags, core lock, opponent tags) and T31
-  (rule model, `domain/rules.py`) are done, reviewed, approved and pushed (main at `9d766b2`).
+  (rule model, `domain/rules.py`) are done, reviewed, approved and pushed (T28 to T31b are merged to main).
 - **T31a** (card data from the official card vault CSV) and **T31b** (legality from LSS's policy pages) are done
   and merged.
 - **T32** (matchup model `domain/matchup.py`, plus `RulePair` in `domain/rules.py`) is done and reviewed; its PR is

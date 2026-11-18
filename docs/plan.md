@@ -400,8 +400,8 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   the deck's `RulePair` set, never `Matchup.acknowledged_fingerprints`. **T48:** the frozensets have no stable JSON
   order (no `model_dump_json` for storage without sorted serializers; `RuleIdSet` has one); notes could in theory
   hold lone surrogates (SQLite refuses them on encode; typed UI input can't produce them). **Shared helpers**
-  (`domain/rules.py`, public): `MODEL_CONFIG`, `RuleId`, `RuleIdSet`, `check_rule_id`, `HeroKey` (pitchless, used by
-  `HeroScope` and `Matchup`), `string_set`.
+  (`domain/rules.py`, public): `MODEL_CONFIG`, `RuleId`, `RuleIdSet`, `check_rule_id`, `check_hero_key`, `HeroKey`
+  (pitchless, used by `HeroScope` and `Matchup`), `string_set`.
 
 ### T33: Configuration + default configuration
 
@@ -478,10 +478,10 @@ card vault. T31a switches the card data; T31b switches legality and removes what
 ### T41: Stacking detection
 
 - **Files:** `pkg/engine/resolve.py`, `tests/engine/test_stacking.py`
-- **Steps:** Raise a warning when two applied rules touch the same card or tag. The fingerprint is the pair of rule ids (`rules.RulePair`, T32;
-  acknowledged per deck, not per matchup). `fingerprint_of(code, RulePair)` raises `TypeError`: build the
-  fingerprint from the ids (`frozenset({pair.first, pair.second})`) and expose the `RulePair` with the flag. The
-  message names each rule by `Rule.name` when set, else an action summary (T31).
+- **Steps:** Raise a warning when two applied rules touch the same card or tag. The fingerprint is the pair of rule ids
+  (`rules.RulePair`, T32; acknowledged per deck, not per matchup). `fingerprint_of(code, RulePair)` raises
+  `TypeError`: build the fingerprint from the ids (`frozenset({pair.first, pair.second})`) and expose the `RulePair`
+  with the flag. The message names each rule by `Rule.name` when set, else an action summary (T31).
 - **Done:** `test_stacking_warning_pair_fingerprint` passes.
 
 ### T42: Matchup validation

@@ -180,6 +180,8 @@ def test_rule_pair_is_frozen_and_strict() -> None:
     with pytest.raises(ValidationError):
         RulePair.model_validate({"first": _id(1), "second": _id(2), "extra": 1})
     assert RulePair.model_validate(pair) == pair
+    with pytest.raises(ValidationError):
+        RulePair.model_validate([_id(1), _id(2)])
 
 
 def test_hero_rules_keep_disabled_rules() -> None:

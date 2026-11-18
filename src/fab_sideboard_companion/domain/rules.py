@@ -93,9 +93,11 @@ MAX_HAND_ITEMS = HAND_SLOTS
 MODEL_CONFIG = ConfigDict(
     frozen=True, strict=True, extra="forbid", revalidate_instances="always"
 )
-"""Shared model config (``domain/matchup.py`` uses it too). ``revalidate_instances="always"`` re-checks nested
-model instances too, so one built with ``model_copy(update=...)`` (which
-skips validation) can't slip into a rule."""
+"""Shared model config (``domain/matchup.py`` uses it too).
+
+``revalidate_instances="always"`` re-checks nested model instances too, so one
+built with ``model_copy(update=...)`` (which skips validation) can't slip into
+a rule."""
 
 
 def new_rule_id() -> str:

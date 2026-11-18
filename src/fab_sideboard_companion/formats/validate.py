@@ -27,6 +27,7 @@ Card-pool rules (Flesh and Blood Comprehensive Rules, rules.fabtcg.com):
   them and their release dates until the day they are released.
 """
 
+import datetime as dt
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.cards import to_slug
@@ -36,7 +37,6 @@ from fab_sideboard_companion.domain.hero_restrictions import restriction_violate
 from fab_sideboard_companion.formats.rules import rules_for
 
 if TYPE_CHECKING:
-    import datetime as dt
     from collections.abc import Iterable
 
     from fab_sideboard_companion.cards.database import CardDatabase
@@ -142,20 +142,24 @@ def unreleased_flag(
 
     ``today`` is the system date (callers pass it; tests pass a fixed one).
     Unreleased cards are legal (owner decision 2026-11-15), so this is a
-    warning, and it goes away on the release date. The condition is the cards
-    with their release dates, so an acknowledgment lasts until that set
-    changes.
+    warning, and it goes away on the release date. A card without a known
+    release date is unreleased and named with "release date unknown" (owner
+    decision 2026-11-17), after the dated ones. The condition is the cards
+    with their release dates (``None`` when unknown), so an acknowledgment
+    lasts until that set changes.
     """
     unreleased = {
-        card.key: card.release_date
-        for card in cards
-        if card.release_date is not None and not card.released_by(today)
+        card.key: card.release_date for card in cards if not card.released_by(today)
     }
     if not unreleased:
         return None
     named = ", ".join(
         f"{key} on {date.isoformat()}"
-        for key, date in sorted(unreleased.items(), key=lambda item: item[::-1])
+        if date is not None
+        else f"{key} (release date unknown)"
+        for key, date in sorted(
+            unreleased.items(), key=lambda item: (item[1] or dt.date.max, item[0])
+        )
     )
     return Flag.create(
         FlagLevel.WARNING,
@@ -163,7 +167,10 @@ def unreleased_flag(
         f"Not released yet: {named}",
         subject,
         condition={
-            "cards": {key: date.isoformat() for key, date in unreleased.items()}
+            "cards": {
+                key: None if date is None else date.isoformat()
+                for key, date in unreleased.items()
+            }
         },
     )
 

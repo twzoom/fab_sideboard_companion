@@ -5,7 +5,74 @@ on:
   pull_request:
 
 jobs:
+  # The card data and its legality lists are built at setup, never committed
+  # or pinned: scripts/fetch_cards.py downloads the latest card vault CSV
+  # (~34 MB), LSS's card legality policy and special use promos pages on
+  # fabtcg.com (browser User-Agent; the site refuses plain clients) and the
+  # vault's products list (~67 pages, one per second). This job fetches once
+  # per workflow run and caches the result by UTC date (owner, 2026-11-17),
+  # so CI hits fabtcg.com and the vault at most once a day; the test jobs get
+  # the same files as an artifact. Real data, no mocking. No degraded mode
+  # (owner): if fabtcg.com refuses the CI machine, a page section is missing
+  # or a listed name matches no card, the fetch fails, nothing is cached and
+  # every test job is skipped; report it, no workarounds. An unknown type
+  # word, bold term or rarity turns the slow tests red on purpose (owner
+  # decides).
+  card-data:
+    runs-on: ubuntu-latest
+    name: card data
+    env:
+      UV_PYTHON: "3.14"
+      UV_PYTHON_PREFERENCE: only-managed
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Today's date (UTC)
+        id: date
+        run: echo "today=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      # Saved only when the job succeeds, so a failed fetch is never cached.
+      - name: Restore today's card data
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: data/cards
+          key: card-data-${{ steps.date.outputs.today }}
+
+      - name: Download the card data and build legality
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: uv run python scripts/fetch_cards.py
+
+      # CardDatabase.load checks both files against SHA256SUMS and the version
+      # hash: a cache entry or download that changed bytes fails here.
+      - name: Check that the card data loads
+        run: >-
+          uv run python -c "from fab_sideboard_companion.cards.database import
+          CardDatabase, installed_version;
+          v = installed_version(); print(v, len(CardDatabase.load(v)), 'cards')"
+
+      # Only the version in use (VERSION + its folder), so the artifact holds
+      # exactly what the tests load. Zip artifacts keep the bytes (no line
+      # ending changes); CardDatabase.load checks them again in the tests.
+      - name: Upload the card data
+        uses: actions/upload-artifact@v4
+        with:
+          name: card-data
+          path: |
+            data/cards/VERSION
+            data/cards/vault-*/
+          if-no-files-found: error
+          retention-days: 1
+
   check:
+    needs: card-data
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -35,17 +102,12 @@ jobs:
       - name: Show Python version
         run: uv run python -VV
 
-      # The card data and its legality lists are built at setup, never
-      # committed or pinned: each run fetches the latest card vault CSV
-      # (~34 MB), LSS's card legality policy and special use promos pages on
-      # fabtcg.com (browser User-Agent; the site refuses plain clients) and
-      # the vault's products list (~67 pages, one per second). No degraded
-      # mode (owner): if fabtcg.com refuses the CI machine, a page section is
-      # missing or a listed name matches no card, this step fails; report it,
-      # no workarounds. An unknown type word, bold term or rarity turns the
-      # slow tests red on purpose (owner decides).
-      - name: Download the card data and build legality
-        run: uv run python scripts/fetch_cards.py
+      # The card-data job's files (see the comment there).
+      - name: Get the card data
+        uses: actions/download-artifact@v4
+        with:
+          name: card-data
+          path: data/cards
 
       - name: Hooks (ruff, pyrefly, typos, fast tests)
         run: uv run prek run --all-files

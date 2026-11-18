@@ -1,5 +1,6 @@
 """Shared test factories and card data helpers."""
 
+import datetime as dt
 from pathlib import Path
 
 from fab_sideboard_companion.cards.database import (
@@ -12,11 +13,18 @@ from fab_sideboard_companion.cards.schema import load_raw_cards
 from fab_sideboard_companion.domain.cards import Card, CardKey
 from fab_sideboard_companion.domain.enums import Format, Pitch
 
+RELEASED = dt.date(2019, 10, 11)
+"""The default release date of ``make_card`` cards (Welcome to Rathe): released."""
+
 
 def make_card(
     name: str = "Test Card", pitch: Pitch = Pitch.RED, /, **overrides: object
 ) -> Card:
-    """Build a Card with neutral defaults; ``overrides`` replace single fields."""
+    """Build a Card with neutral defaults; ``overrides`` replace single fields.
+
+    The card is released (``RELEASED``); pass ``release_date=None`` for a card
+    whose release date is unknown (it counts as unreleased).
+    """
     fields: dict[str, object] = {
         "key": CardKey(name, pitch),
         "cost": None,
@@ -37,7 +45,7 @@ def make_card(
         "living_legend": False,
         "legality": {Format.CC: True},
         "banned": {},
-        "release_date": None,
+        "release_date": RELEASED,
     }
     return Card.model_validate(fields | overrides)
 

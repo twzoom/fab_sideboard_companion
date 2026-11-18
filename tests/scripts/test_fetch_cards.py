@@ -45,8 +45,11 @@ VERSION = f"vault-2026-11-15-{DIGEST[:8]}"
 PAGE_2 = f"{PRODUCTS_URL}?page=2&page_size=1000"
 
 
-def _products_pages() -> dict[str, bytes]:
-    """Return the sample's release dates as two products pages (and a French one)."""
+def _products_pages(*extra: dict[str, str | None]) -> dict[str, bytes]:
+    """Return the sample's release dates as two products pages.
+
+    Plus a French product without a date and the ``extra`` products.
+    """
     dates = json.loads(LEGALITY)["release_dates"]
     products = [
         {"product_name": name, "printed_language": "en", "release_date": date}
@@ -55,6 +58,7 @@ def _products_pages() -> dict[str, bytes]:
     products.append(
         {"product_name": "Dynasty [FR]", "printed_language": "fr", "release_date": None}
     )
+    products.extend(extra)
     half = len(products) // 2
     count = len(products)
     first = {"count": count, "next": PAGE_2, "results": products[:half]}
@@ -160,6 +164,30 @@ def test_a_new_ban_alone_gets_a_new_version(tmp_path: Path) -> None:
     assert (tmp_path / version / CARD_FILE).read_bytes() == CONTENT
 
 
+def test_an_unrelated_new_product_keeps_the_version(tmp_path: Path) -> None:
+    """Only products the card data names go into ``legality.json``."""
+    _fetch(tmp_path)
+    new = {"product_name": "Set 99", "printed_language": "en", "release_date": None}
+    pages = _products_pages(new)
+    get = FakeGet(products=pages[PRODUCTS_URL], products_2=pages[PAGE_2])
+    version, _ = _fetch(tmp_path, get, dt.date(2026, 12, 1))
+    assert version == VERSION
+    assert [path.name for path in tmp_path.glob("vault-*")] == [VERSION]
+
+
+def test_a_product_without_a_date_makes_its_cards_unreleased(tmp_path: Path) -> None:
+    """Owner 2026-11-17: never a fetch failure; the card's date is unknown."""
+    renamed = CONTENT.replace(b",Dynasty,", b",Dynasty II,")
+    version, _ = _fetch(tmp_path, FakeGet(csv=renamed))
+    legality = json.loads((tmp_path / version / LEGALITY_FILE).read_bytes())
+    assert legality["release_dates"]["Dynasty II"] is None
+    assert "Dynasty" not in legality["release_dates"]
+    db = CardDatabase.load(version, base_dir=tmp_path)
+    undated = [card for card in db if card.release_date is None]
+    assert undated  # cards printed only in Dynasty
+    assert not any(card.released_by(dt.date.max) for card in undated)
+
+
 def test_corrupt_earlier_copy_is_not_reused(tmp_path: Path) -> None:
     _fetch(tmp_path)
     (tmp_path / VERSION / CARD_FILE).write_bytes(CONTENT[:-5])
@@ -193,10 +221,6 @@ def _products_page(count: int, next_url: str | None) -> bytes:
             "links to an unexpected page: https://example.invalid",
         ),
         ({"products_2": _products_page(1, PRODUCTS_URL)}, "unexpected page"),
-        (
-            {"csv": CONTENT.replace(b",Dynasty,", b",Dynasty II,")},
-            "no release date for 1 products .*'Dynasty II'",
-        ),
     ],
 )
 def test_unusable_data_writes_nothing(

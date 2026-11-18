@@ -3,8 +3,8 @@
 ``PRODUCTS_URL`` lists every product (all print languages) ten per page;
 each page names the ``next`` one. ``scripts/fetch_cards.py`` downloads the
 pages; ``parse_products_page`` validates one (untrusted JSON, parsed as data
-only) and ``release_dates`` keeps each product's release date by name, which
-the card data CSV's ``product_name`` joins (``cards/legality.py``). See
+only) and ``release_dates`` keeps the release dates of the products the card
+data CSV's ``product_name`` names (``cards/legality.py`` joins them). See
 ``docs/card_data.md``.
 """
 
@@ -61,26 +61,32 @@ def parse_products_page(content: bytes, url: str) -> ProductsPage:
         raise ProductsError(msg) from error
 
 
-def release_dates(products: Iterable[Product]) -> dict[str, dt.date]:
-    """Return product name -> release date, sorted by name.
+def release_dates(
+    products: Iterable[Product], wanted: Iterable[str]
+) -> dict[str, dt.date | None]:
+    """Return product name -> release date for the ``wanted`` names, sorted.
 
-    Products of every language are kept: the CSV's English printings name a
-    few non-English products (``... Archive Pack [JA]``). Products without a
-    release date are left out.
+    ``wanted`` is the products the card data's English printings name: only
+    those are kept, so a new unrelated product in the vault's list doesn't
+    change ``legality.json`` (nor the card data version). Products of every
+    language count: English printings name a few non-English products
+    (``... Archive Pack [JA]``). A wanted name the list gives no date for, or
+    doesn't list, maps to ``None`` (owner decision 2026-11-17: never a fetch
+    failure; such cards count as unreleased).
 
     Raises:
-        ProductsError: if one name has two different release dates.
+        ProductsError: if a wanted name has two different release dates.
 
     """
-    dates: dict[str, dt.date] = {}
+    names = set(wanted)
+    dates: dict[str, dt.date | None] = dict.fromkeys(names)
     for product in products:
-        if product.release_date is None:
+        name, date = product.product_name, product.release_date
+        if name not in names or date is None:
             continue
-        known = dates.setdefault(product.product_name, product.release_date)
-        if known != product.release_date:
-            msg = (
-                f"product {product.product_name!r} has two release dates: "
-                f"{known} and {product.release_date}"
-            )
+        known = dates[name]
+        if known is not None and known != date:
+            msg = f"product {name!r} has two release dates: {known} and {date}"
             raise ProductsError(msg)
+        dates[name] = date
     return dict(sorted(dates.items()))

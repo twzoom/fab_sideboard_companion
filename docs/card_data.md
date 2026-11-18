@@ -36,9 +36,11 @@ pinned or committed (`data/cards/*/` and `data/cards/VERSION` are gitignored); d
 already on disk keeps that version, and older version folders are kept. `CardDatabase.load(version)` checks
 both files against `SHA256SUMS` and `SHA256SUMS` against the version's hash part (`CardDataError` on a
 truncated or edited file, or on a folder fetched before T31b, which has no `legality.json`: fetch again);
-`CardDatabase.from_path` (test fixtures) does not. `installed_version()` reads `VERSION`. CI downloads the
-data on every run. There is no degraded mode (owner decision 2026-11-15): when a page can't be fetched or
-read, or a name on it matches no card, the fetch fails and the data already on disk is kept and still loads.
+`CardDatabase.from_path` (test fixtures) does not. `installed_version()` reads `VERSION`. CI fetches once per
+workflow run in a `card-data` job, cached by UTC date (so at most once a day), and hands `data/cards/` to the
+test jobs as an artifact (owner decision 2026-11-17). There is no degraded mode (owner decision 2026-11-15):
+when a page can't be fetched or read, or a name on it matches no card, the fetch fails and the data already on
+disk is kept and still loads.
 Slow tests on the real data check invariants, never exact counts; a new LSS release that brings an unknown
 type word, bold term or rarity turns them red on purpose (decide with the owner). Tests use the fixtures
 `tests/fixtures/cards_sample.csv` (real English rows of about 70 cards) and
@@ -193,14 +195,18 @@ owner decisions 2026-11-15) from three sources; the committed vault snapshot of 
 
 - `cards/policy.py`: the card legality policy page (`POLICY_URL`). Under the `<h1>` **Classic Constructed**:
   the "Living Legend Heroes" table (columns Hero, Signature Weapon; a `<br>` separates two weapons, `–` means
-  none) and the list after the **Banned** heading. Under **Silver Age**: the "Benched heroes" table (Hero,
-  From, Until; only the hero is read) and the **Banned** list. The other formats (Living Legend, Blitz, UPF)
-  and the history of benched heroes are not read.
+  none) and the list under the **Banned** heading. Under **Silver Age**: the "Benched heroes" table (Hero,
+  From, Until; only the hero is read) and the **Banned** list. Under a Banned heading (up to the next heading)
+  there must be exactly one flat list, or none and "There are no banned cards"; a second list, a table or a
+  nested list fails (`PolicyPageError`), as does a nested promos list. The other formats (Living Legend,
+  Blitz, UPF) and the history of benched heroes are not read.
 - `cards/policy.py`: the special use promos page (`PROMOS_URL`): the list after the paragraph "The following
   special use promos are not legal ...".
 - `cards/products.py`: the vault's products list (`PRODUCTS_URL`, JSON, ten per page, each page naming the
-  `next`): every product's `product_name` and `release_date`, all print languages (the CSV's English
-  printings name a few non-English products). A name with two different dates fails.
+  `next`): `product_name` and `release_date`, all print languages (the CSV's English printings name a few
+  non-English products). Only the products the CSV's English printings name are kept (`release_dates(products,
+  wanted)`), so a new unrelated product doesn't change `legality.json` or the version. A kept name the list
+  gives no date for, or doesn't list, is stored as `null`; a kept name with two different dates fails.
 
 **`legality.json`** (`cards.legality.LegalityData`, strict pydantic, written by `dump_legality_data`):
 
@@ -213,7 +219,7 @@ owner decisions 2026-11-15) from three sources; the committed vault snapshot of 
   "benched": ["Chane", "Briar", ...],
   "sage_banned": [{"name": "Aether Flare", "pitch": null}, ...]
  },
- "release_dates": {"Arcane Rising": "2020-03-27", ...}
+ "release_dates": {"Arcane Rising": "2020-03-27", "Some Product": null, ...}
 }
 ```
 
@@ -234,9 +240,14 @@ fails the load.
   its own list in `legality.json`).
 - **Ban entries:** `Name` covers every pitch, `Name (Red)` one pitch (`BanEntry.pitch`).
 - **Living Legends:** the table's heroes get `Card.living_legend` (heroes only; a weapon is just not CC legal).
-- **Benched entries** are young heroes' names (`Chane`); failing an exact or loose match, the one young hero
-  whose moniker (the name before the first comma) it is. Only that card is benched: `Oscilio` does not bench
-  the young `Oscilio, Scion of the Third Age` (as in the vault snapshot; reported to the owner).
+- **Benched entries** are young heroes' names (`Chane`), matched like every name (a name matching several
+  cards loosely fails); only when it matches no card name, the one young hero whose moniker (the name before
+  the first comma) it is. Only that card is benched: `Oscilio` does not bench the young `Oscilio, Scion of the
+  Third Age` (owner decision 2026-11-17). Benched heroes stay SAGE "legal + banned" (owner decision
+  2026-11-17).
+- **Page dates are not read** (owner decision 2026-11-17): the bench table's From/Until and the Living Legend
+  "not legal from the Friday of that week" apply as soon as the page lists them; a status changes when the page
+  changes and the data is fetched again.
 - **Pooling:** the vault lists `Olé` (blue) under two ids; card ids with the same name + pitch pool their
   rarities and products, so they get one status.
 - **Back faces** take their fronts' status (`legality.combine`, the most permissive per format).
@@ -251,15 +262,21 @@ case, accents, quotes, hyphens) when exactly one card name matches. `PAGE_NAME_A
 | `Briar, Warden of Thorn` | `Briar, Warden of Thorns` |
 | `Squizzy and Floof`      | `Squizzy & Floof`         |
 
-**Release dates:** `Card.release_date` is the earliest release date of the products its English printings
-come from. Unreleased cards are legal (owner); `formats.validate.unreleased_flag` (in `validate_deck`, which
-takes `today`) adds a `deck.cards_unreleased` Warning naming each unreleased card with its date until that
-date (the UI passes the system date, tests a fixed one). T42 adds it to matchups.
+**Release dates** (`legality.release_date`): `Card.release_date` is the earliest date of the dated products
+its English printings come from, leaving out pre-release products (`Pre-release - Rosetta`,
+`PRE_RELEASE_PREFIX`) unless the card is only in pre-release products, which then give the date (none on
+2026-11-17). Judge, marketing, Pro Tour and other promo products count. A card none of whose products has a
+date gets `None`: unreleased with the date unknown (owner decision 2026-11-17; the fetch never fails over a
+missing date). Unreleased cards are legal (owner); `formats.validate.unreleased_flag` (in `validate_deck`,
+which takes `today`) adds a `deck.cards_unreleased` Warning naming each unreleased card with its date, or
+"(release date unknown)", until that date (the UI passes the system date, tests a fixed one;
+`Card.released_by(today)` is False for `None`). T42 adds it to matchups.
 
 **Failures** stop the fetch (exit status 1, nothing written, the data on disk is kept); the message names the
 page and section:
 
-- `PolicyPageError`: a heading, table or list is missing or empty, e.g. `card legality policy page: no
+- `PolicyPageError`: a heading, table or list is missing or empty, or a Banned heading holds a second list, a
+  table or a nested list, e.g. `card legality policy page: no
   'Silver Age' section (an <h1> heading)` or `card legality policy page, Classic Constructed, Living Legend
   Heroes: no table with the columns Hero, Signature Weapon`;
 - `ProductsError` / `FetchError`: a malformed products page, a `next` link off the list, or a total that is
@@ -267,7 +284,7 @@ page and section:
 - `LegalityError`: a listed name that matches no card or several (`card legality policy page, Silver Age,
   Banned: 'Nope' matches no card (a typo on the page goes in cards.legality.PAGE_NAME_ALIASES)`), a
   Living Legend or benched entry that is not a hero, a `Name (Red)` without a red card, a product of the card
-  data without a release date;
+  data missing from `release_dates` (lists built for other card data; a `null` date is fine);
 - `FetchError`: a 403 from fabtcg.com says the site refused the client (it blocks some networks, e.g. cloud or
   CI machines); there is no fallback (owner).
 
@@ -275,5 +292,9 @@ page and section:
 since (Mastery Pack Assassin and Armory Deck Dr. Mortimer, 2026-11-14) or not yet released (Outbreak), which
 the vault shows as not legal; Super Rare-only cards (SAGE); the vault's Living Legends and signature weapons
 shown as CC "banned"; Cindra becoming a Living Legend; and non-deck entries (events, macros, marvel-only
-tokens). Cards on which the vault and the page disagree without a stated reason (Entwine Lightning, Absorb in
-Aether, Smash Palace Pit-Fighter heroes, Cosplay Pack promos, The Librarian) were reported to the owner.
+tokens). Where the vault and the page disagree, the page wins and the vault's extra or missing entries are
+not used (owner decision 2026-11-17): the vault's bans of Entwine Lightning, Orb-Weaver Spinneret (yellow,
+blue) and Absorb in Aether, which appear nowhere on the page; the page's bans of Bonds of Ancestry (yellow),
+Traverse the Universe and Volzar (SAGE), which the vault lacked; and the vault's "not legal" for the Smash
+Palace Pit-Fighter heroes, the Cosplay Pack Necromancer promos and The Librarian, Magister of History, which
+no list on the page names (all CC legal here).

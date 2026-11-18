@@ -24,6 +24,7 @@ from fab_sideboard_companion.cards.legality import (
     dump_legality_data,
     load_legality_data,
     parse_legality_data,
+    release_date,
 )
 from fab_sideboard_companion.cards.policy import PolicyLists
 from fab_sideboard_companion.cards.schema import load_raw_cards
@@ -238,12 +239,69 @@ def test_benched_moniker_of_several_young_heroes_fails() -> None:
         decide(facts, _data(benched=["Kano"]))
 
 
-def test_product_without_a_release_date_fails() -> None:
+def test_benched_name_matching_several_cards_fails_with_that_message() -> None:
+    """The moniker fallback is only for a name that matches no card."""
+    facts = [
+        _fact("Bolt'n Shot", rarity="basic", kind="young"),
+        _fact("Boltn Shot", rarity="basic", kind="young"),
+    ]
+    with pytest.raises(LegalityError, match="'BOLTN SHOT' matches several cards"):
+        decide(facts, _data(benched=["BOLTN SHOT"]))
+
+
+def test_benched_exact_name_benches_that_card_only() -> None:
+    """Owner 2026-11-17: ``Oscilio`` doesn't bench ``Oscilio, Scion ...``."""
+    facts = [
+        _fact("Oscilio", rarity="basic", kind="young"),
+        _fact("Oscilio, Scion of the Third Age", rarity="basic", kind="young"),
+    ]
+    result = decide(facts, _data(benched=["Oscilio"]))
+    assert result["Oscilio-0"].sage == "banned"
+    assert result["Oscilio, Scion of the Third Age-0"].sage == "legal"
+
+
+def _dates(**dates: dt.date | None) -> LegalityData:
+    data = _data()
+    return data.model_copy(update={"release_dates": dates})
+
+
+@pytest.mark.parametrize(
+    ("dates", "expected"),
+    [
+        ({"Set": DAY}, DAY),
+        ({"Set": None}, None),  # only undated products: unreleased, date unknown
+        ({"Set": LATER, "Undated": None, "Later Set": LATER}, LATER),
+        ({"Undated": None, "Set": LATER, "Earlier": DAY}, DAY),  # earliest dated
+        # Pre-release products don't count while there is anything else ...
+        ({"Pre-release - Set": DAY, "Set": LATER}, LATER),
+        ({"PRE-RELEASE - Set": DAY, "Undated": None}, DAY),  # ... else they do
+        ({"Pre-release - Set": LATER, "Pre-release - Next": DAY}, DAY),
+        ({"Judge Pack - Set": DAY, "Set": LATER}, DAY),  # promos count
+    ],
+)
+def test_release_date_from_products(
+    dates: dict[str, dt.date | None], expected: dt.date | None
+) -> None:
+    assert release_date(dates, dates) == expected
+    fact = _fact("A", products=tuple(dates))
+    assert decide([fact], _dates(**dates))["A-0"].release_date == expected
+
+
+def test_product_missing_from_the_lists_fails() -> None:
+    """Lists built for other card data: every product must be a key."""
     facts = [_fact("A", products=("Set", "Unknown")), _fact("B", products=("Unknown",))]
     with pytest.raises(
-        LegalityError, match=r"no release date for 1 products .*'Unknown' \(A-0, B-0\)"
+        LegalityError,
+        match=r"don't know 1 products of the card data .*'Unknown' \(A-0, B-0\)",
     ):
         decide(facts, _data())
+
+
+def test_combine_keeps_the_earliest_known_date() -> None:
+    dated = CardLegality("legal", "legal", living_legend=False, release_date=LATER)
+    unknown = replace(dated, release_date=None)
+    assert combine([unknown, dated]).release_date == LATER
+    assert combine([unknown, unknown]).release_date is None
 
 
 def test_combine_is_the_most_permissive() -> None:
@@ -335,7 +393,6 @@ def test_downloaded_legality_invariants(pinned_card_db: CardDatabase) -> None:
         (hero,) = pinned_card_db.by_name(name)
         assert not any(hero.legality.values()), name
     for card in pinned_card_db:
-        assert card.release_date is not None, card.key
         if card.is_hero and not card.is_back_face:
             young = "young" in card.types
             assert not (young and card.legality[Format.CC]), card.key

@@ -326,7 +326,7 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   `CardLegality(cc, sage, living_legend, release_date)` with `status(fmt)`, `decide(facts, data) -> {card_id:
   CardLegality}`, `combine` for back faces, `SAGE_RARITIES`, `KNOWN_RARITIES`, `PAGE_NAME_ALIASES`, `LegalityError`);
   `mapping.card_facts(raw)`, `map_cards(raws, legality: LegalityData)`, `map_face(..., legality=CardLegality)`;
-  `Card.release_date` (`None` = unknown, counts as released) and `Card.released_by(today)`;
+  `Card.release_date` (`None` = no known date, unreleased; round 2) and `Card.released_by(today)`;
   `formats/validate.py` `unreleased_flag(cards, today, subject="decklist")` (code `deck.cards_unreleased`, Warning,
   condition = the cards with their dates, so an ack lasts until that set changes) and `validate_deck(...,
   *, today)` (hero included); `ui/services.today()`. **T42 reuses `unreleased_flag` with its own subject.**
@@ -334,15 +334,30 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   on timeouts/connection errors/429/5xx), `fetch_products` (follows `next`, 1 s apart, max 300 pages, total must
   equal `count`), `build_legality`. Removed: `LegalitySource`, `Card.legality_source`, the snapshot
   `data/cards/legality/` and `legality.sha256`, `LegalityIndex`/`load_pinned_snapshot`/`combined_vault`.
-  Decisions (author, for review): benched heroes stay SAGE "legal + banned" (as the vault showed; the page says
-  "not legal"; keeps PDF format inference working), `benched` kept as its own list in `legality.json`; a benched
-  entry is the exact young hero name (`Oscilio` does not bench `Oscilio, Scion of the Third Age`), else the one
-  young hero with that moniker; the bench table's From/Until dates and the Living Legend "effective Friday" are
-  not read (re-fetch to update); card ids with one name + pitch (`Olé`) pool rarities and products; products of
-  every language count for release dates (English printings name a few `[JA]` products). Tests: the Cindra and
-  name-image PDF tests use the new session fixture `pdf_card_db` (real data with Cindra and Kunai of Retribution
-  CC legal again: Cindra became a Living Legend, so a PDF alone no longer imports her decks). The owner report
-  against the 2026-11-11 snapshot is in the T31b hand-off (PM).
+  Owner decisions (2026-11-17): benched heroes stay SAGE "legal + banned" (the page says "not legal"; this keeps
+  PDF format inference working), `benched` kept as its own list in `legality.json`; a benched entry is the exact
+  card name (`Oscilio` does not bench `Oscilio, Scion of the Third Age`), and only a name that matches no card
+  falls back to the one young hero with that moniker (a "matches several cards" error propagates); page dates
+  (bench From/Until, Living Legend "effective Friday") are not read: a status changes when the page changes and
+  the data is fetched again; where the vault and the page disagree the page wins (the vault's extra or missing
+  entries are not used); a Living Legend's deck needs the text export (spec), follow-up T85a. **Release dates
+  (owner):** `legality.json` `release_dates` holds only the products the CSV's English printings name
+  (`products.release_dates(products, wanted)`), `null` when the products list gives no date or lacks the product
+  (never a fetch failure); `legality.release_date(products, dates)`: the earliest dated non-pre-release product
+  (`PRE_RELEASE_PREFIX` = `Pre-release - `, casefolded; Judge/Marketing/Pro Tour products count), else the
+  earliest dated pre-release product (the fallback; no card is pre-release-only on 2026-11-17), else `None`.
+  `Card.release_date is None` now means "no known date: unreleased" (`released_by` is False; test cards from
+  `tests/factories.make_card` default to `RELEASED` = 2019-10-11); `unreleased_flag` names such cards
+  "(release date unknown)" after the dated ones, condition value `None`. A product of the CSV missing from
+  `release_dates` entirely still raises `LegalityError` (lists built for other data). Policy parser: under a
+  Banned heading exactly one flat list (or none plus "There are no banned cards"); a second list, a table or a
+  nested list (`Block.nested`) raises `PolicyPageError`, as does a nested promos list. Card ids with one name +
+  pitch (`Olé`) pool rarities and products. `scripts/fetch_cards.py`: `read_cards`, `build_legality(get,
+  products, sleep)`, `verify(raws, legality)`. CI: a `card-data` job fetches once per run, cached by UTC date,
+  and passes `data/cards/` (VERSION + version folder) to the test jobs as an artifact. Tests: the Cindra and
+  name-image PDF tests use the session fixture `pdf_card_db` (real data with Cindra and Kunai of Retribution CC
+  legal again: Cindra became a Living Legend, so a PDF alone no longer imports her decks; `importers/CLAUDE.md`).
+  The owner report against the 2026-11-11 snapshot is in the T31b hand-off (PM).
 
 ### T32: Matchup model
 
@@ -439,7 +454,9 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   Note (2026-11-11): pass the deck hero to `validate`, and apply `empty_slot_flags(loadout, pool, db, hero)` to the
   matchup loadout with pool = decklist equipment (`default_loadout` + `side_equipment`). The sideboard equipment pool
   is `side_equipment` + the default loadout's `spares` (2026-11-12), so spares can be swapped in as well.
-  Note (2026-11-15, owner): include T31b's "unreleased cards" warning for the match deck and loadout.
+  Note (2026-11-15, owner): include T31b's "unreleased cards" warning for the match deck and loadout
+  (`formats.validate.unreleased_flag(cards, today, subject)`; a card with `release_date=None` is unreleased with
+  an unknown date and is named so).
 - **Done:** a parametrized `test_matchup_validation` passes.
 
 ### T43: Pitch curve check
@@ -756,6 +773,32 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   label changes for cards that stay off the list. The vault has no change feed (`orderby=-updated_at` is ignored).
 - **Done:** `test_update_summary` passes using two fixture versions.
 
+### T82a: New type words and keywords without a red CI
+
+Owner request (2026-11-17, T31b review). Today a new LSS release that brings a type word missing from
+`TYPE_TAG_WORDS` (`engine/tags.py`) / `KNOWN_DROPPED_TYPES` (`tests/engine/test_inferred_tags.py`), a bold term
+missing from `cards/keywords.py` (`KEYWORDS`/`NON_KEYWORDS`) or a new rarity (`KNOWN_RARITIES`) fails a slow test and
+turns CI red until the owner classifies it by hand.
+
+- **Files (guess):** `pkg/cards/keywords.py`, `pkg/cards/mapping.py`, `pkg/engine/tags.py` (inferred tags),
+  `pkg/cards/update.py` (T82), `scripts/fetch_cards.py`, `tests/cards/`, `docs/card_data.md`
+- **Steps:** 1. When card data is fetched (or a card-db update is checked, T82), collect the unknown type words,
+  bold terms and rarities with the cards they appear on. 2. Classify each by a default the owner picks (below)
+  so the data loads and the app works. 3. Record them where the owner can review and confirm or reclassify them;
+  confirmed ones join the committed vocabularies. 4. Replace the failing slow tests with whatever the owner
+  wants CI to do about unreviewed terms.
+- **Done:** a fixture CSV with a made-up type word, bold term and rarity loads, the terms are classified by the
+  default and listed for review (`test_unknown_terms_classified_and_listed`), and CI follows the owner's choice.
+- **Open questions for the owner before starting:**
+  - Default for an unknown bold term: keyword (`Card.keywords`, so tags and rules see it) or ignored until
+    reviewed? The same for an unknown type word: type tag or dropped?
+  - Does a new keyword or type become an inferred tag (`kw:` / type tags, T28) right away, or only once reviewed?
+  - A new rarity: SAGE legal or not until reviewed?
+  - Where does the owner review them: a list in the app (card-db update screen, T88), a report from the fetch
+    script, or a file to edit?
+  - Should CI still signal unreviewed terms (warning annotation, a non-blocking job), or stay silent?
+  - Are confirmed classifications still committed to `cards/keywords.py` and friends, or kept in local data?
+
 ### T83: Apply card-db update through review
 
 - **Files:** `pkg/changes/review.py`, `tests/changes/test_db_update_review.py`
@@ -775,6 +818,22 @@ card vault. T31a switches the card data; T31b switches legality and removes what
 - **Steps:** Archive matchups for Living Legend, banned or SAGE sit-out heroes; restore them with a notice when the hero
   is legal again. Never delete.
 - **Done:** `test_archive_then_restore_with_notice` passes.
+
+### T85a: PDF-only import of a Living Legend's deck
+
+Owner decision (2026-11-17, T31b): a PDF alone takes the deck format from the hero's legality, so a Living
+Legend's deck (legal in no format, e.g. Cindra since 2026-11) fails with "import the deck's text export too",
+for new decks and syncs alike (spec, "PDF only"). Let it go through instead.
+
+- **Files (guess):** `pkg/importers/fabrary/deck.py` (format inference), `pkg/importers/__init__.py`
+  (`parse_inputs`), `pkg/changes/sync.py`, `pkg/ui/flow.py`, `pkg/ui/screens/importing.py`, `docs/spec.md`,
+  `tests/importers/`, `tests/changes/`, `tests/ui/`
+- **Steps:** 1. When the hero is legal in no format, don't fail: return "format unknown" with the reason (a
+  Living Legend, or legal nowhere). 2. Syncing into an existing deck uses that deck's format. 3. A new deck asks
+  the user for the format (CC or SAGE), as a choice in the import flow; the matchup then archives as usual
+  (T85). 4. Update the spec's "PDF only" paragraph.
+- **Done:** `test_pdf_only_living_legend_deck_asks_for_the_format` (new deck: the choice is asked; sync: the
+  saved deck's format is used) passes, with the real Cindra PDF fixture on the real card data.
 
 ### T86: Forked decks
 

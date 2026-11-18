@@ -69,11 +69,16 @@ def test_release_dates_by_name_of_every_language() -> None:
         Product(product_name="Archive Pack [JA]", printed_language="ja", release_date=dt.date(2024, 9, 20)),
         Product(product_name="Outbreak", printed_language="en", release_date=dt.date(2027, 2, 12)),
         Product(product_name="Undated", printed_language="en", release_date=None),
+        Product(product_name="Unrelated", printed_language="en", release_date=dt.date(2027, 1, 1)),
+        Product(product_name="Unrelated", printed_language="fr", release_date=dt.date(2027, 1, 8)),
     ]  # fmt: skip
-    assert release_dates(products) == {
+    wanted = ["Outbreak", "Archive Pack [JA]", "Undated", "Unlisted"]
+    assert release_dates(products, wanted) == {
         "Archive Pack [JA]": dt.date(2024, 9, 20),
         "Outbreak": dt.date(2027, 2, 12),
-    }
+        "Undated": None,  # no date: the card counts as unreleased
+        "Unlisted": None,  # not in the list at all: the same
+    }  # products the card data doesn't name are left out
 
 
 def test_one_name_with_two_dates_fails() -> None:
@@ -82,4 +87,4 @@ def test_one_name_with_two_dates_fails() -> None:
         Product(product_name="Outbreak", printed_language="fr", release_date=dt.date(2027, 2, 5)),
     ]  # fmt: skip
     with pytest.raises(ProductsError, match="'Outbreak' has two release dates"):
-        release_dates(products)
+        release_dates(products, ["Outbreak"])

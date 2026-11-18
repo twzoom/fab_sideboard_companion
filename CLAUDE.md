@@ -92,8 +92,8 @@ and advance "Next up". Finished milestones (M1: T1–T27) are archived with thei
   for a subsystem before changing it OR its tests (they don't load for `tests/` edits on their own). New subsystem
   gotchas go there.
 - **Fabrary:** the importer stays in `importers/fabrary/` and fails with a clear message naming the line or page.
-  Exports merge main and sideboard; the
-  split is inferred from the PDF matchups and confirmed by the user (`docs/fabrary.md`).
+  Exports merge main and sideboard; the split is inferred from the PDF matchups and confirmed by the user
+  (`docs/fabrary.md`).
 - **Privacy:** PDF exports hold personal data on page 1 (name, GEM ID, pronouns): never store or commit it.
   Fixtures (`tests/fixtures/fabrary/`, `-text`) are redacted and use the placeholder id
   `01ARZ3NDEKTSV4RRFFQ69G5FAV`, never real deck links or ids. Never commit captures.

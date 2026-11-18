@@ -154,9 +154,11 @@ class Card(BaseModel):
     marked banned. Both come from LSS's policy pages (``cards/legality.py``).
 
     ``release_date`` is the earliest release date of the products the card is
-    printed in; a card is legal before it (owner decision 2026-11-15), and deck
-    validation warns while it is unreleased (``released_by``). ``None`` means
-    unknown (test cards) and counts as released.
+    printed in (pre-release products only when there is nothing else); a card
+    is legal before it (owner decision 2026-11-15), and deck validation warns
+    while it is unreleased (``released_by``). ``None`` means no product of the
+    card has a known date: the card counts as unreleased, with the date
+    unknown (owner decision 2026-11-17).
 
     The model is frozen but not hashable (it holds dicts): use ``key`` for
     identity.
@@ -186,8 +188,11 @@ class Card(BaseModel):
     release_date: dt.date | None
 
     def released_by(self, today: dt.date) -> bool:
-        """Whether the card is released on ``today`` (or has no release date)."""
-        return self.release_date is None or self.release_date <= today
+        """Whether the card is released on ``today``.
+
+        A card without a known release date (``None``) is not released.
+        """
+        return self.release_date is not None and self.release_date <= today
 
     @property
     def supertypes(self) -> frozenset[str]:

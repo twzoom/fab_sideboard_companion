@@ -15,15 +15,19 @@ the card data CSV: the lists of the card legality policy pages
   SAGE ban list and the heroes of the "Benched heroes" table (``_benched_ids``)
   are legal and banned.
 * A ban entry ``Name`` covers every pitch, ``Name (Red)`` one.
-* ``release_date``: the earliest release date of the products the card is
-  printed in. Unreleased cards are legal by the rules above; deck validation
+* ``release_date``: the earliest release date of the products the card's
+  English printings come from, leaving out pre-release products
+  (``Pre-release - ...``) unless the card is in nothing else; ``None`` when
+  none of its products has a date (unreleased, date unknown; owner decision
+  2026-11-17). Unreleased cards are legal by the rules above; deck validation
   warns about them (``formats/validate.py``).
 
 Names on the pages match card names exactly, else loosely
 (``cards.names.loose_name``) when exactly one card name matches;
 ``PAGE_NAME_ALIASES`` fixes page typos. A name that matches no card, or a
-product without a release date, raises ``LegalityError``. See
-``docs/card_data.md``.
+product of the card data missing from ``LegalityData.release_dates``, raises
+``LegalityError``. Page dates (bench From/Until, Living Legend effective
+dates) are not read (owner decision 2026-11-17). See ``docs/card_data.md``.
 """
 
 import datetime as dt
@@ -43,7 +47,7 @@ from fab_sideboard_companion.cards.policy import (
 from fab_sideboard_companion.domain.enums import Format, Pitch
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
 
     from fab_sideboard_companion.domain.cards import CardKey
@@ -78,6 +82,10 @@ PAGE_NAME_ALIASES: dict[str, str] = {
 }
 """Page spellings that match no card -> the card name meant."""
 
+PRE_RELEASE_PREFIX = "pre-release - "
+"""Pre-release products (``Pre-release - Rosetta``, compared casefolded):
+they don't set a card's release date unless the card is in nothing else."""
+
 _SHOWN = 10
 _STATUS_RANK: dict[Status, int] = {"legal": 2, "banned": 1, "not legal": 0}
 
@@ -86,13 +94,21 @@ class LegalityError(ValueError):
     """The legality lists are malformed or don't fit the card data."""
 
 
+class _NoCardError(LegalityError):
+    """A name on the pages matches no card name (not even loosely)."""
+
+
 class LegalityData(BaseModel):
-    """``legality.json``: the policy lists and product release dates."""
+    """``legality.json``: the policy lists and product release dates.
+
+    ``release_dates`` holds the products the card data's English printings
+    name; ``None`` when the vault's products list gives no date for one.
+    """
 
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
     policy: PolicyLists
-    release_dates: dict[str, dt.date]
+    release_dates: dict[str, dt.date | None]
 
 
 def parse_legality_data(content: bytes) -> LegalityData:
@@ -146,12 +162,13 @@ class CardLegality:
     """A card's status per format, Living Legend mark and release date.
 
     ``living_legend`` marks a hero of the Living Legend table.
+    ``release_date`` is ``None`` when unknown: the card counts as unreleased.
     """
 
     cc: Status
     sage: Status
     living_legend: bool
-    release_date: dt.date
+    release_date: dt.date | None
 
     def status(self, fmt: Format) -> Status:
         """Return the status in ``fmt``."""
@@ -163,7 +180,7 @@ def combine(fronts: Sequence[CardLegality]) -> CardLegality:
 
     Per format the most permissive status of its fronts (legal, banned, not
     legal); a Living Legend only when every front is one; the earliest
-    release date. Back faces never count or get sideboarded, so this only
+    known release date. Back faces never count or get sideboarded, so this only
     keeps their shown status sensible (``Viserai, Usurper`` backs an adult and
     a young hero).
     """
@@ -173,7 +190,10 @@ def combine(fronts: Sequence[CardLegality]) -> CardLegality:
         cc=max((front.cc for front in fronts), key=_STATUS_RANK.__getitem__),
         sage=max((front.sage for front in fronts), key=_STATUS_RANK.__getitem__),
         living_legend=all(front.living_legend for front in fronts),
-        release_date=min(front.release_date for front in fronts),
+        release_date=min(
+            (front.release_date for front in fronts if front.release_date is not None),
+            default=None,
+        ),
     )
 
 
@@ -207,12 +227,12 @@ class _Names:
             return self._exact[names[0]]
         if names:
             msg = f"{where}: {name!r} matches several cards: {', '.join(names)}"
-        else:
-            msg = (
-                f"{where}: {name!r} matches no card (a typo on the page goes in "
-                "cards.legality.PAGE_NAME_ALIASES)"
-            )
-        raise LegalityError(msg)
+            raise LegalityError(msg)
+        msg = (
+            f"{where}: {name!r} matches no card (a typo on the page goes in "
+            "cards.legality.PAGE_NAME_ALIASES)"
+        )
+        raise _NoCardError(msg)
 
     def ids(self, names: Iterable[str], where: str) -> set[str]:
         """Return the card ids of every name in ``names``."""
@@ -261,13 +281,16 @@ def _benched_ids(
     """Return the card ids of the benched heroes.
 
     An entry is a hero's card name (the table lists ``Chane``, the young
-    hero), matched like every name on the pages; failing that, the one young
-    hero whose moniker it is (the words of its name before the first comma:
-    ``Arakni`` would mean ``Arakni, Web of Deceit``). Adult heroes are not
-    Silver Age legal anyway.
+    hero), matched like every name on the pages; only when it matches no
+    card name, the one young hero whose moniker it is (the words of its name
+    before the first comma: ``Arakni`` would mean ``Arakni, Web of Deceit``).
+    A matched name benches that card only: ``Oscilio`` does not bench
+    ``Oscilio, Scion of the Third Age`` (owner decision 2026-11-17). Adult
+    heroes are not Silver Age legal anyway.
 
     Raises:
-        LegalityError: if an entry names no hero, or several young heroes.
+        LegalityError: if an entry matches several card names loosely, names
+            no hero, or names no card and the moniker of several young heroes.
 
     """
     where = f"{POLICY_PAGE}, Silver Age, Benched heroes"
@@ -275,7 +298,7 @@ def _benched_ids(
     for entry in benched:
         try:
             cards = names.cards(entry, where)
-        except LegalityError:
+        except _NoCardError:
             wanted = f" {loose_name(entry)} "
             cards = [
                 fact
@@ -296,33 +319,52 @@ def _benched_ids(
     return ids
 
 
+def is_pre_release(product: str) -> bool:
+    """Whether ``product`` is a pre-release product (``PRE_RELEASE_PREFIX``)."""
+    return product.casefold().startswith(PRE_RELEASE_PREFIX)
+
+
+def release_date(
+    products: Iterable[str], dates: Mapping[str, dt.date | None]
+) -> dt.date | None:
+    """Return a card's release date from the products it is printed in.
+
+    The earliest dated product that is not a pre-release; failing that, the
+    earliest dated pre-release product (a card only in pre-release products);
+    ``None`` when no product has a date (owner decision 2026-11-17).
+    """
+    known = [
+        (is_pre_release(product), date)
+        for product in products
+        if (date := dates[product]) is not None
+    ]
+    return min(known)[1] if known else None
+
+
 def _release_dates(
-    facts: Sequence[CardFacts], dates: dict[str, dt.date]
-) -> dict[str, dt.date]:
-    """Return card id -> earliest release date of its products.
+    facts: Sequence[CardFacts], dates: Mapping[str, dt.date | None]
+) -> dict[str, dt.date | None]:
+    """Return card id -> release date (``release_date``).
 
     Raises:
-        LegalityError: if a product has no release date.
+        LegalityError: if a product of a card is not in ``dates`` at all
+            (the lists were built for other card data).
 
     """
     missing: dict[str, list[str]] = defaultdict(list)
-    released: dict[str, dt.date] = {}
     for fact in facts:
         for product in sorted(fact.products - dates.keys()):
             missing[product].append(fact.card_id)
-        known = [dates[product] for product in fact.products if product in dates]
-        if known:
-            released[fact.card_id] = min(known)
     if missing:
         products = [
             f"{product!r} ({_shown(ids)})" for product, ids in sorted(missing.items())
         ]
         msg = (
-            "the vault's products list has no release date for "
-            f"{len(products)} products of the card data: {_shown(products)}"
+            f"the legality lists don't know {len(products)} products of the card "
+            f"data (fetch again): {_shown(products)}"
         )
         raise LegalityError(msg)
-    return released
+    return {fact.card_id: release_date(fact.products, dates) for fact in facts}
 
 
 def _pooled(facts: Iterable[CardFacts]) -> list[CardFacts]:
@@ -346,7 +388,8 @@ def decide(facts: Iterable[CardFacts], data: LegalityData) -> dict[str, CardLega
 
     Raises:
         LegalityError: if a listed name matches no card (or no hero, or no
-            card of its pitch), or a product has no release date.
+            card of its pitch), or a product of the card data is not in
+            ``data.release_dates``.
 
     """
     cards = _pooled(facts)

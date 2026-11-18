@@ -89,13 +89,15 @@ class Block:
 
     ``kind`` is a heading tag (``h1`` ... ``h6``), ``p``, ``summary``,
     ``list`` (``items``: the text of each item) or ``table`` (``rows``: the
-    text of each cell; a ``<br>`` in a cell is a newline).
+    text of each cell; a ``<br>`` in a cell is a newline). ``nested`` marks
+    a list inside or holding another list: its items are not reliable.
     """
 
     kind: str
     text: str = ""
     items: tuple[str, ...] = ()
     rows: tuple[tuple[str, ...], ...] = ()
+    nested: bool = False
 
 
 def clean(text: str) -> str:
@@ -111,6 +113,7 @@ class _Open:
     kind: str
     items: list[str] = field(default_factory=list)
     rows: list[list[str]] = field(default_factory=list)
+    nested: bool = False
 
 
 class _BlockParser(HTMLParser):
@@ -131,7 +134,10 @@ class _BlockParser(HTMLParser):
         elif tag == "br" and self._text is not None:
             self._text.append("\n")
         elif tag in _LISTS:
-            self._open.append(_Open("list"))
+            outer = [item for item in self._open if item.kind == "list"]
+            for item in outer:
+                item.nested = True
+            self._open.append(_Open("list", nested=bool(outer)))
         elif tag == "table":
             self._open.append(_Open("table"))
         elif tag == "tr" and self._open and self._open[-1].kind == "table":
@@ -153,7 +159,9 @@ class _BlockParser(HTMLParser):
             self._close_text()
         elif tag in _LISTS and self._open and self._open[-1].kind == "list":
             done = self._open.pop()
-            self.blocks.append(Block("list", items=tuple(done.items)))
+            self.blocks.append(
+                Block("list", items=tuple(done.items), nested=done.nested)
+            )
         elif tag == "table" and self._open and self._open[-1].kind == "table":
             done = self._open.pop()
             rows = tuple(tuple(row) for row in done.rows if row)
@@ -236,29 +244,72 @@ def table_with_header(
     raise PolicyPageError(msg)
 
 
-def banned_list(section: list[Block], where: str) -> tuple[BanEntry, ...]:
-    """Return the list after the section's ``Banned`` heading.
+def _under(section: list[Block], index: int) -> list[Block]:
+    """Return the blocks after ``section[index]`` up to the next heading."""
+    blocks: list[Block] = []
+    for block in section[index + 1 :]:
+        if block.kind in _HEADINGS:
+            break
+        blocks.append(block)
+    return blocks
 
-    "There are no banned cards" (a paragraph instead of the list) is an
-    empty list.
+
+def _flat(block: Block, where: str) -> None:
+    """Fail on a nested list (its items would be split wrongly).
 
     Raises:
-        PolicyPageError: if there is no ``Banned`` heading, no list after it,
-            or the list is empty.
+        PolicyPageError: if ``block`` is a nested list.
+
+    """
+    if block.nested:
+        msg = f"{where}: a nested list (expected one flat list)"
+        raise PolicyPageError(msg)
+
+
+def _items(block: Block, where: str) -> tuple[str, ...]:
+    """Return the items of a list block that we read.
+
+    Raises:
+        PolicyPageError: if the list is nested in or holds another list
+            (its items would be split wrongly) or is empty.
+
+    """
+    _flat(block, where)
+    if not block.items or not all(block.items):
+        msg = f"{where}: the list is empty or has an empty item"
+        raise PolicyPageError(msg)
+    return block.items
+
+
+def banned_list(section: list[Block], where: str) -> tuple[BanEntry, ...]:
+    """Return the list under the section's ``Banned`` heading.
+
+    The blocks up to the next heading must hold exactly one list, or no list
+    and "There are no banned cards" (an empty ban list).
+
+    Raises:
+        PolicyPageError: if there is no ``Banned`` heading; no list under it;
+            a table or a second list under it (a changed page); the list is
+            nested or empty.
 
     """
     for index, block in enumerate(section):
         if block.kind in _HEADINGS and _same(block.text, "Banned"):
-            for after in section[index + 1 :]:
-                if after.kind == "list" and not after.items:
-                    msg = f"{where}: the Banned list is empty"
-                    raise PolicyPageError(msg)
-                if after.kind == "list":
-                    return tuple(ban_entry(item, where) for item in after.items)
-                if after.kind == "p" and _NO_BANS.search(after.text):
-                    return ()
-                if after.kind in _HEADINGS:
-                    break
+            under = _under(section, index)
+            lists = [after for after in under if after.kind in {"list", "table"}]
+            none = any(
+                after.kind == "p" and _NO_BANS.search(after.text) for after in under
+            )
+            for found in lists:
+                _flat(found, f"{where}, Banned")
+            if len(lists) > 1 or (lists and (none or lists[0].kind == "table")):
+                msg = f"{where}: the Banned heading has more than one list or a table"
+                raise PolicyPageError(msg)
+            if lists:
+                items = _items(lists[0], f"{where}, Banned")
+                return tuple(ban_entry(item, where) for item in items)
+            if none:
+                return ()
             msg = f"{where}: the Banned heading has no list"
             raise PolicyPageError(msg)
     msg = f"{where}: no Banned heading"
@@ -339,7 +390,8 @@ def parse_promos_page(html: str) -> tuple[str, ...]:
 
     Raises:
         PolicyPageError: if the page has no "special use promos are not
-            legal" paragraph followed by a non-empty list.
+            legal" paragraph followed by a list, or the list is nested or
+            empty.
 
     """
     blocks = page_blocks(html)
@@ -348,9 +400,7 @@ def parse_promos_page(html: str) -> tuple[str, ...]:
         if block.kind == "p" and "special use promos" in text and "not legal" in text:
             following = blocks[index + 1 : index + 2]
             if following and following[0].kind == "list":
-                items = following[0].items
-                if items and all(items):
-                    return items
+                return _items(following[0], PROMOS_PAGE)
             break
     msg = f"{PROMOS_PAGE}: no list after 'special use promos are not legal'"
     raise PolicyPageError(msg)

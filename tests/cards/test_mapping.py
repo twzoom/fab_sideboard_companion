@@ -398,7 +398,7 @@ def test_legality_lists_that_do_not_fit_fail(raws: list[RawCard]) -> None:
     dates = dict(sample.release_dates)
     del dates["Arcane Rising"]
     undated = sample.model_copy(update={"release_dates": dates})
-    with pytest.raises(LegalityError, match=r"no release date .*'Arcane Rising'"):
+    with pytest.raises(LegalityError, match=r"don't know 1 products .*'Arcane Rising'"):
         map_cards(raws, undated)
 
 

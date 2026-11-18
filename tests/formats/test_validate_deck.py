@@ -454,12 +454,24 @@ def test_unreleased_warning_until_release_date(card_db: CardDatabase) -> None:
     assert unreleased(card_day) == []
 
 
-def test_unreleased_flag_ignores_unknown_dates() -> None:
-    undated = make_card("Undated")
+def test_unreleased_flag_names_unknown_dates() -> None:
+    """Owner 2026-11-17: no known release date = unreleased, date unknown."""
+    released = make_card("Released")
+    undated = make_card("Undated", release_date=None)
     later = make_card("Later", release_date=dt.date(2027, 1, 1))
-    assert unreleased_flag([undated], TODAY) is None
-    flag = unreleased_flag([undated, later], TODAY, subject="matchup")
+    assert unreleased_flag([released], TODAY) is None
+    flag = unreleased_flag([undated, released, later], TODAY, subject="matchup")
     assert flag is not None
+    assert flag.level is FlagLevel.WARNING
     assert flag.subject == "matchup"
-    assert flag.message == "Not released yet: Later (red) on 2027-01-01"
-    assert unreleased_flag([later], dt.date(2027, 1, 1)) is None
+    assert flag.message == (
+        "Not released yet: Later (red) on 2027-01-01, "
+        "Undated (red) (release date unknown)"
+    )
+    only_undated = unreleased_flag([undated, later], dt.date(2027, 1, 1))
+    assert only_undated is not None
+    assert (
+        only_undated.message == "Not released yet: Undated (red) (release date unknown)"
+    )
+    assert only_undated.fingerprint != flag.fingerprint
+    assert unreleased_flag([later, released], dt.date(2027, 1, 1)) is None

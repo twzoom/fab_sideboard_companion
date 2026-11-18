@@ -12,8 +12,9 @@ Run it with ``uv run python scripts/fetch_cards.py``. One run fetches:
   second, with a plain client User-Agent.
 
 It writes ``data/cards/<version>/public_card_data.csv`` (as downloaded),
-``legality.json`` (the parsed lists and release dates, never the HTML) and a
-local ``SHA256SUMS`` covering both, and records the version in
+``legality.json`` (the parsed lists and the release dates of the products the
+CSV names, never the HTML) and a local ``SHA256SUMS`` covering both, and
+records the version in
 ``data/cards/VERSION``. The URLs always serve the latest data, so nothing is
 pinned: the version is ``vault-YYYY-MM-DD-<first 8 hex of the SHA-256 of
 SHA256SUMS>`` (download date, content). Data identical to a version already on
@@ -65,7 +66,9 @@ from fab_sideboard_companion.cards.products import (
 from fab_sideboard_companion.cards.schema import parse_raw_cards
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
+
+    from fab_sideboard_companion.cards.schema import RawCard
 
 URL = "https://d1pn9y8e99aays.cloudfront.net/public_card_data.csv"
 """The card vault's "Download Card Data" file (about 34 MB)."""
@@ -210,10 +213,32 @@ def _text(content: bytes, url: str) -> str:
         raise FetchError(msg) from error
 
 
+def read_cards(content: bytes) -> list[RawCard]:
+    """Parse the downloaded card data CSV.
+
+    Raises:
+        FetchError: if it is not UTF-8 or not the expected CSV.
+
+    """
+    try:
+        return parse_raw_cards(content.decode("utf-8"))
+    except UnicodeDecodeError as error:
+        msg = f"the card data is not UTF-8: {error}"
+        raise FetchError(msg) from error
+    except CardDataError as error:
+        msg = f"the card data does not load: {error}"
+        raise FetchError(msg) from error
+
+
 def build_legality(
-    get: Callable[[str], bytes], sleep: Callable[[float], None] = time.sleep
+    get: Callable[[str], bytes],
+    products: Iterable[str],
+    sleep: Callable[[float], None] = time.sleep,
 ) -> LegalityData:
     """Download and parse the policy pages and the products list.
+
+    Only the release dates of ``products`` (those the card data names) are
+    kept, so an unrelated new product leaves ``legality.json`` unchanged.
 
     Raises:
         FetchError: if a download fails or a page or list can't be read.
@@ -223,20 +248,16 @@ def build_legality(
         policy = parse_policy(
             _text(get(POLICY_URL), POLICY_URL), _text(get(PROMOS_URL), PROMOS_URL)
         )
-        dates = release_dates(fetch_products(get, sleep))
+        dates = release_dates(fetch_products(get, sleep), products)
     except (PolicyPageError, ProductsError) as error:
         raise FetchError(str(error)) from error
     return LegalityData(policy=policy, release_dates=dates)
 
 
-def verify(content: bytes, legality: LegalityData) -> CardDatabase:
-    """Load ``content`` as a card database with the legality lists."""
+def verify(raws: list[RawCard], legality: LegalityData) -> CardDatabase:
+    """Load the parsed card data as a card database with the legality lists."""
     try:
-        raws = parse_raw_cards(content.decode("utf-8"))
         return CardDatabase.from_raw(raws, legality)
-    except UnicodeDecodeError as error:
-        msg = f"the card data is not UTF-8: {error}"
-        raise FetchError(msg) from error
     except (CardDataError, LegalityError) as error:
         msg = f"the card data does not load: {error}"
         raise FetchError(msg) from error
@@ -273,8 +294,10 @@ def fetch(
     the local date; ``sleep`` waits between products pages.
     """
     content = get(URL)
-    legality = build_legality(get, sleep)
-    database = verify(content, legality)
+    raws = read_cards(content)
+    names = {product for raw in raws for product in raw.product_names}
+    legality = build_legality(get, names, sleep)
+    database = verify(raws, legality)
     files = {CARD_FILE: content, LEGALITY_FILE: dump_legality_data(legality)}
     sums = hash_file_content(files)
     digest = hashlib.sha256(sums).hexdigest()

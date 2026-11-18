@@ -149,9 +149,29 @@ def test_no_banned_cards_is_an_empty_list() -> None:
         (
             "<li>Aether Flare",
             "</ul><ul><li>Aether Flare",
-            "Silver Age: the Banned list is empty",
+            "Silver Age: the Banned heading has more than one list or a table",
         ),
-        ("<li>Ball Lightning</li>", "<li> </li>", "an empty ban list item"),
+        (
+            "banned in Silver Age:</p>",
+            "banned in Silver Age:</p><ul></ul>",
+            "Silver Age: the Banned heading has more than one list or a table",
+        ),
+        (
+            "banned in Silver Age:</p>",
+            "banned in Silver Age:</p><table><tr><td>Snapback</td></tr></table>",
+            "Silver Age: the Banned heading has more than one list or a table",
+        ),
+        (
+            "banned in Silver Age:</p>",
+            "banned in Silver Age:</p><p>There are no banned cards.</p>",
+            "Silver Age: the Banned heading has more than one list or a table",
+        ),
+        (
+            "<li>Sink Below</li>",
+            "<li>Sink Below<ul><li>Snapback</li></ul></li>",
+            "Silver Age, Banned: a nested list",
+        ),
+        ("<li>Ball Lightning</li>", "<li> </li>", "has an empty item"),
         (
             "<td>Kayo, Armed and Dangerous</td><td>&#8211;</td>",
             "<td>Kayo, Armed and Dangerous</td>",
@@ -172,18 +192,32 @@ def test_empty_living_legend_table_fails() -> None:
 
 
 @pytest.mark.parametrize(
-    ("old", "new"),
+    ("old", "new", "message"),
     [
-        ("are not legal", "are fine"),
-        ("<li>Fabric of Spring</li>", ""),
-        ("<li>Fabric of Spring</li>", "<li></li>"),
-        ('<ul class="wp-block-list">', "<p>Note</p><ul>"),
+        ("are not legal", "are fine", "no list"),
+        ("<li>Fabric of Spring</li>", "", "the list is empty"),
+        ("<li>Fabric of Spring</li>", "<li></li>", "the list is empty or has an empty"),
+        ('<ul class="wp-block-list">', "<p>Note</p><ul>", "no list"),
+        (
+            "<li>Fabric of Spring</li>",
+            "<li>Fabric of Spring<ol><li>Hope</li></ol></li>",
+            "a nested list",
+        ),
     ],
 )
-def test_changed_promos_page_fails_loudly(old: str, new: str) -> None:
+def test_changed_promos_page_fails_loudly(old: str, new: str, message: str) -> None:
     assert old in PROMOS_HTML
-    with pytest.raises(PolicyPageError, match="special use promos page: no list"):
+    with pytest.raises(PolicyPageError, match=f"special use promos page: {message}"):
         parse_promos_page(PROMOS_HTML.replace(old, new, 1))
+
+
+def test_nested_lists_are_marked() -> None:
+    blocks = page_blocks("<ul><li>A<ul><li>B</li></ul></li></ul><ol><li>C</li></ol>")
+    assert [(block.kind, block.nested) for block in blocks] == [
+        ("list", True),
+        ("list", True),
+        ("list", False),
+    ]
 
 
 def test_promos_paragraph_at_the_end_of_the_page_fails_loudly() -> None:

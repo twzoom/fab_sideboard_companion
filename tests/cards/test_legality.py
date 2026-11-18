@@ -374,8 +374,9 @@ def test_downloaded_release_dates(pinned_card_db: CardDatabase) -> None:
     """Real release dates (owner 2026-11-17: unknown date + notice).
 
     A card whose products the vault's products list doesn't name at all fails
-    here, so CI shows it (the fetch only prints a notice). Every other card's
-    date is what its products give: ``None`` only when none is dated.
+    here, so a local run shows it (the fetch only prints a notice; CI has no
+    card data). Every other card's date is what its products give: ``None``
+    only when none is dated.
     """
     assert pinned_card_db.version is not None
     folder = DEFAULT_DATA_DIR / pinned_card_db.version

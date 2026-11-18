@@ -586,3 +586,44 @@ class Rule(BaseModel):
 
         """
         return cls.model_validate_json(data)
+
+
+def rule_order(rule: Rule) -> tuple[int, str]:
+    """Sort key of rules: ``priority``, ties by id (the only rule order)."""
+    return (rule.priority, rule.id)
+
+
+class RulePair(BaseModel):
+    """Two different rules, unordered: the subject of a stacking acknowledgment.
+
+    ``first`` is the smaller id, so ``RulePair(a, b) == RulePair(b, a)`` (hash
+    too); build one with ``RulePair.of(a, b)`` or by keyword in either order.
+    A stacking warning (T41) is acknowledged per pair, once for the whole
+    deck (owner decision 2026-11-17); the deck holds a set of these (T48).
+    """
+
+    model_config = _CONFIG
+
+    first: Annotated[str, AfterValidator(_check_rule_id)]
+    second: Annotated[str, AfterValidator(_check_rule_id)]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _sort(cls, data: object) -> object:
+        if isinstance(data, dict):
+            first, second = data.get("first"), data.get("second")
+            if isinstance(first, str) and isinstance(second, str) and second < first:
+                return data | {"first": second, "second": first}
+        return data
+
+    @model_validator(mode="after")
+    def _different(self) -> Self:
+        if self.first == self.second:
+            msg = f"a rule pair needs two different rules, got {self.first!r} twice"
+            raise ValueError(msg)
+        return self
+
+    @classmethod
+    def of(cls, a: str, b: str) -> RulePair:
+        """Build the pair of rule ids ``a`` and ``b`` (either order)."""
+        return cls(first=a, second=b)

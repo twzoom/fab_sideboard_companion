@@ -17,12 +17,12 @@ jobs:
   # so CI hits fabtcg.com and the vault at most once a day per version of the
   # fetch code (the key hashes it: a change to the fetch, parsers or legality
   # format fetches with its own code); the test jobs get the same files as an
-  # artifact and fail, not skip, without them (FAB_REQUIRE_CARD_DATA). Real data, no mocking. No degraded mode
-  # (owner): if fabtcg.com refuses the CI machine, a page section is missing
-  # or a listed name matches no card, the fetch fails, nothing is cached and
-  # every test job is skipped; report it, no workarounds. An unknown type
-  # word, bold term or rarity turns the slow tests red on purpose (owner
-  # decides).
+  # artifact and fail, not skip, without them (FAB_REQUIRE_CARD_DATA). Real
+  # data, no mocking. No degraded mode (owner): if fabtcg.com refuses the CI
+  # machine, a page section is missing or a listed name matches no card, the
+  # fetch fails, nothing is cached and every test job is skipped; report it,
+  # no workarounds. An unknown type word, bold term or rarity turns the slow
+  # tests red on purpose (owner decides).
   card-data:
     runs-on: ubuntu-latest
     name: card data

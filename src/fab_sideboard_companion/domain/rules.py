@@ -90,10 +90,10 @@ MAX_NAME_LENGTH = 60
 MAX_HAND_ITEMS = HAND_SLOTS
 """A hands change names at most this many items (a hero's usual hand slots)."""
 
-_CONFIG = ConfigDict(
+MODEL_CONFIG = ConfigDict(
     frozen=True, strict=True, extra="forbid", revalidate_instances="always"
 )
-"""Shared model config. ``revalidate_instances="always"`` re-checks nested
+"""Shared model config (``domain/matchup.py`` uses it too). ``revalidate_instances="always"`` re-checks nested
 model instances too, so one built with ``model_copy(update=...)`` (which
 skips validation) can't slip into a rule."""
 
@@ -103,7 +103,8 @@ def new_rule_id() -> str:
     return str(uuid.uuid7())
 
 
-def _check_rule_id(value: str) -> str:
+def check_rule_id(value: str) -> str:
+    """Return ``value`` if it is a canonical rule id, else raise ``ValueError``."""
     try:
         canonical = str(uuid.UUID(value))
     except ValueError:
@@ -131,7 +132,7 @@ def _check_supertype(value: str) -> str:
     return value
 
 
-def _strings(value: object, info: ValidationInfo) -> frozenset[str]:
+def string_set(value: object, info: ValidationInfo) -> frozenset[str]:
     """Take a frozenset of str in Python, a list of distinct strings in JSON.
 
     A JSON list with a repeated entry is refused: a set would merge it silently.
@@ -153,15 +154,22 @@ def _strings(value: object, info: ValidationInfo) -> frozenset[str]:
     raise ValueError(msg)
 
 
+def _rule_id_set(value: object, info: ValidationInfo) -> frozenset[str]:
+    ids = string_set(value, info)
+    for rule_id in sorted(ids):
+        check_rule_id(rule_id)
+    return ids
+
+
 def _tag_set(value: object, info: ValidationInfo) -> frozenset[str]:
-    tags = _strings(value, info)
+    tags = string_set(value, info)
     for tag in sorted(tags):
         _check_tag(tag)
     return tags
 
 
 def _supertype_set(value: object, info: ValidationInfo) -> frozenset[str]:
-    supertypes = _strings(value, info)
+    supertypes = string_set(value, info)
     for supertype in sorted(supertypes):
         _check_supertype(supertype)
     return supertypes
@@ -174,7 +182,7 @@ def _sorted_list(values: frozenset[str]) -> list[str]:
 class _JsonKey(BaseModel):
     """The JSON form of a ``CardKey``: both fields explicit, pitch an int 0-4."""
 
-    model_config = _CONFIG
+    model_config = MODEL_CONFIG
 
     name: str
     pitch: Annotated[int, Field(ge=min(Pitch), le=max(Pitch))]
@@ -201,6 +209,28 @@ type StoredKey = Annotated[
     PlainSerializer(_dump_key, when_used="json"),
 ]
 """A ``CardKey`` field; in JSON ``{"name": ..., "pitch": 0..4}``, pitch explicit."""
+
+type RuleId = Annotated[str, AfterValidator(check_rule_id)]
+"""A rule id: a canonical lowercase hyphenated UUID string."""
+
+type RuleIdSet = Annotated[
+    frozenset[str],
+    PlainValidator(_rule_id_set),
+    PlainSerializer(_sorted_list, when_used="json"),
+]
+"""A set of ``RuleId``; sorted in JSON."""
+
+
+def check_hero_key(hero: CardKey) -> CardKey:
+    """Refuse a hero key with a pitch: heroes are pitchless (``Pitch.WHITE``)."""
+    if hero.pitch is not Pitch.WHITE:
+        msg = f"a hero key is pitchless (Pitch.WHITE), got {hero}"
+        raise ValueError(msg)
+    return hero
+
+
+type HeroKey = Annotated[StoredKey, AfterValidator(check_hero_key)]
+"""A pitchless hero ``CardKey``; in JSON ``{"name": ..., "pitch": 0}``."""
 
 type Tag = Annotated[str, AfterValidator(_check_tag)]
 """A tag name as stored: non-blank and trimmed, matched exactly as typed."""
@@ -253,7 +283,7 @@ class Condition(BaseModel):
     entry, so a general rule never matches every hero.
     """
 
-    model_config = _CONFIG
+    model_config = MODEL_CONFIG
 
     opponent_tags: TagSet = frozenset()
     classes_talents: SupertypeSet = frozenset()
@@ -287,7 +317,7 @@ class Condition(BaseModel):
 class GeneralScope(BaseModel):
     """A general rule: applies to every hero its condition matches."""
 
-    model_config = _CONFIG
+    model_config = MODEL_CONFIG
 
     kind: Literal["general"] = "general"
 
@@ -299,18 +329,10 @@ class HeroScope(BaseModel):
     opponent tags (T30).
     """
 
-    model_config = _CONFIG
+    model_config = MODEL_CONFIG
 
     kind: Literal["hero"] = "hero"
-    hero: StoredKey
-
-    @field_validator("hero")
-    @classmethod
-    def _pitchless(cls, hero: CardKey) -> CardKey:
-        if hero.pitch is not Pitch.WHITE:
-            msg = f"a hero key is pitchless (Pitch.WHITE), got {hero}"
-            raise ValueError(msg)
-        return hero
+    hero: HeroKey
 
 
 type Scope = Annotated[GeneralScope | HeroScope, Field(discriminator="kind")]
@@ -322,7 +344,7 @@ GENERAL = GeneralScope()
 class CardCount(BaseModel):
     """``count`` copies of one card (one side of a concrete swap)."""
 
-    model_config = _CONFIG
+    model_config = MODEL_CONFIG
 
     key: StoredKey
     count: Count
@@ -341,7 +363,7 @@ class ConcreteSwap(BaseModel):
     mappings with ``ConcreteSwap.of``.
     """
 
-    model_config = _CONFIG
+    model_config = MODEL_CONFIG
 
     kind: Literal["concrete_swap"] = "concrete_swap"
     outs: tuple[CardCount, ...] = ()
@@ -402,7 +424,7 @@ class TagSwap(BaseModel):
     cards").
     """
 
-    model_config = _CONFIG
+    model_config = MODEL_CONFIG
 
     kind: Literal["tag_swap"] = "tag_swap"
     cut_tag: Tag
@@ -426,7 +448,7 @@ class AddCut(BaseModel):
     ``MAX_COUNT`` either way.
     """
 
-    model_config = _CONFIG
+    model_config = MODEL_CONFIG
 
     kind: Literal["add_cut"] = "add_cut"
     key: StoredKey
@@ -452,7 +474,7 @@ class ZoneChange(BaseModel):
     rule is applied (T39). Zone-less modular items use ``ModularChange``.
     """
 
-    model_config = _CONFIG
+    model_config = MODEL_CONFIG
 
     kind: Literal["zone_change"] = "zone_change"
     zone: EquipZone
@@ -470,7 +492,7 @@ class HandsChange(BaseModel):
     companion) and the hero's hand slots is T39's check, with card data.
     """
 
-    model_config = _CONFIG
+    model_config = MODEL_CONFIG
 
     kind: Literal["hands_change"] = "hands_change"
     items: Annotated[tuple[StoredKey, ...], Field(max_length=MAX_HAND_ITEMS)]
@@ -491,7 +513,7 @@ class ModularChange(BaseModel):
     equipment in the decklist is checked with card data (T39).
     """
 
-    model_config = _CONFIG
+    model_config = MODEL_CONFIG
 
     kind: Literal["modular_change"] = "modular_change"
     item: StoredKey
@@ -527,10 +549,10 @@ class Rule(BaseModel):
     skips validation and must not be used.
     """
 
-    model_config = _CONFIG
+    model_config = MODEL_CONFIG
 
     version: int = RULE_JSON_VERSION
-    id: Annotated[str, AfterValidator(_check_rule_id)]
+    id: RuleId
     name: Annotated[str, AfterValidator(_check_name)] | None = None
     scope: Scope
     condition: Condition | None = None
@@ -596,16 +618,20 @@ def rule_order(rule: Rule) -> tuple[int, str]:
 class RulePair(BaseModel):
     """Two different rules, unordered: the subject of a stacking acknowledgment.
 
-    ``first`` is the smaller id, so ``RulePair(a, b) == RulePair(b, a)`` (hash
+    ``first`` is the smaller id, so ``RulePair.of(a, b) == RulePair.of(b, a)`` (hash
     too); build one with ``RulePair.of(a, b)`` or by keyword in either order.
     A stacking warning (T41) is acknowledged per pair, once for the whole
     deck (owner decision 2026-11-17); the deck holds a set of these (T48).
+    The acknowledgment never lapses on edits: it holds until a rule of the
+    pair is deleted or the user withdraws it, so the pair is ids only.
+    Not for ``flags.fingerprint_of`` directly (it rejects the model): use its
+    ids. Never use ``model_copy(update=...)`` (it skips validation).
     """
 
-    model_config = _CONFIG
+    model_config = MODEL_CONFIG
 
-    first: Annotated[str, AfterValidator(_check_rule_id)]
-    second: Annotated[str, AfterValidator(_check_rule_id)]
+    first: RuleId
+    second: RuleId
 
     @model_validator(mode="before")
     @classmethod

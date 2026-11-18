@@ -25,19 +25,18 @@ from typing import TYPE_CHECKING, Annotated, Self
 
 from pydantic import (
     BaseModel,
-    ConfigDict,
     PlainValidator,
-    field_validator,
 )
 
-from fab_sideboard_companion.domain.enums import Pitch, TurnOrder
+from fab_sideboard_companion.domain.enums import TurnOrder
 from fab_sideboard_companion.domain.rules import (
+    MODEL_CONFIG,
+    HeroKey,
     HeroScope,
     Rule,
-    StoredKey,
-    _check_rule_id,
-    _strings,
+    RuleIdSet,
     rule_order,
+    string_set,
 )
 
 if TYPE_CHECKING:
@@ -45,11 +44,6 @@ if TYPE_CHECKING:
 
     from pydantic import ValidationInfo
 
-    from fab_sideboard_companion.domain.cards import CardKey
-
-_CONFIG = ConfigDict(
-    frozen=True, strict=True, extra="forbid", revalidate_instances="always"
-)
 
 _HEX_DIGITS = frozenset("0123456789abcdef")
 FINGERPRINT_LENGTH = 64
@@ -63,15 +57,8 @@ def _check_fingerprint(value: str) -> str:
     return value
 
 
-def _rule_ids(value: object, info: ValidationInfo) -> frozenset[str]:
-    ids = _strings(value, info)
-    for rule_id in sorted(ids):
-        _check_rule_id(rule_id)
-    return ids
-
-
 def _fingerprints(value: object, info: ValidationInfo) -> frozenset[str]:
-    prints = _strings(value, info)
+    prints = string_set(value, info)
     for fingerprint in sorted(prints):
         _check_fingerprint(fingerprint)
     return prints
@@ -87,12 +74,10 @@ class Matchup(BaseModel):
     (``flags.fingerprint_of``: 64 lowercase hex characters).
     """
 
-    model_config = _CONFIG
+    model_config = MODEL_CONFIG
 
-    hero: StoredKey
-    disabled_rule_ids: Annotated[frozenset[str], PlainValidator(_rule_ids)] = (
-        frozenset()
-    )
+    hero: HeroKey
+    disabled_rule_ids: RuleIdSet = frozenset()
     turn_order: TurnOrder | None = None
     short_note: str = ""
     full_note: str = ""
@@ -100,14 +85,6 @@ class Matchup(BaseModel):
     acknowledged_fingerprints: Annotated[
         frozenset[str], PlainValidator(_fingerprints)
     ] = frozenset()
-
-    @field_validator("hero")
-    @classmethod
-    def _pitchless(cls, hero: CardKey) -> CardKey:
-        if hero.pitch is not Pitch.WHITE:
-            msg = f"a hero key is pitchless (Pitch.WHITE), got {hero}"
-            raise ValueError(msg)
-        return hero
 
     @property
     def has_short_note(self) -> bool:

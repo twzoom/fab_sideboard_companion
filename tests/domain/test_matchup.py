@@ -171,3 +171,19 @@ def test_rule_pair_refuses_invalid(a: str, b: str) -> None:
 def test_rule_pair_refuses_wrong_types() -> None:
     with pytest.raises(ValidationError):
         RulePair.model_validate({"first": _id(1), "second": 2})
+
+
+def test_rule_pair_is_frozen_and_strict() -> None:
+    pair = RulePair.of(_id(1), _id(2))
+    with pytest.raises(ValidationError):
+        pair.first = _id(3)
+    with pytest.raises(ValidationError):
+        RulePair.model_validate({"first": _id(1), "second": _id(2), "extra": 1})
+    assert RulePair.model_validate(pair) == pair
+
+
+def test_hero_rules_keep_disabled_rules() -> None:
+    rule = _rule(HeroScope(hero=KANO))
+    matchup = Matchup(hero=KANO, disabled_rule_ids=frozenset({rule.id}))
+    assert matchup.hero_rules([rule]) == [rule]
+    assert not matchup.is_enabled(rule)

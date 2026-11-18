@@ -1,4 +1,4 @@
-# Handover (2026-11-17, seventh session)
+# Handover (2026-11-18, eighth session)
 
 The plan (`docs/plan.md`, "Next up" line and per-task Status notes; finished milestones in `docs/plan_archive.md`) is
 the source of truth; this file is the short version. The working process is the `pm-task-loop` skill
@@ -11,11 +11,11 @@ the source of truth; this file is the short version. The working process is the 
   (rule model, `domain/rules.py`) are done, reviewed, approved and pushed (T28 to T31b are merged to main).
 - **T31a** (card data from the official card vault CSV) and **T31b** (legality from LSS's policy pages) are done
   and merged.
-- **T32** (matchup model `domain/matchup.py`, plus `RulePair` in `domain/rules.py`) is done and reviewed; its PR is
-  pending.
-- **T32a** (registration PDF: denser matchup grid with three columns, colour word glued to a name) is done;
-  T32b–T32d (PDF without matchups keeps the split, export names, real registration PDF cases) were added from
-  owner decisions of 2026-11-17/18. "Next up" in docs/plan.md reads T32b; start only when the owner says go.
+- **T32** (matchup model `domain/matchup.py`, plus `RulePair` in `domain/rules.py`) is done and merged (PR #2).
+- **T32a** (registration PDF: denser matchup grid with three columns, colour word glued to a name) is done; its
+  PR is pending. T32b–T32d (PDF without matchups keeps the split, export names, real registration PDF cases) were
+  added from owner decisions of 2026-11-17/18. "Next up" in docs/plan.md reads T32b; start only when the owner
+  says go. T32d waits on the owner's re-exports and the list of class-matching decks to export.
 - Running the app for checks: `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db`
   (or the PyCharm "Run (Test DB)" config).
 

@@ -138,8 +138,11 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   wrapped in the export seen (the longest change line was about 107 pt). Pitch dots are the same as in the
   standard grid (4.54 pt, 1.98 pt apart), 2.5 to 3.4 pt after the text. The parser finds the columns from where
   the matchup names start on any matchup page (a gap over 10 pt in a row of names starts the next column; a
-  space is 3.5 pt), so both grids read the same way, block order included. More than three name starts, or a
-  line reaching past the next column's start, fail as an unknown layout. Unseen: a change line too long for a
+  space is 3.5 pt), so both grids read the same way, block order included. Both grids have equal margins, equal
+  column widths and a 17 pt gutter, so an N-column grid starts its columns at `margin + i * (width - 2 * margin +
+  17) / N`; the name starts of all matchup pages must fit the 2- or 3-column grid (within 3 pt; fewer starts than
+  columns are fine), else the page whose names break it fails as an unknown layout (so does a mix of standard
+  and dense pages). A line reaching past the next column's start fails too. Unseen: a change line too long for a
   dense column (about 40 characters with a colour word); it would fail loudly (as an unknown card if it wraps,
   as running into the next column if it overflows).
 - **Colour word glued to the name** (seen 2026-11-17, standard grid, pitch as text): Fabrary draws the colour

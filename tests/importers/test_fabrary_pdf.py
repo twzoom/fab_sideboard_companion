@@ -422,6 +422,19 @@ def test_block_continued_on_next_page() -> None:
     assert kano.name == "Kano"
 
 
+def test_continuation_in_the_right_column_only() -> None:
+    """A standard-grid page whose only lines continue a right-column block."""
+    first = matchup_page(
+        ["# Boltyn", "Go first", "60 cards in deck"],
+        ("# Kano", "Go second", "60 cards in deck", "+1x Sigil"),
+    )
+    second = matchup_page([], ("-1x Helm", "a note"), heading=False)
+    boltyn, kano = parse_pdf_pages([sheet(), first, second]).matchups
+    assert boltyn.changes == ()
+    assert [change.delta for change in kano.changes] == [1, -1]
+    assert kano.note == "a note"
+
+
 def test_matchup_errors() -> None:
     page = matchup_page(
         [
@@ -1534,15 +1547,50 @@ def test_dense_grid_errors_name_the_column() -> None:
     )
 
 
+NO_GRID = (
+    "which fits neither of Fabrary's matchup grids (2 or 3 columns): unknown layout; "
+    "export the deck as PDF from Fabrary again"
+)
+
+
+def with_names(page: PdfPage, *xs: float) -> PdfPage:
+    """Add a matchup name starting at each x on the first row of names."""
+    words = [word for x in xs for word in cell(x, 93.0, "Kano", 14.0)]
+    return page._replace(words=page.words + tuple(words))
+
+
 def test_more_than_three_columns_fail() -> None:
-    page = matchup_page(["# Aggro", "Go first", "60 cards in deck"])
-    for x in (170.0, 306.1, 450.0):
-        page = page._replace(words=page.words + tuple(cell(x, 93.0, "Kano", 14.0)))
+    page = with_names(matchup_page(MATCHUP), 170.0, 306.1, 450.0)
     assert errors_of([sheet(), page]) == (
         (
-            "page 2: matchup names start at 4 places across the page (x = 28.3, "
-            "170.0, 306.1, 450.0 pt; Fabrary uses 2 or 3 columns): unknown layout; "
-            "export the deck as PDF from Fabrary again"
+            "page 2: matchup names start at x = 28.3, 170.0, 306.1, 450.0 pt here, "
+            f"{NO_GRID}"
+        ),
+    )
+
+
+@pytest.mark.parametrize("xs", [(150.0,), (213.5, 306.1), (306.1, 398.7)])
+def test_names_off_the_grid_fail(xs: tuple[float, ...]) -> None:
+    """Starts must be where a 2- or 3-column grid puts its columns."""
+    page = with_names(matchup_page(MATCHUP), *xs)
+    places = ", ".join(f"{x:.1f}" for x in (28.3, *xs))
+    assert errors_of([sheet(), page]) == (
+        f"page 2: matchup names start at x = {places} pt here, {NO_GRID}",
+    )
+
+
+def test_pages_of_different_grids_fail() -> None:
+    """A standard page and a dense page together fit no grid: the second fails."""
+    standard = matchup_page(MATCHUP, ("# Kano", "Go first", "60 cards in deck"))
+    dense = dense_page(
+        ["# Lyath", "Go first", "60 cards in deck"],
+        ["# Rhinar", "Go first", "60 cards in deck"],
+        heading=False,
+    )
+    assert errors_of([sheet(), standard, dense]) == (
+        (
+            "page 3: matchup names start at x = 28.3, 213.5 pt here and at x = "
+            f"28.3, 306.1 pt on page 2, {NO_GRID}"
         ),
     )
 
@@ -1566,13 +1614,6 @@ def test_two_columns_of_a_dense_grid_are_left_and_middle() -> None:
     """With two matchups the dense grid has two columns; labels follow the x."""
     page = dense_page(["# Aggro", "Go first", "60 cards in deck"], ["# Betsy"])
     assert errors_of([sheet(), page])[0].startswith("page 2, middle column, line 1:")
-
-
-def test_columns_sharing_a_label_are_numbered() -> None:
-    """Two columns in the left third of the page (unknown grid) get numbers."""
-    page = matchup_page(["# Aggro", "Go first", "60 cards in deck"])
-    page = page._replace(words=page.words + tuple(cell(150.0, 93.0, "Kano", 14.0)))
-    assert errors_of([sheet(), page])[0].startswith("page 2, column 2, line 1:")
 
 
 def test_colour_word_glued_to_the_name() -> None:

@@ -413,27 +413,32 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   an unknown layout fails naming page, column and line. 2. A change line can be extracted as `-1x Avast
   Ye!(Blue)` (the colour word glued to the name): accept the colour word with or without the space.
 - **Done:** `test_dense_grid`, `test_dense_grid_errors_name_the_column`, `test_more_than_three_columns_fail`,
+  `test_names_off_the_grid_fail`, `test_pages_of_different_grids_fail`,
   `test_line_running_into_the_next_column_fails`, `test_two_columns_of_a_dense_grid_are_left_and_middle`,
-  `test_columns_sharing_a_label_are_numbered`, `test_colour_word_glued_to_the_name` and `test_glued_colour_word_and_dots_fail` pass; the standard-grid tests
-  and fixtures are unchanged.
+  `test_continuation_in_the_right_column_only`, `test_colour_word_glued_to_the_name` and
+  `test_glued_colour_word_and_dots_fail` pass; the standard-grid tests and fixtures are unchanged.
 - **Status:** Done (2026-11-18). `pdf.py`: `_matchup_lines` now returns `(columns, name_size)`; the name size is
-  found from the words first (`_name_size`: the font of the turn order / size phrases, else the most common one,
-  plus `_NAME_SIZE_STEP`); `_grid` takes the x where each matchup name starts (a gap over `_COLUMN_GAP` = 10 pt
-  in a row of names starts the next one), merges starts within `_LABEL_TOLERANCE`, and gives `_Grid(starts,
-  labels)`; a word, dot or image belongs to the last column starting at or before its x0 (+3 pt). More than
-  `_MAX_COLUMNS` (3) name starts fail on the first matchup page; a line whose words reach past the next
-  column's start fails at that line ("runs into the next column"); no names at all give one column (its lines
-  are errors, as before). Every column has names somewhere (blocks fill rows left to right), so a page that only
-  continues blocks uses the columns found on the others. Error locations: `_Line.column` (index, replaces
-  `side`) and `_Line.label`: "left/middle/right column" by where the column starts (before a third / half of the
-  page width / after), numbered "column N" if two would share a label; the standard grid keeps "left column" /
-  "right column". Block order is unchanged: (page, top, column). Glued colour: pdf.py's own `_COLOR` /
-  `_split_color` (`\s*` before the parenthesis; `PITCH_WORDS` from `text.py`); the text export keeps
-  `split_color` (it always has the space). No card name contains "(" (vault 2026-11-15); 21 pitched names end
-  in `!`, `?` or `.`. Unseen and not handled: a dense-grid change line too long for its 168 pt column (wrapped
-  or overflowing; either fails loudly: a wrapped tail reads as a note, so the name is an unknown card;
-  overflow runs into the next column). Real exports (local, not committed): zyggy_dense (PDF, PDF + text) and
-  gravy (PDF, PDF + text) import; so do the older exports except the Cindra PDFs alone (Living Legend, known).
+  found from the words first (`_name_size`, rows per page: the font of the turn order / size phrases, else the
+  most common one, plus `_NAME_SIZE_STEP`); `_name_starts` takes the x where each matchup name of a page starts
+  (a gap over `_COLUMN_GAP` = 10 pt in a row of names starts the next one); `_grid` merges the starts of the pages
+  in order (within `_COLUMN_TOLERANCE` = 3 pt) and gives `_Grid(starts, labels)`. **Grid check** (`_grid_size`):
+  the first start is the margin, and the starts must sit where an N-column grid (`_GRID_COLUMNS` = 2 or 3) puts
+  them: `margin + i * (width - 2 * margin + _COLUMN_GUTTER) / N`, gutter 17 pt measured, within 3 pt; fewer
+  starts than columns fit (few matchups; one start fits the 2-column grid). The page whose names break the fit
+  fails ("unknown layout"), naming its starts and those of the earlier pages; a mix of standard and dense pages
+  fails too. A word, dot or image belongs to the last column starting at or before its x0 (+3 pt); a line whose
+  words reach past the next column's start fails at that line ("runs into the next column"); no names at all
+  give one column (its lines are errors, as before). Every column has names somewhere (blocks fill rows left to
+  right), so a page that only continues blocks uses the columns found on the others. Error locations:
+  `_Line.column` (index, replaces `side`) and `_Line.label` from the fitted grid (`_GRID_LABELS`: "left/right
+  column" or "left/middle/right column"; two dense columns are left and middle). Block order is unchanged:
+  (page, top, column). Glued colour: pdf.py's own `_COLOR` / `_split_color` (`\s*` before the parenthesis;
+  `PITCH_WORDS` from `text.py`); the text export keeps `split_color` (it always has the space). No card name
+  contains "(" (vault 2026-11-15); 21 pitched names end in `!`, `?` or `.`. Unseen and not handled: a dense-grid
+  change line too long for its 168 pt column (wrapped or overflowing; either fails loudly: a wrapped tail reads
+  as a note, so the name is an unknown card; overflow runs into the next column; T32d covers it). Real exports
+  (local, not committed): zyggy_dense (PDF, PDF + text) and gravy (PDF, PDF + text) import; so do the older
+  exports except the Cindra PDFs alone (Living Legend, known).
   Follow-ups: T32b-T32d.
 
 ### T32b: Registration PDF without matchups keeps the split
@@ -467,9 +472,11 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   file per case (hero, format, card total, matchup count, imports cleanly or the expected error); one test over
   all cases; a privacy test that fails if page 1 of a committed PDF has anything but the field labels in the
   personal area or a personal value in its metadata. Export options to cover: matchups on/off, pitch as colours
-  (dots), denser matchup grid. Fabrary doesn't allow off-class cards, so the cases need several class-matching
-  decks; the export list is drafted with the owner before the task starts. Existing fixtures stay. Parser fixes
-  found go into T32d; product questions become new tasks.
+  (dots), denser matchup grid, and a dense-grid export with pitch as text whose change lines name long cards
+  (e.g. Convulsions from the Bellows of Hell, Sacred Art: Immortal Lunar Shrine: about 9 real names don't fit the
+  dense grid's 168 pt column); whatever Fabrary does there is handled in T32d. Fabrary doesn't allow off-class
+  cards, so the cases need several class-matching decks; the export list is drafted with the owner before the task
+  starts. Existing fixtures stay. Parser fixes found go into T32d; product questions become new tasks.
 - **Done:** the cases test and the privacy test pass over every committed case.
 - **Status:** Not started.
 

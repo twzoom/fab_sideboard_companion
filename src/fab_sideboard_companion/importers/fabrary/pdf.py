@@ -67,10 +67,17 @@ _COLUMN_GAP = 10.0
 """On a matchup page, a gap wider than this between two words of a row of
 matchup names starts the next column's name (a space is 3.5 pt at 14 pt;
 columns are 17 pt apart)."""
-_MAX_COLUMNS = 3
+_GRID_COLUMNS = (2, 3)
 """Matchup blocks flow in 2 columns (starting at x 28.3 and 306.1 pt) or, with
-Fabrary's "denser matchup grid" option, in 3 (28.3, 213.5 and 398.7 pt); more
-is an unknown layout."""
+Fabrary's "denser matchup grid" option, in 3 (28.3, 213.5 and 398.7 pt)."""
+_COLUMN_GUTTER = 17.0
+"""The gap between two matchup columns (both grids). Columns have equal widths
+and the page equal margins (the first column's x), so the column starts of
+an N-column grid are ``margin + i * (width - 2 * margin + gutter) / N``."""
+_COLUMN_TOLERANCE = 3.0
+"""Matchup column starts this close are one; a word, dot or image starting this
+far left of a column start is in that column; a found start may be this far
+from where its grid puts it."""
 _DOT_SIZES = (2.0, 8.0)
 """A filled, round shape this wide and high is a pitch dot (Fabrary: 4.5 pt)."""
 _DOT_ROUNDNESS = 1.0
@@ -95,13 +102,6 @@ _MATCHUP_HEADING = "matchup configurations"
 _UNCHANGED_TEXT = "Cards unchanged"
 """Printed instead of change lines by a matchup with no changes; dropped."""
 _MATCHUP_SUBHEADING = "(relative to default deck configuration)"
-_BODY_PHRASES = (
-    ("go", "first"),
-    ("go", "second"),
-    ("no", "preference"),
-    ("cards", "in", "deck"),
-)
-"""Words of the turn order and size lines (casefolded): their font is the body's."""
 
 _ENTRY = re.compile(r"(?P<count>[0-9]+) (?P<name>\S.*)")
 _EQUIPMENT_TOTAL = re.compile(r"(?P<count>[0-9]+) Total Weapon / Equipment")
@@ -262,6 +262,11 @@ _PREFERENCES: dict[PdfTurnOrder, TurnOrder | None] = {
     PdfTurnOrder.NO_PREFERENCE: None,
 }
 _TURN_ORDERS = {order.value.casefold(): order for order in PdfTurnOrder}
+_BODY_PHRASES = (
+    *(tuple(order.casefold().split()) for order in _TURN_ORDERS),
+    ("cards", "in", "deck"),
+)
+"""Words of the turn order and size lines (casefolded): their font is the body's."""
 
 
 class ChangeAction(StrEnum):
@@ -813,30 +818,18 @@ class _Grid(NamedTuple):
 
     def column(self, x: float) -> int:
         """Return the column of a word, dot or image starting at ``x``."""
-        return sum(1 for start in self.starts[1:] if x + _LABEL_TOLERANCE >= start)
+        return sum(1 for start in self.starts[1:] if x + _COLUMN_TOLERANCE >= start)
 
     def end(self, column: int) -> float:
         """Return where the next column starts (infinity for the last one)."""
         return self.starts[column + 1] if column + 1 < len(self.starts) else math.inf
 
 
-def _column_labels(starts: Sequence[float], width: float) -> tuple[str, ...]:
-    """Name the columns by where they start: left, middle or right of the page.
-
-    The labels only appear in error messages; should two columns get the same
-    one (an unknown layout), they are numbered instead.
-    """
-    labels = tuple(
-        "left column"
-        if start < width / 3
-        else "middle column"
-        if start < width / 2
-        else "right column"
-        for start in starts
-    )
-    if len(set(labels)) < len(labels):
-        return tuple(f"column {number}" for number in range(1, len(starts) + 1))
-    return labels
+_GRID_LABELS = {
+    2: ("left column", "right column"),
+    3: ("left column", "middle column", "right column"),
+}
+"""How error messages name the columns of each grid."""
 
 
 def _name_size(rows: Iterable[list[PdfWord]]) -> float:
@@ -856,6 +849,49 @@ def _name_size(rows: Iterable[list[PdfWord]]) -> float:
     return Counter(body or every).most_common(1)[0][0] + _NAME_SIZE_STEP
 
 
+def _merge_starts(found: Iterable[float]) -> list[float]:
+    """Return column starts sorted, those within ``_COLUMN_TOLERANCE`` as one."""
+    starts: list[float] = []
+    for start in sorted(found):
+        if not starts or start - starts[-1] > _COLUMN_TOLERANCE:
+            starts.append(start)
+    return starts
+
+
+def _name_starts(words: Iterable[PdfWord], name_size: float) -> list[float]:
+    """Return where the matchup names of a page start (x).
+
+    Names in one row are told apart by the gap between them.
+    """
+    found: list[float] = []
+    for row in _rows(word for word in words if word.size > name_size):
+        found.append(row[0].x0)
+        found.extend(
+            right.x0
+            for left, right in itertools.pairwise(row)
+            if right.x0 - left.x1 > _COLUMN_GAP
+        )
+    return _merge_starts(found)
+
+
+def _grid_size(starts: Sequence[float], width: float) -> int | None:
+    """Return the number of columns of the Fabrary grid the starts fit, or None.
+
+    The first start is the page margin; the others must be where the grid
+    (``_COLUMN_GUTTER``) puts the next columns. Fewer starts than columns fit
+    (a grid with few matchups); one start fits the 2-column grid.
+    """
+    margin = starts[0]
+    for count in _GRID_COLUMNS:
+        step = (width - 2 * margin + _COLUMN_GUTTER) / count
+        if len(starts) <= count and all(
+            abs(start - (margin + index * step)) <= _COLUMN_TOLERANCE
+            for index, start in enumerate(starts)
+        ):
+            return count
+    return None
+
+
 def _grid(
     pages: Sequence[tuple[int, PdfPage, list[PdfWord]]],
     name_size: float,
@@ -863,37 +899,35 @@ def _grid(
 ) -> _Grid | None:
     """Find the matchup columns: where the matchup names start, on any page.
 
-    Names in one row are told apart by the gap between them. Every column
-    has names (blocks fill rows left to right), so a page that only continues
-    blocks uses the columns found on the others. No names at all give one
-    column (its lines are then errors). ``None`` (with an error) for more
-    than ``_MAX_COLUMNS`` columns.
+    Every column has names (blocks fill rows left to right), so a page that
+    only continues blocks uses the columns found on the others. The starts of
+    all pages together must fit one of Fabrary's grids (``_grid_size``):
+    ``None``, with an error on the page whose names break it, otherwise. No
+    names at all give one column (its lines are then errors).
     """
-    found: list[float] = []
-    for _, _, words in pages:
-        for row in _rows(word for word in words if word.size > name_size):
-            found.append(row[0].x0)
-            found.extend(
-                right.x0
-                for left, right in itertools.pairwise(row)
-                if right.x0 - left.x1 > _COLUMN_GAP
-            )
     starts: list[float] = []
-    for start in sorted(found):
-        if not starts or start - starts[-1] > _LABEL_TOLERANCE:
-            starts.append(start)
-    first, page, _ = pages[0]
-    if len(starts) > _MAX_COLUMNS:
-        places = ", ".join(f"{start:.1f}" for start in starts)
-        errors.page(
-            first,
-            f"matchup names start at {len(starts)} places across the page (x = "
-            f"{places} pt; Fabrary uses 2 or 3 columns): unknown layout; export "
-            "the deck as PDF from Fabrary again",
-        )
-        return None
+    count = _GRID_COLUMNS[0]
+    earlier: list[str] = []
+    for page_number, page, words in pages:
+        here = _name_starts(words, name_size)
+        if not here:
+            continue
+        starts = _merge_starts([*starts, *here])
+        size = _grid_size(starts, page.width)
+        places = ", ".join(f"{start:.1f}" for start in here)
+        if size is None:
+            others = "".join(f" and at {other}" for other in earlier)
+            errors.page(
+                page_number,
+                f"matchup names start at x = {places} pt here{others}, which fits "
+                "neither of Fabrary's matchup grids (2 or 3 columns): unknown "
+                "layout; export the deck as PDF from Fabrary again",
+            )
+            return None
+        count = size
+        earlier.append(f"x = {places} pt on page {page_number}")
     starts = starts or [0.0]
-    return _Grid(tuple(starts), _column_labels(starts, page.width))
+    return _Grid(tuple(starts), _GRID_LABELS[count][: len(starts)])
 
 
 def _on_row(
@@ -938,7 +972,7 @@ def _matchup_lines(
         read.append((page_number, page, words))
     if not any(words for _, _, words in read):
         return [], 0.0
-    name_size = _name_size(_rows(word for _, _, words in read for word in words))
+    name_size = _name_size(row for _, _, words in read for row in _rows(words))
     grid = _grid(read, name_size, errors)
     if grid is None:
         return [], name_size

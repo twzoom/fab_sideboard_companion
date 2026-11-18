@@ -41,6 +41,8 @@ impersonating the website.
   import with a clear message ("not in the card data"); no provisional fallback. Card names match exactly, or
   loosely (case, accents, quotes, hyphens) when exactly one card matches (owner decision 2026-11-15, T31a).
 - No request to Fabrary for API access for now (exports only).
+- An off-class card in a card list still imports (owner decision 2026-11-17): the deck then shows the card-pool
+  error. Fabrary itself doesn't allow off-class cards, so only a hand-edited list has one.
 
 ## Text export (deck name, format, decklist, link)
 
@@ -87,8 +89,8 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   Equipment" table and deck cards in three pitch columns ("Pitch 0 / Pitch 1 (Red)", "Pitch 2 (Yellow)",
   "Pitch 3 (Blue)"). Like the text export, it merges main and sideboard (Deck 1 says "Total cards: 80").
   Never commit an unredacted copy.
-- **Pages 2+, "Matchup configurations (Relative to default deck configuration)".** Matchups flow in two columns,
-  sorted by name. Each block is:
+- **Pages 2+, "Matchup configurations (Relative to default deck configuration)".** Matchups flow in two columns
+  (three with the "denser matchup grid" option, below), sorted by name. Each block is:
 
   ```text
   Arakni, Marionette            <- matchup name (free text, see below)
@@ -126,6 +128,30 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   continues on page 2 without headings (the Cindra fixture: the red column goes on, then the totals and "Total
   cards"); the matchups then start on page 3. An empty pitch column still prints its heading and `0 Total ...`.
   Matchup blocks sit side by side in pairs (left, then right, in name order); names are 14 pt, body text 10 pt.
+  Columns start at x 28.3 and 306.1 pt (A4, 595.28 pt wide); a removal line (`-1x ...`) starts about 2.3 pt
+  further right. Fabrary's registration PDF has no paper-size option: exports are always A4 (595.28 x 841.89 pt;
+  owner, 2026-11-18).
+- **Denser matchup grid** (an export option, seen 2026-11-17 on an export that also had pitch as dots): page 1 is
+  unchanged; the matchup blocks flow in **three** columns starting at x 28.3, 213.5 and 398.7 pt (column width
+  about 168 pt, 17 pt apart; the standard grid's columns are about 261 pt wide with the same gap), filled row by
+  row in name order. Names stay 14 pt, body text (turn order, size, changes, notes) is 9 pt, lines 13 pt apart;
+  removal lines start 2.1 pt right of their column. Notes wrap at the column width; no change line or name
+  wrapped in the export seen (the longest change line was about 107 pt). Pitch dots are the same as in the
+  standard grid (4.54 pt, 1.98 pt apart), 2.5 to 3.4 pt after the text. The parser finds the columns from where
+  the matchup names start on any matchup page (a gap over 10 pt in a row of names starts the next column; a
+  space is 3.5 pt), so both grids read the same way, block order included. Both grids have equal margins, equal
+  column widths and a 17 pt gutter, so an N-column grid starts its columns at `margin + i * (width - 2 * margin +
+  17) / N`; the name starts of all matchup pages must fit the 2- or 3-column grid (within 3 pt; fewer starts than
+  columns are fine), else the page whose names break it fails as an unknown layout (so does a mix of standard
+  and dense pages). The rule takes the width from the page itself, so a page of another size is not refused as
+  such: it fails only where its name starts miss the grid. A line reaching past the next column's start fails
+  too. Unseen: a change line too long for a dense column (about 40 characters with a colour word); it would fail
+  loudly (as an unknown card if it wraps, as running into the next column if it overflows).
+- **Colour word glued to the name** (seen 2026-11-17, standard grid, pitch as text): Fabrary draws the colour
+  word apart from the name, placed from an estimated width; when the gap is under pdfplumber's 3 pt word
+  tolerance the two merge into one word, `-1x Avast Ye!(Blue)` (2.85 pt after "!"). The parser accepts
+  `(Red|Yellow|Blue|Purple)` with or without the space before it; any other parenthesised word stays part of the
+  name (an unknown card). No card name contains "(" (vault data 2026-11-15), so no real name is cut.
 - Demi-Heroes (Deck 2's Levia PDF) are listed in the "Weapon / Equipment" table as "Front / Back", and long names
   are cut with "...": `1 Levia, Redeemed / Blasmophet, Lev...`. The parser splits only on " / " and keeps the
   front face; single cards named "X // Y" ("Arcane Seeds // Life") stay whole. Other names keep the printed
@@ -185,6 +211,10 @@ archetype ("Aggro"), several heroes plus a talent ("Fai and Cindra, Draconic"), 
 ("Cindra First", "Cindra 2nd"). Mapping (owner decision): match a full hero name, else a unique moniker (text before
 the comma) among the heroes legal in the deck's format; anything else is asked, and the user picks **one or more**
 heroes for that matchup (or skips it).
+
+Observed (2026-11-17): an export's archetype matchups were named "Aggro???", "Fatigue???" and "Midrange???" (literal
+`?`, probably an icon the PDF font can't print). They are kept as written and go to the hero-choice list like any
+other name that isn't a hero.
 
 ## Inferring main vs sideboard
 

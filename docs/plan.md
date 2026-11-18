@@ -17,7 +17,7 @@ that is not `Done`.
 **Archive:** finished milestones move to `docs/plan_archive.md` with their full Status notes (APIs, names chosen,
 deviations, owner decisions). Look a task up there when later work builds on it.
 
-**Next up:** T33
+**Next up:** T32b
 
 ---
 
@@ -402,6 +402,76 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   hold lone surrogates (SQLite refuses them on encode; typed UI input can't produce them). **Shared helpers**
   (`domain/rules.py`, public): `MODEL_CONFIG`, `RuleId`, `RuleIdSet`, `check_rule_id`, `check_hero_key`, `HeroKey`
   (pitchless, used by `HeroScope` and `Matchup`), `string_set`.
+
+### T32a: Registration PDF: denser matchup grid and colour word glued to a name
+
+- **Files:** `pkg/importers/fabrary/pdf.py`, `tests/importers/test_fabrary_pdf.py`, `docs/fabrary.md`,
+  `pkg/importers/CLAUDE.md`
+- **Steps:** Two failures on the owner's real exports (2026-11-17). 1. Fabrary's "denser matchup grid" option puts
+  the matchup blocks in three columns, not two; the parser split matchup pages at half the page width, so every
+  block broke. Find the columns from where the matchup names start (any matchup page) and support both grids;
+  an unknown layout fails naming page, column and line. 2. A change line can be extracted as `-1x Avast
+  Ye!(Blue)` (the colour word glued to the name): accept the colour word with or without the space.
+- **Done:** `test_dense_grid`, `test_dense_grid_errors_name_the_column`, `test_more_than_three_columns_fail`,
+  `test_line_running_into_the_next_column_fails`, `test_two_columns_of_a_dense_grid_are_left_and_middle`,
+  `test_columns_sharing_a_label_are_numbered`, `test_colour_word_glued_to_the_name` and `test_glued_colour_word_and_dots_fail` pass; the standard-grid tests
+  and fixtures are unchanged.
+- **Status:** Done (2026-11-18). `pdf.py`: `_matchup_lines` now returns `(columns, name_size)`; the name size is
+  found from the words first (`_name_size`: the font of the turn order / size phrases, else the most common one,
+  plus `_NAME_SIZE_STEP`); `_grid` takes the x where each matchup name starts (a gap over `_COLUMN_GAP` = 10 pt
+  in a row of names starts the next one), merges starts within `_LABEL_TOLERANCE`, and gives `_Grid(starts,
+  labels)`; a word, dot or image belongs to the last column starting at or before its x0 (+3 pt). More than
+  `_MAX_COLUMNS` (3) name starts fail on the first matchup page; a line whose words reach past the next
+  column's start fails at that line ("runs into the next column"); no names at all give one column (its lines
+  are errors, as before). Every column has names somewhere (blocks fill rows left to right), so a page that only
+  continues blocks uses the columns found on the others. Error locations: `_Line.column` (index, replaces
+  `side`) and `_Line.label`: "left/middle/right column" by where the column starts (before a third / half of the
+  page width / after), numbered "column N" if two would share a label; the standard grid keeps "left column" /
+  "right column". Block order is unchanged: (page, top, column). Glued colour: pdf.py's own `_COLOR` /
+  `_split_color` (`\s*` before the parenthesis; `PITCH_WORDS` from `text.py`); the text export keeps
+  `split_color` (it always has the space). No card name contains "(" (vault 2026-11-15); 21 pitched names end
+  in `!`, `?` or `.`. Unseen and not handled: a dense-grid change line too long for its 168 pt column (wrapped
+  or overflowing; either fails loudly: a wrapped tail reads as a note, so the name is an unknown card;
+  overflow runs into the next column). Real exports (local, not committed): zyggy_dense (PDF, PDF + text) and
+  gravy (PDF, PDF + text) import; so do the older exports except the Cindra PDFs alone (Living Legend, known).
+  Follow-ups: T32b-T32d.
+
+### T32b: Registration PDF without matchups keeps the split
+
+- **Files:** `pkg/importers/fabrary/deck.py`, `pkg/changes/` (read `pkg/changes/CLAUDE.md` first), their tests
+- **Steps:** Owner decision (2026-11-17): Fabrary's registration PDF can be printed without matchups; such a PDF of
+  a deck that has matchups looks like a deck with no matchups. On a sync in PDF split mode INFER, a PDF with no
+  matchup pages keeps the last approved split like a card-list sync, with a note saying why; a first import still
+  starts everything in main.
+- **Done:** a sync test (PDF without matchups, mode INFER, previous split kept, note shown) and a first-import test
+  (everything in main) pass.
+- **Status:** Not started.
+
+### T32c: Export names in docs, UI and messages
+
+- **Files:** `docs/`, `pkg/importers/`, `pkg/ui/`, their tests
+- **Steps:** Owner decision (2026-11-17): Fabrary's text export is its "Copy card list" button, the PDF is "Print
+  registration sheet"; the tool calls them **card list txt** and **decklist registration pdf** in docs, plan,
+  test-case names, UI labels and error messages, and user-facing text names Fabrary's button so users know what to
+  click. Code identifiers (`parse_text_export`, `FabraryPdfExport`, module names) stay.
+- **Done:** UI labels and import error messages use the new names (tests updated); no user-facing "text export" /
+  "PDF export" left.
+- **Status:** Not started.
+
+### T32d: Real registration PDF cases
+
+- **Files:** `tests/fixtures/fabrary/cases/`, `tests/importers/test_fabrary_cases.py`
+- **Steps:** Waits on the owner's re-exports. Owner decisions (2026-11-17/18): commit real exports re-exported with
+  the profile name, GEM ID and pronouns blank, each with its card list txt (deck link replaced by the placeholder
+  id `01ARZ3NDEKTSV4RRFFQ69G5FAV`), in `tests/fixtures/fabrary/cases/` with descriptive names; an expected-results
+  file per case (hero, format, card total, matchup count, imports cleanly or the expected error); one test over
+  all cases; a privacy test that fails if page 1 of a committed PDF has anything but the field labels in the
+  personal area or a personal value in its metadata. Export options to cover: matchups on/off, pitch as colours
+  (dots), denser matchup grid. Fabrary doesn't allow off-class cards, so the cases need several class-matching
+  decks; the export list is drafted with the owner before the task starts. Existing fixtures stay. Parser fixes
+  found go into T32d; product questions become new tasks.
+- **Done:** the cases test and the privacy test pass over every committed case.
+- **Status:** Not started.
 
 ### T33: Configuration + default configuration
 

@@ -10,6 +10,11 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   quote page-1 text above the equipment table (personal fields); `read_pdf_pages` output must not be stored.
   Sheet names: only " / " splits a Demi-Hero ("X // Y" is one card); "..." means maybe cut (`truncated`). The
   purple card is listed in the blue column: `PURPLE_CARD_NAMES` in `pdf.py` maps it to `Pitch.PURPLE`.
+- Matchup columns (T32a): 2 (standard) or 3 ("denser matchup grid"), never split at a fixed x: `_grid` takes them
+  from where the matchup names start on any matchup page; words, dots and images go to the last column starting
+  at or before their x0. More than `_MAX_COLUMNS` starts or a line reaching into the next column fail. Error
+  places say "left/middle/right column". Test pages: `matchup_page` (standard), `dense_page` (3 columns, 9 pt).
+  A change line's colour word may be glued to the name (`Ye!(Blue)`): `pdf._split_color`, not `text.split_color`.
 - PDF pitch-dot exports: a change line's pitch is not in its text but in vector circles after it (`PdfPage.dots`,
   read from pdfplumber `curves`); words alone lose it. Build `PdfDot`s in tests (`dots_after` in
   `test_fabrary_pdf.py`). Any new shape or image reading must keep failing loudly on what it doesn't recognise

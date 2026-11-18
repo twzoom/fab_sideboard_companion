@@ -1390,3 +1390,224 @@ def test_image_name_compared_with_the_text_export() -> None:
     )
     read = compare_decklists(_read_as(pdf, "Riches of Tropal-Dhani"), text)
     assert read.matches
+
+
+# --- Denser matchup grid and colour words glued to the name ---------------------------
+
+DENSE = (28.3, 213.5, 398.7)
+"""Where the three columns of Fabrary's "denser matchup grid" start (points)."""
+DENSE_DOT = 4.54
+DENSE_DOT_GAP = 1.98
+"""Dot size and spacing measured on a dense-grid export (the same as standard)."""
+
+
+def dense_page(*columns: list[str], heading: bool = True) -> PdfPage:
+    """Return a dense-grid matchup page (body 9 pt, names 14 pt).
+
+    Lines starting with ``# `` are names; a removal line starts 2.1 points
+    right of its column, as in the real export.
+    """
+    words: list[PdfWord] = []
+    if heading:
+        words += cell(221.1, 38.4, "Matchup configurations", 16.0)
+        words += cell(210.8, 57.6, "(Relative to default deck configuration)", 11.0)
+    for x, lines in zip(DENSE, columns, strict=False):
+        for number, line in enumerate(lines):
+            name = line.startswith("# ")
+            text = line.removeprefix("# ")
+            shift = 2.1 if text.startswith("-") else 0.0
+            words += cell(x + shift, 93.0 + 13.0 * number, text, 14.0 if name else 9.0)
+    return PdfPage(WIDTH, tuple(words))
+
+
+def dense_dots(page: PdfPage, column: int, line: int, count: int) -> PdfPage:
+    """Add ``count`` dots (measured size and spacing) after a dense-grid line."""
+    top = 93.0 + 13.0 * line
+    end = max(
+        word.x1
+        for word in page.words
+        if word.top == top and DENSE[column] - 3 <= word.x0 < DENSE[column] + 180
+    )
+    start = end + 3.0
+    step = DENSE_DOT + DENSE_DOT_GAP
+    dots = tuple(
+        PdfDot(
+            start + index * step,
+            start + index * step + DENSE_DOT,
+            top + 1.6,
+            top + 1.6 + DENSE_DOT,
+            COLOURS[count],
+        )
+        for index in range(count)
+    )
+    return page._replace(dots=page.dots + dots)
+
+
+def test_dense_grid() -> None:
+    """Three columns; blocks read row by row, a block continues on the next page."""
+    first = dense_page(
+        [
+            "# Aggro",
+            "No preference",
+            "63 cards in deck",
+            "Cards unchanged",
+            "# Betsy",
+            "Go first",
+            "62 cards in deck",
+            "+2x Astral Etchings",
+            "-1x Balance of Justice",
+        ],
+        [
+            "# Arakni, Huntsman",
+            "Go second",
+            "67 cards in deck",
+            "+1x Enigma Chimera",
+            "-2x Enlightened Strike",
+            "You want to go 2nd. Block",
+            "out Mask of momentum.",
+        ],
+        [
+            "# Arakni,",
+            "# Marionette",
+            "No preference",
+            "59 cards in deck",
+            "+1x Enigma Chimera",
+            "-1x Iris of Reality",
+        ],
+    )
+    first = dense_dots(first, 0, 7, 1)
+    first = dense_dots(first, 1, 3, 3)
+    first = dense_dots(first, 1, 4, 1)
+    first = dense_dots(first, 2, 4, 3)
+    second = dense_page(
+        ["# Zyggy", "No preference", "66 cards in deck", "+1x Pierce Reality"],
+        [],
+        ["-3x Shimmers of Silver", "1st bring pierce"],
+        heading=False,
+    )
+    second = dense_dots(second, 0, 3, 3)
+    second = dense_dots(second, 2, 0, 3)
+    matchups = parse_pdf_pages([sheet(), first, second]).matchups
+    assert [matchup.name for matchup in matchups] == [
+        "Aggro",
+        "Arakni, Huntsman",
+        "Arakni, Marionette",
+        "Betsy",
+        "Zyggy",
+    ]
+    aggro, huntsman, marionette, betsy, zyggy = matchups
+    assert (aggro.deck_size, aggro.changes, aggro.note) == (63, (), "")
+    assert huntsman.turn_order is PdfTurnOrder.SECOND
+    assert [(change.key, change.delta) for change in huntsman.changes] == [
+        (CardKey("Enigma Chimera", Pitch.BLUE), 1),
+        (CardKey("Enlightened Strike", Pitch.RED), -2),
+    ]
+    assert huntsman.note == "You want to go 2nd. Block out Mask of momentum."
+    assert [(change.key, change.delta) for change in marionette.changes] == [
+        (CardKey("Enigma Chimera", Pitch.BLUE), 1),
+        (CardKey("Iris of Reality"), -1),
+        (CardKey("Shimmers of Silver", Pitch.BLUE), -3),
+    ]
+    assert marionette.note == "1st bring pierce"
+    assert [(change.key, change.delta) for change in betsy.changes] == [
+        (CardKey("Astral Etchings", Pitch.RED), 2),
+        (CardKey("Balance of Justice"), -1),
+    ]
+    assert zyggy.changes[0].key == CardKey("Pierce Reality", Pitch.BLUE)
+
+
+def test_dense_grid_errors_name_the_column() -> None:
+    page = dense_page(
+        ["# Aggro", "No preference", "63 cards in deck"],
+        ["# Betsy", "60 cards in deck"],
+        ["# Fang", "Go second", "60 cards in deck", "+1x"],
+    )
+    assert errors_of([sheet(), page]) == (
+        (
+            "page 2, middle column, line 2: matchup 'Betsy': expected a turn order "
+            "(Go first, Go second or No preference), found '60 cards in deck'"
+        ),
+        (
+            "page 2, right column, line 4: matchup 'Fang': cannot parse change line "
+            "'+1x' (expected '+Nx Name (Color)' or '-Nx Name', N at least 1)"
+        ),
+    )
+
+
+def test_more_than_three_columns_fail() -> None:
+    page = matchup_page(["# Aggro", "Go first", "60 cards in deck"])
+    for x in (170.0, 306.1, 450.0):
+        page = page._replace(words=page.words + tuple(cell(x, 93.0, "Kano", 14.0)))
+    assert errors_of([sheet(), page]) == (
+        (
+            "page 2: matchup names start at 4 places across the page (x = 28.3, "
+            "170.0, 306.1, 450.0 pt; Fabrary uses 2 or 3 columns): unknown layout; "
+            "export the deck as PDF from Fabrary again"
+        ),
+    )
+
+
+def test_line_running_into_the_next_column_fails() -> None:
+    page = dense_page(
+        ["# Aggro", "Go first", "60 cards in deck", "+1x Foo"],
+        ["# Betsy", "Go first", "60 cards in deck"],
+    )
+    top = 93.0 + 13.0 * 3
+    page = page._replace(words=(*page.words, PdfWord("Hell", 195.0, 220.0, top, 9.0)))
+    assert errors_of([sheet(), page]) == (
+        (
+            "page 2, left column, line 4: '+1x Foo Hell' runs into the next column "
+            "(unknown layout); export the deck as PDF from Fabrary again"
+        ),
+    )
+
+
+def test_two_columns_of_a_dense_grid_are_left_and_middle() -> None:
+    """With two matchups the dense grid has two columns; labels follow the x."""
+    page = dense_page(["# Aggro", "Go first", "60 cards in deck"], ["# Betsy"])
+    assert errors_of([sheet(), page])[0].startswith("page 2, middle column, line 1:")
+
+
+def test_columns_sharing_a_label_are_numbered() -> None:
+    """Two columns in the left third of the page (unknown grid) get numbers."""
+    page = matchup_page(["# Aggro", "Go first", "60 cards in deck"])
+    page = page._replace(words=page.words + tuple(cell(150.0, 93.0, "Kano", 14.0)))
+    assert errors_of([sheet(), page])[0].startswith("page 2, column 2, line 1:")
+
+
+def test_colour_word_glued_to_the_name() -> None:
+    """The colour word may follow the name without a space ("Ye!(Blue)")."""
+    page = matchup_page(
+        [
+            *MATCHUP,
+            "-1x Avast Ye!(Blue)",
+            "+2x Hunter or Hunted?(Red)",
+            "+1x Olé(Yellow)",
+            "+1x Soul of Existence(Purple)",
+            "+1x Soul of Existence(Blue)",
+            "+1x Sink Below (red)",
+            "+1x Foo(Green)",
+            "+1x Bar(Blue",
+        ]
+    )
+    (boltyn,) = parse_pdf_pages([sheet(), page]).matchups
+    assert [change.key for change in boltyn.changes] == [
+        CardKey("Avast Ye!", Pitch.BLUE),
+        CardKey("Hunter or Hunted?", Pitch.RED),
+        CardKey("Olé", Pitch.YELLOW),
+        CardKey("Soul of Existence", Pitch.PURPLE),
+        CardKey("Soul of Existence", Pitch.PURPLE),
+        CardKey("Sink Below", Pitch.RED),
+        # Not a colour: the text stays the name (an unknown card later).
+        CardKey("Foo(Green)"),
+        CardKey("Bar(Blue"),
+    ]
+
+
+def test_glued_colour_word_and_dots_fail() -> None:
+    page = dots_after(matchup_page([*MATCHUP, "+1x Foo(Red)"]), 3, 1)
+    (error,) = errors_of([sheet(), page])
+    assert error.endswith(
+        "cannot read its pitch dots: it has both a color word and pitch dots; "
+        "export the deck as PDF from Fabrary again"
+    )

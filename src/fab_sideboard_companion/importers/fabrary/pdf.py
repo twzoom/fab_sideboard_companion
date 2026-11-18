@@ -40,7 +40,7 @@ from fab_sideboard_companion.importers.fabrary.name_images import (
     printed_as_text,
     read_image_names,
 )
-from fab_sideboard_companion.importers.fabrary.text import split_color
+from fab_sideboard_companion.importers.fabrary.text import PITCH_WORDS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -61,7 +61,16 @@ _LABEL_TOLERANCE = 3.0
 a wrapped card name starts within this of its column's name start."""
 _NAME_SIZE_STEP = 1.0
 """A matchup name's font is larger than the body font by more than this (the
-body is the turn order and size lines: 10 pt; names are 14 pt)."""
+body is the turn order and size lines: 10 pt, 9 pt in the denser grid; names
+are 14 pt)."""
+_COLUMN_GAP = 10.0
+"""On a matchup page, a gap wider than this between two words of a row of
+matchup names starts the next column's name (a space is 3.5 pt at 14 pt;
+columns are 17 pt apart)."""
+_MAX_COLUMNS = 3
+"""Matchup blocks flow in 2 columns (starting at x 28.3 and 306.1 pt) or, with
+Fabrary's "denser matchup grid" option, in 3 (28.3, 213.5 and 398.7 pt); more
+is an unknown layout."""
 _DOT_SIZES = (2.0, 8.0)
 """A filled, round shape this wide and high is a pitch dot (Fabrary: 4.5 pt)."""
 _DOT_ROUNDNESS = 1.0
@@ -86,7 +95,13 @@ _MATCHUP_HEADING = "matchup configurations"
 _UNCHANGED_TEXT = "Cards unchanged"
 """Printed instead of change lines by a matchup with no changes; dropped."""
 _MATCHUP_SUBHEADING = "(relative to default deck configuration)"
-_SIDES = ("left", "right")
+_BODY_PHRASES = (
+    ("go", "first"),
+    ("go", "second"),
+    ("no", "preference"),
+    ("cards", "in", "deck"),
+)
+"""Words of the turn order and size lines (casefolded): their font is the body's."""
 
 _ENTRY = re.compile(r"(?P<count>[0-9]+) (?P<name>\S.*)")
 _EQUIPMENT_TOTAL = re.compile(r"(?P<count>[0-9]+) Total Weapon / Equipment")
@@ -95,6 +110,10 @@ _TOTAL_CARDS = re.compile(r"Total cards:\s*(?P<count>[0-9]+)")
 _SIZE = re.compile(r"(?P<count>[0-9]+) cards in deck")
 _CHANGE_START = re.compile(r"[+-][0-9]+\s*x", re.IGNORECASE)
 _CHANGE = re.compile(r"(?P<sign>[+-])(?P<count>[0-9]+)x (?P<rest>\S.*)")
+_COLOR = re.compile(r"(?P<name>.*\S)\s*\((?P<color>[^()]+)\)")
+"""A change line's name and color word; the PDF may glue them together
+("Avast Ye!(Blue)": the word is drawn apart from the name, less than a space
+after it). No card name contains "(" (checked on the card data)."""
 
 
 class FabraryPdfError(ValueError):
@@ -317,7 +336,8 @@ class _Errors:
         self.found.append(((page, 0, line), f"page {page}, line {line}: {message}"))
 
     def at(self, line: _Line, message: str) -> None:
-        self.found.append(((line.page, line.side, line.number), f"{line}: {message}"))
+        where = (line.page, line.column, line.number)
+        self.found.append((where, f"{line}: {message}"))
 
     def raise_if_any(self) -> None:
         if self.found:
@@ -334,11 +354,13 @@ def _location(error: tuple[tuple[int, int, int], str]) -> tuple[int, int, int]:
 class _Line(NamedTuple):
     """A text line of a matchup page column, with the dots and images on it.
 
+    ``column`` counts from 0 (left); ``label`` names it ("left column").
     ``last_word`` is where its last word starts (x).
     """
 
     page: int
-    side: int
+    column: int
+    label: str
     number: int
     top: float
     size: float
@@ -348,7 +370,7 @@ class _Line(NamedTuple):
     images: int
 
     def __str__(self) -> str:
-        return f"page {self.page}, {_SIDES[self.side]} column, line {self.number}"
+        return f"page {self.page}, {self.label}, line {self.number}"
 
 
 def _rows(words: Iterable[PdfWord]) -> list[list[PdfWord]]:
@@ -783,26 +805,120 @@ def split_sheet_name(printed: str) -> tuple[str, bool]:
     return printed, printed.endswith(_ELLIPSES)
 
 
-def _on_row(item: PdfDot | PdfImage, span: tuple[float, int, float, float]) -> bool:
+class _Grid(NamedTuple):
+    """The matchup columns of the matchup pages: where each starts (x)."""
+
+    starts: tuple[float, ...]
+    labels: tuple[str, ...]
+
+    def column(self, x: float) -> int:
+        """Return the column of a word, dot or image starting at ``x``."""
+        return sum(1 for start in self.starts[1:] if x + _LABEL_TOLERANCE >= start)
+
+    def end(self, column: int) -> float:
+        """Return where the next column starts (infinity for the last one)."""
+        return self.starts[column + 1] if column + 1 < len(self.starts) else math.inf
+
+
+def _column_labels(starts: Sequence[float], width: float) -> tuple[str, ...]:
+    """Name the columns by where they start: left, middle or right of the page.
+
+    The labels only appear in error messages; should two columns get the same
+    one (an unknown layout), they are numbered instead.
+    """
+    labels = tuple(
+        "left column"
+        if start < width / 3
+        else "middle column"
+        if start < width / 2
+        else "right column"
+        for start in starts
+    )
+    if len(set(labels)) < len(labels):
+        return tuple(f"column {number}" for number in range(1, len(starts) + 1))
+    return labels
+
+
+def _name_size(rows: Iterable[list[PdfWord]]) -> float:
+    """Return the font size above which matchup page words are matchup names.
+
+    It is the body's size (that of the turn order and size lines, else the
+    most common one) plus ``_NAME_SIZE_STEP``.
+    """
+    body: list[float] = []
+    every: list[float] = []
+    for row in rows:
+        texts = [word.text.casefold() for word in row]
+        every.extend(word.size for word in row)
+        for index, phrase in itertools.product(range(len(row)), _BODY_PHRASES):
+            if tuple(texts[index : index + len(phrase)]) == phrase:
+                body.extend(word.size for word in row[index : index + len(phrase)])
+    return Counter(body or every).most_common(1)[0][0] + _NAME_SIZE_STEP
+
+
+def _grid(
+    pages: Sequence[tuple[int, PdfPage, list[PdfWord]]],
+    name_size: float,
+    errors: _Errors,
+) -> _Grid | None:
+    """Find the matchup columns: where the matchup names start, on any page.
+
+    Names in one row are told apart by the gap between them. Every column
+    has names (blocks fill rows left to right), so a page that only continues
+    blocks uses the columns found on the others. No names at all give one
+    column (its lines are then errors). ``None`` (with an error) for more
+    than ``_MAX_COLUMNS`` columns.
+    """
+    found: list[float] = []
+    for _, _, words in pages:
+        for row in _rows(word for word in words if word.size > name_size):
+            found.append(row[0].x0)
+            found.extend(
+                right.x0
+                for left, right in itertools.pairwise(row)
+                if right.x0 - left.x1 > _COLUMN_GAP
+            )
+    starts: list[float] = []
+    for start in sorted(found):
+        if not starts or start - starts[-1] > _LABEL_TOLERANCE:
+            starts.append(start)
+    first, page, _ = pages[0]
+    if len(starts) > _MAX_COLUMNS:
+        places = ", ".join(f"{start:.1f}" for start in starts)
+        errors.page(
+            first,
+            f"matchup names start at {len(starts)} places across the page (x = "
+            f"{places} pt; Fabrary uses 2 or 3 columns): unknown layout; export "
+            "the deck as PDF from Fabrary again",
+        )
+        return None
+    starts = starts or [0.0]
+    return _Grid(tuple(starts), _column_labels(starts, page.width))
+
+
+def _on_row(
+    item: PdfDot | PdfImage, grid: _Grid, column: int, span: tuple[float, float]
+) -> bool:
     """Return whether a dot or image sits on a matchup line.
 
-    ``span`` is the page width, the column (0 left, 1 right) and the line's
-    top and bottom; the item's middle must be between them, in that column.
+    The item must start in the line's column and its middle must lie between
+    the line's top and bottom (``span``).
     """
-    width, side, top, bottom = span
+    top, bottom = span
     middle = (item.top + item.bottom) / 2
-    return (item.x0 >= width / 2) == bool(side) and top <= middle <= bottom
+    return grid.column(item.x0) == column and top <= middle <= bottom
 
 
 def _matchup_lines(
     pages: Sequence[PdfPage], first: int, errors: _Errors
-) -> tuple[list[_Line], list[_Line]]:
-    """Return the lines of the left and right columns, page after page.
+) -> tuple[list[list[_Line]], float]:
+    """Return the lines of each matchup column, page after page, and the name size.
 
     ``first`` is the page number of ``pages[0]``, which must carry the
-    "Matchup configurations" heading.
+    "Matchup configurations" heading. Words go to the column (``_grid``)
+    they start in; a line running into the next column is an error.
     """
-    columns: tuple[list[_Line], list[_Line]] = ([], [])
+    read: list[tuple[int, PdfPage, list[PdfWord]]] = []
     for page_number, page in enumerate(pages, first):
         rows = _rows(page.words)
         texts = [_text(row).casefold() for row in rows]
@@ -812,42 +928,61 @@ def _matchup_lines(
                 "expected the 'Matchup configurations' heading; export the deck "
                 "as PDF from Fabrary",
             )
-            return columns
+            return [], 0.0
         words = [
             word
             for row, text in zip(rows, texts, strict=True)
             if text not in {_MATCHUP_HEADING, _MATCHUP_SUBHEADING}
             for word in row
         ]
+        read.append((page_number, page, words))
+    if not any(words for _, _, words in read):
+        return [], 0.0
+    name_size = _name_size(_rows(word for _, _, words in read for word in words))
+    grid = _grid(read, name_size, errors)
+    if grid is None:
+        return [], name_size
+    columns: list[list[_Line]] = [[] for _ in grid.starts]
+    for page_number, page, words in read:
         placed: set[PdfDot] = set()
-        for side in (0, 1):
-            half = [word for word in words if (word.x0 >= page.width / 2) == bool(side)]
-            for number, row in enumerate(_rows(half), 1):
+        for column, lines in enumerate(columns):
+            mine = [word for word in words if grid.column(word.x0) == column]
+            for number, row in enumerate(_rows(mine), 1):
                 size = max(word.size for word in row)
-                span = (page.width, side, row[0].top, row[0].top + size)
-                dots = tuple(sorted(dot for dot in page.dots if _on_row(dot, span)))
-                placed.update(dots)
-                images = sum(1 for image in page.images if _on_row(image, span))
-                columns[side].append(
-                    _Line(
-                        page_number,
-                        side,
-                        number,
-                        row[0].top,
-                        size,
-                        _text(row),
-                        row[-1].x0,
-                        dots,
-                        images,
-                    )
+                span = (row[0].top, row[0].top + size)
+                dots = tuple(
+                    sorted(dot for dot in page.dots if _on_row(dot, grid, column, span))
                 )
+                placed.update(dots)
+                images = sum(
+                    1 for image in page.images if _on_row(image, grid, column, span)
+                )
+                line = _Line(
+                    page_number,
+                    column,
+                    grid.labels[column],
+                    number,
+                    row[0].top,
+                    size,
+                    _text(row),
+                    row[-1].x0,
+                    dots,
+                    images,
+                )
+                lines.append(line)
+                if max(word.x1 for word in row) > grid.end(column):
+                    errors.at(
+                        line,
+                        f"{line.text!r} runs into the next column (unknown layout); "
+                        "export the deck as PDF from Fabrary again",
+                    )
         if len(placed) < len(set(page.dots)):
             errors.page(
                 page_number,
                 "pitch dots next to no text line (unknown layout); export the deck "
                 "as PDF from Fabrary again",
             )
-    return columns
+    return columns, name_size
 
 
 class _Block:
@@ -988,7 +1123,7 @@ class _MatchupParser:
                 "(expected '+Nx Name (Color)' or '-Nx Name', N at least 1)",
             )
             return
-        name, pitch = split_color(found["rest"])
+        name, pitch = _split_color(found["rest"])
         if line.dots:
             dotted = _dot_pitch(line)
             if name != found["rest"]:
@@ -1010,6 +1145,18 @@ class _MatchupParser:
                 action=ChangeAction(found["sign"]),
             )
         )
+
+
+def _split_color(rest: str) -> tuple[str, Pitch]:
+    """Split ``"Name (Red)"`` or a glued ``"Name(Red)"`` into name and pitch.
+
+    Without a known color word (case-insensitive) the whole text is the name,
+    white; an unknown word stays in the name (an unknown card later).
+    """
+    found = _COLOR.fullmatch(rest)
+    if found and found["color"].casefold() in PITCH_WORDS:
+        return found["name"], PITCH_WORDS[found["color"].casefold()]
+    return rest, Pitch.WHITE
 
 
 def _known_colour(colour: tuple[float, ...]) -> Pitch | None:
@@ -1062,23 +1209,15 @@ def _dot_pitch(line: _Line) -> Pitch | str:
 def _parse_matchups(
     pages: Sequence[PdfPage], first: int, errors: _Errors
 ) -> tuple[FabraryMatchup, ...]:
-    columns = _matchup_lines(pages, first, errors)
-    lines = [line for column in columns for line in column]
-    if not lines:
-        return ()
-    body = [
-        line.size
-        for line in lines
-        if line.text.casefold() in _TURN_ORDERS or _SIZE.fullmatch(line.text)
-    ]
-    sizes = Counter(body or [line.size for line in lines])
-    name_size = sizes.most_common(1)[0][0] + _NAME_SIZE_STEP
+    columns, name_size = _matchup_lines(pages, first, errors)
     blocks = [
         block
         for column in columns
         for block in _MatchupParser(column, name_size, errors).run()
     ]
-    blocks.sort(key=lambda block: (block.first.page, block.first.top, block.first.side))
+    blocks.sort(
+        key=lambda block: (block.first.page, block.first.top, block.first.column)
+    )
     return tuple(
         matchup for block in blocks if (matchup := block.matchup()) is not None
     )
@@ -1091,9 +1230,11 @@ def parse_pdf_pages(pages: Sequence[PdfPage]) -> FabraryPdfExport:
     the next pages, up to the page with "Total cards". The equipment table,
     pitch columns and "Total cards" are checked against their totals. The
     matchup pages follow (the first carries the "Matchup configurations"
-    heading); a PDF without them has no matchups. Matchups are returned in reading order: blocks side by
-    side are read left, then right. A block whose lines continue at the top
-    of the next page (same column) is joined.
+    heading); a PDF without them has no matchups. Blocks flow in 2 columns,
+    or 3 with Fabrary's "denser matchup grid"; the columns are found from
+    where the matchup names start. Matchups are returned in reading order:
+    blocks side by side are read left to right. A block whose lines continue
+    at the top of the next page (same column) is joined.
 
     Raises:
         FabraryPdfError: every problem found, each naming its page and line.

@@ -13,7 +13,9 @@ the source of truth; this file is the short version. The working process is the 
   and merged.
 - **T32** (matchup model `domain/matchup.py`, plus `RulePair` in `domain/rules.py`) is done and reviewed; its PR is
   pending.
-- **Paused after T32.** "Next up" in docs/plan.md reads T33; start only when the owner says go.
+- **T32a** (registration PDF: denser matchup grid with three columns, colour word glued to a name) is done;
+  T32b–T32d (PDF without matchups keeps the split, export names, real registration PDF cases) were added from
+  owner decisions of 2026-11-17/18. "Next up" in docs/plan.md reads T32b; start only when the owner says go.
 - Running the app for checks: `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db`
   (or the PyCharm "Run (Test DB)" config).
 

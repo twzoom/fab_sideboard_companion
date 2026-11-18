@@ -22,8 +22,8 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   The card database is `st.cache_resource` (keyed by `installed_version()`); the engine is NOT (it is
   `get_engine`'s own per-path cache, which `dispose_engines()` resets in tests). `DatabaseUpgradeError` (incl.
   `UnversionedDatabaseError`), `DatabaseTooNewError` and `services.CARD_DATA_ERRORS` stop the app before the
-  sidebar is drawn (board 8: no sidebar).
-- Loadout picker (owner decision, review round 1): every overflowing group offers "Leave empty" (radio option; a
+  sidebar is drawn (their error screen has no sidebar).
+- Loadout picker (owner decision): every overflowing group offers "Leave empty" (radio option; a
   checkbox for number-input groups, "no weapon or off-hand" for the hands), which counts as answered;
   `views.check_picks(..., empty=...)`. An all-empty choice is a problem (`confirm_sync` refuses an empty choice).
 - Session state holds deck ids and the library's plain data (`ParsedExports`, `DeckChoice`, `StagedSync`,

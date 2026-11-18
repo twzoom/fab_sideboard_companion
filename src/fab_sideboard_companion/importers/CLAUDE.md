@@ -34,7 +34,7 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   but give neither the split nor size notes. Cut sheet names never prefix-match a
   back face. Every test that loads the downloaded card DB (`pinned_card_db` fixture) is marked slow; the
   `db_without_soul` fixture stands in for card data older than an export.
-- Card names (owner decision 2026-11-15): exact name first, else a loose match (`cards.database.loose_name`: case,
+- Card names (owner decision 2026-11-15): exact name first, else a loose match (`cards.names.loose_name`: case,
   accents, quotes, hyphens) when exactly one card name matches (`CardDatabase.by_name`; `find` for a key). Text
   lines, heroes, sheet names and matchup changes all resolve that way and use the card's own key.
 - Import facade (`importers/__init__.py`): `parse_exports`/`parse_inputs` then `build_deck(db, parsed, previous)`; all

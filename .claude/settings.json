@@ -1,7 +1,4 @@
 {
-  "skillOverrides": {
-    "astral:ty": "off"
-  },
   "hooks": {
     "PreToolUse": [
       {
@@ -41,7 +38,5 @@
     "command": "uv run --no-project \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}\"/.claude/statusline.py",
     "refreshInterval": 30
   },
-  "enabledPlugins": {
-    "astral@astral-sh": true
-  }
+  "enabledPlugins": {}
 }

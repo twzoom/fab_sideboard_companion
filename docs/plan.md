@@ -514,6 +514,19 @@ card vault. T31a switches the card data; T31b switches legality and removes what
 - **Done:** the cases test and the privacy test pass over every committed case.
 - **Status:** Not started.
 
+### T32e: American spelling
+
+- **Files:** `CLAUDE.md`, `docs/`, `src/`, `tests/`, `.claude/` (skills, hooks), `_typos.toml` or the typos config
+  in `pyproject.toml`
+- **Steps:** Owner decision (2026-11-18): American spelling across the project (color, gray, behavior, ...). Switch
+  docs, plan, user-facing messages, comments, docstrings and test names; rename code identifiers that carry a
+  British spelling (e.g. `_split_color` is already American, a `colour` parameter or test name is not) only where
+  the change stays inside the repo (no stored data, JSON keys or DB columns change; report any that would). Quotes
+  of Fabrary's own text stay as Fabrary writes them. Add the rule to `CLAUDE.md` and, if typos can flag British
+  forms (its `locale = "en-us"` setting), turn that on so new British spellings fail the hooks.
+- **Done:** `uv run typos` with the American locale is clean and `uv run prek run --all-files` is green.
+- **Status:** Not started.
+
 ### T33: Configuration + default configuration
 
 - **Files:** `pkg/engine/config.py`, `tests/engine/test_config.py`

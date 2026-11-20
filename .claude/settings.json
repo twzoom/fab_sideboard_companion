@@ -21,18 +21,9 @@
           }
         ]
       }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "uv run --no-project \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/typecheck_on_stop.py"
-          }
-        ]
-      }
     ]
   },
+  "agent": "orchestrator",
   "statusLine": {
     "type": "command",
     "command": "uv run --no-project \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}\"/.claude/statusline.py",

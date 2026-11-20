@@ -56,13 +56,6 @@ def test_ruff_hook_accepts_clean_file(project_tmp: Path) -> None:
     assert (result.returncode, result.stderr) == (0, b"")
 
 
-def test_stop_hook_reads_non_cp1252_payload() -> None:
-    result = run_hook(
-        HOOKS / "typecheck_on_stop.py", {"stop_hook_active": True, "note": NAME}
-    )
-    assert (result.returncode, result.stderr) == (0, b"")
-
-
 def test_enforce_uv_blocks_with_non_cp1252_command() -> None:
     result = run_hook(
         HOOKS / "enforce_uv.py", {"tool_input": {"command": f"echo {NAME} && pytest"}}

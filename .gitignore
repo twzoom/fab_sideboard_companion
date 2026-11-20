@@ -261,5 +261,6 @@ Thumbs.db
 # Scratch folders of tests/hooks (left behind by a hard kill)
 /tmp_hook_*/
 
-# Git worktrees of the PM task loop (one per plan task)
+# Issue worktrees and task plans of the orchestrator workflow (local only)
 /.claude/worktrees/
+/.claude/plans/

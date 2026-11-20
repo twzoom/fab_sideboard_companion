@@ -2,14 +2,13 @@
 
 FaB Sideboard Companion: a companion tool for Flesh and Blood decks built on Fabrary. It stores sideboard
 plans as **rules** (intent), re-resolves them against the current decklist whenever it changes, and prints
-tournament-ready matchup notes as a PDF. `docs/spec.md` is the product spec (read the relevant section before
-implementing a feature); `docs/plan.md` is the task-by-task plan (milestones M1–M6).
+tournament-ready matchup notes as a PDF. `docs/spec.md` is the product spec.
 
-**Progress tracking:** "do the next item" starts from the "Next up" line in `docs/plan.md`. When a task is finished, set
-its `- **Status:**` line to `Done (YYYY-MM-DD)` with notes later tasks need (names chosen, deviations from the plan)
-and advance "Next up". Finished milestones (M1: T1–T27) are archived with their full Status notes in
-`docs/plan_archive.md`: look up a task there when later work builds on it; move a milestone there once it is done.
-`docs/handover.md` is the short current state.
+## Workflow
+
+Work is tracked in GitHub issues, one worktree and PR per issue. Sessions run as the `orchestrator` agent
+(`.claude/agents/`), which drives the skills in `.claude/skills/`. Task plans live in `.claude/plans/` (local only).
+`docs/plan.md` is the old task backlog, not yet moved to issues.
 
 ## Stack
 
@@ -27,19 +26,18 @@ and advance "Next up". Finished milestones (M1: T1–T27) are archived with thei
 
 ## Mandatory steps after changing Python files
 
-1. `uv run ruff check --fix .` and `uv run ruff format .`; fix every error. No `# noqa` unless the user prescribes it.
-2. `uv run pyrefly check`; fix every error. No `# pyrefly: ignore` unless the user prescribes it.
-3. While coding, test only what changed: `pkg/<pkg>/<mod>.py` maps to `tests/<pkg>/test_<mod>*.py`, plus added or
+1. Lint and types: a Claude hook ruff-fixes and formats every edited file; the commit hook (prek) runs ruff, pyrefly,
+   typos and the fast tests. Fix every error they report; never `--no-verify`. No `# noqa` or
+   `# pyrefly: ignore` unless the user prescribes it.
+2. While coding, test only what changed: `pkg/<pkg>/<mod>.py` maps to `tests/<pkg>/test_<mod>*.py`, plus added or
    changed test files and tests importing a changed module, slow ones included
    (`uv run pytest tests/store/test_repo.py -m "slow or not slow" -q`). New behavior gets tests, bug fixes get
-   regression tests. Once, right before the final commit of a task/round, with the card data installed
-   (`scripts/fetch_cards.py`; CI can't fetch it, see below): the full suite
-   (`uv run pytest -m "slow or not slow"`; `FAB_REQUIRE_CARD_DATA=1` makes missing data fail, not skip) and the
-   oldest Python
-   (`uv run --isolated --python 3.14.0 --all-extras pytest -m "slow or not slow" -q -p no:cacheprovider`).
+   regression tests.
+3. Once per issue, before the push, with the card data installed (`scripts/fetch_cards.py`; CI can't fetch it, see
+   below): the full suite, `FAB_REQUIRE_CARD_DATA=1 uv run pytest -m "slow or not slow"` (missing data fails, not
+   skips). CI runs everything else on push, on 3.14.0 and the newest 3.14.
 4. Update docs after major changes: `docs/README.md` for public APIs/setup/structure; new rules and gotchas go below or
-   in
-   the subsystem's `CLAUDE.md`. Keep this file under 200 lines.
+   in the subsystem's `CLAUDE.md`. Keep all of these files under 200 lines.
 
 ## Package management
 
@@ -127,6 +125,6 @@ and advance "Next up". Finished milestones (M1: T1–T27) are archived with thei
   only, run via `uv run --no-project`; no `python3` (Store stub) or `jq`. Set `cwd` to `CLAUDE_PROJECT_DIR` (it may
   be unset for the status line: fall back to `git rev-parse --show-toplevel`). Read and write UTF-8 explicitly
   (`encoding="utf-8"`, `sys.stderr.buffer`): the Windows locale is cp1252. Payload fields may be missing. The hooks
-  ruff-fix and format every edited project file (leftover lint errors come back as feedback) and run pyrefly
-  once on Stop.
+  ruff-fix and format every edited project file (leftover lint errors come back as feedback). No Stop hook:
+  sessions run as the orchestrator, which edits no Python, and pyrefly runs at commit (prek) in the right worktree.
 - The user's DB is never touched by tests: an autouse fixture points `FAB_SIDEBOARD_DB` at a tmp file.

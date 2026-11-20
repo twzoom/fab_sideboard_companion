@@ -62,7 +62,7 @@ _WHAT_BELONGS: dict[str, tuple[Callable[[Card], bool], str]] = {
 }
 
 
-@dataclass(frozen=True, init=False, repr=False)
+@dataclass(frozen=True, slots=True, init=False, repr=False)
 class DeckList:
     """The decklist of one deck version, by zone. Treat it as an immutable value.
 
@@ -81,10 +81,6 @@ class DeckList:
     hero, a non-deck entry (macro, event) or an unknown card raises
     ``DeckListError`` (or ``UnknownCardError``), so counts afterwards need no card data. The zone properties return copies;
     equality and hashing use the hero and the zone contents.
-
-    No ``slots=True``: with it the generated frozen ``__setattr__`` breaks on
-    CPython before 3.14.7 (assigning a property raises ``TypeError``).
-    Without slots, ``frozen=True`` rejects every name and copy/pickle work.
     """
 
     _hero: CardKey

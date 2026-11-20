@@ -37,7 +37,7 @@ Work is tracked in GitHub issues, one worktree and PR per issue. Sessions run as
    regression tests.
 3. Once per issue, before the push, with the card data installed (`scripts/fetch_cards.py`; CI can't fetch it, see
    below): the full suite, `FAB_REQUIRE_CARD_DATA=1 uv run pytest -m "slow or not slow"` (missing data fails, not
-   skips). CI runs everything else on push, on 3.14.0 and the newest 3.14.
+   skips). CI runs everything else on push, on 3.15.2.
 4. Update docs after major changes: `docs/README.md` for public APIs/setup/structure; new rules and gotchas go below or
    in the subsystem's `CLAUDE.md`. Keep all of these files under 200 lines.
 
@@ -116,10 +116,7 @@ Work is tracked in GitHub issues, one worktree and PR per issue. Sessions run as
   `docs/card_data.md`.
 - Scripts in `scripts/` are type-checked and import-tested like code.
 - Every new test folder needs an `__init__.py` with a docstring (ruff D104). Annotation-only imports go under
-  `if TYPE_CHECKING:` (ruff TC003; safe, 3.14 annotations are lazy).
-- **CPython < 3.14.7:** a `frozen=True, slots=True` dataclass raises `TypeError` (not `AttributeError`) when a
-  non-field name (a property) is assigned, and slots break zero-arg `super()`. Frozen dataclasses tested that way
-  don't use `slots=True` (see `DeckList`). CI also runs 3.14.0.
+  `if TYPE_CHECKING:` (ruff TC003; safe, 3.15 annotations are lazy).
 - Hero text that changes deckbuilding or slots lives in small tables (`domain/hero_restrictions.py`,
   `domain/hero_slots.py`) with a slow test checking the phrase in the downloaded card data. Crouching Tiger is
   Ephemeral: use Goldfin Harpoon as the pitchless deck card in tests.

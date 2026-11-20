@@ -201,7 +201,7 @@ class DeckTags:
     * ``rankings``: one ``TagRanking`` per tag (inferred, role and ``core``)
       that a current decklist card has, from ``sync_rankings``.
 
-    Changing methods return a new value. No ``slots=True`` (see ``DeckList``).
+    Changing methods return a new value. No ``slots=True``: ``functools.cached_property`` needs the instance ``__dict__``.
     """
 
     role: frozenset[tuple[CardKey, str]] = frozenset()

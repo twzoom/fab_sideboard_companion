@@ -554,9 +554,9 @@ review arrives in M5.
   per-matchup card counts. The API is firewalled against non-browser clients, so the tool reads the PDF export,
   which carries the same changes (as +/− lines against the default), turn order, size and notes.
 * \[x] Does the card database track Silver Age legality, bans and season sit-outs, or is an override file needed?
-  The community data set does, but lags behind (v8.2.0 has the SAGE heroes backwards). Since the legality build, legality
-  and bans for CC and SAGE are built at setup from LSS's card legality policy pages (with the card data from the
-  official card vault's CSV). The page lists benched heroes in their own table (kept apart in
+  The community data set does, but lags behind (v8.2.0 has the SAGE heroes backwards). Since the legality build,
+  legality and bans for CC and SAGE are built at setup from LSS's card legality policy pages (with the card data
+  from the official card vault's CSV). The page lists benched heroes in their own table (kept apart in
   `legality.json`), but cards show them as SAGE banned, as the earlier vault snapshot did; the override file
   (#25) still layers over the result (see `docs/card_data.md`).
 * \[ ] Which data does fablazing expose, and on what terms?

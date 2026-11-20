@@ -1,4 +1,10 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(git -C .claude/worktrees/* push -u origin issue/*)",
+      "Bash(gh pr create --base main --head issue/*)"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {

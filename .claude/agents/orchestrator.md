@@ -44,6 +44,8 @@ owner says otherwise.
 - Give agents paths (plan, worktree, files), never pasted content. Their own files hold their rules: don't repeat
   them in prompts.
 - Ask for short reports and pass on only what the next agent needs.
+- Write plan, issue and PR bodies with the Write tool, not shell heredocs: the uv hook blocks tool names (`ruff`,
+  `python`…) anywhere in a shell command.
 
 ## Owner
 

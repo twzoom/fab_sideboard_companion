@@ -6,7 +6,7 @@ through ``plain`` first: it HTML-escapes the text, then backslash-escapes the
 Markdown characters, so a name can never inject markup.
 
 Pitch dots (owner decision): with the "dots" setting, a pitch written as
-" (red)" etc. becomes coloured dots: 1 red, 2 yellow, 3 blue, 4 purple; a
+" (red)" etc. becomes colored dots: 1 red, 2 yellow, 3 blue, 4 purple; a
 pitchless (white) card has no pitch text, so no dots. Places where no HTML
 renders (radio options, the split editor's cells) keep the text form, and the
 split editor's Pitch column shows the dots as an SVG image (``pitch_image``).
@@ -38,7 +38,7 @@ WORD_JOINER = chr(0x2060)
 r"""An invisible, zero-width character put after a colon that opens a code.
 
 Streamlit's Markdown turns ``:fire:`` into an emoji, ``:material/home:`` into
-an icon and ``:red[...]`` into coloured text. A backslash before the colon or
+an icon and ``:red[...]`` into colored text. A backslash before the colon or
 the entity ``&#58;`` does not stop the emoji and icon plugins: they run on the
 parsed text, where both are a plain colon again. A word joiner after the
 colon breaks the code and shows nothing. Other colons (a Windows path,
@@ -46,19 +46,19 @@ colon breaks the code and shows nothing. Other colons (a Windows path,
 character.
 """
 
-DOT_COLOURS: dict[Pitch, str] = {
+DOT_COLORS: dict[Pitch, str] = {
     Pitch.RED: "#d01007",
     Pitch.YELLOW: "#fff000",
     Pitch.BLUE: "#1887b9",
     Pitch.PURPLE: "#be95be",
 }
-"""The pitch dot colours (owner's choice); a pitch's dot count is its value."""
+"""The pitch dot colors (owner's choice); a pitch's dot count is its value."""
 
 _DOT_OUTLINE = "rgba(0,0,0,.6)"
 """A thin dark outline: keeps the yellow dot visible on white (and on dark)."""
 _DOT = "●"
 _DOT_STYLE = (
-    "color:{colour};letter-spacing:1px;"
+    "color:{color};letter-spacing:1px;"
     f"text-shadow:0 0 1px {_DOT_OUTLINE},0 0 1px {_DOT_OUTLINE}"
 )
 
@@ -68,7 +68,7 @@ def plain(text: str) -> str:
 
     HTML special characters become entities (``<`` is ``&lt;``) and Markdown
     characters are backslash-escaped, so the text shows exactly as written; a
-    colon that opens an emoji, icon or colour code gets a ``WORD_JOINER``.
+    colon that opens an emoji, icon or color code gets a ``WORD_JOINER``.
     """
     return _no_codes(_MARKDOWN.sub(r"\\\1", html.escape(text, quote=False)))
 
@@ -87,16 +87,16 @@ def _no_codes(text: str) -> str:
 
 
 def cap(message: str) -> str:
-    """Return a library message with its first letter capitalised."""
+    """Return a library message with its first letter capitalized."""
     return message[:1].upper() + message[1:]
 
 
 def dots_html(pitch: Pitch) -> str:
     """Return the HTML dots of ``pitch`` ("" for white: pitchless cards)."""
-    colour = DOT_COLOURS.get(pitch)
-    if colour is None:
+    color = DOT_COLORS.get(pitch)
+    if color is None:
         return ""
-    style = _DOT_STYLE.format(colour=colour)
+    style = _DOT_STYLE.format(color=color)
     return f'<span style="{style}">{_DOT * pitch.value}</span>'
 
 
@@ -115,13 +115,13 @@ def pitch_md(text: str, *, dots: bool) -> str:
 
 def card_md(key: CardKey, *, dots: bool) -> str:
     """Return a card key as escaped Markdown: "Name (red)" or "Name" + dots."""
-    if not dots or key.pitch not in DOT_COLOURS:
+    if not dots or key.pitch not in DOT_COLORS:
         return plain(str(key))
     return f"{plain(key.name)} {dots_html(key.pitch)}"
 
 
 def message_md(message: str) -> str:
-    """Return a library message escaped and capitalised; pitch stays words."""
+    """Return a library message escaped and capitalized; pitch stays words."""
     return plain(cap(message))
 
 
@@ -136,12 +136,12 @@ def pitch_image(key: CardKey) -> str | None:
     ``None`` for a pitchless card. The dots are drawn half size on a 14 px
     high canvas (the owner's choice for the split editor).
     """
-    colour = DOT_COLOURS.get(key.pitch)
-    if colour is None:
+    color = DOT_COLORS.get(key.pitch)
+    if color is None:
         return None
     count = key.pitch.value
     circles = "".join(
-        f'<circle cx="{3.5 + 5.5 * index}" cy="7" r="2.25" fill="{colour}" '
+        f'<circle cx="{3.5 + 5.5 * index}" cy="7" r="2.25" fill="{color}" '
         'stroke="#000" stroke-opacity=".6" stroke-width=".5"/>'
         for index in range(count)
     )

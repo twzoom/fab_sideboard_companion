@@ -17,10 +17,10 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   Error places say "left/(middle/)right column" from the fitted grid. A matchup name drawn entirely as an image
   gives no name-size word, so its column start can be missed (it still fails loudly, with less clear messages).
   Test pages: `matchup_page` (standard), `dense_page` (3 columns, 9 pt).
-  A change line's colour word may be glued to the name (`Ye!(Blue)`): `pdf._split_color`, not `text.split_color`.
+  A change line's color word may be glued to the name (`Ye!(Blue)`): `pdf._split_color`, not `text.split_color`.
 - PDF pitch-dot exports: a change line's pitch is not in its text but in vector circles after it (`PdfPage.dots`,
   read from pdfplumber `curves`); words alone lose it. Build `PdfDot`s in tests (`dots_after` in
-  `test_fabrary_pdf.py`). Any new shape or image reading must keep failing loudly on what it doesn't recognise
+  `test_fabrary_pdf.py`). Any new shape or image reading must keep failing loudly on what it doesn't recognize
   (dots off change lines are errors).
 - Names the PDF font can't print (a letter outside Windows-1252: `name_images.printed_as_text`) are images: the
   sheet entry is `name_as_image` with `name == ""` and `image_box`. `parse_pdf_export` reads it with OCR
@@ -34,7 +34,7 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   (`check_model` hashes it before every use; `scripts/fetch_ocr_model.py` restores it). tesserocr is a native
   library imported only in `name_images._start_tesseract` (never at module level: a broken install must fail
   only an import with an image name); its stubs type the `PSM` members as `...`. Readings vary a little by
-  render: compare normalised names in tests, never raw OCR text.
+  render: compare normalized names in tests, never raw OCR text.
 - Fabrary exports to a deck: `importers/fabrary/deck.py` `deck_from_exports(db, text=, pdf=, previous=,
   keep_split=)` -> `ImportedDeck`; errors are `FabraryDeckError(.errors)`. With both exports the text decklist is
   used and the PDF only for its matchups (caller ran `compare_decklists` and `check_cards`). `keep_split` (a deck in

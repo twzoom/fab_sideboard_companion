@@ -403,7 +403,7 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   (`domain/rules.py`, public): `MODEL_CONFIG`, `RuleId`, `RuleIdSet`, `check_rule_id`, `check_hero_key`, `HeroKey`
   (pitchless, used by `HeroScope` and `Matchup`), `string_set`.
 
-### T32a: Registration PDF: denser matchup grid and colour word glued to a name
+### T32a: Registration PDF: denser matchup grid and color word glued to a name
 
 - **Files:** `pkg/importers/fabrary/pdf.py`, `tests/importers/test_fabrary_pdf.py`, `docs/fabrary.md`,
   `pkg/importers/CLAUDE.md`
@@ -411,12 +411,12 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   the matchup blocks in three columns, not two; the parser split matchup pages at half the page width, so every
   block broke. Find the columns from where the matchup names start (any matchup page) and support both grids;
   an unknown layout fails naming page, column and line. 2. A change line can be extracted as `-1x Avast
-  Ye!(Blue)` (the colour word glued to the name): accept the colour word with or without the space.
+  Ye!(Blue)` (the color word glued to the name): accept the color word with or without the space.
 - **Done:** `test_dense_grid`, `test_dense_grid_errors_name_the_column`, `test_more_than_three_columns_fail`,
   `test_names_off_the_grid_fail`, `test_pages_of_different_grids_fail`,
   `test_line_running_into_the_next_column_fails`, `test_two_columns_of_a_dense_grid_are_left_and_middle`,
-  `test_continuation_in_the_right_column_only`, `test_colour_word_glued_to_the_name` and
-  `test_glued_colour_word_and_dots_fail` pass; the standard-grid tests and fixtures are unchanged.
+  `test_continuation_in_the_right_column_only`, `test_color_word_glued_to_the_name` and
+  `test_glued_color_word_and_dots_fail` pass; the standard-grid tests and fixtures are unchanged.
 - **Status:** Done (2026-11-18). `pdf.py`: `_matchup_lines` now returns `(columns, name_size)`; the name size is
   found from the words first (`_name_size`, rows per page: the font of the turn order / size phrases, else the
   most common one, plus `_NAME_SIZE_STEP`); `_name_starts` takes the x where each matchup name of a page starts
@@ -432,7 +432,7 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   right), so a page that only continues blocks uses the columns found on the others. Error locations:
   `_Line.column` (index, replaces `side`) and `_Line.label` from the fitted grid (`_GRID_LABELS`: "left/right
   column" or "left/middle/right column"; two dense columns are left and middle). Block order is unchanged:
-  (page, top, column). Glued colour: pdf.py's own `_COLOR` / `_split_color` (`\s*` before the parenthesis;
+  (page, top, column). Glued color: pdf.py's own `_COLOR` / `_split_color` (`\s*` before the parenthesis;
   `PITCH_WORDS` from `text.py`); the text export keeps `split_color` (it always has the space). No card name
   contains "(" (vault 2026-11-15); 21 pitched names end in `!`, `?` or `.`. Unseen and not handled: a dense-grid
   change line too long for its 168 pt column (wrapped or overflowing; either fails loudly: a wrapped tail reads
@@ -471,7 +471,7 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   id `01ARZ3NDEKTSV4RRFFQ69G5FAV`), in `tests/fixtures/fabrary/cases/` with descriptive names; an expected-results
   file per case (hero, format, card total, matchup count, imports cleanly or the expected error); one test over
   all cases; a privacy test that fails if page 1 of a committed PDF has anything but the field labels in the
-  personal area or a personal value in its metadata. Export options to cover: matchups on/off, pitch as colours
+  personal area or a personal value in its metadata. Export options to cover: matchups on/off, pitch as colors
   (dots), denser matchup grid, and a dense-grid export with pitch as text whose change lines name long cards
   (e.g. Convulsions from the Bellows of Hell, Shifting Winds of the Mystic Beast: about 9 real names don't fit the
   dense grid's 168 pt column); whatever Fabrary does there is handled in T32d. Fabrary doesn't allow off-class
@@ -482,7 +482,7 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   `<deck>_<grid>_<pitch style>.pdf`. Cards were checked against each hero's card pool (vault 2026-11-15).
   1. **Zyggy Starlight (CC)**, a copy of the owner's deck with its 22 matchups: `zyggy_standard_text.pdf`,
      `zyggy_dense_dots.pdf`, `zyggy_decklist_only.pdf`. Adds generic cards: Riches of Trōpal-Dhani (yellow, name
-     image), Potion of Déjà Vu (accent), Money or Your Life? and Even Bigger Than That! (colour word glued after
+     image), Potion of Déjà Vu (accent), Money or Your Life? and Even Bigger Than That! (color word glued after
      `?` / `!`), Time Flies When You're Having Fun (long), Code of Conduct: Kill or Be Killed (colon), Cure-All
      Elixir (pitchless, "white or red" column), Heart of Fyendal (Legendary). Matchups: one with no changes, all
      three turn orders, a fat deck (61+), one under 60, 3+ pages with an odd count, class / archetype / custom /
@@ -520,7 +520,7 @@ card vault. T31a switches the card data; T31b switches legality and removes what
   in `pyproject.toml`
 - **Steps:** Owner decision (2026-11-18): American spelling across the project (color, gray, behavior, ...). Switch
   docs, plan, user-facing messages, comments, docstrings and test names; rename code identifiers that carry a
-  British spelling (e.g. `_split_color` is already American, a `colour` parameter or test name is not) only where
+  British spelling (e.g. `_split_color` is already American, a `color` parameter or test name is not) only where
   the change stays inside the repo (no stored data, JSON keys or DB columns change; report any that would). Quotes
   of Fabrary's own text stay as Fabrary writes them. Add the rule to `CLAUDE.md` and, if typos can flag British
   forms (its `locale = "en-us"` setting), turn that on so new British spellings fail the hooks.

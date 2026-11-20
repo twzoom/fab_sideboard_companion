@@ -155,7 +155,7 @@ def side_edits() -> dict[int, Counts]:
 
 
 def dots_on() -> bool:
-    """Return whether pitch shows as coloured dots (the setting of this run)."""
+    """Return whether pitch shows as colored dots (the setting of this run)."""
     return get(PITCH_DISPLAY) is PitchDisplay.DOTS
 
 

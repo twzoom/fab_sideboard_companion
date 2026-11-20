@@ -84,14 +84,14 @@ _DOT_ROUNDNESS = 1.0
 """A pitch dot's width and height differ by at most this much."""
 _DOT_SPACING = 4.0
 """Dots of one line are at most this far apart (Fabrary: 2 pt)."""
-_COLOUR_TOLERANCE = 0.2
-"""A dot colour this close (RGB distance) to a known one is that colour."""
-_DOT_COLOURS: dict[Pitch, tuple[float, float, float]] = {
+_COLOR_TOLERANCE = 0.2
+"""A dot color this close (RGB distance) to a known one is that color."""
+_DOT_COLORS: dict[Pitch, tuple[float, float, float]] = {
     Pitch.RED: (0.81, 0.07, 0.07),
     Pitch.YELLOW: (1.0, 0.93, 0.0),
     Pitch.BLUE: (0.0, 0.63, 0.9),
 }
-"""The dot colours of Fabrary's export (RGB 0-1); purple is unseen."""
+"""The dot colors of Fabrary's export (RGB 0-1); purple is unseen."""
 
 _TITLE = "deck registration sheet"
 _EQUIPMENT_LABEL = "Weapon / Equipment"
@@ -140,9 +140,9 @@ class PdfWord(NamedTuple):
 
 
 class PdfDot(NamedTuple):
-    """A small filled circle of a PDF page (a pitch dot), with its fill colour.
+    """A small filled circle of a PDF page (a pitch dot), with its fill color.
 
-    ``colour`` holds the fill's components as read (3 for RGB, 1 for grey,
+    ``color`` holds the fill's components as read (3 for RGB, 1 for gray,
     4 for CMYK, none when unknown).
     """
 
@@ -150,7 +150,7 @@ class PdfDot(NamedTuple):
     x1: float
     top: float
     bottom: float
-    colour: tuple[float, ...] = ()
+    color: tuple[float, ...] = ()
 
 
 class PdfImage(NamedTuple):
@@ -457,7 +457,7 @@ class _SheetParser:
         return self.column_at(_center(cell))
 
     def column_at(self, x: float) -> int:
-        """Return the index of the sheet column (0-2) whose centre is nearest."""
+        """Return the index of the sheet column (0-2) whose center is nearest."""
         distances = [abs(x - center) for center in self.centers]
         return distances.index(min(distances))
 
@@ -1193,12 +1193,12 @@ def _split_color(rest: str) -> tuple[str, Pitch]:
     return rest, Pitch.WHITE
 
 
-def _known_colour(colour: tuple[float, ...]) -> Pitch | None:
-    """Return the pitch whose dot colour this is, or ``None`` if unknown."""
-    if len(colour) != len(_DOT_COLOURS[Pitch.RED]):
+def _known_color(color: tuple[float, ...]) -> Pitch | None:
+    """Return the pitch whose dot color this is, or ``None`` if unknown."""
+    if len(color) != len(_DOT_COLORS[Pitch.RED]):
         return None
-    for pitch, known in _DOT_COLOURS.items():
-        if math.dist(colour, known) <= _COLOUR_TOLERANCE:
+    for pitch, known in _DOT_COLORS.items():
+        if math.dist(color, known) <= _COLOR_TOLERANCE:
             return pitch
     return None
 
@@ -1208,8 +1208,8 @@ def _dot_pitch(line: _Line) -> Pitch | str:
 
     The dots must start at or after the line's last word (Fabrary places them
     from a kerned width estimate, so they may overlap it), be in one run, be
-    1 to 4 and share one colour. A colour known for another number of dots
-    is a problem; an unknown colour (purple is unseen) leaves the number
+    1 to 4 and share one color. A color known for another number of dots
+    is a problem; an unknown color (purple is unseen) leaves the number
     alone to decide.
     """
     dots = line.dots
@@ -1222,15 +1222,14 @@ def _dot_pitch(line: _Line) -> Pitch | str:
         return "they are not in one row"
     if len(dots) > Pitch.PURPLE:
         return f"{len(dots)} dots (expected 1 to 4)"
-    colour = dots[0].colour
+    color = dots[0].color
     if any(
-        len(dot.colour) != len(colour)
-        or math.dist(dot.colour, colour) > _COLOUR_TOLERANCE
+        len(dot.color) != len(color) or math.dist(dot.color, color) > _COLOR_TOLERANCE
         for dot in dots
     ):
         return "they have different colors"
     pitch = Pitch(len(dots))
-    known = _known_colour(colour)
+    known = _known_color(color)
     if known is not None and known is not pitch:
         what = "1 dot" if len(dots) == 1 else f"{len(dots)} dots"
         return (
@@ -1370,11 +1369,11 @@ def _dot(curve: Mapping[str, Any]) -> PdfDot | None:
         or abs(width - height) > _DOT_ROUNDNESS
     ):
         return None
-    return PdfDot(x0, x1, top, bottom, _colour(curve.get("non_stroking_color")))
+    return PdfDot(x0, x1, top, bottom, _color(curve.get("non_stroking_color")))
 
 
-def _colour(value: object) -> tuple[float, ...]:
-    """Return a fill colour's components; ``()`` for anything else (a pattern)."""
+def _color(value: object) -> tuple[float, ...]:
+    """Return a fill color's components; ``()`` for anything else (a pattern)."""
     if isinstance(value, int | float):
         return (float(value),)
     if isinstance(value, tuple | list) and all(

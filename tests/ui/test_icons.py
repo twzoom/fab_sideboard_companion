@@ -61,7 +61,7 @@ def test_weapon_subtypes_leave_out_hands_and_classes(card_db: CardDatabase) -> N
     }
 
 
-def test_svg_is_line_art_in_the_text_colour() -> None:
+def test_svg_is_line_art_in_the_text_color() -> None:
     found = svg("bow")
     assert found.startswith("<svg")
     assert 'stroke="currentColor"' in found

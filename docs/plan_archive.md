@@ -94,7 +94,7 @@ owner decisions). Search here (e.g. `grep -n "### T21" docs/plan_archive.md`) wh
   missing or blank pitch is valid (pitchless deck cards and equipment); an unknown pitch value fails. Confirm in T4 how
   card.json encodes no pitch.
 - **Done:** `test_sample_parses` passes and `test_missing_required_field_fails_loudly` raises `ValidationError`.
-- **Status:** Done (2026-11-11). `cards/schema.py`: `RawCard`, `RawPrinting`, `RawDoubleSidedInfo` (field `is_dfc`, alias `is_DFC`), base `RawModel` (`extra="ignore"`, strict, frozen); `RawPitch = Literal["", "1", "2", "3", "4"]` (missing -> `""`; null/other fails). All stats stay raw strings (default `""`); required: `unique_id`, `name`, `types`, the six legality booleans (`cc_legal/banned/living_legend/suspended`, `silver_age_legal/banned`), `printings` (printing: `unique_id`, `id`, `set_id`, optional `double_sided_card_info`). Other card fields (`color`, `health`, `traits`, `card_keywords`, `type_text`, ...) are modelled with defaults. Helpers: `load_raw_cards(path) -> list[RawCard]` and `parse_raw_cards(data)`. Fixture `tests/fixtures/cards_sample.json` (33 cards, verbatim, printings trimmed to 1-2; DFC cards keep a front DFC printing): heroes Dorinthea Ironsong, Aurora Shooting Star (LL), Kano (young, SAGE-banned), Dash Inventor Extraordinary (LL); Demi-Heroes Arakni Redback, Teklovossen; Singularity (legendary flip card), Construct Nitro Mechanoid + Nitro Mechanoid; Evo Battery Pack (Action+Equipment), Evo Atom Breaker and Evo Recall (Instant+Equipment), Teklo Base Head; weapons Teklo Blaster/Anothos (2H), Ball Breaker (1H), Parry Blade; Arcane Lantern (off-hand), Driftwood Quiver, Adaptive Plating (zone-less), Aether Ironweave (chest, SAGE-banned), Alluvion Constellas (chest), Aether Bindings of the Third Age (arms), Achilles Accelerator (legs); tokens Agility and pitchless Hyper Driver; Ball Lightning 1/2/3 (CC- and SAGE-banned); Goldfin Harpoon (pitchless deck card; replaced Crouching Tiger, which is Ephemeral and kept only as the Ephemeral example, 2026-11-11); Hyper Scrapper (cost X), Cosmic Awakening (power *), Aether Flare (SAGE-banned), A Drop in the Ocean (Legendary). No purple card exists, so pitch "4" is tested with synthetic data only. `_typos.toml` now excludes the fixture (random ids trip typos).
+- **Status:** Done (2026-11-11). `cards/schema.py`: `RawCard`, `RawPrinting`, `RawDoubleSidedInfo` (field `is_dfc`, alias `is_DFC`), base `RawModel` (`extra="ignore"`, strict, frozen); `RawPitch = Literal["", "1", "2", "3", "4"]` (missing -> `""`; null/other fails). All stats stay raw strings (default `""`); required: `unique_id`, `name`, `types`, the six legality booleans (`cc_legal/banned/living_legend/suspended`, `silver_age_legal/banned`), `printings` (printing: `unique_id`, `id`, `set_id`, optional `double_sided_card_info`). Other card fields (`color`, `health`, `traits`, `card_keywords`, `type_text`, ...) are modeled with defaults. Helpers: `load_raw_cards(path) -> list[RawCard]` and `parse_raw_cards(data)`. Fixture `tests/fixtures/cards_sample.json` (33 cards, verbatim, printings trimmed to 1-2; DFC cards keep a front DFC printing): heroes Dorinthea Ironsong, Aurora Shooting Star (LL), Kano (young, SAGE-banned), Dash Inventor Extraordinary (LL); Demi-Heroes Arakni Redback, Teklovossen; Singularity (legendary flip card), Construct Nitro Mechanoid + Nitro Mechanoid; Evo Battery Pack (Action+Equipment), Evo Atom Breaker and Evo Recall (Instant+Equipment), Teklo Base Head; weapons Teklo Blaster/Anothos (2H), Ball Breaker (1H), Parry Blade; Arcane Lantern (off-hand), Driftwood Quiver, Adaptive Plating (zone-less), Aether Ironweave (chest, SAGE-banned), Alluvion Constellas (chest), Aether Bindings of the Third Age (arms), Achilles Accelerator (legs); tokens Agility and pitchless Hyper Driver; Ball Lightning 1/2/3 (CC- and SAGE-banned); Goldfin Harpoon (pitchless deck card; replaced Crouching Tiger, which is Ephemeral and kept only as the Ephemeral example, 2026-11-11); Hyper Scrapper (cost X), Cosmic Awakening (power *), Aether Flare (SAGE-banned), A Drop in the Ocean (Legendary). No purple card exists, so pitch "4" is tested with synthetic data only. `_typos.toml` now excludes the fixture (random ids trip typos).
 
 ### T6: Raw-to-domain mapping
 
@@ -344,7 +344,7 @@ owner decisions). Search here (e.g. `grep -n "### T21" docs/plan_archive.md`) wh
   dropped: tuple[CardKey, ...])` replaces the bare `Loadout`; `flags` = `empty_slot_flags` with pool = main
   equipment, plus an INFO `loadout.choice_dropped` (subject `"loadout"`, condition the dropped keys). **Stale choice:**
   choice keys/excess copies not in the main equipment are dropped (never looked up, so cards gone from the data are
-  fine) and listed in `dropped`; if the rest is legal it is the loadout (~~honoured even when nothing overflows~~; since
+  fine) and listed in `dropped`; if the rest is legal it is the loadout (~~honored even when nothing overflows~~; since
   review round 1 a stale choice is ignored when nothing overflows or nothing is left, see below), otherwise (stale or illegal choice) the result is the no-choice `NeedsChoice`, which now also
   carries `dropped` and `flags`. `DefaultLoadoutError` only for counts < 1 and non-loadout main-equipment keys.
   T33/M5 no longer need to catch a stale choice; they should forget/update the stored choice when `dropped` is
@@ -360,7 +360,7 @@ owner decisions). Search here (e.g. `grep -n "### T21" docs/plan_archive.md`) wh
   dropped) is ignored, as if there were none, when nothing of it is left or when the main equipment no longer
   overflows (so: `NeedsChoice` again, or the full main equipment); the `choice_dropped` info flag and `dropped` are
   still reported. A partly stale choice whose rest is legal while main still overflows is the loadout; a rest that
-  does not fit asks again. A non-stale explicit choice is still honoured without overflow (owner
+  does not fit asks again. A non-stale explicit choice is still honored without overflow (owner
   confirmed 2026-11-12). **Empty slot vs modular:** `loadout.empty_slot` is emitted only for zones still open after
   `assign_modular` (what UI/PDF show). A zoned spare whose zone holds a modular item is listed on the first open
   zone's warning (where the modular item would move), message "X could fill head, moving Adaptive Plating to legs",
@@ -539,12 +539,12 @@ owner decisions). Search here (e.g. `grep -n "### T21" docs/plan_archive.md`) wh
   are compared together; it never raises. **Open for T18/T19:** the mismatch policy (likely fail and ask to
   re-export both; decided 2026-11-13: the import stops and asks for new exports, T19). Page 1 checks: title
   "DECK REGISTRATION SHEET", hero row (text before the "Event" label), "Weapon / Equipment" table, the three
-  pitch headings, every column total, the equipment total and "Total cards"; any unrecognised text below the
+  pitch headings, every column total, the equipment total and "Total cards"; any unrecognized text below the
   personal header is an error. Nothing above the equipment table except
   the hero is read or quoted (personal fields). Cells split by x gaps and assigned to the column whose heading
-  centre is nearest; a cell without a count continues the name above it in that column (wrapped names: assumed,
+  center is nearest; a cell without a count continues the name above it in that column (wrapped names: assumed,
   not seen in a real export). Matchup pages: page 2 must carry the "Matchup configurations" heading (a PDF with
-  only page 1 has no matchups); columns split at half the page width; a name line is recognised by its larger
+  only page 1 has no matchups); columns split at half the page width; a name line is recognized by its larger
   font (14 pt vs 10 pt body), several in a row are one wrapped name; it must be followed by a turn order and an
   `N cards in deck` line (else an error). Change lines run until the first other line; after that everything is
   note. A line starting `+Nx`/`-Nx` that doesn't parse (or N < 1) is an error. Lines at the top of a column on a
@@ -564,7 +564,7 @@ owner decisions). Search here (e.g. `grep -n "### T21" docs/plan_archive.md`) wh
   be the start of a note.
   Review round 3: the sheet may continue on later pages (fixture `cindra_overflow.pdf` / `.txt`, CC Cindra,
   Dracai of Retribution, 80 cards, 3 pages; conftest `cindra_pdf_path`, `cindra_text`): page 2 continues the red
-  column without headings (cells go to page 1's column centres), then the totals and "Total cards"; the yellow
+  column without headings (cells go to page 1's column centers), then the totals and "Total cards"; the yellow
   column is empty but its heading and `0 Total Pitch 2` still print. The sheet ends on the page with "Total
   cards" (or before the first page with the "Matchup configurations" heading); matchups start on the next page,
   which must carry the heading. `PdfCardLine.page` added; sheet errors name their page. Its 5 matchups (sizes 51,
@@ -596,7 +596,7 @@ owner decisions). Search here (e.g. `grep -n "### T21" docs/plan_archive.md`) wh
   `soul_pdf_path`) lists the pitch-4 card "Soul of Existence" in the "Pitch 3 (Blue)" column. Owner decision: a
   special case via the explicit table `PURPLE_CARD_NAMES` in `pdf.py`: a blue-column entry named there gets
   `SheetColumn.PURPLE` (`pitches == (Pitch.PURPLE,)`), and a matchup change line naming it with "(Blue)" or no
-  colour gets `Pitch.PURPLE`; "(Purple)" is accepted too (T16's `PITCH_WORDS` now has `"purple"`). The set isn't
+  color gets `Pitch.PURPLE`; "(Purple)" is accepted too (T16's `PITCH_WORDS` now has `"purple"`). The set isn't
   in the pinned card data yet, so there is no card-DB or size test for it. The "purple unseen" item is closed.
   Its text export (`soul_of_existence.txt`, placeholder link; conftest `soul_text`) writes
   `1x Soul of Existence (purple)` while the PDF puts the card in the blue column; `compare_decklists` finds no
@@ -947,7 +947,7 @@ owner decisions). Search here (e.g. `grep -n "### T21" docs/plan_archive.md`) wh
   (key, zone, before, after rows) plus `hero_changed`; moves/residuals are derived. Tests include a hypothesis
   property test of the move/residual arithmetic (`test_card_change_arithmetic`, 500 derandomized examples).
 
-### T26: Sync service (M1–M4 behaviour)
+### T26: Sync service (M1–M4 behavior)
 
 - **Files:** `pkg/changes/sync.py`, `tests/changes/test_sync.py`
 - **Steps:** Order: T19 `parse_exports` → this task's target pick → T19 `build_deck` → stage. 1.
@@ -1019,7 +1019,7 @@ owner decisions). Search here (e.g. `grep -n "### T21" docs/plan_archive.md`) wh
   hero is not synced: the message names that deck and both heroes, and the only option is "import as a new deck"
   (it takes the link; the old deck loses it, noted, and keeps everything else); the dropdown never lists
   other-hero decks; T26's engine support stays, hidden ("Future"). 3. **Per-deck PDF split mode:** INFER
-  (default, T26's behaviour) or KEEP (keep the last approved split like a text sync); `stage_sync` uses the
+  (default, T26's behavior) or KEEP (keep the last approved split like a text sync); `stage_sync` uses the
   deck's mode, a new deck always infers; `StagedSync` records it; repo setter. 4. **Deck deletion:**
   `delete_deck` cascading to versions; AUTOINCREMENT deck ids; revisit the new-deck stale check. Migration 0002.
 - **Done:** `test_sync_target` (rewritten), `test_open_deck_only_preselects`,
@@ -1191,10 +1191,10 @@ owner decisions). Search here (e.g. `grep -n "### T21" docs/plan_archive.md`) wh
   **Fix during the M1 hands-on check (2026-11-14): PDFs with pitch dots.** Fabrary's "pitch as dots" export draws
   a matchup line's pitch as filled vector circles after the name (no text), so change lines read as pitchless and
   failed ("unknown card: Breaking Point", the app shows the suggestion "(red)" as dots). The sheet is the same in
-  both styles. `read_pdf_pages` now keeps `PdfPage.dots` (small filled round curves, `PdfDot` with fill colour)
-  and `PdfPage.images`; a change line's pitch is its dot count (1-4), cross-checked with the known colours
-  (`_DOT_COLOURS`; unknown colour: count decides); malformed dots, dots off change lines or on the sheet, and dots
-  plus a colour word fail naming the line. Also found on the owner's second dot export (affects both styles): a
+  both styles. `read_pdf_pages` now keeps `PdfPage.dots` (small filled round curves, `PdfDot` with fill color)
+  and `PdfPage.images`; a change line's pitch is its dot count (1-4), cross-checked with the known colors
+  (`_DOT_COLORS`; unknown color: count decides); malformed dots, dots off change lines or on the sheet, and dots
+  plus a color word fail naming the line. Also found on the owner's second dot export (affects both styles): a
   name with letters outside the PDF font ("Riches of Trōpal-Dhani") is drawn as an image. The sheet keeps such an
   entry (`PdfCardLine.name_as_image`, name `""`, never merged); `resolve_sheet_line` takes the one non-ASCII,
   non-hero/token/back-face name fitting the column (pinned v8.2.0: equipment = Twelve Petal Kāṣāya; yellow is
@@ -1204,7 +1204,7 @@ owner decisions). Search here (e.g. `grep -n "### T21" docs/plan_archive.md`) wh
   page 3 of the owner's dot export of the same deck (page 3 holds no personal data; joined with pypdfium2, Producer
   "PDFium"); it parses equal to `cindra_overflow.pdf`.
   Review round 1: the first dot must only start at or after the line's last word (Fabrary places dots from a kerned
-  width estimate); the colour mismatch reads "2 dots (pitch 2, yellow) drawn in red"; image-name candidates must
+  width estimate); the color mismatch reads "2 dots (pitch 2, yellow) drawn in red"; image-name candidates must
   fit the column's kind too (equipment table: equipment/weapons/Demi-Heroes; pitch columns: deck cards), and the
   error names the column; `PdfCardLine.image_box` (x0, x1, top, bottom on `page`) is kept for a later fix. **On
   hold (owner):** the PDF-only image-name resolution can pick a wrong card when the real one is missing from the

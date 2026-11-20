@@ -201,7 +201,7 @@ loadout lists the hands first ("(2H)" for a two-handed weapon), and each equipme
 decklist, gets a small black-and-white line icon taken from its card data: one per equipment type (head, chest, arms,
 legs, off-hand, quiver, perched companion, zone-less Modular, empty hands, unknown) and one per weapon subtype.
 
-**Pitch display (app setting).** Pitch shows as text ("Sink Below (red)", the default) or as coloured dots after the
+**Pitch display (app setting).** Pitch shows as text ("Sink Below (red)", the default) or as colored dots after the
 name, like Fabrary: 1 red, 2 yellow, 3 blue, 4 purple (pitchless cards: none), in #d01007, #fff000, #1887b9 and #be95be
 with a thin dark outline. The setting is app-wide and saved in the deck library file, so it survives restarts. Where no
 dots can be drawn (option lists) the text form is used. Dots appear only in card listings (decklist, review changes,

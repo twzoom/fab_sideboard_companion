@@ -982,13 +982,13 @@ def test_malformed_page_box_is_a_pdf_error(entries: str) -> None:
 
 DOT = 4.5
 DOT_GAP = 2.0
-COLOURS = {
+COLORS = {
     1: (0.81, 0.07, 0.07),
     2: (1.0, 0.93, 0.0),
     3: (0.0, 0.63, 0.9),
-    4: (0.75, 0.58, 0.75),  # purple is unseen: an unknown colour
+    4: (0.75, 0.58, 0.75),  # purple is unseen: an unknown color
 }
-"""Fabrary's dot colours (RGB 0-1), as read from a dot-style export."""
+"""Fabrary's dot colors (RGB 0-1), as read from a dot-style export."""
 MATCHUP = ["# Boltyn", "Go first", "60 cards in deck"]
 
 
@@ -996,7 +996,7 @@ def dots_after(
     page: PdfPage,
     line: int,
     count: int,
-    colour: tuple[float, ...] | None = None,
+    color: tuple[float, ...] | None = None,
     *,
     spacing: tuple[float, float] = (3.2, DOT_GAP),
 ) -> PdfPage:
@@ -1015,7 +1015,7 @@ def dots_after(
             x1=start + index * (DOT + gap) + DOT,
             top=top + 2.0,
             bottom=top + 2.0 + DOT,
-            colour=COLOURS[count] if colour is None else colour,
+            color=COLORS[count] if color is None else color,
         )
         for index in range(count)
     )
@@ -1048,8 +1048,8 @@ def test_dots_and_images_are_read(
     """Dots are small filled circles; page 1's images are the heading icons."""
     pages = read_pdf_pages(cindra_dots_pdf_path)
     assert [len(page.dots) for page in pages] == [0, 0, 18]
-    assert Counter(dot.colour for dot in pages[2].dots) == Counter(
-        {COLOURS[1]: 15, COLOURS[3]: 3}
+    assert Counter(dot.color for dot in pages[2].dots) == Counter(
+        {COLORS[1]: 15, COLORS[3]: 3}
     )
     assert len(pages[0].images) == 4
     assert [len(page.dots) for page in read_pdf_pages(cindra_pdf_path)] == [0, 0, 0]
@@ -1086,18 +1086,18 @@ def test_only_small_filled_circles_are_dots() -> None:
     content = " ".join(
         [
             f"0.81 0.07 0.07 rg {_circle(100, 700, DOT)} f",
-            f"0.5 g {_circle(110, 700, DOT)} f",  # grey: one component
+            f"0.5 g {_circle(110, 700, DOT)} f",  # gray: one component
             f"0 0 1 RG {_circle(120, 700, DOT)} S",  # outline only
             f"0 1 0 rg {_circle(130, 600, 40)} f",  # too big
             f"0 1 1 0 k {_circle(140, 700, DOT)} f",  # CMYK: four components
-            f"/Pattern cs /P1 scn {_circle(150, 700, DOT)} f",  # no colour values
+            f"/Pattern cs /P1 scn {_circle(150, 700, DOT)} f",  # no color values
             "q 50 0 0 10 200 600 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \xff EI Q",
         ]
     )
     (page,) = read_pdf_pages(_pdf_drawing(content))
     top = 841.89 - 700 - DOT
-    assert [(dot.x0, dot.x1, dot.colour) for dot in page.dots] == [
-        (100.0, 104.5, COLOURS[1]),
+    assert [(dot.x0, dot.x1, dot.color) for dot in page.dots] == [
+        (100.0, 104.5, COLORS[1]),
         (110.0, 114.5, (0.5,)),
         (140.0, 144.5, (0.0, 1.0, 1.0, 0.0)),
         (150.0, 154.5, ()),
@@ -1145,7 +1145,7 @@ def test_dots_right_after_the_name_and_in_the_right_column() -> None:
     top = 93.0 + 13.0 * 3
     right = [w for w in page.words if w.top == top and w.x0 > WIDTH / 2]
     start = right[-1].x1 + 3.0
-    dot = PdfDot(start, start + DOT, top + 2.0, top + 2.0 + DOT, COLOURS[1])
+    dot = PdfDot(start, start + DOT, top + 2.0, top + 2.0 + DOT, COLORS[1])
     page = page._replace(dots=(*page.dots, dot))
     boltyn, kano = parse_pdf_pages([sheet(), page]).matchups
     assert boltyn.changes[0].key == CardKey("Avast Ye!", Pitch.BLUE)
@@ -1177,7 +1177,7 @@ def test_purple_dots() -> None:
         (3, 4),
         (4, 3),
     )
-    # Unknown colours, or not RGB: the number of dots decides.
+    # Unknown colors, or not RGB: the number of dots decides.
     page = dots_after(page, 5, 1, (0.2, 0.3, 0.4))
     page = dots_after(page, 6, 2, (0.0, 1.0, 1.0, 0.0))
     (boltyn,) = parse_pdf_pages([sheet(), page]).matchups
@@ -1190,20 +1190,20 @@ def test_purple_dots() -> None:
 
 
 def _five(page: PdfPage) -> PdfPage:
-    return dots_after(page, 3, 5, COLOURS[3])
+    return dots_after(page, 3, 5, COLORS[3])
 
 
 def _red_pair(page: PdfPage) -> PdfPage:
-    return dots_after(page, 3, 2, COLOURS[1])
+    return dots_after(page, 3, 2, COLORS[1])
 
 
 def _blue_one(page: PdfPage) -> PdfPage:
-    return dots_after(page, 3, 1, COLOURS[3])
+    return dots_after(page, 3, 1, COLORS[3])
 
 
 def _mixed(page: PdfPage) -> PdfPage:
-    page = dots_after(page, 3, 1, COLOURS[2])
-    return dots_after(page, 3, 1, COLOURS[1], spacing=(3.2 + DOT + DOT_GAP, DOT_GAP))
+    page = dots_after(page, 3, 1, COLORS[2])
+    return dots_after(page, 3, 1, COLORS[1], spacing=(3.2 + DOT + DOT_GAP, DOT_GAP))
 
 
 def _inside(page: PdfPage) -> PdfPage:
@@ -1245,7 +1245,7 @@ def test_bad_dots_fail(
 
 def test_dots_off_change_lines_fail() -> None:
     page = dotted([*MATCHUP, "+1x Foo", "a note"], (1, 1), (4, 2))
-    stray = PdfDot(100.0, 104.5, 500.0, 504.5, COLOURS[1])
+    stray = PdfDot(100.0, 104.5, 500.0, 504.5, COLORS[1])
     page = page._replace(dots=(*page.dots, stray))
     again = "(unknown layout); export the deck as PDF from Fabrary again"
     off = "which is not a change line"
@@ -1257,7 +1257,7 @@ def test_dots_off_change_lines_fail() -> None:
 
 
 def test_dots_on_the_sheet_fail() -> None:
-    page = sheet()._replace(dots=(PdfDot(100.0, 104.5, 300.0, 304.5, COLOURS[1]),))
+    page = sheet()._replace(dots=(PdfDot(100.0, 104.5, 300.0, 304.5, COLORS[1]),))
     assert errors_of([page]) == (
         (
             "page 1: pitch dots on the decklist (unknown layout); export the deck "
@@ -1405,7 +1405,7 @@ def test_image_name_compared_with_the_text_export() -> None:
     assert read.matches
 
 
-# --- Denser matchup grid and colour words glued to the name ---------------------------
+# --- Denser matchup grid and color words glued to the name ---------------------------
 
 DENSE = (28.3, 213.5, 398.7)
 """Where the three columns of Fabrary's "denser matchup grid" start (points)."""
@@ -1449,7 +1449,7 @@ def dense_dots(page: PdfPage, column: int, line: int, count: int) -> PdfPage:
             start + index * step + DENSE_DOT,
             top + 1.6,
             top + 1.6 + DENSE_DOT,
-            COLOURS[count],
+            COLORS[count],
         )
         for index in range(count)
     )
@@ -1616,8 +1616,8 @@ def test_two_columns_of_a_dense_grid_are_left_and_middle() -> None:
     assert errors_of([sheet(), page])[0].startswith("page 2, middle column, line 1:")
 
 
-def test_colour_word_glued_to_the_name() -> None:
-    """The colour word may follow the name without a space ("Ye!(Blue)")."""
+def test_color_word_glued_to_the_name() -> None:
+    """The color word may follow the name without a space ("Ye!(Blue)")."""
     page = matchup_page(
         [
             *MATCHUP,
@@ -1639,13 +1639,13 @@ def test_colour_word_glued_to_the_name() -> None:
         CardKey("Soul of Existence", Pitch.PURPLE),
         CardKey("Soul of Existence", Pitch.PURPLE),
         CardKey("Sink Below", Pitch.RED),
-        # Not a colour: the text stays the name (an unknown card later).
+        # Not a color: the text stays the name (an unknown card later).
         CardKey("Foo(Green)"),
         CardKey("Bar(Blue"),
     ]
 
 
-def test_glued_colour_word_and_dots_fail() -> None:
+def test_glued_color_word_and_dots_fail() -> None:
     page = dots_after(matchup_page([*MATCHUP, "+1x Foo(Red)"]), 3, 1)
     (error,) = errors_of([sheet(), page])
     assert error.endswith(

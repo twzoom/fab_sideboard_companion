@@ -40,7 +40,7 @@ NO_WEAPON = "\N{EN DASH}"
 
 _PITCHES = {"red": 1, "yellow": 2, "blue": 3}
 _BAN_PITCH = re.compile(
-    r"(?P<name>.+?)\s*\((?P<colour>red|yellow|blue)\)", re.IGNORECASE
+    r"(?P<name>.+?)\s*\((?P<color>red|yellow|blue)\)", re.IGNORECASE
 )
 _NO_BANS = re.compile(r"\bno\s+banned\s+cards\b", re.IGNORECASE)
 _HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
@@ -329,7 +329,7 @@ def ban_entry(text: str, where: str) -> BanEntry:
     match = _BAN_PITCH.fullmatch(text)
     if match is None:
         return BanEntry(name=text)
-    pitch = _PITCHES[match["colour"].casefold()]
+    pitch = _PITCHES[match["color"].casefold()]
     return BanEntry.model_validate({"name": match["name"], "pitch": pitch})
 
 

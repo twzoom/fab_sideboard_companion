@@ -27,7 +27,7 @@ class ProductsError(ValueError):
 class Product(BaseModel):
     """One product: its name, print language and release date.
 
-    Other fields of the API (ids, colours, groups) are ignored.
+    Other fields of the API (ids, groups, banner and text styling) are ignored.
     """
 
     model_config = ConfigDict(extra="ignore", strict=True, frozen=True)

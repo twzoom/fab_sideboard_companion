@@ -267,8 +267,8 @@ class _Names:
             if entry.pitch is not None:
                 cards = [fact for fact in cards if fact.key.pitch == entry.pitch]
                 if not cards:
-                    colour = Pitch(entry.pitch).name.lower()
-                    msg = f"{where}: {entry.name!r} has no {colour} card"
+                    color = Pitch(entry.pitch).name.lower()
+                    msg = f"{where}: {entry.name!r} has no {color} card"
                     raise LegalityError(msg)
             ids.update(fact.card_id for fact in cards)
         return ids

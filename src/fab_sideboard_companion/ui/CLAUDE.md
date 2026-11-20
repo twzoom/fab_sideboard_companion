@@ -45,7 +45,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   the split editor's Pitch column is an `ImageColumn` of SVG data URIs (`markup.pitch_image`). Radio options
   fall back to "Name (red)".
 - Theme: `.streamlit/config.toml` sets `primaryColor` under `[theme.light]` and `[theme.dark]` (a plain `[theme]`
-  colour hides the Light/Dark picker), `maxUploadSize = 5` (MB; the 2 MB limit is checked in code, the file is
+  color hides the Light/Dark picker), `maxUploadSize = 5` (MB; the 2 MB limit is checked in code, the file is
   never read), `gatherUsageStats = false`.
 - Display counts (`views.deck_counts`): Main Cards = main + main-deck equipment (spares included), Sideboard
   Cards = side cards + side equipment + Demi-Heroes; display only, the format checks are unchanged.

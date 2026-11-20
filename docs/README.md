@@ -55,7 +55,7 @@ migrations (no schema version; no backup is made). After a successful upgrade on
 the new one always among them (older `.bak` files of that database are deleted where possible; a file that is in use
 is skipped and logged; nothing is deleted after a failure).
 
-App-wide settings (for now the pitch display: text or coloured dots) live in the same file (`appsetting` table,
+App-wide settings (for now the pitch display: text or colored dots) live in the same file (`appsetting` table,
 `store.repo.get_pitch_display` / `set_pitch_display`).
 
 ## Running the app

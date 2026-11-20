@@ -28,8 +28,6 @@ Derived per key (``CardChange``):
 So 3 main -> 1 main + 1 side is a move of 1 (main to side) plus a count change
 3 -> 2 (residual: -1 in main), and 2 main -> 2 main + 1 side is only a count
 change 2 -> 3 (residual: +1 in side). Added and cut keys never move.
-
-The dataclasses are frozen without ``slots`` (see ``DeckList``'s docstring).
 """
 
 from dataclasses import dataclass
@@ -66,7 +64,7 @@ the derived default loadout (``derive_default``), hence its label.
 _ZONE_ORDER: dict[DeckZone, int] = {zone: index for index, zone in enumerate(DeckZone)}
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ZoneCount:
     """Copies of one key in one zone, before and after (either may be 0)."""
 
@@ -89,7 +87,7 @@ class ZoneCount:
         return self.after - self.before
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Move:
     """``count`` copies of ``key`` moved from ``source`` to ``target``."""
 
@@ -109,7 +107,7 @@ class Move:
             raise ValueError(msg)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class CardChange:
     """How one key's copies changed (see the module docstring).
 
@@ -219,7 +217,7 @@ class CardChange:
         return self.before > 0 and self.before == self.after and bool(self.residual)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class DecklistDiff:
     """The differences between two decklists (see the module docstring).
 

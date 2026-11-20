@@ -4,16 +4,16 @@ version = "0.1.0"
 description = "Rule-based sideboard plans and matchup sheets for Flesh and Blood decks"
 readme = "docs/README.md"
 license = "MIT"
-requires-python = ">=3.14"
+requires-python = ">=3.15.2"
 dependencies = [
     "alembic>=1.20.1",
     "httpx>=0.28.1",
     "pdfplumber>=0.11.10",
     "pillow>=13.0.0",
-    "platformdirs>=4.14.5",
-    "pydantic>=2.14.3",
-    "sqlmodel>=0.0.48",
-    "tesserocr>=2.13",
+    "platformdirs>=4.14.8",
+    "pydantic>=2.14.4",
+    "sqlmodel>=0.0.50",
+    "tesserocr>=2.13.0",
 ]
 
 [project.optional-dependencies]
@@ -27,22 +27,25 @@ ui = [
 ]
 
 [build-system]
-requires = ["uv_build>=0.12,<0.13"]
+requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv]
 default-groups = ["dev"]
+# PyYAML (via pytest-recording/vcrpy) has no 3.15 wheel yet: build it without the
+# C extension (pure Python, no compiler needed). Drop once a cp315 wheel exists.
+extra-build-variables = { pyyaml = { PYYAML_FORCE_LIBYAML = "0" } }
 
 [dependency-groups]
 dev = [
-    "hypothesis>=6.170.15",
-    "prek>=0.5.10",
-    "pyrefly>=1.4.1",
+    "hypothesis>=6.170.17",
+    "prek>=0.5.11",
+    "pyrefly>=1.5.0",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
-    "pytest-recording>=0.14.1",
-    "ruff>=0.17.4",
-    "syrupy>=7.0.0",
+    "pytest-recording>=0.15.0",
+    "ruff>=0.17.6",
+    "syrupy>=7.0.2",
     "typos>=1.52.2",
 ]
 
@@ -50,7 +53,7 @@ dev = [
 
 [tool.ruff]
 line-length = 88
-target-version = "py314"
+target-version = "py315"
 
 [tool.ruff.lint]
 
@@ -122,7 +125,7 @@ quote-style = "double"
 project-includes = ["src", "tests", "scripts"]
 # src must come first: with "." first, files under src resolve as src.*
 search-path = ["src", "."]
-python-version = "3.14"
+python-version = "3.15"
 
 # Pytest
 

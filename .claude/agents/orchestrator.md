@@ -30,7 +30,9 @@ owner says otherwise.
      both sides' reasoning and your recommendation.
 6. **PR.** `/pr-creation`.
 7. **After the PR.** Owner comments: relay to the coder (a new one with the PR link if it's gone), one verify pass,
-   push again. After the owner merges: `/worktree-management remove`. `Closes #<n>` closes the issue.
+   push again. After the owner merges: `/worktree-management remove`, then delete the remote branch if it still
+   exists (`git ls-remote --heads origin issue/<n>-<slug>`; `git push origin --delete issue/<n>-<slug>`).
+   `Closes #<n>` closes the issue.
 
 ## Agents
 

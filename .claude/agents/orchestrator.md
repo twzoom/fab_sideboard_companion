@@ -19,7 +19,9 @@ owner says otherwise.
    tell the owner you skipped: a single plan; empty Assumptions and no pending decision; no change to the DB
    schema, public APIs, spec domain rules, importers or card data; a mechanical change (rename, wording, docs, a
    small isolated fix with a clear repro).
-4. **Worktree.** `/worktree-management create`.
+4. **Worktree.** `/worktree-management create`. Never `cd` into a worktree: the shell keeps it as its working
+   directory and Windows then can't delete the folder on remove. Use `git -C <worktree>` and
+   `uv --directory <worktree> sync --all-extras`.
 5. **Per plan, in order:** spawn a `coder` (background) with the worktree path, branch and plan path. Then a
    `reviewer` with the worktree, plan path and the plan's commit range. Verdicts:
    - PASS: next plan.
@@ -51,3 +53,5 @@ owner says otherwise.
 - Manual steps (captures, UI checks): exact step-by-step instructions, including which worktree to run the app from.
 - Never push to `main`, never force-push, never merge. Issues and PRs are public: no real deck links or ids, no
   personal data from PDF exports.
+- Commits outside the issue workflow go on a branch, except a small change the owner asks to commit: commit that
+  directly on `main` (no push).

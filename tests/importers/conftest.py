@@ -144,7 +144,7 @@ def deck1_split_path() -> Path:
 def deck1_split_counts(
     deck1_split_path: Path,
 ) -> tuple[Counter[CardKey], Counter[CardKey]]:
-    """Return Deck 1's true (main, side) counts per card key (answer key for T18)."""
+    """Return Deck 1's true (main, side) counts per card key (answer key for the split inference)."""
     data = json.loads(deck1_split_path.read_text(encoding="utf-8"))
     main: Counter[CardKey] = Counter()
     side: Counter[CardKey] = Counter()

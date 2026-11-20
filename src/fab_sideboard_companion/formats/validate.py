@@ -2,7 +2,7 @@
 
 ``validate_deck`` checks a whole decklist. The per-card helpers
 (``legality_flags``, ``copy_limit``, ``copy_limit_flag``, ``unreleased_flag``)
-are public so that matchup validation (T42) reuses the same checks and flag
+are public so that matchup validation (#16) reuses the same checks and flag
 codes.
 
 Card-pool rules (Flesh and Blood Comprehensive Rules, rules.fabtcg.com):
@@ -331,10 +331,10 @@ def validate_deck(
     ``MENTOR_NEEDS_YOUNG_HERO``, ``NOT_IN_CARD_POOL``, ``HERO_RESTRICTION``)
     and cards (hero included) not released on ``today`` (``CARDS_UNRELEASED``
     warning). ``today`` is the system date; tests pass a fixed one. The
-    match-deck size is a matchup check (T42).
+    match-deck size is a matchup check (#16).
 
     Raises:
-        NotImplementedError: for a format without rules yet (SAGE, T66).
+        NotImplementedError: for a format without rules yet (SAGE, #24).
         UnknownCardError: for a card that is not in ``db``.
 
     """

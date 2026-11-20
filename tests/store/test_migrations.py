@@ -412,7 +412,7 @@ def test_downgrade_to_0001_keeps_the_decks(tmp_path: Path) -> None:
 
 
 def test_0003_adds_the_settings_table_and_keeps_the_decks(tmp_path: Path) -> None:
-    """0003 (T27): an empty ``appsetting`` table; the decks are untouched."""
+    """0003: an empty ``appsetting`` table; the decks are untouched."""
     target = tmp_path / "settings.db"
     config = db.alembic_config(target)
     command.upgrade(config, "0001")

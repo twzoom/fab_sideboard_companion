@@ -10,7 +10,7 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   quote page-1 text above the equipment table (personal fields); `read_pdf_pages` output must not be stored.
   Sheet names: only " / " splits a Demi-Hero ("X // Y" is one card); "..." means maybe cut (`truncated`). The
   purple card is listed in the blue column: `PURPLE_CARD_NAMES` in `pdf.py` maps it to `Pitch.PURPLE`.
-- Matchup columns (T32a): 2 (standard) or 3 ("denser matchup grid"), never split at a fixed x: `_grid` takes them
+- Matchup columns: 2 (standard) or 3 ("denser matchup grid"), never split at a fixed x: `_grid` takes them
   from where the matchup names start on any matchup page; words, dots and images go to the last column starting
   at or before their x0. The starts of all pages must fit one 2- or 3-column grid (`_grid_size`: margin, equal
   columns, 17 pt gutter), else the page that breaks it fails; a line reaching into the next column fails too.
@@ -52,5 +52,5 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   failures are `ImportFailed` (alias of `ImportFailedError`) whose `.problems` keep line/page/matchup locations.
   Exports that differ stop the import; `previous` is used without a PDF, or with one when `keep_split`. Don't keep
   `read_pdf_pages` output. `parse_exports` ends with a dry build (no `previous`), so input errors fail at parse and
-  `build_deck` only on `previous`; it also gives `ParsedExports.hero_key` (the resolved hero card) for T26b's
+  `build_deck` only on `previous`; it also gives `ParsedExports.hero_key` (the resolved hero card) for the sync target pick's
   target pick. `stated_format` is the text export's format, None for a PDF alone (an inferred format is not stated).

@@ -40,7 +40,7 @@ def read_exports(text: str | None, dropped: DroppedFile | None) -> None:
 
 
 def pick() -> None:
-    """Pick the target of the parsed exports (T26b) and show the next step."""
+    """Pick the target of the parsed exports and show the next step."""
     parsed = state.parsed()
     if parsed is None:
         state.go(Page.IMPORT)

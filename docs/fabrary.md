@@ -1,6 +1,6 @@
 # Fabrary: import sources
 
-Findings from the T14 discovery spike (2026-11-12), done by hand in browser devtools on two decks:
+Findings from the discovery spike (2026-11-12), done by hand in browser devtools on two decks:
 
 - **Deck 1**: the owner's Zyggy Starlight deck, CC, 22 matchups with notes, sideboard cards and equipment, two
   heads and two 2H weapons in main.
@@ -39,7 +39,7 @@ impersonating the website.
   that inference (never re-imported).
 - A card missing from the card data (e.g. a card from a set newer than the downloaded vault data) fails the
   import with a clear message ("not in the card data"); no provisional fallback. Card names match exactly, or
-  loosely (case, accents, quotes, hyphens) when exactly one card matches (owner decision 2026-11-15, T31a).
+  loosely (case, accents, quotes, hyphens) when exactly one card matches (owner decision 2026-11-15).
 - No request to Fabrary for API access for now (exports only).
 - An off-class card in a card list still imports (owner decision 2026-11-17): the deck then shows the card-pool
   error. Fabrary itself doesn't allow off-class cards, so only a hand-edited list has one.
@@ -109,14 +109,14 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   `Cards unchanged` (the Silver Age fixture's "Runeblade"); the parser drops that line. Notes may contain
   typographic quotes (`’`).
 - A note whose first line starts like a change (`+2x ...` / `-1x ...`) can't be told apart from a change line: the
-  parser reads it as a change. So an unknown card name in a change line (T18/T51) may be the start of a note; say
+  parser reads it as a change. So an unknown card name in a change line (#18) may be the start of a note; say
   so in that error.
 - The changes are against the **default** configuration (main deck + default loadout), so they map directly onto
   the spec's concrete swap / add-or-cut rules; equipment lines are loadout changes.
 - The PDF has **no deck link, deck name or format**; only the hero, the page-1 decklist and the matchups. A
   PDF-only import infers the format from the hero and names the deck after the hero.
 - The "Pitch 0 / Pitch 1 (Red)" column can't tell pitchless from red cards: the parser keeps such entries as
-  "white or red" (`SheetColumn.WHITE_OR_RED`) and card data resolves them later (T18) by a rule: take
+  "white or red" (`SheetColumn.WHITE_OR_RED`) and card data resolves them later by a rule: take
   the one version, pitchless or red, that is not a token; when every such version is a token, the token (dropped
   with a warning, like a token in a text export); if several remain, or none, it is an error. In community v8.2.0 the
   only name that existed both pitchless and red was Hyper Driver, whose pitchless version is a token, so it is red.
@@ -161,7 +161,7 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
 - The purple (pitch 4) card "Soul of Existence" is listed in the "Pitch 3 (Blue)" column. The explicit table
   `PURPLE_CARD_NAMES` in `pdf.py` makes it `SheetColumn.PURPLE`, and "(Blue)" or no color in a matchup line
   `Pitch.PURPLE` ("(Purple)" is accepted too). The text export writes it `1x Soul of Existence (purple)`
-  (confirmed, `tests/fixtures/fabrary/soul_of_existence.txt`); T16's parser reads that as `Pitch.PURPLE`.
+  (confirmed, `tests/fixtures/fabrary/soul_of_existence.txt`); the PDF parser reads that as `Pitch.PURPLE`.
 - On a continuation page, text without a count continues a name only when it starts where the column's names
   start; anything else (a page number, a header) is an error. Sheet text on a matchup page is an error.
 - **Pitch as dots** (an export option, seen 2026-11-14 on two exports): page 1 (and its continuation) is the

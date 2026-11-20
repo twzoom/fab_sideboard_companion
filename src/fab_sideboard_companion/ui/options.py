@@ -3,8 +3,8 @@
 Streamlit hands the arguments after ``--`` to the script as ``sys.argv[1:]``
 (``streamlit run .../ui/app.py -- --test-db``; checked with Streamlit 1.67,
 whose ``bootstrap`` sets ``sys.argv = [script, *args]``). The only option is
-``--test-db``: run on a new, empty database in a temp folder (owner decision,
-T27). Anything else is refused with a ``UsageError`` naming it, never ignored.
+``--test-db``: run on a new, empty database in a temp folder (owner decision).
+Anything else is refused with a ``UsageError`` naming it, never ignored.
 """
 
 from dataclasses import dataclass

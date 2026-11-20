@@ -690,7 +690,7 @@ def test_deck_from_another_session_is_rejected(
         assert before == (1, [LINK])
 
 
-# --- App settings (T27) ----------------------------------------------------------
+# --- App settings ----------------------------------------------------------
 
 
 def test_pitch_display_defaults_to_text(session: Session) -> None:

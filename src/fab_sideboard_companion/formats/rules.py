@@ -34,10 +34,10 @@ def rules_for(fmt: Format) -> FormatRules:
     """Return the rules for `fmt`.
 
     Raises:
-        NotImplementedError: for formats whose rules are not defined yet (SAGE, T66).
+        NotImplementedError: for formats whose rules are not defined yet (SAGE, #24).
 
     """
     if fmt is Format.CC:
         return CC_RULES
-    msg = f"Rules for format {fmt.value} are not implemented yet (arrive in T66)"
+    msg = f"Rules for format {fmt.value} are not implemented yet (see issue #24)"
     raise NotImplementedError(msg)

@@ -1,4 +1,4 @@
-"""Streamlit entry point (T27): ``uv run --extra ui streamlit run .../ui/app.py``.
+"""Streamlit entry point: ``uv run --extra ui streamlit run .../ui/app.py``.
 
 Opens the deck library first: the database is upgraded once (an upgrade or
 version error blocks the app with no sidebar), then the downloaded card data is

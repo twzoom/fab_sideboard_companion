@@ -23,6 +23,6 @@ def test_cc_rules_values() -> None:
 
 
 def test_sage_rules_not_yet_supported() -> None:
-    """SAGE raises a clear error until T66 adds it."""
-    with pytest.raises(NotImplementedError, match="T66"):
+    """SAGE raises a clear error until #24 adds it."""
+    with pytest.raises(NotImplementedError, match="#24"):
         rules_for(Format.SAGE)

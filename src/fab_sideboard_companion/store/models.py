@@ -93,7 +93,7 @@ class Deck(SQLModel, table=True):
     """One deck: its own id is its identity, the Fabrary link is optional.
 
     ``hero_name`` and ``hero_pitch`` are the hero's ``CardKey`` (see
-    ``hero_key``). ``default_loadout_choice`` is the T13 ``LoadoutChoice`` as
+    ``hero_key``). ``default_loadout_choice`` is the ``LoadoutChoice`` as
     ``[[name, pitch, count], ...]`` (use ``encode_choice`` / ``decode_choice``),
     ``None`` for no choice. JSON edits in place are NOT persisted: always assign a
     fresh ``encode_choice(...)``. ``card_db_version`` is the card data version

@@ -195,7 +195,7 @@ def test_load_rejects_an_edited_hash_file(tmp_path: Path) -> None:
 
 
 def test_folder_without_legality_lists_fails(tmp_path: Path) -> None:
-    """Card data fetched before T31b has no ``legality.json``: fetch again."""
+    """Card data fetched before the legality build has no ``legality.json``: fetch again."""
     folder = _write_card_data(tmp_path)
     (folder / LEGALITY_FILE).unlink()
     with pytest.raises(CardDataError, match=r"legality\.json is missing .*fetch_cards"):

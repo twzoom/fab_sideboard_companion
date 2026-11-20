@@ -189,7 +189,7 @@ other deck holding the link has it cleared, with a note in the review, and keeps
 
 A new deck starts empty, but the tool offers to copy tags, rules and matchups from a deck you've used before.
 
-**Deck page (owner decisions, T27).** The deck page shows three display counts under the Fabrary link, each with its
+**Deck page (owner decisions).** The deck page shows three display counts under the Fabrary link, each with its
 breakdown as a caption: **Decklist** (the total, no "of at most N"); **Main Cards** = main-deck cards plus main-deck
 equipment and weapons, including spare copies the slots can't hold ("60 deck cards + 6 equipment"); **Sideboard
 Cards** = sideboard deck cards plus sideboard equipment and weapons plus Demi-Heroes, which always count on the
@@ -465,7 +465,7 @@ The UI both reads and edits the library (tags, rules, notes); the PDF renderer o
 | PDF       | Jinja2 HTML templates + WeasyPrint        | Text flows across pages instead of being cut; layouts are editable CSS                                |
 | Import    | Fabrary text and PDF exports              | Fabrary's API rejects non-browser clients (see Fabrary integration)                                   |
 | HTTP      | httpx                                     | Card data and card-vault fetch scripts                                                                |
-| Card data | Official card vault CSV (cardvault.fabtcg.com) | LSS's own data, downloaded at setup (owner decision 2026-11-15, T31a)                            |
+| Card data | Official card vault CSV (cardvault.fabtcg.com) | LSS's own data, downloaded at setup (owner decision 2026-11-15)                            |
 | Tests     | pytest with saved Fabrary export fixtures | Importer and engine testable offline                                                                  |
 
 ## Dev toolchain
@@ -550,15 +550,15 @@ review arrives in M5.
 ## Open questions
 
 * \[x] What exactly does Fabrary's API return for matchups: are notes and loadout changes included?
-  Yes to both (T14, `docs/fabrary.md`): notes come with each matchup, and equipment changes are ordinary
+  Yes to both (`docs/fabrary.md`): notes come with each matchup, and equipment changes are ordinary
   per-matchup card counts. The API is firewalled against non-browser clients, so the tool reads the PDF export,
   which carries the same changes (as +/− lines against the default), turn order, size and notes.
 * \[x] Does the card database track Silver Age legality, bans and season sit-outs, or is an override file needed?
-  The community data set does, but lags behind (v8.2.0 has the SAGE heroes backwards). Since T31b, legality and
+  The community data set does, but lags behind (v8.2.0 has the SAGE heroes backwards). Since the legality build, legality and
   bans for CC and SAGE are built at setup from LSS's card legality policy pages (with the card data from the
-  official card vault's CSV, T31a). The page lists benched heroes in their own table (kept apart in
+  official card vault's CSV). The page lists benched heroes in their own table (kept apart in
   `legality.json`), but cards show them as SAGE banned, as the earlier vault snapshot did; the override file
-  (T67) still layers over the result (see `docs/card_data.md`).
+  (#25) still layers over the result (see `docs/card_data.md`).
 * \[ ] Which data does fablazing expose, and on what terms?
 * \[x] Does Fabrary's deck data mark which equipment and weapons are in the main deck (the default loadout)?
   The API has main and sideboard counts per card but no separate loadout marker (a main deck may hold two heads).

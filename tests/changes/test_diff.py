@@ -1,4 +1,4 @@
-"""Tests for the decklist diff shown on a sync (T25)."""
+"""Tests for the decklist diff shown on a sync."""
 
 import copy
 import dataclasses

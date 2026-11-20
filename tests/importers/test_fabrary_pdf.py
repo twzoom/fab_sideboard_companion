@@ -221,7 +221,7 @@ def test_matchup_adds_agree_with_split(
     deck1: FabraryPdfExport,
     deck1_split_counts: tuple[Counter[CardKey], Counter[CardKey]],
 ) -> None:
-    """Every card's largest add equals its sideboard count (T18's inference)."""
+    """Every card's largest add equals its sideboard count (the split inference)."""
     _, side = deck1_split_counts
     adds: Counter[CardKey] = Counter()
     for matchup in deck1.matchups:

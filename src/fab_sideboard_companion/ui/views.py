@@ -82,7 +82,7 @@ def plural(count: int, one: str, many: str) -> str:
 def deck_counts(decklist: DeckList) -> tuple[Metric, Metric, Metric]:
     """Return the display counts: Decklist, Main Cards and Sideboard Cards.
 
-    Owner decision (T27): Main Cards = main deck cards + main-deck equipment
+    Owner decision: Main Cards = main deck cards + main-deck equipment
     (weapons and the spares the slots can't hold included); Sideboard Cards =
     sideboard deck cards + sideboard equipment (weapons included) +
     Demi-Heroes, which always count on the sideboard side. Each caption is its

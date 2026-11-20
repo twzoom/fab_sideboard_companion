@@ -404,7 +404,7 @@ NOT_LEGAL_PROMO_HEROES = (
     "Taipanis, Dracai of Judgement",
     "Theryon, Magister of Justice",
 )
-"""Special use promo heroes: legal in neither format (owner-verified, T13a)."""
+"""Special use promo heroes: legal in neither format (owner-verified)."""
 
 
 def _downloaded_policy(db: CardDatabase) -> PolicyLists:

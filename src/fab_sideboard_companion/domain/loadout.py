@@ -535,7 +535,7 @@ def empty_slot_flags(
     return scan.flags()
 
 
-# --- Default loadout derivation ---------------------------------------
+# --- Default loadout derivation ----------------------------------------------
 
 type LoadoutChoice = Mapping[CardKey, int]
 """A chosen default loadout: the selected main-equipment keys with copy counts.

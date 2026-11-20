@@ -52,5 +52,5 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   failures are `ImportFailed` (alias of `ImportFailedError`) whose `.problems` keep line/page/matchup locations.
   Exports that differ stop the import; `previous` is used without a PDF, or with one when `keep_split`. Don't keep
   `read_pdf_pages` output. `parse_exports` ends with a dry build (no `previous`), so input errors fail at parse and
-  `build_deck` only on `previous`; it also gives `ParsedExports.hero_key` (the resolved hero card) for the sync target pick's
+  `build_deck` only on `previous`; it also gives `ParsedExports.hero_key` (the resolved hero card) for the sync's
   target pick. `stated_format` is the text export's format, None for a PDF alone (an inferred format is not stated).

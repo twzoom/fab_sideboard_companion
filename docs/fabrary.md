@@ -161,7 +161,7 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
 - The purple (pitch 4) card "Soul of Existence" is listed in the "Pitch 3 (Blue)" column. The explicit table
   `PURPLE_CARD_NAMES` in `pdf.py` makes it `SheetColumn.PURPLE`, and "(Blue)" or no color in a matchup line
   `Pitch.PURPLE` ("(Purple)" is accepted too). The text export writes it `1x Soul of Existence (purple)`
-  (confirmed, `tests/fixtures/fabrary/soul_of_existence.txt`); the PDF parser reads that as `Pitch.PURPLE`.
+  (confirmed, `tests/fixtures/fabrary/soul_of_existence.txt`); the text parser reads that as `Pitch.PURPLE`.
 - On a continuation page, text without a count continues a name only when it starts where the column's names
   start; anything else (a page number, a header) is an error. Sheet text on a matchup page is an error.
 - **Pitch as dots** (an export option, seen 2026-11-14 on two exports): page 1 (and its continuation) is the

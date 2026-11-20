@@ -38,14 +38,14 @@ def test_path_argument_beats_env_var(
 def test_path_argument_never_touches_the_env_var_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    sentinel = tmp_path / "sentinel" / "env.db"
-    monkeypatch.setenv(db.DB_ENV_VAR, str(sentinel))
+    sentinel_db = tmp_path / "sentinel" / "env.db"
+    monkeypatch.setenv(db.DB_ENV_VAR, str(sentinel_db))
     target = tmp_path / "arg.db"
     db.upgrade_database(target)
     assert db.current_revision(target) == db.head_revision()
     with db.get_session(db.get_engine(target)) as session:
         assert session.exec(select(Deck)).all() == []
-    assert not sentinel.parent.exists()
+    assert not sentinel_db.parent.exists()
 
 
 def test_default_is_in_the_user_data_folder(monkeypatch: pytest.MonkeyPatch) -> None:

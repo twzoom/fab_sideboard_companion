@@ -1,6 +1,8 @@
 """Tests for the decklist diff shown on a sync (T25)."""
 
+import copy
 import dataclasses
+import pickle
 from collections import Counter
 from typing import TYPE_CHECKING, cast
 
@@ -553,3 +555,30 @@ def test_card_change_arithmetic(counts: dict[DeckZone, tuple[int, int]]) -> None
     ]
     assert kinds.count(True) == 1
     assert DecklistDiff(changes=(change,)).human_summary()
+
+
+def test_diff_dataclasses_are_frozen_with_slots(card_db: CardDatabase) -> None:
+    """All four diff dataclasses use slots and reject every assignment."""
+    zone_count = ZoneCount(MAIN, 3, 2)
+    change = CardChange(BALL_RED, (zone_count,))
+    values = (
+        zone_count,
+        Move(BALL_RED, MAIN, SIDE, 1),
+        change,
+        diff(deck(card_db, main={BALL_RED: 3}), deck(card_db)),
+    )
+    for value in values:
+        assert "__slots__" in vars(type(value))
+        assert not hasattr(value, "__dict__")
+        for clone in (value, copy.copy(value), copy.deepcopy(value)):
+            assert clone == value
+        assert pickle.loads(pickle.dumps(value)) == value
+        attrs = [f.name for f in dataclasses.fields(value)]
+        attrs += [
+            name
+            for name, member in vars(type(value)).items()
+            if isinstance(member, property)
+        ]
+        for attr in (*attrs, "undeclared"):
+            with pytest.raises((dataclasses.FrozenInstanceError, AttributeError)):
+                setattr(value, attr, None)

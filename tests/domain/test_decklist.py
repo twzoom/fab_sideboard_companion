@@ -1,6 +1,7 @@
 """Tests for the DeckList model and its spec counting."""
 
 import copy
+import dataclasses
 import pickle
 from typing import TYPE_CHECKING, cast
 
@@ -193,3 +194,20 @@ def test_copy_deepcopy_and_pickle_round_trip(card_db: CardDatabase) -> None:
         assert hash(clone) == hash(deck)
         with pytest.raises(AttributeError):
             setattr(clone, attr, ARAKNI)
+
+
+def test_decklist_is_frozen_with_slots(card_db: CardDatabase) -> None:
+    """Slots are in effect and every kind of assignment is rejected."""
+    deck = mixed(card_db)
+    assert "__slots__" in vars(type(deck))
+    assert not hasattr(deck, "__dict__")
+    for clone in (
+        deck,
+        copy.copy(deck),
+        copy.deepcopy(deck),
+        pickle.loads(pickle.dumps(deck)),
+    ):
+        assert clone == deck
+        for attr in ("_main", "hero", "undeclared"):
+            with pytest.raises((dataclasses.FrozenInstanceError, AttributeError)):
+                setattr(clone, attr, None)

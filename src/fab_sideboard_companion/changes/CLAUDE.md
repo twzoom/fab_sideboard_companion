@@ -3,7 +3,7 @@
 Loaded when working in `changes/` (decklist diff, sync service). Also read it before changing `tests/changes/`.
 
 - Diff (`changes/diff.py`): needs no card data, so it imports nothing from `store` (`DeckZone` lives in
-  `domain/decklist.py`). Its dataclasses are frozen without `slots` (see `DeckList`) and validate in
+  `domain/decklist.py`). Its dataclasses are frozen with `slots` and validate in
   `__post_init__`, so rows rebuilt by M5 fail loudly. `default_loadout` is Fabrary's main-deck equipment, labeled
   "main-deck equipment", never "default loadout" (that wording is for `derive_default` results). `rezoned` and
   cross-pair changes appear only when the old version is rebuilt with its OLD card data: `latest_version` raises

@@ -164,7 +164,7 @@ def test_choice_resolves_modular_overflow(card_db: CardDatabase) -> None:
     )
 
 
-def test_choice_honoured_without_overflow_warns_empty_slot(
+def test_choice_honored_without_overflow_warns_empty_slot(
     card_db: CardDatabase,
 ) -> None:
     """A deliberate gap is kept, with a warning naming the slot and candidates."""
@@ -232,7 +232,7 @@ def test_fully_stale_choice_asks_again(card_db: CardDatabase) -> None:
 def test_stale_choice_ignored_when_main_fits(card_db: CardDatabase) -> None:
     """Once the main equipment fits, a stale choice no longer restricts it.
 
-    Regression (review A4-1); a non-stale choice is still honoured.
+    Regression (review A4-1); a non-stale choice is still honored.
     """
     main = Counter({HEAD: 1, CHEST: 1, BALL_BREAKER: 1})
     choice = {HEAD: 1, CHEST_2: 1, BALL_BREAKER: 1}
@@ -381,7 +381,7 @@ def test_mixed_one_handed_still_need_choice(card_db: CardDatabase) -> None:
 
 
 def test_choice_of_two_from_three_copies(card_db: CardDatabase) -> None:
-    """An explicit choice of fewer copies than main holds is honoured."""
+    """An explicit choice of fewer copies than main holds is honored."""
     one = derived(derive_default({BALL_BREAKER: 3}, card_db, HERO, {BALL_BREAKER: 1}))
     assert one.loadout == Loadout(hands=(BALL_BREAKER,))
     two = derived(derive_default({BALL_BREAKER: 3}, card_db, HERO, {BALL_BREAKER: 2}))

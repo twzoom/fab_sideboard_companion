@@ -34,7 +34,7 @@ def pitch_md(escaped: str) -> str:
 
 
 def card_md(key: CardKey) -> str:
-    """Return a card key as escaped Markdown, honouring the pitch setting."""
+    """Return a card key as escaped Markdown, honoring the pitch setting."""
     return markup.card_md(key, dots=state.dots_on())
 
 
@@ -44,7 +44,7 @@ def card_label(key: CardKey) -> str:
 
 
 def message_md(message: str) -> str:
-    """Return a library message escaped and capitalised; pitch stays words."""
+    """Return a library message escaped and capitalized; pitch stays words."""
     return markup.message_md(message)
 
 

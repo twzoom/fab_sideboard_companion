@@ -846,7 +846,7 @@ TEXT_TOO = (
 
 
 def test_name_image_resolved_by_its_reading(image_db: CardDatabase) -> None:
-    """The reading must equal one candidate after normalising (owner decision)."""
+    """The reading must equal one candidate after normalizing (owner decision)."""
     yellow = SheetColumn.YELLOW
     assert resolve_sheet_line(pictured(yellow, "Riches of Tropal-Dhani"), image_db) == (
         RICHES

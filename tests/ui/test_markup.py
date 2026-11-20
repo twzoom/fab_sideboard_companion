@@ -8,7 +8,7 @@ import pytest
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.ui.markup import (
-    DOT_COLOURS,
+    DOT_COLORS,
     WORD_JOINER,
     bullets,
     cap,
@@ -54,7 +54,7 @@ def test_cap() -> None:
 
 
 @pytest.mark.parametrize(
-    ("pitch", "colour"),
+    ("pitch", "color"),
     [
         (Pitch.RED, "#d01007"),
         (Pitch.YELLOW, "#fff000"),
@@ -62,13 +62,13 @@ def test_cap() -> None:
         (Pitch.PURPLE, "#be95be"),
     ],
 )
-def test_dots_count_and_colour(pitch: Pitch, colour: str) -> None:
-    """1 red, 2 yellow, 3 blue, 4 purple, in the owner's colours, outlined."""
+def test_dots_count_and_color(pitch: Pitch, color: str) -> None:
+    """1 red, 2 yellow, 3 blue, 4 purple, in the owner's colors, outlined."""
     found = dots_html(pitch)
     assert found.count(DOT) == pitch.value
-    assert f"color:{colour}" in found
+    assert f"color:{color}" in found
     assert "text-shadow" in found
-    assert DOT_COLOURS[pitch] == colour
+    assert DOT_COLORS[pitch] == color
 
 
 def test_white_has_no_dots() -> None:
@@ -135,7 +135,7 @@ def test_pitch_image_is_an_svg_of_the_dots() -> None:
     ],
 )
 @pytest.mark.parametrize("escape", [plain, label])
-def test_emoji_icon_and_colour_codes_are_broken(
+def test_emoji_icon_and_color_codes_are_broken(
     text: str, escape: Callable[[str], str]
 ) -> None:
     """Streamlit codes in a name must show as typed (a word joiner breaks them)."""

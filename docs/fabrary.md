@@ -145,12 +145,12 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   columns are fine), else the page whose names break it fails as an unknown layout (so does a mix of standard
   and dense pages). The rule takes the width from the page itself, so a page of another size is not refused as
   such: it fails only where its name starts miss the grid. A line reaching past the next column's start fails
-  too. Unseen: a change line too long for a dense column (about 40 characters with a colour word); it would fail
+  too. Unseen: a change line too long for a dense column (about 40 characters with a color word); it would fail
   loudly (as an unknown card if it wraps, as running into the next column if it overflows).
-- **Colour word glued to the name** (seen 2026-11-17, standard grid, pitch as text): Fabrary draws the colour
+- **Color word glued to the name** (seen 2026-11-17, standard grid, pitch as text): Fabrary draws the color
   word apart from the name, placed from an estimated width; when the gap is under pdfplumber's 3 pt word
   tolerance the two merge into one word, `-1x Avast Ye!(Blue)` (2.85 pt after "!"). The parser accepts
-  `(Red|Yellow|Blue|Purple)` with or without the space before it; any other parenthesised word stays part of the
+  `(Red|Yellow|Blue|Purple)` with or without the space before it; any other parenthesized word stays part of the
   name (an unknown card). No card name contains "(" (vault data 2026-11-15), so no real name is cut.
 - Demi-Heroes (Deck 2's Levia PDF) are listed in the "Weapon / Equipment" table as "Front / Back", and long names
   are cut with "...": `1 Levia, Redeemed / Blasmophet, Lev...`. The parser splits only on " / " and keeps the
@@ -159,21 +159,21 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   end in dots too), resolved by exact name first, then by a unique prefix. The cut seems to be by length (over 36
   characters: 33 + "..."), not width; "Convulsions from the Bellows of Hell" (36) is complete.
 - The purple (pitch 4) card "Soul of Existence" is listed in the "Pitch 3 (Blue)" column. The explicit table
-  `PURPLE_CARD_NAMES` in `pdf.py` makes it `SheetColumn.PURPLE`, and "(Blue)" or no colour in a matchup line
+  `PURPLE_CARD_NAMES` in `pdf.py` makes it `SheetColumn.PURPLE`, and "(Blue)" or no color in a matchup line
   `Pitch.PURPLE` ("(Purple)" is accepted too). The text export writes it `1x Soul of Existence (purple)`
   (confirmed, `tests/fixtures/fabrary/soul_of_existence.txt`); T16's parser reads that as `Pitch.PURPLE`.
 - On a continuation page, text without a count continues a name only when it starts where the column's names
   start; anything else (a page number, a header) is an error. Sheet text on a matchup page is an error.
 - **Pitch as dots** (an export option, seen 2026-11-14 on two exports): page 1 (and its continuation) is the
-  same as in the text style (pitch columns, no dots). Matchup change lines carry **no colour word and no glyph**:
+  same as in the text style (pitch columns, no dots). Matchup change lines carry **no color word and no glyph**:
   the pitch is drawn after the name as filled vector circles (pdfplumber `curves`, 4.5 pt, 5 path points, no
   stroke), one per pitch point: 1 red `(0.81, 0.07, 0.07)`, 2 yellow `(1.0, 0.93, 0.0)`, 3 blue
   `(0.0, 0.63, 0.9)` (RGB fill), 2 pt apart, starting about 3 pt after the text (once 0.6 pt: the name's width is
   estimated). Equipment and weapons get none. Text extraction returns just `+2x Breaking Point`, so the old parser
   read such lines as pitchless. Purple (Soul of Existence) is unseen in this style. The parser reads the dots
   (`PdfPage.dots`) of each change line: their count is the pitch (more than 4, gaps, dots before the start of the
-  line's last word or mixed colours fail; dots may overlap the last word, as Fabrary places them from a kerned
-  width estimate: measured gaps 3.2 pt down to 0.6 pt); a colour known for another count fails, an unknown colour
+  line's last word or mixed colors fail; dots may overlap the last word, as Fabrary places them from a kerned
+  width estimate: measured gaps 3.2 pt down to 0.6 pt); a color known for another count fails, an unknown color
   leaves the count to decide.
   Dots on any other line, on no line or on the sheet fail ("unknown layout"). Both styles give the same keys
   (fixture `cindra_dots.pdf` parses equal to `cindra_overflow.pdf`).
@@ -197,7 +197,7 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   evaluation (real image + 56 rendered names in 4 serif fonts, incl. 7 made-up "newer" names) gave no wrong
   pick: misses all failed safely. With a text export the text decklist is used and `compare_decklists` matches
   the image to the text names (same pitch, outside Windows-1252, not printed as text on the sheet) whose
-  normalised name equals the reading; unread (no usable model), to the one such name. A width check against the
+  normalized name equals the reading; unread (no usable model), to the one such name. A width check against the
   font was left out: the browser's font differs per OS and ō/ṣ have no Times metrics. An image on a matchup
   change line is an error (unseen).
 - Parser: `importers/fabrary/pdf.py` (`parse_pdf_export`, `compare_decklists` for the cross-check against the

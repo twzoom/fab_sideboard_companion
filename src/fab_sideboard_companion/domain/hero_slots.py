@@ -16,7 +16,7 @@ Only effects that clearly change the *starting* loadout are applied:
   equipment, not weapons, and stay allowed).
 
 Hero text that equips or swaps equipment during the game (Taylor, Frankie,
-Cindra, Enigma, ...) does not change the default loadout and is not modelled.
+Cindra, Enigma, ...) does not change the default loadout and is not modeled.
 """
 
 from dataclasses import dataclass

@@ -6,7 +6,7 @@ each entry is based on (the slow test ``tests/domain/test_hero_restrictions.py``
 checks the phrase against the downloaded card data, so a card-data update that
 rewords a hero fails loudly).
 
-Only the Emperor is modelled. ``Emperor, Dracai of Aesir`` says "You may only
+Only the Emperor is modeled. ``Emperor, Dracai of Aesir`` says "You may only
 have red cards in your deck." Interpretation:
 
 * "in your deck" means deck cards: the cards that count in the match deck

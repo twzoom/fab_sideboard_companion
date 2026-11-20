@@ -1,7 +1,7 @@
-# The brand colour is set per light and dark theme (not in [theme]): a plain
-# [theme] colour makes Streamlit use one custom theme and hides its
+# The brand color is set per light and dark theme (not in [theme]): a plain
+# [theme] color makes Streamlit use one custom theme and hides its
 # Light/Dark/System picker; with [theme.light] and [theme.dark] the picker
-# stays and both keep the colour (the base of each is set by Streamlit).
+# stays and both keep the color (the base of each is set by Streamlit).
 [theme.light]
 primaryColor = "#C4213A"
 

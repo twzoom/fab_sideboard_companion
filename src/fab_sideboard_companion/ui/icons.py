@@ -4,7 +4,7 @@ One icon per equipment zone (head, chest, arms, legs), per hand item that is
 not a weapon (off-hand, quiver, perched companion), for zone-less Modular
 equipment, per weapon subtype in the card data (25 subtypes), an
 empty-hands icon and a fallback. Each is a 16x16 inline SVG drawn with
-``currentColor``, so it follows Streamlit's light and dark text colour; nothing
+``currentColor``, so it follows Streamlit's light and dark text color; nothing
 is fetched at runtime and no game art is used. The art is a placeholder (owner:
 final art is a later task).
 

@@ -10,7 +10,7 @@ from fab_sideboard_companion.ui.state import Flash, Page
 PITCH_RADIO = "pitch_radio"
 PITCH_CHOICES = {
     PitchDisplay.TEXT: "Text: (red), (yellow), (blue)",
-    PitchDisplay.DOTS: "Coloured dots after the name",
+    PitchDisplay.DOTS: "Colored dots after the name",
 }
 """The app-wide pitch display setting's options."""
 

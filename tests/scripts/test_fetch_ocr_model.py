@@ -82,7 +82,7 @@ def test_missing_pin_is_a_fetch_error(tmp_path: Path) -> None:
     assert get.urls == []
 
 
-def test_tracked_pin_and_licence() -> None:
+def test_tracked_pin_and_license() -> None:
     sha256, name = pinned_model()
     assert (len(sha256), name) == (64, "eng.traineddata")
     assert "Apache License" in (OCR_DIR / "LICENSE").read_text(encoding="utf-8")

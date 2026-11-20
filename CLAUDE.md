@@ -23,6 +23,8 @@ Work is tracked in GitHub issues, one worktree and PR per issue. Sessions run as
 - External data (parsed exports, the card CSV, legality JSON) is validated with pydantic so format changes fail
   loudly.
 - Tests mirror the package layout under `tests/`.
+- American spelling everywhere (typos enforces it with `locale = "en-us"`); quotes of card data and Fabrary text keep
+  their own spelling (add the word to `[default.extend-words]` in `_typos.toml`).
 
 ## Mandatory steps after changing Python files
 

@@ -322,7 +322,7 @@ def test_open_library_upgrades_once_per_file(tmp_path: Path) -> None:
 def test_dropped_dot_style_pdf_parses(
     monkeypatch: pytest.MonkeyPatch, engine: Engine, pdf_card_db: CardDatabase
 ) -> None:
-    """A PDF with pitch dots reads like one with colour words (M1 check)."""
+    """A PDF with pitch dots reads like one with color words (M1 check)."""
     found = services.Library(engine, pdf_card_db)
     monkeypatch.setattr(services, "library", lambda: found)
     data = (FABRARY / "cindra_dots.pdf").read_bytes()

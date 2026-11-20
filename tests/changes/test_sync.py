@@ -1,4 +1,4 @@
-"""Tests for the sync service: target pick, stage, confirm (T26)."""
+"""Tests for the sync service: target pick, stage, confirm."""
 
 import dataclasses
 import json
@@ -751,7 +751,7 @@ def test_staged_sync_is_immutable(session: Session, db: CardDatabase) -> None:
 def test_link_rule(session: Session, db: CardDatabase) -> None:
     """Updating X moves the link from Y; a new deck takes it; X's own is replaced.
 
-    The engine rule is unchanged (T26). ``pick_target`` never offers another
+    The engine rule is unchanged. ``pick_target`` never offers another
     deck while one holds the link: a new deck takes it only on a
     ``LINK_OTHER_HERO`` choice (``test_link_match_with_another_hero_asks_...``).
     """

@@ -22,7 +22,7 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
   `delete_deck` exists): `newest_deck_id` reads `sqlite_sequence`, the
   highest id ever given, so a deck created and deleted between a new-deck stage and its confirm still makes the
   stage stale. Don't switch it back to `max(Deck.id)`.
-- Target (T26b, owner 2026-11-13): `pick_target(session, parsed, open_deck_id=None)` never raises: the link
+- Target (owner 2026-11-13): `pick_target(session, parsed, open_deck_id=None)` never raises: the link
   holder, no question (another hero: `DeckChoice(LINK_OTHER_HERO, (new deck,), hero_mismatch=HeroMismatch(...))`,
   its `.message` names the deck and both heroes; the new deck takes the link); nothing saved: `NEW_DECK`;
   else `DeckChoice(reason, options, preselected)`: "new deck" first, then decks with `parsed.hero_key` and, when
@@ -37,7 +37,7 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
   PDF (`split_mode` set).
 - `StagedSync.link_warning`: the review's WARNING when an existing deck's own link is replaced (owner
   2026-11-13); `deck_changes()` still lists the plain change line.
-- Sync rules: the review drops T18's `NEW_CARD`/`COUNT_CHANGED` split notes (the diff repeats them). A PDF-only
+- Sync rules: the review drops the importer's `NEW_CARD`/`COUNT_CHANGED` split notes (the diff repeats them). A PDF-only
   sync never changes name or format; a hero change clears the stored loadout choice; a final decklist equal to
   the last approved one adds no version. A loadout choice must make `derive_default` equip exactly the chosen
   items (non-empty, nothing dropped or ignored), and a `NeedsChoice` without a choice is refused.

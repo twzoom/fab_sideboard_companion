@@ -318,7 +318,7 @@ def deck_flags(
 
     Unreleased cards are checked against ``today()``.
 
-    ``None`` for a format whose checks don't exist yet (SAGE, T66). The
+    ``None`` for a format whose checks don't exist yet (SAGE, #24). The
     loadout's warnings (empty slot, unused quiver, spare modular) come from
     ``derive_default`` with the saved choice; an overflowing loadout has none
     (the deck page shows it in the Default loadout section).

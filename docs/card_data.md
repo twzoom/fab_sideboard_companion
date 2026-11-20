@@ -2,10 +2,10 @@
 
 The card database is Legend Story Studios' official [card vault](https://cardvault.fabtcg.com) card data
 CSV ("Download Card Data": `https://d1pn9y8e99aays.cloudfront.net/public_card_data.csv`), switched from the
-community flesh-and-blood-cards set by owner decision (2026-11-15, T31a). **Legality, bans and release dates**
+community flesh-and-blood-cards set by owner decision (2026-11-15). **Legality, bans and release dates**
 are built at the same time from LSS's card legality policy pages and the vault's products list (see
-"Legality: LSS's policy pages" below; T31b). Card data is never edited by hand; corrections go in a documented
-override file (T67).
+"Legality: LSS's policy pages" below). Card data is never edited by hand; corrections go in a documented
+override file (#25).
 
 ## Fetching
 
@@ -35,7 +35,7 @@ both files, so a new ban alone makes a new version). The URLs always serve the l
 pinned or committed (`data/cards/*/` and `data/cards/VERSION` are gitignored); data identical to a version
 already on disk keeps that version, and older version folders are kept. `CardDatabase.load(version)` checks
 both files against `SHA256SUMS` and `SHA256SUMS` against the version's hash part (`CardDataError` on a
-truncated or edited file, or on a folder fetched before T31b, which has no `legality.json`: fetch again);
+truncated or edited file, or on a folder fetched before the legality build, which has no `legality.json`: fetch again);
 `CardDatabase.from_path` (test fixtures) does not. `installed_version()` reads `VERSION`. **CI doesn't fetch
 the card data:** fabtcg.com answers GitHub runners with 403, so the real-data tests run only locally (owner
 decision 2026-11-17); in CI they skip (`tests/factories.no_card_data`) and the fetch, parsers and rules are
@@ -191,8 +191,8 @@ match). `find(key)` does the same for a `CardKey`; `get(key)` is exact. The Fabr
 
 ## Legality: LSS's policy pages
 
-Legality, bans, Living Legend marks and release dates are built at setup by `scripts/fetch_cards.py` (T31b,
-owner decisions 2026-11-15) from three sources; the committed vault snapshot of T13a and its hash are gone.
+Legality, bans, Living Legend marks and release dates are built at setup by `scripts/fetch_cards.py` (owner
+decisions 2026-11-15) from three sources; the committed vault snapshot and its hash are gone.
 
 **Sources** (parsed as data only; the HTML is never saved):
 
@@ -277,7 +277,7 @@ date gets `None`: unreleased with the date unknown (owner decision 2026-11-17; t
 missing date). Unreleased cards are legal (owner); `formats.validate.unreleased_flag` (in `validate_deck`,
 which takes `today`) adds a `deck.cards_unreleased` Warning naming each unreleased card with its date, or
 "(release date unknown)", until that date (the UI passes the system date, tests a fixed one;
-`Card.released_by(today)` is False for `None`). T42 adds it to matchups.
+`Card.released_by(today)` is False for `None`). #16 adds it to matchups.
 
 **Failures** stop the fetch (exit status 1, nothing written, the data on disk is kept); the message names the
 page and section:
@@ -295,7 +295,7 @@ page and section:
 - `FetchError`: a 403 from fabtcg.com says the site refused the client (it blocks some networks, e.g. cloud or
   CI machines such as GitHub's runners); there is no fallback (owner).
 
-**Against the 2026-11-11 vault snapshot** (report to the owner, T31b): the differences are cards released
+**Against the 2026-11-11 vault snapshot** (report to the owner): the differences are cards released
 since (Mastery Pack Assassin and Armory Deck Dr. Mortimer, 2026-11-14) or not yet released (Outbreak), which
 the vault shows as not legal; Super Rare-only cards (SAGE); the vault's Living Legends and signature weapons
 shown as CC "banned"; Cindra becoming a Living Legend; and non-deck entries (events, macros, marvel-only

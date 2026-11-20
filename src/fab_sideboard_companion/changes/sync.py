@@ -1,6 +1,6 @@
 """Sync service (M1-M4): pick the target deck, stage a sync, confirm it.
 
-The flow (T27): ``parse_exports``/``parse_inputs`` (``ImportFailed`` on bad
+The flow: ``parse_exports``/``parse_inputs`` (``ImportFailed`` on bad
 input) -> ``pick_target`` -> when it returns a ``DeckChoice``, the user picks
 one of its ``options`` -> ``stage_sync`` with the chosen ``SyncTarget`` -> the
 review shows the ``StagedSync`` -> ``confirm_sync`` -> the caller commits.
@@ -27,7 +27,7 @@ Rules (spec "Deck import & sync", owner decisions 2026-11-13):
   with a PDF follows the deck's ``pdf_split_mode``: ``INFER`` infers it again
   from the matchups (they serve only that), ``KEEP`` carries it over like a
   text sync; a new deck always infers. The review shows the diff against the
-  last approved version; of T18's split notes only ``UNUSED_SIDEBOARD`` and
+  last approved version; of the importer's split notes only ``UNUSED_SIDEBOARD`` and
   ``SIZE_MISMATCH`` are kept (the diff repeats the others; ``KEEP`` gives
   none of the two, the matchups don't judge a kept split).
 * **Deck facts**: a text export's name and format replace the deck's; a
@@ -98,7 +98,7 @@ if TYPE_CHECKING:
 KEPT_SPLIT_NOTES = frozenset(
     {SplitNoteKind.UNUSED_SIDEBOARD, SplitNoteKind.SIZE_MISMATCH}
 )
-"""Split notes a sync review shows beside the diff (T25's boundary rule)."""
+"""Split notes a sync review shows beside the diff (the diff's boundary rule)."""
 
 
 class SyncError(ValueError):

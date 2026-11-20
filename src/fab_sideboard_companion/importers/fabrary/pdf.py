@@ -8,7 +8,7 @@ matchup pages follow the decklist.
 
 The parser is pure: it knows nothing about card data. The "Pitch 0 / Pitch 1
 (Red)" column can't tell pitchless from red cards, so its lines keep
-``SheetColumn.WHITE_OR_RED``; resolve them with card data later (T18).
+``SheetColumn.WHITE_OR_RED``; resolve them with card data later.
 
 Reading the PDF (``read_pdf_pages``) and parsing its words
 (``parse_pdf_pages``) are separate, so the parsing can be tested on words.

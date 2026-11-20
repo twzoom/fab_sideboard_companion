@@ -451,7 +451,7 @@ def test_kayo_bow_and_quiver_resolve_to_the_quiver(card_db: CardDatabase) -> Non
     """Kayo's one weapon zone cannot hold the bow, so the quiver is forced.
 
     Only reachable in an already-illegal deck: bow and quiver are Ranger cards,
-    so T11's card-pool check flags them for Kayo (Brute).
+    so the card-pool check flags them for Kayo (Brute).
     """
     result = derived(derive_default({BOW: 1, QUIVER: 1}, card_db, KAYO))
     assert result.loadout == Loadout(hands=(QUIVER,))
@@ -489,7 +489,7 @@ def test_many_distinct_hand_keys_stay_fast(
     assert time.perf_counter() - start < 2
 
 
-# --- choice_conflicts (T27's loadout picker) ----------------------------------
+# --- choice_conflicts (the loadout picker) ----------------------------------
 
 
 def test_choice_that_fits_has_no_conflicts(card_db: CardDatabase) -> None:

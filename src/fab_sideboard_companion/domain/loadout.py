@@ -498,7 +498,7 @@ def empty_slot_flags(
 
     ``pool`` is the equipment available to the loadout with copy counts (the
     main equipment for the default loadout; decklist plus sideboard equipment
-    for a matchup, T42). A copy is available when the pool holds more copies
+    for a matchup, #16). A copy is available when the pool holds more copies
     than the loadout uses; pool keys that are not loadout items, and counts
     below 1, are ignored, so a whole sideboard can be passed. A candidate fills
     a slot only if the loadout stays legal (``validate``) with it added, so
@@ -535,7 +535,7 @@ def empty_slot_flags(
     return scan.flags()
 
 
-# --- Default loadout derivation (T13) ---------------------------------------
+# --- Default loadout derivation ----------------------------------------------
 
 type LoadoutChoice = Mapping[CardKey, int]
 """A chosen default loadout: the selected main-equipment keys with copy counts.

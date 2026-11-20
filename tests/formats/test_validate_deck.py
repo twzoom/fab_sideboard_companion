@@ -388,7 +388,7 @@ def test_has_moniker(
 
 def test_sage_not_yet_supported(card_db: CardDatabase) -> None:
     deck = DeckList(DORINTHEA, card_db, main=LEGAL_MAIN)
-    with pytest.raises(NotImplementedError, match="T66"):
+    with pytest.raises(NotImplementedError, match="#24"):
         validate_deck(deck, card_db, Format.SAGE, today=TODAY)
 
 

@@ -43,15 +43,15 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   transaction). A `deck` argument must be loaded in that same session (else `ValueError`): keep deck ids across
   sessions and UI reruns, not `Deck` rows, and reload with `get_deck`. Move a link only via `set_link` (it does
   the clear-flush-set order); links are canonical deck ids (`domain.deck_id.is_deck_id`). `create_deck` takes no
-  link: `set_link` applies the link rule and returns the deck it took the link from (for T26's review note); both
+  link: `set_link` applies the link rule and returns the deck it took the link from (for the sync review note); both
   calls run in one caller-owned transaction. The newest version is the highest `DeckVersion.id`, never
   `imported_at`. Change the hero with `set_hero`, always followed by `add_version` in the same transaction (it
   requires the decklist's hero). Name/format/`card_db_version` change via `update_deck` (None = unchanged), the
   loadout choice via `set_loadout_choice`, the PDF split mode via `set_pdf_split_mode`; `latest_version_id` and
-  `newest_deck_id` (from `sqlite_sequence`: counts deleted decks) feed T26's stale-stage check. `delete_deck`
+  `newest_deck_id` (from `sqlite_sequence`: counts deleted decks) feed the sync's stale-stage check. `delete_deck`
   relies on the DB's `ON DELETE CASCADE` (every per-deck table needs it) and refuses a connection with foreign keys
   off. The in-memory `engine`/`session` test fixtures live in `tests/conftest.py` (the sync tests use them too).
-  App settings (T27, migration `0003`): table `appsetting` (`name` PK, `value` string), app-wide, no deck id.
+  App settings (migration `0003`): table `appsetting` (`name` PK, `value` string), app-wide, no deck id.
   Read/write only through typed repo pairs (`get_pitch_display`/`set_pitch_display`, name constant
   `PITCH_DISPLAY_SETTING`); an unknown stored value is logged and read as the default (display-only settings).
 - Throwaway DB (`store/throwaway_db.py`, the app's `--test-db`): one `fab-sideboard-test-db-*` temp folder per

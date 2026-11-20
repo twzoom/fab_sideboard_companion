@@ -8,7 +8,7 @@ tournament-ready matchup notes as a PDF. `docs/spec.md` is the product spec.
 
 Work is tracked in GitHub issues, one worktree and PR per issue. Sessions run as the `orchestrator` agent
 (`.claude/agents/`), which drives the skills in `.claude/skills/`. Task plans live in `.claude/plans/` (local only).
-`docs/plan.md` is the old task backlog, not yet moved to issues.
+Milestones M2–M6 group the open issues; issues without a milestone are unscheduled ideas.
 
 ## Stack
 

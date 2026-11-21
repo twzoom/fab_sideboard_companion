@@ -8,6 +8,7 @@ the split editor's rows and edits.
 """
 
 from collections import Counter
+from dataclasses import replace
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
@@ -16,12 +17,18 @@ from fab_sideboard_companion.domain.enums import EquipZone, HandUse
 from fab_sideboard_companion.domain.loadout import (
     HANDS_SUBJECT,
     MODULAR_SUBJECT,
+    DefaultLoadoutError,
     DerivedLoadout,
+    Loadout,
     NeedsChoice,
     assign_modular,
     choice_conflicts,
     derive_default,
+    or_list,
+    place,
+    validate,
 )
+from fab_sideboard_companion.formats.validate import card_pool_flags
 from fab_sideboard_companion.importers.fabrary.deck import hero_format
 from fab_sideboard_companion.ui.icons import HANDS, icon_for, slot_label
 from fab_sideboard_companion.ui.markup import cap
@@ -29,24 +36,28 @@ from fab_sideboard_companion.ui.models import (
     PAIRS,
     ChoiceNeeded,
     ConflictView,
+    EquipmentView,
+    LoadoutAnswer,
     LoadoutLine,
     LoadoutView,
     Metric,
     ParsedSummary,
-    PickResult,
+    SideEntry,
+    SlotRow,
     SplitRow,
+    WornState,
     ZoneLine,
     ZoneList,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping
+    from collections.abc import Mapping
     from datetime import datetime, tzinfo
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.changes.sync import TargetOption
-    from fab_sideboard_companion.domain.cards import CardKey
-    from fab_sideboard_companion.domain.loadout import Loadout, LoadoutChoice
+    from fab_sideboard_companion.domain.cards import Card, CardKey
+    from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.importers import ParsedExports
     from fab_sideboard_companion.ui.models import Counts
 
@@ -65,13 +76,7 @@ _EQUIPMENT_ZONES = frozenset({DeckZone.DEFAULT_LOADOUT, DeckZone.SIDE_EQUIPMENT}
 _HANDS_GROUP = "Hands"
 _CONFLICT_TITLES = {HANDS_SUBJECT: "Hands", MODULAR_SUBJECT: "Modular equipment"}
 
-EMPTY_FITS = "Left empty."
-NOTHING_EQUIPPED = (
-    "Equip at least one item: a default loadout can't be empty. Pick an item, "
-    'or move the main-deck equipment to the sideboard under "Main and '
-    'sideboard", Equipment tab (untick "Only cards with sideboard copies or '
-    'edits" to see every item).'
-)
+NOTHING_EQUIPPED = "Wear at least one item: a default loadout can't be empty."
 
 
 # --- Counts -------------------------------------------------------------------
@@ -225,87 +230,6 @@ def describe_loadout(
     )
 
 
-def _fits(picked: Counts, cards: CardDatabase, subject: str) -> str:
-    if subject == HANDS_SUBJECT and any(
-        cards.get(key).hand_use is HandUse.TWO_HANDED for key in picked
-    ):
-        return "Fits: one two-handed weapon."
-    return f"Fits: {plural(sum(picked.values()), 'item', 'items')}."
-
-
-def check_picks(
-    decklist: DeckList,
-    cards: CardDatabase,
-    needed: ChoiceNeeded,
-    picks: Mapping[str, Mapping[CardKey, int]],
-    empty: Collection[str] = (),
-) -> PickResult:
-    """Check the loadout picker's answers live.
-
-    ``picks`` holds, per conflict subject, the copies the user picked;
-    ``empty`` the subjects the user answered "Leave empty" (owner decision:
-    every group offers it; for the hands it means no weapon or off-hand). A
-    group left empty contributes nothing, whatever its inputs hold; a group
-    with neither a pick nor "Leave empty" is unanswered. The choice is
-    ``fixed`` plus every pick (a key picked in two groups counts once, at its
-    highest count); ``choice_conflicts`` says which slot group overflows
-    (``problems``, keyed by subject: a group the picker doesn't show, e.g.
-    "head" picked under "modular", keeps its own subject). Once every group
-    is answered and nothing overflows, ``derive_default`` with the choice
-    must equip exactly it: then ``loadout`` is the preview and ``choice`` the
-    answer. A choice can't be empty (``confirm_sync`` refuses one): that is a
-    ``"loadout"`` problem.
-    """
-    choice: Counter[CardKey] = Counter(needed.fixed)
-    unanswered: list[str] = []
-    answered: dict[str, Counts] = {}
-    fits: dict[str, str] = {}
-    for conflict in needed.conflicts:
-        if conflict.subject in empty:
-            fits[conflict.subject] = EMPTY_FITS
-            continue
-        picked = {
-            key: min(count, conflict.copies[key])
-            for key, count in picks.get(conflict.subject, {}).items()
-            if count > 0 and key in conflict.copies
-        }
-        if not picked:
-            unanswered.append(conflict.subject)
-            continue
-        answered[conflict.subject] = picked
-        for key, count in picked.items():
-            choice[key] = max(choice[key], count)
-    problems = {
-        conflict.subject: "Doesn't fit: "
-        + "; ".join(flag.message for flag in conflict.flags)
-        for conflict in (
-            choice_conflicts(choice, cards, decklist.hero) if choice else ()
-        )
-    }
-    fits |= {
-        subject: _fits(picked, cards, subject)
-        for subject, picked in answered.items()
-        if subject not in problems
-    }
-    if unanswered or problems:
-        return PickResult(None, None, tuple(unanswered), problems, fits)
-    if not choice:
-        problems = {"loadout": NOTHING_EQUIPPED}
-        return PickResult(None, None, (), problems, fits)
-    derived = derive_default(decklist.default_loadout, cards, decklist.hero, choice)
-    if (
-        not isinstance(derived, DerivedLoadout)
-        or derived.dropped
-        or Counter(derived.loadout.items) != choice
-    ):
-        problems = {"loadout": "These picks don't fit the hero's slots together."}
-        return PickResult(None, None, (), problems, fits)
-    view = LoadoutView(
-        loadout_lines(derived.loadout, cards), derived.spares, from_choice=True
-    )
-    return PickResult(view, dict(choice), (), {}, fits)
-
-
 # --- Split editor -------------------------------------------------------------
 
 
@@ -355,6 +279,261 @@ def with_side_edits(
     for pair, side in sorted(edits.items()):
         decklist = with_side(decklist, cards, pair, side)
     return decklist
+
+
+# --- Worn state (the review's Default loadout section) ------------------------
+
+
+def initial_worn(
+    decklist: DeckList, cards: CardDatabase, kept_choice: LoadoutChoice | None
+) -> WornState:
+    """Return what is worn at the start of the review.
+
+    The derived default loadout (with the deck's kept choice) when it fits.
+    When the main equipment overflows, only its uncontested items are worn
+    and the contested groups are pending, to be answered by the owner.
+    """
+    derived = derive_default(
+        decklist.default_loadout, cards, decklist.hero, kept_choice
+    )
+    if isinstance(derived, NeedsChoice):
+        pending = tuple(
+            _conflict_view(
+                option.subject,
+                option.candidates,
+                "; ".join(cap(flag.message) for flag in option.flags),
+            )
+            for option in derived.options
+        )
+        return WornState(dict(Counter(derived.fixed)), frozenset(), pending)
+    return WornState(dict(Counter(derived.loadout.items)))
+
+
+def _answers(group: ConflictView, worn: Mapping[CardKey, int]) -> bool:
+    return any(worn.get(key, 0) > 0 for key in group.copies)
+
+
+def wear(
+    state: WornState, key: CardKey, decklist: DeckList, cards: CardDatabase
+) -> WornState:
+    """Return ``state`` with one more copy of ``key`` worn.
+
+    Wearing answers every pending group the key is a candidate of (and clears
+    its "Leave empty").
+
+    Raises:
+        ValueError: the deck holds no copy of ``key`` that is not worn yet,
+            or the worn items plus it don't fit the hero's slots.
+
+    """
+    total = decklist.default_loadout[key] + decklist.side_equipment[key]
+    if total == 0:
+        msg = f"{key} is not in the deck's equipment"
+        raise ValueError(msg)
+    if state.worn.get(key, 0) >= total:
+        msg = f"all {total} copies of {key} are worn already"
+        raise ValueError(msg)
+    worn = {**state.worn, key: state.worn.get(key, 0) + 1}
+    conflicts = choice_conflicts(worn, cards, decklist.hero)
+    if conflicts:
+        why = "; ".join(flag.message for c in conflicts for flag in c.flags)
+        msg = f"{key} doesn't fit: {why}"
+        raise ValueError(msg)
+    answered = {g.subject for g in state.pending if key in g.copies}
+    return replace(state, worn=worn, left_empty=state.left_empty - answered)
+
+
+def take_off(state: WornState, key: CardKey) -> WornState:
+    """Return ``state`` with one copy of ``key`` taken off.
+
+    A pending group whose last worn candidate this was is open again.
+
+    Raises:
+        ValueError: no copy of ``key`` is worn.
+
+    """
+    count = state.worn.get(key, 0)
+    if count < 1:
+        msg = f"{key} is not worn"
+        raise ValueError(msg)
+    worn = {k: n for k, n in state.worn.items() if k != key}
+    if count > 1:
+        worn[key] = count - 1
+    return replace(state, worn=worn)
+
+
+def leave_empty(state: WornState, subject: str) -> WornState:
+    """Return ``state`` with the pending group ``subject`` marked "Leave empty".
+
+    Raises:
+        ValueError: no such pending group, or one of its candidates is worn
+            (take it off first).
+
+    """
+    group = next((g for g in state.pending if g.subject == subject), None)
+    if group is None:
+        msg = f"no pending group {subject!r}"
+        raise ValueError(msg)
+    if _answers(group, state.worn):
+        msg = f"take off the worn {group.title} items first"
+        raise ValueError(msg)
+    return replace(state, left_empty=state.left_empty | {subject})
+
+
+def unanswered(state: WornState) -> tuple[ConflictView, ...]:
+    """Return the pending groups with no worn candidate and no "Leave empty"."""
+    return tuple(
+        group
+        for group in state.pending
+        if group.subject not in state.left_empty and not _answers(group, state.worn)
+    )
+
+
+def loadout_answer(
+    base: DeckList,
+    cards: CardDatabase,
+    state: WornState,
+    kept_choice: LoadoutChoice | None,
+) -> LoadoutAnswer:
+    """Return the review's decklist and loadout choice for ``confirm_sync``.
+
+    ``base`` is the split-corrected decklist. Worn copies not in main move
+    there from the sideboard equipment; main equipment that is not worn stays
+    in main as a spare. The choice is the worn set, except when it is what
+    the final main equipment equips anyway and no choice was kept (a later
+    sync's new main equipment is then still worn automatically).
+    """
+    totals = base.default_loadout + base.side_equipment
+    main = {
+        key: max(base.default_loadout[key], min(state.worn.get(key, 0), total))
+        for key, total in totals.items()
+    }
+    final = with_side(
+        base, cards, 1, {key: total - main[key] for key, total in totals.items()}
+    )
+    missing = tuple(group.title for group in unanswered(state))
+    worn = Counter(state.worn)
+    problems: dict[str, str] = {}
+    choice: Counts | None = None
+    if not worn:
+        problems["loadout"] = NOTHING_EQUIPPED
+    elif not missing:
+        default = derive_default(final.default_loadout, cards, final.hero)
+        fits_by_itself = (
+            isinstance(default, DerivedLoadout)
+            and Counter(default.loadout.items) == worn
+        )
+        choice = dict(worn) if kept_choice is not None or not fits_by_itself else None
+        derived = derive_default(final.default_loadout, cards, final.hero, choice)
+        if (
+            not isinstance(derived, DerivedLoadout)
+            or derived.dropped
+            or Counter(derived.loadout.items) != worn
+        ):
+            problems["loadout"] = "These items don't fit the hero's slots together."
+            choice = None
+    return LoadoutAnswer(final, choice, missing, problems)
+
+
+# --- Equipment list -----------------------------------------------------------
+
+
+def _worn_loadout(worn: Mapping[CardKey, int], cards: CardDatabase) -> Loadout:
+    loadout = Loadout()
+    for key in sorted(worn):
+        for _ in range(worn[key]):
+            loadout = place(loadout, key, cards)
+    return loadout
+
+
+def _group_of(card: Card) -> str | None:
+    """Return the slot row a card goes in (``None``: zone-less modular)."""
+    if card.hand_use is not None:
+        return _HANDS_GROUP
+    return None if card.equip_zone is None else card.equip_zone.value.capitalize()
+
+
+def _no_free_slot(
+    key: CardKey, worn: Loadout, cards: CardDatabase, hero: CardKey
+) -> str | None:
+    """Return why ``key`` can't be worn on top of ``worn`` (``None``: it can)."""
+    card = cards.get(key)
+    try:
+        flags = validate(place(worn, key, cards), cards, hero)
+    except DefaultLoadoutError:
+        flags = None
+    if flags is not None and not flags:
+        return None
+    if card.hand_use is not None:
+        held = " and ".join(map(str, worn.hands))
+        return f"no free slot: the hands hold {held}"
+    if card.equip_zone is not None:
+        holder = worn.zone(card.equip_zone)
+        if holder is None:
+            holder = {zone: k for k, zone in assign_modular(worn).placed}.get(
+                card.equip_zone
+            )
+        zone = card.equip_zone.value
+        return f"no free slot: {zone} holds {holder}" if holder else "no free slot"
+    return "no free slot"
+
+
+def _side_reason(
+    key: CardKey, worn: Loadout, cards: CardDatabase, hero: CardKey
+) -> str | None:
+    card = cards.get(key)
+    if card_pool_flags(card, cards.get(hero)) or validate(
+        place(Loadout(), key, cards), cards, hero
+    ):
+        return f"doesn't fit {hero}"
+    return _no_free_slot(key, worn, cards, hero)
+
+
+def equipment_view(
+    decklist: DeckList, cards: CardDatabase, state: WornState
+) -> EquipmentView:
+    """Return the Default loadout section for a worn state.
+
+    One row per slot group holds the worn items; every other equipment copy
+    of the deck (main, sideboard and spares) is under sideboard equipment,
+    with the reason when it can't be worn (it doesn't fit the hero, or no
+    slot is free). An empty row names the items that could fill it; a pending
+    group nobody answered yet shows its candidates as ``pick`` instead.
+    """
+    hero = decklist.hero
+    worn = _worn_loadout(state.worn, cards)
+    lines = loadout_lines(worn, cards)
+    left = (decklist.default_loadout + decklist.side_equipment) - Counter(state.worn)
+    reasons = {key: _side_reason(key, worn, cards, hero) for key in left}
+    sideboard = tuple(
+        SideEntry(key, reasons[key] or "", reasons[key] is None)
+        for key in sorted(left.elements())
+    )
+    picks = {
+        group.subject.capitalize(): group.candidates for group in unanswered(state)
+    }
+    wearable = [key for key in left if reasons[key] is None]
+    rows: list[SlotRow] = []
+    for title in (_HANDS_GROUP, *(zone.value.capitalize() for zone in EquipZone)):
+        group_lines = [line for line in lines if line.group == title]
+        items = tuple(line for line in group_lines if line.key is not None)
+        icon = group_lines[0].icon
+        pick = picks.get(title, ())
+        note = ""
+        fits: list[CardKey] = []
+        if not items and not pick:
+            fits = sorted(
+                key
+                for key in wearable
+                if (group := _group_of(cards.get(key))) == title
+                or (group is None and title != _HANDS_GROUP)
+            )
+            note = f"{or_list(fits)} could fill it." if fits else ""
+        rows.append(SlotRow(title, icon, items, note, pick, tuple(fits)))
+    rows.extend(
+        SlotRow("Other", line.icon, (line,)) for line in lines if line.group == "Other"
+    )
+    return EquipmentView(tuple(rows), sideboard)
 
 
 # --- Import -------------------------------------------------------------------

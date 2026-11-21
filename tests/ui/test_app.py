@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from fab_sideboard_companion.cards.database import CardDataMissingError
@@ -24,13 +25,15 @@ from fab_sideboard_companion.domain.flags import Flag, FlagLevel
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
 from fab_sideboard_companion.ui import services, state, views
-from fab_sideboard_companion.ui.models import DroppedFile
-from fab_sideboard_companion.ui.screens import importing
+from fab_sideboard_companion.ui.models import DroppedFile, SplitRow, WornState
+from fab_sideboard_companion.ui.screens import importing, loadout, split_editor
 from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from types import SimpleNamespace
+
+    from streamlit.testing.v1.element_tree import Button
 
     from fab_sideboard_companion.cards.database import CardDatabase
 
@@ -204,14 +207,7 @@ def test_text_import_with_loadout_pick_resync_and_delete(
     assert [t.value for t in app.title] == ["Review the new deck"]
     create = next(b for b in app.main.button if b.label == "Create deck")
     assert create.disabled  # the loadout pick is not answered yet
-    for radio in app.main.radio:
-        if radio.label in {"Chest", "Legs"}:
-            radio.set_value(radio.options[0])
-    app.run()
-    for number in app.main.number_input:
-        number.set_value(1)
-    app.run()
-    app = click(app, "Create deck")
+    app = click(answer_loadout(app, "Create deck"), "Create deck")
     assert [s.value for s in app.success] == ["Created Finalizing Deck."]
     assert [t.value for t in app.title] == ["Finalizing Deck"]
     assert [(m.label, m.value) for m in app.metric] == [
@@ -259,12 +255,8 @@ def test_text_and_pdf_import(
     assert "Split: inferred from Fabrary's matchups" in [
         m.value.strip("*") for m in app.markdown
     ]
-    # Zyggy's main-deck equipment overflows the head and the hands: pick.
-    head = next(r for r in app.main.radio if r.label == "Head")
-    head.set_value(head.options[0])
-    app.main.number_input[0].set_value(1)
-    app.run()
-    app = click(app, "Create deck")
+    # Zyggy's main-deck equipment overflows the head and the hands: answer.
+    app = click(answer_loadout(app, "Create deck"), "Create deck")
     assert [s.value for s in app.success] == ["Created Current."]
     metrics = {m.label: int(m.value) for m in app.metric}
     assert metrics["Sideboard Cards"] > 0
@@ -272,18 +264,17 @@ def test_text_and_pdf_import(
 
 
 def answer_loadout(app: AppTest, button: str) -> AppTest:
-    """Answer the loadout picker.
+    """Answer the Default loadout section until ``button`` is enabled.
 
-    First option of each pick radio, then 1 copy at a time in the number
-    inputs until ``button`` is enabled.
+    Leaves a pending group empty, else wears a side item (one click at a time).
     """
-    for radio in app.main.radio:
-        if radio.key is not None and radio.key.startswith("pick_"):
-            radio.set_value(radio.options[0])
-    app.run()
-    for number in app.main.number_input:
-        if next(b for b in app.main.button if b.label == button).disabled:
-            number.set_value(1).run()
+    for _ in range(20):
+        if not next(b for b in app.main.button if b.label == button).disabled:
+            break
+        buttons = [b for b in app.main.button if b.label == "Leave empty"]
+        buttons = buttons or [b for b in app.main.button if b.label == "Wear"]
+        buttons[0].click().run()
+        assert not app.exception, app.exception
     return app
 
 
@@ -400,14 +391,12 @@ def test_leave_empty_hands_enables_create(
     app = paste(start(), text_export(arena=arena))
     create = next(b for b in app.main.button if b.label == "Create deck")
     assert create.disabled
-    leave = next(
-        c for c in app.main.checkbox if c.label == "Leave empty (no weapon or off-hand)"
-    )
-    leave.check().run()
+    app = click(app, "Leave empty")
     app = click(app, "Create deck")
     assert app.success[0].value == "Created Test deck."
-    loadout = next(m.value for m in app.markdown if "Hands: empty" in m.value)
-    assert "Teklo Base Head" in loadout
+    hands = next(m.value for m in app.markdown if m.value.startswith("**Hands"))
+    assert hands == "**Hands**"
+    assert any(":gray[empty]" in m.value for m in app.markdown)
 
 
 def test_deck_page_counts_and_checks(
@@ -728,3 +717,257 @@ def test_review_shows_fabrary_name_change(
     app = click(app, "Confirm sync")
     view = services.deck_view(deck_id)
     assert (view.name, view.fabrary_name) == ("My list", "Renamed on Fabrary")
+
+
+# --- The Default loadout section (#62) ------------------------------------------------
+
+LANTERN = CardKey("Arcane Lantern")
+PARRY = CardKey("Parry Blade")
+TALISHAR = CardKey("Talishar, the Lost Prince")
+FIT_ARENA = "1x Parry Blade\n1x Arcane Lantern"
+
+
+def by_key(app: AppTest, key: str) -> Button:
+    """Return the main-area button with widget ``key``."""
+    return next(b for b in app.main.button if b.key == key)
+
+
+def keys(app: AppTest, label: str) -> list[str]:
+    """Return the widget keys of the main-area buttons labeled ``label``."""
+    return [b.key for b in app.main.button if b.label == label and b.key]
+
+
+def lantern_in_sideboard(app: AppTest) -> AppTest:
+    """Move the Arcane Lantern to the sideboard equipment (the split edit)."""
+    app.session_state[state.SIDE_EDITS] = {1: {LANTERN: 1}}
+    return app.run()
+
+
+def test_review_loadout_after_deck_section(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = paste(start(), text_export())
+    assert [s.value for s in app.subheader] == [
+        "Deck",
+        "Default loadout",
+        "Main and sideboard",
+        "Decklist",
+    ]
+
+
+def test_review_wear_and_take_off(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = lantern_in_sideboard(paste(start(), text_export(arena=FIT_ARENA)))
+    assert keys(app, "Wear") == ["wear_Arcane Lantern_0"]
+    # The sideboard Lantern is the split edit: the diff tags it.
+    assert any("your edit" in m.value for m in app.markdown)
+    app = click_key(app, "wear_Arcane Lantern_0")
+    assert keys(app, "Wear") == []
+    assert sorted(keys(app, "To sideboard")) == [
+        "take_off_Hands_Arcane Lantern_0",
+        "take_off_Hands_Parry Blade_1",
+    ]
+    # Worn again, the decklist is the staged one: no edit left.
+    assert not any("your edit" in m.value for m in app.markdown)
+    app = click_key(app, "take_off_Hands_Arcane Lantern_0")
+    assert keys(app, "Wear") == ["wear_Arcane Lantern_0"]
+    assert any("your edit" in m.value for m in app.markdown)
+    app = click_key(app, "wear_Arcane Lantern_0")
+    app = click(app, "Create deck")
+    deck_id = int(str(app.session_state[state.OPEN_DECK]))
+    saved = services.deck_view(deck_id)
+    assert saved.equipment is not None
+    assert [i.key for i in saved.equipment.rows[0].items] == [LANTERN, PARRY]
+    assert saved.equipment.sideboard == ()
+    equipment = next(z for z in saved.zones if z.label == "Main-deck equipment")
+    assert {line.key for line in equipment.lines} == {LANTERN, PARRY}
+
+
+def click_key(app: AppTest, key: str) -> AppTest:
+    """Click the main-area button with widget ``key`` and rerun."""
+    button = by_key(app, key)
+    assert not button.disabled
+    button.click().run()
+    assert not app.exception, app.exception
+    return app
+
+
+def test_review_overflow_blocks_until_answered(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Teklo Base Head"
+    app = paste(start(), text_export(arena=arena))
+    assert by_key(app, "leave_empty_Hands").label == "Leave empty"
+    assert next(b for b in app.main.button if b.label == "Create deck").disabled
+    assert any("Pick hands to continue." in c.value for c in app.caption)
+    app = click_key(app, "leave_empty_Hands")
+    assert not next(b for b in app.main.button if b.label == "Create deck").disabled
+    # Wearing a candidate answers it too, and clears "Leave empty".
+    app = click_key(app, "wear_Talishar, the Lost Prince_0")
+    assert keys(app, "Leave empty") == []
+    assert not next(b for b in app.main.button if b.label == "Create deck").disabled
+
+
+def test_review_nothing_worn_blocks(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = paste(start(), text_export(arena="1x Talishar, the Lost Prince"))
+    app = click_key(app, "take_off_Hands_Talishar, the Lost Prince_0")
+    assert next(b for b in app.main.button if b.label == "Create deck").disabled
+    assert views.NOTHING_EQUIPPED in [e.value for e in app.error]
+    app = click_key(app, "wear_Talishar, the Lost Prince_0")
+    assert not next(b for b in app.main.button if b.label == "Create deck").disabled
+
+
+def worn_session(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
+    """Replace the session state with a plain dict holding a worn state."""
+    session: dict[str, object] = {
+        state.WORN: WornState({PARRY: 1}),
+        state.SIDE_EDITS: {},
+        state.EDITOR_VERSION: 0,
+        "editor": {"edited_rows": {0: {"Sideboard": 1}}},
+    }
+    monkeypatch.setattr(st, "session_state", session)
+    return session
+
+
+def test_equipment_tab_edit_resets_loadout(monkeypatch: pytest.MonkeyPatch) -> None:
+    session = worn_session(monkeypatch)
+    row = SplitRow(PARRY, "", 1, 0)
+    split_editor._apply(1, "editor", [row], {PARRY: 0})
+    assert state.WORN not in session
+    assert session[state.SIDE_EDITS] == {1: {PARRY: 1}}
+
+
+def test_cards_tab_edit_keeps_loadout(monkeypatch: pytest.MonkeyPatch) -> None:
+    session = worn_session(monkeypatch)
+    row = SplitRow(SINK_RED, "", 3, 0)
+    split_editor._apply(0, "editor", [row], {SINK_RED: 0})
+    assert state.WORN in session
+    split_editor._reset()
+    assert state.WORN not in session
+
+
+def test_no_changes_review_loadout_read_only(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    text = text_export(arena=FIT_ARENA)
+    app = open_deck(saved_deck(text))
+    app.sidebar.button[0].click().run()
+    app = paste(app, text)
+    assert app.success[0].value.startswith("No changes.")
+    assert "Default loadout" in [s.value for s in app.subheader]
+    labels = {b.label for b in app.main.button}
+    assert not labels & {"Wear", "To sideboard", "Leave empty"}
+    app = click(app, "Done")
+    assert app.success[0].value.startswith("Synced Test deck: no new version")
+
+
+def test_deck_page_order_and_sideboard_equipment(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    services.open_library()
+    parsed = services.parse_inputs(
+        text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade"), None
+    )
+    staged = services.stage_sync(parsed, NEW_DECK)
+    edited = services.with_side_edits(staged.decklist, {1: {PARRY: 1}})
+    deck_id = services.confirm_sync(staged, decklist=edited).deck_id
+    app = open_deck(deck_id)
+    assert [s.value for s in app.subheader] == [
+        "Default loadout",
+        "Deck checks",
+        "Decklist",
+    ]
+    order = [
+        getattr(el, "label", None) or getattr(el, "value", el.type)
+        for el in app.main
+        if el.type in {"expander", "subheader", "metric"}
+    ]
+    assert order[:2] == ["Deck settings", "Default loadout"]
+    reason = f"no free slot: the hands hold {TALISHAR}"
+    assert any(reason in m.value for m in app.markdown)
+    assert not {b.label for b in app.main.button} & {"Wear", "To sideboard"}
+
+
+def test_pick_row_has_inline_candidate_buttons(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Arcane Lantern"
+    app = paste(start(), text_export(arena=arena))
+    assert any(m.value == ":orange[Pick one]" for m in app.markdown)
+    assert sorted(
+        b.label for b in app.main.button if (b.key or "").startswith("pick_")
+    ) == [
+        "Arcane Lantern",
+        "Parry Blade",
+        "Talishar, the Lost Prince",
+    ]
+    assert keys(app, "Leave empty") == ["leave_empty_Hands"]
+    assert next(b for b in app.main.button if b.label == "Create deck").disabled
+    app = click_key(app, "pick_Hands_Parry Blade")
+    assert keys(app, "Leave empty") == []
+    assert not next(b for b in app.main.button if b.label == "Create deck").disabled
+    assert "take_off_Hands_Parry Blade_0" in keys(app, "To sideboard")
+
+
+def test_taken_off_row_offers_candidates(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = paste(start(), text_export(arena="1x Talishar, the Lost Prince"))
+    app = click_key(app, "take_off_Hands_Talishar, the Lost Prince_0")
+    # The emptied row offers the taken-off item; no "Leave empty" (nothing blocks).
+    assert keys(app, "Talishar, the Lost Prince") == [
+        "pick_Hands_Talishar, the Lost Prince"
+    ]
+    assert keys(app, "Leave empty") == []
+    assert keys(app, "Wear") == ["wear_Talishar, the Lost Prince_0"]
+    app = click_key(app, "pick_Hands_Talishar, the Lost Prince")
+    assert keys(app, "To sideboard") == ["take_off_Hands_Talishar, the Lost Prince_0"]
+    assert not next(b for b in app.main.button if b.label == "Create deck").disabled
+
+
+def test_pending_modular_group_is_listed_and_answerable(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    """More modular items than free zones: the group has no row of its own."""
+    arena = (
+        "1x Teklo Base Head\n1x Achilles Accelerator\n2x Adaptive Plating\n"
+        "1x Adaptive Dissolver"
+    )
+    text = text_export(arena=arena).replace(
+        "Hero: Dorinthea Ironsong", "Hero: Dash, Inventor Extraordinaire"
+    )
+    app = paste(start(), text)
+    assert keys(app, "Leave empty") == ["leave_empty_modular"]
+    assert next(b for b in app.main.button if b.label == "Create deck").disabled
+    assert any("Pick modular equipment to continue." in c.value for c in app.caption)
+    app = click_key(app, "leave_empty_modular")
+    # Answered, but nothing is worn yet (the contested zone items wait too).
+    assert keys(app, "Leave empty") == []
+    assert views.NOTHING_EQUIPPED in [e.value for e in app.error]
+    assert next(b for b in app.main.button if b.label == "Create deck").disabled
+    app = click_key(app, "wear_Teklo Base Head_0")
+    assert not next(b for b in app.main.button if b.label == "Create deck").disabled
+
+
+def test_left_empty_row_keeps_status_and_candidates(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Teklo Base Head"
+    app = paste(start(), text_export(arena=arena))
+    app = click_key(app, "leave_empty_Hands")
+    assert any(":gray[left empty]" in m.value for m in app.markdown)
+    assert keys(app, "Leave empty") == []
+    assert not any(m.value == ":orange[Pick one]" for m in app.markdown)
+    assert {b.key for b in app.main.button if (b.key or "").startswith("pick_Hands_")}
+
+
+def test_pick_label_adds_pitch_for_repeated_names() -> None:
+    red = CardKey("Sink Below", Pitch.RED)
+    blue = CardKey("Sink Below", Pitch.BLUE)
+    other = CardKey("Parry Blade")
+    keys_ = [red, blue, other]
+    assert loadout._pick_label(red, keys_) == "Sink Below (red)"
+    assert loadout._pick_label(other, keys_) == "Parry Blade"

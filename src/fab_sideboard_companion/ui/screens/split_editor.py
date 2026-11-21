@@ -44,12 +44,15 @@ def _apply(pair: int, editor_key: str, shown: list[SplitRow], side: Counts) -> N
             )
         new_side[row.key] = clamped
     state.side_edits()[pair] = new_side
+    if pair:
+        state.drop_worn()
     state.put(state.SPLIT_CLAMP, problems)
     state.put(state.EDITOR_VERSION, _version() + 1)
 
 
 def _reset() -> None:
     state.put(state.SIDE_EDITS, {})
+    state.drop_worn()
     state.put(state.SPLIT_CLAMP, [])
     state.put(state.EDITOR_VERSION, _version() + 1)
 
@@ -127,8 +130,8 @@ def draw(staged: StagedSync, decklist: DeckList, *, only_default: bool) -> None:
             _pair_editor(pair, staged, decklist, only_default=only_default)
             if pair:
                 st.caption(
-                    "Moving equipment changes the default loadout below (it is "
-                    "derived again from the main-deck equipment)."
+                    "Moving equipment here starts the Default loadout above over "
+                    "from this split."
                 )
     clamp = state.get(state.SPLIT_CLAMP)
     if isinstance(clamp, list):

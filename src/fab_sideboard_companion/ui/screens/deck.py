@@ -9,7 +9,7 @@ from fab_sideboard_companion.domain.enums import FlagLevel, PdfSplitMode
 from fab_sideboard_companion.store.repo import DeckNotFoundError
 from fab_sideboard_companion.ui import services, state
 from fab_sideboard_companion.ui.icons import svg
-from fab_sideboard_companion.ui.screens import importing, loadout_picker
+from fab_sideboard_companion.ui.screens import importing, loadout
 from fab_sideboard_companion.ui.screens.common import (
     alert,
     card_md,
@@ -239,6 +239,9 @@ def draw_deck(deck_id: int) -> None:
         )
     if view.problem is not None:
         st.error(plain(view.problem))
+    _settings(view.deck_id, view.name, view.split_mode)
+    if view.equipment is not None:
+        loadout.draw_saved(view.equipment, view.loadout, view.hero)
     for column, metric in zip(st.columns(3), view.metrics, strict=False):
         with column:
             st.metric(metric.label, metric.value)
@@ -246,10 +249,6 @@ def draw_deck(deck_id: int) -> None:
                 st.caption(metric.caption)
     _flags(view)
     _zones(view)
-    if view.loadout is not None:
-        st.subheader("Default loadout")
-        loadout_picker.describe(view.loadout, view.hero)
-    _settings(view.deck_id, view.name, view.split_mode)
     if state.get(state.DELETE_OPENED_AT) is not None:
         _delete_dialog(view.deck_id, view.name)
 

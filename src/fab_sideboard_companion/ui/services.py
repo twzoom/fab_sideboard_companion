@@ -35,7 +35,6 @@ from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.domain.decklist import DeckList, DeckListError
 from fab_sideboard_companion.domain.loadout import (
     DerivedLoadout,
-    NeedsChoice,
     derive_default,
 )
 from fab_sideboard_companion.formats.validate import validate_deck
@@ -59,7 +58,7 @@ from fab_sideboard_companion.ui.models import (
 from fab_sideboard_companion.ui.options import AppOptions, parse_args
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping
+    from collections.abc import Mapping
     from pathlib import Path
 
     from sqlalchemy import Engine
@@ -83,13 +82,16 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.importers import ParsedExports
     from fab_sideboard_companion.ui.models import (
         ChoiceNeeded,
+        ConflictView,
         Counts,
         DroppedFile,
+        EquipmentView,
+        LoadoutAnswer,
         LoadoutView,
         Metric,
         ParsedSummary,
-        PickResult,
         SplitRow,
+        WornState,
     )
 
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
@@ -315,6 +317,9 @@ def deck_view(deck_id: int) -> DeckView:
         flags=deck_flags(decklist, cards, base.format, choice),
         zones=views.zone_lists(decklist, cards),
         loadout=views.describe_loadout(decklist, cards, choice),
+        equipment=views.equipment_view(
+            decklist, cards, views.initial_worn(decklist, cards, choice)
+        ),
     )
 
 
@@ -503,32 +508,6 @@ def is_unchanged(staged: StagedSync, decklist: DeckList) -> bool:
     return staged.is_empty and decklist == staged.decklist
 
 
-def loadout_choice_needed(
-    decklist: DeckList, kept_choice: LoadoutChoice | None
-) -> ChoiceNeeded | None:
-    """Return the picker's question when the main equipment overflows, else None."""
-    cards = _cards()
-    derived = derive_default(
-        decklist.default_loadout, cards, decklist.hero, kept_choice
-    )
-    if not isinstance(derived, NeedsChoice):
-        return None
-    return views.choice_needed(derived, stale=kept_choice is not None)
-
-
-def check_loadout_picks(
-    decklist: DeckList,
-    needed: ChoiceNeeded,
-    picks: Mapping[str, Mapping[CardKey, int]],
-    empty: Collection[str] = (),
-) -> PickResult:
-    """Check the picker's answers live (``views.check_picks``).
-
-    ``empty`` holds the groups answered "Leave empty".
-    """
-    return views.check_picks(decklist, _cards(), needed, picks, empty)
-
-
 def deck_counts(decklist: DeckList) -> tuple[Metric, Metric, Metric]:
     """Return Decklist, Main Cards and Sideboard Cards (``views.deck_counts``)."""
     return views.deck_counts(decklist)
@@ -559,3 +538,40 @@ def describe_loadout(
 def format_name(deck_format: Format) -> str:
     """Return the format as Fabrary writes it ("Classic Constructed")."""
     return format_title(deck_format)
+
+
+def initial_worn(decklist: DeckList, kept_choice: LoadoutChoice | None) -> WornState:
+    """Return what is worn at the start of the review (``views.initial_worn``)."""
+    return views.initial_worn(decklist, _cards(), kept_choice)
+
+
+def wear(state: WornState, key: CardKey, decklist: DeckList) -> WornState:
+    """Return ``state`` with one more copy of ``key`` worn (``views.wear``)."""
+    return views.wear(state, key, decklist, _cards())
+
+
+def take_off(state: WornState, key: CardKey) -> WornState:
+    """Return ``state`` with one copy of ``key`` taken off (``views.take_off``)."""
+    return views.take_off(state, key)
+
+
+def leave_empty(state: WornState, subject: str) -> WornState:
+    """Return ``state`` with a pending group left empty (``views.leave_empty``)."""
+    return views.leave_empty(state, subject)
+
+
+def loadout_answer(
+    base: DeckList, state: WornState, kept_choice: LoadoutChoice | None
+) -> LoadoutAnswer:
+    """Return the decklist and choice to confirm (``views.loadout_answer``)."""
+    return views.loadout_answer(base, _cards(), state, kept_choice)
+
+
+def equipment_view(decklist: DeckList, state: WornState) -> EquipmentView:
+    """Return the Default loadout section for a worn state (``views.equipment_view``)."""
+    return views.equipment_view(decklist, _cards(), state)
+
+
+def unanswered(state: WornState) -> tuple[ConflictView, ...]:
+    """Return the pending groups still to answer (``views.unanswered``)."""
+    return views.unanswered(state)

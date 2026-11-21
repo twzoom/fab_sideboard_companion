@@ -49,6 +49,7 @@ HERO = CardKey("Dorinthea Ironsong")
 SINK = CardKey("Sink Below", Pitch.RED)
 TALISHAR = CardKey("Talishar, the Lost Prince")
 PARRY = CardKey("Parry Blade")
+BALL = CardKey("Ball Breaker")
 FABRARY = Path(__file__).parents[1] / "fixtures" / "fabrary"
 
 
@@ -239,26 +240,6 @@ def test_deck_view(library: services.Library, text_export: Callable[..., str]) -
     assert view.problem is None
 
 
-def test_deck_view_with_a_loadout_choice(
-    library: services.Library, text_export: Callable[..., str]
-) -> None:
-    text = text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade")
-    parsed = services.parse_inputs(text, None)
-    staged = services.stage_sync(parsed, NEW_DECK)
-    needed = services.loadout_choice_needed(staged.decklist, staged.kept_choice)
-    assert isinstance(needed, ChoiceNeeded)
-    result = services.check_loadout_picks(
-        staged.decklist, needed, {"hands": {PARRY: 1}}
-    )
-    assert result.choice == {PARRY: 1}
-    confirmed = services.confirm_sync(staged, loadout_choice=Counter(result.choice))
-    view = services.deck_view(confirmed.deck_id)
-    assert isinstance(view.loadout, LoadoutView)
-    assert view.loadout.from_choice
-    assert view.loadout.spares == (TALISHAR,)
-    assert services.loadout_choice_needed(staged.decklist, Counter({PARRY: 1})) is None
-
-
 def test_deck_checks_warn_about_cards_unreleased_on_the_system_date(
     library: services.Library,
     text_export: Callable[..., str],
@@ -344,6 +325,68 @@ def test_split_editor_helpers(
     view = services.describe_loadout(edited, None)
     assert isinstance(view, LoadoutView)
     assert services.format_name(Format.SAGE) == "Silver Age"
+
+
+def test_confirm_saves_worn_set(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
+    """Wearing a sideboard item moves one copy to main and saves the worn set."""
+    text = text_export(arena="1x Parry Blade\n1x Ball Breaker")
+    staged = services.stage_sync(services.parse_inputs(text, None), NEW_DECK)
+    base = services.with_side_edits(staged.decklist, {1: {BALL: 1}})
+    assert base.side_equipment == Counter({BALL: 1})
+    state = services.initial_worn(base, staged.kept_choice)
+    assert state.worn == {PARRY: 1}
+    state = services.wear(state, BALL, base)
+    answer = services.loadout_answer(base, state, staged.kept_choice)
+    assert answer.ready
+    assert answer.decklist.default_loadout == Counter({PARRY: 1, BALL: 1})
+    assert answer.decklist.side_equipment == Counter()
+    confirmed = services.confirm_sync(
+        staged,
+        decklist=answer.decklist,
+        loadout_choice=Counter(answer.choice) if answer.choice else None,
+    )
+    view = services.deck_view(confirmed.deck_id)
+    assert isinstance(view.loadout, LoadoutView)
+    assert {line.key for line in view.loadout.lines} >= {PARRY, BALL}
+    equipment = next(z for z in view.zones if z.label == "Main-deck equipment")
+    assert {line.key for line in equipment.lines} == {PARRY, BALL}
+
+
+def test_deck_view_equipment(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
+    """The saved deck's equipment list: worn rows, side equipment, stale choice."""
+    text = text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade")
+    staged = services.stage_sync(services.parse_inputs(text, None), NEW_DECK)
+    edited = services.with_side_edits(staged.decklist, {1: {PARRY: 1}})
+    deck_id = services.confirm_sync(staged, decklist=edited).deck_id
+    equipment = services.deck_view(deck_id).equipment
+    assert equipment is not None
+    hands = equipment.rows[0]
+    assert [i.key for i in hands.items] == [TALISHAR]
+    (entry,) = equipment.sideboard
+    assert entry.key == PARRY
+    assert entry.reason == f"no free slot: the hands hold {TALISHAR}"
+    # Main equipment that overflows with a saved choice naming a card no longer
+    # in it: the choice is stale, the contested items wait under the sideboard.
+    text = text_export(
+        name="Stale", arena="1x Talishar, the Lost Prince\n1x Parry Blade"
+    )
+    staged = services.stage_sync(services.parse_inputs(text, None), NEW_DECK)
+    deck_id = services.confirm_sync(staged, loadout_choice=Counter({PARRY: 1})).deck_id
+    with get_session(library.engine) as session:
+        deck = repo.get_deck(session, deck_id)
+        deck.default_loadout_choice = [["Ball Breaker", 0, 1]]
+        session.commit()
+    stale = services.deck_view(deck_id)
+    assert isinstance(stale.loadout, ChoiceNeeded)
+    assert stale.loadout.stale
+    assert stale.equipment is not None
+    assert stale.equipment.rows[0].items == ()
+    assert stale.equipment.rows[0].pick == (PARRY, TALISHAR)
+    assert [e.key for e in stale.equipment.sideboard] == [PARRY, TALISHAR]
 
 
 # --- Startup -----------------------------------------------------------------------

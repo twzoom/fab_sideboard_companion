@@ -66,8 +66,14 @@ matchup's configuration is chosen from the main deck plus the sideboard.
 
 **Where the default loadout comes from.** Equipment and weapons in the main deck form the default loadout; those in the
 sideboard are sideboard equipment, and so are main-deck equipment and weapons that aren't in the default loadout, such
-as spare copies. If the main deck holds more than the slots allow, you pick the default in the tool. Each overflowing
-slot group can also be left empty (for the hands: no weapon or off-hand), as long as something stays equipped.
+as spare copies. The Default loadout section of the sync review is the only equipment control: the hands are one
+"Hands" row (a two-handed weapon, or up to two one-handed items, plus a quiver beside a bow), every equipment card and
+weapon of the deck is listed, and you move items between the slot rows and "Sideboard equipment" ("Wear" when it
+fits, otherwise the reason). Wearing a sideboard item moves one copy to the main deck; an item that stays in main but
+is taken off remains there as a spare. If the main deck holds more than the slots allow, the contested groups start
+empty and each must be worn or left empty (for the hands: no weapon or off-hand) before you can confirm, as long as
+something stays equipped. The worn set is stored as the deck's default-loadout choice when it differs from what the
+main equipment gives by itself.
 
 **Main-deck size is free.** Players build mains under 60 (add when siding), at exactly 60 (swap) or over 60 (trim when
 siding), so the main deck itself is never size-checked; only resolved matchup decks are.
@@ -201,7 +207,8 @@ sideboard side ("6 deck cards + 7 equipment cards + 1 Demi-Hero", the Demi-Hero 
 Sideboard = Decklist. The sync review and the split editor show the same labels and captions. These are display counts
 only: the format checks (match deck sizes) are unchanged. Deck checks are information only until matchups (acknowledging
 is M2); the section, and each of its Errors / Warnings / Info groups, is hidden when it has nothing to say. The default
-loadout lists the hands first ("(2H)" for a two-handed weapon), and each equipment card and weapon, there and in the
+loadout sits under the header and Deck settings, lists the hands first ("(2H)" for a two-handed weapon), and each
+equipment card and weapon, there and in the
 decklist, gets a small black-and-white line icon taken from its card data: one per equipment type (head, chest, arms,
 legs, off-hand, quiver, perched companion, zone-less Modular, empty hands, unknown) and one per weapon subtype.
 

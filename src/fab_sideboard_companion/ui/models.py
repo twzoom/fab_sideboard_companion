@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import Format, PdfSplitMode
     from fab_sideboard_companion.domain.flags import Flag
 
@@ -155,17 +156,6 @@ class ConflictView:
         """Return the distinct items, sorted."""
         return tuple(sorted(self.copies))
 
-    @property
-    def uses_numbers(self) -> bool:
-        """Return whether the picker needs number inputs, not a radio.
-
-        Numbers when an item has several copies, and for the hands and the
-        modular items, where more than one item may be kept.
-        """
-        return self.subject in {"hands", "modular"} or any(
-            count > 1 for count in self.copies.values()
-        )
-
 
 @dataclass(frozen=True)
 class ChoiceNeeded:
@@ -182,19 +172,77 @@ class ChoiceNeeded:
 
 
 @dataclass(frozen=True)
-class PickResult:
-    """A live check of the user's loadout picks.
+class WornState:
+    """The review's Default loadout section: what is worn, as the owner edits it.
 
-    ``loadout`` is the preview once every group is answered and the picks fit
-    (``choice`` is then what ``confirm_sync`` gets); ``unanswered``,
-    ``problems`` and ``fits`` are keyed by conflict subject.
+    ``worn`` counts the worn copies per key (like a ``LoadoutChoice``);
+    ``pending`` the contested groups of an overflowing main equipment (each
+    must be answered: a worn candidate, or its subject in ``left_empty``).
+    Treat it as immutable: ``views.wear``, ``take_off`` and ``leave_empty``
+    return new states.
     """
 
-    loadout: LoadoutView | None
+    worn: Counts
+    left_empty: frozenset[str] = frozenset()
+    pending: tuple[ConflictView, ...] = ()
+
+
+@dataclass(frozen=True)
+class LoadoutAnswer:
+    """The review's answer for ``confirm_sync`` (``views.loadout_answer``).
+
+    ``decklist`` is the split-corrected decklist with the worn items in main;
+    ``choice`` the default-loadout choice to save (``None``: keep nothing
+    stored, or the main equipment's own default). ``missing`` titles the
+    unanswered groups, ``problems`` (key ``"loadout"``) what else blocks
+    Confirm. Confirm is allowed when ``ready``.
+    """
+
+    decklist: DeckList
     choice: Counts | None = None
-    unanswered: tuple[str, ...] = ()
+    missing: tuple[str, ...] = ()
     problems: Mapping[str, str] = field(default_factory=dict)
-    fits: Mapping[str, str] = field(default_factory=dict)
+
+    @property
+    def ready(self) -> bool:
+        """Return whether Confirm is allowed."""
+        return not self.missing and not self.problems
+
+
+@dataclass(frozen=True)
+class SlotRow:
+    """One slot row of the equipment list (Hands, Head, Chest, Arms, Legs).
+
+    ``items`` are the worn items (a 2H weapon carries the "2H" note);
+    ``empty_note`` says what could fill an empty row ("A or B could fill
+    it."); ``pick`` holds the candidates of a pending, unanswered group;
+    ``options`` the sideboard equipment that can be worn into an empty row
+    (not pending).
+    """
+
+    group: str
+    icon: str
+    items: tuple[LoadoutLine, ...] = ()
+    empty_note: str = ""
+    pick: tuple[CardKey, ...] = ()
+    options: tuple[CardKey, ...] = ()
+
+
+@dataclass(frozen=True)
+class SideEntry:
+    """One sideboard equipment copy: ``reason`` says why it can't be worn."""
+
+    key: CardKey
+    reason: str = ""
+    can_wear: bool = True
+
+
+@dataclass(frozen=True)
+class EquipmentView:
+    """The Default loadout section: slot rows and the sideboard equipment."""
+
+    rows: tuple[SlotRow, ...]
+    sideboard: tuple[SideEntry, ...]
 
 
 @dataclass(frozen=True)
@@ -218,6 +266,7 @@ class DeckView:
     """``None`` while the format's checks don't exist yet (SAGE)."""
     zones: tuple[ZoneList, ...] = ()
     loadout: LoadoutView | ChoiceNeeded | None = None
+    equipment: EquipmentView | None = None
     problem: str | None = None
     """Set when the last version can't be read with the current card data."""
 

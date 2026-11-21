@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 import streamlit as st
 
 from fab_sideboard_companion.ui import flow, services, state
-from fab_sideboard_companion.ui.screens import loadout_picker, split_editor
+from fab_sideboard_companion.ui.screens import loadout, split_editor
 from fab_sideboard_companion.ui.screens.common import (
     alert,
     deck_url,
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.diff import DecklistDiff
     from fab_sideboard_companion.changes.sync import StagedSync
     from fab_sideboard_companion.domain.decklist import DeckList
-    from fab_sideboard_companion.ui.screens.loadout_picker import Picked
+    from fab_sideboard_companion.ui.models import LoadoutAnswer, WornState
 
 _INTERIM = (
     "Check every change below before you confirm. Once confirmed, this decklist "
@@ -96,22 +96,35 @@ def _notes(staged: StagedSync) -> None:
         alert("warning", f"Import: {message_md(warning)}")
 
 
-def _buttons(
-    staged: StagedSync, decklist: DeckList, picked: Picked, button: str
-) -> None:
+def _review_answer(staged: StagedSync) -> tuple[WornState, LoadoutAnswer]:
+    """Return the worn state and the loadout answer of the review.
+
+    ``answer.decklist`` is the review's one decklist: the split editor's
+    corrected decklist plus the worn items moved to main. The diff, the
+    counts, the split editor, the decklist and Confirm all use it.
+    """
+    base = split_editor.corrected(staged)
+    worn = loadout.current_worn(base, staged.kept_choice)
+    return worn, services.loadout_answer(base, worn, staged.kept_choice)
+
+
+def _buttons(staged: StagedSync, answer: LoadoutAnswer, button: str) -> None:
     error = state.text(state.REVIEW_ERROR)
     if error is not None:
         st.error(plain(error))
+    decklist = answer.decklist
     edited = decklist != staged.decklist
     go_col, cancel_col, hint_col = st.columns([1, 1, 3], vertical_alignment="center")
-    if go_col.button(button, type="primary", disabled=not picked.answered):
-        flow.confirm(staged, decklist if edited else None, picked.choice)
+    if go_col.button(button, type="primary", disabled=not answer.ready):
+        flow.confirm(staged, decklist if edited else None, answer.choice)
         st.rerun()
     cancel_col.button("Cancel", on_click=flow.cancel)
-    if picked.missing:
+    if answer.missing:
         hint_col.caption(
-            f"Pick {', '.join(s.lower() for s in picked.missing)} to continue."
+            f"Pick {', '.join(s.lower() for s in answer.missing)} to continue."
         )
+    elif answer.problems:
+        hint_col.caption("See the Default loadout section above.")
     elif staged.is_new:
         hint_col.caption("Nothing is saved until you create the deck.")
     else:
@@ -170,12 +183,14 @@ def _draw_sync(staged: StagedSync) -> None:
     if stale is not None:
         _stale(stale)
         return
-    decklist = split_editor.corrected(staged)
+    worn, answer = _review_answer(staged)
+    decklist = answer.decklist
     if services.is_unchanged(staged, decklist):
-        _draw_no_changes(staged, decklist)
+        _draw_no_changes(staged, decklist, worn)
         return
     st.warning(_INTERIM)
     _deck_section(staged)
+    loadout.draw_review(decklist, worn, answer)
     st.subheader("Decklist changes")
     if _has_pdf(staged):
         st.markdown(f"**{plain(staged.split_label)}**")
@@ -193,9 +208,8 @@ def _draw_sync(staged: StagedSync) -> None:
         "from the export and can't change here."
     )
     split_editor.draw(staged, decklist, only_default=True)
-    picked = loadout_picker.draw(decklist, staged.kept_choice)
     st.divider()
-    _buttons(staged, decklist, picked, "Confirm sync")
+    _buttons(staged, answer, "Confirm sync")
 
 
 def _deck_section(staged: StagedSync) -> None:
@@ -211,12 +225,13 @@ def _deck_section(staged: StagedSync) -> None:
         st.warning(plain(staged.link_warning))
 
 
-def _draw_no_changes(staged: StagedSync, decklist: DeckList) -> None:
+def _draw_no_changes(staged: StagedSync, decklist: DeckList, worn: WornState) -> None:
     st.success(
         "No changes. The exports match the deck's approved decklist, name, format "
         "and link. No new version will be added."
     )
     _notes(staged)
+    loadout.draw_read_only(decklist, worn)
     with st.expander("Main and sideboard"):
         split_editor.draw(staged, decklist, only_default=True)
     error = state.text(state.REVIEW_ERROR)
@@ -251,6 +266,9 @@ def _draw_new(staged: StagedSync) -> None:
             )
         )
     )
+    worn, answer = _review_answer(staged)
+    decklist = answer.decklist
+    loadout.draw_review(decklist, worn, answer)
     st.subheader("Main and sideboard")
     if _has_pdf(staged):
         st.markdown(f"**{plain(staged.split_label)}**")
@@ -261,9 +279,7 @@ def _draw_new(staged: StagedSync) -> None:
             "here, or cancel and read the decklist registration pdf too: its matchups give the split."
         )
         _notes(staged)
-    decklist = split_editor.corrected(staged)
     split_editor.draw(staged, decklist, only_default=False)
-    picked = loadout_picker.draw(decklist, None)
     st.subheader("Decklist")
     diff = services.review_diff(staged, decklist)
     staged_lines = set(services.review_diff(staged, staged.decklist).human_summary())
@@ -274,4 +290,4 @@ def _draw_new(staged: StagedSync) -> None:
             unsafe_allow_html=True,
         )
     st.divider()
-    _buttons(staged, decklist, picked, "Create deck")
+    _buttons(staged, answer, "Create deck")

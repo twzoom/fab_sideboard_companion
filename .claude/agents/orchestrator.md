@@ -23,6 +23,9 @@ owner asks. One issue at a time unless the owner says otherwise.
 - Before each queued issue, settle its open decisions (step 1 below). Better: settle them for the whole queue at the
   start, so the runners don't stop for questions.
 - After each issue, a short update and ask before the next one ("Next: #32. Continue?").
+- Parallel runners only when the owner asks: issues that don't build on each other's unmerged work, ideally in
+  different areas. Each has its own worktree; a PR that falls behind `main` gets `origin/main` merged in (see
+  `/pr-creation`). Warn that they use the usage window faster.
 
 ## Per issue
 

@@ -337,24 +337,37 @@ def test_extra_copies_with_other_slots_filled(card_db: CardDatabase) -> None:
     assert result.fixed == (BALL_BREAKER, BALL_BREAKER)
 
 
-def test_kayo_equips_one_of_many_copies(card_db: CardDatabase) -> None:
-    """Kayo's single weapon zone takes one copy of three."""
-    result = derived(derive_default({BALL_BREAKER: 3}, card_db, KAYO))
-    assert result == DerivedLoadout(
-        Loadout(hands=(BALL_BREAKER,)), spares=(BALL_BREAKER,) * 2
-    )
-
-
-def test_two_handed_copies_equip_one(card_db: CardDatabase) -> None:
-    """Two copies of a 2H weapon equip one."""
-    result = derived(derive_default({ANOTHOS: 2}, card_db, HERO))
-    assert result == DerivedLoadout(Loadout(hands=(ANOTHOS,)), spares=(ANOTHOS,))
-
-
-def test_extra_zone_copies_equip_one(card_db: CardDatabase) -> None:
-    """Two copies of a head piece equip one."""
-    result = derived(derive_default({HEAD: 2}, card_db, HERO))
-    assert result == DerivedLoadout(Loadout(head=HEAD), spares=(HEAD,))
+@pytest.mark.parametrize(
+    ("main", "hero", "expected"),
+    [
+        pytest.param(
+            {BALL_BREAKER: 3},
+            KAYO,
+            DerivedLoadout(Loadout(hands=(BALL_BREAKER,)), spares=(BALL_BREAKER,) * 2),
+            id="kayo-one-weapon-zone-takes-one-of-three",
+        ),
+        pytest.param(
+            {ANOTHOS: 2},
+            HERO,
+            DerivedLoadout(Loadout(hands=(ANOTHOS,)), spares=(ANOTHOS,)),
+            id="two-handed-copies-equip-one",
+        ),
+        pytest.param(
+            {HEAD: 2},
+            HERO,
+            DerivedLoadout(Loadout(head=HEAD), spares=(HEAD,)),
+            id="zone-piece-copies-equip-one",
+        ),
+    ],
+)
+def test_extra_copies_equip_one(
+    card_db: CardDatabase,
+    main: dict[CardKey, int],
+    hero: CardKey,
+    expected: DerivedLoadout,
+) -> None:
+    """Spare copies of a card that fits once stay unequipped."""
+    assert derived(derive_default(main, card_db, hero)) == expected
 
 
 def test_extra_quiver_copies_equip_one(card_db: CardDatabase) -> None:

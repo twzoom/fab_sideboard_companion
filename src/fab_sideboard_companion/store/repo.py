@@ -20,11 +20,15 @@ import unicodedata
 from typing import TYPE_CHECKING
 
 from sqlalchemy import text
-from sqlalchemy.orm import object_session
 from sqlmodel import col, select
 
 from fab_sideboard_companion.domain.deck_id import is_deck_id
 from fab_sideboard_companion.domain.enums import PitchDisplay
+from fab_sideboard_companion.store._session import (
+    check_session,
+    flushed_id,
+    require_foreign_keys,
+)
 from fab_sideboard_companion.store.models import (
     AppSetting,
     Deck,
@@ -57,31 +61,6 @@ class DeckNotFoundError(LookupError):
 
 class NoDeckVersionError(LookupError):
     """The deck has no stored version (``create_deck`` always adds one)."""
-
-
-def _check_session(session: Session, deck: Deck) -> None:
-    # Reads no deck attribute: a detached, expired deck would raise on access.
-    if object_session(deck) is not session:
-        msg = (
-            "The deck is not loaded in this session; keep its id and load it "
-            "with get_deck(session, deck_id)"
-        )
-        raise ValueError(msg)
-
-
-def _require_foreign_keys(session: Session) -> None:
-    """Refuse a connection that does not enforce foreign keys (no cascades)."""
-    pragma = session.connection().exec_driver_sql("PRAGMA foreign_keys")
-    if not pragma.scalar_one():
-        msg = "Foreign keys are off on this connection: the delete would not cascade"
-        raise ValueError(msg)
-
-
-def _flushed_id(row: Deck | DeckVersion) -> int:
-    if row.id is None:
-        msg = f"The {type(row).__name__} must be saved (flushed) first"
-        raise ValueError(msg)
-    return row.id
 
 
 def _check_link(link: str) -> None:
@@ -199,8 +178,8 @@ def set_link(session: Session, deck: Deck, link: str | None) -> Deck | None:
             ``link`` is not a canonical deck id (``is_deck_id``).
 
     """
-    _check_session(session, deck)
-    deck_id = _flushed_id(deck)
+    check_session(session, deck)
+    deck_id = flushed_id(deck)
     holder = None if link is None else find_deck_by_link(session, link)
     if holder is not None and holder.id == deck_id:
         return None
@@ -225,8 +204,8 @@ def set_hero(session: Session, deck: Deck, hero: CardKey) -> None:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet.
 
     """
-    _check_session(session, deck)
-    _flushed_id(deck)
+    check_session(session, deck)
+    flushed_id(deck)
     deck.hero_name = hero.name
     deck.hero_pitch = hero.pitch.value
     session.add(deck)
@@ -248,8 +227,8 @@ def update_deck(
             ``name`` or ``card_db_version`` is blank.
 
     """
-    _check_session(session, deck)
-    _flushed_id(deck)
+    check_session(session, deck)
+    flushed_id(deck)
     for what, value in (("name", name), ("card_db_version", card_db_version)):
         if value is not None and not value.strip():
             msg = f"{what} must not be blank"
@@ -271,8 +250,8 @@ def set_pdf_split_mode(session: Session, deck: Deck, mode: PdfSplitMode) -> None
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet.
 
     """
-    _check_session(session, deck)
-    _flushed_id(deck)
+    check_session(session, deck)
+    flushed_id(deck)
     deck.pdf_split_mode = mode
     session.add(deck)
     session.flush()
@@ -293,9 +272,9 @@ def delete_deck(session: Session, deck: Deck) -> None:
             not run; the app engine always does).
 
     """
-    _check_session(session, deck)
-    _flushed_id(deck)
-    _require_foreign_keys(session)
+    check_session(session, deck)
+    flushed_id(deck)
+    require_foreign_keys(session)
     session.delete(deck)
     session.flush()
 
@@ -312,8 +291,8 @@ def set_loadout_choice(
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet.
 
     """
-    _check_session(session, deck)
-    _flushed_id(deck)
+    check_session(session, deck)
+    flushed_id(deck)
     deck.default_loadout_choice = encode_choice(choice)
     session.add(deck)
     session.flush()
@@ -330,8 +309,8 @@ def add_version(session: Session, deck: Deck, decklist: DeckList) -> DeckVersion
             its hero differs from ``decklist.hero``.
 
     """
-    _check_session(session, deck)
-    deck_id = _flushed_id(deck)
+    check_session(session, deck)
+    deck_id = flushed_id(deck)
     if decklist.hero != deck.hero_key:
         msg = (
             f"The decklist's hero {decklist.hero.name!r} is not deck "
@@ -341,7 +320,7 @@ def add_version(session: Session, deck: Deck, decklist: DeckList) -> DeckVersion
     version = DeckVersion(deck_id=deck_id)
     session.add(version)
     session.flush()
-    version_id = _flushed_id(version)
+    version_id = flushed_id(version)
     rows = version_cards(decklist)
     for row in rows:
         row.version_id = version_id
@@ -358,7 +337,7 @@ def latest_version_id(session: Session, deck: Deck) -> int:
         NoDeckVersionError: the deck has no version.
 
     """
-    _check_session(session, deck)
+    check_session(session, deck)
     query = (
         select(DeckVersion.id)
         .where(DeckVersion.deck_id == deck.id)

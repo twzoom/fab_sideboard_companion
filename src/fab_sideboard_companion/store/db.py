@@ -43,6 +43,8 @@ KEEP_BACKUPS = 5
 BACKUP_SUFFIX = r"\.(\d{8}T\d{12}Z)(?:-(\d+))?\.bak"
 """Regex of a backup's name after the database name (``<stamp>[-N].bak``)."""
 _MAX_REASON_LENGTH = 200
+_MAX_LISTED_TABLES = 3
+"""An unversioned file's error names at most this many of the app's tables."""
 _LOG = logging.getLogger(__name__)
 
 
@@ -243,8 +245,11 @@ def _check_versioned(current: str | None, db_path: Path) -> None:
     app_tables = {name.lower() for name in Deck.metadata.tables}
     found = sorted(n for n in _table_names(db_path) if n.lower() in app_tables)
     if found:
+        listed = ", ".join(found[:_MAX_LISTED_TABLES])
+        if len(found) > _MAX_LISTED_TABLES:
+            listed += f", and {len(found) - _MAX_LISTED_TABLES} more"
         msg = (
-            f"The database {db_path} holds this app's tables ({', '.join(found)}) "
+            f"The database {db_path} holds this app's tables ({listed}) "
             "but no schema version: it was not created by this app's migrations. "
             "It was left untouched (no backup was made). Move it away, or set "
             f"{DB_ENV_VAR} to another file."

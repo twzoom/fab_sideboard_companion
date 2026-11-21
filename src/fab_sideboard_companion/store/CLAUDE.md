@@ -33,7 +33,7 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   unknown revision raises `DatabaseTooNewError`. A file with no version but any of the app's tables, as a table or
   view in any case (`SQLModel.metadata`, which `db.py` fills by importing `store.models`; unrelated tables don't
   count) raises
-  `UnversionedDatabaseError` (a `DatabaseUpgradeError`, `.backup` None): no backup, nothing changed, never
+  `UnversionedDatabaseError` (a `DatabaseUpgradeError`, `.backup` None; names at most 3 tables): no backup, nothing changed, never
   auto-stamped. `env.py` rejects `-x`/`sqlalchemy.url`, renders app types as `sa.String(n)`/`sa.DateTime()`
   (`render_item`); run ruff on a new revision (import order).
   After a successful upgrade `_prune_backups(db, new_backup)` keeps the new backup plus the 4 newest other
@@ -54,7 +54,7 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   App settings (migration `0003`): table `appsetting` (`name` PK, `value` string), app-wide, no deck id.
   Read/write only through typed repo pairs (`get_pitch_display`/`set_pitch_display`, name constant
   `PITCH_DISPLAY_SETTING`); an unknown stored value is logged and read as the default (display-only settings).
-- Sideboard plans (migration `0004`, repo `store/plans.py`, same session/flush rules as `repo.py`): tables
+- Sideboard plans (migration `0004`, repo `store/plans.py`, same session/flush rules as `repo.py`, shared checks in `store/_session.py`): tables
   `roletagrow`, `corecardrow`, `rankingrow` (one row per ranked card, `position` from 0), `opponenttagrow` (hero
   name only: heroes are pitchless), `rulerow`, `matchuprow` (unique per deck + hero, nullable `turn_order`, notes
   as typed), `disabledrulerow` and `ackfingerprintrow` (per matchup), `pairackrow` (per deck, CHECK

@@ -28,6 +28,11 @@ from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import Rule, RulePair, rule_order
 from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
+from fab_sideboard_companion.store._session import (
+    check_session,
+    flushed_id,
+    require_foreign_keys,
+)
 from fab_sideboard_companion.store.models import (
     AckFingerprintRow,
     CoreCardRow,
@@ -38,11 +43,6 @@ from fab_sideboard_companion.store.models import (
     RankingRow,
     RoleTagRow,
     RuleRow,
-)
-from fab_sideboard_companion.store.repo import (
-    _check_session,
-    _flushed_id,
-    _require_foreign_keys,
 )
 
 if TYPE_CHECKING:
@@ -65,8 +65,8 @@ class DuplicateMatchupError(ValueError):
 
 
 def _deck_id(session: Session, deck: Deck) -> int:
-    _check_session(session, deck)
-    return _flushed_id(deck)
+    check_session(session, deck)
+    return flushed_id(deck)
 
 
 # --- Tags ---------------------------------------------------------------------
@@ -200,7 +200,7 @@ def delete_rule(session: Session, deck: Deck, rule_id: str) -> None:
 
     """
     deck_id = _deck_id(session, deck)
-    _require_foreign_keys(session)
+    require_foreign_keys(session)
     row = session.get(RuleRow, rule_id)
     if row is None or row.deck_id != deck_id:
         msg = f"Deck {deck_id} has no rule {rule_id!r}"
@@ -249,7 +249,7 @@ def _write_matchup(
     row.fat_deck = matchup.fat_deck
     session.add(row)
     session.flush()
-    matchup_id = _flushed_id_of(row)
+    matchup_id = flushed_id(row)
     if replace_sets:
         for table in (DisabledRuleRow, AckFingerprintRow):
             session.exec(delete(table).where(col(table.matchup_id) == matchup_id))
@@ -262,13 +262,6 @@ def _write_matchup(
         for fingerprint in sorted(matchup.acknowledged_fingerprints)
     )
     session.flush()
-
-
-def _flushed_id_of(row: MatchupRow) -> int:
-    if row.id is None:
-        msg = "The matchup must be saved (flushed) first"
-        raise ValueError(msg)
-    return row.id
 
 
 def create_matchup(session: Session, deck: Deck, matchup: Matchup) -> None:
@@ -308,7 +301,7 @@ def save_matchup(session: Session, deck: Deck, matchup: Matchup) -> None:
 
 
 def _load_matchup(session: Session, row: MatchupRow) -> Matchup:
-    matchup_id = _flushed_id_of(row)
+    matchup_id = flushed_id(row)
     disabled = session.exec(
         select(DisabledRuleRow.rule_id).where(DisabledRuleRow.matchup_id == matchup_id)
     ).all()
@@ -367,7 +360,7 @@ def delete_matchup(session: Session, deck: Deck, hero: CardKey) -> None:
 
     """
     deck_id = _deck_id(session, deck)
-    _require_foreign_keys(session)
+    require_foreign_keys(session)
     row = _matchup_row(session, deck_id, hero)
     if row is None:
         msg = f"Deck {deck_id} has no matchup against {hero.name!r}"

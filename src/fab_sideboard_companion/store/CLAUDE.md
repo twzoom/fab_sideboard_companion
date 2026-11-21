@@ -17,9 +17,13 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   FROM deck` (copy `_saved_deck_seq`/`_restore_deck_seq` from `0002`: revisions don't import the app).
   `test_deleted_deck_ids_stay_used_through_later_migrations` fails when a revision forgets it.
   SQLite enforces foreign keys only with `PRAGMA foreign_keys=ON`. JSON columns (`default_loadout_choice`) are not
-  change-tracked: assign a fresh `encode_choice(...)`, never edit in place. UNIQUE is checked per statement and
-  the unit of work updates in PK order: moving a Fabrary link between decks = clear the holder, `session.flush()`,
-  then set it, in one transaction.
+  change-tracked: assign a fresh `encode_choice(...)`, never edit in place.
+  `Deck.fabrary_link` is not unique (migration `0005`: plain index `ix_deck_fabrary_link`; several decks may share a
+  link; the `0005` downgrade refuses while two do). `Deck.fabrary_name` is the Fabrary name (nullable, separate from
+  `name`); `Deck.modified_at` is the last saved change to the deck: every repo deck writer (`create_deck`,
+  `update_deck`, `set_fabrary_name`, `set_hero`, `set_link`, `add_version`, `set_loadout_choice`, `set_pdf_split_mode`) stamps it via
+  `repo._touch` and the one clock `repo._now` (tests patch it); rule, tag and matchup edits (`plans.py`) do not.
+  Raw SQL inserts into `deck` need `modified_at`.
 - DB access (`store/db.py`): path = argument > `FAB_SIDEBOARD_DB` > `platformdirs` user data dir `library.db`. An
   autouse fixture in `tests/conftest.py` points the env var at a tmp file: never touch the user folder, and never
   `delenv` it in a fixture (a test that must show the argument wins sets it to a sentinel and asserts it is not
@@ -40,7 +44,7 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
 - Repository (`store/repo.py`): functions take the `Session` first, flush but never commit (the caller owns the
   transaction). A `deck` argument must be loaded in that same session (else `ValueError`): keep deck ids across
   sessions and UI reruns, not `Deck` rows, and reload with `get_deck`. Move a link only via `set_link` (it does
-  the clear-flush-set order); links are canonical deck ids (`domain.deck_id.is_deck_id`). `create_deck` takes no
+  the clear-flush-set order, kept until plan 2 of #61); `find_decks_by_link` lists every holder, newest `modified_at` first (`find_deck_by_link` = its first); links are canonical deck ids (`domain.deck_id.is_deck_id`). `create_deck` takes no
   link: `set_link` applies the link rule and returns the deck it took the link from (for the sync review note); both
   calls run in one caller-owned transaction. The newest version is the highest `DeckVersion.id`, never
   `imported_at`. Change the hero with `set_hero`, always followed by `add_version` in the same transaction (it

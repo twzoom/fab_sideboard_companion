@@ -148,14 +148,14 @@ def test_deck_defaults_and_no_choice(session: Session) -> None:
     assert decode_choice(encode_choice(Counter())) == Counter()
 
 
-def test_fabrary_link_optional_unique(session: Session) -> None:
+def test_fabrary_link_optional_and_shareable(session: Session) -> None:
     session.add(make_deck(None, "A"))
     session.add(make_deck(None, "B"))
     session.add(make_deck(LINK, "C"))
-    session.commit()
     session.add(make_deck(LINK, "D"))
-    with pytest.raises(IntegrityError):
-        session.commit()
+    session.commit()
+    holders = session.exec(select(Deck).where(Deck.fabrary_link == LINK)).all()
+    assert {deck.name for deck in holders} == {"C", "D"}
 
 
 def test_duplicate_card_in_zone_rejected(session: Session) -> None:
@@ -223,8 +223,8 @@ def test_deleting_a_version_removes_its_cards(session: Session) -> None:
 def test_unknown_enum_value_rejected(session: Session, fmt: str, mode: str) -> None:
     insert = text(
         "INSERT INTO deck (name, format, hero_name, hero_pitch, turn_order_default,"
-        " card_db_version, pdf_split_mode)"
-        " VALUES ('A', :fmt, 'Dash', 0, 'first', 'v', :mode)"
+        " card_db_version, pdf_split_mode, modified_at)"
+        " VALUES ('A', :fmt, 'Dash', 0, 'first', 'v', :mode, CURRENT_TIMESTAMP)"
     )
     with pytest.raises(IntegrityError, match="CHECK constraint failed"):
         session.execute(insert, {"fmt": fmt, "mode": mode})
@@ -318,8 +318,9 @@ def test_enum_checks_match_the_enums(engine: Engine) -> None:
 
 def test_constraints_have_stable_names(engine: Engine) -> None:
     inspector = inspect(engine)
-    assert {c["name"] for c in inspector.get_unique_constraints("deck")} == {
-        "uq_deck_fabrary_link"
+    assert inspector.get_unique_constraints("deck") == []
+    assert {i["name"] for i in inspector.get_indexes("deck")} == {
+        "ix_deck_fabrary_link"
     }
     assert {c["name"] for c in inspector.get_unique_constraints("deckversioncard")} == {
         "uq_deckversioncard_key"
@@ -356,34 +357,6 @@ def test_decklist_from_rows_accepts_string_zones(card_db: CardDatabase) -> None:
     )
     rebuilt = decklist_from_rows(DASH, [row], card_db)
     assert rebuilt.main == Counter({SINGULARITY: 2})
-
-
-def test_link_swap_needs_the_other_holder_cleared_first(session: Session) -> None:
-    lower = make_deck(None, "lower")
-    higher = make_deck(LINK, "higher")
-    session.add_all([lower, higher])
-    session.commit()
-    assert lower.id is not None
-    assert higher.id is not None
-    assert lower.id < higher.id
-
-    # Naive way: both updates in one flush; the lower id is updated first.
-    lower.fabrary_link = LINK
-    higher.fabrary_link = None
-    with pytest.raises(IntegrityError):
-        session.commit()
-    session.rollback()
-
-    # Rule: clear the other holder, flush, then set the link, in one transaction.
-    higher = session.get_one(Deck, higher.id)
-    lower = session.get_one(Deck, lower.id)
-    higher.fabrary_link = None
-    session.flush()
-    lower.fabrary_link = LINK
-    session.commit()
-    session.expunge_all()
-    holders = session.exec(select(Deck).where(Deck.fabrary_link == LINK)).all()
-    assert [deck.name for deck in holders] == ["lower"]
 
 
 def test_json_choice_edit_in_place_is_not_persisted(session: Session) -> None:

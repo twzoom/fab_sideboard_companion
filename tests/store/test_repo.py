@@ -18,6 +18,7 @@ from fab_sideboard_companion.domain.enums import (
     PitchDisplay,
     TurnOrder,
 )
+from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import (
     dispose_engines,
     get_engine,
@@ -39,12 +40,14 @@ from fab_sideboard_companion.store.repo import (
     create_deck,
     delete_deck,
     find_deck_by_link,
+    find_decks_by_link,
     get_deck,
     get_pitch_display,
     latest_version,
     latest_version_id,
     list_decks,
     newest_deck_id,
+    set_fabrary_name,
     set_hero,
     set_link,
     set_loadout_choice,
@@ -517,15 +520,122 @@ def test_link_is_optional(session: Session, card_db: CardDatabase) -> None:
     assert [deck.fabrary_link for deck in list_decks(session)] == [None, None]
 
 
-def test_link_is_unique(session: Session, card_db: CardDatabase) -> None:
+def test_two_decks_may_share_a_link(session: Session, card_db: CardDatabase) -> None:
     holder = new_deck(session, card_db, "Holder")
     other = new_deck(session, card_db, "Other")
     set_link(session, holder, LINK)
     session.commit()
     other.fabrary_link = LINK
     session.add(other)
-    with pytest.raises(IntegrityError):
-        session.commit()
+    session.commit()
+    assert find_deck_by_link(session, LINK) is not None
+    assert len(find_decks_by_link(session, LINK)) == 2
+
+
+def test_find_decks_by_link_orders_by_modified_at(
+    session: Session, card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    times = iter(datetime(2026, 1, day, tzinfo=UTC) for day in range(1, 30))
+    monkeypatch.setattr(repo, "_now", lambda: next(times))
+    old = new_deck(session, card_db, "Old")
+    new = new_deck(session, card_db, "New")
+    tie_low = new_deck(session, card_db, "Low")
+    tie_high = new_deck(session, card_db, "High")
+    for deck in (old, new, tie_low, tie_high):
+        deck.fabrary_link = LINK
+    old.modified_at = datetime(2026, 2, 1, tzinfo=UTC)
+    new.modified_at = datetime(2026, 3, 1, tzinfo=UTC)
+    tie_low.modified_at = tie_high.modified_at = datetime(2026, 2, 15, tzinfo=UTC)
+    session.flush()
+    found = find_decks_by_link(session, LINK)
+    assert [d.name for d in found] == ["New", "High", "Low", "Old"]
+    assert find_deck_by_link(session, LINK) is new
+    assert find_decks_by_link(session, OTHER_LINK) == []
+
+
+def test_create_deck_stores_fabrary_name_and_modified_at(
+    session: Session, card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stamp = datetime(2026, 5, 6, 7, 8, 9, tzinfo=UTC)
+    monkeypatch.setattr(repo, "_now", lambda: stamp)
+    deck = new_deck(session, card_db, "Own")
+    set_fabrary_name(session, deck, "Their name")
+    plain = new_deck(session, card_db, "Plain")
+    session.commit()
+    deck_ids = deck_id(deck), deck_id(plain)
+    session.expunge_all()
+    loaded = get_deck(session, deck_ids[0])
+    assert (loaded.name, loaded.fabrary_name) == ("Own", "Their name")
+    assert loaded.modified_at == stamp
+    assert get_deck(session, deck_ids[1]).fabrary_name is None
+
+
+def _w_update(session: Session, deck: Deck, db: CardDatabase) -> None:
+    update_deck(session, deck, name="Renamed")
+
+
+def _w_fabrary_name(session: Session, deck: Deck, db: CardDatabase) -> None:
+    set_fabrary_name(session, deck, "Renamed")
+
+
+def _w_hero(session: Session, deck: Deck, db: CardDatabase) -> None:
+    set_hero(session, deck, KAYO)
+
+
+def _w_link(session: Session, deck: Deck, db: CardDatabase) -> None:
+    set_link(session, deck, LINK)
+
+
+def _w_version(session: Session, deck: Deck, db: CardDatabase) -> None:
+    add_version(session, deck, second_list(db))
+
+
+def _w_loadout(session: Session, deck: Deck, db: CardDatabase) -> None:
+    set_loadout_choice(session, deck, None)
+
+
+def _w_split(session: Session, deck: Deck, db: CardDatabase) -> None:
+    set_pdf_split_mode(session, deck, PdfSplitMode.KEEP)
+
+
+@pytest.mark.parametrize(
+    "writer",
+    [_w_update, _w_fabrary_name, _w_hero, _w_link, _w_version, _w_loadout, _w_split],
+)
+def test_every_deck_writer_stamps_modified_at(
+    session: Session,
+    card_db: CardDatabase,
+    monkeypatch: pytest.MonkeyPatch,
+    writer: Callable[[Session, Deck, CardDatabase], None],
+) -> None:
+    deck = new_deck(session, card_db)
+    later = datetime(2030, 1, 1, tzinfo=UTC)
+    monkeypatch.setattr(repo, "_now", lambda: later)
+    assert deck.modified_at != later
+    writer(session, deck, card_db)
+    assert deck.modified_at == later
+
+
+def test_update_deck_stamps_modified_at(
+    session: Session, card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deck = new_deck(session, card_db)
+    later = datetime(2031, 1, 1, tzinfo=UTC)
+    monkeypatch.setattr(repo, "_now", lambda: later)
+    update_deck(session, deck, name="Renamed")
+    assert deck.modified_at == later
+
+
+def test_set_fabrary_name_refuses_a_blank_name(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    with pytest.raises(ValueError, match="fabrary_name"):
+        set_fabrary_name(session, deck, " ")
+    assert deck.fabrary_name is None
+    set_fabrary_name(session, deck, "Name")
+    set_fabrary_name(session, deck, None)
+    assert deck.fabrary_name is None
 
 
 @pytest.mark.parametrize("taker_is_lower", [True, False])
@@ -625,7 +735,7 @@ def test_session_is_usable_after_a_rolled_back_integrity_error(
     other = new_deck(session, card_db, "Other")
     set_link(session, holder, LINK)
     session.commit()
-    other.fabrary_link = LINK
+    other.hero_pitch = 9
     with pytest.raises(IntegrityError):
         session.flush()
     session.rollback()

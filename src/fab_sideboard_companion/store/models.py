@@ -102,6 +102,11 @@ def _utc_now() -> datetime:
 class Deck(SQLModel, table=True):
     """One deck: its own id is its identity, the Fabrary link is optional.
 
+    Several decks may share a link. ``name`` is the tool's own deck name,
+    ``fabrary_name`` the name Fabrary gave the deck (None when no import had
+    one). ``modified_at`` is the last saved change to the deck (the repo stamps
+    it; rule, tag and matchup edits do not).
+
     ``hero_name`` and ``hero_pitch`` are the hero's ``CardKey`` (see
     ``hero_key``). ``default_loadout_choice`` is the ``LoadoutChoice`` as
     ``[[name, pitch, count], ...]`` (use ``encode_choice`` / ``decode_choice``),
@@ -117,14 +122,19 @@ class Deck(SQLModel, table=True):
     """
 
     __table_args__ = (
-        sa.UniqueConstraint("fabrary_link", name="fabrary_link"),
         sa.CheckConstraint(f"hero_pitch {_PITCH_BOUNDS}", name="hero_pitch"),
         {"sqlite_autoincrement": True},
     )
 
     id: int | None = Field(default=None, primary_key=True)
-    fabrary_link: str | None = Field(default=None)
+    fabrary_link: str | None = Field(
+        default=None, sa_column=sa.Column(sa.String, nullable=True, index=True)
+    )
     name: str
+    fabrary_name: str | None = Field(default=None)
+    modified_at: datetime = Field(
+        default_factory=_utc_now, sa_column=sa.Column(UtcDateTime, nullable=False)
+    )
     format: Format = Field(sa_column=_enum_column(Format, "format"))
     hero_name: str
     hero_pitch: int = Field(default=Pitch.WHITE.value)

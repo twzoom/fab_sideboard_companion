@@ -20,9 +20,10 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy.exc import DBAPIError, OperationalError
-from sqlmodel import SQLModel
+from sqlmodel import Session, SQLModel, select
 
 from fab_sideboard_companion.store import db
+from fab_sideboard_companion.store.models import Deck
 
 if TYPE_CHECKING:
     from sqlalchemy import Engine
@@ -372,8 +373,9 @@ def test_decks_at_0001_upgrade_to_head(tmp_path: Path) -> None:
         connection.execute("DELETE FROM deck WHERE id = 7")
         cursor = connection.execute(
             "INSERT INTO deck (name, format, hero_name, hero_pitch,"
-            " turn_order_default, card_db_version, pdf_split_mode)"
-            " VALUES ('New', 'CC', 'Dorinthea', 0, 'second', 'v2', 'keep')"
+            " turn_order_default, card_db_version, pdf_split_mode, modified_at)"
+            " VALUES ('New', 'CC', 'Dorinthea', 0, 'second', 'v2', 'keep',"
+            " CURRENT_TIMESTAMP)"
         )
         connection.commit()
         assert cursor.lastrowid == 8
@@ -387,6 +389,11 @@ _NEW_DECK = (
     " card_db_version, pdf_split_mode)"
     " VALUES ('D', 'CC', 'Dorinthea', 0, 'second', 'v1', 'infer')"
 )
+
+
+_NEW_DECK_AT_HEAD = _NEW_DECK.replace(
+    "pdf_split_mode)", "pdf_split_mode, modified_at)"
+).replace("'infer')", "'infer', CURRENT_TIMESTAMP)")
 
 
 @pytest.mark.parametrize(
@@ -414,7 +421,7 @@ def test_deleted_deck_ids_stay_used_through_later_migrations(
     assert db.current_revision(target) == _TEST_REVISION
     db.dispose_engines()
     with closing(sqlite3.connect(target)) as connection:
-        cursor = connection.execute(_NEW_DECK)
+        cursor = connection.execute(_NEW_DECK_AT_HEAD)
         connection.commit()
         assert cursor.lastrowid == 4
 
@@ -778,3 +785,63 @@ def test_failed_upgrade_deletes_no_backups(tmp_path: Path, versions: Path) -> No
         db.upgrade_database(target)
     assert all(path.exists() for path in old)
     assert len(list(tmp_path.glob("fail.db.*.bak"))) == len(old) + 1
+
+
+def test_0005_backfills_fabrary_name_and_modified_at(tmp_path: Path) -> None:
+    """0005: linked decks get their name as Fabrary name, modified = newest import."""
+    target = tmp_path / "identity.db"
+    config = db.alembic_config(target)
+    command.upgrade(config, "0001")
+    _insert_decks_at_0001(target)
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute(
+            "UPDATE deckversion SET imported_at = '2026-03-04 05:06:07.000008'"
+            " WHERE id = 2"
+        )
+        connection.execute("DELETE FROM deckversioncard WHERE version_id = 4")
+        connection.execute("DELETE FROM deckversion WHERE deck_id = 7")
+        connection.commit()
+    command.upgrade(config, "0004")
+    decks = _rows(target, _DECK_COLUMNS)
+    command.upgrade(config, "0005")
+    assert _rows(target, _DECK_COLUMNS) == decks
+    assert _rows(target, "SELECT id, fabrary_name FROM deck ORDER BY id") == [
+        (1, "One"),
+        (2, None),
+        (7, None),
+    ]
+    modified = dict(_rows(target, "SELECT id, modified_at FROM deck"))
+    assert modified[1] == "2026-03-04 05:06:07.000008"
+    assert modified[2] == "2026-01-01 00:00:00"
+    assert modified[7] is not None  # no version: the migration time
+    assert _autogen_diff(db.get_engine(target)) == []
+    db.dispose_engines()
+    with Session(db.get_engine(target)) as session:
+        stored = {deck.id: deck.modified_at for deck in session.exec(select(Deck))}
+    assert stored[1].year == stored[7].year >= 2026
+    # Two decks may share a link now.
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute("UPDATE deck SET fabrary_link = ? WHERE id = 2", (_LINK,))
+        connection.commit()
+
+
+def test_0005_downgrade_refuses_shared_links(tmp_path: Path) -> None:
+    target = tmp_path / "shared.db"
+    config = db.alembic_config(target)
+    command.upgrade(config, "0001")
+    _insert_decks_at_0001(target)
+    command.upgrade(config, "head")
+    decks = _rows(target, _DECK_COLUMNS)
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute("UPDATE deck SET fabrary_link = ? WHERE id = 2", (_LINK,))
+        connection.commit()
+    with pytest.raises(RuntimeError, match="share a Fabrary link"):
+        command.downgrade(config, "0004")
+    assert db.current_revision(target) == db.head_revision()
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute("UPDATE deck SET fabrary_link = NULL WHERE id = 2")
+        connection.commit()
+    command.downgrade(config, "0004")
+    assert "modified_at" not in _columns(target, "deck")
+    assert _rows(target, _DECK_COLUMNS) == decks
+    assert _autoincrement(db.get_engine(target), "deck")

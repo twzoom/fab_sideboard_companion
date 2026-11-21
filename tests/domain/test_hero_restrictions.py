@@ -16,6 +16,8 @@ from tests.factories import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from fab_sideboard_companion.cards.database import CardDatabase
 
 EMPEROR = CardKey("Emperor, Dracai of Aesir")
@@ -49,7 +51,7 @@ def test_fixture_text_has_phrase() -> None:
 
 @pytest.mark.slow
 def test_restrictions_match_pinned_hero_text(
-    downloaded_hero_texts: dict[str, str],
+    downloaded_hero_texts: Mapping[str, str],
 ) -> None:
     """Each phrase is still on its hero in the pinned card data."""
     texts = downloaded_hero_texts

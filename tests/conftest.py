@@ -2,6 +2,7 @@
 
 import sys
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 import pytest
@@ -24,7 +25,7 @@ from fab_sideboard_companion.store.models import Deck
 from tests.factories import hero_texts_of, no_card_data
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Mapping
     from types import SimpleNamespace
 
     from sqlalchemy import Engine
@@ -80,9 +81,9 @@ def downloaded_raw_cards() -> tuple[RawCard, ...]:
 @pytest.fixture(scope="session")
 def downloaded_hero_texts(
     downloaded_raw_cards: tuple[RawCard, ...],
-) -> dict[str, str]:
+) -> Mapping[str, str]:
     """Return the downloaded hero names mapped to their text (read-only)."""
-    return hero_texts_of(downloaded_raw_cards)
+    return MappingProxyType(hero_texts_of(downloaded_raw_cards))
 
 
 CINDRA = "Cindra, Dracai of Retribution"

@@ -18,6 +18,8 @@ from tests.factories import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from fab_sideboard_companion.cards.database import CardDatabase
 
 
@@ -52,7 +54,7 @@ def test_non_hero_rejected(card_db: CardDatabase) -> None:
 
 @pytest.mark.slow
 def test_exceptions_match_pinned_hero_text(
-    downloaded_hero_texts: dict[str, str],
+    downloaded_hero_texts: Mapping[str, str],
 ) -> None:
     """Each exception's phrase is still on its hero; no slot text is unreviewed."""
     heroes = downloaded_hero_texts

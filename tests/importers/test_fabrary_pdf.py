@@ -238,6 +238,9 @@ def test_export_holds_no_personal_fields(deck1: FabraryPdfExport) -> None:
         "lines",
         "matchups",
         "warnings",
+        "hero_image_box",
+        "hero_image_text",
+        "hero_image_problem",
     }
     export = parse_pdf_pages([sheet()])
     dumped = repr(export) + str(export.model_dump())
@@ -1277,18 +1280,137 @@ def test_dots_on_the_sheet_fail() -> None:
     )
 
 
-def test_name_image_on_a_change_line_fails() -> None:
-    page = matchup_page([*MATCHUP, "+1x"])
-    image = PdfImage(48.2, 147.7, 130.0, 144.8)
-    errors = errors_of([sheet(), page._replace(images=(image,))])
-    assert errors == (
-        (
-            "page 2, left column, line 4: matchup 'Boltyn': change line '+1x': the "
-            "card name is printed as an image (Fabrary does this for names with "
-            "letters its PDF font lacks, such as 'ō'); such matchup lines can't "
-            "be read yet"
-        ),
+CHANGE_IMAGE = PdfImage(48.2, 147.7, 130.0, 144.8)
+"""A name image on the left column's line 3 (the change line after ``MATCHUP``)."""
+
+
+def image_line_page(line: str, image: PdfImage = CHANGE_IMAGE) -> PdfPage:
+    """Return a matchup page whose change line ``"+1x (Yellow)"`` ends in the image.
+
+    The count is drawn first, then the image, then the color word after the
+    image (as Fabrary does); a line of just the count has no color word.
+    """
+    count, _, color = line.partition(" ")
+    page = matchup_page([*MATCHUP, count])._replace(images=(image,))
+    if color:
+        word = PdfWord(
+            color, image.x1 + 3.0, image.x1 + 3.0 + CHAR * len(color), 132.0, 10.0
+        )
+        page = page._replace(words=(*page.words, word))
+    return page
+
+
+def pictured_changes(*lines: str, image: PdfImage = CHANGE_IMAGE) -> tuple:
+    """Return the pictured changes of ``MATCHUP`` plus one change line with an image."""
+    (line,) = lines
+    export = parse_pdf_pages([sheet(), image_line_page(line, image)])
+    (matchup,) = export.matchups
+    assert not matchup.changes
+    return matchup.pictured
+
+
+@pytest.mark.parametrize(
+    ("line", "pitch", "action"),
+    [
+        ("+1x (Yellow)", Pitch.YELLOW, ChangeAction.ADD),
+        ("-1x", Pitch.WHITE, ChangeAction.REMOVE),
+    ],
+)
+def test_name_image_on_a_change_line_is_kept(
+    line: str, pitch: Pitch, action: ChangeAction
+) -> None:
+    """Count, sign and color are read; the name stays an image (box, no reading yet)."""
+    (change,) = pictured_changes(line)
+    assert (change.count, change.action, change.pitch) == (1, action, pitch)
+    assert change.image_box == (48.2, 147.7, 130.0, 144.8)
+    assert change.where == "page 2, left column, line 4"
+    assert change.image_text is None
+
+
+def test_name_image_on_a_change_line_reads_dots() -> None:
+    page = image_line_page("+2x")
+    page = dots_after(
+        page, 3, 2, COLORS[2], spacing=(CHANGE_IMAGE.x1 - 43.0 + 3.2, DOT_GAP)
     )
+    (matchup,) = parse_pdf_pages([sheet(), page]).matchups
+    (change,) = matchup.pictured
+    assert (change.count, change.pitch) == (2, Pitch.YELLOW)
+
+
+@pytest.mark.parametrize("line", ["+1x Boltyn", "+1x Boltyn (Red)", "+1x 2"])
+def test_name_image_with_other_text_fails(line: str) -> None:
+    """A line mixing name text and an image, or an odd color, fails loudly."""
+    page = matchup_page([*MATCHUP, line])._replace(images=(CHANGE_IMAGE,))
+    (error,) = errors_of([sheet(), page])
+    assert error.startswith("page 2, left column, line 4: ")
+    assert "expected '+Nx' or '-Nx' and then one image" in error
+
+
+def test_unknown_color_word_after_the_name_image_fails() -> None:
+    (error,) = errors_of([sheet(), image_line_page("+1x (Mauve)")])
+    assert "unknown color word 'Mauve'" in error
+
+
+def test_color_word_before_the_name_image_fails() -> None:
+    """The color word (or dots) comes after the image, not before it."""
+    page = matchup_page([*MATCHUP, "+1x (Yellow)"])._replace(images=(CHANGE_IMAGE,))
+    (error,) = errors_of([sheet(), page])
+    assert "the color word is not after the card name image" in error
+
+
+def test_dots_before_the_name_image_fail() -> None:
+    page = matchup_page([*MATCHUP, "+2x"])._replace(images=(CHANGE_IMAGE,))
+    page = dots_after(page, 3, 2, COLORS[2])  # right after the count, before the image
+    (error,) = errors_of([sheet(), page])
+    assert "they are not after the card name" in error
+
+
+def test_name_image_before_the_count_ends_fails() -> None:
+    early = CHANGE_IMAGE._replace(x0=30.0)
+    (error,) = errors_of([sheet(), image_line_page("-1x", early)])
+    assert "the image starts before the count ends" in error
+
+
+@pytest.mark.parametrize("line", [0, 1, 2])
+def test_image_on_a_line_that_is_no_change_line_fails(line: int) -> None:
+    """An image on the name, turn order or size line is an unknown layout."""
+    top = 93.0 + 13.0 * line
+    image = CHANGE_IMAGE._replace(top=top - 2.0, bottom=top + 10.0)
+    page = matchup_page(MATCHUP)._replace(images=(image,))
+    (error,) = errors_of([sheet(), page])
+    assert f"line {line + 1}: an image on " in error
+    assert "which is not a change line" in error
+
+
+def test_image_on_a_note_line_fails() -> None:
+    top = 93.0 + 13.0 * 4
+    image = CHANGE_IMAGE._replace(top=top - 2.0, bottom=top + 10.0)
+    page = matchup_page([*MATCHUP, "+1x", "a note"])._replace(images=(image,))
+    errors = errors_of([sheet(), page])
+    assert any("an image on 'a note', which is not a change line" in e for e in errors)
+
+
+def test_image_next_to_no_line_fails() -> None:
+    floating = CHANGE_IMAGE._replace(top=400.0, bottom=414.8)
+    page = matchup_page(MATCHUP)._replace(images=(floating,))
+    (error,) = errors_of([sheet(), page])
+    assert error.startswith("page 2: an image next to no text line")
+
+
+def test_two_images_on_a_change_line_fail() -> None:
+    other = CHANGE_IMAGE._replace(x0=150.0, x1=200.0)
+    page = matchup_page([*MATCHUP, "+1x"])._replace(images=(CHANGE_IMAGE, other))
+    (error,) = errors_of([sheet(), page])
+    assert error.startswith("page 2, left column, line 4: ")
+
+
+def test_name_image_running_into_the_next_column_fails() -> None:
+    wide = CHANGE_IMAGE._replace(x1=320.0)
+    page = matchup_page([*MATCHUP, "+1x"], ("# Other", *MATCHUP[1:]))._replace(
+        images=(wide,)
+    )
+    (error,) = errors_of([sheet(), page])
+    assert "runs into the next column" in error
 
 
 NAME_IMAGES = {
@@ -1663,3 +1785,101 @@ def test_glued_color_word_and_dots_fail() -> None:
         "cannot read its pitch dots: it has both a color word and pitch dots; "
         "print the registration sheet again from Fabrary"
     )
+
+
+# --- A hero name printed as an image ----------------------------------------------
+
+HERO_IMAGE = PdfImage(64.4, 159.7, 113.0, 127.7)
+"""An image on the Hero row (top 116, 10.5 pt) after the "Hero" label."""
+
+
+def test_hero_image_is_kept() -> None:
+    """A Hero field with an image and no text is a pictured hero with its box."""
+    page = sheet({"Dorinthea Ironsong": ""})._replace(images=(HERO_IMAGE,))
+    export = parse_pdf_pages([page])
+    assert export.hero == ""
+    assert export.hero_image_box == (64.4, 159.7, 113.0, 127.7)
+    assert export.hero_image_text is None
+
+
+def test_image_elsewhere_in_the_header_is_not_the_hero() -> None:
+    """Only an image on the Hero row counts; the field is still empty without one."""
+    elsewhere = PdfImage(64.4, 159.7, 60.0, 80.0)
+    page = sheet({"Dorinthea Ironsong": ""})._replace(images=(elsewhere,))
+    assert errors_of([page]) == ("page 1, line 5: empty Hero field",)
+
+
+def test_hero_image_with_text_fails() -> None:
+    page = sheet()._replace(images=(HERO_IMAGE,))
+    (error,) = errors_of([page])
+    assert error.startswith("page 1, line 5: the Hero field holds an image")
+
+
+def test_image_right_of_event_is_not_the_hero() -> None:
+    """The hero image is bounded like the hero text: it must start before "Event"."""
+    beyond = HERO_IMAGE._replace(x0=300.0, x1=380.0)
+    page = sheet({"Dorinthea Ironsong": ""})._replace(images=(beyond,))
+    assert errors_of([page]) == ("page 1, line 5: empty Hero field",)
+
+
+CUT_NAME = "Time Flies When You're Havi..."
+
+
+def test_cut_change_name_with_a_color_word_is_kept_as_printed() -> None:
+    """The dots stay in the name; the color word gives the pitch."""
+    page = matchup_page([*MATCHUP, f"-1x {CUT_NAME} (red)"])
+    (matchup,) = parse_pdf_pages([sheet(), page]).matchups
+    (change,) = matchup.changes
+    assert change.key == CardKey(CUT_NAME, Pitch.RED)
+    assert change.action is ChangeAction.REMOVE
+
+
+def test_cut_change_name_with_pitch_dots_is_kept_as_printed() -> None:
+    page = dots_after(matchup_page([*MATCHUP, f"-1x {CUT_NAME}"]), 3, 1)
+    (matchup,) = parse_pdf_pages([sheet(), page]).matchups
+    (change,) = matchup.changes
+    assert change.key == CardKey(CUT_NAME, Pitch.RED)
+
+
+# --- Goldfin Harpoon: a yellow card that pitches for 0, printed under yellow -------------
+
+
+def test_goldfin_harpoon_in_the_yellow_column_is_pitchless() -> None:
+    """The yellow column means ``Pitch.WHITE`` for the named card only."""
+    export = parse_pdf_pages([sheet({"2 Bar": "2 Goldfin Harpoon"})])
+    columns = {line.name: line.column for line in export.lines}
+    assert columns["Goldfin Harpoon"] is SheetColumn.YELLOW_PITCHLESS
+    assert SheetColumn.YELLOW_PITCHLESS.pitches == (Pitch.WHITE,)
+    assert columns["Qux"] is SheetColumn.WHITE_OR_RED
+    other = parse_pdf_pages([sheet({"2 Bar": "2 Cure-All Elixir"})])
+    assert {line.name: line.column for line in other.lines}["Cure-All Elixir"] is (
+        SheetColumn.YELLOW
+    )
+
+
+def test_goldfin_harpoon_in_change_lines() -> None:
+    page = matchup_page(
+        [
+            *MATCHUP,
+            "+1x Goldfin Harpoon (Yellow)",
+            "-1x Goldfin Harpoon",
+            "-1x Cure-All Elixir (Yellow)",
+        ]
+    )
+    (boltyn,) = parse_pdf_pages([sheet(), page]).matchups
+    assert [change.key for change in boltyn.changes] == [
+        CardKey("Goldfin Harpoon", Pitch.WHITE),
+        CardKey("Goldfin Harpoon", Pitch.WHITE),
+        CardKey("Cure-All Elixir", Pitch.YELLOW),
+    ]
+
+
+def test_goldfin_harpoon_with_yellow_dots() -> None:
+    page = dotted(
+        [*MATCHUP, "-1x Goldfin Harpoon", "-1x Cure-All Elixir"], (3, 2), (4, 2)
+    )
+    (boltyn,) = parse_pdf_pages([sheet(), page]).matchups
+    assert [change.key for change in boltyn.changes] == [
+        CardKey("Goldfin Harpoon", Pitch.WHITE),
+        CardKey("Cure-All Elixir", Pitch.YELLOW),
+    ]

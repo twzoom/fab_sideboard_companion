@@ -282,7 +282,7 @@ def parse_exports(
             hero, link = text_export.hero, text_export.deck_link
         case None, FabraryPdfExport() as pdf_export:
             text_export = None
-            hero, link = pdf_export.hero, None
+            hero, link = pdf_export.hero, None  # "" for a hero image: set below
         case _:
             msg = "Nothing to import: give a card list txt, a decklist registration pdf or both."
             raise ImportFailedError(msg)
@@ -290,7 +290,7 @@ def parse_exports(
     return ParsedExports(
         text=text_export,
         pdf=pdf_export,
-        hero=hero,
+        hero=hero or built.decklist.hero.name,
         deck_link=link,
         hero_key=built.decklist.hero,
     )

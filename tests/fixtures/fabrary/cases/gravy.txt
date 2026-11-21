@@ -1,0 +1,50 @@
+Name: Gravy Sideboard Companion Test
+Hero: Gravy Bones, Shipwrecked Looter
+Format: Classic Constructed
+
+Arena cards
+1x Balance of Justice
+1x Base of the Mountain
+1x Carrion Crown
+1x Compass of Sunken Depths
+1x Crown of Providence
+1x Dead Threads
+1x Gold-Baited Hook
+1x Mage Master Boots
+1x Nullrune Hood
+1x Quickdodge Flexors
+1x Scuttle Toes
+
+Deck cards
+3x Blood in the Water (red)
+2x Cheating Scoundrel (red)
+3x Conqueror of the High Seas (red)
+1x Expedition to Blackwater Strait (red)
+1x Fiddler's Green (red)
+2x Swiftwater Sloop (red)
+2x Violent Gusto (red)
+3x Anka, Drag Under (yellow)
+3x Chum, Friendly First Mate (yellow)
+3x Loan Shark (yellow)
+3x Prismatic Leyline (yellow)
+1x Riches of Trōpal-Dhani (yellow)
+3x Riggermortis (yellow)
+3x Sawbones, Dock Hand (yellow)
+3x Scooba, Salty Sea Dog (yellow)
+3x Avast Ye! (blue)
+1x Back Alley Breakline (blue)
+3x Call to the Grave (blue)
+1x Eye of Ophidia (blue)
+3x Fearless Confrontation (blue)
+3x Golden Tipple (blue)
+3x Jittery Bones (blue)
+1x Last Ditch Effort (blue)
+3x Murderous Rabble (blue)
+3x Portside Exchange (blue)
+1x Ripple Away (blue)
+3x Saltwater Swell (blue)
+3x Sunken Treasure (blue)
+3x Tip the Barkeep (blue)
+
+Made with love at the FaBrary
+See the full deck @ https://fabrary.net/decks/01ARZ3NDEKTSV4RRFFQ69G5FAV

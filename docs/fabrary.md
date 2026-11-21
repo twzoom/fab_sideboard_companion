@@ -148,8 +148,18 @@ Fabrary's decklist registration pdf ("deck registration sheet"). Deck 1's has fi
   columns are fine), else the page whose names break it fails as an unknown layout (so does a mix of standard
   and dense pages). The rule takes the width from the page itself, so a page of another size is not refused as
   such: it fails only where its name starts miss the grid. A line reaching past the next column's start fails
-  too. Unseen: a change line too long for a dense column (about 40 characters with a color word); it would fail
-  loudly (as an unknown card if it wraps, as running into the next column if it overflows).
+  too. A change line too long for a dense column is cut with "..." like a sheet name
+  ("Time Flies When You're Havi... (red)", "Shifting Winds of the Mystic ... (blue)", seen 2026-11-21):
+  `deck._resolve_cut_changes` resolves it to the one decklist card (the txt's, with a card list txt) whose name
+  starts with the visible prefix (plain `startswith`, the space before the dots kept) and has exactly the line's
+  pitch; an exact name such as "And Again..." wins. None or several fail naming the matchup and the line. A cut
+  purple card gets no `PURPLE_CARD_NAMES` mapping (it would need its pitch from the line).
+- **Demi-Hero changes (owner decision 2026-11-21):** a matchup may add or cut a Demi-Hero (real Levia export:
+  `-1x Levia, Redeemed`), but it never moves: it stays in the Demi-Hero zone, counted on the sideboard side.
+  `deck._without_demi_heroes` drops those change lines after the name and decklist checks (an unknown name or a
+  Demi-Hero missing from the decklist still fails), before the split inference and size notes; a deck card that
+  flips into a Demi-Hero is no Demi-Hero and still moves. `FabraryPdfExport.matchups` keeps the lines as read.
+  The matchup size line already excludes Demi-Heroes (the real Levia sizes agree with this).
 - **Color word glued to the name** (seen 2026-11-17, standard grid, pitch as text): Fabrary draws the color
   word apart from the name, placed from an estimated width; when the gap is under pdfplumber's 3 pt word
   tolerance the two merge into one word, `-1x Avast Ye!(Blue)` (2.85 pt after "!"). The parser accepts
@@ -165,6 +175,11 @@ Fabrary's decklist registration pdf ("deck registration sheet"). Deck 1's has fi
   `PURPLE_CARD_NAMES` in `pdf.py` makes it `SheetColumn.PURPLE`, and "(Blue)" or no color in a matchup line
   `Pitch.PURPLE` ("(Purple)" is accepted too). The card list txt writes it `1x Soul of Existence (purple)`
   (confirmed, `tests/fixtures/fabrary/soul_of_existence.txt`); the text parser reads that as `Pitch.PURPLE`.
+- Goldfin Harpoon is a yellow card that pitches for 0 (pitchless in the card data), and Fabrary always prints it
+  under "Pitch 2 (Yellow)" and "(Yellow)" / yellow dots in matchup lines (owner decision 2026-11-21: not a Fabrary
+  bug; real case `marlynn_dense_dots.pdf`, whose matchup cuts it). The explicit table `YELLOW_PITCHLESS_NAMES` in
+  `pdf.py` makes the sheet entry `SheetColumn.YELLOW_PITCHLESS` (pitch `Pitch.WHITE`) and the change line white;
+  every other card keeps the pitch of its column.
 - On a continuation page, text without a count continues a name only when it starts where the column's names
   start; anything else (a page number, a header) is an error. Sheet text on a matchup page is an error.
 - **Pitch as dots** (an export option, seen 2026-11-14 on two exports): page 1 (and its continuation) is the
@@ -201,8 +216,14 @@ Fabrary's decklist registration pdf ("deck registration sheet"). Deck 1's has fi
   pick: misses all failed safely. With a card list txt the text decklist is used and `compare_decklists` matches
   the image to the text names (same pitch, outside Windows-1252, not printed as text on the sheet) whose
   normalized name equals the reading; unread (no usable model), to the one such name. A width check against the
-  font was left out: the browser's font differs per OS and ō/ṣ have no Times metrics. An image on a matchup
-  change line is an error (unseen).
+  font was left out: the browser's font differs per OS and ō/ṣ have no Times metrics. A matchup change line
+  can name its card by an image too (real cases: Riches `-1x (Yellow)`, Kāṣāya `-1x`; the color word or the dots
+  follow the image): it is kept as `FabraryMatchup.pictured` (`PicturedChange`: count, sign, pitch, box),
+  read in the same OCR session, and resolved by `deck_from_exports` against the decklist (see below). Name text
+  plus an image, or two images, on one change line is an error.
+  The hero of the vault data's α-01, First Cogwarden is an image in the page-1 Hero field too (the image on the
+  Hero row only is read; the OCR model reads the Greek α as "a", which `normalize_name` folds). It is resolved
+  to the one hero card whose name matches (`FabraryPdfExport.hero_image_*`, `deck._pictured_hero`).
 - Parser: `importers/fabrary/pdf.py` (`parse_pdf_export`, `compare_decklists` for the cross-check against the
   Card list txt). It never returns or quotes the personal fields; errors name page, column and line.
 
@@ -301,3 +322,10 @@ Kept in case Fabrary grants access later.
   profile, no EXIF or comments); "Twelve Petal Kāṣāya" and the made-up "Riches of Trōpal-Dhanu" (in
   `name_image_unknown.pdf`) are rendered in Liberation Serif at 4 px/pt, JPEG quality 85. Checked before
   committing: none of the source export's personal values occur in the bytes, and no links or ids.
+- `cases/` holds real exports of the owner's decks (`<deck>_<grid>_<pitch style>.pdf` plus `<deck>.txt`), re-exported
+  with the profile fields blank; the txts carry the placeholder id. Each PDF has `<pdf stem>.expected.json` with an
+  outcome for `pdf` (alone) and `pdf+txt`: hero, format, card total (the spec's decklist total, taken from the txt,
+  never from the parser), matchup count, or an expected error substring. `test_fabrary_cases.py` imports every case
+  through the facade; cases that fail today are listed once in its `XFAILS` table (strict, with the cause). To add a
+  case: copy the files in, run the privacy tests (they discover every PDF and txt), write the expected file. Matchup
+  names and notes are the owner's own text and are not checked.

@@ -1,0 +1,44 @@
+Name: α-01 Sideboard Companion Test
+Hero: α-01, First Cogwarden
+Format: Silver Age
+
+Arena cards
+1x Achilles Accelerator
+1x Bull's Eye Bracers
+1x Cogwerx Base Chest
+1x Cogwerx Dueling Pistol
+1x One-Click Pinpointer
+1x Talismanic Lens
+
+Deck cards
+2x Arcane Polarity (red)
+2x Boom Grenade (red)
+1x Entangling Shot (red)
+1x Evo Sentry Base Arms (red)
+1x Evo Sentry Base Chest (red)
+1x Evo Sentry Base Head (red)
+1x Evo Sentry Base Legs (red)
+2x Fatigue Shot (red)
+2x Firewall (red)
+2x Hamstring Shot (red)
+2x Hyper Driver (red)
+2x Infecting Shot (red)
+2x Out Pace (red)
+2x Pedal to the Metal (red)
+2x Searing Shot (red)
+2x Sleep Dart (red)
+2x T-Bone (red)
+2x Throttle (red)
+2x Under Loop (red)
+2x Zero to Sixty (red)
+2x Zipper Hit (red)
+2x Hyper Driver (blue)
+2x Locked and Loaded (blue)
+2x Teklo Trebuchet 2000 (blue)
+2x Throttle (blue)
+2x Zero to Sixty (blue)
+1x Zipper Hit (blue)
+1x Zoom In (blue)
+
+Made with love at the FaBrary
+See the full deck @ https://fabrary.net/decks/01ARZ3NDEKTSV4RRFFQ69G5FAV

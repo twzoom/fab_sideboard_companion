@@ -39,7 +39,10 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.importers.fabrary.pdf import (
         FabraryPdfExport,
         PdfCardLine,
+        PicturedChange,
     )
+
+    type _Picture = PdfCardLine | PicturedChange
 
 OCR_DIR = DEFAULT_DATA_DIR.parent / "ocr"
 """``data/ocr`` of the project checkout: the model and its pin."""
@@ -58,6 +61,7 @@ PDF_TEXT_ENCODING = "cp1252"
 
 _LETTERS = str.maketrans(
     {
+        0x03B1: "a",  # Greek alpha (hero name); the OCR model reads "a"
         0x00F0: "d",  # eth
         0x0111: "d",  # d with stroke
         0x00F8: "o",  # o with stroke
@@ -166,21 +170,27 @@ def check_model(ocr_dir: Path = OCR_DIR) -> Path:
 def read_image_names(
     data: bytes, export: FabraryPdfExport, ocr_dir: Path | None = None
 ) -> FabraryPdfExport:
-    """Return ``export`` with its image names read (``PdfCardLine.image_text``).
+    """Return ``export`` with its image names read (``image_text``).
 
     ``data`` is the PDF the export was parsed from. Every ``name_as_image``
-    line gets its stripped reading, or, when nothing can be read,
-    ``image_text=None`` and the reason in ``image_problem``. It never raises
-    for a reading problem; ``ocr_dir`` defaults to ``OCR_DIR``.
+    sheet line and every matchup ``PicturedChange`` gets its stripped
+    reading, or, when nothing can be read, ``image_text=None`` and the reason
+    in ``image_problem``; one Tesseract session reads them all. It never
+    raises for a reading problem; ``ocr_dir`` defaults to ``OCR_DIR``.
     """
     pictured = [line for line in export.lines if line.name_as_image]
-    if not pictured:
+    changes = [change for matchup in export.matchups for change in matchup.pictured]
+    targets: list[_Picture] = [*pictured, *changes]
+    jobs = [(target.page, target.image_box) for target in targets]
+    if export.hero_image_box is not None:
+        jobs.append((1, export.hero_image_box))
+    if not jobs:
         return export
     try:
-        readings = _read(data, pictured, check_model(ocr_dir or OCR_DIR))
+        readings = _read(data, jobs, check_model(ocr_dir or OCR_DIR))
     except OcrModelError as error:
         problem = f"the text recognition model can't be used: {error}"
-        updates = [{"image_text": None, "image_problem": problem} for _ in pictured]
+        updates = [{"image_text": None, "image_problem": problem} for _ in jobs]
     else:
         updates = [
             {"image_text": text, "image_problem": ""}
@@ -189,11 +199,23 @@ def read_image_names(
             for text in readings
         ]
     read = {
-        id(line): line.model_copy(update=update)
-        for line, update in zip(pictured, updates, strict=True)
+        id(target): target.model_copy(update=update)
+        for target, update in zip(targets, updates[: len(targets)], strict=True)
     }
+    hero = {}
+    if export.hero_image_box is not None:
+        hero = {
+            "hero_image_text": updates[-1]["image_text"],
+            "hero_image_problem": updates[-1]["image_problem"],
+        }
     lines = tuple(read.get(id(line), line) for line in export.lines)
-    return export.model_copy(update={"lines": lines})
+    matchups = tuple(
+        matchup.model_copy(
+            update={"pictured": tuple(read.get(id(c), c) for c in matchup.pictured)}
+        )
+        for matchup in export.matchups
+    )
+    return export.model_copy(update={"lines": lines, "matchups": matchups, **hero})
 
 
 def _start_tesseract(model: Path) -> tesserocr.PyTessBaseAPI:
@@ -217,8 +239,12 @@ def _start_tesseract(model: Path) -> tesserocr.PyTessBaseAPI:
     return api(path=str(model.parent), lang=MODEL_LANGUAGE, psm=module.PSM.SINGLE_LINE)
 
 
-def _read(data: bytes, lines: Sequence[PdfCardLine], model: Path) -> list[str]:
-    """Return the OCR reading of each line's image (stripped, maybe "").
+def _read(
+    data: bytes,
+    jobs: Sequence[tuple[int, tuple[float, float, float, float] | None]],
+    model: Path,
+) -> list[str]:
+    """Return the OCR reading of each ``(page, box)`` image (stripped, maybe "").
 
     Raises:
         OcrModelError: tesserocr can't be loaded, Tesseract can't start with
@@ -231,11 +257,11 @@ def _read(data: bytes, lines: Sequence[PdfCardLine], model: Path) -> list[str]:
             _start_tesseract(model) as api,
         ):
             readings = []
-            for line in lines:
-                if line.image_box is None:
+            for page, box in jobs:
+                if box is None:
                     readings.append("")
                     continue
-                api.SetImage(_bitmap(pdf.pages[line.page - 1], line.image_box))
+                api.SetImage(_bitmap(pdf.pages[page - 1], box))
                 readings.append(api.GetUTF8Text().strip())
     except (RuntimeError, ValueError, OSError, IndexError) as error:
         msg = f"Tesseract could not read the image ({error})"

@@ -1,0 +1,16 @@
+{
+  "pdf": {
+    "imports": true,
+    "hero": "Puffin, Hightail",
+    "format": "CC",
+    "card_total": 80,
+    "matchups": 2
+  },
+  "pdf+txt": {
+    "imports": true,
+    "hero": "Puffin, Hightail",
+    "format": "CC",
+    "card_total": 80,
+    "matchups": 2
+  }
+}

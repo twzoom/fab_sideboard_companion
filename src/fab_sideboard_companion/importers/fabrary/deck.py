@@ -20,14 +20,16 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Format
+from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.importers.fabrary.name_images import (
     normalize_name,
     printed_as_text,
 )
 from fab_sideboard_companion.importers.fabrary.pdf import (
     ChangeAction,
+    MatchupChange,
     SheetColumn,
+    _split_color,
 )
 
 if TYPE_CHECKING:
@@ -38,8 +40,8 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.importers.fabrary.pdf import (
         FabraryMatchup,
         FabraryPdfExport,
-        MatchupChange,
         PdfCardLine,
+        PicturedChange,
     )
     from fab_sideboard_companion.importers.fabrary.text import FabraryTextExport
 
@@ -321,6 +323,142 @@ def _real_change_keys(
     return pdf.model_copy(update={"matchups": matchups})
 
 
+def _pictured_key(
+    change: PicturedChange, matchup: FabraryMatchup, totals: Mapping[CardKey, int]
+) -> CardKey:
+    """Return the decklist card a change line's name image reads as.
+
+    The reading must equal, after ``normalize_name``, exactly one decklist name
+    that the PDF font can't print and that has the line's pitch (the color
+    word or dots; a reading ending in a color word gives the pitch when the
+    line has none). Never a guess.
+
+    Raises:
+        FabraryDeckError: the image wasn't read, or the reading matches no
+            decklist card of that pitch or several.
+
+    """
+    what = (
+        f"{change.where}: matchup {matchup.name!r}: change line {change.text!r}: "
+        "the card name is printed as an image"
+    )
+    if change.image_text is None:
+        why = change.image_problem or "it was not read"
+        raise FabraryDeckError([f"{what} that can't be read ({why})"])
+    name, pitch = change.image_text, change.pitch
+    colorless, colored = _split_color(name)
+    if colorless != name and pitch is Pitch.WHITE:
+        name, pitch = colorless, colored
+    reading = normalize_name(name)
+    keys = {
+        key
+        for key in totals
+        if key.pitch is pitch
+        and not printed_as_text(key.name)
+        and normalize_name(key.name) == reading
+    }
+    if len(keys) == 1:
+        return keys.pop()
+    reads = f"{what} that reads {change.image_text!r}"
+    if keys:
+        listed = _listed(str(key) for key in keys)
+        raise FabraryDeckError(
+            [f"{reads}, which matches several decklist cards ({listed})"]
+        )
+    msg = f"{reads}, which matches no decklist card of that pitch"
+    raise FabraryDeckError([msg])
+
+
+def _resolve_pictured(
+    pdf: FabraryPdfExport, totals: Mapping[CardKey, int]
+) -> FabraryPdfExport:
+    """Return ``pdf`` with its pictured change lines resolved to ordinary changes.
+
+    Raises:
+        FabraryDeckError: every pictured change line that can't be resolved.
+
+    """
+    errors: list[str] = []
+    matchups = []
+    for matchup in pdf.matchups:
+        changes = list(matchup.changes)
+        for pictured in matchup.pictured:
+            try:
+                key = _pictured_key(pictured, matchup, totals)
+            except FabraryDeckError as error:
+                errors.extend(error.errors)
+                continue
+            changes.append(
+                MatchupChange(key=key, count=pictured.count, action=pictured.action)
+            )
+        matchups.append(
+            matchup.model_copy(update={"changes": tuple(changes), "pictured": ()})
+        )
+    if errors:
+        raise FabraryDeckError(errors)
+    return pdf.model_copy(update={"matchups": tuple(matchups)})
+
+
+def _resolve_cut_changes(
+    pdf: FabraryPdfExport, database: CardDatabase, totals: Mapping[CardKey, int]
+) -> FabraryPdfExport:
+    """Return ``pdf`` with change names cut short by "..." resolved to decklist cards.
+
+    Fabrary cuts a long name on a change line ("Time Flies When You're
+    Havi... (red)"). A name that ends in dots and that ``_real_change_keys``
+    did not match (a real name such as "And Again..." is matched there) is
+    the one decklist card whose name starts with the visible prefix (as
+    ``_sheet_versions`` does for sheet names) and whose pitch is the line's.
+    Plain prefix and exact pitch: no folding, never a guess.
+
+    Raises:
+        FabraryDeckError: every cut name matching no decklist card or several.
+
+    """
+    errors: list[str] = []
+    matchups = []
+    for matchup in pdf.matchups:
+        changes = []
+        for change in matchup.changes:
+            name = change.key.name
+            if not name.endswith(_ELLIPSES) or _known(change.key, database):
+                changes.append(change)
+                continue
+            prefix = _visible(name)
+            keys = sorted(
+                key
+                for key in totals
+                if key.name.startswith(prefix)
+                and key.pitch is change.key.pitch
+                and not database.get(key).is_back_face
+            )
+            where = f"matchup {matchup.name!r}: {_change_text(change)}"
+            if len(keys) == 1:
+                changes.append(change.model_copy(update={"key": keys[0]}))
+                continue
+            if keys:
+                listed = _listed(str(key) for key in keys)
+                errors.append(f"{where}: looks cut short and could be any of {listed}")
+            else:
+                errors.append(
+                    f"{where}: looks cut short, but no card of the deck starts "
+                    f"with {prefix!r}; {_NOTE_HINT}"
+                )
+        matchups.append(matchup.model_copy(update={"changes": tuple(changes)}))
+    if errors:
+        raise FabraryDeckError(errors)
+    return pdf.model_copy(update={"matchups": tuple(matchups)})
+
+
+def _known(key: CardKey, database: CardDatabase) -> bool:
+    """Return whether the card data knows ``key`` (exactly, or loosely)."""
+    try:
+        database.find(key)
+    except UnknownCardError:
+        return False
+    return True
+
+
 def _pdf_counts(
     pdf: FabraryPdfExport, database: CardDatabase, errors: list[str]
 ) -> Counter[CardKey]:
@@ -333,6 +471,40 @@ def _pdf_counts(
             continue
         counts[key] += line.count
     return counts
+
+
+def _pictured_hero(pdf: FabraryPdfExport, database: CardDatabase) -> Card:
+    """Return the hero card whose name the PDF's Hero field shows as an image.
+
+    The candidates are hero cards whose names the PDF font can't print; the
+    OCR reading must equal exactly one after ``normalize_name``. Never a guess.
+
+    Raises:
+        FabraryDeckError: the image wasn't read, or the reading matches no
+            hero or several.
+
+    """
+    what = "page 1: the hero name is printed as an image"
+    if pdf.hero_image_text is None:
+        why = pdf.hero_image_problem or "it was not read"
+        raise FabraryDeckError([f"{what} that can't be read ({why}); {_TEXT_TOO}"])
+    reading = normalize_name(pdf.hero_image_text)
+    names = {
+        card.key.name
+        for card in database
+        if card.is_hero
+        and not card.is_back_face
+        and not printed_as_text(card.key.name)
+        and normalize_name(card.key.name) == reading
+    }
+    if len(names) == 1:
+        return _hero(names.pop(), "page 1", database)
+    reads = f"{what} that reads {pdf.hero_image_text!r}"
+    if names:
+        msg = f"{reads}, which matches several heroes ({_listed(names)}); {_TEXT_TOO}"
+    else:
+        msg = f"{reads}, which matches no known hero; {_TEXT_TOO}"
+    raise FabraryDeckError([msg])
 
 
 def _hero(name: str, where: str, database: CardDatabase) -> Card:
@@ -382,7 +554,11 @@ def _check_changes(
     database: CardDatabase,
     errors: list[str],
 ) -> bool:
-    """Check every change line names a sideboardable card of the decklist."""
+    """Check every change line names a sideboardable card of the decklist.
+
+    A Demi-Hero is no move (``_without_demi_heroes``), so it only has to be
+    known and in the decklist.
+    """
     ok = True
     for change in matchup.changes:
         where = f"matchup {matchup.name!r}: {_change_text(change)}"
@@ -395,10 +571,35 @@ def _check_changes(
         if change.key not in totals:
             errors.append(f"{where}: the card is not in the decklist; {_NOTE_HINT}")
             ok = False
-        elif not card.sideboardable:
+        elif not card.sideboardable and not card.is_demi_hero:
             errors.append(f"{where}: the card can't be sideboarded")
             ok = False
     return ok
+
+
+def _without_demi_heroes(
+    matchups: Iterable[FabraryMatchup], database: CardDatabase
+) -> tuple[FabraryMatchup, ...]:
+    """Return the matchups without their Demi-Hero change lines.
+
+    A Demi-Hero is always in the sideboard's Demi-Hero zone (owner decision):
+    a matchup that adds or cuts one moves nothing, so the line gives no split
+    evidence and no deck size effect. Only a card that is itself a Demi-Hero:
+    a deck card that flips into one still moves. Known and in the decklist
+    (``_check_changes``) before this.
+    """
+    return tuple(
+        matchup.model_copy(
+            update={
+                "changes": tuple(
+                    change
+                    for change in matchup.changes
+                    if not database.get(change.key).is_demi_hero
+                )
+            }
+        )
+        for matchup in matchups
+    )
 
 
 def _per_matchup(
@@ -583,7 +784,11 @@ def _resolve(
         if text is not None:
             hero = _hero(text.hero, f"line {text.hero_line}", database)
         elif pdf is not None:
-            hero = _hero(pdf.hero, "page 1", database)
+            hero = (
+                _pictured_hero(pdf, database)
+                if pdf.hero_image_box is not None
+                else _hero(pdf.hero, "page 1", database)
+            )
     except FabraryDeckError as error:
         errors.extend(error.errors)
     fmt: Format | None = text.format if text is not None else None
@@ -645,6 +850,9 @@ def deck_from_exports(
     if pdf is not None:
         pdf = _real_change_keys(pdf, database)
     hero, fmt, totals = _resolve(database, text, pdf)
+    if pdf is not None:
+        pdf = _resolve_pictured(pdf, totals)
+        pdf = _resolve_cut_changes(pdf, database, totals)
     if text is not None:
         name, link = text.name, text.deck_link
     else:
@@ -660,11 +868,12 @@ def deck_from_exports(
         ]
         if not all(checked):
             raise FabraryDeckError(errors)
-        side = _infer_sides(pdf.matchups, totals, errors)
+        matchups = _without_demi_heroes(pdf.matchups, database)
+        side = _infer_sides(matchups, totals, errors)
         if errors:
             raise FabraryDeckError(errors)
-        if pdf.matchups and not keep_split:
-            notes = _size_notes(pdf.matchups, totals, side, database)
+        if matchups and not keep_split:
+            notes = _size_notes(matchups, totals, side, database)
     if previous is not None and (pdf is None or keep_split):
         side, notes = _carry_over(totals, previous, database)
     decklist = _route(hero.key, totals, side, database, warnings)

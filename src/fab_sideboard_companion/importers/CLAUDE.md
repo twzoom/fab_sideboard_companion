@@ -8,8 +8,15 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
 - Fabrary PDF parser (`importers/fabrary/pdf.py`) is pure on extracted words (`parse_pdf_pages`; build `PdfWord`s in
   tests). Its "white or red" column (`SheetColumn.WHITE_OR_RED`) needs card data to pick the pitch. Never read or
   quote page-1 text above the equipment table (personal fields); `read_pdf_pages` output must not be stored.
-  Sheet names: only " / " splits a Demi-Hero ("X // Y" is one card); "..." means maybe cut (`truncated`). The
+  Sheet names: only " / " splits a Demi-Hero ("X // Y" is one card); "..." means maybe cut (`truncated`).
+  Matchup change names are cut the same way in the dense grid ("Havi... (red)"): `deck._resolve_cut_changes`
+  takes the one decklist card with that plain prefix (trailing space kept) and exactly the line's pitch, after the
+  exact name (a real "And Again..."); a cut purple name gets no `PURPLE_CARD_NAMES` mapping.
+  A matchup add/cut of a Demi-Hero is no move (owner decision): `deck._without_demi_heroes` drops it after the
+  known/in-decklist checks (`pdf.matchups` stay as read); flip cards (`flips_to_demi_hero`) still move. The
   purple card is listed in the blue column: `PURPLE_CARD_NAMES` in `pdf.py` maps it to `Pitch.PURPLE`.
+  Goldfin Harpoon (yellow, pitches 0: pitchless) is listed under yellow: `YELLOW_PITCHLESS_NAMES` makes it
+  `SheetColumn.YELLOW_PITCHLESS` and its yellow change lines `Pitch.WHITE` (owner decision); no other card.
 - Matchup columns: 2 (standard) or 3 ("denser matchup grid"), never split at a fixed x: `_grid` takes them
   from where the matchup names start on any matchup page; words, dots and images go to the last column starting
   at or before their x0. The starts of all pages must fit one 2- or 3-column grid (`_grid_size`: margin, equal
@@ -30,6 +37,16 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   fitting the column's pitch and kind; the reading must equal exactly one after `normalize_name` (accents,
   case, apostrophes/dashes, spaces), else fail naming page/column/line. Never guess, never fuzzy-match. With a
   Card list txt `compare_decklists` uses the reading as a cross-check (unread: the one such text name).
+  A matchup change line with an image name is a `PicturedChange` in `FabraryMatchup.pictured` (not `changes`;
+  one image after the count, then only a color word or dots after the image; an image on any other line, or
+  next to no line, fails; `parsed.pdf` keeps them unresolved, only `deck_from_exports` resolves them): OCR'd with the sheet images, and `deck._resolve_pictured` (after
+  `_resolve`, so txt mode works) turns it into a `MatchupChange` if the reading equals exactly one decklist
+  name of the line's pitch (`normalize_name`, non-WinAnsi names only), else fails naming page/matchup/line.
+  A hero printed as an image (α-01): `hero == ""` plus `hero_image_box` (the image on the Hero row only; never
+  other page-1 images or text), OCR'd into `hero_image_text`; `deck._pictured_hero` needs exactly one non-WinAnsi
+  hero matching after `normalize_name` (which folds Greek α to "a": the English OCR model can't output it).
+  `compare_decklists` takes the txt hero when the reading equals it or the image is unread;
+  `ParsedExports.hero` is then the resolved card name.
 - OCR model: `data/ocr/eng.traineddata`, committed (`-text`), pinned only in `data/ocr/model.sha256`
   (`check_model` hashes it before every use; `scripts/fetch_ocr_model.py` restores it). tesserocr is a native
   library imported only in `name_images._start_tesseract` (never at module level: a broken install must fail

@@ -18,13 +18,16 @@ from fab_sideboard_companion.importers.fabrary.deck import (
 )
 from fab_sideboard_companion.importers.fabrary.name_images import printed_as_text
 from fab_sideboard_companion.importers.fabrary.pdf import (
+    YELLOW_PITCHLESS_NAMES,
     ChangeAction,
     FabraryMatchup,
     FabraryPdfExport,
     MatchupChange,
     PdfCardLine,
     PdfTurnOrder,
+    PicturedChange,
     SheetColumn,
+    compare_decklists,
     split_sheet_name,
 )
 from fab_sideboard_companion.importers.fabrary.text import parse_text_export
@@ -554,12 +557,60 @@ def test_bad_change_lines_may_be_notes(
 
 
 def test_change_on_unsideboardable_card(card_db: CardDatabase) -> None:
-    lines = [*SHEET, (1, "Levia, Redeemed", SheetColumn.EQUIPMENT)]
-    levia = CardKey("Levia, Redeemed")
-    pdf = pdf_export(matchup("Kano", 8, change(-1, levia)), lines=lines)
+    """A token in the decklist can't be sideboarded."""
+    lines = [*SHEET, (1, "Agility", SheetColumn.WHITE_OR_RED)]
+    pdf = pdf_export(matchup("Kano", 8, change(-1, CardKey("Agility"))), lines=lines)
     assert errors_of(card_db, pdf=pdf) == (
-        "matchup 'Kano': '-1x Levia, Redeemed': the card can't be sideboarded",
+        "matchup 'Kano': '-1x Agility': the card can't be sideboarded",
     )
+
+
+LEVIA = CardKey("Levia, Redeemed")
+LEVIA_LINES = [*SHEET, (1, "Levia, Redeemed", SheetColumn.EQUIPMENT)]
+
+
+@pytest.mark.parametrize("delta", [1, -1])
+def test_demi_hero_change_is_no_move(card_db: CardDatabase, delta: int) -> None:
+    """A Demi-Hero add or cut (owner decision) moves nothing and says nothing."""
+    base = pdf_export(
+        matchup("Kano", 5, change(+2, SINK), change(-2, STEELBLADE)),
+        lines=LEVIA_LINES,
+    )
+    with_demi = pdf_export(
+        matchup(
+            "Kano", 5, change(+2, SINK), change(-2, STEELBLADE), change(delta, LEVIA)
+        ),
+        lines=LEVIA_LINES,
+    )
+    deck = deck_from_exports(card_db, pdf=with_demi)
+    plain = deck_from_exports(card_db, pdf=base)
+    assert deck.decklist == plain.decklist
+    assert deck.split_notes == plain.split_notes
+    assert deck.warnings == plain.warnings
+    assert deck.decklist.demi_heroes == Counter({LEVIA: 1})
+    assert not deck.decklist.side_cards.get(LEVIA)
+
+
+def test_demi_hero_change_missing_from_the_decklist_fails(
+    card_db: CardDatabase,
+) -> None:
+    pdf = pdf_export(matchup("Kano", 5, change(-1, LEVIA)))
+    (error,) = errors_of(card_db, pdf=pdf)
+    assert error.startswith(
+        "matchup 'Kano': '-1x Levia, Redeemed': the card is not in the decklist; "
+    )
+
+
+def test_deck_card_flipping_into_a_demi_hero_still_moves(
+    card_db: CardDatabase,
+) -> None:
+    """Only a card that is itself a Demi-Hero is dropped from a matchup."""
+    flip = next(card for card in card_db if card.flips_to_demi_hero)
+    key = flip.key
+    column = SheetColumn.WHITE_OR_RED
+    lines = [*SHEET, (1, key.name, column)]
+    pdf = pdf_export(matchup("Kano", 6, change(+1, key)), lines=lines)
+    assert deck_from_exports(card_db, pdf=pdf).decklist.side_cards[key] == 1
 
 
 def test_previous_split_carries_over(card_db: CardDatabase) -> None:
@@ -931,3 +982,369 @@ def test_name_images_in_the_pinned_data(pinned_card_db: CardDatabase) -> None:
         card.key.name for card in pinned_card_db if not printed_as_text(card.key.name)
     }
     assert {RICHES.name, KASAYA.name} <= outside
+
+
+# --- Matchup change lines naming a card by an image ---------------------------------
+
+
+def pictured_change(
+    reading: str | None, problem: str = "", pitch: Pitch = Pitch.YELLOW
+) -> PicturedChange:
+    """Return the line ``+1x (Yellow)`` + image that OCR read as ``reading``."""
+    return PicturedChange(
+        count=1,
+        action=ChangeAction.ADD,
+        pitch=pitch,
+        page=2,
+        where="page 2, left column, line 4",
+        text="+1x (Yellow)",
+        image_box=(48.2, 147.7, 130.0, 144.8),
+        image_text=reading,
+        image_problem=problem,
+    )
+
+
+def pictured_exports(
+    *extra_cards: str, pictured: PicturedChange
+) -> tuple[FabraryTextExport, FabraryPdfExport]:
+    """Return ``TEXT`` plus cards and a PDF with one matchup holding ``pictured``."""
+    text = TEXT.replace(
+        "1x Hala Goldenhelm", "\n".join(["1x Hala Goldenhelm", *extra_cards])
+    )
+    block = FabraryMatchup(
+        name="Kano",
+        turn_order=PdfTurnOrder.NO_PREFERENCE,
+        deck_size=5,
+        changes=(),
+        note="",
+        pictured=(pictured,),
+    )
+    return parse_text_export(text), pdf_export(block)
+
+
+def pictured_errors(
+    image_db: CardDatabase, *extra_cards: str, pictured: PicturedChange
+) -> tuple[str, ...]:
+    text, pdf = pictured_exports(*extra_cards, pictured=pictured)
+    return errors_of(image_db, text=text, pdf=pdf)
+
+
+RICHES_LINE = "1x Riches of Trōpal-Dhani (yellow)"
+CHANGE_START = (
+    "page 2, left column, line 4: matchup 'Kano': change line '+1x (Yellow)': "
+    "the card name is printed as an image"
+)
+
+
+def test_pictured_change_is_resolved(image_db: CardDatabase) -> None:
+    """The reading names a decklist card of the line's pitch: an ordinary change."""
+    text, pdf = pictured_exports(
+        RICHES_LINE, pictured=pictured_change(" riches OF Tropal-Dhani ")
+    )
+    deck = deck_from_exports(image_db, text=text, pdf=pdf)
+    assert deck.decklist.side_cards[RICHES] == 1
+
+
+def test_pictured_change_reads_a_trailing_color_word(image_db: CardDatabase) -> None:
+    """A line without a color takes it from a reading that ends in one."""
+    text, pdf = pictured_exports(
+        RICHES_LINE,
+        pictured=pictured_change("Riches of Tropal-Dhani (Yellow)", pitch=Pitch.WHITE),
+    )
+    assert deck_from_exports(image_db, text=text, pdf=pdf).decklist.side_cards[RICHES]
+
+
+@pytest.mark.parametrize(
+    ("reading", "pitch"),
+    [
+        ("Riches of Tropal-Dhanu", Pitch.YELLOW),  # newer or misread name
+        ("Riches of Tropal-Dhani", Pitch.BLUE),  # the pitch must fit
+    ],
+)
+def test_pictured_change_matching_nothing_fails(
+    image_db: CardDatabase, reading: str, pitch: Pitch
+) -> None:
+    errors = pictured_errors(
+        image_db, RICHES_LINE, pictured=pictured_change(reading, pitch=pitch)
+    )
+    message = (
+        f"{CHANGE_START} that reads {reading!r}, which matches no decklist card "
+        "of that pitch"
+    )
+    assert errors == (message,)
+
+
+def test_pictured_change_matching_two_cards_fails(image_db: CardDatabase) -> None:
+    errors = pictured_errors(
+        image_db,
+        "1x Ōna (yellow)",
+        "1x Ŏna (yellow)",
+        pictured=pictured_change("Ona"),
+    )
+    message = (
+        f"{CHANGE_START} that reads 'Ona', which matches several decklist cards "
+        "('Ōna (yellow)', 'Ŏna (yellow)')"
+    )
+    assert errors == (message,)
+
+
+def test_unread_pictured_change_fails(image_db: CardDatabase) -> None:
+    errors = pictured_errors(
+        image_db,
+        RICHES_LINE,
+        pictured=pictured_change(None, "no text could be read in it"),
+    )
+    assert errors == (
+        f"{CHANGE_START} that can't be read (no text could be read in it)",
+    )
+
+
+# --- A hero name printed as an image --------------------------------------------------
+
+
+def pictured_hero_pdf(reading: str | None, problem: str = "") -> FabraryPdfExport:
+    """Return ``SHEET`` as a PDF whose Hero field is an image read as ``reading``."""
+    return pdf_export().model_copy(
+        update={
+            "hero": "",
+            "hero_image_box": (64.4, 159.7, 113.0, 127.7),
+            "hero_image_text": reading,
+            "hero_image_problem": problem,
+        }
+    )
+
+
+@pytest.fixture
+def hero_image_db(card_db: CardDatabase) -> CardDatabase:
+    """Return the sample cards plus a copy of the hero named with an "Ō"."""
+    new = CardKey("Dorinthea Ōronsong")
+    return with_cards(card_db, copy_card(card_db, DORINTHEA, new))
+
+
+def test_hero_image_resolved_by_its_reading(hero_image_db: CardDatabase) -> None:
+    deck = deck_from_exports(
+        hero_image_db, pdf=pictured_hero_pdf(" dorinthea ORONSONG ")
+    )
+    assert deck.decklist.hero == CardKey("Dorinthea Ōronsong")
+
+
+@pytest.mark.parametrize(
+    ("reading", "end"),
+    [
+        ("Dorinthea Oronsun", "which matches no known hero"),
+        # The sample hero prints as text: never a candidate.
+        ("Dorinthea Ironsong", "which matches no known hero"),
+    ],
+)
+def test_hero_image_without_a_match_fails(
+    hero_image_db: CardDatabase, reading: str, end: str
+) -> None:
+    errors = errors_of(hero_image_db, pdf=pictured_hero_pdf(reading))
+    assert len(errors) == 1
+    assert errors[0].startswith("page 1: the hero name is printed as an image")
+    assert f"that reads {reading!r}, {end}" in errors[0]
+
+
+def test_unread_hero_image_fails(hero_image_db: CardDatabase) -> None:
+    errors = errors_of(
+        hero_image_db, pdf=pictured_hero_pdf(None, "no text could be read in it")
+    )
+    assert len(errors) == 1
+    assert "that can't be read (no text could be read in it)" in errors[0]
+
+
+# --- Matchup change names cut short with "..." ----------------------------------------
+
+
+@pytest.fixture
+def cut_db(card_db: CardDatabase) -> CardDatabase:
+    """Return the sample cards plus a yellow Sink Below and two "And Again" cards."""
+    return with_cards(
+        card_db,
+        copy_card(card_db, SINK, CardKey("Sink Below", Pitch.YELLOW)),
+        copy_card(card_db, SINK, CardKey("And Again...", Pitch.RED)),
+        copy_card(card_db, SINK, CardKey("And Again and Again", Pitch.RED)),
+    )
+
+
+CUT_LINES = [
+    *SHEET,
+    (1, "Sink Below", SheetColumn.YELLOW),
+    (1, "And Again...", SheetColumn.WHITE_OR_RED),
+    (1, "And Again and Again", SheetColumn.WHITE_OR_RED),
+]
+"""``SHEET`` plus the cards of ``cut_db``."""
+
+
+def cut_pdf(name: str, pitch: Pitch, lines: list = CUT_LINES) -> FabraryPdfExport:
+    """Return a PDF whose one matchup adds a card by the (cut) ``name``."""
+    return pdf_export(matchup("Kano", 5, change(+1, CardKey(name, pitch))), lines=lines)
+
+
+@pytest.mark.parametrize(
+    ("name", "pitch", "expected"),
+    [
+        ("Glistening Steel...", Pitch.YELLOW, STEELBLADE),
+        ("Glistening Steel…", Pitch.YELLOW, STEELBLADE),
+        # The pitch narrows the two Sink Below cards to one.
+        ("Sink Be...", Pitch.RED, SINK),
+        ("Sink Be...", Pitch.YELLOW, CardKey("Sink Below", Pitch.YELLOW)),
+        # A real name ending in dots is matched exactly, never rewritten.
+        ("And Again...", Pitch.RED, CardKey("And Again...", Pitch.RED)),
+    ],
+)
+def test_cut_change_name_resolves(
+    cut_db: CardDatabase, name: str, pitch: Pitch, expected: CardKey
+) -> None:
+    deck = deck_from_exports(cut_db, pdf=cut_pdf(name, pitch))
+    assert deck.decklist.side_cards[expected] == 1
+
+
+@pytest.mark.parametrize(
+    ("name", "pitch", "message"),
+    [
+        (
+            "Zzz...",
+            Pitch.RED,
+            "looks cut short, but no card of the deck starts with 'Zzz'",
+        ),
+        # The pitch must fit: no white Sink Below.
+        (
+            "Sink Be...",
+            Pitch.WHITE,
+            "looks cut short, but no card of the deck starts with 'Sink Be'",
+        ),
+        (
+            "And Ag...",
+            Pitch.RED,
+            "looks cut short and could be any of 'And Again and Again (red)', 'And Again... (red)'",
+        ),
+    ],
+)
+def test_cut_change_name_without_one_match_fails(
+    cut_db: CardDatabase, name: str, pitch: Pitch, message: str
+) -> None:
+    (error,) = errors_of(cut_db, pdf=cut_pdf(name, pitch))
+    assert error.startswith(f"matchup 'Kano': '+1x {name}")
+    assert message in error
+
+
+def test_cut_change_name_keeps_the_space_before_the_dots(
+    card_db: CardDatabase,
+) -> None:
+    """The visible prefix is not stripped: "Sink " matches, "Sink B..." too."""
+    pdf = pdf_export(matchup("Kano", 5, change(+1, CardKey("Sink ...", Pitch.RED))))
+    assert deck_from_exports(card_db, pdf=pdf).decklist.side_cards[SINK] == 1
+
+
+def test_cut_change_name_of_an_unsideboardable_card_still_fails(
+    card_db: CardDatabase,
+) -> None:
+    lines = [*SHEET, (1, "Agility", SheetColumn.WHITE_OR_RED)]
+    pdf = pdf_export(
+        matchup("Kano", 8, change(+1, CardKey("Agil...", Pitch.WHITE))), lines=lines
+    )
+    assert errors_of(card_db, pdf=pdf) == (
+        "matchup 'Kano': '+1x Agility': the card can't be sideboarded",
+    )
+
+
+def test_hero_image_matching_several_heroes_fails(card_db: CardDatabase) -> None:
+    database = with_cards(
+        card_db,
+        copy_card(card_db, DORINTHEA, CardKey("Dorinthea Ōronsong")),
+        copy_card(card_db, DORINTHEA, CardKey("Dorinthea Ŏronsong")),
+    )
+    (error,) = errors_of(database, pdf=pictured_hero_pdf("Dorinthea Oronsong"))
+    assert "that reads 'Dorinthea Oronsong', which matches several heroes (" in error
+    assert "'Dorinthea Ōronsong'" in error
+    assert "'Dorinthea Ŏronsong'" in error
+
+
+O_HERO = "Dorinthea Ōronsong"
+
+
+@pytest.mark.parametrize(
+    ("hero", "reading", "shown", "matches"),
+    [
+        (O_HERO, None, O_HERO, True),  # unread: the txt's hero
+        (O_HERO, " dorinthea ORONSONG ", O_HERO, True),
+        (O_HERO, "Dorinthea Oronsun", "reading 'Dorinthea Oronsun'", False),
+        # A hero the PDF font can print is never an image: the reading is shown.
+        (
+            "Dorinthea Ironsong",
+            "Dorinthea Ironsong",
+            "reading 'Dorinthea Ironsong'",
+            False,
+        ),
+    ],
+)
+def test_hero_image_compared_with_the_card_list_txt(
+    hero: str, reading: str | None, shown: str, *, matches: bool
+) -> None:
+    text = parse_text_export(TEXT.replace("Hero: Dorinthea Ironsong", f"Hero: {hero}"))
+    comparison = compare_decklists(pictured_hero_pdf(reading), text)
+    assert comparison.matches is matches
+    assert shown in comparison.pdf_hero
+
+
+# --- Goldfin Harpoon in the yellow column --------------------------------------------------
+
+GOLDFIN = CardKey("Goldfin Harpoon")
+
+
+@pytest.fixture
+def goldfin_db(card_db: CardDatabase) -> CardDatabase:
+    """Return the sample cards plus pitchless deck cards named Goldfin Harpoon and Cure-All Elixir."""
+    return with_cards(
+        card_db,
+        copy_card(card_db, HALA, GOLDFIN),
+        copy_card(card_db, HALA, CardKey("Cure-All Elixir")),
+    )
+
+
+def test_goldfin_harpoon_resolves_from_the_yellow_column(
+    goldfin_db: CardDatabase,
+) -> None:
+    yellow = sheet_line("Goldfin Harpoon", SheetColumn.YELLOW_PITCHLESS)
+    assert resolve_sheet_line(yellow, goldfin_db) == GOLDFIN
+    unchanged = sheet_line("Goldfin Harpoon", SheetColumn.WHITE_OR_RED)
+    assert resolve_sheet_line(unchanged, goldfin_db) == GOLDFIN
+
+
+def test_another_pitchless_card_in_the_yellow_column_still_fails(
+    goldfin_db: CardDatabase,
+) -> None:
+    line = sheet_line("Cure-All Elixir", SheetColumn.YELLOW)
+    with pytest.raises(FabraryDeckError) as info:
+        resolve_sheet_line(line, goldfin_db)
+    assert (
+        "is listed in the yellow column, but has no such version"
+        in info.value.errors[0]
+    )
+
+
+def test_goldfin_harpoon_in_yellow_agrees_with_the_card_list_txt(
+    goldfin_db: CardDatabase,
+) -> None:
+    text = parse_text_export(TEXT.replace("1x Hala Goldenhelm", "1x Goldfin Harpoon"))
+    lines = [
+        (1, "Goldfin Harpoon", SheetColumn.YELLOW_PITCHLESS)
+        if name == "Hala Goldenhelm"
+        else (count, name, column)
+        for count, name, column in SHEET
+    ]
+    pdf = pdf_export(lines=lines)
+    assert compare_decklists(pdf, text).matches
+    assert deck_from_exports(goldfin_db, text=text, pdf=pdf).decklist.main[GOLDFIN] == 1
+    assert deck_from_exports(goldfin_db, pdf=pdf).decklist.main[GOLDFIN] == 1
+
+
+@pytest.mark.slow
+def test_yellow_pitchless_names_are_pitchless_cards(
+    pinned_card_db: CardDatabase,
+) -> None:
+    """Each name of the table has a pitchless version and no pitched one."""
+    for name in YELLOW_PITCHLESS_NAMES:
+        pitches = {card.key.pitch for card in pinned_card_db.by_name(name)}
+        assert pitches == {Pitch.WHITE}, name

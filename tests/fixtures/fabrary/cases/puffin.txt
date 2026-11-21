@@ -1,0 +1,47 @@
+Name: Puffin Sideboard Companion Test
+Hero: Puffin, Hightail
+Format: Classic Constructed
+
+Arena cards
+3x Adaptive Plating
+1x Balance of Justice
+1x Cogwerx Tinker Rings
+1x Crown of Dominion
+1x Crown of Providence
+1x Fyendal's Spring Tunic
+1x Nullrune Gloves
+1x Polly Cranka
+1x Spitfire
+1x Unicycle
+1x Viziertronic Model i
+
+Deck cards
+3x Backup Protocol: RED (red)
+2x Cheating Scoundrel (red)
+3x Cog in the Machine (red)
+3x Cogwerx Dovetail (red)
+3x Cogwerx Zeppelin (red)
+2x Conqueror of the High Seas (red)
+2x Enlightened Strike (red)
+1x Evo Mach Breaker (red)
+3x Fate Foreseen (red)
+3x Gear Turner (red)
+1x Hyper Driver (red)
+3x Palantir Aeronought (red)
+1x Pummel (red)
+3x Shelter from the Storm (red)
+3x Sky Skimmer (red)
+3x Crash Site Salvage (yellow)
+3x Golden Skywarden (yellow)
+1x Jolly Bludger (yellow)
+1x Riches of Trōpal-Dhani (yellow)
+3x Cogwerx Workshop (blue)
+3x Cogwerx Zeppelin (blue)
+6x Copper Cog (blue)
+2x Overcrowded (blue)
+3x Sky Skimmer (blue)
+3x Soup Up (blue)
+3x Sunken Treasure (blue)
+
+Made with love at the FaBrary
+See the full deck @ https://fabrary.net/decks/01ARZ3NDEKTSV4RRFFQ69G5FAV

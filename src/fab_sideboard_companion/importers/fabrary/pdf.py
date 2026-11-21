@@ -114,6 +114,10 @@ _COLOR = re.compile(r"(?P<name>.*\S)\s*\((?P<color>[^()]+)\)")
 """A change line's name and color word; the PDF may glue them together
 ("Avast Ye!(Blue)": the word is drawn apart from the name, less than a space
 after it). No card name contains "(" (checked on the card data)."""
+_PICTURED_CHANGE = re.compile(
+    r"(?P<sign>[+-])(?P<count>[0-9]+)x(?: \((?P<color>[^()]+)\))?"
+)
+"""A change line whose name is an image: ``+Nx`` and at most a color word."""
 
 
 class FabraryPdfError(ValueError):
@@ -182,6 +186,8 @@ class SheetColumn(StrEnum):
     BLUE = "blue"
     PURPLE = "purple"
     """A "Pitch 3 (Blue)" entry named in ``PURPLE_CARD_NAMES`` (pitch 4)."""
+    YELLOW_PITCHLESS = "yellow (pitchless)"
+    """A "Pitch 2 (Yellow)" entry named in ``YELLOW_PITCHLESS_NAMES`` (pitchless)."""
 
     @property
     def pitches(self) -> tuple[Pitch, ...]:
@@ -195,6 +201,7 @@ _COLUMN_PITCHES: dict[SheetColumn, tuple[Pitch, ...]] = {
     SheetColumn.YELLOW: (Pitch.YELLOW,),
     SheetColumn.BLUE: (Pitch.BLUE,),
     SheetColumn.PURPLE: (Pitch.PURPLE,),
+    SheetColumn.YELLOW_PITCHLESS: (Pitch.WHITE,),
 }
 _PITCH_COLUMNS = (SheetColumn.WHITE_OR_RED, SheetColumn.YELLOW, SheetColumn.BLUE)
 
@@ -203,6 +210,13 @@ PURPLE_CARD_NAMES: frozenset[str] = frozenset({"Soul of Existence"})
 (Blue)" column and writes them "(Blue)" or with no color in matchup lines; this
 table turns those into purple (owner decision: a special case, purple cards are
 rare). Add a name here when a new purple card appears."""
+YELLOW_PITCHLESS_NAMES: frozenset[str] = frozenset({"Goldfin Harpoon"})
+"""Yellow cards that pitch for 0, so they are pitchless in the card data
+(``Pitch.WHITE``). Fabrary lists them in the "Pitch 2 (Yellow)" column and
+writes them "(Yellow)" or with yellow dots in matchup lines (owner decision
+2026-11-21: not a Fabrary bug); this table turns those into pitchless. For
+every other card the column decides the pitch. Add a name here when another
+such card appears."""
 
 
 class PdfCardLine(BaseModel):
@@ -296,10 +310,37 @@ class MatchupChange(BaseModel):
         return self.count if self.action is ChangeAction.ADD else -self.count
 
 
+class PicturedChange(BaseModel):
+    """A change line whose card name is an image (``name_as_image`` of the sheet).
+
+    Count, sign and pitch (the color word or dots after the image, else
+    ``Pitch.WHITE``) are read; the name is the image at ``image_box`` (``(x0,
+    x1, top, bottom)`` on page ``page``, points). ``parse_pdf_export`` reads it
+    with OCR into ``image_text``, or ``None`` with the reason in
+    ``image_problem``. ``where`` is the line's place ("page 2, left column,
+    line 19"). Deck import resolves it into an ordinary ``MatchupChange``
+    (``deck.py``).
+    """
+
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    count: int
+    action: ChangeAction
+    pitch: Pitch
+    page: int
+    where: str
+    text: str
+    image_box: tuple[float, float, float, float]
+    image_text: str | None = None
+    image_problem: str = ""
+
+
 class FabraryMatchup(BaseModel):
     """One matchup block: changes against the default configuration.
 
-    ``note`` is the note's lines stripped and joined by single spaces, or
+    ``pictured`` are the change lines naming a card by an image, not yet
+    resolved (they are not in ``changes``; only ``deck_from_exports``
+    resolves them, so a parsed export keeps them as read). ``note`` is the note's lines stripped and joined by single spaces, or
     ``""`` when the matchup has none.
     """
 
@@ -310,13 +351,18 @@ class FabraryMatchup(BaseModel):
     deck_size: int
     changes: tuple[MatchupChange, ...]
     note: str
+    pictured: tuple[PicturedChange, ...] = ()
 
 
 class FabraryPdfExport(BaseModel):
     """A parsed decklist registration pdf: hero, page-1 decklist and matchups (in PDF order).
 
     It holds no personal data and no deck link, deck name or format (the PDF
-    has none of them). ``hero`` is the name as written. ``warnings`` reports
+    has none of them). ``hero`` is the name as written; a hero the PDF font can't
+    print (a Greek letter) is an image: ``hero`` is ``""`` and ``hero_image_box`` is the
+    image's ``(x0, x1, top, bottom)`` on page 1 (only that area is ever read);
+    ``parse_pdf_export`` reads it with OCR into ``hero_image_text``, or leaves
+    ``None`` with the reason in ``hero_image_problem``. ``warnings`` reports
     tolerated oddities, such as merged duplicate entries.
     """
 
@@ -326,6 +372,9 @@ class FabraryPdfExport(BaseModel):
     lines: tuple[PdfCardLine, ...]
     matchups: tuple[FabraryMatchup, ...]
     warnings: tuple[str, ...] = ()
+    hero_image_box: tuple[float, float, float, float] | None = None
+    hero_image_text: str | None = None
+    hero_image_problem: str = ""
 
 
 class _Errors:
@@ -360,7 +409,8 @@ class _Line(NamedTuple):
     """A text line of a matchup page column, with the dots and images on it.
 
     ``column`` counts from 0 (left); ``label`` names it ("left column").
-    ``last_word`` is where its last word starts (x).
+    ``first_end`` is where its first word ends and ``last_word`` where its
+    last word starts (x).
     """
 
     page: int
@@ -370,9 +420,10 @@ class _Line(NamedTuple):
     top: float
     size: float
     text: str
+    first_end: float
     last_word: float
     dots: tuple[PdfDot, ...]
-    images: int
+    images: tuple[PdfImage, ...]
 
     def __str__(self) -> str:
         return f"page {self.page}, {self.label}, line {self.number}"
@@ -450,6 +501,7 @@ class _SheetParser:
         self.rows = _rows(self.page.words)
         self.entries: list[_Entry] = []
         self.hero = ""
+        self.hero_image: PdfImage | None = None
         self.centers: tuple[float, ...] = ()
 
     def column(self, cell: list[PdfWord]) -> int:
@@ -557,12 +609,29 @@ class _SheetParser:
             return
         number, row = found
         words: list[PdfWord] = []
+        stop = self.page.width / 2
         for word in row[1:]:
-            if word.text == "Event" or word.x0 >= self.page.width / 2:
+            if word.text == "Event":
+                stop = min(stop, word.x0)
+            if word.x0 >= stop:
                 break
             words.append(word)
         self.hero = _text(words)
-        if not self.hero:
+        top = row[0].top
+        images = [
+            image
+            for image in self.page.images
+            if top <= (image.top + image.bottom) / 2 <= top + row[0].size
+            and row[0].x1 - _LABEL_TOLERANCE <= image.x0 < stop
+        ]
+        if images and (self.hero or len(images) > 1):
+            self.error(
+                number,
+                "the Hero field holds an image together with other text or images",
+            )
+        elif images:
+            self.hero_image = images[0]
+        elif not self.hero:
             self.error(number, "empty Hero field")
 
     def add(self, number: int, match: re.Match[str], column: SheetColumn) -> _Entry:
@@ -760,6 +829,8 @@ class _SheetParser:
             column = entry.column
             if column is SheetColumn.BLUE and name in PURPLE_CARD_NAMES:
                 column = SheetColumn.PURPLE
+            if column is SheetColumn.YELLOW and name in YELLOW_PITCHLESS_NAMES:
+                column = SheetColumn.YELLOW_PITCHLESS
             pictured = entry.image is not None
             page, line = (entry.page, entry.line) if pictured else (0, 0)
             key = (name, column, page, line)
@@ -941,6 +1012,26 @@ def _on_row(
     return grid.column(item.x0) == column and top <= middle <= bottom
 
 
+def _check_placed(
+    number: int,
+    page: PdfPage,
+    dots: set[PdfDot],
+    images: set[PdfImage],
+    errors: _Errors,
+) -> None:
+    """Report the dots and images of a matchup page that sit next to no text line."""
+    if len(images) < len(set(page.images)):
+        errors.page(
+            number,
+            "an image next to no text line (unknown layout); print the registration sheet again from Fabrary",
+        )
+    if len(dots) < len(set(page.dots)):
+        errors.page(
+            number,
+            "pitch dots next to no text line (unknown layout); print the registration sheet again from Fabrary",
+        )
+
+
 def _matchup_lines(
     pages: Sequence[PdfPage], first: int, errors: _Errors
 ) -> tuple[list[list[_Line]], float]:
@@ -976,6 +1067,7 @@ def _matchup_lines(
     columns: list[list[_Line]] = [[] for _ in grid.starts]
     for page_number, page, words in read:
         placed: set[PdfDot] = set()
+        pictured: set[PdfImage] = set()
         for column, lines in enumerate(columns):
             mine = [word for word in words if grid.column(word.x0) == column]
             for number, row in enumerate(_rows(mine), 1):
@@ -985,9 +1077,10 @@ def _matchup_lines(
                     sorted(dot for dot in page.dots if _on_row(dot, grid, column, span))
                 )
                 placed.update(dots)
-                images = sum(
-                    1 for image in page.images if _on_row(image, grid, column, span)
+                images = tuple(
+                    image for image in page.images if _on_row(image, grid, column, span)
                 )
+                pictured.update(images)
                 line = _Line(
                     page_number,
                     column,
@@ -996,22 +1089,21 @@ def _matchup_lines(
                     row[0].top,
                     size,
                     _text(row),
+                    row[0].x1,
                     row[-1].x0,
                     dots,
                     images,
                 )
                 lines.append(line)
-                if max(word.x1 for word in row) > grid.end(column):
+                if max(
+                    [word.x1 for word in row] + [image.x1 for image in images]
+                ) > grid.end(column):
                     errors.at(
                         line,
                         f"{line.text!r} runs into the next column (unknown layout); "
                         "print the registration sheet again from Fabrary",
                     )
-        if len(placed) < len(set(page.dots)):
-            errors.page(
-                page_number,
-                "pitch dots next to no text line (unknown layout); print the registration sheet again from Fabrary",
-            )
+        _check_placed(page_number, page, placed, pictured, errors)
     return columns, name_size
 
 
@@ -1024,6 +1116,7 @@ class _Block:
         self.turn_order: PdfTurnOrder | None = None
         self.deck_size: int | None = None
         self.changes: list[MatchupChange] = []
+        self.pictured: list[PicturedChange] = []
         self.note: list[str] = []
 
     def matchup(self) -> FabraryMatchup | None:
@@ -1035,6 +1128,7 @@ class _Block:
             deck_size=self.deck_size,
             changes=tuple(self.changes),
             note=" ".join(self.note),
+            pictured=tuple(self.pictured),
         )
 
 
@@ -1066,6 +1160,12 @@ class _MatchupParser:
                 continue
             changes.update(self.block())
         for line in self.lines:
+            if line.images and line not in changes:
+                self.errors.at(
+                    line,
+                    f"an image on {line.text!r}, which is not a change line "
+                    "(unknown layout); print the registration sheet again from Fabrary",
+                )
             if line.dots and line not in changes:
                 self.errors.at(
                     line,
@@ -1135,15 +1235,63 @@ class _MatchupParser:
             block.deck_size = int(size["count"])
             self.index += 1
 
+    def pictured(self, block: _Block, line: _Line, where: str) -> None:
+        """Read a change line whose name is an image: count, sign and pitch.
+
+        Exactly one image and no name text: after ``+Nx`` only a color word
+        ("(Yellow)") or, in an export with pitch dots, the dots may follow.
+        """
+        found = _PICTURED_CHANGE.fullmatch(line.text)
+        if found is None or int(found["count"]) < 1 or len(line.images) != 1:
+            self.errors.at(
+                line,
+                f"{where}: expected '+Nx' or '-Nx' and then one image of the card "
+                "name (and its color word or pitch dots), nothing else; print the "
+                "registration sheet again from Fabrary",
+            )
+            return
+        image = line.images[0]
+        if image.x0 < line.first_end - _COLUMN_TOLERANCE:
+            self.errors.at(line, f"{where}: the image starts before the count ends")
+            return
+        pitch = Pitch.WHITE
+        if found["color"] is not None:
+            if line.last_word < image.x1 - _COLUMN_TOLERANCE:
+                self.errors.at(
+                    line, f"{where}: the color word is not after the card name image"
+                )
+                return
+            pitch = PITCH_WORDS.get(found["color"].casefold(), Pitch.WHITE)
+            if found["color"].casefold() not in PITCH_WORDS:
+                self.errors.at(line, f"{where}: unknown color word {found['color']!r}")
+                return
+        if line.dots:
+            dotted = _dot_pitch(line, image.x1 - _COLUMN_TOLERANCE)
+            if found["color"] is not None:
+                dotted = "it has both a color word and pitch dots"
+            if isinstance(dotted, str):
+                self.errors.at(
+                    line,
+                    f"{where}: cannot read its pitch dots: {dotted}; print the registration sheet again from Fabrary",
+                )
+                return
+            pitch = dotted
+        block.pictured.append(
+            PicturedChange(
+                count=int(found["count"]),
+                action=ChangeAction(found["sign"]),
+                pitch=pitch,
+                page=line.page,
+                where=str(line),
+                text=line.text,
+                image_box=(image.x0, image.x1, image.top, image.bottom),
+            )
+        )
+
     def change(self, block: _Block, line: _Line) -> None:
         where = f"matchup {block.name!r}: change line {line.text!r}"
         if line.images:
-            self.errors.at(
-                line,
-                f"{where}: the card name is printed as an image (Fabrary does this "
-                "for names with letters its PDF font lacks, such as 'ō'); such "
-                "matchup lines can't be read yet",
-            )
+            self.pictured(block, line, where)
             return
         found = _CHANGE.fullmatch(line.text)
         if found is None or int(found["count"]) < 1:
@@ -1167,6 +1315,8 @@ class _MatchupParser:
             pitch = dotted
         if name in PURPLE_CARD_NAMES and pitch in {Pitch.WHITE, Pitch.BLUE}:
             pitch = Pitch.PURPLE
+        if name in YELLOW_PITCHLESS_NAMES and pitch is Pitch.YELLOW:
+            pitch = Pitch.WHITE
         block.changes.append(
             MatchupChange(
                 key=CardKey(name, pitch),
@@ -1198,17 +1348,18 @@ def _known_color(color: tuple[float, ...]) -> Pitch | None:
     return None
 
 
-def _dot_pitch(line: _Line) -> Pitch | str:
+def _dot_pitch(line: _Line, after: float | None = None) -> Pitch | str:
     """Return the pitch a line's dots give (their number), or the problem.
 
-    The dots must start at or after the line's last word (Fabrary places them
+    The dots must start at or after ``after`` (default: the line's last word;
+    a name image's right edge, less the kerning allowance, for an image line) (Fabrary places them
     from a kerned width estimate, so they may overlap it), be in one run, be
     1 to 4 and share one color. A color known for another number of dots
     is a problem; an unknown color (purple is unseen) leaves the number
     alone to decide.
     """
     dots = line.dots
-    if dots[0].x0 < line.last_word:
+    if dots[0].x0 < (line.last_word if after is None else after):
         return "they are not after the card name"
     if any(
         not -_DOT_ROUNDNESS <= right.x0 - left.x1 <= _DOT_SPACING
@@ -1283,7 +1434,20 @@ def parse_pdf_pages(pages: Sequence[PdfPage]) -> FabraryPdfExport:
     warnings: list[str] = []
     lines = sheet.lines(warnings)
     return FabraryPdfExport(
-        hero=sheet.hero, lines=lines, matchups=matchups, warnings=tuple(warnings)
+        hero=sheet.hero,
+        lines=lines,
+        matchups=matchups,
+        warnings=tuple(warnings),
+        hero_image_box=(
+            None
+            if sheet.hero_image is None
+            else (
+                sheet.hero_image.x0,
+                sheet.hero_image.x1,
+                sheet.hero_image.top,
+                sheet.hero_image.bottom,
+            )
+        ),
     )
 
 
@@ -1480,6 +1644,25 @@ def _bucket(pitch: Pitch) -> tuple[Pitch, ...]:
     return (pitch,)
 
 
+def _pdf_hero(pdf: FabraryPdfExport, text_hero: str) -> str:
+    """Return the PDF's hero name for the comparison with the txt's.
+
+    A hero drawn as an image is the txt's hero when its reading equals it
+    after ``normalize_name`` (and the PDF font can't print it); unread, the
+    txt's hero (as sheet images do); a reading that doesn't fit is shown.
+    """
+    if pdf.hero_image_box is None:
+        return pdf.hero
+    reading = pdf.hero_image_text
+    if reading is None:
+        return text_hero
+    if not printed_as_text(text_hero) and normalize_name(reading) == normalize_name(
+        text_hero
+    ):
+        return text_hero
+    return f"{IMAGE_NAME.removesuffix(')')} reading {reading!r})"
+
+
 def compare_decklists(
     pdf: FabraryPdfExport, text: FabraryTextExport
 ) -> DecklistComparison:
@@ -1530,5 +1713,7 @@ def compare_decklists(
         if pdf_count != text_count
     )
     return DecklistComparison(
-        pdf_hero=pdf.hero, text_hero=text.hero, differences=differences
+        pdf_hero=_pdf_hero(pdf, text.hero),
+        text_hero=text.hero,
+        differences=differences,
     )

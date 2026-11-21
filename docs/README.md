@@ -67,7 +67,17 @@ protected sets, rule id and label). Action functions take `(config, action, ctx)
 `engine.actions` has `apply_concrete_swap`, `apply_add_cut` and `apply_tag_swap` (walk rules in `engine.pickers`),
 `engine.loadout_actions` has `apply_zone_change`, `apply_hands_change` and `apply_modular_change` (checked with
 `loadout.validate`). An action is checked before it is applied; a shortfall or refusal adds an
-`action.not_fully_applied` Error flag. The resolver (#15) calls them in rule order.
+`action.not_fully_applied` Error flag. A zone change always applies: a worn modular item moves to another free zone
+or drops out with a `loadout.modular_dropped` Warning.
+
+`engine.matching`: `applies(rule, hero, hero_tags, hero_card)` and `applicable_rules(rules, matchup, tags, cards)`
+(the enabled general rules matching the hero and the enabled hero rules, each in priority order), `rule_label(rule)`
+(the name, else an action summary; flags use it) and `protected_set(hero_rules, tags)` (a `ProtectedSet` of cards,
+zones, hands and modular items general rules must leave alone; `core` protects against cuts only).
+`engine.resolve`: `resolve(start, ResolveInputs(decklist, cards, tags, rules, matchup))` runs the general rules, then
+the hero rules, from the default configuration (`resolve_phases` also returns the state after the general phase).
+General actions touching a protected item are skipped with an Info `resolve.protected_skip` flag; a hero concrete cut
+of a core card is skipped with a `resolve.core_cut_skipped` Warning. Validation and stacking flags are #16.
 
 ## Running the app
 

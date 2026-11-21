@@ -249,6 +249,10 @@ your priority order, then hero-specific rules, then validation. The same inputs 
 
 What the Fabrary matchup import creates: concrete swaps, plus loadout changes for equipment and weapon lines.
 
+A loadout change that fills a zone a worn modular item sits in always applies: the modular item moves to another free
+zone, or drops out of the loadout with a Warning when none is free. A protected modular item does not protect the zone
+it sits in (owner decision 2026-11-20).
+
 **Conditions and scope**
 
 * General rules need a condition: opponent tags, classes/talents, or both ("vs. any arcane-heavy hero"). A hero matches

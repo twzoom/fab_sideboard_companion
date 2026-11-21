@@ -8,7 +8,12 @@ import pytest
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import EquipZone, FlagLevel
-from fab_sideboard_companion.domain.loadout import Loadout, assign_modular
+from fab_sideboard_companion.domain.flags import fingerprint_of
+from fab_sideboard_companion.domain.loadout import (
+    MODULAR_SUBJECT,
+    Loadout,
+    assign_modular,
+)
 from fab_sideboard_companion.domain.rules import (
     HandsChange,
     ModularChange,
@@ -18,6 +23,7 @@ from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.actions import NOT_FULLY_APPLIED
 from fab_sideboard_companion.engine.config import ActionContext, Configuration
 from fab_sideboard_companion.engine.loadout_actions import (
+    MODULAR_DROPPED,
     apply_hands_change,
     apply_modular_change,
     apply_zone_change,
@@ -34,6 +40,7 @@ CHEST_2 = CardKey("Aether Ironweave")
 ARMS = CardKey("Aether Bindings of the Third Age")
 LEGS = CardKey("Achilles Accelerator")
 PLATING = CardKey("Adaptive Plating")  # modular
+DISSOLVER = CardKey("Adaptive Dissolver")  # modular, sorts before Plating
 ANOTHOS = CardKey("Anothos")  # 2H hammer
 TALISHAR = CardKey("Talishar, the Lost Prince")  # 2H
 BALL_BREAKER = CardKey("Ball Breaker")  # 1H
@@ -49,6 +56,7 @@ POOL = {
     ARMS: 1,
     LEGS: 1,
     PLATING: 1,
+    DISSOLVER: 1,
     ANOTHOS: 1,
     TALISHAR: 1,
     BALL_BREAKER: 2,
@@ -173,12 +181,54 @@ def test_zone_change_moves_modular(card_db: CardDatabase) -> None:
     assert not result.flags
     assert result.loadout.head == HEAD
     assert assign_modular(result.loadout).placed == ((PLATING, EquipZone.LEGS),)
-    # With no other free zone the change is refused.
+    # With no other free zone the plating drops out, with a warning.
     full, ctx = setup(
         card_db, Loadout(chest=CHEST, arms=ARMS, legs=LEGS, modular=(PLATING,))
     )
     result = apply_zone_change(full, ZoneChange(zone=EquipZone.HEAD, item=HEAD), ctx)
-    assert refused(full, result)
+    assert result.loadout == Loadout(head=HEAD, chest=CHEST, arms=ARMS, legs=LEGS)
+    (flag,) = result.flags
+    assert flag.level is FlagLevel.WARNING
+    assert flag.code == MODULAR_DROPPED
+    assert flag.subject == MODULAR_SUBJECT
+    assert flag.fingerprint == fingerprint_of(
+        MODULAR_DROPPED,
+        {
+            "rule": "rule-1",
+            "zone": "head",
+            "dropped": [PLATING],
+        },
+    )
+
+
+def test_zone_change_drops_only_unplaced_modular(card_db: CardDatabase) -> None:
+    # Two worn modular items, free zones head and legs; filling head leaves one.
+    config, ctx = setup(
+        card_db, Loadout(chest=CHEST, arms=ARMS, modular=(DISSOLVER, PLATING))
+    )
+    assert not assign_modular(config.loadout).unplaced
+    change = ZoneChange(zone=EquipZone.HEAD, item=HEAD)
+    result = apply_zone_change(config, change, ctx)
+    assert result.loadout.modular == (DISSOLVER,)
+    assert assign_modular(result.loadout).placed == ((DISSOLVER, EquipZone.LEGS),)
+    (flag,) = result.flags
+    assert flag.code == MODULAR_DROPPED
+    assert flag.fingerprint == fingerprint_of(
+        MODULAR_DROPPED, {"rule": "rule-1", "zone": "head", "dropped": [PLATING]}
+    )
+    assert apply_zone_change(config, change, ctx) == result
+
+
+def test_zone_change_not_blamed_for_existing_overflow(card_db: CardDatabase) -> None:
+    # Already no room for the plating: the change drops nothing; validate refuses.
+    config, ctx = setup(
+        card_db,
+        Loadout(head=HEAD, chest=CHEST, arms=ARMS, legs=LEGS, modular=(PLATING,)),
+    )
+    result = apply_zone_change(
+        config, ZoneChange(zone=EquipZone.CHEST, item=CHEST_2), ctx
+    )
+    assert refused(config, result)
 
 
 def test_modular_wear_needs_free_zone(card_db: CardDatabase) -> None:

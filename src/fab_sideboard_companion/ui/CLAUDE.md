@@ -47,7 +47,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   `views.with_side` keeps its pair argument for the loadout's equipment.
 - Review order (#63): both reviews have a Deck section first: "Deck settings" expander (the PDF split mode radio,
   key `review_split_mode`, labels `changes.sync.SPLIT_MODE_TITLES`, disabled with "Only decklist registration pdf
-  imports use this." when there is no PDF), the deck changes and info list, then a collapsed "Import log" expander;
+  imports use this." when there is no PDF), the deck changes and info list, then a collapsed "Import log" expander (`services.export_diff`: every card of the export, both reviews);
   then Default loadout, Decklist changes (sync), Check these, and "Main and sideboard" only when `staged.split_mode`
   is not INFER (also the "No changes" expander). The radio calls `flow.choose_split_mode`: it stores
   `state.SPLIT_CHOICE` (a flow key) and re-stages the same target with it, which drops split edits, loadout picks and

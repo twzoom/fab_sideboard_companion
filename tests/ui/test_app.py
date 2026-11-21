@@ -1026,11 +1026,14 @@ PDF_SHEET = [
 SPLIT_RADIO = "review_split_mode"
 
 
-def pdf_only(monkeypatch: pytest.MonkeyPatch) -> None:
+def pdf_only(
+    monkeypatch: pytest.MonkeyPatch,
+    sheet: list[tuple[int, str, SheetColumn]] | None = None,
+) -> None:
     """Make the next "Read exports" read a decklist registration pdf of the sample deck."""
     lines = tuple(
         PdfCardLine(name=name, count=count, column=column, page=1, line=number)
-        for number, (count, name, column) in enumerate(PDF_SHEET, start=1)
+        for number, (count, name, column) in enumerate(sheet or PDF_SHEET, start=1)
     )
     hero = "Dorinthea Ironsong"
     parsed = ParsedExports(
@@ -1048,10 +1051,14 @@ def new_pdf_review(monkeypatch: pytest.MonkeyPatch) -> AppTest:
     return paste(start(), "pdf")
 
 
-def sync_pdf_review(monkeypatch: pytest.MonkeyPatch, text: str) -> tuple[AppTest, int]:
+def sync_pdf_review(
+    monkeypatch: pytest.MonkeyPatch,
+    text: str,
+    sheet: list[tuple[int, str, SheetColumn]] | None = None,
+) -> tuple[AppTest, int]:
     deck_id = saved_deck(text)
     app = open_deck(deck_id)
-    pdf_only(monkeypatch)
+    pdf_only(monkeypatch, sheet)
     app.sidebar.button[0].click().run()
     app = paste(app, "pdf")
     app = click(app, "Continue")
@@ -1159,7 +1166,78 @@ def test_sync_review_import_log(
     sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     sync, _ = sync_pdf_review(monkeypatch, text_export())
-    assert any(e.label.startswith("Import log") for e in sync.expander)
+    log = next(e for e in sync.expander if e.label.startswith("Import log"))
+    assert "every card of the export" in log.label
+    # A card the sync does not change is listed too.
+    assert any("Blood on Her Hands" in m.value for m in log.markdown)
+
+
+def test_no_changes_review_import_log_not_empty(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    text = text_export()
+    app = open_deck(saved_deck(text))
+    app.sidebar.button[0].click().run()
+    app = paste(app, text)
+    assert app.success[0].value.startswith("No changes.")
+    log = next(e for e in app.expander if e.label.startswith("Import log"))
+    assert not log.label.startswith("Import log · 0 lines")
+    assert any("Sink Below" in m.value for m in log.markdown)
+
+
+def test_sync_review_no_matchups_caption(
+    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fewer = [
+        (2, name, col) if name == "Sink Below" else (n, name, col)
+        for n, name, col in PDF_SHEET
+    ]
+    sync, _ = sync_pdf_review(monkeypatch, text_export(), fewer)
+    assert any(
+        c.value.startswith("The PDF has no matchups, so your saved split is kept.")
+        for c in sync.caption
+    )
+
+
+def test_stage_again_keeps_the_chosen_split_mode(
+    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app, deck_id = sync_pdf_review(monkeypatch, text_export())
+    app = pick_split_mode(app, PdfSplitMode.KEEP)
+    with get_session(get_engine(services.db_path())) as session:
+        repo.set_loadout_choice(session, repo.get_deck(session, deck_id), {TALISHAR: 1})
+        session.commit()
+    app = click(answer_loadout(app, "Confirm sync"), "Confirm sync")
+    assert "changed since this sync was staged" in app.error[0].value
+    app = click(app, "Stage again")
+    assert app.session_state[state.SPLIT_CHOICE] is PdfSplitMode.KEEP
+    assert app.session_state[state.STAGED].split_mode is PdfSplitMode.KEEP
+
+
+def test_new_import_clears_the_chosen_split_mode(
+    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = pick_split_mode(new_pdf_review(monkeypatch), PdfSplitMode.KEEP)
+    assert app.session_state[state.SPLIT_CHOICE] is PdfSplitMode.KEEP
+    app = click(app, "Cancel")
+    app = paste(import_page(), text_export())
+    assert app.session_state[state.SPLIT_CHOICE] is None
+    assert app.radio(key=SPLIT_RADIO).value is PdfSplitMode.INFER
+
+
+def test_choice_screen_staging_clears_the_chosen_split_mode(
+    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app, _ = sync_pdf_review(monkeypatch, text_export())
+    app = pick_split_mode(app, PdfSplitMode.KEEP)
+    app.session_state[state.SPLIT_CHOICE] = PdfSplitMode.KEEP
+    app = click(app, "Cancel")
+    app.session_state[state.SPLIT_CHOICE] = PdfSplitMode.KEEP  # a leftover
+    app.sidebar.button[0].click().run()
+    app = paste(app, "pdf")
+    app = click(app, "Continue")
+    assert app.session_state[state.SPLIT_CHOICE] is None
+    assert app.session_state[state.STAGED].split_mode is PdfSplitMode.INFER
 
 
 def test_deck_settings_under_title(

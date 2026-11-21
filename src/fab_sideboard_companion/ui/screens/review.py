@@ -80,11 +80,9 @@ def _deck_settings(staged: StagedSync) -> None:
 
 
 def _import_log(staged: StagedSync, decklist: DeckList) -> None:
-    diff = services.review_diff(staged, decklist)
-    staged_lines = set(services.review_diff(staged, staged.decklist).human_summary())
-    summary = diff.human_summary()
-    what = "every card of the export" if staged.is_new else "what the export changes"
-    with st.expander(f"Import log · {len(summary)} lines: {what}"):
+    staged_lines = set(services.export_diff(staged.decklist).human_summary())
+    summary = services.export_diff(decklist).human_summary()
+    with st.expander(f"Import log · {len(summary)} lines: every card of the export"):
         st.markdown(
             "\n".join(_line(text, staged_lines) for text in summary),
             unsafe_allow_html=True,
@@ -251,10 +249,16 @@ def _draw_sync(staged: StagedSync) -> None:
     if _has_pdf(staged):
         st.markdown(f"**{plain(staged.split_label)}**")
         if _inferred(staged):
-            st.caption(
-                "Moves come from the PDF's matchups. To set them by hand, choose "
-                "Keep my saved split in Deck settings above."
-            )
+            if staged.pdf_has_matchups:
+                st.caption(
+                    "Moves come from the PDF's matchups. To set them by hand, choose "
+                    "Keep my saved split in Deck settings above."
+                )
+            else:
+                st.caption(
+                    "The PDF has no matchups, so your saved split is kept. To set it "
+                    "by hand, choose Keep my saved split in Deck settings above."
+                )
         else:
             st.caption(
                 "This deck's PDF split mode, set in Deck settings. Moves are "

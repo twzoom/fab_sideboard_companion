@@ -505,6 +505,11 @@ def review_diff(staged: StagedSync, decklist: DeckList) -> DecklistDiff:
     return diff(previous, decklist)
 
 
+def export_diff(decklist: DeckList) -> DecklistDiff:
+    """Return ``decklist`` against an empty one: every card of the export, "added"."""
+    return diff(DeckList(decklist.hero, _cards()), decklist)
+
+
 def is_unchanged(staged: StagedSync, decklist: DeckList) -> bool:
     """Return whether the review has nothing to show: "No changes"."""
     return staged.is_empty and decklist == staged.decklist

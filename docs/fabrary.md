@@ -234,7 +234,9 @@ Crown of Reflection 1 in the sideboard; every matchup gives a default size of 63
 everything starts in main. On later syncs from a re-pasted text export the last approved split carries over, and
 only new or changed cards are asked about (added copies go to main; removed copies come out of the sideboard
 first, then main: 2 main + 1 side, now 2 copies, is 2 main; owner decision 2026-11-13); a sync from a new PDF
-export infers the split again and proposes the differences as staged changes (owner decision 2026-11-13).
+export infers the split again and proposes the differences as staged changes (owner decision 2026-11-13), unless
+the PDF has no matchups: then the last approved split carries over and the review says so (owner decision
+2026-11-17).
 
 Implementation: `importers/fabrary/deck.py` (`deck_from_exports`). A matchup line naming an unknown card, a card
 not in the decklist, more copies than the decklist has, or more cuts than main can hold fails the import (the line
@@ -282,7 +284,7 @@ Kept in case Fabrary grants access later.
 - Captures (HAR files, the raw `getDeck` JSON) contain user ids, and HARs can hold more. They stay out of the repo.
 - Fixture text exports get the placeholder deck id in their footer instead of the real link.
 - Someone else's public deck exports without its sideboard information, so its PDF has no matchups to infer a
-  split from: everything starts in main and the user moves sideboard cards by hand.
+  split from: on a first import everything starts in main and the user moves sideboard cards by hand.
 - Fixture PDFs must have the name, GEM ID and pronouns removed (re-export with those profile fields blank, or
   redact) before they are committed.
 - `cindra_dots.pdf` is put together, not exported: pages 1-2 of the committed `cindra_overflow.pdf` and page 3

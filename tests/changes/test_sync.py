@@ -552,14 +552,16 @@ def test_pdf_split_mode_keep(session: Session, db: CardDatabase) -> None:
 def test_pdf_without_matchups_has_its_own_label(
     session: Session, db: CardDatabase
 ) -> None:
-    """INFER with a PDF without matchups puts everything in main: say so."""
+    """INFER with a PDF without matchups keeps the saved split (existing deck)."""
     deck_id = make_deck(session, db, "My deck")
     sync_into(session, db, pdf_parsed(SINK_SIDE), SyncTarget(deck_id))
     staged = stage_sync(session, db, pdf_parsed(), SyncTarget(deck_id))
     assert staged.split_mode is PdfSplitMode.INFER
     assert not staged.pdf_has_matchups
-    assert staged.split_label == "Split: the PDF has no matchups, everything in main"
-    assert staged.diff.moves == (Move(SINK, SIDE, MAIN, 1),)
+    assert staged.split_label == (
+        "Split: kept from your saved split (the PDF has no matchups)"
+    )
+    assert not staged.diff.moves
     new = stage_sync(session, db, pdf_parsed(), NEW_DECK)
     assert new.split_label == "Split: the PDF has no matchups, everything in main"
     with_matchups = stage_sync(session, db, pdf_parsed(SINK_SIDE), NEW_DECK)
@@ -1200,3 +1202,22 @@ def test_pdf_sync_proposes_split_deck1(
     assert latest_version(session, deck, db).sideboard == Counter(side)
     assert deck.card_db_version == db.version
     assert decode_choice(deck.default_loadout_choice) == Counter(choice)
+
+
+def test_pdf_without_matchups_keeps_split_in_infer_mode(
+    session: Session, db: CardDatabase
+) -> None:
+    deck_id = make_deck(session, db, "My deck", link=LINK)
+    sync_into(session, db, pdf_parsed(SINK_SIDE), SyncTarget(deck_id))
+    staged = stage_sync(session, db, pdf_parsed(), SyncTarget(deck_id))
+    assert staged.split_mode is PdfSplitMode.INFER
+    assert staged.decklist.side_cards == Counter({SINK: 1})
+    assert staged.diff.is_empty
+
+
+def test_first_import_pdf_without_matchups_all_main(
+    session: Session, db: CardDatabase
+) -> None:
+    staged = stage_sync(session, db, pdf_parsed(), NEW_DECK)
+    assert not staged.decklist.side_cards
+    assert staged.split_label == "Split: the PDF has no matchups, everything in main"

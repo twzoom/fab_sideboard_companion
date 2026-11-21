@@ -30,8 +30,9 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
   option (unknown ids ignored). Hero-change support stays in `stage_sync`/`confirm_sync` (and its tests) but is
   hidden: `stage_sync` refuses another hero unless `allow_hero_change=True` (keyword-only, only those tests pass
   it); don't add other-hero decks to the choice.
-- Split mode: a PDF sync of an existing deck passes `keep_split=deck.pdf_split_mode is KEEP` to `build_deck`; a new
-  deck always infers. `StagedSync.split_mode` (None without a PDF), `.pdf_has_matchups` and `.split_label` feed
+- Split mode: a PDF sync of an existing deck passes `keep_split=KEEP or (INFER and the PDF has no matchups)` to
+  `build_deck` (owner 2026-11-17; `split_mode` stays INFER, `split_label` says "kept from your saved split (the PDF
+  has no matchups)"); a new deck always infers (no matchups: everything in main). `StagedSync.split_mode` (None without a PDF), `.pdf_has_matchups` and `.split_label` feed
   the review. KEEP gives only carry-over notes (dropped like a text sync's): no `UNUSED_SIDEBOARD`/`SIZE_MISMATCH`
   (owner decision 2026-11-13). The stale check compares `pdf_split_mode` only for a stage with a
   PDF (`split_mode` set).

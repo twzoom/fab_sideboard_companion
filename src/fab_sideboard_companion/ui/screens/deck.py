@@ -33,7 +33,8 @@ _SPLIT_MODES = {
 _SPLIT_CAPTIONS = {
     PdfSplitMode.INFER: (
         "A PDF sync works out main and sideboard again from the PDF's matchups; "
-        "the review shows the moves as proposals."
+        "the review shows the moves as proposals. A PDF without matchups keeps "
+        "your saved split."
     ),
     PdfSplitMode.KEEP: (
         "A PDF sync works like a text sync: added copies and new cards go to "

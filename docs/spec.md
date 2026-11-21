@@ -143,7 +143,8 @@ only way in, for new decks and syncs alike (see Import target).
    main/sideboard split carries over; new cards and changed counts are placed in the sync review (added copies go to
    main; removed copies come out of the sideboard first, then main). After a PDF export, the deck's **PDF split mode**
    decides: *infer* (the default) infers the split again from the PDF's matchups and proposes the differences as staged
-   changes for you to confirm; *keep* keeps the last approved split exactly as a text export does, and the PDF's
+   changes for you to confirm (a PDF with no matchup pages keeps the last approved split, like *keep*, and the review
+   says why); *keep* keeps the last approved split exactly as a text export does, and the PDF's
    matchups are only checked, not used for the split. You set the mode on the deck page; the review says which one was
    used. A new deck always infers. Nothing changes until you finish the sync review (see Change handling); the approved
    decklist then becomes a new deck version. Matchups are never re-imported: a re-dropped PDF's matchups serve only the

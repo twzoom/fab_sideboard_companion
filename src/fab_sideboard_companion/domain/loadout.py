@@ -343,6 +343,12 @@ class _Displacing:
     chain: bool
 
 
+def or_list(items: Iterable[object]) -> str:
+    """Join items as "A", "A or B" or "A, B or C" (no Oxford comma)."""
+    *init, last = [str(item) for item in items] or [""]
+    return f"{', '.join(init)} or {last}" if init else last
+
+
 def _move_text(move: _Displacing, slot: str) -> str:
     how = "shifting modular items so " if move.chain else "moving "
     verb = " moves" if move.chain else ""
@@ -358,7 +364,7 @@ def _empty_slot_flag(
     moves = sorted(displacing)
     parts: list[str] = []
     if cards:
-        parts.append(f"{', '.join(map(str, cards))} could fill it")
+        parts.append(f"{or_list(cards)} could fill it")
     parts.extend(_move_text(move, slot) for move in moves)
     condition: dict[str, object] = {"slot": slot, "candidates": cards}
     if moves:
@@ -377,8 +383,7 @@ def _unused_quiver_flag(bow: CardKey, candidates: set[CardKey]) -> Flag:
     return Flag.create(
         FlagLevel.WARNING,
         UNUSED_QUIVER,
-        f"{bow} is equipped without a quiver, but {', '.join(map(str, cards))} "
-        "could sit beside it",
+        f"{bow} is equipped without a quiver, but {or_list(cards)} could sit beside it",
         QUIVER_SUBJECT,
         condition={"bow": bow, "candidates": cards},
     )

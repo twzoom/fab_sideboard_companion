@@ -1,10 +1,10 @@
 """The resolution pass: apply a matchup's rules to a starting configuration.
 
 ``resolve`` follows the spec's "Resolution order" (steps 1 to 4; step 5, the
-validation, is ``engine.validate``, joined with the stacking warnings by the
-``resolve_matchup`` of plan 3). The caller supplies the default configuration; the pass
-then runs the matchup's enabled general rules that match its hero by priority
-(ties by id), then its enabled hero-specific rules by priority. Each rule's
+validation, is ``engine.validate``, joined with the stacking warnings by
+``resolve_matchup`` (#16)). The caller supplies the default configuration; the
+pass then runs the matchup's enabled general rules that match its hero by
+priority (ties by id), then its enabled hero-specific rules by priority. Each rule's
 actions run in order through their action functions, which check an action
 before applying it, so nothing is undone later. The result is deterministic.
 
@@ -22,8 +22,9 @@ picks a core card to cut).
 ``resolve_traced`` also records an ``AppliedRule`` per rule at least one of whose
 actions ran (its touched cards and tags, in application order), which
 ``engine.stacking`` turns into stacking warnings; ``resolve_phases`` and
-``resolve`` are wrappers over it. ``resolve(start, ResolveInputs(...))`` bundles the deck, card data, tags, rules
-and matchup (a plain argument list would be too long for the lint rules).
+``resolve`` are wrappers over it. ``resolve(start, ResolveInputs(...))`` bundles
+the deck, card data, tags, rules and matchup (a plain argument list would be too
+long for the lint rules).
 
 Flag conditions hold the rule id and the protected items, never an action's
 index, so reordering a rule's actions keeps an acknowledgment.
@@ -296,7 +297,7 @@ def resolve_traced(start: Configuration, inputs: ResolveInputs) -> TracedResolut
 def resolve_phases(
     start: Configuration, inputs: ResolveInputs
 ) -> tuple[Configuration, Configuration]:
-    """Resolve the matchup; return the state after the general phase and the final one."""
+    """Resolve the matchup; return the state after the general phase and the last."""
     traced = resolve_traced(start, inputs)
     return traced.after_general, traced.config
 

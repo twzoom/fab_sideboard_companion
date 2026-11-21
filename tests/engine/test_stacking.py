@@ -16,7 +16,7 @@ from fab_sideboard_companion.engine.stacking import (
     StackingFlag,
     stacking_flags,
 )
-from tests.engine.test_resolve import (
+from tests.engine.helpers import (
     AURORA,
     FLARE,
     LIGHTNING,

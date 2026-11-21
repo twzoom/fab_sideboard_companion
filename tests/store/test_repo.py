@@ -39,7 +39,6 @@ from fab_sideboard_companion.store.repo import (
     add_version,
     create_deck,
     delete_deck,
-    find_deck_by_link,
     find_decks_by_link,
     get_deck,
     get_pitch_display,
@@ -165,13 +164,13 @@ def test_deck_reloads_last_state(tmp_path: Path, card_db: CardDatabase) -> None:
     with get_session(get_engine(db_file)) as session:
         loaded = get_deck(session, saved_id)
         assert [d.id for d in list_decks(session)] == [saved_id]
-        assert find_deck_by_link(session, LINK) is loaded
+        assert find_decks_by_link(session, LINK) == [loaded]
         assert loaded.hero_key == DASH
         assert loaded.format is Format.CC
         assert latest_version(session, loaded, card_db) == second_list(card_db)
 
 
-def test_find_deck_by_link(session: Session, card_db: CardDatabase) -> None:
+def test_find_decks_by_link(session: Session, card_db: CardDatabase) -> None:
     linked = new_deck(session, card_db, "Linked")
     unlinked_id = deck_id(new_deck(session, card_db, "Unlinked"))
     set_link(session, linked, LINK)
@@ -179,10 +178,8 @@ def test_find_deck_by_link(session: Session, card_db: CardDatabase) -> None:
     session.commit()
     session.expunge_all()
 
-    found = find_deck_by_link(session, LINK)
-    assert found is not None
-    assert found.id == linked_id
-    assert find_deck_by_link(session, OTHER_LINK) is None
+    assert [d.id for d in find_decks_by_link(session, LINK)] == [linked_id]
+    assert find_decks_by_link(session, OTHER_LINK) == []
     assert get_deck(session, unlinked_id).fabrary_link is None
 
 
@@ -324,7 +321,7 @@ def test_delete_deck_cascades(session: Session, card_db: CardDatabase) -> None:
     cards = session.exec(select(DeckVersionCard)).all()
     assert cards
     assert {card.version_id for card in cards} == {version.id for version in versions}
-    assert find_deck_by_link(session, LINK) is None
+    assert find_decks_by_link(session, LINK) == []
     assert latest_version(session, get_deck(session, keep_id), card_db) == (
         first_list(card_db)
     )
@@ -528,7 +525,6 @@ def test_two_decks_may_share_a_link(session: Session, card_db: CardDatabase) -> 
     other.fabrary_link = LINK
     session.add(other)
     session.commit()
-    assert find_deck_by_link(session, LINK) is not None
     assert len(find_decks_by_link(session, LINK)) == 2
 
 
@@ -549,7 +545,7 @@ def test_find_decks_by_link_orders_by_modified_at(
     session.flush()
     found = find_decks_by_link(session, LINK)
     assert [d.name for d in found] == ["New", "High", "Low", "Old"]
-    assert find_deck_by_link(session, LINK) is new
+    assert found[0] is new
     assert find_decks_by_link(session, OTHER_LINK) == []
 
 
@@ -616,18 +612,6 @@ def test_every_deck_writer_stamps_modified_at(
     assert deck.modified_at == later
 
 
-def test_set_link_stamps_the_deck_it_takes_the_link_from(
-    session: Session, card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    holder = new_deck(session, card_db, "A")
-    taker = new_deck(session, card_db, "B")
-    set_link(session, holder, LINK)
-    later = datetime(2032, 1, 1, tzinfo=UTC)
-    monkeypatch.setattr(repo, "_now", lambda: later)
-    assert set_link(session, taker, LINK) is holder
-    assert holder.modified_at == later
-
-
 def test_set_fabrary_name_refuses_a_blank_name(
     session: Session, card_db: CardDatabase
 ) -> None:
@@ -640,35 +624,30 @@ def test_set_fabrary_name_refuses_a_blank_name(
     assert deck.fabrary_name is None
 
 
-@pytest.mark.parametrize("taker_is_lower", [True, False])
-def test_set_link_takes_it_from_the_other_holder(
-    session: Session, card_db: CardDatabase, *, taker_is_lower: bool
+def test_set_link_keeps_other_decks_links(
+    session: Session, card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    lower = new_deck(session, card_db, "Lower")
-    higher = new_deck(session, card_db, "Higher")
-    taker, holder = (lower, higher) if taker_is_lower else (higher, lower)
-    set_link(session, taker, OTHER_LINK)
+    holder = new_deck(session, card_db, "Holder")
+    taker = new_deck(session, card_db, "Taker")
     set_link(session, holder, LINK)
-    session.commit()
-
-    taker_id, holder_id = deck_id(taker), deck_id(holder)
-
-    assert set_link(session, taker, LINK) is holder
-    session.commit()
-    session.expunge_all()
-    assert get_deck(session, taker_id).fabrary_link == LINK
-    assert get_deck(session, holder_id).fabrary_link is None
-    assert find_deck_by_link(session, OTHER_LINK) is None
+    stamp = holder.modified_at
+    later = datetime(2032, 1, 1, tzinfo=UTC)
+    monkeypatch.setattr(repo, "_now", lambda: later)
+    assert set_link(session, taker, LINK) is None
+    assert holder.fabrary_link == LINK
+    assert holder.modified_at == stamp
+    assert taker.modified_at == later
+    assert find_decks_by_link(session, LINK) == [taker, holder]
 
 
 def test_set_link_own_link_or_none(session: Session, card_db: CardDatabase) -> None:
     deck = new_deck(session, card_db)
-    assert set_link(session, deck, LINK) is None
-    assert set_link(session, deck, LINK) is None
+    set_link(session, deck, LINK)
+    set_link(session, deck, LINK)
     assert deck.fabrary_link == LINK
-    assert set_link(session, deck, None) is None
+    set_link(session, deck, None)
     session.commit()
-    assert find_deck_by_link(session, LINK) is None
+    assert find_decks_by_link(session, LINK) == []
     assert get_deck(session, deck_id(deck)).fabrary_link is None
 
 
@@ -695,39 +674,11 @@ def test_set_link_rejects_a_non_canonical_link(
 
 
 @pytest.mark.parametrize("link", NOT_DECK_IDS)
-def test_find_deck_by_link_rejects_a_non_canonical_link(
+def test_find_decks_by_link_rejects_a_non_canonical_link(
     session: Session, link: str
 ) -> None:
     with pytest.raises(ValueError, match="not a Fabrary deck id"):
-        find_deck_by_link(session, link)
-
-
-def test_link_swap_in_one_transaction(session: Session, card_db: CardDatabase) -> None:
-    first = new_deck(session, card_db, "A")
-    second = new_deck(session, card_db, "B")
-    set_link(session, first, LINK)
-    set_link(session, second, OTHER_LINK)
-    session.commit()
-
-    assert set_link(session, first, OTHER_LINK) is second
-    assert set_link(session, second, LINK) is None
-    session.commit()
-    assert (first.fabrary_link, second.fabrary_link) == (OTHER_LINK, LINK)
-
-
-def test_link_chain_in_one_transaction(session: Session, card_db: CardDatabase) -> None:
-    a, b, c = (new_deck(session, card_db, name) for name in "ABC")
-    for deck, link in ((a, LINK), (b, OTHER_LINK), (c, THIRD_LINK)):
-        set_link(session, deck, link)
-    session.commit()
-
-    # A takes B's link while B takes C's: C ends up without one.
-    assert set_link(session, a, OTHER_LINK) is b
-    assert set_link(session, b, THIRD_LINK) is c
-    session.commit()
-    session.expunge_all()
-    links = {deck.name: deck.fabrary_link for deck in list_decks(session)}
-    assert links == {"A": OTHER_LINK, "B": THIRD_LINK, "C": None}
+        find_decks_by_link(session, link)
 
 
 def test_session_is_usable_after_a_rolled_back_integrity_error(
@@ -742,9 +693,9 @@ def test_session_is_usable_after_a_rolled_back_integrity_error(
         session.flush()
     session.rollback()
 
-    assert set_link(session, other, LINK) is holder
+    set_link(session, other, LINK)
     session.commit()
-    assert [deck.fabrary_link for deck in list_decks(session)] == [None, LINK]
+    assert [deck.fabrary_link for deck in list_decks(session)] == [LINK, LINK]
 
 
 def version_count_and_links(session: Session) -> tuple[int, list[str | None]]:

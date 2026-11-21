@@ -116,8 +116,6 @@ def confirm(
             f"Synced {result.deck_name}: no new version: the decklist is unchanged."
         )
     state.flash(Flash.SUCCESS, message)
-    if result.link_note is not None:
-        state.flash(Flash.INFO, result.link_note)
     state.drop_flow()
     state.open_deck(result.deck_id)
 

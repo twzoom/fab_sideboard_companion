@@ -61,8 +61,8 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _touch(deck: Deck) -> None:
-    """Stamp ``deck.modified_at`` (every writer of a deck calls this)."""
+def touch_deck(deck: Deck) -> None:
+    """Stamp ``deck.modified_at`` (every writer of a deck calls this, plans too)."""
     deck.modified_at = _now()
 
 
@@ -189,25 +189,10 @@ def find_decks_by_link(session: Session, link: str) -> list[Deck]:
     return list(session.exec(query).all())
 
 
-def find_deck_by_link(session: Session, link: str) -> Deck | None:
-    """Return the first of ``find_decks_by_link``, None when no deck has the link.
-
-    Raises:
-        ValueError: ``link`` is not a canonical deck id (``is_deck_id``).
-
-    """
-    decks = find_decks_by_link(session, link)
-    return decks[0] if decks else None
-
-
-def set_link(session: Session, deck: Deck, link: str | None) -> Deck | None:
+def set_link(session: Session, deck: Deck, link: str | None) -> None:
     """Give ``deck`` the Fabrary ``link`` (None clears its own); flush.
 
-    Another deck holding the link has it cleared first, and that deck is
-    returned (None when no other deck held it) so the caller can note it.
-    The clear is flushed before the link is set: SQLite checks UNIQUE per
-    statement, and one flush updating both decks fails when ``deck`` has the
-    lower id.
+    Other decks keep their links: several decks may share one.
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
@@ -215,20 +200,13 @@ def set_link(session: Session, deck: Deck, link: str | None) -> Deck | None:
 
     """
     check_session(session, deck)
-    deck_id = flushed_id(deck)
-    holder = None if link is None else find_deck_by_link(session, link)
-    if holder is not None and holder.id == deck_id:
-        return None
-    if holder is not None:
-        holder.fabrary_link = None
-        _touch(holder)
-        session.add(holder)
-        session.flush()
+    flushed_id(deck)
+    if link is not None:
+        _check_link(link)
     deck.fabrary_link = link
-    _touch(deck)
+    touch_deck(deck)
     session.add(deck)
     session.flush()
-    return holder
 
 
 def set_hero(session: Session, deck: Deck, hero: CardKey) -> None:
@@ -246,7 +224,7 @@ def set_hero(session: Session, deck: Deck, hero: CardKey) -> None:
     flushed_id(deck)
     deck.hero_name = hero.name
     deck.hero_pitch = hero.pitch.value
-    _touch(deck)
+    touch_deck(deck)
     session.add(deck)
     session.flush()
 
@@ -280,7 +258,7 @@ def update_deck(
         deck.format = deck_format
     if card_db_version is not None:
         deck.card_db_version = card_db_version
-    _touch(deck)
+    touch_deck(deck)
     session.add(deck)
     session.flush()
 
@@ -297,7 +275,7 @@ def set_fabrary_name(session: Session, deck: Deck, fabrary_name: str | None) -> 
     flushed_id(deck)
     _check_fabrary_name(fabrary_name)
     deck.fabrary_name = fabrary_name
-    _touch(deck)
+    touch_deck(deck)
     session.add(deck)
     session.flush()
 
@@ -312,7 +290,7 @@ def set_pdf_split_mode(session: Session, deck: Deck, mode: PdfSplitMode) -> None
     check_session(session, deck)
     flushed_id(deck)
     deck.pdf_split_mode = mode
-    _touch(deck)
+    touch_deck(deck)
     session.add(deck)
     session.flush()
 
@@ -354,7 +332,7 @@ def set_loadout_choice(
     check_session(session, deck)
     flushed_id(deck)
     deck.default_loadout_choice = encode_choice(choice)
-    _touch(deck)
+    touch_deck(deck)
     session.add(deck)
     session.flush()
 
@@ -379,7 +357,7 @@ def add_version(session: Session, deck: Deck, decklist: DeckList) -> DeckVersion
         )
         raise ValueError(msg)
     version = DeckVersion(deck_id=deck_id)
-    _touch(deck)
+    touch_deck(deck)
     session.add(deck)
     session.add(version)
     session.flush()

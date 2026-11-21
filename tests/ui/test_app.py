@@ -320,10 +320,9 @@ def test_link_held_by_another_hero_offers_only_a_new_deck(
     assert [b.label for b in app.main.button] == ["Import as a new deck", "Cancel"]
     app = click(app, "Import as a new deck")
     assert [t.value for t in app.title] == ["Review the new deck"]
-    assert any("loses the Fabrary link" in i.value for i in app.info)
     app = click(answer_loadout(app, "Create deck"), "Create deck")
     assert app.success[0].value.startswith("Created Latvia National Championship")
-    assert "Finalizing Deck loses the Fabrary link" in app.info[0].value
+    assert not app.info
     assert len(app.sidebar.radio(key=state.DECK_RADIO).options) == 2
 
 

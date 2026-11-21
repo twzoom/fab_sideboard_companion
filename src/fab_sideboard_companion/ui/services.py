@@ -445,9 +445,7 @@ def confirm_sync(
         )
         name = repo.get_deck(session, result.deck_id).name
         session.commit()
-    return Confirmed(
-        result.deck_id, name, staged.is_new, result.version_added, result.link_note
-    )
+    return Confirmed(result.deck_id, name, staged.is_new, result.version_added)
 
 
 # --- Review -------------------------------------------------------------------

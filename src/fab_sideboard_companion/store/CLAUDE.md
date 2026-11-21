@@ -22,7 +22,7 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   link; the `0005` downgrade refuses while two do). `Deck.fabrary_name` is the Fabrary name (nullable, separate from
   `name`); `Deck.modified_at` is the last saved change to the deck: every repo deck writer (`create_deck`,
   `update_deck`, `set_fabrary_name`, `set_hero`, `set_link`, `add_version`, `set_loadout_choice`, `set_pdf_split_mode`) stamps it via
-  `repo._touch` and the one clock `repo._now` (tests patch it); rule, tag and matchup edits (`plans.py`) do not.
+  `repo.touch_deck` and the one clock `repo._now` (tests patch it); the `plans.py` writers (tags, rules, matchups, acks) stamp it too.
   Raw SQL inserts into `deck` need `modified_at`.
 - DB access (`store/db.py`): path = argument > `FAB_SIDEBOARD_DB` > `platformdirs` user data dir `library.db`. An
   autouse fixture in `tests/conftest.py` points the env var at a tmp file: never touch the user folder, and never
@@ -43,10 +43,10 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   raises. Never after a failure.
 - Repository (`store/repo.py`): functions take the `Session` first, flush but never commit (the caller owns the
   transaction). A `deck` argument must be loaded in that same session (else `ValueError`): keep deck ids across
-  sessions and UI reruns, not `Deck` rows, and reload with `get_deck`. Move a link only via `set_link` (it does
-  the clear-flush-set order, kept until plan 2 of #61); `find_decks_by_link` lists every holder, newest `modified_at` first (`find_deck_by_link` = its first); links are canonical deck ids (`domain.deck_id.is_deck_id`). `create_deck` takes no
-  link: `set_link` applies the link rule and returns the deck it took the link from (for the sync review note); both
-  calls run in one caller-owned transaction. The newest version is the highest `DeckVersion.id`, never
+  sessions and UI reruns, not `Deck` rows, and reload with `get_deck`. Set a link via `set_link` (it
+  clears no other deck; links are canonical deck ids, `domain.deck_id.is_deck_id`); `find_decks_by_link` lists every
+  holder, newest `modified_at` first. `create_deck` takes no link or Fabrary name: `set_link` and `set_fabrary_name`
+  set them, in the caller's transaction. The newest version is the highest `DeckVersion.id`, never
   `imported_at`. Change the hero with `set_hero`, always followed by `add_version` in the same transaction (it
   requires the decklist's hero). Name/format/`card_db_version` change via `update_deck` (None = unchanged), the
   loadout choice via `set_loadout_choice`, the PDF split mode via `set_pdf_split_mode`; `latest_version_id` and

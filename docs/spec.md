@@ -175,18 +175,21 @@ only way in, for new decks and syncs alike (see Import target).
 
 **Import target (forked or copied decks).** The import box decides where an import goes; the open deck never does.
 
-* A saved deck holds the export's Fabrary link: the import syncs that deck, without asking. If that deck has another
-  hero, it is not synced: a sync never changes a deck's hero (on Fabrary a new hero means a new deck). A message names
-  the deck and both heroes, and the only answer offered is "import as a new deck": the new deck takes the link, and the
-  old deck loses it (with the usual note) and keeps everything else.
+* Exactly one saved deck with the export's hero holds the export's Fabrary link: the import syncs that deck, without
+  asking. Several decks may share a link (versions of one Fabrary deck): with two or more such decks you choose, they
+  are listed first, most recently modified first, and the newest is picked in advance. If the link is held only by
+  decks with another hero, nothing is synced: a sync never changes a deck's hero (on Fabrary a new hero means a new
+  deck). A message names the deck (the most recently modified one) and both heroes, and the only answer offered is
+  "import as a new deck": the new deck takes the link, and the old decks are not changed.
 * Nothing is saved yet: a new deck, without asking.
 * Otherwise you choose: "new deck", or sync into a saved deck picked from a list of the decks with the same hero, and
   the same format when the export states one (a card list txt does; a decklist registration pdf alone doesn't, so every deck with the hero is
   listed). The open deck, when it is in the list, is picked in advance. With no such deck the only answer is "new deck".
   When the picked deck already has another Fabrary link, the review warns that its link will change.
 
-**Link rule.** A deck updated or created from an export that carries a link takes that link, replacing its own. Any
-other deck holding the link has it cleared, with a note in the review, and keeps everything else.
+**Link rule.** A deck updated or created from an export that carries a link takes that link, replacing its own. Other
+decks keep theirs: several decks may share a link. A sync updates the deck's Fabrary name from a card list txt and
+never changes its own name (a new deck's own name starts as the Fabrary name).
 
 A new deck starts empty, but the tool offers to copy tags, rules and matchups from a deck you've used before.
 

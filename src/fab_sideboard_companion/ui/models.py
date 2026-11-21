@@ -237,4 +237,3 @@ class Confirmed:
     deck_name: str
     is_new: bool
     version_added: bool
-    link_note: str | None = None

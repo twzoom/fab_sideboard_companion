@@ -103,7 +103,8 @@ from a queue the owner sets (`.claude/queue.json`, local only), and asks before 
 - **Privacy:** decklist registration pdfs hold personal data on page 1 (name, GEM ID, pronouns): never store or commit it.
   Fixtures (`tests/fixtures/fabrary/`, `-text`) are redacted and use the placeholder id
   `01ARZ3NDEKTSV4RRFFQ69G5FAV`, never real deck links or ids. Never commit captures.
-- **Deck identity** is the tool's own deck id; `Deck.fabrary_link` is optional (unique when set), never asked for.
+- **Deck identity** is the tool's own deck id; `Deck.fabrary_link` is optional and may be shared by several decks (owner 2026-11-21), never asked
+  for; `Deck.fabrary_name` is Fabrary's name for the deck, separate from the own `name`, which a sync never changes.
   Text and decklist registration pdfs given together must agree or the import stops. A card missing from the card data fails
   the import; names match exactly, else loosely when unique (`CardDatabase.by_name`/`find`). Target pick
   and sync: `changes/CLAUDE.md`.

@@ -118,7 +118,7 @@ def check_trimmed(
 
 
 @pytest.mark.slow
-@settings(max_examples=200, deadline=None)
+@settings(max_examples=300, deadline=None)
 @given(data=st.data())
 def test_derivation_properties(card_db: CardDatabase, data: st.DataObject) -> None:
     """Derived loadouts are legal sub-multisets; warnings and options add up."""

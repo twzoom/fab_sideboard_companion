@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Self
 import pytest
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.importers import ImportFailed, build_deck, parse_exports
 
@@ -178,3 +179,19 @@ def test_pictured_hero_is_the_resolved_card_name(
         )
     )
     assert parsed.hero == parsed.hero_key.name == expected.pdf.hero
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("stem", ["levia_dense_text", "levia_standard_dots"])
+def test_levia_demi_hero_stays_put(
+    pinned_card_db: CardDatabase, stem: str, mode: str
+) -> None:
+    """The matchup's cut of Levia, Redeemed moves nothing: no split note, still a Demi-Hero."""
+    text = None
+    if mode == "pdf+txt":
+        text = (CASES_DIR / "levia.txt").read_text(encoding="utf-8")
+    parsed = parse_exports(pinned_card_db, text=text, pdf=CASES_DIR / f"{stem}.pdf")
+    deck = build_deck(pinned_card_db, parsed)
+    assert deck.decklist.demi_heroes[CardKey("Levia, Redeemed")] == 1
+    assert not deck.split_notes

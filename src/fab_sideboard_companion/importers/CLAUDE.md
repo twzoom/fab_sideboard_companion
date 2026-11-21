@@ -31,7 +31,8 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   case, apostrophes/dashes, spaces), else fail naming page/column/line. Never guess, never fuzzy-match. With a
   Card list txt `compare_decklists` uses the reading as a cross-check (unread: the one such text name).
   A matchup change line with an image name is a `PicturedChange` in `FabraryMatchup.pictured` (not `changes`;
-  one image, then only a color word or dots): OCR'd with the sheet images, and `deck._resolve_pictured` (after
+  one image after the count, then only a color word or dots after the image; an image on any other line, or
+  next to no line, fails; `parsed.pdf` keeps them unresolved, only `deck_from_exports` resolves them): OCR'd with the sheet images, and `deck._resolve_pictured` (after
   `_resolve`, so txt mode works) turns it into a `MatchupChange` if the reading equals exactly one decklist
   name of the line's pitch (`normalize_name`, non-WinAnsi names only), else fails naming page/matchup/line.
   A hero printed as an image (α-01): `hero == ""` plus `hero_image_box` (the image on the Hero row only; never

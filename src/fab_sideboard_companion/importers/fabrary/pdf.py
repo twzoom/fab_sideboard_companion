@@ -111,12 +111,13 @@ _SIZE = re.compile(r"(?P<count>[0-9]+) cards in deck")
 _CHANGE_START = re.compile(r"[+-][0-9]+\s*x", re.IGNORECASE)
 _CHANGE = re.compile(r"(?P<sign>[+-])(?P<count>[0-9]+)x (?P<rest>\S.*)")
 _COLOR = re.compile(r"(?P<name>.*\S)\s*\((?P<color>[^()]+)\)")
-_PICTURED_CHANGE = re.compile(
-    r"(?P<sign>[+-])(?P<count>[0-9]+)x(?: \((?P<color>[^()]+)\))?"
-)
 """A change line's name and color word; the PDF may glue them together
 ("Avast Ye!(Blue)": the word is drawn apart from the name, less than a space
 after it). No card name contains "(" (checked on the card data)."""
+_PICTURED_CHANGE = re.compile(
+    r"(?P<sign>[+-])(?P<count>[0-9]+)x(?: \((?P<color>[^()]+)\))?"
+)
+"""A change line whose name is an image: ``+Nx`` and at most a color word."""
 
 
 class FabraryPdfError(ValueError):
@@ -328,7 +329,8 @@ class FabraryMatchup(BaseModel):
     """One matchup block: changes against the default configuration.
 
     ``pictured`` are the change lines naming a card by an image, not yet
-    resolved (they are not in ``changes``). ``note`` is the note's lines stripped and joined by single spaces, or
+    resolved (they are not in ``changes``; only ``deck_from_exports``
+    resolves them, so a parsed export keeps them as read). ``note`` is the note's lines stripped and joined by single spaces, or
     ``""`` when the matchup has none.
     """
 
@@ -397,7 +399,8 @@ class _Line(NamedTuple):
     """A text line of a matchup page column, with the dots and images on it.
 
     ``column`` counts from 0 (left); ``label`` names it ("left column").
-    ``last_word`` is where its last word starts (x).
+    ``first_end`` is where its first word ends and ``last_word`` where its
+    last word starts (x).
     """
 
     page: int
@@ -407,6 +410,7 @@ class _Line(NamedTuple):
     top: float
     size: float
     text: str
+    first_end: float
     last_word: float
     dots: tuple[PdfDot, ...]
     images: tuple[PdfImage, ...]
@@ -993,6 +997,26 @@ def _on_row(
     return grid.column(item.x0) == column and top <= middle <= bottom
 
 
+def _check_placed(
+    number: int,
+    page: PdfPage,
+    dots: set[PdfDot],
+    images: set[PdfImage],
+    errors: _Errors,
+) -> None:
+    """Report the dots and images of a matchup page that sit next to no text line."""
+    if len(images) < len(set(page.images)):
+        errors.page(
+            number,
+            "an image next to no text line (unknown layout); print the registration sheet again from Fabrary",
+        )
+    if len(dots) < len(set(page.dots)):
+        errors.page(
+            number,
+            "pitch dots next to no text line (unknown layout); print the registration sheet again from Fabrary",
+        )
+
+
 def _matchup_lines(
     pages: Sequence[PdfPage], first: int, errors: _Errors
 ) -> tuple[list[list[_Line]], float]:
@@ -1028,6 +1052,7 @@ def _matchup_lines(
     columns: list[list[_Line]] = [[] for _ in grid.starts]
     for page_number, page, words in read:
         placed: set[PdfDot] = set()
+        pictured: set[PdfImage] = set()
         for column, lines in enumerate(columns):
             mine = [word for word in words if grid.column(word.x0) == column]
             for number, row in enumerate(_rows(mine), 1):
@@ -1040,6 +1065,7 @@ def _matchup_lines(
                 images = tuple(
                     image for image in page.images if _on_row(image, grid, column, span)
                 )
+                pictured.update(images)
                 line = _Line(
                     page_number,
                     column,
@@ -1048,6 +1074,7 @@ def _matchup_lines(
                     row[0].top,
                     size,
                     _text(row),
+                    row[0].x1,
                     row[-1].x0,
                     dots,
                     images,
@@ -1061,11 +1088,7 @@ def _matchup_lines(
                         f"{line.text!r} runs into the next column (unknown layout); "
                         "print the registration sheet again from Fabrary",
                     )
-        if len(placed) < len(set(page.dots)):
-            errors.page(
-                page_number,
-                "pitch dots next to no text line (unknown layout); print the registration sheet again from Fabrary",
-            )
+        _check_placed(page_number, page, placed, pictured, errors)
     return columns, name_size
 
 
@@ -1122,6 +1145,12 @@ class _MatchupParser:
                 continue
             changes.update(self.block())
         for line in self.lines:
+            if line.images and line not in changes:
+                self.errors.at(
+                    line,
+                    f"an image on {line.text!r}, which is not a change line "
+                    "(unknown layout); print the registration sheet again from Fabrary",
+                )
             if line.dots and line not in changes:
                 self.errors.at(
                     line,
@@ -1206,14 +1235,23 @@ class _MatchupParser:
                 "registration sheet again from Fabrary",
             )
             return
+        image = line.images[0]
+        if image.x0 < line.first_end - _COLUMN_TOLERANCE:
+            self.errors.at(line, f"{where}: the image starts before the count ends")
+            return
         pitch = Pitch.WHITE
         if found["color"] is not None:
+            if line.last_word < image.x1 - _COLUMN_TOLERANCE:
+                self.errors.at(
+                    line, f"{where}: the color word is not after the card name image"
+                )
+                return
             pitch = PITCH_WORDS.get(found["color"].casefold(), Pitch.WHITE)
             if found["color"].casefold() not in PITCH_WORDS:
                 self.errors.at(line, f"{where}: unknown color word {found['color']!r}")
                 return
         if line.dots:
-            dotted = _dot_pitch(line)
+            dotted = _dot_pitch(line, image.x1 - _COLUMN_TOLERANCE)
             if found["color"] is not None:
                 dotted = "it has both a color word and pitch dots"
             if isinstance(dotted, str):
@@ -1223,7 +1261,6 @@ class _MatchupParser:
                 )
                 return
             pitch = dotted
-        image = line.images[0]
         block.pictured.append(
             PicturedChange(
                 count=int(found["count"]),
@@ -1294,17 +1331,18 @@ def _known_color(color: tuple[float, ...]) -> Pitch | None:
     return None
 
 
-def _dot_pitch(line: _Line) -> Pitch | str:
+def _dot_pitch(line: _Line, after: float | None = None) -> Pitch | str:
     """Return the pitch a line's dots give (their number), or the problem.
 
-    The dots must start at or after the line's last word (Fabrary places them
+    The dots must start at or after ``after`` (default: the line's last word;
+    a name image's right edge, less the kerning allowance, for an image line) (Fabrary places them
     from a kerned width estimate, so they may overlap it), be in one run, be
     1 to 4 and share one color. A color known for another number of dots
     is a problem; an unknown color (purple is unseen) leaves the number
     alone to decide.
     """
     dots = line.dots
-    if dots[0].x0 < line.last_word:
+    if dots[0].x0 < (line.last_word if after is None else after):
         return "they are not after the card name"
     if any(
         not -_DOT_ROUNDNESS <= right.x0 - left.x1 <= _DOT_SPACING

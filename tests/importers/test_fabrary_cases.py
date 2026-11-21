@@ -30,7 +30,7 @@ CUT_NAMES = (
         "a matchup change line names a card by its cut-short sheet name "
         "('Name...'): `_real_change_keys` only matches full names"
     ),
-    "... (",
+    "unknown card: ",
 )
 GOLDFIN_ALONE = (
     (

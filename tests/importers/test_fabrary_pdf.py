@@ -1284,10 +1284,26 @@ CHANGE_IMAGE = PdfImage(48.2, 147.7, 130.0, 144.8)
 """A name image on the left column's line 3 (the change line after ``MATCHUP``)."""
 
 
+def image_line_page(line: str, image: PdfImage = CHANGE_IMAGE) -> PdfPage:
+    """Return a matchup page whose change line ``"+1x (Yellow)"`` ends in the image.
+
+    The count is drawn first, then the image, then the color word after the
+    image (as Fabrary does); a line of just the count has no color word.
+    """
+    count, _, color = line.partition(" ")
+    page = matchup_page([*MATCHUP, count])._replace(images=(image,))
+    if color:
+        word = PdfWord(
+            color, image.x1 + 3.0, image.x1 + 3.0 + CHAR * len(color), 132.0, 10.0
+        )
+        page = page._replace(words=(*page.words, word))
+    return page
+
+
 def pictured_changes(*lines: str, image: PdfImage = CHANGE_IMAGE) -> tuple:
     """Return the pictured changes of ``MATCHUP`` plus one change line with an image."""
-    page = matchup_page([*MATCHUP, *lines])
-    export = parse_pdf_pages([sheet(), page._replace(images=(image,))])
+    (line,) = lines
+    export = parse_pdf_pages([sheet(), image_line_page(line, image)])
     (matchup,) = export.matchups
     assert not matchup.changes
     return matchup.pictured
@@ -1312,21 +1328,73 @@ def test_name_image_on_a_change_line_is_kept(
 
 
 def test_name_image_on_a_change_line_reads_dots() -> None:
-    page = matchup_page([*MATCHUP, "+2x"])._replace(images=(CHANGE_IMAGE,))
-    page = dots_after(page, 3, 2, COLORS[2])
+    page = image_line_page("+2x")
+    page = dots_after(
+        page, 3, 2, COLORS[2], spacing=(CHANGE_IMAGE.x1 - 43.0 + 3.2, DOT_GAP)
+    )
     (matchup,) = parse_pdf_pages([sheet(), page]).matchups
     (change,) = matchup.pictured
     assert (change.count, change.pitch) == (2, Pitch.YELLOW)
 
 
-@pytest.mark.parametrize(
-    "line", ["+1x Boltyn", "+1x Boltyn (Red)", "+1x (Mauve)", "+1x 2"]
-)
+@pytest.mark.parametrize("line", ["+1x Boltyn", "+1x Boltyn (Red)", "+1x 2"])
 def test_name_image_with_other_text_fails(line: str) -> None:
     """A line mixing name text and an image, or an odd color, fails loudly."""
     page = matchup_page([*MATCHUP, line])._replace(images=(CHANGE_IMAGE,))
     (error,) = errors_of([sheet(), page])
     assert error.startswith("page 2, left column, line 4: ")
+    assert "expected '+Nx' or '-Nx' and then one image" in error
+
+
+def test_unknown_color_word_after_the_name_image_fails() -> None:
+    (error,) = errors_of([sheet(), image_line_page("+1x (Mauve)")])
+    assert "unknown color word 'Mauve'" in error
+
+
+def test_color_word_before_the_name_image_fails() -> None:
+    """The color word (or dots) comes after the image, not before it."""
+    page = matchup_page([*MATCHUP, "+1x (Yellow)"])._replace(images=(CHANGE_IMAGE,))
+    (error,) = errors_of([sheet(), page])
+    assert "the color word is not after the card name image" in error
+
+
+def test_dots_before_the_name_image_fail() -> None:
+    page = matchup_page([*MATCHUP, "+2x"])._replace(images=(CHANGE_IMAGE,))
+    page = dots_after(page, 3, 2, COLORS[2])  # right after the count, before the image
+    (error,) = errors_of([sheet(), page])
+    assert "they are not after the card name" in error
+
+
+def test_name_image_before_the_count_ends_fails() -> None:
+    early = CHANGE_IMAGE._replace(x0=30.0)
+    (error,) = errors_of([sheet(), image_line_page("-1x", early)])
+    assert "the image starts before the count ends" in error
+
+
+@pytest.mark.parametrize("line", [0, 1, 2])
+def test_image_on_a_line_that_is_no_change_line_fails(line: int) -> None:
+    """An image on the name, turn order or size line is an unknown layout."""
+    top = 93.0 + 13.0 * line
+    image = CHANGE_IMAGE._replace(top=top - 2.0, bottom=top + 10.0)
+    page = matchup_page(MATCHUP)._replace(images=(image,))
+    (error,) = errors_of([sheet(), page])
+    assert f"line {line + 1}: an image on " in error
+    assert "which is not a change line" in error
+
+
+def test_image_on_a_note_line_fails() -> None:
+    top = 93.0 + 13.0 * 4
+    image = CHANGE_IMAGE._replace(top=top - 2.0, bottom=top + 10.0)
+    page = matchup_page([*MATCHUP, "+1x", "a note"])._replace(images=(image,))
+    errors = errors_of([sheet(), page])
+    assert any("an image on 'a note', which is not a change line" in e for e in errors)
+
+
+def test_image_next_to_no_line_fails() -> None:
+    floating = CHANGE_IMAGE._replace(top=400.0, bottom=414.8)
+    page = matchup_page(MATCHUP)._replace(images=(floating,))
+    (error,) = errors_of([sheet(), page])
+    assert error.startswith("page 2: an image next to no text line")
 
 
 def test_two_images_on_a_change_line_fail() -> None:

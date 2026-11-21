@@ -1,7 +1,8 @@
 """The resolution pass: apply a matchup's rules to a starting configuration.
 
 ``resolve`` follows the spec's "Resolution order" (steps 1 to 4; step 5, the
-validation, is #16). The caller supplies the default configuration; the pass
+validation, is ``engine.validate``, joined with the stacking warnings by the
+``resolve_matchup`` of plan 3). The caller supplies the default configuration; the pass
 then runs the matchup's enabled general rules that match its hero by priority
 (ties by id), then its enabled hero-specific rules by priority. Each rule's
 actions run in order through their action functions, which check an action
@@ -18,13 +19,17 @@ add/cut that cuts a ``core`` card is skipped whole with a Warning
 ``CORE_CUT_SKIPPED`` flag (adding copies is allowed, and a hero tag swap never
 picks a core card to cut).
 
-``resolve(start, ResolveInputs(...))`` bundles the deck, card data, tags, rules
+``resolve_traced`` also records an ``AppliedRule`` per rule at least one of whose
+actions ran (its touched cards and tags, in application order), which
+``engine.stacking`` turns into stacking warnings; ``resolve_phases`` and
+``resolve`` are wrappers over it. ``resolve(start, ResolveInputs(...))`` bundles the deck, card data, tags, rules
 and matchup (a plain argument list would be too long for the lint rules).
 
 Flag conditions hold the rule id and the protected items, never an action's
 index, so reordering a rule's actions keeps an acknowledgment.
 """
 
+from collections import Counter
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, assert_never
 
@@ -85,6 +90,8 @@ class _Step:
     zone: EquipZone | None = None
     hands: bool = False
     modular: CardKey | None = None
+    named: frozenset[CardKey] = frozenset()
+    tags: frozenset[str] = frozenset()
 
 
 def _step(action: Action) -> _Step:
@@ -95,6 +102,7 @@ def _step(action: Action) -> _Step:
                 lambda c, x: apply_concrete_swap(c, action, x),
                 cuts=frozenset(action.out_counts),
                 adds=frozenset(action.in_counts),
+                named=frozenset(action.out_counts) | frozenset(action.in_counts),
             )
         case AddCut():
             key = frozenset({action.key})
@@ -102,16 +110,30 @@ def _step(action: Action) -> _Step:
                 lambda c, x: apply_add_cut(c, action, x),
                 cuts=key if action.delta < 0 else frozenset(),
                 adds=key if action.delta > 0 else frozenset(),
+                named=key,
             )
         case TagSwap():
-            return _Step(lambda c, x: apply_tag_swap(c, action, x))
+            return _Step(
+                lambda c, x: apply_tag_swap(c, action, x),
+                tags=frozenset({action.cut_tag, action.add_tag}),
+            )
         case ZoneChange():
-            return _Step(lambda c, x: apply_zone_change(c, action, x), zone=action.zone)
+            return _Step(
+                lambda c, x: apply_zone_change(c, action, x),
+                zone=action.zone,
+                named=frozenset() if action.item is None else frozenset({action.item}),
+            )
         case HandsChange():
-            return _Step(lambda c, x: apply_hands_change(c, action, x), hands=True)
+            return _Step(
+                lambda c, x: apply_hands_change(c, action, x),
+                hands=True,
+                named=frozenset(action.items),
+            )
         case ModularChange():
             return _Step(
-                lambda c, x: apply_modular_change(c, action, x), modular=action.item
+                lambda c, x: apply_modular_change(c, action, x),
+                modular=action.item,
+                named=frozenset({action.item}),
             )
         case _:
             assert_never(action)
@@ -143,6 +165,31 @@ def _protected_items(
 
 
 @dataclass(frozen=True, slots=True)
+class AppliedRule:
+    """A rule at least one of whose actions ran, and what it touched.
+
+    ``cards``: the cards its applied actions name plus every card whose
+    match-deck count or loadout presence they changed. ``tags``: the cut and
+    add tags of its applied tag swaps, exactly as typed. Zones and the hands
+    are not touched items.
+    """
+
+    rule_id: str
+    label: str
+    cards: frozenset[CardKey]
+    tags: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
+class TracedResolution:
+    """The result of ``resolve_traced``: both phases and the applied rules."""
+
+    after_general: Configuration
+    config: Configuration
+    applied: tuple[AppliedRule, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class ResolveInputs:
     """Everything ``resolve`` reads besides the starting configuration."""
 
@@ -157,21 +204,37 @@ class ResolveInputs:
         object.__setattr__(self, "rules", tuple(self.rules))
 
 
+def _changed_cards(before: Configuration, after: Configuration) -> frozenset[CardKey]:
+    """Return the cards whose match-deck count or loadout presence differ."""
+    deck = before.match_deck
+    deck.subtract(after.match_deck)
+    kit = Counter(before.loadout.items)
+    kit.subtract(Counter(after.loadout.items))
+    return frozenset(k for counts in (deck, kit) for k, n in counts.items() if n)
+
+
 def _apply_rule(
     config: Configuration,
     rule: Rule,
     ctx: ActionContext,
     check: _Check,
     skip: tuple[FlagLevel, str],
-) -> Configuration:
+) -> tuple[Configuration, AppliedRule | None]:
     label = rule_label(rule)
     ctx = replace(ctx, source=label, rule_id=rule.id)
     level, code = skip
+    cards: set[CardKey] = set()
+    tags: set[str] = set()
+    ran = False
     for action in rule.actions:
         step = _step(action)
         items, why = check(step)
         if not items:
-            config = step.run(config, ctx)
+            after = step.run(config, ctx)
+            ran = True
+            cards |= step.named | _changed_cards(config, after)
+            tags |= step.tags
+            config = after
             continue
         flag = Flag.create(
             level,
@@ -181,16 +244,17 @@ def _apply_rule(
             condition={"rule": rule.id, "items": items},
         )
         config = config.with_flags([flag])
-    return config
+    if not ran:
+        return config, None
+    return config, AppliedRule(rule.id, label, frozenset(cards), frozenset(tags))
 
 
-def resolve_phases(
-    start: Configuration, inputs: ResolveInputs
-) -> tuple[Configuration, Configuration]:
-    """Resolve the matchup; return the configuration after the general phase and the final one.
+def resolve_traced(start: Configuration, inputs: ResolveInputs) -> TracedResolution:
+    """Resolve the matchup and record what each applied rule touched.
 
     ``start`` is the default configuration. Rules not enabled or not applying
     to the matchup's hero are ignored (``engine.matching.applicable_rules``).
+    ``applied`` lists the rules in application order (general phase first).
     """
     tags = inputs.tags
     general, hero = applicable_rules(inputs.rules, inputs.matchup, tags, inputs.cards)
@@ -204,24 +268,37 @@ def resolve_phases(
     hero_skip = (FlagLevel.WARNING, CORE_CUT_SKIPPED)
 
     config = start
+    applied: list[AppliedRule] = []
     for rule in general:
-        config = _apply_rule(
+        config, record = _apply_rule(
             config,
             rule,
             general_ctx,
             lambda step: _protected_items(step, protected, tags.core),
             general_skip,
         )
+        if record is not None:
+            applied.append(record)
     after_general = config
     for rule in hero:
-        config = _apply_rule(
+        config, record = _apply_rule(
             config,
             rule,
             hero_ctx,
             lambda step: (sorted(step.cuts & tags.core), "core cards are never cut"),
             hero_skip,
         )
-    return after_general, config
+        if record is not None:
+            applied.append(record)
+    return TracedResolution(after_general, config, tuple(applied))
+
+
+def resolve_phases(
+    start: Configuration, inputs: ResolveInputs
+) -> tuple[Configuration, Configuration]:
+    """Resolve the matchup; return the state after the general phase and the final one."""
+    traced = resolve_traced(start, inputs)
+    return traced.after_general, traced.config
 
 
 def resolve(start: Configuration, inputs: ResolveInputs) -> Configuration:

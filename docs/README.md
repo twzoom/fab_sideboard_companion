@@ -77,7 +77,9 @@ zones, hands and modular items general rules must leave alone; `core` protects a
 `engine.resolve`: `resolve(start, ResolveInputs(decklist, cards, tags, rules, matchup))` runs the general rules, then
 the hero rules, from the default configuration (`resolve_phases` also returns the state after the general phase).
 General actions touching a protected item are skipped with an Info `resolve.protected_skip` flag; a hero concrete cut
-of a core card is skipped with a `resolve.core_cut_skipped` Warning. Stacking flags are #16.
+of a core card is skipped with a `resolve.core_cut_skipped` Warning. `resolve_traced` also returns an `AppliedRule`
+(touched cards and tags) per applied rule; `engine.stacking.stacking_flags(applied)` gives one `resolve.stacking` Warning
+per pair of rules touching the same card or tag (fingerprint: the two rule ids; `StackingFlag` carries the `RulePair`).
 `engine.validate`: `validate_matchup(config, default, ValidationInputs(decklist, cards, fmt, today))` adds step 5's
 flags (`matchup.*` codes: match-deck size, over the decklist, pitch-curve change; plus the deck-level copy, legality
 and unreleased checks and the loadout checks), replacing the start configuration's empty-slot warnings; `resolve`

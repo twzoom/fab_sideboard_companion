@@ -1,6 +1,7 @@
 """Tests for the resolution pass."""
 
 from collections import Counter
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.cards import CardKey
@@ -27,8 +28,10 @@ from fab_sideboard_companion.engine.resolve import (
     CORE_CUT_SKIPPED,
     PROTECTED_SKIP,
     ResolveInputs,
+    TracedResolution,
     resolve,
     resolve_phases,
+    resolve_traced,
 )
 
 if TYPE_CHECKING:
@@ -45,6 +48,7 @@ CHEST = CardKey("Alluvion Constellas")
 ARMS = CardKey("Aether Bindings of the Third Age")
 PLATING = CardKey("Adaptive Plating")
 LANTERN = CardKey("Arcane Lantern")
+SINK = CardKey("Sink Below", Pitch.RED)
 AGGRO = Condition(opponent_tags=frozenset({"aggro"}))
 SLOW = Condition(opponent_tags=frozenset({"slow"}))
 
@@ -71,6 +75,34 @@ def rule(
     )
 
 
+@dataclass(frozen=True)
+class Setup:
+    """Optional parts of the sample resolution (see ``run_traced``)."""
+
+    tags: DeckTags = field(default_factory=DeckTags)
+    loadout: Loadout = field(default_factory=Loadout)
+    matchup: Matchup = field(default_factory=lambda: Matchup(hero=AURORA))
+    side_cards: dict[CardKey, int] = field(default_factory=lambda: {OCEAN: 2})
+
+
+def run_traced(
+    card_db: CardDatabase, rules: list[Rule], setup: Setup | None = None
+) -> TracedResolution:
+    """Resolve ``rules`` against the sample deck with the applied-rule records."""
+    setup = setup or Setup()
+    decklist = DeckList(
+        HERO,
+        card_db,
+        main={LIGHTNING: 3, FLARE: 2},
+        side_cards=setup.side_cards,
+        default_loadout={HEAD: 1, CHEST: 1, ARMS: 1, PLATING: 1, LANTERN: 1},
+    )
+    tags = setup.tags.add_opponent_tag(AURORA, "aggro")
+    start = Configuration(decklist.main, setup.loadout)
+    inputs = ResolveInputs(decklist, card_db, tags, tuple(rules), setup.matchup)
+    return resolve_traced(start, inputs)
+
+
 def run(
     card_db: CardDatabase,
     rules: list[Rule],
@@ -80,18 +112,13 @@ def run(
     disabled: frozenset[str] = frozenset(),
 ) -> tuple[Configuration, Configuration]:
     """Resolve ``rules`` against the sample deck; return the two phases."""
-    decklist = DeckList(
-        HERO,
-        card_db,
-        main={LIGHTNING: 3, FLARE: 2},
-        side_cards={OCEAN: 2},
-        default_loadout={HEAD: 1, CHEST: 1, ARMS: 1, PLATING: 1, LANTERN: 1},
+    setup = Setup(
+        tags or DeckTags(),
+        loadout or Loadout(),
+        Matchup(hero=AURORA, disabled_rule_ids=disabled),
     )
-    tags = (tags or DeckTags()).add_opponent_tag(AURORA, "aggro")
-    start = Configuration(decklist.main, loadout or Loadout())
-    matchup = Matchup(hero=AURORA, disabled_rule_ids=disabled)
-    inputs = ResolveInputs(decklist, card_db, tags, tuple(rules), matchup)
-    return resolve_phases(start, inputs)
+    traced = run_traced(card_db, rules, setup)
+    return traced.after_general, traced.config
 
 
 def codes(config: Configuration) -> list[str]:
@@ -318,3 +345,32 @@ def test_core_reason_only_for_cuts(card_db: CardDatabase) -> None:
     _, final = run(card_db, [hero, general], tags=tags)
     (flag,) = final.flags
     assert "protected by a hero rule" in flag.message
+
+
+def test_resolve_traced_records_applied_rules(card_db: CardDatabase) -> None:
+    tags = DeckTags(
+        rankings=frozenset({TagRanking("slow", (FLARE,)), TagRanking("fast", (OCEAN,))})
+    )
+    swap = rule(ConcreteSwap.of({LIGHTNING: 1}, {OCEAN: 1}), name="Swap", priority=1)
+    tag = rule(TagSwap(cut_tag="slow", add_tag="fast", count=1), priority=0)
+    hero = rule(AddCut(key=SINK, delta=1), hero=AURORA)
+    traced = run_traced(
+        card_db, [hero, swap, tag], Setup(tags, side_cards={OCEAN: 2, SINK: 1})
+    )
+    assert [a.rule_id for a in traced.applied] == [tag.id, swap.id, hero.id]
+    by_id = {a.rule_id: a for a in traced.applied}
+    assert by_id[swap.id].label == "Swap"
+    assert by_id[swap.id].cards == frozenset({LIGHTNING, OCEAN})
+    assert by_id[swap.id].tags == frozenset()
+    assert by_id[tag.id].tags == frozenset({"slow", "fast"})
+    assert by_id[tag.id].cards == frozenset({FLARE, OCEAN})
+    assert by_id[hero.id].cards == frozenset({SINK})
+
+
+def test_resolve_traced_skipped_rules_are_not_applied(card_db: CardDatabase) -> None:
+    hero = rule(AddCut(key=FLARE, delta=-1), hero=AURORA)
+    skipped = rule(AddCut(key=FLARE, delta=-1))
+    partial = rule(AddCut(key=FLARE, delta=-1), AddCut(key=LIGHTNING, delta=-1))
+    traced = run_traced(card_db, [hero, skipped, partial])
+    assert [a.rule_id for a in traced.applied] == [partial.id, hero.id]
+    assert traced.applied[0].cards == frozenset({LIGHTNING})

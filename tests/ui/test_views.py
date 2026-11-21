@@ -21,8 +21,10 @@ from fab_sideboard_companion.ui import views
 from fab_sideboard_companion.ui.models import (
     ChoiceNeeded,
     DeckSummary,
+    LoadoutAnswer,
     LoadoutLine,
     LoadoutView,
+    WornState,
 )
 
 if TYPE_CHECKING:
@@ -392,6 +394,163 @@ def test_modular_takes_a_zone_left_empty(db: CardDatabase) -> None:
     chest = next(line for line in result.loadout.lines if line.group == "Chest")
     assert chest == LoadoutLine("Chest", "modular", PLATING)
     assert result.loadout.spares == (CHEST_2, CHEST)
+
+
+# --- Worn state --------------------------------------------------------------
+
+
+def worn_deck(db: CardDatabase, **zones: Unpack[ZoneCounts]) -> DeckList:
+    return deck(db, main={SINK: 3}, **zones)
+
+
+def test_initial_worn_fitting_equipment(db: CardDatabase) -> None:
+    decklist = worn_deck(db, default_loadout={PARRY: 1, BALL: 1, HEAD: 1})
+    state = views.initial_worn(decklist, db, None)
+    assert state == WornState({PARRY: 1, BALL: 1, HEAD: 1})
+
+
+def test_initial_worn_overflow(db: CardDatabase) -> None:
+    decklist, _ = overflowing(db)
+    state = views.initial_worn(decklist, db, None)
+    assert state.worn == {HEAD: 1}
+    assert [(g.subject, g.title) for g in state.pending] == [
+        ("chest", "Chest"),
+        ("hands", "Hands"),
+    ]
+    assert state.pending[1].copies == {PARRY: 1, TALISHAR: 1}
+    assert [g.title for g in views.unanswered(state)] == ["Chest", "Hands"]
+
+
+def test_initial_worn_kept_choice(db: CardDatabase) -> None:
+    decklist, _ = overflowing(db)
+    kept = Counter({HEAD: 1, CHEST: 1, PARRY: 1})
+    state = views.initial_worn(decklist, db, kept)
+    assert state == WornState(dict(kept))
+
+
+def test_wear_side_item(db: CardDatabase) -> None:
+    decklist = worn_deck(db, default_loadout={PARRY: 1}, side_equipment={BALL: 1})
+    state = views.wear(WornState({PARRY: 1}), BALL, decklist, db)
+    assert state.worn == {PARRY: 1, BALL: 1}
+
+
+def test_wear_no_free_slot_raises(db: CardDatabase) -> None:
+    decklist = worn_deck(db, default_loadout={TALISHAR: 1}, side_equipment={PARRY: 1})
+    with pytest.raises(ValueError, match="fit"):
+        views.wear(WornState({TALISHAR: 1}), PARRY, decklist, db)
+
+
+def test_wear_beyond_copies_raises(db: CardDatabase) -> None:
+    decklist = worn_deck(db, default_loadout={PARRY: 1})
+    with pytest.raises(ValueError, match="worn already"):
+        views.wear(WornState({PARRY: 1}), PARRY, decklist, db)
+
+
+def test_wear_answers_pending_group(db: CardDatabase) -> None:
+    decklist, _ = overflowing(db)
+    state = views.leave_empty(views.initial_worn(decklist, db, None), "hands")
+    assert state.left_empty == {"hands"}
+    state = views.wear(state, TALISHAR, decklist, db)
+    assert state.left_empty == frozenset()
+    assert [g.subject for g in views.unanswered(state)] == ["chest"]
+
+
+def test_take_off_reopens_pending_group(db: CardDatabase) -> None:
+    decklist, _ = overflowing(db)
+    state = views.wear(views.initial_worn(decklist, db, None), CHEST, decklist, db)
+    assert [g.subject for g in views.unanswered(state)] == ["hands"]
+    state = views.take_off(state, CHEST)
+    assert [g.subject for g in views.unanswered(state)] == ["chest", "hands"]
+
+
+def test_leave_empty_answers_group(db: CardDatabase) -> None:
+    decklist, _ = overflowing(db)
+    state = views.initial_worn(decklist, db, None)
+    state = views.leave_empty(views.leave_empty(state, "chest"), "hands")
+    assert views.unanswered(state) == ()
+    with pytest.raises(ValueError, match="no pending group"):
+        views.leave_empty(state, "legs")
+    worn = views.wear(WornState({}, pending=state.pending), CHEST, decklist, db)
+    with pytest.raises(ValueError, match="take off"):
+        views.leave_empty(worn, "chest")
+
+
+def test_take_off_not_worn_raises() -> None:
+    with pytest.raises(ValueError, match="not worn"):
+        views.take_off(WornState({PARRY: 1}), BALL)
+    assert views.take_off(WornState({BALL: 2}), BALL).worn == {BALL: 1}
+
+
+def answer(
+    decklist: DeckList,
+    db: CardDatabase,
+    state: WornState,
+    kept: Counter[CardKey] | None = None,
+) -> LoadoutAnswer:
+    return views.loadout_answer(decklist, db, state, kept)
+
+
+def test_answer_wear_side_item_moves_one_copy_to_main(db: CardDatabase) -> None:
+    decklist = worn_deck(db, default_loadout={PARRY: 1}, side_equipment={BALL: 2})
+    state = views.wear(WornState({PARRY: 1}), BALL, decklist, db)
+    result = answer(decklist, db, state)
+    assert result.ready
+    assert result.decklist.default_loadout == Counter({PARRY: 1, BALL: 1})
+    assert result.decklist.side_equipment == Counter({BALL: 1})
+    assert result.decklist.main == decklist.main
+
+
+def test_answer_take_off_moved_item_restores_side(db: CardDatabase) -> None:
+    decklist = worn_deck(db, default_loadout={PARRY: 1}, side_equipment={BALL: 1})
+    state = views.wear(WornState({PARRY: 1}), BALL, decklist, db)
+    state = views.take_off(state, BALL)
+    result = answer(decklist, db, state)
+    assert result.decklist == decklist
+    assert result.choice is None
+
+
+def test_answer_take_off_main_item_stays_spare(db: CardDatabase) -> None:
+    decklist = worn_deck(db, default_loadout={PARRY: 1, BALL: 1})
+    state = views.take_off(views.initial_worn(decklist, db, None), BALL)
+    result = answer(decklist, db, state)
+    assert result.decklist.default_loadout == Counter({PARRY: 1, BALL: 1})
+    assert result.decklist.side_equipment == Counter()
+    assert result.choice == {PARRY: 1}
+
+
+def test_answer_choice_none_when_default(db: CardDatabase) -> None:
+    decklist = worn_deck(db, default_loadout={PARRY: 1, HEAD: 1})
+    result = answer(decklist, db, views.initial_worn(decklist, db, None))
+    assert result.ready
+    assert result.choice is None
+
+
+def test_answer_choice_when_deviating(db: CardDatabase) -> None:
+    decklist, _ = overflowing(db)
+    state = views.initial_worn(decklist, db, None)
+    state = views.wear(views.wear(state, CHEST_2, decklist, db), TALISHAR, decklist, db)
+    result = answer(decklist, db, state)
+    assert result.ready
+    assert result.choice == {HEAD: 1, CHEST_2: 1, TALISHAR: 1}
+    assert result.decklist == decklist
+
+
+def test_answer_choice_with_kept_choice(db: CardDatabase) -> None:
+    decklist = worn_deck(db, default_loadout={PARRY: 1})
+    state = views.initial_worn(decklist, db, None)
+    assert answer(decklist, db, state, Counter({PARRY: 1})).choice == {PARRY: 1}
+
+
+def test_answer_blocks_pending_and_nothing_worn(db: CardDatabase) -> None:
+    decklist, _ = overflowing(db)
+    result = answer(decklist, db, views.initial_worn(decklist, db, None))
+    assert not result.ready
+    assert result.missing == ("Chest", "Hands")
+    assert result.choice is None
+    empty = worn_deck(db, side_equipment={BALL: 1})
+    nothing = answer(empty, db, views.initial_worn(empty, db, None))
+    assert nothing.problems == {"loadout": views.NOTHING_EQUIPPED}
+    assert not nothing.ready
 
 
 # --- Modified times ------------------------------------------------------------

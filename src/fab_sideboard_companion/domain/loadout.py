@@ -843,3 +843,31 @@ def choice_conflicts(
     """
     placement = _place(_counts(choice, "choice"), cards)
     return tuple(_conflicts(placement, cards, hero))
+
+
+def place(loadout: Loadout, key: CardKey, cards: CardDatabase) -> Loadout:
+    """Return ``loadout`` with ``key`` added where its card data puts it.
+
+    A weapon, off-hand item or quiver goes into the hands, zone-less modular
+    equipment into the modular items, other equipment into its zone slot.
+    The result may be illegal (``validate`` says); only a zone slot that is
+    already filled cannot take another item.
+
+    Raises:
+        DefaultLoadoutError: ``key`` is not loadout equipment or a weapon, or
+            its zone slot is already filled.
+        UnknownCardError: unknown card.
+
+    """
+    card = cards.get(key)
+    if not _is_loadout_item(card):
+        msg = f"{key} is not loadout equipment or a weapon"
+        raise DefaultLoadoutError(msg)
+    if card.hand_use is not None:
+        return replace(loadout, hands=(*loadout.hands, key))
+    if card.equip_zone is None:
+        return replace(loadout, modular=(*loadout.modular, key))
+    if loadout.zone(card.equip_zone) is not None:
+        msg = f"the {card.equip_zone.value} slot already holds an item"
+        raise DefaultLoadoutError(msg)
+    return loadout.with_zone(card.equip_zone, key)

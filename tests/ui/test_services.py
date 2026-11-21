@@ -49,6 +49,7 @@ HERO = CardKey("Dorinthea Ironsong")
 SINK = CardKey("Sink Below", Pitch.RED)
 TALISHAR = CardKey("Talishar, the Lost Prince")
 PARRY = CardKey("Parry Blade")
+BALL = CardKey("Ball Breaker")
 FABRARY = Path(__file__).parents[1] / "fixtures" / "fabrary"
 
 
@@ -344,6 +345,33 @@ def test_split_editor_helpers(
     view = services.describe_loadout(edited, None)
     assert isinstance(view, LoadoutView)
     assert services.format_name(Format.SAGE) == "Silver Age"
+
+
+def test_confirm_saves_worn_set(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
+    """Wearing a sideboard item moves one copy to main and saves the worn set."""
+    text = text_export(arena="1x Parry Blade\n1x Ball Breaker")
+    staged = services.stage_sync(services.parse_inputs(text, None), NEW_DECK)
+    base = services.with_side_edits(staged.decklist, {1: {BALL: 1}})
+    assert base.side_equipment == Counter({BALL: 1})
+    state = services.initial_worn(base, staged.kept_choice)
+    assert state.worn == {PARRY: 1}
+    state = services.wear(state, BALL, base)
+    answer = services.loadout_answer(base, state, staged.kept_choice)
+    assert answer.ready
+    assert answer.decklist.default_loadout == Counter({PARRY: 1, BALL: 1})
+    assert answer.decklist.side_equipment == Counter()
+    confirmed = services.confirm_sync(
+        staged,
+        decklist=answer.decklist,
+        loadout_choice=Counter(answer.choice) if answer.choice else None,
+    )
+    view = services.deck_view(confirmed.deck_id)
+    assert isinstance(view.loadout, LoadoutView)
+    assert {line.key for line in view.loadout.lines} >= {PARRY, BALL}
+    equipment = next(z for z in view.zones if z.label == "Main-deck equipment")
+    assert {line.key for line in equipment.lines} == {PARRY, BALL}
 
 
 # --- Startup -----------------------------------------------------------------------

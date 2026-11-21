@@ -85,11 +85,13 @@ if TYPE_CHECKING:
         ChoiceNeeded,
         Counts,
         DroppedFile,
+        LoadoutAnswer,
         LoadoutView,
         Metric,
         ParsedSummary,
         PickResult,
         SplitRow,
+        WornState,
     )
 
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
@@ -559,3 +561,30 @@ def describe_loadout(
 def format_name(deck_format: Format) -> str:
     """Return the format as Fabrary writes it ("Classic Constructed")."""
     return format_title(deck_format)
+
+
+def initial_worn(decklist: DeckList, kept_choice: LoadoutChoice | None) -> WornState:
+    """Return what is worn at the start of the review (``views.initial_worn``)."""
+    return views.initial_worn(decklist, _cards(), kept_choice)
+
+
+def wear(state: WornState, key: CardKey, decklist: DeckList) -> WornState:
+    """Return ``state`` with one more copy of ``key`` worn (``views.wear``)."""
+    return views.wear(state, key, decklist, _cards())
+
+
+def take_off(state: WornState, key: CardKey) -> WornState:
+    """Return ``state`` with one copy of ``key`` taken off (``views.take_off``)."""
+    return views.take_off(state, key)
+
+
+def leave_empty(state: WornState, subject: str) -> WornState:
+    """Return ``state`` with a pending group left empty (``views.leave_empty``)."""
+    return views.leave_empty(state, subject)
+
+
+def loadout_answer(
+    base: DeckList, state: WornState, kept_choice: LoadoutChoice | None
+) -> LoadoutAnswer:
+    """Return the decklist and choice to confirm (``views.loadout_answer``)."""
+    return views.loadout_answer(base, _cards(), state, kept_choice)

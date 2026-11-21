@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import Format, PdfSplitMode
     from fab_sideboard_companion.domain.flags import Flag
 
@@ -195,6 +196,44 @@ class PickResult:
     unanswered: tuple[str, ...] = ()
     problems: Mapping[str, str] = field(default_factory=dict)
     fits: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class WornState:
+    """The review's Default loadout section: what is worn, as the owner edits it.
+
+    ``worn`` counts the worn copies per key (like a ``LoadoutChoice``);
+    ``pending`` the contested groups of an overflowing main equipment (each
+    must be answered: a worn candidate, or its subject in ``left_empty``).
+    Treat it as immutable: ``views.wear``, ``take_off`` and ``leave_empty``
+    return new states.
+    """
+
+    worn: Counts
+    left_empty: frozenset[str] = frozenset()
+    pending: tuple[ConflictView, ...] = ()
+
+
+@dataclass(frozen=True)
+class LoadoutAnswer:
+    """The review's answer for ``confirm_sync`` (``views.loadout_answer``).
+
+    ``decklist`` is the split-corrected decklist with the worn items in main;
+    ``choice`` the default-loadout choice to save (``None``: keep nothing
+    stored, or the main equipment's own default). ``missing`` titles the
+    unanswered groups, ``problems`` (key ``"loadout"``) what else blocks
+    Confirm. Confirm is allowed when ``ready``.
+    """
+
+    decklist: DeckList
+    choice: Counts | None = None
+    missing: tuple[str, ...] = ()
+    problems: Mapping[str, str] = field(default_factory=dict)
+
+    @property
+    def ready(self) -> bool:
+        """Return whether Confirm is allowed."""
+        return not self.missing and not self.problems
 
 
 @dataclass(frozen=True)

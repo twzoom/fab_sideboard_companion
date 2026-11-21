@@ -76,3 +76,8 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   `st.form` (Enter saves) shown when `state.RENAMING` is the open deck's id; its text input key is popped on start,
   save and cancel so a reopened box starts from the stored name. A one-render toast goes through `Flash.TOAST`
   (`st.toast` inside a run that then reruns is lost in AppTest). Tests that paste an export use `import_page()`.
+- Worn state (#62, review's Default loadout section): `models.WornState` (worn counts, `left_empty`, pending
+  groups as `ConflictView`) is edited with `views.wear/take_off/leave_empty` (ValueError when it doesn't fit) and
+  turned into `LoadoutAnswer` (decklist + choice for `confirm_sync`) by `views.loadout_answer`. A worn side item
+  moves one copy to main (derived from the worn set, never stored); a taken-off main item stays as a spare; the
+  choice is `None` when the final main equipment equips the worn set by itself and no choice was kept.

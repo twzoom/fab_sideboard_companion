@@ -19,12 +19,14 @@ from fab_sideboard_companion.domain.loadout import (
     WEAPON_NOT_ALLOWED,
     WRONG_ZONE,
     ZONE_OVERFULL,
+    DefaultLoadoutError,
     Loadout,
     ModularAssignment,
     _unused_quiver_flag,
     assign_modular,
     empty_slot_flags,
     or_list,
+    place,
     validate,
 )
 
@@ -593,3 +595,24 @@ def test_unused_quiver_message_uses_or_list() -> None:
         f"{BOW} is equipped without a quiver, but {QUIVER} or Other Quiver "
         "could sit beside it"
     )
+
+
+def test_place_zone_hands_and_modular(card_db: CardDatabase) -> None:
+    """Each card goes where its data says; a 2H weapon and a quiver go to hands."""
+    loadout = Loadout()
+    for key in (HEAD, ANOTHOS, QUIVER, PLATING):
+        loadout = place(loadout, key, card_db)
+    assert loadout == Loadout(HEAD, hands=(ANOTHOS, QUIVER), modular=(PLATING,))
+    assert place(Loadout(), BALL_BREAKER, card_db).hands == (BALL_BREAKER,)
+
+
+def test_place_rejects_non_loadout_card(card_db: CardDatabase) -> None:
+    """A deck card is no loadout item."""
+    with pytest.raises(DefaultLoadoutError, match="not loadout equipment"):
+        place(Loadout(), BALL_LIGHTNING, card_db)
+
+
+def test_place_rejects_a_filled_zone(card_db: CardDatabase) -> None:
+    """A zone slot holds one item; ``place`` never replaces silently."""
+    with pytest.raises(DefaultLoadoutError, match="chest slot already holds"):
+        place(Loadout(chest=CHEST), CardKey("Aether Ironweave"), card_db)

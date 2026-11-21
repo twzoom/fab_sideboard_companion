@@ -599,8 +599,11 @@ class _SheetParser:
             return
         number, row = found
         words: list[PdfWord] = []
+        stop = self.page.width / 2
         for word in row[1:]:
-            if word.text == "Event" or word.x0 >= self.page.width / 2:
+            if word.text == "Event":
+                stop = min(stop, word.x0)
+            if word.x0 >= stop:
                 break
             words.append(word)
         self.hero = _text(words)
@@ -609,7 +612,7 @@ class _SheetParser:
             image
             for image in self.page.images
             if top <= (image.top + image.bottom) / 2 <= top + row[0].size
-            and row[0].x1 - _LABEL_TOLERANCE <= image.x0 < self.page.width / 2
+            and row[0].x1 - _LABEL_TOLERANCE <= image.x0 < stop
         ]
         if images and (self.hero or len(images) > 1):
             self.error(

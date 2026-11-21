@@ -200,7 +200,7 @@ def read_image_names(
         ]
     read = {
         id(target): target.model_copy(update=update)
-        for target, update in zip(targets, updates, strict=False)
+        for target, update in zip(targets, updates[: len(targets)], strict=True)
     }
     hero = {}
     if export.hero_image_box is not None:

@@ -1813,3 +1813,10 @@ def test_hero_image_with_text_fails() -> None:
     page = sheet()._replace(images=(HERO_IMAGE,))
     (error,) = errors_of([page])
     assert error.startswith("page 1, line 5: the Hero field holds an image")
+
+
+def test_image_right_of_event_is_not_the_hero() -> None:
+    """The hero image is bounded like the hero text: it must start before "Event"."""
+    beyond = HERO_IMAGE._replace(x0=300.0, x1=380.0)
+    page = sheet({"Dorinthea Ironsong": ""})._replace(images=(beyond,))
+    assert errors_of([page]) == ("page 1, line 5: empty Hero field",)

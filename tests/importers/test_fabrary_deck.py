@@ -26,6 +26,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     PdfTurnOrder,
     PicturedChange,
     SheetColumn,
+    compare_decklists,
     split_sheet_name,
 )
 from fab_sideboard_companion.importers.fabrary.text import parse_text_export
@@ -1198,3 +1199,42 @@ def test_cut_change_name_of_an_unsideboardable_card_still_fails(
     assert errors_of(card_db, pdf=pdf) == (
         "matchup 'Kano': '+1x Levia, Redeemed': the card can't be sideboarded",
     )
+
+
+def test_hero_image_matching_several_heroes_fails(card_db: CardDatabase) -> None:
+    database = with_cards(
+        card_db,
+        copy_card(card_db, DORINTHEA, CardKey("Dorinthea Ōronsong")),
+        copy_card(card_db, DORINTHEA, CardKey("Dorinthea Ŏronsong")),
+    )
+    (error,) = errors_of(database, pdf=pictured_hero_pdf("Dorinthea Oronsong"))
+    assert "that reads 'Dorinthea Oronsong', which matches several heroes (" in error
+    assert "'Dorinthea Ōronsong'" in error
+    assert "'Dorinthea Ŏronsong'" in error
+
+
+O_HERO = "Dorinthea Ōronsong"
+
+
+@pytest.mark.parametrize(
+    ("hero", "reading", "shown", "matches"),
+    [
+        (O_HERO, None, O_HERO, True),  # unread: the txt's hero
+        (O_HERO, " dorinthea ORONSONG ", O_HERO, True),
+        (O_HERO, "Dorinthea Oronsun", "reading 'Dorinthea Oronsun'", False),
+        # A hero the PDF font can print is never an image: the reading is shown.
+        (
+            "Dorinthea Ironsong",
+            "Dorinthea Ironsong",
+            "reading 'Dorinthea Ironsong'",
+            False,
+        ),
+    ],
+)
+def test_hero_image_compared_with_the_card_list_txt(
+    hero: str, reading: str | None, shown: str, *, matches: bool
+) -> None:
+    text = parse_text_export(TEXT.replace("Hero: Dorinthea Ironsong", f"Hero: {hero}"))
+    comparison = compare_decklists(pictured_hero_pdf(reading), text)
+    assert comparison.matches is matches
+    assert shown in comparison.pdf_hero

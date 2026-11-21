@@ -171,3 +171,18 @@ def test_case(
     assert deck.format == outcome.format
     assert deck.decklist.decklist_total == outcome.card_total
     assert len(parsed.pdf.matchups) == outcome.matchups
+
+
+@pytest.mark.slow
+def test_pictured_hero_is_the_resolved_card_name(
+    pinned_card_db: CardDatabase,
+) -> None:
+    """A PDF alone with an image hero gives the resolved card name as ``hero``."""
+    pdf = CASES_DIR / "alpha01_standard_dots.pdf"
+    parsed = parse_exports(pinned_card_db, pdf=pdf)
+    expected = Expected.model_validate_json(
+        (CASES_DIR / f"alpha01_standard_dots{EXPECTED_SUFFIX}").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert parsed.hero == parsed.hero_key.name == expected.pdf.hero

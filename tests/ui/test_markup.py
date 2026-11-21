@@ -1,6 +1,5 @@
 """Tests for escaping and pitch dots (``ui/markup.py``)."""
 
-import base64
 from typing import TYPE_CHECKING
 
 import pytest
@@ -16,7 +15,6 @@ from fab_sideboard_companion.ui.markup import (
     dots_html,
     label,
     message_md,
-    pitch_image,
     pitch_md,
     plain,
 )
@@ -74,7 +72,6 @@ def test_dots_count_and_color(pitch: Pitch, color: str) -> None:
 def test_white_has_no_dots() -> None:
     assert dots_html(Pitch.WHITE) == ""
     assert card_md(CardKey("Talishar"), dots=True) == "Talishar"
-    assert pitch_image(CardKey("Talishar")) is None
 
 
 def test_card_md_follows_the_setting() -> None:
@@ -110,17 +107,6 @@ def test_bullets() -> None:
     found = bullets(["line 1: A (yellow)", "x_y"])
     assert found == "- line 1: A (yellow)\n- x\\_y"
     assert DOT not in bullets(["A (yellow)"])
-
-
-def test_pitch_image_is_an_svg_of_the_dots() -> None:
-    uri = pitch_image(CardKey("Cosmic Duality", Pitch.BLUE))
-    assert uri is not None
-    prefix = "data:image/svg+xml;base64,"
-    assert uri.startswith(prefix)
-    svg = base64.b64decode(uri.removeprefix(prefix)).decode()
-    assert svg.count("<circle") == 3
-    assert "#1887b9" in svg
-    assert 'height="14"' in svg
 
 
 @pytest.mark.parametrize(

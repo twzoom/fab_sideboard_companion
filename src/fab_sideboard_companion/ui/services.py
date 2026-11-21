@@ -100,9 +100,6 @@ MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 CARD_DATA_ERRORS = (CardDataMissingError, CardDataError, LegalityError)
 """Why the card data can't be loaded (the app stops on these)."""
 
-SPLIT_PAIRS = ("Deck cards", "Equipment")
-"""The split editor's tabs: main/sideboard, main-deck/sideboard equipment."""
-
 
 @dataclass(frozen=True)
 class Library:
@@ -524,9 +521,14 @@ def count_line(decklist: DeckList) -> str:
     return views.count_line(decklist)
 
 
-def split_rows(decklist: DeckList, pair: int) -> list[SplitRow]:
+def split_rows(decklist: DeckList, staged: DeckList) -> list[SplitRow]:
     """Return the split editor's rows of one zone pair."""
-    return views.split_rows(decklist, pair, _cards())
+    return views.split_rows(decklist, staged)
+
+
+def split_counts(decklist: DeckList) -> tuple[int, int]:
+    """Return the deck cards' copies in ``(main, sideboard)``."""
+    return views.split_counts(decklist)
 
 
 def with_side_edits(decklist: DeckList, edits: Mapping[int, Counts]) -> DeckList:

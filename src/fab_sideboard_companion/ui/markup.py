@@ -8,15 +8,13 @@ Markdown characters, so a name can never inject markup.
 Pitch dots (owner decision): with the "dots" setting, a pitch written as
 " (red)" etc. becomes colored dots: 1 red, 2 yellow, 3 blue, 4 purple; a
 pitchless (white) card has no pitch text, so no dots. Places where no HTML
-renders (radio options, the split editor's cells) keep the text form, and the
-split editor's Pitch column shows the dots as an SVG image (``pitch_image``).
+renders (radio options) keep the text form.
 Dots are only for card listings (decklist, review changes, loadout lines):
 messages (errors, warnings, deck checks, import problems, split notes) always
 keep the pitch words (owner decision 2026-11-14), so ``message_md`` and
 ``bullets`` take no dots setting.
 """
 
-import base64
 import html
 import re
 from typing import TYPE_CHECKING
@@ -128,25 +126,3 @@ def message_md(message: str) -> str:
 def bullets(items: Iterable[str]) -> str:
     """Return messages as an escaped Markdown bullet list (pitch as words)."""
     return "\n".join(f"- {plain(item)}" for item in items)
-
-
-def pitch_image(key: CardKey) -> str | None:
-    """Return the key's pitch dots as an SVG data URI (a table image column).
-
-    ``None`` for a pitchless card. The dots are drawn half size on a 14 px
-    high canvas (the owner's choice for the split editor).
-    """
-    color = DOT_COLORS.get(key.pitch)
-    if color is None:
-        return None
-    count = key.pitch.value
-    circles = "".join(
-        f'<circle cx="{3.5 + 5.5 * index}" cy="7" r="2.25" fill="{color}" '
-        'stroke="#000" stroke-opacity=".6" stroke-width=".5"/>'
-        for index in range(count)
-    )
-    svg = (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{5.5 * count + 1.5}" '
-        f'height="14">{circles}</svg>'
-    )
-    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()

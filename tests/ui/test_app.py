@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from fab_sideboard_companion.cards.database import CardDataMissingError
@@ -25,8 +24,8 @@ from fab_sideboard_companion.domain.flags import Flag, FlagLevel
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
 from fab_sideboard_companion.ui import services, state, views
-from fab_sideboard_companion.ui.models import DroppedFile, SplitRow, WornState
-from fab_sideboard_companion.ui.screens import importing, loadout, split_editor
+from fab_sideboard_companion.ui.models import DroppedFile, WornState
+from fab_sideboard_companion.ui.screens import importing, loadout
 from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
 
 if TYPE_CHECKING:
@@ -514,18 +513,16 @@ def test_deck_gone_between_list_and_page(
     assert [s.value for s in app.subheader] == ["No deck open"]
 
 
-def test_your_edit_tag_and_clamp_errors_end_with_the_flow(
+def test_your_edit_tag_ends_with_the_flow(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     app = paste(start(), text_export())
     assert [t.value for t in app.title] == ["Review the new deck"]
     app.session_state[state.SIDE_EDITS] = {0: {SINK_RED: 1}}
-    app.session_state[state.SPLIT_CLAMP] = ["Sink Below has 3 copies: not 9."]
     app.run()
-    edited = next(m.value for m in app.markdown if "Sink Below" in m.value)
+    edited = next(m.value for m in app.markdown if "Sink Below (red): added" in m.value)
     assert "Sink Below (red): added, 3 copies: 2 in main, 1 in sideboard" in edited
     assert ":orange-badge[your edit]" in edited
-    assert "not 9" in app.error[0].value
     assert any(
         c.value.startswith("Main Cards: 8 (7 deck cards + 1 equipment)")
         for c in app.main.caption
@@ -820,33 +817,74 @@ def test_review_nothing_worn_blocks(
     assert not next(b for b in app.main.button if b.label == "Create deck").disabled
 
 
-def worn_session(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
-    """Replace the session state with a plain dict holding a worn state."""
-    session: dict[str, object] = {
-        state.WORN: WornState({PARRY: 1}),
-        state.SIDE_EDITS: {},
-        state.EDITOR_VERSION: 0,
-        "editor": {"edited_rows": {0: {"Sideboard": 1}}},
-    }
-    monkeypatch.setattr(st, "session_state", session)
-    return session
+def sink(app: AppTest, action: str) -> str:
+    """Return the widget key of the Sink Below (red) row's ``action`` button."""
+    return f"split_{action}_{SINK_RED}"
 
 
-def test_equipment_tab_edit_resets_loadout(monkeypatch: pytest.MonkeyPatch) -> None:
-    session = worn_session(monkeypatch)
-    row = SplitRow(PARRY, "", 1, 0)
-    split_editor._apply(1, "editor", [row], {PARRY: 0})
-    assert state.WORN not in session
-    assert session[state.SIDE_EDITS] == {1: {PARRY: 1}}
+def test_split_move_buttons_move_one_copy(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = paste(start(), text_export())
+    assert any(m.value == "#### Main 8 · Sideboard 0" for m in app.markdown)
+    assert by_key(app, sink(app, "main")).disabled
+    app = click_key(app, sink(app, "side"))
+    assert any(m.value == "#### Main 7 · Sideboard 1" for m in app.markdown)
+    app = click_key(app, sink(app, "side"))
+    assert app.session_state[state.SIDE_EDITS] == {0: {SINK_RED: 2}}
+    assert any(m.value == "#### Main 6 · Sideboard 2" for m in app.markdown)
+    app = click_key(app, sink(app, "main"))
+    assert app.session_state[state.SIDE_EDITS] == {0: {SINK_RED: 1}}
+    assert any(m.value == "#### Main 7 · Sideboard 1" for m in app.markdown)
 
 
-def test_cards_tab_edit_keeps_loadout(monkeypatch: pytest.MonkeyPatch) -> None:
-    session = worn_session(monkeypatch)
-    row = SplitRow(SINK_RED, "", 3, 0)
-    split_editor._apply(0, "editor", [row], {SINK_RED: 0})
-    assert state.WORN in session
-    split_editor._reset()
-    assert state.WORN not in session
+def test_split_row_reset_restores_default(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = paste(start(), text_export())
+    app = click_key(app, sink(app, "side"))
+    app = click_key(app, sink(app, "side"))
+    app = click_key(app, sink(app, "reset"))
+    assert app.session_state[state.SIDE_EDITS] == {0: {SINK_RED: 0}}
+    assert any(m.value == "#### Main 8 · Sideboard 0" for m in app.markdown)
+    assert not any("moved" in m.value for m in app.markdown)
+
+
+def test_split_reset_shown_only_when_row_differs(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = paste(start(), text_export())
+    assert not [b for b in app.main.button if (b.key or "").startswith("split_reset_")]
+    app = click_key(app, sink(app, "side"))
+    assert [
+        b.key for b in app.main.button if (b.key or "").startswith("split_reset_")
+    ] == [sink(app, "reset")]
+    assert any(":orange-badge[moved]" in m.value for m in app.markdown)
+
+
+def test_split_has_no_equipment_tab(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = paste(start(), text_export(arena="1x Talishar, the Lost Prince"))
+    assert not app.tabs
+    assert not [
+        b
+        for b in app.main.button
+        if "Talishar" in (b.key or "") and (b.key or "").startswith("split_")
+    ]
+
+
+def test_split_move_keeps_loadout_and_reset_all_drops_it(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = paste(start(), text_export(arena="1x Talishar, the Lost Prince"))
+    assert state.WORN not in app.session_state
+    app.session_state[state.WORN] = WornState({TALISHAR: 1})
+    app = click_key(app, sink(app, "side"))
+    assert state.WORN in app.session_state
+    app = click(app, "Reset all rows")
+    assert state.WORN not in app.session_state
+    assert app.session_state[state.SIDE_EDITS] == {}
 
 
 def test_no_changes_review_loadout_read_only(

@@ -54,12 +54,9 @@ STAGE_ERROR = "stage_error"
 REVIEW_ERROR = "review_error"
 REVIEW_STALE = "review_stale"
 SIDE_EDITS = "side_edits"
-"""Per zone pair index: the sideboard copies the user set (all keys of the pair)."""
+"""Per zone pair index: the sideboard copies the user set (the editor writes pair 0, deck cards)."""
 WORN = "worn"
 """The review's worn state (``models.WornState``); missing: derived from the split."""
-EDITOR_VERSION = "editor_version"
-SPLIT_CLAMP = "split_clamp"
-"""The split editor's out-of-range messages (dropped with the flow)."""
 FLASHES = "flashes"
 DELETE_OPENED_AT = "delete_opened_at"
 RENAMING = "renaming"
@@ -79,7 +76,6 @@ _FLOW_KEYS = (
     REVIEW_STALE,
     SIDE_EDITS,
     WORN,
-    SPLIT_CLAMP,
     CHOSEN_TARGET,
 )
 

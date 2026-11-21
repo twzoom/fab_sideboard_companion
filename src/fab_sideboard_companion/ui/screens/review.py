@@ -204,10 +204,10 @@ def _draw_sync(staged: StagedSync) -> None:
         _notes(staged)
     st.subheader("Main and sideboard")
     st.caption(
-        "Move copies between main and sideboard. The cards and their totals come "
-        "from the export and can't change here."
+        "Move copies one at a time. The cards and their totals come from the "
+        "export and can't change here."
     )
-    split_editor.draw(staged, decklist, only_default=True)
+    split_editor.draw(staged, decklist)
     st.divider()
     _buttons(staged, answer, "Confirm sync")
 
@@ -233,7 +233,7 @@ def _draw_no_changes(staged: StagedSync, decklist: DeckList, worn: WornState) ->
     _notes(staged)
     loadout.draw_read_only(decklist, worn)
     with st.expander("Main and sideboard"):
-        split_editor.draw(staged, decklist, only_default=True)
+        split_editor.draw(staged, decklist)
     error = state.text(state.REVIEW_ERROR)
     if error is not None:
         st.error(plain(error))
@@ -279,7 +279,7 @@ def _draw_new(staged: StagedSync) -> None:
             "here, or cancel and read the decklist registration pdf too: its matchups give the split."
         )
         _notes(staged)
-    split_editor.draw(staged, decklist, only_default=False)
+    split_editor.draw(staged, decklist)
     st.subheader("Decklist")
     diff = services.review_diff(staged, decklist)
     staged_lines = set(services.review_diff(staged, staged.decklist).human_summary())

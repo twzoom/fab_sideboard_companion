@@ -326,7 +326,9 @@ def test_split_editor_helpers(
     library: services.Library, text_export: Callable[..., str]
 ) -> None:
     staged = services.stage_sync(services.parse_inputs(text_export(), None), NEW_DECK)
-    rows = services.split_rows(staged.decklist, 0)
+    rows = services.split_rows(staged.decklist, staged.decklist)
+    assert not any(row.differs for row in rows)
+    assert services.split_counts(staged.decklist)[1] == 0
     assert [r.key for r in rows][-1] == SINK
     edited = services.with_side_edits(staged.decklist, {0: {SINK: 1}})
     assert edited.side_cards == Counter({SINK: 1})

@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
-from fab_sideboard_companion.changes.sync import NEW_DECK
+from fab_sideboard_companion.changes.sync import NEW_DECK, ChoiceReason
 from fab_sideboard_companion.ui import flow, services, state
 from fab_sideboard_companion.ui.screens.common import deck_url, label, plain
 
@@ -51,8 +51,8 @@ def draw() -> None:
         st.title("Import or sync a deck")
         st.error(plain(choice.message))
         st.caption(
-            f"The new deck takes the link and {plain(choice.hero_mismatch.deck.name)} "
-            "loses it: the new-deck review shows that note."
+            f"The new deck takes the link; {plain(choice.hero_mismatch.deck.name)} "
+            "keeps its own."
         )
         _new_deck_button("Import as a new deck")
         return
@@ -82,7 +82,7 @@ def _draw_options(choice: DeckChoice, parsed: ParsedSummary) -> None:
     else:
         new_caption = f"Named after the hero: {label(parsed.hero)} · {fmt}"
     ids = [option.target.deck_id for option in options]
-    names = {option.target.deck_id: option.deck_name or "" for option in options}
+    names = {option.target.deck_id: services.option_label(option) for option in options}
     pre = choice.preselected
     pre_index = ids.index(pre.deck_id) if pre is not None else None
     answer = st.radio(
@@ -109,6 +109,8 @@ def _draw_options(choice: DeckChoice, parsed: ParsedSummary) -> None:
             " A decklist registration pdf states no format, so every saved deck with this hero is listed."
             " A sync from a decklist registration pdf alone never changes a deck's name or format."
         )
+    elif choice.reason is ChoiceReason.LINK_MATCH:
+        count = f"Preselected: the most recently modified deck with this link. {count}"
     elif pre_index is not None:
         count = f"Preselected: the open deck. {count}"
     st.caption(count)

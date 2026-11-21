@@ -202,8 +202,10 @@ def test_list_decks_ignores_accents_and_case(
 
 
 def test_list_decks_breaks_ties_by_name_then_id(
-    session: Session, card_db: CardDatabase
+    session: Session, card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    same = datetime(2026, 1, 1, tzinfo=UTC)
+    monkeypatch.setattr(repo, "_now", lambda: same)
     names = ["beta", "alpha", "Alpha", "Gamma", "Alpha"]
     ids = [deck_id(new_deck(session, card_db, name)) for name in names]
     session.commit()
@@ -215,6 +217,18 @@ def test_list_decks_breaks_ties_by_name_then_id(
         ("beta", ids[0]),
         ("Gamma", ids[3]),
     ]
+
+
+def test_list_decks_same_name_newest_modified_first(
+    session: Session, card_db: CardDatabase
+) -> None:
+    old = new_deck(session, card_db, "Kano")
+    new = new_deck(session, card_db, "Kano")
+    other = new_deck(session, card_db, "Dash")
+    old.modified_at = datetime(2026, 1, 1, tzinfo=UTC)
+    new.modified_at = datetime(2026, 3, 1, tzinfo=UTC)
+    session.flush()
+    assert [d.id for d in list_decks(session)] == [other.id, new.id, old.id]
 
 
 def test_latest_version_is_the_highest_id(

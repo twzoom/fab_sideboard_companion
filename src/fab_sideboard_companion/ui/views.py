@@ -8,6 +8,7 @@ the split editor's rows and edits.
 """
 
 from collections import Counter
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
@@ -40,8 +41,10 @@ from fab_sideboard_companion.ui.models import (
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
+    from datetime import datetime, tzinfo
 
     from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.changes.sync import TargetOption
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.loadout import Loadout, LoadoutChoice
     from fab_sideboard_companion.importers import ParsedExports
@@ -380,3 +383,55 @@ def parsed_summary(parsed: ParsedExports, cards: CardDatabase) -> ParsedSummary:
         stated_format=stated,
         deck_link=parsed.deck_link,
     )
+
+
+_MONTHS = (
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+)
+
+
+def format_modified(
+    moment: datetime, *, now: datetime, zone: tzinfo | None = None
+) -> str:
+    """Return ``moment`` in ``zone`` (default: local time) as the UI shows it.
+
+    "today, 14:05", "yesterday, 22:30", else "18 Nov 2026, 09:12" (day without
+    a leading zero). ``now`` decides what today is, in the same zone.
+    """
+    local = moment.astimezone(zone)
+    today = now.astimezone(zone).date()
+    clock = f"{local:%H:%M}"
+    if local.date() == today:
+        return f"today, {clock}"
+    if local.date() == today - timedelta(days=1):
+        return f"yesterday, {clock}"
+    return f"{local.day} {_MONTHS[local.month - 1]} {local.year}, {clock}"
+
+
+def option_label(
+    option: TargetOption, *, now: datetime, zone: tzinfo | None = None
+) -> str:
+    """Return a saved-deck option as the choice list shows it.
+
+    "Name (Format) · same link · modified <time>" (``same link`` only for a deck
+    holding the export's link).
+    """
+    parts = [option.label]
+    if option.link_match:
+        parts.append("same link")
+    if option.modified_at is not None:
+        parts.append(
+            f"modified {format_modified(option.modified_at, now=now, zone=zone)}"
+        )
+    return " · ".join(parts)

@@ -97,6 +97,58 @@ def _delete_dialog(deck_id: int, name: str) -> None:
     _delete_buttons(deck_id)
 
 
+def _rename_key(deck_id: int) -> str:
+    return f"rename_input_{deck_id}"
+
+
+def _start_rename(deck_id: int) -> None:
+    st.session_state.pop(_rename_key(deck_id), None)
+    state.put(state.RENAMING, deck_id)
+
+
+def _stop_rename(deck_id: int) -> None:
+    st.session_state.pop(_rename_key(deck_id), None)
+    state.put(state.RENAMING, None)
+
+
+def _rename_form(view: DeckView) -> None:
+    """Replace the title with a text box; Enter or Save renames, Cancel keeps."""
+    with st.form(f"rename_form_{view.deck_id}", border=False):
+        name = st.text_input(
+            "Deck name",
+            value=view.name,
+            key=_rename_key(view.deck_id),
+            label_visibility="collapsed",
+        )
+        save_col, cancel_col, _ = st.columns([1, 1, 6])
+        saved = save_col.form_submit_button("Save", type="primary")
+        cancelled = cancel_col.form_submit_button("Cancel")
+    st.caption("Your own name for this deck. Syncs from Fabrary never change it.")
+    if cancelled:
+        _stop_rename(view.deck_id)
+        st.rerun()
+    if saved:
+        try:
+            stored = services.rename_deck(view.deck_id, name)
+        except ValueError as error:
+            st.warning(plain(str(error)))
+            return
+        _stop_rename(view.deck_id)
+        state.flash(Flash.TOAST, f"Renamed to {stored}")
+        st.rerun()
+
+
+def _title(view: DeckView) -> bool:
+    """Draw the title with its Rename button; return whether the rename box shows."""
+    if state.get(state.RENAMING) == view.deck_id:
+        _rename_form(view)
+        return True
+    title_col, button_col = st.columns([6, 1], vertical_alignment="center")
+    title_col.title(label(view.name))
+    button_col.button("Rename", on_click=_start_rename, args=(view.deck_id,))
+    return False
+
+
 def _set_split_mode(deck_id: int, key: str) -> None:
     mode = state.get(key)
     if isinstance(mode, PdfSplitMode):
@@ -165,13 +217,18 @@ def draw_deck(deck_id: int) -> None:
         state.drop_flow()
         state.open_deck(None)
         st.rerun()
-    st.title(label(view.name))
+    _title(view)
     st.caption(
         f"{label(view.hero)} · {services.format_name(view.format)} · turn order "
-        f"default: {view.turn_order} · card data {label(view.card_db_version)}"
+        f"default: {view.turn_order} · card data {label(view.card_db_version)} · "
+        f"last modified {label(view.modified)}"
     )
+    if view.fabrary_name is not None and view.fabrary_name != view.name:
+        st.markdown(f"Fabrary name: **{plain(view.fabrary_name)}**")
     if view.link is not None:
-        st.link_button("Open on Fabrary", deck_url(view.link))
+        button_col, link_col = st.columns([1, 5], vertical_alignment="center")
+        button_col.link_button("Open on Fabrary", deck_url(view.link))
+        link_col.caption(label(view.link))
     else:
         st.caption(
             "No Fabrary link (imported from a decklist registration pdf, or the card list txt had none)."

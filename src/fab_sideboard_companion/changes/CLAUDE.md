@@ -42,7 +42,7 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
   `pdf_split_mode` only for a stage with a PDF (`split_mode` set).
 - `StagedSync.link_warning`: the review's WARNING when an existing deck's own link is replaced (owner
   2026-11-13); `deck_changes()` still lists the plain change line. The link rule moves nothing off other decks:
-  `LinkChange` has no `taken_from`; its `note` is always None (the review screen still reads it until plan 3).
+  `LinkChange` has no `taken_from` and no note.
   The own name never changes on a sync (`name` stays `before.name`); a card list txt sets `fabrary_name`
   (`fabrary_name_change`, "Fabrary name set to/changed from"), a new deck's own name starts as the import's name.
 - Sync rules: the review drops the importer's `NEW_CARD`/`COUNT_CHANGED` split notes (the diff repeats them).

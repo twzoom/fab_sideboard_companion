@@ -149,9 +149,20 @@ def _sort_name(name: str) -> str:
 
 
 def list_decks(session: Session) -> list[Deck]:
-    """Return every deck, by name ignoring accents and case, then name, then id."""
+    """Return every deck, by name ignoring accents and case, then name.
+
+    Decks with the same name come most recently modified first, then by id.
+    """
     decks = session.exec(select(Deck)).all()
-    return sorted(decks, key=lambda deck: (_sort_name(deck.name), deck.name, deck.id))
+    return sorted(
+        decks,
+        key=lambda deck: (
+            _sort_name(deck.name),
+            deck.name,
+            -deck.modified_at.timestamp(),
+            deck.id,
+        ),
+    )
 
 
 def newest_deck_id(session: Session) -> int | None:

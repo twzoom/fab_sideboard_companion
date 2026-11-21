@@ -70,6 +70,7 @@ if TYPE_CHECKING:
         DeckChoice,
         StagedSync,
         SyncTarget,
+        TargetOption,
     )
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.enums import (
@@ -202,6 +203,10 @@ def upgrade_notice() -> Path | None:
     return backup
 
 
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
 def library() -> Library:
     """Return the engine of the deck library and the card database.
 
@@ -256,7 +261,14 @@ def list_decks() -> list[DeckSummary]:
     """Return the saved decks, sorted ignoring accents and case (``list_decks``)."""
     with _session() as session:
         return [
-            DeckSummary(_id(deck.id), deck.name, deck.hero_name, deck.format)
+            DeckSummary(
+                _id(deck.id),
+                deck.name,
+                deck.hero_name,
+                deck.format,
+                deck.modified_at,
+                views.format_modified(deck.modified_at, now=_now()),
+            )
             for deck in repo.list_decks(session)
         ]
 
@@ -281,6 +293,9 @@ def deck_view(deck_id: int) -> DeckView:
             hero=deck.hero_name,
             format=deck.format,
             link=deck.fabrary_link,
+            fabrary_name=deck.fabrary_name,
+            modified_at=deck.modified_at,
+            modified=views.format_modified(deck.modified_at, now=_now()),
             turn_order=deck.turn_order_default.value,
             card_db_version=deck.card_db_version,
             split_mode=deck.pdf_split_mode,
@@ -343,6 +358,29 @@ def set_pdf_split_mode(deck_id: int, mode: PdfSplitMode) -> None:
     with _session() as session:
         repo.set_pdf_split_mode(session, repo.get_deck(session, deck_id), mode)
         session.commit()
+
+
+def rename_deck(deck_id: int, name: str) -> str:
+    """Give the deck its own ``name`` (stripped); return the stored name.
+
+    Raises:
+        ValueError: the name is blank.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    stripped = name.strip()
+    if not stripped:
+        msg = "A deck name can't be blank."
+        raise ValueError(msg)
+    with _session() as session:
+        repo.update_deck(session, repo.get_deck(session, deck_id), name=stripped)
+        session.commit()
+    return stripped
+
+
+def option_label(option: TargetOption) -> str:
+    """Return a saved-deck option of the target choice as the list shows it."""
+    return views.option_label(option, now=_now())
 
 
 def delete_deck(deck_id: int) -> str:

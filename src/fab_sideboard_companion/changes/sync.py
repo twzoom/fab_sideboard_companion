@@ -446,15 +446,6 @@ class LinkChange:
     link: str
     replaces: str | None = None
 
-    @property
-    def note(self) -> str | None:
-        """Return ``None``: no deck loses a link any more.
-
-        Kept because the review screen still reads it (it changes with the
-        screens).
-        """
-        return None
-
 
 @dataclass(frozen=True)
 class StagedSync:

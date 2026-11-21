@@ -33,6 +33,7 @@ class Flash(StrEnum):
 
     SUCCESS = "success"
     INFO = "info"
+    TOAST = "toast"
 
 
 PAGE = "page"
@@ -58,6 +59,8 @@ SPLIT_CLAMP = "split_clamp"
 """The split editor's out-of-range messages (dropped with the flow)."""
 FLASHES = "flashes"
 DELETE_OPENED_AT = "delete_opened_at"
+RENAMING = "renaming"
+"""The id of the deck whose rename box is open, ``None`` for none."""
 PITCH_DISPLAY = "pitch_display"
 """The app-wide pitch display setting, read from the database once per run."""
 CHOSEN_TARGET = "chosen_target"

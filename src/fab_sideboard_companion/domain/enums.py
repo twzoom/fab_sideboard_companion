@@ -62,6 +62,13 @@ class TurnOrder(StrEnum):
     SECOND = "second"
 
 
+class MatchupStatus(StrEnum):
+    """The computed status of a matchup (Archived arrives with M5)."""
+
+    READY = "ready"
+    NEEDS_ATTENTION = "needs_attention"
+
+
 class PdfSplitMode(StrEnum):
     """How a deck's PDF re-sync treats the main/sideboard split (per deck)."""
 

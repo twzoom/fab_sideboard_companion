@@ -2,8 +2,9 @@
 
 A ``Matchup`` holds stored intent only (spec "Core concepts & data model",
 "Matchup lifecycle"); the resolved configuration is computed, and so is the
-status (Ready / Needs attention / Archived, #16: Archived = the hero is not
-legal in the deck's format). The deck is not a field: the store links a
+status (``engine.matchup.matchup_status``: Ready / Needs attention; Archived,
+the hero not legal in the deck's format, comes with M5, an illegal-hero flag
+with M4). The deck is not a field: the store links a
 matchup to its deck (#17). It is a frozen, strict pydantic model like ``Rule``:
 every invalid value raises ``pydantic.ValidationError``; change one with
 ``replace``, never ``model_copy(update=...)``. There is no JSON form (#17
@@ -17,7 +18,7 @@ are not refused (also "as typed").
 Notes for later tasks: the model does not check that ``disabled_rule_ids``
 name existing rules; #17 must drop a deleted rule from every matchup's set.
 ``fat_deck`` has no effect in SAGE (no fat-deck path; the model does not know
-the format; #16). Stacking acknowledgments are NOT here: they are
+the format; ``engine.matchup``). Stacking acknowledgments are NOT here: they are
 per deck (``rules.RulePair``).
 """
 

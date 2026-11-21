@@ -294,7 +294,7 @@ Every action is checked before it's applied, so nothing is ever undone later in 
 | Level   | Examples                                                                                                                                      | Effect                                                                                                  |
 |---------|-----------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
 | Error   | Match deck under 60 in CC or not 40 in SAGE; over a copy limit; illegal or banned card; loadout over its slots; a rule that can't fully apply | Blocks Ready until fixed                                                                                |
-| Warning | Over 60 in CC; rules stacking on one card or tag; a skipped cut of a core card; pitch-curve shift                                             | Blocks Ready until fixed or acknowledged. An acknowledgment holds until the condition behind it changes |
+| Warning | Over 60 in CC; rules stacking on one card or tag; a skipped cut of a core card; any change in the pitch curve (share of each pitch group)     | Blocks Ready until fixed or acknowledged. An acknowledgment holds until the condition behind it changes |
 | Info    | Suggestions (rules, turn order, new sideboard cards); a general rule action skipped in this matchup                                           | Never blocks                                                                                            |
 
 * Marking a matchup as fat deck is how you acknowledge the over-60 warning; fat-deck matchups print their card count.
@@ -313,7 +313,7 @@ Every action is checked before it's applied, so nothing is ever undone later in 
 * Loadout: at most one item per head, chest, arms and legs; hands hold one two-handed weapon or up to two one-handed or
   off-hand items; only items in the decklist.
 * Legality and bans in the deck's format.
-* Pitch curve before and after, with a warning when a swap shifts it noticeably.
+* Pitch curve before and after, with a warning on any change (the share of each pitch group in the match deck).
 
 ## Change handling
 

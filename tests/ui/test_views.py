@@ -542,6 +542,8 @@ def test_equipment_view_can_wear_and_empty_note(db: CardDatabase) -> None:
     assert all(e.can_wear and not e.reason for e in view.sideboard)
     assert row(view, "Hands").empty_note == f"{LANTERN} or {NEBULA} could fill it."
     assert row(view, "Chest").empty_note == f"{TUNIC} could fill it."
+    assert row(view, "Hands").options == (LANTERN, NEBULA)
+    assert row(view, "Chest").options == (TUNIC,)
     assert row(view, "Legs").empty_note == ""
 
 
@@ -557,6 +559,7 @@ def test_equipment_view_modular_note_not_in_hands(db: CardDatabase) -> None:
     view = views.equipment_view(decklist, db, WornState({}))
     assert row(view, "Head").empty_note == f"{PLATING} could fill it."
     assert row(view, "Hands").empty_note == f"{blaster} could fill it."
+    assert row(view, "Head").options == (PLATING,)
 
 
 def test_equipment_view_pending_group_row(db: CardDatabase) -> None:

@@ -12,17 +12,17 @@ import streamlit as st
 from fab_sideboard_companion.domain.loadout import or_list
 from fab_sideboard_companion.ui import services, state
 from fab_sideboard_companion.ui.icons import svg
+from fab_sideboard_companion.ui.markup import label
 from fab_sideboard_companion.ui.models import ChoiceNeeded
 from fab_sideboard_companion.ui.screens.common import (
     alert,
     card_md,
-    names,
     names_text,
     plain,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
 
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
@@ -84,27 +84,56 @@ def _item(row: SlotRow, index: int, worn: WornState | None) -> None:
     )
 
 
-def _pick(row: SlotRow, worn: WornState | None) -> None:
-    text_col, button_col, _ = st.columns(_ROW_WIDTHS, vertical_alignment="center")
-    text_col.markdown(
-        f":orange[Pick one:] {_or_names(row.pick)}", unsafe_allow_html=True
-    )
-    if worn is not None:
-        button_col.button(
-            LEAVE_EMPTY,
-            key=f"leave_empty_{row.group}",
-            on_click=_leave_empty,
-            args=(worn, row.group.lower()),
-        )
+def _pick_label(key: CardKey, keys: Sequence[CardKey]) -> str:
+    """Return the button label: the name, with the pitch if a name repeats."""
+    same = sum(other.name == key.name for other in keys) > 1
+    return label(str(key) if same else key.name)
 
 
-def _row(row: SlotRow, worn: WornState | None) -> None:
+def _pick(
+    prefix: str,
+    keys: Sequence[CardKey],
+    worn: WornState | None,
+    decklist: DeckList | None,
+    *,
+    subject: str | None,
+) -> None:
+    """Draw ``Pick one`` and a wear button per candidate, then "Leave empty".
+
+    Read-only views (``worn`` is ``None``) show the candidates as text.
+    ``subject`` is what "Leave empty" answers (``None``: no such button).
+    """
+    text = "Pick one or more" if prefix == "modular" else "Pick one"
+    if worn is None or decklist is None:
+        st.markdown(f":orange[{text}:] {_or_names(keys)}", unsafe_allow_html=True)
+        return
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.markdown(f":orange[{text}]")
+        for key in keys:
+            st.button(
+                _pick_label(key, keys),
+                key=f"pick_{prefix}_{key}",
+                on_click=_wear,
+                args=(worn, key, decklist),
+            )
+        if subject is not None:
+            st.button(
+                LEAVE_EMPTY,
+                key=f"leave_empty_{prefix}",
+                on_click=_leave_empty,
+                args=(worn, subject),
+            )
+
+
+def _row(row: SlotRow, worn: WornState | None, decklist: DeckList | None) -> None:
     with st.container(border=True):
         st.markdown(f"**{row.group}**")
         for index in range(len(row.items)):
             _item(row, index, worn)
         if row.pick:
-            _pick(row, worn)
+            _pick(row.group, row.pick, worn, decklist, subject=row.group.lower())
+        elif row.options and worn is not None:
+            _pick(row.group, row.options, worn, decklist, subject=None)
         elif not row.items:
             left = worn is not None and row.group.lower() in worn.left_empty
             st.markdown(
@@ -135,27 +164,21 @@ def _side_entries(
             )
 
 
-def _modular_groups(worn: WornState | None) -> None:
+def _modular_groups(worn: WornState | None, decklist: DeckList | None) -> None:
     """List the pending modular group: it has no slot row of its own."""
-    if worn is None:
+    if worn is None or decklist is None:
         return
     for group in services.unanswered(worn):
         if group.subject != "modular":
             continue
         with st.container(border=True):
             st.markdown(f"**{group.title}**")
-            text_col, button_col, _ = st.columns(
-                _ROW_WIDTHS, vertical_alignment="center"
-            )
-            text_col.markdown(
-                f":orange[Pick one or more:] {names(group.candidates)}",
-                unsafe_allow_html=True,
-            )
-            button_col.button(
-                LEAVE_EMPTY,
-                key="leave_empty_modular",
-                on_click=_leave_empty,
-                args=(worn, group.subject),
+            _pick(
+                "modular",
+                group.candidates,
+                worn,
+                decklist,
+                subject=group.subject,
             )
 
 
@@ -163,8 +186,8 @@ def _section(
     view: EquipmentView, worn: WornState | None, decklist: DeckList | None
 ) -> None:
     for row in view.rows:
-        _row(row, worn)
-    _modular_groups(worn)
+        _row(row, worn, decklist)
+    _modular_groups(worn, decklist)
     _side_entries(view, worn, decklist)
 
 

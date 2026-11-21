@@ -891,16 +891,41 @@ def test_deck_page_order_and_sideboard_equipment(
     assert not {b.label for b in app.main.button} & {"Wear", "To sideboard"}
 
 
-def test_pick_text_uses_an_or_list(
+def test_pick_row_has_inline_candidate_buttons(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Arcane Lantern"
     app = paste(start(), text_export(arena=arena))
-    assert any(
-        ":orange[Pick one:] Arcane Lantern, Parry Blade or Talishar, the Lost Prince"
-        in m.value
-        for m in app.markdown
-    )
+    assert any(m.value == ":orange[Pick one]" for m in app.markdown)
+    assert sorted(
+        b.label for b in app.main.button if (b.key or "").startswith("pick_")
+    ) == [
+        "Arcane Lantern",
+        "Parry Blade",
+        "Talishar, the Lost Prince",
+    ]
+    assert keys(app, "Leave empty") == ["leave_empty_Hands"]
+    assert next(b for b in app.main.button if b.label == "Create deck").disabled
+    app = click_key(app, "pick_Hands_Parry Blade")
+    assert keys(app, "Leave empty") == []
+    assert not next(b for b in app.main.button if b.label == "Create deck").disabled
+    assert "take_off_Hands_Parry Blade_0" in keys(app, "To sideboard")
+
+
+def test_taken_off_row_offers_candidates(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = paste(start(), text_export(arena="1x Talishar, the Lost Prince"))
+    app = click_key(app, "take_off_Hands_Talishar, the Lost Prince_0")
+    # The emptied row offers the taken-off item; no "Leave empty" (nothing blocks).
+    assert keys(app, "Talishar, the Lost Prince") == [
+        "pick_Hands_Talishar, the Lost Prince"
+    ]
+    assert keys(app, "Leave empty") == []
+    assert keys(app, "Wear") == ["wear_Talishar, the Lost Prince_0"]
+    app = click_key(app, "pick_Hands_Talishar, the Lost Prince")
+    assert keys(app, "To sideboard") == ["take_off_Hands_Talishar, the Lost Prince_0"]
+    assert not next(b for b in app.main.button if b.label == "Create deck").disabled
 
 
 def test_pending_modular_group_is_listed_and_answerable(

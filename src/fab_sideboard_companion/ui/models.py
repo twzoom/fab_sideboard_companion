@@ -215,7 +215,9 @@ class SlotRow:
 
     ``items`` are the worn items (a 2H weapon carries the "2H" note);
     ``empty_note`` says what could fill an empty row ("A or B could fill
-    it."); ``pick`` holds the candidates of a pending, unanswered group.
+    it."); ``pick`` holds the candidates of a pending, unanswered group;
+    ``options`` the sideboard equipment that can be worn into an empty row
+    (not pending).
     """
 
     group: str
@@ -223,6 +225,7 @@ class SlotRow:
     items: tuple[LoadoutLine, ...] = ()
     empty_note: str = ""
     pick: tuple[CardKey, ...] = ()
+    options: tuple[CardKey, ...] = ()
 
 
 @dataclass(frozen=True)

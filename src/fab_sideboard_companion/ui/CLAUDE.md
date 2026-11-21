@@ -34,7 +34,9 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   as a spare, the worn set is saved as the choice only when it differs from the default (Q1 = A); overflowing groups
   start empty and Confirm waits until each is worn or "Leave empty" (Q2 = A; an all-empty loadout is blocked). A
   pending "modular" group has no row: it is listed apart. Button keys: `wear_<card>_<copy>`,
-  `take_off_<row>_<card>_<index>`, `leave_empty_<row>`.
+  `take_off_<row>_<card>_<index>`, `leave_empty_<row>`, `pick_<row>_<card>`. A pending group and a row emptied by
+  "To sideboard" show "Pick one" with one inline button per candidate (`SlotRow.pick` / `.options`, label = card name,
+  pitch only if names repeat; same `_wear` as "Wear"); "Leave empty" sits right of them on pending groups only.
 - Session state holds deck ids and the library's plain data (`ParsedExports`, `DeckChoice`, `StagedSync`,
   chosen `SyncTarget`), never `Deck` rows. `state.drop_flow()` drops the flow keys (incl. the stage and the
   chosen target): after confirm, cancel, a new import, opening a deck, delete, and when the open deck is gone.

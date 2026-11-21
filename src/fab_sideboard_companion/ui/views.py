@@ -520,6 +520,7 @@ def equipment_view(
         icon = group_lines[0].icon
         pick = picks.get(title, ())
         note = ""
+        fits: list[CardKey] = []
         if not items and not pick:
             fits = sorted(
                 key
@@ -528,7 +529,7 @@ def equipment_view(
                 or (group is None and title != _HANDS_GROUP)
             )
             note = f"{or_list(fits)} could fill it." if fits else ""
-        rows.append(SlotRow(title, icon, items, note, pick))
+        rows.append(SlotRow(title, icon, items, note, pick, tuple(fits)))
     rows.extend(
         SlotRow("Other", line.icon, (line,)) for line in lines if line.group == "Other"
     )

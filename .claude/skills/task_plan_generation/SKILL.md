@@ -11,4 +11,3 @@ description: Split a GitHub issue into ordered task plans for the coder, from th
    checkout.
 4. "Read first" names exact files and spec sections; never paste them. "Original issue" holds only the part this
    plan covers.
-5. Only the last plan's Definition of done includes the full suite.

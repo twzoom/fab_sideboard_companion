@@ -27,4 +27,3 @@ Commands to run and what they should show.
 ## Definition of done
 - Requirements met; the named tests pass; committed in the worktree (commit hook green).
 - Docs and `CLAUDE.md` files updated if rules or public APIs changed.
-- Last plan only: the full suite with card data, `FAB_REQUIRE_CARD_DATA=1 uv run pytest -m "slow or not slow"`.

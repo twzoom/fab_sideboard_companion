@@ -18,11 +18,11 @@ unclear, report it rather than guess.
 - One commit per plan, plus one per fix round. Stage only your own files. Write the message to a scratchpad file and
   use `git commit -F <file>`, ending with the session's attribution trailer. The commit hook runs ruff, pyrefly,
   typos and fast tests: fix what it reports, never `--no-verify`. Never push.
-- If the plan's Definition of done asks for the full suite, run it in the worktree before that commit.
 - Update `CLAUDE.md`, the subsystem `CLAUDE.md` and `docs/` when rules or public APIs change.
 - Privacy: no real Fabrary deck links or ids (placeholder `01ARZ3NDEKTSV4RRFFQ69G5FAV`), no personal data from PDF
   exports.
 
-## Report (10 lines max)
+## Report
 
-Commit hash, files changed, tests added and run, deviations from the plan, items for the owner.
+Short: the runner passes on only what the next agent needs. Commit hash, files changed, tests added and run,
+deviations from the plan, items for the owner.

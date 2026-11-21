@@ -50,9 +50,9 @@ can't delete the folder on remove. Use `git -C <worktree>`, `uv --directory <wor
 - Never push to `main`, never force-push. Merge only through `pr_flow.py merge`, only for `merge:auto`.
 - Issues and PRs are public: no real deck links or ids, no personal data from PDF exports.
 
-## Report (10 lines max)
+## Report
 
-Start with one status word:
+Short, since the orchestrator keeps only this; a `QUESTION` still gives every option. Start with one status word:
 - `DONE`: merged (auto) or PR open (manual); give the PR link, plans, review rounds, decisions you made.
 - `QUESTION`: what must be decided, the options, your recommendation, and where you stopped.
 - `FAILED`: the step, the error, the worktree's `git status`, what you'd try next.

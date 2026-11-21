@@ -1,9 +1,17 @@
-"""SQLModel tables for decks, their imported versions and the app settings.
+"""SQLModel tables for decks, their versions, sideboard plans and app settings.
 
 A ``Deck`` has its own id (its identity); the Fabrary link is optional metadata,
 unique when set. Every import or sync adds a ``DeckVersion`` holding the
 decklist by zone as ``DeckVersionCard`` rows. Nothing else stored points at a
 specific version, and the hero, name and format live on the deck only.
+
+A deck's sideboard plan (``store/plans.py`` reads and writes it) is its tags
+(``RoleTagRow``, ``CoreCardRow``, ``RankingRow``, ``OpponentTagRow``), its
+rules (``RuleRow``, the whole rule as its JSON), its matchups (``MatchupRow``
+with ``DisabledRuleRow`` and ``AckFingerprintRow``) and its acknowledged
+stacking pairs (``PairAckRow``). Every one is deleted with its deck
+(``ON DELETE CASCADE``), and deleting a rule deletes its disabled-set and
+pair rows.
 
 Storage rules: enums are stored as their stable string values, card pitch as an
 int 0-4 (never NULL; ``Pitch.WHITE`` is 0), timestamps as UTC. The default
@@ -70,7 +78,9 @@ class UtcDateTime(sa.TypeDecorator[datetime]):
         return None if value is None else value.replace(tzinfo=UTC)
 
 
-def _enum_column(enum: type[StrEnum], name: str) -> sa.Column[Any]:
+def _enum_column(
+    enum: type[StrEnum], name: str, *, nullable: bool = False
+) -> sa.Column[Any]:
     """Return a VARCHAR column holding ``enum`` values, checked by the database."""
     return sa.Column(
         sa.Enum(
@@ -81,7 +91,7 @@ def _enum_column(enum: type[StrEnum], name: str) -> sa.Column[Any]:
             values_callable=lambda members: [m.value for m in members],
             length=16,
         ),
-        nullable=False,
+        nullable=nullable,
     )
 
 
@@ -183,6 +193,152 @@ class AppSetting(SQLModel, table=True):
 
     name: str = Field(primary_key=True)
     value: str
+
+
+def _deck_id_column(*, index: bool = False) -> sa.Column[Any]:
+    """Return the ``deck_id`` column of a per-deck table (deleted with the deck)."""
+    return sa.Column(
+        sa.ForeignKey("deck.id", ondelete="CASCADE"), nullable=False, index=index
+    )
+
+
+def _rule_id_column() -> sa.Column[Any]:
+    """Return a column naming a rule (its row is deleted with the rule)."""
+    return sa.Column(sa.ForeignKey("rulerow.id", ondelete="CASCADE"), nullable=False)
+
+
+class RoleTagRow(SQLModel, table=True):
+    """One role tag on one card (name + pitch) of a deck."""
+
+    __table_args__ = (
+        sa.UniqueConstraint("deck_id", "name", "pitch", "tag", name="key"),
+        sa.CheckConstraint(f"pitch {_PITCH_BOUNDS}", name="pitch"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    deck_id: int = Field(sa_column=_deck_id_column())
+    name: str
+    pitch: int
+    tag: str
+
+
+class CoreCardRow(SQLModel, table=True):
+    """One card (name + pitch) in a deck's ``core`` lock."""
+
+    __table_args__ = (
+        sa.UniqueConstraint("deck_id", "name", "pitch", name="key"),
+        sa.CheckConstraint(f"pitch {_PITCH_BOUNDS}", name="pitch"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    deck_id: int = Field(sa_column=_deck_id_column())
+    name: str
+    pitch: int
+
+
+class RankingRow(SQLModel, table=True):
+    """One ranked card of a tag's ranking: ``position`` 0 is the top."""
+
+    __table_args__ = (
+        sa.UniqueConstraint("deck_id", "tag", "position", name="position"),
+        sa.UniqueConstraint("deck_id", "tag", "name", "pitch", name="card"),
+        sa.CheckConstraint("position >= 0", name="position"),
+        sa.CheckConstraint(f"pitch {_PITCH_BOUNDS}", name="pitch"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    deck_id: int = Field(sa_column=_deck_id_column())
+    tag: str
+    position: int
+    name: str
+    pitch: int
+
+
+class OpponentTagRow(SQLModel, table=True):
+    """One opponent tag on an opponent hero (pitchless: no pitch column)."""
+
+    __table_args__ = (sa.UniqueConstraint("deck_id", "hero_name", "tag", name="key"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    deck_id: int = Field(sa_column=_deck_id_column())
+    hero_name: str
+    tag: str
+
+
+class RuleRow(SQLModel, table=True):
+    """One rule of a deck: ``rule_json`` is ``Rule.to_json()``, ``id`` its id.
+
+    The id is derived from the JSON (the repo writes both from one ``Rule``
+    and checks they agree on load); scope and priority live only in the JSON.
+    Edit a rule by updating ``rule_json`` in place: a delete and re-insert
+    would cascade away its disabled-set and pair rows.
+    """
+
+    id: str = Field(primary_key=True)
+    deck_id: int = Field(sa_column=_deck_id_column(index=True))
+    rule_json: str = Field(sa_column=sa.Column(sa.Text, nullable=False))
+
+
+class MatchupRow(SQLModel, table=True):
+    """One matchup: an opponent hero (pitchless, so its name) of a deck.
+
+    ``turn_order`` is None while unset. Notes are stored exactly as typed.
+    """
+
+    __table_args__ = (sa.UniqueConstraint("deck_id", "hero_name", name="hero"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    deck_id: int = Field(sa_column=_deck_id_column())
+    hero_name: str
+    turn_order: TurnOrder | None = Field(
+        default=None,
+        sa_column=_enum_column(TurnOrder, "turn_order", nullable=True),
+    )
+    short_note: str = Field(default="", sa_column=sa.Column(sa.Text, nullable=False))
+    full_note: str = Field(default="", sa_column=sa.Column(sa.Text, nullable=False))
+    fat_deck: bool = False
+
+
+class DisabledRuleRow(SQLModel, table=True):
+    """One rule switched off in one matchup."""
+
+    __table_args__ = (sa.UniqueConstraint("matchup_id", "rule_id", name="key"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    matchup_id: int = Field(
+        sa_column=sa.Column(
+            sa.ForeignKey("matchuprow.id", ondelete="CASCADE"), nullable=False
+        )
+    )
+    rule_id: str = Field(sa_column=_rule_id_column())
+
+
+class AckFingerprintRow(SQLModel, table=True):
+    """One acknowledged warning fingerprint of one matchup."""
+
+    __table_args__ = (sa.UniqueConstraint("matchup_id", "fingerprint", name="key"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    matchup_id: int = Field(
+        sa_column=sa.Column(
+            sa.ForeignKey("matchuprow.id", ondelete="CASCADE"), nullable=False
+        )
+    )
+    fingerprint: str
+
+
+class PairAckRow(SQLModel, table=True):
+    """One acknowledged stacking ``RulePair`` of a deck (smaller id first)."""
+
+    __table_args__ = (
+        sa.UniqueConstraint("deck_id", "first_rule_id", "second_rule_id", name="key"),
+        sa.CheckConstraint("first_rule_id < second_rule_id", name="pair_order"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    deck_id: int = Field(sa_column=_deck_id_column())
+    first_rule_id: str = Field(sa_column=_rule_id_column())
+    second_rule_id: str = Field(sa_column=_rule_id_column())
 
 
 def version_cards(decklist: DeckList) -> list[DeckVersionCard]:

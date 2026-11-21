@@ -15,6 +15,7 @@ from fab_sideboard_companion.importers.fabrary.deck import FORMAT_TITLES
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from datetime import datetime
 
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.enums import Format, PdfSplitMode
@@ -71,11 +72,14 @@ class DeckSummary:
     name: str
     hero: str
     format: Format
+    modified_at: datetime
+    modified: str
+    """``modified_at`` as the picker shows it (``views.format_modified``)."""
 
     @property
     def caption(self) -> str:
-        """Return "Hero · Format"."""
-        return f"{self.hero} · {format_title(self.format)}"
+        """Return "Hero · Format" and, on a second line, "modified <time>"."""
+        return f"{self.hero} · {format_title(self.format)}  \nmodified {self.modified}"
 
 
 @dataclass(frozen=True)
@@ -202,6 +206,10 @@ class DeckView:
     hero: str
     format: Format
     link: str | None
+    fabrary_name: str | None
+    modified_at: datetime
+    modified: str
+    """``modified_at`` as the page shows it (``views.format_modified``)."""
     turn_order: str
     card_db_version: str
     split_mode: PdfSplitMode
@@ -237,4 +245,3 @@ class Confirmed:
     deck_name: str
     is_new: bool
     version_added: bool
-    link_note: str | None = None

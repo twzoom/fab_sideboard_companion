@@ -21,21 +21,25 @@ impersonating the website.
 **Decisions (owner, 2026-11-13):**
 
 - The deck has its own id in the tool; that is its identity. The Fabrary link is optional metadata: stored when a
-  Card list txt carries it, never asked for, unique when set.
+  Card list txt carries it, never asked for, not unique: several decks may share a link (versions of one
+  Fabrary deck). The card list txt's name is stored as the deck's Fabrary name; the deck's own name starts as it
+  and a sync never changes the own name.
 - One import box takes a card list txt, a decklist registration pdf, or both, told apart by content. Either export alone is enough.
   Decklist registration pdf only: the deck name defaults to the hero's name and the format is inferred from the hero's legality,
   ignoring bans (no hero is legal in both CC and SAGE; a SAGE-banned hero maps to SAGE); a hero legal in neither
   (e.g. a Living Legend) or both fails the import, naming the hero and suggesting the card list txt. The "white or
   red" column and cut names are resolved with card data (see below).
 - Card list txt and decklist registration pdf together whose decklists differ (`compare_decklists`): the import stops and asks for new exports.
-- Import target (the import box is the only entry point; the open deck never decides): a saved deck holding the
-  export's link is synced without asking, but one with another hero is not (a sync never changes the hero): the
-  only answer offered is a new deck, which takes the link; nothing saved: a new deck; otherwise the user chooses
-  "new deck" or a saved deck with the same hero (and the same format when a card list txt states it; a decklist registration pdf alone
-  lists every deck with the hero). The open deck is only preselected in that list. A picked deck with another
+- Import target (the import box is the only entry point; the open deck never decides): exactly one saved deck
+  with the export's hero holding the export's link is synced without asking; with two or more, the user chooses
+  among them (most recently modified first and preselected). A link held only by decks with another hero (a sync
+  never changes the hero): the only answer offered is a new deck, which takes the link; nothing saved: a new deck;
+  otherwise the user chooses "new deck" or a saved deck with the same hero (and the same format when a card list txt
+  states it; a decklist registration pdf alone lists every deck with the hero). Without a link match the open deck is
+  only preselected in that list. A picked deck with another
   link gets a warning in the review that its link will change.
-- Link rule: a deck updated or created from an export with a link takes that link, replacing its own; any other
-  deck holding it has it cleared, with a note in the review, and keeps everything else.
+- Link rule: a deck updated or created from an export with a link takes that link, replacing its own; other
+  decks keep theirs.
 - A card list txt sync keeps the last approved main/side split. A decklist registration pdf sync follows the deck's PDF split mode: infer
   (default) infers it again and proposes the differences as staged changes the user confirms; keep carries the
   last approved split over like a card list txt sync (the matchups are only checked, not used for the split). A re-dropped PDF's matchups serve only

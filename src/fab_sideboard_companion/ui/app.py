@@ -54,7 +54,9 @@ def _open_library() -> None:
 
 def _flashes() -> None:
     for kind, message in state.take_flashes():
-        if kind is Flash.SUCCESS:
+        if kind is Flash.TOAST:
+            st.toast(plain(message))
+        elif kind is Flash.SUCCESS:
             st.success(plain(message))
         else:
             st.info(plain(message))

@@ -9,6 +9,7 @@ import sqlite3
 import sys
 import time
 from contextlib import closing
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -22,7 +23,7 @@ from fab_sideboard_companion.domain.enums import PdfSplitMode, Pitch, PitchDispl
 from fab_sideboard_companion.domain.flags import Flag, FlagLevel
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import services, state, views
 from fab_sideboard_companion.ui.models import DroppedFile
 from fab_sideboard_companion.ui.screens import importing
 from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
@@ -320,10 +321,9 @@ def test_link_held_by_another_hero_offers_only_a_new_deck(
     assert [b.label for b in app.main.button] == ["Import as a new deck", "Cancel"]
     app = click(app, "Import as a new deck")
     assert [t.value for t in app.title] == ["Review the new deck"]
-    assert any("loses the Fabrary link" in i.value for i in app.info)
     app = click(answer_loadout(app, "Create deck"), "Create deck")
     assert app.success[0].value.startswith("Created Latvia National Championship")
-    assert "Finalizing Deck loses the Fabrary link" in app.info[0].value
+    assert not app.info
     assert len(app.sidebar.radio(key=state.DECK_RADIO).options) == 2
 
 
@@ -590,3 +590,141 @@ def test_test_db_mode(
     assert again.sidebar.radio(key=state.DECK_RADIO).options == ["Test deck"]
     assert again.warning[0].value == banner
     assert not real.exists()
+
+
+def import_page() -> AppTest:
+    """Start the app on the import page."""
+    app = start()
+    app.sidebar.button[0].click().run()
+    return app
+
+
+def _title_of(app: AppTest) -> str:
+    return app.title[0].value
+
+
+def test_rename_from_deck_page(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    app = open_deck(deck_id)
+    assert _title_of(app) == "Test deck"
+    app = click(app, "Rename")
+    box = app.text_input(key=f"rename_input_{deck_id}")
+    assert box.value == "Test deck"
+    # A blank name is refused with the message and nothing changes.
+    box.set_value("   ")
+    app = click(app, "Save")
+    assert "A deck name can't be blank." in [w.value for w in app.warning]
+    assert services.deck_view(deck_id).name == "Test deck"
+    # Cancel keeps the name.
+    app = click(app, "Cancel")
+    assert _title_of(app) == "Test deck"
+    # Save trims, renames, shows a toast and leaves the rename box.
+    app = click(app, "Rename")
+    app.text_input(key=f"rename_input_{deck_id}").set_value("  Kano Aggro  ")
+    app = click(app, "Save")
+    assert _title_of(app) == "Kano Aggro"
+    assert [t.value for t in app.toast] == ["Renamed to Kano Aggro"]
+    assert app.sidebar.radio(key=state.DECK_RADIO).options == ["Kano Aggro"]
+    # The next run shows the Rename button again, with no box.
+    app.run()
+    assert "Rename" in [b.label for b in app.main.button]
+
+
+def test_rename_box_closes_when_switching_decks(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    first = saved_deck(text_export())
+    second = saved_deck(text_export(name="Second").split("\nSee the full")[0])
+    app = click(open_deck(first), "Rename")
+    assert app.text_input(key=f"rename_input_{first}")
+    app.sidebar.radio(key=state.DECK_RADIO).set_value(second).run()
+    assert _title_of(app) == "Second"
+    app.sidebar.radio(key=state.DECK_RADIO).set_value(first).run()
+    assert _title_of(app) == "Test deck"
+    assert "Rename" in [b.label for b in app.main.button]
+
+
+def test_deck_page_shows_fabrary_name_when_different(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    app = open_deck(deck_id)
+    assert not [m for m in app.markdown if m.value.startswith("Fabrary name:")]
+    assert any("last modified " in c.value for c in app.main.caption)
+    assert "01ARZ3NDEKTSV4RRFFQ69G5FAV" in [c.value for c in app.main.caption]
+    services.rename_deck(deck_id, "Own name")
+    app = open_deck(deck_id)
+    assert [m.value for m in app.markdown if m.value.startswith("Fabrary name:")] == [
+        "Fabrary name: **Test deck**"
+    ]
+
+
+def test_picker_shows_modified_time(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    saved_deck(text_export())
+    app = open_deck(1)
+    captions = app.sidebar.radio(key=state.DECK_RADIO).proto.captions
+    assert captions[0].startswith("Dorinthea Ironsong · Classic Constructed")
+    assert "modified " in captions[0]
+
+
+def _share_link(deck_id: int, day: int) -> None:
+    """Give the deck the placeholder link and a modified day in February."""
+    with get_session(get_engine(services.db_path())) as session:
+        deck = repo.get_deck(session, deck_id)
+        repo.set_link(session, deck, "01ARZ3NDEKTSV4RRFFQ69G5FAV")
+        deck.modified_at = datetime(2026, 2, day, 12, 0, tzinfo=UTC)
+        session.commit()
+
+
+def test_choice_preselects_link_match(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    older = saved_deck(text_export(name="Older"))
+    unlinked = text_export(name="Newer").split("\nSee the full")[0]
+    newer = saved_deck(unlinked)
+    saved_deck(text_export(name="Plain").split("\nSee the full")[0])
+    _share_link(older, 1)
+    _share_link(newer, 5)
+    app = paste(import_page(), text_export(name="Fabrary version"))
+    assert [t.value for t in app.title] == ["Where should this export go?"]
+    assert "2 saved decks have this export's Fabrary link" in app.info[0].value
+    box = app.main.selectbox[0]
+    assert box.value == newer
+    now = datetime.now(UTC)  # local time zone: the shown time depends on it
+    when = [
+        views.format_modified(datetime(2026, 2, d, 12, tzinfo=UTC), now=now)
+        for d in (5, 1)
+    ]
+    assert box.options[:2] == [
+        f"Newer (Classic Constructed) · same link · modified {when[0]}",
+        f"Older (Classic Constructed) · same link · modified {when[1]}",
+    ]
+    assert box.options[2].startswith("Plain (Classic Constructed) · modified ")
+    captions = [c.value for c in app.main.caption]
+    assert any(
+        c.startswith("Preselected: the most recently modified deck with this link.")
+        for c in captions
+    )
+    app = click(app, "Continue")
+    assert next(t.value for t in app.title).startswith("Review the sync into Newer")
+
+
+def test_review_shows_fabrary_name_change(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    services.rename_deck(deck_id, "My list")
+    app = paste(import_page(), text_export(name="Renamed on Fabrary"))
+    assert [t.value for t in app.title] == ["Review the sync into My list"]
+    lines = [m.value for m in app.markdown]
+    assert any(
+        "Fabrary name changed from Test deck to Renamed on Fabrary" in v for v in lines
+    )
+    assert 'Your deck keeps its name "My list".' in [c.value for c in app.main.caption]
+    app = click(app, "Confirm sync")
+    view = services.deck_view(deck_id)
+    assert (view.name, view.fabrary_name) == ("My list", "Renamed on Fabrary")

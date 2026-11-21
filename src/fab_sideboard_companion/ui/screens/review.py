@@ -199,18 +199,16 @@ def _draw_sync(staged: StagedSync) -> None:
 
 
 def _deck_section(staged: StagedSync) -> None:
-    link = staged.link_change
-    note = None if link is None else link.note
-    changes = [line for line in staged.deck_changes() if line != note]
-    if not changes and note is None and staged.link_warning is None:
+    changes = staged.deck_changes()
+    if not changes and staged.link_warning is None:
         return
     st.subheader("Deck")
     if changes:
         st.markdown("\n".join(f"- {plain(line)}" for line in changes))
+    if staged.fabrary_name_change is not None and staged.before is not None:
+        st.caption(f'Your deck keeps its name "{label(staged.before.name)}".')
     if staged.link_warning is not None:
         st.warning(plain(staged.link_warning))
-    if note is not None:
-        st.info(plain(note))
 
 
 def _draw_no_changes(staged: StagedSync, decklist: DeckList) -> None:
@@ -253,9 +251,6 @@ def _draw_new(staged: StagedSync) -> None:
             )
         )
     )
-    change = staged.link_change
-    if change is not None and change.note is not None:
-        st.info(plain(change.note))
     st.subheader("Main and sideboard")
     if _has_pdf(staged):
         st.markdown(f"**{plain(staged.split_label)}**")

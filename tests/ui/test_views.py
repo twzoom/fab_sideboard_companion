@@ -1,17 +1,29 @@
 """Tests for the screens' views of library data (``ui/views.py``)."""
 
 from collections import Counter
+from datetime import UTC, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Unpack
 
 import pytest
 
+from fab_sideboard_companion.changes.sync import (
+    NEW_DECK,
+    OptionKind,
+    SyncTarget,
+    TargetOption,
+)
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.domain.loadout import Loadout
 from fab_sideboard_companion.importers import parse_exports
 from fab_sideboard_companion.ui import views
-from fab_sideboard_companion.ui.models import ChoiceNeeded, LoadoutLine, LoadoutView
+from fab_sideboard_companion.ui.models import (
+    ChoiceNeeded,
+    DeckSummary,
+    LoadoutLine,
+    LoadoutView,
+)
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
@@ -380,3 +392,56 @@ def test_modular_takes_a_zone_left_empty(db: CardDatabase) -> None:
     chest = next(line for line in result.loadout.lines if line.group == "Chest")
     assert chest == LoadoutLine("Chest", "modular", PLATING)
     assert result.loadout.spares == (CHEST_2, CHEST)
+
+
+# --- Modified times ------------------------------------------------------------
+
+ZONE = timezone(timedelta(hours=2))
+NOW = datetime(2026, 11, 21, 15, 0, tzinfo=ZONE)
+
+
+def test_format_modified_today_yesterday_and_dated() -> None:
+    def shown(moment: datetime) -> str:
+        return views.format_modified(moment, now=NOW, zone=ZONE)
+
+    assert shown(datetime(2026, 11, 21, 14, 5, tzinfo=ZONE)) == "today, 14:05"
+    assert shown(datetime(2026, 11, 20, 22, 30, tzinfo=ZONE)) == "yesterday, 22:30"
+    assert shown(datetime(2026, 11, 18, 9, 12, tzinfo=ZONE)) == "18 Nov 2026, 09:12"
+    assert shown(datetime(2026, 1, 2, 20, 41, tzinfo=ZONE)) == "2 Jan 2026, 20:41"
+    # Stored UTC, shown in the zone: 23:30 UTC on the 20th is 01:30 on the 21st.
+    assert shown(datetime(2026, 11, 20, 23, 30, tzinfo=UTC)) == "today, 01:30"
+    # "Today" is decided in the zone too.
+    late = datetime(2026, 11, 21, 23, 30, tzinfo=UTC)  # already the 22nd at +02:00
+    assert views.format_modified(late, now=late, zone=ZONE) == "today, 01:30"
+
+
+def test_deck_summary_caption_has_modified_at() -> None:
+    summary = DeckSummary(1, "Kano Aggro", "Kano", Format.CC, NOW, "today, 14:05")
+    assert summary.caption == "Kano · Classic Constructed  \nmodified today, 14:05"
+
+
+def test_option_label_marks_link_matches_and_shows_time() -> None:
+    plain = TargetOption(
+        OptionKind.SAVED,
+        SyncTarget(1),
+        "Kano Blitz test",
+        Format.CC,
+        modified_at=datetime(2026, 10, 30, 18, 2, tzinfo=ZONE),
+    )
+    linked = TargetOption(
+        OptionKind.SAVED,
+        SyncTarget(2),
+        "Kano Aggro",
+        Format.CC,
+        link_match=True,
+        modified_at=datetime(2026, 11, 21, 14, 5, tzinfo=ZONE),
+    )
+    assert views.option_label(plain, now=NOW, zone=ZONE) == (
+        "Kano Blitz test (Classic Constructed) · modified 30 Oct 2026, 18:02"
+    )
+    assert views.option_label(linked, now=NOW, zone=ZONE) == (
+        "Kano Aggro (Classic Constructed) · same link · modified today, 14:05"
+    )
+    assert views.option_label(TargetOption(OptionKind.NEW, NEW_DECK), now=NOW) == (
+        "New deck"
+    )

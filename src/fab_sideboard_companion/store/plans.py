@@ -16,6 +16,8 @@ refused on a connection with foreign keys off.
 Sets are replaced with a bulk ``DELETE`` before the new rows are added: the
 unit of work inserts before it deletes, so a delete and re-add of the same
 unique row in one flush would fail.
+
+Every writer stamps the deck's ``modified_at`` (``repo.touch_deck``).
 """
 
 from typing import TYPE_CHECKING
@@ -44,6 +46,7 @@ from fab_sideboard_companion.store.models import (
     RoleTagRow,
     RuleRow,
 )
+from fab_sideboard_companion.store.repo import touch_deck
 
 if TYPE_CHECKING:
     from sqlalchemy import ColumnElement
@@ -121,6 +124,7 @@ def save_tags(session: Session, deck: Deck, tags: DeckTags) -> None:
         raise ValueError(msg)
     for table in (RoleTagRow, CoreCardRow, OpponentTagRow, RankingRow):
         session.exec(delete(table).where(col(table.deck_id) == deck_id))
+    touch_deck(deck)
     session.add_all(
         RoleTagRow(deck_id=deck_id, name=key.name, pitch=key.pitch.value, tag=tag)
         for key, tag in tags.role
@@ -183,6 +187,7 @@ def save_rule(session: Session, deck: Deck, rule: Rule) -> None:
         raise ValueError(msg)
     else:
         row.rule_json = rule.to_json()
+    touch_deck(deck)
     session.add(row)
     session.flush()
 
@@ -205,6 +210,7 @@ def delete_rule(session: Session, deck: Deck, rule_id: str) -> None:
     if row is None or row.deck_id != deck_id:
         msg = f"Deck {deck_id} has no rule {rule_id!r}"
         raise RuleNotFoundError(msg)
+    touch_deck(deck)
     session.delete(row)
     session.flush()
 
@@ -279,6 +285,7 @@ def create_matchup(session: Session, deck: Deck, matchup: Matchup) -> None:
         raise DuplicateMatchupError(msg)
     _check_disabled(session, deck_id, matchup)
     row = MatchupRow(deck_id=deck_id, hero_name=matchup.hero.name)
+    touch_deck(deck)
     _write_matchup(session, row, matchup, replace_sets=False)
 
 
@@ -297,6 +304,7 @@ def save_matchup(session: Session, deck: Deck, matchup: Matchup) -> None:
         msg = f"Deck {deck_id} has no matchup against {matchup.hero.name!r}"
         raise MatchupNotFoundError(msg)
     _check_disabled(session, deck_id, matchup)
+    touch_deck(deck)
     _write_matchup(session, row, matchup, replace_sets=True)
 
 
@@ -365,6 +373,7 @@ def delete_matchup(session: Session, deck: Deck, hero: CardKey) -> None:
     if row is None:
         msg = f"Deck {deck_id} has no matchup against {hero.name!r}"
         raise MatchupNotFoundError(msg)
+    touch_deck(deck)
     session.delete(row)
     session.flush()
 
@@ -409,6 +418,7 @@ def acknowledge_pair(session: Session, deck: Deck, pair: RulePair) -> None:
     found = session.exec(select(PairAckRow).where(_pair_query(deck_id, pair)))
     if found.first() is not None:
         return
+    touch_deck(deck)
     session.add(
         PairAckRow(
             deck_id=deck_id, first_rule_id=pair.first, second_rule_id=pair.second
@@ -425,5 +435,9 @@ def withdraw_pair(session: Session, deck: Deck, pair: RulePair) -> None:
 
     """
     deck_id = _deck_id(session, deck)
+    found = session.exec(select(PairAckRow).where(_pair_query(deck_id, pair)))
+    if found.first() is None:
+        return
+    touch_deck(deck)
     session.exec(delete(PairAckRow).where(_pair_query(deck_id, pair)))
     session.flush()

@@ -70,3 +70,9 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   changed app modules from `sys.modules` on a save, and a re-import resets their globals. Every page, error
   screens included, shows the test-database banner with the escaped path; a temp folder that can't be written
   gives its own error screen.
+- Deck identity screens (#61): times are shown in local time by `views.format_modified` ("today, 14:05"; pass `now`
+  and `zone` in tests: the machine's zone changes the text), through `DeckSummary.modified`, `DeckView.modified` and
+  `services.option_label` (choice list: "Name (Format) · same link · modified ..."). The deck page's rename box is an
+  `st.form` (Enter saves) shown when `state.RENAMING` is the open deck's id; its text input key is popped on start,
+  save and cancel so a reopened box starts from the stored name. A one-render toast goes through `Flash.TOAST`
+  (`st.toast` inside a run that then reruns is lost in AppTest). Tests that paste an export use `import_page()`.

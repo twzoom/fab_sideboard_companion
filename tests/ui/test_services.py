@@ -119,6 +119,45 @@ def test_new_deck_then_unchanged_resync(
     assert not done.version_added
 
 
+def test_list_decks_carries_the_modified_time(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
+    import_new(text_export())
+    (row,) = services.list_decks()
+    assert row.modified_at.tzinfo is not None
+    assert row.modified.startswith("today, ")
+    assert row.caption.endswith(f"modified {row.modified}")
+
+
+def test_rename_deck(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
+    deck_id = import_new(text_export())
+    before = services.deck_view(deck_id).modified_at
+    assert services.rename_deck(deck_id, "  Kano Aggro (old list)  ") == (
+        "Kano Aggro (old list)"
+    )
+    view = services.deck_view(deck_id)
+    assert view.name == "Kano Aggro (old list)"
+    assert view.fabrary_name == "Test deck"  # Fabrary's name is not touched
+    assert view.modified_at >= before
+    # A name another deck has is fine.
+    other = import_new(text_export(name="Other").split("\nSee the full")[0])
+    assert services.rename_deck(other, "Kano Aggro (old list)")
+
+
+def test_rename_deck_refuses_blank(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
+    deck_id = import_new(text_export())
+    for blank in ("", "   "):
+        with pytest.raises(ValueError, match="can't be blank"):
+            services.rename_deck(deck_id, blank)
+    assert services.deck_view(deck_id).name == "Test deck"
+    with pytest.raises(repo.DeckNotFoundError):
+        services.rename_deck(deck_id + 99, "X")
+
+
 def test_confirm_twice_is_stale(
     library: services.Library, text_export: Callable[..., str]
 ) -> None:

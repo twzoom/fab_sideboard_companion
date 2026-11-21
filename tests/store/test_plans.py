@@ -1,5 +1,6 @@
 """Tests for the sideboard plan repository (tags, rules, matchups, pair acks)."""
 
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
@@ -18,6 +19,7 @@ from fab_sideboard_companion.domain.rules import (
     RulePair,
 )
 from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
+from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import (
     dispose_engines,
     get_engine,
@@ -57,6 +59,7 @@ from fab_sideboard_companion.store.plans import (
 from fab_sideboard_companion.store.repo import create_deck, delete_deck, get_deck
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from fab_sideboard_companion.cards.database import CardDatabase
@@ -431,3 +434,65 @@ def test_deck_from_another_session_raises(
         pytest.raises(ValueError, match="session"),
     ):
         load_tags(other, deck)
+
+
+def _w_bravo_matchup(session: Session, deck: Deck) -> None:
+    create_matchup(session, deck, Matchup(hero=BRAVO))
+
+
+def _w_save_matchup(session: Session, deck: Deck) -> None:
+    save_matchup(session, deck, Matchup(hero=KANO, short_note="new"))
+
+
+@pytest.mark.parametrize(
+    "writer",
+    [
+        lambda s, d: save_tags(s, d, DeckTags()),
+        lambda s, d: save_rule(s, d, general_rule(priority=5)),
+        lambda s, d: delete_rule(s, d, RULE_B),
+        _w_bravo_matchup,
+        _w_save_matchup,
+        lambda s, d: delete_matchup(s, d, KANO),
+        lambda s, d: withdraw_pair(s, d, RulePair.of(RULE_B, RULE_A)),
+    ],
+    ids=[
+        "save_tags",
+        "save_rule",
+        "delete_rule",
+        "create_matchup",
+        "save_matchup",
+        "delete_matchup",
+        "withdraw_pair",
+    ],
+)
+def test_plan_writers_stamp_modified_at(
+    session: Session,
+    card_db: CardDatabase,
+    monkeypatch: pytest.MonkeyPatch,
+    writer: Callable[[Session, Deck], None],
+) -> None:
+    deck = saved_plan(session, card_db)
+    later = datetime(2033, 1, 1, tzinfo=UTC)
+    monkeypatch.setattr(repo, "_now", lambda: later)
+    assert deck.modified_at != later
+    writer(session, deck)
+    assert deck.modified_at == later
+
+
+def test_acknowledge_pair_stamps_only_when_it_acts(
+    session: Session, card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deck = saved_plan(session, card_db)
+    pair = RulePair.of(RULE_B, RULE_A)
+    stamp = deck.modified_at
+    later = datetime(2033, 1, 1, tzinfo=UTC)
+    monkeypatch.setattr(repo, "_now", lambda: later)
+    acknowledge_pair(session, deck, pair)  # already acknowledged: no-op
+    assert deck.modified_at == stamp
+    withdraw_pair(session, deck, pair)
+    assert deck.modified_at == later
+    deck.modified_at = stamp
+    withdraw_pair(session, deck, pair)  # nothing to withdraw: no-op
+    assert deck.modified_at == stamp
+    acknowledge_pair(session, deck, pair)
+    assert deck.modified_at == later

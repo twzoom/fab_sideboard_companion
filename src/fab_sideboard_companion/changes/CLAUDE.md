@@ -14,20 +14,23 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
   (deck ids, no ORM rows) across reruns and drop the stage after a confirm (a second confirm is
   stale or a harmless no-op). `confirm_sync` runs every check
   before its first write and raises `StaleSyncError` when the store or card data moved past the stage (the stage
-  snapshots the deck's version id, name, format, hero, link, loadout choice, `pdf_split_mode` and
-  `card_db_version`, the export link's holder and the newest deck id). Staging needs a non-empty
+  snapshots the deck's version id, Fabrary name (not the own name: a rename is not stale), format, hero, link,
+  loadout choice, `pdf_split_mode` and `card_db_version`, and a new deck's stage the newest deck id). Staging needs a non-empty
   `CardDatabase.version` (set by `load`; fixtures have None: tests wrap the sample DB with
   `CardDatabase(cards, version=...)`).
 - Deck ids are AUTOINCREMENT (never reused while migrations keep the sequence, store/CLAUDE.md;
   `delete_deck` exists): `newest_deck_id` reads `sqlite_sequence`, the
   highest id ever given, so a deck created and deleted between a new-deck stage and its confirm still makes the
   stage stale. Don't switch it back to `max(Deck.id)`.
-- Target (owner 2026-11-13): `pick_target(session, parsed, open_deck_id=None)` never raises: the link
-  holder, no question (another hero: `DeckChoice(LINK_OTHER_HERO, (new deck,), hero_mismatch=HeroMismatch(...))`,
-  its `.message` names the deck and both heroes; the new deck takes the link); nothing saved: `NEW_DECK`;
-  else `DeckChoice(reason, options, preselected)`: "new deck" first, then decks with `parsed.hero_key` and, when
-  `parsed.stated_format` is set (card list txt), that format. `open_deck_id` only sets `preselected` when it is an
-  option (unknown ids ignored). Hero-change support stays in `stage_sync`/`confirm_sync` (and its tests) but is
+- Target (owner 2026-11-13, 2026-11-21): `pick_target(session, parsed, open_deck_id=None)` never raises: exactly one
+  saved deck with `parsed.hero_key` holding the link: that `SyncTarget`, no question; two or more:
+  `DeckChoice(LINK_MATCH, ...)` with those decks first (`TargetOption.link_match`, newest `modified_at` first, they
+  bypass the stated-format filter) and the newest preselected (`DeckChoice` validates this); the link held only by
+  other-hero decks: `DeckChoice(LINK_OTHER_HERO, (new deck,), hero_mismatch=HeroMismatch(...))` naming the newest of
+  them (the new deck takes the link, those decks stay as they are); nothing saved: `NEW_DECK`; else
+  `DeckChoice(reason, options, preselected)`: "new deck" first, then decks with `parsed.hero_key` and, when
+  `parsed.stated_format` is set (card list txt), that format. `TargetOption.modified_at` is the deck's aware UTC
+  time. `open_deck_id` only sets `preselected` when it is an option and there is no link match (unknown ids ignored). Hero-change support stays in `stage_sync`/`confirm_sync` (and its tests) but is
   hidden: `stage_sync` refuses another hero unless `allow_hero_change=True` (keyword-only, only those tests pass
   it); don't add other-hero decks to the choice.
 - Split mode: a decklist registration pdf sync of an existing deck passes
@@ -38,8 +41,11 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
   list txt sync's): no `UNUSED_SIDEBOARD`/`SIZE_MISMATCH` (owner decision 2026-11-13). The stale check compares
   `pdf_split_mode` only for a stage with a PDF (`split_mode` set).
 - `StagedSync.link_warning`: the review's WARNING when an existing deck's own link is replaced (owner
-  2026-11-13); `deck_changes()` still lists the plain change line.
+  2026-11-13); `deck_changes()` still lists the plain change line. The link rule moves nothing off other decks:
+  `LinkChange` has no `taken_from` and no note.
+  The own name never changes on a sync (`name` stays `before.name`); a card list txt sets `fabrary_name`
+  (`fabrary_name_change`, "Fabrary name set to/changed from"), a new deck's own name starts as the import's name.
 - Sync rules: the review drops the importer's `NEW_CARD`/`COUNT_CHANGED` split notes (the diff repeats them).
-  A registration-pdf-only sync never changes name or format; a hero change clears the stored loadout choice; a final decklist equal to
+  A registration-pdf-only sync never changes the Fabrary name or format; a hero change clears the stored loadout choice; a final decklist equal to
   the last approved one adds no version. A loadout choice must make `derive_default` equip exactly the chosen
   items (non-empty, nothing dropped or ignored), and a `NeedsChoice` without a choice is refused.

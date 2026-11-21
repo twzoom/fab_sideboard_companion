@@ -693,11 +693,8 @@ def test_deck_from_another_session_is_rejected(
 # --- App settings ------------------------------------------------------------
 
 
-def test_pitch_display_defaults_to_text(session: Session) -> None:
+def test_pitch_display_defaults_to_text_and_round_trips(session: Session) -> None:
     assert get_pitch_display(session) is PitchDisplay.TEXT
-
-
-def test_pitch_display_round_trip(session: Session) -> None:
     set_pitch_display(session, PitchDisplay.DOTS)
     session.commit()
     assert get_pitch_display(session) is PitchDisplay.DOTS

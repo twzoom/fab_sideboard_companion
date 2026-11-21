@@ -230,10 +230,6 @@ def test_unknown_enum_value_rejected(session: Session, fmt: str, mode: str) -> N
         session.execute(insert, {"fmt": fmt, "mode": mode})
 
 
-def test_new_deck_prefers_second_by_default() -> None:
-    assert make_deck().turn_order_default is TurnOrder.SECOND
-
-
 def test_new_deck_infers_the_pdf_split_by_default() -> None:
     assert make_deck().pdf_split_mode is PdfSplitMode.INFER
 

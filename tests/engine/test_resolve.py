@@ -309,3 +309,12 @@ def test_skip_flag_fingerprints(card_db: CardDatabase) -> None:
     (flag,) = final.flags
     assert "core cards are never cut" in flag.message
     assert "hero rule" not in flag.message
+
+
+def test_core_reason_only_for_cuts(card_db: CardDatabase) -> None:
+    tags = DeckTags(core=frozenset({OCEAN}))
+    hero = rule(AddCut(key=OCEAN, delta=1), hero=AURORA)
+    general = rule(AddCut(key=OCEAN, delta=1))
+    _, final = run(card_db, [hero, general], tags=tags)
+    (flag,) = final.flags
+    assert "protected by a hero rule" in flag.message

@@ -128,16 +128,16 @@ def _protected_items(
     step: _Step, protected: ProtectedSet, core: frozenset[CardKey]
 ) -> tuple[list[_Item], str]:
     """Return what ``step`` touches that ``protected`` covers, and the reason."""
-    cards = (step.cuts & protected.cuts) | (step.adds & protected.adds)
-    items: list[_Item] = list(cards)
+    cut_cards = step.cuts & protected.cuts
+    items: list[_Item] = list(cut_cards | (step.adds & protected.adds))
     if step.zone is not None and step.zone in protected.zones:
         items.append(step.zone.value)
     if step.hands and protected.hands:
         items.append("hands")
     if step.modular is not None and step.modular in protected.modular:
         items.append(step.modular)
-    # Only the core lock protects it when every item is a core card.
-    core_only = all(isinstance(i, CardKey) and i in core for i in items)
+    # Only the core lock protects it when every item is a cut core card.
+    core_only = set(items) == cut_cards and cut_cards <= core
     why = "core cards are never cut" if core_only else "protected by a hero rule"
     return sorted(set(items), key=str), why
 

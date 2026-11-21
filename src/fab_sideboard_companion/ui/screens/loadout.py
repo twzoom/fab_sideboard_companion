@@ -108,7 +108,8 @@ def _pick(
         st.markdown(f":orange[{text}:] {_or_names(keys)}", unsafe_allow_html=True)
         return
     with st.container(horizontal=True, vertical_alignment="center"):
-        st.markdown(f":orange[{text}]")
+        # Orange only while the group blocks Confirm (it has a "Leave empty").
+        st.markdown(f":orange[{text}]" if subject is not None else text)
         for key in keys:
             st.button(
                 _pick_label(key, keys),
@@ -132,15 +133,15 @@ def _row(row: SlotRow, worn: WornState | None, decklist: DeckList | None) -> Non
             _item(row, index, worn)
         if row.pick:
             _pick(row.group, row.pick, worn, decklist, subject=row.group.lower())
-        elif row.options and worn is not None:
-            _pick(row.group, row.options, worn, decklist, subject=None)
         elif not row.items:
             left = worn is not None and row.group.lower() in worn.left_empty
             st.markdown(
                 svg(row.icon) + (":gray[left empty]" if left else ":gray[empty]"),
                 unsafe_allow_html=True,
             )
-            if row.empty_note:
+            if row.options and worn is not None:
+                _pick(row.group, row.options, worn, decklist, subject=None)
+            elif row.empty_note:
                 st.caption(plain(row.empty_note))
 
 

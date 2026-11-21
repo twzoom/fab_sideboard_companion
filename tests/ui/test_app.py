@@ -26,7 +26,7 @@ from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
 from fab_sideboard_companion.ui import services, state, views
 from fab_sideboard_companion.ui.models import DroppedFile, SplitRow, WornState
-from fab_sideboard_companion.ui.screens import importing, split_editor
+from fab_sideboard_companion.ui.screens import importing, loadout, split_editor
 from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
 
 if TYPE_CHECKING:
@@ -950,3 +950,24 @@ def test_pending_modular_group_is_listed_and_answerable(
     assert next(b for b in app.main.button if b.label == "Create deck").disabled
     app = click_key(app, "wear_Teklo Base Head_0")
     assert not next(b for b in app.main.button if b.label == "Create deck").disabled
+
+
+def test_left_empty_row_keeps_status_and_candidates(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Teklo Base Head"
+    app = paste(start(), text_export(arena=arena))
+    app = click_key(app, "leave_empty_Hands")
+    assert any(":gray[left empty]" in m.value for m in app.markdown)
+    assert keys(app, "Leave empty") == []
+    assert not any(m.value == ":orange[Pick one]" for m in app.markdown)
+    assert {b.key for b in app.main.button if (b.key or "").startswith("pick_Hands_")}
+
+
+def test_pick_label_adds_pitch_for_repeated_names() -> None:
+    red = CardKey("Sink Below", Pitch.RED)
+    blue = CardKey("Sink Below", Pitch.BLUE)
+    other = CardKey("Parry Blade")
+    keys_ = [red, blue, other]
+    assert loadout._pick_label(red, keys_) == "Sink Below (red)"
+    assert loadout._pick_label(other, keys_) == "Parry Blade"

@@ -1,5 +1,6 @@
 """Tests for the merge, cleanup and sweep commands of the scripted PR flow."""
 
+import itertools
 import json
 import subprocess
 from typing import TYPE_CHECKING
@@ -323,3 +324,62 @@ def test_sweep_reports_skipped_issue(
     code, message = run_cmd("sweep")
     assert code == 0
     assert message.startswith("#7: skipped, cleanup failed:")
+
+
+def test_merge_passes_match_head_commit(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.then("gh pr list", (0, pr_json(), ""), (0, pr_json("MERGED"), ""))
+    code, _message = run_cmd("merge", "7")
+    assert code == 0
+    assert fake.ran(f"gh pr merge 12 --squash --match-head-commit {HEAD}")
+
+
+def test_merge_reports_cleanup_failure_after_merge(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    code, message = run_cmd("merge", "7")
+    assert code == 0
+    assert message.startswith("#7: merged PR #12; cleanup skipped: cleanup failed:")
+    assert fake.ran("gh pr merge")
+
+
+def test_merge_gives_up_when_no_checks_appear(
+    fake: Fake,
+    run_cmd: Callable[..., tuple[int, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ticks = itertools.count(0, 1000)
+    monkeypatch.setattr(pr_flow.time, "monotonic", lambda: float(next(ticks)))
+    fake.on("gh pr checks", rc=1, err="no checks reported on the 'x' branch")
+    code, message = run_cmd("merge", "7")
+    assert code == 1
+    assert message.startswith("CI checks failed: no checks reported")
+    assert not fake.ran("gh pr merge")
+
+
+def test_merge_base_git_error_is_not_a_stale_base(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("merge-base --is-ancestor", rc=128, err="fatal: bad object")
+    code, message = run_cmd("merge", "7")
+    assert code == 1
+    assert message == "git merge-base failed: fatal: bad object"
+
+
+def test_other_tools_report_stderr_first(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("gh pr merge", out="progress", rc=1, err="boom")
+    code, message = run_cmd("merge", "7")
+    assert code == 1
+    assert message == "gh pr merge failed: boom"
+
+
+def test_sweep_reports_gh_error(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("gh pr list", rc=1, err="boom")
+    code, message = run_cmd("sweep")
+    assert code == 0
+    assert message == "#7: skipped, gh pr list failed: boom"

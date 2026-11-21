@@ -63,11 +63,18 @@ def run(
     args: list[str],
     env: dict[str, str] | None = None,
     cwd: Path | None = None,
+    *,
+    prefer_stdout: bool = False,
 ) -> str:
     """Run `args` and return its stdout; raise FlowError naming `step` when it exits non-zero."""
     result = run_raw(args, env, cwd)
     if result.returncode != 0:
-        lines = (result.stdout or result.stderr or "").strip().splitlines()
+        streams = (
+            (result.stdout, result.stderr)
+            if prefer_stdout
+            else (result.stderr, result.stdout)
+        )
+        lines = (streams[0] or streams[1] or "").strip().splitlines()
         fail(step, lines[-1] if lines else f"exit {result.returncode}")
     return result.stdout
 
@@ -84,8 +91,8 @@ def project_root() -> Path:
     return Path(common).parent
 
 
-def find_branch(root: Path, number: int) -> str:
-    """Return the single local `issue/<number>-*` branch."""
+def issue_branches(root: Path, number: int) -> list[str]:
+    """Return the local `issue/<number>-*` branches."""
     out = run(
         "find branch",
         [
@@ -98,7 +105,12 @@ def find_branch(root: Path, number: int) -> str:
             "--format=%(refname:short)",
         ],
     )
-    branches = out.split()
+    return out.split()
+
+
+def find_branch(root: Path, number: int) -> str:
+    """Return the single local `issue/<number>-*` branch."""
+    branches = issue_branches(root, number)
     if len(branches) != 1:
         fail(
             "find branch",
@@ -142,6 +154,7 @@ def cmd_test(root: Path, number: int) -> str:
         "full suite",
         ["uv", "run", "--directory", str(wt), "pytest", "-m", "slow or not slow", "-q"],
         env={"FAB_REQUIRE_CARD_DATA": "1"},
+        prefer_stdout=True,
     )
     record.write_text(head, encoding="utf-8")
     return f"#{number}: full suite passed at {head[:8]}"
@@ -286,7 +299,9 @@ def cmd_merge(root: Path, number: int) -> str:
     contains = run_raw(
         ["git", "-C", str(root), "merge-base", "--is-ancestor", "origin/main", head]
     )
-    if contains.returncode != 0:
+    if contains.returncode not in {0, 1}:
+        fail("git merge-base", (contains.stderr.strip().splitlines() or ["error"])[-1])
+    if contains.returncode == 1:
         fail(
             "merge",
             f"PR #{num} does not contain origin/main: merge origin/main into the "
@@ -300,8 +315,16 @@ def cmd_merge(root: Path, number: int) -> str:
     if touched:
         fail("merge", f"PR #{num} touches {touched[0]}: needs the owner (merge:manual)")
     checks_pass(root, num)
-    run("gh pr merge", ["gh", "pr", "merge", str(num), "--squash"], cwd=root)
-    return f"#{number}: merged PR #{num}; {cmd_cleanup(root, number)}"
+    run(
+        "gh pr merge",
+        ["gh", "pr", "merge", str(num), "--squash", "--match-head-commit", head],
+        cwd=root,
+    )
+    try:
+        cleaned = cmd_cleanup(root, number)
+    except FlowError as error:
+        return f"#{number}: merged PR #{num}; cleanup skipped: {error}"
+    return f"#{number}: merged PR #{num}; {cleaned}"
 
 
 def cmd_cleanup(root: Path, number: int) -> str:
@@ -372,9 +395,13 @@ def cmd_sweep(root: Path) -> str:
     """Clean up every issue whose PR is merged; one line per issue."""
     lines = []
     for number in issue_numbers(root):
+        branches = issue_branches(root, number)
+        if not branches:
+            continue
         try:
             pr = lookup_pr(root, find_branch(root, number))
-        except FlowError:
+        except FlowError as error:
+            lines.append(f"#{number}: skipped, {error}")
             continue
         if pr is None or pr["state"] != "MERGED":
             continue

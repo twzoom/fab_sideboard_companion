@@ -850,7 +850,10 @@ _tags = st.text(min_size=1, max_size=12).map(str.strip).filter(bool)
 _counts = st.integers(min_value=1, max_value=MAX_COUNT)
 _rule_names = (
     st.text(
-        st.characters(exclude_categories=("Cc",)), min_size=1, max_size=MAX_NAME_LENGTH
+        # Cs too: lone surrogates can't be typed in the UI or encoded as UTF-8.
+        st.characters(exclude_categories=("Cc", "Cs")),
+        min_size=1,
+        max_size=MAX_NAME_LENGTH,
     )
     .map(str.strip)
     .filter(bool)

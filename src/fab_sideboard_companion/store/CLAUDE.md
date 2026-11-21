@@ -54,6 +54,17 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   App settings (migration `0003`): table `appsetting` (`name` PK, `value` string), app-wide, no deck id.
   Read/write only through typed repo pairs (`get_pitch_display`/`set_pitch_display`, name constant
   `PITCH_DISPLAY_SETTING`); an unknown stored value is logged and read as the default (display-only settings).
+- Sideboard plans (migration `0004`, repo `store/plans.py`, same session/flush rules as `repo.py`): tables
+  `roletagrow`, `corecardrow`, `rankingrow` (one row per ranked card, `position` from 0), `opponenttagrow` (hero
+  name only: heroes are pitchless), `rulerow`, `matchuprow` (unique per deck + hero, nullable `turn_order`, notes
+  as typed), `disabledrulerow` and `ackfingerprintrow` (per matchup), `pairackrow` (per deck, CHECK
+  `first_rule_id < second_rule_id`). Every one cascades from `deck` (directly or via `matchuprow`); disabled-rule
+  and pair rows also cascade from `rulerow`, so `delete_rule` needs foreign keys on. `rulerow.rule_json` is TEXT
+  holding `Rule.to_json()` (not `sa.JSON`, so it stays the stable form); `rulerow.id` is derived from it (checked
+  on load); no scope/priority columns. Edit a rule by updating its JSON in place: delete + re-insert (or `INSERT
+  OR REPLACE`) would cascade away its disabled-set and pair rows. Replace a set of rows with a bulk
+  `session.exec(delete(...))` first (the unit of work inserts before it deletes). Rule ids are global (the PK): a
+  rule id of another deck is refused. Stored values are re-validated on load (domain errors).
 - Throwaway DB (`store/throwaway_db.py`, the app's `--test-db`): one `fab-sideboard-test-db-*` temp folder per
   process. Its state is a `SimpleNamespace` on `sys` (`STATE_NAME`), so re-imports of app modules (Streamlit's
   source watcher) and "Clear cache" can't reset it. The running process holds an OS lock on `in-use.lock`

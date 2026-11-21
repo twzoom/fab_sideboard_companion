@@ -58,6 +58,12 @@ is skipped and logged; nothing is deleted after a failure).
 App-wide settings (for now the pitch display: text or colored dots) live in the same file (`appsetting` table,
 `store.repo.get_pitch_display` / `set_pitch_display`).
 
+A deck's sideboard plan is read and written through `store.plans` (same conventions as `store.repo`), as domain
+values: `load_tags`/`save_tags` (`DeckTags`: role tags, core lock, rankings, opponent tags), `save_rule`/
+`delete_rule`/`list_rules` (`Rule`, by priority), `create_matchup`/`save_matchup`/`get_matchup`/`list_matchups`/
+`delete_matchup` (`Matchup`, one per opponent hero) and `load_pair_acks`/`acknowledge_pair`/`withdraw_pair`
+(acknowledged stacking `RulePair`s). Deleting a rule drops it from every matchup's disabled set and every pair.
+
 ## Rules engine (`engine/`)
 
 `engine.config`: `Configuration(match_deck, loadout, flags)` (immutable, hashable; change it with `with_match_deck`,

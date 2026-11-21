@@ -240,6 +240,11 @@ def test_check_constraints_at_head_match_the_models(tmp_path: Path) -> None:
     }
     assert len(expected["deck"]) == 4  # format, turn order, hero pitch, split mode
     assert len(expected["deckversioncard"]) == 3  # zone, count, pitch
+    for table in ("roletagrow", "corecardrow"):
+        assert len(expected[table]) == 1  # pitch
+    assert len(expected["rankingrow"]) == 2  # position, pitch
+    assert len(expected["matchuprow"]) == 1  # turn order
+    assert len(expected["pairackrow"]) == 1  # pair order
     assert reflected == expected
 
 
@@ -256,7 +261,7 @@ def test_migration_constraint_names_do_not_use_the_live_convention(
     inspector = sa.inspect(db.get_engine(target))
     names = {
         str(c["name"])
-        for table in ("deck", "deckversioncard")
+        for table in inspector.get_table_names()
         for c in inspector.get_check_constraints(table)
     }
     assert names == {
@@ -267,6 +272,12 @@ def test_migration_constraint_names_do_not_use_the_live_convention(
         "ck_deckversioncard_zone",
         "ck_deckversioncard_count",
         "ck_deckversioncard_pitch",
+        "ck_roletagrow_pitch",
+        "ck_corecardrow_pitch",
+        "ck_rankingrow_position",
+        "ck_rankingrow_pitch",
+        "ck_matchuprow_turn_order",
+        "ck_pairackrow_pair_order",
     }
 
 
@@ -276,7 +287,21 @@ def test_head_schema_equals_create_all(tmp_path: Path) -> None:
     created = db.get_engine(tmp_path / "created.db")
     SQLModel.metadata.create_all(created)
     expected = _schema(created)
-    assert set(expected) == {"appsetting", "deck", "deckversion", "deckversioncard"}
+    assert set(expected) == {
+        "ackfingerprintrow",
+        "appsetting",
+        "corecardrow",
+        "deck",
+        "deckversion",
+        "deckversioncard",
+        "disabledrulerow",
+        "matchuprow",
+        "opponenttagrow",
+        "pairackrow",
+        "rankingrow",
+        "roletagrow",
+        "rulerow",
+    }
     assert expected["deck"]["autoincrement"]
     assert _schema(db.get_engine(migrated)) == expected
 
@@ -489,7 +514,7 @@ def test_database_made_without_migrations_is_refused(tmp_path: Path) -> None:
     assert str(target) in message
     assert "not created by this app's migrations" in message
     assert "deck, deckversion, deckversioncard" in message
-    assert len(message) < 400
+    assert len(message.replace(str(target), "")) < 400  # the path varies
     assert target.read_bytes() == before
     assert list(tmp_path.glob("*.bak")) == []
 

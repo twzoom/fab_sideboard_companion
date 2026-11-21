@@ -69,6 +69,14 @@ def _check_session(session: Session, deck: Deck) -> None:
         raise ValueError(msg)
 
 
+def _require_foreign_keys(session: Session) -> None:
+    """Refuse a connection that does not enforce foreign keys (no cascades)."""
+    pragma = session.connection().exec_driver_sql("PRAGMA foreign_keys")
+    if not pragma.scalar_one():
+        msg = "Foreign keys are off on this connection: the delete would not cascade"
+        raise ValueError(msg)
+
+
 def _flushed_id(row: Deck | DeckVersion) -> int:
     if row.id is None:
         msg = f"The {type(row).__name__} must be saved (flushed) first"
@@ -287,10 +295,7 @@ def delete_deck(session: Session, deck: Deck) -> None:
     """
     _check_session(session, deck)
     _flushed_id(deck)
-    pragma = session.connection().exec_driver_sql("PRAGMA foreign_keys")
-    if not pragma.scalar_one():
-        msg = "Foreign keys are off on this connection: the delete would not cascade"
-        raise ValueError(msg)
+    _require_foreign_keys(session)
     session.delete(deck)
     session.flush()
 

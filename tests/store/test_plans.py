@@ -1,0 +1,433 @@
+"""Tests for the sideboard plan repository (tags, rules, matchups, pair acks)."""
+
+from typing import TYPE_CHECKING
+
+import pytest
+from sqlmodel import Session, select
+
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.decklist import DeckList
+from fab_sideboard_companion.domain.enums import Format, Pitch, TurnOrder
+from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.rules import (
+    GENERAL,
+    AddCut,
+    Condition,
+    HeroScope,
+    Rule,
+    RulePair,
+)
+from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
+from fab_sideboard_companion.store.db import (
+    dispose_engines,
+    get_engine,
+    get_session,
+    upgrade_database,
+)
+from fab_sideboard_companion.store.models import (
+    AckFingerprintRow,
+    CoreCardRow,
+    Deck,
+    DisabledRuleRow,
+    MatchupRow,
+    OpponentTagRow,
+    PairAckRow,
+    RankingRow,
+    RoleTagRow,
+    RuleRow,
+)
+from fab_sideboard_companion.store.plans import (
+    DuplicateMatchupError,
+    MatchupNotFoundError,
+    RuleNotFoundError,
+    acknowledge_pair,
+    create_matchup,
+    delete_matchup,
+    delete_rule,
+    get_matchup,
+    list_matchups,
+    list_rules,
+    load_pair_acks,
+    load_tags,
+    save_matchup,
+    save_rule,
+    save_tags,
+    withdraw_pair,
+)
+from fab_sideboard_companion.store.repo import create_deck, delete_deck, get_deck
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from fab_sideboard_companion.cards.database import CardDatabase
+
+DASH = CardKey("Dash, Inventor Extraordinaire")
+SINGULARITY = CardKey("Singularity", Pitch.RED)
+BALL_LIGHTNING = CardKey("Ball Lightning", Pitch.RED)
+BATTERY_PACK = CardKey("Evo Battery Pack", Pitch.YELLOW)
+HEAD = CardKey("Teklo Base Head")
+KANO = CardKey("Kano")
+BRAVO = CardKey("Bravo")
+RULE_A = "01968a2e-4c1d-7a3b-9f00-0123456789aa"
+RULE_B = "01968a2e-4c1d-7a3b-9f00-0123456789ab"
+RULE_C = "01968a2e-4c1d-7a3b-9f00-0123456789ac"
+PRINT_1 = "a" * 64
+PRINT_2 = "b" * 64
+
+
+def new_deck(session: Session, db: CardDatabase, name: str = "Dash") -> Deck:
+    decklist = DeckList(
+        DASH,
+        db,
+        main={SINGULARITY: 3, BATTERY_PACK: 1, BALL_LIGHTNING: 3},
+        default_loadout={HEAD: 1},
+        side_cards={BALL_LIGHTNING: 1},
+    )
+    return create_deck(
+        session,
+        name=name,
+        deck_format=Format.CC,
+        decklist=decklist,
+        card_db_version="v1",
+    )
+
+
+def general_rule(rule_id: str = RULE_A, priority: int = 0) -> Rule:
+    return Rule(
+        id=rule_id,
+        name="Vs aggro",
+        scope=GENERAL,
+        condition=Condition(opponent_tags=frozenset({"aggro"})),
+        actions=(AddCut(key=BALL_LIGHTNING, delta=1),),
+        priority=priority,
+    )
+
+
+def hero_rule(rule_id: str = RULE_B, priority: int = 0) -> Rule:
+    return Rule(
+        id=rule_id,
+        scope=HeroScope(hero=KANO),
+        actions=(AddCut(key=SINGULARITY, delta=-1),),
+        priority=priority,
+    )
+
+
+def full_tags() -> DeckTags:
+    return DeckTags(
+        role=frozenset({(SINGULARITY, "finisher"), (BALL_LIGHTNING, "anti-aggro")}),
+        core=frozenset({BATTERY_PACK}),
+        opponent=frozenset({(KANO, "control"), (KANO, "arcane"), (BRAVO, "aggro")}),
+        rankings=frozenset(
+            {
+                TagRanking("pitch:1", (SINGULARITY, BALL_LIGHTNING)),
+                TagRanking("core", (BATTERY_PACK,)),
+            }
+        ),
+    )
+
+
+def full_matchup() -> Matchup:
+    return Matchup(
+        hero=KANO,
+        disabled_rule_ids=frozenset({RULE_A}),
+        turn_order=TurnOrder.FIRST,
+        short_note="  Race him.\nNo blocks  ",
+        full_note="\nLine one\r\nLine two\t ",
+        fat_deck=True,
+        acknowledged_fingerprints=frozenset({PRINT_1}),
+    )
+
+
+def saved_plan(session: Session, db: CardDatabase, name: str = "Dash") -> Deck:
+    """Return a deck with tags, rules A (general) and B (Kano), a matchup and a pair."""
+    deck = new_deck(session, db, name)
+    save_tags(session, deck, full_tags())
+    save_rule(session, deck, general_rule())
+    save_rule(session, deck, hero_rule())
+    create_matchup(session, deck, full_matchup())
+    acknowledge_pair(session, deck, RulePair.of(RULE_B, RULE_A))
+    return deck
+
+
+def deck_id(deck: Deck) -> int:
+    assert deck.id is not None
+    return deck.id
+
+
+def test_matchup_roundtrip(tmp_path: Path, card_db: CardDatabase) -> None:
+    db_file = tmp_path / "library.db"
+    upgrade_database(db_file)
+    with get_session(get_engine(db_file)) as session:
+        saved_id = deck_id(saved_plan(session, card_db))
+        session.commit()
+    dispose_engines()
+
+    with get_session(get_engine(db_file)) as session:
+        deck = get_deck(session, saved_id)
+        tags = load_tags(session, deck)
+        assert tags == full_tags()
+        assert tags.ranking("pitch:1").order == (SINGULARITY, BALL_LIGHTNING)
+        assert list_rules(session, deck) == (general_rule(), hero_rule())
+        assert get_matchup(session, deck, KANO) == full_matchup()
+        assert get_matchup(session, deck, BRAVO) is None
+        assert list_matchups(session, deck) == [full_matchup()]
+        assert load_pair_acks(session, deck) == {RulePair.of(RULE_A, RULE_B)}
+    dispose_engines()
+
+
+def test_nothing_is_committed(session: Session, card_db: CardDatabase) -> None:
+    saved_plan(session, card_db)
+    session.rollback()
+    for table in (
+        RoleTagRow,
+        CoreCardRow,
+        RankingRow,
+        OpponentTagRow,
+        RuleRow,
+        MatchupRow,
+        DisabledRuleRow,
+        AckFingerprintRow,
+        PairAckRow,
+    ):
+        assert session.exec(select(table)).all() == []
+
+
+def test_delete_rule_drops_it_everywhere(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = saved_plan(session, card_db)
+    save_rule(session, deck, general_rule(RULE_C, priority=5))
+    bravo = Matchup(hero=BRAVO, disabled_rule_ids=frozenset({RULE_A, RULE_C}))
+    create_matchup(session, deck, bravo)
+    acknowledge_pair(session, deck, RulePair.of(RULE_A, RULE_C))
+    acknowledge_pair(session, deck, RulePair.of(RULE_B, RULE_C))
+    session.commit()
+
+    delete_rule(session, deck, RULE_A)
+    session.commit()
+    assert [r.id for r in list_rules(session, deck)] == [RULE_B, RULE_C]
+    kano = get_matchup(session, deck, KANO)
+    assert kano is not None
+    assert kano.disabled_rule_ids == frozenset()
+    assert kano.acknowledged_fingerprints == {PRINT_1}
+    assert get_matchup(session, deck, BRAVO) == bravo.replace(
+        disabled_rule_ids=frozenset({RULE_C})
+    )
+    assert load_pair_acks(session, deck) == {RulePair.of(RULE_B, RULE_C)}
+    with pytest.raises(RuleNotFoundError):
+        delete_rule(session, deck, RULE_A)
+
+
+def test_delete_rule_of_another_deck_raises(
+    session: Session, card_db: CardDatabase
+) -> None:
+    saved_plan(session, card_db)
+    other = new_deck(session, card_db, "Other")
+    with pytest.raises(RuleNotFoundError):
+        delete_rule(session, other, RULE_A)
+
+
+def test_duplicate_matchup_for_hero_raises(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = saved_plan(session, card_db)
+    with pytest.raises(DuplicateMatchupError, match="Kano"):
+        create_matchup(session, deck, Matchup(hero=KANO))
+    assert get_matchup(session, deck, KANO) == full_matchup()
+    other = new_deck(session, card_db, "Other")
+    create_matchup(session, other, Matchup(hero=KANO))  # one per hero per deck
+    assert list_matchups(session, other) == [Matchup(hero=KANO)]
+
+
+def test_disabled_rule_of_another_deck_raises(
+    session: Session, card_db: CardDatabase
+) -> None:
+    saved_plan(session, card_db)
+    other = new_deck(session, card_db, "Other")
+    foreign = Matchup(hero=BRAVO, disabled_rule_ids=frozenset({RULE_A}))
+    with pytest.raises(ValueError, match="not rules of deck"):
+        create_matchup(session, other, foreign)
+    create_matchup(session, other, Matchup(hero=BRAVO))
+    with pytest.raises(ValueError, match="not rules of deck"):
+        save_matchup(session, other, foreign)
+    assert get_matchup(session, other, BRAVO) == Matchup(hero=BRAVO)
+
+
+def test_pair_with_rule_of_another_deck_raises(
+    session: Session, card_db: CardDatabase
+) -> None:
+    saved_plan(session, card_db)
+    other = new_deck(session, card_db, "Other")
+    save_rule(session, other, general_rule(RULE_C))
+    with pytest.raises(ValueError, match="not rules of deck"):
+        acknowledge_pair(session, other, RulePair.of(RULE_A, RULE_C))
+    assert load_pair_acks(session, other) == frozenset()
+
+
+def test_save_rule_of_another_deck_raises(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = saved_plan(session, card_db)
+    other = new_deck(session, card_db, "Other")
+    with pytest.raises(ValueError, match="another deck"):
+        save_rule(session, other, general_rule(priority=9))
+    assert list_rules(session, deck) == (general_rule(), hero_rule())
+    assert list_rules(session, other) == ()
+
+
+def test_list_rules_in_priority_order(session: Session, card_db: CardDatabase) -> None:
+    deck = new_deck(session, card_db)
+    save_rule(session, deck, general_rule(RULE_C, priority=-3))
+    save_rule(session, deck, hero_rule(RULE_A, priority=7))
+    save_rule(session, deck, general_rule(RULE_B, priority=-3))
+    assert [r.id for r in list_rules(session, deck)] == [RULE_B, RULE_C, RULE_A]
+
+
+def test_edit_rule_keeps_disabled_and_pairs(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = saved_plan(session, card_db)
+    session.commit()
+    edited = general_rule().replace(name="Renamed", priority=4)
+    save_rule(session, deck, edited)
+    session.commit()
+    assert list_rules(session, deck) == (hero_rule(), edited)
+    assert get_matchup(session, deck, KANO) == full_matchup()
+    assert load_pair_acks(session, deck) == {RulePair.of(RULE_A, RULE_B)}
+
+
+def test_save_tags_replaces_previous(session: Session, card_db: CardDatabase) -> None:
+    deck = new_deck(session, card_db)
+    save_tags(session, deck, full_tags())
+    save_tags(session, deck, full_tags())  # the same rows again
+    assert load_tags(session, deck) == full_tags()
+
+    moved = full_tags().move("pitch:1", BALL_LIGHTNING, 0)
+    save_tags(session, deck, moved)
+    session.commit()
+    assert load_tags(session, deck).ranking("pitch:1").order == (
+        BALL_LIGHTNING,
+        SINGULARITY,
+    )
+
+    smaller = DeckTags(role=frozenset({(SINGULARITY, "finisher")}))
+    save_tags(session, deck, smaller)
+    session.commit()
+    assert load_tags(session, deck) == smaller
+    save_tags(session, deck, DeckTags())
+    assert load_tags(session, deck) == DeckTags()
+
+
+def test_save_tags_rejects_empty_ranking(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    save_tags(session, deck, full_tags())
+    bad = DeckTags(rankings=frozenset({TagRanking("pitch:1")}))
+    with pytest.raises(ValueError, match="empty ranking"):
+        save_tags(session, deck, bad)
+    assert load_tags(session, deck) == full_tags()
+
+
+def test_save_matchup_replaces_sets(session: Session, card_db: CardDatabase) -> None:
+    deck = saved_plan(session, card_db)
+    session.commit()
+    save_matchup(session, deck, full_matchup())  # the same sets again
+    assert get_matchup(session, deck, KANO) == full_matchup()
+
+    changed = full_matchup().replace(
+        disabled_rule_ids=frozenset({RULE_B}),
+        acknowledged_fingerprints=frozenset({PRINT_1, PRINT_2}),
+        turn_order=None,
+        short_note="",
+        fat_deck=False,
+    )
+    save_matchup(session, deck, changed)
+    session.commit()
+    assert get_matchup(session, deck, KANO) == changed
+    with pytest.raises(MatchupNotFoundError):
+        save_matchup(session, deck, Matchup(hero=BRAVO))
+
+
+def test_delete_matchup(session: Session, card_db: CardDatabase) -> None:
+    deck = saved_plan(session, card_db)
+    delete_matchup(session, deck, KANO)
+    assert list_matchups(session, deck) == []
+    assert session.exec(select(DisabledRuleRow)).all() == []
+    assert session.exec(select(AckFingerprintRow)).all() == []
+    assert len(list_rules(session, deck)) == 2
+    with pytest.raises(MatchupNotFoundError):
+        delete_matchup(session, deck, KANO)
+
+
+def test_pair_acks_are_idempotent_and_withdrawn(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = saved_plan(session, card_db)
+    acknowledge_pair(session, deck, RulePair.of(RULE_A, RULE_B))
+    assert len(session.exec(select(PairAckRow)).all()) == 1
+    withdraw_pair(session, deck, RulePair.of(RULE_B, RULE_A))
+    assert load_pair_acks(session, deck) == frozenset()
+    withdraw_pair(session, deck, RulePair.of(RULE_B, RULE_A))  # no-op
+    assert len(list_rules(session, deck)) == 2
+
+
+def test_delete_deck_removes_plans(session: Session, card_db: CardDatabase) -> None:
+    gone = saved_plan(session, card_db, "Gone")
+    keep = saved_plan_with_other_ids(session, card_db)
+    session.commit()
+    delete_deck(session, gone)
+    session.commit()
+    keep_id = deck_id(keep)
+    for table in (RoleTagRow, CoreCardRow, RankingRow, OpponentTagRow, RuleRow):
+        assert {row.deck_id for row in session.exec(select(table))} == {keep_id}
+    matchups = session.exec(select(MatchupRow)).all()
+    assert {m.deck_id for m in matchups} == {keep_id}
+    matchup_ids = {m.id for m in matchups}
+    for child in (DisabledRuleRow, AckFingerprintRow):
+        assert {row.matchup_id for row in session.exec(select(child))} == matchup_ids
+    assert {row.deck_id for row in session.exec(select(PairAckRow))} == {keep_id}
+
+
+def saved_plan_with_other_ids(session: Session, db: CardDatabase) -> Deck:
+    """Return a second deck with every kind of plan row (rule ids are global)."""
+    deck = new_deck(session, db, "Keep")
+    save_tags(session, deck, full_tags())
+    save_rule(session, deck, general_rule(RULE_C))
+    save_rule(session, deck, hero_rule("01968a2e-4c1d-7a3b-9f00-0123456789ad"))
+    create_matchup(
+        session, deck, full_matchup().replace(disabled_rule_ids=frozenset({RULE_C}))
+    )
+    pair = RulePair.of(RULE_C, "01968a2e-4c1d-7a3b-9f00-0123456789ad")
+    acknowledge_pair(session, deck, pair)
+    return deck
+
+
+def test_bad_stored_rule_raises_on_load(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    save_rule(session, deck, general_rule())
+    row = session.get(RuleRow, RULE_A)
+    assert row is not None
+    row.rule_json = general_rule(RULE_B).to_json()
+    session.add(row)
+    session.flush()
+    with pytest.raises(ValueError, match="holds the JSON of rule"):
+        list_rules(session, deck)
+    row.rule_json = "{}"
+    session.add(row)
+    session.flush()
+    with pytest.raises(ValueError, match="validation error"):
+        list_rules(session, deck)
+
+
+def test_deck_from_another_session_raises(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    with (
+        Session(session.get_bind()) as other,
+        pytest.raises(ValueError, match="session"),
+    ):
+        load_tags(other, deck)

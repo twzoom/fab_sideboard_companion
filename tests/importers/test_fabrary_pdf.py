@@ -238,6 +238,9 @@ def test_export_holds_no_personal_fields(deck1: FabraryPdfExport) -> None:
         "lines",
         "matchups",
         "warnings",
+        "hero_image_box",
+        "hero_image_text",
+        "hero_image_problem",
     }
     export = parse_pdf_pages([sheet()])
     dumped = repr(export) + str(export.model_dump())
@@ -1714,3 +1717,31 @@ def test_glued_color_word_and_dots_fail() -> None:
         "cannot read its pitch dots: it has both a color word and pitch dots; "
         "print the registration sheet again from Fabrary"
     )
+
+
+# --- A hero name printed as an image ----------------------------------------------
+
+HERO_IMAGE = PdfImage(64.4, 159.7, 113.0, 127.7)
+"""An image on the Hero row (top 116, 10.5 pt) after the "Hero" label."""
+
+
+def test_hero_image_is_kept() -> None:
+    """A Hero field with an image and no text is a pictured hero with its box."""
+    page = sheet({"Dorinthea Ironsong": ""})._replace(images=(HERO_IMAGE,))
+    export = parse_pdf_pages([page])
+    assert export.hero == ""
+    assert export.hero_image_box == (64.4, 159.7, 113.0, 127.7)
+    assert export.hero_image_text is None
+
+
+def test_image_elsewhere_in_the_header_is_not_the_hero() -> None:
+    """Only an image on the Hero row counts; the field is still empty without one."""
+    elsewhere = PdfImage(64.4, 159.7, 60.0, 80.0)
+    page = sheet({"Dorinthea Ironsong": ""})._replace(images=(elsewhere,))
+    assert errors_of([page]) == ("page 1, line 5: empty Hero field",)
+
+
+def test_hero_image_with_text_fails() -> None:
+    page = sheet()._replace(images=(HERO_IMAGE,))
+    (error,) = errors_of([page])
+    assert error.startswith("page 1, line 5: the Hero field holds an image")

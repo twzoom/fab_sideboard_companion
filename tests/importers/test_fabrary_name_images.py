@@ -31,6 +31,9 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pdfplumber.page import Page
+    from PIL import Image
+
 RICHES = "Riches of Trōpal-Dhani"
 KASAYA = "Twelve Petal Kāṣāya"
 EN_DASH = chr(0x2013)
@@ -254,3 +257,35 @@ def test_change_line_name_images_are_read(
     assert {c.image_problem for c in changes} == {""}
     readings = {normalize_name(c.image_text or "") for c in changes}
     assert readings == expected
+
+
+ALPHA_HERO = chr(0x3B1) + "-01, First Cogwarden"
+"""The hero name that starts with a Greek alpha."""
+
+
+def test_greek_alpha_normalizes_to_a() -> None:
+    """The OCR model can't output the Greek alpha: it reads "a" (a hero name)."""
+    assert normalize_name(ALPHA_HERO) == "a-01, first cogwarden"
+    assert normalize_name("a-01, First Cogwarden") == "a-01, first cogwarden"
+
+
+@pytest.mark.slow
+def test_hero_image_is_read_from_its_own_box_only(
+    fabrary_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The hero image's reading equals the hero; the only area read is its box."""
+    boxes = []
+    real = name_images._bitmap
+
+    def spy(page: Page, box: tuple[float, float, float, float]) -> Image.Image:
+        boxes.append(box)
+        return real(page, box)
+
+    monkeypatch.setattr(name_images, "_bitmap", spy)
+    export = parse_pdf_export(fabrary_dir / "cases" / "alpha01_standard_dots.pdf")
+    assert export.hero == ""
+    assert export.hero_image_box is not None
+    assert export.hero_image_text is not None
+    assert normalize_name(export.hero_image_text) == normalize_name(ALPHA_HERO)
+    sheet_boxes = [line.image_box for line in export.lines if line.name_as_image]
+    assert boxes == [*sheet_boxes, export.hero_image_box]

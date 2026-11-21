@@ -206,6 +206,9 @@ Fabrary's decklist registration pdf ("deck registration sheet"). Deck 1's has fi
   follow the image): it is kept as `FabraryMatchup.pictured` (`PicturedChange`: count, sign, pitch, box),
   read in the same OCR session, and resolved by `deck_from_exports` against the decklist (see below). Name text
   plus an image, or two images, on one change line is an error.
+  The hero of the vault data's α-01, First Cogwarden is an image in the page-1 Hero field too (the image on the
+  Hero row only is read; the OCR model reads the Greek α as "a", which `normalize_name` folds). It is resolved
+  to the one hero card whose name matches (`FabraryPdfExport.hero_image_*`, `deck._pictured_hero`).
 - Parser: `importers/fabrary/pdf.py` (`parse_pdf_export`, `compare_decklists` for the cross-check against the
   Card list txt). It never returns or quotes the personal fields; errors name page, column and line.
 

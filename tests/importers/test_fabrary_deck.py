@@ -1047,3 +1047,57 @@ def test_unread_pictured_change_fails(image_db: CardDatabase) -> None:
     assert errors == (
         f"{CHANGE_START} that can't be read (no text could be read in it)",
     )
+
+
+# --- A hero name printed as an image --------------------------------------------------
+
+
+def pictured_hero_pdf(reading: str | None, problem: str = "") -> FabraryPdfExport:
+    """Return ``SHEET`` as a PDF whose Hero field is an image read as ``reading``."""
+    return pdf_export().model_copy(
+        update={
+            "hero": "",
+            "hero_image_box": (64.4, 159.7, 113.0, 127.7),
+            "hero_image_text": reading,
+            "hero_image_problem": problem,
+        }
+    )
+
+
+@pytest.fixture
+def hero_image_db(card_db: CardDatabase) -> CardDatabase:
+    """Return the sample cards plus a copy of the hero named with an "Ō"."""
+    new = CardKey("Dorinthea Ōronsong")
+    return with_cards(card_db, copy_card(card_db, DORINTHEA, new))
+
+
+def test_hero_image_resolved_by_its_reading(hero_image_db: CardDatabase) -> None:
+    deck = deck_from_exports(
+        hero_image_db, pdf=pictured_hero_pdf(" dorinthea ORONSONG ")
+    )
+    assert deck.decklist.hero == CardKey("Dorinthea Ōronsong")
+
+
+@pytest.mark.parametrize(
+    ("reading", "end"),
+    [
+        ("Dorinthea Oronsun", "which matches no known hero"),
+        # The sample hero prints as text: never a candidate.
+        ("Dorinthea Ironsong", "which matches no known hero"),
+    ],
+)
+def test_hero_image_without_a_match_fails(
+    hero_image_db: CardDatabase, reading: str, end: str
+) -> None:
+    errors = errors_of(hero_image_db, pdf=pictured_hero_pdf(reading))
+    assert len(errors) == 1
+    assert errors[0].startswith("page 1: the hero name is printed as an image")
+    assert f"that reads {reading!r}, {end}" in errors[0]
+
+
+def test_unread_hero_image_fails(hero_image_db: CardDatabase) -> None:
+    errors = errors_of(
+        hero_image_db, pdf=pictured_hero_pdf(None, "no text could be read in it")
+    )
+    assert len(errors) == 1
+    assert "that can't be read (no text could be read in it)" in errors[0]

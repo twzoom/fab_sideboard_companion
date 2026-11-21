@@ -413,6 +413,40 @@ def _pdf_counts(
     return counts
 
 
+def _pictured_hero(pdf: FabraryPdfExport, database: CardDatabase) -> Card:
+    """Return the hero card whose name the PDF's Hero field shows as an image.
+
+    The candidates are hero cards whose names the PDF font can't print; the
+    OCR reading must equal exactly one after ``normalize_name``. Never a guess.
+
+    Raises:
+        FabraryDeckError: the image wasn't read, or the reading matches no
+            hero or several.
+
+    """
+    what = "page 1: the hero name is printed as an image"
+    if pdf.hero_image_text is None:
+        why = pdf.hero_image_problem or "it was not read"
+        raise FabraryDeckError([f"{what} that can't be read ({why}); {_TEXT_TOO}"])
+    reading = normalize_name(pdf.hero_image_text)
+    names = {
+        card.key.name
+        for card in database
+        if card.is_hero
+        and not card.is_back_face
+        and not printed_as_text(card.key.name)
+        and normalize_name(card.key.name) == reading
+    }
+    if len(names) == 1:
+        return _hero(names.pop(), "page 1", database)
+    reads = f"{what} that reads {pdf.hero_image_text!r}"
+    if names:
+        msg = f"{reads}, which matches several heroes ({_listed(names)}); {_TEXT_TOO}"
+    else:
+        msg = f"{reads}, which matches no known hero; {_TEXT_TOO}"
+    raise FabraryDeckError([msg])
+
+
 def _hero(name: str, where: str, database: CardDatabase) -> Card:
     try:
         versions = database.by_name(name)
@@ -661,7 +695,11 @@ def _resolve(
         if text is not None:
             hero = _hero(text.hero, f"line {text.hero_line}", database)
         elif pdf is not None:
-            hero = _hero(pdf.hero, "page 1", database)
+            hero = (
+                _pictured_hero(pdf, database)
+                if pdf.hero_image_box is not None
+                else _hero(pdf.hero, "page 1", database)
+            )
     except FabraryDeckError as error:
         errors.extend(error.errors)
     fmt: Format | None = text.format if text is not None else None

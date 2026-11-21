@@ -2,6 +2,9 @@
 # name: test_parse_deck1_pdf
   dict({
     'hero': 'Zyggy Starlight',
+    'hero_image_box': None,
+    'hero_image_problem': '',
+    'hero_image_text': None,
     'lines': list([
       dict({
         'column': 'equipment',
@@ -1525,6 +1528,9 @@
 # name: test_parse_levia_pdf
   dict({
     'hero': 'Levia, Shadowborn Abomination',
+    'hero_image_box': None,
+    'hero_image_problem': '',
+    'hero_image_text': None,
     'lines': list([
       dict({
         'column': 'equipment',
@@ -2040,6 +2046,9 @@
 # name: test_parse_overflow_pdf
   dict({
     'hero': 'Cindra, Dracai of Retribution',
+    'hero_image_box': None,
+    'hero_image_problem': '',
+    'hero_image_text': None,
     'lines': list([
       dict({
         'column': 'equipment',
@@ -3033,6 +3042,9 @@
 # name: test_parse_sage_pdf
   dict({
     'hero': 'Fai',
+    'hero_image_box': None,
+    'hero_image_problem': '',
+    'hero_image_text': None,
     'lines': list([
       dict({
         'column': 'equipment',
@@ -3608,6 +3620,9 @@
 # name: test_parse_soul_of_existence_pdf
   dict({
     'hero': 'Levia, Shadowborn Abomination',
+    'hero_image_box': None,
+    'hero_image_problem': '',
+    'hero_image_text': None,
     'lines': list([
       dict({
         'column': 'equipment',

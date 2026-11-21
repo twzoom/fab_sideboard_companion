@@ -346,7 +346,11 @@ class FabraryPdfExport(BaseModel):
     """A parsed decklist registration pdf: hero, page-1 decklist and matchups (in PDF order).
 
     It holds no personal data and no deck link, deck name or format (the PDF
-    has none of them). ``hero`` is the name as written. ``warnings`` reports
+    has none of them). ``hero`` is the name as written; a hero the PDF font can't
+    print (a Greek letter) is an image: ``hero`` is ``""`` and ``hero_image_box`` is the
+    image's ``(x0, x1, top, bottom)`` on page 1 (only that area is ever read);
+    ``parse_pdf_export`` reads it with OCR into ``hero_image_text``, or leaves
+    ``None`` with the reason in ``hero_image_problem``. ``warnings`` reports
     tolerated oddities, such as merged duplicate entries.
     """
 
@@ -356,6 +360,9 @@ class FabraryPdfExport(BaseModel):
     lines: tuple[PdfCardLine, ...]
     matchups: tuple[FabraryMatchup, ...]
     warnings: tuple[str, ...] = ()
+    hero_image_box: tuple[float, float, float, float] | None = None
+    hero_image_text: str | None = None
+    hero_image_problem: str = ""
 
 
 class _Errors:
@@ -480,6 +487,7 @@ class _SheetParser:
         self.rows = _rows(self.page.words)
         self.entries: list[_Entry] = []
         self.hero = ""
+        self.hero_image: PdfImage | None = None
         self.centers: tuple[float, ...] = ()
 
     def column(self, cell: list[PdfWord]) -> int:
@@ -592,7 +600,21 @@ class _SheetParser:
                 break
             words.append(word)
         self.hero = _text(words)
-        if not self.hero:
+        top = row[0].top
+        images = [
+            image
+            for image in self.page.images
+            if top <= (image.top + image.bottom) / 2 <= top + row[0].size
+            and row[0].x1 - _LABEL_TOLERANCE <= image.x0 < self.page.width / 2
+        ]
+        if images and (self.hero or len(images) > 1):
+            self.error(
+                number,
+                "the Hero field holds an image together with other text or images",
+            )
+        elif images:
+            self.hero_image = images[0]
+        elif not self.hero:
             self.error(number, "empty Hero field")
 
     def add(self, number: int, match: re.Match[str], column: SheetColumn) -> _Entry:
@@ -1357,7 +1379,20 @@ def parse_pdf_pages(pages: Sequence[PdfPage]) -> FabraryPdfExport:
     warnings: list[str] = []
     lines = sheet.lines(warnings)
     return FabraryPdfExport(
-        hero=sheet.hero, lines=lines, matchups=matchups, warnings=tuple(warnings)
+        hero=sheet.hero,
+        lines=lines,
+        matchups=matchups,
+        warnings=tuple(warnings),
+        hero_image_box=(
+            None
+            if sheet.hero_image is None
+            else (
+                sheet.hero_image.x0,
+                sheet.hero_image.x1,
+                sheet.hero_image.top,
+                sheet.hero_image.bottom,
+            )
+        ),
     )
 
 
@@ -1554,6 +1589,25 @@ def _bucket(pitch: Pitch) -> tuple[Pitch, ...]:
     return (pitch,)
 
 
+def _pdf_hero(pdf: FabraryPdfExport, text_hero: str) -> str:
+    """Return the PDF's hero name for the comparison with the txt's.
+
+    A hero drawn as an image is the txt's hero when its reading equals it
+    after ``normalize_name`` (and the PDF font can't print it); unread, the
+    txt's hero (as sheet images do); a reading that doesn't fit is shown.
+    """
+    if pdf.hero_image_box is None:
+        return pdf.hero
+    reading = pdf.hero_image_text
+    if reading is None:
+        return text_hero
+    if not printed_as_text(text_hero) and normalize_name(reading) == normalize_name(
+        text_hero
+    ):
+        return text_hero
+    return f"{IMAGE_NAME.removesuffix(')')} reading {reading!r})"
+
+
 def compare_decklists(
     pdf: FabraryPdfExport, text: FabraryTextExport
 ) -> DecklistComparison:
@@ -1604,5 +1658,7 @@ def compare_decklists(
         if pdf_count != text_count
     )
     return DecklistComparison(
-        pdf_hero=pdf.hero, text_hero=text.hero, differences=differences
+        pdf_hero=_pdf_hero(pdf, text.hero),
+        text_hero=text.hero,
+        differences=differences,
     )

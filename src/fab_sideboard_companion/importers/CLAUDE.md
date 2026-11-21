@@ -34,6 +34,11 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   one image, then only a color word or dots): OCR'd with the sheet images, and `deck._resolve_pictured` (after
   `_resolve`, so txt mode works) turns it into a `MatchupChange` if the reading equals exactly one decklist
   name of the line's pitch (`normalize_name`, non-WinAnsi names only), else fails naming page/matchup/line.
+  A hero printed as an image (α-01): `hero == ""` plus `hero_image_box` (the image on the Hero row only; never
+  other page-1 images or text), OCR'd into `hero_image_text`; `deck._pictured_hero` needs exactly one non-WinAnsi
+  hero matching after `normalize_name` (which folds Greek α to "a": the English OCR model can't output it).
+  `compare_decklists` takes the txt hero when the reading equals it or the image is unread;
+  `ParsedExports.hero` is then the resolved card name.
 - OCR model: `data/ocr/eng.traineddata`, committed (`-text`), pinned only in `data/ocr/model.sha256`
   (`check_model` hashes it before every use; `scripts/fetch_ocr_model.py` restores it). tesserocr is a native
   library imported only in `name_images._start_tesseract` (never at module level: a broken install must fail

@@ -32,12 +32,6 @@ CUT_NAMES = (
     ),
     "... (",
 )
-HERO_IMAGE = (
-    (
-        "the hero name is an image (a Greek letter): the sheet parser reads an empty Hero field"
-    ),
-    "empty Hero field",
-)
 GOLDFIN_ALONE = (
     (
         "the pitchless Goldfin Harpoon is put in the yellow column: its 'white or red' pitch is chosen wrong"
@@ -49,8 +43,6 @@ GOLDFIN_TOGETHER = (
     "Goldfin Harpoon (yellow): decklist registration pdf 1, card list txt 0",
 )
 XFAILS: dict[tuple[str, str], tuple[str, str]] = {
-    ("alpha01_standard_dots", "pdf"): HERO_IMAGE,
-    ("alpha01_standard_dots", "pdf+txt"): HERO_IMAGE,
     ("levia_dense_text", "pdf"): DEMI_HERO,
     ("levia_dense_text", "pdf+txt"): DEMI_HERO,
     ("levia_standard_dots", "pdf"): DEMI_HERO,

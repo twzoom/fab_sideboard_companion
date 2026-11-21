@@ -1,10 +1,10 @@
 ---
 name: worktree-management
-description: Create or remove the git worktree for a GitHub issue. Use "create" before the first coder run of an issue and "remove" after the owner merges its PR.
+description: Create or remove the git worktree for a GitHub issue. Use "create" before the first coder run of an issue and "remove" after its PR is merged.
 ---
 
 Run everything from the main checkout (`C:\dev\fab_sideboard_companion`). It may hold the owner's uncommitted work:
-never stash, reset, commit or switch branches there.
+never stash, reset, commit or switch branches there. Never `cd` into a worktree.
 
 ## create
 
@@ -16,21 +16,20 @@ git worktree add .claude/worktrees/<n> -b issue/<n>-<slug> origin/main
 ```
 
 If the issue builds on an unmerged PR, ask the owner: wait for the merge, or branch from that PR's branch instead
-of `origin/main` (the PR then targets that branch).
+of `origin/main` (the PR then targets that branch and is `merge:manual`).
 
 Then set it up: copy the card data, which isn't in git (`data/cards/VERSION` and the folder it names, from the main
-checkout into the worktree's `data/cards/`), and run `uv sync --all-extras` in the worktree.
+checkout into the worktree's `data/cards/`), and run `uv --directory .claude/worktrees/<n> sync --all-extras`.
 
 ## remove
 
-Only after the owner merges the PR (`gh pr view <pr> --json state` says `MERGED`):
+`pr_flow merge` does this itself for `merge:auto`. Otherwise, once the PR is merged:
 
 ```
-git worktree remove .claude/worktrees/<n>
-git branch -d issue/<n>-<slug>
-git fetch origin
+uv run --no-project .claude/scripts/pr_flow.py cleanup <n>
 ```
 
-Then delete `.claude/plans/<n>-*.md`. If the main checkout is on `main` with a clean `git status`, run
-`git pull --ff-only`; otherwise tell the owner it's behind. A PR closed without merging: ask before deleting
-anything.
+It removes the worktree, the local and remote branch and `.claude/plans/<n>-*.md`, and pulls `main` when the main
+checkout is on a clean `main`. It skips (and says why) when the PR isn't merged, the worktree is dirty or the branch
+has commits the PR doesn't. `pr_flow.py sweep` does it for every merged issue. A PR closed without merging: ask
+before deleting anything.

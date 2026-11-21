@@ -1,19 +1,28 @@
 ---
 name: pr-creation
-description: Push an issue's branch and open its pull request from the template beside this file. Use once every plan of the issue has passed review.
+description: Run the full suite, push an issue's branch, open its pull request from the template beside this file and, for merge:auto issues, merge it. Use once every plan of the issue has passed review.
 ---
 
-1. Check `git -C <worktree> status` is clean and the last plan's full-suite run passed.
+Run from the main checkout. `pr_flow` below is `uv run --no-project .claude/scripts/pr_flow.py`; it prints one line,
+or one line naming the failed step. Run `test` and `merge` in the background: they can take over 10 minutes.
+
+1. `pr_flow test <n>`: the full suite with card data on the clean worktree; it records the passing commit.
 2. Fill in `pr.md` (beside this file) from the plans, the coder reports and the reviews. Write it to a scratchpad
    file.
-3. Push and open the PR, from the main checkout (worktrees share its branches):
-   ```
-   git push -u origin issue/<n>-<slug>
-   gh pr create --base main --head issue/<n>-<slug> --title "#<n>: <issue title>" --body-file <file>
-   ```
-   For a stacked branch, `--base` is the branch it builds on.
-4. Give the owner the PR link.
+3. `pr_flow open <n> --body <file>`: pushes, opens the PR against `main` (or reuses the open one) and copies the
+   issue's merge label. Re-run it to push later fixes.
+4. `merge:auto` only: `pr_flow merge <n>`. It refuses a PR that is behind `main`, untested at its head or touching
+   the UI or PDF templates; otherwise it waits for CI, squash-merges and cleans up. On "behind `main`": merge
+   `origin/main` into the branch in the worktree (never rebase), then steps 1, 3 and 4 again.
+5. Report the PR link and whether it merged.
 
-Never push to `main`, never force-push, never merge. The PR is public: no real deck links or ids, no personal data.
-If `gh` is missing or not logged in, stop and tell the owner (`winget install --id GitHub.cli`, then
-`! gh auth login`).
+**Stacked PR** (the branch builds on an unmerged PR): always `merge:manual`, opened by hand from the main checkout
+after step 1:
+```
+git push -u origin issue/<n>-<slug>
+gh pr create --base <parent branch> --head issue/<n>-<slug> --title "#<n>: <issue title>" --body-file <file>
+```
+
+Never push to `main`, never force-push, never merge except through `pr_flow merge`. The PR is public: no real deck
+links or ids, no personal data. If `gh` is missing or not logged in, stop and report it (`winget install --id
+GitHub.cli`, then `! gh auth login`).

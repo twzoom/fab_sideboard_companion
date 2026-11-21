@@ -67,8 +67,9 @@ ACTIONS: dict[str, Action] = {
     "hands_one": HandsChange(items=(BOW,)),
     "hands_two": HandsChange(items=(QUIVER, BOW)),
     "hands_two_copies": HandsChange(items=(DAGGER, DAGGER)),
-    "modular_wear": ModularChange(item=PLATING, wear=True),
-    "modular_remove": ModularChange(item=PLATING, wear=False),
+    "modular_wear": ModularChange(item=PLATING, wear=True, count=1),
+    "modular_wear_two": ModularChange(item=PLATING, wear=True, count=2),
+    "modular_remove": ModularChange(item=PLATING, wear=False, count=1),
 }
 
 SCOPES: dict[str, tuple[Scope, Condition | None]] = {
@@ -137,7 +138,7 @@ def test_json_shape() -> None:
         ZoneChange(zone=EquipZone.CHEST, item=HELM),
         ZoneChange(zone=EquipZone.HEAD, item=None),
         HandsChange(items=(QUIVER, BOW)),
-        ModularChange(item=PLATING, wear=True),
+        ModularChange(item=PLATING, wear=True, count=1),
         condition=Condition(
             opponent_tags=frozenset({"z-tag", "aggro"}),
             classes_talents=frozenset({"wizard"}),
@@ -189,6 +190,7 @@ def test_json_shape() -> None:
                 "kind": "modular_change",
                 "item": {"name": "Adaptive Plating", "pitch": 0},
                 "wear": True,
+                "count": 1,
             },
         ],
         "priority": 2,
@@ -376,7 +378,7 @@ def test_non_card_key_refused(bad_key: object) -> None:
     with pytest.raises(ValidationError, match="expected a CardKey"):
         AddCut(key=key, delta=1)
     with pytest.raises(ValidationError, match="expected a CardKey"):
-        ModularChange(item=key, wear=True)
+        ModularChange(item=key, wear=True, count=1)
     with pytest.raises(ValidationError, match="expected a CardKey"):
         HandsChange(items=(key,))
     with pytest.raises(ValidationError, match="expected a CardKey"):
@@ -500,14 +502,23 @@ def test_hands_change_items_required() -> None:
 
 
 def test_modular_change_wear_and_remove() -> None:
-    assert ModularChange(item=PLATING, wear=True).wear
-    assert not ModularChange(item=PLATING, wear=False).wear
+    assert ModularChange(item=PLATING, wear=True, count=2).count == 2
+    assert ModularChange(item=PLATING, wear=True, count=1).wear
+    assert not ModularChange(item=PLATING, wear=False, count=1).wear
     with pytest.raises(ValidationError, match="valid boolean"):
-        ModularChange(item=PLATING, wear=cast("Any", 1))
-    data = _data(_rule(ACTIONS["modular_wear"]))
-    del data["actions"][0]["wear"]
-    with pytest.raises(ValidationError, match="Field required"):
-        _load(data)
+        ModularChange(item=PLATING, wear=cast("Any", 1), count=1)
+    for field in ("wear", "count"):
+        data = _data(_rule(ACTIONS["modular_wear"]))
+        del data["actions"][0][field]
+        with pytest.raises(ValidationError, match="Field required"):
+            _load(data)
+
+
+@pytest.mark.parametrize("count", [0, -1, MAX_COUNT + 1, True])
+def test_modular_change_count_bounds(count: int) -> None:
+    with pytest.raises(ValidationError):
+        ModularChange(item=PLATING, wear=False, count=count)
+    assert ModularChange(item=PLATING, wear=False, count=MAX_COUNT).count == MAX_COUNT
 
 
 # --- Rule --------------------------------------------------------------------
@@ -855,7 +866,7 @@ _actions: st.SearchStrategy[Action] = st.one_of(
     ),
     st.builds(ZoneChange, zone=st.sampled_from(EquipZone), item=st.none() | _keys),
     st.builds(HandsChange, items=st.lists(_keys, max_size=2).map(tuple)),
-    st.builds(ModularChange, item=_keys, wear=st.booleans()),
+    st.builds(ModularChange, item=_keys, wear=st.booleans(), count=_counts),
 )
 
 

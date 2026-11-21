@@ -29,7 +29,7 @@ never edited.
         "item": {"name": "X", "pitch": 0}},         # item null: zone empty
        {"kind": "hands_change", "items": [{"name": "Y", "pitch": 0}]},
        {"kind": "modular_change", "item": {"name": "Z", "pitch": 0},
-        "wear": true}],
+        "wear": true, "count": 1}],
      "priority": 0}
 
 ``kind`` is the discriminator of scopes and actions. ``version`` is
@@ -506,12 +506,14 @@ class HandsChange(BaseModel):
 
 
 class ModularChange(BaseModel):
-    """Wear (``wear=True``) or remove (``wear=False``) a zone-less modular item.
+    """Wear (``wear=True``) or remove (``wear=False``) ``count`` copies of a modular item.
 
-    Names the item only: the tool places a worn modular item into a free zone
-    exactly as the default loadout does (``loadout.assign_modular``); when no
-    zone is free the matchup gets a flag (#14/#16; subject
-    ``loadout.MODULAR_SUBJECT``). Whether ``item`` is modular
+    ``count`` is required for both. Wear means at least ``count`` copies worn
+    (copies already worn count toward it); remove takes out exactly ``count``
+    worn copies, never every copy implicitly. The tool places worn copies into
+    free zones exactly as the default loadout does (``loadout.assign_modular``);
+    when too few are free the action is refused with a flag (#14/#16; subject
+    ``loadout.MODULAR_SUBJECT``). Whether ``item`` is zone-less modular
     equipment in the decklist is checked with card data (#14).
     """
 
@@ -520,6 +522,7 @@ class ModularChange(BaseModel):
     kind: Literal["modular_change"] = "modular_change"
     item: StoredKey
     wear: bool
+    count: Count
 
 
 type LoadoutAction = ZoneChange | HandsChange | ModularChange

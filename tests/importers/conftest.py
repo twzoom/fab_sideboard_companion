@@ -3,14 +3,42 @@
 import json
 from collections import Counter
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.importers.fabrary.pdf import (
+    FabraryPdfExport,
+    parse_pdf_export,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+type PdfExport = Callable[[Path], FabraryPdfExport]
 
 FABRARY_DIR = Path(__file__).parents[1] / "fixtures" / "fabrary"
+
+
+@pytest.fixture(scope="session")
+def pdf_export() -> PdfExport:
+    """Return a parser of the fixture PDFs that reads each file once per session.
+
+    A parsed export is a frozen model of tuples, so tests share it read-only.
+    The tests of the read paths themselves (path, bytes, file) call
+    ``parse_pdf_export`` directly.
+    """
+    parsed: dict[Path, FabraryPdfExport] = {}
+
+    def parse(path: Path) -> FabraryPdfExport:
+        if path not in parsed:
+            parsed[path] = parse_pdf_export(path)
+        return parsed[path]
+
+    return parse
 
 
 @pytest.fixture(scope="session")

@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from syrupy.assertion import SnapshotAssertion
 
     from fab_sideboard_companion.cards.database import CardDatabase
+    from tests.importers.conftest import PdfExport
 
 WIDTH = 595.28
 CHAR = 5.0
@@ -110,9 +111,9 @@ def errors_of(pages: list[PdfPage]) -> tuple[str, ...]:
 
 
 @pytest.fixture(scope="module")
-def deck1(deck1_pdf_path: Path) -> FabraryPdfExport:
+def deck1(deck1_pdf_path: Path, pdf_export: PdfExport) -> FabraryPdfExport:
     """Return Deck 1's parsed decklist registration pdf."""
-    return parse_pdf_export(deck1_pdf_path)
+    return pdf_export(deck1_pdf_path)
 
 
 def test_parse_deck1_pdf(deck1: FabraryPdfExport, snapshot: SnapshotAssertion) -> None:
@@ -537,8 +538,10 @@ def test_truncated_pdf(deck1_pdf_path: Path) -> None:
     assert info.value.errors[0].startswith("not a PDF file, or a damaged one")
 
 
-def test_parse_sage_pdf(sage_pdf_path: Path, snapshot: SnapshotAssertion) -> None:
-    export = parse_pdf_export(sage_pdf_path)
+def test_parse_sage_pdf(
+    sage_pdf_path: Path, snapshot: SnapshotAssertion, pdf_export: PdfExport
+) -> None:
+    export = pdf_export(sage_pdf_path)
     assert export.hero == "Fai"
     assert [matchup.name for matchup in export.matchups] == [
         "Fatigue",
@@ -550,13 +553,17 @@ def test_parse_sage_pdf(sage_pdf_path: Path, snapshot: SnapshotAssertion) -> Non
     assert export.model_dump(mode="json") == snapshot
 
 
-def test_sage_pdf_matches_card_list_txt(sage_pdf_path: Path, sage_text: str) -> None:
-    pdf = parse_pdf_export(sage_pdf_path)
+def test_sage_pdf_matches_card_list_txt(
+    sage_pdf_path: Path, sage_text: str, pdf_export: PdfExport
+) -> None:
+    pdf = pdf_export(sage_pdf_path)
     assert compare_decklists(pdf, parse_text_export(sage_text)).matches
 
 
-def test_cards_unchanged_line_dropped(sage_pdf_path: Path) -> None:
-    runeblade = parse_pdf_export(sage_pdf_path).matchups[1]
+def test_cards_unchanged_line_dropped(
+    sage_pdf_path: Path, pdf_export: PdfExport
+) -> None:
+    runeblade = pdf_export(sage_pdf_path).matchups[1]
     assert runeblade.name == "Runeblade"
     assert runeblade.changes == ()
     assert runeblade.note == ""
@@ -633,11 +640,15 @@ def test_small_footer_does_not_make_names() -> None:
     [("deck1.pdf", 63), ("sage.pdf", 40), ("cindra_overflow.pdf", 51)],
 )
 def test_matchup_sizes_give_one_default(
-    pinned_card_db: CardDatabase, fabrary_dir: Path, name: str, default_size: int
+    pinned_card_db: CardDatabase,
+    fabrary_dir: Path,
+    name: str,
+    default_size: int,
+    pdf_export: PdfExport,
 ) -> None:
     """Size - added deck cards + removed deck cards is the default deck size."""
     database = pinned_card_db
-    export = parse_pdf_export(fabrary_dir / name)
+    export = pdf_export(fabrary_dir / name)
     assert export.matchups
     for matchup in export.matchups:
         deck_delta = sum(
@@ -648,9 +659,11 @@ def test_matchup_sizes_give_one_default(
         assert matchup.deck_size - deck_delta == default_size, matchup.name
 
 
-def test_parse_overflow_pdf(cindra_pdf_path: Path, snapshot: SnapshotAssertion) -> None:
+def test_parse_overflow_pdf(
+    cindra_pdf_path: Path, snapshot: SnapshotAssertion, pdf_export: PdfExport
+) -> None:
     """The decklist continues on page 2; the matchups start on page 3."""
-    export = parse_pdf_export(cindra_pdf_path)
+    export = pdf_export(cindra_pdf_path)
     assert export.hero == "Cindra, Dracai of Retribution"
     assert sum(line.count for line in export.lines) == 80
     assert {line.page for line in export.lines} == {1, 2}
@@ -670,9 +683,9 @@ def test_parse_overflow_pdf(cindra_pdf_path: Path, snapshot: SnapshotAssertion) 
 
 
 def test_overflow_pdf_matches_card_list_txt(
-    cindra_pdf_path: Path, cindra_text: str
+    cindra_pdf_path: Path, cindra_text: str, pdf_export: PdfExport
 ) -> None:
-    pdf = parse_pdf_export(cindra_pdf_path)
+    pdf = pdf_export(cindra_pdf_path)
     assert compare_decklists(pdf, parse_text_export(cindra_text)).matches
 
 
@@ -790,9 +803,11 @@ def test_decklist_ending_on_the_matchup_page() -> None:
     assert errors_of([page1]) == (expected.format(1),)
 
 
-def test_parse_levia_pdf(levia_pdf_path: Path, snapshot: SnapshotAssertion) -> None:
+def test_parse_levia_pdf(
+    levia_pdf_path: Path, snapshot: SnapshotAssertion, pdf_export: PdfExport
+) -> None:
     """The Demi-Hero is printed "Front / Back", cut short; no matchup pages."""
-    export = parse_pdf_export(levia_pdf_path)
+    export = pdf_export(levia_pdf_path)
     assert export.hero == "Levia, Shadowborn Abomination"
     assert export.matchups == ()
     assert sum(line.count for line in export.lines) == 80
@@ -806,8 +821,10 @@ def test_parse_levia_pdf(levia_pdf_path: Path, snapshot: SnapshotAssertion) -> N
     assert export.model_dump(mode="json") == snapshot
 
 
-def test_levia_pdf_matches_card_list_txt(levia_pdf_path: Path, deck2_text: str) -> None:
-    pdf = parse_pdf_export(levia_pdf_path)
+def test_levia_pdf_matches_card_list_txt(
+    levia_pdf_path: Path, deck2_text: str, pdf_export: PdfExport
+) -> None:
+    pdf = pdf_export(levia_pdf_path)
     assert compare_decklists(pdf, parse_text_export(deck2_text)).matches
 
 
@@ -905,10 +922,10 @@ def test_name_with_dots_matches_exactly_first() -> None:
 
 
 def test_parse_soul_of_existence_pdf(
-    soul_pdf_path: Path, snapshot: SnapshotAssertion
+    soul_pdf_path: Path, snapshot: SnapshotAssertion, pdf_export: PdfExport
 ) -> None:
     """Fabrary lists the purple card in the blue column."""
-    export = parse_pdf_export(soul_pdf_path)
+    export = pdf_export(soul_pdf_path)
     assert export.matchups == ()
     assert sum(line.count for line in export.lines) == 80
     columns = {line.name: line.column for line in export.lines}
@@ -920,12 +937,12 @@ def test_parse_soul_of_existence_pdf(
 
 
 def test_soul_of_existence_pdf_matches_card_list_txt(
-    soul_pdf_path: Path, soul_text: str
+    soul_pdf_path: Path, soul_text: str, pdf_export: PdfExport
 ) -> None:
     """The PDF's blue-column purple card matches the text's "(purple)" line."""
     text = parse_text_export(soul_text)
     assert text.cards[CardKey("Soul of Existence", Pitch.PURPLE)] == 1
-    pdf = parse_pdf_export(soul_pdf_path)
+    pdf = pdf_export(soul_pdf_path)
     assert compare_decklists(pdf, text).matches
     blue = parse_text_export(
         soul_text.replace("Soul of Existence (purple)", "Soul of Existence (blue)")
@@ -1027,11 +1044,11 @@ def dotted(lines: list[str], *dots: tuple[int, int]) -> PdfPage:
 
 
 def test_dot_style_pdf_parses_like_the_text_style(
-    cindra_dots_pdf_path: Path, cindra_pdf_path: Path
+    cindra_dots_pdf_path: Path, cindra_pdf_path: Path, pdf_export: PdfExport
 ) -> None:
     """The same deck exported with pitch dots gives the same export."""
-    dots = parse_pdf_export(cindra_dots_pdf_path)
-    assert dots == parse_pdf_export(cindra_pdf_path)
+    dots = pdf_export(cindra_dots_pdf_path)
+    assert dots == pdf_export(cindra_pdf_path)
     pitches = Counter(
         change.key.pitch for matchup in dots.matchups for change in matchup.changes
     )

@@ -25,7 +25,6 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     PdfCardLine,
     PdfTurnOrder,
     SheetColumn,
-    parse_pdf_export,
     split_sheet_name,
 )
 from fab_sideboard_companion.importers.fabrary.text import parse_text_export
@@ -37,6 +36,7 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.domain.cards import Card
     from fab_sideboard_companion.importers.fabrary.text import FabraryTextExport
+    from tests.importers.conftest import PdfExport
 
 DORINTHEA = CardKey("Dorinthea Ironsong")
 SINK = CardKey("Sink Below", Pitch.RED)
@@ -633,12 +633,12 @@ def test_keep_split_still_checks_the_matchups(card_db: CardDatabase) -> None:
 
 
 def _deck1(
-    database: CardDatabase, deck1_text: str, deck1_pdf_path: Path
+    database: CardDatabase, deck1_text: str, deck1_pdf_path: Path, pdf_export: PdfExport
 ) -> ImportedDeck:
     return deck_from_exports(
         database,
         text=parse_text_export(deck1_text),
-        pdf=parse_pdf_export(deck1_pdf_path),
+        pdf=pdf_export(deck1_pdf_path),
     )
 
 
@@ -648,8 +648,9 @@ def test_deck1_split_matches_api(
     deck1_text: str,
     deck1_pdf_path: Path,
     deck1_split_counts: tuple[Counter[CardKey], Counter[CardKey]],
+    pdf_export: PdfExport,
 ) -> None:
-    deck = _deck1(pinned_card_db, deck1_text, deck1_pdf_path)
+    deck = _deck1(pinned_card_db, deck1_text, deck1_pdf_path, pdf_export)
     main, side = deck1_split_counts
     assert deck.decklist.main + deck.decklist.default_loadout == +main
     assert deck.decklist.sideboard == +side
@@ -659,10 +660,13 @@ def test_deck1_split_matches_api(
 
 @pytest.mark.slow
 def test_pdf_only_deck(
-    pinned_card_db: CardDatabase, deck1_text: str, deck1_pdf_path: Path
+    pinned_card_db: CardDatabase,
+    deck1_text: str,
+    deck1_pdf_path: Path,
+    pdf_export: PdfExport,
 ) -> None:
-    both = _deck1(pinned_card_db, deck1_text, deck1_pdf_path)
-    deck = deck_from_exports(pinned_card_db, pdf=parse_pdf_export(deck1_pdf_path))
+    both = _deck1(pinned_card_db, deck1_text, deck1_pdf_path, pdf_export)
+    deck = deck_from_exports(pinned_card_db, pdf=pdf_export(deck1_pdf_path))
     assert deck.decklist == both.decklist
     assert (deck.format, deck.name, deck.deck_link) == (
         Format.CC,
@@ -685,10 +689,14 @@ def test_no_pdf_all_main_deck1(pinned_card_db: CardDatabase, deck1_text: str) ->
     [("deck1.pdf", "deck1.txt"), ("levia.pdf", "deck2.txt"), ("sage.pdf", "sage.txt")],
 )
 def test_white_or_red_resolved(
-    pinned_card_db: CardDatabase, fabrary_dir: Path, pdf_name: str, text_name: str
+    pinned_card_db: CardDatabase,
+    fabrary_dir: Path,
+    pdf_name: str,
+    text_name: str,
+    pdf_export: PdfExport,
 ) -> None:
     """The PDF sheet alone gives the same keys as the card list txt."""
-    pdf = parse_pdf_export(fabrary_dir / pdf_name)
+    pdf = pdf_export(fabrary_dir / pdf_name)
     text = parse_text_export((fabrary_dir / text_name).read_text(encoding="utf-8"))
     pdf_only = pdf.model_copy(update={"matchups": ()})
     from_pdf = deck_from_exports(pinned_card_db, pdf=pdf_only)
@@ -697,8 +705,10 @@ def test_white_or_red_resolved(
 
 
 @pytest.mark.slow
-def test_levia_demi_hero(pinned_card_db: CardDatabase, levia_pdf_path: Path) -> None:
-    deck = deck_from_exports(pinned_card_db, pdf=parse_pdf_export(levia_pdf_path))
+def test_levia_demi_hero(
+    pinned_card_db: CardDatabase, levia_pdf_path: Path, pdf_export: PdfExport
+) -> None:
+    deck = deck_from_exports(pinned_card_db, pdf=pdf_export(levia_pdf_path))
     assert deck.decklist.demi_heroes == Counter({CardKey("Levia, Redeemed"): 1})
     assert deck.decklist.decklist_total == 80
 
@@ -731,10 +741,13 @@ def test_white_or_red_rule_covers_pinned_names(pinned_card_db: CardDatabase) -> 
 
 @pytest.mark.slow
 def test_unknown_card_fails(
-    db_without_soul: CardDatabase, soul_pdf_path: Path, soul_text: str
+    db_without_soul: CardDatabase,
+    soul_pdf_path: Path,
+    soul_text: str,
+    pdf_export: PdfExport,
 ) -> None:
     """A card missing from the card data fails the import, named."""
-    pdf_errors = errors_of(db_without_soul, pdf=parse_pdf_export(soul_pdf_path))
+    pdf_errors = errors_of(db_without_soul, pdf=pdf_export(soul_pdf_path))
     text_errors = errors_of(db_without_soul, text=parse_text_export(soul_text))
     for errors in (pdf_errors, text_errors):
         assert any("Soul of Existence" in error for error in errors)
@@ -743,12 +756,15 @@ def test_unknown_card_fails(
 
 @pytest.mark.slow
 def test_soul_of_existence_imports(
-    pinned_card_db: CardDatabase, soul_pdf_path: Path, soul_text: str
+    pinned_card_db: CardDatabase,
+    soul_pdf_path: Path,
+    soul_text: str,
+    pdf_export: PdfExport,
 ) -> None:
     """The purple card is in the vault card data (it was not in community v8.2.0)."""
     soul = CardKey("Soul of Existence", Pitch.PURPLE)
     text = deck_from_exports(pinned_card_db, text=parse_text_export(soul_text))
-    pdf = deck_from_exports(pinned_card_db, pdf=parse_pdf_export(soul_pdf_path))
+    pdf = deck_from_exports(pinned_card_db, pdf=pdf_export(soul_pdf_path))
     for deck in (text, pdf):
         assert deck.decklist.total_copies(soul) == 1
 
@@ -758,9 +774,10 @@ def test_deck_from_exports(
     pinned_card_db: CardDatabase,
     deck1_text: str,
     deck1_pdf_path: Path,
+    pdf_export: PdfExport,
     snapshot: SnapshotAssertion,
 ) -> None:
-    deck = _deck1(pinned_card_db, deck1_text, deck1_pdf_path)
+    deck = _deck1(pinned_card_db, deck1_text, deck1_pdf_path, pdf_export)
     assert {
         "hero": str(deck.decklist.hero),
         "name": deck.name,
@@ -775,16 +792,17 @@ def test_dot_style_pdf_builds_the_same_deck(
     cindra_dots_pdf_path: Path,
     cindra_pdf_path: Path,
     cindra_text: str,
+    pdf_export: PdfExport,
 ) -> None:
     """Pitch dots give the matchup lines the decklist's keys (no unknown cards)."""
-    dots = deck_from_exports(pdf_card_db, pdf=parse_pdf_export(cindra_dots_pdf_path))
-    words = deck_from_exports(pdf_card_db, pdf=parse_pdf_export(cindra_pdf_path))
+    dots = deck_from_exports(pdf_card_db, pdf=pdf_export(cindra_dots_pdf_path))
+    words = deck_from_exports(pdf_card_db, pdf=pdf_export(cindra_pdf_path))
     assert dots == words
     assert dots.decklist.sideboard[CardKey("Breaking Point", Pitch.RED)] == 3
     both = deck_from_exports(
         pdf_card_db,
         text=parse_text_export(cindra_text),
-        pdf=parse_pdf_export(cindra_dots_pdf_path),
+        pdf=pdf_export(cindra_dots_pdf_path),
     )
     assert both.decklist == dots.decklist
 

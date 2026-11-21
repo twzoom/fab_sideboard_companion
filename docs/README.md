@@ -78,9 +78,10 @@ zones, hands and modular items general rules must leave alone; `core` protects a
 the hero rules, from the default configuration (`resolve_phases` also returns the state after the general phase).
 General actions touching a protected item are skipped with an Info `resolve.protected_skip` flag; a hero concrete cut
 of a core card is skipped with a `resolve.core_cut_skipped` Warning. Stacking flags are #16.
-`engine.validate`: `validate_matchup(config, default, ValidationInputs(decklist, cards, fmt, today))` adds step 5's flags
-(`matchup.*` codes: match-deck size, over the decklist, pitch-curve change; plus the deck-level copy, legality and
-unreleased checks and the loadout checks), replacing the start configuration's empty-slot warnings; not called by `resolve` yet.
+`engine.validate`: `validate_matchup(config, default, ValidationInputs(decklist, cards, fmt, today))` adds step 5's
+flags (`matchup.*` codes: match-deck size, over the decklist, pitch-curve change; plus the deck-level copy, legality
+and unreleased checks and the loadout checks), replacing the start configuration's empty-slot warnings; `resolve`
+does not call it yet.
 
 ## Running the app
 

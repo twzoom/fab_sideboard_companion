@@ -123,12 +123,17 @@ LOADOUT_BLADE_B = CardKey("Filler Blade B")
 SPARE_HEAD = CardKey("Spare Head")
 """Sideboard equipment of ``clean_decklist``."""
 OUTSIDER_HEAD = CardKey("Outsider Head")
+BANNED_HEAD = CardKey("Banned Head")
+FUTURE_HEAD = CardKey("Future Head")
+"""Sideboard head items: banned in CC, and released on ``FUTURE_DATE``."""
 """A CC-legal head item that is not in the decklist."""
 
 _ZONES = {
     LOADOUT_HEAD: EquipZone.HEAD,
     SPARE_HEAD: EquipZone.HEAD,
     OUTSIDER_HEAD: EquipZone.HEAD,
+    BANNED_HEAD: EquipZone.HEAD,
+    FUTURE_HEAD: EquipZone.HEAD,
     LOADOUT_CHEST: EquipZone.CHEST,
     LOADOUT_ARMS: EquipZone.ARMS,
     LOADOUT_LEGS: EquipZone.LEGS,
@@ -160,6 +165,8 @@ def clean_card_db(base: CardDatabase) -> CardDatabase:
             Pitch.WHITE,
             types=frozenset({"equipment", zone.value}),
             equip_zone=zone,
+            banned={Format.CC: True} if key == BANNED_HEAD else {},
+            release_date=FUTURE_DATE if key == FUTURE_HEAD else RELEASED,
         )
         for key, zone in _ZONES.items()
     )
@@ -200,5 +207,5 @@ def clean_decklist(db: CardDatabase) -> DeckList:
             ),
             1,
         ),
-        side_equipment={SPARE_HEAD: 1},
+        side_equipment=dict.fromkeys((SPARE_HEAD, BANNED_HEAD, FUTURE_HEAD), 1),
     )

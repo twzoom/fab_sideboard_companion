@@ -27,9 +27,11 @@ from fab_sideboard_companion.engine.validate import (
 )
 from fab_sideboard_companion.formats.rules import CC_RULES, FormatRules
 from tests.factories import (
+    BANNED_HEAD,
     FILLERS,
     FUTURE,
     FUTURE_DATE,
+    FUTURE_HEAD,
     LOADOUT_ARMS,
     LOADOUT_BLADE_A,
     LOADOUT_BLADE_B,
@@ -157,6 +159,14 @@ CASES: dict[str, tuple[Build, Codes]] = {
         lambda d: config(swap(d, RED_A, UNDATED)),
         [("deck.cards_unreleased", WARNING)],
     ),
+    "banned_item": (
+        lambda d: config(d, dataclasses.replace(LOADOUT, head=BANNED_HEAD)),
+        [("deck.card_banned", ERROR)],
+    ),
+    "unreleased_item": (
+        lambda d: config(d, dataclasses.replace(LOADOUT, head=FUTURE_HEAD)),
+        [("deck.cards_unreleased", WARNING)],
+    ),
     "pitch_shift": (lambda d: config(swap(d, RED_A, SIDE_FILLERS[1])), [SHIFT]),
 }
 
@@ -251,8 +261,19 @@ def test_pitch_shift_warning() -> None:
     assert other.fingerprint != shifted.fingerprint
     again = pitch_shift_flag(before, _curve(red=21, yellow=20, blue=19))
     assert again is not None
-    reworded = dataclasses.replace(again, message="reworded")
-    assert reworded.fingerprint == shifted.fingerprint
+    assert again.fingerprint == shifted.fingerprint
     # An empty curve has nothing to compare.
     assert pitch_shift_flag(before, {}) is None
     assert pitch_shift_flag({}, before) is None
+    # Purple is its own group.
+    with_purple = _curve(red=20, yellow=20, blue=19)
+    with_purple[Pitch.PURPLE] = 1
+    purple = pitch_shift_flag(before, with_purple)
+    assert purple is not None
+    assert pitch_shift_flag(with_purple, dict(with_purple)) is None
+    assert pitch_curve({CardKey("Soul", Pitch.PURPLE): 2}) == {Pitch.PURPLE: 2}
+    # Shares under half a percent apart still show in the message.
+    close = pitch_shift_flag(_curve(red=1000, blue=999), _curve(red=999, blue=1000))
+    assert close is not None
+    assert "red 1000" in close.message
+    assert "red 999" in close.message

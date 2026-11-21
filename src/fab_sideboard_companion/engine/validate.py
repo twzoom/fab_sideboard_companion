@@ -131,7 +131,7 @@ def pitch_curve(match_deck: Mapping[CardKey, int]) -> dict[Pitch, int]:
 
 def _share_text(curve: Mapping[Pitch, int], total: int) -> str:
     return ", ".join(
-        f"{p.name.lower()} {curve[p] * 100 / total:.0f}%"
+        f"{p.name.lower()} {curve[p]} ({curve[p] * 100 / total:.1f}%)"
         for p in Pitch
         if curve.get(p, 0) > 0
     )

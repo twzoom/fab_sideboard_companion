@@ -43,14 +43,16 @@ def build(card_db: CardDatabase) -> tuple[DeckList, DerivedLoadout]:
         side_cards={OCEAN: 2, FLARE: 1},
         side_equipment={CHEST: 1},
     )
-    derived = derive_default(decklist.default_loadout, card_db, HERO)
+    choice = {HEAD: 1, CHEST: 1, ANOTHOS: 1}  # leaves the modular item out
+    derived = derive_default(decklist.default_loadout, card_db, HERO, choice)
     assert isinstance(derived, DerivedLoadout)
     return decklist, derived
 
 
 def test_default_config_from_decklist(card_db: CardDatabase) -> None:
     decklist, derived = build(card_db)
-    assert derived.spares  # the spare head copy is a spare
+    assert HEAD in derived.spares  # a spare copy
+    assert PLATING in derived.spares  # a spare modular item
     config = default_config(decklist, derived)
     assert config.match_deck == decklist.main
     assert config.match_deck_count == 5
@@ -59,6 +61,7 @@ def test_default_config_from_decklist(card_db: CardDatabase) -> None:
     side = available_sideboard(config, decklist)
     assert side.cards == decklist.side_cards
     assert side.equipment == decklist.side_equipment + Counter(derived.spares)
+    assert side.equipment[PLATING] == 1
 
 
 def test_sideboard_follows_the_config(card_db: CardDatabase) -> None:

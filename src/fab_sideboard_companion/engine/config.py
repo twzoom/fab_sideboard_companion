@@ -34,7 +34,7 @@ type _Zone = frozenset[tuple[CardKey, int]]
 def _freeze(counts: Mapping[CardKey, int]) -> _Zone:
     for key, count in counts.items():
         if count < 0:
-            msg = f"match deck: {key} has count {count}, expected at least 1"
+            msg = f"match deck: {key} has count {count}, must not be negative"
             raise ValueError(msg)
     return frozenset((key, count) for key, count in counts.items() if count > 0)
 
@@ -46,7 +46,8 @@ class Configuration:
     The match deck is held as a frozenset of ``(CardKey, count)`` pairs (counts
     at least 1; zero counts passed in are dropped, negative ones raise
     ``ValueError``); ``match_deck`` returns a ``Counter`` copy. Equality and
-    hashing use the three parts.
+    hashing use the three parts. ``dataclasses.replace`` does not work (custom
+    ``__init__``): use ``with_match_deck``, ``with_loadout`` and ``with_flags``.
     """
 
     _match_deck: _Zone
@@ -89,7 +90,10 @@ class Configuration:
 
 @dataclass(frozen=True, slots=True)
 class Sideboard:
-    """What is available to bring in: deck cards and equipment, as counts."""
+    """What is available to bring in: deck cards and equipment, as counts.
+
+    A return value, not a hashable one: the fields are mutable ``Counter`` s.
+    """
 
     cards: Counter[CardKey]
     equipment: Counter[CardKey]

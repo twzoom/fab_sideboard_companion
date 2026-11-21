@@ -81,3 +81,6 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   turned into `LoadoutAnswer` (decklist + choice for `confirm_sync`) by `views.loadout_answer`. A worn side item
   moves one copy to main (derived from the worn set, never stored); a taken-off main item stays as a spare; the
   choice is `None` when the final main equipment equips the worn set by itself and no choice was kept.
+- Equipment list (#62): `views.equipment_view(decklist, cards, state)` gives `EquipmentView` (`SlotRow`s Hands, Head,
+  Chest, Arms, Legs; `SideEntry` per other equipment copy with a reason). Reasons come from card data and the worn
+  loadout, never flag text. `DeckView.equipment` is the saved deck's read-only view (`initial_worn` + saved choice).

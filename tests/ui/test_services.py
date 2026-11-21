@@ -374,6 +374,31 @@ def test_confirm_saves_worn_set(
     assert {line.key for line in equipment.lines} == {PARRY, BALL}
 
 
+def test_deck_view_equipment(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
+    """The saved deck's equipment list: worn rows, side equipment, stale choice."""
+    text = text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade")
+    staged = services.stage_sync(services.parse_inputs(text, None), NEW_DECK)
+    edited = services.with_side_edits(staged.decklist, {1: {PARRY: 1}})
+    deck_id = services.confirm_sync(staged, decklist=edited).deck_id
+    equipment = services.deck_view(deck_id).equipment
+    assert equipment is not None
+    hands = equipment.rows[0]
+    assert [i.key for i in hands.items] == [TALISHAR]
+    (entry,) = equipment.sideboard
+    assert entry.key == PARRY
+    assert entry.reason == f"no free slot: the hands hold {TALISHAR}"
+    # A saved choice naming a card no longer in the main equipment is stale.
+    with get_session(library.engine) as session:
+        deck = repo.get_deck(session, deck_id)
+        deck.default_loadout_choice = [["Parry Blade", 0, 1]]
+        session.commit()
+    stale = services.deck_view(deck_id)
+    assert stale.equipment is not None
+    assert [i.key for i in stale.equipment.rows[0].items] == [TALISHAR]
+
+
 # --- Startup -----------------------------------------------------------------------
 
 

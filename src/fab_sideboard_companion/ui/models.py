@@ -237,6 +237,39 @@ class LoadoutAnswer:
 
 
 @dataclass(frozen=True)
+class SlotRow:
+    """One slot row of the equipment list (Hands, Head, Chest, Arms, Legs).
+
+    ``items`` are the worn items (a 2H weapon carries the "2H" note);
+    ``empty_note`` says what could fill an empty row ("A or B could fill
+    it."); ``pick`` holds the candidates of a pending, unanswered group.
+    """
+
+    group: str
+    icon: str
+    items: tuple[LoadoutLine, ...] = ()
+    empty_note: str = ""
+    pick: tuple[CardKey, ...] = ()
+
+
+@dataclass(frozen=True)
+class SideEntry:
+    """One sideboard equipment copy: ``reason`` says why it can't be worn."""
+
+    key: CardKey
+    reason: str = ""
+    can_wear: bool = True
+
+
+@dataclass(frozen=True)
+class EquipmentView:
+    """The Default loadout section: slot rows and the sideboard equipment."""
+
+    rows: tuple[SlotRow, ...]
+    sideboard: tuple[SideEntry, ...]
+
+
+@dataclass(frozen=True)
 class DeckView:
     """Everything the deck page shows for the open deck."""
 
@@ -257,6 +290,7 @@ class DeckView:
     """``None`` while the format's checks don't exist yet (SAGE)."""
     zones: tuple[ZoneList, ...] = ()
     loadout: LoadoutView | ChoiceNeeded | None = None
+    equipment: EquipmentView | None = None
     problem: str | None = None
     """Set when the last version can't be read with the current card data."""
 

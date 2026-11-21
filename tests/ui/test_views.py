@@ -21,9 +21,11 @@ from fab_sideboard_companion.ui import views
 from fab_sideboard_companion.ui.models import (
     ChoiceNeeded,
     DeckSummary,
+    EquipmentView,
     LoadoutAnswer,
     LoadoutLine,
     LoadoutView,
+    SlotRow,
     WornState,
 )
 
@@ -551,6 +553,105 @@ def test_answer_blocks_pending_and_nothing_worn(db: CardDatabase) -> None:
     nothing = answer(empty, db, views.initial_worn(empty, db, None))
     assert nothing.problems == {"loadout": views.NOTHING_EQUIPPED}
     assert not nothing.ready
+
+
+# --- Equipment list ----------------------------------------------------------
+
+BOW = CardKey("Dreadbore")
+QUIVER = CardKey("Driftwood Quiver")
+AURORA = CardKey("Aurora, Shooting Star")
+IRONWEAVE = CardKey("Aether Ironweave")
+TUNIC = CardKey("Fyendal's Spring Tunic")
+NEBULA = CardKey("Nebula Blade")
+LANTERN = CardKey("Arcane Lantern")
+
+
+def row(view: EquipmentView, group: str) -> SlotRow:
+    return next(r for r in view.rows if r.group == group)
+
+
+def test_equipment_view_hands_one_row(db: CardDatabase) -> None:
+    decklist = worn_deck(db, default_loadout={BOW: 1, QUIVER: 1})
+    view = views.equipment_view(decklist, db, WornState({BOW: 1, QUIVER: 1}))
+    assert [r.group for r in view.rows] == ["Hands", "Head", "Chest", "Arms", "Legs"]
+    hands = row(view, "Hands")
+    assert [(i.key, i.note) for i in hands.items] == [(BOW, "2H"), (QUIVER, "")]
+    decklist = worn_deck(db, default_loadout={PARRY: 1, BALL: 1})
+    view = views.equipment_view(decklist, db, views.initial_worn(decklist, db, None))
+    assert [i.key for i in row(view, "Hands").items] == [BALL, PARRY]
+    assert view.sideboard == ()
+
+
+def test_equipment_view_lists_every_equipment_copy(db: CardDatabase) -> None:
+    decklist = worn_deck(
+        db, default_loadout={BALL: 3, HEAD: 1}, side_equipment={PARRY: 1, CHEST: 1}
+    )
+    state = views.initial_worn(decklist, db, None)
+    view = views.equipment_view(decklist, db, state)
+    worn = [i.key for r in view.rows for i in r.items if i.key is not None]
+    listed = sorted([*worn, *(e.key for e in view.sideboard)])
+    assert listed == sorted(
+        (decklist.default_loadout + decklist.side_equipment).elements()
+    )
+    assert [e.key for e in view.sideboard].count(BALL) == 1
+
+
+def test_equipment_view_no_free_slot_reason(db: CardDatabase) -> None:
+    decklist = DeckList(
+        AURORA,
+        db,
+        main={SINK: 3},
+        default_loadout={TALISHAR: 1, IRONWEAVE: 1},
+        side_equipment={NEBULA: 1, TUNIC: 1},
+    )
+    view = views.equipment_view(decklist, db, WornState({TALISHAR: 1, IRONWEAVE: 1}))
+    reasons = {e.key: (e.reason, e.can_wear) for e in view.sideboard}
+    assert reasons[NEBULA] == (f"no free slot: the hands hold {TALISHAR}", False)
+    assert reasons[TUNIC] == (f"no free slot: chest holds {IRONWEAVE}", False)
+
+
+def test_equipment_view_doesnt_fit_hero(db: CardDatabase) -> None:
+    """A card-pool misfit (a Brute weapon) and a slot-rule misfit (Bolfar's hands)."""
+    decklist = DeckList(
+        BOLFAR,
+        db,
+        main={SINK: 3},
+        default_loadout={HEAD: 1},
+        side_equipment={BALL: 1, ANOTHOS: 1},
+    )
+    view = views.equipment_view(decklist, db, WornState({HEAD: 1}))
+    assert [(e.key, e.reason, e.can_wear) for e in view.sideboard] == [
+        (ANOTHOS, f"doesn't fit {BOLFAR}", False),
+        (BALL, f"doesn't fit {BOLFAR}", False),
+    ]
+
+
+def test_equipment_view_can_wear_and_empty_note(db: CardDatabase) -> None:
+    decklist = DeckList(
+        AURORA,
+        db,
+        main={SINK: 3},
+        side_equipment={NEBULA: 1, LANTERN: 1, TUNIC: 1},
+    )
+    view = views.equipment_view(decklist, db, WornState({}))
+    assert all(e.can_wear and not e.reason for e in view.sideboard)
+    assert row(view, "Hands").empty_note == f"{LANTERN} or {NEBULA} could fill it."
+    assert row(view, "Chest").empty_note == f"{TUNIC} could fill it."
+    assert row(view, "Legs").empty_note == ""
+
+
+def test_equipment_view_pending_group_row(db: CardDatabase) -> None:
+    decklist, _ = overflowing(db)
+    state = views.initial_worn(decklist, db, None)
+    view = views.equipment_view(decklist, db, state)
+    assert row(view, "Chest").pick == (CHEST_2, CHEST) or row(view, "Chest").pick == (
+        CHEST,
+        CHEST_2,
+    )
+    assert set(row(view, "Hands").pick) == {PARRY, TALISHAR}
+    assert row(view, "Chest").empty_note == row(view, "Hands").empty_note == ""
+    assert [i.key for i in row(view, "Head").items] == [HEAD]
+    assert {e.key for e in view.sideboard} == {CHEST, CHEST_2, PARRY, TALISHAR}
 
 
 # --- Modified times ------------------------------------------------------------

@@ -85,6 +85,7 @@ if TYPE_CHECKING:
         ChoiceNeeded,
         Counts,
         DroppedFile,
+        EquipmentView,
         LoadoutAnswer,
         LoadoutView,
         Metric,
@@ -317,6 +318,9 @@ def deck_view(deck_id: int) -> DeckView:
         flags=deck_flags(decklist, cards, base.format, choice),
         zones=views.zone_lists(decklist, cards),
         loadout=views.describe_loadout(decklist, cards, choice),
+        equipment=views.equipment_view(
+            decklist, cards, views.initial_worn(decklist, cards, choice)
+        ),
     )
 
 
@@ -588,3 +592,8 @@ def loadout_answer(
 ) -> LoadoutAnswer:
     """Return the decklist and choice to confirm (``views.loadout_answer``)."""
     return views.loadout_answer(base, _cards(), state, kept_choice)
+
+
+def equipment_view(decklist: DeckList, state: WornState) -> EquipmentView:
+    """Return the Default loadout section for a worn state (``views.equipment_view``)."""
+    return views.equipment_view(decklist, _cards(), state)

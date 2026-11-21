@@ -17,12 +17,18 @@ from fab_sideboard_companion.domain.enums import EquipZone, HandUse
 from fab_sideboard_companion.domain.loadout import (
     HANDS_SUBJECT,
     MODULAR_SUBJECT,
+    DefaultLoadoutError,
     DerivedLoadout,
+    Loadout,
     NeedsChoice,
     assign_modular,
     choice_conflicts,
     derive_default,
+    or_list,
+    place,
+    validate,
 )
+from fab_sideboard_companion.formats.validate import card_pool_flags
 from fab_sideboard_companion.importers.fabrary.deck import hero_format
 from fab_sideboard_companion.ui.icons import HANDS, icon_for, slot_label
 from fab_sideboard_companion.ui.markup import cap
@@ -30,12 +36,15 @@ from fab_sideboard_companion.ui.models import (
     PAIRS,
     ChoiceNeeded,
     ConflictView,
+    EquipmentView,
     LoadoutAnswer,
     LoadoutLine,
     LoadoutView,
     Metric,
     ParsedSummary,
     PickResult,
+    SideEntry,
+    SlotRow,
     SplitRow,
     WornState,
     ZoneLine,
@@ -48,8 +57,8 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.changes.sync import TargetOption
-    from fab_sideboard_companion.domain.cards import CardKey
-    from fab_sideboard_companion.domain.loadout import Loadout, LoadoutChoice
+    from fab_sideboard_companion.domain.cards import Card, CardKey
+    from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.importers import ParsedExports
     from fab_sideboard_companion.ui.models import Counts
 
@@ -512,6 +521,103 @@ def loadout_answer(
             problems["loadout"] = "These items don't fit the hero's slots together."
             choice = None
     return LoadoutAnswer(final, choice, missing, problems)
+
+
+# --- Equipment list -----------------------------------------------------------
+
+
+def _worn_loadout(worn: Mapping[CardKey, int], cards: CardDatabase) -> Loadout:
+    loadout = Loadout()
+    for key in sorted(worn):
+        for _ in range(worn[key]):
+            loadout = place(loadout, key, cards)
+    return loadout
+
+
+def _group_of(card: Card) -> str | None:
+    """Return the slot row a card goes in (``None``: zone-less modular)."""
+    if card.hand_use is not None:
+        return _HANDS_GROUP
+    return None if card.equip_zone is None else card.equip_zone.value.capitalize()
+
+
+def _no_free_slot(
+    key: CardKey, worn: Loadout, cards: CardDatabase, hero: CardKey
+) -> str | None:
+    """Return why ``key`` can't be worn on top of ``worn`` (``None``: it can)."""
+    card = cards.get(key)
+    try:
+        flags = validate(place(worn, key, cards), cards, hero)
+    except DefaultLoadoutError:
+        flags = None
+    if flags is not None and not flags:
+        return None
+    if card.hand_use is not None:
+        held = " and ".join(map(str, worn.hands))
+        return f"no free slot: the hands hold {held}"
+    if card.equip_zone is not None:
+        holder = worn.zone(card.equip_zone)
+        if holder is None:
+            holder = {zone: k for k, zone in assign_modular(worn).placed}.get(
+                card.equip_zone
+            )
+        zone = card.equip_zone.value
+        return f"no free slot: {zone} holds {holder}" if holder else "no free slot"
+    return "no free slot"
+
+
+def _side_reason(
+    key: CardKey, worn: Loadout, cards: CardDatabase, hero: CardKey
+) -> str | None:
+    card = cards.get(key)
+    if card_pool_flags(card, cards.get(hero)) or validate(
+        place(Loadout(), key, cards), cards, hero
+    ):
+        return f"doesn't fit {hero}"
+    return _no_free_slot(key, worn, cards, hero)
+
+
+def equipment_view(
+    decklist: DeckList, cards: CardDatabase, state: WornState
+) -> EquipmentView:
+    """Return the Default loadout section for a worn state.
+
+    One row per slot group holds the worn items; every other equipment copy
+    of the deck (main, sideboard and spares) is under sideboard equipment,
+    with the reason when it can't be worn (it doesn't fit the hero, or no
+    slot is free). An empty row names the items that could fill it; a pending
+    group nobody answered yet shows its candidates as ``pick`` instead.
+    """
+    hero = decklist.hero
+    worn = _worn_loadout(state.worn, cards)
+    lines = loadout_lines(worn, cards)
+    left = (decklist.default_loadout + decklist.side_equipment) - Counter(state.worn)
+    reasons = {key: _side_reason(key, worn, cards, hero) for key in left}
+    sideboard = tuple(
+        SideEntry(key, reasons[key] or "", reasons[key] is None)
+        for key in sorted(left.elements())
+    )
+    picks = {
+        group.subject.capitalize(): group.candidates for group in unanswered(state)
+    }
+    wearable = [key for key in left if reasons[key] is None]
+    rows: list[SlotRow] = []
+    for title in (_HANDS_GROUP, *(zone.value.capitalize() for zone in EquipZone)):
+        group_lines = [line for line in lines if line.group == title]
+        items = tuple(line for line in group_lines if line.key is not None)
+        icon = group_lines[0].icon
+        pick = picks.get(title, ())
+        note = ""
+        if not items and not pick:
+            fits = sorted(
+                key for key in wearable if _group_of(cards.get(key)) in {title, None}
+            )
+            note = f"{or_list(fits)} could fill it." if fits else ""
+        rows.append(SlotRow(title, icon, items, note, pick))
+    rows.extend(
+        SlotRow("Other", line.icon, (line,)) for line in lines if line.group == "Other"
+    )
+    return EquipmentView(tuple(rows), sideboard)
 
 
 # --- Import -------------------------------------------------------------------

@@ -2,8 +2,8 @@
 
 from collections import Counter
 from dataclasses import replace
-from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import FlagLevel, Pitch
@@ -21,9 +21,6 @@ from fab_sideboard_companion.engine.config import (
     Configuration,
     default_config,
 )
-
-if TYPE_CHECKING:
-    from fab_sideboard_companion.cards.database import CardDatabase
 
 HERO = CardKey("Dorinthea Ironsong")
 LIGHTNING = CardKey("Ball Lightning", Pitch.RED)
@@ -170,12 +167,15 @@ def test_tag_swap_never_adds_what_it_cut(card_db: CardDatabase) -> None:
 
 def test_tag_swap_ignores_cut_pitch(card_db: CardDatabase) -> None:
     harpoon = CardKey("Goldfin Harpoon")  # pitchless deck card
-    tiger = CardKey("Crouching Tiger")  # a second pitchless card (white)
+    # A second pitchless deck card: the sample Flare with pitch 0.
+    tiger = CardKey("Aether Flare", Pitch.WHITE)
+    white = card_db.get(FLARE).model_copy(update={"key": tiger})
+    db = CardDatabase({**{card.key: card for card in card_db}, tiger: white})
     for cut, cut_name in ((LIGHTNING, "red"), (harpoon, "white")):
         decklist = DeckList(
-            HERO, card_db, main={cut: 1}, side_cards={OCEAN: 1, FLARE: 1, tiger: 1}
+            HERO, db, main={cut: 1}, side_cards={OCEAN: 1, FLARE: 1, tiger: 1}
         )
-        derived = derive_default(decklist.default_loadout, card_db, HERO)
+        derived = derive_default(decklist.default_loadout, db, HERO)
         assert isinstance(derived, DerivedLoadout)
         config = default_config(decklist, derived)
         tags = DeckTags().add_role_tag(cut, "out")
@@ -183,7 +183,7 @@ def test_tag_swap_ignores_cut_pitch(card_db: CardDatabase) -> None:
         tags = tags.add_role_tag(tiger, "in")
         tags = tags.sync_rankings({key: frozenset() for key in decklist.card_keys})
         tags = tags.move("in", OCEAN, 0).move("in", FLARE, 1).move("in", tiger, 2)
-        ctx = ActionContext(decklist, card_db, tags, "s", RULE_ID)
+        ctx = ActionContext(decklist, db, tags, "s", RULE_ID)
         swap = TagSwap(cut_tag="out", add_tag="in", count=1)
         result = apply_tag_swap(config, swap, ctx)
         # The blue Ocean is ranked first, above the Flare (red) and the pitchless

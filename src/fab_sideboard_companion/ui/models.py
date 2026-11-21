@@ -156,17 +156,6 @@ class ConflictView:
         """Return the distinct items, sorted."""
         return tuple(sorted(self.copies))
 
-    @property
-    def uses_numbers(self) -> bool:
-        """Return whether the picker needs number inputs, not a radio.
-
-        Numbers when an item has several copies, and for the hands and the
-        modular items, where more than one item may be kept.
-        """
-        return self.subject in {"hands", "modular"} or any(
-            count > 1 for count in self.copies.values()
-        )
-
 
 @dataclass(frozen=True)
 class ChoiceNeeded:
@@ -180,22 +169,6 @@ class ChoiceNeeded:
     conflicts: tuple[ConflictView, ...]
     spares: tuple[CardKey, ...] = ()
     stale: bool = False
-
-
-@dataclass(frozen=True)
-class PickResult:
-    """A live check of the user's loadout picks.
-
-    ``loadout`` is the preview once every group is answered and the picks fit
-    (``choice`` is then what ``confirm_sync`` gets); ``unanswered``,
-    ``problems`` and ``fits`` are keyed by conflict subject.
-    """
-
-    loadout: LoadoutView | None
-    choice: Counts | None = None
-    unanswered: tuple[str, ...] = ()
-    problems: Mapping[str, str] = field(default_factory=dict)
-    fits: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

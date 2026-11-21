@@ -42,7 +42,6 @@ from fab_sideboard_companion.ui.models import (
     LoadoutView,
     Metric,
     ParsedSummary,
-    PickResult,
     SideEntry,
     SlotRow,
     SplitRow,
@@ -52,7 +51,7 @@ from fab_sideboard_companion.ui.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping
+    from collections.abc import Mapping
     from datetime import datetime, tzinfo
 
     from fab_sideboard_companion.cards.database import CardDatabase
@@ -77,13 +76,7 @@ _EQUIPMENT_ZONES = frozenset({DeckZone.DEFAULT_LOADOUT, DeckZone.SIDE_EQUIPMENT}
 _HANDS_GROUP = "Hands"
 _CONFLICT_TITLES = {HANDS_SUBJECT: "Hands", MODULAR_SUBJECT: "Modular equipment"}
 
-EMPTY_FITS = "Left empty."
-NOTHING_EQUIPPED = (
-    "Equip at least one item: a default loadout can't be empty. Pick an item, "
-    'or move the main-deck equipment to the sideboard under "Main and '
-    'sideboard", Equipment tab (untick "Only cards with sideboard copies or '
-    'edits" to see every item).'
-)
+NOTHING_EQUIPPED = "Wear at least one item: a default loadout can't be empty."
 
 
 # --- Counts -------------------------------------------------------------------
@@ -235,87 +228,6 @@ def describe_loadout(
     return LoadoutView(
         loadout_lines(derived.loadout, cards), derived.spares, from_choice=from_choice
     )
-
-
-def _fits(picked: Counts, cards: CardDatabase, subject: str) -> str:
-    if subject == HANDS_SUBJECT and any(
-        cards.get(key).hand_use is HandUse.TWO_HANDED for key in picked
-    ):
-        return "Fits: one two-handed weapon."
-    return f"Fits: {plural(sum(picked.values()), 'item', 'items')}."
-
-
-def check_picks(
-    decklist: DeckList,
-    cards: CardDatabase,
-    needed: ChoiceNeeded,
-    picks: Mapping[str, Mapping[CardKey, int]],
-    empty: Collection[str] = (),
-) -> PickResult:
-    """Check the loadout picker's answers live.
-
-    ``picks`` holds, per conflict subject, the copies the user picked;
-    ``empty`` the subjects the user answered "Leave empty" (owner decision:
-    every group offers it; for the hands it means no weapon or off-hand). A
-    group left empty contributes nothing, whatever its inputs hold; a group
-    with neither a pick nor "Leave empty" is unanswered. The choice is
-    ``fixed`` plus every pick (a key picked in two groups counts once, at its
-    highest count); ``choice_conflicts`` says which slot group overflows
-    (``problems``, keyed by subject: a group the picker doesn't show, e.g.
-    "head" picked under "modular", keeps its own subject). Once every group
-    is answered and nothing overflows, ``derive_default`` with the choice
-    must equip exactly it: then ``loadout`` is the preview and ``choice`` the
-    answer. A choice can't be empty (``confirm_sync`` refuses one): that is a
-    ``"loadout"`` problem.
-    """
-    choice: Counter[CardKey] = Counter(needed.fixed)
-    unanswered: list[str] = []
-    answered: dict[str, Counts] = {}
-    fits: dict[str, str] = {}
-    for conflict in needed.conflicts:
-        if conflict.subject in empty:
-            fits[conflict.subject] = EMPTY_FITS
-            continue
-        picked = {
-            key: min(count, conflict.copies[key])
-            for key, count in picks.get(conflict.subject, {}).items()
-            if count > 0 and key in conflict.copies
-        }
-        if not picked:
-            unanswered.append(conflict.subject)
-            continue
-        answered[conflict.subject] = picked
-        for key, count in picked.items():
-            choice[key] = max(choice[key], count)
-    problems = {
-        conflict.subject: "Doesn't fit: "
-        + "; ".join(flag.message for flag in conflict.flags)
-        for conflict in (
-            choice_conflicts(choice, cards, decklist.hero) if choice else ()
-        )
-    }
-    fits |= {
-        subject: _fits(picked, cards, subject)
-        for subject, picked in answered.items()
-        if subject not in problems
-    }
-    if unanswered or problems:
-        return PickResult(None, None, tuple(unanswered), problems, fits)
-    if not choice:
-        problems = {"loadout": NOTHING_EQUIPPED}
-        return PickResult(None, None, (), problems, fits)
-    derived = derive_default(decklist.default_loadout, cards, decklist.hero, choice)
-    if (
-        not isinstance(derived, DerivedLoadout)
-        or derived.dropped
-        or Counter(derived.loadout.items) != choice
-    ):
-        problems = {"loadout": "These picks don't fit the hero's slots together."}
-        return PickResult(None, None, (), problems, fits)
-    view = LoadoutView(
-        loadout_lines(derived.loadout, cards), derived.spares, from_choice=True
-    )
-    return PickResult(view, dict(choice), (), {}, fits)
 
 
 # --- Split editor -------------------------------------------------------------

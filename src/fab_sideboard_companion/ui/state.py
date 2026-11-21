@@ -13,6 +13,7 @@ import streamlit as st
 from fab_sideboard_companion.changes.sync import DeckChoice, StagedSync, SyncTarget
 from fab_sideboard_companion.domain.enums import PitchDisplay
 from fab_sideboard_companion.importers import ParsedExports
+from fab_sideboard_companion.ui.models import WornState
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.ui.models import Counts
@@ -54,6 +55,8 @@ REVIEW_ERROR = "review_error"
 REVIEW_STALE = "review_stale"
 SIDE_EDITS = "side_edits"
 """Per zone pair index: the sideboard copies the user set (all keys of the pair)."""
+WORN = "worn"
+"""The review's worn state (``models.WornState``); missing: derived from the split."""
 EDITOR_VERSION = "editor_version"
 SPLIT_CLAMP = "split_clamp"
 """The split editor's out-of-range messages (dropped with the flow)."""
@@ -75,6 +78,7 @@ _FLOW_KEYS = (
     REVIEW_ERROR,
     REVIEW_STALE,
     SIDE_EDITS,
+    WORN,
     SPLIT_CLAMP,
     CHOSEN_TARGET,
 )
@@ -156,6 +160,16 @@ def side_edits() -> dict[int, Counts]:
         edits = {}
         put(SIDE_EDITS, edits)
     return edits
+
+
+def worn() -> WornState | None:
+    """Return the review's edited worn state (``None``: not edited yet)."""
+    return _typed(WORN, WornState)
+
+
+def drop_worn() -> None:
+    """Forget the worn state: the loadout section starts from the split again."""
+    st.session_state.pop(WORN, None)
 
 
 def dots_on() -> bool:

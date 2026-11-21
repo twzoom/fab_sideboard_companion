@@ -5,7 +5,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
 
 - Layout: `app.py` (entry: upgrade DB, load card data, read the pitch setting, sidebar, current screen),
   `services.py` (the ONLY module screens call for library data; one session per call, writers commit),
-  `views.py` (pure view builders, no Streamlit: counts/captions, zones, loadout lines, picker check, split editor),
+  `views.py` (pure view builders, no Streamlit: counts/captions, zones, loadout lines, worn state, equipment list, split editor),
   `markup.py` (escaping + pitch dots, no Streamlit), `icons.py` (SVG icons from card data), `models.py` (view
   dataclasses), `state.py` (session-state keys and accessors), `flow.py` (import flow steps, catches the library's
   errors), `screens/` (drawing only). Keep logic out of `screens/` (omitted from coverage, tested only by AppTest).
@@ -23,9 +23,18 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   `get_engine`'s own per-path cache, which `dispose_engines()` resets in tests). `DatabaseUpgradeError` (incl.
   `UnversionedDatabaseError`), `DatabaseTooNewError` and `services.CARD_DATA_ERRORS` stop the app before the
   sidebar is drawn (their error screen has no sidebar).
-- Loadout picker (owner decision): every overflowing group offers "Leave empty" (radio option; a
-  checkbox for number-input groups, "no weapon or off-hand" for the hands), which counts as answered;
-  `views.check_picks(..., empty=...)`. An all-empty choice is a problem (`confirm_sync` refuses an empty choice).
+- Default loadout section (#62, `screens/loadout.py`): slot rows (Hands is one row) with "To sideboard", Sideboard
+  equipment with "Wear" or a reason, and "Leave empty" on unanswered pending groups. It is the only equipment control
+  of the review; it comes right after the Deck section (deck page: after the header and Deck settings) and is
+  read-only on the saved deck page and the "No changes" review. `state.WORN` (a `WornState`) is dropped by
+  `flow.stage`, `split_editor._reset` and an Equipment-tab edit (pair 1); a Cards-tab edit keeps it; missing means
+  `services.initial_worn(base, kept_choice)`. One decklist rule: `base = split_editor.corrected(staged)`, then
+  `answer = services.loadout_answer(base, worn, kept_choice)`; `answer.decklist` feeds the diff, counts, split editor,
+  Decklist and Confirm. Owner decisions: wearing a sideboard item moves one copy to main, a taken-off main item stays
+  as a spare, the worn set is saved as the choice only when it differs from the default (Q1 = A); overflowing groups
+  start empty and Confirm waits until each is worn or "Leave empty" (Q2 = A; an all-empty loadout is blocked). A
+  pending "modular" group has no row: it is listed apart. Button keys: `wear_<card>_<copy>`,
+  `take_off_<row>_<card>_<index>`, `leave_empty_<row>`.
 - Session state holds deck ids and the library's plain data (`ParsedExports`, `DeckChoice`, `StagedSync`,
   chosen `SyncTarget`), never `Deck` rows. `state.drop_flow()` drops the flow keys (incl. the stage and the
   chosen target): after confirm, cancel, a new import, opening a deck, delete, and when the open deck is gone.

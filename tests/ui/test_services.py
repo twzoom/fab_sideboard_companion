@@ -240,26 +240,6 @@ def test_deck_view(library: services.Library, text_export: Callable[..., str]) -
     assert view.problem is None
 
 
-def test_deck_view_with_a_loadout_choice(
-    library: services.Library, text_export: Callable[..., str]
-) -> None:
-    text = text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade")
-    parsed = services.parse_inputs(text, None)
-    staged = services.stage_sync(parsed, NEW_DECK)
-    needed = services.loadout_choice_needed(staged.decklist, staged.kept_choice)
-    assert isinstance(needed, ChoiceNeeded)
-    result = services.check_loadout_picks(
-        staged.decklist, needed, {"hands": {PARRY: 1}}
-    )
-    assert result.choice == {PARRY: 1}
-    confirmed = services.confirm_sync(staged, loadout_choice=Counter(result.choice))
-    view = services.deck_view(confirmed.deck_id)
-    assert isinstance(view.loadout, LoadoutView)
-    assert view.loadout.from_choice
-    assert view.loadout.spares == (TALISHAR,)
-    assert services.loadout_choice_needed(staged.decklist, Counter({PARRY: 1})) is None
-
-
 def test_deck_checks_warn_about_cards_unreleased_on_the_system_date(
     library: services.Library,
     text_export: Callable[..., str],

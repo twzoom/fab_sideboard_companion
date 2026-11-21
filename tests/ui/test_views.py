@@ -189,7 +189,6 @@ def test_describe_loadout_overflow_needs_a_choice(db: CardDatabase) -> None:
     assert hands.subject == "hands"
     assert hands.title == "Hands"
     assert hands.copies == {PARRY: 1, TALISHAR: 1}
-    assert hands.uses_numbers
     assert hands.message.startswith("Hands hold one two-handed weapon")
     picked = views.describe_loadout(decklist, db, Counter({TALISHAR: 1}))
     assert isinstance(picked, LoadoutView)
@@ -208,47 +207,6 @@ def overflowing(db: CardDatabase) -> tuple[DeckList, ChoiceNeeded]:
     needed = views.describe_loadout(decklist, db, None)
     assert isinstance(needed, ChoiceNeeded)
     return decklist, needed
-
-
-def test_check_picks_unanswered(db: CardDatabase) -> None:
-    decklist, needed = overflowing(db)
-    assert [c.subject for c in needed.conflicts] == ["chest", "hands"]
-    assert not needed.conflicts[0].uses_numbers
-    result = views.check_picks(decklist, db, needed, {"chest": {CHEST: 1}})
-    assert result.loadout is None
-    assert result.unanswered == ("hands",)
-    assert result.fits == {"chest": "Fits: 1 item."}
-
-
-def test_check_picks_overflow_is_a_problem(db: CardDatabase) -> None:
-    decklist, needed = overflowing(db)
-    picks = {"chest": {CHEST: 1}, "hands": {TALISHAR: 1, PARRY: 1}}
-    result = views.check_picks(decklist, db, needed, picks)
-    assert result.loadout is None
-    assert set(result.problems) == {"hands"}
-    assert result.problems["hands"].startswith("Doesn't fit: hands hold")
-
-
-def test_check_picks_answered(db: CardDatabase) -> None:
-    decklist, needed = overflowing(db)
-    picks = {"chest": {CHEST_2: 1, PARRY: 5}, "hands": {TALISHAR: 1}}
-    result = views.check_picks(decklist, db, needed, picks)
-    assert result.choice == {HEAD: 1, CHEST_2: 1, TALISHAR: 1}
-    assert result.fits["hands"] == "Fits: one two-handed weapon."
-    assert result.loadout is not None
-    assert result.loadout.from_choice
-    assert result.loadout.spares == (CHEST, PARRY)
-
-
-def test_check_picks_two_one_handers(db: CardDatabase) -> None:
-    decklist = deck(
-        db, main={SINK: 3}, default_loadout={TALISHAR: 1, PARRY: 1, BALL: 1}
-    )
-    needed = views.describe_loadout(decklist, db, None)
-    assert isinstance(needed, ChoiceNeeded)
-    result = views.check_picks(decklist, db, needed, {"hands": {PARRY: 1, BALL: 1}})
-    assert result.fits == {"hands": "Fits: 2 items."}
-    assert result.choice == {PARRY: 1, BALL: 1}
 
 
 # --- Split editor ----------------------------------------------------------------
@@ -326,76 +284,6 @@ def test_pair_totals(db: CardDatabase, pair: int) -> None:
     decklist = deck(db, main={SINK: 1}, side_cards={SINK: 2}, side_equipment={PARRY: 1})
     expected = Counter({SINK: 3}) if pair == 0 else Counter({PARRY: 1})
     assert views.pair_totals(decklist, pair) == expected
-
-
-# --- "Leave empty" (owner decision, review round 1) --------------------------
-
-
-def test_bolfar_leaves_the_hands_empty(db: CardDatabase) -> None:
-    """Every pick of a weapon fails for Bolfar; leaving the hands empty fits."""
-    decklist = DeckList(
-        BOLFAR, db, main={SINK: 3}, default_loadout={BALL: 2, ANOTHOS: 1, HEAD: 1}
-    )
-    needed = views.describe_loadout(decklist, db, None)
-    assert isinstance(needed, ChoiceNeeded)
-    assert [c.subject for c in needed.conflicts] == ["hands"]
-    assert needed.fixed == (HEAD,)
-    for weapon in (BALL, ANOTHOS):
-        picked = views.check_picks(decklist, db, needed, {"hands": {weapon: 1}})
-        assert set(picked.problems) == {"hands"}
-    result = views.check_picks(decklist, db, needed, {}, {"hands"})
-    assert result.choice == {HEAD: 1}
-    assert result.fits == {"hands": views.EMPTY_FITS}
-    assert result.loadout is not None
-    assert result.loadout.lines[0] == LoadoutLine("Hands", "hands", None)
-
-
-def test_leave_empty_ignores_the_groups_inputs(db: CardDatabase) -> None:
-    decklist = DeckList(
-        BOLFAR, db, main={SINK: 3}, default_loadout={BALL: 2, ANOTHOS: 1, HEAD: 1}
-    )
-    needed = views.describe_loadout(decklist, db, None)
-    assert isinstance(needed, ChoiceNeeded)
-    result = views.check_picks(decklist, db, needed, {"hands": {BALL: 2}}, {"hands"})
-    assert result.choice == {HEAD: 1}
-
-
-def test_an_empty_choice_is_a_problem(db: CardDatabase) -> None:
-    """Nothing equipped can't be saved (``confirm_sync`` refuses it)."""
-    decklist = DeckList(BOLFAR, db, main={SINK: 3}, default_loadout={BALL: 2})
-    needed = views.describe_loadout(decklist, db, None)
-    assert isinstance(needed, ChoiceNeeded)
-    assert needed.fixed == ()
-    result = views.check_picks(decklist, db, needed, {}, {"hands"})
-    assert result.loadout is None
-    assert result.problems == {"loadout": views.NOTHING_EQUIPPED}
-
-
-def test_modular_takes_a_zone_left_empty(db: CardDatabase) -> None:
-    """Two chests, a full body and Adaptive Plating: no chest, the Plating there."""
-    decklist = deck(
-        db,
-        main={SINK: 3},
-        default_loadout={
-            HEAD: 1,
-            CHEST: 1,
-            CHEST_2: 1,
-            ARMS: 1,
-            LEGS: 1,
-            PLATING: 1,
-        },
-    )
-    needed = views.describe_loadout(decklist, db, None)
-    assert isinstance(needed, ChoiceNeeded)
-    assert [c.subject for c in needed.conflicts] == ["chest", "modular"]
-    modular = {PLATING: 1, HEAD: 1, ARMS: 1, LEGS: 1}
-    result = views.check_picks(decklist, db, needed, {"modular": modular}, {"chest"})
-    assert result.problems == {}
-    assert result.choice == modular
-    assert result.loadout is not None
-    chest = next(line for line in result.loadout.lines if line.group == "Chest")
-    assert chest == LoadoutLine("Chest", "modular", PLATING)
-    assert result.loadout.spares == (CHEST_2, CHEST)
 
 
 # --- Worn state --------------------------------------------------------------

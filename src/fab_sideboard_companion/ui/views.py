@@ -293,12 +293,10 @@ def with_side(
 
 
 def with_side_edits(
-    decklist: DeckList, cards: CardDatabase, edits: Mapping[int, Mapping[CardKey, int]]
+    decklist: DeckList, cards: CardDatabase, side: Mapping[CardKey, int]
 ) -> DeckList:
-    """Return ``decklist`` with the editor's sideboard copies per zone pair."""
-    for pair, side in sorted(edits.items()):
-        decklist = with_side(decklist, cards, pair, side)
-    return decklist
+    """Return ``decklist`` with the editor's sideboard copies of deck cards."""
+    return with_side(decklist, cards, 0, side)
 
 
 # --- Worn state (the review's Default loadout section) ------------------------

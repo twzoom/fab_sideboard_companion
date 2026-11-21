@@ -6,12 +6,12 @@ import streamlit as st
 
 from fab_sideboard_companion.ui import services, state, views
 from fab_sideboard_companion.ui.markup import label
+from fab_sideboard_companion.ui.models import SplitRow
 from fab_sideboard_companion.ui.screens.common import card_md
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.changes.sync import StagedSync
     from fab_sideboard_companion.domain.decklist import DeckList
-    from fab_sideboard_companion.ui.models import SplitRow
 
 _ROW_WIDTHS = [5, 1.2, 1, 1, 1.2, 1]
 
@@ -22,12 +22,18 @@ def corrected(staged: StagedSync) -> DeckList:
 
 
 def _set_side(row: SplitRow, side: int) -> None:
-    state.side_edits().setdefault(0, {})[row.key] = side
+    state.side_edits()[row.key] = side
 
 
 def _move(row: SplitRow, *, to_sideboard: bool) -> None:
-    """Move one copy of ``row`` (a callback, so the counts are current on the rerun)."""
-    _set_side(row, views.move_one_copy(row, to_sideboard=to_sideboard))
+    """Move one copy of ``row`` (a callback, so the counts are current on the rerun).
+
+    The current sideboard copies come from the stored edits, not the drawn row,
+    so quick double clicks are not lost.
+    """
+    current = state.side_edits().get(row.key, row.side)
+    now = SplitRow(row.key, row.total, current, row.default_side)
+    _set_side(row, views.move_one_copy(now, to_sideboard=to_sideboard))
 
 
 def _reset_row(row: SplitRow) -> None:
@@ -93,9 +99,8 @@ def draw(staged: StagedSync, decklist: DeckList) -> None:
         _row(row)
     st.caption(services.count_line(decklist))
     all_main = staged.is_new and staged.split_mode is None
-    text = "Reset all rows"
     st.button(
-        text,
+        "Reset all rows",
         type="tertiary",
         on_click=_reset,
         help="Back to all in main" if all_main else "Back to the staged split",

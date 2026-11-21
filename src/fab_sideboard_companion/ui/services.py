@@ -83,7 +83,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.ui.models import (
         ChoiceNeeded,
         ConflictView,
-        Counts,
         DroppedFile,
         EquipmentView,
         LoadoutAnswer,
@@ -522,7 +521,7 @@ def count_line(decklist: DeckList) -> str:
 
 
 def split_rows(decklist: DeckList, staged: DeckList) -> list[SplitRow]:
-    """Return the split editor's rows of one zone pair."""
+    """Return one row per deck card, defaults from ``staged``."""
     return views.split_rows(decklist, staged)
 
 
@@ -531,9 +530,9 @@ def split_counts(decklist: DeckList) -> tuple[int, int]:
     return views.split_counts(decklist)
 
 
-def with_side_edits(decklist: DeckList, edits: Mapping[int, Counts]) -> DeckList:
-    """Return ``decklist`` with the split editor's sideboard copies per pair."""
-    return views.with_side_edits(decklist, _cards(), edits)
+def with_side_edits(decklist: DeckList, side: Mapping[CardKey, int]) -> DeckList:
+    """Return ``decklist`` with the split editor's sideboard copies of deck cards."""
+    return views.with_side_edits(decklist, _cards(), side)
 
 
 def describe_loadout(

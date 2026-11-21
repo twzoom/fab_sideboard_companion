@@ -54,7 +54,7 @@ STAGE_ERROR = "stage_error"
 REVIEW_ERROR = "review_error"
 REVIEW_STALE = "review_stale"
 SIDE_EDITS = "side_edits"
-"""Per zone pair index: the sideboard copies the user set (the editor writes pair 0, deck cards)."""
+"""The sideboard copies of deck cards the user set, per card key."""
 WORN = "worn"
 """The review's worn state (``models.WornState``); missing: derived from the split."""
 FLASHES = "flashes"
@@ -149,8 +149,8 @@ def staged() -> StagedSync | None:
     return _typed(STAGED, StagedSync)
 
 
-def side_edits() -> dict[int, Counts]:
-    """Return the split editor's sideboard copies per zone pair (edited ones)."""
+def side_edits() -> Counts:
+    """Return the split editor's sideboard copies per deck card (edited ones)."""
     edits = _typed(SIDE_EDITS, dict)
     if edits is None:
         edits = {}

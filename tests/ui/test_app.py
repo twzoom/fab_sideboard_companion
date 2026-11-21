@@ -5,6 +5,7 @@ never touches the user's library. Tests that load the pinned card data are
 slow (and skip without it); the startup error screens need none.
 """
 
+import dataclasses
 import sqlite3
 import sys
 import time
@@ -483,7 +484,7 @@ def test_open_deck_deleted_elsewhere(
     deck_id = saved_deck(text_export())
     other = saved_deck(text_export(name="Other"))
     app = open_deck(deck_id)
-    app.session_state[state.SIDE_EDITS] = {0: {}}
+    app.session_state[state.SIDE_EDITS] = {}
     services.delete_deck(deck_id)
     app.run()
     assert not app.exception, app.exception
@@ -518,7 +519,7 @@ def test_your_edit_tag_ends_with_the_flow(
 ) -> None:
     app = paste(start(), text_export())
     assert [t.value for t in app.title] == ["Review the new deck"]
-    app.session_state[state.SIDE_EDITS] = {0: {SINK_RED: 1}}
+    app.session_state[state.SIDE_EDITS] = {SINK_RED: 1}
     app.run()
     edited = next(m.value for m in app.markdown if "Sink Below (red): added" in m.value)
     assert "Sink Below (red): added, 3 copies: 2 in main, 1 in sideboard" in edited
@@ -736,7 +737,9 @@ def keys(app: AppTest, label: str) -> list[str]:
 
 def lantern_in_sideboard(app: AppTest) -> AppTest:
     """Move the Arcane Lantern to the sideboard equipment (the split edit)."""
-    app.session_state[state.SIDE_EDITS] = {1: {LANTERN: 1}}
+    staged = app.session_state[state.STAGED]
+    moved = views.with_side(staged.decklist, services.library().cards, 1, {LANTERN: 1})
+    app.session_state[state.STAGED] = dataclasses.replace(staged, decklist=moved)
     return app.run()
 
 
@@ -757,19 +760,14 @@ def test_review_wear_and_take_off(
 ) -> None:
     app = lantern_in_sideboard(paste(start(), text_export(arena=FIT_ARENA)))
     assert keys(app, "Wear") == ["wear_Arcane Lantern_0"]
-    # The sideboard Lantern is the split edit: the diff tags it.
-    assert any("your edit" in m.value for m in app.markdown)
     app = click_key(app, "wear_Arcane Lantern_0")
     assert keys(app, "Wear") == []
     assert sorted(keys(app, "To sideboard")) == [
         "take_off_Hands_Arcane Lantern_0",
         "take_off_Hands_Parry Blade_1",
     ]
-    # Worn again, the decklist is the staged one: no edit left.
-    assert not any("your edit" in m.value for m in app.markdown)
     app = click_key(app, "take_off_Hands_Arcane Lantern_0")
     assert keys(app, "Wear") == ["wear_Arcane Lantern_0"]
-    assert any("your edit" in m.value for m in app.markdown)
     app = click_key(app, "wear_Arcane Lantern_0")
     app = click(app, "Create deck")
     deck_id = int(str(app.session_state[state.OPEN_DECK]))
@@ -831,10 +829,10 @@ def test_split_move_buttons_move_one_copy(
     app = click_key(app, sink(app, "side"))
     assert any(m.value == "#### Main 7 · Sideboard 1" for m in app.markdown)
     app = click_key(app, sink(app, "side"))
-    assert app.session_state[state.SIDE_EDITS] == {0: {SINK_RED: 2}}
+    assert app.session_state[state.SIDE_EDITS] == {SINK_RED: 2}
     assert any(m.value == "#### Main 6 · Sideboard 2" for m in app.markdown)
     app = click_key(app, sink(app, "main"))
-    assert app.session_state[state.SIDE_EDITS] == {0: {SINK_RED: 1}}
+    assert app.session_state[state.SIDE_EDITS] == {SINK_RED: 1}
     assert any(m.value == "#### Main 7 · Sideboard 1" for m in app.markdown)
 
 
@@ -845,7 +843,7 @@ def test_split_row_reset_restores_default(
     app = click_key(app, sink(app, "side"))
     app = click_key(app, sink(app, "side"))
     app = click_key(app, sink(app, "reset"))
-    assert app.session_state[state.SIDE_EDITS] == {0: {SINK_RED: 0}}
+    assert app.session_state[state.SIDE_EDITS] == {SINK_RED: 0}
     assert any(m.value == "#### Main 8 · Sideboard 0" for m in app.markdown)
     assert not any("moved" in m.value for m in app.markdown)
 
@@ -910,7 +908,7 @@ def test_deck_page_order_and_sideboard_equipment(
         text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade"), None
     )
     staged = services.stage_sync(parsed, NEW_DECK)
-    edited = services.with_side_edits(staged.decklist, {1: {PARRY: 1}})
+    edited = views.with_side(staged.decklist, services.library().cards, 1, {PARRY: 1})
     deck_id = services.confirm_sync(staged, decklist=edited).deck_id
     app = open_deck(deck_id)
     assert [s.value for s in app.subheader] == [

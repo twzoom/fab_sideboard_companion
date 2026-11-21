@@ -270,13 +270,15 @@ def test_with_side_moves_copies_and_clamps(db: CardDatabase) -> None:
     assert moved.decklist_total == decklist.decklist_total
 
 
-def test_with_side_edits_per_pair(db: CardDatabase) -> None:
+def test_with_side_edits_moves_deck_cards_only(db: CardDatabase) -> None:
     decklist = deck(db, main={SINK: 3}, default_loadout={TALISHAR: 1, PARRY: 1})
-    edited = views.with_side_edits(decklist, db, {0: {SINK: 2}, 1: {PARRY: 1}})
+    edited = views.with_side_edits(decklist, db, {SINK: 2, PARRY: 1})
     assert edited.side_cards == Counter({SINK: 2})
-    assert edited.side_equipment == Counter({PARRY: 1})
-    assert edited.default_loadout == Counter({TALISHAR: 1})
+    assert edited.side_equipment == Counter()
+    assert edited.default_loadout == Counter({TALISHAR: 1, PARRY: 1})
     assert views.with_side_edits(decklist, db, {}) == decklist
+    equipment = views.with_side(decklist, db, 1, {PARRY: 1})
+    assert equipment.side_equipment == Counter({PARRY: 1})
 
 
 # --- Import ---------------------------------------------------------------------

@@ -41,10 +41,10 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   `st.columns` row per card, no `data_editor`: card + pitch dots, Main, `split_side_<card>` (one copy to the sideboard),
   `split_main_<card>`, Sideboard, `split_reset_<card>` (only when `SplitRow.differs`; a ":orange-badge[moved]" marks
   such a row: columns can't be tinted). `<card>` is `str(CardKey)` (name + pitch). Every button is an `on_click`
-  callback writing `state.side_edits()[0]` (`views.move_one_copy`, ValueError past 0/total), so the heading
+  callback writing `state.side_edits()[key]` (read back before each move) (`views.move_one_copy`, ValueError past 0/total), so the heading
   "Main N · Sideboard M" (copies, `views.split_counts`) is current on the same run. "Reset all rows" clears
-  `SIDE_EDITS` and the worn state. `SplitRow.default_side` comes from the staged decklist. The editor writes pair 0
-  of `SIDE_EDITS` only; `views.with_side` keeps the pair argument for the loadout.
+  `SIDE_EDITS` and the worn state. `SplitRow.default_side` comes from the staged decklist. `SIDE_EDITS` is flat (card key -> sideboard copies of deck cards);
+  `views.with_side` keeps its pair argument for the loadout's equipment.
 - Session state holds deck ids and the library's plain data (`ParsedExports`, `DeckChoice`, `StagedSync`,
   chosen `SyncTarget`), never `Deck` rows. `state.drop_flow()` drops the flow keys (incl. the stage and the
   chosen target): after confirm, cancel, a new import, opening a deck, delete, and when the open deck is gone.

@@ -1,4 +1,4 @@
-"""Tests for the Fabrary PDF export parser."""
+"""Tests for the Fabrary decklist registration pdf parser."""
 
 import io
 from collections import Counter
@@ -111,7 +111,7 @@ def errors_of(pages: list[PdfPage]) -> tuple[str, ...]:
 
 @pytest.fixture(scope="module")
 def deck1(deck1_pdf_path: Path) -> FabraryPdfExport:
-    """Return Deck 1's parsed PDF export."""
+    """Return Deck 1's parsed decklist registration pdf."""
     return parse_pdf_export(deck1_pdf_path)
 
 
@@ -179,7 +179,7 @@ def test_white_or_red_column(deck1: FabraryPdfExport) -> None:
     assert len(equipment) == 9
 
 
-def test_pdf_decklist_matches_text_export(
+def test_pdf_decklist_matches_card_list_txt(
     deck1: FabraryPdfExport, deck1_text: str
 ) -> None:
     comparison = compare_decklists(deck1, parse_text_export(deck1_text))
@@ -195,10 +195,10 @@ def test_pdf_decklist_matches_text_export(
     comparison = compare_decklists(deck1, parse_text_export(doctored))
     assert not comparison.matches
     assert comparison.messages() == (
-        "hero: PDF 'Zyggy Starlight', text export 'Zyggy'",
-        "Haze Bending (blue): PDF 3, text export 0",
-        "Sink Below (white or red): PDF 3, text export 2",
-        "Snatch (white or red): PDF 0, text export 1",
+        "hero: decklist registration pdf 'Zyggy Starlight', card list txt 'Zyggy'",
+        "Haze Bending (blue): decklist registration pdf 3, card list txt 0",
+        "Sink Below (white or red): decklist registration pdf 3, card list txt 2",
+        "Snatch (white or red): decklist registration pdf 0, card list txt 1",
     )
 
 
@@ -492,8 +492,7 @@ def test_matchup_page_without_heading() -> None:
     page = matchup_page(["# Boltyn", "Go first", "60 cards in deck"], heading=False)
     assert errors_of([sheet(), page]) == (
         (
-            "page 2: expected the 'Matchup configurations' heading; export the deck "
-            "as PDF from Fabrary"
+            "page 2: expected the 'Matchup configurations' heading; print the registration sheet again from Fabrary"
         ),
     )
 
@@ -551,7 +550,7 @@ def test_parse_sage_pdf(sage_pdf_path: Path, snapshot: SnapshotAssertion) -> Non
     assert export.model_dump(mode="json") == snapshot
 
 
-def test_sage_pdf_matches_text_export(sage_pdf_path: Path, sage_text: str) -> None:
+def test_sage_pdf_matches_card_list_txt(sage_pdf_path: Path, sage_text: str) -> None:
     pdf = parse_pdf_export(sage_pdf_path)
     assert compare_decklists(pdf, parse_text_export(sage_text)).matches
 
@@ -670,7 +669,7 @@ def test_parse_overflow_pdf(cindra_pdf_path: Path, snapshot: SnapshotAssertion) 
     assert export.model_dump(mode="json") == snapshot
 
 
-def test_overflow_pdf_matches_text_export(
+def test_overflow_pdf_matches_card_list_txt(
     cindra_pdf_path: Path, cindra_text: str
 ) -> None:
     pdf = parse_pdf_export(cindra_pdf_path)
@@ -784,10 +783,7 @@ def test_decklist_ending_on_the_matchup_page() -> None:
     heading = cell(221.1, 300.0, "Matchup configurations", 16.0)
     page2 = continuation((33.0, [(35.6, "1 Extra")]))
     page2 = PdfPage(WIDTH, page2.words + tuple(heading))
-    expected = (
-        "page {}: the decklist ends on the matchup page (unknown layout); export "
-        "the deck as PDF from Fabrary again"
-    )
+    expected = "page {}: the decklist ends on the matchup page (unknown layout); print the registration sheet again from Fabrary"
     assert errors_of([sheet(NO_TOTALS), page2]) == (expected.format(2),)
     page1 = sheet(NO_TOTALS)
     page1 = PdfPage(WIDTH, page1.words + tuple(heading))
@@ -810,7 +806,7 @@ def test_parse_levia_pdf(levia_pdf_path: Path, snapshot: SnapshotAssertion) -> N
     assert export.model_dump(mode="json") == snapshot
 
 
-def test_levia_pdf_matches_text_export(levia_pdf_path: Path, deck2_text: str) -> None:
+def test_levia_pdf_matches_card_list_txt(levia_pdf_path: Path, deck2_text: str) -> None:
     pdf = parse_pdf_export(levia_pdf_path)
     assert compare_decklists(pdf, parse_text_export(deck2_text)).matches
 
@@ -841,9 +837,9 @@ def test_truncated_name_matching_several_text_names() -> None:
     export = parse_pdf_pages([sheet({"1 Baz": "1 Bazooka Lon..."})])
     text = parse_text_export(SYNTHETIC_TEXT + "1x Bazooka Lonely (blue)\n")
     assert compare_decklists(export, text).messages() == (
-        "Bazooka Lon... (blue): PDF 1, text export 0",
-        "Bazooka Lonely (blue): PDF 0, text export 1",
-        "Bazooka Long Name (blue): PDF 0, text export 1",
+        "Bazooka Lon... (blue): decklist registration pdf 1, card list txt 0",
+        "Bazooka Lonely (blue): decklist registration pdf 0, card list txt 1",
+        "Bazooka Long Name (blue): decklist registration pdf 0, card list txt 1",
     )
 
 
@@ -904,7 +900,7 @@ def test_name_with_dots_matches_exactly_first() -> None:
     assert compare_decklists(export, parse_text_export(text)).matches
     text += "1x And Again Twice (blue)\n"
     assert compare_decklists(export, parse_text_export(text)).messages() == (
-        "And Again Twice (blue): PDF 0, text export 1",
+        "And Again Twice (blue): decklist registration pdf 0, card list txt 1",
     )
 
 
@@ -923,7 +919,7 @@ def test_parse_soul_of_existence_pdf(
     assert export.model_dump(mode="json") == snapshot
 
 
-def test_soul_of_existence_pdf_matches_text_export(
+def test_soul_of_existence_pdf_matches_card_list_txt(
     soul_pdf_path: Path, soul_text: str
 ) -> None:
     """The PDF's blue-column purple card matches the text's "(purple)" line."""
@@ -935,8 +931,8 @@ def test_soul_of_existence_pdf_matches_text_export(
         soul_text.replace("Soul of Existence (purple)", "Soul of Existence (blue)")
     )
     assert compare_decklists(pdf, blue).messages() == (
-        "Soul of Existence (blue): PDF 0, text export 1",
-        "Soul of Existence (purple): PDF 1, text export 0",
+        "Soul of Existence (blue): decklist registration pdf 0, card list txt 1",
+        "Soul of Existence (purple): decklist registration pdf 1, card list txt 0",
     )
 
 
@@ -1237,8 +1233,7 @@ def test_bad_dots_fail(
     assert errors_of([sheet(), page]) == (
         (
             f"page 2, left column, line 4: matchup 'Boltyn': change line "
-            f"{change!r}: cannot read its pitch dots: {problem}; export the deck "
-            "as PDF from Fabrary again"
+            f"{change!r}: cannot read its pitch dots: {problem}; print the registration sheet again from Fabrary"
         ),
     )
 
@@ -1247,7 +1242,7 @@ def test_dots_off_change_lines_fail() -> None:
     page = dotted([*MATCHUP, "+1x Foo", "a note"], (1, 1), (4, 2))
     stray = PdfDot(100.0, 104.5, 500.0, 504.5, COLORS[1])
     page = page._replace(dots=(*page.dots, stray))
-    again = "(unknown layout); export the deck as PDF from Fabrary again"
+    again = "(unknown layout); print the registration sheet again from Fabrary"
     off = "which is not a change line"
     assert errors_of([sheet(), page]) == (
         f"page 2: pitch dots next to no text line {again}",
@@ -1260,8 +1255,7 @@ def test_dots_on_the_sheet_fail() -> None:
     page = sheet()._replace(dots=(PdfDot(100.0, 104.5, 300.0, 304.5, COLORS[1]),))
     assert errors_of([page]) == (
         (
-            "page 1: pitch dots on the decklist (unknown layout); export the deck "
-            "as PDF from Fabrary again"
+            "page 1: pitch dots on the decklist (unknown layout); print the registration sheet again from Fabrary"
         ),
     )
 
@@ -1368,7 +1362,7 @@ Deck cards
 """Matches the ``NAME_IMAGES`` sheet with Tremor and Potion printed as text."""
 
 
-def test_image_name_compared_with_the_text_export() -> None:
+def test_image_name_compared_with_the_card_list_txt() -> None:
     """Text names the PDF font can print (é, í) are never image candidates."""
     rows = (
         *NAME_IMAGE_ROWS,
@@ -1389,17 +1383,17 @@ def test_image_name_compared_with_the_text_export() -> None:
     misread = compare_decklists(_read_as(pdf, "Riches of Tropal-Dhanu"), text)
     unread = f"{IMAGE_NAME.removesuffix(')')} reading 'Riches of Tropal-Dhanu')"
     assert misread.messages() == (
-        f"{unread} (yellow): PDF 2, text export 0",
-        "Riches of Trōpal-Dhani (yellow): PDF 0, text export 2",
+        f"{unread} (yellow): decklist registration pdf 2, card list txt 0",
+        "Riches of Trōpal-Dhani (yellow): decklist registration pdf 0, card list txt 2",
     )
     other = IMAGE_TEXT_EXPORT.replace(
         "2x Riches of Trōpal-Dhani (yellow)",
         "1x Riches of Trōpal-Dhani (yellow)\n1x Ōna (yellow)",
     )
     assert compare_decklists(pdf, parse_text_export(other)).messages() == (
-        f"{IMAGE_NAME} (yellow): PDF 2, text export 0",
-        "Riches of Trōpal-Dhani (yellow): PDF 0, text export 1",
-        "Ōna (yellow): PDF 0, text export 1",
+        f"{IMAGE_NAME} (yellow): decklist registration pdf 2, card list txt 0",
+        "Riches of Trōpal-Dhani (yellow): decklist registration pdf 0, card list txt 1",
+        "Ōna (yellow): decklist registration pdf 0, card list txt 1",
     )
     read = compare_decklists(_read_as(pdf, "Riches of Tropal-Dhani"), text)
     assert read.matches
@@ -1549,7 +1543,7 @@ def test_dense_grid_errors_name_the_column() -> None:
 
 NO_GRID = (
     "which fits neither of Fabrary's matchup grids (2 or 3 columns): unknown layout; "
-    "export the deck as PDF from Fabrary again"
+    "print the registration sheet again from Fabrary"
 )
 
 
@@ -1605,7 +1599,7 @@ def test_line_running_into_the_next_column_fails() -> None:
     assert errors_of([sheet(), page]) == (
         (
             "page 2, left column, line 4: '+1x Foo Hell' runs into the next column "
-            "(unknown layout); export the deck as PDF from Fabrary again"
+            "(unknown layout); print the registration sheet again from Fabrary"
         ),
     )
 
@@ -1650,5 +1644,5 @@ def test_glued_color_word_and_dots_fail() -> None:
     (error,) = errors_of([sheet(), page])
     assert error.endswith(
         "cannot read its pitch dots: it has both a color word and pitch dots; "
-        "export the deck as PDF from Fabrary again"
+        "print the registration sheet again from Fabrary"
     )

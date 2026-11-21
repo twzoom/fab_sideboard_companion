@@ -106,8 +106,8 @@ def _draw_options(choice: DeckChoice, parsed: ParsedSummary) -> None:
     count = f"{len(ids)} saved deck{'s' if len(ids) != 1 else ''} match."
     if parsed.stated_format is None:
         count += (
-            " A PDF states no format, so every saved deck with this hero is listed."
-            " A PDF-only sync never changes a deck's name or format."
+            " A decklist registration pdf states no format, so every saved deck with this hero is listed."
+            " A sync from a decklist registration pdf alone never changes a deck's name or format."
         )
     elif pre_index is not None:
         count = f"Preselected: the open deck. {count}"

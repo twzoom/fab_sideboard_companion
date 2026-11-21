@@ -1,4 +1,4 @@
-"""Tests for the Fabrary text export parser."""
+"""Tests for the Fabrary card list txt parser."""
 
 import copy
 import pickle
@@ -380,7 +380,7 @@ def test_round_trip(cards: dict[tuple[str, Pitch], int], newline: str) -> None:
 
 
 def test_purple_color_word(soul_text: str) -> None:
-    """Fabrary's text export writes the pitch-4 card as "(purple)"."""
+    """Fabrary's card list txt writes the pitch-4 card as "(purple)"."""
     export = parse_text_export(soul_text)
     assert export.cards[CardKey("Soul of Existence", Pitch.PURPLE)] == 1
     assert sum(export.cards.values()) == 80

@@ -7,10 +7,13 @@ Findings from the discovery spike (2026-11-12), done by hand in browser devtools
 - **Deck 2**: a public Levia, Shadowborn Abomination tournament deck, CC, no matchups, everything in main; it
   contains the Demi-Hero Levia, Redeemed and 2x the 1H weapon Mandible Claw.
 
+Names: Fabrary's "Copy card list" button gives the **card list txt**; its "Print registration sheet" button gives
+the **decklist registration pdf**. The tool uses these names in the UI, messages and docs.
+
 Real deck links are deliberately not recorded here or in fixtures: decks get deleted, so links break. Examples use
 the placeholder id `01ARZ3NDEKTSV4RRFFQ69G5FAV`.
 
-**Decision (owner, 2026-11-12):** the tool imports from Fabrary's **exports** (pasted text export, plus the PDF
+**Decision (owner, 2026-11-12):** the tool imports from Fabrary's **exports** (pasted card list txt, plus the PDF
 export for the one-time matchup import; widened 2026-11-13, see below). It does not call Fabrary's API: the API
 is behind a firewall that rejects non-browser clients (see "API" below), and getting around it would mean
 impersonating the website.
@@ -18,24 +21,24 @@ impersonating the website.
 **Decisions (owner, 2026-11-13):**
 
 - The deck has its own id in the tool; that is its identity. The Fabrary link is optional metadata: stored when a
-  text export carries it, never asked for, unique when set.
-- One import box takes a text export, a PDF export, or both, told apart by content. Either export alone is enough.
-  PDF only: the deck name defaults to the hero's name and the format is inferred from the hero's legality,
+  Card list txt carries it, never asked for, unique when set.
+- One import box takes a card list txt, a decklist registration pdf, or both, told apart by content. Either export alone is enough.
+  Decklist registration pdf only: the deck name defaults to the hero's name and the format is inferred from the hero's legality,
   ignoring bans (no hero is legal in both CC and SAGE; a SAGE-banned hero maps to SAGE); a hero legal in neither
-  (e.g. a Living Legend) or both fails the import, naming the hero and suggesting the text export. The "white or
+  (e.g. a Living Legend) or both fails the import, naming the hero and suggesting the card list txt. The "white or
   red" column and cut names are resolved with card data (see below).
-- Text and PDF together whose decklists differ (`compare_decklists`): the import stops and asks for new exports.
+- Card list txt and decklist registration pdf together whose decklists differ (`compare_decklists`): the import stops and asks for new exports.
 - Import target (the import box is the only entry point; the open deck never decides): a saved deck holding the
   export's link is synced without asking, but one with another hero is not (a sync never changes the hero): the
   only answer offered is a new deck, which takes the link; nothing saved: a new deck; otherwise the user chooses
-  "new deck" or a saved deck with the same hero (and the same format when a text export states it; a PDF alone
+  "new deck" or a saved deck with the same hero (and the same format when a card list txt states it; a decklist registration pdf alone
   lists every deck with the hero). The open deck is only preselected in that list. A picked deck with another
   link gets a warning in the review that its link will change.
 - Link rule: a deck updated or created from an export with a link takes that link, replacing its own; any other
   deck holding it has it cleared, with a note in the review, and keeps everything else.
-- A text sync keeps the last approved main/side split. A PDF sync follows the deck's PDF split mode: infer
+- A card list txt sync keeps the last approved main/side split. A decklist registration pdf sync follows the deck's PDF split mode: infer
   (default) infers it again and proposes the differences as staged changes the user confirms; keep carries the
-  last approved split over like a text sync (the matchups are only checked, not used for the split). A re-dropped PDF's matchups serve only
+  last approved split over like a card list txt sync (the matchups are only checked, not used for the split). A re-dropped PDF's matchups serve only
   that inference (never re-imported).
 - A card missing from the card data (e.g. a card from a set newer than the downloaded vault data) fails the
   import with a clear message ("not in the card data"); no provisional fallback. Card names match exactly, or
@@ -44,9 +47,9 @@ impersonating the website.
 - An off-class card in a card list still imports (owner decision 2026-11-17): the deck then shows the card-pool
   error. Fabrary itself doesn't allow off-class cards, so only a hand-edited list has one.
 
-## Text export (deck name, format, decklist, link)
+## Card list txt (deck name, format, decklist, link)
 
-Fabrary's "copy as text" export. Deck 1, shortened:
+Fabrary's "Copy card list" export (the card list txt). Deck 1, shortened:
 
 ```text
 Name: Current
@@ -81,13 +84,13 @@ See the full deck @ https://fabrary.net/decks/01ARZ3NDEKTSV4RRFFQ69G5FAV
   26-character ULID (Crockford base32, e.g. `01ARZ3NDEKTSV4RRFFQ69G5FAV`). The link is optional
   metadata (stored when present, never asked for); the deck's identity is its own id in the tool.
 
-## PDF export (decklist and matchups)
+## Decklist registration pdf (decklist and matchups)
 
-Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
+Fabrary's decklist registration pdf ("deck registration sheet"). Deck 1's has five pages.
 
 - **Page 1, registration sheet.** It holds **personal data**: full name, GEM ID, pronouns, plus hero, a "Weapon /
   Equipment" table and deck cards in three pitch columns ("Pitch 0 / Pitch 1 (Red)", "Pitch 2 (Yellow)",
-  "Pitch 3 (Blue)"). Like the text export, it merges main and sideboard (Deck 1 says "Total cards: 80").
+  "Pitch 3 (Blue)"). Like the card list txt, it merges main and sideboard (Deck 1 says "Total cards: 80").
   Never commit an unredacted copy.
 - **Pages 2+, "Matchup configurations (Relative to default deck configuration)".** Matchups flow in two columns
   (three with the "denser matchup grid" option, below), sorted by name. Each block is:
@@ -104,7 +107,7 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   1st bring pierce, 2nd bring flittering    <- the note, plain text (optional, may wrap)
   ```
 
-  Colors are capitalized here (`(Red)`), lowercase in the text export. Equipment and weapons have no color.
+  Colors are capitalized here (`(Red)`), lowercase in the card list txt. Equipment and weapons have no color.
   A matchup with no changes still has its name, turn order and size lines, followed by the line
   `Cards unchanged` (the Silver Age fixture's "Runeblade"); the parser drops that line. Notes may contain
   typographic quotes (`’`).
@@ -114,11 +117,11 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
 - The changes are against the **default** configuration (main deck + default loadout), so they map directly onto
   the spec's concrete swap / add-or-cut rules; equipment lines are loadout changes.
 - The PDF has **no deck link, deck name or format**; only the hero, the page-1 decklist and the matchups. A
-  PDF-only import infers the format from the hero and names the deck after the hero.
+  registration-pdf-only import infers the format from the hero and names the deck after the hero.
 - The "Pitch 0 / Pitch 1 (Red)" column can't tell pitchless from red cards: the parser keeps such entries as
   "white or red" (`SheetColumn.WHITE_OR_RED`) and card data resolves them later by a rule: take
   the one version, pitchless or red, that is not a token; when every such version is a token, the token (dropped
-  with a warning, like a token in a text export); if several remain, or none, it is an error. In community v8.2.0 the
+  with a warning, like a token in a card list txt); if several remain, or none, it is an error. In community v8.2.0 the
   only name that existed both pitchless and red was Hyper Driver, whose pitchless version is a token, so it is red.
   The "Weapon / Equipment" table is pitchless. The same name can sit in several columns (Spears of Surreality red
   and blue).
@@ -160,7 +163,7 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   characters: 33 + "..."), not width; "Convulsions from the Bellows of Hell" (36) is complete.
 - The purple (pitch 4) card "Soul of Existence" is listed in the "Pitch 3 (Blue)" column. The explicit table
   `PURPLE_CARD_NAMES` in `pdf.py` makes it `SheetColumn.PURPLE`, and "(Blue)" or no color in a matchup line
-  `Pitch.PURPLE` ("(Purple)" is accepted too). The text export writes it `1x Soul of Existence (purple)`
+  `Pitch.PURPLE` ("(Purple)" is accepted too). The card list txt writes it `1x Soul of Existence (purple)`
   (confirmed, `tests/fixtures/fabrary/soul_of_existence.txt`); the text parser reads that as `Pitch.PURPLE`.
 - On a continuation page, text without a count continues a name only when it starts where the column's names
   start; anything else (a page number, a header) is an error. Sheet text on a matchup page is an error.
@@ -193,20 +196,20 @@ Fabrary's PDF export ("deck registration sheet"). Deck 1's has five pages.
   outside Windows-1252 whose version fits the column by pitch and kind (equipment table: equipment, weapons,
   Demi-Heroes; pitch columns: deck cards; never heroes, tokens or back faces). No match (a card newer than the
   card data, or a misreading), several matches, nothing read or an unusable model (missing, wrong hash,
-  Tesseract can't start) fail naming page, column and line and ask for the text export; never a guess. The
+  Tesseract can't start) fail naming page, column and line and ask for the card list txt; never a guess. The
   evaluation (real image + 56 rendered names in 4 serif fonts, incl. 7 made-up "newer" names) gave no wrong
-  pick: misses all failed safely. With a text export the text decklist is used and `compare_decklists` matches
+  pick: misses all failed safely. With a card list txt the text decklist is used and `compare_decklists` matches
   the image to the text names (same pitch, outside Windows-1252, not printed as text on the sheet) whose
   normalized name equals the reading; unread (no usable model), to the one such name. A width check against the
   font was left out: the browser's font differs per OS and ō/ṣ have no Times metrics. An image on a matchup
   change line is an error (unseen).
 - Parser: `importers/fabrary/pdf.py` (`parse_pdf_export`, `compare_decklists` for the cross-check against the
-  text export). It never returns or quotes the personal fields; errors name page, column and line.
+  Card list txt). It never returns or quotes the personal fields; errors name page, column and line.
 
 ### Matchup names are free text
 
 When creating a matchup, Fabrary offers a hero, a class, an archetype ("Aggro" / "Fatigue") or a custom name. The
-PDF only has the name. In Deck 1: hero full names ("Arakni, Huntsman"), hero short names ("Hala", "Zyggy"), an
+Decklist registration pdf only has the name. In Deck 1: hero full names ("Arakni, Huntsman"), hero short names ("Hala", "Zyggy"), an
 archetype ("Aggro"), several heroes plus a talent ("Fai and Cindra, Draconic"), and turn-order variants of one hero
 ("Cindra First", "Cindra 2nd"). Mapping (owner decision): match a full hero name, else a unique moniker (text before
 the comma) among the heroes legal in the deck's format; anything else is asked, and the user picks **one or more**
@@ -231,10 +234,12 @@ confirmation (owner decision 2026-11-12). Per card key:
 
 On Deck 1 this is exact: Astral Etchings 2, Enigma Chimera 3, Shimmering Mirage 3, Phantasmal Footsteps 1 and
 Crown of Reflection 1 in the sideboard; every matchup gives a default size of 63 = 71 deck cards - 8. Without a PDF,
-everything starts in main. On later syncs from a re-pasted text export the last approved split carries over, and
+everything starts in main. On later syncs from a re-pasted card list txt the last approved split carries over, and
 only new or changed cards are asked about (added copies go to main; removed copies come out of the sideboard
 first, then main: 2 main + 1 side, now 2 copies, is 2 main; owner decision 2026-11-13); a sync from a new PDF
-export infers the split again and proposes the differences as staged changes (owner decision 2026-11-13).
+export infers the split again and proposes the differences as staged changes (owner decision 2026-11-13), unless
+the decklist registration pdf has no matchups: then the last approved split carries over and the review says so (owner decision
+2026-11-17).
 
 Implementation: `importers/fabrary/deck.py` (`deck_from_exports`). A matchup line naming an unknown card, a card
 not in the decklist, more copies than the decklist has, or more cuts than main can hold fails the import (the line
@@ -280,9 +285,9 @@ Kept in case Fabrary grants access later.
 ## Test fixtures and privacy
 
 - Captures (HAR files, the raw `getDeck` JSON) contain user ids, and HARs can hold more. They stay out of the repo.
-- Fixture text exports get the placeholder deck id in their footer instead of the real link.
+- Fixture card list txts get the placeholder deck id in their footer instead of the real link.
 - Someone else's public deck exports without its sideboard information, so its PDF has no matchups to infer a
-  split from: everything starts in main and the user moves sideboard cards by hand.
+  split from: on a first import everything starts in main and the user moves sideboard cards by hand.
 - Fixture PDFs must have the name, GEM ID and pronouns removed (re-export with those profile fields blank, or
   redact) before they are committed.
 - `cindra_dots.pdf` is put together, not exported: pages 1-2 of the committed `cindra_overflow.pdf` and page 3

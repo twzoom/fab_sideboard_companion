@@ -1,1 +1,1 @@
-"""Parsers for Fabrary's exports (text export, PDF export)."""
+"""Parsers for Fabrary's exports (card list txt, decklist registration pdf)."""

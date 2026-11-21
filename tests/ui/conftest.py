@@ -68,7 +68,7 @@ See the full deck @ https://fabrary.net/decks/01ARZ3NDEKTSV4RRFFQ69G5FAV
 
 @pytest.fixture(scope="session")
 def text_export() -> Callable[..., str]:
-    """Return a builder of Dorinthea text exports of sample cards.
+    """Return a builder of Dorinthea card list txts of sample cards.
 
     Keywords ``name`` and ``arena`` (the Arena cards lines); the footer holds
     the placeholder deck link. A fixture, not a helper module: pyrefly can't

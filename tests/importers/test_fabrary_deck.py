@@ -109,7 +109,7 @@ def pdf_export(
     lines: list[tuple[int, str, SheetColumn]] | None = None,
     warnings: tuple[str, ...] = (),
 ) -> FabraryPdfExport:
-    """Return a PDF export of ``SHEET`` (or ``lines``) with the matchups."""
+    """Return a decklist registration pdf of ``SHEET`` (or ``lines``) with the matchups."""
     sheet = [
         sheet_line(name, column, count, number)
         for number, (count, name, column) in enumerate(lines or SHEET, start=1)
@@ -246,7 +246,7 @@ def test_demi_hero_tokens_and_back_faces_routed(card_db: CardDatabase) -> None:
 
 def test_no_export_given(card_db: CardDatabase) -> None:
     assert errors_of(card_db) == (
-        "no export given: give the text export, the PDF export or both",
+        "no export given: give the card list txt, the decklist registration pdf or both",
     )
 
 
@@ -271,7 +271,7 @@ def test_pdf_only_hero_legal_in_neither_fails(card_db: CardDatabase) -> None:
     (error,) = errors_of(card_db, pdf=pdf_export(hero="Kayo, Armed and Dangerous"))
     assert "'Kayo, Armed and Dangerous'" in error
     assert "neither Classic Constructed nor Silver Age" in error
-    assert "text export" in error
+    assert "card list txt" in error
 
 
 def test_hero_format_error_reported_with_card_errors(card_db: CardDatabase) -> None:
@@ -290,11 +290,11 @@ def test_pdf_only_hero_legal_in_both_fails(card_db: CardDatabase) -> None:
     database = with_cards(card_db, both)
     (error,) = errors_of(database, pdf=pdf_export(hero="Twin Hero"))
     assert "'Twin Hero' is legal in both Classic Constructed and Silver Age" in error
-    assert "text export" in error
+    assert "card list txt" in error
 
 
-def test_text_export_hero_legality_not_used(card_db: CardDatabase) -> None:
-    """With a text export, its format wins (no inference from the hero)."""
+def test_card_list_txt_hero_legality_not_used(card_db: CardDatabase) -> None:
+    """With a card list txt, its format wins (no inference from the hero)."""
     text = TEXT.replace("Dorinthea Ironsong", "Kayo, Armed and Dangerous")
     deck = deck_from_exports(card_db, text=parse_text_export(text))
     assert deck.format is Format.CC
@@ -374,7 +374,7 @@ def test_token_only_name_resolves_to_the_token(card_db: CardDatabase) -> None:
             SheetColumn.WHITE_OR_RED,
             (
                 "page 1, line 1: 'Two Tokens' exists as Two Tokens, Two Tokens (red); "
-                "the PDF can't tell which (import the text export too)"
+                "the decklist registration pdf can't tell which (import the card list txt too)"
             ),
         ),
         (
@@ -390,7 +390,7 @@ def test_token_only_name_resolves_to_the_token(card_db: CardDatabase) -> None:
             SheetColumn.WHITE_OR_RED,
             (
                 "page 1, line 1: 'Two Faced' exists as Two Faced, Two Faced (red); the "
-                "PDF can't tell which (import the text export too)"
+                "decklist registration pdf can't tell which (import the card list txt too)"
             ),
         ),
     ],
@@ -435,7 +435,7 @@ def test_truncated_name_resolution(card_db: CardDatabase) -> None:
             SheetColumn.EQUIPMENT,
             (
                 "'Teklo...' looks cut short and could be any of 'Teklo Base Head', "
-                "'Teklo Blaster'; import the text export too"
+                "'Teklo Blaster'; import the card list txt too"
             ),
         ),
         (
@@ -687,7 +687,7 @@ def test_no_pdf_all_main_deck1(pinned_card_db: CardDatabase, deck1_text: str) ->
 def test_white_or_red_resolved(
     pinned_card_db: CardDatabase, fabrary_dir: Path, pdf_name: str, text_name: str
 ) -> None:
-    """The PDF sheet alone gives the same keys as the text export."""
+    """The PDF sheet alone gives the same keys as the card list txt."""
     pdf = parse_pdf_export(fabrary_dir / pdf_name)
     text = parse_text_export((fabrary_dir / text_name).read_text(encoding="utf-8"))
     pdf_only = pdf.model_copy(update={"matchups": ()})
@@ -840,7 +840,7 @@ def _image_error(line: PdfCardLine, database: CardDatabase) -> str:
 
 
 TEXT_TOO = (
-    "import the text export together with the PDF (Fabrary prints a name with "
+    "import the card list txt together with the decklist registration pdf (Fabrary prints a name with "
     "letters its PDF font lacks, such as 'ō', as an image)"
 )
 

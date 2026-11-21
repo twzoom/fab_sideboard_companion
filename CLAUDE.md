@@ -18,7 +18,7 @@ from a queue the owner sets (`.claude/queue.json`, local only), and asks before 
 - Engine is a standalone library; Streamlit UI (`ui` extra) and Jinja2 + WeasyPrint PDF (`pdf` extra) sit on top
   and depend on it, never the other way round. The PDF renderer only reads resolved matchups.
 - Storage: SQLite via SQLModel; schema changes only via Alembic migrations (`store/migrations/`).
-- Import: Fabrary's text and/or PDF export, never its API (`docs/fabrary.md`). HTTP (httpx) only in the fetch
+- Import: Fabrary's text and/or decklist registration pdf, never its API (`docs/fabrary.md`). HTTP (httpx) only in the fetch
   scripts (`scripts/`), with a plain client User-Agent or a browser.
 - Card data: the official card vault CSV, downloaded at setup into `data/cards/<version>/` (not committed);
   legality built at setup from LSS's policy pages (`legality.json` beside the CSV); OCR (tesserocr) model pinned
@@ -99,11 +99,11 @@ from a queue the owner sets (`.claude/queue.json`, local only), and asks before 
 - **Fabrary:** the importer stays in `importers/fabrary/` and fails with a clear message naming the line or page.
   Exports merge main and sideboard; the split is inferred from the PDF matchups and confirmed by the user
   (`docs/fabrary.md`).
-- **Privacy:** PDF exports hold personal data on page 1 (name, GEM ID, pronouns): never store or commit it.
+- **Privacy:** decklist registration pdfs hold personal data on page 1 (name, GEM ID, pronouns): never store or commit it.
   Fixtures (`tests/fixtures/fabrary/`, `-text`) are redacted and use the placeholder id
   `01ARZ3NDEKTSV4RRFFQ69G5FAV`, never real deck links or ids. Never commit captures.
 - **Deck identity** is the tool's own deck id; `Deck.fabrary_link` is optional (unique when set), never asked for.
-  Text and PDF exports given together must agree or the import stops. A card missing from the card data fails
+  Text and decklist registration pdfs given together must agree or the import stops. A card missing from the card data fails
   the import; names match exactly, else loosely when unique (`CardDatabase.by_name`/`find`). Target pick
   and sync: `changes/CLAUDE.md`.
 - **Card data** comes only from the card vault CSV (`scripts/fetch_cards.py`, version

@@ -23,15 +23,17 @@ Rules (spec "Deck import & sync", owner decisions 2026-11-13):
   deck takes the link) and never lists other-hero decks. The engine below
   still stages and confirms a hero change when given such a target (kept,
   hidden; owner decision 2026-11-13).
-* **Split**: a text-only sync carries the last approved split over; a sync
+* **Split**: a card-list-txt-only sync carries the last approved split over; a sync
   with a PDF follows the deck's ``pdf_split_mode``: ``INFER`` infers it again
-  from the matchups (they serve only that), ``KEEP`` carries it over like a
-  text sync; a new deck always infers. The review shows the diff against the
+  from the matchups (they serve only that) unless the decklist registration pdf has none (then the
+  saved split carries over, like ``KEEP``, and the review says why), ``KEEP``
+  carries it over like a card list txt sync; a new deck always infers (a decklist registration pdf without
+  matchups: everything in main). The review shows the diff against the
   last approved version; of the importer's split notes only ``UNUSED_SIDEBOARD`` and
   ``SIZE_MISMATCH`` are kept (the diff repeats the others; ``KEEP`` gives
   none of the two, the matchups don't judge a kept split).
-* **Deck facts**: a text export's name and format replace the deck's; a
-  PDF-only sync keeps both, even with another hero (a new deck from a PDF
+* **Deck facts**: a card list txt's name and format replace the deck's; a
+  registration-pdf-only sync keeps both, even with another hero (a new deck from a PDF
   alone gets the hero's name and inferred format). Hero, name and format
   changes are staged and applied on confirm. A hero change clears the stored
   default loadout choice.
@@ -40,7 +42,7 @@ Rules (spec "Deck import & sync", owner decisions 2026-11-13):
   version are applied either way.
 * **Link rule**: the deck updated or created takes the export's link,
   replacing its own; any other holder has it cleared (``LinkChange``, the
-  review note) and keeps everything else. A PDF-only export has no link:
+  review note) and keeps everything else. A registration-pdf-only export has no link:
   no link changes.
 """
 
@@ -184,7 +186,7 @@ class ChoiceReason(StrEnum):
     NO_MATCH = "no_match"
     """No saved deck holds the export's link."""
     NO_LINK = "no_link"
-    """The export has no link (a PDF, or a text export without one)."""
+    """The export has no link (a PDF, or a card list txt without one)."""
     LINK_OTHER_HERO = "link_other_hero"
     """A saved deck holds the export's link but has another hero: the only
     answer is "new deck" (``DeckChoice.hero_mismatch`` says which deck)."""
@@ -292,8 +294,8 @@ def pick_target(
     another hero there, a ``LINK_OTHER_HERO`` choice whose only option is "new
     deck" (confirming it moves the link to the new deck by the link rule).
     Nothing saved: a new deck, no question. Otherwise a ``DeckChoice``: "new deck" or a saved deck with the
-    import's hero and, when the exports state one (a text export), its
-    format; a PDF-only import lists every deck with the hero. With no such
+    import's hero and, when the exports state one (a card list txt), its
+    format; a registration-pdf-only import lists every deck with the hero. With no such
     deck the only option is "new deck". ``open_deck_id`` only preselects that
     deck in the dropdown when it is an option (an unknown id is ignored); the
     open deck never decides the target.
@@ -402,7 +404,8 @@ class StagedSync:
     confirm) and there is no hero change. ``split_notes`` keeps only
     ``KEPT_SPLIT_NOTES``; ``warnings`` are the import's. ``split_mode`` is how
     a sync with a PDF set the split (the target deck's ``pdf_split_mode``,
-    ``INFER`` for a new deck), ``None`` without a PDF (see ``split_label``);
+    ``INFER`` for a new deck), ``None`` without a PDF (see ``split_label``; an
+    existing ``INFER`` deck keeps its split when the decklist registration pdf has no matchups);
     ``pdf_has_matchups`` whether that PDF has any (False without a PDF).
     ``deck_link`` is the
     export's link and ``link_holder`` the deck holding it when staged (maybe
@@ -440,12 +443,16 @@ class StagedSync:
     def split_label(self) -> str:
         """Return where the staged main/sideboard split comes from, for the review."""
         if self.split_mode is PdfSplitMode.INFER and not self.pdf_has_matchups:
-            return "Split: the PDF has no matchups, everything in main"
+            if self.before is not None:
+                return "Split: kept from your saved split (the decklist registration pdf has no matchups)"
+            return "Split: the decklist registration pdf has no matchups, everything in main"
         if self.split_mode is PdfSplitMode.INFER:
             return "Split: inferred from Fabrary's matchups"
         if self.before is not None:
             return "Split: kept from your saved split"
-        return "Split: everything in main (a text export doesn't mark sideboard cards)"
+        return (
+            "Split: everything in main (a card list txt doesn't mark sideboard cards)"
+        )
 
     @property
     def is_empty(self) -> bool:
@@ -498,7 +505,7 @@ class StagedSync:
     def link_change(self) -> LinkChange | None:
         """Return how the link moves on confirm; ``None`` when nothing changes.
 
-        Nothing changes without a link (PDF only) or when the target deck
+        Nothing changes without a link (registration pdf only) or when the target deck
         already holds it.
         """
         if self.deck_link is None:
@@ -560,10 +567,11 @@ def stage_sync(
     """Stage a sync of ``parsed`` into ``target``; save nothing.
 
     ``database`` must carry its ``version`` (``CardDatabase.load``). A
-    text-only export is built with the deck's last approved decklist (the
+    card-list-txt-only export is built with the deck's last approved decklist (the
     split carries over). With a PDF the deck's ``pdf_split_mode`` decides:
-    ``INFER`` infers the split again from the matchups, ``KEEP`` carries the
-    last approved split over as a text sync does. A new deck always infers.
+    ``INFER`` infers the split again from the matchups (a PDF without matchups
+    carries the last approved split over instead), ``KEEP`` carries the
+    last approved split over as a card list txt sync does. A new deck always infers.
 
     A sync never changes a deck's hero: an existing ``target`` with another
     hero than the export's is refused unless ``allow_hero_change`` (the hidden
@@ -600,7 +608,12 @@ def stage_sync(
     split_mode: PdfSplitMode | None = None
     if parsed.pdf is not None:
         split_mode = PdfSplitMode.INFER if before is None else before.pdf_split_mode
-    keep_split = split_mode is PdfSplitMode.KEEP
+    keep_split = split_mode is PdfSplitMode.KEEP or (
+        split_mode is PdfSplitMode.INFER
+        and parsed.pdf is not None
+        and not parsed.pdf.matchups
+        and before is not None
+    )
     imported = build_deck(database, parsed, previous, keep_split=keep_split)
     decklist = imported.decklist
     name, deck_format = imported.name, imported.format

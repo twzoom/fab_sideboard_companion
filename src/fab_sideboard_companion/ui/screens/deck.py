@@ -32,11 +32,12 @@ _SPLIT_MODES = {
 }
 _SPLIT_CAPTIONS = {
     PdfSplitMode.INFER: (
-        "A PDF sync works out main and sideboard again from the PDF's matchups; "
-        "the review shows the moves as proposals."
+        "A sync from a decklist registration pdf works out main and sideboard again from its matchups; "
+        "the review shows the moves as proposals. A decklist registration pdf without matchups keeps "
+        "your saved split."
     ),
     PdfSplitMode.KEEP: (
-        "A PDF sync works like a text sync: added copies and new cards go to "
+        "A sync from a decklist registration pdf works like one from a card list txt: added copies and new cards go to "
         "main, removed copies come out of the sideboard first."
     ),
 }
@@ -173,7 +174,7 @@ def draw_deck(deck_id: int) -> None:
         st.link_button("Open on Fabrary", deck_url(view.link))
     else:
         st.caption(
-            "No Fabrary link (imported from a PDF, or the text export had none)."
+            "No Fabrary link (imported from a decklist registration pdf, or the card list txt had none)."
         )
     if view.problem is not None:
         st.error(plain(view.problem))

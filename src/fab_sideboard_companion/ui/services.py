@@ -370,7 +370,7 @@ def too_big(dropped: DroppedFile) -> str | None:
     size = f"{dropped.size / (1024 * 1024):.1f} MB"
     return (
         f"{dropped.name} is {size}; a dropped file can be at most 2 MB. Drop the "
-        "PDF exported by Fabrary, or remove this file to import the text export "
+        "decklist registration pdf from Fabrary, or remove this file to import the card list txt "
         "alone."
     )
 
@@ -379,7 +379,7 @@ def parse_inputs(text: str | None, dropped: DroppedFile | None) -> ParsedExports
     """Read the pasted text and/or the dropped file (``parse_inputs``).
 
     Inputs are told apart by content (a PDF starts with ``%PDF-``), so a
-    dropped ``.txt`` is the text export. A file over 2 MB is refused unread.
+    dropped ``.txt`` is the card list txt. A file over 2 MB is refused unread.
 
     Raises:
         ImportFailedError: with ``reason`` and ``problems``.

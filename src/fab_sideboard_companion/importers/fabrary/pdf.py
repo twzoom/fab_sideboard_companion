@@ -1,4 +1,4 @@
-"""Parser for Fabrary's PDF export, the "deck registration sheet" (``docs/fabrary.md``).
+"""Parser for Fabrary's decklist registration pdf, the "deck registration sheet" (``docs/fabrary.md``).
 
 Page 1 holds the decklist (main and sideboard merged; a long list continues
 on the next pages) and personal data (full name, GEM ID, pronouns, date,
@@ -117,7 +117,7 @@ after it). No card name contains "(" (checked on the card data)."""
 
 
 class FabraryPdfError(ValueError):
-    """A PDF export could not be parsed; ``errors`` lists every problem found.
+    """A decklist registration pdf could not be parsed; ``errors`` lists every problem found.
 
     Each error starts with where it is: ``page N:``, ``page N, line M:`` or, on
     matchup pages, ``page N, left column, line M:`` (lines counted per column).
@@ -313,7 +313,7 @@ class FabraryMatchup(BaseModel):
 
 
 class FabraryPdfExport(BaseModel):
-    """A parsed PDF export: hero, page-1 decklist and matchups (in PDF order).
+    """A parsed decklist registration pdf: hero, page-1 decklist and matchups (in PDF order).
 
     It holds no personal data and no deck link, deck name or format (the PDF
     has none of them). ``hero`` is the name as written. ``warnings`` reports
@@ -466,8 +466,7 @@ class _SheetParser:
         if self.pages[number - 1].dots:
             self.errors.page(
                 number,
-                "pitch dots on the decklist (unknown layout); export the deck as "
-                "PDF from Fabrary again",
+                "pitch dots on the decklist (unknown layout); print the registration sheet again from Fabrary",
             )
 
     def pictured(self, cell: list[PdfWord], column: int) -> PdfImage | None:
@@ -501,7 +500,7 @@ class _SheetParser:
             self.errors.page(
                 1,
                 "not a Fabrary deck registration sheet (no 'DECK REGISTRATION "
-                "SHEET' title); export the deck as PDF from Fabrary",
+                "SHEET' title); print the registration sheet again from Fabrary",
             )
             return
         self.check_no_dots(1)
@@ -653,8 +652,7 @@ class _SheetParser:
         self.mixed = True
         self.errors.page(
             page,
-            "the decklist ends on the matchup page (unknown layout); export the "
-            "deck as PDF from Fabrary again",
+            "the decklist ends on the matchup page (unknown layout); print the registration sheet again from Fabrary",
         )
 
     def read_pitch_row(
@@ -921,7 +919,7 @@ def _grid(
                 page_number,
                 f"matchup names start at x = {places} pt here{others}, which fits "
                 "neither of Fabrary's matchup grids (2 or 3 columns): unknown "
-                "layout; export the deck as PDF from Fabrary again",
+                "layout; print the registration sheet again from Fabrary",
             )
             return None
         count = size
@@ -959,8 +957,7 @@ def _matchup_lines(
         if page_number == first and _MATCHUP_HEADING not in texts:
             errors.page(
                 first,
-                "expected the 'Matchup configurations' heading; export the deck "
-                "as PDF from Fabrary",
+                "expected the 'Matchup configurations' heading; print the registration sheet again from Fabrary",
             )
             return [], 0.0
         words = [
@@ -1008,13 +1005,12 @@ def _matchup_lines(
                     errors.at(
                         line,
                         f"{line.text!r} runs into the next column (unknown layout); "
-                        "export the deck as PDF from Fabrary again",
+                        "print the registration sheet again from Fabrary",
                     )
         if len(placed) < len(set(page.dots)):
             errors.page(
                 page_number,
-                "pitch dots next to no text line (unknown layout); export the deck "
-                "as PDF from Fabrary again",
+                "pitch dots next to no text line (unknown layout); print the registration sheet again from Fabrary",
             )
     return columns, name_size
 
@@ -1074,7 +1070,7 @@ class _MatchupParser:
                 self.errors.at(
                     line,
                     f"pitch dots on {line.text!r}, which is not a change line "
-                    "(unknown layout); export the deck as PDF from Fabrary again",
+                    "(unknown layout); print the registration sheet again from Fabrary",
                 )
         return self.blocks
 
@@ -1165,8 +1161,7 @@ class _MatchupParser:
             if isinstance(dotted, str):
                 self.errors.at(
                     line,
-                    f"{where}: cannot read its pitch dots: {dotted}; export the "
-                    "deck as PDF from Fabrary again",
+                    f"{where}: cannot read its pitch dots: {dotted}; print the registration sheet again from Fabrary",
                 )
                 return
             pitch = dotted
@@ -1257,7 +1252,7 @@ def _parse_matchups(
 
 
 def parse_pdf_pages(pages: Sequence[PdfPage]) -> FabraryPdfExport:
-    """Parse the words of a Fabrary PDF export (see ``read_pdf_pages``).
+    """Parse the words of a Fabrary decklist registration pdf (see ``read_pdf_pages``).
 
     Page 1 must be the registration sheet; its pitch columns may continue on
     the next pages, up to the page with "Total cards". The equipment table,
@@ -1321,7 +1316,7 @@ def read_pdf_pages(source: Path | bytes | BinaryIO) -> tuple[PdfPage, ...]:
         with pdfplumber.open(io.BytesIO(data)) as pdf:
             return tuple(_page(page) for page in pdf.pages)
     except _DAMAGED_PDF as error:
-        msg = f"not a PDF file, or a damaged one ({error}); export it again"
+        msg = f"not a PDF file, or a damaged one ({error}); print the registration sheet again"
         raise FabraryPdfError([msg]) from error
 
 
@@ -1384,7 +1379,7 @@ def _color(value: object) -> tuple[float, ...]:
 
 
 def parse_pdf_export(source: Path | bytes | BinaryIO) -> FabraryPdfExport:
-    """Read and parse a Fabrary PDF export (a path, its bytes or a file).
+    """Read and parse a Fabrary decklist registration pdf (a path, its bytes or a file).
 
     Sheet names printed as images are then read with OCR
     (``read_image_names``); a reading problem stays on the line.
@@ -1399,10 +1394,10 @@ def parse_pdf_export(source: Path | bytes | BinaryIO) -> FabraryPdfExport:
 
 
 class DecklistDifference(BaseModel):
-    """A name whose count differs between the PDF sheet and the text export.
+    """A name whose count differs between the PDF sheet and the card list txt.
 
     ``pitches`` are the pitches compared together: the PDF's "white or red"
-    column and equipment table are compared with the text export's white and
+    column and equipment table are compared with the card list txt's white and
     red versions of the name at once.
     """
 
@@ -1414,10 +1409,10 @@ class DecklistDifference(BaseModel):
     text_count: int
 
     def __str__(self) -> str:
-        """Return e.g. ``"Sink Below (white or red): PDF 3, text export 2"``."""
+        """Return e.g. ``"Sink Below (white or red): decklist registration pdf 3, card list txt 2"``."""
         colors = " or ".join(pitch.name.lower() for pitch in self.pitches)
         return (
-            f"{self.name} ({colors}): PDF {self.pdf_count}, text export "
+            f"{self.name} ({colors}): decklist registration pdf {self.pdf_count}, card list txt "
             f"{self.text_count}"
         )
 
@@ -1441,14 +1436,16 @@ class DecklistComparison(BaseModel):
         hero = (
             ()
             if self.pdf_hero == self.text_hero
-            else (f"hero: PDF {self.pdf_hero!r}, text export {self.text_hero!r}",)
+            else (
+                f"hero: decklist registration pdf {self.pdf_hero!r}, card list txt {self.text_hero!r}",
+            )
         )
         return hero + tuple(str(difference) for difference in self.differences)
 
 
 IMAGE_NAME = "(a name printed as an image)"
 """How ``compare_decklists`` names a sheet entry drawn as an image that
-matches no single text export name (with its reading, if any)."""
+matches no single card list txt name (with its reading, if any)."""
 
 _Bucket = tuple[str, tuple[Pitch, ...]]
 
@@ -1459,7 +1456,7 @@ def _pictured_key(
     text_keys: Iterable[_Bucket],
     printed: set[_Bucket],
 ) -> _Bucket:
-    """Return the text export name a sheet entry drawn as an image stands for."""
+    """Return the card list txt name a sheet entry drawn as an image stands for."""
     names = [
         (name, bucket)
         for name, bucket in text_keys
@@ -1486,7 +1483,7 @@ def _bucket(pitch: Pitch) -> tuple[Pitch, ...]:
 def compare_decklists(
     pdf: FabraryPdfExport, text: FabraryTextExport
 ) -> DecklistComparison:
-    """Compare the PDF's page-1 decklist with a text export of the same deck.
+    """Compare the PDF's page-1 decklist with a card list txt of the same deck.
 
     White and red versions of a name are compared together (the PDF can't
     tell them apart), as are equipment entries. A PDF name that may be cut

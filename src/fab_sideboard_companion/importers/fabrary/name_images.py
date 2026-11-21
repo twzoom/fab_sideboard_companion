@@ -14,7 +14,7 @@ checked against the SHA-256 in ``data/ocr/model.sha256`` (the one place the
 hash is pinned; ``scripts/fetch_ocr_model.py`` reads it too) before every
 use. A missing or changed model, a Tesseract that can't start or a reading
 of nothing never fails the parse: the line keeps ``image_problem`` and the
-import fails only where the name is needed (a PDF without a text export).
+import fails only where the name is needed (a PDF without a card list txt).
 """
 
 import hashlib

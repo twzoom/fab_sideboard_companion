@@ -21,31 +21,31 @@ def fabrary_dir() -> Path:
 
 @pytest.fixture(scope="session")
 def deck1_text_path() -> Path:
-    """Return the path of Deck 1's text export (Zyggy Starlight, CC)."""
+    """Return the path of Deck 1's card list txt (Zyggy Starlight, CC)."""
     return FABRARY_DIR / "deck1.txt"
 
 
 @pytest.fixture(scope="session")
 def deck1_text(deck1_text_path: Path) -> str:
-    """Return Deck 1's text export."""
+    """Return Deck 1's card list txt."""
     return deck1_text_path.read_text(encoding="utf-8")
 
 
 @pytest.fixture(scope="session")
 def deck1_pdf_path() -> Path:
-    """Return the path of Deck 1's redacted PDF export (22 matchups)."""
+    """Return the path of Deck 1's redacted decklist registration pdf (22 matchups)."""
     return FABRARY_DIR / "deck1.pdf"
 
 
 @pytest.fixture(scope="session")
 def sage_pdf_path() -> Path:
-    """Return the path of the Silver Age deck's redacted PDF export (4 matchups)."""
+    """Return the path of the Silver Age deck's redacted decklist registration pdf (4 matchups)."""
     return FABRARY_DIR / "sage.pdf"
 
 
 @pytest.fixture(scope="session")
 def cindra_pdf_path() -> Path:
-    """Return the path of the Cindra PDF export (decklist overflows to page 2)."""
+    """Return the path of the Cindra decklist registration pdf (decklist overflows to page 2)."""
     return FABRARY_DIR / "cindra_overflow.pdf"
 
 
@@ -78,19 +78,19 @@ def name_image_unknown_pdf_path() -> Path:
 
 @pytest.fixture(scope="session")
 def cindra_text() -> str:
-    """Return the Cindra deck's text export (80 cards, CC)."""
+    """Return the Cindra deck's card list txt (80 cards, CC)."""
     return (FABRARY_DIR / "cindra_overflow.txt").read_text(encoding="utf-8")
 
 
 @pytest.fixture(scope="session")
 def levia_pdf_path() -> Path:
-    """Return the path of Deck 2's PDF export (Levia, Demi-Hero, no matchups)."""
+    """Return the path of Deck 2's decklist registration pdf (Levia, Demi-Hero, no matchups)."""
     return FABRARY_DIR / "levia.pdf"
 
 
 @pytest.fixture(scope="session")
 def soul_pdf_path() -> Path:
-    """Return the path of a Levia PDF export with the purple Soul of Existence."""
+    """Return the path of a Levia decklist registration pdf with the purple Soul of Existence."""
     return FABRARY_DIR / "soul_of_existence.pdf"
 
 
@@ -112,25 +112,25 @@ def db_without_soul(pinned_card_db: CardDatabase) -> CardDatabase:
 
 @pytest.fixture(scope="session")
 def soul_text() -> str:
-    """Return the text export of the Soul of Existence deck (writes "(purple)")."""
+    """Return the card list txt of the Soul of Existence deck (writes "(purple)")."""
     return (FABRARY_DIR / "soul_of_existence.txt").read_text(encoding="utf-8")
 
 
 @pytest.fixture(scope="session")
 def deck2_text_path() -> Path:
-    """Return the path of Deck 2's text export (Levia, no matchups)."""
+    """Return the path of Deck 2's card list txt (Levia, no matchups)."""
     return FABRARY_DIR / "deck2.txt"
 
 
 @pytest.fixture(scope="session")
 def deck2_text(deck2_text_path: Path) -> str:
-    """Return Deck 2's text export (its name line ends in an emoji)."""
+    """Return Deck 2's card list txt (its name line ends in an emoji)."""
     return deck2_text_path.read_text(encoding="utf-8")
 
 
 @pytest.fixture(scope="session")
 def sage_text(fabrary_dir: Path) -> str:
-    """Return the Silver Age text export (Fai, 55 cards, names with colons)."""
+    """Return the Silver Age card list txt (Fai, 55 cards, names with colons)."""
     return (fabrary_dir / "sage.txt").read_text(encoding="utf-8")
 
 

@@ -289,9 +289,9 @@ Deck cards
 """
 
 
-def test_parsed_summary_of_a_text_export(db: CardDatabase) -> None:
+def test_parsed_summary_of_a_card_list_txt(db: CardDatabase) -> None:
     summary = views.parsed_summary(parse_exports(db, text=TEXT), db)
-    assert summary.sources == "text"
+    assert summary.sources == "card list txt"
     assert summary.has_text
     assert summary.name == "Test <deck>"
     assert summary.hero == "Dorinthea Ironsong"

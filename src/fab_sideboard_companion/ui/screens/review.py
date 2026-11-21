@@ -81,12 +81,12 @@ def _has_pdf(staged: StagedSync) -> bool:
 
 def _sources(staged: StagedSync) -> str:
     if _has_text() and _has_pdf(staged):
-        return "Text export and PDF export"
-    return "Text export only" if _has_text() else "PDF export only"
+        return "Card list txt and decklist registration pdf"
+    return "Card list txt only" if _has_text() else "Decklist registration pdf only"
 
 
 def _name_source() -> str:
-    return "from the text export" if _has_text() else "from the hero"
+    return "from the card list txt" if _has_text() else "from the hero"
 
 
 def _notes(staged: StagedSync) -> None:
@@ -262,8 +262,8 @@ def _draw_new(staged: StagedSync) -> None:
         _notes(staged)
     else:
         st.info(
-            "No PDF export, so every card starts in main. Mark the sideboard cards "
-            "here, or cancel and read the PDF export too: its matchups give the split."
+            "No decklist registration pdf, so every card starts in main. Mark the sideboard cards "
+            "here, or cancel and read the decklist registration pdf too: its matchups give the split."
         )
         _notes(staged)
     decklist = split_editor.corrected(staged)

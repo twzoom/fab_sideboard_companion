@@ -1,0 +1,463 @@
+"""Scripted PR flow for issue branches: `test`, `open`, `merge`, `cleanup` and `sweep`.
+
+Run from the main checkout: `uv run --no-project .claude/scripts/pr_flow.py <cmd> <issue number> ...`.
+The worktree is `.claude/worktrees/<n>`; the branch is the single local `issue/<n>-*` branch.
+Success prints one line (`sweep`: one per issue) and exits 0; failure prints one line naming the step and
+the tool's error, exit 1.
+
+`test` and `merge` can run past the Bash tool's 10-minute limit, so the orchestrator runs them in the
+background.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any, NoReturn, TextIO
+
+RECORD = "fab-full-suite-ok"
+MERGE_LABELS = ("merge:auto", "merge:manual")
+# `merge` refuses PRs touching these, whatever the label.
+PROTECTED_PATHS = (
+    "src/fab_sideboard_companion/ui/",
+    "src/fab_sideboard_companion/pdf/templates/",
+)
+NO_CHECKS_WAIT = 120  # seconds to wait for CI to report its first check
+NO_CHECKS_POLL = 10
+
+
+class FlowError(Exception):
+    """A step failed; the message names the step and the tool's error."""
+
+
+def fail(step: str, detail: str) -> NoReturn:
+    """Raise FlowError with the one-line message `<step> failed: <detail>`."""
+    message = f"{step} failed: {detail}"
+    raise FlowError(message)
+
+
+def run_raw(
+    args: list[str],
+    env: dict[str, str] | None = None,
+    cwd: Path | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Run `args` and return the result, whatever the exit code."""
+    return subprocess.run(
+        args,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=None if env is None else {**os.environ, **env},
+        cwd=cwd,
+        check=False,
+    )
+
+
+def run(
+    step: str,
+    args: list[str],
+    env: dict[str, str] | None = None,
+    cwd: Path | None = None,
+    *,
+    prefer_stdout: bool = False,
+) -> str:
+    """Run `args` and return its stdout; raise FlowError naming `step` when it exits non-zero."""
+    result = run_raw(args, env, cwd)
+    if result.returncode != 0:
+        streams = (
+            (result.stdout, result.stderr)
+            if prefer_stdout
+            else (result.stderr, result.stdout)
+        )
+        lines = (streams[0] or streams[1] or "").strip().splitlines()
+        fail(step, lines[-1] if lines else f"exit {result.returncode}")
+    return result.stdout
+
+
+def project_root() -> Path:
+    """Return the main checkout: `CLAUDE_PROJECT_DIR`, else the parent of the git common dir (works inside a worktree)."""
+    env = os.environ.get("CLAUDE_PROJECT_DIR")
+    if env:
+        return Path(env)
+    common = run(
+        "git rev-parse",
+        ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+    ).strip()
+    return Path(common).parent
+
+
+def issue_branches(root: Path, number: int) -> list[str]:
+    """Return the local `issue/<number>-*` branches."""
+    out = run(
+        "find branch",
+        [
+            "git",
+            "-C",
+            str(root),
+            "branch",
+            "--list",
+            f"issue/{number}-*",
+            "--format=%(refname:short)",
+        ],
+    )
+    return out.split()
+
+
+def find_branch(root: Path, number: int) -> str:
+    """Return the single local `issue/<number>-*` branch."""
+    branches = issue_branches(root, number)
+    if len(branches) != 1:
+        fail(
+            "find branch",
+            f"expected one issue/{number}-* branch, found {len(branches)}",
+        )
+    return branches[0]
+
+
+def worktree(root: Path, number: int) -> Path:
+    """Return the issue's worktree path."""
+    path = root / ".claude" / "worktrees" / str(number)
+    if not path.is_dir():
+        fail("find worktree", f"{path} does not exist")
+    return path
+
+
+def require_clean(wt: Path) -> None:
+    """Refuse a worktree with uncommitted changes."""
+    if run("git status", ["git", "-C", str(wt), "status", "--porcelain"]).strip():
+        fail("git status", f"worktree {wt} is dirty")
+
+
+def record_path(wt: Path) -> Path:
+    """Return the full-suite record file, inside the worktree's own git dir (never committed)."""
+    git_dir = run(
+        "git dir", ["git", "-C", str(wt), "rev-parse", "--absolute-git-dir"]
+    ).strip()
+    return Path(git_dir) / RECORD
+
+
+def cmd_test(root: Path, number: int) -> str:
+    """Run the full suite in the worktree and record the head SHA on success."""
+    wt = worktree(root, number)
+    require_clean(wt)
+    record = record_path(wt)
+    record.unlink(missing_ok=True)
+    head = run(
+        "git rev-parse HEAD", ["git", "-C", str(wt), "rev-parse", "HEAD"]
+    ).strip()
+    run(
+        "full suite",
+        ["uv", "run", "--directory", str(wt), "pytest", "-m", "slow or not slow", "-q"],
+        env={"FAB_REQUIRE_CARD_DATA": "1"},
+        prefer_stdout=True,
+    )
+    record.write_text(head, encoding="utf-8")
+    return f"#{number}: full suite passed at {head[:8]}"
+
+
+def issue_info(root: Path, number: int) -> tuple[str, list[str]]:
+    """Return the issue's title and its merge labels."""
+    out = run(
+        "gh issue view",
+        [
+            "gh",
+            "issue",
+            "view",
+            str(number),
+            "--json",
+            "title,labels",
+            "--jq",
+            '.title, (.labels[].name | select(startswith("merge:")))',
+        ],
+        cwd=root,
+    )
+    if not out.strip():
+        fail("gh issue view", f"no title returned for issue #{number}")
+    title, *labels = out.splitlines()
+    return title, labels
+
+
+def cmd_open(root: Path, number: int, body: str) -> str:
+    """Push the branch, create the PR against main and copy the merge label to it."""
+    wt = worktree(root, number)
+    branch = find_branch(root, number)
+    require_clean(wt)
+    title, labels = issue_info(root, number)
+    found = [label for label in labels if label in MERGE_LABELS]
+    if len(found) != 1:
+        fail(
+            "merge label",
+            f"issue #{number} needs exactly one of {', '.join(MERGE_LABELS)}",
+        )
+    run("git push", ["git", "-C", str(root), "push", "-u", "origin", branch])
+    url = run(
+        "gh pr list",
+        [
+            "gh",
+            "pr",
+            "list",
+            "--head",
+            branch,
+            "--state",
+            "open",
+            "--json",
+            "url",
+            "--jq",
+            ".[0].url // empty",
+        ],
+        cwd=root,
+    ).strip()
+    if not url:
+        created = run(
+            "gh pr create",
+            [
+                "gh",
+                "pr",
+                "create",
+                "--base",
+                "main",
+                "--head",
+                branch,
+                "--title",
+                f"#{number}: {title}",
+                "--body-file",
+                str(Path(body).resolve()),
+            ],
+            cwd=root,
+        )
+        url = created.strip().splitlines()[-1]
+    run("gh pr edit", ["gh", "pr", "edit", url, "--add-label", found[0]], cwd=root)
+    return url
+
+
+def lookup_pr(root: Path, branch: str) -> dict[str, Any] | None:
+    """Return the PR of `branch` (open first, then merged, then any), or None."""
+    out = run(
+        "gh pr list",
+        [
+            "gh",
+            "pr",
+            "list",
+            "--head",
+            branch,
+            "--state",
+            "all",
+            "--json",
+            "number,state,headRefOid,baseRefName,labels,url",
+        ],
+        cwd=root,
+    )
+    prs: list[dict[str, Any]] = json.loads(out or "[]")
+    for state in ("OPEN", "MERGED"):
+        for pr in prs:
+            if pr["state"] == state:
+                return pr
+    return prs[0] if prs else None
+
+
+def find_pr(root: Path, branch: str) -> dict[str, Any]:
+    """Return the PR of `branch`; fail when there is none."""
+    pr = lookup_pr(root, branch)
+    if pr is None:
+        fail("find PR", f"no pull request for {branch}")
+    return pr
+
+
+def checks_pass(root: Path, pr_number: int) -> None:
+    """Wait for CI; retry while no checks are reported yet, then fail on a red check."""
+    deadline = time.monotonic() + NO_CHECKS_WAIT
+    while True:
+        result = run_raw(
+            ["gh", "pr", "checks", str(pr_number), "--watch", "--fail-fast"], cwd=root
+        )
+        if result.returncode == 0:
+            return
+        text = f"{result.stdout}\n{result.stderr}"
+        if "no checks reported" not in text or time.monotonic() > deadline:
+            lines = text.strip().splitlines()
+            fail("CI checks", lines[-1] if lines else f"exit {result.returncode}")
+        time.sleep(NO_CHECKS_POLL)
+
+
+def cmd_merge(root: Path, number: int) -> str:
+    """Squash-merge a `merge:auto` PR once the gates pass, then clean up."""
+    wt = worktree(root, number)
+    pr = find_pr(root, find_branch(root, number))
+    num, head = pr["number"], pr["headRefOid"]
+    if pr["state"] != "OPEN":
+        fail("merge", f"PR #{num} is {pr['state']}, not OPEN")
+    if "merge:auto" not in [label["name"] for label in pr["labels"]]:
+        fail("merge", f"PR #{num} is not labeled merge:auto")
+    if pr["baseRefName"] != "main":
+        fail("merge", f"PR #{num} is based on {pr['baseRefName']}, not main")
+    run("git fetch", ["git", "-C", str(root), "fetch", "origin"])
+    contains = run_raw(
+        ["git", "-C", str(root), "merge-base", "--is-ancestor", "origin/main", head]
+    )
+    if contains.returncode not in {0, 1}:
+        fail("git merge-base", (contains.stderr.strip().splitlines() or ["error"])[-1])
+    if contains.returncode == 1:
+        fail(
+            "merge",
+            f"PR #{num} does not contain origin/main: merge origin/main into the "
+            "branch (no rebase, no force-push), push, and re-run test",
+        )
+    record = record_path(wt)
+    if not record.is_file() or record.read_text(encoding="utf-8").strip() != head:
+        fail("merge", f"no full-suite record for head {head[:8]}: run test first")
+    files = run("gh pr diff", ["gh", "pr", "diff", str(num), "--name-only"], cwd=root)
+    touched = [f for f in files.splitlines() if f.startswith(PROTECTED_PATHS)]
+    if touched:
+        fail("merge", f"PR #{num} touches {touched[0]}: needs the owner (merge:manual)")
+    checks_pass(root, num)
+    run(
+        "gh pr merge",
+        ["gh", "pr", "merge", str(num), "--squash", "--match-head-commit", head],
+        cwd=root,
+    )
+    try:
+        cleaned = cmd_cleanup(root, number)
+    except FlowError as error:
+        return f"#{number}: merged PR #{num}; cleanup skipped: {error}"
+    return f"#{number}: merged PR #{num}; {cleaned}"
+
+
+def cmd_cleanup(root: Path, number: int) -> str:
+    """Remove a merged issue's worktree, branches and plans; never drop unpushed work."""
+    branch = find_branch(root, number)
+    pr = find_pr(root, branch)
+    if pr["state"] != "MERGED":
+        fail("cleanup", f"PR #{pr['number']} is {pr['state']}, not MERGED")
+    local = run("git rev-parse", ["git", "-C", str(root), "rev-parse", branch]).strip()
+    if local != pr["headRefOid"]:
+        fail("cleanup", f"{branch} has commits that were not pushed: skipped")
+    wt = root / ".claude" / "worktrees" / str(number)
+    if wt.is_dir():
+        require_clean(wt)
+        run(
+            "git worktree remove",
+            ["git", "-C", str(root), "worktree", "remove", str(wt)],
+        )
+    run("git branch -D", ["git", "-C", str(root), "branch", "-D", branch])
+    remote = run(
+        "git ls-remote",
+        ["git", "-C", str(root), "ls-remote", "--heads", "origin", branch],
+    )
+    if remote.strip():
+        run(
+            "git push --delete",
+            ["git", "-C", str(root), "push", "origin", "--delete", branch],
+        )
+    for plan in (root / ".claude" / "plans").glob(f"{number}-*.md"):
+        plan.unlink()
+    run("git fetch", ["git", "-C", str(root), "fetch", "origin"])
+    current = run(
+        "git branch", ["git", "-C", str(root), "branch", "--show-current"]
+    ).strip()
+    dirty = run("git status", ["git", "-C", str(root), "status", "--porcelain"]).strip()
+    if current == "main" and not dirty:
+        run("git pull", ["git", "-C", str(root), "pull", "--ff-only"])
+        return f"#{number}: cleaned up, main updated"
+    return f"#{number}: cleaned up, main checkout not updated (not on a clean main)"
+
+
+def issue_numbers(root: Path) -> list[int]:
+    """Return the issues that have a worktree folder or a local issue branch."""
+    numbers: set[int] = set()
+    folder = root / ".claude" / "worktrees"
+    if folder.is_dir():
+        numbers.update(int(p.name) for p in folder.iterdir() if p.name.isdigit())
+    out = run(
+        "find branches",
+        [
+            "git",
+            "-C",
+            str(root),
+            "branch",
+            "--list",
+            "issue/*",
+            "--format=%(refname:short)",
+        ],
+    )
+    for name in out.split():
+        match = re.match(r"issue/(\d+)-", name)
+        if match:
+            numbers.add(int(match.group(1)))
+    return sorted(numbers)
+
+
+def cmd_sweep(root: Path) -> str:
+    """Clean up every issue whose PR is merged; one line per issue."""
+    lines = []
+    for number in issue_numbers(root):
+        branches = issue_branches(root, number)
+        if not branches:
+            continue
+        try:
+            pr = lookup_pr(root, find_branch(root, number))
+        except FlowError as error:
+            lines.append(f"#{number}: skipped, {error}")
+            continue
+        if pr is None or pr["state"] != "MERGED":
+            continue
+        try:
+            lines.append(cmd_cleanup(root, number))
+        except FlowError as error:
+            lines.append(f"#{number}: skipped, {error}")
+    return "\n".join(lines) or "nothing to clean"
+
+
+def emit(stream: TextIO, text: str) -> None:
+    """Write `text` and a newline as UTF-8 bytes (the Windows locale is cp1252)."""
+    stream.buffer.write((text + "\n").encode("utf-8"))
+    stream.buffer.flush()
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build the command line parser."""
+    parser = argparse.ArgumentParser(description="Scripted PR flow for issue branches.")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    helps = {
+        "test": "run the full suite in the worktree and record the head SHA",
+        "open": "push the branch, open the PR and label it",
+        "merge": "squash-merge a merge:auto PR once the gates pass, then clean up",
+        "cleanup": "remove a merged issue's worktree, branches and plans",
+    }
+    for name, text in helps.items():
+        command = sub.add_parser(name, help=text)
+        command.add_argument("number", type=int)
+        if name == "open":
+            command.add_argument(
+                "--body", required=True, help="file with the PR description"
+            )
+    sub.add_parser("sweep", help="clean up every issue whose PR is merged")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the command; print the result and return the exit code."""
+    args = build_parser().parse_args(argv)
+    try:
+        root = project_root()
+        if args.cmd == "sweep":
+            line = cmd_sweep(root)
+        elif args.cmd == "open":
+            line = cmd_open(root, args.number, args.body)
+        else:
+            line = {"test": cmd_test, "merge": cmd_merge, "cleanup": cmd_cleanup}[
+                args.cmd
+            ](root, args.number)
+    except FlowError as error:
+        emit(sys.stderr, str(error))
+        return 1
+    emit(sys.stdout, line)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

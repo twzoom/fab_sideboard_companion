@@ -1,11 +1,22 @@
 {
   "permissions": {
     "allow": [
+      "Bash(uv run --no-project .claude/scripts/pr_flow.py *)",
       "Bash(git push -u origin issue/*)",
       "Bash(gh pr create --base main --head issue/*)"
     ]
   },
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/session_queue.py"
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash|PowerShell",

@@ -98,6 +98,11 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
     "S603", # runs git with a fixed argument list
     "S607", # "git" resolved from PATH on purpose
 ]
+".claude/scripts/*.py" = [
+    "INP001", # standalone script run with `uv run --no-project`, not part of a package
+    "S603", # runs git, gh and uv with fixed argument lists
+    "S607", # git, gh and uv resolved from PATH on purpose
+]
 "scripts/*.py" = [
     "INP001", # standalone maintenance scripts, run with `uv run python scripts/...`
 ]

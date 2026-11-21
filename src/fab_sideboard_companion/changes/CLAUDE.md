@@ -26,19 +26,20 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
   holder, no question (another hero: `DeckChoice(LINK_OTHER_HERO, (new deck,), hero_mismatch=HeroMismatch(...))`,
   its `.message` names the deck and both heroes; the new deck takes the link); nothing saved: `NEW_DECK`;
   else `DeckChoice(reason, options, preselected)`: "new deck" first, then decks with `parsed.hero_key` and, when
-  `parsed.stated_format` is set (text export), that format. `open_deck_id` only sets `preselected` when it is an
+  `parsed.stated_format` is set (card list txt), that format. `open_deck_id` only sets `preselected` when it is an
   option (unknown ids ignored). Hero-change support stays in `stage_sync`/`confirm_sync` (and its tests) but is
   hidden: `stage_sync` refuses another hero unless `allow_hero_change=True` (keyword-only, only those tests pass
   it); don't add other-hero decks to the choice.
-- Split mode: a PDF sync of an existing deck passes `keep_split=KEEP or (INFER and the PDF has no matchups)` to
-  `build_deck` (owner 2026-11-17; `split_mode` stays INFER, `split_label` says "kept from your saved split (the PDF
-  has no matchups)"); a new deck always infers (no matchups: everything in main). `StagedSync.split_mode` (None without a PDF), `.pdf_has_matchups` and `.split_label` feed
-  the review. KEEP gives only carry-over notes (dropped like a text sync's): no `UNUSED_SIDEBOARD`/`SIZE_MISMATCH`
-  (owner decision 2026-11-13). The stale check compares `pdf_split_mode` only for a stage with a
-  PDF (`split_mode` set).
+- Split mode: a decklist registration pdf sync of an existing deck passes
+  `keep_split=KEEP or (INFER and the decklist registration pdf has no matchups)` to `build_deck` (owner 2026-11-17;
+  `split_mode` stays INFER, `split_label` says "kept from your saved split (the decklist registration pdf has no
+  matchups)"); a new deck always infers (no matchups: everything in main). `StagedSync.split_mode` (None without a
+  PDF), `.pdf_has_matchups` and `.split_label` feed the review. KEEP gives only carry-over notes (dropped like a card
+  list txt sync's): no `UNUSED_SIDEBOARD`/`SIZE_MISMATCH` (owner decision 2026-11-13). The stale check compares
+  `pdf_split_mode` only for a stage with a PDF (`split_mode` set).
 - `StagedSync.link_warning`: the review's WARNING when an existing deck's own link is replaced (owner
   2026-11-13); `deck_changes()` still lists the plain change line.
-- Sync rules: the review drops the importer's `NEW_CARD`/`COUNT_CHANGED` split notes (the diff repeats them). A PDF-only
-  sync never changes name or format; a hero change clears the stored loadout choice; a final decklist equal to
+- Sync rules: the review drops the importer's `NEW_CARD`/`COUNT_CHANGED` split notes (the diff repeats them).
+  A registration-pdf-only sync never changes name or format; a hero change clears the stored loadout choice; a final decklist equal to
   the last approved one adds no version. A loadout choice must make `derive_default` equip exactly the chosen
   items (non-empty, nothing dropped or ignored), and a `NeedsChoice` without a choice is refused.

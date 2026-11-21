@@ -98,7 +98,7 @@ TWO_WEAPONS = """1x Talishar, the Lost Prince
 
 
 def text_export(**fields: Unpack[TextFields]) -> str:
-    """Return a text export of sample cards: Talishar and 8 deck cards."""
+    """Return a card list txt of sample cards: Talishar and 8 deck cards."""
     name = fields.get("name", "Test deck")
     hero = fields.get("hero", "Dorinthea Ironsong")
     fmt = fields.get("fmt", "Classic Constructed")
@@ -272,7 +272,7 @@ def test_sync_target(session: Session, db: CardDatabase) -> None:
     make_gravy_deck(session, db, "Gravy")
 
     # No deck holds the link (or there is none): new deck or a deck with the
-    # hero and the text export's format (beta's own link doesn't matter).
+    # hero and the card list txt's format (beta's own link doesn't matter).
     options = (NEW_OPTION, saved(alpha, "Alpha"), saved(beta, "beta"))
     no_match = DeckChoice(ChoiceReason.NO_MATCH, options)
     assert pick_target(session, with_link) == no_match
@@ -288,7 +288,7 @@ def test_sync_target(session: Session, db: CardDatabase) -> None:
         ChoiceReason.NO_MATCH, (NEW_OPTION, saved(sage, "Silver", Format.SAGE))
     )
 
-    # PDF only: it states no format, so every deck with the hero is listed.
+    # decklist registration pdf only: it states no format, so every deck with the hero is listed.
     assert pick_target(session, pdf_only) == DeckChoice(
         ChoiceReason.NO_LINK, (*options, saved(sage, "Silver", Format.SAGE))
     )
@@ -301,7 +301,7 @@ def test_sync_target(session: Session, db: CardDatabase) -> None:
     assert only_new.deck_options == ()
 
     # A saved deck holds the link: that deck, whatever is open, even when the
-    # text export states another format (a staged format change).
+    # card list txt states another format (a staged format change).
     gamma = make_deck(session, db, "Gamma", link=LINK)
     assert pick_target(session, with_link) == SyncTarget(gamma)
     assert pick_target(session, with_link, alpha) == SyncTarget(gamma)
@@ -559,11 +559,14 @@ def test_pdf_without_matchups_has_its_own_label(
     assert staged.split_mode is PdfSplitMode.INFER
     assert not staged.pdf_has_matchups
     assert staged.split_label == (
-        "Split: kept from your saved split (the PDF has no matchups)"
+        "Split: kept from your saved split (the decklist registration pdf has no matchups)"
     )
     assert not staged.diff.moves
     new = stage_sync(session, db, pdf_parsed(), NEW_DECK)
-    assert new.split_label == "Split: the PDF has no matchups, everything in main"
+    assert (
+        new.split_label
+        == "Split: the decklist registration pdf has no matchups, everything in main"
+    )
     with_matchups = stage_sync(session, db, pdf_parsed(SINK_SIDE), NEW_DECK)
     assert with_matchups.pdf_has_matchups
     text_only = stage_sync(session, db, text_parsed(db), SyncTarget(deck_id))
@@ -1137,7 +1140,7 @@ def test_rollback_leaves_nothing(
 def _import_deck1_text(
     session: Session, db: CardDatabase
 ) -> tuple[sync.SyncResult, dict[CardKey, int]]:
-    """Import Deck 1's text export as a new deck (all main); commit."""
+    """Import Deck 1's card list txt as a new deck (all main); commit."""
     text = (FABRARY_DIR / "deck1.txt").read_text(encoding="utf-8")
     staged = stage_sync(session, db, parse_exports(db, text=text), NEW_DECK)
     assert isinstance(staged.loadout, NeedsChoice)
@@ -1220,4 +1223,7 @@ def test_first_import_pdf_without_matchups_all_main(
 ) -> None:
     staged = stage_sync(session, db, pdf_parsed(), NEW_DECK)
     assert not staged.decklist.side_cards
-    assert staged.split_label == "Split: the PDF has no matchups, everything in main"
+    assert (
+        staged.split_label
+        == "Split: the decklist registration pdf has no matchups, everything in main"
+    )

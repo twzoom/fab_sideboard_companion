@@ -1,4 +1,4 @@
-"""The import box (board 3): paste the text export and/or drop the PDF export."""
+"""The import box (board 3): paste the card list txt and/or drop the decklist registration pdf."""
 
 import streamlit as st
 
@@ -52,8 +52,9 @@ def draw(*, first_import: bool = False) -> None:
     if first_import:
         st.subheader("Import your first deck")
         st.write(
-            "Export the deck from Fabrary, then paste its text export, drop its PDF "
-            "export, or give both. Nothing is saved until you confirm the review."
+            'In Fabrary, use "Copy card list" and paste the card list txt, drop the '
+            'decklist registration pdf ("Print registration sheet"), '
+            "or give both. Nothing is saved until you confirm the review."
         )
     else:
         st.title("Import or sync a deck")
@@ -61,17 +62,17 @@ def draw(*, first_import: bool = False) -> None:
     show_failure()
     left, right = st.columns(2, gap="large")
     with left:
-        st.text_area("Text export", height=300, key=state.IMPORT_TEXT)
-        st.caption("From Fabrary: Export, then Copy as text.")
+        st.text_area("Card list txt", height=300, key=state.IMPORT_TEXT)
+        st.caption('From Fabrary: "Copy card list".')
     with right:
         st.file_uploader(
-            "PDF export, or the text export as a .txt file",
+            "Decklist registration pdf, or the card list txt as a .txt file",
             type=["pdf", "txt"],
             key=upload_key(),
         )
         st.caption(
-            "Optional. A PDF also gives the main/sideboard split (per the deck's "
-            "PDF split mode). A dropped .txt file counts as the text export. "
+            "Optional. A decklist registration pdf also gives the main/sideboard split (per the deck's "
+            "PDF split mode). A dropped .txt file counts as the card list txt. "
             "Limit 2 MB."
         )
     file = dropped()
@@ -80,7 +81,7 @@ def draw(*, first_import: bool = False) -> None:
         st.error(plain(too_big))
     text = state.text(state.IMPORT_TEXT) or ""
     st.caption(
-        "Give the text export, the PDF export, or both (they must be of the same "
+        "Give the card list txt, the decklist registration pdf, or both (they must be of the same "
         "deck version). Nothing is saved until you confirm the review."
     )
     nothing = not text.strip() and file is None

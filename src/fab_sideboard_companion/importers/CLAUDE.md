@@ -29,7 +29,7 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   `parse_pdf_pages` alone does no OCR. Resolution (`deck._pictured_versions`): candidates are non-WinAnsi names
   fitting the column's pitch and kind; the reading must equal exactly one after `normalize_name` (accents,
   case, apostrophes/dashes, spaces), else fail naming page/column/line. Never guess, never fuzzy-match. With a
-  text export `compare_decklists` uses the reading as a cross-check (unread: the one such text name).
+  Card list txt `compare_decklists` uses the reading as a cross-check (unread: the one such text name).
 - OCR model: `data/ocr/eng.traineddata`, committed (`-text`), pinned only in `data/ocr/model.sha256`
   (`check_model` hashes it before every use; `scripts/fetch_ocr_model.py` restores it). tesserocr is a native
   library imported only in `name_images._start_tesseract` (never at module level: a broken install must fail
@@ -37,12 +37,12 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   render: compare normalized names in tests, never raw OCR text.
 - Fabrary exports to a deck: `importers/fabrary/deck.py` `deck_from_exports(db, text=, pdf=, previous=,
   keep_split=)` -> `ImportedDeck`; errors are `FabraryDeckError(.errors)`. With both exports the text decklist is
-  used and the PDF only for its matchups (caller ran `compare_decklists` and `check_cards`). `keep_split` (a deck in
+  used and the decklist registration pdf only for its matchups (caller ran `compare_decklists` and `check_cards`). `keep_split` (a deck in
   PDF split mode KEEP; needs `previous`) carries `previous` over with a PDF too: matchup lines are still checked,
   but give neither the split nor size notes. Cut sheet names never prefix-match a
   back face. Every test that loads the downloaded card DB (`pinned_card_db` fixture) is marked slow; the
   `db_without_soul` fixture stands in for card data older than an export. `pdf_card_db` (`tests/conftest.py`) is
-  the real data with Cindra and Kunai of Retribution made CC legal: Cindra became a Living Legend, so a PDF alone
+  the real data with Cindra and Kunai of Retribution made CC legal: Cindra became a Living Legend, so a decklist registration pdf alone
   (format inferred from the hero) no longer imports the Cindra and name-image fixtures; tests about reading those
   PDFs use it.
 - Card names (owner decision 2026-11-15): exact name first, else a loose match (`cards.names.loose_name`: case,
@@ -53,4 +53,4 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   Exports that differ stop the import; `previous` is used without a PDF, or with one when `keep_split`. Don't keep
   `read_pdf_pages` output. `parse_exports` ends with a dry build (no `previous`), so input errors fail at parse and
   `build_deck` only on `previous`; it also gives `ParsedExports.hero_key` (the resolved hero card) for the sync's
-  target pick. `stated_format` is the text export's format, None for a PDF alone (an inferred format is not stated).
+  target pick. `stated_format` is the card list txt's format, None for a decklist registration pdf alone (an inferred format is not stated).

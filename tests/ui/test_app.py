@@ -56,12 +56,12 @@ def click(app: AppTest, label: str) -> AppTest:
 
 
 def read_text(app: AppTest, name: str) -> AppTest:
-    """Paste a fixture text export into the import box and read it."""
+    """Paste a fixture card list txt into the import box and read it."""
     return paste_text(app, (FABRARY / name).read_text(encoding="utf-8"))
 
 
 def paste_text(app: AppTest, text: str) -> AppTest:
-    """Paste a text export into the import box and read it."""
+    """Paste a card list txt into the import box and read it."""
     app.text_area(key=state.IMPORT_TEXT).input(text).run()
     return click(app, "Read exports")
 
@@ -287,7 +287,7 @@ def answer_loadout(app: AppTest, button: str) -> AppTest:
 
 
 def create_cindra() -> AppTest:
-    """Start the app and create the Cindra deck from its text export."""
+    """Start the app and create the Cindra deck from its card list txt."""
     app = read_text(start(), "cindra_overflow.txt")
     app = click(answer_loadout(app, "Create deck"), "Create deck")
     assert [s.value for s in app.success] == ["Created Finalizing Deck."]
@@ -303,7 +303,7 @@ def test_import_failure_lists_the_problems(pinned_card_db: CardDatabase) -> None
     text = text.replace(soul, soul + unknown)
     app = paste_text(start(), text)
     body = app.error[0].value
-    assert body.startswith("**The text export can't be imported:**")
+    assert body.startswith("**The card list txt can't be imported:**")
     assert "line 6: unknown card: Boneseer Skullcrown" in body
     assert [e.label for e in app.main.expander] == ["Show all 9 problems"]
     assert [t.value for t in app.title] == ["Import or sync a deck"]

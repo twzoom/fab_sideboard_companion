@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from sqlalchemy import Engine
 
 LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
-"""The placeholder deck link of the sample text export (``conftest``)."""
+"""The placeholder deck link of the sample card list txt (``conftest``)."""
 HERO = CardKey("Dorinthea Ironsong")
 SINK = CardKey("Sink Below", Pitch.RED)
 TALISHAR = CardKey("Talishar, the Lost Prince")
@@ -141,7 +141,7 @@ def test_choice_offers_same_hero_decks(
     assert [o.deck_name for o in choice.deck_options] == ["Test deck"]
 
 
-def test_dropped_text_file_is_the_text_export(
+def test_dropped_text_file_is_the_card_list_txt(
     library: services.Library, text_export: Callable[..., str]
 ) -> None:
     data = text_export().encode()
@@ -168,7 +168,7 @@ def test_dropped_file_over_two_megabytes_is_refused_unread(
 def test_bad_text_fails_with_the_line(library: services.Library) -> None:
     with pytest.raises(ImportFailedError) as caught:
         services.parse_inputs("Name: x\nHero: Nobody At All\n", None)
-    assert caught.value.reason.startswith("The text export can't be imported")
+    assert caught.value.reason.startswith("The card list txt can't be imported")
 
 
 # --- Deck page -----------------------------------------------------------------------

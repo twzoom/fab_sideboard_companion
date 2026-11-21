@@ -30,7 +30,7 @@ PDF_FIXTURES = (
 
 
 def parse_cards(text: str) -> Counter[CardKey]:
-    """Count the cards of a text export."""
+    """Count the cards of a card list txt."""
     return Counter(parse_text_export(text).cards)
 
 
@@ -83,10 +83,10 @@ def test_no_real_deck_links(fabrary_dir: Path) -> None:
     assert PLACEHOLDER_ID in (fabrary_dir / "deck1.txt").read_text(encoding="utf-8")
 
 
-def test_split_totals_match_text_export(
+def test_split_totals_match_card_list_txt(
     deck1_text: str, deck1_split_counts: tuple[Counter[CardKey], Counter[CardKey]]
 ) -> None:
-    """Main + side per card equals the text export's count; the side is exact."""
+    """Main + side per card equals the card list txt's count; the side is exact."""
     main, side = deck1_split_counts
     assert main + side == parse_cards(deck1_text)
     assert sum(main.values()) == 70

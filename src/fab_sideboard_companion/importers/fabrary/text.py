@@ -29,8 +29,8 @@ PITCH_WORDS: Mapping[str, Pitch] = MappingProxyType(
         "purple": Pitch.PURPLE,
     }
 )
-"""Color words of card lines (matched case-insensitively). The text export
-writes the pitch-4 card as ``1x Soul of Existence (purple)``; the PDF export
+"""Color words of card lines (matched case-insensitively). The card list txt
+writes the pitch-4 card as ``1x Soul of Existence (purple)``; the decklist registration pdf
 prints it with "(Blue)" or no color instead (see ``pdf.PURPLE_CARD_NAMES``)."""
 
 FORMAT_NAMES: Mapping[str, Format] = MappingProxyType(
@@ -58,7 +58,7 @@ _HEADER_KEYS = ("name", "hero", "format")
 
 
 class FabraryTextError(ValueError):
-    """A text export could not be parsed; ``errors`` lists every problem found."""
+    """A card list txt could not be parsed; ``errors`` lists every problem found."""
 
     def __init__(self, errors: list[str]) -> None:
         """Join the problems into the message."""
@@ -82,7 +82,7 @@ class CardLine(BaseModel):
 
 
 class FabraryTextExport(BaseModel):
-    """A parsed text export.
+    """A parsed card list txt.
 
     ``hero`` is the hero's name as written (heroes are pitchless; resolve it
     through the card database). ``deck_link`` is the 26-character deck id, or
@@ -133,7 +133,7 @@ def parse_deck_link(text_or_url: str) -> str:
 def split_color(rest: str) -> tuple[str, Pitch]:
     """Split ``"Name (red)"`` into name and pitch; no known color is white.
 
-    Colors are matched case-insensitively (the PDF export capitalizes them).
+    Colors are matched case-insensitively (the decklist registration pdf capitalizes them).
     """
     match = _COLOR.fullmatch(rest)
     if match and match["color"].casefold() in PITCH_WORDS:
@@ -254,7 +254,7 @@ def _check_headers(parser: _Parser) -> Format | None:
 
 
 def parse_text_export(text: str) -> FabraryTextExport:
-    """Parse a Fabrary text export.
+    """Parse a Fabrary card list txt.
 
     Blank lines, unknown section headings (a line after a blank line and right
     before a card line), CRLF line endings and surrounding whitespace are

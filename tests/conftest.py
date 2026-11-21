@@ -67,7 +67,7 @@ CINDRA_CARDS = frozenset({CINDRA, "Kunai of Retribution"})
 def pdf_card_db(pinned_card_db: CardDatabase) -> CardDatabase:
     """Return the downloaded card data from before Cindra became a Living Legend.
 
-    The Cindra and name-image PDF fixtures are Cindra decks. A PDF alone takes
+    The Cindra and name-image PDF fixtures are Cindra decks. A decklist registration pdf alone takes
     its format from the hero's legality, so once Cindra became a Living Legend
     (legal in no format per the legality data) those exports no longer import alone,
     which is not what those tests are about. Here Cindra and her weapon are

@@ -32,7 +32,7 @@ Rules (spec "Deck import & sync", owner decisions 2026-11-13):
   last approved version; of the importer's split notes only ``UNUSED_SIDEBOARD`` and
   ``SIZE_MISMATCH`` are kept (the diff repeats the others; ``KEEP`` gives
   none of the two, the matchups don't judge a kept split).
-* **Deck facts**: a text export's name and format replace the deck's; a
+* **Deck facts**: a card list txt's name and format replace the deck's; a
   PDF-only sync keeps both, even with another hero (a new deck from a PDF
   alone gets the hero's name and inferred format). Hero, name and format
   changes are staged and applied on confirm. A hero change clears the stored
@@ -186,7 +186,7 @@ class ChoiceReason(StrEnum):
     NO_MATCH = "no_match"
     """No saved deck holds the export's link."""
     NO_LINK = "no_link"
-    """The export has no link (a PDF, or a text export without one)."""
+    """The export has no link (a PDF, or a card list txt without one)."""
     LINK_OTHER_HERO = "link_other_hero"
     """A saved deck holds the export's link but has another hero: the only
     answer is "new deck" (``DeckChoice.hero_mismatch`` says which deck)."""
@@ -294,7 +294,7 @@ def pick_target(
     another hero there, a ``LINK_OTHER_HERO`` choice whose only option is "new
     deck" (confirming it moves the link to the new deck by the link rule).
     Nothing saved: a new deck, no question. Otherwise a ``DeckChoice``: "new deck" or a saved deck with the
-    import's hero and, when the exports state one (a text export), its
+    import's hero and, when the exports state one (a card list txt), its
     format; a PDF-only import lists every deck with the hero. With no such
     deck the only option is "new deck". ``open_deck_id`` only preselects that
     deck in the dropdown when it is an option (an unknown id is ignored); the
@@ -405,7 +405,7 @@ class StagedSync:
     ``KEPT_SPLIT_NOTES``; ``warnings`` are the import's. ``split_mode`` is how
     a sync with a PDF set the split (the target deck's ``pdf_split_mode``,
     ``INFER`` for a new deck), ``None`` without a PDF (see ``split_label``; an
-    existing ``INFER`` deck keeps its split when the PDF has no matchups);
+    existing ``INFER`` deck keeps its split when the decklist registration pdf has no matchups);
     ``pdf_has_matchups`` whether that PDF has any (False without a PDF).
     ``deck_link`` is the
     export's link and ``link_holder`` the deck holding it when staged (maybe
@@ -444,13 +444,15 @@ class StagedSync:
         """Return where the staged main/sideboard split comes from, for the review."""
         if self.split_mode is PdfSplitMode.INFER and not self.pdf_has_matchups:
             if self.before is not None:
-                return "Split: kept from your saved split (the PDF has no matchups)"
-            return "Split: the PDF has no matchups, everything in main"
+                return "Split: kept from your saved split (the decklist registration pdf has no matchups)"
+            return "Split: the decklist registration pdf has no matchups, everything in main"
         if self.split_mode is PdfSplitMode.INFER:
             return "Split: inferred from Fabrary's matchups"
         if self.before is not None:
             return "Split: kept from your saved split"
-        return "Split: everything in main (a text export doesn't mark sideboard cards)"
+        return (
+            "Split: everything in main (a card list txt doesn't mark sideboard cards)"
+        )
 
     @property
     def is_empty(self) -> bool:

@@ -54,11 +54,11 @@ class ParsedSummary:
     """ "text and PDF", "text" or "PDF only"."""
     has_text: bool
     name: str | None
-    """The text export's deck name (``None`` for a PDF alone)."""
+    """The card list txt's deck name (``None`` for a PDF alone)."""
     hero: str
     format: Format
     stated_format: Format | None
-    """The text export's format; ``None`` when inferred from the hero (PDF)."""
+    """The card list txt's format; ``None`` when inferred from the hero (PDF)."""
     deck_link: str | None
 
 

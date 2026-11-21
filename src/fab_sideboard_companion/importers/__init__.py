@@ -1,6 +1,6 @@
 """Fabrary import facade: parse the exports, then build a deck.
 
-One import box takes a text export, a PDF export or both, told apart by
+One import box takes a card list txt, a decklist registration pdf or both, told apart by
 content (``input_kind``). The UI works in two steps so the sync target can be
 picked in between: ``parse_exports`` (or ``parse_inputs``), pick the target,
 then ``build_deck``. Every problem becomes ``ImportFailed``.
@@ -55,18 +55,22 @@ _PDF_SCAN = 1024
 _UTF16_BOMS = (b"\xff\xfe", b"\xfe\xff")
 _MARKS = "﻿ \t\r\n\x00"
 _MARK_BYTES = b"\xef\xbb\xbf\xff\xfe \t\r\n\x00"
-_TEXT_ADVICE = "Copy the text export again from Fabrary, or fix the lines named above."
-_PDF_ADVICE = "Export the PDF again from Fabrary."
+_TEXT_ADVICE = 'Copy the card list again from Fabrary ("Copy card list"), or fix the lines named above.'
+_PDF_ADVICE = (
+    'Print the registration sheet again from Fabrary ("Print registration sheet").'
+)
 _MISMATCH_ADVICE = (
-    "The text and PDF exports differ, so they may be of different decks or "
+    "The card list txt and the decklist registration pdf differ, so they may be of different decks or "
     "versions. Export both again from the same deck version."
 )
 _UNKNOWN_CARD = "not in the card data"
 _PDF_UNKNOWN_ADVICE = (
     "A card named above is not in the card data yet. Wait for updated card "
-    "data, or remove the card on Fabrary and export the PDF again."
+    "data, or remove the card on Fabrary and print the registration sheet again."
 )
-_PDF_BUILD_ADVICE = "Export the PDF again from Fabrary, or fix what is named above."
+_PDF_BUILD_ADVICE = (
+    "Print the registration sheet again from Fabrary, or fix what is named above."
+)
 _BUILD_ADVICE = "Fix the lines named above, or export again from Fabrary."
 _TEXT_ENCODINGS = ("utf-8-sig", "cp1252")
 
@@ -137,7 +141,7 @@ class ParsedExports:
 
     @property
     def stated_format(self) -> Format | None:
-        """Return the format the exports state: the text export's, else None.
+        """Return the format the exports state: the card list txt's, else None.
 
         A PDF states none (a PDF-only import infers it from the hero, which
         is not "stated").
@@ -163,31 +167,31 @@ def _decode(data: str | bytes) -> str:
                 continue
             break
         if text is None:
-            msg = "The text export can't be read as text; save it as UTF-8."
+            msg = "The card list txt can't be read as text; save it as UTF-8."
             raise ImportFailedError(msg)
     else:
         text = data
     if "\x00" in text:
-        msg = "The text export is not plain text; save the text as UTF-8 or paste it."
+        msg = "The card list txt is not plain text; save the text as UTF-8 or paste it."
         raise ImportFailedError(msg)
     return text
 
 
 def _parse_text(data: str | bytes, database: CardDatabase) -> FabraryTextExport:
     if _is_blank(data):
-        msg = "The text export is empty; copy it again from Fabrary."
+        msg = "The card list txt is empty; copy it again from Fabrary."
         raise ImportFailedError(msg)
     if input_kind(data) is InputKind.PDF:
         msg = (
-            "The text export slot holds a PDF; give the PDF as the PDF export "
-            "and copy the text export again."
+            "The card list txt slot holds a PDF; give the PDF as the decklist registration pdf "
+            "and copy the card list txt again."
         )
         raise ImportFailedError(msg)
     try:
         export = parse_text_export(_decode(data))
         check_cards(export, database)
     except FabraryTextError as error:
-        _fail("text export", error.errors, _TEXT_ADVICE)
+        _fail("card list txt", error.errors, _TEXT_ADVICE)
     return export
 
 
@@ -196,12 +200,12 @@ def _parse_pdf(data: bytes | Path) -> FabraryPdfExport:
         msg = "A PDF was pasted as text; drop the PDF file itself instead."
         raise ImportFailedError(msg)
     if not isinstance(data, Path) and input_kind(data) is not InputKind.PDF:
-        msg = "The PDF export is not a PDF file; export the PDF again from Fabrary."
+        msg = 'The decklist registration pdf is not a PDF file; print it again from Fabrary ("Print registration sheet").'
         raise ImportFailedError(msg)
     try:
         return parse_pdf_export(data)
     except FabraryPdfError as error:
-        _fail("PDF export", error.errors, _PDF_ADVICE)
+        _fail("decklist registration pdf", error.errors, _PDF_ADVICE)
     except OSError as error:
         reason = error.strerror or type(error).__name__
         msg = f"The PDF file can't be read ({reason}); check that it can be opened."
@@ -227,11 +231,11 @@ def _dry_build(
         if text is not None and pdf is not None:
             _fail("exports", error.errors, _BUILD_ADVICE)
         if text is not None:
-            _fail("text export", error.errors, _TEXT_ADVICE)
+            _fail("card list txt", error.errors, _TEXT_ADVICE)
         advice = _PDF_BUILD_ADVICE
         if any(_UNKNOWN_CARD in problem for problem in error.errors):
             advice = _PDF_UNKNOWN_ADVICE
-        _fail("PDF export", error.errors, advice)
+        _fail("decklist registration pdf", error.errors, advice)
 
 
 def parse_exports(
@@ -239,9 +243,9 @@ def parse_exports(
     text: str | bytes | None = None,
     pdf: bytes | Path | None = None,
 ) -> ParsedExports:
-    """Parse a text export, a PDF export or both (at least one).
+    """Parse a card list txt, a decklist registration pdf or both (at least one).
 
-    Parsing validates fully: the text export is checked against the card
+    Parsing validates fully: the card list txt is checked against the card
     database (``check_cards``), with both their decklists must agree
     (``compare_decklists``), and a trial build (``deck_from_exports`` without
     a previous deck) finds unknown sheet cards, an unusable hero and bad
@@ -280,7 +284,7 @@ def parse_exports(
             text_export = None
             hero, link = pdf_export.hero, None
         case _:
-            msg = "Nothing to import: give a text export, a PDF export or both."
+            msg = "Nothing to import: give a card list txt, a decklist registration pdf or both."
             raise ImportFailedError(msg)
     built = _dry_build(database, text_export, pdf_export)
     return ParsedExports(
@@ -315,7 +319,7 @@ def parse_inputs(database: CardDatabase, *inputs: str | bytes) -> ParsedExports:
             msg = "A PDF was pasted as text; drop the PDF file itself instead."
             raise ImportFailedError(msg)
     if len(text) > 1 or len(pdf) > 1:
-        msg = "Give at most one text export and one PDF export."
+        msg = "Give at most one card list txt and one decklist registration pdf."
         raise ImportFailedError(msg)
     return parse_exports(
         database, text=text[0] if text else None, pdf=pdf[0] if pdf else None

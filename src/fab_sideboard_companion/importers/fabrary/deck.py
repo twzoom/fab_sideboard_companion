@@ -1,6 +1,6 @@
 """Turn parsed Fabrary exports into a ``DeckList`` (``docs/fabrary.md``).
 
-Input is a text export, a PDF export, or both (the caller has already checked
+Input is a card list txt, a decklist registration pdf, or both (the caller has already checked
 that both list the same cards, ``compare_decklists``). Every card is resolved
 through the card database; the PDF sheet's "white or red" column and names cut
 short with "..." are resolved by card data (``resolve_sheet_line``).
@@ -55,20 +55,20 @@ _MISSING_HINT = (
     "imported until the card data is updated)"
 )
 _TEXT_TOO = (
-    "import the text export together with the PDF (Fabrary prints a name with "
+    "import the card list txt together with the decklist registration pdf (Fabrary prints a name with "
     "letters its PDF font lacks, such as 'ō', as an image)"
 )
 _NOTE_HINT = (
     "if this line is really the start of the matchup's note (a note starting "
     "with '+Nx' or '-Nx' reads as a change line), reword the note in Fabrary "
-    "and export the PDF again"
+    "and print the registration sheet again"
 )
 
 
 class FabraryDeckError(ValueError):
     """The exports can't be turned into a deck; ``errors`` lists every problem.
 
-    Each error names where it was found: ``line N:`` (text export), ``page N,
+    Each error names where it was found: ``line N:`` (card list txt), ``page N,
     line M:`` (PDF sheet), ``matchup 'X':`` (PDF matchup) or ``hero 'X'``.
     """
 
@@ -115,7 +115,7 @@ class ImportedDeck:
     ``decklist`` holds the imported split (main equipment stays in
     ``default_loadout``; the caller derives the default loadout with
     ``derive_default`` and the deck's stored choice). ``deck_link`` is the
-    text export's deck id, else ``None``. ``warnings`` holds the exports'
+    card list txt's deck id, else ``None``. ``warnings`` holds the exports'
     warnings, then this step's (dropped tokens, ...).
     The main deck is not size-checked.
     """
@@ -240,7 +240,7 @@ def _sheet_versions(line: PdfCardLine, database: CardDatabase) -> list[Card]:
     if len(names) > 1:
         msg = (
             f"{where}: {line.name!r} looks cut short and could be any of "
-            f"{_listed(names)}; import the text export too"
+            f"{_listed(names)}; import the card list txt too"
         )
         raise FabraryDeckError([msg])
     return database.by_name(names.pop())
@@ -255,7 +255,7 @@ def resolve_sheet_line(line: PdfCardLine, database: CardDatabase) -> CardKey:
     reading (``_pictured_versions``). The column bounds the pitch; in the "white or red"
     column the one version, pitchless or red, that is not a token is taken.
     When every fitting version is a token, the one token is taken (routing
-    drops it with a warning, as for a text export; owner decision 2026-11-13).
+    drops it with a warning, as for a card list txt; owner decision 2026-11-13).
 
     Raises:
         FabraryDeckError: unknown card, a cut name matching no or several
@@ -277,8 +277,8 @@ def resolve_sheet_line(line: PdfCardLine, database: CardDatabase) -> CardKey:
         )
     else:
         msg = (
-            f"{where}: {name!r} exists as {have}; the PDF can't tell which "
-            "(import the text export too)"
+            f"{where}: {name!r} exists as {have}; the decklist registration pdf can't tell which "
+            "(import the card list txt too)"
         )
     raise FabraryDeckError([msg])
 
@@ -356,7 +356,7 @@ def hero_format(hero: Card) -> Format:
     Raises:
         FabraryDeckError: the hero is legal in neither format (e.g. a Living
             Legend) or in both; the message names the hero and suggests the
-            text export.
+            card list txt.
 
     """
     formats = [fmt for fmt in Format if hero.legality.get(fmt, False)]
@@ -366,8 +366,8 @@ def hero_format(hero: Card) -> Format:
     what = " nor ".join(titles) if not formats else " and ".join(titles)
     what = f"neither {what}" if not formats else f"both {what}"
     msg = (
-        f"hero {hero.key.name!r} is legal in {what}, so the PDF alone doesn't "
-        "tell the deck's format; import the deck's text export too"
+        f"hero {hero.key.name!r} is legal in {what}, so the decklist registration pdf alone doesn't "
+        "tell the deck's format; import the deck's card list txt too"
     )
     raise FabraryDeckError([msg])
 
@@ -572,9 +572,9 @@ def _resolve(
     text: FabraryTextExport | None,
     pdf: FabraryPdfExport | None,
 ) -> tuple[Card, Format, Counter[CardKey]]:
-    """Return the hero, the format and the decklist counts (text export first).
+    """Return the hero, the format and the decklist counts (card list txt first).
 
-    Without a text export the format comes from the hero (``hero_format``);
+    Without a card list txt the format comes from the hero (``hero_format``);
     its error is reported with the decklist's.
     """
     errors: list[str] = []
@@ -597,7 +597,9 @@ def _resolve(
     elif pdf is not None:
         totals = _pdf_counts(pdf, database, errors)
     else:
-        errors.append("no export given: give the text export, the PDF export or both")
+        errors.append(
+            "no export given: give the card list txt, the decklist registration pdf or both"
+        )
         totals = Counter()
     if errors or hero is None or fmt is None:
         raise FabraryDeckError(errors)
@@ -612,11 +614,11 @@ def deck_from_exports(
     previous: DeckList | None = None,
     keep_split: bool = False,
 ) -> ImportedDeck:
-    """Build a deck from a text export, a PDF export, or both.
+    """Build a deck from a card list txt, a decklist registration pdf, or both.
 
     The caller has checked that both list the same cards (``compare_decklists``)
-    and, for a text export, run ``check_cards``. Deck facts: hero from either
-    export; name, format and deck link from the text export. PDF only: the
+    and, for a card list txt, run ``check_cards``. Deck facts: hero from either
+    export; name, format and deck link from the card list txt. PDF only: the
     name is the hero's and the format the one the hero is legal in, ignoring
     bans (``hero_format``); the deck link is ``None``.
 

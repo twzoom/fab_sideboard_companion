@@ -360,13 +360,15 @@ def with_side_edits(
 def parsed_summary(parsed: ParsedExports, cards: CardDatabase) -> ParsedSummary:
     """Return what the exports say: sources, name, hero, format, link.
 
-    A PDF alone states no format: it is the hero's (``hero_format``).
+    A decklist registration pdf alone states no format: it is the hero's (``hero_format``).
     """
     text = parsed.text
     if text is not None and parsed.pdf is not None:
-        sources = "text and PDF"
+        sources = "card list txt and decklist registration pdf"
     else:
-        sources = "text" if text is not None else "PDF only"
+        sources = (
+            "card list txt" if text is not None else "decklist registration pdf only"
+        )
     stated = parsed.stated_format
     deck_format = stated or hero_format(cards.get(parsed.hero_key))
     return ParsedSummary(

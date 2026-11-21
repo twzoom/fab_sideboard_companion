@@ -44,6 +44,7 @@ QUIVER = CardKey("Driftwood Quiver")
 POOL = {
     HEAD: 1,
     CHEST: 1,
+    CHEST_2: 1,
     ARMS: 1,
     LEGS: 1,
     PLATING: 1,
@@ -126,7 +127,7 @@ def test_hands_setup_checked(card_db: CardDatabase) -> None:
     assert same == config  # the result already holds: no flag
     again = apply_hands_change(config, HandsChange(items=(LANTERN, LANTERN)), ctx)
     assert again.loadout.hands == (LANTERN, LANTERN)
-    # The card used in another slot is not free for the hands.
+    # A card worn in the hands doesn't block other cards for the hands.
     busy, ctx = setup(card_db, Loadout(hands=(BALL_BREAKER,), modular=(PLATING,)))
     result = apply_hands_change(busy, HandsChange(items=(ANOTHOS,)), ctx)
     assert result.loadout.hands == (ANOTHOS,)
@@ -139,15 +140,18 @@ def test_empty_zone(card_db: CardDatabase) -> None:
     assert not emptied.flags
     again = apply_zone_change(emptied, ZoneChange(zone=EquipZone.HEAD, item=None), ctx)
     assert again == emptied
+    same = apply_zone_change(config, ZoneChange(zone=EquipZone.CHEST, item=CHEST), ctx)
+    assert same == config
     replaced = apply_zone_change(
-        config, ZoneChange(zone=EquipZone.CHEST, item=CHEST), ctx
+        config, ZoneChange(zone=EquipZone.CHEST, item=CHEST_2), ctx
     )
-    assert replaced == config
+    assert replaced.loadout == Loadout(head=HEAD, chest=CHEST_2)
+    assert not replaced.flags
     for zone, item in (
         (EquipZone.ARMS, HEAD),  # another zone
         (EquipZone.HEAD, PLATING),  # zone-less modular item
         (EquipZone.HEAD, ANOTHOS),  # a weapon
-        (EquipZone.HEAD, CHEST_2),  # not in the decklist
+        (EquipZone.HEAD, COMPASS),  # not in the decklist
         (EquipZone.CHEST, HEAD),  # no free copy: it is worn in the head slot
     ):
         result = apply_zone_change(config, ZoneChange(zone=zone, item=item), ctx)
@@ -198,8 +202,12 @@ def test_modular_wear_needs_free_zone(card_db: CardDatabase) -> None:
 
 def test_modular_change_refuses_other_items(card_db: CardDatabase) -> None:
     config, ctx = setup(card_db, Loadout())
-    for item in (HEAD, CHEST_2):  # zoned equipment; not in the decklist
-        result = apply_modular_change(config, ModularChange(item=item, wear=True), ctx)
-        assert refused(config, result), item
-    result = apply_modular_change(config, ModularChange(item=CHEST_2, wear=False), ctx)
-    assert refused(config, result)
+    for item in (HEAD, COMPASS):  # zoned equipment; not in the decklist
+        for wear in (True, False):
+            result = apply_modular_change(
+                config, ModularChange(item=item, wear=wear), ctx
+            )
+            assert refused(config, result), (item, wear)
+    worn, ctx = setup(card_db, Loadout(head=HEAD))
+    result = apply_modular_change(worn, ModularChange(item=HEAD, wear=False), ctx)
+    assert refused(worn, result)

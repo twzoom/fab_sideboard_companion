@@ -68,22 +68,14 @@ def _invalid(candidate: Loadout, ctx: ActionContext) -> str | None:
     return "; ".join(flag.message for flag in flags) if flags else None
 
 
-def _without(keys: tuple[CardKey, ...], key: CardKey) -> tuple[CardKey, ...]:
-    rest = list(keys)
-    if key in rest:
-        rest.remove(key)
-    return tuple(rest)
-
-
 def apply_zone_change(
     config: Configuration, action: ZoneChange, ctx: ActionContext
 ) -> Configuration:
     """Equip the item in the zone, or empty the zone (``item=None``).
 
-    An item worn elsewhere in the loadout moves. Refused: an item that is not
-    in the decklist or has no free copy, a zone-less modular item (use
-    ``ModularChange``), an item the zone doesn't take, and a change that
-    leaves a worn modular item without a free zone.
+    Refused: an item that is not in the decklist or has no free copy, a
+    zone-less modular item (use ``ModularChange``), an item the zone doesn't
+    take, and a change that leaves a worn modular item without a free zone.
     """
     loadout = config.loadout
     key = action.item
@@ -91,9 +83,7 @@ def apply_zone_change(
         return config.with_loadout(loadout.with_zone(action.zone, None))
     if loadout.zone(action.zone) == key:
         return config
-    rest = replace(
-        loadout.with_zone(action.zone, None), modular=_without(loadout.modular, key)
-    )
+    rest = loadout.with_zone(action.zone, None)
     reason = _unavailable([key], rest, ctx)
     if reason is None:
         card = ctx.cards.get(key)
@@ -140,14 +130,14 @@ def apply_modular_change(
         return _refuse(
             config, ctx, action.kind, f"{key} is not in the decklist's equipment"
         )
-    if not action.wear:
-        kept = tuple(k for k in loadout.modular if k != key)
-        return config.with_loadout(replace(loadout, modular=kept))
     card = ctx.cards.get(key)
     if card.equip_zone is not None or card.hand_use is not None:
         return _refuse(
             config, ctx, action.kind, f"{key} is not zone-less modular equipment"
         )
+    if not action.wear:
+        kept = tuple(k for k in loadout.modular if k != key)
+        return config.with_loadout(replace(loadout, modular=kept))
     if key in loadout.modular:
         return config
     candidate = replace(loadout, modular=(*loadout.modular, key))

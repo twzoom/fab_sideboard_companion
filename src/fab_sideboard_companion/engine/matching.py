@@ -24,7 +24,7 @@ shield from general rules (spec "Resolution order" step 2), in two sides:
 """
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from fab_sideboard_companion.domain.rules import (
     AddCut,
@@ -117,6 +117,8 @@ def _action_label(action: Action) -> str:
         case ModularChange():
             verb = "wear" if action.wear else "remove"
             label = f"{verb} {action.count} {action.item}"
+        case _:
+            assert_never(action)
     return label
 
 

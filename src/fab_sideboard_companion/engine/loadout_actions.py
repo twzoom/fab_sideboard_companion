@@ -10,7 +10,8 @@ checked. A refused action leaves the loadout as it was and adds one
 ``action.not_fully_applied`` Error flag naming the reason. An action whose
 result already holds (an empty zone emptied again, the same hands setup, a
 modular item worn at least as often as asked) is a no-op without a flag; a
-name that is not in the decklist at all is an error.
+name that is not in the decklist at all is an error. A zone change is never
+refused for a worn modular item: it moves or drops (``MODULAR_DROPPED``).
 """
 
 from collections import Counter
@@ -19,8 +20,15 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.enums import FlagLevel
 from fab_sideboard_companion.domain.flags import Flag
-from fab_sideboard_companion.domain.loadout import validate
+from fab_sideboard_companion.domain.loadout import (
+    MODULAR_SUBJECT,
+    assign_modular,
+    validate,
+)
 from fab_sideboard_companion.engine.actions import NOT_FULLY_APPLIED
+
+MODULAR_DROPPED = "loadout.modular_dropped"
+"""Warning code: a zone change left a worn modular item without a free zone."""
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -74,8 +82,13 @@ def apply_zone_change(
     """Equip the item in the zone, or empty the zone (``item=None``).
 
     Refused: an item that is not in the decklist or has no free copy, a
-    zone-less modular item (use ``ModularChange``), an item the zone doesn't
-    take, and a change that leaves a worn modular item without a free zone.
+    zone-less modular item (use ``ModularChange``), and an item the zone
+    doesn't take. A zone change states a result and worn modular items only
+    take the zones left (owner decision 2026-11-20): filling a zone a worn
+    modular item sits in moves it to another free zone, or, when none is
+    free, drops the copies ``assign_modular`` leaves ``unplaced`` (the last
+    in sorted key order, so a hero-protected modular item can drop while an
+    unprotected one stays) with one ``MODULAR_DROPPED`` Warning flag.
     """
     loadout = config.loadout
     key = action.item
@@ -89,11 +102,34 @@ def apply_zone_change(
         card = ctx.cards.get(key)
         if card.equip_zone is None and card.hand_use is None:
             reason = f"{key} is modular equipment: use a modular change"
+    candidate = rest.with_zone(action.zone, key)
+    unplaced = assign_modular(candidate).unplaced
+    if unplaced:
+        candidate = replace(
+            candidate,
+            modular=candidate.modular[: len(candidate.modular) - len(unplaced)],
+        )
     if reason is None:
-        reason = _invalid(rest.with_zone(action.zone, key), ctx)
+        reason = _invalid(candidate, ctx)
     if reason is not None:
         return _refuse(config, ctx, action.kind, reason)
-    return config.with_loadout(rest.with_zone(action.zone, key))
+    result = config.with_loadout(candidate)
+    if not unplaced:
+        return result
+    names = ", ".join(map(str, unplaced))
+    flag = Flag.create(
+        FlagLevel.WARNING,
+        MODULAR_DROPPED,
+        f"{ctx.source}: {names} dropped out of the loadout, no free zone "
+        f"left after filling {action.zone.value}",
+        MODULAR_SUBJECT,
+        condition={
+            "rule": ctx.rule_id,
+            "zone": action.zone.value,
+            "dropped": list(unplaced),
+        },
+    )
+    return result.with_flags([flag])
 
 
 def apply_hands_change(

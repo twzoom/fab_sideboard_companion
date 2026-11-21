@@ -75,7 +75,8 @@ from a queue the owner sets (`.claude/queue.json`, local only), and asks before 
   (`Card.is_back_face`) never count, are not sideboardable and are not loadout cards.
 - **Loadout:** head, chest, arms, legs, two hands (2H fills both; one quiver may sit beside a 2H bow); zone-less
   Modular equipment takes a free zone. Checks take the hero (`domain/hero_slots.py`). `DerivedLoadout.spares` count
-  as sideboard equipment. Details: `domain/loadout.py`.
+  as sideboard equipment. A zone change pushes a worn modular item to another free zone, or drops it with a Warning
+  when none is free; a protected modular item does not protect its zone. Details: `domain/loadout.py`.
 - **Card pool (`formats/validate.py`):** a card's classes + talents must fit the hero's (plus Essence); generic fits
   anyone; hybrids need one side; Specializations and hero-naming type lines need the hero's moniker. Classes and
   talents come from the fixed `CLASSES`/`TALENTS` lists in `domain/cards.py`. Of hero deckbuilding text only

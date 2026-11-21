@@ -34,6 +34,7 @@ CHEST_2 = CardKey("Aether Ironweave")
 ARMS = CardKey("Aether Bindings of the Third Age")
 LEGS = CardKey("Achilles Accelerator")
 PLATING = CardKey("Adaptive Plating")  # modular
+DISSOLVER = CardKey("Adaptive Dissolver")  # modular, sorts before Plating
 ANOTHOS = CardKey("Anothos")  # 2H hammer
 TALISHAR = CardKey("Talishar, the Lost Prince")  # 2H
 BALL_BREAKER = CardKey("Ball Breaker")  # 1H
@@ -49,6 +50,7 @@ POOL = {
     ARMS: 1,
     LEGS: 1,
     PLATING: 1,
+    DISSOLVER: 1,
     ANOTHOS: 1,
     TALISHAR: 1,
     BALL_BREAKER: 2,
@@ -173,12 +175,6 @@ def test_zone_change_moves_modular(card_db: CardDatabase) -> None:
     assert not result.flags
     assert result.loadout.head == HEAD
     assert assign_modular(result.loadout).placed == ((PLATING, EquipZone.LEGS),)
-    # With no other free zone the change is refused.
-    full, ctx = setup(
-        card_db, Loadout(chest=CHEST, arms=ARMS, legs=LEGS, modular=(PLATING,))
-    )
-    result = apply_zone_change(full, ZoneChange(zone=EquipZone.HEAD, item=HEAD), ctx)
-    assert refused(full, result)
 
 
 def test_modular_wear_needs_free_zone(card_db: CardDatabase) -> None:

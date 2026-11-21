@@ -146,3 +146,28 @@ def test_main_tolerates_invalid_json(
     set_stdin("not json")
     statusline.main()
     assert capsys.readouterr().out == "\n"
+
+
+def with_project(project: Path) -> dict[str, object]:
+    return {
+        **FULL,
+        "workspace": {"project_dir": str(project), "current_dir": "/x/repo"},
+    }
+
+
+def test_statusline_shows_queue(tmp_path: Path) -> None:
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "queue.json").write_text(
+        '{"issues": [31, 32]}', encoding="utf-8"
+    )
+    lines = plain(statusline.render(with_project(tmp_path), NOW)).splitlines()
+    assert len(lines) == 5
+    assert lines[-1].endswith("queue #31 #32 ")
+
+
+@pytest.mark.parametrize("content", [None, "not json", '{"issues": []}', "[1]"])
+def test_statusline_no_queue(tmp_path: Path, content: str | None) -> None:
+    if content is not None:
+        (tmp_path / ".claude").mkdir()
+        (tmp_path / ".claude" / "queue.json").write_text(content, encoding="utf-8")
+    assert "queue" not in plain(statusline.render(with_project(tmp_path), NOW))

@@ -77,3 +77,11 @@ def test_statusline_reads_non_cp1252_payload() -> None:
     assert result.returncode == 0
     assert result.stderr == b""
     assert NAME in result.stdout.decode("utf-8")
+
+
+def test_session_queue_clear_prints_json_under_cp1252() -> None:
+    result = run_hook(HOOKS / "session_queue.py", {"source": "clear"})
+    assert result.returncode == 0
+    assert result.stderr == b""
+    output = json.loads(result.stdout.decode("utf-8"))["hookSpecificOutput"]
+    assert output["hookEventName"] == "SessionStart"

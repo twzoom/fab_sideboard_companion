@@ -26,8 +26,9 @@ index, so reordering a rule's actions keeps an acknowledgment.
 """
 
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
+from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import FlagLevel
 from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.domain.rules import (
@@ -57,10 +58,9 @@ from fab_sideboard_companion.engine.matching import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable
 
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import EquipZone
     from fab_sideboard_companion.domain.matchup import Matchup
@@ -113,23 +113,33 @@ def _step(action: Action) -> _Step:
             return _Step(
                 lambda c, x: apply_modular_change(c, action, x), modular=action.item
             )
+        case _:
+            assert_never(action)
 
 
-def _protected_items(step: _Step, protected: ProtectedSet) -> list[str]:
-    """Return what ``step`` touches that ``protected`` covers, as sorted text."""
-    items = [str(k) for k in step.cuts & protected.cuts]
-    items += [str(k) for k in step.adds & protected.adds]
+type _Item = CardKey | str
+"""A protected item in a flag: a card key, a zone value or ``"hands"``."""
+
+type _Check = Callable[[_Step], tuple[list[_Item], str]]
+"""Return the items that make a step skip and why (no items: apply it)."""
+
+
+def _protected_items(
+    step: _Step, protected: ProtectedSet, core: frozenset[CardKey]
+) -> tuple[list[_Item], str]:
+    """Return what ``step`` touches that ``protected`` covers, and the reason."""
+    cards = (step.cuts & protected.cuts) | (step.adds & protected.adds)
+    items: list[_Item] = list(cards)
     if step.zone is not None and step.zone in protected.zones:
         items.append(step.zone.value)
     if step.hands and protected.hands:
         items.append("hands")
     if step.modular is not None and step.modular in protected.modular:
-        items.append(str(step.modular))
-    return sorted(set(items))
-
-
-type _Check = Callable[[_Step], list[str]]
-"""Return the items that make a step skip (empty: apply it)."""
+        items.append(step.modular)
+    # Only the core lock protects it when every item is a core card.
+    core_only = all(isinstance(i, CardKey) and i in core for i in items)
+    why = "core cards are never cut" if core_only else "protected by a hero rule"
+    return sorted(set(items), key=str), why
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,8 +149,12 @@ class ResolveInputs:
     decklist: DeckList
     cards: CardDatabase
     tags: DeckTags
-    rules: Iterable[Rule]
+    rules: tuple[Rule, ...]
     matchup: Matchup
+
+    def __post_init__(self) -> None:
+        """Freeze ``rules`` so a one-shot iterator can be resolved twice."""
+        object.__setattr__(self, "rules", tuple(self.rules))
 
 
 def _apply_rule(
@@ -148,21 +162,21 @@ def _apply_rule(
     rule: Rule,
     ctx: ActionContext,
     check: _Check,
-    skip: tuple[FlagLevel, str, str],
+    skip: tuple[FlagLevel, str],
 ) -> Configuration:
     label = rule_label(rule)
     ctx = replace(ctx, source=label, rule_id=rule.id)
-    level, code, why = skip
+    level, code = skip
     for action in rule.actions:
         step = _step(action)
-        items = check(step)
+        items, why = check(step)
         if not items:
             config = step.run(config, ctx)
             continue
         flag = Flag.create(
             level,
             code,
-            f"{label} skipped: {why}: {', '.join(items)}",
+            f"{label} skipped: {why}: {', '.join(map(str, items))}",
             label,
             condition={"rule": rule.id, "items": items},
         )
@@ -186,8 +200,8 @@ def resolve_phases(
         base, protected_cuts=protected.cuts, protected_adds=protected.adds
     )
     hero_ctx = replace(base, protected_cuts=tags.core)
-    general_skip = (FlagLevel.INFO, PROTECTED_SKIP, "protected by a hero rule")
-    hero_skip = (FlagLevel.WARNING, CORE_CUT_SKIPPED, "core cards are never cut")
+    general_skip = (FlagLevel.INFO, PROTECTED_SKIP)
+    hero_skip = (FlagLevel.WARNING, CORE_CUT_SKIPPED)
 
     config = start
     for rule in general:
@@ -195,7 +209,7 @@ def resolve_phases(
             config,
             rule,
             general_ctx,
-            lambda step: _protected_items(step, protected),
+            lambda step: _protected_items(step, protected, tags.core),
             general_skip,
         )
     after_general = config
@@ -204,7 +218,7 @@ def resolve_phases(
             config,
             rule,
             hero_ctx,
-            lambda step: sorted(str(k) for k in step.cuts & tags.core),
+            lambda step: (sorted(step.cuts & tags.core), "core cards are never cut"),
             hero_skip,
         )
     return after_general, config

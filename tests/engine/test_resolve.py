@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import EquipZone, FlagLevel, Pitch
+from fab_sideboard_companion.domain.flags import fingerprint_of
 from fab_sideboard_companion.domain.loadout import Loadout
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import (
@@ -89,7 +90,7 @@ def run(
     tags = (tags or DeckTags()).add_opponent_tag(AURORA, "aggro")
     start = Configuration(decklist.main, loadout or Loadout())
     matchup = Matchup(hero=AURORA, disabled_rule_ids=disabled)
-    inputs = ResolveInputs(decklist, card_db, tags, rules, matchup)
+    inputs = ResolveInputs(decklist, card_db, tags, tuple(rules), matchup)
     return resolve_phases(start, inputs)
 
 
@@ -278,6 +279,33 @@ def test_resolve_returns_the_final_phase(card_db: CardDatabase) -> None:
     start = Configuration({LIGHTNING: 2}, Loadout())
     tags = DeckTags().add_opponent_tag(AURORA, "aggro")
     rules = [rule(AddCut(key=LIGHTNING, delta=-1))]
-    inputs = ResolveInputs(decklist, card_db, tags, rules, Matchup(hero=AURORA))
+    inputs = ResolveInputs(decklist, card_db, tags, tuple(rules), Matchup(hero=AURORA))
     assert resolve(start, inputs) == resolve_phases(start, inputs)[1]
     assert resolve(start, inputs).match_deck == Counter({LIGHTNING: 1})
+
+
+def test_skip_flag_fingerprints(card_db: CardDatabase) -> None:
+    hero = rule(AddCut(key=FLARE, delta=-1), hero=AURORA)
+    general = rule(AddCut(key=FLARE, delta=-2), AddCut(key=LIGHTNING, delta=-1))
+    _, final = run(card_db, [hero, general])
+    (flag,) = final.flags
+    assert flag.fingerprint == fingerprint_of(
+        PROTECTED_SKIP, {"rule": general.id, "items": [FLARE]}
+    )
+    # Reordering or renaming the actions keeps the fingerprint.
+    same = general.replace(actions=general.actions[::-1], name="Renamed")
+    _, again = run(card_db, [hero, same])
+    assert {f.fingerprint for f in again.flags} == {flag.fingerprint}
+
+    tags = DeckTags(core=frozenset({FLARE}))
+    core_cut = rule(AddCut(key=FLARE, delta=-1), hero=AURORA)
+    _, final = run(card_db, [core_cut], tags=tags)
+    (flag,) = final.flags
+    assert flag.fingerprint == fingerprint_of(
+        CORE_CUT_SKIPPED, {"rule": core_cut.id, "items": [FLARE]}
+    )
+    # A general cut of a core card names the core lock, not a hero rule.
+    _, final = run(card_db, [rule(AddCut(key=FLARE, delta=-1))], tags=tags)
+    (flag,) = final.flags
+    assert "core cards are never cut" in flag.message
+    assert "hero rule" not in flag.message

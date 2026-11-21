@@ -1101,3 +1101,100 @@ def test_unread_hero_image_fails(hero_image_db: CardDatabase) -> None:
     )
     assert len(errors) == 1
     assert "that can't be read (no text could be read in it)" in errors[0]
+
+
+# --- Matchup change names cut short with "..." ----------------------------------------
+
+
+@pytest.fixture
+def cut_db(card_db: CardDatabase) -> CardDatabase:
+    """Return the sample cards plus a yellow Sink Below and two "And Again" cards."""
+    return with_cards(
+        card_db,
+        copy_card(card_db, SINK, CardKey("Sink Below", Pitch.YELLOW)),
+        copy_card(card_db, SINK, CardKey("And Again...", Pitch.RED)),
+        copy_card(card_db, SINK, CardKey("And Again and Again", Pitch.RED)),
+    )
+
+
+CUT_LINES = [
+    *SHEET,
+    (1, "Sink Below", SheetColumn.YELLOW),
+    (1, "And Again...", SheetColumn.WHITE_OR_RED),
+    (1, "And Again and Again", SheetColumn.WHITE_OR_RED),
+]
+"""``SHEET`` plus the cards of ``cut_db``."""
+
+
+def cut_pdf(name: str, pitch: Pitch, lines: list = CUT_LINES) -> FabraryPdfExport:
+    """Return a PDF whose one matchup adds a card by the (cut) ``name``."""
+    return pdf_export(matchup("Kano", 5, change(+1, CardKey(name, pitch))), lines=lines)
+
+
+@pytest.mark.parametrize(
+    ("name", "pitch", "expected"),
+    [
+        ("Glistening Steel...", Pitch.YELLOW, STEELBLADE),
+        ("Glistening Steel…", Pitch.YELLOW, STEELBLADE),
+        # The pitch narrows the two Sink Below cards to one.
+        ("Sink Be...", Pitch.RED, SINK),
+        ("Sink Be...", Pitch.YELLOW, CardKey("Sink Below", Pitch.YELLOW)),
+        # A real name ending in dots is matched exactly, never rewritten.
+        ("And Again...", Pitch.RED, CardKey("And Again...", Pitch.RED)),
+    ],
+)
+def test_cut_change_name_resolves(
+    cut_db: CardDatabase, name: str, pitch: Pitch, expected: CardKey
+) -> None:
+    deck = deck_from_exports(cut_db, pdf=cut_pdf(name, pitch))
+    assert deck.decklist.side_cards[expected] == 1
+
+
+@pytest.mark.parametrize(
+    ("name", "pitch", "message"),
+    [
+        (
+            "Zzz...",
+            Pitch.RED,
+            "looks cut short, but no card of the deck starts with 'Zzz'",
+        ),
+        # The pitch must fit: no white Sink Below.
+        (
+            "Sink Be...",
+            Pitch.WHITE,
+            "looks cut short, but no card of the deck starts with 'Sink Be'",
+        ),
+        (
+            "And Ag...",
+            Pitch.RED,
+            "looks cut short and could be any of 'And Again and Again (red)', 'And Again... (red)'",
+        ),
+    ],
+)
+def test_cut_change_name_without_one_match_fails(
+    cut_db: CardDatabase, name: str, pitch: Pitch, message: str
+) -> None:
+    (error,) = errors_of(cut_db, pdf=cut_pdf(name, pitch))
+    assert error.startswith(f"matchup 'Kano': '+1x {name}")
+    assert message in error
+
+
+def test_cut_change_name_keeps_the_space_before_the_dots(
+    card_db: CardDatabase,
+) -> None:
+    """The visible prefix is not stripped: "Sink " matches, "Sink B..." too."""
+    pdf = pdf_export(matchup("Kano", 5, change(+1, CardKey("Sink ...", Pitch.RED))))
+    assert deck_from_exports(card_db, pdf=pdf).decklist.side_cards[SINK] == 1
+
+
+def test_cut_change_name_of_an_unsideboardable_card_still_fails(
+    card_db: CardDatabase,
+) -> None:
+    lines = [*SHEET, (1, "Levia, Redeemed", SheetColumn.EQUIPMENT)]
+    pdf = pdf_export(
+        matchup("Kano", 8, change(+1, CardKey("Levia, Rede...", Pitch.WHITE))),
+        lines=lines,
+    )
+    assert errors_of(card_db, pdf=pdf) == (
+        "matchup 'Kano': '+1x Levia, Redeemed': the card can't be sideboarded",
+    )

@@ -25,13 +25,6 @@ DEMI_HERO = (
     "a matchup adds or cuts a Demi-Hero (Levia, Redeemed), which is not sideboardable",
     "the card can't be sideboarded",
 )
-CUT_NAMES = (
-    (
-        "a matchup change line names a card by its cut-short sheet name "
-        "('Name...'): `_real_change_keys` only matches full names"
-    ),
-    "unknown card: ",
-)
 GOLDFIN_ALONE = (
     (
         "the pitchless Goldfin Harpoon is put in the yellow column: its 'white or red' pitch is chosen wrong"
@@ -49,9 +42,6 @@ XFAILS: dict[tuple[str, str], tuple[str, str]] = {
     ("levia_standard_dots", "pdf+txt"): DEMI_HERO,
     ("marlynn_dense_dots", "pdf"): GOLDFIN_ALONE,
     ("marlynn_dense_dots", "pdf+txt"): GOLDFIN_TOGETHER,
-    ("zen_dense_text", "pdf+txt"): CUT_NAMES,
-    ("zyggy_dense_dots", "pdf"): CUT_NAMES,
-    ("zyggy_dense_dots", "pdf+txt"): CUT_NAMES,
 }
 """(pdf stem, mode) -> (cause, actual error substring) of each case that fails today.
 

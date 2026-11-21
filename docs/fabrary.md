@@ -148,8 +148,12 @@ Fabrary's decklist registration pdf ("deck registration sheet"). Deck 1's has fi
   columns are fine), else the page whose names break it fails as an unknown layout (so does a mix of standard
   and dense pages). The rule takes the width from the page itself, so a page of another size is not refused as
   such: it fails only where its name starts miss the grid. A line reaching past the next column's start fails
-  too. Unseen: a change line too long for a dense column (about 40 characters with a color word); it would fail
-  loudly (as an unknown card if it wraps, as running into the next column if it overflows).
+  too. A change line too long for a dense column is cut with "..." like a sheet name
+  ("Time Flies When You're Havi... (red)", "Shifting Winds of the Mystic ... (blue)", seen 2026-11-21):
+  `deck._resolve_cut_changes` resolves it to the one decklist card (the txt's, with a card list txt) whose name
+  starts with the visible prefix (plain `startswith`, the space before the dots kept) and has exactly the line's
+  pitch; an exact name such as "And Again..." wins. None or several fail naming the matchup and the line. A cut
+  purple card gets no `PURPLE_CARD_NAMES` mapping (it would need its pitch from the line).
 - **Color word glued to the name** (seen 2026-11-17, standard grid, pitch as text): Fabrary draws the color
   word apart from the name, placed from an estimated width; when the gap is under pdfplumber's 3 pt word
   tolerance the two merge into one word, `-1x Avast Ye!(Blue)` (2.85 pt after "!"). The parser accepts

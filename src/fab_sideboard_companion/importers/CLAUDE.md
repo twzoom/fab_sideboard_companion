@@ -8,7 +8,10 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
 - Fabrary PDF parser (`importers/fabrary/pdf.py`) is pure on extracted words (`parse_pdf_pages`; build `PdfWord`s in
   tests). Its "white or red" column (`SheetColumn.WHITE_OR_RED`) needs card data to pick the pitch. Never read or
   quote page-1 text above the equipment table (personal fields); `read_pdf_pages` output must not be stored.
-  Sheet names: only " / " splits a Demi-Hero ("X // Y" is one card); "..." means maybe cut (`truncated`). The
+  Sheet names: only " / " splits a Demi-Hero ("X // Y" is one card); "..." means maybe cut (`truncated`).
+  Matchup change names are cut the same way in the dense grid ("Havi... (red)"): `deck._resolve_cut_changes`
+  takes the one decklist card with that plain prefix (trailing space kept) and exactly the line's pitch, after the
+  exact name (a real "And Again..."); a cut purple name gets no `PURPLE_CARD_NAMES` mapping. The
   purple card is listed in the blue column: `PURPLE_CARD_NAMES` in `pdf.py` maps it to `Pitch.PURPLE`.
 - Matchup columns: 2 (standard) or 3 ("denser matchup grid"), never split at a fixed x: `_grid` takes them
   from where the matchup names start on any matchup page; words, dots and images go to the last column starting

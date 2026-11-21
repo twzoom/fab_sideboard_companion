@@ -399,6 +399,66 @@ def _resolve_pictured(
     return pdf.model_copy(update={"matchups": tuple(matchups)})
 
 
+def _resolve_cut_changes(
+    pdf: FabraryPdfExport, database: CardDatabase, totals: Mapping[CardKey, int]
+) -> FabraryPdfExport:
+    """Return ``pdf`` with change names cut short by "..." resolved to decklist cards.
+
+    Fabrary cuts a long name on a change line ("Time Flies When You're
+    Havi... (red)"). A name that ends in dots and that ``_real_change_keys``
+    did not match (a real name such as "And Again..." is matched there) is
+    the one decklist card whose name starts with the visible prefix (as
+    ``_sheet_versions`` does for sheet names) and whose pitch is the line's.
+    Plain prefix and exact pitch: no folding, never a guess.
+
+    Raises:
+        FabraryDeckError: every cut name matching no decklist card or several.
+
+    """
+    errors: list[str] = []
+    matchups = []
+    for matchup in pdf.matchups:
+        changes = []
+        for change in matchup.changes:
+            name = change.key.name
+            if not name.endswith(_ELLIPSES) or _known(change.key, database):
+                changes.append(change)
+                continue
+            prefix = _visible(name)
+            keys = sorted(
+                key
+                for key in totals
+                if key.name.startswith(prefix)
+                and key.pitch is change.key.pitch
+                and not database.get(key).is_back_face
+            )
+            where = f"matchup {matchup.name!r}: {_change_text(change)}"
+            if len(keys) == 1:
+                changes.append(change.model_copy(update={"key": keys[0]}))
+                continue
+            if keys:
+                listed = _listed(str(key) for key in keys)
+                errors.append(f"{where}: looks cut short and could be any of {listed}")
+            else:
+                errors.append(
+                    f"{where}: looks cut short, but no card of the deck starts "
+                    f"with {prefix!r}; {_NOTE_HINT}"
+                )
+        matchups.append(matchup.model_copy(update={"changes": tuple(changes)}))
+    if errors:
+        raise FabraryDeckError(errors)
+    return pdf.model_copy(update={"matchups": tuple(matchups)})
+
+
+def _known(key: CardKey, database: CardDatabase) -> bool:
+    """Return whether the card data knows ``key`` (exactly, or loosely)."""
+    try:
+        database.find(key)
+    except UnknownCardError:
+        return False
+    return True
+
+
 def _pdf_counts(
     pdf: FabraryPdfExport, database: CardDatabase, errors: list[str]
 ) -> Counter[CardKey]:
@@ -763,6 +823,7 @@ def deck_from_exports(
     hero, fmt, totals = _resolve(database, text, pdf)
     if pdf is not None:
         pdf = _resolve_pictured(pdf, totals)
+        pdf = _resolve_cut_changes(pdf, database, totals)
     if text is not None:
         name, link = text.name, text.deck_link
     else:

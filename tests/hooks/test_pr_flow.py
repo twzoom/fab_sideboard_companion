@@ -24,28 +24,29 @@ PR_URL = "https://github.com/example/repo/pull/7"
 class Stub:
     """Fake subprocess.run: records calls, answers by command."""
 
-    def __init__(
-        self,
-        root: Path,
-        *,
-        dirty: bool = False,
-        labels: str = "merge:auto",
-        suite_rc: int = 0,
-    ) -> None:
-        """Set what the stubbed tools report."""
+    def __init__(self, root: Path) -> None:
+        """Set the defaults the stubbed tools report."""
         self.root = root
-        self.dirty = dirty
-        self.labels = labels
-        self.suite_rc = suite_rc
+        self.dirty = False
+        self.labels = "merge:auto"
+        self.suite_rc = 0
+        self.existing_pr = ""
+        self.issue_out: str | None = None
+        self.cwds: list[object] = []
         self.calls: list[list[str]] = []
         self.envs: list[dict[str, str] | None] = []
 
     def __call__(
-        self, args: list[str], env: dict[str, str] | None = None, **_: object
+        self,
+        args: list[str],
+        env: dict[str, str] | None = None,
+        cwd: object = None,
+        **_: object,
     ) -> subprocess.CompletedProcess[str]:
         """Record the call and answer it."""
         self.calls.append(args)
         self.envs.append(env)
+        self.cwds.append(cwd)
         out, rc, err = "", 0, ""
         if args[0] == "git" and "status" in args:
             out = " M file.py\n" if self.dirty else ""
@@ -56,11 +57,17 @@ class Stub:
         elif args[0] == "git" and "branch" in args:
             out = "issue/7-thing\n"
         elif args[:3] == ["gh", "issue", "view"]:
-            out = "FEATURE: A thing\n" + self.labels
+            out = self.issue_out
+            if out is None:
+                out = "FEATURE: A thing\n" + self.labels
+        elif args[:3] == ["gh", "pr", "list"]:
+            out = self.existing_pr
         elif args[:3] == ["gh", "pr", "create"]:
             out = PR_URL + "\n"
         elif "pytest" in args:
-            rc, err = self.suite_rc, "1 failed" if self.suite_rc else ""
+            rc = self.suite_rc
+            out = "1 failed in 3s\n" if rc else ""
+            err = "uv: warning: noise\n" if rc else ""
         return subprocess.CompletedProcess(args, rc, out, err)
 
 
@@ -74,11 +81,12 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture
 def install(monkeypatch: pytest.MonkeyPatch, root: Path) -> Callable[..., Stub]:
-    def _install(
-        *, dirty: bool = False, labels: str = "merge:auto", suite_rc: int = 0
-    ) -> Stub:
-        """Patch subprocess.run with a stub."""
-        stub = Stub(root, dirty=dirty, labels=labels, suite_rc=suite_rc)
+    def _install(**options: str | bool | None) -> Stub:
+        """Patch subprocess.run with a stub; `options` override its attributes."""
+        stub = Stub(root)
+        for name, value in options.items():
+            assert hasattr(stub, name)
+            setattr(stub, name, value)
         monkeypatch.setattr(pr_flow.subprocess, "run", stub)
         return stub
 
@@ -103,7 +111,7 @@ def test_test_no_record_on_fail(
     install(suite_rc=1)
     assert pr_flow.main(["test", "7"]) == 1
     assert not record.exists()
-    assert "full suite failed: 1 failed" in capsys.readouterr().err
+    assert "full suite failed: 1 failed in 3s" in capsys.readouterr().err
 
 
 def test_test_refuses_dirty_worktree(root: Path, install: Callable[..., Stub]) -> None:
@@ -114,7 +122,7 @@ def test_test_refuses_dirty_worktree(root: Path, install: Callable[..., Stub]) -
 
 
 def test_open_pushes_and_labels(
-    install: Callable[..., Stub], capsys: pytest.CaptureFixture[str]
+    root: Path, install: Callable[..., Stub], capsys: pytest.CaptureFixture[str]
 ) -> None:
     stub = install()
     assert pr_flow.main(["open", "7", "--body", "body.md"]) == 0
@@ -124,7 +132,12 @@ def test_open_pushes_and_labels(
     create = next(c for c in stub.calls if c[:3] == ["gh", "pr", "create"])
     assert create[create.index("--title") + 1] == "#7: FEATURE: A thing"
     assert create[create.index("--base") + 1] == "main"
-    assert create[create.index("--body-file") + 1] == "body.md"
+    assert create[create.index("--body-file") + 1] == str(Path("body.md").resolve())
+    assert all(
+        cwd == root
+        for cwd, c in zip(stub.cwds, stub.calls, strict=True)
+        if c[0] == "gh"
+    )
     assert stub.calls[-1] == ["gh", "pr", "edit", PR_URL, "--add-label", "merge:auto"]
 
 
@@ -141,3 +154,33 @@ def test_open_refuses_dirty_worktree(install: Callable[..., Stub]) -> None:
     stub = install(dirty=True)
     assert pr_flow.main(["open", "7", "--body", "body.md"]) == 1
     assert not any("push" in c for c in stub.calls)
+
+
+def test_open_reuses_existing_pr(
+    install: Callable[..., Stub], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stub = install(existing_pr=PR_URL + "\n")
+    assert pr_flow.main(["open", "7", "--body", "body.md"]) == 0
+    assert capsys.readouterr().out.strip() == PR_URL
+    assert not any(c[:3] == ["gh", "pr", "create"] for c in stub.calls)
+    assert stub.calls[-1] == ["gh", "pr", "edit", PR_URL, "--add-label", "merge:auto"]
+
+
+def test_open_empty_issue_output_is_one_line(
+    install: Callable[..., Stub], capsys: pytest.CaptureFixture[str]
+) -> None:
+    install(issue_out="")
+    assert pr_flow.main(["open", "7", "--body", "body.md"]) == 1
+    assert (
+        capsys.readouterr().err.strip()
+        == "gh issue view failed: no title returned for issue #7"
+    )
+
+
+def test_project_root_from_common_dir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    common = tmp_path / "main" / ".git"
+    monkeypatch.setattr(pr_flow, "run", lambda _step, _args, **_: f"{common}\n")
+    assert pr_flow.project_root() == common.parent

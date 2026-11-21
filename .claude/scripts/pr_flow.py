@@ -13,7 +13,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import NoReturn
+from typing import NoReturn, TextIO
 
 RECORD = "fab-full-suite-ok"
 MERGE_LABELS = ("merge:auto", "merge:manual")
@@ -29,7 +29,12 @@ def fail(step: str, detail: str) -> NoReturn:
     raise FlowError(message)
 
 
-def run(step: str, args: list[str], env: dict[str, str] | None = None) -> str:
+def run(
+    step: str,
+    args: list[str],
+    env: dict[str, str] | None = None,
+    cwd: Path | None = None,
+) -> str:
     """Run `args` and return its stdout; raise FlowError naming `step` when it exits non-zero."""
     result = subprocess.run(
         args,
@@ -38,20 +43,25 @@ def run(step: str, args: list[str], env: dict[str, str] | None = None) -> str:
         encoding="utf-8",
         errors="replace",
         env=None if env is None else {**os.environ, **env},
+        cwd=cwd,
         check=False,
     )
     if result.returncode != 0:
-        lines = (result.stderr or result.stdout or "").strip().splitlines()
+        lines = (result.stdout or result.stderr or "").strip().splitlines()
         fail(step, lines[-1] if lines else f"exit {result.returncode}")
     return result.stdout
 
 
 def project_root() -> Path:
-    """Return the main checkout: `CLAUDE_PROJECT_DIR`, else the git top level."""
+    """Return the main checkout: `CLAUDE_PROJECT_DIR`, else the parent of the git common dir (works inside a worktree)."""
     env = os.environ.get("CLAUDE_PROJECT_DIR")
     if env:
         return Path(env)
-    return Path(run("git rev-parse", ["git", "rev-parse", "--show-toplevel"]).strip())
+    common = run(
+        "git rev-parse",
+        ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+    ).strip()
+    return Path(common).parent
 
 
 def find_branch(root: Path, number: int) -> str:
@@ -117,7 +127,7 @@ def cmd_test(root: Path, number: int) -> str:
     return f"#{number}: full suite passed at {head[:8]}"
 
 
-def issue_info(number: int) -> tuple[str, list[str]]:
+def issue_info(root: Path, number: int) -> tuple[str, list[str]]:
     """Return the issue's title and its merge labels."""
     out = run(
         "gh issue view",
@@ -131,7 +141,10 @@ def issue_info(number: int) -> tuple[str, list[str]]:
             "--jq",
             '.title, (.labels[].name | select(startswith("merge:")))',
         ],
+        cwd=root,
     )
+    if not out.strip():
+        fail("gh issue view", f"no title returned for issue #{number}")
     title, *labels = out.splitlines()
     return title, labels
 
@@ -141,7 +154,7 @@ def cmd_open(root: Path, number: int, body: str) -> str:
     wt = worktree(root, number)
     branch = find_branch(root, number)
     require_clean(wt)
-    title, labels = issue_info(number)
+    title, labels = issue_info(root, number)
     found = [label for label in labels if label in MERGE_LABELS]
     if len(found) != 1:
         fail(
@@ -149,25 +162,50 @@ def cmd_open(root: Path, number: int, body: str) -> str:
             f"issue #{number} needs exactly one of {', '.join(MERGE_LABELS)}",
         )
     run("git push", ["git", "-C", str(root), "push", "-u", "origin", branch])
-    created = run(
-        "gh pr create",
+    url = run(
+        "gh pr list",
         [
             "gh",
             "pr",
-            "create",
-            "--base",
-            "main",
+            "list",
             "--head",
             branch,
-            "--title",
-            f"#{number}: {title}",
-            "--body-file",
-            body,
+            "--state",
+            "open",
+            "--json",
+            "url",
+            "--jq",
+            ".[0].url // empty",
         ],
-    )
-    url = created.strip().splitlines()[-1]
-    run("gh pr edit", ["gh", "pr", "edit", url, "--add-label", found[0]])
+        cwd=root,
+    ).strip()
+    if not url:
+        created = run(
+            "gh pr create",
+            [
+                "gh",
+                "pr",
+                "create",
+                "--base",
+                "main",
+                "--head",
+                branch,
+                "--title",
+                f"#{number}: {title}",
+                "--body-file",
+                str(Path(body).resolve()),
+            ],
+            cwd=root,
+        )
+        url = created.strip().splitlines()[-1]
+    run("gh pr edit", ["gh", "pr", "edit", url, "--add-label", found[0]], cwd=root)
     return url
+
+
+def emit(stream: TextIO, text: str) -> None:
+    """Write `text` and a newline as UTF-8 bytes (the Windows locale is cp1252)."""
+    stream.buffer.write((text + "\n").encode("utf-8"))
+    stream.buffer.flush()
 
 
 def build_parser() -> argparse.ArgumentParser:

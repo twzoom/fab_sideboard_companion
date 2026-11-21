@@ -4,6 +4,7 @@ import datetime as dt
 import json
 from dataclasses import replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -27,10 +28,11 @@ from fab_sideboard_companion.cards.legality import (
     release_date,
 )
 from fab_sideboard_companion.cards.policy import PolicyLists
-from fab_sideboard_companion.cards.schema import load_raw_cards
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, Pitch
-from tests.factories import downloaded_card_csv, no_card_data
+
+if TYPE_CHECKING:
+    from fab_sideboard_companion.cards.schema import RawCard
 
 SAMPLE = Path(__file__).parents[1] / "fixtures" / "legality_sample.json"
 DAY = dt.date(2025, 1, 31)
@@ -360,17 +362,16 @@ def test_policy_lists_are_strict() -> None:
 
 
 @pytest.mark.slow
-def test_rarities_are_known() -> None:
+def test_rarities_are_known(downloaded_raw_cards: tuple[RawCard, ...]) -> None:
     """A new rarity fails here: decide with the owner whether it is SAGE legal."""
-    path = downloaded_card_csv()
-    if path is None:
-        no_card_data()
-    rarities = {rarity for raw in load_raw_cards(path) for rarity in raw.rarities}
+    rarities = {rarity for raw in downloaded_raw_cards for rarity in raw.rarities}
     assert rarities <= KNOWN_RARITIES
 
 
 @pytest.mark.slow
-def test_downloaded_release_dates(pinned_card_db: CardDatabase) -> None:
+def test_downloaded_release_dates(
+    pinned_card_db: CardDatabase, downloaded_raw_cards: tuple[RawCard, ...]
+) -> None:
     """Real release dates (owner 2026-11-17: unknown date + notice).
 
     A card whose products the vault's products list doesn't name at all fails
@@ -383,7 +384,7 @@ def test_downloaded_release_dates(pinned_card_db: CardDatabase) -> None:
     data = load_legality_data(folder / LEGALITY_FILE)
     unlisted = set(data.unlisted_products)
     only_unlisted = []
-    for raw in load_raw_cards(folder / "public_card_data.csv"):
+    for raw in downloaded_raw_cards:
         assert raw.product_names <= data.release_dates.keys(), raw.card_id
         if raw.product_names <= unlisted:
             only_unlisted.append(raw.card_id)

@@ -40,7 +40,6 @@ from fab_sideboard_companion.domain.cards import (
     to_slug,
 )
 from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
-from tests.factories import downloaded_card_csv, no_card_data
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
@@ -526,14 +525,13 @@ SET_NAME_WORDS = frozenset({"Omens of the Third Age", "Outbreak", "Rosetta"})
 
 
 @pytest.mark.slow
-def test_vault_class_and_talent_columns_are_known() -> None:
+def test_vault_class_and_talent_columns_are_known(
+    downloaded_raw_cards: tuple[RawCard, ...],
+) -> None:
     """A new class or talent in the card data fails here (extend the lists)."""
-    path = downloaded_card_csv()
-    if path is None:
-        no_card_data()
     classes: set[str] = set()
     talents: set[str] = set()
-    for raw in load_raw_cards(path):
+    for raw in downloaded_raw_cards:
         for face in (raw.front, raw.back):
             if face is not None:
                 classes.update(face.classes)
@@ -615,14 +613,13 @@ def test_map_downloaded_card_data(pinned_card_db: CardDatabase) -> None:
 
 
 @pytest.mark.slow
-def test_placeholder_looking_entries_are_named_placeholder() -> None:
+def test_placeholder_looking_entries_are_named_placeholder(
+    downloaded_raw_cards: tuple[RawCard, ...],
+) -> None:
     """A placeholder entry the name rule would miss fails here (owner decides)."""
-    path = downloaded_card_csv()
-    if path is None:
-        no_card_data()
     missed = [
         raw.card_id
-        for raw in load_raw_cards(path)
+        for raw in downloaded_raw_cards
         if "placeholder"
         in f"{raw.card_id} {raw.front.name} {raw.front.typebox} {raw.front.textbox}".casefold()
         and not raw.front.name.startswith(PLACEHOLDER_PREFIX)

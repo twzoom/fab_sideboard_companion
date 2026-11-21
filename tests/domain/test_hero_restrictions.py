@@ -12,9 +12,7 @@ from fab_sideboard_companion.domain.hero_restrictions import (
 )
 from tests.factories import (
     SAMPLE_CARDS_CSV,
-    downloaded_card_csv,
     hero_texts,
-    no_card_data,
 )
 
 if TYPE_CHECKING:
@@ -50,12 +48,11 @@ def test_fixture_text_has_phrase() -> None:
 
 
 @pytest.mark.slow
-def test_restrictions_match_pinned_hero_text() -> None:
+def test_restrictions_match_pinned_hero_text(
+    downloaded_hero_texts: dict[str, str],
+) -> None:
     """Each phrase is still on its hero in the pinned card data."""
-    path = downloaded_card_csv()
-    if path is None:
-        no_card_data()
-    texts = hero_texts(path)
+    texts = downloaded_hero_texts
     for name, restriction in HERO_RESTRICTIONS.items():
         assert name in texts, name
         assert restriction.phrase in texts[name], name

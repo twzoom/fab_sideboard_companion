@@ -1,5 +1,7 @@
 """Tests for keywords read from the bold terms of the card text."""
 
+from typing import TYPE_CHECKING
+
 import pytest
 
 from fab_sideboard_companion.cards.keywords import (
@@ -13,9 +15,10 @@ from fab_sideboard_companion.cards.keywords import (
     parse_keywords,
     unknown_terms,
 )
-from fab_sideboard_companion.cards.schema import load_raw_cards
 from fab_sideboard_companion.domain.cards import to_slug
-from tests.factories import downloaded_card_csv, no_card_data
+
+if TYPE_CHECKING:
+    from fab_sideboard_companion.cards.schema import RawCard
 
 
 def test_keywords_every_bold_keyword() -> None:
@@ -120,16 +123,15 @@ def test_vocabulary_is_consistent() -> None:
 
 
 @pytest.mark.slow
-def test_real_bold_terms_are_all_decided() -> None:
+def test_real_bold_terms_are_all_decided(
+    downloaded_raw_cards: tuple[RawCard, ...],
+) -> None:
     """A new bold term in the card data fails here until the owner decides it.
 
     Decide it as a keyword (``KEYWORDS``) or not (``NON_KEYWORDS``).
     """
-    path = downloaded_card_csv()
-    if path is None:
-        no_card_data()
     unknown: dict[str, str] = {}
-    for raw in load_raw_cards(path):
+    for raw in downloaded_raw_cards:
         for face in (raw.front, raw.back):
             if face is None:
                 continue

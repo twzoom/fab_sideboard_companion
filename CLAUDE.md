@@ -112,8 +112,9 @@ from a queue the owner sets (`.claude/queue.json`, local only), and asks before 
   bold text terms (`cards/keywords.py`: a new bold term or type word fails a slow test; the owner decides).
   Legality and bans are decided by `cards/legality.py` from the policy pages and product release dates that
   `fetch_cards.py` saves as `legality.json` (covered by `SHA256SUMS`); a page name that matches no card raises
-  `LegalityError`. Real-data slow tests check invariants, never exact counts (the data changes), and call
-  `tests/factories.no_card_data()` when the download is missing (a skip; a failure with `FAB_REQUIRE_CARD_DATA=1`).
+  `LegalityError`. Real-data slow tests check invariants, never exact counts (the data changes), and use
+  the session fixtures `downloaded_raw_cards` / `downloaded_hero_texts` (`tests/conftest.py`: the CSV is read once;
+  `tests/factories.no_card_data()` when the download is missing: a skip, a failure with `FAB_REQUIRE_CARD_DATA=1`).
   CI can't fetch the card data (fabtcg.com answers 403), so the real-data tests run only locally (owner,
   2026-11-17). Pinned files are `-text` in `.gitattributes` (autocrlf would break their hashes). CSV quirks:
   `docs/card_data.md`.

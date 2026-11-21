@@ -10,15 +10,18 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, create_engine
 
 from fab_sideboard_companion.cards.database import (
+    CARD_FILE,
+    DEFAULT_DATA_DIR,
     CardDatabase,
     CardDataMissingError,
     installed_version,
 )
+from fab_sideboard_companion.cards.schema import load_raw_cards
 from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.store import throwaway_db
 from fab_sideboard_companion.store.db import DB_ENV_VAR, dispose_engines
 from fab_sideboard_companion.store.models import Deck
-from tests.factories import no_card_data
+from tests.factories import hero_texts_of, no_card_data
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -27,6 +30,8 @@ if TYPE_CHECKING:
     from sqlalchemy import Engine
     from sqlalchemy.engine.interfaces import DBAPIConnection
     from sqlalchemy.pool import ConnectionPoolEntry
+
+    from fab_sideboard_companion.cards.schema import RawCard
 
 SAMPLE_CARDS = Path(__file__).parent / "fixtures" / "cards_sample.csv"
 SAMPLE_LEGALITY = Path(__file__).parent / "fixtures" / "legality_sample.json"
@@ -54,6 +59,30 @@ def pinned_card_db() -> CardDatabase:
         return CardDatabase.load(installed_version())
     except CardDataMissingError:
         no_card_data()
+
+
+@pytest.fixture(scope="session")
+def downloaded_raw_cards() -> tuple[RawCard, ...]:
+    """Return the downloaded CSV's raw rows, read and validated once per session.
+
+    Read-only use. Skips (or fails with ``FAB_REQUIRE_CARD_DATA=1``) when the
+    data isn't downloaded.
+    """
+    try:
+        path = DEFAULT_DATA_DIR / installed_version() / CARD_FILE
+    except CardDataMissingError:
+        no_card_data()
+    if not path.is_file():
+        no_card_data()
+    return tuple(load_raw_cards(path))
+
+
+@pytest.fixture(scope="session")
+def downloaded_hero_texts(
+    downloaded_raw_cards: tuple[RawCard, ...],
+) -> dict[str, str]:
+    """Return the downloaded hero names mapped to their text (read-only)."""
+    return hero_texts_of(downloaded_raw_cards)
 
 
 CINDRA = "Cindra, Dracai of Retribution"

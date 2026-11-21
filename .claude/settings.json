@@ -24,6 +24,10 @@
           {
             "type": "command",
             "command": "uv run --no-project \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/enforce_uv.py"
+          },
+          {
+            "type": "command",
+            "command": "uv run --no-project \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard_worktree_cd.py"
           }
         ]
       }

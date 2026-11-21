@@ -1,0 +1,16 @@
+{
+  "pdf": {
+    "imports": true,
+    "hero": "α-01, First Cogwarden",
+    "format": "SAGE",
+    "card_total": 55,
+    "matchups": 2
+  },
+  "pdf+txt": {
+    "imports": true,
+    "hero": "α-01, First Cogwarden",
+    "format": "SAGE",
+    "card_total": 55,
+    "matchups": 2
+  }
+}

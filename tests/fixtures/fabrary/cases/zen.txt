@@ -1,0 +1,48 @@
+Name: Zen Sideboard Companion Test
+Hero: Zen, Tamer of Purpose
+Format: Classic Constructed
+
+Arena cards
+1x Pouncing Paws
+1x Tide Flippers
+1x Tiger Stripe Shuko
+1x Tiger Taming Khakkara
+1x Traverse the Universe
+1x Twelve Petal Kāṣāya
+2x Zephyr Needle
+
+Deck cards
+3x Aspect of Tiger: Body (red)
+3x Bittering Thorns (red)
+3x Breed Anger (red)
+3x Chase the Tail (red)
+3x Command and Conquer (red)
+3x Enlightened Strike (red)
+3x Erase Face (red)
+3x Flic Flak (red)
+3x Hundred Winds (red)
+3x Mauling Qi (red)
+3x Spinning Wheel Kick (red)
+3x Tiger Swipe (red)
+3x Tiger Eye Reflex (yellow)
+1x A Drop in the Ocean (blue)
+3x Ancestral Harmony (blue)
+3x Biting Breeze (blue)
+1x Homage to Ancestors (blue)
+3x Hundred Winds (blue)
+3x Levels of Enlightenment (blue)
+1x Pass Over (blue)
+1x Path Well Traveled (blue)
+1x Preserve Tradition (blue)
+1x Rising Sun, Setting Moon (blue)
+1x Sacred Art: Jade Tiger Domain (blue)
+1x Shifting Winds of the Mystic Beast (blue)
+2x Snag (blue)
+1x Stir the Pot (blue)
+1x The Grain that Tips the Scale (blue)
+3x Warmonger's Diplomacy (blue)
+3x Wind Chakra (blue)
+3x Winds of Eternity (blue)
+
+Made with love at the FaBrary
+See the full deck @ https://fabrary.net/decks/01ARZ3NDEKTSV4RRFFQ69G5FAV

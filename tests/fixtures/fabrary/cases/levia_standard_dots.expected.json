@@ -1,0 +1,16 @@
+{
+  "pdf": {
+    "imports": true,
+    "hero": "Levia, Shadowborn Abomination",
+    "format": "CC",
+    "card_total": 80,
+    "matchups": 1
+  },
+  "pdf+txt": {
+    "imports": true,
+    "hero": "Levia, Shadowborn Abomination",
+    "format": "CC",
+    "card_total": 80,
+    "matchups": 1
+  }
+}

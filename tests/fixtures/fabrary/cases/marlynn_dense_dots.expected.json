@@ -1,0 +1,16 @@
+{
+  "pdf": {
+    "imports": true,
+    "hero": "Marlynn, Treasure Hunter",
+    "format": "CC",
+    "card_total": 80,
+    "matchups": 1
+  },
+  "pdf+txt": {
+    "imports": true,
+    "hero": "Marlynn, Treasure Hunter",
+    "format": "CC",
+    "card_total": 80,
+    "matchups": 1
+  }
+}

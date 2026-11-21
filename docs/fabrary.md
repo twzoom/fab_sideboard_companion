@@ -301,3 +301,10 @@ Kept in case Fabrary grants access later.
   profile, no EXIF or comments); "Twelve Petal Kāṣāya" and the made-up "Riches of Trōpal-Dhanu" (in
   `name_image_unknown.pdf`) are rendered in Liberation Serif at 4 px/pt, JPEG quality 85. Checked before
   committing: none of the source export's personal values occur in the bytes, and no links or ids.
+- `cases/` holds real exports of the owner's decks (`<deck>_<grid>_<pitch style>.pdf` plus `<deck>.txt`), re-exported
+  with the profile fields blank; the txts carry the placeholder id. Each PDF has `<pdf stem>.expected.json` with an
+  outcome for `pdf` (alone) and `pdf+txt`: hero, format, card total (the spec's decklist total, taken from the txt,
+  never from the parser), matchup count, or an expected error substring. `test_fabrary_cases.py` imports every case
+  through the facade; cases that fail today are listed once in its `XFAILS` table (strict, with the cause). To add a
+  case: copy the files in, run the privacy tests (they discover every PDF and txt), write the expected file. Matchup
+  names and notes are the owner's own text and are not checked.

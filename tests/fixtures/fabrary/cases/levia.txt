@@ -1,0 +1,54 @@
+Name: Levia Sideboard Companion Test
+Hero: Levia, Shadowborn Abomination
+Format: Classic Constructed
+
+Arena cards
+1x Boneseer Skullcap
+1x Carrion Husk
+1x Crown of Providence
+1x Gauntlets of Tyrannical Rex
+1x Hexagore, the Death Hydra
+1x Hooves of the Shadowbeast
+1x Levia, Redeemed
+1x Nullrune Gloves
+1x Savage Sash
+1x Scabskin Leathers
+1x Scowling Flesh Bag
+1x Skullhorn
+
+Deck cards
+3x Blood Harvest
+1x Boneyard Marauder (red)
+1x Convulsions from the Bellows of Hell (red)
+1x Dread Screamer (red)
+3x Endless Maw (red)
+3x Feeding Frenzy (red)
+2x Graveling Growl (red)
+3x Rumbling Hunger (red)
+3x Shadowrealm Horror (red)
+2x Soul Cleaver (red)
+2x Beast Within (yellow)
+3x Bloodrush Bellow (yellow)
+1x Convulsions from the Bellows of Hell (yellow)
+1x Dam the Shadowake (yellow)
+3x Engulfing Shadows (yellow)
+3x Fallen Herald (yellow)
+1x Graveling Growl (yellow)
+1x Riches of Trōpal-Dhani (yellow)
+3x Call to the Grave (blue)
+3x Cleave the Heavens (blue)
+1x Convulsions from the Bellows of Hell (blue)
+3x Deadwood Rumbler (blue)
+3x Diabolic Offering (blue)
+1x Doomsday (blue)
+2x Dread Screamer (blue)
+1x Goremass Summoning (blue)
+3x Pull from Beyond (blue)
+3x Rites of Nightfall (blue)
+3x Rockyard Rodeo (blue)
+1x Soul Harvest (blue)
+3x Wrecker Romp (blue)
+1x Soul of Existence (purple)
+
+Made with love at the FaBrary
+See the full deck @ https://fabrary.net/decks/01ARZ3NDEKTSV4RRFFQ69G5FAV

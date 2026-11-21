@@ -1,0 +1,50 @@
+Name: Marlynn Sideboard Companion Test
+Hero: Marlynn, Treasure Hunter
+Format: Classic Constructed
+
+Arena cards
+1x Arcanite Skullcap
+1x Boots of Omnis Ward
+1x Bull's Eye Bracers
+1x Crown of Dominion
+1x Enchanted Quiver
+1x Fyendal's Spring Tunic
+1x Gold-Baited Hook
+1x Hammerhead, Harpoon Cannon
+1x Quiver of Abyssal Depths
+1x Sealace Sarong
+1x Trench of Sunken Treasure
+
+Deck cards
+1x Goldfin Harpoon
+1x Battering Bolt (red)
+3x Cheating Scoundrel (red)
+3x Endless Arrow (red)
+3x King Kraken Harpoon (red)
+3x King Shark Harpoon (red)
+2x Shelter from the Storm (red)
+2x Take Cover (red)
+3x Three of a Kind (red)
+3x Big Game Trophy Shot (yellow)
+2x Boulder Trap (yellow)
+3x Codex of Frailty (yellow)
+1x Riches of Trōpal-Dhani (yellow)
+3x Shallow Water Shark Harpoon (yellow)
+2x Tarpit Trap (yellow)
+1x Authority of Ataya (blue)
+3x Blue Fin Harpoon (blue)
+2x Burdens of the Past (blue)
+3x Catch of the Day (blue)
+3x Murderous Rabble (blue)
+1x Pilfer the Tomb (blue)
+3x Portside Exchange (blue)
+3x Red Fin Harpoon (blue)
+2x Red Lure Harpoon (blue)
+3x Sea Floor Salvage (blue)
+3x Sunken Treasure (blue)
+1x Throw Caution to the Wind (blue)
+3x Tip the Barkeep (blue)
+3x Yellow Fin Harpoon (blue)
+
+Made with love at the FaBrary
+See the full deck @ https://fabrary.net/decks/01ARZ3NDEKTSV4RRFFQ69G5FAV

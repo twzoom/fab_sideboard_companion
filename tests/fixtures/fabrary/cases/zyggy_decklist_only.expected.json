@@ -1,0 +1,16 @@
+{
+  "pdf": {
+    "imports": true,
+    "hero": "Zyggy Starlight",
+    "format": "CC",
+    "card_total": 87,
+    "matchups": 0
+  },
+  "pdf+txt": {
+    "imports": true,
+    "hero": "Zyggy Starlight",
+    "format": "CC",
+    "card_total": 87,
+    "matchups": 0
+  }
+}

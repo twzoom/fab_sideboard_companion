@@ -104,6 +104,8 @@ def apply_zone_change(
             reason = f"{key} is modular equipment: use a modular change"
     candidate = rest.with_zone(action.zone, key)
     unplaced = assign_modular(candidate).unplaced
+    if assign_modular(loadout).unplaced:
+        unplaced = ()  # already overflowing: not this change's doing; validate decides
     if unplaced:
         candidate = replace(
             candidate,

@@ -604,3 +604,20 @@ def test_option_label_marks_link_matches_and_shows_time() -> None:
     assert views.option_label(TargetOption(OptionKind.NEW, NEW_DECK), now=NOW) == (
         "New deck"
     )
+
+
+def test_wear_item_not_in_the_deck_raises(db: CardDatabase) -> None:
+    decklist = worn_deck(db, default_loadout={PARRY: 1})
+    with pytest.raises(ValueError, match="not in the deck"):
+        views.wear(WornState({PARRY: 1}), BALL, decklist, db)
+
+
+def test_answer_sanity_check_blocks_misfit_worn_set(db: CardDatabase) -> None:
+    """A hand-built worn set that doesn't fit the slots is a problem, not a choice."""
+    decklist = worn_deck(db, default_loadout={TALISHAR: 1, PARRY: 1})
+    result = answer(decklist, db, WornState({TALISHAR: 1, PARRY: 1}))
+    assert result.problems == {
+        "loadout": "These items don't fit the hero's slots together."
+    }
+    assert result.choice is None
+    assert not result.ready

@@ -406,6 +406,9 @@ def wear(
 
     """
     total = decklist.default_loadout[key] + decklist.side_equipment[key]
+    if total == 0:
+        msg = f"{key} is not in the deck's equipment"
+        raise ValueError(msg)
     if state.worn.get(key, 0) >= total:
         msg = f"all {total} copies of {key} are worn already"
         raise ValueError(msg)

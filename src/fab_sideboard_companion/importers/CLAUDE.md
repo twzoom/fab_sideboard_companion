@@ -15,6 +15,8 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   A matchup add/cut of a Demi-Hero is no move (owner decision): `deck._without_demi_heroes` drops it after the
   known/in-decklist checks (`pdf.matchups` stay as read); flip cards (`flips_to_demi_hero`) still move. The
   purple card is listed in the blue column: `PURPLE_CARD_NAMES` in `pdf.py` maps it to `Pitch.PURPLE`.
+  Goldfin Harpoon (yellow, pitches 0: pitchless) is listed under yellow: `YELLOW_PITCHLESS_NAMES` makes it
+  `SheetColumn.YELLOW_PITCHLESS` and its yellow change lines `Pitch.WHITE` (owner decision); no other card.
 - Matchup columns: 2 (standard) or 3 ("denser matchup grid"), never split at a fixed x: `_grid` takes them
   from where the matchup names start on any matchup page; words, dots and images go to the last column starting
   at or before their x0. The starts of all pages must fit one 2- or 3-column grid (`_grid_size`: margin, equal

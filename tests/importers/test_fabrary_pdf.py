@@ -1839,3 +1839,47 @@ def test_cut_change_name_with_pitch_dots_is_kept_as_printed() -> None:
     (matchup,) = parse_pdf_pages([sheet(), page]).matchups
     (change,) = matchup.changes
     assert change.key == CardKey(CUT_NAME, Pitch.RED)
+
+
+# --- Goldfin Harpoon: a yellow card that pitches for 0, printed under yellow -------------
+
+
+def test_goldfin_harpoon_in_the_yellow_column_is_pitchless() -> None:
+    """The yellow column means ``Pitch.WHITE`` for the named card only."""
+    export = parse_pdf_pages([sheet({"2 Bar": "2 Goldfin Harpoon"})])
+    columns = {line.name: line.column for line in export.lines}
+    assert columns["Goldfin Harpoon"] is SheetColumn.YELLOW_PITCHLESS
+    assert SheetColumn.YELLOW_PITCHLESS.pitches == (Pitch.WHITE,)
+    assert columns["Qux"] is SheetColumn.WHITE_OR_RED
+    other = parse_pdf_pages([sheet({"2 Bar": "2 Cure-All Elixir"})])
+    assert {line.name: line.column for line in other.lines}["Cure-All Elixir"] is (
+        SheetColumn.YELLOW
+    )
+
+
+def test_goldfin_harpoon_in_change_lines() -> None:
+    page = matchup_page(
+        [
+            *MATCHUP,
+            "+1x Goldfin Harpoon (Yellow)",
+            "-1x Goldfin Harpoon",
+            "-1x Cure-All Elixir (Yellow)",
+        ]
+    )
+    (boltyn,) = parse_pdf_pages([sheet(), page]).matchups
+    assert [change.key for change in boltyn.changes] == [
+        CardKey("Goldfin Harpoon", Pitch.WHITE),
+        CardKey("Goldfin Harpoon", Pitch.WHITE),
+        CardKey("Cure-All Elixir", Pitch.YELLOW),
+    ]
+
+
+def test_goldfin_harpoon_with_yellow_dots() -> None:
+    page = dotted(
+        [*MATCHUP, "-1x Goldfin Harpoon", "-1x Cure-All Elixir"], (3, 2), (4, 2)
+    )
+    (boltyn,) = parse_pdf_pages([sheet(), page]).matchups
+    assert [change.key for change in boltyn.changes] == [
+        CardKey("Goldfin Harpoon", Pitch.WHITE),
+        CardKey("Cure-All Elixir", Pitch.YELLOW),
+    ]

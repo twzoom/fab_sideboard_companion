@@ -186,6 +186,8 @@ class SheetColumn(StrEnum):
     BLUE = "blue"
     PURPLE = "purple"
     """A "Pitch 3 (Blue)" entry named in ``PURPLE_CARD_NAMES`` (pitch 4)."""
+    YELLOW_PITCHLESS = "yellow (pitchless)"
+    """A "Pitch 2 (Yellow)" entry named in ``YELLOW_PITCHLESS_NAMES`` (pitchless)."""
 
     @property
     def pitches(self) -> tuple[Pitch, ...]:
@@ -199,6 +201,7 @@ _COLUMN_PITCHES: dict[SheetColumn, tuple[Pitch, ...]] = {
     SheetColumn.YELLOW: (Pitch.YELLOW,),
     SheetColumn.BLUE: (Pitch.BLUE,),
     SheetColumn.PURPLE: (Pitch.PURPLE,),
+    SheetColumn.YELLOW_PITCHLESS: (Pitch.WHITE,),
 }
 _PITCH_COLUMNS = (SheetColumn.WHITE_OR_RED, SheetColumn.YELLOW, SheetColumn.BLUE)
 
@@ -207,6 +210,13 @@ PURPLE_CARD_NAMES: frozenset[str] = frozenset({"Soul of Existence"})
 (Blue)" column and writes them "(Blue)" or with no color in matchup lines; this
 table turns those into purple (owner decision: a special case, purple cards are
 rare). Add a name here when a new purple card appears."""
+YELLOW_PITCHLESS_NAMES: frozenset[str] = frozenset({"Goldfin Harpoon"})
+"""Yellow cards that pitch for 0, so they are pitchless in the card data
+(``Pitch.WHITE``). Fabrary lists them in the "Pitch 2 (Yellow)" column and
+writes them "(Yellow)" or with yellow dots in matchup lines (owner decision
+2026-11-21: not a Fabrary bug); this table turns those into pitchless. For
+every other card the column decides the pitch. Add a name here when another
+such card appears."""
 
 
 class PdfCardLine(BaseModel):
@@ -819,6 +829,8 @@ class _SheetParser:
             column = entry.column
             if column is SheetColumn.BLUE and name in PURPLE_CARD_NAMES:
                 column = SheetColumn.PURPLE
+            if column is SheetColumn.YELLOW and name in YELLOW_PITCHLESS_NAMES:
+                column = SheetColumn.YELLOW_PITCHLESS
             pictured = entry.image is not None
             page, line = (entry.page, entry.line) if pictured else (0, 0)
             key = (name, column, page, line)
@@ -1303,6 +1315,8 @@ class _MatchupParser:
             pitch = dotted
         if name in PURPLE_CARD_NAMES and pitch in {Pitch.WHITE, Pitch.BLUE}:
             pitch = Pitch.PURPLE
+        if name in YELLOW_PITCHLESS_NAMES and pitch is Pitch.YELLOW:
+            pitch = Pitch.WHITE
         block.changes.append(
             MatchupChange(
                 key=CardKey(name, pitch),

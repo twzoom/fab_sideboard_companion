@@ -18,6 +18,7 @@ from fab_sideboard_companion.importers.fabrary.deck import (
 )
 from fab_sideboard_companion.importers.fabrary.name_images import printed_as_text
 from fab_sideboard_companion.importers.fabrary.pdf import (
+    YELLOW_PITCHLESS_NAMES,
     ChangeAction,
     FabraryMatchup,
     FabraryPdfExport,
@@ -1285,3 +1286,65 @@ def test_hero_image_compared_with_the_card_list_txt(
     comparison = compare_decklists(pictured_hero_pdf(reading), text)
     assert comparison.matches is matches
     assert shown in comparison.pdf_hero
+
+
+# --- Goldfin Harpoon in the yellow column --------------------------------------------------
+
+GOLDFIN = CardKey("Goldfin Harpoon")
+
+
+@pytest.fixture
+def goldfin_db(card_db: CardDatabase) -> CardDatabase:
+    """Return the sample cards plus pitchless deck cards named Goldfin Harpoon and Cure-All Elixir."""
+    return with_cards(
+        card_db,
+        copy_card(card_db, HALA, GOLDFIN),
+        copy_card(card_db, HALA, CardKey("Cure-All Elixir")),
+    )
+
+
+def test_goldfin_harpoon_resolves_from_the_yellow_column(
+    goldfin_db: CardDatabase,
+) -> None:
+    yellow = sheet_line("Goldfin Harpoon", SheetColumn.YELLOW_PITCHLESS)
+    assert resolve_sheet_line(yellow, goldfin_db) == GOLDFIN
+    unchanged = sheet_line("Goldfin Harpoon", SheetColumn.WHITE_OR_RED)
+    assert resolve_sheet_line(unchanged, goldfin_db) == GOLDFIN
+
+
+def test_another_pitchless_card_in_the_yellow_column_still_fails(
+    goldfin_db: CardDatabase,
+) -> None:
+    line = sheet_line("Cure-All Elixir", SheetColumn.YELLOW)
+    with pytest.raises(FabraryDeckError) as info:
+        resolve_sheet_line(line, goldfin_db)
+    assert (
+        "is listed in the yellow column, but has no such version"
+        in info.value.errors[0]
+    )
+
+
+def test_goldfin_harpoon_in_yellow_agrees_with_the_card_list_txt(
+    goldfin_db: CardDatabase,
+) -> None:
+    text = parse_text_export(TEXT.replace("1x Hala Goldenhelm", "1x Goldfin Harpoon"))
+    lines = [
+        (1, "Goldfin Harpoon", SheetColumn.YELLOW_PITCHLESS)
+        if name == "Hala Goldenhelm"
+        else (count, name, column)
+        for count, name, column in SHEET
+    ]
+    pdf = pdf_export(lines=lines)
+    assert compare_decklists(pdf, text).matches
+    assert deck_from_exports(goldfin_db, text=text, pdf=pdf).decklist.main[GOLDFIN] == 1
+    assert deck_from_exports(goldfin_db, pdf=pdf).decklist.main[GOLDFIN] == 1
+
+
+@pytest.mark.slow
+def test_yellow_pitchless_names_are_pitchless_cards(
+    pinned_card_db: CardDatabase,
+) -> None:
+    """Each name of the table has a pitchless version and no pitched one."""
+    for name in YELLOW_PITCHLESS_NAMES:
+        pitches = {card.key.pitch for card in pinned_card_db.by_name(name)}
+        assert pitches == {Pitch.WHITE}, name

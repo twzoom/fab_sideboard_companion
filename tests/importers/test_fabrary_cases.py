@@ -22,20 +22,7 @@ CASES_DIR = Path(__file__).parents[1] / "fixtures" / "fabrary" / "cases"
 MODES = ("pdf", "pdf+txt")
 EXPECTED_SUFFIX = ".expected.json"
 
-GOLDFIN_ALONE = (
-    (
-        "the pitchless Goldfin Harpoon is put in the yellow column: its 'white or red' pitch is chosen wrong"
-    ),
-    "'Goldfin Harpoon' is listed in the yellow column",
-)
-GOLDFIN_TOGETHER = (
-    "the pitchless Goldfin Harpoon is read as yellow (see the PDF-alone case)",
-    "Goldfin Harpoon (yellow): decklist registration pdf 1, card list txt 0",
-)
-XFAILS: dict[tuple[str, str], tuple[str, str]] = {
-    ("marlynn_dense_dots", "pdf"): GOLDFIN_ALONE,
-    ("marlynn_dense_dots", "pdf+txt"): GOLDFIN_TOGETHER,
-}
+XFAILS: dict[tuple[str, str], tuple[str, str]] = {}
 """(pdf stem, mode) -> (cause, actual error substring) of each case that fails today.
 
 The single place that marks cases as expected failures; strict, so a fix that

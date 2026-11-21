@@ -175,6 +175,11 @@ Fabrary's decklist registration pdf ("deck registration sheet"). Deck 1's has fi
   `PURPLE_CARD_NAMES` in `pdf.py` makes it `SheetColumn.PURPLE`, and "(Blue)" or no color in a matchup line
   `Pitch.PURPLE` ("(Purple)" is accepted too). The card list txt writes it `1x Soul of Existence (purple)`
   (confirmed, `tests/fixtures/fabrary/soul_of_existence.txt`); the text parser reads that as `Pitch.PURPLE`.
+- Goldfin Harpoon is a yellow card that pitches for 0 (pitchless in the card data), and Fabrary always prints it
+  under "Pitch 2 (Yellow)" and "(Yellow)" / yellow dots in matchup lines (owner decision 2026-11-21: not a Fabrary
+  bug; real case `marlynn_dense_dots.pdf`, whose matchup cuts it). The explicit table `YELLOW_PITCHLESS_NAMES` in
+  `pdf.py` makes the sheet entry `SheetColumn.YELLOW_PITCHLESS` (pitch `Pitch.WHITE`) and the change line white;
+  every other card keeps the pitch of its column.
 - On a continuation page, text without a count continues a name only when it starts where the column's names
   start; anything else (a page number, a header) is an error. Sheet text on a matchup page is an error.
 - **Pitch as dots** (an export option, seen 2026-11-14 on two exports): page 1 (and its continuation) is the

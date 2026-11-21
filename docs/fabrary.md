@@ -27,7 +27,7 @@ impersonating the website.
   ignoring bans (no hero is legal in both CC and SAGE; a SAGE-banned hero maps to SAGE); a hero legal in neither
   (e.g. a Living Legend) or both fails the import, naming the hero and suggesting the card list txt. The "white or
   red" column and cut names are resolved with card data (see below).
-- Text and PDF together whose decklists differ (`compare_decklists`): the import stops and asks for new exports.
+- Card list txt and decklist registration pdf together whose decklists differ (`compare_decklists`): the import stops and asks for new exports.
 - Import target (the import box is the only entry point; the open deck never decides): a saved deck holding the
   export's link is synced without asking, but one with another hero is not (a sync never changes the hero): the
   only answer offered is a new deck, which takes the link; nothing saved: a new deck; otherwise the user chooses
@@ -49,7 +49,7 @@ impersonating the website.
 
 ## Card list txt (deck name, format, decklist, link)
 
-Fabrary's "copy as text" export. Deck 1, shortened:
+Fabrary's "Copy card list" export (the card list txt). Deck 1, shortened:
 
 ```text
 Name: Current

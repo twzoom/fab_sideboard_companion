@@ -66,9 +66,9 @@ class PdfSplitMode(StrEnum):
     """How a deck's PDF re-sync treats the main/sideboard split (per deck)."""
 
     INFER = "infer"
-    """Infer the split again from the PDF's matchups and propose the moves."""
+    """Infer the split again from the decklist registration pdf's matchups and propose the moves."""
     KEEP = "keep"
-    """Keep the last approved split, as a text sync does (matchups unused)."""
+    """Keep the last approved split, as a card list txt sync does (matchups unused)."""
 
 
 class PitchDisplay(StrEnum):

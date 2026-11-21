@@ -466,8 +466,7 @@ class _SheetParser:
         if self.pages[number - 1].dots:
             self.errors.page(
                 number,
-                "pitch dots on the decklist (unknown layout); export the deck as "
-                "PDF from Fabrary again",
+                "pitch dots on the decklist (unknown layout); print the registration sheet again from Fabrary",
             )
 
     def pictured(self, cell: list[PdfWord], column: int) -> PdfImage | None:
@@ -501,7 +500,7 @@ class _SheetParser:
             self.errors.page(
                 1,
                 "not a Fabrary deck registration sheet (no 'DECK REGISTRATION "
-                "SHEET' title); export the deck as PDF from Fabrary",
+                "SHEET' title); print the registration sheet again from Fabrary",
             )
             return
         self.check_no_dots(1)
@@ -653,8 +652,7 @@ class _SheetParser:
         self.mixed = True
         self.errors.page(
             page,
-            "the decklist ends on the matchup page (unknown layout); export the "
-            "deck as PDF from Fabrary again",
+            "the decklist ends on the matchup page (unknown layout); print the registration sheet again from Fabrary",
         )
 
     def read_pitch_row(
@@ -921,7 +919,7 @@ def _grid(
                 page_number,
                 f"matchup names start at x = {places} pt here{others}, which fits "
                 "neither of Fabrary's matchup grids (2 or 3 columns): unknown "
-                "layout; export the deck as PDF from Fabrary again",
+                "layout; print the registration sheet again from Fabrary",
             )
             return None
         count = size
@@ -959,8 +957,7 @@ def _matchup_lines(
         if page_number == first and _MATCHUP_HEADING not in texts:
             errors.page(
                 first,
-                "expected the 'Matchup configurations' heading; export the deck "
-                "as PDF from Fabrary",
+                "expected the 'Matchup configurations' heading; print the registration sheet again from Fabrary",
             )
             return [], 0.0
         words = [
@@ -1008,13 +1005,12 @@ def _matchup_lines(
                     errors.at(
                         line,
                         f"{line.text!r} runs into the next column (unknown layout); "
-                        "export the deck as PDF from Fabrary again",
+                        "print the registration sheet again from Fabrary",
                     )
         if len(placed) < len(set(page.dots)):
             errors.page(
                 page_number,
-                "pitch dots next to no text line (unknown layout); export the deck "
-                "as PDF from Fabrary again",
+                "pitch dots next to no text line (unknown layout); print the registration sheet again from Fabrary",
             )
     return columns, name_size
 
@@ -1074,7 +1070,7 @@ class _MatchupParser:
                 self.errors.at(
                     line,
                     f"pitch dots on {line.text!r}, which is not a change line "
-                    "(unknown layout); export the deck as PDF from Fabrary again",
+                    "(unknown layout); print the registration sheet again from Fabrary",
                 )
         return self.blocks
 
@@ -1165,8 +1161,7 @@ class _MatchupParser:
             if isinstance(dotted, str):
                 self.errors.at(
                     line,
-                    f"{where}: cannot read its pitch dots: {dotted}; export the "
-                    "deck as PDF from Fabrary again",
+                    f"{where}: cannot read its pitch dots: {dotted}; print the registration sheet again from Fabrary",
                 )
                 return
             pitch = dotted

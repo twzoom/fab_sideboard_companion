@@ -159,7 +159,7 @@ def pdf_parsed(
     hero: str = DORINTHEA.name,
     sheet: list[tuple[int, str, SheetColumn]] | None = None,
 ) -> ParsedExports:
-    """Return parsed PDF-only exports of ``sheet`` (``SHEET``) with the matchups."""
+    """Return parsed exports of only a decklist registration pdf of ``sheet`` (``SHEET``) with the matchups."""
     lines = tuple(
         PdfCardLine(name=name, count=count, column=column, page=1, line=number)
         for number, (count, name, column) in enumerate(sheet or SHEET, start=1)
@@ -514,7 +514,7 @@ STEEL_SIDE = matchup("Steel", 7, (1, STEELBLADE), (-1, BLOOD))
 
 
 def test_pdf_split_mode_keep(session: Session, db: CardDatabase) -> None:
-    """KEEP: a PDF sync carries the saved split over like a text sync."""
+    """KEEP: a decklist registration pdf sync carries the saved split over like a card list txt sync."""
     deck_id = make_deck(session, db, "My deck", link=LINK)
     sync_into(session, db, pdf_parsed(SINK_SIDE), SyncTarget(deck_id))  # 1 Sink side
     set_pdf_split_mode(session, get_deck(session, deck_id), PdfSplitMode.KEEP)
@@ -896,7 +896,7 @@ def test_stale_when_the_split_mode_changed(session: Session, db: CardDatabase) -
         confirm_sync(session, db, staged)
     session.rollback()
 
-    # A text-only stage doesn't depend on the mode: still current.
+    # A card-list-txt-only stage doesn't depend on the mode: still current.
     staged = stage_sync(session, db, text_parsed(db, name="Y"), SyncTarget(deck_id))
     set_pdf_split_mode(session, get_deck(session, deck_id), PdfSplitMode.INFER)
     session.commit()

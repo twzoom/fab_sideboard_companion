@@ -276,7 +276,7 @@ def test_mismatched_exports_stop(
         parse_exports(pinned_card_db, text=deck1_text, pdf=sage_pdf_path)
     assert raised.value.problems
     assert any(p.startswith("hero:") for p in raised.value.problems)
-    assert "Export both again" in str(raised.value)
+    assert "print the registration sheet again" in str(raised.value)
 
 
 @pytest.mark.slow
@@ -372,7 +372,7 @@ def test_name_images_without_ocr_model(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """No usable model: a PDF alone fails safely; with the card list txt it works."""
+    """No usable model: a decklist registration pdf alone fails safely; with the card list txt it works."""
     monkeypatch.setattr(name_images, "OCR_DIR", tmp_path)
     data = name_images_pdf_path.read_bytes()
     with pytest.raises(ImportFailedError) as alone:

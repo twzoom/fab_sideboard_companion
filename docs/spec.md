@@ -129,7 +129,7 @@ only way in, for new decks and syncs alike (see Import target).
   both are resolved with card data (the pitchless-or-red version that is not a token, or the token when every version is
   one, which is then dropped like any token; a cut name matches the exact name first, then the one card whose name
   starts with it).
-* **Text and PDF together:** their decklists must agree. If they differ, the import stops and asks for new exports.
+* **Card list txt and decklist registration pdf together:** their decklists must agree. If they differ, the import stops and asks for new exports.
 * **Unknown cards:** a card missing from the pinned card database (for example from a set the pinned data doesn't have
   yet) fails the import with a clear message naming it.
 

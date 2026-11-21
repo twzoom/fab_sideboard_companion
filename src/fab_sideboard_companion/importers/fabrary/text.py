@@ -1,4 +1,4 @@
-"""Parser for Fabrary's "copy as text" deck export (see ``docs/fabrary.md``).
+"""Parser for Fabrary's "Copy card list" button (the card list txt) (see ``docs/fabrary.md``).
 
 The parser is pure: it knows nothing about card data. Whether a name exists, or
 a missing color is ambiguous, is checked by ``check_cards``, which takes the

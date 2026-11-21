@@ -51,14 +51,15 @@ class ParsedSummary:
     """What "Read exports" found, for the target choice."""
 
     sources: str
-    """ "text and PDF", "text" or "PDF only"."""
+    """One of "card list txt and decklist registration pdf", "card list txt" or
+    "decklist registration pdf only" (what the target choice shows after "Exports:")."""
     has_text: bool
     name: str | None
-    """The card list txt's deck name (``None`` for a PDF alone)."""
+    """The card list txt's deck name (``None`` for a decklist registration pdf alone)."""
     hero: str
     format: Format
     stated_format: Format | None
-    """The card list txt's format; ``None`` when inferred from the hero (PDF)."""
+    """The card list txt's format; ``None`` when inferred from the hero (decklist registration pdf alone)."""
     deck_link: str | None
 
 

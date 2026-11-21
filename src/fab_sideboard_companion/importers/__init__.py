@@ -61,7 +61,7 @@ _PDF_ADVICE = (
 )
 _MISMATCH_ADVICE = (
     "The card list txt and the decklist registration pdf differ, so they may be of different decks or "
-    "versions. Export both again from the same deck version."
+    "versions. Copy the card list and print the registration sheet again from the same deck version."
 )
 _UNKNOWN_CARD = "not in the card data"
 _PDF_UNKNOWN_ADVICE = (
@@ -71,7 +71,7 @@ _PDF_UNKNOWN_ADVICE = (
 _PDF_BUILD_ADVICE = (
     "Print the registration sheet again from Fabrary, or fix what is named above."
 )
-_BUILD_ADVICE = "Fix the lines named above, or export again from Fabrary."
+_BUILD_ADVICE = "Fix the lines named above, or copy the card list and print the registration sheet again from Fabrary."
 _TEXT_ENCODINGS = ("utf-8-sig", "cp1252")
 
 
@@ -143,7 +143,7 @@ class ParsedExports:
     def stated_format(self) -> Format | None:
         """Return the format the exports state: the card list txt's, else None.
 
-        A PDF states none (a PDF-only import infers it from the hero, which
+        A decklist registration pdf states none (a registration-pdf-only import infers it from the hero, which
         is not "stated").
         """
         return None if self.text is None else self.text.format
@@ -335,10 +335,10 @@ def build_deck(
 ) -> ImportedDeck:
     """Build the deck, inferring or carrying over the main/side split.
 
-    ``previous`` is the target deck's last approved decklist. A text-only
+    ``previous`` is the target deck's last approved decklist. A card-list-txt-only
     import carries its split over; with a PDF the split is inferred again
     from the matchups, unless ``keep_split`` (the deck's PDF split mode is
-    ``KEEP``) carries ``previous`` over as a text sync does. The PDF has
+    ``KEEP``) carries ``previous`` over as a card list txt sync does. The PDF has
     passed the same checks at parse either way. The default loadout is not
     derived here (``derive_default`` with the deck's stored choice does that).
 

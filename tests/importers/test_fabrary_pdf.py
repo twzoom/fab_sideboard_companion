@@ -492,8 +492,7 @@ def test_matchup_page_without_heading() -> None:
     page = matchup_page(["# Boltyn", "Go first", "60 cards in deck"], heading=False)
     assert errors_of([sheet(), page]) == (
         (
-            "page 2: expected the 'Matchup configurations' heading; export the deck "
-            "as PDF from Fabrary"
+            "page 2: expected the 'Matchup configurations' heading; print the registration sheet again from Fabrary"
         ),
     )
 
@@ -784,10 +783,7 @@ def test_decklist_ending_on_the_matchup_page() -> None:
     heading = cell(221.1, 300.0, "Matchup configurations", 16.0)
     page2 = continuation((33.0, [(35.6, "1 Extra")]))
     page2 = PdfPage(WIDTH, page2.words + tuple(heading))
-    expected = (
-        "page {}: the decklist ends on the matchup page (unknown layout); export "
-        "the deck as PDF from Fabrary again"
-    )
+    expected = "page {}: the decklist ends on the matchup page (unknown layout); print the registration sheet again from Fabrary"
     assert errors_of([sheet(NO_TOTALS), page2]) == (expected.format(2),)
     page1 = sheet(NO_TOTALS)
     page1 = PdfPage(WIDTH, page1.words + tuple(heading))
@@ -1237,8 +1233,7 @@ def test_bad_dots_fail(
     assert errors_of([sheet(), page]) == (
         (
             f"page 2, left column, line 4: matchup 'Boltyn': change line "
-            f"{change!r}: cannot read its pitch dots: {problem}; export the deck "
-            "as PDF from Fabrary again"
+            f"{change!r}: cannot read its pitch dots: {problem}; print the registration sheet again from Fabrary"
         ),
     )
 
@@ -1247,7 +1242,7 @@ def test_dots_off_change_lines_fail() -> None:
     page = dotted([*MATCHUP, "+1x Foo", "a note"], (1, 1), (4, 2))
     stray = PdfDot(100.0, 104.5, 500.0, 504.5, COLORS[1])
     page = page._replace(dots=(*page.dots, stray))
-    again = "(unknown layout); export the deck as PDF from Fabrary again"
+    again = "(unknown layout); print the registration sheet again from Fabrary"
     off = "which is not a change line"
     assert errors_of([sheet(), page]) == (
         f"page 2: pitch dots next to no text line {again}",
@@ -1260,8 +1255,7 @@ def test_dots_on_the_sheet_fail() -> None:
     page = sheet()._replace(dots=(PdfDot(100.0, 104.5, 300.0, 304.5, COLORS[1]),))
     assert errors_of([page]) == (
         (
-            "page 1: pitch dots on the decklist (unknown layout); export the deck "
-            "as PDF from Fabrary again"
+            "page 1: pitch dots on the decklist (unknown layout); print the registration sheet again from Fabrary"
         ),
     )
 
@@ -1549,7 +1543,7 @@ def test_dense_grid_errors_name_the_column() -> None:
 
 NO_GRID = (
     "which fits neither of Fabrary's matchup grids (2 or 3 columns): unknown layout; "
-    "export the deck as PDF from Fabrary again"
+    "print the registration sheet again from Fabrary"
 )
 
 
@@ -1605,7 +1599,7 @@ def test_line_running_into_the_next_column_fails() -> None:
     assert errors_of([sheet(), page]) == (
         (
             "page 2, left column, line 4: '+1x Foo Hell' runs into the next column "
-            "(unknown layout); export the deck as PDF from Fabrary again"
+            "(unknown layout); print the registration sheet again from Fabrary"
         ),
     )
 
@@ -1650,5 +1644,5 @@ def test_glued_color_word_and_dots_fail() -> None:
     (error,) = errors_of([sheet(), page])
     assert error.endswith(
         "cannot read its pitch dots: it has both a color word and pitch dots; "
-        "export the deck as PDF from Fabrary again"
+        "print the registration sheet again from Fabrary"
     )

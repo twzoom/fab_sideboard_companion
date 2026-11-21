@@ -331,7 +331,7 @@ def test_link_held_by_another_hero_offers_only_a_new_deck(
 def test_pdf_only_choice_then_stale_stage_again(
     pdf_card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Cindra is a Living Legend now: a PDF alone needs her legal (``pdf_card_db``).
+    # Cindra is a Living Legend now: a decklist registration pdf alone needs her legal (``pdf_card_db``).
     monkeypatch.setattr(services, "_card_database", lambda _version: pdf_card_db)
     app = create_cindra()
     deck_id = state.OPEN_DECK

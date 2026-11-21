@@ -8,7 +8,7 @@ short with "..." are resolved by card data (``resolve_sheet_line``).
 Main vs sideboard is inferred from the PDF's matchups: a card a matchup adds was
 in the sideboard (side = the most copies any one matchup adds), and the matchup
 sizes cross-check the result. Without a PDF everything is main, or, for a text
-sync (or a PDF sync of a deck that keeps its split, ``keep_split``), the
+sync (or a decklist registration pdf sync of a deck that keeps its split, ``keep_split``), the
 previous split carries over. Cards then go to zones by card data.
 """
 
@@ -87,9 +87,9 @@ class SplitNoteKind(StrEnum):
     SIZE_MISMATCH = "size_mismatch"
     """The matchup sizes don't give one default size that fits the split."""
     NEW_CARD = "new_card"
-    """Text sync: ``key`` was not in the previous decklist; it starts in main."""
+    """Card list txt sync: ``key`` was not in the previous decklist; it starts in main."""
     COUNT_CHANGED = "count_changed"
-    """Text sync: ``key``'s copies changed; sideboard copies are kept as far as
+    """Card list txt sync: ``key``'s copies changed; sideboard copies are kept as far as
     possible and the difference goes to (or comes from) main."""
 
 
@@ -349,7 +349,7 @@ def _hero(name: str, where: str, database: CardDatabase) -> Card:
 
 
 def hero_format(hero: Card) -> Format:
-    """Return the one format a hero is legal in, ignoring bans (PDF-only import).
+    """Return the one format a hero is legal in, ignoring bans (registration-pdf-only import).
 
     A SAGE-banned hero still means Silver Age.
 

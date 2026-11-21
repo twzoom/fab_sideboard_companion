@@ -1,0 +1,325 @@
+"""Tests for the merge, cleanup and sweep commands of the scripted PR flow."""
+
+import json
+import subprocess
+from typing import TYPE_CHECKING
+
+import pytest
+
+from tests.hooks.test_pr_flow import HEAD, pr_flow
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
+BRANCH = "issue/7-thing"
+OTHER_BRANCH = "issue/8-other"
+
+
+class Fake:
+    """Fake subprocess.run: the first route whose text is in the command answers it."""
+
+    def __init__(self, root: Path) -> None:
+        """Start with no routes: unmatched commands succeed with no output."""
+        self.root = root
+        self.calls: list[str] = []
+        self.routes: list[tuple[str, list[tuple[int, str, str]]]] = []
+
+    def on(self, text: str, out: str = "", rc: int = 0, err: str = "") -> None:
+        """Answer commands containing `text` (put specific routes first)."""
+        self.routes.insert(0, (text, [(rc, out, err)]))
+
+    def then(self, text: str, *answers: tuple[int, str, str]) -> None:
+        """Answer commands containing `text` with each answer in turn, the last one repeating."""
+        self.routes.insert(0, (text, list(answers)))
+
+    def ran(self, text: str) -> bool:
+        """Return whether a command containing `text` ran."""
+        return any(text in call for call in self.calls)
+
+    def __call__(
+        self, args: list[str], **_: object
+    ) -> subprocess.CompletedProcess[str]:
+        """Record the command and answer it."""
+        call = " ".join(args)
+        self.calls.append(call)
+        for text, answers in self.routes:
+            if text in call:
+                rc, out, err = answers.pop(0) if len(answers) > 1 else answers[0]
+                return subprocess.CompletedProcess(args, rc, out, err)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+
+def pr_json(
+    state: str = "OPEN",
+    labels: tuple[str, ...] = ("merge:auto",),
+    base: str = "main",
+    head: str = HEAD,
+) -> str:
+    return json.dumps(
+        [
+            {
+                "number": 12,
+                "state": state,
+                "headRefOid": head,
+                "baseRefName": base,
+                "labels": [{"name": name} for name in labels],
+                "url": "https://github.com/example/repo/pull/12",
+            }
+        ]
+    )
+
+
+@pytest.fixture
+def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    (tmp_path / ".claude" / "worktrees" / "7").mkdir(parents=True)
+    (tmp_path / ".claude" / "plans").mkdir()
+    (tmp_path / ".claude" / "plans" / "7-1.md").write_text("plan", encoding="utf-8")
+    (tmp_path / "gitdir").mkdir()
+    (tmp_path / "gitdir" / "fab-full-suite-ok").write_text(HEAD, encoding="utf-8")
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setattr(pr_flow.time, "sleep", lambda _seconds: None)
+    return tmp_path
+
+
+@pytest.fixture
+def fake(root: Path, monkeypatch: pytest.MonkeyPatch) -> Fake:
+    """Return a stub where every step of the happy-path merge succeeds."""
+    stub = Fake(root)
+    stub.on("--absolute-git-dir", out=f"{root / 'gitdir'}\n")
+    stub.on("branch --list issue/7-", out=f"{BRANCH}\n")
+    stub.on("branch --list issue/*", out=f"{BRANCH}\n")
+    stub.on("rev-parse issue/", out=f"{HEAD}\n")
+    stub.on("gh pr list", out=pr_json())
+    stub.on("gh pr diff", out="src/fab_sideboard_companion/domain/cards.py\n")
+    stub.on("branch --show-current", out="main\n")
+    monkeypatch.setattr(pr_flow.subprocess, "run", stub)
+    return stub
+
+
+@pytest.fixture
+def run_cmd(
+    fake: Fake, capsys: pytest.CaptureFixture[str]
+) -> Callable[..., tuple[int, str]]:
+    """Run main and return the exit code and the output (stdout or stderr)."""
+
+    def _run(*argv: str) -> tuple[int, str]:
+        code = pr_flow.main(list(argv))
+        captured = capsys.readouterr()
+        return code, (captured.out if code == 0 else captured.err).strip()
+
+    return _run
+
+
+def test_merge_refuses_manual_label(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("gh pr list", out=pr_json(labels=("merge:manual",)))
+    code, message = run_cmd("merge", "7")
+    assert code == 1
+    assert "not labeled merge:auto" in message
+    assert not fake.ran("gh pr merge")
+
+
+def test_merge_refuses_stale_suite_record(
+    root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    (root / "gitdir" / "fab-full-suite-ok").write_text("old", encoding="utf-8")
+    code, message = run_cmd("merge", "7")
+    assert code == 1
+    assert "run test first" in message
+    assert not fake.ran("gh pr merge")
+
+
+def test_merge_refuses_ui_change(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("gh pr diff", out="src/fab_sideboard_companion/ui/app.py\n")
+    code, message = run_cmd("merge", "7")
+    assert code == 1
+    assert "ui/app.py" in message
+    assert not fake.ran("gh pr merge")
+
+
+def test_merge_refuses_pdf_template_change(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("gh pr diff", out="src/fab_sideboard_companion/pdf/templates/a.html\n")
+    code, _message = run_cmd("merge", "7")
+    assert code == 1
+    assert not fake.ran("gh pr merge")
+
+
+def test_merge_refuses_failed_checks(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("gh pr checks", out="lint fail\n", rc=1)
+    code, message = run_cmd("merge", "7")
+    assert code == 1
+    assert message == "CI checks failed: lint fail"
+    assert not fake.ran("gh pr merge")
+
+
+def test_merge_refuses_not_main_base(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("gh pr list", out=pr_json(base="issue/6-base"))
+    code, message = run_cmd("merge", "7")
+    assert code == 1
+    assert "not main" in message
+    assert not fake.ran("gh pr merge")
+
+
+def test_merge_refuses_stale_base(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("merge-base --is-ancestor", rc=1)
+    code, message = run_cmd("merge", "7")
+    assert code == 1
+    assert "merge origin/main into the branch" in message
+    assert not fake.ran("gh pr merge")
+
+
+def test_merge_waits_for_late_checks(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    late = (1, "", "no checks reported on the 'issue/7-thing' branch")
+    fake.then("gh pr checks", late, late, (0, "", ""))
+    fake.then("gh pr list", (0, pr_json(), ""), (0, pr_json("MERGED"), ""))
+    code, _message = run_cmd("merge", "7")
+    assert code == 0
+    assert sum("gh pr checks" in call for call in fake.calls) == 3
+    assert fake.ran("gh pr merge 12 --squash")
+
+
+def test_merge_squashes_then_cleans_up(
+    root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.then("gh pr list", (0, pr_json(), ""), (0, pr_json("MERGED"), ""))
+    code, message = run_cmd("merge", "7")
+    assert code == 0
+    assert message.startswith("#7: merged PR #12; #7: cleaned up")
+    order = [
+        next(i for i, call in enumerate(fake.calls) if text in call)
+        for text in ("gh pr checks", "gh pr merge 12 --squash", "worktree remove")
+    ]
+    assert order == sorted(order)
+    assert not list((root / ".claude" / "plans").glob("7-*.md"))
+
+
+def test_cleanup_refuses_unmerged(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    code, message = run_cmd("cleanup", "7")
+    assert code == 1
+    assert "not MERGED" in message
+    assert not fake.ran("worktree remove")
+    assert not fake.ran("branch -D")
+
+
+def test_cleanup_skips_unpushed_commits(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("gh pr list", out=pr_json("MERGED"))
+    fake.on("rev-parse issue/", out="f" * 40 + "\n")
+    code, message = run_cmd("cleanup", "7")
+    assert code == 1
+    assert "not pushed" in message
+    assert not fake.ran("branch -D")
+
+
+def test_cleanup_skips_dirty_worktree(
+    root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("gh pr list", out=pr_json("MERGED"))
+    wt = root / ".claude" / "worktrees" / "7"
+    fake.on(f"-C {wt} status", out=" M file.py\n")
+    code, message = run_cmd("cleanup", "7")
+    assert code == 1
+    assert "dirty" in message
+    assert not fake.ran("worktree remove")
+
+
+def test_cleanup_skips_gone_remote(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("gh pr list", out=pr_json("MERGED"))
+    fake.on("ls-remote", out="")
+    code, _message = run_cmd("cleanup", "7")
+    assert code == 0
+    assert fake.ran("branch -D " + BRANCH)
+    assert not fake.ran("push origin --delete")
+
+
+def test_cleanup_deletes_existing_remote_branch(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("gh pr list", out=pr_json("MERGED"))
+    fake.on("ls-remote", out=f"{HEAD}\trefs/heads/{BRANCH}\n")
+    code, _message = run_cmd("cleanup", "7")
+    assert code == 0
+    assert fake.ran(f"push origin --delete {BRANCH}")
+
+
+def test_cleanup_no_pull_when_dirty(
+    root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("gh pr list", out=pr_json("MERGED"))
+    fake.on(f"-C {root} status", out=" M file.py\n")
+    code, message = run_cmd("cleanup", "7")
+    assert code == 0
+    assert "not updated" in message
+    assert not fake.ran("pull --ff-only")
+
+
+def test_cleanup_pulls_clean_main(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("gh pr list", out=pr_json("MERGED"))
+    code, message = run_cmd("cleanup", "7")
+    assert code == 0
+    assert message == "#7: cleaned up, main updated"
+    assert fake.ran("pull --ff-only")
+
+
+def test_sweep_cleans_only_merged(
+    root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    (root / ".claude" / "worktrees" / "8").mkdir()
+    fake.on("branch --list issue/*", out=f"{BRANCH}\n{OTHER_BRANCH}\n")
+    fake.on("branch --list issue/8-", out=f"{OTHER_BRANCH}\n")
+    fake.on("--head " + BRANCH, out=pr_json("MERGED"))
+    fake.on("--head " + OTHER_BRANCH, out=pr_json("OPEN"))
+    code, message = run_cmd("sweep")
+    assert code == 0
+    assert message.splitlines() == ["#7: cleaned up, main updated"]
+    assert not fake.ran("branch -D " + OTHER_BRANCH)
+
+
+def test_sweep_finds_branch_without_worktree(
+    root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    (root / ".claude" / "worktrees" / "7").rmdir()
+    fake.on("gh pr list", out=pr_json("MERGED"))
+    code, message = run_cmd("sweep")
+    assert code == 0
+    assert message == "#7: cleaned up, main updated"
+    assert not fake.ran("worktree remove")
+
+
+def test_sweep_nothing_to_clean(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    code, message = run_cmd("sweep")
+    assert (code, message) == (0, "nothing to clean")
+    assert not fake.ran("branch -D")
+
+
+def test_sweep_reports_skipped_issue(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("gh pr list", out=pr_json("MERGED"))
+    fake.on("rev-parse issue/", out="f" * 40 + "\n")
+    code, message = run_cmd("sweep")
+    assert code == 0
+    assert message.startswith("#7: skipped, cleanup failed:")

@@ -610,7 +610,10 @@ def equipment_view(
         note = ""
         if not items and not pick:
             fits = sorted(
-                key for key in wearable if _group_of(cards.get(key)) in {title, None}
+                key
+                for key in wearable
+                if (group := _group_of(cards.get(key))) == title
+                or (group is None and title != _HANDS_GROUP)
             )
             note = f"{or_list(fits)} could fill it." if fits else ""
         rows.append(SlotRow(title, icon, items, note, pick))

@@ -389,14 +389,24 @@ def test_deck_view_equipment(
     (entry,) = equipment.sideboard
     assert entry.key == PARRY
     assert entry.reason == f"no free slot: the hands hold {TALISHAR}"
-    # A saved choice naming a card no longer in the main equipment is stale.
+    # Main equipment that overflows with a saved choice naming a card no longer
+    # in it: the choice is stale, the contested items wait under the sideboard.
+    text = text_export(
+        name="Stale", arena="1x Talishar, the Lost Prince\n1x Parry Blade"
+    )
+    staged = services.stage_sync(services.parse_inputs(text, None), NEW_DECK)
+    deck_id = services.confirm_sync(staged, loadout_choice=Counter({PARRY: 1})).deck_id
     with get_session(library.engine) as session:
         deck = repo.get_deck(session, deck_id)
-        deck.default_loadout_choice = [["Parry Blade", 0, 1]]
+        deck.default_loadout_choice = [["Ball Breaker", 0, 1]]
         session.commit()
     stale = services.deck_view(deck_id)
+    assert isinstance(stale.loadout, ChoiceNeeded)
+    assert stale.loadout.stale
     assert stale.equipment is not None
-    assert [i.key for i in stale.equipment.rows[0].items] == [TALISHAR]
+    assert stale.equipment.rows[0].items == ()
+    assert stale.equipment.rows[0].pick == (PARRY, TALISHAR)
+    assert [e.key for e in stale.equipment.sideboard] == [PARRY, TALISHAR]
 
 
 # --- Startup -----------------------------------------------------------------------

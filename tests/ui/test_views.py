@@ -555,6 +555,23 @@ def test_answer_blocks_pending_and_nothing_worn(db: CardDatabase) -> None:
     assert not nothing.ready
 
 
+def test_wear_item_not_in_the_deck_raises(db: CardDatabase) -> None:
+    decklist = worn_deck(db, default_loadout={PARRY: 1})
+    with pytest.raises(ValueError, match="not in the deck"):
+        views.wear(WornState({PARRY: 1}), BALL, decklist, db)
+
+
+def test_answer_sanity_check_blocks_misfit_worn_set(db: CardDatabase) -> None:
+    """A hand-built worn set that doesn't fit the slots is a problem, not a choice."""
+    decklist = worn_deck(db, default_loadout={TALISHAR: 1, PARRY: 1})
+    result = answer(decklist, db, WornState({TALISHAR: 1, PARRY: 1}))
+    assert result.problems == {
+        "loadout": "These items don't fit the hero's slots together."
+    }
+    assert result.choice is None
+    assert not result.ready
+
+
 # --- Equipment list ----------------------------------------------------------
 
 BOW = CardKey("Dreadbore")
@@ -640,15 +657,26 @@ def test_equipment_view_can_wear_and_empty_note(db: CardDatabase) -> None:
     assert row(view, "Legs").empty_note == ""
 
 
+def test_equipment_view_modular_note_not_in_hands(db: CardDatabase) -> None:
+    """A modular item could fill a free zone, never the hands."""
+    blaster = CardKey("Teklo Blaster")
+    decklist = DeckList(
+        CardKey("Dash, Inventor Extraordinaire"),
+        db,
+        main={SINK: 3},
+        side_equipment={PLATING: 1, blaster: 1},
+    )
+    view = views.equipment_view(decklist, db, WornState({}))
+    assert row(view, "Head").empty_note == f"{PLATING} could fill it."
+    assert row(view, "Hands").empty_note == f"{blaster} could fill it."
+
+
 def test_equipment_view_pending_group_row(db: CardDatabase) -> None:
     decklist, _ = overflowing(db)
     state = views.initial_worn(decklist, db, None)
     view = views.equipment_view(decklist, db, state)
-    assert row(view, "Chest").pick == (CHEST_2, CHEST) or row(view, "Chest").pick == (
-        CHEST,
-        CHEST_2,
-    )
-    assert set(row(view, "Hands").pick) == {PARRY, TALISHAR}
+    assert row(view, "Chest").pick == tuple(sorted((CHEST, CHEST_2)))
+    assert row(view, "Hands").pick == (PARRY, TALISHAR)
     assert row(view, "Chest").empty_note == row(view, "Hands").empty_note == ""
     assert [i.key for i in row(view, "Head").items] == [HEAD]
     assert {e.key for e in view.sideboard} == {CHEST, CHEST_2, PARRY, TALISHAR}
@@ -705,20 +733,3 @@ def test_option_label_marks_link_matches_and_shows_time() -> None:
     assert views.option_label(TargetOption(OptionKind.NEW, NEW_DECK), now=NOW) == (
         "New deck"
     )
-
-
-def test_wear_item_not_in_the_deck_raises(db: CardDatabase) -> None:
-    decklist = worn_deck(db, default_loadout={PARRY: 1})
-    with pytest.raises(ValueError, match="not in the deck"):
-        views.wear(WornState({PARRY: 1}), BALL, decklist, db)
-
-
-def test_answer_sanity_check_blocks_misfit_worn_set(db: CardDatabase) -> None:
-    """A hand-built worn set that doesn't fit the slots is a problem, not a choice."""
-    decklist = worn_deck(db, default_loadout={TALISHAR: 1, PARRY: 1})
-    result = answer(decklist, db, WornState({TALISHAR: 1, PARRY: 1}))
-    assert result.problems == {
-        "loadout": "These items don't fit the hero's slots together."
-    }
-    assert result.choice is None
-    assert not result.ready

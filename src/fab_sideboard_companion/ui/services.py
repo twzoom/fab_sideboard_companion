@@ -258,7 +258,7 @@ def _id(deck_id: int | None) -> int:
 
 
 def list_decks() -> list[DeckSummary]:
-    """Return the saved decks, sorted ignoring accents and case (``list_decks``)."""
+    """Return the saved decks, most recently modified first (``list_decks``)."""
     with _session() as session:
         return [
             DeckSummary(

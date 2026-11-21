@@ -308,7 +308,7 @@ def test_sync_target(session: Session, db: CardDatabase) -> None:
 
     # No deck holds the link (or there is none): new deck or a deck with the
     # hero and the card list txt's format (beta's own link doesn't matter).
-    options = (NEW_OPTION, saved_deck(session, alpha), saved_deck(session, beta))
+    options = (NEW_OPTION, saved_deck(session, beta), saved_deck(session, alpha))
     no_match = DeckChoice(ChoiceReason.NO_MATCH, options)
     assert pick_target(session, with_link) == no_match
     assert "link" in no_match.message
@@ -325,7 +325,7 @@ def test_sync_target(session: Session, db: CardDatabase) -> None:
 
     # decklist registration pdf only: it states no format, so every deck with the hero is listed.
     assert pick_target(session, pdf_only) == DeckChoice(
-        ChoiceReason.NO_LINK, (*options, saved_deck(session, sage))
+        ChoiceReason.NO_LINK, (NEW_OPTION, saved_deck(session, sage), *options[1:])
     )
 
     # No deck with the hero: the only answer is "new deck", still asked.
@@ -354,8 +354,8 @@ def test_open_deck_only_preselects(session: Session, db: CardDatabase) -> None:
         assert choice.preselected == SyncTarget(beta)
         assert choice.options == (
             NEW_OPTION,
-            saved_deck(session, alpha),
             saved_deck(session, beta),
+            saved_deck(session, alpha),
         )
         for not_an_option in (None, gravy, 42):
             choice = pick_target(session, parsed, not_an_option)

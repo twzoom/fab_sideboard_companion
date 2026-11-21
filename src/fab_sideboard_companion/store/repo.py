@@ -16,7 +16,6 @@ before the session closes, or keep the session open while using it.
 """
 
 import logging
-import unicodedata
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -142,26 +141,11 @@ def get_deck(session: Session, deck_id: int) -> Deck:
     return deck
 
 
-def _sort_name(name: str) -> str:
-    """Return ``name`` without accents (NFKD, combining marks dropped), casefolded."""
-    decomposed = unicodedata.normalize("NFKD", name)
-    return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
-
-
 def list_decks(session: Session) -> list[Deck]:
-    """Return every deck, by name ignoring accents and case, then name.
-
-    Decks with the same name come most recently modified first, then by id.
-    """
+    """Return every deck, most recently modified first, then highest id."""
     decks = session.exec(select(Deck)).all()
     return sorted(
-        decks,
-        key=lambda deck: (
-            _sort_name(deck.name),
-            deck.name,
-            -deck.modified_at.timestamp(),
-            deck.id,
-        ),
+        decks, key=lambda deck: (-deck.modified_at.timestamp(), -(deck.id or 0))
     )
 
 

@@ -189,46 +189,29 @@ def test_get_deck_unknown_id_raises(session: Session, card_db: CardDatabase) -> 
         get_deck(session, deck_id(deck) + 1)
 
 
-def test_list_decks_ignores_accents_and_case(
-    session: Session, card_db: CardDatabase
-) -> None:
-    assert list_decks(session) == []
-    names = ["zeta", "éclair", "Ångström", "Éclair", "alpha"]
-    for name in names:
-        new_deck(session, card_db, name)
-    session.commit()
-    listed = [deck.name for deck in list_decks(session)]
-    assert listed == ["alpha", "Ångström", "Éclair", "éclair", "zeta"]
-
-
-def test_list_decks_breaks_ties_by_name_then_id(
+def test_list_decks_newest_modified_first(
     session: Session, card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    assert list_decks(session) == []
     same = datetime(2026, 1, 1, tzinfo=UTC)
     monkeypatch.setattr(repo, "_now", lambda: same)
-    names = ["beta", "alpha", "Alpha", "Gamma", "Alpha"]
+    names = ["beta", "alpha", "Alpha", "Gamma"]
     ids = [deck_id(new_deck(session, card_db, name)) for name in names]
     session.commit()
-    listed = [(deck.name, deck.id) for deck in list_decks(session)]
-    assert listed == [
-        ("Alpha", ids[2]),
-        ("Alpha", ids[4]),
-        ("alpha", ids[1]),
-        ("beta", ids[0]),
-        ("Gamma", ids[3]),
+    # All stamped alike: the highest id first, whatever the names.
+    assert [deck.id for deck in list_decks(session)] == ids[::-1]
+    for deck_number, day in ((0, 5), (1, 9), (2, 2)):
+        get_deck(session, ids[deck_number]).modified_at = datetime(
+            2026, 2, day, tzinfo=UTC
+        )
+    session.commit()
+    # Gamma (still January) is last; then the day-2 deck, day 5, day 9 first.
+    assert [deck.id for deck in list_decks(session)] == [
+        ids[1],
+        ids[0],
+        ids[2],
+        ids[3],
     ]
-
-
-def test_list_decks_same_name_newest_modified_first(
-    session: Session, card_db: CardDatabase
-) -> None:
-    old = new_deck(session, card_db, "Kano")
-    new = new_deck(session, card_db, "Kano")
-    other = new_deck(session, card_db, "Dash")
-    old.modified_at = datetime(2026, 1, 1, tzinfo=UTC)
-    new.modified_at = datetime(2026, 3, 1, tzinfo=UTC)
-    session.flush()
-    assert [d.id for d in list_decks(session)] == [other.id, new.id, old.id]
 
 
 def test_latest_version_is_the_highest_id(

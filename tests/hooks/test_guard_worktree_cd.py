@@ -124,3 +124,32 @@ def test_main_allows(set_stdin: Callable[[str], None]) -> None:
 def test_main_without_tool_input(set_stdin: Callable[[str], None]) -> None:
     set_stdin(json.dumps({"cwd": INSIDE}))
     assert guard.main() == 0
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "Push-Location .claude/worktrees/51",
+        r"Push-Location -Path .claude\worktrees\51",
+        "Push-Location .claude/worktrees/51 && git status",
+        "git status; Push-Location .claude/worktrees/51",
+        "push-location .claude/worktrees/51",
+    ],
+)
+def test_push_location_into_worktree_blocked(command: str) -> None:
+    message = guard.blocked(command, MAIN)
+    assert message
+    assert "git -C <worktree>" in message
+    assert "enters a worktree" in message
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "Push-Location src",
+        r"Push-Location -Path C:\dev\x\docs",
+        "Push-Location docs && ls",
+    ],
+)
+def test_push_location_outside_worktree_allowed(command: str) -> None:
+    assert guard.blocked(command, MAIN) is None

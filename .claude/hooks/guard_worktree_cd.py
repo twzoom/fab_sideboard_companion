@@ -3,7 +3,8 @@
 Windows cannot delete a folder a shell sits in, so a main-session shell parked in
 `.claude/worktrees/<n>` blocks removing that worktree. This hook blocks (exit 2):
 
-- a command that changes directory (`cd`, `pushd`, `chdir`, `Set-Location`, `sl`) into a worktree;
+- a command that changes directory (`cd`, `pushd`, `chdir`, `Set-Location`,
+  `Push-Location`, `sl`) into a worktree;
 - any command run while the payload `cwd` is already inside a worktree, unless it first
   moves out (its first segment is a directory change to a place outside every worktree).
 
@@ -19,7 +20,7 @@ import re
 import sys
 from pathlib import Path, PurePath
 
-CD_COMMANDS = {"cd", "pushd", "chdir", "set-location", "sl"}
+CD_COMMANDS = {"cd", "pushd", "chdir", "set-location", "push-location", "sl"}
 # Flags skipped before the target (cd's /d, Set-Location -Path, ...).
 CD_FLAGS = {"/d", "-path", "-literalpath", "-p", "-l"}
 SHELLS = {"bash", "sh", "zsh", "powershell", "pwsh", "cmd"}

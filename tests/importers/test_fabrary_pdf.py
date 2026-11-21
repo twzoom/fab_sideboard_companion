@@ -1820,3 +1820,22 @@ def test_image_right_of_event_is_not_the_hero() -> None:
     beyond = HERO_IMAGE._replace(x0=300.0, x1=380.0)
     page = sheet({"Dorinthea Ironsong": ""})._replace(images=(beyond,))
     assert errors_of([page]) == ("page 1, line 5: empty Hero field",)
+
+
+CUT_NAME = "Time Flies When You're Havi..."
+
+
+def test_cut_change_name_with_a_color_word_is_kept_as_printed() -> None:
+    """The dots stay in the name; the color word gives the pitch."""
+    page = matchup_page([*MATCHUP, f"-1x {CUT_NAME} (red)"])
+    (matchup,) = parse_pdf_pages([sheet(), page]).matchups
+    (change,) = matchup.changes
+    assert change.key == CardKey(CUT_NAME, Pitch.RED)
+    assert change.action is ChangeAction.REMOVE
+
+
+def test_cut_change_name_with_pitch_dots_is_kept_as_printed() -> None:
+    page = dots_after(matchup_page([*MATCHUP, f"-1x {CUT_NAME}"]), 3, 1)
+    (matchup,) = parse_pdf_pages([sheet(), page]).matchups
+    (change,) = matchup.changes
+    assert change.key == CardKey(CUT_NAME, Pitch.RED)

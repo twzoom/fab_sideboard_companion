@@ -556,12 +556,60 @@ def test_bad_change_lines_may_be_notes(
 
 
 def test_change_on_unsideboardable_card(card_db: CardDatabase) -> None:
-    lines = [*SHEET, (1, "Levia, Redeemed", SheetColumn.EQUIPMENT)]
-    levia = CardKey("Levia, Redeemed")
-    pdf = pdf_export(matchup("Kano", 8, change(-1, levia)), lines=lines)
+    """A token in the decklist can't be sideboarded."""
+    lines = [*SHEET, (1, "Agility", SheetColumn.WHITE_OR_RED)]
+    pdf = pdf_export(matchup("Kano", 8, change(-1, CardKey("Agility"))), lines=lines)
     assert errors_of(card_db, pdf=pdf) == (
-        "matchup 'Kano': '-1x Levia, Redeemed': the card can't be sideboarded",
+        "matchup 'Kano': '-1x Agility': the card can't be sideboarded",
     )
+
+
+LEVIA = CardKey("Levia, Redeemed")
+LEVIA_LINES = [*SHEET, (1, "Levia, Redeemed", SheetColumn.EQUIPMENT)]
+
+
+@pytest.mark.parametrize("delta", [1, -1])
+def test_demi_hero_change_is_no_move(card_db: CardDatabase, delta: int) -> None:
+    """A Demi-Hero add or cut (owner decision) moves nothing and says nothing."""
+    base = pdf_export(
+        matchup("Kano", 5, change(+2, SINK), change(-2, STEELBLADE)),
+        lines=LEVIA_LINES,
+    )
+    with_demi = pdf_export(
+        matchup(
+            "Kano", 5, change(+2, SINK), change(-2, STEELBLADE), change(delta, LEVIA)
+        ),
+        lines=LEVIA_LINES,
+    )
+    deck = deck_from_exports(card_db, pdf=with_demi)
+    plain = deck_from_exports(card_db, pdf=base)
+    assert deck.decklist == plain.decklist
+    assert deck.split_notes == plain.split_notes
+    assert deck.warnings == plain.warnings
+    assert deck.decklist.demi_heroes == Counter({LEVIA: 1})
+    assert not deck.decklist.side_cards.get(LEVIA)
+
+
+def test_demi_hero_change_missing_from_the_decklist_fails(
+    card_db: CardDatabase,
+) -> None:
+    pdf = pdf_export(matchup("Kano", 5, change(-1, LEVIA)))
+    (error,) = errors_of(card_db, pdf=pdf)
+    assert error.startswith(
+        "matchup 'Kano': '-1x Levia, Redeemed': the card is not in the decklist; "
+    )
+
+
+def test_deck_card_flipping_into_a_demi_hero_still_moves(
+    card_db: CardDatabase,
+) -> None:
+    """Only a card that is itself a Demi-Hero is dropped from a matchup."""
+    flip = next(card for card in card_db if card.flips_to_demi_hero)
+    key = flip.key
+    column = SheetColumn.WHITE_OR_RED
+    lines = [*SHEET, (1, key.name, column)]
+    pdf = pdf_export(matchup("Kano", 6, change(+1, key)), lines=lines)
+    assert deck_from_exports(card_db, pdf=pdf).decklist.side_cards[key] == 1
 
 
 def test_previous_split_carries_over(card_db: CardDatabase) -> None:
@@ -1191,13 +1239,12 @@ def test_cut_change_name_keeps_the_space_before_the_dots(
 def test_cut_change_name_of_an_unsideboardable_card_still_fails(
     card_db: CardDatabase,
 ) -> None:
-    lines = [*SHEET, (1, "Levia, Redeemed", SheetColumn.EQUIPMENT)]
+    lines = [*SHEET, (1, "Agility", SheetColumn.WHITE_OR_RED)]
     pdf = pdf_export(
-        matchup("Kano", 8, change(+1, CardKey("Levia, Rede...", Pitch.WHITE))),
-        lines=lines,
+        matchup("Kano", 8, change(+1, CardKey("Agil...", Pitch.WHITE))), lines=lines
     )
     assert errors_of(card_db, pdf=pdf) == (
-        "matchup 'Kano': '+1x Levia, Redeemed': the card can't be sideboarded",
+        "matchup 'Kano': '+1x Agility': the card can't be sideboarded",
     )
 
 

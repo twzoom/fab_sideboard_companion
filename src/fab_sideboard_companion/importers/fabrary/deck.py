@@ -554,7 +554,11 @@ def _check_changes(
     database: CardDatabase,
     errors: list[str],
 ) -> bool:
-    """Check every change line names a sideboardable card of the decklist."""
+    """Check every change line names a sideboardable card of the decklist.
+
+    A Demi-Hero is no move (``_without_demi_heroes``), so it only has to be
+    known and in the decklist.
+    """
     ok = True
     for change in matchup.changes:
         where = f"matchup {matchup.name!r}: {_change_text(change)}"
@@ -567,10 +571,35 @@ def _check_changes(
         if change.key not in totals:
             errors.append(f"{where}: the card is not in the decklist; {_NOTE_HINT}")
             ok = False
-        elif not card.sideboardable:
+        elif not card.sideboardable and not card.is_demi_hero:
             errors.append(f"{where}: the card can't be sideboarded")
             ok = False
     return ok
+
+
+def _without_demi_heroes(
+    matchups: Iterable[FabraryMatchup], database: CardDatabase
+) -> tuple[FabraryMatchup, ...]:
+    """Return the matchups without their Demi-Hero change lines.
+
+    A Demi-Hero is always in the sideboard's Demi-Hero zone (owner decision):
+    a matchup that adds or cuts one moves nothing, so the line gives no split
+    evidence and no deck size effect. Only a card that is itself a Demi-Hero:
+    a deck card that flips into one still moves. Known and in the decklist
+    (``_check_changes``) before this.
+    """
+    return tuple(
+        matchup.model_copy(
+            update={
+                "changes": tuple(
+                    change
+                    for change in matchup.changes
+                    if not database.get(change.key).is_demi_hero
+                )
+            }
+        )
+        for matchup in matchups
+    )
 
 
 def _per_matchup(
@@ -839,11 +868,12 @@ def deck_from_exports(
         ]
         if not all(checked):
             raise FabraryDeckError(errors)
-        side = _infer_sides(pdf.matchups, totals, errors)
+        matchups = _without_demi_heroes(pdf.matchups, database)
+        side = _infer_sides(matchups, totals, errors)
         if errors:
             raise FabraryDeckError(errors)
-        if pdf.matchups and not keep_split:
-            notes = _size_notes(pdf.matchups, totals, side, database)
+        if matchups and not keep_split:
+            notes = _size_notes(matchups, totals, side, database)
     if previous is not None and (pdf is None or keep_split):
         side, notes = _carry_over(totals, previous, database)
     decklist = _route(hero.key, totals, side, database, warnings)

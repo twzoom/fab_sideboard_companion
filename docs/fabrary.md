@@ -154,6 +154,12 @@ Fabrary's decklist registration pdf ("deck registration sheet"). Deck 1's has fi
   starts with the visible prefix (plain `startswith`, the space before the dots kept) and has exactly the line's
   pitch; an exact name such as "And Again..." wins. None or several fail naming the matchup and the line. A cut
   purple card gets no `PURPLE_CARD_NAMES` mapping (it would need its pitch from the line).
+- **Demi-Hero changes (owner decision 2026-11-21):** a matchup may add or cut a Demi-Hero (real Levia export:
+  `-1x Levia, Redeemed`), but it never moves: it stays in the Demi-Hero zone, counted on the sideboard side.
+  `deck._without_demi_heroes` drops those change lines after the name and decklist checks (an unknown name or a
+  Demi-Hero missing from the decklist still fails), before the split inference and size notes; a deck card that
+  flips into a Demi-Hero is no Demi-Hero and still moves. `FabraryPdfExport.matchups` keeps the lines as read.
+  The matchup size line already excludes Demi-Heroes (the real Levia sizes agree with this).
 - **Color word glued to the name** (seen 2026-11-17, standard grid, pitch as text): Fabrary draws the color
   word apart from the name, placed from an estimated width; when the gap is under pdfplumber's 3 pt word
   tolerance the two merge into one word, `-1x Avast Ye!(Blue)` (2.85 pt after "!"). The parser accepts

@@ -117,8 +117,8 @@ def _load_deck(session: Session, deck_id: int, cards: CardDatabase) -> Deck:
     return deck
 
 
-def _load_plan(session: Session, deck_id: int, cards: CardDatabase) -> _Plan:
-    deck = _load_deck(session, deck_id, cards)
+def _load_plan(session: Session, deck: Deck, cards: CardDatabase) -> _Plan:
+    """Load what every matchup shares; ``deck`` comes from ``_load_deck``."""
     decklist = repo.latest_version(session, deck, cards)
     derived = derive_default(
         decklist.default_loadout,
@@ -128,7 +128,7 @@ def _load_plan(session: Session, deck_id: int, cards: CardDatabase) -> _Plan:
     )
     if isinstance(derived, NeedsChoice):
         msg = (
-            f"Deck {deck_id} ({deck.name!r}) needs a default loadout choice "
+            f"Deck {deck.id} ({deck.name!r}) needs a default loadout choice "
             "before its matchups can be resolved"
         )
         raise LoadoutChoiceNeededError(msg)
@@ -185,7 +185,7 @@ def resolve_matchup(
     if matchup is None:
         msg = f"Deck {deck_id} ({deck.name!r}) has no matchup against {hero.name!r}"
         raise plans.MatchupNotFoundError(msg)
-    return _resolve(_load_plan(session, deck_id, cards), matchup, cards, today)
+    return _resolve(_load_plan(session, deck, cards), matchup, cards, today)
 
 
 def resolve_all(
@@ -196,7 +196,7 @@ def resolve_all(
     Raises like ``resolve_matchup`` (without the hero and matchup checks);
     a deck without matchups returns ``[]`` after the same deck checks.
     """
-    plan = _load_plan(session, deck_id, cards)
+    plan = _load_plan(session, _load_deck(session, deck_id, cards), cards)
     matchups = plans.list_matchups(session, plan.deck)
     return [_resolve(plan, matchup, cards, today) for matchup in matchups]
 
@@ -208,9 +208,10 @@ def not_started(session: Session, deck_id: int, cards: CardDatabase) -> list[Car
     whose hero is no longer legal adds nothing.
 
     Raises:
+        ValueError: ``cards`` is another card data version than the deck's.
         DeckNotFoundError: no deck has ``deck_id``.
 
     """
-    deck = repo.get_deck(session, deck_id)
+    deck = _load_deck(session, deck_id, cards)
     taken = {matchup.hero for matchup in plans.list_matchups(session, deck)}
     return [card for card in cards.heroes(deck.format) if card.key not in taken]

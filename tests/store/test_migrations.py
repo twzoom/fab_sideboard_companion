@@ -513,8 +513,10 @@ def test_database_made_without_migrations_is_refused(tmp_path: Path) -> None:
     assert info.value.backup is None
     assert str(target) in message
     assert "not created by this app's migrations" in message
-    more = len(SQLModel.metadata.tables) - db._MAX_LISTED_TABLES
-    assert f"(ackfingerprintrow, appsetting, corecardrow, and {more} more)" in message
+    tables = sorted(SQLModel.metadata.tables)
+    listed = ", ".join(tables[: db._MAX_LISTED_TABLES])
+    more = len(tables) - db._MAX_LISTED_TABLES
+    assert f"({listed}, and {more} more)" in message
     assert len(message.replace(str(target), "")) < 400  # the path varies
     assert target.read_bytes() == before
     assert list(tmp_path.glob("*.bak")) == []

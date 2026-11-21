@@ -23,22 +23,20 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
 - DB access (`store/db.py`): path = argument > `FAB_SIDEBOARD_DB` > `platformdirs` user data dir `library.db`. An
   autouse fixture in `tests/conftest.py` points the env var at a tmp file: never touch the user folder, and never
   `delenv` it in a fixture (a test that must show the argument wins sets it to a sentinel and asserts it is not
-  created). `get_engine` caches one engine per path (`dispose_engines()` before deleting/replacing a file on
-  Windows), `foreign_keys=ON`.
-  Migrations use `get_migration_engine`: driver autocommit + explicit `BEGIN` (pysqlite commits each DDL otherwise),
-  `transactional_ddl=True` (no `begin_transaction()`: all pending migrations are one transaction), FKs OFF,
-  `foreign_key_check` before commit. `upgrade_database(path)` backs up (`<db>.<UTC>.bak`) only when a
-  file exists and is not at head; a failure restores the backup and raises `DatabaseUpgradeError` (`.backup`; the
-  message has only the error type + first line, `error.orig` for a `DBAPIError`, the full error is `__cause__`); an
-  unknown revision raises `DatabaseTooNewError`. A file with no version but any of the app's tables, as a table or
+  created). `get_engine` caches one engine per path (`dispose_engines()` before deleting/replacing a file on Windows),
+  `foreign_keys=ON`. Migrations use `get_migration_engine`: driver autocommit + explicit `BEGIN` (pysqlite commits
+  each DDL otherwise), `transactional_ddl=True` (no `begin_transaction()`: all pending migrations are one
+  transaction), FKs OFF, `foreign_key_check` before commit. `upgrade_database(path)` backs up (`<db>.<UTC>.bak`) only
+  when a file exists and is not at head; a failure restores the backup and raises `DatabaseUpgradeError` (`.backup`;
+  the message has only the error type + first line, `error.orig` for a `DBAPIError`, the full error is `__cause__`);
+  an unknown revision raises `DatabaseTooNewError`. A file with no version but any of the app's tables, as a table or
   view in any case (`SQLModel.metadata`, which `db.py` fills by importing `store.models`; unrelated tables don't
-  count) raises
-  `UnversionedDatabaseError` (a `DatabaseUpgradeError`, `.backup` None; names at most 3 tables): no backup, nothing changed, never
-  auto-stamped. `env.py` rejects `-x`/`sqlalchemy.url`, renders app types as `sa.String(n)`/`sa.DateTime()`
-  (`render_item`); run ruff on a new revision (import order).
-  After a successful upgrade `_prune_backups(db, new_backup)` keeps the new backup plus the 4 newest other
-  `<db>.<stamp>[-N].bak` (`KEEP_BACKUPS` = 5, `-N` numeric); best effort: an undeletable file is logged
-  (`logging`) and skipped, it never raises. Never after a failure.
+  count) raises `UnversionedDatabaseError` (a `DatabaseUpgradeError`, `.backup` None; the message names at most 3
+  tables): no backup, nothing changed, never auto-stamped. `env.py` rejects `-x`/`sqlalchemy.url`, renders app types
+  as `sa.String(n)`/`sa.DateTime()` (`render_item`); run ruff on a new revision (import order). After a successful
+  upgrade `_prune_backups(db, new_backup)` keeps the new backup plus the 4 newest other `<db>.<stamp>[-N].bak`
+  (`KEEP_BACKUPS` = 5, `-N` numeric); best effort: an undeletable file is logged (`logging`) and skipped, it never
+  raises. Never after a failure.
 - Repository (`store/repo.py`): functions take the `Session` first, flush but never commit (the caller owns the
   transaction). A `deck` argument must be loaded in that same session (else `ValueError`): keep deck ids across
   sessions and UI reruns, not `Deck` rows, and reload with `get_deck`. Move a link only via `set_link` (it does
@@ -54,17 +52,17 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   App settings (migration `0003`): table `appsetting` (`name` PK, `value` string), app-wide, no deck id.
   Read/write only through typed repo pairs (`get_pitch_display`/`set_pitch_display`, name constant
   `PITCH_DISPLAY_SETTING`); an unknown stored value is logged and read as the default (display-only settings).
-- Sideboard plans (migration `0004`, repo `store/plans.py`, same session/flush rules as `repo.py`, shared checks in `store/_session.py`): tables
-  `roletagrow`, `corecardrow`, `rankingrow` (one row per ranked card, `position` from 0), `opponenttagrow` (hero
-  name only: heroes are pitchless), `rulerow`, `matchuprow` (unique per deck + hero, nullable `turn_order`, notes
-  as typed), `disabledrulerow` and `ackfingerprintrow` (per matchup), `pairackrow` (per deck, CHECK
-  `first_rule_id < second_rule_id`). Every one cascades from `deck` (directly or via `matchuprow`); disabled-rule
-  and pair rows also cascade from `rulerow`, so `delete_rule` needs foreign keys on. `rulerow.rule_json` is TEXT
-  holding `Rule.to_json()` (not `sa.JSON`, so it stays the stable form); `rulerow.id` is derived from it (checked
-  on load); no scope/priority columns. Edit a rule by updating its JSON in place: delete + re-insert (or `INSERT
-  OR REPLACE`) would cascade away its disabled-set and pair rows. Replace a set of rows with a bulk
-  `session.exec(delete(...))` first (the unit of work inserts before it deletes). Rule ids are global (the PK): a
-  rule id of another deck is refused. Stored values are re-validated on load (domain errors).
+- Sideboard plans (migration `0004`, repo `store/plans.py`, same session/flush rules as `repo.py`, shared checks in
+  `store/_session.py`): tables `roletagrow`, `corecardrow`, `rankingrow` (one row per ranked card, `position` from 0),
+  `opponenttagrow` (hero name only: heroes are pitchless), `rulerow`, `matchuprow` (unique per deck + hero, nullable
+  `turn_order`, notes as typed), `disabledrulerow` and `ackfingerprintrow` (per matchup), `pairackrow` (per deck,
+  CHECK `first_rule_id < second_rule_id`). Every one cascades from `deck` (directly or via `matchuprow`);
+  disabled-rule and pair rows also cascade from `rulerow`, so `delete_rule` needs foreign keys on. `rulerow.rule_json`
+  is TEXT holding `Rule.to_json()` (not `sa.JSON`, so it stays the stable form); `rulerow.id` is derived from it
+  (checked on load); no scope/priority columns. Edit a rule by updating its JSON in place: delete + re-insert (or
+  `INSERT OR REPLACE`) would cascade away its disabled-set and pair rows. Replace a set of rows with a bulk
+  `session.exec(delete(...))` first (the unit of work inserts before it deletes). Rule ids are global (the PK): a rule
+  id of another deck is refused. Stored values are re-validated on load (domain errors).
 - Resolve service (`store/resolution.py`): read only, never writes; store may import engine, never the reverse.
   Stored rankings can be stale against the newest version: it resolves with `current_tags` (synced in memory,
   not written back). Known limit: a card that leaves and returns with no tag save in between keeps its stored

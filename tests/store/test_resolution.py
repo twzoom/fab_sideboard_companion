@@ -18,6 +18,7 @@ from fab_sideboard_companion.domain.rules import (
     HeroScope,
     Rule,
     RulePair,
+    TagSwap,
 )
 from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
 from fab_sideboard_companion.engine import matchup as engine_matchup
@@ -44,6 +45,7 @@ from fab_sideboard_companion.store.repo import (
     DeckNotFoundError,
     add_version,
     create_deck,
+    latest_version,
 )
 from fab_sideboard_companion.store.resolution import (
     LoadoutChoiceNeededError,
@@ -279,8 +281,16 @@ def test_stale_rankings_synced_before_resolving(
     assert set(synced.order) == red_keys(decklist)
     assert synced.order[1:] == tuple(sorted(red_keys(decklist) - {RED_B}))
 
-    # Known limit: RED_B leaves and returns with no tag save in between; it
-    # keeps its stored top slot instead of joining at the bottom.
+    # Resolving uses the synced ranking: the tag swap cuts its top card.
+    save_rule(session, deck, top_red_cut())
+    create_matchup(session, deck, Matchup(hero=AURORA))
+    tags = DeckTags(rankings=frozenset({stale})).add_opponent_tag(AURORA, "aggro")
+    save_tags(session, deck, tags)
+    (result,) = resolve_all(session, deck_id(deck), cards, today=TODAY)
+    assert result.resolved.config.match_deck[RED_B] == 2
+
+    # RED_B leaves (no tag save): it is dropped from the ranking, the cut
+    # takes the next card.
     main = dict(decklist.main)
     del main[RED_B]
     without = DeckList(
@@ -292,10 +302,33 @@ def test_stale_rankings_synced_before_resolving(
         side_equipment=dict(decklist.side_equipment),
     )
     add_version(session, deck, without)
+    latest = latest_version(session, deck, cards)
+    gone = current_tags(session, deck, latest, cards).ranking("pitch:1")
+    assert RED_B not in gone
+    assert gone.order == synced.order[1:]
+    (result,) = resolve_all(session, deck_id(deck), cards, today=TODAY)
+    assert result.resolved.config.match_deck[gone.order[0]] == 2
+
+    # Known limit: RED_B returns with no tag save in between; it keeps its
+    # stored top slot instead of joining at the bottom.
     add_version(session, deck, decklist)
-    again = current_tags(session, deck, decklist, cards).ranking("pitch:1")
-    assert again == synced
-    resolve_all(session, deck_id(deck), cards, today=TODAY)  # resolves with them
+    latest = latest_version(session, deck, cards)
+    back = current_tags(session, deck, latest, cards).ranking("pitch:1")
+    assert back.order[0] == RED_B
+    assert back == synced
+    (result,) = resolve_all(session, deck_id(deck), cards, today=TODAY)
+    assert result.resolved.config.match_deck[RED_B] == 2
+
+
+def top_red_cut() -> Rule:
+    """Return a general rule vs aggro: cut the top red card, add a blue one."""
+    return Rule(
+        id=GENERAL_1,
+        scope=GENERAL,
+        condition=Condition(opponent_tags=frozenset({"aggro"})),
+        actions=(TagSwap(cut_tag="pitch:1", add_tag="pitch:3", count=1),),
+        priority=0,
+    )
 
 
 def test_needs_loadout_choice_raises(session: Session, cards: CardDatabase) -> None:
@@ -334,6 +367,8 @@ def test_card_data_version_mismatch_raises(
         resolve_all(session, saved_id, other, today=TODAY)
     with pytest.raises(ValueError, match="v1, not v2"):
         resolve_matchup(session, saved_id, AURORA, other, today=TODAY)
+    with pytest.raises(ValueError, match="v1, not v2"):
+        not_started(session, saved_id, other)
     same = CardDatabase(by_key, version="v1")
     assert len(resolve_all(session, saved_id, same, today=TODAY)) == 2
 

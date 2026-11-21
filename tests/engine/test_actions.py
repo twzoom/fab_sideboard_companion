@@ -144,3 +144,25 @@ def test_tag_swap_shortfall_flags(card_db: CardDatabase) -> None:
     nothing = apply_tag_swap(config, TagSwap(cut_tag="x", add_tag="y", count=1), ctx)
     assert nothing.match_deck == config.match_deck
     assert len(nothing.flags.errors) == 1
+
+
+def test_tag_swap_never_adds_what_it_cut(card_db: CardDatabase) -> None:
+    decklist = DeckList(
+        HERO, card_db, main={FLARE: 2, LIGHTNING: 1}, side_cards={FLARE: 1, OCEAN: 1}
+    )
+    derived = derive_default(decklist.default_loadout, card_db, HERO)
+    assert isinstance(derived, DerivedLoadout)
+    config = default_config(decklist, derived)
+    tags = DeckTags()
+    for key in (FLARE, OCEAN, LIGHTNING):
+        tags = tags.add_role_tag(key, "slow")
+    tags = tags.sync_rankings({key: frozenset() for key in decklist.card_keys})
+    tags = tags.move("slow", FLARE, 0).move("slow", OCEAN, 1)
+    ctx = ActionContext(decklist, card_db, DeckTags(), "s", RULE_ID)
+    ctx = replace(ctx, tags=tags)
+    result = apply_tag_swap(
+        config, TagSwap(cut_tag="slow", add_tag="slow", count=1), ctx
+    )
+    # The spare sideboard Flare is not the add: the Ocean is.
+    assert result.match_deck == Counter({FLARE: 1, LIGHTNING: 1, OCEAN: 1})
+    assert not result.flags.errors

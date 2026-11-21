@@ -889,3 +889,39 @@ def test_deck_page_order_and_sideboard_equipment(
     reason = f"no free slot: the hands hold {TALISHAR}"
     assert any(reason in m.value for m in app.markdown)
     assert not {b.label for b in app.main.button} & {"Wear", "To sideboard"}
+
+
+def test_pick_text_uses_an_or_list(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Arcane Lantern"
+    app = paste(start(), text_export(arena=arena))
+    assert any(
+        ":orange[Pick one:] Arcane Lantern, Parry Blade or Talishar, the Lost Prince"
+        in m.value
+        for m in app.markdown
+    )
+
+
+def test_pending_modular_group_is_listed_and_answerable(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    """More modular items than free zones: the group has no row of its own."""
+    arena = (
+        "1x Teklo Base Head\n1x Achilles Accelerator\n2x Adaptive Plating\n"
+        "1x Adaptive Dissolver"
+    )
+    text = text_export(arena=arena).replace(
+        "Hero: Dorinthea Ironsong", "Hero: Dash, Inventor Extraordinaire"
+    )
+    app = paste(start(), text)
+    assert keys(app, "Leave empty") == ["leave_empty_modular"]
+    assert next(b for b in app.main.button if b.label == "Create deck").disabled
+    assert any("Pick modular equipment to continue." in c.value for c in app.caption)
+    app = click_key(app, "leave_empty_modular")
+    # Answered, but nothing is worn yet (the contested zone items wait too).
+    assert keys(app, "Leave empty") == []
+    assert views.NOTHING_EQUIPPED in [e.value for e in app.error]
+    assert next(b for b in app.main.button if b.label == "Create deck").disabled
+    app = click_key(app, "wear_Teklo Base Head_0")
+    assert not next(b for b in app.main.button if b.label == "Create deck").disabled

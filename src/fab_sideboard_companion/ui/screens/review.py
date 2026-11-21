@@ -124,7 +124,7 @@ def _buttons(staged: StagedSync, answer: LoadoutAnswer, button: str) -> None:
             f"Pick {', '.join(s.lower() for s in answer.missing)} to continue."
         )
     elif answer.problems:
-        hint_col.caption(" ".join(answer.problems.values()))
+        hint_col.caption("See the Default loadout section above.")
     elif staged.is_new:
         hint_col.caption("Nothing is saved until you create the deck.")
     else:

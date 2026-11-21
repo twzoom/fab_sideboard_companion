@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion.domain.loadout import or_list
 from fab_sideboard_companion.ui import services, state
 from fab_sideboard_companion.ui.icons import svg
 from fab_sideboard_companion.ui.models import ChoiceNeeded
@@ -45,10 +46,11 @@ def current_worn(base: DeckList, kept_choice: LoadoutChoice | None) -> WornState
 
 
 def _wear(worn: WornState, key: CardKey, decklist: DeckList) -> None:
+    state.put(state.REVIEW_ERROR, None)
     try:
         state.put(state.WORN, services.wear(worn, key, decklist))
-    except ValueError:
-        state.put(state.WORN, worn)
+    except ValueError as error:
+        state.put(state.REVIEW_ERROR, str(error))
 
 
 def _take_off(worn: WornState, key: CardKey) -> None:
@@ -60,7 +62,7 @@ def _leave_empty(worn: WornState, subject: str) -> None:
 
 
 def _or_names(keys: Iterable[CardKey]) -> str:
-    return " or ".join(card_md(key) for key in keys)
+    return or_list(card_md(key) for key in keys)
 
 
 def _item(row: SlotRow, index: int, worn: WornState | None) -> None:

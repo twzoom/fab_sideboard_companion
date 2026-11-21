@@ -207,7 +207,8 @@ sideboard side ("6 deck cards + 7 equipment cards + 1 Demi-Hero", the Demi-Hero 
 Sideboard = Decklist. The sync review and the split editor show the same labels and captions. These are display counts
 only: the format checks (match deck sizes) are unchanged. Deck checks are information only until matchups (acknowledging
 is M2); the section, and each of its Errors / Warnings / Info groups, is hidden when it has nothing to say. The default
-loadout sits under the header and Deck settings, lists the hands first ("(2H)" for a two-handed weapon), and each equipment card and weapon, there and in the
+loadout sits under the header and Deck settings, lists the hands first ("(2H)" for a two-handed weapon), and each
+equipment card and weapon, there and in the
 decklist, gets a small black-and-white line icon taken from its card data: one per equipment type (head, chest, arms,
 legs, off-hand, quiver, perched companion, zone-less Modular, empty hands, unknown) and one per weapon subtype.
 

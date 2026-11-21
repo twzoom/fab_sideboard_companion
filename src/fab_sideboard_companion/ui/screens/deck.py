@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion.changes.sync import SPLIT_MODE_TITLES
 from fab_sideboard_companion.domain.enums import FlagLevel, PdfSplitMode
 from fab_sideboard_companion.store.repo import DeckNotFoundError
 from fab_sideboard_companion.ui import services, state
@@ -26,10 +27,6 @@ if TYPE_CHECKING:
 DELETE_GUARD_SECONDS = 1.0
 """How long "Delete permanently" ignores clicks after the dialog opens."""
 
-_SPLIT_MODES = {
-    PdfSplitMode.INFER: "Infer from Fabrary's matchups",
-    PdfSplitMode.KEEP: "Keep my saved split",
-}
 _SPLIT_CAPTIONS = {
     PdfSplitMode.INFER: (
         "A sync from a decklist registration pdf works out main and sideboard again from its matchups; "
@@ -164,10 +161,10 @@ def _settings(deck_id: int, name: str, mode: PdfSplitMode) -> None:
         key = f"split_mode_{deck_id}"
         st.radio(
             "PDF split mode",
-            list(_SPLIT_MODES),
-            index=list(_SPLIT_MODES).index(mode),
-            format_func=lambda m: _SPLIT_MODES[m],
-            captions=[_SPLIT_CAPTIONS[m] for m in _SPLIT_MODES],
+            list(SPLIT_MODE_TITLES),
+            index=list(SPLIT_MODE_TITLES).index(mode),
+            format_func=lambda m: SPLIT_MODE_TITLES[m],
+            captions=[_SPLIT_CAPTIONS[m] for m in SPLIT_MODE_TITLES],
             key=key,
             on_change=_set_split_mode,
             args=(deck_id, key),
@@ -227,6 +224,7 @@ def draw_deck(deck_id: int) -> None:
         f"default: {view.turn_order} · card data {label(view.card_db_version)} · "
         f"last modified {label(view.modified)}"
     )
+    _settings(view.deck_id, view.name, view.split_mode)
     if view.fabrary_name is not None and view.fabrary_name != view.name:
         st.markdown(f"Fabrary name: **{plain(view.fabrary_name)}**")
     if view.link is not None:
@@ -239,7 +237,6 @@ def draw_deck(deck_id: int) -> None:
         )
     if view.problem is not None:
         st.error(plain(view.problem))
-    _settings(view.deck_id, view.name, view.split_mode)
     if view.equipment is not None:
         loadout.draw_saved(view.equipment, view.loadout, view.hero)
     for column, metric in zip(st.columns(3), view.metrics, strict=False):

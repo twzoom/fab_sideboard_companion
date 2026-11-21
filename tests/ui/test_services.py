@@ -33,7 +33,7 @@ from fab_sideboard_companion.importers import ImportFailedError
 from fab_sideboard_companion.store import db as store_db
 from fab_sideboard_companion.store import repo, throwaway_db
 from fab_sideboard_companion.store.db import get_session
-from fab_sideboard_companion.ui import services
+from fab_sideboard_companion.ui import services, views
 from fab_sideboard_companion.ui.models import ChoiceNeeded, DroppedFile, LoadoutView
 from fab_sideboard_companion.ui.options import UsageError
 
@@ -118,6 +118,19 @@ def test_new_deck_then_unchanged_resync(
     done = services.confirm_sync(restaged)
     assert not done.is_new
     assert not done.version_added
+
+
+@pytest.mark.slow
+def test_stage_sync_passes_split_mode(
+    monkeypatch: pytest.MonkeyPatch, engine: Engine, pdf_card_db: CardDatabase
+) -> None:
+    found = services.Library(engine, pdf_card_db)
+    monkeypatch.setattr(services, "library", lambda: found)
+    data = (FABRARY / "cindra_dots.pdf").read_bytes()
+    parsed = services.parse_inputs(None, DroppedFile("cindra.pdf", len(data), data))
+    assert services.stage_sync(parsed, NEW_DECK).split_mode is PdfSplitMode.INFER
+    staged = services.stage_sync(parsed, NEW_DECK, PdfSplitMode.KEEP)
+    assert staged.split_mode is PdfSplitMode.KEEP
 
 
 def test_list_decks_carries_the_modified_time(
@@ -313,9 +326,11 @@ def test_split_editor_helpers(
     library: services.Library, text_export: Callable[..., str]
 ) -> None:
     staged = services.stage_sync(services.parse_inputs(text_export(), None), NEW_DECK)
-    rows = services.split_rows(staged.decklist, 0)
+    rows = services.split_rows(staged.decklist, staged.decklist)
+    assert not any(row.differs for row in rows)
+    assert services.split_counts(staged.decklist)[1] == 0
     assert [r.key for r in rows][-1] == SINK
-    edited = services.with_side_edits(staged.decklist, {0: {SINK: 1}})
+    edited = services.with_side_edits(staged.decklist, {SINK: 1})
     assert edited.side_cards == Counter({SINK: 1})
     assert services.count_line(edited).startswith("Main Cards: 8 (7 deck cards")
     _, main, side = services.deck_counts(edited)
@@ -333,7 +348,7 @@ def test_confirm_saves_worn_set(
     """Wearing a sideboard item moves one copy to main and saves the worn set."""
     text = text_export(arena="1x Parry Blade\n1x Ball Breaker")
     staged = services.stage_sync(services.parse_inputs(text, None), NEW_DECK)
-    base = services.with_side_edits(staged.decklist, {1: {BALL: 1}})
+    base = views.with_side(staged.decklist, library.cards, 1, {BALL: 1})
     assert base.side_equipment == Counter({BALL: 1})
     state = services.initial_worn(base, staged.kept_choice)
     assert state.worn == {PARRY: 1}
@@ -360,7 +375,7 @@ def test_deck_view_equipment(
     """The saved deck's equipment list: worn rows, side equipment, stale choice."""
     text = text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade")
     staged = services.stage_sync(services.parse_inputs(text, None), NEW_DECK)
-    edited = services.with_side_edits(staged.decklist, {1: {PARRY: 1}})
+    edited = views.with_side(staged.decklist, library.cards, 1, {PARRY: 1})
     deck_id = services.confirm_sync(staged, decklist=edited).deck_id
     equipment = services.deck_view(deck_id).equipment
     assert equipment is not None

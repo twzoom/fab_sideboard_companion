@@ -273,17 +273,26 @@ class DeckView:
 
 @dataclass(frozen=True)
 class SplitRow:
-    """One card of the split editor: its total and the copies in the sideboard."""
+    """One deck card of the split editor: its total and the copies in the sideboard.
+
+    ``default_side`` is the sideboard copies of the staged split (what the
+    row's reset goes back to).
+    """
 
     key: CardKey
-    slot: str
     total: int
     side: int
+    default_side: int = 0
 
     @property
     def main(self) -> int:
-        """Return the copies left in main (or the main-deck equipment)."""
+        """Return the copies left in main."""
         return self.total - self.side
+
+    @property
+    def differs(self) -> bool:
+        """Return whether the row differs from its default assignment."""
+        return self.side != self.default_side
 
 
 @dataclass(frozen=True)

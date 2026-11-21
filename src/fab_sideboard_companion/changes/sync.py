@@ -28,7 +28,7 @@ Rules (spec "Deck import & sync", owner decisions 2026-11-13):
   with a PDF follows the deck's ``pdf_split_mode``: ``INFER`` infers it again
   from the matchups (they serve only that) unless the decklist registration pdf has none (then the
   saved split carries over, like ``KEEP``, and the review says why), ``KEEP``
-  carries it over like a card list txt sync; a new deck always infers (a decklist registration pdf without
+  carries it over like a card list txt sync; a new deck infers unless the review chose ``KEEP`` (a decklist registration pdf without
   matchups: everything in main). The review shows the diff against the
   last approved version; of the importer's split notes only ``UNUSED_SIDEBOARD`` and
   ``SIZE_MISMATCH`` are kept (the diff repeats the others; ``KEEP`` gives
@@ -83,6 +83,7 @@ from fab_sideboard_companion.store.repo import (
     set_hero,
     set_link,
     set_loadout_choice,
+    set_pdf_split_mode,
     update_deck,
 )
 
@@ -105,6 +106,11 @@ KEPT_SPLIT_NOTES = frozenset(
     {SplitNoteKind.UNUSED_SIDEBOARD, SplitNoteKind.SIZE_MISMATCH}
 )
 """Split notes a sync review shows beside the diff (the diff's boundary rule)."""
+SPLIT_MODE_TITLES = {
+    PdfSplitMode.INFER: "Infer from Fabrary's matchups",
+    PdfSplitMode.KEEP: "Keep my saved split",
+}
+"""The split modes as the deck settings name them."""
 
 
 class SyncError(ValueError):
@@ -460,8 +466,9 @@ class StagedSync:
     the same hero, so every card is "added" with its zones (the split to
     confirm) and there is no hero change. ``split_notes`` keeps only
     ``KEPT_SPLIT_NOTES``; ``warnings`` are the import's. ``split_mode`` is how
-    a sync with a PDF set the split (the target deck's ``pdf_split_mode``,
-    ``INFER`` for a new deck), ``None`` without a PDF (see ``split_label``; an
+    a sync with a PDF set the split and what ``confirm_sync`` saves: the
+    review's choice, else the target deck's ``pdf_split_mode`` (``INFER`` for
+    a new deck; a new ``KEEP`` deck starts from the inferred split), ``None`` without a PDF (see ``split_label``; an
     existing ``INFER`` deck keeps its split when the decklist registration pdf has no matchups);
     ``pdf_has_matchups`` whether that PDF has any (False without a PDF).
     ``deck_link`` is the
@@ -498,17 +505,32 @@ class StagedSync:
     @property
     def split_label(self) -> str:
         """Return where the staged main/sideboard split comes from, for the review."""
-        if self.split_mode is PdfSplitMode.INFER and not self.pdf_has_matchups:
+        if self.split_mode is None:
             if self.before is not None:
-                return "Split: kept from your saved split (the decklist registration pdf has no matchups)"
-            return "Split: the decklist registration pdf has no matchups, everything in main"
-        if self.split_mode is PdfSplitMode.INFER:
-            return "Split: inferred from Fabrary's matchups"
+                return "Split: kept from your saved split"
+            return "Split: everything in main (a card list txt doesn't mark sideboard cards)"
         if self.before is not None:
-            return "Split: kept from your saved split"
-        return (
-            "Split: everything in main (a card list txt doesn't mark sideboard cards)"
+            return self._existing_pdf_label()
+        base = (
+            "Split: inferred from Fabrary's matchups"
+            if self.pdf_has_matchups
+            else "Split: the decklist registration pdf has no matchups, everything in main"
         )
+        if self.split_mode is PdfSplitMode.KEEP:
+            return base + ", yours to change"
+        if self.pdf_has_matchups:
+            return base
+        return (
+            base
+            + "; choose Keep my saved split in Deck settings to mark sideboard cards"
+        )
+
+    def _existing_pdf_label(self) -> str:
+        if self.split_mode is PdfSplitMode.KEEP:
+            return "Split: kept from your saved split"
+        if self.pdf_has_matchups:
+            return "Split: inferred from Fabrary's matchups"
+        return "Split: kept from your saved split (the decklist registration pdf has no matchups)"
 
     @property
     def is_empty(self) -> bool:
@@ -556,6 +578,20 @@ class StagedSync:
         if self.before is None or self.before.format == self.format:
             return None
         return (self.before.format, self.format)
+
+    @property
+    def split_mode_change(self) -> PdfSplitMode | None:
+        """Return the PDF split mode to save, or ``None`` when it stays.
+
+        Set when the review chose a mode other than the deck's stored one (a
+        new deck's is ``INFER``).
+        """
+        if self.split_mode is None:
+            return None
+        stored = (
+            PdfSplitMode.INFER if self.before is None else self.before.pdf_split_mode
+        )
+        return None if self.split_mode is stored else self.split_mode
 
     @property
     def link_change(self) -> LinkChange | None:
@@ -609,7 +645,19 @@ class StagedSync:
                 )
             elif self.before is not None:
                 lines.append(f"Fabrary link set to {link.link}")
+        if self.before is not None and self.split_mode_change is not None:
+            lines.append(
+                f"PDF split mode changed to {SPLIT_MODE_TITLES[self.split_mode_change]}"
+            )
         return tuple(lines)
+
+
+@dataclass(frozen=True)
+class _StageOptions:
+    """What ``stage_sync`` and ``stage_hero_change`` add to the plain stage."""
+
+    allow_hero_change: bool = False
+    split_mode: PdfSplitMode | None = None
 
 
 def stage_sync(
@@ -618,7 +666,7 @@ def stage_sync(
     parsed: ParsedExports,
     target: SyncTarget,
     *,
-    allow_hero_change: bool = False,
+    split_mode: PdfSplitMode | None = None,
 ) -> StagedSync:
     """Stage a sync of ``parsed`` into ``target``; save nothing.
 
@@ -627,10 +675,14 @@ def stage_sync(
     split carries over). With a PDF the deck's ``pdf_split_mode`` decides:
     ``INFER`` infers the split again from the matchups (a PDF without matchups
     carries the last approved split over instead), ``KEEP`` carries the
-    last approved split over as a card list txt sync does. A new deck always infers.
+    last approved split over as a card list txt sync does. A new deck infers
+    unless the review chose ``KEEP`` (then it builds the same inferred split and
+    only the saved mode differs). ``split_mode`` is the review's choice: with a
+    PDF it replaces the deck's stored mode (saved on confirm), without one it
+    is ignored.
 
     A sync never changes a deck's hero: an existing ``target`` with another
-    hero than the export's is refused unless ``allow_hero_change`` (the hidden
+    hero than the export's is refused (``stage_hero_change`` is the hidden
     engine support for a hero swap, plan "Future"; ``pick_target`` never
     offers such a target).
 
@@ -638,12 +690,34 @@ def stage_sync(
         ImportFailed: building the deck failed (only ``previous``-related
             problems are left after ``parse_exports``).
         StaleSyncError: the target deck no longer exists.
-        SyncError: the target deck has another hero (without
-            ``allow_hero_change``); the last approved version is missing or no
+        SyncError: the target deck has another hero; the last approved version is missing or no
             longer fits the card data.
         ValueError: ``database`` has no ``version``.
 
     """
+    return _stage(
+        session, database, parsed, target, _StageOptions(split_mode=split_mode)
+    )
+
+
+def stage_hero_change(
+    session: Session, database: CardDatabase, parsed: ParsedExports, target: SyncTarget
+) -> StagedSync:
+    """Stage a sync that may swap the target deck's hero (hidden; see ``stage_sync``)."""
+    return _stage(
+        session, database, parsed, target, _StageOptions(allow_hero_change=True)
+    )
+
+
+def _stage(
+    session: Session,
+    database: CardDatabase,
+    parsed: ParsedExports,
+    target: SyncTarget,
+    options: _StageOptions,
+) -> StagedSync:
+    split_mode = options.split_mode
+    allow_hero_change = options.allow_hero_change
     version = database.version
     if not version:
         msg = "The card database has no version; load it with CardDatabase.load"
@@ -661,14 +735,21 @@ def stage_sync(
             )
             raise SyncError(msg)
         previous = _previous(session, deck, database)
-    split_mode: PdfSplitMode | None = None
+    staged_mode: PdfSplitMode | None = None
     if parsed.pdf is not None:
-        split_mode = PdfSplitMode.INFER if before is None else before.pdf_split_mode
-    keep_split = split_mode is PdfSplitMode.KEEP or (
-        split_mode is PdfSplitMode.INFER
-        and parsed.pdf is not None
-        and not parsed.pdf.matchups
-        and before is not None
+        if split_mode is not None:
+            staged_mode = split_mode
+        else:
+            staged_mode = (
+                PdfSplitMode.INFER if before is None else before.pdf_split_mode
+            )
+    keep_split = before is not None and (
+        staged_mode is PdfSplitMode.KEEP
+        or (
+            staged_mode is PdfSplitMode.INFER
+            and parsed.pdf is not None
+            and not parsed.pdf.matchups
+        )
     )
     imported = build_deck(database, parsed, previous, keep_split=keep_split)
     decklist = imported.decklist
@@ -697,7 +778,7 @@ def stage_sync(
             note for note in imported.split_notes if note.kind in KEPT_SPLIT_NOTES
         ),
         warnings=imported.warnings,
-        split_mode=split_mode,
+        split_mode=staged_mode,
         pdf_has_matchups=parsed.pdf is not None and bool(parsed.pdf.matchups),
         deck_link=link,
         loadout=derive_default(
@@ -916,6 +997,8 @@ def confirm_sync(
         )
         if staged.fabrary_name_change is not None:
             set_fabrary_name(session, deck, staged.fabrary_name)
+    if staged.split_mode_change is not None:
+        set_pdf_split_mode(session, deck, staged.split_mode_change)
     link = staged.link_change
     if link is not None:
         set_link(session, deck, link.link)

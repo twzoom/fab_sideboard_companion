@@ -26,6 +26,7 @@ from fab_sideboard_companion.ui.models import (
     LoadoutLine,
     LoadoutView,
     SlotRow,
+    SplitRow,
     WornState,
 )
 
@@ -220,16 +221,45 @@ def test_split_rows(db: CardDatabase) -> None:
         default_loadout={TALISHAR: 1},
         side_equipment={PARRY: 1},
     )
-    cards = views.split_rows(decklist, 0, db)
-    assert [(r.key, r.slot, r.total, r.side, r.main) for r in cards] == [
-        (BLOOD, "", 2, 2, 0),
-        (SINK, "", 3, 1, 2),
+    staged = deck(db, main={SINK: 3, BLOOD: 2})
+    cards = views.split_rows(decklist, staged)
+    assert [(r.key, r.total, r.side, r.main, r.default_side) for r in cards] == [
+        (BLOOD, 2, 2, 0, 0),
+        (SINK, 3, 1, 2, 0),
     ]
-    equipment = views.split_rows(decklist, 1, db)
-    assert [(r.key, r.slot, r.side) for r in equipment] == [
-        (PARRY, "1H weapon", 1),
-        (TALISHAR, "2H weapon", 0),
-    ]
+
+
+def test_split_counts_copies(db: CardDatabase) -> None:
+    decklist = deck(
+        db,
+        main={SINK: 2, BLOOD: 1},
+        side_cards={SINK: 1},
+        default_loadout={TALISHAR: 1},
+    )
+    assert views.split_counts(decklist) == (3, 1)
+
+
+def test_move_one_copy_to_sideboard() -> None:
+    row = SplitRow(SINK, 3, 1)
+    assert views.move_one_copy(row, to_sideboard=True) == 2
+
+
+def test_move_one_copy_to_main() -> None:
+    row = SplitRow(SINK, 3, 1)
+    assert views.move_one_copy(row, to_sideboard=False) == 0
+
+
+def test_move_beyond_bounds() -> None:
+    with pytest.raises(ValueError, match="no copy in main"):
+        views.move_one_copy(SplitRow(SINK, 2, 2), to_sideboard=True)
+    with pytest.raises(ValueError, match="no copy in the sideboard"):
+        views.move_one_copy(SplitRow(SINK, 2, 0), to_sideboard=False)
+
+
+def test_row_differs_from_default() -> None:
+    assert not SplitRow(SINK, 3, 1, 1).differs
+    assert SplitRow(SINK, 3, 2, 1).differs
+    assert SplitRow(SINK, 3, 0, 1).differs
 
 
 def test_with_side_moves_copies_and_clamps(db: CardDatabase) -> None:
@@ -240,13 +270,15 @@ def test_with_side_moves_copies_and_clamps(db: CardDatabase) -> None:
     assert moved.decklist_total == decklist.decklist_total
 
 
-def test_with_side_edits_per_pair(db: CardDatabase) -> None:
+def test_with_side_edits_moves_deck_cards_only(db: CardDatabase) -> None:
     decklist = deck(db, main={SINK: 3}, default_loadout={TALISHAR: 1, PARRY: 1})
-    edited = views.with_side_edits(decklist, db, {0: {SINK: 2}, 1: {PARRY: 1}})
+    edited = views.with_side_edits(decklist, db, {SINK: 2, PARRY: 1})
     assert edited.side_cards == Counter({SINK: 2})
-    assert edited.side_equipment == Counter({PARRY: 1})
-    assert edited.default_loadout == Counter({TALISHAR: 1})
+    assert edited.side_equipment == Counter()
+    assert edited.default_loadout == Counter({TALISHAR: 1, PARRY: 1})
     assert views.with_side_edits(decklist, db, {}) == decklist
+    equipment = views.with_side(decklist, db, 1, {PARRY: 1})
+    assert equipment.side_equipment == Counter({PARRY: 1})
 
 
 # --- Import ---------------------------------------------------------------------

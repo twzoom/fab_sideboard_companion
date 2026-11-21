@@ -30,7 +30,7 @@ from fab_sideboard_companion.domain.loadout import (
 )
 from fab_sideboard_companion.formats.validate import card_pool_flags
 from fab_sideboard_companion.importers.fabrary.deck import hero_format
-from fab_sideboard_companion.ui.icons import HANDS, icon_for, slot_label
+from fab_sideboard_companion.ui.icons import HANDS, icon_for
 from fab_sideboard_companion.ui.markup import cap
 from fab_sideboard_companion.ui.models import (
     PAIRS,
@@ -243,13 +243,33 @@ def pair_totals(decklist: DeckList, pair: int) -> Counter[CardKey]:
     return getattr(decklist, main.value) + getattr(decklist, side.value)
 
 
-def split_rows(decklist: DeckList, pair: int, cards: CardDatabase) -> list[SplitRow]:
-    """Return one row per key of a zone pair, sorted by key (equipment: slot)."""
-    side: Counter[CardKey] = getattr(decklist, PAIRS[pair][1].value)
+def split_rows(decklist: DeckList, staged: DeckList) -> list[SplitRow]:
+    """Return one row per deck card, sorted by key; ``staged`` gives the defaults."""
     return [
-        SplitRow(key, slot_label(cards.get(key)) if pair else "", total, side[key])
-        for key, total in sorted(pair_totals(decklist, pair).items())
+        SplitRow(key, total, decklist.side_cards[key], staged.side_cards[key])
+        for key, total in sorted(pair_totals(decklist, 0).items())
     ]
+
+
+def split_counts(decklist: DeckList) -> tuple[int, int]:
+    """Return the deck cards' copies in ``(main, sideboard)``."""
+    return decklist.main.total(), decklist.side_cards.total()
+
+
+def move_one_copy(row: SplitRow, *, to_sideboard: bool) -> int:
+    """Return the row's sideboard copies after moving one copy.
+
+    Raises:
+        ValueError: nothing is left to move that way.
+
+    """
+    if to_sideboard and not row.main:
+        msg = f"{row.key} has no copy in main to move"
+        raise ValueError(msg)
+    if not to_sideboard and not row.side:
+        msg = f"{row.key} has no copy in the sideboard to move"
+        raise ValueError(msg)
+    return row.side + (1 if to_sideboard else -1)
 
 
 def with_side(
@@ -273,12 +293,10 @@ def with_side(
 
 
 def with_side_edits(
-    decklist: DeckList, cards: CardDatabase, edits: Mapping[int, Mapping[CardKey, int]]
+    decklist: DeckList, cards: CardDatabase, side: Mapping[CardKey, int]
 ) -> DeckList:
-    """Return ``decklist`` with the editor's sideboard copies per zone pair."""
-    for pair, side in sorted(edits.items()):
-        decklist = with_side(decklist, cards, pair, side)
-    return decklist
+    """Return ``decklist`` with the editor's sideboard copies of deck cards."""
+    return with_side(decklist, cards, 0, side)
 
 
 # --- Worn state (the review's Default loadout section) ------------------------

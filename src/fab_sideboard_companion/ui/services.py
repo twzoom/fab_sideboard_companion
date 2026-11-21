@@ -83,7 +83,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.ui.models import (
         ChoiceNeeded,
         ConflictView,
-        Counts,
         DroppedFile,
         EquipmentView,
         LoadoutAnswer,
@@ -99,9 +98,6 @@ MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 
 CARD_DATA_ERRORS = (CardDataMissingError, CardDataError, LegalityError)
 """Why the card data can't be loaded (the app stops on these)."""
-
-SPLIT_PAIRS = ("Deck cards", "Equipment")
-"""The split editor's tabs: main/sideboard, main-deck/sideboard equipment."""
 
 
 @dataclass(frozen=True)
@@ -450,8 +446,14 @@ def pick_target(
         return sync.pick_target(session, parsed, open_deck_id)
 
 
-def stage_sync(parsed: ParsedExports, target: SyncTarget) -> StagedSync:
+def stage_sync(
+    parsed: ParsedExports,
+    target: SyncTarget,
+    split_mode: PdfSplitMode | None = None,
+) -> StagedSync:
     """Stage the sync for the review; nothing is saved (``stage_sync``).
+
+    ``split_mode`` is the review's PDF split mode choice (saved on confirm).
 
     Raises:
         ImportFailedError: building the deck failed.
@@ -460,7 +462,7 @@ def stage_sync(parsed: ParsedExports, target: SyncTarget) -> StagedSync:
 
     """
     with _session() as session:
-        return sync.stage_sync(session, _cards(), parsed, target)
+        return sync.stage_sync(session, _cards(), parsed, target, split_mode=split_mode)
 
 
 def confirm_sync(
@@ -503,6 +505,11 @@ def review_diff(staged: StagedSync, decklist: DeckList) -> DecklistDiff:
     return diff(previous, decklist)
 
 
+def export_diff(decklist: DeckList) -> DecklistDiff:
+    """Return ``decklist`` against an empty one: every card of the export, "added"."""
+    return diff(DeckList(decklist.hero, _cards()), decklist)
+
+
 def is_unchanged(staged: StagedSync, decklist: DeckList) -> bool:
     """Return whether the review has nothing to show: "No changes"."""
     return staged.is_empty and decklist == staged.decklist
@@ -518,14 +525,19 @@ def count_line(decklist: DeckList) -> str:
     return views.count_line(decklist)
 
 
-def split_rows(decklist: DeckList, pair: int) -> list[SplitRow]:
-    """Return the split editor's rows of one zone pair."""
-    return views.split_rows(decklist, pair, _cards())
+def split_rows(decklist: DeckList, staged: DeckList) -> list[SplitRow]:
+    """Return one row per deck card, defaults from ``staged``."""
+    return views.split_rows(decklist, staged)
 
 
-def with_side_edits(decklist: DeckList, edits: Mapping[int, Counts]) -> DeckList:
-    """Return ``decklist`` with the split editor's sideboard copies per pair."""
-    return views.with_side_edits(decklist, _cards(), edits)
+def split_counts(decklist: DeckList) -> tuple[int, int]:
+    """Return the deck cards' copies in ``(main, sideboard)``."""
+    return views.split_counts(decklist)
+
+
+def with_side_edits(decklist: DeckList, side: Mapping[CardKey, int]) -> DeckList:
+    """Return ``decklist`` with the split editor's sideboard copies of deck cards."""
+    return views.with_side_edits(decklist, _cards(), side)
 
 
 def describe_loadout(

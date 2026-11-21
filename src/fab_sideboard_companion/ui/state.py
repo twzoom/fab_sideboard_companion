@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import streamlit as st
 
 from fab_sideboard_companion.changes.sync import DeckChoice, StagedSync, SyncTarget
-from fab_sideboard_companion.domain.enums import PitchDisplay
+from fab_sideboard_companion.domain.enums import PdfSplitMode, PitchDisplay
 from fab_sideboard_companion.importers import ParsedExports
 from fab_sideboard_companion.ui.models import WornState
 
@@ -54,12 +54,9 @@ STAGE_ERROR = "stage_error"
 REVIEW_ERROR = "review_error"
 REVIEW_STALE = "review_stale"
 SIDE_EDITS = "side_edits"
-"""Per zone pair index: the sideboard copies the user set (all keys of the pair)."""
+"""The sideboard copies of deck cards the user set, per card key."""
 WORN = "worn"
 """The review's worn state (``models.WornState``); missing: derived from the split."""
-EDITOR_VERSION = "editor_version"
-SPLIT_CLAMP = "split_clamp"
-"""The split editor's out-of-range messages (dropped with the flow)."""
 FLASHES = "flashes"
 DELETE_OPENED_AT = "delete_opened_at"
 RENAMING = "renaming"
@@ -67,6 +64,8 @@ RENAMING = "renaming"
 PITCH_DISPLAY = "pitch_display"
 """The app-wide pitch display setting, read from the database once per run."""
 CHOSEN_TARGET = "chosen_target"
+SPLIT_CHOICE = "split_choice"
+"""The PDF split mode picked in the review (a ``PdfSplitMode``); saved only on confirm."""
 
 _FLOW_KEYS = (
     IMPORT_ERROR,
@@ -79,8 +78,8 @@ _FLOW_KEYS = (
     REVIEW_STALE,
     SIDE_EDITS,
     WORN,
-    SPLIT_CLAMP,
     CHOSEN_TARGET,
+    SPLIT_CHOICE,
 )
 
 
@@ -153,8 +152,8 @@ def staged() -> StagedSync | None:
     return _typed(STAGED, StagedSync)
 
 
-def side_edits() -> dict[int, Counts]:
-    """Return the split editor's sideboard copies per zone pair (edited ones)."""
+def side_edits() -> Counts:
+    """Return the split editor's sideboard copies per deck card (edited ones)."""
     edits = _typed(SIDE_EDITS, dict)
     if edits is None:
         edits = {}
@@ -185,6 +184,11 @@ def keep_target(target: SyncTarget) -> None:
 def chosen_target() -> SyncTarget | None:
     """Return the target of the last stage."""
     return _typed(CHOSEN_TARGET, SyncTarget)
+
+
+def split_choice() -> PdfSplitMode | None:
+    """Return the review's chosen PDF split mode, or ``None`` (the deck's own)."""
+    return _typed(SPLIT_CHOICE, PdfSplitMode)
 
 
 def text(key: str) -> str | None:

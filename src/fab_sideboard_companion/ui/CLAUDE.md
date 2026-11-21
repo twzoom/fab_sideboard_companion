@@ -27,7 +27,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   equipment with "Wear" or a reason, and "Leave empty" on unanswered pending groups. It is the only equipment control
   of the review; it comes right after the Deck section (deck page: after the header and Deck settings) and is
   read-only on the saved deck page and the "No changes" review. `state.WORN` (a `WornState`) is dropped by
-  `flow.stage`, `split_editor._reset` and an Equipment-tab edit (pair 1); a Cards-tab edit keeps it; missing means
+  `flow.stage` and `split_editor._reset` ("Reset all rows"); a move button keeps it; missing means
   `services.initial_worn(base, kept_choice)`. One decklist rule: `base = split_editor.corrected(staged)`, then
   `answer = services.loadout_answer(base, worn, kept_choice)`; `answer.decklist` feeds the diff, counts, split editor,
   Decklist and Confirm. Owner decisions: wearing a sideboard item moves one copy to main, a taken-off main item stays
@@ -37,6 +37,23 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   `take_off_<row>_<card>_<index>`, `leave_empty_<row>`, `pick_<row>_<card>`. A pending group and a row emptied by
   "To sideboard" show "Pick one" with one inline button per candidate (`SlotRow.pick` / `.options`, label = card name,
   pitch only if names repeat; same `_wear` as "Wear"); "Leave empty" sits right of them on pending groups only.
+- Split editor (#63, `screens/split_editor.py`): deck cards only (equipment is the Default loadout's), one
+  `st.columns` row per card, no `data_editor`: card + pitch dots, Main, `split_side_<card>` (one copy to the sideboard),
+  `split_main_<card>`, Sideboard, `split_reset_<card>` (only when `SplitRow.differs`; a ":orange-badge[moved]" marks
+  such a row: columns can't be tinted). `<card>` is `str(CardKey)` (name + pitch). Every button is an `on_click`
+  callback writing `state.side_edits()[key]` (read back before each move) (`views.move_one_copy`, ValueError past 0/total), so the heading
+  "Main N · Sideboard M" (copies, `views.split_counts`) is current on the same run. "Reset all rows" clears
+  `SIDE_EDITS` and the worn state. `SplitRow.default_side` comes from the staged decklist. `SIDE_EDITS` is flat (card key -> sideboard copies of deck cards);
+  `views.with_side` keeps its pair argument for the loadout's equipment.
+- Review order (#63): both reviews have a Deck section first: "Deck settings" expander (the PDF split mode radio,
+  key `review_split_mode`, labels `changes.sync.SPLIT_MODE_TITLES`, disabled with "Only decklist registration pdf
+  imports use this." when there is no PDF), the deck changes and info list, then a collapsed "Import log" expander (`services.export_diff`: every card of the export, both reviews);
+  then Default loadout, Decklist changes (sync), Check these, and "Main and sideboard" only when `staged.split_mode`
+  is not INFER (also the "No changes" expander). The radio calls `flow.choose_split_mode`: it stores
+  `state.SPLIT_CHOICE` (a flow key) and re-stages the same target with it, which drops split edits, loadout picks and
+  `WORN`; nothing is saved until Create deck / Confirm sync (Cancel drops the choice). `flow.stage` (a new target)
+  clears the choice; `stage_again` and the radio keep it. On a new deck's inferred review the split line and notes sit
+  under Deck settings. The deck page has Deck settings right under its title and caption.
 - Session state holds deck ids and the library's plain data (`ParsedExports`, `DeckChoice`, `StagedSync`,
   chosen `SyncTarget`), never `Deck` rows. `state.drop_flow()` drops the flow keys (incl. the stage and the
   chosen target): after confirm, cancel, a new import, opening a deck, delete, and when the open deck is gone.
@@ -53,8 +70,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   problems, split notes, every alert) always keep "(red)" (owner decision 2026-11-14): `message_md`/`lines`
   take no dots setting, and card names inside an alert use `names_text`, never `names`/`card_md`. `common.alert`
   is the plain Streamlit alert (alerts can't hold HTML). `data_editor` can't render HTML:
-  the split editor's Pitch column is an `ImageColumn` of SVG data URIs (`markup.pitch_image`). Radio options
-  fall back to "Name (red)".
+  Radio options fall back to "Name (red)".
 - Theme: `.streamlit/config.toml` sets `primaryColor` under `[theme.light]` and `[theme.dark]` (a plain `[theme]`
   color hides the Light/Dark picker), `maxUploadSize = 5` (MB; the 2 MB limit is checked in code, the file is
   never read), `gatherUsageStats = false`.
@@ -68,7 +84,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   (`services.library` monkeypatched; sample exports from the `text_export` fixture: pyrefly can't resolve imports
   between test modules, so shared test helpers are fixtures). Set `DELETE_OPENED_AT` in the future to test the
   guard. Unit tests of services monkeypatch `services.library` with the in-memory engine and the versioned
-  sample cards (`tests/ui/conftest.py`). Flow keys (incl. the split editor's `SPLIT_CLAMP` messages) must be in
+  sample cards (`tests/ui/conftest.py`). Flow keys must be in
   `state._FLOW_KEYS`. An autouse fixture sets `sys.argv` to `["app.py"]` (pytest's own argv would be refused
   as unknown arguments); the root `throwaway_state` fixture gives `store.throwaway_db` fresh state in the test's
   tmp folder and records the exit cleanup instead of registering it.

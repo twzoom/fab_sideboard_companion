@@ -1,19 +1,19 @@
-"""The split editor (boards 5 and 6): move copies between main and sideboard."""
+"""The split editor (board B): move copies of deck cards between main and sideboard."""
 
 from typing import TYPE_CHECKING
 
-import pandas as pd
 import streamlit as st
 
-from fab_sideboard_companion.ui import services, state
-from fab_sideboard_companion.ui.markup import pitch_image, plain
+from fab_sideboard_companion.ui import services, state, views
+from fab_sideboard_companion.ui.markup import label
+from fab_sideboard_companion.ui.models import SplitRow
+from fab_sideboard_companion.ui.screens.common import card_md
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.changes.sync import StagedSync
     from fab_sideboard_companion.domain.decklist import DeckList
-    from fab_sideboard_companion.ui.models import Counts, SplitRow
 
-_EDIT_TAG = "your edit"
+_ROW_WIDTHS = [5, 1.2, 1, 1, 1.2, 1]
 
 
 def corrected(staged: StagedSync) -> DeckList:
@@ -21,123 +21,87 @@ def corrected(staged: StagedSync) -> DeckList:
     return services.with_side_edits(staged.decklist, state.side_edits())
 
 
-def _version() -> int:
-    return int(str(state.get(state.EDITOR_VERSION, 0)))
+def _set_side(row: SplitRow, side: int) -> None:
+    state.side_edits()[row.key] = side
 
 
-def _apply(pair: int, editor_key: str, shown: list[SplitRow], side: Counts) -> None:
-    """Take the data editor's edits into the session's split edits."""
-    edited = st.session_state.get(editor_key, {}).get("edited_rows", {})
-    new_side = dict(side)
-    problems: list[str] = []
-    for row_index, change in edited.items():
-        value = change.get("Sideboard")
-        if value is None:
-            continue
-        row = shown[int(row_index)]
-        wanted = int(value)
-        clamped = min(max(wanted, 0), row.total)
-        if clamped != wanted:
-            problems.append(
-                f"{row.key} has {row.total} cop{'y' if row.total == 1 else 'ies'}: "
-                f"the sideboard can hold 0 to {row.total}, not {wanted}."
-            )
-        new_side[row.key] = clamped
-    state.side_edits()[pair] = new_side
-    if pair:
-        state.drop_worn()
-    state.put(state.SPLIT_CLAMP, problems)
-    state.put(state.EDITOR_VERSION, _version() + 1)
+def _move(row: SplitRow, *, to_sideboard: bool) -> None:
+    """Move one copy of ``row`` (a callback, so the counts are current on the rerun).
+
+    The current sideboard copies come from the stored edits, not the drawn row,
+    so quick double clicks are not lost.
+    """
+    current = state.side_edits().get(row.key, row.side)
+    now = SplitRow(row.key, row.total, current, row.default_side)
+    _set_side(row, views.move_one_copy(now, to_sideboard=to_sideboard))
+
+
+def _reset_row(row: SplitRow) -> None:
+    _set_side(row, row.default_side)
 
 
 def _reset() -> None:
     state.put(state.SIDE_EDITS, {})
     state.drop_worn()
-    state.put(state.SPLIT_CLAMP, [])
-    state.put(state.EDITOR_VERSION, _version() + 1)
 
 
-def _pair_editor(
-    pair: int, staged: StagedSync, decklist: DeckList, *, only_default: bool
-) -> None:
-    rows = services.split_rows(decklist, pair)
-    staged_side = {r.key: r.side for r in services.split_rows(staged.decklist, pair)}
-    filter_col, only_col = st.columns([2, 3], vertical_alignment="bottom")
-    needle = filter_col.text_input(
-        "Filter cards", placeholder="Card name", key=f"split_filter_{pair}"
+def _row(row: SplitRow) -> None:
+    name, main, to_side, to_main, side, reset = st.columns(
+        _ROW_WIDTHS, vertical_alignment="center"
     )
-    only = only_col.checkbox(
-        "Only cards with sideboard copies or edits",
-        value=only_default,
-        key=f"split_only_{pair}",
+    moved = " :orange-badge[moved]" if row.differs else ""
+    name.markdown(f"{card_md(row.key)}{moved}", unsafe_allow_html=True)
+    main.markdown(f"{row.main}")
+    key = str(row.key)
+    to_side.button(
+        "",
+        icon=":material/arrow_forward:",
+        key=f"split_side_{key}",
+        help="Move one copy to the sideboard",
+        disabled=not row.main,
+        on_click=_move,
+        args=(row,),
+        kwargs={"to_sideboard": True},
     )
-    shown = [
-        row
-        for row in rows
-        if needle.casefold() in str(row.key).casefold()
-        and (not only or row.side or row.side != staged_side.get(row.key, 0))
-    ]
-    pitches = [pitch_image(row.key) for row in shown]
-    with_pitch = state.dots_on() and any(pitches)
-    first: dict[str, list[object]] = {
-        "Card": [row.key.name if with_pitch else str(row.key) for row in shown]
-    }
-    if with_pitch:
-        first["Pitch"] = list(pitches)
-    if pair:
-        first["Slot"] = [row.slot for row in shown]
-    columns: dict[str, list[object]] = first | {
-        "Total": [row.total for row in shown],
-        "Main": [row.main for row in shown],
-        "Sideboard": [row.side for row in shown],
-        "Edit": [
-            _EDIT_TAG if row.side != staged_side.get(row.key, 0) else ""
-            for row in shown
-        ],
-    }
-    editor_key = f"split_editor_{pair}_{_version()}"
-    if shown:
-        st.data_editor(
-            pd.DataFrame(columns),
-            key=editor_key,
-            hide_index=True,
-            width="stretch",
-            disabled=[name for name in columns if name != "Sideboard"],
-            column_config={
-                "Pitch": st.column_config.ImageColumn("Pitch", width="small"),
-                "Sideboard": st.column_config.NumberColumn(
-                    "Sideboard", min_value=0, step=1, format="%d"
-                ),
-            },
-            on_change=_apply,
-            args=(pair, editor_key, shown, {r.key: r.side for r in rows}),
+    to_main.button(
+        "",
+        icon=":material/arrow_back:",
+        key=f"split_main_{key}",
+        help="Move one copy to main",
+        disabled=not row.side,
+        on_click=_move,
+        args=(row,),
+        kwargs={"to_sideboard": False},
+    )
+    side.markdown(f"{row.side}")
+    if row.differs:
+        reset.button(
+            "",
+            icon=":material/undo:",
+            key=f"split_reset_{key}",
+            help="Reset this row",
+            on_click=_reset_row,
+            args=(row,),
         )
-    else:
-        st.caption("No card matches the filter.")
-    hidden = len(rows) - len(shown)
-    if hidden:
-        st.caption(f"{hidden} more cards are hidden by the filter.")
 
 
-def draw(staged: StagedSync, decklist: DeckList, *, only_default: bool) -> None:
-    """Draw both tabs, the totals line and the reset button."""
-    counts = [len(services.split_rows(staged.decklist, pair)) for pair in (0, 1)]
-    tabs = st.tabs(
-        [f"{name} ({n})" for name, n in zip(services.SPLIT_PAIRS, counts, strict=True)]
-    )
-    for pair, tab in enumerate(tabs):
-        with tab:
-            _pair_editor(pair, staged, decklist, only_default=only_default)
-            if pair:
-                st.caption(
-                    "Moving equipment here starts the Default loadout above over "
-                    "from this split."
-                )
-    clamp = state.get(state.SPLIT_CLAMP)
-    if isinstance(clamp, list):
-        for problem in clamp:
-            st.error(plain(str(problem)))
+def draw(staged: StagedSync, decklist: DeckList) -> None:
+    """Draw the counts heading, one row per deck card, the count line and the reset."""
+    main, side = services.split_counts(decklist)
+    st.markdown(f"#### Main {main} · Sideboard {side}")
+    head = st.columns(_ROW_WIDTHS, vertical_alignment="center")
+    for column, text in zip(
+        head, ("Card", "Main", "Move", "", "Sideboard"), strict=False
+    ):
+        if text:
+            column.caption(label(text))
+    for row in services.split_rows(decklist, staged.decklist):
+        _row(row)
     st.caption(services.count_line(decklist))
     all_main = staged.is_new and staged.split_mode is None
-    label = "Reset to all in main" if all_main else "Reset to the staged split"
-    st.button(label, type="tertiary", on_click=_reset)
+    st.button(
+        "Reset all rows",
+        type="tertiary",
+        on_click=_reset,
+        help="Back to all in main" if all_main else "Back to the staged split",
+    )

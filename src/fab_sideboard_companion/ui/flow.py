@@ -18,6 +18,7 @@ from fab_sideboard_companion.ui.state import Flash, Page
 if TYPE_CHECKING:
     from fab_sideboard_companion.changes.sync import StagedSync, SyncTarget
     from fab_sideboard_companion.domain.decklist import DeckList
+    from fab_sideboard_companion.domain.enums import PdfSplitMode
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.ui.models import DroppedFile
 
@@ -54,7 +55,26 @@ def pick() -> None:
 
 
 def stage(target: SyncTarget) -> None:
-    """Stage the parsed exports into ``target`` and open the review."""
+    """Stage the parsed exports into ``target`` (forgetting a chosen split mode)."""
+    state.put(state.SPLIT_CHOICE, None)
+    _stage(target)
+
+
+def choose_split_mode(mode: PdfSplitMode) -> None:
+    """Stage the same target again with the review's chosen split mode.
+
+    Nothing is saved; a re-stage drops the split edits, loadout picks and
+    worn state. Without a target it falls back to ``pick``.
+    """
+    target = state.chosen_target()
+    if target is None:
+        pick()
+        return
+    state.put(state.SPLIT_CHOICE, mode)
+    _stage(target)
+
+
+def _stage(target: SyncTarget) -> None:
     parsed = state.parsed()
     if parsed is None:
         state.go(Page.IMPORT)
@@ -63,7 +83,7 @@ def stage(target: SyncTarget) -> None:
     for key in (state.STAGE_ERROR, state.REVIEW_ERROR, state.REVIEW_STALE):
         state.put(key, None)
     try:
-        staged = services.stage_sync(parsed, target)
+        staged = services.stage_sync(parsed, target, state.split_choice())
     except StaleSyncError as error:
         state.put(state.CHOICE_ERROR, str(error))
         state.put(state.STAGED, None)
@@ -90,7 +110,7 @@ def stage_again() -> None:
     if target is None:
         pick()
         return
-    stage(target)
+    _stage(target)
 
 
 def confirm(

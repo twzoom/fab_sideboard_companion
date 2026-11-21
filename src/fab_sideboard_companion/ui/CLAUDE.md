@@ -45,6 +45,15 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   "Main N · Sideboard M" (copies, `views.split_counts`) is current on the same run. "Reset all rows" clears
   `SIDE_EDITS` and the worn state. `SplitRow.default_side` comes from the staged decklist. `SIDE_EDITS` is flat (card key -> sideboard copies of deck cards);
   `views.with_side` keeps its pair argument for the loadout's equipment.
+- Review order (#63): both reviews have a Deck section first: "Deck settings" expander (the PDF split mode radio,
+  key `review_split_mode`, labels `changes.sync.SPLIT_MODE_TITLES`, disabled with "Only decklist registration pdf
+  imports use this." when there is no PDF), the deck changes and info list, then a collapsed "Import log" expander;
+  then Default loadout, Decklist changes (sync), Check these, and "Main and sideboard" only when `staged.split_mode`
+  is not INFER (also the "No changes" expander). The radio calls `flow.choose_split_mode`: it stores
+  `state.SPLIT_CHOICE` (a flow key) and re-stages the same target with it, which drops split edits, loadout picks and
+  `WORN`; nothing is saved until Create deck / Confirm sync (Cancel drops the choice). `flow.stage` (a new target)
+  clears the choice; `stage_again` and the radio keep it. On a new deck's inferred review the split line and notes sit
+  under Deck settings. The deck page has Deck settings right under its title and caption.
 - Session state holds deck ids and the library's plain data (`ParsedExports`, `DeckChoice`, `StagedSync`,
   chosen `SyncTarget`), never `Deck` rows. `state.drop_flow()` drops the flow keys (incl. the stage and the
   chosen target): after confirm, cancel, a new import, opening a deck, delete, and when the open deck is gone.

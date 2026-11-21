@@ -22,6 +22,12 @@ from fab_sideboard_companion.changes.sync import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import PdfSplitMode, Pitch, PitchDisplay
 from fab_sideboard_companion.domain.flags import Flag, FlagLevel
+from fab_sideboard_companion.importers import ParsedExports
+from fab_sideboard_companion.importers.fabrary.pdf import (
+    FabraryPdfExport,
+    PdfCardLine,
+    SheetColumn,
+)
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
 from fab_sideboard_companion.ui import services, state, views
@@ -751,7 +757,6 @@ def test_review_loadout_after_deck_section(
         "Deck",
         "Default loadout",
         "Main and sideboard",
-        "Decklist",
     ]
 
 
@@ -1007,3 +1012,163 @@ def test_pick_label_adds_pitch_for_repeated_names() -> None:
     keys_ = [red, blue, other]
     assert loadout._pick_label(red, keys_) == "Sink Below (red)"
     assert loadout._pick_label(other, keys_) == "Parry Blade"
+
+
+# --- Review: Deck settings, split mode, Import log (#63) -------------------------------
+
+PDF_SHEET = [
+    (1, "Talishar, the Lost Prince", SheetColumn.EQUIPMENT),
+    (3, "Sink Below", SheetColumn.WHITE_OR_RED),
+    (1, "Hala Goldenhelm", SheetColumn.WHITE_OR_RED),
+    (2, "Glistening Steelblade", SheetColumn.YELLOW),
+    (2, "Blood on Her Hands", SheetColumn.YELLOW),
+]
+SPLIT_RADIO = "review_split_mode"
+
+
+def pdf_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the next "Read exports" read a decklist registration pdf of the sample deck."""
+    lines = tuple(
+        PdfCardLine(name=name, count=count, column=column, page=1, line=number)
+        for number, (count, name, column) in enumerate(PDF_SHEET, start=1)
+    )
+    hero = "Dorinthea Ironsong"
+    parsed = ParsedExports(
+        text=None,
+        pdf=FabraryPdfExport(hero=hero, lines=lines, matchups=()),
+        hero=hero,
+        deck_link=None,
+        hero_key=CardKey(hero),
+    )
+    monkeypatch.setattr(services, "parse_inputs", lambda _text, _file: parsed)
+
+
+def new_pdf_review(monkeypatch: pytest.MonkeyPatch) -> AppTest:
+    pdf_only(monkeypatch)
+    return paste(start(), "pdf")
+
+
+def sync_pdf_review(monkeypatch: pytest.MonkeyPatch, text: str) -> tuple[AppTest, int]:
+    deck_id = saved_deck(text)
+    app = open_deck(deck_id)
+    pdf_only(monkeypatch)
+    app.sidebar.button[0].click().run()
+    app = paste(app, "pdf")
+    app = click(app, "Continue")
+    assert [t.value for t in app.title] == ["Review the sync into Test deck"]
+    return app, deck_id
+
+
+def pick_split_mode(app: AppTest, mode: PdfSplitMode) -> AppTest:
+    app.radio(key=SPLIT_RADIO).set_value(mode).run()
+    assert not app.exception, app.exception
+    return app
+
+
+def subheaders(app: AppTest) -> list[str]:
+    return [s.value for s in app.subheader]
+
+
+def test_review_hides_split_when_inferred(
+    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = new_pdf_review(monkeypatch)
+    assert subheaders(app)[:2] == ["Deck", "Default loadout"]
+    assert "Main and sideboard" not in subheaders(app)
+    assert app.radio(key=SPLIT_RADIO).value is PdfSplitMode.INFER
+    assert any(m.value.startswith("**Split:") for m in app.markdown)
+    assert not [b for b in app.main.button if (b.key or "").startswith("split_")]
+
+
+def test_sync_review_hides_split_when_inferred(
+    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sync, _ = sync_pdf_review(monkeypatch, text_export())
+    assert "Main and sideboard" not in subheaders(sync)
+
+
+def test_review_shows_split_when_keep(
+    sample_app: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = pick_split_mode(new_pdf_review(monkeypatch), PdfSplitMode.KEEP)
+    assert app.radio(key=SPLIT_RADIO).value is PdfSplitMode.KEEP
+    assert "Main and sideboard" in subheaders(app)
+    assert [b for b in app.main.button if (b.key or "").startswith("split_side_")]
+
+
+def test_review_shows_split_without_pdf(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = paste(start(), text_export())
+    assert "Main and sideboard" in subheaders(app)
+    radio = app.radio(key=SPLIT_RADIO)
+    assert radio.disabled
+    assert radio.value is PdfSplitMode.INFER
+    assert any(
+        c.value == "Only decklist registration pdf imports use this."
+        for c in app.caption
+    )
+
+
+def test_review_split_mode_radio_restages(
+    sample_app: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = new_pdf_review(monkeypatch)
+    staged = app.session_state[state.STAGED]
+    assert staged.split_mode is PdfSplitMode.INFER
+    app = pick_split_mode(app, PdfSplitMode.KEEP)
+    assert app.session_state[state.STAGED].split_mode is PdfSplitMode.KEEP
+    assert app.session_state[state.SPLIT_CHOICE] is PdfSplitMode.KEEP
+    # A stale re-stage keeps the choice.
+    flow_staged = app.session_state[state.STAGED]
+    assert flow_staged.is_new
+
+
+def test_review_split_mode_saved_only_on_confirm(
+    sample_app: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = pick_split_mode(new_pdf_review(monkeypatch), PdfSplitMode.KEEP)
+    assert services.list_decks() == []
+    app = click(answer_loadout(app, "Create deck"), "Create deck")
+    deck_id = int(str(app.session_state[state.OPEN_DECK]))
+    assert services.deck_view(deck_id).split_mode is PdfSplitMode.KEEP
+
+
+def test_review_cancel_keeps_split_mode(
+    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app, deck_id = sync_pdf_review(monkeypatch, text_export())
+    app = pick_split_mode(app, PdfSplitMode.KEEP)
+    assert any(
+        "PDF split mode changed to Keep my saved split" in m.value for m in app.markdown
+    )
+    app = click(app, "Cancel")
+    assert services.deck_view(deck_id).split_mode is PdfSplitMode.INFER
+    assert state.SPLIT_CHOICE not in app.session_state
+
+
+def test_review_import_log_in_deck_section(
+    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = new_pdf_review(monkeypatch)
+    assert any(e.label.startswith("Import log") for e in app.expander)
+    assert "Decklist" not in subheaders(app)
+
+
+def test_sync_review_import_log(
+    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sync, _ = sync_pdf_review(monkeypatch, text_export())
+    assert any(e.label.startswith("Import log") for e in sync.expander)
+
+
+def test_deck_settings_under_title(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = open_deck(saved_deck(text_export()))
+    order = [
+        getattr(el, "label", None) or getattr(el, "value", el.type)
+        for el in app.main
+        if el.type in {"caption", "expander"}
+    ]
+    assert order.index("Deck settings") < order.index("01ARZ3NDEKTSV4RRFFQ69G5FAV")

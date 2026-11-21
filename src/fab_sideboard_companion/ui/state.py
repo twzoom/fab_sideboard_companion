@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import streamlit as st
 
 from fab_sideboard_companion.changes.sync import DeckChoice, StagedSync, SyncTarget
-from fab_sideboard_companion.domain.enums import PitchDisplay
+from fab_sideboard_companion.domain.enums import PdfSplitMode, PitchDisplay
 from fab_sideboard_companion.importers import ParsedExports
 from fab_sideboard_companion.ui.models import WornState
 
@@ -64,6 +64,8 @@ RENAMING = "renaming"
 PITCH_DISPLAY = "pitch_display"
 """The app-wide pitch display setting, read from the database once per run."""
 CHOSEN_TARGET = "chosen_target"
+SPLIT_CHOICE = "split_choice"
+"""The PDF split mode picked in the review (a ``PdfSplitMode``); saved only on confirm."""
 
 _FLOW_KEYS = (
     IMPORT_ERROR,
@@ -77,6 +79,7 @@ _FLOW_KEYS = (
     SIDE_EDITS,
     WORN,
     CHOSEN_TARGET,
+    SPLIT_CHOICE,
 )
 
 
@@ -181,6 +184,11 @@ def keep_target(target: SyncTarget) -> None:
 def chosen_target() -> SyncTarget | None:
     """Return the target of the last stage."""
     return _typed(CHOSEN_TARGET, SyncTarget)
+
+
+def split_choice() -> PdfSplitMode | None:
+    """Return the review's chosen PDF split mode, or ``None`` (the deck's own)."""
+    return _typed(SPLIT_CHOICE, PdfSplitMode)
 
 
 def text(key: str) -> str | None:

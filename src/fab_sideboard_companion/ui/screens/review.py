@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion.changes.sync import SPLIT_MODE_TITLES
+from fab_sideboard_companion.domain.enums import PdfSplitMode
 from fab_sideboard_companion.ui import flow, services, state
 from fab_sideboard_companion.ui.screens import loadout, split_editor
 from fab_sideboard_companion.ui.screens.common import (
@@ -29,10 +31,64 @@ _INTERIM = (
 )
 _EDIT_TAG = " :orange-badge[your edit]"
 _TURN_ORDER = "**Turn order default:** Second :gray[each matchup can set its own later]"
-_NEW_SPLIT_MODE = (
-    "**PDF split mode:** Infer from Fabrary's matchups :gray[always for a new deck "
-    "(nothing saved yet to keep); change it later in Deck settings]"
-)
+_SPLIT_CAPTIONS = {
+    PdfSplitMode.INFER: (
+        "Main and sideboard come from the PDF's matchups. To set the split by hand, "
+        'choose "Keep my saved split".'
+    ),
+    PdfSplitMode.KEEP: (
+        "You set main and sideboard yourself, starting from the PDF's split. Later "
+        "syncs keep it: added copies go to main, removed copies come out of the "
+        "sideboard first."
+    ),
+}
+_NO_PDF_MODE = "Only decklist registration pdf imports use this."
+_SPLIT_KEY = "review_split_mode"
+
+
+def _inferred(staged: StagedSync) -> bool:
+    """Return whether the split comes from the PDF's matchups (no split pane)."""
+    return staged.split_mode is PdfSplitMode.INFER
+
+
+def _chose_split_mode() -> None:
+    mode = st.session_state.get(_SPLIT_KEY)
+    if isinstance(mode, PdfSplitMode):
+        flow.choose_split_mode(mode)
+
+
+def _deck_settings(staged: StagedSync) -> None:
+    """Draw the Deck settings expander: the PDF split mode, applied in this review only."""
+    stored = (
+        PdfSplitMode.INFER if staged.before is None else staged.before.pdf_split_mode
+    )
+    shown = staged.split_mode or stored
+    modes = list(SPLIT_MODE_TITLES)
+    with st.expander("Deck settings", expanded=True):
+        st.radio(
+            "PDF split mode",
+            modes,
+            index=modes.index(shown),
+            format_func=lambda mode: SPLIT_MODE_TITLES[mode],
+            captions=[_SPLIT_CAPTIONS[mode] for mode in modes],
+            key=_SPLIT_KEY,
+            disabled=staged.split_mode is None,
+            on_change=_chose_split_mode,
+        )
+        if staged.split_mode is None:
+            st.caption(_NO_PDF_MODE)
+
+
+def _import_log(staged: StagedSync, decklist: DeckList) -> None:
+    diff = services.review_diff(staged, decklist)
+    staged_lines = set(services.review_diff(staged, staged.decklist).human_summary())
+    summary = diff.human_summary()
+    what = "every card of the export" if staged.is_new else "what the export changes"
+    with st.expander(f"Import log · {len(summary)} lines: {what}"):
+        st.markdown(
+            "\n".join(_line(text, staged_lines) for text in summary),
+            unsafe_allow_html=True,
+        )
 
 
 def _groups(diff: DecklistDiff) -> list[tuple[str, list[str]]]:
@@ -189,40 +245,47 @@ def _draw_sync(staged: StagedSync) -> None:
         _draw_no_changes(staged, decklist, worn)
         return
     st.warning(_INTERIM)
-    _deck_section(staged)
+    _deck_section(staged, decklist)
     loadout.draw_review(decklist, worn, answer)
     st.subheader("Decklist changes")
     if _has_pdf(staged):
         st.markdown(f"**{plain(staged.split_label)}**")
-        st.caption(
-            "This deck's PDF split mode, set in Deck settings. Moves are proposals: "
-            'change them in "Main and sideboard" below.'
-        )
+        if _inferred(staged):
+            st.caption(
+                "Moves come from the PDF's matchups. To set them by hand, choose "
+                "Keep my saved split in Deck settings above."
+            )
+        else:
+            st.caption(
+                "This deck's PDF split mode, set in Deck settings. Moves are "
+                'proposals: change them in "Main and sideboard" below.'
+            )
     _diff_lines(staged, decklist)
     if staged.split_notes or staged.warnings:
         st.subheader("Check these")
         _notes(staged)
-    st.subheader("Main and sideboard")
-    st.caption(
-        "Move copies one at a time. The cards and their totals come from the "
-        "export and can't change here."
-    )
-    split_editor.draw(staged, decklist)
+    if not _inferred(staged):
+        st.subheader("Main and sideboard")
+        st.caption(
+            "Move copies one at a time. The cards and their totals come from the "
+            "export and can't change here."
+        )
+        split_editor.draw(staged, decklist)
     st.divider()
     _buttons(staged, answer, "Confirm sync")
 
 
-def _deck_section(staged: StagedSync) -> None:
+def _deck_section(staged: StagedSync, decklist: DeckList) -> None:
     changes = staged.deck_changes()
-    if not changes and staged.link_warning is None:
-        return
     st.subheader("Deck")
+    _deck_settings(staged)
     if changes:
         st.markdown("\n".join(f"- {plain(line)}" for line in changes))
     if staged.fabrary_name_change is not None and staged.before is not None:
         st.caption(f'Your deck keeps its name "{label(staged.before.name)}".')
     if staged.link_warning is not None:
         st.warning(plain(staged.link_warning))
+    _import_log(staged, decklist)
 
 
 def _draw_no_changes(staged: StagedSync, decklist: DeckList, worn: WornState) -> None:
@@ -231,9 +294,13 @@ def _draw_no_changes(staged: StagedSync, decklist: DeckList, worn: WornState) ->
         "and link. No new version will be added."
     )
     _notes(staged)
+    st.subheader("Deck")
+    _deck_settings(staged)
+    _import_log(staged, decklist)
     loadout.draw_read_only(decklist, worn)
-    with st.expander("Main and sideboard"):
-        split_editor.draw(staged, decklist)
+    if not _inferred(staged):
+        with st.expander("Main and sideboard"):
+            split_editor.draw(staged, decklist)
     error = state.text(state.REVIEW_ERROR)
     if error is not None:
         st.error(plain(error))
@@ -251,7 +318,13 @@ def _draw_new(staged: StagedSync) -> None:
     if stale is not None:
         _stale(stale)
         return
+    worn, answer = _review_answer(staged)
+    decklist = answer.decklist
     st.subheader("Deck")
+    _deck_settings(staged)
+    if _inferred(staged):
+        st.markdown(f"**{plain(staged.split_label)}**")
+        _notes(staged)
     link = staged.deck_link
     shown_link = "none" if link is None else f"[{link}]({deck_url(link)})"
     st.markdown(
@@ -262,32 +335,21 @@ def _draw_new(staged: StagedSync) -> None:
                 f"**Format:** {services.format_name(staged.format)}",
                 _TURN_ORDER,
                 f"**Fabrary link:** {shown_link}",
-                _NEW_SPLIT_MODE,
             )
         )
     )
-    worn, answer = _review_answer(staged)
-    decklist = answer.decklist
+    _import_log(staged, decklist)
     loadout.draw_review(decklist, worn, answer)
-    st.subheader("Main and sideboard")
-    if _has_pdf(staged):
-        st.markdown(f"**{plain(staged.split_label)}**")
+    if not _inferred(staged):
+        st.subheader("Main and sideboard")
+        if _has_pdf(staged):
+            st.markdown(f"**{plain(staged.split_label)}**")
+        else:
+            st.info(
+                "No decklist registration pdf, so every card starts in main. Mark the sideboard cards "
+                "here, or cancel and read the decklist registration pdf too: its matchups give the split."
+            )
         _notes(staged)
-    else:
-        st.info(
-            "No decklist registration pdf, so every card starts in main. Mark the sideboard cards "
-            "here, or cancel and read the decklist registration pdf too: its matchups give the split."
-        )
-        _notes(staged)
-    split_editor.draw(staged, decklist)
-    st.subheader("Decklist")
-    diff = services.review_diff(staged, decklist)
-    staged_lines = set(services.review_diff(staged, staged.decklist).human_summary())
-    summary = diff.human_summary()
-    with st.expander(f"{len(summary)} lines: every card of the export"):
-        st.markdown(
-            "\n".join(_line(text, staged_lines) for text in summary),
-            unsafe_allow_html=True,
-        )
+        split_editor.draw(staged, decklist)
     st.divider()
     _buttons(staged, answer, "Create deck")

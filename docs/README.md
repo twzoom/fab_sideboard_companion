@@ -63,6 +63,12 @@ values: `load_tags`/`save_tags` (`DeckTags`: role tags, core lock, rankings, opp
 `delete_rule`/`list_rules` (`Rule`, by priority), `create_matchup`/`save_matchup`/`get_matchup`/`list_matchups`/
 `delete_matchup` (`Matchup`, one per opponent hero) and `load_pair_acks`/`acknowledge_pair`/`withdraw_pair`
 (acknowledged stacking `RulePair`s). Deleting a rule drops it from every matchup's disabled set and every pair.
+`store.resolution` resolves a stored deck (read only): `resolve_matchup(session, deck_id, hero, cards, today=...)` and
+`resolve_all(session, deck_id, cards, today=...)` load the newest version, tags, rules, matchups and pair
+acknowledgments, run the engine and return `MatchupResult`s (resolved configuration, open flags, status; sorted by
+hero). `cards` is the card data of the deck's `card_db_version`; a loadout that needs a choice raises
+`LoadoutChoiceNeededError`. `not_started(session, deck_id, cards)` lists the heroes legal in the deck's format
+that have no matchup; `current_tags` returns the stored tags with rankings synced to a decklist.
 
 ## Rules engine (`engine/`)
 

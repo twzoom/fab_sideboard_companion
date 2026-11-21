@@ -1,0 +1,381 @@
+"""Tests for the resolve service over the store (``store/resolution.py``)."""
+
+import datetime as dt
+from typing import TYPE_CHECKING
+
+import pytest
+
+from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.decklist import DeckList
+from fab_sideboard_companion.domain.enums import Format, MatchupStatus, Pitch
+from fab_sideboard_companion.domain.loadout import DerivedLoadout, derive_default
+from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.rules import (
+    GENERAL,
+    ConcreteSwap,
+    Condition,
+    HeroScope,
+    Rule,
+    RulePair,
+)
+from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
+from fab_sideboard_companion.engine import matchup as engine_matchup
+from fab_sideboard_companion.engine.config import default_config
+from fab_sideboard_companion.engine.resolve import ResolveInputs
+from fab_sideboard_companion.engine.stacking import STACKING
+from fab_sideboard_companion.engine.tags import inferred_tags
+from fab_sideboard_companion.engine.validate import PITCH_SHIFT
+from fab_sideboard_companion.store.db import (
+    dispose_engines,
+    get_engine,
+    get_session,
+    upgrade_database,
+)
+from fab_sideboard_companion.store.plans import (
+    MatchupNotFoundError,
+    acknowledge_pair,
+    create_matchup,
+    save_matchup,
+    save_rule,
+    save_tags,
+)
+from fab_sideboard_companion.store.repo import (
+    DeckNotFoundError,
+    add_version,
+    create_deck,
+)
+from fab_sideboard_companion.store.resolution import (
+    LoadoutChoiceNeededError,
+    MatchupResult,
+    current_tags,
+    not_started,
+    resolve_all,
+    resolve_matchup,
+)
+from tests.factories import (
+    FILLERS,
+    LOADOUT_HEAD,
+    SIDE_FILLERS,
+    SPARE_HEAD,
+    clean_card_db,
+    clean_decklist,
+)
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from sqlmodel import Session
+
+    from fab_sideboard_companion.store.models import Deck
+
+TODAY = dt.date(2026, 11, 20)
+AURORA = CardKey("Aurora, Shooting Star")
+BRAVO = CardKey("Bravo, Star of the Show")
+BOLFAR = CardKey("Bolfar, Bear Hands")
+KANO = CardKey("Kano")
+RED_A, RED_B = FILLERS[0], FILLERS[1]
+RED_SIDE, BLUE_SIDE = SIDE_FILLERS
+OUTSIDER = CardKey("Outsider", Pitch.RED)
+GENERAL_1 = "00000000-0000-4000-8000-0000000000a1"
+GENERAL_2 = "00000000-0000-4000-8000-0000000000a2"
+HERO_RULE = "00000000-0000-4000-8000-0000000000b1"
+NOTE = "Keep the blades"
+
+
+@pytest.fixture
+def cards(card_db: CardDatabase) -> CardDatabase:
+    return clean_card_db(card_db)
+
+
+def swap_rule(rule_id: str, priority: int) -> Rule:
+    """Return a general rule vs aggro: one red filler for the red side filler."""
+    return Rule(
+        id=rule_id,
+        scope=GENERAL,
+        condition=Condition(opponent_tags=frozenset({"aggro"})),
+        actions=(ConcreteSwap.of({RED_A: 1}, {RED_SIDE: 1}),),
+        priority=priority,
+    )
+
+
+def bravo_rule() -> Rule:
+    """Return a Bravo rule: a red filler for a blue one (a pitch-shift warning)."""
+    return Rule(
+        id=HERO_RULE,
+        scope=HeroScope(hero=BRAVO),
+        actions=(ConcreteSwap.of({RED_B: 1}, {BLUE_SIDE: 1}),),
+        priority=0,
+    )
+
+
+def stored_tags() -> DeckTags:
+    return (
+        DeckTags()
+        .add_opponent_tag(AURORA, "aggro")
+        .add_role_tag(RED_A, "finisher")
+        .lock(FILLERS[2])
+    )
+
+
+def stored_deck(session: Session, cards: CardDatabase) -> Deck:
+    """Return a CC deck with tags, three rules, two matchups and a pair ack.
+
+    Aurora (aggro) gets both general rules (stacking, acknowledged): Ready.
+    Bravo gets its hero rule (a pitch shift, not acknowledged): Needs attention.
+    """
+    deck = create_deck(
+        session,
+        name="Gravy",
+        deck_format=Format.CC,
+        decklist=clean_decklist(cards),
+        card_db_version="v1",
+    )
+    save_tags(session, deck, stored_tags())
+    for rule in (swap_rule(GENERAL_1, 0), swap_rule(GENERAL_2, 1), bravo_rule()):
+        save_rule(session, deck, rule)
+    create_matchup(session, deck, Matchup(hero=AURORA, short_note=NOTE))
+    create_matchup(session, deck, Matchup(hero=BRAVO, short_note=NOTE))
+    acknowledge_pair(session, deck, RulePair.of(GENERAL_1, GENERAL_2))
+    return deck
+
+
+def deck_id(deck: Deck) -> int:
+    assert deck.id is not None
+    return deck.id
+
+
+def direct(cards: CardDatabase, matchup: Matchup) -> MatchupResult:
+    """Resolve ``matchup`` with the engine alone, from the same inputs."""
+    decklist = clean_decklist(cards)
+    derived = derive_default(decklist.default_loadout, cards, decklist.hero)
+    assert isinstance(derived, DerivedLoadout)
+    start = default_config(decklist, derived)
+    tags = stored_tags().sync_rankings(
+        {key: inferred_tags(cards.get(key)) for key in decklist.card_keys}
+    )
+    rules = (swap_rule(GENERAL_1, 0), bravo_rule(), swap_rule(GENERAL_2, 1))
+    inputs = ResolveInputs(decklist, cards, tags, rules, matchup)
+    resolved = engine_matchup.resolve_matchup(start, inputs, fmt=Format.CC, today=TODAY)
+    pairs = {RulePair.of(GENERAL_1, GENERAL_2)}
+    return MatchupResult(
+        matchup,
+        resolved,
+        engine_matchup.open_flags(resolved, matchup, pairs),
+        engine_matchup.matchup_status(resolved, matchup, pairs),
+    )
+
+
+def test_resolve_all_from_db(tmp_path: Path, cards: CardDatabase) -> None:
+    db_file = tmp_path / "library.db"
+    upgrade_database(db_file)
+    with get_session(get_engine(db_file)) as session:
+        saved_id = deck_id(stored_deck(session, cards))
+        session.commit()
+    dispose_engines()
+
+    with get_session(get_engine(db_file)) as session:
+        results = resolve_all(session, saved_id, cards, today=TODAY)
+    dispose_engines()
+    aurora, bravo = results
+    assert aurora == direct(cards, Matchup(hero=AURORA, short_note=NOTE))
+    assert bravo == direct(cards, Matchup(hero=BRAVO, short_note=NOTE))
+    assert aurora.status is MatchupStatus.READY
+    assert aurora.open_flags == ()
+    assert STACKING in {f.code for f in aurora.resolved.config.flags}
+    assert aurora.resolved.config.match_deck[RED_A] == 1
+    assert bravo.status is MatchupStatus.NEEDS_ATTENTION
+    assert [f.code for f in bravo.open_flags] == [PITCH_SHIFT]
+
+
+def test_resolve_matchup_one_hero(session: Session, cards: CardDatabase) -> None:
+    saved_id = deck_id(stored_deck(session, cards))
+    by_hero = {
+        r.matchup.hero: r for r in resolve_all(session, saved_id, cards, today=TODAY)
+    }
+    for hero in (AURORA, BRAVO):
+        one = resolve_matchup(session, saved_id, hero, cards, today=TODAY)
+        assert one == by_hero[hero]
+
+
+def test_resolve_matchup_unknown_hero_raises(
+    session: Session, cards: CardDatabase
+) -> None:
+    saved_id = deck_id(stored_deck(session, cards))
+    with pytest.raises(MatchupNotFoundError, match="Bolfar"):
+        resolve_matchup(session, saved_id, BOLFAR, cards, today=TODAY)
+    with pytest.raises(DeckNotFoundError):
+        resolve_matchup(session, saved_id + 1, AURORA, cards, today=TODAY)
+    with pytest.raises(DeckNotFoundError):
+        resolve_all(session, saved_id + 1, cards, today=TODAY)
+
+
+def test_non_white_hero_raises(session: Session, cards: CardDatabase) -> None:
+    saved_id = deck_id(stored_deck(session, cards))
+    red_bravo = CardKey(BRAVO.name, Pitch.RED)
+    with pytest.raises(ValueError, match="pitchless"):
+        resolve_matchup(session, saved_id, red_bravo, cards, today=TODAY)
+
+
+def test_disabled_rule_not_applied_from_db(
+    session: Session, cards: CardDatabase
+) -> None:
+    deck = stored_deck(session, cards)
+    disabled = Matchup(
+        hero=AURORA, short_note=NOTE, disabled_rule_ids=frozenset({GENERAL_1})
+    )
+    save_matchup(session, deck, disabled)
+    result = resolve_matchup(session, deck_id(deck), AURORA, cards, today=TODAY)
+    assert result.matchup == disabled
+    assert result.resolved.config.match_deck[RED_A] == 2
+    assert STACKING not in {f.code for f in result.resolved.config.flags}
+    assert result == direct(cards, disabled)
+
+
+def test_pair_ack_quiets_stacking_from_db(
+    session: Session, cards: CardDatabase
+) -> None:
+    deck = create_deck(
+        session,
+        name="Gravy",
+        deck_format=Format.CC,
+        decklist=clean_decklist(cards),
+        card_db_version="v1",
+    )
+    save_tags(session, deck, stored_tags())
+    save_rule(session, deck, swap_rule(GENERAL_1, 0))
+    save_rule(session, deck, swap_rule(GENERAL_2, 1))
+    create_matchup(session, deck, Matchup(hero=AURORA, short_note=NOTE))
+    before = resolve_matchup(session, deck_id(deck), AURORA, cards, today=TODAY)
+    assert [f.code for f in before.open_flags] == [STACKING]
+    assert before.status is MatchupStatus.NEEDS_ATTENTION
+    acknowledge_pair(session, deck, RulePair.of(GENERAL_2, GENERAL_1))
+    after = resolve_matchup(session, deck_id(deck), AURORA, cards, today=TODAY)
+    assert after.open_flags == ()
+    assert after.status is MatchupStatus.READY
+
+
+def red_keys(decklist: DeckList) -> set[CardKey]:
+    return {k for k in decklist.card_keys if k.pitch is Pitch.RED}
+
+
+def test_stale_rankings_synced_before_resolving(
+    session: Session, cards: CardDatabase
+) -> None:
+    decklist = clean_decklist(cards)
+    deck = create_deck(
+        session,
+        name="Gravy",
+        deck_format=Format.CC,
+        decklist=decklist,
+        card_db_version="v1",
+    )
+    # OUTSIDER is not in the decklist; every red card but RED_B is missing.
+    stale = TagRanking("pitch:1", (RED_B, OUTSIDER))
+    save_tags(session, deck, DeckTags(rankings=frozenset({stale})))
+    synced = current_tags(session, deck, decklist, cards).ranking("pitch:1")
+    assert synced.order[0] == RED_B
+    assert OUTSIDER not in synced
+    assert set(synced.order) == red_keys(decklist)
+    assert synced.order[1:] == tuple(sorted(red_keys(decklist) - {RED_B}))
+
+    # Known limit: RED_B leaves and returns with no tag save in between; it
+    # keeps its stored top slot instead of joining at the bottom.
+    main = dict(decklist.main)
+    del main[RED_B]
+    without = DeckList(
+        decklist.hero,
+        cards,
+        main=main,
+        side_cards=dict(decklist.side_cards),
+        default_loadout=dict(decklist.default_loadout),
+        side_equipment=dict(decklist.side_equipment),
+    )
+    add_version(session, deck, without)
+    add_version(session, deck, decklist)
+    again = current_tags(session, deck, decklist, cards).ranking("pitch:1")
+    assert again == synced
+    resolve_all(session, deck_id(deck), cards, today=TODAY)  # resolves with them
+
+
+def test_needs_loadout_choice_raises(session: Session, cards: CardDatabase) -> None:
+    base = clean_decklist(cards)
+    two_heads = DeckList(
+        base.hero,
+        cards,
+        main=dict(base.main),
+        side_cards=dict(base.side_cards),
+        default_loadout={**base.default_loadout, SPARE_HEAD: 1},
+    )
+    loadout = derive_default(two_heads.default_loadout, cards, two_heads.hero)
+    assert not isinstance(loadout, DerivedLoadout)
+    assert LOADOUT_HEAD in two_heads.default_loadout
+    deck = create_deck(
+        session,
+        name="Two heads",
+        deck_format=Format.CC,
+        decklist=two_heads,
+        card_db_version="v1",
+    )
+    create_matchup(session, deck, Matchup(hero=AURORA))
+    with pytest.raises(LoadoutChoiceNeededError, match="Two heads"):
+        resolve_all(session, deck_id(deck), cards, today=TODAY)
+    with pytest.raises(LoadoutChoiceNeededError):
+        resolve_matchup(session, deck_id(deck), AURORA, cards, today=TODAY)
+
+
+def test_card_data_version_mismatch_raises(
+    session: Session, cards: CardDatabase
+) -> None:
+    saved_id = deck_id(stored_deck(session, cards))
+    by_key = {card.key: card for card in cards}
+    other = CardDatabase(by_key, version="v2")
+    with pytest.raises(ValueError, match="v1, not v2"):
+        resolve_all(session, saved_id, other, today=TODAY)
+    with pytest.raises(ValueError, match="v1, not v2"):
+        resolve_matchup(session, saved_id, AURORA, other, today=TODAY)
+    same = CardDatabase(by_key, version="v1")
+    assert len(resolve_all(session, saved_id, same, today=TODAY)) == 2
+
+
+def test_nothing_written(session: Session, cards: CardDatabase) -> None:
+    saved_id = deck_id(stored_deck(session, cards))
+    session.commit()
+    resolve_all(session, saved_id, cards, today=TODAY)
+    resolve_matchup(session, saved_id, BRAVO, cards, today=TODAY)
+    not_started(session, saved_id, cards)
+    assert not session.new
+    assert not session.dirty
+    assert not session.deleted
+
+
+def test_not_started_excludes_existing(session: Session, cards: CardDatabase) -> None:
+    deck = create_deck(
+        session,
+        name="Gravy",
+        deck_format=Format.CC,
+        decklist=clean_decklist(cards),
+        card_db_version="v1",
+    )
+    legal = [card.key for card in cards.heroes(Format.CC)]
+    assert BRAVO in legal
+    assert KANO not in legal
+    assert [c.key for c in not_started(session, deck_id(deck), cards)] == legal
+
+    create_matchup(session, deck, Matchup(hero=BRAVO))
+    create_matchup(session, deck, Matchup(hero=KANO))  # not legal: no effect
+    expected = [key for key in legal if key != BRAVO]
+    assert [c.key for c in not_started(session, deck_id(deck), cards)] == expected
+
+    other = create_deck(
+        session,
+        name="Other",
+        deck_format=Format.CC,
+        decklist=clean_decklist(cards),
+        card_db_version="v1",
+    )
+    create_matchup(session, other, Matchup(hero=BOLFAR))
+    assert [c.key for c in not_started(session, deck_id(deck), cards)] == expected
+    assert [c.key for c in not_started(session, deck_id(other), cards)] == [
+        key for key in legal if key != BOLFAR
+    ]

@@ -65,6 +65,11 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   OR REPLACE`) would cascade away its disabled-set and pair rows. Replace a set of rows with a bulk
   `session.exec(delete(...))` first (the unit of work inserts before it deletes). Rule ids are global (the PK): a
   rule id of another deck is refused. Stored values are re-validated on load (domain errors).
+- Resolve service (`store/resolution.py`): read only, never writes; store may import engine, never the reverse.
+  Stored rankings can be stale against the newest version: it resolves with `current_tags` (synced in memory,
+  not written back). Known limit: a card that leaves and returns with no tag save in between keeps its stored
+  ranking slot instead of joining at the bottom (writing synced rankings back at sync approval is M5). Tag edits
+  (UI) should start from and save `current_tags`, so the synced rankings are kept.
 - Throwaway DB (`store/throwaway_db.py`, the app's `--test-db`): one `fab-sideboard-test-db-*` temp folder per
   process. Its state is a `SimpleNamespace` on `sys` (`STATE_NAME`), so re-imports of app modules (Streamlit's
   source watcher) and "Clear cache" can't reset it. The running process holds an OS lock on `in-use.lock`

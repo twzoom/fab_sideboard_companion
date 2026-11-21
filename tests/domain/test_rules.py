@@ -2,7 +2,7 @@
 
 import json
 import uuid
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 from hypothesis import given
@@ -36,6 +36,9 @@ from fab_sideboard_companion.domain.rules import (
     new_rule_id,
 )
 from fab_sideboard_companion.domain.tags import CORE
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 RULE_ID = "01968a2e-4c1d-7a3b-9f00-0123456789ab"
 A_RED = CardKey("Alpha", Pitch.RED)
@@ -685,44 +688,57 @@ def _hero_data() -> dict[str, Any]:
     return _data(_rule(scope=HeroScope(hero=KANO), condition=None))
 
 
-def test_unknown_top_level_field_fails() -> None:
-    data = _hero_data() | {"note": "x"}
-    with pytest.raises(ValidationError, match="Extra inputs"):
-        _load(data)
+def _add_note(data: dict[str, Any]) -> None:
+    data["note"] = "x"
 
 
-def test_unknown_action_field_fails() -> None:
-    data = _hero_data()
+def _add_action_field(data: dict[str, Any]) -> None:
     data["actions"][0]["extra"] = 1
-    with pytest.raises(ValidationError, match="Extra inputs"):
-        _load(data)
 
 
-def test_unknown_card_key_field_fails() -> None:
-    data = _hero_data()
+def _add_card_key_field(data: dict[str, Any]) -> None:
     data["scope"]["hero"]["set"] = "WTR"
-    with pytest.raises(ValidationError, match="Extra inputs"):
-        _load(data)
 
 
-def test_unknown_action_kind_fails() -> None:
-    data = _hero_data()
+def _unknown_action_kind(data: dict[str, Any]) -> None:
     data["actions"][0]["kind"] = "loadout_change"
-    with pytest.raises(ValidationError, match="does not match any of the expected"):
-        _load(data)
 
 
-def test_missing_action_kind_fails() -> None:
-    data = _hero_data()
+def _missing_action_kind(data: dict[str, Any]) -> None:
     del data["actions"][0]["kind"]
-    with pytest.raises(ValidationError, match="Unable to extract tag"):
-        _load(data)
 
 
-def test_unknown_scope_kind_fails() -> None:
-    data = _hero_data()
+def _unknown_scope_kind(data: dict[str, Any]) -> None:
     data["scope"]["kind"] = "class"
-    with pytest.raises(ValidationError, match="does not match any of the expected"):
+
+
+@pytest.mark.parametrize(
+    ("mutate", "message"),
+    [
+        pytest.param(_add_note, "Extra inputs", id="unknown-top-level-field"),
+        pytest.param(_add_action_field, "Extra inputs", id="unknown-action-field"),
+        pytest.param(_add_card_key_field, "Extra inputs", id="unknown-card-key-field"),
+        pytest.param(
+            _unknown_action_kind,
+            "does not match any of the expected",
+            id="unknown-action-kind",
+        ),
+        pytest.param(
+            _missing_action_kind, "Unable to extract tag", id="missing-action-kind"
+        ),
+        pytest.param(
+            _unknown_scope_kind,
+            "does not match any of the expected",
+            id="unknown-scope-kind",
+        ),
+    ],
+)
+def test_malformed_structure_fails(
+    mutate: Callable[[dict[str, Any]], None], message: str
+) -> None:
+    data = _hero_data()
+    mutate(data)
+    with pytest.raises(ValidationError, match=message):
         _load(data)
 
 

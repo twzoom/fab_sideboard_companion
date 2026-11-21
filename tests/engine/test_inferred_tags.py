@@ -66,17 +66,18 @@ def test_cost_and_power_tags_only_with_a_number() -> None:
     assert not {t for t in bare if t.startswith(("cost:", "power:"))}
 
 
-@pytest.mark.parametrize("defense", [None, 0])
-def test_no_or_zero_defense_is_defense_none(defense: int | None) -> None:
+@pytest.mark.parametrize(
+    ("defense", "tag", "absent"),
+    [
+        pytest.param(None, "defense:none", "defense:0", id="no-defense"),
+        pytest.param(0, "defense:none", "defense:0", id="zero-defense"),
+        pytest.param(3, "defense:3", "defense:none", id="number"),
+    ],
+)
+def test_defense_tag(defense: int | None, tag: str, absent: str) -> None:
     tags = inferred_tags(make_card(defense=defense))
-    assert "defense:none" in tags
-    assert "defense:0" not in tags
-
-
-def test_defense_number() -> None:
-    tags = inferred_tags(make_card(defense=3))
-    assert "defense:3" in tags
-    assert "defense:none" not in tags
+    assert tag in tags
+    assert absent not in tags
 
 
 def test_types_exclude_classes_and_talents() -> None:
@@ -106,9 +107,10 @@ def test_equipment_slot_is_kept() -> None:
     assert tags == {"type:equipment", "type:head"}
 
 
-def test_generic_gives_no_type_generic() -> None:
+def test_generic_gives_no_generic_type_or_class_tag() -> None:
     tags = inferred_tags(make_card(types=frozenset({"generic", "action"})))
     assert "type:generic" not in tags
+    assert not {t for t in tags if t.startswith(("class:", "talent:"))}
 
 
 def test_named_hero_moniker_is_kept() -> None:
@@ -127,11 +129,6 @@ def test_hybrid_has_both_class_tags() -> None:
         hybrid_supertypes=(frozenset({"guardian"}), frozenset({"warrior"})),
     )
     assert {"class:guardian", "class:warrior"} <= inferred_tags(card)
-
-
-def test_generic_has_no_class_tag() -> None:
-    tags = inferred_tags(make_card(types=frozenset({"generic", "action"})))
-    assert not {t for t in tags if t.startswith(("class:", "talent:"))}
 
 
 def test_numbered_keywords_give_both_forms() -> None:

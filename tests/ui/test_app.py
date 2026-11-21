@@ -441,24 +441,15 @@ def test_deck_page_counts_and_checks(
     assert "Deck checks" not in [s.value for s in app.subheader]
 
 
-def test_pitch_dots_on_the_deck_page(
-    sample_app: None, text_export: Callable[..., str]
-) -> None:
-    deck_id = saved_deck(text_export())
-    services.set_pitch_display(PitchDisplay.DOTS)
-    app = open_deck(deck_id)
-    main = next(m.value for m in app.markdown if "Sink Below" in m.value)
-    assert 'Sink Below <span style="color:#d01007' in main
-    assert "Sink Below (red)" not in main
-    assert app.sidebar.radio(key="pitch_radio").value is PitchDisplay.DOTS
-
-
 def test_messages_keep_pitch_words_with_dots_on(
     sample_app: None,
     monkeypatch: pytest.MonkeyPatch,
     text_export: Callable[..., str],
 ) -> None:
-    """Owner decision: dots only in card listings, never in alerts."""
+    """Owner decision: dots only in card listings, never in alerts.
+
+    Also the deck page's decklist shows dots and the sidebar radio says so.
+    """
     services.open_library()
     services.set_pitch_display(PitchDisplay.DOTS)
     wrong = text_export().replace("Sink Below (red)", "Sink Below (blue)")
@@ -475,6 +466,8 @@ def test_messages_keep_pitch_words_with_dots_on(
     assert not [m for m in app.markdown if "<div style=" in m.value]
     main = next(m.value for m in app.markdown if "Sink Below" in m.value)
     assert 'Sink Below <span style="color:#d01007' in main  # the decklist
+    assert "Sink Below (red)" not in main
+    assert app.sidebar.radio(key="pitch_radio").value is PitchDisplay.DOTS
 
 
 def test_delete_guard_ignores_early_clicks(

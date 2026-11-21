@@ -54,3 +54,5 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   `read_pdf_pages` output. `parse_exports` ends with a dry build (no `previous`), so input errors fail at parse and
   `build_deck` only on `previous`; it also gives `ParsedExports.hero_key` (the resolved hero card) for the sync's
   target pick. `stated_format` is the card list txt's format, None for a decklist registration pdf alone (an inferred format is not stated).
+- Tests that only read a parsed fixture PDF use the session `pdf_export(path)` fixture (`tests/importers/conftest.py`, one
+  parse per file, frozen result); tests of the read paths (path, bytes, file) call `parse_pdf_export` themselves.

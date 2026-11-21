@@ -3,19 +3,18 @@
 import datetime as dt
 import os
 from pathlib import Path
-from typing import NoReturn
+from typing import TYPE_CHECKING, NoReturn
 
 import pytest
 
-from fab_sideboard_companion.cards.database import (
-    CARD_FILE,
-    DEFAULT_DATA_DIR,
-    CardDataMissingError,
-    installed_version,
-)
 from fab_sideboard_companion.cards.schema import load_raw_cards
 from fab_sideboard_companion.domain.cards import Card, CardKey
 from fab_sideboard_companion.domain.enums import Format, Pitch
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from fab_sideboard_companion.cards.schema import RawCard
 
 RELEASED = dt.date(2019, 10, 11)
 """The default release date of ``make_card`` cards (Welcome to Rathe): released."""
@@ -76,20 +75,15 @@ def no_card_data() -> NoReturn:
     pytest.skip(msg)
 
 
-def downloaded_card_csv() -> Path | None:
-    """Return the downloaded card data CSV, or None when it isn't downloaded."""
-    try:
-        version = installed_version()
-    except CardDataMissingError:
-        return None
-    path = DEFAULT_DATA_DIR / version / CARD_FILE
-    return path if path.is_file() else None
-
-
 def hero_texts(path: Path) -> dict[str, str]:
     """Map hero names (fronts and back faces) to their text, without bold marks."""
+    return hero_texts_of(load_raw_cards(path))
+
+
+def hero_texts_of(raws: Iterable[RawCard]) -> dict[str, str]:
+    """Like ``hero_texts`` for rows already read (the ``downloaded_hero_texts`` fixture)."""
     texts: dict[str, str] = {}
-    for raw in load_raw_cards(path):
+    for raw in raws:
         for face in (raw.front, raw.back):
             if face is not None and "Hero" in face.typebox.split():
                 texts.setdefault(face.name, face.textbox.replace("**", ""))

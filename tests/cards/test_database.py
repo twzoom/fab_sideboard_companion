@@ -194,14 +194,6 @@ def test_load_rejects_an_edited_hash_file(tmp_path: Path) -> None:
         CardDatabase.load(VERSION, base_dir=tmp_path)
 
 
-def test_folder_without_legality_lists_fails(tmp_path: Path) -> None:
-    """Card data fetched before the legality build has no ``legality.json``: fetch again."""
-    folder = _write_card_data(tmp_path)
-    (folder / LEGALITY_FILE).unlink()
-    with pytest.raises(CardDataError, match=r"legality\.json is missing .*fetch_cards"):
-        CardDatabase.load(VERSION, base_dir=tmp_path)
-
-
 def test_load_rejects_a_version_naming_another_hash(tmp_path: Path) -> None:
     folder = _write_card_data(tmp_path)
     other = "vault-2026-11-15-00000000"
@@ -216,10 +208,23 @@ def test_load_rejects_malformed_versions(tmp_path: Path, version: str) -> None:
         CardDatabase.load(version, base_dir=tmp_path)
 
 
-def test_load_without_hash_file_fails(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("name", "message"),
+    [
+        pytest.param(HASH_FILE, "hash file not found", id="hash-file"),
+        pytest.param(
+            LEGALITY_FILE,
+            r"legality\.json is missing .*fetch_cards",
+            id="legality-lists-fetched-before-their-build",
+        ),
+    ],
+)
+def test_load_with_a_missing_file_fails(
+    tmp_path: Path, name: str, message: str
+) -> None:
     folder = _write_card_data(tmp_path)
-    (folder / HASH_FILE).unlink()
-    with pytest.raises(CardDataError, match="hash file not found"):
+    (folder / name).unlink()
+    with pytest.raises(CardDataError, match=message):
         CardDatabase.load(VERSION, base_dir=tmp_path)
 
 
@@ -275,14 +280,19 @@ def test_installed_version_reads_the_version_file(tmp_path: Path) -> None:
     assert installed_version(tmp_path) == VERSION
 
 
-def test_installed_version_without_the_file_fails(tmp_path: Path) -> None:
-    with pytest.raises(CardDataMissingError, match="fetch_cards"):
-        installed_version(tmp_path)
-
-
-def test_installed_version_blank_file_fails(tmp_path: Path) -> None:
-    (tmp_path / VERSION_FILE).write_text("  \n", encoding="utf-8")
-    with pytest.raises(CardDataError, match="empty"):
+@pytest.mark.parametrize(
+    ("content", "error", "message"),
+    [
+        pytest.param(None, CardDataMissingError, "fetch_cards", id="no-file"),
+        pytest.param("  \n", CardDataError, "empty", id="blank-file"),
+    ],
+)
+def test_installed_version_without_a_usable_file_fails(
+    tmp_path: Path, content: str | None, error: type[Exception], message: str
+) -> None:
+    if content is not None:
+        (tmp_path / VERSION_FILE).write_text(content, encoding="utf-8")
+    with pytest.raises(error, match=message):
         installed_version(tmp_path)
 
 

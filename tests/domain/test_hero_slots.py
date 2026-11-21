@@ -14,12 +14,12 @@ from fab_sideboard_companion.domain.hero_slots import (
 )
 from tests.factories import (
     SAMPLE_CARDS_CSV,
-    downloaded_card_csv,
     hero_texts,
-    no_card_data,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from fab_sideboard_companion.cards.database import CardDatabase
 
 
@@ -53,12 +53,11 @@ def test_non_hero_rejected(card_db: CardDatabase) -> None:
 
 
 @pytest.mark.slow
-def test_exceptions_match_pinned_hero_text() -> None:
+def test_exceptions_match_pinned_hero_text(
+    downloaded_hero_texts: Mapping[str, str],
+) -> None:
     """Each exception's phrase is still on its hero; no slot text is unreviewed."""
-    path = downloaded_card_csv()
-    if path is None:
-        no_card_data()
-    heroes = hero_texts(path)
+    heroes = downloaded_hero_texts
     for name, rules in HERO_SLOT_EXCEPTIONS.items():
         assert name in heroes, name
         assert rules.phrase in heroes[name], name

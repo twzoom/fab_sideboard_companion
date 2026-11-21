@@ -129,4 +129,5 @@ from a queue the owner sets (`.claude/queue.json`, local only), and asks before 
   (`encoding="utf-8"`, `sys.stderr.buffer`): the Windows locale is cp1252. Payload fields may be missing. The hooks
   ruff-fix and format every edited project file (leftover lint errors come back as feedback). No Stop hook:
   sessions run as the orchestrator, which edits no Python, and pyrefly runs at commit (prek) in the right worktree.
+  `guard_worktree_cd.py` blocks `cd` into a worktree in the main session (subagents exempt).
 - The user's DB is never touched by tests: an autouse fixture points `FAB_SIDEBOARD_DB` at a tmp file.

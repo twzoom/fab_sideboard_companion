@@ -33,7 +33,15 @@ def parse_cards(text: str) -> Counter[CardKey]:
 def test_pdf_personal_fields_are_blank(fabrary_dir: Path, name: str) -> None:
     """Full Name, GEM ID and Pronouns have no text after their labels."""
     with pdfplumber.open(fabrary_dir / name) as pdf:
-        text = pdf.pages[0].extract_text()
+        page = pdf.pages[0]
+        text = page.extract_text()
+        labels = page.extract_words()
+        top = min(w["top"] for w in labels if w["text"] == "Full")
+        bottom = max(w["bottom"] for w in labels if w["text"] == "Pronouns")
+        drawn = [*page.images, *page.curves]
+    assert not [d for d in drawn if d["top"] < bottom and d["bottom"] > top], (
+        "an image or curve in the personal area"
+    )
     lines = text.splitlines()
     assert lines[0] == "DECK REGISTRATION SHEET"
     assert lines[1] == "Full Name GEM ID"
@@ -91,12 +99,11 @@ def test_no_real_deck_links(fabrary_dir: Path) -> None:
             continue
         data = path.read_bytes()
         assert set(DECK_LINK.findall(data)) <= {placeholder}, path.name
+        assert set(BARE_ID.findall(data)) <= {placeholder}, path.name
         if path.suffix == ".pdf":
             for text in _pdf_texts(path):
                 assert set(DECK_LINK.findall(text)) <= {placeholder}, path.name
                 assert set(BARE_ID.findall(text)) <= {placeholder}, path.name
-        else:
-            assert set(BARE_ID.findall(data)) <= {placeholder}, path.name
     assert PLACEHOLDER_ID in (fabrary_dir / "deck1.txt").read_text(encoding="utf-8")
 
 

@@ -131,7 +131,7 @@ def _case_params() -> list[object]:
                 marks.append(
                     pytest.mark.xfail(
                         strict=True,
-                        raises=(ImportFailed, AssertionError),
+                        raises=ImportFailed,
                         reason=cause,
                     )
                 )
@@ -175,23 +175,21 @@ def test_case(
     text = None
     if mode == "pdf+txt":
         text = (CASES_DIR / f"{_txt_stem(stem)}.txt").read_text(encoding="utf-8")
-    if not outcome.imports:
-        with pytest.raises(ImportFailed) as failed:
-            parse_exports(pinned_card_db, text=text, pdf=pdf)
-        assert outcome.error is not None
-        messages = (str(failed.value), *failed.value.problems)
-        assert any(outcome.error in message for message in messages)
-        return
     try:
         parsed = parse_exports(pinned_card_db, text=text, pdf=pdf)
         deck = build_deck(pinned_card_db, parsed)
     except ImportFailed as error:
-        _, actual = XFAILS.get((stem, mode), ("", ""))
         messages = (str(error), *error.problems)
-        assert not actual or any(actual in message for message in messages), (
-            "failed differently than recorded in XFAILS"
-        )
-        raise
+        if (stem, mode) in XFAILS:
+            recorded = XFAILS[stem, mode][1]
+            if not any(recorded in message for message in messages):
+                pytest.fail(f"failed differently than recorded in XFAILS: {error}")
+            raise  # the recorded, expected failure
+        if outcome.imports or outcome.error is None:
+            raise
+        assert any(outcome.error in message for message in messages)
+        return
+    assert outcome.imports, "imported, but the case expects an error"
     assert parsed.pdf is not None
     assert parsed.hero_key.name == outcome.hero
     assert deck.format == outcome.format

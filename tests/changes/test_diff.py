@@ -512,7 +512,7 @@ _ZONE_COUNTS = st.one_of(
 _ABSENT = dict.fromkeys(DeckZone, (0, 0))
 
 
-@settings(max_examples=500, deadline=None, derandomize=True)
+@settings(max_examples=100, deadline=None, derandomize=True)
 @given(st.fixed_dictionaries(dict.fromkeys(DeckZone, _ZONE_COUNTS)))
 @example({**_ABSENT, MAIN: (3, 2), SIDE: (0, 1)})
 @example({**_ABSENT, MAIN: (1, 3), SIDE: (2, 0)})

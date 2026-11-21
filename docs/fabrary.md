@@ -201,8 +201,11 @@ Fabrary's decklist registration pdf ("deck registration sheet"). Deck 1's has fi
   pick: misses all failed safely. With a card list txt the text decklist is used and `compare_decklists` matches
   the image to the text names (same pitch, outside Windows-1252, not printed as text on the sheet) whose
   normalized name equals the reading; unread (no usable model), to the one such name. A width check against the
-  font was left out: the browser's font differs per OS and ō/ṣ have no Times metrics. An image on a matchup
-  change line is an error (unseen).
+  font was left out: the browser's font differs per OS and ō/ṣ have no Times metrics. A matchup change line
+  can name its card by an image too (real cases: Riches `-1x (Yellow)`, Kāṣāya `-1x`; the color word or the dots
+  follow the image): it is kept as `FabraryMatchup.pictured` (`PicturedChange`: count, sign, pitch, box),
+  read in the same OCR session, and resolved by `deck_from_exports` against the decklist (see below). Name text
+  plus an image, or two images, on one change line is an error.
 - Parser: `importers/fabrary/pdf.py` (`parse_pdf_export`, `compare_decklists` for the cross-check against the
   Card list txt). It never returns or quotes the personal fields; errors name page, column and line.
 

@@ -415,6 +415,8 @@
         'deck_size': 60,
         'name': 'Aggro',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'No preference',
       }),
       dict({
@@ -455,6 +457,8 @@
         'deck_size': 68,
         'name': 'Arakni, Huntsman',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'Go second',
       }),
       dict({
@@ -503,6 +507,8 @@
         'deck_size': 60,
         'name': 'Arakni, Marionette',
         'note': '1st bring pierce, 2nd bring flittering',
+        'pictured': list([
+        ]),
         'turn_order': 'No preference',
       }),
       dict({
@@ -543,6 +549,8 @@
         'deck_size': 60,
         'name': 'Betsy',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'Go first',
       }),
       dict({
@@ -607,6 +615,8 @@
         'deck_size': 60,
         'name': 'Cindra 2nd',
         'note': 'You want to go 2nd. Prioritize blocking out Mask of momentum. Try to play around breaking point when possible. Save armor for key on hits like snatch or BP',
+        'pictured': list([
+        ]),
         'turn_order': 'Go second',
       }),
       dict({
@@ -663,6 +673,8 @@
         'deck_size': 60,
         'name': 'Cindra First',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'Go first',
       }),
       dict({
@@ -751,6 +763,8 @@
         'deck_size': 60,
         'name': 'Dash IO',
         'note': 'Look to arsenal dreacts and play for fatigue. Make sure to use 1 resource from stardust spike to get footsteps value. Force them to close chain with shimmering mirage for extra footsteps value or to punish trebuchet. Warmongers is good but it’s better to block with it. Don’t take dmg to play it. Haze bending is best card to use with single AP. Save ward for end of turn and cash in to stop boom grenades.',
+        'pictured': list([
+        ]),
         'turn_order': 'Go first',
       }),
       dict({
@@ -783,6 +797,8 @@
         'deck_size': 60,
         'name': 'Fai and Cindra, Draconic',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'No preference',
       }),
       dict({
@@ -823,6 +839,8 @@
         'deck_size': 60,
         'name': 'Fang',
         'note': 'Look to race and say no blocks as much as possible. It’s worth giving up 1 value on defense in order to push a little more. Keeping them from marking you and delaying them going online is big. The more they have to pitch the better off you are. Once they are online try to end quick. Clasm is big for hand info and preventing them from getting online early. Use calming and equip if it seems like it will help convert more dmg.',
+        'pictured': list([
+        ]),
         'turn_order': 'Go second',
       }),
       dict({
@@ -863,6 +881,8 @@
         'deck_size': 60,
         'name': 'Gravy Bones',
         'note': '2 main strategies: Can either fatigue them or race. I prefer to race, especially if you see humper. If no humper it’s a lot easier to fatigue. It may make sense to throw spears at allies and auras face to avoid getting popped. Warmongers is a great way to press tempo or advantage after you hit them with a full grip and they full keep.',
+        'pictured': list([
+        ]),
         'turn_order': 'No preference',
       }),
       dict({
@@ -895,6 +915,8 @@
         'deck_size': 60,
         'name': 'Hala',
         'note': 'Warmongers is insane in this matchup. They can’t edict or do anything above rate if you mongers them. Clasm to snipe edicts, use ripple away to snipe flurry tokens. Spectra is very good they can’t clear efficiently. It’s a racing mu, I prefer to go 2nd.',
+        'pictured': list([
+        ]),
         'turn_order': 'Go second',
       }),
       dict({
@@ -951,6 +973,8 @@
         'deck_size': 60,
         'name': 'Ira',
         'note': 'Idk, this matchup is bad. Try pitch stacking a late game giaf combo.',
+        'pictured': list([
+        ]),
         'turn_order': 'No preference',
       }),
       dict({
@@ -999,6 +1023,8 @@
         'deck_size': 60,
         'name': 'Jarl',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'Go first',
       }),
       dict({
@@ -1047,6 +1073,8 @@
         'deck_size': 60,
         'name': 'Kassai',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'Go second',
       }),
       dict({
@@ -1103,6 +1131,8 @@
         'deck_size': 60,
         'name': 'Katsu',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'No preference',
       }),
       dict({
@@ -1143,6 +1173,8 @@
         'deck_size': 60,
         'name': 'Lyath',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'No preference',
       }),
       dict({
@@ -1175,6 +1207,8 @@
         'deck_size': 60,
         'name': 'Marlynn',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'Go first',
       }),
       dict({
@@ -1231,6 +1265,8 @@
         'deck_size': 60,
         'name': 'Oscilio',
         'note': 'Play for fatigue, but can pivot aggro if needed. If first bring in pierceIf you see sigil try to fatigue b/c they went aggro board. if you see meteroic/comet storm expect anti fatigue.',
+        'pictured': list([
+        ]),
         'turn_order': 'Go first',
       }),
       dict({
@@ -1287,6 +1323,8 @@
         'deck_size': 60,
         'name': 'Rhinar',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'No preference',
       }),
       dict({
@@ -1343,6 +1381,8 @@
         'deck_size': 60,
         'name': 'Valda',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'Go first',
       }),
       dict({
@@ -1415,6 +1455,8 @@
         'deck_size': 60,
         'name': 'Vynnset',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'No preference',
       }),
       dict({
@@ -1471,6 +1513,8 @@
         'deck_size': 65,
         'name': 'Zyggy',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'No preference',
       }),
     ]),
@@ -2809,6 +2853,8 @@
         'deck_size': 51,
         'name': '3 Dreacts',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'No preference',
       }),
       dict({
@@ -2865,6 +2911,8 @@
         'deck_size': 62,
         'name': '6 Dreacts',
         'note': 'Mario, Cindra, Dori, Dash, Kayo (if 1st), Uzuri',
+        'pictured': list([
+        ]),
         'turn_order': 'No preference',
       }),
       dict({
@@ -2905,6 +2953,8 @@
         'deck_size': 60,
         'name': 'Aggro',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'No preference',
       }),
       dict({
@@ -2945,6 +2995,8 @@
         'deck_size': 59,
         'name': 'True Damage',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'No preference',
       }),
       dict({
@@ -2969,6 +3021,8 @@
         'deck_size': 53,
         'name': 'Warmongers',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'No preference',
       }),
     ]),
@@ -3440,6 +3494,8 @@
         'deck_size': 40,
         'name': 'Fatigue',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'Go second',
       }),
       dict({
@@ -3448,6 +3504,8 @@
         'deck_size': 40,
         'name': 'Runeblade',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'Go second',
       }),
       dict({
@@ -3480,6 +3538,8 @@
         'deck_size': 40,
         'name': 'Wax On',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'Go second',
       }),
       dict({
@@ -3536,6 +3596,8 @@
         'deck_size': 40,
         'name': 'Wizard',
         'note': '',
+        'pictured': list([
+        ]),
         'turn_order': 'Go second',
       }),
     ]),

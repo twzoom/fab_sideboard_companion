@@ -234,3 +234,23 @@ def test_image_that_is_no_jpeg_is_rendered() -> None:
 def test_export_without_name_images_is_unchanged() -> None:
     export = FabraryPdfExport(hero="Kano", lines=(), matchups=())
     assert read_image_names(b"not even a PDF", export) is export
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    ("case", "expected"),
+    [
+        ("gravy_standard_text", {"riches of tropal-dhani"}),
+        ("zen_dense_text", {"twelve petal kasaya"}),
+    ],
+)
+def test_change_line_name_images_are_read(
+    fabrary_dir: Path, case: str, expected: set[str]
+) -> None:
+    """Matchup change lines with an image name are read like the sheet's (one session)."""
+    export = parse_pdf_export(fabrary_dir / "cases" / f"{case}.pdf")
+    changes = [c for matchup in export.matchups for c in matchup.pictured]
+    assert changes
+    assert {c.image_problem for c in changes} == {""}
+    readings = {normalize_name(c.image_text or "") for c in changes}
+    assert readings == expected

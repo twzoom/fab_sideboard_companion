@@ -21,10 +21,16 @@ CASES_DIR = Path(__file__).parents[1] / "fixtures" / "fabrary" / "cases"
 MODES = ("pdf", "pdf+txt")
 EXPECTED_SUFFIX = ".expected.json"
 
-IMAGE_LINE = "the card name is printed as an image"
-IMAGE_CAUSE = (
-    "a matchup change line names a card by an image (Riches of Trōpal-Dhani or "
-    "Twelve Petal Kāṣāya): `_MatchupParser.change` rejects every image"
+DEMI_HERO = (
+    "a matchup adds or cuts a Demi-Hero (Levia, Redeemed), which is not sideboardable",
+    "the card can't be sideboarded",
+)
+CUT_NAMES = (
+    (
+        "a matchup change line names a card by its cut-short sheet name "
+        "('Name...'): `_real_change_keys` only matches full names"
+    ),
+    "... (",
 )
 HERO_IMAGE = (
     (
@@ -42,30 +48,18 @@ GOLDFIN_TOGETHER = (
     "the pitchless Goldfin Harpoon is read as yellow (see the PDF-alone case)",
     "Goldfin Harpoon (yellow): decklist registration pdf 1, card list txt 0",
 )
-ZEN_ALONE = (
-    f"{IMAGE_CAUSE}; it fails before the Living Legend check can ask for the txt",
-    IMAGE_LINE,
-)
-IMAGE = (IMAGE_CAUSE, IMAGE_LINE)
 XFAILS: dict[tuple[str, str], tuple[str, str]] = {
     ("alpha01_standard_dots", "pdf"): HERO_IMAGE,
     ("alpha01_standard_dots", "pdf+txt"): HERO_IMAGE,
-    ("gravy_standard_text", "pdf"): IMAGE,
-    ("gravy_standard_text", "pdf+txt"): IMAGE,
-    ("levia_dense_text", "pdf"): IMAGE,
-    ("levia_dense_text", "pdf+txt"): IMAGE,
-    ("levia_standard_dots", "pdf"): IMAGE,
-    ("levia_standard_dots", "pdf+txt"): IMAGE,
+    ("levia_dense_text", "pdf"): DEMI_HERO,
+    ("levia_dense_text", "pdf+txt"): DEMI_HERO,
+    ("levia_standard_dots", "pdf"): DEMI_HERO,
+    ("levia_standard_dots", "pdf+txt"): DEMI_HERO,
     ("marlynn_dense_dots", "pdf"): GOLDFIN_ALONE,
     ("marlynn_dense_dots", "pdf+txt"): GOLDFIN_TOGETHER,
-    ("puffin_standard_dots", "pdf"): IMAGE,
-    ("puffin_standard_dots", "pdf+txt"): IMAGE,
-    ("zen_dense_text", "pdf"): ZEN_ALONE,
-    ("zen_dense_text", "pdf+txt"): IMAGE,
-    ("zyggy_dense_dots", "pdf"): IMAGE,
-    ("zyggy_dense_dots", "pdf+txt"): IMAGE,
-    ("zyggy_standard_text", "pdf"): IMAGE,
-    ("zyggy_standard_text", "pdf+txt"): IMAGE,
+    ("zen_dense_text", "pdf+txt"): CUT_NAMES,
+    ("zyggy_dense_dots", "pdf"): CUT_NAMES,
+    ("zyggy_dense_dots", "pdf+txt"): CUT_NAMES,
 }
 """(pdf stem, mode) -> (cause, actual error substring) of each case that fails today.
 

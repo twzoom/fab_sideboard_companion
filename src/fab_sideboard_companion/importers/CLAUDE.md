@@ -30,6 +30,10 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   fitting the column's pitch and kind; the reading must equal exactly one after `normalize_name` (accents,
   case, apostrophes/dashes, spaces), else fail naming page/column/line. Never guess, never fuzzy-match. With a
   Card list txt `compare_decklists` uses the reading as a cross-check (unread: the one such text name).
+  A matchup change line with an image name is a `PicturedChange` in `FabraryMatchup.pictured` (not `changes`;
+  one image, then only a color word or dots): OCR'd with the sheet images, and `deck._resolve_pictured` (after
+  `_resolve`, so txt mode works) turns it into a `MatchupChange` if the reading equals exactly one decklist
+  name of the line's pitch (`normalize_name`, non-WinAnsi names only), else fails naming page/matchup/line.
 - OCR model: `data/ocr/eng.traineddata`, committed (`-text`), pinned only in `data/ocr/model.sha256`
   (`check_model` hashes it before every use; `scripts/fetch_ocr_model.py` restores it). tesserocr is a native
   library imported only in `name_images._start_tesseract` (never at module level: a broken install must fail

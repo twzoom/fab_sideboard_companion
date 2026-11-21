@@ -24,6 +24,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     MatchupChange,
     PdfCardLine,
     PdfTurnOrder,
+    PicturedChange,
     SheetColumn,
     split_sheet_name,
 )
@@ -931,3 +932,118 @@ def test_name_images_in_the_pinned_data(pinned_card_db: CardDatabase) -> None:
         card.key.name for card in pinned_card_db if not printed_as_text(card.key.name)
     }
     assert {RICHES.name, KASAYA.name} <= outside
+
+
+# --- Matchup change lines naming a card by an image ---------------------------------
+
+
+def pictured_change(
+    reading: str | None, problem: str = "", pitch: Pitch = Pitch.YELLOW
+) -> PicturedChange:
+    """Return the line ``+1x (Yellow)`` + image that OCR read as ``reading``."""
+    return PicturedChange(
+        count=1,
+        action=ChangeAction.ADD,
+        pitch=pitch,
+        page=2,
+        where="page 2, left column, line 4",
+        text="+1x (Yellow)",
+        image_box=(48.2, 147.7, 130.0, 144.8),
+        image_text=reading,
+        image_problem=problem,
+    )
+
+
+def pictured_exports(
+    *extra_cards: str, pictured: PicturedChange
+) -> tuple[FabraryTextExport, FabraryPdfExport]:
+    """Return ``TEXT`` plus cards and a PDF with one matchup holding ``pictured``."""
+    text = TEXT.replace(
+        "1x Hala Goldenhelm", "\n".join(["1x Hala Goldenhelm", *extra_cards])
+    )
+    block = FabraryMatchup(
+        name="Kano",
+        turn_order=PdfTurnOrder.NO_PREFERENCE,
+        deck_size=5,
+        changes=(),
+        note="",
+        pictured=(pictured,),
+    )
+    return parse_text_export(text), pdf_export(block)
+
+
+def pictured_errors(
+    image_db: CardDatabase, *extra_cards: str, pictured: PicturedChange
+) -> tuple[str, ...]:
+    text, pdf = pictured_exports(*extra_cards, pictured=pictured)
+    return errors_of(image_db, text=text, pdf=pdf)
+
+
+RICHES_LINE = "1x Riches of Trōpal-Dhani (yellow)"
+CHANGE_START = (
+    "page 2, left column, line 4: matchup 'Kano': change line '+1x (Yellow)': "
+    "the card name is printed as an image"
+)
+
+
+def test_pictured_change_is_resolved(image_db: CardDatabase) -> None:
+    """The reading names a decklist card of the line's pitch: an ordinary change."""
+    text, pdf = pictured_exports(
+        RICHES_LINE, pictured=pictured_change(" riches OF Tropal-Dhani ")
+    )
+    deck = deck_from_exports(image_db, text=text, pdf=pdf)
+    assert deck.decklist.side_cards[RICHES] == 1
+
+
+def test_pictured_change_reads_a_trailing_color_word(image_db: CardDatabase) -> None:
+    """A line without a color takes it from a reading that ends in one."""
+    text, pdf = pictured_exports(
+        RICHES_LINE,
+        pictured=pictured_change("Riches of Tropal-Dhani (Yellow)", pitch=Pitch.WHITE),
+    )
+    assert deck_from_exports(image_db, text=text, pdf=pdf).decklist.side_cards[RICHES]
+
+
+@pytest.mark.parametrize(
+    ("reading", "pitch"),
+    [
+        ("Riches of Tropal-Dhanu", Pitch.YELLOW),  # newer or misread name
+        ("Riches of Tropal-Dhani", Pitch.BLUE),  # the pitch must fit
+    ],
+)
+def test_pictured_change_matching_nothing_fails(
+    image_db: CardDatabase, reading: str, pitch: Pitch
+) -> None:
+    errors = pictured_errors(
+        image_db, RICHES_LINE, pictured=pictured_change(reading, pitch=pitch)
+    )
+    message = (
+        f"{CHANGE_START} that reads {reading!r}, which matches no decklist card "
+        "of that pitch"
+    )
+    assert errors == (message,)
+
+
+def test_pictured_change_matching_two_cards_fails(image_db: CardDatabase) -> None:
+    errors = pictured_errors(
+        image_db,
+        "1x Ōna (yellow)",
+        "1x Ŏna (yellow)",
+        pictured=pictured_change("Ona"),
+    )
+    message = (
+        f"{CHANGE_START} that reads 'Ona', which matches several decklist cards "
+        "('Ōna (yellow)', 'Ŏna (yellow)')"
+    )
+    assert errors == (message,)
+
+
+def test_unread_pictured_change_fails(image_db: CardDatabase) -> None:
+    errors = pictured_errors(
+        image_db,
+        RICHES_LINE,
+        pictured=pictured_change(None, "no text could be read in it"),
+    )
+    assert errors == (
+        f"{CHANGE_START} that can't be read (no text could be read in it)",
+    )

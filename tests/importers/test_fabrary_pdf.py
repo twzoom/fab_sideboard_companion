@@ -1277,18 +1277,69 @@ def test_dots_on_the_sheet_fail() -> None:
     )
 
 
-def test_name_image_on_a_change_line_fails() -> None:
-    page = matchup_page([*MATCHUP, "+1x"])
-    image = PdfImage(48.2, 147.7, 130.0, 144.8)
-    errors = errors_of([sheet(), page._replace(images=(image,))])
-    assert errors == (
-        (
-            "page 2, left column, line 4: matchup 'Boltyn': change line '+1x': the "
-            "card name is printed as an image (Fabrary does this for names with "
-            "letters its PDF font lacks, such as 'ō'); such matchup lines can't "
-            "be read yet"
-        ),
+CHANGE_IMAGE = PdfImage(48.2, 147.7, 130.0, 144.8)
+"""A name image on the left column's line 3 (the change line after ``MATCHUP``)."""
+
+
+def pictured_changes(*lines: str, image: PdfImage = CHANGE_IMAGE) -> tuple:
+    """Return the pictured changes of ``MATCHUP`` plus one change line with an image."""
+    page = matchup_page([*MATCHUP, *lines])
+    export = parse_pdf_pages([sheet(), page._replace(images=(image,))])
+    (matchup,) = export.matchups
+    assert not matchup.changes
+    return matchup.pictured
+
+
+@pytest.mark.parametrize(
+    ("line", "pitch", "action"),
+    [
+        ("+1x (Yellow)", Pitch.YELLOW, ChangeAction.ADD),
+        ("-1x", Pitch.WHITE, ChangeAction.REMOVE),
+    ],
+)
+def test_name_image_on_a_change_line_is_kept(
+    line: str, pitch: Pitch, action: ChangeAction
+) -> None:
+    """Count, sign and color are read; the name stays an image (box, no reading yet)."""
+    (change,) = pictured_changes(line)
+    assert (change.count, change.action, change.pitch) == (1, action, pitch)
+    assert change.image_box == (48.2, 147.7, 130.0, 144.8)
+    assert change.where == "page 2, left column, line 4"
+    assert change.image_text is None
+
+
+def test_name_image_on_a_change_line_reads_dots() -> None:
+    page = matchup_page([*MATCHUP, "+2x"])._replace(images=(CHANGE_IMAGE,))
+    page = dots_after(page, 3, 2, COLORS[2])
+    (matchup,) = parse_pdf_pages([sheet(), page]).matchups
+    (change,) = matchup.pictured
+    assert (change.count, change.pitch) == (2, Pitch.YELLOW)
+
+
+@pytest.mark.parametrize(
+    "line", ["+1x Boltyn", "+1x Boltyn (Red)", "+1x (Mauve)", "+1x 2"]
+)
+def test_name_image_with_other_text_fails(line: str) -> None:
+    """A line mixing name text and an image, or an odd color, fails loudly."""
+    page = matchup_page([*MATCHUP, line])._replace(images=(CHANGE_IMAGE,))
+    (error,) = errors_of([sheet(), page])
+    assert error.startswith("page 2, left column, line 4: ")
+
+
+def test_two_images_on_a_change_line_fail() -> None:
+    other = CHANGE_IMAGE._replace(x0=150.0, x1=200.0)
+    page = matchup_page([*MATCHUP, "+1x"])._replace(images=(CHANGE_IMAGE, other))
+    (error,) = errors_of([sheet(), page])
+    assert error.startswith("page 2, left column, line 4: ")
+
+
+def test_name_image_running_into_the_next_column_fails() -> None:
+    wide = CHANGE_IMAGE._replace(x1=320.0)
+    page = matchup_page([*MATCHUP, "+1x"], ("# Other", *MATCHUP[1:]))._replace(
+        images=(wide,)
     )
+    (error,) = errors_of([sheet(), page])
+    assert "runs into the next column" in error
 
 
 NAME_IMAGES = {

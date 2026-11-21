@@ -20,14 +20,16 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Format
+from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.importers.fabrary.name_images import (
     normalize_name,
     printed_as_text,
 )
 from fab_sideboard_companion.importers.fabrary.pdf import (
     ChangeAction,
+    MatchupChange,
     SheetColumn,
+    _split_color,
 )
 
 if TYPE_CHECKING:
@@ -38,8 +40,8 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.importers.fabrary.pdf import (
         FabraryMatchup,
         FabraryPdfExport,
-        MatchupChange,
         PdfCardLine,
+        PicturedChange,
     )
     from fab_sideboard_companion.importers.fabrary.text import FabraryTextExport
 
@@ -319,6 +321,82 @@ def _real_change_keys(
         for matchup in pdf.matchups
     )
     return pdf.model_copy(update={"matchups": matchups})
+
+
+def _pictured_key(
+    change: PicturedChange, matchup: FabraryMatchup, totals: Mapping[CardKey, int]
+) -> CardKey:
+    """Return the decklist card a change line's name image reads as.
+
+    The reading must equal, after ``normalize_name``, exactly one decklist name
+    that the PDF font can't print and that has the line's pitch (the color
+    word or dots; a reading ending in a color word gives the pitch when the
+    line has none). Never a guess.
+
+    Raises:
+        FabraryDeckError: the image wasn't read, or the reading matches no
+            decklist card of that pitch or several.
+
+    """
+    what = (
+        f"{change.where}: matchup {matchup.name!r}: change line {change.text!r}: "
+        "the card name is printed as an image"
+    )
+    if change.image_text is None:
+        why = change.image_problem or "it was not read"
+        raise FabraryDeckError([f"{what} that can't be read ({why})"])
+    name, pitch = change.image_text, change.pitch
+    colorless, colored = _split_color(name)
+    if colorless != name and pitch is Pitch.WHITE:
+        name, pitch = colorless, colored
+    reading = normalize_name(name)
+    keys = {
+        key
+        for key in totals
+        if key.pitch is pitch
+        and not printed_as_text(key.name)
+        and normalize_name(key.name) == reading
+    }
+    if len(keys) == 1:
+        return keys.pop()
+    reads = f"{what} that reads {change.image_text!r}"
+    if keys:
+        listed = _listed(str(key) for key in keys)
+        raise FabraryDeckError(
+            [f"{reads}, which matches several decklist cards ({listed})"]
+        )
+    msg = f"{reads}, which matches no decklist card of that pitch"
+    raise FabraryDeckError([msg])
+
+
+def _resolve_pictured(
+    pdf: FabraryPdfExport, totals: Mapping[CardKey, int]
+) -> FabraryPdfExport:
+    """Return ``pdf`` with its pictured change lines resolved to ordinary changes.
+
+    Raises:
+        FabraryDeckError: every pictured change line that can't be resolved.
+
+    """
+    errors: list[str] = []
+    matchups = []
+    for matchup in pdf.matchups:
+        changes = list(matchup.changes)
+        for pictured in matchup.pictured:
+            try:
+                key = _pictured_key(pictured, matchup, totals)
+            except FabraryDeckError as error:
+                errors.extend(error.errors)
+                continue
+            changes.append(
+                MatchupChange(key=key, count=pictured.count, action=pictured.action)
+            )
+        matchups.append(
+            matchup.model_copy(update={"changes": tuple(changes), "pictured": ()})
+        )
+    if errors:
+        raise FabraryDeckError(errors)
+    return pdf.model_copy(update={"matchups": tuple(matchups)})
 
 
 def _pdf_counts(
@@ -645,6 +723,8 @@ def deck_from_exports(
     if pdf is not None:
         pdf = _real_change_keys(pdf, database)
     hero, fmt, totals = _resolve(database, text, pdf)
+    if pdf is not None:
+        pdf = _resolve_pictured(pdf, totals)
     if text is not None:
         name, link = text.name, text.deck_link
     else:

@@ -152,7 +152,7 @@ only way in, for new decks and syncs alike (see Import target).
    changes for you to confirm (a PDF with no matchup pages keeps the last approved split, like *keep*, and the review
    says why); *keep* keeps the last approved split exactly as a card list txt does, and the PDF's
    matchups are only checked, not used for the split. You set the mode on the deck page; the review says which one was
-   used. A new deck always infers. Nothing changes until you finish the sync review (see Change handling); the approved
+   used. A new deck infers, unless you choose *keep* in the review (it then starts from the inferred split). Changing the mode in a review applies right away there and is saved when you finish the review. Nothing changes until you finish the sync review (see Change handling); the approved
    decklist then becomes a new deck version. Matchups are never re-imported: a re-dropped PDF's matchups serve only the
    split inference. Moving a card between main and sideboard can also be done in the tool.
 3. **Change log.** Each approved sync records what changed (cards added, cut, moved between main and side, count

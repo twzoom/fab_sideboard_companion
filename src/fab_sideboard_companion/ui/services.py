@@ -450,8 +450,14 @@ def pick_target(
         return sync.pick_target(session, parsed, open_deck_id)
 
 
-def stage_sync(parsed: ParsedExports, target: SyncTarget) -> StagedSync:
+def stage_sync(
+    parsed: ParsedExports,
+    target: SyncTarget,
+    split_mode: PdfSplitMode | None = None,
+) -> StagedSync:
     """Stage the sync for the review; nothing is saved (``stage_sync``).
+
+    ``split_mode`` is the review's PDF split mode choice (saved on confirm).
 
     Raises:
         ImportFailedError: building the deck failed.
@@ -460,7 +466,7 @@ def stage_sync(parsed: ParsedExports, target: SyncTarget) -> StagedSync:
 
     """
     with _session() as session:
-        return sync.stage_sync(session, _cards(), parsed, target)
+        return sync.stage_sync(session, _cards(), parsed, target, split_mode=split_mode)
 
 
 def confirm_sync(

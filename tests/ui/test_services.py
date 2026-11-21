@@ -120,6 +120,19 @@ def test_new_deck_then_unchanged_resync(
     assert not done.version_added
 
 
+@pytest.mark.slow
+def test_stage_sync_passes_split_mode(
+    monkeypatch: pytest.MonkeyPatch, engine: Engine, pdf_card_db: CardDatabase
+) -> None:
+    found = services.Library(engine, pdf_card_db)
+    monkeypatch.setattr(services, "library", lambda: found)
+    data = (FABRARY / "cindra_dots.pdf").read_bytes()
+    parsed = services.parse_inputs(None, DroppedFile("cindra.pdf", len(data), data))
+    assert services.stage_sync(parsed, NEW_DECK).split_mode is PdfSplitMode.INFER
+    staged = services.stage_sync(parsed, NEW_DECK, PdfSplitMode.KEEP)
+    assert staged.split_mode is PdfSplitMode.KEEP
+
+
 def test_list_decks_carries_the_modified_time(
     library: services.Library, text_export: Callable[..., str]
 ) -> None:

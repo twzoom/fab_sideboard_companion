@@ -122,31 +122,32 @@ def test_check_cards_runs(card_db: CardDatabase) -> None:
     assert "Not A Real Card" in problem
 
 
-def test_pdf_in_text_slot_fails(card_db: CardDatabase) -> None:
-    with pytest.raises(ImportFailedError, match="holds a PDF"):
-        parse_exports(card_db, text=b"%PDF-1.7")
-
-
-def test_non_pdf_in_pdf_slot_fails(card_db: CardDatabase) -> None:
-    with pytest.raises(ImportFailedError, match="not a PDF file"):
-        parse_exports(card_db, pdf=TEXT.encode())
-
-
-def test_damaged_pdf_fails(card_db: CardDatabase) -> None:
-    with pytest.raises(ImportFailedError, match="Print the registration sheet again"):
-        parse_exports(card_db, pdf=b"%PDF-1.7 broken")
+@pytest.mark.parametrize(
+    ("inputs", "message"),
+    [
+        pytest.param({"text": b"%PDF-1.7"}, "holds a PDF", id="pdf-in-text-slot"),
+        pytest.param(
+            {"pdf": TEXT.encode()}, "not a PDF file", id="non-pdf-in-pdf-slot"
+        ),
+        pytest.param(
+            {"pdf": b"%PDF-1.7 broken"},
+            "Print the registration sheet again",
+            id="damaged-pdf",
+        ),
+        pytest.param({"pdf": "%PDF-1.7"}, "pasted as text", id="pdf-given-as-str"),
+    ],
+)
+def test_unusable_input_fails(
+    card_db: CardDatabase, inputs: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ImportFailedError, match=message):
+        parse_exports(card_db, **inputs)
 
 
 def test_missing_pdf_file_fails(card_db: CardDatabase, tmp_path: Path) -> None:
     with pytest.raises(ImportFailedError, match="can't be read") as failure:
         parse_exports(card_db, pdf=tmp_path / "missing.pdf")
     assert str(tmp_path) not in str(failure.value)
-
-
-def test_pdf_given_as_str_fails(card_db: CardDatabase) -> None:
-    pasted: Any = "%PDF-1.7"
-    with pytest.raises(ImportFailedError, match="pasted as text"):
-        parse_exports(card_db, pdf=pasted)
 
 
 @pytest.mark.parametrize("encoding", ["utf-16", "utf-16-be"])

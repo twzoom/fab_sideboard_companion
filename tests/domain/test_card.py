@@ -175,14 +175,6 @@ COUNTING_TABLE = [
 ]  # fmt: skip
 
 
-@pytest.mark.parametrize("row", COUNTING_TABLE, ids=lambda row: row.part)
-def test_counting_table(row: CountingRow) -> None:
-    card = row.card
-    assert card.counts_toward_decklist is row.counts_toward_decklist
-    assert card.sideboardable is row.sideboardable
-    assert card.counts_in_match_deck is row.counts_in_match_deck
-
-
 CLASSIFICATIONS = [
     "is_hero",
     "is_token",
@@ -217,14 +209,13 @@ EXPECTED_CLASSIFICATIONS: dict[str, set[str]] = {
 
 
 @pytest.mark.parametrize("row", COUNTING_TABLE, ids=lambda row: row.part)
-def test_classification_properties(row: CountingRow) -> None:
+def test_counting_and_classification(row: CountingRow) -> None:
+    card = row.card
+    assert card.counts_toward_decklist is row.counts_toward_decklist
+    assert card.sideboardable is row.sideboardable
+    assert card.counts_in_match_deck is row.counts_in_match_deck
     true_properties = {name for name in CLASSIFICATIONS if getattr(row.card, name)}
     assert true_properties == EXPECTED_CLASSIFICATIONS[row.part]
-
-
-def test_demi_hero_is_not_a_hero() -> None:
-    assert not DEMI_HERO.is_hero
-    assert not HERO.is_demi_hero
 
 
 @pytest.mark.parametrize(

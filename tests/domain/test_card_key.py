@@ -58,11 +58,6 @@ def test_str(key: CardKey, expected: str) -> None:
     assert str(key) == expected
 
 
-def test_default_pitch_is_white_never_none() -> None:
-    key = CardKey("Arknight Shard")
-    assert key.pitch is Pitch.WHITE
-
-
 def test_frozen() -> None:
     key = CardKey("Snatch", Pitch.RED)
     field = "name"

@@ -56,6 +56,8 @@ owner asks. One issue at a time unless the owner says otherwise.
 - Give agents paths and issue numbers, never pasted content; ask for short reports.
 - Write issue bodies with the Write tool, not shell heredocs: the uv hook blocks tool names (`ruff`, `python`…)
   anywhere in a shell command.
+- `gh --jq` filters with inner double quotes (`'.a + " " + .b'`) break in PowerShell 5.1, which strips them when
+  calling native programs: use the Bash tool for those, or a filter without inner quotes.
 
 ## Owner
 

@@ -1,4 +1,4 @@
-"""Concrete deck-card actions: ``apply_concrete_swap`` and ``apply_add_cut``.
+"""Deck-card actions: concrete swap, add/cut and tag swap.
 
 Every action is checked before it is applied: outs come from the match deck,
 ins from the sideboard as it was before the action. Each entry applies as many
@@ -14,11 +14,13 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion.domain.enums import FlagLevel
 from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.engine.config import available_sideboard
+from fab_sideboard_companion.engine.pickers import pick_adds, pick_cuts
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import CardKey
-    from fab_sideboard_companion.domain.rules import AddCut, ConcreteSwap
+    from fab_sideboard_companion.domain.rules import AddCut, ConcreteSwap, TagSwap
     from fab_sideboard_companion.engine.config import ActionContext, Configuration
+    from fab_sideboard_companion.engine.pickers import Pick
 
 NOT_FULLY_APPLIED = "action.not_fully_applied"
 
@@ -111,3 +113,58 @@ def apply_add_cut(
     if action.delta > 0:
         return _apply(config, ctx, {}, {action.key: action.delta})
     return _apply(config, ctx, {action.key: -action.delta}, {})
+
+
+def _tag_flag(ctx: ActionContext, action: TagSwap, cut: Pick, add: Pick) -> Flag:
+    parts = []
+    if cut.shortfall:
+        parts.append(f"{cut.shortfall} short on cuts tagged {action.cut_tag}")
+    if add.shortfall:
+        parts.append(f"{add.shortfall} short on adds tagged {action.add_tag}")
+    return Flag.create(
+        FlagLevel.ERROR,
+        NOT_FULLY_APPLIED,
+        f"{ctx.source} could not be fully applied ({'; '.join(parts)})",
+        ctx.source,
+        condition={
+            "rule": ctx.rule_id,
+            "cut_tag": action.cut_tag,
+            "add_tag": action.add_tag,
+            "count": action.count,
+            "missing_cut": cut.shortfall,
+            "missing_add": add.shortfall,
+        },
+    )
+
+
+def apply_tag_swap(
+    config: Configuration, action: TagSwap, ctx: ActionContext
+) -> Configuration:
+    """Cut ``count`` cards tagged ``cut_tag`` and add ``count`` tagged ``add_tag``.
+
+    Cuts walk the cut tag's ranking over the match deck, adds walk the add tag's
+    ranking over the sideboard as it was before the cuts (``engine/pickers.py``
+    has the walk rules). Each side applies as far as it can; a shortfall on
+    either gives one ``action.not_fully_applied`` Error flag, so a short tag
+    swap can change the match-deck size.
+    """
+    match_deck = config.match_deck
+    cut = pick_cuts(
+        ctx.tags.ranking(action.cut_tag),
+        match_deck,
+        ctx.protected_cuts,
+        action.count,
+        concentrate=action.concentrate,
+    )
+    side = available_sideboard(config, ctx.decklist).cards
+    add = pick_adds(
+        ctx.tags.ranking(action.add_tag),
+        side,
+        ctx.protected_adds,
+        cut.keys,
+        action.count,
+    )
+    result = config.with_match_deck(match_deck - Counter(cut.keys) + Counter(add.keys))
+    if cut.shortfall or add.shortfall:
+        result = result.with_flags([_tag_flag(ctx, action, cut, add)])
+    return result

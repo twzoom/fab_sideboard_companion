@@ -8,12 +8,13 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import FlagLevel, Pitch
 from fab_sideboard_companion.domain.loadout import DerivedLoadout, derive_default
-from fab_sideboard_companion.domain.rules import AddCut, ConcreteSwap
+from fab_sideboard_companion.domain.rules import AddCut, ConcreteSwap, TagSwap
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.actions import (
     NOT_FULLY_APPLIED,
     apply_add_cut,
     apply_concrete_swap,
+    apply_tag_swap,
 )
 from fab_sideboard_companion.engine.config import (
     ActionContext,
@@ -107,3 +108,39 @@ def test_addcut_partial_raises_error(card_db: CardDatabase) -> None:
     short = apply_add_cut(config, AddCut(key=FLARE, delta=-5), ctx)
     assert short.match_deck == Counter({LIGHTNING: 3})
     assert len(short.flags.errors) == 1
+
+
+def tagged(config: Configuration, ctx: ActionContext) -> ActionContext:
+    """Return a context whose "slow" ranking is the deck cards in this order."""
+    tags = DeckTags()
+    for key in (LIGHTNING, FLARE, OCEAN):
+        tags = tags.add_role_tag(key, "slow")
+    tags = tags.sync_rankings({key: frozenset() for key in ctx.decklist.card_keys})
+    tags = tags.move("slow", LIGHTNING, 0).move("slow", FLARE, 1)
+    return replace(ctx, tags=tags)
+
+
+def test_tag_swap_keeps_size(card_db: CardDatabase) -> None:
+    config, ctx = start(card_db)
+    ctx = replace(tagged(config, ctx), source="swap")
+    swap = TagSwap(cut_tag="slow", add_tag="slow", count=2)
+    result = apply_tag_swap(config, swap, ctx)
+    # Cuts one lightning and one flare; adds only sideboard cards (two oceans).
+    assert result.match_deck == Counter({LIGHTNING: 2, FLARE: 1, OCEAN: 2})
+    assert result.match_deck_count == config.match_deck_count
+    assert not result.flags.errors
+    assert apply_tag_swap(config, swap, ctx) == result
+
+
+def test_tag_swap_shortfall_flags(card_db: CardDatabase) -> None:
+    config, ctx = start(card_db)
+    ctx = tagged(config, ctx)
+    swap = TagSwap(cut_tag="slow", add_tag="slow", count=3)
+    result = apply_tag_swap(config, swap, ctx)
+    assert result.match_deck_count == config.match_deck_count - 1
+    (flag,) = result.flags.errors
+    assert flag.code == NOT_FULLY_APPLIED
+    assert "1 short on adds tagged slow" in flag.message
+    nothing = apply_tag_swap(config, TagSwap(cut_tag="x", add_tag="y", count=1), ctx)
+    assert nothing.match_deck == config.match_deck
+    assert len(nothing.flags.errors) == 1

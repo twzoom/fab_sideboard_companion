@@ -9,8 +9,8 @@ hero's slots), so whatever ``validate`` accepts applies and nothing stricter is
 checked. A refused action leaves the loadout as it was and adds one
 ``action.not_fully_applied`` Error flag naming the reason. An action whose
 result already holds (an empty zone emptied again, the same hands setup, a
-modular item not worn removed) is a no-op without a flag; a name that is not in
-the decklist at all is an error.
+modular item worn at least as often as asked) is a no-op without a flag; a
+name that is not in the decklist at all is an error.
 """
 
 from collections import Counter
@@ -115,33 +115,46 @@ def apply_hands_change(
     return config.with_loadout(candidate)
 
 
+def _not_modular(key: CardKey, ctx: ActionContext) -> str | None:
+    """Return why ``key`` can't be a modular change target, or ``None``."""
+    pool = ctx.decklist.default_loadout + ctx.decklist.side_equipment
+    if pool[key] == 0:
+        return f"{key} is not in the decklist's equipment"
+    card = ctx.cards.get(key)
+    if card.equip_zone is not None or card.hand_use is not None:
+        return f"{key} is not zone-less modular equipment"
+    return None
+
+
 def apply_modular_change(
     config: Configuration, action: ModularChange, ctx: ActionContext
 ) -> Configuration:
-    """Wear a zone-less modular item in a free zone, or take it out.
+    """Wear ``count`` copies of a zone-less modular item, or take ``count`` out.
 
-    Wearing places the item where ``assign_modular`` puts it; no free zone
-    refuses the change. Removing takes out every copy worn.
+    Wear means at least ``count`` copies in ``Loadout.modular``: with that many
+    worn it is a no-op, otherwise the missing copies go on where
+    ``assign_modular`` puts them, each needing a free copy in the decklist's
+    equipment and a free zone, else the whole wear is refused. Remove takes out
+    exactly ``count`` worn copies, or is refused when fewer are worn.
     """
     loadout = config.loadout
     key = action.item
-    pool = ctx.decklist.default_loadout + ctx.decklist.side_equipment
-    if pool[key] == 0:
-        return _refuse(
-            config, ctx, action.kind, f"{key} is not in the decklist's equipment"
-        )
-    card = ctx.cards.get(key)
-    if card.equip_zone is not None or card.hand_use is not None:
-        return _refuse(
-            config, ctx, action.kind, f"{key} is not zone-less modular equipment"
-        )
+    reason = _not_modular(key, ctx)
+    if reason is not None:
+        return _refuse(config, ctx, action.kind, reason)
+    worn = loadout.modular.count(key)
     if not action.wear:
-        kept = tuple(k for k in loadout.modular if k != key)
-        return config.with_loadout(replace(loadout, modular=kept))
-    if key in loadout.modular:
+        if worn < action.count:
+            reason = f"only {worn} of {key} worn, {action.count} to remove"
+            return _refuse(config, ctx, action.kind, reason)
+        others = tuple(k for k in loadout.modular if k != key)
+        kept = (key,) * (worn - action.count)
+        return config.with_loadout(replace(loadout, modular=(*others, *kept)))
+    if worn >= action.count:
         return config
-    candidate = replace(loadout, modular=(*loadout.modular, key))
-    reason = _unavailable([key], loadout, ctx) or _invalid(candidate, ctx)
+    missing = (key,) * (action.count - worn)
+    candidate = replace(loadout, modular=(*loadout.modular, *missing))
+    reason = _unavailable(missing, loadout, ctx) or _invalid(candidate, ctx)
     if reason is not None:
         return _refuse(config, ctx, action.kind, reason)
     return config.with_loadout(candidate)

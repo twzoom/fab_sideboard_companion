@@ -166,3 +166,24 @@ def test_tag_swap_never_adds_what_it_cut(card_db: CardDatabase) -> None:
     # The spare sideboard Flare is not the add: the Ocean is.
     assert result.match_deck == Counter({FLARE: 1, LIGHTNING: 1, OCEAN: 1})
     assert not result.flags.errors
+
+
+def test_tag_swap_ignores_cut_pitch(card_db: CardDatabase) -> None:
+    harpoon = CardKey("Goldfin Harpoon")  # pitchless deck card
+    for cut, cut_name in ((LIGHTNING, "red"), (harpoon, "white")):
+        decklist = DeckList(
+            HERO, card_db, main={cut: 1}, side_cards={OCEAN: 1, FLARE: 1}
+        )
+        derived = derive_default(decklist.default_loadout, card_db, HERO)
+        assert isinstance(derived, DerivedLoadout)
+        config = default_config(decklist, derived)
+        tags = DeckTags().add_role_tag(cut, "out")
+        tags = tags.add_role_tag(OCEAN, "in").add_role_tag(FLARE, "in")
+        tags = tags.sync_rankings({key: frozenset() for key in decklist.card_keys})
+        tags = tags.move("in", OCEAN, 0).move("in", FLARE, 1)
+        ctx = ActionContext(decklist, card_db, tags, "s", RULE_ID)
+        swap = TagSwap(cut_tag="out", add_tag="in", count=1)
+        result = apply_tag_swap(config, swap, ctx)
+        # The blue Ocean is ranked first; the Flare has the cut's pitch (red).
+        assert result.match_deck == Counter({OCEAN: 1}), cut_name
+        assert not result.flags.errors

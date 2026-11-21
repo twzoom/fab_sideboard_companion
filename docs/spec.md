@@ -53,7 +53,7 @@ allowed.
 **A card is identified by name and pitch.** Copy limits count each name-and-color separately, so rules, tags and counts
 all refer to cards by name plus pitch. Pitch values are 1 (red), 2 (yellow) and 3 (blue), plus one purple card that
 pitches for 4. Cards without pitch, like most equipment and weapons and some deck cards, get pitch 0 ("white") and are
-shown by name alone. White is an ordinary pitch value everywhere: "same pitch" in tag picks and fixes, and its own group
+shown by name alone. White is an ordinary pitch value everywhere: "same pitch" in fixes, and its own group
 in the pitch curve.
 
 **What the counts include.** Decklist totals include deck cards, equipment, weapons and Demi-Heroes. Match-deck counts
@@ -245,7 +245,7 @@ your priority order, then hero-specific rules, then validation. The same inputs 
 | Concrete swap  | "−2 Card A, +2 Card B"                                                                                                                                                            | Unchanged unless the in and out counts differ                                                                                                                                         |
 | Tag swap       | "−2 tagged slow, +2 tagged anti-aggro"                                                                                                                                            | Unchanged: one count for both sides. The cut tag can't be `core` (in any letter case). Both sides may use the same tag ("−2 slow, +2 slow" swaps match-deck cards for sideboard ones) |
 | Add or cut     | "+1 Card A" or "−1 Card A"                                                                                                                                                        | Changes by exactly its count. Used for count changes, fat decks, and Preserve choices in a sync review                                                                                |
-| Loadout change | "Equipment X in chest", "no head piece", "hands: Weapon Y" (the full hands setup: up to two items, or none), "wear modular Z" / "remove modular Z" (the tool picks its free zone) | None: equipment and weapons aren't deck cards                                                                                                                                         |
+| Loadout change | "Equipment X in chest", "no head piece", "hands: Weapon Y" (the full hands setup: up to two items, or none), "wear N modular Z" / "remove N modular Z" (the tool picks the free zones; worn copies count toward a wear) | None: equipment and weapons aren't deck cards                                                                                                                                         |
 
 What the Fabrary matchup import creates: concrete swaps, plus loadout changes for equipment and weapon lines.
 
@@ -281,8 +281,8 @@ Every action is checked before it's applied, so nothing is ever undone later in 
 * Cutting "−N tagged X" walks the ranking and cuts one copy per card, cycling back to the top if N is larger than the
   number of cards. So "−2 slow" cuts one copy each of your two top-ranked slow cards. A rule can be set to *concentrate*
   instead, cutting every copy of the top card before moving on.
-* Adding "+N tagged Y" walks the ranking of sideboard cards the same way, and for each card cut by the same rule prefers
-  one with the same pitch.
+* Adding "+N tagged Y" walks the ranking of sideboard cards the same way, in ranking order only; the same name at
+  different pitches is separate ranked cards.
 * If not enough cards qualify, the rule applies as far as it can and raises an error.
 
 **Flags**

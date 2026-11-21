@@ -144,8 +144,8 @@ def apply_tag_swap(
 
     Cuts walk the cut tag's ranking over the match deck, adds walk the add tag's
     ranking over the sideboard as it was before the cuts, leaving out the cards
-    this rule cut (``engine/pickers.py``
-    has the walk rules). Each side applies as far as it can; a shortfall on
+    this rule cut, in ranking order only (``engine/pickers.py`` has the walk
+    rules). Each side applies as far as it can; a shortfall on
     either gives one ``action.not_fully_applied`` Error flag, so a short tag
     swap can change the match-deck size.
     """
@@ -166,7 +166,6 @@ def apply_tag_swap(
         ctx.tags.ranking(action.add_tag),
         side,
         ctx.protected_adds,
-        cut.keys,
         action.count,
     )
     result = config.with_match_deck(match_deck - Counter(cut.keys) + Counter(add.keys))

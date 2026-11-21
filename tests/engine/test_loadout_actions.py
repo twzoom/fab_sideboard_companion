@@ -1,5 +1,6 @@
 """Tests for the loadout actions (zone, hands, modular)."""
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -182,20 +183,28 @@ def test_zone_change_moves_modular(card_db: CardDatabase) -> None:
 
 def test_modular_wear_needs_free_zone(card_db: CardDatabase) -> None:
     config, ctx = setup(card_db, Loadout(head=HEAD, chest=CHEST, arms=ARMS))
-    worn = apply_modular_change(config, ModularChange(item=PLATING, wear=True), ctx)
+    worn = apply_modular_change(
+        config, ModularChange(item=PLATING, wear=True, count=1), ctx
+    )
     assert not worn.flags
     assert worn.loadout.modular == (PLATING,)
     assert assign_modular(worn.loadout).placed == ((PLATING, EquipZone.LEGS),)
-    again = apply_modular_change(worn, ModularChange(item=PLATING, wear=True), ctx)
+    again = apply_modular_change(
+        worn, ModularChange(item=PLATING, wear=True, count=1), ctx
+    )
     assert again == worn
-    removed = apply_modular_change(worn, ModularChange(item=PLATING, wear=False), ctx)
+    removed = apply_modular_change(
+        worn, ModularChange(item=PLATING, wear=False, count=1), ctx
+    )
     assert removed.loadout == config.loadout
     assert not removed.flags
-    nothing = apply_modular_change(config, ModularChange(item=PLATING, wear=False), ctx)
-    assert nothing == config
+    nothing = apply_modular_change(config, modular(1, wear=False), ctx)
+    assert refused(config, nothing)  # nothing worn to remove
 
     full, ctx = setup(card_db, Loadout(head=HEAD, chest=CHEST, arms=ARMS, legs=LEGS))
-    result = apply_modular_change(full, ModularChange(item=PLATING, wear=True), ctx)
+    result = apply_modular_change(
+        full, ModularChange(item=PLATING, wear=True, count=1), ctx
+    )
     assert refused(full, result)
     assert not result.loadout.modular
 
@@ -205,9 +214,61 @@ def test_modular_change_refuses_other_items(card_db: CardDatabase) -> None:
     for item in (HEAD, COMPASS):  # zoned equipment; not in the decklist
         for wear in (True, False):
             result = apply_modular_change(
-                config, ModularChange(item=item, wear=wear), ctx
+                config, ModularChange(item=item, wear=wear, count=1), ctx
             )
             assert refused(config, result), (item, wear)
     worn, ctx = setup(card_db, Loadout(head=HEAD))
-    result = apply_modular_change(worn, ModularChange(item=HEAD, wear=False), ctx)
+    result = apply_modular_change(
+        worn, ModularChange(item=HEAD, wear=False, count=1), ctx
+    )
     assert refused(worn, result)
+
+
+def modular(count: int, *, wear: bool) -> ModularChange:
+    """Return a change of ``count`` Adaptive Plating copies."""
+    return ModularChange(item=PLATING, wear=wear, count=count)
+
+
+def test_modular_remove_count(card_db: CardDatabase) -> None:
+    pool = {**POOL, PLATING: 3}
+    decklist = DeckList(HERO, card_db, default_loadout=pool)
+    ctx = ActionContext(decklist, card_db, DeckTags(), "loadout rule", "rule-1")
+    config = Configuration({}, Loadout(modular=(PLATING, PLATING)), None)
+    one = apply_modular_change(config, modular(1, wear=False), ctx)
+    assert one.loadout.modular == (PLATING,)
+    assert not one.flags
+    both = apply_modular_change(config, modular(2, wear=False), ctx)
+    assert both.loadout.modular == ()
+    assert not both.flags
+    assert refused(config, apply_modular_change(config, modular(3, wear=False), ctx))
+    none = Configuration({}, Loadout(), None)
+    assert refused(none, apply_modular_change(none, modular(1, wear=False), ctx))
+
+
+def test_modular_wear_count(card_db: CardDatabase) -> None:
+    pool = {**POOL, PLATING: 2}
+    decklist = DeckList(HERO, card_db, default_loadout=pool)
+    ctx = ActionContext(decklist, card_db, DeckTags(), "loadout rule", "rule-1")
+    half = Loadout(head=HEAD, chest=CHEST)
+    none = Configuration({}, half, None)
+    two = apply_modular_change(none, modular(2, wear=True), ctx)
+    assert two.loadout.modular == (PLATING, PLATING)
+    assert not two.flags
+    assert assign_modular(two.loadout).placed == (
+        (PLATING, EquipZone.ARMS),
+        (PLATING, EquipZone.LEGS),
+    )
+    one = Configuration({}, replace(half, modular=(PLATING,)), None)
+    assert apply_modular_change(one, modular(2, wear=True), ctx).loadout == (
+        two.loadout
+    )
+    assert apply_modular_change(one, modular(1, wear=True), ctx) == one
+    assert apply_modular_change(two, modular(1, wear=True), ctx) == two
+    assert apply_modular_change(two, modular(2, wear=True), ctx) == two
+    # Only one free copy in the pool.
+    single = DeckList(HERO, card_db, default_loadout={**POOL, PLATING: 1})
+    one_copy = replace(ctx, decklist=single)
+    assert refused(none, apply_modular_change(none, modular(2, wear=True), one_copy))
+    # Only one free zone.
+    tight = Configuration({}, Loadout(head=HEAD, chest=CHEST, arms=ARMS), None)
+    assert refused(tight, apply_modular_change(tight, modular(2, wear=True), ctx))

@@ -1,0 +1,283 @@
+"""Tests for the resolution pass."""
+
+from collections import Counter
+from typing import TYPE_CHECKING
+
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.decklist import DeckList
+from fab_sideboard_companion.domain.enums import EquipZone, FlagLevel, Pitch
+from fab_sideboard_companion.domain.loadout import Loadout
+from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.rules import (
+    GENERAL,
+    AddCut,
+    ConcreteSwap,
+    Condition,
+    HandsChange,
+    HeroScope,
+    ModularChange,
+    Rule,
+    TagSwap,
+    ZoneChange,
+)
+from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
+from fab_sideboard_companion.engine.config import Configuration
+from fab_sideboard_companion.engine.resolve import (
+    CORE_CUT_SKIPPED,
+    PROTECTED_SKIP,
+    ResolveInputs,
+    resolve,
+    resolve_phases,
+)
+
+if TYPE_CHECKING:
+    from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.domain.rules import Action
+
+HERO = CardKey("Dorinthea Ironsong")
+AURORA = CardKey("Aurora, Shooting Star")
+LIGHTNING = CardKey("Ball Lightning", Pitch.RED)
+FLARE = CardKey("Aether Flare", Pitch.RED)
+OCEAN = CardKey("A Drop in the Ocean", Pitch.BLUE)
+HEAD = CardKey("Teklo Base Head")
+CHEST = CardKey("Alluvion Constellas")
+ARMS = CardKey("Aether Bindings of the Third Age")
+PLATING = CardKey("Adaptive Plating")
+LANTERN = CardKey("Arcane Lantern")
+AGGRO = Condition(opponent_tags=frozenset({"aggro"}))
+SLOW = Condition(opponent_tags=frozenset({"slow"}))
+
+_ids = iter(range(1, 10_000))
+
+
+def rule(
+    *actions: Action,
+    hero: CardKey | None = None,
+    priority: int = 0,
+    name: str | None = None,
+    condition: Condition = AGGRO,
+    rule_id: str | None = None,
+) -> Rule:
+    """Build a rule: general with ``condition``, or scoped to ``hero``."""
+    n = next(_ids)
+    return Rule(
+        id=rule_id or f"00000000-0000-4000-8000-{n:012d}",
+        name=name,
+        scope=GENERAL if hero is None else HeroScope(hero=hero),
+        condition=condition if hero is None else None,
+        actions=actions,
+        priority=priority,
+    )
+
+
+def run(
+    card_db: CardDatabase,
+    rules: list[Rule],
+    *,
+    tags: DeckTags | None = None,
+    loadout: Loadout | None = None,
+    disabled: frozenset[str] = frozenset(),
+) -> tuple[Configuration, Configuration]:
+    """Resolve ``rules`` against the sample deck; return the two phases."""
+    decklist = DeckList(
+        HERO,
+        card_db,
+        main={LIGHTNING: 3, FLARE: 2},
+        side_cards={OCEAN: 2},
+        default_loadout={HEAD: 1, CHEST: 1, ARMS: 1, PLATING: 1, LANTERN: 1},
+    )
+    tags = (tags or DeckTags()).add_opponent_tag(AURORA, "aggro")
+    start = Configuration(decklist.main, loadout or Loadout())
+    matchup = Matchup(hero=AURORA, disabled_rule_ids=disabled)
+    inputs = ResolveInputs(decklist, card_db, tags, rules, matchup)
+    return resolve_phases(start, inputs)
+
+
+def codes(config: Configuration) -> list[str]:
+    """Return the flag codes of ``config``."""
+    return sorted(flag.code for flag in config.flags)
+
+
+def test_resolution_order(card_db: CardDatabase) -> None:
+    out = ConcreteSwap.of({FLARE: 2}, {OCEAN: 2})
+    back = ConcreteSwap.of({OCEAN: 1}, {FLARE: 1})  # needs the first swap's oceans
+    both = Counter({LIGHTNING: 3, FLARE: 1, OCEAN: 1})
+    # Lower priority first.
+    _, final = run(card_db, [rule(back, priority=1), rule(out, priority=0)])
+    assert final.match_deck == both
+    assert not final.flags
+    # The other way round, the second swap has nothing to cut.
+    _, wrong = run(card_db, [rule(out, priority=1), rule(back, priority=0)])
+    assert wrong.flags.errors
+    # Ties by id.
+    low = "00000000-0000-4000-8000-0000000000aa"
+    high = "00000000-0000-4000-8000-0000000000bb"
+    _, tie = run(card_db, [rule(back, rule_id=high), rule(out, rule_id=low)])
+    assert tie.match_deck == both
+    assert not tie.flags
+    # Hero rules order by priority too.
+    h_out = rule(out, hero=AURORA, priority=0)
+    h_back = rule(back, hero=AURORA, priority=1)
+    _, hero_final = run(card_db, [h_back, h_out])
+    assert hero_final.match_deck == both
+    assert not hero_final.flags
+    # General rules run before hero rules whatever the priorities: the
+    # general phase has only the general rule's effect.
+    general = rule(AddCut(key=FLARE, delta=-1), priority=5)
+    hero = rule(AddCut(key=OCEAN, delta=1), hero=AURORA, priority=-5)
+    after_general, final = run(card_db, [hero, general])
+    assert after_general.match_deck == Counter({LIGHTNING: 3, FLARE: 1})
+    assert final.match_deck == both
+
+
+def test_general_skip_info_flag(card_db: CardDatabase) -> None:
+    hero = rule(AddCut(key=FLARE, delta=-1), hero=AURORA)
+    named = rule(ConcreteSwap.of({FLARE: 1}, {OCEAN: 1}), name="Anti flare")
+    unnamed = rule(AddCut(key=FLARE, delta=-2))
+    _, final = run(card_db, [hero, named, unnamed])
+    assert final.match_deck == Counter({LIGHTNING: 3, FLARE: 1})  # only the hero cut
+    flags = sorted(final.flags, key=lambda f: f.subject)
+    assert [f.level for f in flags] == [FlagLevel.INFO, FlagLevel.INFO]
+    assert {f.code for f in flags} == {PROTECTED_SKIP}
+    assert [f.subject for f in flags] == ["-2 Aether Flare (red)", "Anti flare"]
+    assert "Anti flare skipped" in flags[1].message
+    assert "Aether Flare (red)" in flags[1].message
+    assert "-2 Aether Flare (red) skipped" in flags[0].message
+    # One skipped action leaves the rule's other actions running.
+    mixed = rule(
+        AddCut(key=FLARE, delta=-1), AddCut(key=LIGHTNING, delta=-1), name="Mixed"
+    )
+    _, final = run(card_db, [hero, mixed])
+    assert final.match_deck == Counter({LIGHTNING: 2, FLARE: 1})
+    assert codes(final) == [PROTECTED_SKIP]
+    # Protected adds: a general add of a card a hero rule names is skipped.
+    hero_add = rule(AddCut(key=OCEAN, delta=1), hero=AURORA)
+    general_add = rule(AddCut(key=OCEAN, delta=1))
+    _, final = run(card_db, [hero_add, general_add])
+    assert final.match_deck[OCEAN] == 1
+    assert codes(final) == [PROTECTED_SKIP]
+
+
+def test_general_tag_swap_skips_silently(card_db: CardDatabase) -> None:
+    tags = DeckTags(
+        rankings=frozenset(
+            {TagRanking("slow", (FLARE, LIGHTNING)), TagRanking("fast", (OCEAN,))}
+        )
+    )
+    hero = rule(AddCut(key=FLARE, delta=-1), hero=AURORA)
+    swap = rule(TagSwap(cut_tag="slow", add_tag="fast", count=1))
+    _, final = run(card_db, [hero, swap], tags=tags)
+    # The hero cut takes one flare; the swap leaves the protected flare alone.
+    assert final.match_deck == Counter({LIGHTNING: 2, FLARE: 1, OCEAN: 1})
+    assert not final.flags
+
+
+def test_general_loadout_skips(card_db: CardDatabase) -> None:
+    loadout = Loadout(head=HEAD, chest=CHEST, hands=(LANTERN,))
+    hero = rule(
+        ZoneChange(zone=EquipZone.HEAD, item=HEAD),
+        HandsChange(items=(LANTERN,)),
+        hero=AURORA,
+    )
+    general = rule(
+        ZoneChange(zone=EquipZone.HEAD, item=None),
+        HandsChange(items=()),
+        ZoneChange(zone=EquipZone.CHEST, item=None),
+    )
+    _, final = run(card_db, [hero, general], loadout=loadout)
+    assert final.loadout == Loadout(head=HEAD, hands=(LANTERN,))
+    assert codes(final) == [PROTECTED_SKIP, PROTECTED_SKIP]
+
+    # A hero-protected modular item does not protect the zone it sits in.
+    worn = Loadout(chest=CHEST, arms=ARMS, modular=(PLATING,))
+    hero = rule(ModularChange(item=PLATING, wear=True, count=1), hero=AURORA)
+    fill = rule(ZoneChange(zone=EquipZone.HEAD, item=HEAD))
+    _, final = run(card_db, [hero, fill], loadout=worn)
+    assert final.loadout.head == HEAD
+    assert final.loadout.modular == (PLATING,)
+    assert not final.flags
+    # A general change of the modular item itself is skipped.
+    remove = rule(ModularChange(item=PLATING, wear=False, count=1))
+    _, final = run(card_db, [hero, remove], loadout=worn)
+    assert final.loadout.modular == (PLATING,)
+    assert codes(final) == [PROTECTED_SKIP]
+
+
+def test_core_cut_warning(card_db: CardDatabase) -> None:
+    tags = DeckTags(core=frozenset({FLARE, OCEAN}))
+    cut = rule(AddCut(key=FLARE, delta=-1), hero=AURORA)
+    _, final = run(card_db, [cut], tags=tags)
+    assert final.match_deck == Counter({LIGHTNING: 3, FLARE: 2})
+    (flag,) = final.flags
+    assert flag.level is FlagLevel.WARNING
+    assert flag.code == CORE_CUT_SKIPPED
+    assert "Aether Flare (red)" in flag.message
+
+    # The whole swap is skipped, its adds too.
+    swap = rule(ConcreteSwap.of({FLARE: 1}, {OCEAN: 1}), hero=AURORA)
+    _, final = run(card_db, [swap], tags=tags)
+    assert final.match_deck == Counter({LIGHTNING: 3, FLARE: 2})
+    assert codes(final) == [CORE_CUT_SKIPPED]
+
+    # Adding a core card is allowed.
+    add = rule(AddCut(key=OCEAN, delta=1), hero=AURORA)
+    _, final = run(card_db, [add], tags=tags)
+    assert final.match_deck[OCEAN] == 1
+    assert not final.flags
+
+    # A general cut of a core card is an Info skip.
+    general = rule(AddCut(key=FLARE, delta=-1))
+    _, final = run(card_db, [general], tags=tags)
+    assert final.match_deck[FLARE] == 2
+    (flag,) = final.flags
+    assert flag.level is FlagLevel.INFO
+    assert flag.code == PROTECTED_SKIP
+
+
+def test_disabled_rule_ignored(card_db: CardDatabase) -> None:
+    hero = rule(AddCut(key=FLARE, delta=-1), hero=AURORA)
+    general = rule(AddCut(key=LIGHTNING, delta=-1))
+    cut_flare = rule(AddCut(key=FLARE, delta=-2))
+    # A disabled general rule does nothing.
+    _, final = run(card_db, [general], disabled=frozenset({general.id}))
+    assert final.match_deck == Counter({LIGHTNING: 3, FLARE: 2})
+    # A disabled hero rule does nothing and protects nothing.
+    _, final = run(card_db, [hero, cut_flare], disabled=frozenset({hero.id}))
+    assert final.match_deck == Counter({LIGHTNING: 3})
+    assert not final.flags
+
+
+def test_unmatched_general_rule_not_applied(card_db: CardDatabase) -> None:
+    other = rule(AddCut(key=FLARE, delta=-1), condition=SLOW)
+    elsewhere = rule(AddCut(key=FLARE, delta=-1), hero=CardKey("Kano"))
+    _, final = run(card_db, [other, elsewhere])
+    assert final.match_deck == Counter({LIGHTNING: 3, FLARE: 2})
+    assert not final.flags
+
+
+def test_deterministic(card_db: CardDatabase) -> None:
+    tags = DeckTags(core=frozenset({LIGHTNING}))
+    rules = [
+        rule(AddCut(key=FLARE, delta=-1), priority=2),
+        rule(AddCut(key=LIGHTNING, delta=-1), priority=1, name="Core cut"),
+        rule(ConcreteSwap.of({FLARE: 1}, {OCEAN: 1})),
+        rule(AddCut(key=OCEAN, delta=1), hero=AURORA, priority=3),
+        rule(AddCut(key=FLARE, delta=-1), hero=AURORA, priority=-1),
+        rule(AddCut(key=LIGHTNING, delta=-1), hero=AURORA),
+    ]
+    _, expected = run(card_db, rules, tags=tags)
+    assert expected.flags
+    orders = [rules[::-1], *(rules[i:] + rules[:i] for i in range(len(rules)))]
+    for shuffled in orders:
+        _, again = run(card_db, shuffled, tags=tags)
+        assert again == expected
+
+
+def test_resolve_returns_the_final_phase(card_db: CardDatabase) -> None:
+    decklist = DeckList(HERO, card_db, main={LIGHTNING: 2})
+    start = Configuration({LIGHTNING: 2}, Loadout())
+    tags = DeckTags().add_opponent_tag(AURORA, "aggro")
+    rules = [rule(AddCut(key=LIGHTNING, delta=-1))]
+    inputs = ResolveInputs(decklist, card_db, tags, rules, Matchup(hero=AURORA))
+    assert resolve(start, inputs) == resolve_phases(start, inputs)[1]
+    assert resolve(start, inputs).match_deck == Counter({LIGHTNING: 1})

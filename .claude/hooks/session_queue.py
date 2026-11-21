@@ -1,8 +1,9 @@
 """SessionStart hook: keep a new session from starting queued work on its own.
 
 The owner's issue queue lives in `.claude/queue.json` (`{"issues": [31, 32]}`, written by the
-orchestrator). On `startup` the hook deletes a leftover queue; on `clear` it tells the session what is
-queued (never to start it unasked); `resume`, `compact` and unknown sources change nothing.
+orchestrator). On `startup` the hook reports a leftover queue and asks the owner; on `clear` it tells
+the session what is queued (never to start it unasked); `resume`, `compact` and unknown sources change
+nothing. The hook never deletes the queue.
 """
 
 import json
@@ -14,26 +15,41 @@ PROJECT_DIR = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path(__file__).parent
 QUEUE = ".claude/queue.json"
 
 
-def queue_context(queue: Path) -> str:
-    """Describe the queue for the session; a bad file is reported, never raised."""
+def read_queue(queue: Path) -> tuple[list[int], str | None]:
+    """Return the queued issues and, for a bad file, a problem text (never raises)."""
     try:
         data = json.loads(queue.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return "No issues queued: wait for the owner."
+        return [], None
     except (OSError, ValueError) as error:
-        return f"The issue queue {QUEUE} is unreadable ({error}): ask the owner."
+        return [], f"The issue queue {QUEUE} is unreadable ({error}): ask the owner."
     issues = data.get("issues") if isinstance(data, dict) else None
-    numbers = (
-        [n for n in issues if isinstance(n, int) and not isinstance(n, bool)]
-        if isinstance(issues, list)
-        else None
-    )
-    if numbers is None or len(numbers) != len(issues or []):
-        return f"The issue queue {QUEUE} is malformed: ask the owner."
-    if not numbers:
-        return "No issues queued: wait for the owner."
+    if not isinstance(issues, list) or not all(
+        isinstance(n, int) and not isinstance(n, bool) for n in issues
+    ):
+        return [], f"The issue queue {QUEUE} is malformed: ask the owner."
+    return issues, None
+
+
+def context_for(source: str, queue: Path) -> str | None:
+    """Return the context to add for a SessionStart source, or None for none."""
+    numbers, problem = read_queue(queue)
+    if problem:
+        return problem
     listed = ", ".join(f"#{n}" for n in numbers)
-    return f"Queued issues: {listed}. Ask the owner before starting #{numbers[0]}."
+    if source == "startup":
+        if numbers:
+            return (
+                f"Leftover queue: {listed}. Ask the owner whether to keep or clear it."
+            )
+        return None
+    if source == "clear":
+        if numbers:
+            return (
+                f"Queued issues: {listed}. Ask the owner before starting #{numbers[0]}."
+            )
+        return "No issues queued: wait for the owner."
+    return None
 
 
 def main() -> int:
@@ -43,14 +59,14 @@ def main() -> int:
     except ValueError:
         return 0
     source = data.get("source") if isinstance(data, dict) else None
-    queue = PROJECT_DIR / QUEUE
-    if source == "startup":
-        queue.unlink(missing_ok=True)
-    elif source == "clear":
+    if source not in {"startup", "clear"}:
+        return 0
+    text = context_for(source, PROJECT_DIR / QUEUE)
+    if text:
         output = {
             "hookSpecificOutput": {
                 "hookEventName": "SessionStart",
-                "additionalContext": queue_context(queue),
+                "additionalContext": text,
             }
         }
         sys.stdout.buffer.write(json.dumps(output, ensure_ascii=False).encode("utf-8"))

@@ -79,9 +79,25 @@ def test_statusline_reads_non_cp1252_payload() -> None:
     assert NAME in result.stdout.decode("utf-8")
 
 
-def test_session_queue_clear_prints_json_under_cp1252() -> None:
-    result = run_hook(HOOKS / "session_queue.py", {"source": "clear"})
+def test_session_queue_prints_non_cp1252_text(project_tmp: Path) -> None:
+    # A queue.json that is a folder makes the OS error name the (non-cp1252) path.
+    project = project_tmp / "nōṣ"
+    (project / ".claude" / "queue.json").mkdir(parents=True)
+    env = {
+        **os.environ,
+        "PYTHONUTF8": "0",
+        "PYTHONIOENCODING": "cp1252",
+        "CLAUDE_PROJECT_DIR": str(project),
+    }
+    result = subprocess.run(
+        [sys.executable, str(HOOKS / "session_queue.py")],
+        check=False,
+        capture_output=True,
+        input=b'{"source": "startup"}',
+        env=env,
+        cwd=ROOT,
+    )
     assert result.returncode == 0
     assert result.stderr == b""
     output = json.loads(result.stdout.decode("utf-8"))["hookSpecificOutput"]
-    assert output["hookEventName"] == "SessionStart"
+    assert "nōṣ" in output["additionalContext"]

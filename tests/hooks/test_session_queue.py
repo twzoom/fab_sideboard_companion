@@ -45,15 +45,31 @@ def context(out: str) -> str:
     return output["additionalContext"]
 
 
-def test_startup_deletes_queue(queue: Path, start: Callable[[str], str]) -> None:
-    queue.write_text('{"issues": [31]}', encoding="utf-8")
-    assert start("startup") == ""
-    assert not queue.exists()
+def test_startup_reports_leftover_queue(
+    queue: Path, start: Callable[[str], str]
+) -> None:
+    queue.write_text('{"issues": [31, 32]}', encoding="utf-8")
+    assert context(start("startup")) == (
+        "Leftover queue: #31, #32. Ask the owner whether to keep or clear it."
+    )
+    assert queue.exists()
 
 
-def test_startup_without_queue(queue: Path, start: Callable[[str], str]) -> None:
+@pytest.mark.parametrize("content", [None, '{"issues": []}'])
+def test_startup_empty_queue_is_silent(
+    queue: Path, start: Callable[[str], str], content: str | None
+) -> None:
+    if content is not None:
+        queue.write_text(content, encoding="utf-8")
     assert start("startup") == ""
-    assert not queue.exists()
+
+
+def test_startup_malformed_queue_is_reported(
+    queue: Path, start: Callable[[str], str]
+) -> None:
+    queue.write_text("not json", encoding="utf-8")
+    assert "ask the owner" in context(start("startup"))
+    assert queue.exists()
 
 
 def test_clear_lists_queue(queue: Path, start: Callable[[str], str]) -> None:

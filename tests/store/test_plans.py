@@ -453,7 +453,6 @@ def _w_save_matchup(session: Session, deck: Deck) -> None:
         _w_bravo_matchup,
         _w_save_matchup,
         lambda s, d: delete_matchup(s, d, KANO),
-        lambda s, d: acknowledge_pair(s, d, RulePair.of(RULE_B, RULE_A)),
         lambda s, d: withdraw_pair(s, d, RulePair.of(RULE_B, RULE_A)),
     ],
     ids=[
@@ -463,7 +462,6 @@ def _w_save_matchup(session: Session, deck: Deck) -> None:
         "create_matchup",
         "save_matchup",
         "delete_matchup",
-        "acknowledge_pair",
         "withdraw_pair",
     ],
 )
@@ -474,9 +472,27 @@ def test_plan_writers_stamp_modified_at(
     writer: Callable[[Session, Deck], None],
 ) -> None:
     deck = saved_plan(session, card_db)
-    withdraw_pair(session, deck, RulePair.of(RULE_B, RULE_A))  # so acknowledge acts
     later = datetime(2033, 1, 1, tzinfo=UTC)
     monkeypatch.setattr(repo, "_now", lambda: later)
     assert deck.modified_at != later
     writer(session, deck)
+    assert deck.modified_at == later
+
+
+def test_acknowledge_pair_stamps_only_when_it_acts(
+    session: Session, card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deck = saved_plan(session, card_db)
+    pair = RulePair.of(RULE_B, RULE_A)
+    stamp = deck.modified_at
+    later = datetime(2033, 1, 1, tzinfo=UTC)
+    monkeypatch.setattr(repo, "_now", lambda: later)
+    acknowledge_pair(session, deck, pair)  # already acknowledged: no-op
+    assert deck.modified_at == stamp
+    withdraw_pair(session, deck, pair)
+    assert deck.modified_at == later
+    deck.modified_at = stamp
+    withdraw_pair(session, deck, pair)  # nothing to withdraw: no-op
+    assert deck.modified_at == stamp
+    acknowledge_pair(session, deck, pair)
     assert deck.modified_at == later

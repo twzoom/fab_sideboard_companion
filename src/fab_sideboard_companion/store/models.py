@@ -1,7 +1,7 @@
 """SQLModel tables for decks, their versions, sideboard plans and app settings.
 
-A ``Deck`` has its own id (its identity); the Fabrary link is optional metadata,
-unique when set. Every import or sync adds a ``DeckVersion`` holding the
+A ``Deck`` has its own id (its identity); the Fabrary link is optional metadata;
+several decks may share it. Every import or sync adds a ``DeckVersion`` holding the
 decklist by zone as ``DeckVersionCard`` rows. Nothing else stored points at a
 specific version, and the hero, name and format live on the deck only.
 

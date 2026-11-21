@@ -435,6 +435,9 @@ def withdraw_pair(session: Session, deck: Deck, pair: RulePair) -> None:
 
     """
     deck_id = _deck_id(session, deck)
+    found = session.exec(select(PairAckRow).where(_pair_query(deck_id, pair)))
+    if found.first() is None:
+        return
     touch_deck(deck)
     session.exec(delete(PairAckRow).where(_pair_query(deck_id, pair)))
     session.flush()

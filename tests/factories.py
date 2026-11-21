@@ -7,9 +7,11 @@ from typing import TYPE_CHECKING, NoReturn
 
 import pytest
 
+from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.cards.schema import load_raw_cards
 from fab_sideboard_companion.domain.cards import Card, CardKey
-from fab_sideboard_companion.domain.enums import Format, Pitch
+from fab_sideboard_companion.domain.decklist import DeckList
+from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -88,3 +90,115 @@ def hero_texts_of(raws: Iterable[RawCard]) -> dict[str, str]:
             if face is not None and "Hero" in face.typebox.split():
                 texts.setdefault(face.name, face.textbox.replace("**", ""))
     return texts
+
+
+# --- A legal sample deck for matchup validation -------------------------------
+
+SAMPLE_HERO = CardKey("Gravy Bones, Shipwrecked Looter")
+"""The hero of ``clean_decklist`` (a sample card)."""
+
+FILLER_PITCHES = (Pitch.RED,) * 8 + (Pitch.YELLOW,) * 6 + (Pitch.BLUE,) * 6
+"""Pitch of each of the twenty filler deck cards (8 red, 6 yellow, 6 blue)."""
+
+FILLERS = tuple(CardKey(f"Filler {n:02d}", p) for n, p in enumerate(FILLER_PITCHES))
+SIDE_FILLERS = (
+    CardKey("Side Filler 0", Pitch.RED),
+    CardKey("Side Filler 1", Pitch.BLUE),
+)
+"""Deck cards in the sideboard of ``clean_decklist``."""
+
+OUTSIDER = CardKey("Outsider", Pitch.RED)
+"""A CC-legal deck card that is not in the decklist."""
+FUTURE = CardKey("Future Card", Pitch.RED)
+UNDATED = CardKey("Undated Card", Pitch.RED)
+"""In the sideboard: unreleased with a date (``FUTURE_DATE``), and with none."""
+FUTURE_DATE = dt.date(2027, 1, 1)
+
+LOADOUT_HEAD = CardKey("Filler Head")
+LOADOUT_CHEST = CardKey("Filler Chest")
+LOADOUT_ARMS = CardKey("Filler Arms")
+LOADOUT_LEGS = CardKey("Filler Legs")
+LOADOUT_BLADE_A = CardKey("Filler Blade A")
+LOADOUT_BLADE_B = CardKey("Filler Blade B")
+SPARE_HEAD = CardKey("Spare Head")
+"""Sideboard equipment of ``clean_decklist``."""
+OUTSIDER_HEAD = CardKey("Outsider Head")
+"""A CC-legal head item that is not in the decklist."""
+
+_ZONES = {
+    LOADOUT_HEAD: EquipZone.HEAD,
+    SPARE_HEAD: EquipZone.HEAD,
+    OUTSIDER_HEAD: EquipZone.HEAD,
+    LOADOUT_CHEST: EquipZone.CHEST,
+    LOADOUT_ARMS: EquipZone.ARMS,
+    LOADOUT_LEGS: EquipZone.LEGS,
+}
+
+
+def clean_card_db(base: CardDatabase) -> CardDatabase:
+    """Return ``base`` plus filler cards that make a legal 60-card CC deck.
+
+    The sample data alone has too few CC-legal cards (and three Legendary).
+    Adds ``FILLERS`` (deck cards), ``SIDE_FILLERS``, ``OUTSIDER``, ``FUTURE``
+    (released on ``FUTURE_DATE``), ``UNDATED`` (no release date) and the
+    equipment ``LOADOUT_*``, ``SPARE_HEAD`` and ``OUTSIDER_HEAD``.
+    """
+    action = frozenset({"action"})
+    extra = [
+        make_card(k.name, k.pitch, types=action)
+        for k in (*FILLERS, *SIDE_FILLERS, OUTSIDER)
+    ]
+    extra.append(
+        make_card(FUTURE.name, FUTURE.pitch, types=action, release_date=FUTURE_DATE)
+    )
+    extra.append(
+        make_card(UNDATED.name, UNDATED.pitch, types=action, release_date=None)
+    )
+    extra.extend(
+        make_card(
+            key.name,
+            Pitch.WHITE,
+            types=frozenset({"equipment", zone.value}),
+            equip_zone=zone,
+        )
+        for key, zone in _ZONES.items()
+    )
+    extra.extend(
+        make_card(
+            key.name,
+            Pitch.WHITE,
+            types=frozenset({"weapon", "1h"}),
+            hand_use=HandUse.ONE_HANDED,
+        )
+        for key in (LOADOUT_BLADE_A, LOADOUT_BLADE_B)
+    )
+    cards = {card.key: card for card in base} | {card.key: card for card in extra}
+    return CardDatabase(cards, version=base.version)
+
+
+def clean_decklist(db: CardDatabase) -> DeckList:
+    """Return a legal CC decklist (``db`` from ``clean_card_db``).
+
+    A 60-card main (three copies of each filler), two sideboard fillers, one
+    unreleased and one undated card, a full default loadout (head, chest, arms,
+    legs, two one-handed weapons) and ``SPARE_HEAD`` as sideboard equipment.
+    Its default configuration validates with no flags.
+    """
+    return DeckList(
+        SAMPLE_HERO,
+        db,
+        main=dict.fromkeys(FILLERS, 3),
+        side_cards={**dict.fromkeys(SIDE_FILLERS, 2), FUTURE: 1, UNDATED: 1},
+        default_loadout=dict.fromkeys(
+            (
+                LOADOUT_HEAD,
+                LOADOUT_CHEST,
+                LOADOUT_ARMS,
+                LOADOUT_LEGS,
+                LOADOUT_BLADE_A,
+                LOADOUT_BLADE_B,
+            ),
+            1,
+        ),
+        side_equipment={SPARE_HEAD: 1},
+    )

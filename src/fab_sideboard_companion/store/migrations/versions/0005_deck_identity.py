@@ -103,7 +103,7 @@ def downgrade() -> None:
     if shared:
         msg = (
             "Cannot downgrade: several decks share a Fabrary link "
-            f"({', '.join(shared[:3])}); clear all but one link per deck id first"
+            f"({', '.join(shared[:3])}); keep each Fabrary link on at most one deck first"
         )
         raise RuntimeError(msg)
     saved = _saved_deck_seq()

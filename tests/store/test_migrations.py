@@ -11,6 +11,7 @@ import logging
 import shutil
 import sqlite3
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -803,6 +804,7 @@ def test_0005_backfills_fabrary_name_and_modified_at(tmp_path: Path) -> None:
         connection.commit()
     command.upgrade(config, "0004")
     decks = _rows(target, _DECK_COLUMNS)
+    before = datetime.now(UTC) - timedelta(seconds=5)
     command.upgrade(config, "0005")
     assert _rows(target, _DECK_COLUMNS) == decks
     assert _rows(target, "SELECT id, fabrary_name FROM deck ORDER BY id") == [
@@ -818,11 +820,9 @@ def test_0005_backfills_fabrary_name_and_modified_at(tmp_path: Path) -> None:
     db.dispose_engines()
     with Session(db.get_engine(target)) as session:
         stored = {deck.id: deck.modified_at for deck in session.exec(select(Deck))}
-    assert stored[1].year == stored[7].year >= 2026
-    # Two decks may share a link now.
-    with closing(sqlite3.connect(target)) as connection:
-        connection.execute("UPDATE deck SET fabrary_link = ? WHERE id = 2", (_LINK,))
-        connection.commit()
+    assert stored[1] == datetime(2026, 3, 4, 5, 6, 7, 8, tzinfo=UTC)
+    assert stored[7].tzinfo is not None
+    assert before <= stored[7] <= datetime.now(UTC) + timedelta(seconds=5)
 
 
 def test_0005_downgrade_refuses_shared_links(tmp_path: Path) -> None:
@@ -831,6 +831,10 @@ def test_0005_downgrade_refuses_shared_links(tmp_path: Path) -> None:
     command.upgrade(config, "0001")
     _insert_decks_at_0001(target)
     command.upgrade(config, "head")
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("DELETE FROM deck WHERE id = 7")
+        connection.commit()
     decks = _rows(target, _DECK_COLUMNS)
     with closing(sqlite3.connect(target)) as connection:
         connection.execute("UPDATE deck SET fabrary_link = ? WHERE id = 2", (_LINK,))
@@ -845,3 +849,8 @@ def test_0005_downgrade_refuses_shared_links(tmp_path: Path) -> None:
     assert "modified_at" not in _columns(target, "deck")
     assert _rows(target, _DECK_COLUMNS) == decks
     assert _autoincrement(db.get_engine(target), "deck")
+    db.dispose_engines()
+    with closing(sqlite3.connect(target)) as connection:
+        cursor = connection.execute(_NEW_DECK)
+        connection.commit()
+        assert cursor.lastrowid == 8

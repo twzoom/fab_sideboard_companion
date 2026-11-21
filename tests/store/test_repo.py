@@ -616,14 +616,16 @@ def test_every_deck_writer_stamps_modified_at(
     assert deck.modified_at == later
 
 
-def test_update_deck_stamps_modified_at(
+def test_set_link_stamps_the_deck_it_takes_the_link_from(
     session: Session, card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    deck = new_deck(session, card_db)
-    later = datetime(2031, 1, 1, tzinfo=UTC)
+    holder = new_deck(session, card_db, "A")
+    taker = new_deck(session, card_db, "B")
+    set_link(session, holder, LINK)
+    later = datetime(2032, 1, 1, tzinfo=UTC)
     monkeypatch.setattr(repo, "_now", lambda: later)
-    update_deck(session, deck, name="Renamed")
-    assert deck.modified_at == later
+    assert set_link(session, taker, LINK) is holder
+    assert holder.modified_at == later
 
 
 def test_set_fabrary_name_refuses_a_blank_name(

@@ -133,6 +133,10 @@ def _rename_form(view: DeckView) -> None:
         except ValueError as error:
             st.warning(plain(str(error)))
             return
+        except DeckNotFoundError:
+            state.drop_flow()
+            state.open_deck(None)
+            st.rerun()
         _stop_rename(view.deck_id)
         state.flash(Flash.TOAST, f"Renamed to {stored}")
         st.rerun()

@@ -113,6 +113,7 @@ def open_deck_id() -> int | None:
 def open_deck(deck_id: int | None) -> None:
     """Open ``deck_id`` (``None``: no deck open) and show it."""
     put(OPEN_DECK, deck_id)
+    put(RENAMING, None)
     go(Page.HOME)
 
 

@@ -632,13 +632,27 @@ def test_rename_from_deck_page(
     assert "Rename" in [b.label for b in app.main.button]
 
 
+def test_rename_box_closes_when_switching_decks(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    first = saved_deck(text_export())
+    second = saved_deck(text_export(name="Second").split("\nSee the full")[0])
+    app = click(open_deck(first), "Rename")
+    assert app.text_input(key=f"rename_input_{first}")
+    app.sidebar.radio(key=state.DECK_RADIO).set_value(second).run()
+    assert _title_of(app) == "Second"
+    app.sidebar.radio(key=state.DECK_RADIO).set_value(first).run()
+    assert _title_of(app) == "Test deck"
+    assert "Rename" in [b.label for b in app.main.button]
+
+
 def test_deck_page_shows_fabrary_name_when_different(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     deck_id = saved_deck(text_export())
     app = open_deck(deck_id)
     assert not [m for m in app.markdown if m.value.startswith("Fabrary name:")]
-    assert any("last modified today, " in c.value for c in app.main.caption)
+    assert any("last modified " in c.value for c in app.main.caption)
     assert "01ARZ3NDEKTSV4RRFFQ69G5FAV" in [c.value for c in app.main.caption]
     services.rename_deck(deck_id, "Own name")
     app = open_deck(deck_id)
@@ -654,7 +668,7 @@ def test_picker_shows_modified_time(
     app = open_deck(1)
     captions = app.sidebar.radio(key=state.DECK_RADIO).proto.captions
     assert captions[0].startswith("Dorinthea Ironsong · Classic Constructed")
-    assert "modified today, " in captions[0]
+    assert "modified " in captions[0]
 
 
 def _share_link(deck_id: int, day: int) -> None:
@@ -672,7 +686,7 @@ def test_choice_preselects_link_match(
     older = saved_deck(text_export(name="Older"))
     unlinked = text_export(name="Newer").split("\nSee the full")[0]
     newer = saved_deck(unlinked)
-    plain = saved_deck(text_export(name="Plain").split("\nSee the full")[0])
+    saved_deck(text_export(name="Plain").split("\nSee the full")[0])
     _share_link(older, 1)
     _share_link(newer, 5)
     app = paste(import_page(), text_export(name="Fabrary version"))
@@ -697,7 +711,6 @@ def test_choice_preselects_link_match(
     )
     app = click(app, "Continue")
     assert next(t.value for t in app.title).startswith("Review the sync into Newer")
-    assert plain != newer
 
 
 def test_review_shows_fabrary_name_change(

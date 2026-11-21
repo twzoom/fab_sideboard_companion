@@ -40,7 +40,7 @@
         'Filler Blade A',
         'Filler Blade B',
       ]),
-      'head': 'None',
+      'head': None,
       'legs': 'Filler Legs',
       'modular': list([
       ]),

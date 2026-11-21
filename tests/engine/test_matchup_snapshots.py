@@ -95,7 +95,10 @@ def _describe(
     return {
         "match_deck": sorted((str(k), n) for k, n in config.match_deck.items()),
         "loadout": {
-            **{z.value: str(config.loadout.zone(z)) for z in EquipZone},
+            **{
+                z.value: None if (k := config.loadout.zone(z)) is None else str(k)
+                for z in EquipZone
+            },
             "hands": [str(k) for k in config.loadout.hands],
             "modular": [str(k) for k in config.loadout.modular],
         },

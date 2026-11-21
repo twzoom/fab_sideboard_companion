@@ -85,7 +85,9 @@ def open_flags(
     """Return the flags that block Ready after the acknowledgments.
 
     Errors, then warnings that are not acknowledged (by fingerprint; by pair for
-    stacking; by ``fat_deck`` for the over-minimum warning).
+    stacking; by ``fat_deck`` for the over-minimum warning). Stacking flags are
+    read only from ``resolved.stacking``; the stacking flags in ``config.flags``
+    are ignored here.
     """
     others = FlagSet(f for f in resolved.config.flags if f.code != STACKING)
     acked = set(matchup.acknowledged_fingerprints)

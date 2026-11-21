@@ -1,0 +1,396 @@
+# serializer version: 1
+# name: test_matchup_snapshot[Aurora, Shooting Star]
+  dict({
+    'flags': list([
+      tuple(
+        'error',
+        'matchup.match_deck_too_small',
+        'match deck',
+        'Match deck has 58 cards, at least 60 required',
+      ),
+      tuple(
+        'warning',
+        'loadout.empty_slot',
+        'head',
+        'head slot is left empty, but Banned Head, Filler Head, Future Head, Spare Head could fill it',
+      ),
+      tuple(
+        'warning',
+        'matchup.pitch_shift',
+        'pitch curve',
+        'Pitch curve changed: red 24 (40.0%), yellow 18 (30.0%), blue 18 (30.0%) before, red 22 (37.9%), yellow 17 (29.3%), blue 19 (32.8%) now',
+      ),
+      tuple(
+        'warning',
+        'resolve.stacking',
+        'Anti aggro',
+        'Anti aggro and -1 Filler 00 (red) both touch Filler 00 (red)',
+      ),
+      tuple(
+        'info',
+        'resolve.protected_skip',
+        'Cut yellow',
+        'Cut yellow skipped: protected by a hero rule: Filler 10 (yellow)',
+      ),
+    ]),
+    'loadout': dict({
+      'arms': 'Filler Arms',
+      'chest': 'Filler Chest',
+      'hands': list([
+        'Filler Blade A',
+        'Filler Blade B',
+      ]),
+      'head': 'None',
+      'legs': 'Filler Legs',
+      'modular': list([
+      ]),
+    }),
+    'match_deck': list([
+      tuple(
+        'Filler 00 (red)',
+        1,
+      ),
+      tuple(
+        'Filler 01 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 02 (red)',
+        2,
+      ),
+      tuple(
+        'Filler 03 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 04 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 05 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 06 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 07 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 08 (yellow)',
+        3,
+      ),
+      tuple(
+        'Filler 09 (yellow)',
+        3,
+      ),
+      tuple(
+        'Filler 10 (yellow)',
+        2,
+      ),
+      tuple(
+        'Filler 11 (yellow)',
+        3,
+      ),
+      tuple(
+        'Filler 12 (yellow)',
+        3,
+      ),
+      tuple(
+        'Filler 13 (yellow)',
+        3,
+      ),
+      tuple(
+        'Filler 14 (blue)',
+        3,
+      ),
+      tuple(
+        'Filler 15 (blue)',
+        3,
+      ),
+      tuple(
+        'Filler 16 (blue)',
+        3,
+      ),
+      tuple(
+        'Filler 17 (blue)',
+        3,
+      ),
+      tuple(
+        'Filler 18 (blue)',
+        3,
+      ),
+      tuple(
+        'Filler 19 (blue)',
+        3,
+      ),
+      tuple(
+        'Side Filler 0 (red)',
+        1,
+      ),
+      tuple(
+        'Side Filler 1 (blue)',
+        1,
+      ),
+    ]),
+    'stacking': list([
+      tuple(
+        '00000000-0000-4000-8000-000000000001',
+        '00000000-0000-4000-8000-000000000002',
+      ),
+    ]),
+    'status': 'needs_attention',
+  })
+# ---
+# name: test_matchup_snapshot[Kano]
+  dict({
+    'flags': list([
+      tuple(
+        'error',
+        'matchup.match_deck_too_small',
+        'match deck',
+        'Match deck has 59 cards, at least 60 required',
+      ),
+      tuple(
+        'warning',
+        'matchup.pitch_shift',
+        'pitch curve',
+        'Pitch curve changed: red 24 (40.0%), yellow 18 (30.0%), blue 18 (30.0%) before, red 23 (39.0%), yellow 17 (28.8%), blue 19 (32.2%) now',
+      ),
+      tuple(
+        'warning',
+        'resolve.stacking',
+        '-1 tagged slow, +1 tagged fast',
+        '-1 tagged slow, +1 tagged fast and Cut yellow both touch Side Filler 0 (red)',
+      ),
+      tuple(
+        'warning',
+        'resolve.stacking',
+        'Anti aggro',
+        'Anti aggro and -1 Filler 00 (red) both touch Filler 00 (red)',
+      ),
+    ]),
+    'loadout': dict({
+      'arms': 'Filler Arms',
+      'chest': 'Filler Chest',
+      'hands': list([
+        'Filler Blade A',
+        'Filler Blade B',
+      ]),
+      'head': 'Filler Head',
+      'legs': 'Filler Legs',
+      'modular': list([
+      ]),
+    }),
+    'match_deck': list([
+      tuple(
+        'Filler 00 (red)',
+        1,
+      ),
+      tuple(
+        'Filler 01 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 02 (red)',
+        2,
+      ),
+      tuple(
+        'Filler 03 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 04 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 05 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 06 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 07 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 08 (yellow)',
+        3,
+      ),
+      tuple(
+        'Filler 09 (yellow)',
+        3,
+      ),
+      tuple(
+        'Filler 10 (yellow)',
+        2,
+      ),
+      tuple(
+        'Filler 11 (yellow)',
+        3,
+      ),
+      tuple(
+        'Filler 12 (yellow)',
+        3,
+      ),
+      tuple(
+        'Filler 13 (yellow)',
+        3,
+      ),
+      tuple(
+        'Filler 14 (blue)',
+        3,
+      ),
+      tuple(
+        'Filler 15 (blue)',
+        3,
+      ),
+      tuple(
+        'Filler 16 (blue)',
+        3,
+      ),
+      tuple(
+        'Filler 17 (blue)',
+        3,
+      ),
+      tuple(
+        'Filler 18 (blue)',
+        3,
+      ),
+      tuple(
+        'Filler 19 (blue)',
+        3,
+      ),
+      tuple(
+        'Side Filler 0 (red)',
+        2,
+      ),
+      tuple(
+        'Side Filler 1 (blue)',
+        1,
+      ),
+    ]),
+    'stacking': list([
+      tuple(
+        '00000000-0000-4000-8000-000000000001',
+        '00000000-0000-4000-8000-000000000002',
+      ),
+      tuple(
+        '00000000-0000-4000-8000-000000000003',
+        '00000000-0000-4000-8000-000000000007',
+      ),
+    ]),
+    'status': 'needs_attention',
+  })
+# ---
+# name: test_matchup_snapshot[Oldhim]
+  dict({
+    'flags': list([
+    ]),
+    'loadout': dict({
+      'arms': 'Filler Arms',
+      'chest': 'Filler Chest',
+      'hands': list([
+        'Filler Blade A',
+        'Filler Blade B',
+      ]),
+      'head': 'Filler Head',
+      'legs': 'Filler Legs',
+      'modular': list([
+      ]),
+    }),
+    'match_deck': list([
+      tuple(
+        'Filler 00 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 01 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 02 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 03 (red)',
+        2,
+      ),
+      tuple(
+        'Filler 04 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 05 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 06 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 07 (red)',
+        3,
+      ),
+      tuple(
+        'Filler 08 (yellow)',
+        3,
+      ),
+      tuple(
+        'Filler 09 (yellow)',
+        3,
+      ),
+      tuple(
+        'Filler 10 (yellow)',
+        3,
+      ),
+      tuple(
+        'Filler 11 (yellow)',
+        3,
+      ),
+      tuple(
+        'Filler 12 (yellow)',
+        3,
+      ),
+      tuple(
+        'Filler 13 (yellow)',
+        3,
+      ),
+      tuple(
+        'Filler 14 (blue)',
+        3,
+      ),
+      tuple(
+        'Filler 15 (blue)',
+        3,
+      ),
+      tuple(
+        'Filler 16 (blue)',
+        3,
+      ),
+      tuple(
+        'Filler 17 (blue)',
+        3,
+      ),
+      tuple(
+        'Filler 18 (blue)',
+        3,
+      ),
+      tuple(
+        'Filler 19 (blue)',
+        3,
+      ),
+      tuple(
+        'Side Filler 0 (red)',
+        1,
+      ),
+    ]),
+    'stacking': list([
+    ]),
+    'status': 'ready',
+  })
+# ---

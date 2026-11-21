@@ -10,7 +10,6 @@ import pytest
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.domain.flags import Flag, FlagLevel, FlagSet
-from fab_sideboard_companion.domain.loadout import Loadout
 from fab_sideboard_companion.engine.config import Configuration
 from fab_sideboard_companion.engine.validate import (
     MATCH_DECK_NOT_EXACT,
@@ -28,16 +27,12 @@ from fab_sideboard_companion.engine.validate import (
 from fab_sideboard_companion.formats.rules import CC_RULES, FormatRules
 from tests.factories import (
     BANNED_HEAD,
+    CLEAN_LOADOUT,
     FILLERS,
     FUTURE,
     FUTURE_DATE,
     FUTURE_HEAD,
-    LOADOUT_ARMS,
-    LOADOUT_BLADE_A,
-    LOADOUT_BLADE_B,
-    LOADOUT_CHEST,
     LOADOUT_HEAD,
-    LOADOUT_LEGS,
     OUTSIDER,
     OUTSIDER_HEAD,
     SIDE_FILLERS,
@@ -51,6 +46,7 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.decklist import DeckList
+    from fab_sideboard_companion.domain.loadout import Loadout
 
 TODAY = dt.date(2026, 11, 20)
 SAGE_SHAPED = FormatRules(
@@ -64,13 +60,7 @@ LIGHTNING = CardKey("Ball Lightning", Pitch.RED)  # banned in CC (sample data)
 FABRIC = CardKey("Fabric of Spring", Pitch.YELLOW)  # not CC legal (sample data)
 RED_A, RED_B = FILLERS[0], FILLERS[1]
 YELLOW = FILLERS[8]
-LOADOUT = Loadout(
-    head=LOADOUT_HEAD,
-    chest=LOADOUT_CHEST,
-    arms=LOADOUT_ARMS,
-    legs=LOADOUT_LEGS,
-    hands=(LOADOUT_BLADE_A, LOADOUT_BLADE_B),
-)
+LOADOUT = CLEAN_LOADOUT
 ERROR, WARNING = FlagLevel.ERROR, FlagLevel.WARNING
 OVER = (OVER_DECKLIST, ERROR)
 SHIFT = (PITCH_SHIFT, WARNING)

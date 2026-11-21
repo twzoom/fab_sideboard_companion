@@ -1,0 +1,109 @@
+"""Resolved matchups: resolution steps 1 to 5, acknowledgments and status.
+
+``resolve_matchup`` runs the rules (``engine.resolve``), validates the result
+(``engine.validate``) and attaches the stacking warnings (``engine.stacking``).
+``open_flags`` applies the acknowledgments and ``matchup_status`` turns the
+open flags and the short note into Ready or Needs attention (Archived arrives
+with automatic archiving in M5; an illegal hero is flagged in M4).
+
+Acknowledgments:
+
+* An error is never acknowledged.
+* A warning is quiet while its fingerprint is in
+  ``Matchup.acknowledged_fingerprints``; it comes back when its condition (and
+  so its fingerprint) changes.
+* The fat-deck marker (``Matchup.fat_deck``) acknowledges the over-minimum
+  warning (``MATCH_DECK_OVER``) only, never a size error.
+* A stacking warning is quiet only when its ``RulePair`` is in the deck's pair
+  set (``pair_acks``), whatever the matchup; a stacking fingerprint in
+  ``acknowledged_fingerprints`` does nothing. Pairs of rules that no longer
+  exist are ignored (#17 cleans them up).
+* Info flags never block. The turn order is never read.
+"""
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from fab_sideboard_companion.domain.enums import MatchupStatus
+from fab_sideboard_companion.domain.flags import FlagSet
+from fab_sideboard_companion.engine.resolve import resolve_traced
+from fab_sideboard_companion.engine.stacking import STACKING, stacking_flags
+from fab_sideboard_companion.engine.validate import (
+    MATCH_DECK_OVER,
+    ValidationInputs,
+    validate_matchup,
+)
+
+if TYPE_CHECKING:
+    import datetime as dt
+    from collections.abc import Collection
+
+    from fab_sideboard_companion.domain.enums import Format
+    from fab_sideboard_companion.domain.flags import Flag
+    from fab_sideboard_companion.domain.matchup import Matchup
+    from fab_sideboard_companion.domain.rules import RulePair
+    from fab_sideboard_companion.engine.config import Configuration
+    from fab_sideboard_companion.engine.resolve import ResolveInputs
+    from fab_sideboard_companion.engine.stacking import StackingFlag
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedMatchup:
+    """A matchup's final configuration and its stacking warnings.
+
+    ``config.flags`` holds every flag, the stacking ones included;
+    ``stacking`` pairs each of those with its ``RulePair``.
+    """
+
+    config: Configuration
+    stacking: tuple[StackingFlag, ...]
+
+
+def resolve_matchup(
+    start: Configuration, inputs: ResolveInputs, *, fmt: Format, today: dt.date
+) -> ResolvedMatchup:
+    """Resolve, validate and attach the stacking flags (steps 1 to 5).
+
+    ``start`` is the default configuration (also the pitch curve's "before").
+    ``today`` is the system date; tests pass a fixed one.
+
+    Raises:
+        NotImplementedError: for a format without rules yet (SAGE, #24).
+
+    """
+    traced = resolve_traced(start, inputs)
+    checks = ValidationInputs(inputs.decklist, inputs.cards, fmt, today)
+    validated = validate_matchup(traced.config, start, checks)
+    stacking = stacking_flags(traced.applied)
+    config = validated.with_flags(found.flag for found in stacking)
+    return ResolvedMatchup(config, stacking)
+
+
+def open_flags(
+    resolved: ResolvedMatchup, matchup: Matchup, pair_acks: Collection[RulePair]
+) -> tuple[Flag, ...]:
+    """Return the flags that block Ready after the acknowledgments.
+
+    Errors, then warnings that are not acknowledged (by fingerprint; by pair for
+    stacking; by ``fat_deck`` for the over-minimum warning).
+    """
+    others = FlagSet(f for f in resolved.config.flags if f.code != STACKING)
+    acked = set(matchup.acknowledged_fingerprints)
+    if matchup.fat_deck:
+        acked.update(f.fingerprint for f in others if f.code == MATCH_DECK_OVER)
+    acknowledged_pairs = frozenset(pair_acks)
+    stacking = tuple(
+        found.flag
+        for found in resolved.stacking
+        if found.pair not in acknowledged_pairs
+    )
+    return others.blocking(acked) + stacking
+
+
+def matchup_status(
+    resolved: ResolvedMatchup, matchup: Matchup, pair_acks: Collection[RulePair]
+) -> MatchupStatus:
+    """Return Ready if no flag is open and the short note is present."""
+    if matchup.has_short_note and not open_flags(resolved, matchup, pair_acks):
+        return MatchupStatus.READY
+    return MatchupStatus.NEEDS_ATTENTION

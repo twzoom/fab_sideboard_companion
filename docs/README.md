@@ -84,6 +84,11 @@ per pair of rules touching the same card or tag (fingerprint: the two rule ids; 
 flags (`matchup.*` codes: match-deck size, over the decklist, pitch-curve change; plus the deck-level copy, legality
 and unreleased checks and the loadout checks), replacing the start configuration's empty-slot warnings; `resolve`
 does not call it yet.
+`engine.matchup`: `resolve_matchup(start, inputs, fmt=, today=)` runs steps 1 to 5 (resolve, validate, stacking flags;
+SAGE raises `NotImplementedError` until #24) and returns a `ResolvedMatchup`. `open_flags(resolved, matchup, pair_acks)`
+applies acknowledgments (fingerprints; the fat-deck marker for the over-60 warning; the deck's `RulePair` set for
+stacking only) and `matchup_status(...)` gives `MatchupStatus.READY` (no open flag, short note present) or
+`NEEDS_ATTENTION`.
 
 ## Running the app
 

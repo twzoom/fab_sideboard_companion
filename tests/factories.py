@@ -12,6 +12,7 @@ from fab_sideboard_companion.cards.schema import load_raw_cards
 from fab_sideboard_companion.domain.cards import Card, CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
+from fab_sideboard_companion.domain.loadout import Loadout
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -209,3 +210,13 @@ def clean_decklist(db: CardDatabase) -> DeckList:
         ),
         side_equipment=dict.fromkeys((SPARE_HEAD, BANNED_HEAD, FUTURE_HEAD), 1),
     )
+
+
+CLEAN_LOADOUT = Loadout(
+    head=LOADOUT_HEAD,
+    chest=LOADOUT_CHEST,
+    arms=LOADOUT_ARMS,
+    legs=LOADOUT_LEGS,
+    hands=(LOADOUT_BLADE_A, LOADOUT_BLADE_B),
+)
+"""The full default loadout of ``clean_decklist``."""

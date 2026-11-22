@@ -193,7 +193,8 @@ def stage_matchups(deck_id: int, parsed: ParsedExports) -> None:
     state.put(state.MATCHUP_PARSED, parsed)
     for question in staged.hero_questions:
         state.put(
-            state.matchup_key("heroes", question.index), list(question.preselected)
+            state.matchup_key("heroes", question.index),
+            [key for key in question.preselected if key in staged.offered],
         )
     state.go(Page.MATCHUP_IMPORT)
 

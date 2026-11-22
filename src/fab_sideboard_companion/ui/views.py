@@ -663,7 +663,8 @@ _CC_MIN_MATCH_DECK = rules_for(Format.CC).min_match_deck
 _TWICE = 2
 
 
-def _plural(count: int, word: str) -> str:
+def counted(count: int, word: str) -> str:
+    """Return "1 matchup" / "2 matchups"."""
     return f"{count} {word}{'' if count == 1 else 's'}"
 
 
@@ -687,7 +688,7 @@ def _action_text(action: Action) -> str:
         case ConcreteSwap():
             ins = sum(entry.count for entry in action.ins)
             outs = sum(entry.count for entry in action.outs)
-            parts = [_plural(min(ins, outs), "swap")] if min(ins, outs) else []
+            parts = [counted(min(ins, outs), "swap")] if min(ins, outs) else []
             if ins != outs:
                 parts.append(f"{ins - outs:+d}")
             return " · ".join(parts)
@@ -773,7 +774,9 @@ def equipment_pick(
     """
     if any(conflict.subject not in picks for conflict in question.conflicts):
         return EquipmentPick(index)
-    choice = Counter(question.fixed) | Counter(set(picks.values()))
+    # Fixed items plus one copy of each picked card (a sum: a pick that is also
+    # fixed counts twice, so the fit check sees both copies).
+    choice = Counter(question.fixed) + Counter(set(picks.values()))
     problems = choice_conflicts(choice, cards, hero)
     if problems:
         reason = "; ".join(
@@ -820,7 +823,7 @@ def matchup_import_view(
         parts.append(f"{len(questions)} need equipment")
     if staged.skipped:
         parts.append(f"{len(staged.skipped)} skipped")
-    caption = f"{_plural(len(staged.matchups), 'Fabrary matchup')}: " + " · ".join(
+    caption = f"{counted(len(staged.matchups), 'Fabrary matchup')}: " + " · ".join(
         parts
     )
     return MatchupImportView(
@@ -844,14 +847,14 @@ def imported_message(result: MatchupImportResult) -> str:
     """Return the one-time message after Import (Board D)."""
     created = len(result.created)
     message = (
-        f"Imported {_plural(created, 'matchup')} from Fabrary. They are Needs "
+        f"Imported {counted(created, 'matchup')} from Fabrary. They are Needs "
         "attention until each has a short note (the matchup page arrives with #20)."
     )
     by_user = [s.name for s in result.skipped if s.why == SKIPPED_BY_USER]
     there = sum(1 for s in result.skipped if s.why != SKIPPED_BY_USER)
     parts = list(by_user)
     if there:
-        parts.append(f"{_plural(there, 'matchup')} already imported or with a matchup")
+        parts.append(f"{counted(there, 'matchup')} already imported or with a matchup")
     if parts:
         message += f" Skipped: {'; '.join(parts)}."
     return message

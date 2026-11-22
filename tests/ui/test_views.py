@@ -22,6 +22,7 @@ from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.domain.loadout import Loadout
 from fab_sideboard_companion.importers import parse_exports
 from fab_sideboard_companion.importers.fabrary.pdf import PdfTurnOrder
+from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.ui import views
 from fab_sideboard_companion.ui.models import (
     ChoiceNeeded,
@@ -838,3 +839,40 @@ def test_skipped_line_and_imported_message(
     )
     (skipped,) = rerun.skipped
     assert views.skipped_line(skipped).startswith("Bravo: ")
+
+
+def test_ready_row_carries_the_import_warnings(
+    session: Session,
+    db: CardDatabase,
+    matchup_pdf: Callable[..., ParsedExports],
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    decklist = DeckList(
+        HERO,
+        db,
+        main={SINK: 2, STEELBLADE: 2, BLOOD: 2, CardKey("Hala Goldenhelm"): 1},
+        side_cards={SINK: 1},
+        default_loadout={TALISHAR: 1},
+        side_equipment={BALL: 1},
+    )
+    deck = repo.create_deck(
+        session,
+        name="Dori",
+        deck_format=Format.CC,
+        decklist=decklist,
+        card_db_version="sample-1",
+    )
+    session.commit()
+    assert deck.id is not None
+    staged = staged_import(
+        session,
+        db,
+        deck.id,
+        matchup_pdf(
+            matchup_block("Bravo", *SWAP, (+1, ANOTHOS)),
+            matchup_block("Gravy Bones", *SWAP),
+        ),
+    )
+    rows = views.ready_rows(staged)
+    assert [bool(row.warnings) for row in rows] == [True, False]
+    assert "left out" in rows[0].warnings[0]

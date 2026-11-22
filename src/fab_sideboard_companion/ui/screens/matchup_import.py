@@ -204,7 +204,7 @@ def draw() -> None:
     _skipped(staged)
     import_col, cancel_col, _ = st.columns([1, 1, 3])
     if import_col.button(
-        f"Import {view.import_count} matchups",
+        f"Import {views.counted(view.import_count, 'matchup')}",
         type="primary",
         key="mi_import",
         disabled=not view.can_import,

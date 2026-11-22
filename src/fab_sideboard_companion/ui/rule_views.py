@@ -18,6 +18,7 @@ from fab_sideboard_companion.domain.enums import EquipZone
 from fab_sideboard_companion.domain.loadout import is_loadout_item, is_zoneless_modular
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
+    MAX_COUNT,
     MAX_NAME_LENGTH,
     AddCut,
     CardCount,
@@ -32,9 +33,12 @@ from fab_sideboard_companion.domain.rules import (
 )
 from fab_sideboard_companion.domain.tags import CORE
 from fab_sideboard_companion.engine.matching import applies, rule_label
+from fab_sideboard_companion.ui import tag_views
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Sequence
+
+    from pydantic_core import ErrorDetails
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card, CardKey
@@ -398,16 +402,30 @@ def move_swap_row(draft: RuleDraft, uid: int, row_uid: int, step: int) -> RuleDr
 # --- Building a rule ---------------------------------------------------------------
 
 
+_BOUND_TYPES = frozenset(
+    {"greater_than_equal", "greater_than", "less_than_equal", "less_than"}
+)
+_FIELD_NAMES = {"delta": "copies"}
+"""Domain fields the editor shows under another name."""
+
+
+def _problem_line(item: ErrorDetails) -> str:
+    """Return one readable line for a pydantic error (never its raw text)."""
+    kind = item["type"]
+    if kind == "value_error":
+        return item["msg"].removeprefix("Value error, ")
+    names = [part for part in item["loc"] if isinstance(part, str)]
+    field = next((n for n in reversed(names) if n != "kind"), "value")
+    field = _FIELD_NAMES.get(field, field)
+    if kind in _BOUND_TYPES:
+        return f"{field} must be between 1 and {MAX_COUNT}."
+    if kind == "too_long":
+        return f"{field} has too many entries."
+    return f"{field} is not valid."
+
+
 def _problems(error: ValidationError) -> list[str]:
-    lines = []
-    for item in error.errors():
-        text = item["msg"].removeprefix("Value error, ")
-        loc = [str(part) for part in item["loc"] if part != "kind"]
-        field = ".".join(loc)
-        lines.append(
-            f"{field}: {text}" if field and item["type"] != "value_error" else text
-        )
-    return lines
+    return [_problem_line(item) for item in error.errors()]
 
 
 def _swap_side(rows: Sequence[SwapRow]) -> tuple[CardCount, ...] | None:
@@ -440,6 +458,8 @@ def _build_tag_swap(action: TagSwapDraft) -> tuple[Action | None, list[str]]:
 def _build_add_cut(action: AddCutDraft) -> tuple[Action | None, list[str]]:
     if action.key is None:
         return None, ["pick a card."]
+    if not 1 <= action.copies <= MAX_COUNT:
+        return None, [f"copies must be between 1 and {MAX_COUNT}."]
     delta = action.copies if action.add else -action.copies
     return AddCut(key=action.key, delta=delta), []
 
@@ -662,18 +682,19 @@ def editor_options(
         for zone in EquipZone
     }
     cut_named, add_named = _rule_tags(rule)
-    all_tags = sorted({r.tag for r in tags.rankings} | set(cut_named) | set(add_named))
+    ranked = [option.tag for option in tag_views.ranking_options(tags)]
+    extra = sorted((set(cut_named) | set(add_named)) - set(ranked))
+    all_tags = [*ranked, *extra]
+    opponent_names = set(tags.opponent_tag_names)
+    if rule is not None and rule.condition is not None:
+        opponent_names |= rule.condition.opponent_tags
     return EditorOptions(
         cut_cards=_options(main, named["outs"], present),
         add_cards=_options(side, named["ins"], present),
         deck_cards=_options(main | side, named["cards"], present),
         tags=tuple(all_tags),
         cut_tags=tuple(t for t in all_tags if t.casefold() != CORE),
-        opponent_tags=tuple(
-            sorted(tags.opponent_tag_names | set(rule.condition.opponent_tags))
-            if rule is not None and rule.condition is not None
-            else sorted(tags.opponent_tag_names)
-        ),
+        opponent_tags=tuple(sorted(opponent_names, key=lambda n: (n.casefold(), n))),
         classes_talents=tuple(sorted(SUPERTYPES)),
         zone_items=zones,
         hands_items=_options(

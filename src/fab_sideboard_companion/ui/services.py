@@ -599,7 +599,7 @@ class DeleteImpact(NamedTuple):
     """Acknowledged stacking pairs that name the rule."""
 
 
-def _general_rule(session: Session, deck: Deck, rule_id: str) -> Rule:
+def _deck_rule(session: Session, deck: Deck, rule_id: str) -> Rule:
     for rule in plans.list_rules(session, deck):
         if rule.id == rule_id:
             return rule
@@ -633,7 +633,7 @@ def get_rule(deck_id: int, rule_id: str) -> Rule:
 
     """
     with _session() as session:
-        return _general_rule(session, repo.get_deck(session, deck_id), rule_id)
+        return _deck_rule(session, repo.get_deck(session, deck_id), rule_id)
 
 
 def editor_options(deck_id: int, rule_id: str | None) -> rule_views.EditorOptions:
@@ -651,7 +651,7 @@ def editor_options(deck_id: int, rule_id: str | None) -> rule_views.EditorOption
         deck = repo.get_deck(session, deck_id)
         decklist = repo.latest_version(session, deck, cards)
         tags = current_tags(session, deck, decklist, cards)
-        rule = None if rule_id is None else _general_rule(session, deck, rule_id)
+        rule = None if rule_id is None else _deck_rule(session, deck, rule_id)
     return rule_views.editor_options(decklist, cards, tags, rule)
 
 
@@ -677,7 +677,7 @@ def save_rule(
                 return built
             plans.add_rule_last(session, deck, built)
         else:
-            old = _general_rule(session, deck, rule_id)
+            old = _deck_rule(session, deck, rule_id)
             if old.hero is not None:
                 return ("Hero-specific rules are edited on the matchup page.",)
             built = rule_views.build_rule(draft, rule_id=old.id, priority=old.priority)
@@ -724,7 +724,7 @@ def rule_delete_impact(deck_id: int, rule_id: str) -> DeleteImpact:
     """
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        _general_rule(session, deck, rule_id)
+        _deck_rule(session, deck, rule_id)
         off = [
             m.hero.name
             for m in plans.list_matchups(session, deck)

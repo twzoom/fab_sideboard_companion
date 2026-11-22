@@ -22,6 +22,7 @@ from fab_sideboard_companion.domain.rules import (
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.ui import rule_views as rv
+from fab_sideboard_companion.ui import tag_views
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
@@ -290,3 +291,47 @@ def test_matched_heroes(db: CardDatabase) -> None:
     assert rv.matched_heroes(both, tags, heroes) == (HERO.name, KAYO.name)
     bad = rv.RuleDraft(classes_talents=("not-a-class",))
     assert rv.matched_heroes(bad, tags, heroes) == ()
+
+
+def test_editor_tags_follow_ranking_order(db: CardDatabase) -> None:
+    dl = decklist(db)
+    tags = synced(db, dl).add_role_tag(SINK, "Zed").add_role_tag(BLOOD, "alpha")
+    tags = tags.sync_rankings({k: inferred_tags(db.get(k)) for k in dl.card_keys})
+    stored = make_rule(TagSwap(cut_tag="old-tag", add_tag="slow", count=1))
+    options = rv.editor_options(dl, db, tags, stored)
+    ranking_order = [o.tag for o in tag_views.ranking_options(tags)]
+    assert list(options.tags) == [*ranking_order, "old-tag"]
+    assert options.tags[0] == "core"
+    assert options.tags.index("Zed") < options.tags.index("pitch:1")
+
+
+def test_opponent_tag_options_sorted_case_insensitively(db: CardDatabase) -> None:
+    dl = decklist(db)
+    tags = synced(db, dl).add_opponent_tag(HERO, "beta").add_opponent_tag(HERO, "Alpha")
+    tags = tags.add_opponent_tag(HERO, "gamma")
+    stored = make_rule(AddCut(key=SINK, delta=1))  # condition: aggro
+    options = rv.editor_options(dl, db, tags, stored)
+    assert options.opponent_tags == ("aggro", "Alpha", "beta", "gamma")
+
+
+def test_pydantic_errors_become_readable_lines() -> None:
+    draft = rv.RuleDraft(
+        opponent_tags=("a",),
+        actions=(
+            rv.TagSwapDraft(1, "slow", "fast", count=100),
+            rv.AddCutDraft(2, SINK, add=True, copies=0),
+            rv.ConcreteSwapDraft(3, outs=(rv.SwapRow(4, SINK, 0),)),
+            rv.ModularDraft(5, PLATING, count=-1),
+        ),
+    )
+    result = rv.build_rule(draft, rule_id=ID_A, priority=0)
+    assert result == (
+        "Action 1 (Tag swap): count must be between 1 and 99.",
+        "Action 2 (Add or cut): copies must be between 1 and 99.",
+        "Action 3 (Concrete swap): count must be between 1 and 99.",
+        "Action 4 (Modular equipment): count must be between 1 and 99.",
+    )
+    assert isinstance(result, tuple)
+    text = " ".join(result).lower()
+    assert "input should" not in text
+    assert "pydantic" not in text

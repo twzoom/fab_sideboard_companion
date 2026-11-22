@@ -214,6 +214,116 @@ def _rankings(deck_id: int, view: tag_views.TagsView) -> None:
     _ranking_rows(deck_id, tag, view.rankings[tag])
 
 
+def _opp_heroes_key(tag: str) -> str:
+    return f"opp_heroes_{tag}"
+
+
+def _opp_heroes_changed(deck_id: int, tag: str) -> None:
+    heroes = st.session_state.get(_opp_heroes_key(tag))
+    if isinstance(heroes, list):
+        _attempt(lambda: services.set_opponent_heroes(deck_id, tag, heroes))
+
+
+def _opp_open_rename(tag: str) -> None:
+    state.put(state.OPP_RENAMING, tag)
+    state.put(state.OPP_RENAME_ERROR, None)
+    st.session_state[f"opp_rename_input_{tag}"] = tag
+
+
+def _opp_close_rename() -> None:
+    state.put(state.OPP_RENAMING, None)
+    state.put(state.OPP_RENAME_ERROR, None)
+
+
+def _opp_save_rename(deck_id: int, old: str) -> None:
+    new = state.text(f"opp_rename_input_{old}") or ""
+    try:
+        stored = services.rename_opponent_tag(deck_id, old, new)
+    except (ValueError, TypeError) as error:
+        state.put(state.OPP_RENAME_ERROR, str(error))
+        return
+    except DeckNotFoundError:
+        return
+    _opp_close_rename()
+    state.flash(Flash.TOAST, f"Renamed opponent tag {old} to {stored}")
+
+
+def _opp_add(deck_id: int) -> None:
+    name = state.text("opp_new_name") or ""
+    heroes = st.session_state.get("opp_new_heroes")
+    try:
+        services.add_opponent_tag(
+            deck_id, name, heroes if isinstance(heroes, list) else []
+        )
+    except (ValueError, TypeError) as error:
+        state.put(state.OPP_NEW_ERROR, str(error))
+        return
+    except DeckNotFoundError:
+        return
+    state.put(state.OPP_NEW_ERROR, None)
+    st.session_state["opp_new_name"] = ""
+    st.session_state["opp_new_heroes"] = []
+
+
+def _opp_rename_form(deck_id: int, tag: str) -> None:
+    with st.form(f"opp_rename_form_{tag}", border=False):
+        st.text_input("New name", key=f"opp_rename_input_{tag}")
+        save_col, cancel_col, _ = st.columns([1, 1, 6])
+        save_col.form_submit_button(
+            "Save", type="primary", on_click=_opp_save_rename, args=(deck_id, tag)
+        )
+        cancel_col.form_submit_button("Cancel", on_click=_opp_close_rename)
+    error = state.text(state.OPP_RENAME_ERROR)
+    if error:
+        st.warning(message_md(error))
+
+
+def _opponent_tags(deck_id: int, section: tag_views.OpponentSection) -> None:
+    st.subheader("Opponent tags")
+    st.caption(
+        "A general rule can match heroes by these tags. A tag lives while at least "
+        "one hero has it; remove its last hero and it goes away."
+    )
+    for item in section.tags:
+        st.session_state[_opp_heroes_key(item.tag)] = list(item.heroes)
+    for item in section.tags:
+        with st.container(border=True):
+            title, used, rename = st.columns([4, 3, 1.5], vertical_alignment="center")
+            title.markdown(f"**{label(item.tag)}**")
+            used.caption(item.used_text)
+            if state.get(state.OPP_RENAMING) == item.tag:
+                _opp_rename_form(deck_id, item.tag)
+            else:
+                rename.button(
+                    "Rename",
+                    key=f"opp_rename_{item.tag}",
+                    on_click=_opp_open_rename,
+                    args=(item.tag,),
+                )
+            st.multiselect(
+                label(f"Heroes: {item.tag}"),
+                options=list(section.hero_options),
+                key=_opp_heroes_key(item.tag),
+                placeholder="add hero...",
+                label_visibility="collapsed",
+                on_change=_opp_heroes_changed,
+                args=(deck_id, item.tag),
+            )
+    with st.form("opp_new_form", border=False):
+        st.markdown("**New opponent tag**")
+        st.text_input("Tag name", key="opp_new_name")
+        st.multiselect(
+            "Heroes",
+            options=list(section.hero_options),
+            key="opp_new_heroes",
+            placeholder="pick heroes...",
+        )
+        st.form_submit_button("Add tag", on_click=_opp_add, args=(deck_id,))
+    error = state.text(state.OPP_NEW_ERROR)
+    if error:
+        st.warning(message_md(error))
+
+
 def draw(deck_id: int) -> None:
     """Draw the Tags tab of the open deck."""
     view = services.tags_view(deck_id)
@@ -222,3 +332,4 @@ def draw(deck_id: int) -> None:
         return
     _card_tags(deck_id, view)
     _rankings(deck_id, view)
+    _opponent_tags(deck_id, view.opponent)

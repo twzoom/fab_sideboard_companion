@@ -75,6 +75,7 @@ class TagsView:
     rankings: Mapping[str, tuple[RankingRow, ...]]
     used_by: Mapping[str, tuple[str, ...]]
     """Labels of the rules whose tag swaps name the tag (any scope)."""
+    opponent: OpponentSection
 
 
 def _counts(decklist: DeckList, key: CardKey) -> tuple[int, int]:
@@ -196,11 +197,58 @@ def used_by_text(labels: Iterable[str]) -> str:
     return "Used by: " + ", ".join(f'"{name}"' for name in found)
 
 
+@dataclass(frozen=True)
+class OpponentTag:
+    """One opponent tag: its heroes (names) and how many general rules name it."""
+
+    tag: str
+    heroes: tuple[str, ...]
+    rules: int
+
+    @property
+    def used_text(self) -> str:
+        """Return "used by N rules" (or "not used by a rule")."""
+        if not self.rules:
+            return "not used by a rule"
+        return f"used by {self.rules} rule" + ("" if self.rules == 1 else "s")
+
+
+@dataclass(frozen=True)
+class OpponentSection:
+    """The Opponent tags section: tags, and the heroes a tag can be given."""
+
+    tags: tuple[OpponentTag, ...]
+    hero_options: tuple[str, ...]
+
+
+def opponent_section(
+    tags: DeckTags, legal_heroes: Iterable[str], rules: Iterable[Rule]
+) -> OpponentSection:
+    """Return the opponent tags (sorted case-insensitively) and the hero options.
+
+    Options are the format's legal heroes plus any hero already tagged, by name.
+    """
+    rule_list = list(rules)
+    found = []
+    for name in sorted(tags.opponent_tag_names, key=lambda n: (n.casefold(), n)):
+        heroes = sorted(h.name for h, n in tags.opponent if n == name)
+        count = sum(
+            1
+            for rule in rule_list
+            if rule.condition is not None and name in rule.condition.opponent_tags
+        )
+        found.append(OpponentTag(name, tuple(heroes), count))
+    tagged = {h.name for h, _ in tags.opponent}
+    options = sorted(set(legal_heroes) | tagged)
+    return OpponentSection(tuple(found), tuple(options))
+
+
 def build(
     decklist: DeckList,
     tags: DeckTags,
     inferred: Mapping[CardKey, frozenset[str]],
     rules: Iterable[Rule],
+    legal_heroes: Iterable[str] = (),
 ) -> TagsView:
     """Return the whole Tags tab view."""
     rule_list = list(rules)
@@ -211,4 +259,5 @@ def build(
         options=options,
         rankings={o.tag: ranking_rows(o.tag, decklist, tags) for o in options},
         used_by={o.tag: used_by(rule_list, o.tag) for o in options},
+        opponent=opponent_section(tags, legal_heroes, rule_list),
     )

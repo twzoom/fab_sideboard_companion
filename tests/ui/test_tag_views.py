@@ -112,3 +112,39 @@ def test_used_by_text() -> None:
     assert tag_views.used_by_text(tag_views.used_by(rules, "other")) == (
         "Not used by a rule"
     )
+
+
+def test_opponent_section_order_options_and_used_by(db: CardDatabase) -> None:
+    kayo, bolfar = CardKey("Kayo, Armed and Dangerous"), CardKey("Bolfar, Bear Hands")
+    tags = (
+        DeckTags()
+        .add_opponent_tag(kayo, "aggro")
+        .add_opponent_tag(bolfar, "aggro")
+        .add_opponent_tag(bolfar, "Zeta")
+        .add_opponent_tag(HERO, "alpha")
+    )
+    rule = Rule(
+        id=RULE_ID,
+        scope=GENERAL,
+        condition=Condition(opponent_tags=frozenset({"aggro", "Zeta"})),
+        actions=(AddCut(key=SINK, delta=1),),
+        priority=0,
+    )
+    section = tag_views.opponent_section(
+        tags, ["Legal Hero", "Kayo, Armed and Dangerous"], [rule]
+    )
+    assert [t.tag for t in section.tags] == ["aggro", "alpha", "Zeta"]
+    aggro = section.tags[0]
+    assert aggro.heroes == ("Bolfar, Bear Hands", "Kayo, Armed and Dangerous")
+    assert [t.used_text for t in section.tags] == [
+        "used by 1 rule",
+        "not used by a rule",
+        "used by 1 rule",
+    ]
+    # legal heroes plus every tagged one (Bolfar and Dorinthea are not "legal" here)
+    assert section.hero_options == (
+        "Bolfar, Bear Hands",
+        "Dorinthea Ironsong",
+        "Kayo, Armed and Dangerous",
+        "Legal Hero",
+    )

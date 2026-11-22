@@ -32,6 +32,7 @@ from fab_sideboard_companion.domain.enums import (
     PitchDisplay,
 )
 from fab_sideboard_companion.domain.flags import Flag, FlagLevel
+from fab_sideboard_companion.domain.rules import GENERAL, AddCut, Condition, Rule
 from fab_sideboard_companion.importers import ParsedExports
 from fab_sideboard_companion.importers.fabrary.pdf import (
     FabraryMatchup,
@@ -1837,3 +1838,72 @@ def test_open_rename_form_does_not_follow_to_another_deck(
     assert state.TAG_RENAMING not in app.session_state
     assert "rank_rename_input" not in {t.key for t in app.text_input}
     assert first != second
+
+
+KAYO_NAME = "Kayo, Armed and Dangerous"
+BOLFAR_NAME = "Bolfar, Bear Hands"
+
+
+def add_opp_tag(app: AppTest, name: str, heroes: list[str]) -> AppTest:
+    """Fill the New opponent tag form and press "Add tag"."""
+    app.text_input(key="opp_new_name").set_value(name)
+    app.multiselect(key="opp_new_heroes").set_value(heroes)
+    return click(app, "Add tag")
+
+
+def test_opponent_tags_persist_across_reload(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    app = add_opp_tag(open_deck(deck_id), "aggro", [KAYO_NAME])
+    assert app.multiselect(key="opp_heroes_aggro").value == [KAYO_NAME]
+    assert app.text_input(key="opp_new_name").value == ""  # the form is cleared
+    app.multiselect(key="opp_heroes_aggro").set_value([KAYO_NAME, BOLFAR_NAME]).run()
+    assert not app.exception, app.exception
+    again = open_deck(deck_id)
+    assert again.multiselect(key="opp_heroes_aggro").value == [BOLFAR_NAME, KAYO_NAME]
+    # Removing the last heroes drops the tag's card.
+    again.multiselect(key="opp_heroes_aggro").set_value([]).run()
+    assert "opp_heroes_aggro" not in {m.key for m in again.multiselect}
+
+
+def test_add_opponent_tag_needs_a_hero(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    app = add_opp_tag(open_deck(deck_id), "aggro", [])
+    assert "Pick at least one hero." in [w.value for w in app.warning]
+    view = services.tags_view(deck_id)
+    assert view is not None
+    assert view.opponent.tags == ()
+
+
+def test_rename_opponent_tag_updates_rule_condition(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    rule = Rule(
+        id="01968a2e-4c1d-7a3b-9f00-0123456789aa",
+        scope=GENERAL,
+        condition=Condition(opponent_tags=frozenset({"aggro"})),
+        actions=(AddCut(key=SINK_RED, delta=1),),
+        priority=0,
+    )
+    with get_session(get_engine(services.db_path())) as session:
+        plans.save_rule(session, repo.get_deck(session, deck_id), rule)
+        session.commit()
+    app = add_opp_tag(open_deck(deck_id), "aggro", [KAYO_NAME])
+    assert any("used by 1 rule" in c.value for c in app.caption)
+    app = click_key(app, "opp_rename_aggro")
+    app.text_input(key="opp_rename_input_aggro").set_value("fast")
+    app = click(app, "Save")
+    assert app.multiselect(key="opp_heroes_fast").value == [KAYO_NAME]
+    with get_session(get_engine(services.db_path())) as session:
+        (stored,) = plans.list_rules(session, repo.get_deck(session, deck_id))
+    assert stored.condition == Condition(opponent_tags=frozenset({"fast"}))
+    # A name in use is refused with the message and the form stays open.
+    app = add_opp_tag(app, "slow", [BOLFAR_NAME])
+    app = click_key(app, "opp_rename_slow")
+    app.text_input(key="opp_rename_input_slow").set_value("fast")
+    app = click(app, "Save")
+    assert any("already in use" in w.value for w in app.warning)

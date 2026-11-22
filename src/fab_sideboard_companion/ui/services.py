@@ -32,12 +32,13 @@ from fab_sideboard_companion.cards.database import (
 from fab_sideboard_companion.cards.legality import LegalityError
 from fab_sideboard_companion.changes import matchup_import, sync
 from fab_sideboard_companion.changes.diff import diff
+from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckListError
 from fab_sideboard_companion.domain.loadout import (
     DerivedLoadout,
     derive_default,
 )
-from fab_sideboard_companion.domain.tags import role_tag_name
+from fab_sideboard_companion.domain.tags import opponent_tag_name, role_tag_name
 from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.formats.validate import validate_deck
 from fab_sideboard_companion.importers import ImportFailedError
@@ -78,7 +79,6 @@ if TYPE_CHECKING:
         SyncTarget,
         TargetOption,
     )
-    from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.enums import (
         Format,
         PdfSplitMode,
@@ -431,7 +431,9 @@ def tags_view(deck_id: int) -> tag_views.TagsView | None:
         tags = current_tags(session, deck, decklist, cards)
         inferred = {key: inferred_tags(cards.get(key)) for key in decklist.card_keys}
         rules = plans.list_rules(session, deck)
-    return tag_views.build(decklist, tags, inferred, rules)
+        deck_format = deck.format
+    heroes = [card.key.name for card in cards.heroes(deck_format)]
+    return tag_views.build(decklist, tags, inferred, rules, heroes)
 
 
 def _synced(session: Session, deck: Deck, cards: CardDatabase) -> DeckTags:
@@ -496,6 +498,74 @@ def move_ranked(deck_id: int, tag: str, key: CardKey, index: int) -> None:
 
     """
     _edit_tags(deck_id, lambda t: t.move(tag, key, index))
+
+
+def _hero_keys(names: Sequence[str]) -> set[CardKey]:
+    return {CardKey(name) for name in names}
+
+
+def set_opponent_heroes(deck_id: int, tag: str, heroes: Sequence[str]) -> None:
+    """Give opponent tag ``tag`` exactly the heroes ``heroes`` (names); saved at once.
+
+    Removing the last hero drops the tag.
+
+    Raises:
+        ValueError: ``tag`` is blank.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+
+    def change(tags: DeckTags) -> DeckTags:
+        name = opponent_tag_name(tag)
+        wanted = _hero_keys(heroes)
+        have = {h for h, n in tags.opponent if n == name}
+        for hero in sorted(have - wanted):
+            tags = tags.remove_opponent_tag(hero, name)
+        for hero in sorted(wanted - have):
+            tags = tags.add_opponent_tag(hero, name)
+        return tags
+
+    _edit_tags(deck_id, change)
+
+
+def add_opponent_tag(deck_id: int, name: str, heroes: Sequence[str]) -> str:
+    """Give each hero in ``heroes`` the opponent tag ``name``; return the stored name.
+
+    Raises:
+        ValueError: ``name`` is blank or no hero is given ("Pick at least one hero.").
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    stored = opponent_tag_name(name)
+    if not heroes:
+        msg = "Pick at least one hero."
+        raise ValueError(msg)
+
+    def change(tags: DeckTags) -> DeckTags:
+        for hero in sorted(_hero_keys(heroes)):
+            tags = tags.add_opponent_tag(hero, stored)
+        return tags
+
+    _edit_tags(deck_id, change)
+    return stored
+
+
+def rename_opponent_tag(deck_id: int, old: str, new: str) -> str:
+    """Rename an opponent tag on its heroes and in every rule condition.
+
+    Raises:
+        ValueError: ``old`` is not in use, ``new`` is in use or blank; nothing is
+            written.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        plans.save_tags(session, deck, _synced(session, deck, cards))
+        plans.rename_opponent_tag(session, deck, old, new)
+        session.commit()
+    return opponent_tag_name(new)
 
 
 def rename_role_tag(deck_id: int, old: str, new: str) -> str:

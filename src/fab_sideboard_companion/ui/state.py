@@ -70,6 +70,21 @@ TAG_ERROR = "tag_error"
 TAG_RENAMING = "tag_renaming"
 """The role tag whose rename form is open in the rankings, ``None`` for none."""
 TAG_RENAME_ERROR = "tag_rename_error"
+OPP_RENAMING = "opp_renaming"
+"""The opponent tag whose rename form is open, ``None`` for none."""
+OPP_RENAME_ERROR = "opp_rename_error"
+OPP_NEW_ERROR = "opp_new_error"
+_TAG_KEYS = (
+    TAG_ERROR,
+    TAG_RENAMING,
+    TAG_RENAME_ERROR,
+    OPP_RENAMING,
+    OPP_RENAME_ERROR,
+    OPP_NEW_ERROR,
+    "rank_tag",
+    "rank_rename_input",
+)
+"""Tags-tab state that belongs to one deck: dropped when another deck opens."""
 PITCH_DISPLAY = "pitch_display"
 """The app-wide pitch display setting, read from the database once per run."""
 CHOSEN_TARGET = "chosen_target"
@@ -154,13 +169,7 @@ def open_deck(deck_id: int | None) -> None:
     """Open ``deck_id`` (``None``: no deck open) and show it."""
     put(OPEN_DECK, deck_id)
     put(RENAMING, None)
-    for key in (
-        TAG_ERROR,
-        TAG_RENAMING,
-        TAG_RENAME_ERROR,
-        "rank_tag",
-        "rank_rename_input",
-    ):
+    for key in _TAG_KEYS:
         st.session_state.pop(key, None)
     go(Page.HOME)
 

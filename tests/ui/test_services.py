@@ -52,6 +52,8 @@ LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 HERO = CardKey("Dorinthea Ironsong")
 SINK = CardKey("Sink Below", Pitch.RED)
 STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
+KAYO_NAME = "Kayo, Armed and Dangerous"
+BOLFAR_NAME = "Bolfar, Bear Hands"
 TALISHAR = CardKey("Talishar, the Lost Prince")
 PARRY = CardKey("Parry Blade")
 BALL = CardKey("Ball Breaker")
@@ -682,3 +684,53 @@ def test_tags_view_is_none_when_the_decklist_is_unreadable(
         services, "library", lambda: services.Library(library.engine, fewer)
     )
     assert services.tags_view(deck_id) is None
+
+
+def test_opponent_tag_writers_round_trip(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
+    deck_id = import_new(text_export())
+    assert services.add_opponent_tag(deck_id, " aggro ", [KAYO_NAME, BOLFAR_NAME]) == (
+        "aggro"
+    )
+    view = services.tags_view(deck_id)
+    assert view is not None
+    assert [(t.tag, t.heroes) for t in view.opponent.tags] == [
+        ("aggro", (BOLFAR_NAME, KAYO_NAME))
+    ]
+    assert HERO.name in view.opponent.hero_options
+    services.set_opponent_heroes(deck_id, "aggro", [KAYO_NAME])
+    view = services.tags_view(deck_id)
+    assert view is not None
+    assert view.opponent.tags[0].heroes == (KAYO_NAME,)
+    services.set_opponent_heroes(deck_id, "aggro", [])  # the last hero: tag gone
+    view = services.tags_view(deck_id)
+    assert view is not None
+    assert view.opponent.tags == ()
+
+
+def test_add_opponent_tag_refuses_no_hero_or_blank(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
+    deck_id = import_new(text_export())
+    with pytest.raises(ValueError, match="at least one hero"):
+        services.add_opponent_tag(deck_id, "aggro", [])
+    with pytest.raises(ValueError, match="blank"):
+        services.add_opponent_tag(deck_id, "  ", [KAYO_NAME])
+    view = services.tags_view(deck_id)
+    assert view is not None
+    assert view.opponent.tags == ()
+
+
+def test_rename_opponent_tag_and_refusal(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
+    deck_id = import_new(text_export())
+    services.add_opponent_tag(deck_id, "aggro", [KAYO_NAME])
+    services.add_opponent_tag(deck_id, "slow", [BOLFAR_NAME])
+    with pytest.raises(ValueError, match="already in use"):
+        services.rename_opponent_tag(deck_id, "aggro", "slow")
+    assert services.rename_opponent_tag(deck_id, "aggro", " fast ") == "fast"
+    view = services.tags_view(deck_id)
+    assert view is not None
+    assert [t.tag for t in view.opponent.tags] == ["fast", "slow"]

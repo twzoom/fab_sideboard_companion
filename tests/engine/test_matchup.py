@@ -23,6 +23,8 @@ from fab_sideboard_companion.domain.rules import (
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.config import Configuration
 from fab_sideboard_companion.engine.matchup import (
+    IMPORT_ADJUSTED,
+    IMPORT_SUBJECT,
     ResolvedMatchup,
     matchup_status,
     open_flags,
@@ -160,3 +162,47 @@ def test_status_table(
     matchup = Matchup.model_validate({"hero": AURORA} | fields)
     resolved = ResolvedMatchup(Configuration({}, Loadout(), FlagSet(flags)), ())
     assert matchup_status(resolved, matchup, ()) is expected
+
+
+def _resolve_imported(
+    card_db: CardDatabase, matchup: Matchup, rules: Sequence[Rule] = ()
+) -> ResolvedMatchup:
+    decklist = clean_decklist(clean_card_db(card_db))
+    start = Configuration(decklist.main, CLEAN_LOADOUT)
+    inputs = ResolveInputs(
+        decklist, clean_card_db(card_db), DeckTags(), tuple(rules), matchup
+    )
+    return resolve_matchup(start, inputs, fmt=Format.CC, today=TODAY)
+
+
+def test_import_warnings_flag(card_db: CardDatabase) -> None:
+    """Each line the import changed is a WARNING, acknowledged one by one."""
+    lines = ("-1x A: left out", "+3x B: adds 2 instead")
+    matchup = Matchup(hero=AURORA, short_note=NOTE, import_warnings=lines)
+    resolved = _resolve_imported(card_db, matchup)
+    flags = [f for f in resolved.config.flags if f.code == IMPORT_ADJUSTED]
+    assert [(f.level, f.subject) for f in flags] == [
+        (FlagLevel.WARNING, IMPORT_SUBJECT)
+    ] * 2
+    assert {f.message for f in flags} == {
+        f"Imported from Fabrary with changes: {line}" for line in lines
+    }
+    assert matchup_status(resolved, matchup, ()) is MatchupStatus.NEEDS_ATTENTION
+    one = matchup.replace(acknowledged_fingerprints=frozenset({flags[0].fingerprint}))
+    assert [f.code for f in open_flags(resolved, one, ())] == [IMPORT_ADJUSTED]
+    both = matchup.replace(
+        acknowledged_fingerprints=frozenset(f.fingerprint for f in flags)
+    )
+    assert matchup_status(resolved, both, ()) is MatchupStatus.READY
+
+
+def test_dropped_add_leaves_the_size_error(card_db: CardDatabase) -> None:
+    """A cut whose add was left out: the size Error comes with the warning."""
+    matchup = Matchup(
+        hero=AURORA, short_note=NOTE, import_warnings=("+1x X: left out",)
+    )
+    cut_only = rule(ConcreteSwap.of({RED_A: 1}, {}), rule_id=RULE_ID, hero=AURORA)
+    resolved = _resolve_imported(card_db, matchup, [cut_only])
+    codes = {(f.level, f.code) for f in resolved.config.flags}
+    assert (FlagLevel.ERROR, MATCH_DECK_TOO_SMALL) in codes
+    assert (FlagLevel.WARNING, IMPORT_ADJUSTED) in codes

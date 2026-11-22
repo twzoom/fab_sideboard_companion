@@ -64,8 +64,9 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   PDFs use it.
 - `ImportedDeck.matchups`: the PDF's matchups as the split inference saw them (resolved keys, no `pictured`, no
   Demi-Hero lines; `()` without a PDF). `importers/fabrary/matchups.py` `map_matchup_names(names, heroes)` maps a
-  name to a hero by full name, else by a moniker one hero has (`moniker`: text before the comma, a comma-less name
-  whole; `loose_name`); every other name, and all names reaching the same hero, go to `unmapped` (by PDF index).
+  name to a hero by full name, else by a short name one hero has (`short_names`: the moniker, i.e. text before the
+  comma or a comma-less name whole, and its first word, owner decision 6; `loose_name`); every other name, and all
+  names reaching the same hero, go to `unmapped` (by PDF index; `shared` holds the hero they reach).
 - `matchups.draft_matchup(matchup, DraftDeck, choice=)` -> `MatchupDraft | LoadoutQuestion`: deck-card lines are one
   `ConcreteSwap`; equipment/weapon lines change the POOL (main equipment + adds - cuts), never "remove from the
   loadout". The pool's loadout starts from the default (`_Settler`): a slot keeps the default's item while it is
@@ -73,7 +74,10 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   empty unless an item was added for it (a saved choice leaving Greaves out must hold); hands are one set
   (`loadout.maximal_selections`, most added then most default items). Two equal candidates: `LoadoutQuestion`,
   answered with the whole pool loadout as `choice` (must pick in every conflict). Actions: modular removals,
-  zones, hands, modular wears. No equipment lines, no loadout actions. Fat deck: CC over 60.
+  zones, hands, modular wears. No equipment lines, no loadout actions. Fat deck: CC over 60. Lines that no longer
+  fit (owner decision 7), on net deltas per card: a card not in the decklist is left out, a cut beyond main or an
+  add beyond the sideboard is reduced; each is one `MatchupDraft.warnings` message, stored as
+  `Matchup.import_warnings` (a WARNING `matchup.import_adjusted` per line, `engine.matchup`).
 - Card names (owner decision 2026-11-15): exact name first, else a loose match (`cards.names.loose_name`: case,
   accents, quotes, hyphens) when exactly one card name matches (`CardDatabase.by_name`; `find` for a key). Text
   lines, heroes, sheet names and matchup changes all resolve that way and use the card's own key.

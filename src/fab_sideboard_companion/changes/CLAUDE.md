@@ -55,11 +55,12 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
   items (non-empty, nothing dropped or ignored), and a `NeedsChoice` without a choice is refused.
 - Matchup import (`changes/matchup_import.py`): `stage_matchup_import` (saves nothing; plain data with the deck id)
   -> answers keyed by PDF index -> `confirm_matchup_import` (every check before the first write, never commits).
-  Re-running only fills heroes without a matchup: mapped names whose hero has one are `skipped`, questions offer only
-  heroes without one (`offered`), a hero that got a matchup since the stage is skipped, never a
-  `DuplicateMatchupError`. Stale check: the deck's newest version id, loadout choice, format and the card data
-  version, compared before the default loadout is derived. Current rule (owner question pending): change lines of
-  every matchup that would be imported must name cards of the deck's newest decklist and fit its pool, else the
-  whole stage stops (sync first); matchups skipped as already there are not checked (a sync may have dropped their
-  cards). The default loadout must not need a choice (`LoadoutChoiceNeededError`). Several heroes for one matchup
-  get rule copies with new ids.
+  Re-running only fills heroes without a matchup: a PDF matchup whose stripped name equals a stored
+  `Matchup.fabrary_name` is `skipped` naming those heroes (every PDF matchup with that name, two same-named ones
+  both; owner decision 8), then mapped names whose hero has a matchup; questions offer only heroes without one
+  (`offered`); a hero that got a matchup since the stage is skipped, never a `DuplicateMatchupError`. Stale check:
+  newest version id, loadout choice, format and card data version, compared before the default loadout is derived.
+  A matchup that no longer fits the deck imports as far as possible (owner decision 7: `draft_matchup` warnings,
+  stored as `Matchup.import_warnings`); only a hero mismatch, unknown cards or a non-deck, non-equipment line stop the
+  stage. The default loadout must not need a choice (`LoadoutChoiceNeededError`). Several heroes for one matchup get
+  rule copies with new ids; `SkippedMatchup.heroes` is a tuple.

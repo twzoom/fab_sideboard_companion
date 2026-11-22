@@ -247,6 +247,7 @@ def test_check_constraints_at_head_match_the_models(tmp_path: Path) -> None:
     assert len(expected["rankingrow"]) == 2  # position, pitch
     assert len(expected["matchuprow"]) == 1  # turn order
     assert len(expected["pairackrow"]) == 1  # pair order
+    assert len(expected["importwarningrow"]) == 1  # position
     assert reflected == expected
 
 
@@ -280,6 +281,7 @@ def test_migration_constraint_names_do_not_use_the_live_convention(
         "ck_rankingrow_pitch",
         "ck_matchuprow_turn_order",
         "ck_pairackrow_pair_order",
+        "ck_importwarningrow_position",
     }
 
 
@@ -297,6 +299,7 @@ def test_head_schema_equals_create_all(tmp_path: Path) -> None:
         "deckversion",
         "deckversioncard",
         "disabledrulerow",
+        "importwarningrow",
         "matchuprow",
         "opponenttagrow",
         "pairackrow",
@@ -816,6 +819,7 @@ def test_0005_backfills_fabrary_name_and_modified_at(tmp_path: Path) -> None:
     assert modified[1] == "2026-03-04 05:06:07.000008"
     assert modified[2] == "2026-01-01 00:00:00"
     assert modified[7] is not None  # no version: the migration time
+    command.upgrade(config, "head")
     assert _autogen_diff(db.get_engine(target)) == []
     db.dispose_engines()
     with Session(db.get_engine(target)) as session:
@@ -854,3 +858,44 @@ def test_0005_downgrade_refuses_shared_links(tmp_path: Path) -> None:
         cursor = connection.execute(_NEW_DECK)
         connection.commit()
         assert cursor.lastrowid == 8
+
+
+_MATCHUPS = "SELECT id, deck_id, hero_name, turn_order, short_note, full_note, fat_deck FROM matchuprow"
+
+
+def test_0006_adds_the_import_source_and_keeps_the_matchups(tmp_path: Path) -> None:
+    """0006: matchups keep their rows (no Fabrary name, no warnings); downgrade drops both."""
+    target = tmp_path / "source.db"
+    config = db.alembic_config(target)
+    command.upgrade(config, "0001")
+    _insert_decks_at_0001(target)
+    command.upgrade(config, "0005")
+    with closing(sqlite3.connect(target)) as connection:
+        connection.executemany(
+            "INSERT INTO matchuprow (id, deck_id, hero_name, turn_order, short_note,"
+            " full_note, fat_deck) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [(1, 1, "Kano", "first", "Race", "", 1), (2, 2, "Bravo", None, "", "x", 0)],
+        )
+        connection.execute(
+            "INSERT INTO ackfingerprintrow (matchup_id, fingerprint) VALUES (1, 'f')"
+        )
+        connection.commit()
+    matchups = _rows(target, _MATCHUPS)
+    command.upgrade(config, "0006")
+    assert _rows(target, _MATCHUPS) == matchups
+    assert _rows(target, "SELECT fabrary_name FROM matchuprow") == [(None,), (None,)]
+    assert _count(target, "importwarningrow") == 0
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute(
+            "INSERT INTO importwarningrow (matchup_id, position, message)"
+            " VALUES (1, 0, '-1x A: left out')"
+        )
+        connection.execute("UPDATE matchuprow SET fabrary_name = 'Kano' WHERE id = 1")
+        connection.commit()
+    assert _autogen_diff(db.get_engine(target)) == []
+    db.dispose_engines()
+    command.downgrade(config, "0005")
+    assert "importwarningrow" not in _tables(target)
+    assert "fabrary_name" not in _columns(target, "matchuprow")
+    assert _rows(target, _MATCHUPS) == matchups
+    assert _count(target, "ackfingerprintrow") == 1

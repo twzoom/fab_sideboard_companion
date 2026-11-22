@@ -73,6 +73,10 @@ class Matchup(BaseModel):
     ``None`` while unset (the deck default applies). ``acknowledged_fingerprints``
     are the fingerprints of warnings acknowledged in this matchup
     (``flags.fingerprint_of``: 64 lowercase hex characters).
+    ``fabrary_name`` is the Fabrary matchup name it was imported from (``None``
+    for a matchup made by hand); a re-run of the import skips that name.
+    ``import_warnings`` are the lines the import had to change (each becomes
+    a WARNING flag, ``engine.matchup``); never cleared automatically.
     """
 
     model_config = MODEL_CONFIG
@@ -86,6 +90,8 @@ class Matchup(BaseModel):
     acknowledged_fingerprints: Annotated[
         frozenset[str], PlainValidator(_fingerprints)
     ] = frozenset()
+    fabrary_name: str | None = None
+    import_warnings: tuple[str, ...] = ()
 
     @property
     def has_short_note(self) -> bool:

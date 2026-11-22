@@ -191,7 +191,10 @@ def test_stage_and_confirm(session: Session, db: CardDatabase) -> None:
     assert [(s.name, s.why) for s in result.skipped] == [("Aggro", SKIPPED_BY_USER)]
     matchups = deck_matchups(session, deck_id)
     assert matchups[BRAVO] == Matchup(
-        hero=BRAVO, turn_order=TurnOrder.FIRST, full_note="Keep Sink Below."
+        hero=BRAVO,
+        turn_order=TurnOrder.FIRST,
+        full_note="Keep Sink Below.",
+        fabrary_name="Bravo",
     )
     rules = {rule.hero: rule for rule in deck_rules(session, deck_id)}
     assert rules[BRAVO].actions == (ConcreteSwap.of({BLOOD: 1}, {SINK: 1}),)
@@ -236,14 +239,15 @@ def test_rerun_does_not_overwrite(session: Session, db: CardDatabase) -> None:
     rules_before = deck_rules(session, deck_id)
     again = stage(session, db, deck_id)
     assert again.ready == ()
-    assert [(s.hero, s.why) for s in again.skipped] == [
-        (BRAVO, ALREADY_THERE),
-        (GRAVY, ALREADY_THERE),
+    assert again.hero_questions == ()
+    assert [(s.heroes, s.why) for s in again.skipped] == [
+        ((BRAVO,), ALREADY_THERE),
+        ((BOLFAR,), ALREADY_THERE),
+        ((GRAVY,), ALREADY_THERE),
     ]
-    # Bolfar (picked for "Aggro") has a matchup: no longer offered.
     assert BOLFAR not in again.offered
     result = confirm_matchup_import(
-        session, db, again, hero_answers={1: []}, loadout_answers={}
+        session, db, again, hero_answers={}, loadout_answers={}
     )
     session.commit()
     assert result.created == ()
@@ -270,17 +274,20 @@ def test_no_pdf_fails(session: Session, db: CardDatabase) -> None:
         stage_matchup_import(session, db, deck_id, text_only)
 
 
-def test_change_not_in_latest_decklist_fails(
+def test_change_not_in_latest_decklist_imported_with_warning(
     session: Session, db: CardDatabase
 ) -> None:
+    """Owner decision 7: the line is left out, the rest imports, a warning stays."""
     deck_id = make_deck(session, db, side_equipment={BALL_BREAKER: 1})
-    with pytest.raises(MatchupImportError) as info:
-        stage(session, db, deck_id, block("Bravo", change(+1, ANOTHOS)))
-    (problem,) = info.value.problems
-    assert problem == (
-        "matchup 'Bravo': '+1x Anothos': the card is not in the deck's newest "
-        "decklist (sync the deck first)"
-    )
+    staged = stage(session, db, deck_id, block("Bravo", *SWAP, change(+1, ANOTHOS)))
+    (ready,) = staged.ready
+    assert ready.draft is not None
+    warning = f"+1x {ANOTHOS}: {ANOTHOS} is no longer in the decklist; left out"
+    assert ready.draft.warnings == (warning,)
+    confirm_matchup_import(session, db, staged, hero_answers={}, loadout_answers={})
+    assert deck_matchups(session, deck_id)[BRAVO].import_warnings == (warning,)
+    (rule,) = deck_rules(session, deck_id)
+    assert rule.actions == (ConcreteSwap.of({BLOOD: 1}, {SINK: 1}),)
 
 
 def test_unanswered_question_refused(session: Session, db: CardDatabase) -> None:
@@ -379,7 +386,7 @@ def test_cleared_choice_is_stale_not_a_missing_choice(
 def test_rerun_after_a_sync_dropped_a_used_card(
     session: Session, db: CardDatabase
 ) -> None:
-    """Matchups skipped as already there are not checked; the others still are."""
+    """Skipped matchups are not drafted; a new one imports with its warning."""
     deck_id = make_deck(session, db)
     imported = (block("Bravo", *SWAP), block("Gravy Bones", change(+1, ANOTHOS)))
     confirm_matchup_import(
@@ -400,14 +407,39 @@ def test_rerun_after_a_sync_dropped_a_used_card(
     )
     repo.add_version(session, repo.get_deck(session, deck_id), without_blood)
     session.commit()
-    again = stage(session, db, deck_id, *imported)
-    assert [(s.hero, s.why) for s in again.skipped] == [
-        (BRAVO, ALREADY_THERE),
-        (GRAVY, ALREADY_THERE),
+    again = stage(session, db, deck_id, *imported, block("Aggro", *SWAP))
+    assert [(s.heroes, s.why) for s in again.skipped] == [
+        ((BRAVO,), ALREADY_THERE),
+        ((GRAVY,), ALREADY_THERE),
     ]
-    # A matchup that would be imported still stops the stage (current rule).
-    with pytest.raises(MatchupImportError, match="not in the deck's newest"):
-        stage(session, db, deck_id, *imported, block("Aggro", *SWAP))
+    confirm_matchup_import(
+        session, db, again, hero_answers={2: [BOLFAR]}, loadout_answers={}
+    )
+    assert deck_matchups(session, deck_id)[BOLFAR].import_warnings == (
+        f"-1x {BLOOD}: {BLOOD} is no longer in the decklist; left out",
+    )
+
+
+def test_rerun_skips_hand_resolved_names(session: Session, db: CardDatabase) -> None:
+    """Owner decision 8: a name answered by hand is skipped next time, naming its heroes."""
+    deck_id = make_deck(session, db)
+    staged = stage(session, db, deck_id, block("Aggro", *SWAP), block("Aggro", *SWAP))
+    confirm_matchup_import(
+        session,
+        db,
+        staged,
+        hero_answers={0: [BOLFAR, DORINTHEA], 1: []},
+        loadout_answers={},
+    )
+    session.commit()
+    stored = deck_matchups(session, deck_id)
+    assert {stored[BOLFAR].fabrary_name, stored[DORINTHEA].fabrary_name} == {"Aggro"}
+    again = stage(session, db, deck_id, block(" Aggro ", *SWAP), block("Aggro", *SWAP))
+    assert again.hero_questions == ()
+    assert [(s.index, s.heroes, s.why) for s in again.skipped] == [
+        (0, (BOLFAR, DORINTHEA), ALREADY_THERE),
+        (1, (BOLFAR, DORINTHEA), ALREADY_THERE),
+    ]
 
 
 def test_loadout_answer_used(session: Session, db: CardDatabase) -> None:
@@ -447,7 +479,7 @@ def test_mapped_hero_taken_since_stage_skipped(
         session, db, staged, hero_answers={1: []}, loadout_answers={}
     )
     assert result.created == (BRAVO,)
-    assert (GRAVY, ALREADY_THERE) in [(s.hero, s.why) for s in result.skipped]
+    assert ((GRAVY,), ALREADY_THERE) in [(s.heroes, s.why) for s in result.skipped]
     assert deck_matchups(session, deck_id)[GRAVY] == Matchup(hero=GRAVY)
     assert [rule.hero for rule in deck_rules(session, deck_id)] == [BRAVO]
 
@@ -459,14 +491,11 @@ DECK1_ASKED = {
     "Fai and Cindra, Draconic",
     "Cindra First",
     "Cindra 2nd",
-    "Zyggy",
-    "Jarl",
-    "Lyath",
     "Kassai",
     "Dash IO",
     "Arakni, Marionette",
 }
-"""Deck 1's matchup names that map to no single hero (plan 1)."""
+"""Deck 1's matchup names that map to no single hero (plans 1 and 4)."""
 
 
 def _new_deck(

@@ -82,6 +82,17 @@ def moniker(hero_name: str) -> str:
     return hero_name.split(",", 1)[0]
 
 
+def short_names(hero_name: str) -> frozenset[str]:
+    """Return the short names a matchup may use for a hero (owner decision 6).
+
+    The moniker (``moniker``) and its first word: "Zyggy Starlight" gives
+    "Zyggy Starlight" and "Zyggy"; "Betsy, Skin in the Game" gives "Betsy".
+    """
+    short = moniker(hero_name)
+    words = short.split()
+    return frozenset({short, words[0]} if words else {short})
+
+
 def _only(keys: set[CardKey] | None) -> CardKey | None:
     """Return the one key of ``keys``; ``None`` for none or several."""
     if keys is None or len(keys) != 1:
@@ -91,9 +102,10 @@ def _only(keys: set[CardKey] | None) -> CardKey | None:
 
 
 def map_matchup_names(names: Sequence[str], heroes: Sequence[Card]) -> HeroMapping:
-    """Map matchup names to heroes: full name first, else a unique moniker.
+    """Map matchup names to heroes: full name first, else a unique short name.
 
-    A full name or moniker that two of ``heroes`` share (loosely) maps nothing. Names that reach the
+    Short names are the moniker and its first word (``short_names``). A full
+    name or short name that two of ``heroes`` share (loosely) maps nothing. Names that reach the
     same hero (two matchups on one hero, or the same name twice) are all
     unmapped, so the user decides between them.
     """
@@ -101,7 +113,8 @@ def map_matchup_names(names: Sequence[str], heroes: Sequence[Card]) -> HeroMappi
     by_moniker: defaultdict[str, set[CardKey]] = defaultdict(set)
     for hero in heroes:
         by_name[loose_name(hero.key.name)].add(hero.key)
-        by_moniker[loose_name(moniker(hero.key.name))].add(hero.key)
+        for short in short_names(hero.key.name):
+            by_moniker[loose_name(short)].add(hero.key)
     found: list[CardKey | None] = []
     for name in names:
         loose = loose_name(name)
@@ -144,6 +157,9 @@ class MatchupDraft:
     modular changes by key]``; empty when the matchup changes nothing.
     ``turn_order`` is ``None`` for "No preference". ``full_note`` is the
     matchup's note; the short note stays empty (owner decision).
+    ``warnings`` are the lines imported with changes (owner decision 7), stored
+    on the matchup as ``import_warnings``; ``name`` is stored as its
+    ``fabrary_name`` (owner decision 8).
     """
 
     name: str
@@ -151,6 +167,7 @@ class MatchupDraft:
     turn_order: TurnOrder | None
     full_note: str
     fat_deck: bool
+    warnings: tuple[str, ...] = ()
 
     def rule(self, hero: CardKey, rule_id: str) -> Rule | None:
         """Return the hero-specific rule (priority 0), ``None`` without actions."""
@@ -165,12 +182,14 @@ class MatchupDraft:
         )
 
     def matchup(self, hero: CardKey) -> Matchup:
-        """Return the matchup for ``hero`` (short note empty)."""
+        """Return the matchup for ``hero`` (short note empty, source name kept)."""
         return Matchup(
             hero=hero,
             turn_order=self.turn_order,
             full_note=self.full_note,
             fat_deck=self.fat_deck,
+            fabrary_name=self.name,
+            import_warnings=self.warnings,
         )
 
 
@@ -225,7 +244,45 @@ def _split_lines(
                 f"matchup {matchup.name!r}: {_change_text(change)}: neither a deck "
                 "card nor loadout equipment"
             )
-    return deck, Counter({key: delta for key, delta in pool.items() if delta})
+    return (
+        Counter({key: delta for key, delta in deck.items() if delta}),
+        Counter({key: delta for key, delta in pool.items() if delta}),
+    )
+
+
+def _line(key: CardKey, delta: int) -> str:
+    return f"{'+' if delta > 0 else '-'}{abs(delta)}x {key}"
+
+
+def _fit(
+    deltas: Counter[CardKey],
+    main: Counter[CardKey],
+    side: Counter[CardKey],
+    keys: frozenset[CardKey],
+    warnings: list[str],
+) -> Counter[CardKey]:
+    """Return the net deltas cut down to what the decklist can do (decision 7).
+
+    A card no longer in the decklist is left out; a cut of more copies than
+    main has, or an add of more than the sideboard has, is reduced to that
+    (left out at 0). Each change adds one message to ``warnings``.
+    """
+    fitted: Counter[CardKey] = Counter()
+    for key, delta in deltas.items():
+        line = _line(key, delta)
+        if key not in keys:
+            warnings.append(f"{line}: {key} is no longer in the decklist; left out")
+            continue
+        have, where = (main[key], "main") if delta < 0 else (side[key], "the sideboard")
+        if abs(delta) <= have:
+            fitted[key] = delta
+        elif have == 0:
+            warnings.append(f"{line}: {where} has no {key}; left out")
+        else:
+            fitted[key] = have if delta > 0 else -have
+            verb = "adds" if delta > 0 else "cuts"
+            warnings.append(f"{line}: {where} has only {have}; {verb} {have} instead")
+    return fitted
 
 
 def _swap(deltas: Counter[CardKey]) -> ConcreteSwap | None:
@@ -234,25 +291,11 @@ def _swap(deltas: Counter[CardKey]) -> ConcreteSwap | None:
     return ConcreteSwap.of(outs, ins) if outs or ins else None
 
 
-def _pool(
-    name: str, deltas: Counter[CardKey], decklist: DeckList, errors: list[str]
-) -> Counter[CardKey]:
-    """Return the main equipment changed by the matchup's equipment lines."""
-    main = decklist.default_loadout
-    side = decklist.side_equipment
-    pool = Counter(main)
-    for key, delta in sorted(deltas.items()):
-        if main[key] + delta < 0:
-            errors.append(
-                f"matchup {name!r}: cuts {-delta}x {key}, but the main equipment "
-                f"has {main[key]}"
-            )
-        elif delta > side[key]:
-            errors.append(
-                f"matchup {name!r}: adds {delta}x {key}, but the sideboard has "
-                f"{side[key]}"
-            )
-        pool[key] = max(main[key] + delta, 0)
+def _pool(deltas: Counter[CardKey], decklist: DeckList) -> Counter[CardKey]:
+    """Return the main equipment changed by the (fitted) equipment lines."""
+    pool = Counter(decklist.default_loadout)
+    for key, delta in deltas.items():
+        pool[key] += delta
     return +pool
 
 
@@ -484,10 +527,14 @@ def draft_matchup(
     A matchup without equipment lines has no loadout actions.
     Over 60 cards in CC marks a fat deck; nothing is fat in SAGE.
 
+    A matchup that no longer fits the deck imports as far as it can (owner
+    decision 7): on net deltas per card, a line naming a card not in the
+    decklist is left out, and a cut beyond main or an add beyond the
+    sideboard is reduced; each change is one message in ``warnings``.
+
     Raises:
         FabraryDeckError: a line naming neither a deck card nor loadout
-            equipment, a cut below the main equipment's copies, or an add
-            beyond the sideboard's.
+            equipment.
         ValueError: a ``choice`` that is not a fitting sub-multiset of the
             pool.
 
@@ -495,9 +542,16 @@ def draft_matchup(
     cards, default = deck.cards, deck.default
     errors: list[str] = []
     deck_deltas, pool_deltas = _split_lines(matchup, cards, errors)
-    pool = _pool(matchup.name, pool_deltas, deck.decklist, errors)
     if errors:
         raise FabraryDeckError(errors)
+    decklist = deck.decklist
+    keys = decklist.card_keys
+    warnings: list[str] = []
+    deck_deltas = _fit(deck_deltas, decklist.main, decklist.side_cards, keys, warnings)
+    pool_deltas = _fit(
+        pool_deltas, decklist.default_loadout, decklist.side_equipment, keys, warnings
+    )
+    pool = _pool(pool_deltas, decklist)
     actions: list[Action] = []
     if (swap := _swap(deck_deltas)) is not None:
         actions.append(swap)
@@ -519,4 +573,5 @@ def draft_matchup(
         turn_order=matchup.turn_order.preference,
         full_note=matchup.note,
         fat_deck=fat,
+        warnings=tuple(warnings),
     )

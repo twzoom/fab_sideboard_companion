@@ -76,7 +76,9 @@ drafts its hero-specific rule (`importers.fabrary.matchups.draft_matchup`), retu
 `hero_questions` (pick one or more heroes, or skip), `loadout_questions` and `skipped` ones (heroes that already have
 a matchup), all keyed by the matchup's PDF index. `confirm_matchup_import(session, cards, staged, hero_answers=...,
 loadout_answers=...)` writes the matchups and rules in the caller's transaction; errors are `MatchupImportError`
-(`.problems`), a moved deck or card data `StaleMatchupImportError`.
+(`.problems`), a moved deck or card data `StaleMatchupImportError`. Lines that no longer fit the deck import as far
+as possible with warnings (`Matchup.import_warnings`, shown as WARNING flags); every imported matchup keeps its
+Fabrary name (`Matchup.fabrary_name`), and a re-run skips names imported before.
 
 ## Rules engine (`engine/`)
 

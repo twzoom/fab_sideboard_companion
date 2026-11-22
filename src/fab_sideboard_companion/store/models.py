@@ -293,6 +293,8 @@ class MatchupRow(SQLModel, table=True):
     """One matchup: an opponent hero (pitchless, so its name) of a deck.
 
     ``turn_order`` is None while unset. Notes are stored exactly as typed.
+    ``fabrary_name`` is the Fabrary matchup name it was imported from (None for
+    a matchup made by hand; migration ``0006``).
     """
 
     __table_args__ = (sa.UniqueConstraint("deck_id", "hero_name", name="hero"),)
@@ -307,6 +309,7 @@ class MatchupRow(SQLModel, table=True):
     short_note: str = Field(default="", sa_column=sa.Column(sa.Text, nullable=False))
     full_note: str = Field(default="", sa_column=sa.Column(sa.Text, nullable=False))
     fat_deck: bool = False
+    fabrary_name: str | None = None
 
 
 class DisabledRuleRow(SQLModel, table=True):
@@ -335,6 +338,24 @@ class AckFingerprintRow(SQLModel, table=True):
         )
     )
     fingerprint: str
+
+
+class ImportWarningRow(SQLModel, table=True):
+    """One line the Fabrary import changed in one matchup, in order (``0006``)."""
+
+    __table_args__ = (
+        sa.UniqueConstraint("matchup_id", "position", name="position"),
+        sa.CheckConstraint("position >= 0", name="position"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    matchup_id: int = Field(
+        sa_column=sa.Column(
+            sa.ForeignKey("matchuprow.id", ondelete="CASCADE"), nullable=False
+        )
+    )
+    position: int
+    message: str = Field(sa_column=sa.Column(sa.Text, nullable=False))
 
 
 class PairAckRow(SQLModel, table=True):

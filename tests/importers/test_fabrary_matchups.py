@@ -22,7 +22,6 @@ from fab_sideboard_companion.domain.rules import (
     new_rule_id,
 )
 from fab_sideboard_companion.importers.fabrary.deck import (
-    FabraryDeckError,
     deck_from_exports,
 )
 from fab_sideboard_companion.importers.fabrary.matchups import (
@@ -88,10 +87,30 @@ def test_unique_moniker_maps() -> None:
 
 
 def test_shared_moniker_asked() -> None:
-    """Two heroes are "Arakni"; "Dorinthea" is no moniker (a comma-less name is whole)."""
-    mapping = map_matchup_names(["Arakni", "Dorinthea", "Betsy"], HEROES)
-    assert mapping.mapped == ((2, key("Betsy, Skin in the Game")),)
-    assert mapping.unmapped == (0, 1)
+    """Two heroes are "Arakni": neither gets it."""
+    mapping = map_matchup_names(["Arakni", "Betsy"], HEROES)
+    assert mapping.mapped == ((1, key("Betsy, Skin in the Game")),)
+    assert mapping.unmapped == (0,)
+
+
+def test_unique_first_word_maps() -> None:
+    """Owner decision 6: a first word only one hero has maps ("Zyggy")."""
+    heroes = (*HEROES, make_card("Zyggy Starlight", Pitch.WHITE))
+    mapping = map_matchup_names(["Dorinthea", "zyggy", "Skin"], heroes)
+    assert mapping.mapped == (
+        (0, key("Dorinthea Ironsong")),
+        (1, key("Zyggy Starlight")),
+    )
+    assert mapping.unmapped == (2,)
+
+
+def test_shared_first_word_asked() -> None:
+    """Two heroes starting with "Dorinthea": the word is asked, full names map."""
+    heroes = (*HEROES, make_card("Dorinthea, Quicksilver Prodigy", Pitch.WHITE))
+    mapping = map_matchup_names(["Dorinthea", "Dorinthea Ironsong"], heroes)
+    assert mapping == HeroMapping(
+        mapped=((1, key("Dorinthea Ironsong")),), unmapped=(0,)
+    )
 
 
 def test_archetype_and_custom_asked() -> None:
@@ -144,10 +163,7 @@ ASKED = frozenset(
         "Fai and Cindra, Draconic",
         "Cindra First",
         "Cindra 2nd",
-        # Current rule: a comma-less hero name is used whole, never its first word.
-        "Zyggy",
-        "Jarl",
-        "Lyath",
+        # No CC-legal hero has these first words (owner decision 6).
         "Kassai",
         "Dash IO",
         # A Living Legend: not CC legal.
@@ -167,6 +183,10 @@ MAPPED = {
     "Rhinar": "Rhinar, Reckless Rampage",
     "Valda": "Valda, Seismic Impact",
     "Vynnset": "Vynnset, Iron Maiden",
+    # First words (owner decision 6).
+    "Zyggy": "Zyggy Starlight",
+    "Jarl": "Jarl Vetreiði",
+    "Lyath": "Lyath Goldmane, Vile Savant",
 }
 """Deck 1's names that map against the card data of 2026-11-15."""
 
@@ -206,6 +226,7 @@ BALL_BREAKER = CardKey("Ball Breaker")  # 1H
 LANTERN = CardKey("Arcane Lantern")  # off-hand
 SINK = CardKey("Sink Below", Pitch.RED)
 BLOOD = CardKey("Blood on Her Hands", Pitch.YELLOW)
+STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
 
 
 @pytest.fixture
@@ -425,18 +446,44 @@ def test_deck_card_lines_one_swap(draft_db: CardDatabase) -> None:
     assert (rule.priority, rule.name, rule.condition) == (0, "Kano", None)
 
 
-def test_pool_add_beyond_decklist_fails(draft_db: CardDatabase) -> None:
-    deck = draft_deck(draft_db, {HEAD: 1}, {LANTERN: 1})
-    lines = (change(+2, LANTERN), change(-1, TALISHAR), change(-1, HEAD))
-    with pytest.raises(FabraryDeckError) as info:
-        draft_matchup(fabrary_matchup(*lines), deck)
-    assert info.value.errors == (
-        "matchup 'Kano': adds 2x Arcane Lantern, but the sideboard has 1",
-        (
-            "matchup 'Kano': cuts 1x Talishar, the Lost Prince, but the main "
-            "equipment has 0"
-        ),
+def test_missing_card_line_left_out_with_warning(draft_db: CardDatabase) -> None:
+    """Owner decision 7: a card no longer in the decklist is left out."""
+    deck = draft_deck(draft_db, {HEAD: 1})
+    lines = (change(-1, SINK), change(+1, BLOOD), change(-1, STEELBLADE))
+    draft = drafted(deck, *lines, change(+1, LANTERN))
+    assert draft.actions == (ConcreteSwap.of({SINK: 1}, {BLOOD: 1}),)
+    assert draft.warnings == (
+        f"-1x {STEELBLADE}: {STEELBLADE} is no longer in the decklist; left out",
+        f"+1x {LANTERN}: {LANTERN} is no longer in the decklist; left out",
     )
+    matchup = draft.matchup(OPPONENT)
+    assert matchup.import_warnings == draft.warnings
+    assert matchup.fabrary_name == "Kano"
+
+
+def test_cut_beyond_main_reduced_with_warning(draft_db: CardDatabase) -> None:
+    deck = draft_deck(draft_db, {HEAD: 1}, {HEAD_B: 1})
+    draft = drafted(deck, change(-4, SINK), change(+2, BLOOD), change(-1, HEAD_B))
+    assert draft.actions == (ConcreteSwap.of({SINK: 3}, {BLOOD: 2}),)
+    assert draft.warnings == (
+        f"-4x {SINK}: main has only 3; cuts 3 instead",
+        f"-1x {HEAD_B}: main has no {HEAD_B}; left out",
+    )
+
+
+def test_add_beyond_sideboard_reduced_with_warning(draft_db: CardDatabase) -> None:
+    deck = draft_deck(draft_db, {ANOTHOS: 1}, {LANTERN: 1, BALL_BREAKER: 1})
+    lines = (change(+3, BLOOD), change(-1, ANOTHOS), change(+2, LANTERN))
+    draft = drafted(deck, *lines, change(+1, BALL_BREAKER))
+    assert draft.actions == (
+        ConcreteSwap.of({}, {BLOOD: 2}),
+        HandsChange(items=(BALL_BREAKER, LANTERN)),
+    )
+    assert draft.warnings == (
+        f"+3x {BLOOD}: the sideboard has only 2; adds 2 instead",
+        f"+2x {LANTERN}: the sideboard has only 1; adds 1 instead",
+    )
+    assert drafted(deck, change(+1, BLOOD)).warnings == ()
 
 
 def test_modular_change(draft_db: CardDatabase) -> None:
@@ -486,7 +533,9 @@ def test_note_goes_to_full_note(draft_db: CardDatabase) -> None:
     note = "Keep Sink Below for the second turn. Mulligan aggressively."
     draft = draft_matchup(fabrary_matchup(note=note), draft_deck(draft_db, {}))
     assert isinstance(draft, MatchupDraft)
-    assert draft.matchup(OPPONENT) == Matchup(hero=OPPONENT, full_note=note)
+    assert draft.matchup(OPPONENT) == Matchup(
+        hero=OPPONENT, full_note=note, fabrary_name="Kano"
+    )
 
 
 def test_rule_name_cut(draft_db: CardDatabase) -> None:

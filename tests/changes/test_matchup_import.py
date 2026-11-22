@@ -48,7 +48,10 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     SheetColumn,
 )
 from fab_sideboard_companion.store import plans, repo
-from fab_sideboard_companion.store.resolution import resolve_all
+from fab_sideboard_companion.store.resolution import (
+    LoadoutChoiceNeededError,
+    resolve_all,
+)
 
 if TYPE_CHECKING:
     from sqlmodel import Session
@@ -95,7 +98,7 @@ def make_deck(session: Session, db: CardDatabase, **zones: dict[CardKey, int]) -
         db,
         main=zones.get("main", {SINK: 2, STEELBLADE: 2, BLOOD: 2, HALA: 1}),
         side_cards=zones.get("side_cards", {SINK: 1}),
-        default_loadout={TALISHAR: 1},
+        default_loadout=zones.get("default_loadout", {TALISHAR: 1}),
         side_equipment=zones.get("side_equipment", {ANOTHOS: 1, BALL_BREAKER: 1}),
     )
     deck = repo.create_deck(
@@ -341,6 +344,72 @@ def test_stale_stage_refused(session: Session, db: CardDatabase) -> None:
         )
 
 
+def test_format_change_makes_the_stage_stale(
+    session: Session, db: CardDatabase
+) -> None:
+    deck_id = make_deck(session, db)
+    staged = stage(session, db, deck_id)
+    repo.update_deck(session, repo.get_deck(session, deck_id), deck_format=Format.SAGE)
+    session.commit()
+    with pytest.raises(StaleMatchupImportError, match="or format"):
+        confirm_matchup_import(
+            session, db, staged, hero_answers={1: []}, loadout_answers={}
+        )
+
+
+def test_cleared_choice_is_stale_not_a_missing_choice(
+    session: Session, db: CardDatabase
+) -> None:
+    """The snapshot is compared before the default loadout is derived."""
+    deck_id = make_deck(
+        session, db, default_loadout={TALISHAR: 1, ANOTHOS: 1}, side_equipment={}
+    )
+    deck = repo.get_deck(session, deck_id)
+    repo.set_loadout_choice(session, deck, {TALISHAR: 1})
+    session.commit()
+    staged = stage(session, db, deck_id, block("Bravo", *SWAP))
+    repo.set_loadout_choice(session, repo.get_deck(session, deck_id), None)
+    session.commit()
+    with pytest.raises(StaleMatchupImportError):
+        confirm_matchup_import(session, db, staged, hero_answers={}, loadout_answers={})
+    with pytest.raises(LoadoutChoiceNeededError):
+        stage(session, db, deck_id, block("Bravo", *SWAP))
+
+
+def test_rerun_after_a_sync_dropped_a_used_card(
+    session: Session, db: CardDatabase
+) -> None:
+    """Matchups skipped as already there are not checked; the others still are."""
+    deck_id = make_deck(session, db)
+    imported = (block("Bravo", *SWAP), block("Gravy Bones", change(+1, ANOTHOS)))
+    confirm_matchup_import(
+        session,
+        db,
+        stage(session, db, deck_id, *imported),
+        hero_answers={},
+        loadout_answers={},
+    )
+    session.commit()
+    without_blood = DeckList(
+        DORINTHEA,
+        db,
+        main={SINK: 2, STEELBLADE: 2, HALA: 1},
+        side_cards={SINK: 1},
+        default_loadout={TALISHAR: 1},
+        side_equipment={ANOTHOS: 1, BALL_BREAKER: 1},
+    )
+    repo.add_version(session, repo.get_deck(session, deck_id), without_blood)
+    session.commit()
+    again = stage(session, db, deck_id, *imported)
+    assert [(s.hero, s.why) for s in again.skipped] == [
+        (BRAVO, ALREADY_THERE),
+        (GRAVY, ALREADY_THERE),
+    ]
+    # A matchup that would be imported still stops the stage (current rule).
+    with pytest.raises(MatchupImportError, match="not in the deck's newest"):
+        stage(session, db, deck_id, *imported, block("Aggro", *SWAP))
+
+
 def test_loadout_answer_used(session: Session, db: CardDatabase) -> None:
     """Two added weapons that can't share the hands: asked, then answered."""
     deck_id = make_deck(session, db)
@@ -434,15 +503,18 @@ def test_import_from_pdf_fixture(
     assert all(item.draft is not None for item in staged.ready)
     pdf = parsed.pdf
     assert pdf is not None
-    dash = [h for h in staged.offered if h.name.startswith("Dash")]
+    # Drafts are hero-agnostic: "Dash IO" goes to any hero not otherwise used.
+    used = {item.hero for item in staged.ready}
+    stand_in = next(hero for hero in staged.offered if hero not in used)
     answers = {
-        q.index: dash[:1] if q.name == "Dash IO" else [] for q in staged.hero_questions
+        q.index: [stand_in] if q.name == "Dash IO" else []
+        for q in staged.hero_questions
     }
     result = confirm_matchup_import(
         session, db, staged, hero_answers=answers, loadout_answers={}
     )
     session.commit()
-    assert len(result.created) == len(staged.ready) + len(dash[:1])
+    assert len(result.created) == len(staged.ready) + 1
     rules = {rule.hero: rule for rule in deck_rules(session, deck_id)}
 
     def loadout(hero: str) -> tuple[object, ...]:
@@ -460,14 +532,18 @@ def test_import_from_pdf_fixture(
         assert betsy_head == [ZoneChange(zone=EquipZone.HEAD, item=providence)]
     reflection = ZoneChange(zone=EquipZone.HEAD, item=CardKey("Crown of Reflection"))
     assert reflection in loadout("Oscilio, Forked Continuum")
-    if dash:
-        assert ZoneChange(zone=EquipZone.ARMS, item=None) in loadout(dash[0].name)
+    assert loadout(stand_in.name) == (
+        ZoneChange(zone=EquipZone.ARMS, item=None),
+        ZoneChange(zone=EquipZone.LEGS, item=CardKey("Phantasmal Footsteps")),
+        HandsChange(items=(CardKey("Iris of Reality"),)),
+    )
     by_name = {matchup.name: matchup for matchup in pdf.matchups}
     hero_names = {item.hero: item.name for item in staged.ready}
+    hero_names[stand_in] = "Dash IO"
     results = resolve_all(session, deck_id, db, today=TODAY)
     assert {r.matchup.hero for r in results} == set(result.created)
     for found in results:
-        name = hero_names.get(found.matchup.hero, "Dash IO")
+        name = hero_names[found.matchup.hero]
         source = by_name[name]
         assert found.status is MatchupStatus.NEEDS_ATTENTION, name
         errors = [f for f in found.resolved.config.flags if f.level is FlagLevel.ERROR]

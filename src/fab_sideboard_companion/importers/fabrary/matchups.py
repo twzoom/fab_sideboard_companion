@@ -388,9 +388,12 @@ def _pool_loadout(
         derived = derive_default(pool, cards, hero, settler.chosen)
         if isinstance(derived, DerivedLoadout) and not derived.dropped:
             return derived.loadout
-    result = derive_default(pool, cards, hero)
-    if isinstance(result, DerivedLoadout):  # unreachable: a tie means a conflict
-        return result.loadout
+    match derive_default(pool, cards, hero):
+        case NeedsChoice() as result:
+            pass
+        case _:  # a tie in a slot always means a conflict in the pool
+            msg = "a slot tie without a conflict in the pool"
+            raise AssertionError(msg)
     contested = {key for conflict in result.options for key in conflict.candidates}
     fixed = tuple(k for k in sorted(settler.chosen.elements()) if k not in contested)
     return LoadoutQuestion("", result.options, fixed)

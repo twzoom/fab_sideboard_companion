@@ -50,6 +50,7 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.enums import Format
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.importers import ParsedExports
     from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
@@ -131,6 +132,7 @@ class StagedMatchupImport:
     deck_id: int
     version_id: int
     loadout_choice: tuple[tuple[CardKey, int], ...] | None
+    format: Format
     card_db_version: str | None
     matchups: tuple[FabraryMatchup, ...]
     ready: tuple[ReadyMatchup, ...]
@@ -148,22 +150,26 @@ class MatchupImportResult:
     skipped: tuple[SkippedMatchup, ...]
 
 
+type _Snapshot = tuple[int, tuple[tuple[CardKey, int], ...] | None, Format]
+"""The deck's newest version id, stored loadout choice and format."""
+
+
 @dataclass(frozen=True, slots=True)
 class _Deck:
     """The deck as loaded for a stage or a confirm."""
 
     deck: Deck
     draft_deck: DraftDeck
-    version_id: int
-    choice: tuple[tuple[CardKey, int], ...] | None
+    snapshot: _Snapshot
 
 
-def _load(session: Session, database: CardDatabase, deck_id: int) -> _Deck:
-    """Load the deck's newest decklist and default loadout.
+def _open(
+    session: Session, database: CardDatabase, deck_id: int
+) -> tuple[Deck, _Snapshot]:
+    """Return the deck and its stale-check snapshot.
 
     Raises:
         MatchupImportError: no such deck, or another card data version.
-        LoadoutChoiceNeededError: the default loadout needs a choice first.
 
     """
     try:
@@ -176,6 +182,24 @@ def _load(session: Session, database: CardDatabase, deck_id: int) -> _Deck:
             f"{database.version}; sync the deck first"
         )
         raise MatchupImportError([msg])
+    choice = decode_choice(deck.default_loadout_choice)
+    snapshot = (
+        repo.latest_version_id(session, deck),
+        None if choice is None else tuple(sorted(choice.items())),
+        deck.format,
+    )
+    return deck, snapshot
+
+
+def _prepare(
+    session: Session, database: CardDatabase, deck: Deck, snapshot: _Snapshot
+) -> _Deck:
+    """Load the deck's newest decklist and default loadout.
+
+    Raises:
+        LoadoutChoiceNeededError: the default loadout needs a choice first.
+
+    """
     decklist = repo.latest_version(session, deck, database)
     choice = decode_choice(deck.default_loadout_choice)
     derived = derive_default(decklist.default_loadout, database, decklist.hero, choice)
@@ -185,21 +209,20 @@ def _load(session: Session, database: CardDatabase, deck_id: int) -> _Deck:
             "be imported"
         )
         raise LoadoutChoiceNeededError(msg)
-    return _Deck(
-        deck=deck,
-        draft_deck=DraftDeck(decklist, derived.loadout, database, deck.format),
-        version_id=repo.latest_version_id(session, deck),
-        choice=None if choice is None else tuple(sorted(choice.items())),
-    )
+    draft_deck = DraftDeck(decklist, derived.loadout, database, deck.format)
+    return _Deck(deck, draft_deck, snapshot)
 
 
-def _not_in_decklist(matchups: Sequence[FabraryMatchup], loaded: _Deck) -> list[str]:
+def _not_in_decklist(
+    matchups: Sequence[FabraryMatchup], indexes: Iterable[int], loaded: _Deck
+) -> list[str]:
     keys = loaded.draft_deck.decklist.card_keys
     return [
-        f"matchup {matchup.name!r}: '{change.action}{change.count}x {change.key}': "
-        "the card is not in the deck's newest decklist (sync the deck first)"
-        for matchup in matchups
-        for change in matchup.changes
+        f"matchup {matchups[index].name!r}: '{change.action}{change.count}x "
+        f"{change.key}': the card is not in the deck's newest decklist (sync the "
+        "deck first)"
+        for index in indexes
+        for change in matchups[index].changes
         if change.key not in keys
     ]
 
@@ -232,15 +255,17 @@ def stage_matchup_import(
     Raises:
         MatchupImportError: no PDF, another hero than the deck's, a change
             line naming a card the deck's newest decklist lacks, or a
-            matchup the pool can't take (``draft_matchup``); a missing deck or
-            card data of another version.
+            matchup the pool can't take (``draft_matchup``), for any matchup
+            not skipped as already there; a missing deck or card data of
+            another version.
         LoadoutChoiceNeededError: the deck's default loadout needs a choice.
 
     """
     if parsed.pdf is None:
         msg = "The matchup import needs a decklist registration pdf"
         raise MatchupImportError([msg])
-    loaded = _load(session, database, deck_id)
+    deck, snapshot = _open(session, database, deck_id)
+    loaded = _prepare(session, database, deck, snapshot)
     hero = loaded.draft_deck.decklist.hero
     if parsed.hero_key != hero:
         msg = (
@@ -252,23 +277,28 @@ def stage_matchup_import(
         matchups = build_deck(database, parsed).matchups
     except ImportFailedError as error:
         raise MatchupImportError(error.problems) from error
-    problems = _not_in_decklist(matchups, loaded)
-    if problems:
-        raise MatchupImportError(problems)
-    drafts = _drafts(matchups, loaded, {}, range(len(matchups)), problems)
-    if problems:
-        raise MatchupImportError(problems)
     taken = {matchup.hero for matchup in plans.list_matchups(session, loaded.deck)}
     heroes = database.heroes(loaded.deck.format)
     mapping = map_matchup_names([m.name for m in matchups], heroes)
+    skipped = [
+        SkippedMatchup(index, matchups[index].name, key, ALREADY_THERE)
+        for index, key in mapping.mapped
+        if key in taken
+    ]
+    # Matchups skipped as already there are not checked: a sync since the
+    # first import may have dropped a card they used.
+    wanted = sorted(set(range(len(matchups))) - {item.index for item in skipped})
+    problems = _not_in_decklist(matchups, wanted, loaded)
+    if problems:
+        raise MatchupImportError(problems)
+    drafts = _drafts(matchups, loaded, {}, wanted, problems)
+    if problems:
+        raise MatchupImportError(problems)
     shared = dict(mapping.shared)
     ready: list[ReadyMatchup] = []
-    skipped: list[SkippedMatchup] = []
     for index, key in mapping.mapped:
         name = matchups[index].name
-        if key in taken:
-            skipped.append(SkippedMatchup(index, name, key, ALREADY_THERE))
-        else:
+        if key not in taken:
             draft = drafts[index]
             ready.append(
                 ReadyMatchup(
@@ -285,11 +315,11 @@ def stage_matchup_import(
         )
         for index in mapping.unmapped
     )
-    wanted = {item.index for item in ready} | {q.index for q in questions}
     return StagedMatchupImport(
         deck_id=deck_id,
-        version_id=loaded.version_id,
-        loadout_choice=loaded.choice,
+        version_id=snapshot[0],
+        loadout_choice=snapshot[1],
+        format=snapshot[2],
         card_db_version=database.version,
         matchups=matchups,
         ready=tuple(ready),
@@ -297,7 +327,7 @@ def stage_matchup_import(
         loadout_questions=tuple(
             MatchupLoadoutQuestion(index, draft)
             for index, draft in sorted(drafts.items())
-            if index in wanted and isinstance(draft, LoadoutQuestion)
+            if isinstance(draft, LoadoutQuestion)
         ),
         skipped=tuple(sorted(skipped, key=lambda item: item.index)),
         offered=tuple(hero.key for hero in heroes if hero.key not in taken),
@@ -313,14 +343,14 @@ def _check_current(
             f"not {database.version}; stage it again"
         )
         raise StaleMatchupImportError([msg])
-    loaded = _load(session, database, staged.deck_id)
-    if (loaded.version_id, loaded.choice) != (staged.version_id, staged.loadout_choice):
+    deck, snapshot = _open(session, database, staged.deck_id)
+    if snapshot != (staged.version_id, staged.loadout_choice, staged.format):
         msg = (
-            f"{loaded.deck.name} changed since this import was staged (a newer "
-            "version or another loadout choice); stage it again"
+            f"{deck.name} changed since this import was staged (a newer "
+            "version, another loadout choice or format); stage it again"
         )
         raise StaleMatchupImportError([msg])
-    return loaded
+    return _prepare(session, database, deck, snapshot)
 
 
 def _check_answered(

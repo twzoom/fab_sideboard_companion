@@ -57,6 +57,9 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
   -> answers keyed by PDF index -> `confirm_matchup_import` (every check before the first write, never commits).
   Re-running only fills heroes without a matchup: mapped names whose hero has one are `skipped`, questions offer only
   heroes without one (`offered`), a hero that got a matchup since the stage is skipped, never a
-  `DuplicateMatchupError`. Stale check: the deck's newest version id, loadout choice and the card data version.
-  Change lines must name cards of the deck's newest decklist (sync first); the default loadout must not need a choice
-  (`LoadoutChoiceNeededError`). Several heroes for one matchup get rule copies with new ids.
+  `DuplicateMatchupError`. Stale check: the deck's newest version id, loadout choice, format and the card data
+  version, compared before the default loadout is derived. Current rule (owner question pending): change lines of
+  every matchup that would be imported must name cards of the deck's newest decklist and fit its pool, else the
+  whole stage stops (sync first); matchups skipped as already there are not checked (a sync may have dropped their
+  cards). The default loadout must not need a choice (`LoadoutChoiceNeededError`). Several heroes for one matchup
+  get rule copies with new ids.

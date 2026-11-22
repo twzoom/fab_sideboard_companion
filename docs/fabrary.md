@@ -237,8 +237,9 @@ When creating a matchup, Fabrary offers a hero, a class, an archetype ("Aggro" /
 Decklist registration pdf only has the name. In Deck 1: hero full names ("Arakni, Huntsman"), hero short names ("Hala", "Zyggy"), an
 archetype ("Aggro"), several heroes plus a talent ("Fai and Cindra, Draconic"), and turn-order variants of one hero
 ("Cindra First", "Cindra 2nd"). Mapping (owner decision): match a full hero name, else a unique moniker (text before
-the comma) among the heroes legal in the deck's format; anything else is asked, and the user picks **one or more**
-heroes for that matchup (or skips it).
+the comma) or first word ("Zyggy" for Zyggy Starlight; owner decision 6) among the heroes legal in the deck's format;
+anything else is asked, and the user picks **one or more** heroes for that matchup (or skips it). Each imported
+matchup stores its Fabrary name; a re-run skips the names stored before (owner decision 8).
 
 Observed (2026-11-17): an export's archetype matchups were named "Aggro???", "Fatigue???" and "Midrange???" (literal
 `?`, probably an icon the PDF font can't print). They are kept as written and go to the hero-choice list like any

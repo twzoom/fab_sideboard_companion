@@ -303,3 +303,68 @@ class Confirmed:
     deck_name: str
     is_new: bool
     version_added: bool
+
+
+# --- Matchup import (#18) -------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class MatchupLine:
+    """A Fabrary matchup's summary line: turn order, cards, changes, note.
+
+    ``changes`` are the signed change lines (the screen draws the cards with
+    the pitch setting); ``note`` is ``""`` without one.
+    """
+
+    turn_order: str
+    cards: str
+    changes: tuple[tuple[int, CardKey], ...]
+    note: str
+
+
+@dataclass(frozen=True)
+class ReadyRow:
+    """One row of the import screen's Ready table (plain text cells)."""
+
+    index: int
+    matchup: str
+    hero: str
+    turn_order: str
+    cards: str
+    changes: str
+    warnings: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class EquipmentPick:
+    """The answer state of one matchup's loadout question.
+
+    ``choice`` is the whole pool loadout (fixed items + one pick per conflict)
+    once every conflict is picked and it fits; ``problem`` says why it doesn't.
+    """
+
+    index: int
+    choice: dict[CardKey, int] | None = None
+    problem: str | None = None
+
+
+@dataclass(frozen=True)
+class MatchupImportView:
+    """What the import screen shows and whether Import can run.
+
+    ``duplicates`` maps a question's index to the warning under it (a hero
+    picked for two names); ``blockers`` say why Import is disabled.
+    """
+
+    caption: str
+    ready: tuple[ReadyRow, ...]
+    duplicates: dict[int, str]
+    picks: tuple[EquipmentPick, ...]
+    import_count: int
+    blockers: tuple[str, ...]
+    nothing_new: bool
+
+    @property
+    def can_import(self) -> bool:
+        """Return whether "Import N matchups" is enabled."""
+        return not self.blockers and self.import_count > 0

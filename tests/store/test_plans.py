@@ -31,6 +31,7 @@ from fab_sideboard_companion.store.models import (
     CoreCardRow,
     Deck,
     DisabledRuleRow,
+    ImportWarningRow,
     MatchupRow,
     OpponentTagRow,
     PairAckRow,
@@ -138,6 +139,8 @@ def full_matchup() -> Matchup:
         full_note="\nLine one\r\nLine two\t ",
         fat_deck=True,
         acknowledged_fingerprints=frozenset({PRINT_1}),
+        fabrary_name="Kano 2nd",
+        import_warnings=("-2x Zeta: left out", "+1x Alpha: adds 0"),  # order kept
     )
 
 
@@ -190,6 +193,7 @@ def test_nothing_is_committed(session: Session, card_db: CardDatabase) -> None:
         MatchupRow,
         DisabledRuleRow,
         AckFingerprintRow,
+        ImportWarningRow,
         PairAckRow,
     ):
         assert session.exec(select(table)).all() == []
@@ -344,6 +348,8 @@ def test_save_matchup_replaces_sets(session: Session, card_db: CardDatabase) -> 
         turn_order=None,
         short_note="",
         fat_deck=False,
+        fabrary_name=None,
+        import_warnings=("only one",),
     )
     save_matchup(session, deck, changed)
     session.commit()
@@ -358,6 +364,7 @@ def test_delete_matchup(session: Session, card_db: CardDatabase) -> None:
     assert list_matchups(session, deck) == []
     assert session.exec(select(DisabledRuleRow)).all() == []
     assert session.exec(select(AckFingerprintRow)).all() == []
+    assert session.exec(select(ImportWarningRow)).all() == []
     assert len(list_rules(session, deck)) == 2
     with pytest.raises(MatchupNotFoundError):
         delete_matchup(session, deck, KANO)

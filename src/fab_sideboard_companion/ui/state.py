@@ -10,12 +10,14 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion.changes.matchup_import import StagedMatchupImport
 from fab_sideboard_companion.changes.sync import DeckChoice, StagedSync, SyncTarget
 from fab_sideboard_companion.domain.enums import PdfSplitMode, PitchDisplay
 from fab_sideboard_companion.importers import ParsedExports
 from fab_sideboard_companion.ui.models import WornState
 
 if TYPE_CHECKING:
+    from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.ui.models import Counts
 
 
@@ -27,6 +29,8 @@ class Page(StrEnum):
     IMPORT = "import"
     CHOICE = "choice"
     REVIEW = "review"
+    MATCHUP_IMPORT = "matchup_import"
+    """The Fabrary matchup import screen of the open deck (#18)."""
 
 
 class Flash(StrEnum):
@@ -66,6 +70,34 @@ PITCH_DISPLAY = "pitch_display"
 CHOSEN_TARGET = "chosen_target"
 SPLIT_CHOICE = "split_choice"
 """The PDF split mode picked in the review (a ``PdfSplitMode``); saved only on confirm."""
+
+MATCHUP_OFFER = "matchup_offer"
+"""``(deck_id, ParsedExports)``: the new deck's PDF matchups offered for import."""
+MATCHUP_STAGE = "matchup_stage"
+"""The staged matchup import (``StagedMatchupImport``)."""
+MATCHUP_PARSED = "matchup_parsed"
+"""The parsed exports the matchup import was staged from (to stage again)."""
+MATCHUP_STAGE_COUNT = "matchup_stage_count"
+"""Counts stages: part of every ``mi_*`` widget key, so a new stage starts fresh."""
+MATCHUP_PICKS = "matchup_picks"
+"""Equipment picks per matchup index: ``{index: {subject: CardKey}}``."""
+MATCHUP_ERROR = "matchup_error"
+"""``(reason, problems)`` of a matchup import that could not be staged."""
+MATCHUP_STALE = "matchup_stale"
+MATCHUP_CONFIRM_ERROR = "matchup_confirm_error"
+MATCHUP_UPLOAD_VERSION = "matchup_upload_version"
+MATCHUP_WIDGET_PREFIX = "mi_"
+
+_MATCHUP_KEYS = (
+    MATCHUP_STAGE,
+    MATCHUP_PARSED,
+    MATCHUP_PICKS,
+    MATCHUP_STALE,
+    MATCHUP_CONFIRM_ERROR,
+    MATCHUP_ERROR,
+)
+"""The matchup import's keys. Not flow keys: the offer and the stage must
+outlive ``drop_flow`` (it runs when the deck that offers them is created)."""
 
 _FLOW_KEYS = (
     IMPORT_ERROR,
@@ -123,6 +155,52 @@ def open_deck(deck_id: int | None) -> None:
 def drop_flow() -> None:
     """Forget the import flow: parsed exports, choice, stage, edits, picks."""
     for key in _FLOW_KEYS:
+        st.session_state.pop(key, None)
+
+
+def matchup_offer(deck_id: int) -> ParsedExports | None:
+    """Return the parsed exports offered for ``deck_id``'s matchup import."""
+    offer = get(MATCHUP_OFFER)
+    if isinstance(offer, tuple) and offer[0] == deck_id:
+        found = offer[1]
+        return found if isinstance(found, ParsedExports) else None
+    return None
+
+
+def drop_matchup_offer() -> None:
+    """Forget the offer (Not now, another deck, a new import, delete)."""
+    st.session_state.pop(MATCHUP_OFFER, None)
+
+
+def matchup_stage() -> StagedMatchupImport | None:
+    """Return the staged matchup import."""
+    return _typed(MATCHUP_STAGE, StagedMatchupImport)
+
+
+def matchup_key(*parts: object) -> str:
+    """Return an ``mi_`` widget key of the current stage."""
+    count = get(MATCHUP_STAGE_COUNT, 0)
+    return "_".join(
+        [f"{MATCHUP_WIDGET_PREFIX}{parts[0]}", str(count), *map(str, parts[1:])]
+    )
+
+
+def matchup_picks() -> dict[int, dict[str, CardKey]]:
+    """Return the equipment picks of the staged matchup import (editable)."""
+    picks = _typed(MATCHUP_PICKS, dict)
+    if picks is None:
+        picks = {}
+        put(MATCHUP_PICKS, picks)
+    return picks
+
+
+def drop_matchup_import() -> None:
+    """Forget the matchup import: the stage, picks and every ``mi_*`` widget."""
+    for key in _MATCHUP_KEYS:
+        st.session_state.pop(key, None)
+    for key in [
+        k for k in st.session_state if str(k).startswith(MATCHUP_WIDGET_PREFIX)
+    ]:
         st.session_state.pop(key, None)
 
 

@@ -39,6 +39,7 @@ from fab_sideboard_companion.store.models import (
     AckFingerprintRow,
     CoreCardRow,
     DisabledRuleRow,
+    ImportWarningRow,
     MatchupRow,
     OpponentTagRow,
     PairAckRow,
@@ -253,11 +254,12 @@ def _write_matchup(
     row.short_note = matchup.short_note
     row.full_note = matchup.full_note
     row.fat_deck = matchup.fat_deck
+    row.fabrary_name = matchup.fabrary_name
     session.add(row)
     session.flush()
     matchup_id = flushed_id(row)
     if replace_sets:
-        for table in (DisabledRuleRow, AckFingerprintRow):
+        for table in (DisabledRuleRow, AckFingerprintRow, ImportWarningRow):
             session.exec(delete(table).where(col(table.matchup_id) == matchup_id))
     session.add_all(
         DisabledRuleRow(matchup_id=matchup_id, rule_id=rule_id)
@@ -266,6 +268,10 @@ def _write_matchup(
     session.add_all(
         AckFingerprintRow(matchup_id=matchup_id, fingerprint=fingerprint)
         for fingerprint in sorted(matchup.acknowledged_fingerprints)
+    )
+    session.add_all(
+        ImportWarningRow(matchup_id=matchup_id, position=position, message=message)
+        for position, message in enumerate(matchup.import_warnings)
     )
     session.flush()
 
@@ -318,6 +324,11 @@ def _load_matchup(session: Session, row: MatchupRow) -> Matchup:
             AckFingerprintRow.matchup_id == matchup_id
         )
     ).all()
+    warnings = session.exec(
+        select(ImportWarningRow.message)
+        .where(ImportWarningRow.matchup_id == matchup_id)
+        .order_by(col(ImportWarningRow.position))
+    ).all()
     return Matchup(
         hero=CardKey(row.hero_name),
         disabled_rule_ids=frozenset(disabled),
@@ -326,6 +337,8 @@ def _load_matchup(session: Session, row: MatchupRow) -> Matchup:
         full_note=row.full_note,
         fat_deck=row.fat_deck,
         acknowledged_fingerprints=frozenset(prints),
+        fabrary_name=row.fabrary_name,
+        import_warnings=tuple(warnings),
     )
 
 

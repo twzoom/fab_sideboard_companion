@@ -6,6 +6,20 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.decklist import DeckList
+from fab_sideboard_companion.domain.enums import Format, Pitch
+from fab_sideboard_companion.importers import ParsedExports
+from fab_sideboard_companion.importers.fabrary.pdf import (
+    ChangeAction,
+    FabraryMatchup,
+    FabraryPdfExport,
+    MatchupChange,
+    PdfCardLine,
+    PdfTurnOrder,
+    SheetColumn,
+)
+from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.ui import services
 
 if TYPE_CHECKING:
@@ -13,6 +27,7 @@ if TYPE_CHECKING:
     from types import SimpleNamespace
 
     from sqlalchemy import Engine
+    from sqlmodel import Session
 
 SAMPLE_VERSION = "sample-1"
 
@@ -75,3 +90,87 @@ def text_export() -> Callable[..., str]:
     resolve imports between test modules (no import root for ``tests``).
     """
     return _text_export
+
+
+_DORINTHEA = CardKey("Dorinthea Ironsong")
+_SINK = CardKey("Sink Below", Pitch.RED)
+_STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
+_BLOOD = CardKey("Blood on Her Hands", Pitch.YELLOW)
+_SHEET: list[tuple[int, str, SheetColumn]] = [
+    (1, "Talishar, the Lost Prince", SheetColumn.EQUIPMENT),
+    (1, "Anothos", SheetColumn.EQUIPMENT),
+    (1, "Ball Breaker", SheetColumn.EQUIPMENT),
+    (3, "Sink Below", SheetColumn.WHITE_OR_RED),
+    (1, "Hala Goldenhelm", SheetColumn.WHITE_OR_RED),
+    (2, "Glistening Steelblade", SheetColumn.YELLOW),
+    (2, "Blood on Her Hands", SheetColumn.YELLOW),
+]
+
+
+def _block(
+    name: str,
+    *changes: tuple[int, CardKey],
+    turn_order: PdfTurnOrder = PdfTurnOrder.NO_PREFERENCE,
+    note: str = "",
+    size: int = 7,
+) -> FabraryMatchup:
+    return FabraryMatchup(
+        name=name,
+        turn_order=turn_order,
+        deck_size=size,
+        changes=tuple(
+            MatchupChange(
+                key=key,
+                count=abs(delta),
+                action=ChangeAction.ADD if delta > 0 else ChangeAction.REMOVE,
+            )
+            for delta, key in changes
+        ),
+        note=note,
+    )
+
+
+@pytest.fixture(scope="session")
+def matchup_block() -> Callable[..., FabraryMatchup]:
+    """Return a builder of a PDF matchup block: ``(name, (+1, key), ..., note=)``."""
+    return _block
+
+
+def _parsed_pdf(*matchups: FabraryMatchup) -> ParsedExports:
+    lines = tuple(
+        PdfCardLine(name=name, count=count, column=column, page=1, line=number)
+        for number, (count, name, column) in enumerate(_SHEET, start=1)
+    )
+    pdf = FabraryPdfExport(hero=_DORINTHEA.name, lines=lines, matchups=matchups)
+    return ParsedExports(
+        text=None, pdf=pdf, hero=_DORINTHEA.name, deck_link=None, hero_key=_DORINTHEA
+    )
+
+
+@pytest.fixture(scope="session")
+def matchup_pdf() -> Callable[..., ParsedExports]:
+    """Return a builder of the parsed decklist registration pdf of the sample deck."""
+    return _parsed_pdf
+
+
+@pytest.fixture
+def matchup_deck(session: Session, db: CardDatabase) -> int:
+    """Save the sample Dorinthea deck (one Sink Below in the sideboard); return its id."""
+    decklist = DeckList(
+        _DORINTHEA,
+        db,
+        main={_SINK: 2, _STEELBLADE: 2, _BLOOD: 2, CardKey("Hala Goldenhelm"): 1},
+        side_cards={_SINK: 1},
+        default_loadout={CardKey("Talishar, the Lost Prince"): 1},
+        side_equipment={CardKey("Anothos"): 1, CardKey("Ball Breaker"): 1},
+    )
+    deck = repo.create_deck(
+        session,
+        name="Dori",
+        deck_format=Format.CC,
+        decklist=decklist,
+        card_db_version=SAMPLE_VERSION,
+    )
+    session.commit()
+    assert deck.id is not None
+    return deck.id

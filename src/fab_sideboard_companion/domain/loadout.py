@@ -845,6 +845,39 @@ def choice_conflicts(
     return tuple(_conflicts(placement, cards, hero))
 
 
+def maximal_selections(
+    items: LoadoutChoice, cards: CardDatabase, hero: CardKey
+) -> tuple[Counter[CardKey], ...]:
+    """Return every inclusion-maximal selection of ``items`` that fits ``hero``.
+
+    A selection is a sub-multiset of ``items`` whose items fit the slots all
+    at once (``choice_conflicts`` is empty); it is maximal when no other such
+    selection holds it plus more. Several maximal selections mean a real
+    choice (two head pieces, a 2H weapon or two 1H ones); one means the items
+    settle themselves, as in ``derive_default``. The empty selection is
+    returned only when nothing fits at all. Sorted by their sorted keys.
+    A legal loadout holds at most one item per zone plus the hand items, so
+    only selections up to that size are tried.
+
+    Raises:
+        DefaultLoadoutError: counts below 1 or keys that are not loadout items.
+        UnknownCardError: unknown cards.
+        ValueError: ``hero`` is not a hero.
+
+    """
+    counts = _counts(items, "items")
+    _place(counts, cards)  # rejects keys that are not loadout items
+    cap = len(EquipZone) + slot_rules(cards.get(hero)).weapon_zones + 1
+    legal: list[Counter[CardKey]] = []
+    for size in range(min(cap, counts.total()) + 1):
+        for combo in itertools.combinations_with_replacement(sorted(counts), size):
+            pick = Counter(combo)
+            if pick <= counts and not _conflicts(_place(pick, cards), cards, hero):
+                legal.append(pick)
+    maximal = [s for s in legal if not any(s != t and s <= t for t in legal)]
+    return tuple(sorted(maximal, key=lambda s: sorted(s.elements())))
+
+
 def place(loadout: Loadout, key: CardKey, cards: CardDatabase) -> Loadout:
     """Return ``loadout`` with ``key`` added where its card data puts it.
 

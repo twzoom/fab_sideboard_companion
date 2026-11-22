@@ -66,7 +66,9 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   (checked on load); no scope/priority columns. Edit a rule by updating its JSON in place: delete + re-insert (or
   `INSERT OR REPLACE`) would cascade away its disabled-set and pair rows. Replace a set of rows with a bulk
   `session.exec(delete(...))` first (the unit of work inserts before it deletes). Rule ids are global (the PK): a rule
-  id of another deck is refused. Stored values are re-validated on load (domain errors).
+  id of another deck is refused. Stored values are re-validated on load (domain errors). Migration `0006`: nullable
+  `matchuprow.fabrary_name` (plain `add_column`) and child table `importwarningrow` (`position` from 0, cascades
+  from `matchuprow`, replaced with the matchup's sets).
 - Resolve service (`store/resolution.py`): read only, never writes; store may import engine, never the reverse.
   Stored rankings can be stale against the newest version: it resolves with `current_tags` (synced in memory,
   not written back). Known limit: a card that leaves and returns with no tag save in between keeps its stored

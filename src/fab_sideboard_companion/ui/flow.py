@@ -6,21 +6,28 @@ errors and leaves the next screen and its message in the session state.
 
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.changes.matchup_import import (
+    MatchupImportError,
+    StaleMatchupImportError,
+)
 from fab_sideboard_companion.changes.sync import (
     DeckChoice,
     StaleSyncError,
     SyncError,
 )
-from fab_sideboard_companion.importers import ImportFailedError
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.importers import ImportFailedError, ParsedExports
+from fab_sideboard_companion.store.resolution import LoadoutChoiceNeededError
+from fab_sideboard_companion.ui import services, state, views
 from fab_sideboard_companion.ui.state import Flash, Page
 
 if TYPE_CHECKING:
+    from fab_sideboard_companion.changes.matchup_import import StagedMatchupImport
     from fab_sideboard_companion.changes.sync import StagedSync, SyncTarget
+    from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import PdfSplitMode
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
-    from fab_sideboard_companion.ui.models import DroppedFile
+    from fab_sideboard_companion.ui.models import DroppedFile, MatchupImportView
 
 
 def _failed(error: ImportFailedError) -> None:
@@ -30,6 +37,7 @@ def _failed(error: ImportFailedError) -> None:
 
 def read_exports(text: str | None, dropped: DroppedFile | None) -> None:
     """Parse the inputs, then pick the target: a choice, or straight to the review."""
+    state.drop_matchup_offer()
     try:
         parsed = services.parse_inputs(text, dropped)
     except ImportFailedError as error:
@@ -118,7 +126,12 @@ def confirm(
     decklist: DeckList | None,
     loadout_choice: LoadoutChoice | None,
 ) -> None:
-    """Confirm the review; on success open the deck with a one-time message."""
+    """Confirm the review; on success open the deck with a one-time message.
+
+    A new deck from exports with a PDF that has matchups gets the matchup
+    import offer (Board A), set after the deck is opened (``drop_flow``).
+    """
+    parsed = state.parsed()
     try:
         result = services.confirm_sync(staged, decklist, loadout_choice)
     except StaleSyncError as error:
@@ -138,9 +151,112 @@ def confirm(
     state.flash(Flash.SUCCESS, message)
     state.drop_flow()
     state.open_deck(result.deck_id)
+    if result.is_new and parsed is not None and parsed.pdf and parsed.pdf.matchups:
+        state.put(state.MATCHUP_OFFER, (result.deck_id, parsed))
 
 
 def cancel() -> None:
     """Drop the parsed exports and the stage; back to the open deck or the list."""
     state.drop_flow()
+    state.go(Page.HOME)
+
+
+# --- Matchup import (#18) -------------------------------------------------------
+
+
+def _matchup_failed(reason: str, problems: tuple[str, ...] = ()) -> None:
+    state.put(state.MATCHUP_ERROR, (reason, problems))
+    state.go(Page.HOME)
+
+
+def stage_matchups(deck_id: int, parsed: ParsedExports) -> None:
+    """Stage the PDF's matchups for the deck and open the import screen.
+
+    The hero pickers' preselection is written to the session once here
+    (never as a widget default). A failure is shown in Deck settings.
+    """
+    state.put(state.MATCHUP_ERROR, None)
+    try:
+        staged = services.stage_matchup_import(deck_id, parsed)
+    except LoadoutChoiceNeededError as error:
+        _matchup_failed(str(error))
+        return
+    except MatchupImportError as error:
+        _matchup_failed("The matchups can't be imported.", error.problems)
+        return
+    state.drop_matchup_import()
+    state.drop_matchup_offer()
+    state.put(
+        state.MATCHUP_STAGE_COUNT, int(str(state.get(state.MATCHUP_STAGE_COUNT, 0))) + 1
+    )
+    state.put(state.MATCHUP_STAGE, staged)
+    state.put(state.MATCHUP_PARSED, parsed)
+    for question in staged.hero_questions:
+        state.put(
+            state.matchup_key("heroes", question.index),
+            [key for key in question.preselected if key in staged.offered],
+        )
+    state.go(Page.MATCHUP_IMPORT)
+
+
+def read_matchup_pdf(deck_id: int, dropped: DroppedFile) -> None:
+    """Read a decklist registration pdf dropped in Deck settings, then stage it."""
+    state.put(state.MATCHUP_ERROR, None)
+    try:
+        parsed = services.parse_inputs(None, dropped)
+    except ImportFailedError as error:
+        _matchup_failed(error.reason, error.problems)
+        return
+    if parsed.pdf is None:
+        _matchup_failed("Drop the decklist registration pdf (a .pdf file).")
+        return
+    stage_matchups(deck_id, parsed)
+
+
+def hero_picks(staged: StagedMatchupImport) -> dict[int, list[CardKey]]:
+    """Return the heroes picked per hero question (empty: skip)."""
+    picks: dict[int, list[CardKey]] = {}
+    for question in staged.hero_questions:
+        value = state.get(state.matchup_key("heroes", question.index))
+        picks[question.index] = list(value) if isinstance(value, list) else []
+    return picks
+
+
+def pick_equipment(index: int, subject: str, key: CardKey) -> None:
+    """Answer one conflict of a matchup's loadout question."""
+    state.matchup_picks().setdefault(index, {})[subject] = key
+
+
+def confirm_matchups(staged: StagedMatchupImport, view: MatchupImportView) -> None:
+    """Import the staged matchups; on success open the deck with the info box."""
+    answers = {
+        pick.index: pick.choice for pick in view.picks if pick.choice is not None
+    }
+    state.put(state.MATCHUP_CONFIRM_ERROR, None)
+    try:
+        result = services.confirm_matchup_import(staged, hero_picks(staged), answers)
+    except StaleMatchupImportError as error:
+        state.put(state.MATCHUP_STALE, str(error))
+        return
+    except MatchupImportError as error:
+        state.put(state.MATCHUP_CONFIRM_ERROR, "; ".join(error.problems))
+        return
+    state.flash(Flash.INFO, views.imported_message(result))
+    state.drop_matchup_import()
+    state.open_deck(staged.deck_id)
+
+
+def stage_matchups_again() -> None:
+    """Stage the kept PDF again for the same deck (after a stale stage)."""
+    staged = state.matchup_stage()
+    parsed = state.get(state.MATCHUP_PARSED)
+    if staged is None or not isinstance(parsed, ParsedExports):
+        cancel_matchups()
+        return
+    stage_matchups(staged.deck_id, parsed)
+
+
+def cancel_matchups() -> None:
+    """Drop the matchup import; back to the deck page."""
+    state.drop_matchup_import()
     state.go(Page.HOME)

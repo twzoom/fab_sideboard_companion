@@ -18,26 +18,39 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from fab_sideboard_companion.cards.database import CardDataMissingError
+from fab_sideboard_companion.changes.matchup_import import (
+    MatchupImportError,
+    StaleMatchupImportError,
+)
 from fab_sideboard_companion.changes.sync import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import PdfSplitMode, Pitch, PitchDisplay
+from fab_sideboard_companion.domain.decklist import DeckList
+from fab_sideboard_companion.domain.enums import (
+    Format,
+    PdfSplitMode,
+    Pitch,
+    PitchDisplay,
+)
 from fab_sideboard_companion.domain.flags import Flag, FlagLevel
 from fab_sideboard_companion.importers import ParsedExports
 from fab_sideboard_companion.importers.fabrary.pdf import (
+    FabraryMatchup,
     FabraryPdfExport,
     PdfCardLine,
     SheetColumn,
 )
-from fab_sideboard_companion.store import repo
+from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
 from fab_sideboard_companion.ui import services, state, views
 from fab_sideboard_companion.ui.models import DroppedFile, WornState
+from fab_sideboard_companion.ui.screens import deck as deck_screen
 from fab_sideboard_companion.ui.screens import importing, loadout
 from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from types import SimpleNamespace
+    from typing import NoReturn
 
     from streamlit.testing.v1.element_tree import Button
 
@@ -47,6 +60,7 @@ APP = Path(services.__file__).parent / "app.py"
 FABRARY = Path(__file__).parents[1] / "fixtures" / "fabrary"
 TIMEOUT = 60
 SINK_RED = CardKey("Sink Below", Pitch.RED)
+STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
 
 
 def start() -> AppTest:
@@ -1250,3 +1264,425 @@ def test_deck_settings_under_title(
         if el.type in {"caption", "expander"}
     ]
     assert order.index("Deck settings") < order.index("01ARZ3NDEKTSV4RRFFQ69G5FAV")
+
+
+# --- Matchup import (#18) ------------------------------------------------------------
+
+BLOOD_YELLOW = CardKey("Blood on Her Hands", Pitch.YELLOW)
+SWAP = ((+1, SINK_RED), (-1, BLOOD_YELLOW))
+ANOTHOS = CardKey("Anothos")
+BALL_BREAKER = CardKey("Ball Breaker")
+BOLFAR = CardKey("Bolfar, Bear Hands")
+BRAVO = CardKey("Bravo, Star of the Show")
+SPARES = [
+    (1, "Anothos", SheetColumn.EQUIPMENT),
+    (1, "Ball Breaker", SheetColumn.EQUIPMENT),
+]
+
+
+def pdf_with(*matchups: FabraryMatchup, spares: bool = False) -> ParsedExports:
+    """Return the parsed registration pdf of the sample deck with ``matchups``."""
+    lines = tuple(
+        PdfCardLine(name=name, count=count, column=column, page=1, line=number)
+        for number, (count, name, column) in enumerate(
+            PDF_SHEET + (SPARES if spares else []), start=1
+        )
+    )
+    hero = "Dorinthea Ironsong"
+    return ParsedExports(
+        text=None,
+        pdf=FabraryPdfExport(hero=hero, lines=lines, matchups=matchups),
+        hero=hero,
+        deck_link=None,
+        hero_key=CardKey(hero),
+    )
+
+
+def read_pdf(monkeypatch: pytest.MonkeyPatch, parsed: ParsedExports) -> None:
+    """Make the import read ``parsed`` as the dropped decklist registration pdf."""
+    monkeypatch.setattr(services, "parse_inputs", lambda _text, _file: parsed)
+
+
+def drop_in_settings(monkeypatch: pytest.MonkeyPatch, parsed: ParsedExports) -> None:
+    """Make Deck settings' uploader hand over one PDF, read as ``parsed``."""
+    files = [DroppedFile("deck.pdf", 10, b"%PDF-1.4")]
+    monkeypatch.setattr(
+        deck_screen, "settings_dropped", lambda: files.pop() if files else None
+    )
+    read_pdf(monkeypatch, parsed)
+
+
+def sideboard_deck(db: CardDatabase) -> int:
+    """Save the sample deck with a sideboard Sink Below, Anothos and Ball Breaker."""
+    services.open_library()
+    decklist = DeckList(
+        CardKey("Dorinthea Ironsong"),
+        db,
+        main={
+            SINK_RED: 2,
+            STEELBLADE: 2,
+            BLOOD_YELLOW: 2,
+            CardKey("Hala Goldenhelm"): 1,
+        },
+        side_cards={SINK_RED: 1},
+        default_loadout={CardKey("Talishar, the Lost Prince"): 1},
+        side_equipment={ANOTHOS: 1, BALL_BREAKER: 1},
+    )
+    with get_session(get_engine(services.db_path())) as session:
+        deck = repo.create_deck(
+            session,
+            name="Dori",
+            deck_format=Format.CC,
+            decklist=decklist,
+            card_db_version="sample-1",
+        )
+        session.commit()
+        assert deck.id is not None
+        return deck.id
+
+
+def import_screen(
+    app: AppTest, monkeypatch: pytest.MonkeyPatch, *matchups: FabraryMatchup
+) -> AppTest:
+    """Drop a PDF with ``matchups`` into Deck settings; the import screen opens."""
+    drop_in_settings(monkeypatch, pdf_with(*matchups, spares=True))
+    app = app.run()
+    assert not app.exception, app.exception
+    assert [t.value for t in app.title] == ["Import Fabrary matchups · Dori"], [
+        e.value for e in app.error
+    ]
+    return app
+
+
+def matchup_names(deck_id: int) -> list[str]:
+    """Return the Fabrary names of the deck's stored matchups."""
+    with get_session(get_engine(services.db_path())) as session:
+        deck = repo.get_deck(session, deck_id)
+        return sorted(m.fabrary_name or "" for m in plans.list_matchups(session, deck))
+
+
+def offer_buttons(app: AppTest) -> list[str]:
+    """Return the labels of the offer's Import button, if shown."""
+    return [b.label for b in app.main.button if b.key == "mi_offer_import"]
+
+
+def test_offer_after_first_import(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    read_pdf(monkeypatch, pdf_with(matchup_block("Bravo", *SWAP)))
+    app = click(paste(start(), "pdf"), "Create deck")
+    assert offer_buttons(app) == ["Import matchups…"]
+    assert any("Import the PDF's 1 Fabrary matchups?" in m.value for m in app.markdown)
+    app = click(app, "Not now")
+    assert offer_buttons(app) == []
+
+
+def test_no_offer_without_matchups(
+    sample_app: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    read_pdf(monkeypatch, pdf_with())
+    app = click(paste(start(), "pdf"), "Create deck")
+    assert offer_buttons(app) == []
+
+
+def test_no_offer_on_a_sync(
+    sample_app: None,
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    app = open_deck(saved_deck(text_export()))
+    read_pdf(monkeypatch, pdf_with(matchup_block("Bravo", *SWAP)))
+    app.sidebar.button[0].click().run()
+    app = click(paste(app, "pdf"), "Continue")
+    app = click(app, "Confirm sync")
+    assert offer_buttons(app) == []
+
+
+def test_offer_goes_when_a_new_import_starts(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    read_pdf(monkeypatch, pdf_with(matchup_block("Bravo", *SWAP)))
+    app = click(paste(start(), "pdf"), "Create deck")
+    assert state.MATCHUP_OFFER in app.session_state
+    app.sidebar.button[0].click().run()
+    assert state.MATCHUP_OFFER not in app.session_state
+
+
+def test_offer_opens_the_import_screen(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    read_pdf(monkeypatch, pdf_with(matchup_block("Bravo", *SWAP)))
+    app = click(paste(start(), "pdf"), "Create deck")
+    app = click(app, "Import matchups…")
+    assert next(t.value for t in app.title).startswith("Import Fabrary matchups")
+
+
+def test_matchup_import_from_settings(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    deck_id = sideboard_deck(db)
+    app = open_deck(deck_id)
+    assert any(
+        "Only heroes without a matchup are filled" in c.value for c in app.caption
+    )
+    app = import_screen(app, monkeypatch, matchup_block("Bravo", *SWAP))
+    assert app.caption[0].value == "1 Fabrary matchup: 1 ready"
+    assert len(app.dataframe) == 1
+    app = click(app, "Import 1 matchup")
+    assert matchup_names(deck_id) == ["Bravo"]
+    assert [t.value for t in app.title] == ["Dori"]
+    assert any(i.value.startswith("Imported 1 matchup from Fabrary.") for i in app.info)
+    app.run()
+    assert not any(i.value.startswith("Imported 1 matchup") for i in app.info)
+
+
+def test_non_pdf_drop_is_refused(
+    sample_app: None, monkeypatch: pytest.MonkeyPatch, db: CardDatabase
+) -> None:
+    deck_id = sideboard_deck(db)
+    files = [DroppedFile("deck.txt", 10, b"1x Sink Below")]
+    monkeypatch.setattr(
+        deck_screen, "settings_dropped", lambda: files.pop() if files else None
+    )
+    app = open_deck(deck_id)
+    assert any("Drop the decklist registration pdf" in e.value for e in app.error)
+
+
+def test_matchup_pdf_of_another_hero_is_an_error(
+    sample_app: None, monkeypatch: pytest.MonkeyPatch, db: CardDatabase
+) -> None:
+    deck_id = sideboard_deck(db)
+    other = CardKey("Kayo, Armed and Dangerous")
+    drop_in_settings(monkeypatch, dataclasses.replace(pdf_with(), hero_key=other))
+    app = open_deck(deck_id)
+    assert any("can't be imported" in e.value for e in app.error)
+
+
+def test_hero_pick_and_import(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    deck_id = sideboard_deck(db)
+    app = import_screen(
+        open_deck(deck_id),
+        monkeypatch,
+        matchup_block("Bravo", *SWAP),
+        matchup_block("Aggro", *SWAP),
+    )
+    assert app.caption[0].value == "2 Fabrary matchups: 1 ready · 1 need a hero"
+    (heroes,) = app.multiselect
+    assert heroes.value == []
+    heroes.select(BOLFAR).run()
+    assert not app.exception, app.exception
+    app = click(app, "Import 2 matchups")
+    assert matchup_names(deck_id) == ["Aggro", "Bravo"]
+
+
+def test_empty_hero_pick_skips_the_name(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    deck_id = sideboard_deck(db)
+    app = import_screen(
+        open_deck(deck_id),
+        monkeypatch,
+        matchup_block("Bravo", *SWAP),
+        matchup_block("Aggro", *SWAP),
+    )
+    app = click(app, "Import 1 matchup")
+    assert matchup_names(deck_id) == ["Bravo"]
+    assert any("Skipped: Aggro." in i.value for i in app.info)
+
+
+def test_hero_picked_twice_blocks_import(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    deck_id = sideboard_deck(db)
+    app = import_screen(
+        open_deck(deck_id),
+        monkeypatch,
+        matchup_block("Aggro", *SWAP),
+        matchup_block("Fast", *SWAP),
+    )
+    for heroes in app.multiselect:
+        heroes.select(BOLFAR)
+    app.run()
+    assert not app.exception, app.exception
+    assert any("Bolfar" in w.value and "keep it on one" in w.value for w in app.warning)
+    assert next(b for b in app.main.button if b.key == "mi_import").disabled
+    app.multiselect[1].unselect(BOLFAR).run()
+    assert not next(b for b in app.main.button if b.key == "mi_import").disabled
+
+
+def test_equipment_pick(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    deck_id = sideboard_deck(db)
+    app = import_screen(
+        open_deck(deck_id),
+        monkeypatch,
+        matchup_block("Bravo", (+1, ANOTHOS), (+1, BALL_BREAKER)),
+    )
+    assert any("Pick equipment (1)" in s.value for s in app.subheader)
+    assert next(b for b in app.main.button if b.key == "mi_import").disabled
+    next(b for b in app.main.button if b.label == "Ball Breaker").click().run()
+    assert not app.exception, app.exception
+    app = click(app, "Import 1 matchup")
+    assert matchup_names(deck_id) == ["Bravo"]
+
+
+def test_nothing_new_to_import(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    deck_id = sideboard_deck(db)
+    pdf = (matchup_block("Bravo", *SWAP),)
+    app = click(
+        import_screen(open_deck(deck_id), monkeypatch, *pdf), "Import 1 matchup"
+    )
+    drop_in_settings(monkeypatch, pdf_with(*pdf, spares=True))
+    app = app.run()
+    assert any(i.value == "Nothing new to import." for i in app.info)
+    app = click(app, "Back")
+    assert [t.value for t in app.title] == ["Dori"]
+
+
+def test_cancel_drops_stage(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    deck_id = sideboard_deck(db)
+    app = import_screen(open_deck(deck_id), monkeypatch, matchup_block("Bravo", *SWAP))
+    assert state.MATCHUP_STAGE in app.session_state
+    app = click(app, "Cancel")
+    assert state.MATCHUP_STAGE not in app.session_state
+    assert not [k for k in app.session_state if k.startswith(("mi_pick", "mi_heroes"))]
+    assert matchup_names(deck_id) == []
+
+
+def test_stale_stage_offers_stage_again_or_cancel(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    deck_id = sideboard_deck(db)
+    app = import_screen(open_deck(deck_id), monkeypatch, matchup_block("Bravo", *SWAP))
+
+    def stale(*_args: object) -> NoReturn:
+        raise StaleMatchupImportError(["The deck changed since the stage."])
+
+    real = services.confirm_matchup_import
+    monkeypatch.setattr(services, "confirm_matchup_import", stale)
+    app = click(app, "Import 1 matchup")
+    assert any("The deck changed since the stage." in w.value for w in app.warning)
+    assert not [b for b in app.main.button if b.key == "mi_import"]
+    monkeypatch.setattr(services, "confirm_matchup_import", real)
+    app = click(app, "Stage again")
+    assert not app.warning
+    app = click(app, "Import 1 matchup")
+    assert matchup_names(deck_id) == ["Bravo"]
+
+
+def test_stale_stage_cancel(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    deck_id = sideboard_deck(db)
+    app = import_screen(open_deck(deck_id), monkeypatch, matchup_block("Bravo", *SWAP))
+
+    def stale(*_args: object) -> NoReturn:
+        raise StaleMatchupImportError(["The deck changed since the stage."])
+
+    monkeypatch.setattr(services, "confirm_matchup_import", stale)
+    app = click(app, "Import 1 matchup")
+    app = click(app, "Cancel")
+    assert [t.value for t in app.title] == ["Dori"]
+    assert state.MATCHUP_STAGE not in app.session_state
+
+
+def test_confirm_error_is_shown_and_keeps_the_screen(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    deck_id = sideboard_deck(db)
+    app = import_screen(open_deck(deck_id), monkeypatch, matchup_block("Bravo", *SWAP))
+
+    def refuse(*_args: object) -> NoReturn:
+        raise MatchupImportError(["the service refuses this"])
+
+    monkeypatch.setattr(services, "confirm_matchup_import", refuse)
+    app = click(app, "Import 1 matchup")
+    assert any("the service refuses this" in e.value for e in app.error)
+    assert any(b.key == "mi_import" for b in app.main.button)
+    assert matchup_names(deck_id) == []
+
+
+def test_preselected_hero_reaches_the_multiselect(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    """Two names on one hero preselect it for both: Import waits for one to go."""
+    deck_id = sideboard_deck(db)
+    app = import_screen(
+        open_deck(deck_id),
+        monkeypatch,
+        matchup_block("Bravo", *SWAP),
+        matchup_block("bravo", *SWAP),
+    )
+    assert [m.value for m in app.multiselect] == [[BRAVO], [BRAVO]]
+    assert next(b for b in app.main.button if b.key == "mi_import").disabled
+    app.multiselect[1].unselect(BRAVO).run()
+    assert not next(b for b in app.main.button if b.key == "mi_import").disabled
+
+
+def test_ready_matchup_with_changes_is_marked(
+    sample_app: None,
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    """A line that no longer fits imports with a warning, shown in an expander."""
+    app = open_deck(saved_deck(text_export()))
+    drop_in_settings(
+        monkeypatch,
+        pdf_with(matchup_block("Bravo", *SWAP, (+1, ANOTHOS)), spares=True),
+    )
+    app = app.run()
+    assert not app.exception, app.exception
+    (table,) = app.dataframe
+    assert table.value["Changes"][0].endswith("with changes")
+    assert any(
+        "imported with changes" in e.label and "left out" in e.markdown[0].value
+        for e in app.expander
+    )

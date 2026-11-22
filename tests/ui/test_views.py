@@ -6,6 +6,10 @@ from typing import TYPE_CHECKING, Unpack
 
 import pytest
 
+from fab_sideboard_companion.changes.matchup_import import (
+    confirm_matchup_import,
+    stage_matchup_import,
+)
 from fab_sideboard_companion.changes.sync import (
     NEW_DECK,
     OptionKind,
@@ -17,6 +21,8 @@ from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.domain.loadout import Loadout
 from fab_sideboard_companion.importers import parse_exports
+from fab_sideboard_companion.importers.fabrary.pdf import PdfTurnOrder
+from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.ui import views
 from fab_sideboard_companion.ui.models import (
     ChoiceNeeded,
@@ -31,8 +37,15 @@ from fab_sideboard_companion.ui.models import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from sqlmodel import Session
+
     from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.changes.matchup_import import StagedMatchupImport
     from fab_sideboard_companion.domain.decklist import ZoneCounts
+    from fab_sideboard_companion.importers import ParsedExports
+    from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
 
 HERO = CardKey("Dorinthea Ironsong")
 KAYO = CardKey("Kayo, Armed and Dangerous")
@@ -656,3 +669,210 @@ def test_option_label_marks_link_matches_and_shows_time() -> None:
     assert views.option_label(TargetOption(OptionKind.NEW, NEW_DECK), now=NOW) == (
         "New deck"
     )
+
+
+# --- Matchup import (#18) -------------------------------------------------------
+
+
+def staged_import(
+    session: Session, db: CardDatabase, deck_id: int, parsed: ParsedExports
+) -> StagedMatchupImport:
+    """Stage the PDF's matchups into the saved deck."""
+    return stage_matchup_import(session, db, deck_id, parsed)
+
+
+SWAP = ((+1, SINK), (-1, BLOOD))
+
+
+def test_matchup_line_marks_fat_decks_in_cc(
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    block = matchup_block("Bravo", *SWAP, note="Hit first.", size=64)
+    line = views.matchup_line(block, Format.CC)
+    assert line.cards == "64 (fat deck) cards"
+    assert line.changes == ((1, SINK), (-1, BLOOD))
+    assert line.note == "Hit first."
+    assert views.matchup_line(block, Format.SAGE).cards == "64 cards"
+    sixty = matchup_block("X", size=60)
+    assert views.matchup_line(sixty, Format.CC).cards == "60 cards"
+
+
+def test_matchup_import_view_counts_and_ready_rows(
+    session: Session,
+    db: CardDatabase,
+    matchup_deck: int,
+    matchup_pdf: Callable[..., ParsedExports],
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    staged = staged_import(
+        session,
+        db,
+        matchup_deck,
+        matchup_pdf(
+            matchup_block("Bravo", *SWAP, turn_order=PdfTurnOrder.FIRST),
+            matchup_block("Aggro", *SWAP),
+            matchup_block("Gravy Bones", (+1, ANOTHOS)),
+        ),
+    )
+    view = views.matchup_import_view(staged, {1: []}, {}, db, HERO)
+    assert view.caption == "3 Fabrary matchups: 2 ready · 1 need a hero"
+    assert [(r.matchup, r.hero, r.turn_order) for r in view.ready] == [
+        ("Bravo", "Bravo, Star of the Show", "first"),
+        ("Gravy Bones", "Gravy Bones, Shipwrecked Looter", "deck default"),
+    ]
+    assert view.ready[0].changes == "1 swap"
+    assert view.import_count == 2
+    assert view.can_import
+    assert not view.nothing_new
+    picked = views.matchup_import_view(staged, {1: [BOLFAR]}, {}, db, HERO)
+    assert picked.import_count == 3
+
+
+def test_duplicate_hero_blocks_import(
+    session: Session,
+    db: CardDatabase,
+    matchup_deck: int,
+    matchup_pdf: Callable[..., ParsedExports],
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    staged = staged_import(
+        session,
+        db,
+        matchup_deck,
+        matchup_pdf(matchup_block("Aggro", *SWAP), matchup_block("Fast", *SWAP)),
+    )
+    assert [q.index for q in staged.hero_questions] == [0, 1]
+    twice = views.matchup_import_view(staged, {0: [BOLFAR], 1: [BOLFAR]}, {}, db, HERO)
+    assert set(twice.duplicates) == {0, 1}
+    assert "Bolfar" in twice.duplicates[0]
+    assert not twice.can_import
+    assert twice.blockers == ("A hero is picked for more than one name.",)
+    once = views.matchup_import_view(staged, {0: [BOLFAR], 1: []}, {}, db, HERO)
+    assert once.duplicates == {}
+    assert once.can_import
+    empty = views.matchup_import_view(staged, {0: [], 1: []}, {}, db, HERO)
+    assert empty.import_count == 0
+    assert not empty.can_import
+
+
+def test_equipment_question_blocks_until_picked(
+    session: Session,
+    db: CardDatabase,
+    matchup_deck: int,
+    matchup_pdf: Callable[..., ParsedExports],
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    staged = staged_import(
+        session,
+        db,
+        matchup_deck,
+        matchup_pdf(matchup_block("Bravo", (+1, ANOTHOS), (+1, BALL))),
+    )
+    open_view = views.matchup_import_view(staged, {}, {}, db, HERO)
+    assert open_view.caption.endswith("1 need equipment")
+    assert not open_view.can_import
+    assert open_view.blockers == ("Pick the equipment for Bravo.",)
+    answered = views.matchup_import_view(staged, {}, {0: {"hands": BALL}}, db, HERO)
+    assert answered.can_import
+    (pick,) = answered.picks
+    assert pick.choice is not None
+    assert pick.choice[BALL] == 1
+
+
+def test_equipment_question_of_a_skipped_name_does_not_block(
+    session: Session,
+    db: CardDatabase,
+    matchup_deck: int,
+    matchup_pdf: Callable[..., ParsedExports],
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    staged = staged_import(
+        session,
+        db,
+        matchup_deck,
+        matchup_pdf(
+            matchup_block("Aggro", (+1, ANOTHOS), (+1, BALL)),
+            matchup_block("Bravo", *SWAP),
+        ),
+    )
+    skipped = views.matchup_import_view(staged, {0: []}, {}, db, HERO)
+    assert skipped.can_import
+    wanted = views.matchup_import_view(staged, {0: [BOLFAR]}, {}, db, HERO)
+    assert not wanted.can_import
+
+
+def test_nothing_new_to_import(
+    session: Session,
+    db: CardDatabase,
+    matchup_deck: int,
+    matchup_pdf: Callable[..., ParsedExports],
+) -> None:
+    staged = staged_import(session, db, matchup_deck, matchup_pdf())
+    view = views.matchup_import_view(staged, {}, {}, db, HERO)
+    assert view.nothing_new
+    assert not view.can_import
+
+
+def test_skipped_line_and_imported_message(
+    session: Session,
+    db: CardDatabase,
+    matchup_deck: int,
+    matchup_pdf: Callable[..., ParsedExports],
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    staged = staged_import(
+        session,
+        db,
+        matchup_deck,
+        matchup_pdf(matchup_block("Bravo", *SWAP), matchup_block("Aggro", *SWAP)),
+    )
+    result = confirm_matchup_import(
+        session, db, staged, hero_answers={1: []}, loadout_answers={}
+    )
+    session.commit()
+    message = views.imported_message(result)
+    assert message.startswith("Imported 1 matchup from Fabrary.")
+    assert "Needs attention" in message
+    assert message.endswith("Skipped: Aggro.")
+    rerun = staged_import(
+        session, db, matchup_deck, matchup_pdf(matchup_block("Bravo", *SWAP))
+    )
+    (skipped,) = rerun.skipped
+    assert views.skipped_line(skipped).startswith("Bravo: ")
+
+
+def test_ready_row_carries_the_import_warnings(
+    session: Session,
+    db: CardDatabase,
+    matchup_pdf: Callable[..., ParsedExports],
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    decklist = DeckList(
+        HERO,
+        db,
+        main={SINK: 2, STEELBLADE: 2, BLOOD: 2, CardKey("Hala Goldenhelm"): 1},
+        side_cards={SINK: 1},
+        default_loadout={TALISHAR: 1},
+        side_equipment={BALL: 1},
+    )
+    deck = repo.create_deck(
+        session,
+        name="Dori",
+        deck_format=Format.CC,
+        decklist=decklist,
+        card_db_version="sample-1",
+    )
+    session.commit()
+    assert deck.id is not None
+    staged = staged_import(
+        session,
+        db,
+        deck.id,
+        matchup_pdf(
+            matchup_block("Bravo", *SWAP, (+1, ANOTHOS)),
+            matchup_block("Gravy Bones", *SWAP),
+        ),
+    )
+    rows = views.ready_rows(staged)
+    assert [bool(row.warnings) for row in rows] == [True, False]
+    assert "left out" in rows[0].warnings[0]

@@ -1,0 +1,512 @@
+"""One-time matchup import from Fabrary (#18): stage, answer the questions, confirm.
+
+The flow: ``parse_exports`` with a decklist registration pdf ->
+``stage_matchup_import`` (saves nothing) -> the user answers the hero
+questions (pick one or more heroes, or skip) and the loadout questions ->
+``confirm_matchup_import`` writes the matchups and their hero-specific rules
+in the caller's transaction (never commits).
+
+Rules (spec "One-time matchup import from Fabrary", owner decisions):
+
+* A matchup name maps to a hero by full name, else a unique moniker or first
+  word among the heroes legal in the deck's format (``map_matchup_names``,
+  owner decision 6); every other
+  name, and names reaching the same hero, is a ``HeroQuestion``. Questions
+  and answers are keyed by the matchup's index in the PDF.
+* Each matchup becomes one hero-specific rule (``draft_matchup``) plus the
+  matchup's turn order, full note and fat-deck mark; the short note stays
+  empty, so imported matchups are Needs attention. Several heroes picked for
+  one matchup get copies of its rule with new rule ids. Every matchup stores
+  its Fabrary name (``Matchup.fabrary_name``, owner decision 8).
+* A matchup that no longer fits the deck imports as far as possible; each
+  change is stored in ``Matchup.import_warnings`` and shows as a WARNING
+  (owner decision 7). Only a hero mismatch, unknown cards and lines that are
+  neither deck cards nor equipment stop the import.
+* Re-running only fills heroes without a matchup: a PDF matchup whose name a
+  stored matchup came from is skipped (naming its heroes), mapped names
+  whose hero has a matchup are skipped, and questions offer only heroes
+  without one.
+
+The stage is plain immutable data holding the deck id; ``confirm`` refuses
+it when the deck's newest version, its loadout choice, its format or the
+card data moved (``StaleMatchupImportError``).
+"""
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from fab_sideboard_companion.domain.loadout import NeedsChoice, derive_default
+from fab_sideboard_companion.domain.rules import new_rule_id
+from fab_sideboard_companion.importers import ImportFailedError, build_deck
+from fab_sideboard_companion.importers.fabrary.deck import FabraryDeckError
+from fab_sideboard_companion.importers.fabrary.matchups import (
+    DraftDeck,
+    LoadoutQuestion,
+    MatchupDraft,
+    draft_matchup,
+    map_matchup_names,
+)
+from fab_sideboard_companion.store import plans, repo
+from fab_sideboard_companion.store.models import decode_choice
+from fab_sideboard_companion.store.resolution import LoadoutChoiceNeededError
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping, Sequence
+
+    from sqlmodel import Session
+
+    from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.enums import Format
+    from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.domain.matchup import Matchup
+    from fab_sideboard_companion.importers import ParsedExports
+    from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
+    from fab_sideboard_companion.store.models import Deck
+
+
+class MatchupImportError(ValueError):
+    """The matchup import can't go on; ``problems`` lists every reason."""
+
+    def __init__(self, problems: Iterable[str]) -> None:
+        """Join the problems into the message."""
+        self.problems = tuple(problems)
+        super().__init__("; ".join(self.problems))
+
+
+class StaleMatchupImportError(MatchupImportError):
+    """The deck or the card data changed since the stage: stage it again."""
+
+
+@dataclass(frozen=True, slots=True)
+class ReadyMatchup:
+    """A matchup whose name maps to ``hero``.
+
+    ``draft`` is ``None`` while its loadout question is open (answer it in
+    ``loadout_answers``).
+    """
+
+    index: int
+    name: str
+    hero: CardKey
+    draft: MatchupDraft | None
+
+
+@dataclass(frozen=True, slots=True)
+class HeroQuestion:
+    """A matchup name that maps to no single hero: pick heroes, or skip it.
+
+    ``preselected`` holds the hero another matchup name reaches too (two
+    matchups on one hero), unless that hero already has a matchup. ``draft``
+    is the matchup's hero-agnostic draft (its ``warnings`` mark a matchup
+    imported with changes); ``None`` while its loadout question is open.
+    """
+
+    index: int
+    name: str
+    preselected: tuple[CardKey, ...] = ()
+    draft: MatchupDraft | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class MatchupLoadoutQuestion:
+    """The loadout question of the matchup at ``index`` (``draft_matchup``)."""
+
+    index: int
+    question: LoadoutQuestion
+
+
+@dataclass(frozen=True, slots=True)
+class SkippedMatchup:
+    """A matchup that is not imported: the heroes it stands for (if known), why.
+
+    A stored Fabrary name can stand for several heroes (one matchup copied to
+    several); a matchup the user skipped has none.
+    """
+
+    index: int
+    name: str
+    heroes: tuple[CardKey, ...]
+    why: str
+
+
+ALREADY_THERE = "the deck already has a matchup against this hero"
+NAME_IMPORTED = "already imported from this Fabrary name"
+SKIPPED_BY_USER = "skipped"
+
+
+@dataclass(frozen=True, slots=True)
+class StagedMatchupImport:
+    """A staged matchup import; nothing is saved until the confirm.
+
+    ``matchups`` are the PDF's resolved matchups (PDF order; indexes key
+    everything else). ``offered`` are the heroes a hero question may be
+    answered with: legal in the deck's format and without a matchup. The
+    rest is the stale-check snapshot.
+    """
+
+    deck_id: int
+    version_id: int
+    loadout_choice: tuple[tuple[CardKey, int], ...] | None
+    format: Format
+    card_db_version: str | None
+    matchups: tuple[FabraryMatchup, ...]
+    ready: tuple[ReadyMatchup, ...]
+    hero_questions: tuple[HeroQuestion, ...]
+    loadout_questions: tuple[MatchupLoadoutQuestion, ...]
+    skipped: tuple[SkippedMatchup, ...]
+    offered: tuple[CardKey, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class MatchupImportResult:
+    """What a confirm wrote: the heroes given a matchup, and what was skipped."""
+
+    created: tuple[CardKey, ...]
+    skipped: tuple[SkippedMatchup, ...]
+
+
+type _Snapshot = tuple[int, tuple[tuple[CardKey, int], ...] | None, Format]
+"""The deck's newest version id, stored loadout choice and format."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Deck:
+    """The deck as loaded for a stage or a confirm."""
+
+    deck: Deck
+    draft_deck: DraftDeck
+    snapshot: _Snapshot
+
+
+def _open(
+    session: Session, database: CardDatabase, deck_id: int
+) -> tuple[Deck, _Snapshot]:
+    """Return the deck and its stale-check snapshot.
+
+    Raises:
+        MatchupImportError: no such deck, or another card data version.
+
+    """
+    try:
+        deck = repo.get_deck(session, deck_id)
+    except repo.DeckNotFoundError as error:
+        raise StaleMatchupImportError([str(error)]) from error
+    if database.version != deck.card_db_version:
+        msg = (
+            f"{deck.name} uses card data {deck.card_db_version}, not "
+            f"{database.version}; sync the deck first"
+        )
+        raise MatchupImportError([msg])
+    choice = decode_choice(deck.default_loadout_choice)
+    snapshot = (
+        repo.latest_version_id(session, deck),
+        None if choice is None else tuple(sorted(choice.items())),
+        deck.format,
+    )
+    return deck, snapshot
+
+
+def _prepare(
+    session: Session, database: CardDatabase, deck: Deck, snapshot: _Snapshot
+) -> _Deck:
+    """Load the deck's newest decklist and default loadout.
+
+    Raises:
+        LoadoutChoiceNeededError: the default loadout needs a choice first.
+
+    """
+    decklist = repo.latest_version(session, deck, database)
+    choice = decode_choice(deck.default_loadout_choice)
+    derived = derive_default(decklist.default_loadout, database, decklist.hero, choice)
+    if isinstance(derived, NeedsChoice):
+        msg = (
+            f"{deck.name} needs a default loadout choice before its matchups can "
+            "be imported"
+        )
+        raise LoadoutChoiceNeededError(msg)
+    draft_deck = DraftDeck(decklist, derived.loadout, database, deck.format)
+    return _Deck(deck, draft_deck, snapshot)
+
+
+def _drafts(
+    matchups: Sequence[FabraryMatchup],
+    loaded: _Deck,
+    answers: Mapping[int, LoadoutChoice],
+    indexes: Iterable[int],
+    problems: list[str],
+) -> dict[int, MatchupDraft | LoadoutQuestion]:
+    drafts: dict[int, MatchupDraft | LoadoutQuestion] = {}
+    for index in indexes:
+        try:
+            drafts[index] = draft_matchup(
+                matchups[index], loaded.draft_deck, answers.get(index)
+            )
+        except FabraryDeckError as error:
+            problems.extend(error.errors)
+        except ValueError as error:
+            problems.append(str(error))
+    return drafts
+
+
+def _skip_imported_names(
+    matchups: Sequence[FabraryMatchup], stored: Sequence[Matchup]
+) -> tuple[list[SkippedMatchup], list[int]]:
+    """Skip the PDF matchups whose name a stored matchup was imported from.
+
+    Names compare after stripping (owner decision 8); every PDF matchup with
+    such a name is skipped (``NAME_IMPORTED``), naming the heroes that hold it. Returns the
+    skipped ones and the indexes of the rest.
+    """
+    sources: defaultdict[str, list[CardKey]] = defaultdict(list)
+    for matchup in stored:
+        if matchup.fabrary_name is not None:
+            sources[matchup.fabrary_name.strip()].append(matchup.hero)
+    skipped: list[SkippedMatchup] = []
+    rest: list[int] = []
+    for index, matchup in enumerate(matchups):
+        heroes = sources.get(matchup.name.strip())
+        if heroes:
+            skipped.append(
+                SkippedMatchup(
+                    index, matchup.name, tuple(sorted(heroes)), NAME_IMPORTED
+                )
+            )
+        else:
+            rest.append(index)
+    return skipped, rest
+
+
+def stage_matchup_import(
+    session: Session, database: CardDatabase, deck_id: int, parsed: ParsedExports
+) -> StagedMatchupImport:
+    """Stage importing the PDF's matchups into the deck; save nothing.
+
+    Raises:
+        MatchupImportError: no PDF, another hero than the deck's, a line
+            naming neither a deck card nor equipment, a missing deck or card
+            data of another version. Lines that no longer fit the deck don't
+            stop it: they are imported as far as possible with warnings
+            (``MatchupDraft.warnings``, owner decision 7).
+        LoadoutChoiceNeededError: the deck's default loadout needs a choice.
+
+    """
+    if parsed.pdf is None:
+        msg = "The matchup import needs a decklist registration pdf"
+        raise MatchupImportError([msg])
+    deck, snapshot = _open(session, database, deck_id)
+    loaded = _prepare(session, database, deck, snapshot)
+    hero = loaded.draft_deck.decklist.hero
+    if parsed.hero_key != hero:
+        msg = (
+            f"The decklist registration pdf is for {parsed.hero_key}, but "
+            f"{loaded.deck.name} is a {hero} deck"
+        )
+        raise MatchupImportError([msg])
+    try:
+        matchups = build_deck(database, parsed).matchups
+    except ImportFailedError as error:
+        raise MatchupImportError(error.problems) from error
+    stored = plans.list_matchups(session, loaded.deck)
+    taken = {matchup.hero for matchup in stored}
+    heroes = database.heroes(loaded.deck.format)
+    skipped, open_indexes = _skip_imported_names(matchups, stored)
+    mapping = map_matchup_names([matchups[i].name for i in open_indexes], heroes)
+    mapped = [(open_indexes[j], key) for j, key in mapping.mapped]
+    shared = {open_indexes[j]: key for j, key in mapping.shared}
+    skipped += [
+        SkippedMatchup(index, matchups[index].name, (key,), ALREADY_THERE)
+        for index, key in mapped
+        if key in taken
+    ]
+    done = {item.index for item in skipped}
+    problems: list[str] = []
+    drafts = _drafts(
+        matchups,
+        loaded,
+        {},
+        (i for i in range(len(matchups)) if i not in done),
+        problems,
+    )
+    if problems:
+        raise MatchupImportError(problems)
+    ready = [
+        ReadyMatchup(
+            index,
+            matchups[index].name,
+            key,
+            draft if isinstance(draft := drafts[index], MatchupDraft) else None,
+        )
+        for index, key in mapped
+        if key not in taken
+    ]
+    questions = tuple(
+        HeroQuestion(
+            index,
+            matchups[index].name,
+            () if index not in shared or shared[index] in taken else (shared[index],),
+            draft if isinstance(draft := drafts[index], MatchupDraft) else None,
+        )
+        for index in (open_indexes[j] for j in mapping.unmapped)
+    )
+    return StagedMatchupImport(
+        deck_id=deck_id,
+        version_id=snapshot[0],
+        loadout_choice=snapshot[1],
+        format=snapshot[2],
+        card_db_version=database.version,
+        matchups=matchups,
+        ready=tuple(ready),
+        hero_questions=questions,
+        loadout_questions=tuple(
+            MatchupLoadoutQuestion(index, draft)
+            for index, draft in sorted(drafts.items())
+            if isinstance(draft, LoadoutQuestion)
+        ),
+        skipped=tuple(sorted(skipped, key=lambda item: item.index)),
+        offered=tuple(hero.key for hero in heroes if hero.key not in taken),
+    )
+
+
+def _check_current(
+    session: Session, database: CardDatabase, staged: StagedMatchupImport
+) -> _Deck:
+    if database.version != staged.card_db_version:
+        msg = (
+            f"This import was staged with card data {staged.card_db_version}, "
+            f"not {database.version}; stage it again"
+        )
+        raise StaleMatchupImportError([msg])
+    deck, snapshot = _open(session, database, staged.deck_id)
+    if snapshot != (staged.version_id, staged.loadout_choice, staged.format):
+        msg = (
+            f"{deck.name} changed since this import was staged (a newer "
+            "version, another loadout choice or format); stage it again"
+        )
+        raise StaleMatchupImportError([msg])
+    return _prepare(session, database, deck, snapshot)
+
+
+def _check_answered(
+    staged: StagedMatchupImport,
+    answers: Mapping[int, Sequence[CardKey]],
+    problems: list[str],
+) -> None:
+    """Every hero question answered, and nothing else."""
+    asked = {question.index: question for question in staged.hero_questions}
+    problems.extend(
+        f"matchup {index} has no hero question"
+        for index in sorted(set(answers) - set(asked))
+    )
+    problems.extend(
+        f"matchup {question.name!r}: pick heroes or skip it"
+        for index, question in sorted(asked.items())
+        if index not in answers
+    )
+
+
+def _check_picked(
+    name: str, picked: Sequence[CardKey], offered: set[CardKey], taken: set[CardKey]
+) -> list[str]:
+    return [
+        f"matchup {name!r}: {hero} already has a matchup"
+        if hero in taken
+        else f"matchup {name!r}: {hero} is not a hero legal in the deck's format"
+        for hero in picked
+        if hero in taken or hero not in offered
+    ]
+
+
+def _hero_targets(
+    staged: StagedMatchupImport,
+    answers: Mapping[int, Sequence[CardKey]],
+    taken: set[CardKey],
+    problems: list[str],
+) -> tuple[dict[int, list[CardKey]], list[SkippedMatchup]]:
+    """Return the heroes each matchup goes to, and the matchups skipped."""
+    _check_answered(staged, answers, problems)
+    offered = set(staged.offered)
+    targets: dict[int, list[CardKey]] = {}
+    skipped: list[SkippedMatchup] = []
+    for item in staged.ready:
+        if item.hero in taken:  # a matchup was added since the stage
+            skipped.append(
+                SkippedMatchup(item.index, item.name, (item.hero,), ALREADY_THERE)
+            )
+        else:
+            targets[item.index] = [item.hero]
+    for question in staged.hero_questions:
+        picked = list(dict.fromkeys(answers.get(question.index, ())))
+        if picked:
+            problems.extend(_check_picked(question.name, picked, offered, taken))
+            targets[question.index] = picked
+        else:
+            skipped.append(
+                SkippedMatchup(question.index, question.name, (), SKIPPED_BY_USER)
+            )
+    counts = Counter(hero for heroes in targets.values() for hero in heroes)
+    problems.extend(
+        f"{hero} is picked for more than one matchup"
+        for hero, count in sorted(counts.items())
+        if count > 1
+    )
+    return targets, skipped
+
+
+def confirm_matchup_import(
+    session: Session,
+    database: CardDatabase,
+    staged: StagedMatchupImport,
+    *,
+    hero_answers: Mapping[int, Sequence[CardKey]],
+    loadout_answers: Mapping[int, LoadoutChoice],
+) -> MatchupImportResult:
+    """Write the staged matchups and their rules; flush, never commit.
+
+    ``hero_answers`` answers every hero question by its index (an empty
+    sequence skips the matchup); ``loadout_answers`` answers the loadout
+    questions of the matchups being imported (the whole chosen loadout, see
+    ``draft_matchup``). A mapped hero that got a matchup since the stage is
+    skipped. Every check runs before the first write.
+
+    Raises:
+        StaleMatchupImportError: the deck has a newer version or another
+            loadout choice, or ``database`` is another card data version.
+        MatchupImportError: an unanswered or unknown question, a hero picked
+            twice, already holding a matchup or not legal, a loadout answer
+            that does not settle its question.
+
+    """
+    loaded = _check_current(session, database, staged)
+    taken = {matchup.hero for matchup in plans.list_matchups(session, loaded.deck)}
+    problems: list[str] = []
+    targets, skipped = _hero_targets(staged, hero_answers, taken, problems)
+    asked = {item.index for item in staged.loadout_questions}
+    problems.extend(
+        f"matchup {index} has no loadout question"
+        for index in sorted(set(loadout_answers) - asked)
+    )
+    drafts = _drafts(staged.matchups, loaded, loadout_answers, targets, problems)
+    problems.extend(
+        f"matchup {draft.name!r}: answer its loadout question"
+        for draft in drafts.values()
+        if isinstance(draft, LoadoutQuestion)
+    )
+    if problems:
+        raise MatchupImportError(problems)
+    created: list[CardKey] = []
+    for index in sorted(targets):
+        draft = drafts[index]
+        if not isinstance(draft, MatchupDraft):  # checked above
+            continue
+        for hero in targets[index]:
+            rule = draft.rule(hero, new_rule_id())
+            if rule is not None:
+                plans.save_rule(session, loaded.deck, rule)
+            plans.create_matchup(session, loaded.deck, draft.matchup(hero))
+            created.append(hero)
+    return MatchupImportResult(
+        created=tuple(created),
+        skipped=tuple(sorted((*staged.skipped, *skipped), key=lambda s: s.index)),
+    )

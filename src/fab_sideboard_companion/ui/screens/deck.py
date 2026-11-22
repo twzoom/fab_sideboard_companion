@@ -8,9 +8,10 @@ import streamlit as st
 from fab_sideboard_companion.changes.sync import SPLIT_MODE_TITLES
 from fab_sideboard_companion.domain.enums import FlagLevel, PdfSplitMode
 from fab_sideboard_companion.store.repo import DeckNotFoundError
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import flow, services, state
 from fab_sideboard_companion.ui.icons import svg
-from fab_sideboard_companion.ui.screens import importing, loadout
+from fab_sideboard_companion.ui.models import DroppedFile
+from fab_sideboard_companion.ui.screens import importing, loadout, matchup_import
 from fab_sideboard_companion.ui.screens.common import (
     alert,
     card_md,
@@ -82,6 +83,8 @@ def _delete_buttons(deck_id: int) -> None:
         except DeckNotFoundError:
             name = "the deck"
         state.drop_flow()
+        state.drop_matchup_offer()
+        state.drop_matchup_import()
         state.open_deck(None)
         state.flash(Flash.SUCCESS, f"Deleted {name}.")
         st.rerun()
@@ -156,6 +159,79 @@ def _set_split_mode(deck_id: int, key: str) -> None:
         services.set_pdf_split_mode(deck_id, mode)
 
 
+MATCHUP_UPLOAD_CAPTION = (
+    "Only heroes without a matchup are filled; existing matchups are never changed. "
+    "The PDF's hero must be this deck's hero; matchup lines that no longer fit the "
+    "deck are left out and marked with a warning."
+)
+
+
+def matchup_upload_key() -> str:
+    """Return the Deck settings uploader's key (a new one clears it)."""
+    return state.matchup_key("upload", state.get(state.MATCHUP_UPLOAD_VERSION, 0))
+
+
+def settings_dropped() -> DroppedFile | None:
+    """Return the PDF dropped in Deck settings; a file over 2 MB is never read."""
+    upload = st.session_state.get(matchup_upload_key())
+    if upload is None:
+        return None
+    if upload.size > services.MAX_UPLOAD_BYTES:
+        return DroppedFile(upload.name, upload.size, b"")
+    return DroppedFile(upload.name, upload.size, upload.getvalue())
+
+
+def _matchup_upload(deck_id: int) -> None:
+    """Draw "Import Fabrary matchups" (Board B): a dropped PDF is read at once."""
+    st.markdown("**Import Fabrary matchups**")
+    st.file_uploader(
+        "Decklist registration pdf",
+        type=["pdf"],
+        key=matchup_upload_key(),
+        label_visibility="collapsed",
+    )
+    st.caption(MATCHUP_UPLOAD_CAPTION + " Limit 2 MB.")
+    matchup_import.draw_error()
+    file = settings_dropped()
+    if file is None:
+        return
+    state.put(
+        state.MATCHUP_UPLOAD_VERSION,
+        int(str(state.get(state.MATCHUP_UPLOAD_VERSION, 0))) + 1,
+    )
+    message = services.too_big(file)
+    if message is None and not file.data.startswith(b"%PDF-"):
+        message = "Drop the decklist registration pdf (a .pdf file)."
+    if message is not None:
+        state.put(state.MATCHUP_ERROR, (message, ()))
+        st.rerun()
+    with st.spinner("Reading the decklist registration pdf..."):
+        flow.read_matchup_pdf(deck_id, file)
+    st.rerun()
+
+
+def _offer(deck_id: int) -> None:
+    """Draw the matchup import offer after a first import (Board A)."""
+    parsed = state.matchup_offer(deck_id)
+    if parsed is None or parsed.pdf is None:
+        return
+    count = len(parsed.pdf.matchups)
+    with st.container(border=True):
+        st.markdown(f"**Import the PDF's {count} Fabrary matchups?**")
+        st.write(
+            "Each becomes a matchup with its own swaps, loadout, turn order and "
+            "note. You can do it later from Deck settings (with the PDF)."
+        )
+        import_col, dismiss_col, _ = st.columns([1, 1, 4])
+        if import_col.button("Import matchups…", type="primary", key="mi_offer_import"):
+            with st.spinner("Reading the matchups..."):
+                flow.stage_matchups(deck_id, parsed)
+            st.rerun()
+        dismiss_col.button(
+            "Not now", key="mi_offer_dismiss", on_click=state.drop_matchup_offer
+        )
+
+
 def _settings(deck_id: int, name: str, mode: PdfSplitMode) -> None:
     with st.expander("Deck settings", expanded=True):
         key = f"split_mode_{deck_id}"
@@ -169,6 +245,8 @@ def _settings(deck_id: int, name: str, mode: PdfSplitMode) -> None:
             on_change=_set_split_mode,
             args=(deck_id, key),
         )
+        st.divider()
+        _matchup_upload(deck_id)
         st.divider()
         st.button("Delete deck", on_click=_open_delete)
         st.caption(f"Permanently deletes {label(name)} and all its versions.")
@@ -224,6 +302,7 @@ def draw_deck(deck_id: int) -> None:
         f"default: {view.turn_order} · card data {label(view.card_db_version)} · "
         f"last modified {label(view.modified)}"
     )
+    _offer(view.deck_id)
     _settings(view.deck_id, view.name, view.split_mode)
     if view.fabrary_name is not None and view.fabrary_name != view.name:
         st.markdown(f"Fabrary name: **{plain(view.fabrary_name)}**")

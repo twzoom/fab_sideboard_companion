@@ -19,13 +19,17 @@ Acknowledgments:
   ``acknowledged_fingerprints`` does nothing. Pairs of rules that no longer
   exist are ignored (#17 cleans them up).
 * Info flags never block. The turn order is never read.
+
+Each line the Fabrary import had to change (``Matchup.import_warnings``) is a
+WARNING ``matchup.import_adjusted`` (subject ``"import"``, condition the
+line), acknowledged one by one like any warning.
 """
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.domain.enums import MatchupStatus
-from fab_sideboard_companion.domain.flags import FlagSet
+from fab_sideboard_companion.domain.enums import FlagLevel, MatchupStatus
+from fab_sideboard_companion.domain.flags import Flag, FlagSet
 from fab_sideboard_companion.engine.resolve import resolve_traced
 from fab_sideboard_companion.engine.stacking import STACKING, stacking_flags
 from fab_sideboard_companion.engine.validate import (
@@ -39,12 +43,29 @@ if TYPE_CHECKING:
     from collections.abc import Collection
 
     from fab_sideboard_companion.domain.enums import Format
-    from fab_sideboard_companion.domain.flags import Flag
     from fab_sideboard_companion.domain.matchup import Matchup
     from fab_sideboard_companion.domain.rules import RulePair
     from fab_sideboard_companion.engine.config import Configuration
     from fab_sideboard_companion.engine.resolve import ResolveInputs
     from fab_sideboard_companion.engine.stacking import StackingFlag
+
+
+IMPORT_ADJUSTED = "matchup.import_adjusted"
+IMPORT_SUBJECT = "import"
+
+
+def import_flags(matchup: Matchup) -> FlagSet:
+    """Return one WARNING per line the Fabrary import changed."""
+    return FlagSet(
+        Flag.create(
+            FlagLevel.WARNING,
+            IMPORT_ADJUSTED,
+            f"Imported from Fabrary with changes: {line}",
+            IMPORT_SUBJECT,
+            condition={"line": line},
+        )
+        for line in matchup.import_warnings
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +97,7 @@ def resolve_matchup(
     validated = validate_matchup(traced.config, start, checks)
     stacking = stacking_flags(traced.applied)
     config = validated.with_flags(found.flag for found in stacking)
+    config = config.with_flags(import_flags(inputs.matchup))
     return ResolvedMatchup(config, stacking)
 
 

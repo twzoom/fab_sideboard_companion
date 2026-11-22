@@ -70,6 +70,16 @@ hero). `cards` is the card data of the deck's `card_db_version`; a loadout that 
 `LoadoutChoiceNeededError`. `not_started(session, deck_id, cards)` lists the heroes legal in the deck's format
 that have no matchup; `current_tags` returns the stored tags with rankings synced to a decklist.
 
+The one-time matchup import goes through `changes.matchup_import`: `stage_matchup_import(session, cards, deck_id,
+parsed)` (a decklist registration pdf of the deck's hero; saves nothing) maps each Fabrary matchup to a hero and
+drafts its hero-specific rule (`importers.fabrary.matchups.draft_matchup`), returning `ready` matchups,
+`hero_questions` (pick one or more heroes, or skip), `loadout_questions` and `skipped` ones (heroes that already have
+a matchup), all keyed by the matchup's PDF index. `confirm_matchup_import(session, cards, staged, hero_answers=...,
+loadout_answers=...)` writes the matchups and rules in the caller's transaction; errors are `MatchupImportError`
+(`.problems`), a moved deck or card data `StaleMatchupImportError`. Lines that no longer fit the deck import as far
+as possible with warnings (`Matchup.import_warnings`, shown as WARNING flags); every imported matchup keeps its
+Fabrary name (`Matchup.fabrary_name`), and a re-run skips names imported before.
+
 ## Rules engine (`engine/`)
 
 `engine.config`: `Configuration(match_deck, loadout, flags)` (immutable, hashable; change it with `with_match_deck`,

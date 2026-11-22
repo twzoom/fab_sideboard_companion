@@ -118,7 +118,11 @@ class ImportedDeck:
     ``default_loadout``; the caller derives the default loadout with
     ``derive_default`` and the deck's stored choice). ``deck_link`` is the
     card list txt's deck id, else ``None``. ``warnings`` holds the exports'
-    warnings, then this step's (dropped tokens, ...).
+    warnings, then this step's (dropped tokens, ...). ``matchups`` are the
+    PDF's matchups in PDF order, resolved as the split inference sees them
+    (real card keys, pictured and cut names resolved into ``changes``,
+    Demi-Hero lines dropped, ``pictured`` empty), also with ``keep_split``;
+    ``()`` without a PDF.
     The main deck is not size-checked.
     """
 
@@ -128,6 +132,7 @@ class ImportedDeck:
     deck_link: str | None
     split_notes: tuple[SplitNote, ...] = ()
     warnings: tuple[str, ...] = ()
+    matchups: tuple[FabraryMatchup, ...] = ()
 
 
 def _visible(name: str) -> str:
@@ -860,6 +865,7 @@ def deck_from_exports(
     warnings = [*(text.warnings if text else ()), *(pdf.warnings if pdf else ())]
     notes: list[SplitNote] = []
     side: Counter[CardKey] = Counter()
+    matchups: tuple[FabraryMatchup, ...] = ()
     if pdf is not None:
         errors: list[str] = []
         checked = [
@@ -884,4 +890,5 @@ def deck_from_exports(
         deck_link=link,
         split_notes=tuple(notes),
         warnings=tuple(warnings),
+        matchups=matchups,
     )

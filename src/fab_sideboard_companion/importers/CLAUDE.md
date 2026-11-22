@@ -62,6 +62,10 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   the real data with Cindra and Kunai of Retribution made CC legal: Cindra became a Living Legend, so a decklist registration pdf alone
   (format inferred from the hero) no longer imports the Cindra and name-image fixtures; tests about reading those
   PDFs use it.
+- `ImportedDeck.matchups`: the PDF's matchups as the split inference saw them (resolved keys, no `pictured`, no
+  Demi-Hero lines; `()` without a PDF). `importers/fabrary/matchups.py` `map_matchup_names(names, heroes)` maps a
+  name to a hero by full name, else by a moniker one hero has (`moniker`: text before the comma, a comma-less name
+  whole; `loose_name`); every other name, and all names reaching the same hero, go to `unmapped` (by PDF index).
 - Card names (owner decision 2026-11-15): exact name first, else a loose match (`cards.names.loose_name`: case,
   accents, quotes, hyphens) when exactly one card name matches (`CardDatabase.by_name`; `find` for a key). Text
   lines, heroes, sheet names and matchup changes all resolve that way and use the card's own key.

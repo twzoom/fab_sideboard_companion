@@ -1099,6 +1099,51 @@ def test_unread_pictured_change_fails(image_db: CardDatabase) -> None:
     )
 
 
+@pytest.mark.parametrize("keep_split", [False, True])
+def test_imported_deck_keeps_resolved_matchups(
+    image_db: CardDatabase, *, keep_split: bool
+) -> None:
+    """The matchups come back as the split inference saw them, in PDF order."""
+    text = parse_text_export(
+        TEXT.replace(
+            "1x Hala Goldenhelm",
+            f"1x Hala Goldenhelm\n{RICHES_LINE}\n1x Levia, Redeemed",
+        )
+    )
+    kano = FabraryMatchup(
+        name="Kano",
+        turn_order=PdfTurnOrder.FIRST,
+        deck_size=7,
+        changes=(
+            change(-1, CardKey("sink below", Pitch.RED)),
+            change(+1, CardKey("Glistening Steel...", Pitch.YELLOW)),
+            change(+1, LEVIA),
+        ),
+        note="Bring the lantern.",
+        pictured=(pictured_change("Riches of Tropal-Dhani"),),
+    )
+    pdf = pdf_export(kano, matchup("Chane", 6))
+    previous = deck_from_exports(image_db, text=text).decklist if keep_split else None
+    deck = deck_from_exports(
+        image_db, text=text, pdf=pdf, previous=previous, keep_split=keep_split
+    )
+    assert [m.name for m in deck.matchups] == ["Kano", "Chane"]
+    first, second = deck.matchups
+    assert first.changes == (
+        change(-1, SINK),
+        change(+1, STEELBLADE),
+        change(+1, RICHES),
+    )
+    assert first.pictured == ()
+    assert (first.turn_order, first.deck_size, first.note) == (
+        PdfTurnOrder.FIRST,
+        7,
+        "Bring the lantern.",
+    )
+    assert second == matchup("Chane", 6)
+    assert deck_from_exports(image_db, text=text).matchups == ()
+
+
 # --- A hero name printed as an image --------------------------------------------------
 
 

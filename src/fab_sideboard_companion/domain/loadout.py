@@ -136,11 +136,13 @@ def assign_modular(loadout: Loadout) -> ModularAssignment:
     return ModularAssignment(placed, loadout.modular[len(placed) :])
 
 
-def _is_loadout_item(card: Card) -> bool:
+def is_loadout_item(card: Card) -> bool:
+    """Whether ``card`` is loadout equipment or a weapon that counts in the decklist."""
     return card.counts_toward_decklist and (card.is_equipment or card.is_weapon)
 
 
-def _is_modular(card: Card) -> bool:
+def is_zoneless_modular(card: Card) -> bool:
+    """Whether ``card`` is zone-less modular equipment (no zone, no hand use)."""
     return card.equip_zone is None and card.hand_use is None
 
 
@@ -188,7 +190,7 @@ def _validate_zones(loadout: Loadout, cards: CardDatabase) -> list[Flag]:
     claims: dict[EquipZone, list[tuple[EquipZone, CardKey]]] = {}
     for slot, key in loadout.zones.items():
         card = cards.get(key)
-        if not _is_loadout_item(card):
+        if not is_loadout_item(card):
             flags.append(_not_loadout_flag(key, slot.value))
         elif card.hand_use is not None:
             flags.append(_wrong_zone_flag(key, slot.value, _describe(card)))
@@ -241,7 +243,7 @@ def _validate_hands(
     uses: list[tuple[HandUse, Card]] = []
     for key in loadout.hands:
         card = cards.get(key)
-        if not _is_loadout_item(card):
+        if not is_loadout_item(card):
             flags.append(_not_loadout_flag(key, HANDS_SUBJECT))
         elif card.hand_use is None:
             flags.append(_wrong_zone_flag(key, HANDS_SUBJECT, _describe(card)))
@@ -280,9 +282,9 @@ def _validate_modular(loadout: Loadout, cards: CardDatabase) -> list[Flag]:
     flags: list[Flag] = []
     for key in loadout.modular:
         card = cards.get(key)
-        if not _is_loadout_item(card):
+        if not is_loadout_item(card):
             flags.append(_not_loadout_flag(key, MODULAR_SUBJECT))
-        elif not _is_modular(card):
+        elif not is_zoneless_modular(card):
             flags.append(_wrong_zone_flag(key, MODULAR_SUBJECT, _describe(card)))
     assignment = assign_modular(loadout)
     if assignment.unplaced:
@@ -444,7 +446,7 @@ class _SpareScan:
 
     def consider(self, key: CardKey) -> None:
         card = self.cards.get(key)
-        if not _is_loadout_item(card):
+        if not is_loadout_item(card):
             return
         if card.hand_use is not None:
             self._hand(key, card.hand_use)
@@ -641,7 +643,7 @@ def _place(equipment: Counter[CardKey], cards: CardDatabase) -> _Placement:
     placement = _Placement({}, [], [])
     for key in sorted(equipment):
         card = cards.get(key)
-        if not _is_loadout_item(card):
+        if not is_loadout_item(card):
             msg = f"{key} is not loadout equipment or a weapon"
             raise DefaultLoadoutError(msg)
         copies = [key] * equipment[key]
@@ -893,7 +895,7 @@ def place(loadout: Loadout, key: CardKey, cards: CardDatabase) -> Loadout:
 
     """
     card = cards.get(key)
-    if not _is_loadout_item(card):
+    if not is_loadout_item(card):
         msg = f"{key} is not loadout equipment or a weapon"
         raise DefaultLoadoutError(msg)
     if card.hand_use is not None:

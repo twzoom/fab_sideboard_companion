@@ -134,3 +134,10 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   Opponent tags (plan 3): tag-first cards (`tag_views.opponent_section`; options = the format's legal heroes plus any
   tagged hero), keys `opp_heroes_<tag>`, `opp_rnbtn_<tag>`, `opp_rnin_<tag>`, `opp_rnform_<tag>` (no key prefix may start another: a tag "input_x" must not collide), `opp_new_name`, `opp_new_heroes`
   ("Add tag" needs a hero). `state._TAG_KEYS` (the Tags tab's per-deck state) is dropped by `state.open_deck`.
+- Rules tab model (#19, `rule_views.py`, `services.rules_tab/get_rule/editor_options/save_rule/move_rule/rule_delete_impact/
+  delete_rule`; screens come with the Rules tab): general rules only (hero rules are #20). A `RuleDraft` holds plain UI
+  values; `build_rule` returns the `Rule` or readable messages ("Action 2 (Tag swap): ..."), never pydantic text. Every
+  action and swap row has a `uid` that survives moves and removals (key widgets by it). New rules go last
+  (`plans.add_rule_last`), an edit keeps id and priority, `move_rule` rewrites every general rule's priority.
+  `EditorOptions` come from the saved decklist; a card of the stored rule that is gone stays selectable "(not in the
+  decklist)". `loadout.is_loadout_item` / `is_zoneless_modular` are the one definition of the zone, hands and modular lists.

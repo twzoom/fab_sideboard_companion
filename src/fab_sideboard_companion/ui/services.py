@@ -18,7 +18,7 @@ import datetime as dt
 import sys
 import threading
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import streamlit as st
 
@@ -38,6 +38,7 @@ from fab_sideboard_companion.domain.loadout import (
     DerivedLoadout,
     derive_default,
 )
+from fab_sideboard_companion.domain.rules import Rule, new_rule_id
 from fab_sideboard_companion.domain.tags import opponent_tag_name, role_tag_name
 from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.formats.validate import validate_deck
@@ -52,7 +53,7 @@ from fab_sideboard_companion.store.db import (
 )
 from fab_sideboard_companion.store.models import decode_choice
 from fab_sideboard_companion.store.resolution import current_tags
-from fab_sideboard_companion.ui import tag_views, views
+from fab_sideboard_companion.ui import rule_views, tag_views, views
 from fab_sideboard_companion.ui.models import (
     Confirmed,
     DeckSummary,
@@ -584,6 +585,170 @@ def rename_role_tag(deck_id: int, old: str, new: str) -> str:
         plans.rename_role_tag(session, deck, old, new)
         session.commit()
     return role_tag_name(new)
+
+
+# --- General rules (#19) ------------------------------------------------------
+
+
+class DeleteImpact(NamedTuple):
+    """What deleting a rule takes along."""
+
+    matchups: tuple[str, ...]
+    """Heroes of the matchups where the rule is switched off."""
+    pairs: int
+    """Acknowledged stacking pairs that name the rule."""
+
+
+def _general_rule(session: Session, deck: Deck, rule_id: str) -> Rule:
+    for rule in plans.list_rules(session, deck):
+        if rule.id == rule_id:
+            return rule
+    msg = f"The deck has no rule {rule_id!r}"
+    raise plans.RuleNotFoundError(msg)
+
+
+def rules_tab(deck_id: int) -> list[rule_views.RuleRowView]:
+    """Return the deck's general rules as list rows (in rule order).
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        tags = plans.load_tags(session, deck)
+        rules = plans.list_rules(session, deck)
+        matchup_heroes = {m.hero for m in plans.list_matchups(session, deck)}
+        heroes = cards.heroes(deck.format)
+    return rule_views.rule_rows(rules, tags, heroes, matchup_heroes)
+
+
+def get_rule(deck_id: int, rule_id: str) -> Rule:
+    """Return a rule of the deck.
+
+    Raises:
+        RuleNotFoundError: the deck has no such rule.
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    with _session() as session:
+        return _general_rule(session, repo.get_deck(session, deck_id), rule_id)
+
+
+def editor_options(deck_id: int, rule_id: str | None) -> rule_views.EditorOptions:
+    """Return the editor's choice lists from the deck's saved version.
+
+    ``rule_id`` is the rule being edited (its cards and tags stay selectable).
+
+    Raises:
+        RuleNotFoundError: the deck has no such rule.
+        DeckNotFoundError, DeckListError, UnknownCardError: as ``tags_view``.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        decklist = repo.latest_version(session, deck, cards)
+        tags = current_tags(session, deck, decklist, cards)
+        rule = None if rule_id is None else _general_rule(session, deck, rule_id)
+    return rule_views.editor_options(decklist, cards, tags, rule)
+
+
+def save_rule(
+    deck_id: int, draft: rule_views.RuleDraft, rule_id: str | None
+) -> tuple[str, ...]:
+    """Save the draft as a new rule (last) or as an edit of ``rule_id``.
+
+    A new rule gets a fresh id and goes after every other general rule; an edit
+    keeps the id, scope and priority. Returns the messages that stopped it
+    (empty on success); nothing is written then.
+
+    Raises:
+        RuleNotFoundError: ``rule_id`` is not a rule of the deck.
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        if rule_id is None:
+            built = rule_views.build_rule(draft, rule_id=new_rule_id(), priority=0)
+            if isinstance(built, tuple):
+                return built
+            plans.add_rule_last(session, deck, built)
+        else:
+            old = _general_rule(session, deck, rule_id)
+            if old.hero is not None:
+                return ("Hero-specific rules are edited on the matchup page.",)
+            built = rule_views.build_rule(draft, rule_id=old.id, priority=old.priority)
+            if isinstance(built, tuple):
+                return built
+            plans.save_rule(session, deck, built)
+        session.commit()
+    return ()
+
+
+def move_rule(deck_id: int, rule_id: str, step: int) -> None:
+    """Move general rule ``rule_id`` by ``step`` places (-1 up, 1 down).
+
+    Every general rule's priority is rewritten (0, 1, 2, ...); a move past
+    either end changes nothing.
+
+    Raises:
+        RuleNotFoundError: ``rule_id`` is not a general rule of the deck.
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        ids = [r.id for r in plans.list_rules(session, deck) if r.hero is None]
+        if rule_id not in ids:
+            msg = f"The deck has no general rule {rule_id!r}"
+            raise plans.RuleNotFoundError(msg)
+        index = ids.index(rule_id)
+        target = index + step
+        if not 0 <= target < len(ids):
+            return
+        ids[index], ids[target] = ids[target], ids[index]
+        plans.reorder_rules(session, deck, ids)
+        session.commit()
+
+
+def rule_delete_impact(deck_id: int, rule_id: str) -> DeleteImpact:
+    """Return what deleting ``rule_id`` removes besides the rule itself.
+
+    Raises:
+        RuleNotFoundError: the deck has no such rule.
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        _general_rule(session, deck, rule_id)
+        off = [
+            m.hero.name
+            for m in plans.list_matchups(session, deck)
+            if rule_id in m.disabled_rule_ids
+        ]
+        pairs = [
+            p
+            for p in plans.load_pair_acks(session, deck)
+            if rule_id in {p.first, p.second}
+        ]
+    return DeleteImpact(tuple(off), len(pairs))
+
+
+def delete_rule(deck_id: int, rule_id: str) -> None:
+    """Delete the rule (and its disabled-set and pair rows).
+
+    Raises:
+        RuleNotFoundError: the deck has no such rule.
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    with _session() as session:
+        plans.delete_rule(session, repo.get_deck(session, deck_id), rule_id)
+        session.commit()
 
 
 # --- Import -------------------------------------------------------------------

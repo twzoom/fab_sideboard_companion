@@ -930,14 +930,14 @@ def test_deck_page_order_and_sideboard_equipment(
     edited = views.with_side(staged.decklist, services.library().cards, 1, {PARRY: 1})
     deck_id = services.confirm_sync(staged, decklist=edited).deck_id
     app = open_deck(deck_id)
-    assert [s.value for s in app.subheader] == [
+    assert [s.value for s in app.tabs[0].subheader] == [
         "Default loadout",
         "Deck checks",
         "Decklist",
     ]
     order = [
         getattr(el, "label", None) or getattr(el, "value", el.type)
-        for el in app.main
+        for el in app.tabs[0]
         if el.type in {"expander", "subheader", "metric"}
     ]
     assert order[:2] == ["Deck settings", "Default loadout"]
@@ -1686,3 +1686,110 @@ def test_ready_matchup_with_changes_is_marked(
         "imported with changes" in e.label and "left out" in e.markdown[0].value
         for e in app.expander
     )
+
+
+# --- Tags tab (#19) -----------------------------------------------------------------
+
+HALA = CardKey("Hala Goldenhelm")
+
+
+def set_roles(app: AppTest, key: CardKey, names: list[str]) -> AppTest:
+    """Set the role tags multi-select of ``key`` and rerun."""
+    app.multiselect(key=f"tag_roles_{key}").set_value(names).run()
+    assert not app.exception, app.exception
+    return app
+
+
+def pick_rank_tag(app: AppTest, tag: str) -> AppTest:
+    """Pick ``tag`` in the Rankings selectbox and rerun."""
+    app.selectbox(key="rank_tag").set_value(tag).run()
+    assert not app.exception, app.exception
+    return app
+
+
+def test_card_tags_persist_across_reload(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    app = open_deck(deck_id)
+    set_roles(app, SINK_RED, ["slow"])
+    app.checkbox(key=f"tag_core_{STEELBLADE}").check().run()
+    assert not app.exception, app.exception
+    again = open_deck(deck_id)
+    assert again.multiselect(key=f"tag_roles_{SINK_RED}").value == ["slow"]
+    assert again.checkbox(key=f"tag_core_{STEELBLADE}").value is True
+    assert again.multiselect(key=f"tag_roles_{STEELBLADE}").value == []
+    assert [t.label for t in again.tabs] == ["Deck", "Tags"]
+
+
+def test_ranking_move_buttons(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    app = open_deck(deck_id)
+    set_roles(app, SINK_RED, ["slow"])
+    set_roles(app, STEELBLADE, ["slow"])
+    app = pick_rank_tag(app, "slow")
+    first = services.tags_view(deck_id)
+    assert first is not None
+    top, bottom = (r.key for r in first.rankings["slow"])
+    assert by_key(app, f"rank_up_{top}").disabled
+    assert by_key(app, f"rank_down_{bottom}").disabled
+    click_key(app, f"rank_down_{top}")
+    moved = services.tags_view(deck_id)
+    assert moved is not None
+    assert [r.key for r in moved.rankings["slow"]] == [bottom, top]
+    assert by_key(app, f"rank_up_{bottom}").disabled
+    click_key(app, f"rank_up_{top}")
+    back = services.tags_view(deck_id)
+    assert back is not None
+    assert [r.key for r in back.rankings["slow"]] == [top, bottom]
+
+
+def test_rename_role_tag_in_rankings(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    app = open_deck(deck_id)
+    set_roles(app, SINK_RED, ["slow"])
+    app = pick_rank_tag(app, "slow")
+    app = click_key(app, "rank_rename_open")
+    app.text_input(key="rank_rename_input").set_value("sluggish")
+    app = click(app, "Save")
+    assert app.selectbox(key="rank_tag").value == "sluggish"
+    assert app.multiselect(key=f"tag_roles_{SINK_RED}").value == ["sluggish"]
+    assert [t.value for t in app.toast] == ["Renamed tag slow to sluggish"]
+    # A name in use is refused with the message; the form stays open.
+    set_roles(app, STEELBLADE, ["fast"])
+    app = click_key(app, "rank_rename_open")
+    app.text_input(key="rank_rename_input").set_value("fast")
+    app = click(app, "Save")
+    assert any("already in use" in w.value for w in app.warning)
+    view = services.tags_view(deck_id)
+    assert view is not None
+    assert view.role_options == ("fast", "sluggish")
+
+
+def test_refused_role_tag_shows_error(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    app = open_deck(deck_id)
+    set_roles(app, SINK_RED, ["kw:go-again"])
+    assert any("inferred" in e.value for e in app.error)
+    assert app.multiselect(key=f"tag_roles_{SINK_RED}").value == []
+    set_roles(app, SINK_RED, ["core"])
+    assert any("core" in e.value for e in app.error)
+    view = services.tags_view(deck_id)
+    assert view is not None
+    assert view.role_options == ()
+
+
+def test_equipment_has_tag_row(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    app = open_deck(deck_id)
+    set_roles(app, HALA, ["head"])
+    assert open_deck(deck_id).multiselect(key=f"tag_roles_{HALA}").value == ["head"]
+    assert "tag_roles_Dorinthea Ironsong" not in {m.key for m in app.multiselect}

@@ -51,6 +51,7 @@ LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 """The placeholder deck link of the sample card list txt (``conftest``)."""
 HERO = CardKey("Dorinthea Ironsong")
 SINK = CardKey("Sink Below", Pitch.RED)
+STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
 TALISHAR = CardKey("Talishar, the Lost Prince")
 PARRY = CardKey("Parry Blade")
 BALL = CardKey("Ball Breaker")
@@ -596,3 +597,73 @@ def test_matchup_import_of_another_hero_is_refused(
 def test_matchup_import_of_a_deleted_deck(library: services.Library) -> None:
     with pytest.raises(repo.DeckNotFoundError):
         services.deck_name(999)
+
+
+# --- Tags (#19) -------------------------------------------------------------------
+
+
+def test_tag_writers_round_trip(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
+    deck_id = import_new(text_export())
+    services.set_role_tags(deck_id, SINK, ["slow", " fast "])
+    services.set_core(deck_id, SINK, locked=True)
+    view = services.tags_view(deck_id)
+    assert view is not None
+    row = next(r for r in view.rows if r.key == SINK)
+    assert row.roles == ("fast", "slow")
+    assert row.core
+    assert view.role_options == ("fast", "slow")
+    assert [o.tag for o in view.options][:3] == ["core", "fast", "slow"]
+    services.set_role_tags(deck_id, SINK, ["fast"])
+    services.set_core(deck_id, SINK, locked=False)
+    view = services.tags_view(deck_id)
+    assert view is not None
+    assert view.role_options == ("fast",)
+    assert "slow" not in {o.tag for o in view.options}
+    assert "core" not in {o.tag for o in view.options}
+
+
+def test_move_ranked_round_trips(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
+    deck_id = import_new(text_export())
+    services.set_role_tags(deck_id, SINK, ["slow"])
+    services.set_role_tags(deck_id, STEELBLADE, ["slow"])
+    view = services.tags_view(deck_id)
+    assert view is not None
+    first = view.rankings["slow"][0].key
+    services.move_ranked(deck_id, "slow", first, 1)
+    again = services.tags_view(deck_id)
+    assert again is not None
+    assert again.rankings["slow"][1].key == first
+    with pytest.raises(IndexError):
+        services.move_ranked(deck_id, "slow", first, 5)
+
+
+def test_rename_role_tag_updates_rankings(
+    library: services.Library, text_export: Callable[..., str]
+) -> None:
+    deck_id = import_new(text_export())
+    services.set_role_tags(deck_id, SINK, ["slow"])
+    services.set_role_tags(deck_id, STEELBLADE, ["fast"])
+    assert services.rename_role_tag(deck_id, "slow", " sluggish ") == "sluggish"
+    view = services.tags_view(deck_id)
+    assert view is not None
+    assert view.role_options == ("fast", "sluggish")
+    assert [r.key for r in view.rankings["sluggish"]] == [SINK]
+    with pytest.raises(ValueError, match="already in use"):
+        services.rename_role_tag(deck_id, "sluggish", "fast")
+
+
+@pytest.mark.parametrize("name", ["kw:x", "core", "  "])
+def test_refused_role_tag_writes_nothing(
+    library: services.Library, text_export: Callable[..., str], name: str
+) -> None:
+    deck_id = import_new(text_export())
+    services.set_role_tags(deck_id, SINK, ["slow"])
+    with pytest.raises(ValueError, match=r"core|inferred|blank"):
+        services.set_role_tags(deck_id, SINK, ["slow", name])
+    view = services.tags_view(deck_id)
+    assert view is not None
+    assert next(r for r in view.rows if r.key == SINK).roles == ("slow",)

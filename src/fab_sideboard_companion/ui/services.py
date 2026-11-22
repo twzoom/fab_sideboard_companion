@@ -37,10 +37,12 @@ from fab_sideboard_companion.domain.loadout import (
     DerivedLoadout,
     derive_default,
 )
+from fab_sideboard_companion.domain.tags import role_tag_name
+from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.formats.validate import validate_deck
 from fab_sideboard_companion.importers import ImportFailedError
 from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
-from fab_sideboard_companion.store import repo, throwaway_db
+from fab_sideboard_companion.store import plans, repo, throwaway_db
 from fab_sideboard_companion.store.db import (
     get_engine,
     get_session,
@@ -48,7 +50,8 @@ from fab_sideboard_companion.store.db import (
     upgrade_database,
 )
 from fab_sideboard_companion.store.models import decode_choice
-from fab_sideboard_companion.ui import views
+from fab_sideboard_companion.store.resolution import current_tags
+from fab_sideboard_companion.ui import tag_views, views
 from fab_sideboard_companion.ui.models import (
     Confirmed,
     DeckSummary,
@@ -58,7 +61,7 @@ from fab_sideboard_companion.ui.models import (
 from fab_sideboard_companion.ui.options import AppOptions, parse_args
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
     from sqlalchemy import Engine
@@ -83,7 +86,9 @@ if TYPE_CHECKING:
     )
     from fab_sideboard_companion.domain.flags import Flag
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.importers import ParsedExports
+    from fab_sideboard_companion.store.models import Deck
     from fab_sideboard_companion.ui.models import (
         ChoiceNeeded,
         ConflictView,
@@ -402,6 +407,113 @@ def delete_deck(deck_id: int) -> str:
         repo.delete_deck(session, deck)
         session.commit()
     return name
+
+
+# --- Tags (#19) ---------------------------------------------------------------
+
+
+def tags_view(deck_id: int) -> tag_views.TagsView | None:
+    """Return the Tags tab's view, or ``None`` when the decklist can't be read.
+
+    Rankings come synced with the saved version (``current_tags``).
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        try:
+            decklist = repo.latest_version(session, deck, cards)
+        except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+            return None
+        tags = current_tags(session, deck, decklist, cards)
+        inferred = {key: inferred_tags(cards.get(key)) for key in decklist.card_keys}
+        rules = plans.list_rules(session, deck)
+    return tag_views.build(decklist, tags, inferred, rules)
+
+
+def _synced(session: Session, deck: Deck, cards: CardDatabase) -> DeckTags:
+    """Return the deck's tags with rankings synced to its saved version."""
+    decklist = repo.latest_version(session, deck, cards)
+    return current_tags(session, deck, decklist, cards)
+
+
+def _edit_tags(deck_id: int, change: Callable[[DeckTags], DeckTags]) -> None:
+    """Apply one domain change to the synced tags and save at once.
+
+    Rankings are synced again afterwards (a new or removed role tag changes
+    them). Any error rolls back, so a refused edit writes nothing.
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        decklist = repo.latest_version(session, deck, cards)
+        changed = change(current_tags(session, deck, decklist, cards))
+        inferred = {key: inferred_tags(cards.get(key)) for key in decklist.card_keys}
+        plans.save_tags(session, deck, changed.sync_rankings(inferred))
+        session.commit()
+
+
+def set_role_tags(deck_id: int, key: CardKey, names: Sequence[str]) -> None:
+    """Give ``key`` exactly the role tags ``names``; saved at once.
+
+    Raises:
+        ValueError, TypeError: a name is refused (blank, ``core``, looks like
+            an inferred tag); nothing is written.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+
+    def change(tags: DeckTags) -> DeckTags:
+        wanted = {role_tag_name(name) for name in names}
+        for old in sorted(tags.role_tags(key) - wanted):
+            tags = tags.remove_role_tag(key, old)
+        for new in sorted(wanted - tags.role_tags(key)):
+            tags = tags.add_role_tag(key, new)
+        return tags
+
+    _edit_tags(deck_id, change)
+
+
+def set_core(deck_id: int, key: CardKey, *, locked: bool) -> None:
+    """Lock or unlock ``key`` (the ``core`` tag); saved at once.
+
+    Raises:
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    _edit_tags(deck_id, lambda t: t.lock(key) if locked else t.unlock(key))
+
+
+def move_ranked(deck_id: int, tag: str, key: CardKey, index: int) -> None:
+    """Move ``key`` to ``index`` in the ranking of ``tag``; saved at once.
+
+    Raises:
+        ValueError, IndexError: ``key`` is not ranked or ``index`` is outside it.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    _edit_tags(deck_id, lambda t: t.move(tag, key, index))
+
+
+def rename_role_tag(deck_id: int, old: str, new: str) -> str:
+    """Rename a role tag in tags, rankings and rules; return the stored name.
+
+    Raises:
+        ValueError: ``old`` is not a role tag in use, ``new`` is in use or
+            invalid; nothing is written.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        plans.save_tags(session, deck, _synced(session, deck, cards))
+        plans.rename_role_tag(session, deck, old, new)
+        session.commit()
+    return role_tag_name(new)
 
 
 # --- Import -------------------------------------------------------------------

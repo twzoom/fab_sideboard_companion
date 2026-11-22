@@ -133,4 +133,4 @@ It needs the downloaded card data (`scripts/fetch_cards.py`, see Setup) and open
 when one was made); an upgrade error, a database from a newer app or missing card data stops it with a message.
 "Import or sync a deck" in the sidebar is the one way in: paste Fabrary's card list txt, drop its decklist registration pdf (or the
 Card list txt as a `.txt` file, 2 MB at most), or both. The deck page shows the decklist, deck checks, the default
-loadout, the PDF split mode and "Delete deck". Code layout and gotchas: `src/fab_sideboard_companion/ui/CLAUDE.md`.
+loadout, the PDF split mode and "Delete deck" (tab "Deck"), and a "Tags" tab: role tags, the core lock and rankings with move buttons and tag rename (every edit saves at once). Code layout and gotchas: `src/fab_sideboard_companion/ui/CLAUDE.md`.

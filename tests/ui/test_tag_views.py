@@ -107,7 +107,7 @@ def test_used_by_text() -> None:
     assert tag_views.used_by(rules, "slow") == ("Anti-aggro",)
     assert tag_views.used_by(rules, "fast") == ("Anti-aggro",)
     assert tag_views.used_by_text(tag_views.used_by(rules, "slow")) == (
-        "Used by: Anti-aggro"
+        'Used by: "Anti-aggro"'
     )
     assert tag_views.used_by_text(tag_views.used_by(rules, "other")) == (
         "Not used by a rule"

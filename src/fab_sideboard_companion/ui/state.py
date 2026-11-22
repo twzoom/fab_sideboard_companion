@@ -154,6 +154,14 @@ def open_deck(deck_id: int | None) -> None:
     """Open ``deck_id`` (``None``: no deck open) and show it."""
     put(OPEN_DECK, deck_id)
     put(RENAMING, None)
+    for key in (
+        TAG_ERROR,
+        TAG_RENAMING,
+        TAG_RENAME_ERROR,
+        "rank_tag",
+        "rank_rename_input",
+    ):
+        st.session_state.pop(key, None)
     go(Page.HOME)
 
 

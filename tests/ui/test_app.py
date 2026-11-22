@@ -1793,3 +1793,47 @@ def test_equipment_has_tag_row(
     set_roles(app, HALA, ["head"])
     assert open_deck(deck_id).multiselect(key=f"tag_roles_{HALA}").value == ["head"]
     assert "tag_roles_Dorinthea Ironsong" not in {m.key for m in app.multiselect}
+
+
+def test_tags_tab_needs_a_readable_decklist(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    text_export: Callable[..., str],
+) -> None:
+    deck_id = saved_deck(text_export())
+    monkeypatch.setattr(services, "tags_view", lambda _id: None)
+    app = open_deck(deck_id)
+    assert "Tags need a readable decklist." in [i.value for i in app.info]
+    assert not app.tabs[1].multiselect
+
+
+def test_show_inferred_tags_toggle(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = open_deck(saved_deck(text_export()))
+
+    def inferred() -> list[str]:
+        return [c.value for c in app.caption if c.value.startswith("Inferred:")]
+
+    assert inferred() == []
+    app.toggle(key="tag_show_inferred").set_value(True).run()
+    assert not app.exception, app.exception
+    assert inferred()
+    app.toggle(key="tag_show_inferred").set_value(False).run()
+    assert inferred() == []
+
+
+def test_open_rename_form_does_not_follow_to_another_deck(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    first = saved_deck(text_export())
+    second = saved_deck(text_export(name="Other").split("\nSee the full")[0])
+    app = open_deck(first)
+    set_roles(app, SINK_RED, ["slow"])
+    app = click_key(pick_rank_tag(app, "slow"), "rank_rename_open")
+    assert "rank_rename_input" in {t.key for t in app.text_input}
+    app.sidebar.radio(key=state.DECK_RADIO).set_value(second).run()
+    assert not app.exception, app.exception
+    assert state.TAG_RENAMING not in app.session_state
+    assert "rank_rename_input" not in {t.key for t in app.text_input}
+    assert first != second

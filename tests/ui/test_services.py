@@ -667,3 +667,18 @@ def test_refused_role_tag_writes_nothing(
     view = services.tags_view(deck_id)
     assert view is not None
     assert next(r for r in view.rows if r.key == SINK).roles == ("slow",)
+
+
+def test_tags_view_is_none_when_the_decklist_is_unreadable(
+    library: services.Library,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    text_export: Callable[..., str],
+) -> None:
+    deck_id = import_new(text_export())
+    assert services.tags_view(deck_id) is not None
+    fewer = CardDatabase({c.key: c for c in db if c.key != SINK}, version="sample-2")
+    monkeypatch.setattr(
+        services, "library", lambda: services.Library(library.engine, fewer)
+    )
+    assert services.tags_view(deck_id) is None

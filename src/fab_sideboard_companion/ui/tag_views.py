@@ -193,7 +193,7 @@ def used_by_text(labels: Iterable[str]) -> str:
     found = list(labels)
     if not found:
         return "Not used by a rule"
-    return "Used by: " + ", ".join(found)
+    return "Used by: " + ", ".join(f'"{name}"' for name in found)
 
 
 def build(

@@ -637,3 +637,44 @@ def test_add_rule_last_renumbers_at_max_priority(
         (RULE_A, 1),
         (RULE_C, 2),
     ]
+
+
+def test_add_rule_last_at_max_priority_with_stored_id(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    other = new_deck(session, card_db, "Other")
+    save_rule(session, deck, general_rule(RULE_A, priority=3))
+    save_rule(session, deck, general_rule(RULE_B, priority=MAX_PRIORITY))
+    save_rule(session, other, general_rule(RULE_C, priority=1))
+    with pytest.raises(ValueError, match="another deck"):
+        add_rule_last(session, deck, general_rule(RULE_C))
+    assert [(r.id, r.priority) for r in list_rules(session, deck)] == [
+        (RULE_A, 3),
+        (RULE_B, MAX_PRIORITY),
+    ]
+    again = add_rule_last(session, deck, general_rule(RULE_A, priority=0))
+    assert again.priority == 1
+    assert [(r.id, r.priority) for r in list_rules(session, deck)] == [
+        (RULE_B, 0),
+        (RULE_A, 1),
+    ]
+
+
+def test_rename_and_reorder_stamp_modified_at(
+    session: Session, card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deck = new_deck(session, card_db)
+    save_tags(session, deck, full_tags().add_opponent_tag(KANO, "x"))
+    save_rule(session, deck, general_rule(RULE_A, priority=5))
+    save_rule(session, deck, general_rule(RULE_B, priority=5))
+    steps = (
+        lambda: rename_role_tag(session, deck, "finisher", "closer"),
+        lambda: rename_opponent_tag(session, deck, "x", "y"),
+        lambda: reorder_rules(session, deck, [RULE_B, RULE_A]),
+    )
+    for day, step in enumerate(steps, start=1):
+        later = datetime(2030, 1, day, tzinfo=UTC)
+        monkeypatch.setattr(repo, "_now", lambda later=later: later)
+        step()
+        assert deck.modified_at == later

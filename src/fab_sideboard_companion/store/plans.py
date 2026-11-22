@@ -341,21 +341,26 @@ def add_rule_last(session: Session, deck: Deck, rule: Rule) -> Rule:
 
     Its priority is the highest of the scope plus one (0 when it has no other
     rule); the priority it comes with is ignored. At ``MAX_PRIORITY`` the scope
-    is renumbered first (``reorder_rules``).
+    is renumbered first (the other rules, ``0..n-1``).
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
             the rule's id is stored for another deck.
 
     """
+    stored = session.get(RuleRow, rule.id)
+    if stored is not None and stored.deck_id != _deck_id(session, deck):
+        msg = f"Rule {rule.id!r} belongs to another deck (deck {stored.deck_id})"
+        raise ValueError(msg)
     others = [
         r
         for r in list_rules(session, deck)
         if r.scope == rule.scope and r.id != rule.id
     ]
     if others and others[-1].priority >= MAX_PRIORITY:
-        reorder_rules(session, deck, [r.id for r in others])
         others = [r.replace(priority=i) for i, r in enumerate(others)]
+        for renumbered in others:
+            save_rule(session, deck, renumbered)
     last = rule.replace(priority=others[-1].priority + 1 if others else 0)
     save_rule(session, deck, last)
     return last

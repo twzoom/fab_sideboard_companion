@@ -22,6 +22,7 @@ from fab_sideboard_companion.domain.rules import (
 )
 from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
 from fab_sideboard_companion.engine import matchup as engine_matchup
+from fab_sideboard_companion.engine.actions import NOT_FULLY_APPLIED
 from fab_sideboard_companion.engine.config import default_config
 from fab_sideboard_companion.engine.resolve import ResolveInputs
 from fab_sideboard_companion.engine.stacking import STACKING
@@ -443,6 +444,7 @@ def test_new_general_tag_rule_resolves(
     if cut_tag == "finisher":
         assert config.match_deck[RED_A] == 2
         assert config.match_deck[BLUE_SIDE] == 1
+        assert not config.flags.errors
     else:
         assert config.match_deck[RED_A] == 3
-        assert config.flags.errors
+        assert {f.code for f in config.flags.errors} == {NOT_FULLY_APPLIED}

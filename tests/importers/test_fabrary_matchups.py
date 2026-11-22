@@ -1,21 +1,49 @@
-"""Tests for mapping Fabrary matchup names to heroes."""
+"""Tests for mapping Fabrary matchup names to heroes and drafting their rules."""
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Format, Pitch
+from fab_sideboard_companion.domain.decklist import DeckList
+from fab_sideboard_companion.domain.enums import EquipZone, Format, Pitch, TurnOrder
+from fab_sideboard_companion.domain.loadout import DerivedLoadout, derive_default
+from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.rules import (
+    MAX_NAME_LENGTH,
+    ConcreteSwap,
+    HandsChange,
+    HeroScope,
+    ModularChange,
+    Rule,
+    ZoneChange,
+    new_rule_id,
+)
+from fab_sideboard_companion.importers.fabrary.deck import FabraryDeckError
 from fab_sideboard_companion.importers.fabrary.matchups import (
+    DraftDeck,
     HeroMapping,
+    LoadoutQuestion,
+    MatchupDraft,
+    draft_matchup,
     map_matchup_names,
+    rule_name,
+)
+from fab_sideboard_companion.importers.fabrary.pdf import (
+    ChangeAction,
+    FabraryMatchup,
+    MatchupChange,
+    PdfTurnOrder,
 )
 from tests.factories import make_card
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
-    from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from tests.importers.conftest import PdfExport
 
 HERO_NAMES = (
@@ -93,6 +121,12 @@ def test_loose_name_match() -> None:
     )
 
 
+def test_same_loose_full_name_asked() -> None:
+    """Two heroes whose names match loosely: neither wins."""
+    twins = (make_card("Olé", Pitch.WHITE), make_card("Ole", Pitch.WHITE))
+    assert map_matchup_names(["Ole", "olé"], twins) == HeroMapping(unmapped=(0, 1))
+
+
 def test_no_heroes_maps_nothing() -> None:
     assert map_matchup_names(["Betsy"], ()) == HeroMapping(unmapped=(0,))
 
@@ -146,3 +180,282 @@ def test_deck1_mapping(
     still_legal = {hero.key.name for hero in heroes}
     assert {name for name, hero in MAPPED.items() if hero in still_legal} <= set(mapped)
     assert set(mapped) | asked == set(names)
+
+
+# --- Drafting one matchup ------------------------------------------------------
+
+HERO = CardKey("Dorinthea Ironsong")
+OPPONENT = CardKey("Kano")
+HEAD = CardKey("Teklo Base Head")
+HEAD_B = CardKey("Second Head")
+HEAD_C = CardKey("Third Head")
+CHEST = CardKey("Alluvion Constellas")
+ARMS = CardKey("Aether Bindings of the Third Age")
+LEGS = CardKey("Achilles Accelerator")
+PLATING = CardKey("Adaptive Plating")  # modular
+ANOTHOS = CardKey("Anothos")  # 2H
+TALISHAR = CardKey("Talishar, the Lost Prince")  # 2H
+BALL_BREAKER = CardKey("Ball Breaker")  # 1H
+LANTERN = CardKey("Arcane Lantern")  # off-hand
+SINK = CardKey("Sink Below", Pitch.RED)
+BLOOD = CardKey("Blood on Her Hands", Pitch.YELLOW)
+
+
+@pytest.fixture
+def draft_db(card_db: CardDatabase) -> CardDatabase:
+    """Return the sample cards plus two more head pieces (copies of Teklo Base Head)."""
+    head = card_db.get(HEAD)
+    extra = {key: head.model_copy(update={"key": key}) for key in (HEAD_B, HEAD_C)}
+    return CardDatabase({card.key: card for card in card_db} | extra)
+
+
+def change(delta: int, key: CardKey) -> MatchupChange:
+    """Return a ``+Nx``/``-Nx`` change line."""
+    action = ChangeAction.ADD if delta > 0 else ChangeAction.REMOVE
+    return MatchupChange(key=key, count=abs(delta), action=action)
+
+
+def fabrary_matchup(
+    *changes: MatchupChange,
+    name: str = "Kano",
+    size: int = 60,
+    turn_order: PdfTurnOrder = PdfTurnOrder.NO_PREFERENCE,
+    note: str = "",
+) -> FabraryMatchup:
+    """Return a resolved matchup block."""
+    return FabraryMatchup(
+        name=name, turn_order=turn_order, deck_size=size, changes=changes, note=note
+    )
+
+
+def draft_deck(
+    cards: CardDatabase,
+    main_equipment: Mapping[CardKey, int],
+    side_equipment: Mapping[CardKey, int] | None = None,
+    *,
+    choice: LoadoutChoice | None = None,
+    hero: CardKey = HERO,
+) -> DraftDeck:
+    """Return a deck of Sink Below and Blood on Her Hands with this equipment."""
+    decklist = DeckList(
+        hero,
+        cards,
+        main={SINK: 3},
+        default_loadout=main_equipment,
+        side_cards={BLOOD: 2},
+        side_equipment=side_equipment or {},
+    )
+    derived = derive_default(main_equipment, cards, hero, choice)
+    assert isinstance(derived, DerivedLoadout), derived
+    return DraftDeck(decklist, derived.loadout, cards, Format.CC)
+
+
+def drafted(
+    deck: DraftDeck, *changes: MatchupChange, choice: LoadoutChoice | None = None
+) -> MatchupDraft:
+    """Draft a matchup that must not ask."""
+    draft = draft_matchup(fabrary_matchup(*changes), deck, choice)
+    assert isinstance(draft, MatchupDraft), draft
+    return draft
+
+
+def round_trips(draft: MatchupDraft) -> Rule:
+    """Return the draft's rule, checking it survives its JSON form."""
+    rule = draft.rule(OPPONENT, new_rule_id())
+    assert rule is not None
+    assert Rule.from_json(rule.to_json()) == rule
+    return rule
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("default_head", ["Balance of Justice", "Crown of Providence"])
+def test_matchup_loadout_from_pool(
+    pinned_card_db: CardDatabase, default_head: str
+) -> None:
+    """The issue's three examples, on Deck 1's real equipment."""
+    providence = CardKey("Crown of Providence")
+    balance = CardKey("Balance of Justice")
+    reflection = CardKey("Crown of Reflection")
+    gesture = CardKey("Calming Gesture")
+    deck = draft_deck(
+        pinned_card_db,
+        {providence: 1, balance: 1, gesture: 1},
+        {reflection: 1},
+        choice={CardKey(default_head): 1, gesture: 1},
+        hero=CardKey("Zyggy Starlight"),
+    )
+    betsy = drafted(deck, change(-1, balance))
+    if default_head == providence.name:
+        assert betsy.actions == ()
+    else:
+        assert betsy.actions == (ZoneChange(zone=EquipZone.HEAD, item=providence),)
+    dash = drafted(deck, change(-1, gesture))
+    assert dash.actions == (ZoneChange(zone=EquipZone.ARMS, item=None),)
+    oscilio = drafted(deck, change(+1, reflection))
+    assert oscilio.actions == (ZoneChange(zone=EquipZone.HEAD, item=reflection),)
+    for draft in (dash, oscilio):
+        round_trips(draft)
+
+
+def test_hands_change_full_setup(draft_db: CardDatabase) -> None:
+    deck = draft_deck(draft_db, {ANOTHOS: 1}, {BALL_BREAKER: 1, LANTERN: 1})
+    lines = (change(+1, BALL_BREAKER), change(+1, LANTERN))
+    draft = drafted(deck, change(-1, ANOTHOS), *lines)
+    assert draft.actions == (HandsChange(items=(BALL_BREAKER, LANTERN)),)
+    # Without the cut the pool holds both: the added items are worn.
+    draft = drafted(deck, *lines)
+    assert draft.actions == (HandsChange(items=(BALL_BREAKER, LANTERN)),)
+    round_trips(draft)
+
+
+def test_added_2h_weapon_replaces_the_default(draft_db: CardDatabase) -> None:
+    deck = draft_deck(draft_db, {ANOTHOS: 1, HEAD: 1}, {TALISHAR: 1})
+    draft = drafted(deck, change(+1, TALISHAR))
+    assert draft.actions == (HandsChange(items=(TALISHAR,)),)
+
+
+def test_default_items_kept_when_nothing_is_added(draft_db: CardDatabase) -> None:
+    """The default's saved hands stay when a line elsewhere reopens the choice."""
+    deck = draft_deck(
+        draft_db,
+        {ANOTHOS: 1, BALL_BREAKER: 1, LANTERN: 1, HEAD: 1},
+        {HEAD_B: 1},
+        choice={BALL_BREAKER: 1, LANTERN: 1, HEAD: 1},
+    )
+    draft = drafted(deck, change(-1, HEAD), change(+1, HEAD_B))
+    assert draft.actions == (ZoneChange(zone=EquipZone.HEAD, item=HEAD_B),)
+
+
+def test_two_added_heads_asks(draft_db: CardDatabase) -> None:
+    deck = draft_deck(draft_db, {HEAD: 1, CHEST: 1}, {HEAD_B: 1, HEAD_C: 1})
+    lines = (change(+1, HEAD_B), change(+1, HEAD_C))
+    question = draft_matchup(fabrary_matchup(*lines), deck)
+    assert isinstance(question, LoadoutQuestion)
+    assert question.name == "Kano"
+    assert [conflict.subject for conflict in question.conflicts] == ["head"]
+    assert question.fixed == (CHEST,)
+    draft = drafted(deck, *lines, choice={HEAD_C: 1, CHEST: 1})
+    assert draft.actions == (ZoneChange(zone=EquipZone.HEAD, item=HEAD_C),)
+    with pytest.raises(ValueError, match="does not fit the slots"):
+        draft_matchup(fabrary_matchup(*lines), deck, {HEAD_B: 1, HEAD_C: 1})
+    with pytest.raises(ValueError, match="not in its pool: Ball Breaker"):
+        draft_matchup(fabrary_matchup(*lines), deck, {HEAD_B: 1, BALL_BREAKER: 1})
+
+
+def test_tied_modular_pick_asks(draft_db: CardDatabase) -> None:
+    """An added modular item could replace any of four zoned items: asked."""
+    deck = draft_deck(draft_db, {HEAD: 1, CHEST: 1, ARMS: 1, LEGS: 1}, {PLATING: 1})
+    question = draft_matchup(fabrary_matchup(change(+1, PLATING)), deck)
+    assert isinstance(question, LoadoutQuestion)
+    assert [conflict.subject for conflict in question.conflicts] == ["modular"]
+    answer = {HEAD: 1, CHEST: 1, ARMS: 1, PLATING: 1}
+    draft = drafted(deck, change(+1, PLATING), choice=answer)
+    assert draft.actions == (
+        ZoneChange(zone=EquipZone.LEGS, item=None),
+        ModularChange(item=PLATING, wear=True, count=1),
+    )
+
+
+def test_no_loadout_action_when_unchanged(draft_db: CardDatabase) -> None:
+    # A saved choice leaves the chest out; deck-card lines touch no equipment.
+    deck = draft_deck(draft_db, {HEAD: 1, CHEST: 1}, {HEAD_B: 1}, choice={HEAD: 1})
+    draft = drafted(deck, change(-1, SINK), change(+1, BLOOD))
+    assert draft.actions == (ConcreteSwap.of({SINK: 1}, {BLOOD: 1}),)
+    # An equipment add and cut that cancel out leave no pool line either.
+    assert drafted(deck, change(+1, HEAD_B), change(-1, HEAD_B)).actions == ()
+    # Cutting an unworn spare head: the default head stays worn.
+    deck = draft_deck(
+        draft_db, {HEAD: 1, HEAD_B: 1, CHEST: 1}, choice={HEAD: 1, CHEST: 1}
+    )
+    assert drafted(deck, change(-1, HEAD_B)).actions == ()
+    nothing = drafted(deck)
+    assert nothing.actions == ()
+    assert nothing.rule(OPPONENT, new_rule_id()) is None
+
+
+def test_deck_card_lines_one_swap(draft_db: CardDatabase) -> None:
+    deck = draft_deck(draft_db, {HEAD: 1})
+    draft = drafted(deck, change(-3, SINK), change(+1, BLOOD), change(+1, SINK))
+    assert draft.actions == (ConcreteSwap.of({SINK: 2}, {BLOOD: 1}),)
+    rule = round_trips(draft)
+    assert rule.scope == HeroScope(hero=OPPONENT)
+    assert (rule.priority, rule.name, rule.condition) == (0, "Kano", None)
+
+
+def test_pool_add_beyond_decklist_fails(draft_db: CardDatabase) -> None:
+    deck = draft_deck(draft_db, {HEAD: 1}, {LANTERN: 1})
+    lines = (change(+2, LANTERN), change(-1, TALISHAR), change(-1, HEAD))
+    with pytest.raises(FabraryDeckError) as info:
+        draft_matchup(fabrary_matchup(*lines), deck)
+    assert info.value.errors == (
+        "matchup 'Kano': adds 2x Arcane Lantern, but the sideboard has 1",
+        (
+            "matchup 'Kano': cuts 1x Talishar, the Lost Prince, but the main "
+            "equipment has 0"
+        ),
+    )
+
+
+def test_modular_change(draft_db: CardDatabase) -> None:
+    deck = draft_deck(draft_db, {HEAD: 1}, {PLATING: 2})
+    worn = drafted(deck, change(+2, PLATING))
+    assert worn.actions == (ModularChange(item=PLATING, wear=True, count=2),)
+    round_trips(worn)
+    deck = draft_deck(draft_db, {HEAD: 1, PLATING: 2})
+    removed = drafted(deck, change(-1, PLATING))
+    assert removed.actions == (ModularChange(item=PLATING, wear=False, count=1),)
+    round_trips(removed)
+
+
+@pytest.mark.parametrize(
+    ("written", "expected"),
+    [
+        (PdfTurnOrder.FIRST, TurnOrder.FIRST),
+        (PdfTurnOrder.SECOND, TurnOrder.SECOND),
+        (PdfTurnOrder.NO_PREFERENCE, None),
+    ],
+)
+def test_turn_order_imported(
+    draft_db: CardDatabase, written: PdfTurnOrder, expected: TurnOrder | None
+) -> None:
+    deck = draft_deck(draft_db, {})
+    draft = draft_matchup(fabrary_matchup(turn_order=written), deck)
+    assert isinstance(draft, MatchupDraft)
+    assert draft.turn_order is expected
+    assert draft.matchup(OPPONENT).turn_order is expected
+
+
+@pytest.mark.parametrize(
+    ("fmt", "size", "fat"),
+    [(Format.CC, 61, True), (Format.CC, 60, False), (Format.SAGE, 61, False)],
+)
+def test_fat_deck_marked(
+    draft_db: CardDatabase, fmt: Format, size: int, *, fat: bool
+) -> None:
+    deck = replace(draft_deck(draft_db, {}), fmt=fmt)
+    draft = draft_matchup(fabrary_matchup(size=size), deck)
+    assert isinstance(draft, MatchupDraft)
+    assert draft.fat_deck is fat
+    assert draft.matchup(OPPONENT).fat_deck is fat
+
+
+def test_note_goes_to_full_note(draft_db: CardDatabase) -> None:
+    note = "Keep Sink Below for the second turn. Mulligan aggressively."
+    draft = draft_matchup(fabrary_matchup(note=note), draft_deck(draft_db, {}))
+    assert isinstance(draft, MatchupDraft)
+    assert draft.matchup(OPPONENT) == Matchup(hero=OPPONENT, full_note=note)
+
+
+def test_rule_name_cut(draft_db: CardDatabase) -> None:
+    name = "Kano " + "x" * 50 + " the tail end"
+    assert len(name) == 68
+    deck = draft_deck(draft_db, {})
+    matchup = fabrary_matchup(change(+1, BLOOD), name=f"  {name} ")
+    draft = draft_matchup(matchup, deck)
+    assert isinstance(draft, MatchupDraft)
+    rule = round_trips(draft)
+    assert rule.name == name[: MAX_NAME_LENGTH - 1] + "\N{HORIZONTAL ELLIPSIS}"
+    assert len(rule.name) == MAX_NAME_LENGTH
+    # The cut never leaves a space before the dots; blank names give no name.
+    assert rule_name("a" * 58 + " bcd") == "a" * 58 + "\N{HORIZONTAL ELLIPSIS}"
+    assert rule_name("   ") is None

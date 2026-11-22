@@ -24,6 +24,7 @@ from fab_sideboard_companion.domain.loadout import (
     NeedsChoice,
     choice_conflicts,
     derive_default,
+    maximal_selections,
     validate,
 )
 
@@ -42,6 +43,7 @@ BOW = CardKey("Dreadbore")  # 2H bow
 EVO_RECALL = CardKey("Evo Recall", Pitch.BLUE)  # deck equipment
 HERO = CardKey("Dorinthea Ironsong")  # no slot exceptions
 KAYO = CardKey("Kayo, Armed and Dangerous")  # 1 weapon zone
+BOLFAR = CardKey("Bolfar, Bear Hands")  # can't equip weapons
 GRAVY = CardKey("Gravy Bones, Shipwrecked Looter")
 COMPASS = CardKey("Compass of Sunken Depths")  # off-hand
 TALISHAR = CardKey("Talishar, the Lost Prince")  # generic 2H
@@ -534,3 +536,39 @@ def test_choice_conflicts_follow_hero_slots(card_db: CardDatabase) -> None:
 def test_choice_conflicts_reject_bad_counts(card_db: CardDatabase) -> None:
     with pytest.raises(DefaultLoadoutError, match="at least 1"):
         choice_conflicts({HEAD: 0}, card_db, HERO)
+
+
+# --- maximal_selections (matchup pool picks) ---------------------------------
+
+
+def test_maximal_selections_list_every_real_choice(card_db: CardDatabase) -> None:
+    items = {ANOTHOS: 1, BALL_BREAKER: 1, LANTERN: 1, HEAD: 2, CHEST: 1}
+    assert maximal_selections(items, card_db, HERO) == (
+        Counter({ANOTHOS: 1, HEAD: 1, CHEST: 1}),
+        Counter({BALL_BREAKER: 1, LANTERN: 1, HEAD: 1, CHEST: 1}),
+    )
+
+
+def test_maximal_selections_single_when_everything_fits(card_db: CardDatabase) -> None:
+    items = Counter({HEAD: 1, PLATING: 1, BOW: 1, QUIVER: 1})
+    assert maximal_selections(items, card_db, HERO) == (items,)
+
+
+def test_maximal_selections_modular_against_zones(card_db: CardDatabase) -> None:
+    """A modular item for a full body replaces any one zoned item."""
+    items = {HEAD: 1, CHEST: 1, ARMS: 1, LEGS: 1, PLATING: 1}
+    selections = maximal_selections(items, card_db, HERO)
+    assert Counter({HEAD: 1, CHEST: 1, ARMS: 1, LEGS: 1}) in selections
+    assert len(selections) == 5
+    assert sum(selection[PLATING] for selection in selections) == 4
+
+
+def test_maximal_selections_empty_when_nothing_fits(card_db: CardDatabase) -> None:
+    assert maximal_selections({ANOTHOS: 1}, card_db, BOLFAR) == (Counter(),)
+
+
+def test_maximal_selections_reject_bad_items(card_db: CardDatabase) -> None:
+    with pytest.raises(DefaultLoadoutError, match="at least 1"):
+        maximal_selections({HEAD: 0}, card_db, HERO)
+    with pytest.raises(DefaultLoadoutError, match="not loadout equipment"):
+        maximal_selections({EVO_RECALL: 1}, card_db, HERO)

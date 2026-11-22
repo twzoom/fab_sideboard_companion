@@ -66,6 +66,12 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   Demi-Hero lines; `()` without a PDF). `importers/fabrary/matchups.py` `map_matchup_names(names, heroes)` maps a
   name to a hero by full name, else by a moniker one hero has (`moniker`: text before the comma, a comma-less name
   whole; `loose_name`); every other name, and all names reaching the same hero, go to `unmapped` (by PDF index).
+- `matchups.draft_matchup(matchup, DraftDeck, choice=)` -> `MatchupDraft | LoadoutQuestion`: deck-card lines are one
+  `ConcreteSwap`; equipment/weapon lines change the POOL (main equipment + adds - cuts), never "remove from the
+  loadout". The pool's loadout comes from `derive_default`; an overflowing part (hands, or body = zones + modular)
+  takes the one `loadout.maximal_selections` option wearing the most added items, then the most default-worn
+  items; a tie is a `LoadoutQuestion` (never a guess), answered with the whole pool loadout as `choice`. Only
+  differences from the default become actions; no equipment lines, no loadout actions. Fat deck: CC over 60.
 - Card names (owner decision 2026-11-15): exact name first, else a loose match (`cards.names.loose_name`: case,
   accents, quotes, hyphens) when exactly one card name matches (`CardDatabase.by_name`; `find` for a key). Text
   lines, heroes, sheet names and matchup changes all resolve that way and use the card's own key.

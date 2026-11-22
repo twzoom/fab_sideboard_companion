@@ -12,8 +12,9 @@ from dataclasses import replace
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.changes.matchup_import import SKIPPED_BY_USER
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
-from fab_sideboard_companion.domain.enums import EquipZone, HandUse
+from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse
 from fab_sideboard_companion.domain.loadout import (
     HANDS_SUBJECT,
     MODULAR_SUBJECT,
@@ -28,6 +29,13 @@ from fab_sideboard_companion.domain.loadout import (
     place,
     validate,
 )
+from fab_sideboard_companion.domain.rules import (
+    ConcreteSwap,
+    HandsChange,
+    ModularChange,
+    ZoneChange,
+)
+from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.formats.validate import card_pool_flags
 from fab_sideboard_companion.importers.fabrary.deck import hero_format
 from fab_sideboard_companion.ui.icons import HANDS, icon_for
@@ -36,12 +44,16 @@ from fab_sideboard_companion.ui.models import (
     PAIRS,
     ChoiceNeeded,
     ConflictView,
+    EquipmentPick,
     EquipmentView,
     LoadoutAnswer,
     LoadoutLine,
     LoadoutView,
+    MatchupImportView,
+    MatchupLine,
     Metric,
     ParsedSummary,
+    ReadyRow,
     SideEntry,
     SlotRow,
     SplitRow,
@@ -51,14 +63,25 @@ from fab_sideboard_companion.ui.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
     from datetime import datetime, tzinfo
 
     from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.changes.matchup_import import (
+        MatchupImportResult,
+        SkippedMatchup,
+        StagedMatchupImport,
+    )
     from fab_sideboard_companion.changes.sync import TargetOption
     from fab_sideboard_companion.domain.cards import Card, CardKey
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.domain.rules import Action
     from fab_sideboard_companion.importers import ParsedExports
+    from fab_sideboard_companion.importers.fabrary.matchups import (
+        LoadoutQuestion,
+        MatchupDraft,
+    )
+    from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
     from fab_sideboard_companion.ui.models import Counts
 
 DECKLIST = "Decklist"
@@ -632,3 +655,203 @@ def option_label(
             f"modified {format_modified(option.modified_at, now=now, zone=zone)}"
         )
     return " · ".join(parts)
+
+
+# --- Matchup import (#18) -------------------------------------------------------
+
+_CC_MIN_MATCH_DECK = rules_for(Format.CC).min_match_deck
+_TWICE = 2
+
+
+def _plural(count: int, word: str) -> str:
+    return f"{count} {word}{'' if count == 1 else 's'}"
+
+
+def _cards_text(deck_size: int, *, fat: bool) -> str:
+    return f"{deck_size}{' (fat deck)' if fat else ''}"
+
+
+def matchup_line(matchup: FabraryMatchup, fmt: Format) -> MatchupLine:
+    """Return a Fabrary matchup's summary line for the hero picker."""
+    fat = fmt is Format.CC and matchup.deck_size > _CC_MIN_MATCH_DECK
+    return MatchupLine(
+        turn_order=matchup.turn_order.value,
+        cards=f"{_cards_text(matchup.deck_size, fat=fat)} cards",
+        changes=tuple((change.delta, change.key) for change in matchup.changes),
+        note=matchup.note,
+    )
+
+
+def _action_text(action: Action) -> str:
+    match action:
+        case ConcreteSwap():
+            ins = sum(entry.count for entry in action.ins)
+            outs = sum(entry.count for entry in action.outs)
+            parts = [_plural(min(ins, outs), "swap")] if min(ins, outs) else []
+            if ins != outs:
+                parts.append(f"{ins - outs:+d}")
+            return " · ".join(parts)
+        case ZoneChange():
+            item = "none" if action.item is None else action.item.name
+            return f"{action.zone.value}: {item}"
+        case HandsChange():
+            items = ", ".join(key.name for key in action.items) or "none"
+            return f"hands: {items}"
+        case ModularChange():
+            verb = "wear" if action.wear else "take off"
+            return f"{verb} {action.count} {action.item.name}"
+        case _:
+            return action.kind
+
+
+def changes_summary(draft: MatchupDraft | None) -> str:
+    """Return a draft's changes in short ("2 swaps · head: Crown of Reflection")."""
+    if draft is None:
+        return "equipment to pick"
+    return " · ".join(_action_text(action) for action in draft.actions) or (
+        "no changes"
+    )
+
+
+def ready_rows(staged: StagedMatchupImport) -> tuple[ReadyRow, ...]:
+    """Return the Ready table: the matchups that map to one hero by themselves."""
+    rows = []
+    for item in staged.ready:
+        draft = item.draft
+        source = staged.matchups[item.index]
+        turn = None if draft is None else draft.turn_order
+        fat = draft is not None and draft.fat_deck
+        rows.append(
+            ReadyRow(
+                index=item.index,
+                matchup=item.name,
+                hero=item.hero.name,
+                turn_order="deck default" if turn is None else turn.value,
+                cards=_cards_text(source.deck_size, fat=fat),
+                changes=changes_summary(draft),
+                warnings=() if draft is None else draft.warnings,
+            )
+        )
+    return tuple(rows)
+
+
+def duplicate_heroes(
+    staged: StagedMatchupImport, hero_picks: Mapping[int, Sequence[CardKey]]
+) -> dict[int, str]:
+    """Return the warning for each hero question whose pick is used twice.
+
+    Ready matchups count too: picking a Ready hero for a name is a duplicate.
+    """
+    uses: dict[CardKey, list[int]] = {}
+    for item in staged.ready:
+        uses.setdefault(item.hero, []).append(item.index)
+    for index, heroes in hero_picks.items():
+        for hero in dict.fromkeys(heroes):
+            uses.setdefault(hero, []).append(index)
+    warnings: dict[int, list[str]] = {}
+    for hero, indexes in uses.items():
+        if len(indexes) < _TWICE:
+            continue
+        message = f"{hero.name} is picked for {len(indexes)} names: keep it on one."
+        for index in indexes:
+            if index in hero_picks:
+                warnings.setdefault(index, []).append(message)
+    return {index: " ".join(found) for index, found in sorted(warnings.items())}
+
+
+def equipment_pick(
+    index: int,
+    question: LoadoutQuestion,
+    picks: Mapping[str, CardKey],
+    cards: CardDatabase,
+    hero: CardKey,
+) -> EquipmentPick:
+    """Return the whole pool loadout of a loadout answer, or why it doesn't fit.
+
+    The answer is the question's fixed items plus one pick per conflict; it is
+    complete once every conflict has a pick.
+    """
+    if any(conflict.subject not in picks for conflict in question.conflicts):
+        return EquipmentPick(index)
+    choice = Counter(question.fixed) | Counter(set(picks.values()))
+    problems = choice_conflicts(choice, cards, hero)
+    if problems:
+        reason = "; ".join(
+            flag.message for conflict in problems for flag in conflict.flags
+        )
+        return EquipmentPick(index, problem=f"These picks don't fit: {reason}")
+    return EquipmentPick(index, choice=dict(choice))
+
+
+def matchup_import_view(
+    staged: StagedMatchupImport,
+    hero_picks: Mapping[int, Sequence[CardKey]],
+    loadout_picks: Mapping[int, Mapping[str, CardKey]],
+    cards: CardDatabase,
+    hero: CardKey,
+) -> MatchupImportView:
+    """Return the import screen's state: caption, Ready rows, warnings, Import.
+
+    Import waits for the equipment picks of matchups that will be imported
+    (Ready ones, or with a hero picked) and for no hero picked twice.
+    """
+    questions = {item.index: item.question for item in staged.loadout_questions}
+    wanted = {item.index for item in staged.ready}
+    wanted |= {index for index, heroes in hero_picks.items() if heroes}
+    picks = tuple(
+        equipment_pick(
+            index, questions[index], loadout_picks.get(index, {}), cards, hero
+        )
+        for index in sorted(questions)
+    )
+    duplicates = duplicate_heroes(staged, hero_picks)
+    blockers: list[str] = []
+    if duplicates:
+        blockers.append("A hero is picked for more than one name.")
+    for pick in picks:
+        if pick.index in wanted and pick.choice is None:
+            name = staged.matchups[pick.index].name
+            blockers.append(pick.problem or f"Pick the equipment for {name}.")
+    count = len(staged.ready) + sum(len(set(heroes)) for heroes in hero_picks.values())
+    parts = [f"{len(staged.ready)} ready"]
+    if staged.hero_questions:
+        parts.append(f"{len(staged.hero_questions)} need a hero")
+    if questions:
+        parts.append(f"{len(questions)} need equipment")
+    if staged.skipped:
+        parts.append(f"{len(staged.skipped)} skipped")
+    caption = f"{_plural(len(staged.matchups), 'Fabrary matchup')}: " + " · ".join(
+        parts
+    )
+    return MatchupImportView(
+        caption=caption,
+        ready=ready_rows(staged),
+        duplicates=duplicates,
+        picks=picks,
+        import_count=count,
+        blockers=tuple(blockers),
+        nothing_new=not staged.ready and not staged.hero_questions,
+    )
+
+
+def skipped_line(skipped: SkippedMatchup) -> str:
+    """Return a skipped matchup as the Skipped list shows it."""
+    heroes = ", ".join(hero.name for hero in skipped.heroes)
+    return f"{skipped.name}: {skipped.why}" + (f" ({heroes})" if heroes else "")
+
+
+def imported_message(result: MatchupImportResult) -> str:
+    """Return the one-time message after Import (Board D)."""
+    created = len(result.created)
+    message = (
+        f"Imported {_plural(created, 'matchup')} from Fabrary. They are Needs "
+        "attention until each has a short note (the matchup page arrives with #20)."
+    )
+    by_user = [s.name for s in result.skipped if s.why == SKIPPED_BY_USER]
+    there = sum(1 for s in result.skipped if s.why != SKIPPED_BY_USER)
+    parts = list(by_user)
+    if there:
+        parts.append(f"{_plural(there, 'matchup')} already imported or with a matchup")
+    if parts:
+        message += f" Skipped: {'; '.join(parts)}."
+    return message

@@ -20,6 +20,8 @@ _ROWS_BEFORE_SCROLL = 5
 
 def _start_import() -> None:
     state.drop_flow()
+    state.drop_matchup_offer()
+    state.drop_matchup_import()
     state.put(state.IMPORT_TEXT, "")
     state.put(state.UPLOAD_VERSION, int(str(state.get(state.UPLOAD_VERSION, 0))) + 1)
     state.go(Page.IMPORT)
@@ -28,6 +30,8 @@ def _start_import() -> None:
 def _open_picked() -> None:
     picked = state.get(state.DECK_RADIO)
     state.drop_flow()
+    state.drop_matchup_offer()
+    state.drop_matchup_import()
     state.open_deck(picked if isinstance(picked, int) else None)
 
 
@@ -38,6 +42,8 @@ def _open_deck_gone() -> None:
     falls back to the home page.
     """
     state.drop_flow()
+    state.drop_matchup_offer()
+    state.drop_matchup_import()
     state.put(state.OPEN_DECK, None)
     state.flash(Flash.INFO, "The open deck no longer exists (deleted in another tab).")
 

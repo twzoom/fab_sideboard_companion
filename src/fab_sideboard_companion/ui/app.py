@@ -16,6 +16,7 @@ from fab_sideboard_companion.ui.screens import (
     choice,
     deck,
     importing,
+    matchup_import,
     review,
     sidebar,
 )
@@ -87,6 +88,8 @@ def main() -> None:
             choice.draw()
         case Page.REVIEW:
             review.draw()
+        case Page.MATCHUP_IMPORT:
+            matchup_import.draw()
         case Page.HOME:
             deck.draw_home()
 

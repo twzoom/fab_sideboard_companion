@@ -30,7 +30,7 @@ from fab_sideboard_companion.cards.database import (
     installed_version,
 )
 from fab_sideboard_companion.cards.legality import LegalityError
-from fab_sideboard_companion.changes import sync
+from fab_sideboard_companion.changes import matchup_import, sync
 from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.domain.decklist import DeckList, DeckListError
 from fab_sideboard_companion.domain.loadout import (
@@ -58,13 +58,17 @@ from fab_sideboard_companion.ui.models import (
 from fab_sideboard_companion.ui.options import AppOptions, parse_args
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
     from pathlib import Path
 
     from sqlalchemy import Engine
     from sqlmodel import Session
 
     from fab_sideboard_companion.changes.diff import DecklistDiff
+    from fab_sideboard_companion.changes.matchup_import import (
+        MatchupImportResult,
+        StagedMatchupImport,
+    )
     from fab_sideboard_companion.changes.sync import (
         DeckChoice,
         StagedSync,
@@ -87,6 +91,7 @@ if TYPE_CHECKING:
         EquipmentView,
         LoadoutAnswer,
         LoadoutView,
+        MatchupImportView,
         Metric,
         ParsedSummary,
         SplitRow,
@@ -491,6 +496,84 @@ def confirm_sync(
         name = repo.get_deck(session, result.deck_id).name
         session.commit()
     return Confirmed(result.deck_id, name, staged.is_new, result.version_added)
+
+
+# --- Matchup import (#18) -------------------------------------------------------
+
+
+def deck_name(deck_id: int) -> str:
+    """Return the deck's own name.
+
+    Raises:
+        DeckNotFoundError: no such deck.
+
+    """
+    with _session() as session:
+        return repo.get_deck(session, deck_id).name
+
+
+def stage_matchup_import(deck_id: int, parsed: ParsedExports) -> StagedMatchupImport:
+    """Stage importing the PDF's matchups into the deck (``stage_matchup_import``).
+
+    Raises:
+        MatchupImportError: no PDF, another hero, a line that can't be used,
+            a missing deck.
+        LoadoutChoiceNeededError: the deck's default loadout needs a choice.
+
+    """
+    with _session() as session:
+        return matchup_import.stage_matchup_import(session, _cards(), deck_id, parsed)
+
+
+def confirm_matchup_import(
+    staged: StagedMatchupImport,
+    hero_answers: Mapping[int, Sequence[CardKey]],
+    loadout_answers: Mapping[int, LoadoutChoice],
+) -> MatchupImportResult:
+    """Write the staged matchups and rules (``confirm_matchup_import``, then commit).
+
+    Raises:
+        StaleMatchupImportError: the deck or the card data moved since the stage.
+        MatchupImportError: an answer the service refuses.
+
+    """
+    with _session() as session:
+        result = matchup_import.confirm_matchup_import(
+            session,
+            _cards(),
+            staged,
+            hero_answers=hero_answers,
+            loadout_answers=loadout_answers,
+        )
+        session.commit()
+    return result
+
+
+def matchup_import_view(
+    staged: StagedMatchupImport,
+    hero_picks: Mapping[int, Sequence[CardKey]],
+    loadout_picks: Mapping[int, Mapping[str, CardKey]],
+) -> MatchupImportView:
+    """Return the import screen's state (``views.matchup_import_view``).
+
+    Raises:
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    with _session() as session:
+        hero = repo.get_deck(session, staged.deck_id).hero_key
+    return views.matchup_import_view(staged, hero_picks, loadout_picks, _cards(), hero)
+
+
+def deck_format(deck_id: int) -> Format:
+    """Return the deck's format.
+
+    Raises:
+        DeckNotFoundError: no such deck.
+
+    """
+    with _session() as session:
+        return repo.get_deck(session, deck_id).format
 
 
 # --- Review -------------------------------------------------------------------

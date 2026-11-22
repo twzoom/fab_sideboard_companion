@@ -111,3 +111,14 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
 - Equipment list (#62): `views.equipment_view(decklist, cards, state)` gives `EquipmentView` (`SlotRow`s Hands, Head,
   Chest, Arms, Legs; `SideEntry` per other equipment copy with a reason). Reasons come from card data and the worn
   loadout, never flag text. `DeckView.equipment` is the saved deck's read-only view (`initial_worn` + saved choice).
+- Matchup import (#18, `screens/matchup_import.py`, `flow.*_matchups`, `views.matchup_import_view`): page
+  `Page.MATCHUP_IMPORT`, reached from the offer box ("Import matchups…", `mi_offer_import`, "Not now"
+  `mi_offer_dismiss`) or Deck settings' PDF uploader (`deck.settings_dropped()` is the test seam; key `mi_upload_*`).
+  The offer (`state.MATCHUP_OFFER` = deck id + `ParsedExports`) is set by `flow.confirm` AFTER `drop_flow`/`open_deck`,
+  only for a new deck whose PDF has matchups; "Not now", opening another deck, a new import, `read_exports` and delete
+  drop it. The offer and the stage (`MATCHUP_STAGE`, picks, `mi_*` widgets) are NOT `_FLOW_KEYS`: they must outlive
+  `drop_flow`; `state.drop_matchup_import()` pops them and every `mi_*` key. Widget keys carry the stage counter
+  (`state.matchup_key`: `mi_heroes_<stage>_<index>`, `mi_pick_<stage>_<index>_<subject>_<card>`); the hero
+  preselection is written to session state once in `flow.stage_matchups`, never `default=`. Import is blocked by a hero
+  picked twice and by equipment questions of matchups that will be imported (`MatchupImportView.blockers`); the result is
+  a one-time `Flash.INFO`. A stale stage offers "Stage again" (the kept PDF) like the sync review.

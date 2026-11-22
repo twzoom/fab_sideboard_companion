@@ -1,5 +1,6 @@
 """Tests for the screens' door to the library (``ui/services.py``)."""
 
+import dataclasses
 import datetime as dt
 import importlib
 import sys
@@ -10,6 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.changes.matchup_import import MatchupImportError
 from fab_sideboard_companion.changes.sync import (
     NEW_DECK,
     DeckChoice,
@@ -29,9 +31,9 @@ from fab_sideboard_companion.formats.validate import (
     CARDS_UNRELEASED,
     DECKLIST_UNDER_MAX,
 )
-from fab_sideboard_companion.importers import ImportFailedError
+from fab_sideboard_companion.importers import ImportFailedError, ParsedExports
 from fab_sideboard_companion.store import db as store_db
-from fab_sideboard_companion.store import repo, throwaway_db
+from fab_sideboard_companion.store import plans, repo, throwaway_db
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.ui import services, views
 from fab_sideboard_companion.ui.models import ChoiceNeeded, DroppedFile, LoadoutView
@@ -42,6 +44,8 @@ if TYPE_CHECKING:
     from types import SimpleNamespace
 
     from sqlalchemy import Engine
+
+    from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
 
 LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 """The placeholder deck link of the sample card list txt (``conftest``)."""
@@ -547,3 +551,48 @@ def test_reimport_test_left_the_packages_as_they_were() -> None:
     package = importlib.import_module("fab_sideboard_companion.store")
     assert package.throwaway_db is throwaway_db
     assert importlib.import_module("fab_sideboard_companion.ui").services is services
+
+
+# --- Matchup import (#18) -------------------------------------------------------
+
+
+def test_matchup_import_through_the_services(
+    library: services.Library,
+    matchup_deck: int,
+    matchup_pdf: Callable[..., ParsedExports],
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    swap = ((+1, SINK), (-1, CardKey("Blood on Her Hands", Pitch.YELLOW)))
+    parsed = matchup_pdf(
+        matchup_block("Bravo", *swap, note="Keep it."), matchup_block("Aggro", *swap)
+    )
+    assert services.deck_name(matchup_deck) == "Dori"
+    assert services.deck_format(matchup_deck) is Format.CC
+    staged = services.stage_matchup_import(matchup_deck, parsed)
+    view = services.matchup_import_view(staged, {1: []}, {})
+    assert view.import_count == 1
+    result = services.confirm_matchup_import(staged, {1: []}, {})
+    assert [key.name for key in result.created] == ["Bravo, Star of the Show"]
+    with get_session(library.engine) as session:
+        deck = repo.get_deck(session, matchup_deck)
+        found = [m.fabrary_name for m in plans.list_matchups(session, deck)]
+    assert found == ["Bravo"]
+    again = services.stage_matchup_import(matchup_deck, parsed)
+    assert [item.name for item in again.skipped] == ["Bravo"]
+    assert services.matchup_import_view(again, {1: []}, {}).import_count == 0
+
+
+def test_matchup_import_of_another_hero_is_refused(
+    library: services.Library,
+    matchup_deck: int,
+    matchup_pdf: Callable[..., ParsedExports],
+) -> None:
+    other = CardKey("Kayo, Armed and Dangerous")
+    parsed = dataclasses.replace(matchup_pdf(), hero_key=other)
+    with pytest.raises(MatchupImportError):
+        services.stage_matchup_import(matchup_deck, parsed)
+
+
+def test_matchup_import_of_a_deleted_deck(library: services.Library) -> None:
+    with pytest.raises(repo.DeckNotFoundError):
+        services.deck_name(999)

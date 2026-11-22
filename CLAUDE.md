@@ -25,7 +25,6 @@ from a queue the owner sets (`.claude/queue.json`, local only), and asks before 
   in `data/ocr/` (`importers/CLAUDE.md`).
 - External data (parsed exports, the card CSV, legality JSON) is validated with pydantic so format changes fail
   loudly.
-- Tests mirror the package layout under `tests/`.
 - American spelling everywhere (typos enforces it with `locale = "en-us"`); quotes of card data and Fabrary text keep
   their own spelling (add the word to `[default.extend-words]` in `_typos.toml`).
 
@@ -53,11 +52,9 @@ from a queue the owner sets (`.claude/queue.json`, local only), and asks before 
 
 ## Commands
 
-- `uv sync --all-extras` — install everything
 - `uv run pytest -m "slow or not slow"` — full suite; `--cov` for coverage (target ≥ 85%);
   `uv run pytest -m "not slow" -x -q` — fast tests (the pre-commit hook)
 - `uv run typos` — spell check; `uv run prek run --all-files` — all hooks (same as CI)
-- `uv run alembic revision --autogenerate -m "<msg>"` / `uv run alembic upgrade head` — migrations
 - `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py` — the app (DB: `FAB_SIDEBOARD_DB`);
   `-- --test-db` uses a fresh, empty temp database per start
 
@@ -127,11 +124,6 @@ from a queue the owner sets (`.claude/queue.json`, local only), and asks before 
 - Hero text that changes deckbuilding or slots lives in small tables (`domain/hero_restrictions.py`,
   `domain/hero_slots.py`) with a slow test checking the phrase in the downloaded card data. Crouching Tiger is
   Ephemeral: use Goldfin Harpoon as the pitchless deck card in tests.
-- **Claude hooks / status line** (`.claude/hooks/*.py`, `.claude/statusline.py`, tests in `tests/hooks/`): stdlib
-  only, run via `uv run --no-project`; no `python3` (Store stub) or `jq`. Set `cwd` to `CLAUDE_PROJECT_DIR` (it may
-  be unset for the status line: fall back to `git rev-parse --show-toplevel`). Read and write UTF-8 explicitly
-  (`encoding="utf-8"`, `sys.stderr.buffer`): the Windows locale is cp1252. Payload fields may be missing. The hooks
-  ruff-fix and format every edited project file (leftover lint errors come back as feedback). No Stop hook:
-  sessions run as the orchestrator, which edits no Python, and pyrefly runs at commit (prek) in the right worktree.
-  `guard_worktree_cd.py` blocks `cd` into a worktree in the main session (subagents exempt).
+- **Claude hooks / status line:** read `.claude/hooks/CLAUDE.md` before changing `.claude/hooks/`,
+  `.claude/statusline.py` or `tests/hooks/`.
 - The user's DB is never touched by tests: an autouse fixture points `FAB_SIDEBOARD_DB` at a tmp file.

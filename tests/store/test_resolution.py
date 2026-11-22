@@ -36,6 +36,7 @@ from fab_sideboard_companion.store.db import (
 from fab_sideboard_companion.store.plans import (
     MatchupNotFoundError,
     acknowledge_pair,
+    add_rule_last,
     create_matchup,
     save_matchup,
     save_rule,
@@ -414,3 +415,34 @@ def test_not_started_excludes_existing(session: Session, cards: CardDatabase) ->
     assert [c.key for c in not_started(session, deck_id(other), cards)] == [
         key for key in legal if key != BOLFAR
     ]
+
+
+@pytest.mark.parametrize("cut_tag", ["finisher", "no-card-has-this"])
+def test_new_general_tag_rule_resolves(
+    session: Session, cards: CardDatabase, cut_tag: str
+) -> None:
+    deck = create_deck(
+        session,
+        name="Gravy",
+        deck_format=Format.CC,
+        decklist=clean_decklist(cards),
+        card_db_version="v1",
+    )
+    save_tags(session, deck, stored_tags())
+    create_matchup(session, deck, Matchup(hero=AURORA, short_note=NOTE))
+    rule = Rule(
+        id=GENERAL_1,
+        scope=GENERAL,
+        condition=Condition(opponent_tags=frozenset({"aggro"})),
+        actions=(TagSwap(cut_tag=cut_tag, add_tag="pitch:3", count=1),),
+        priority=0,
+    )
+    add_rule_last(session, deck, rule)
+    (result,) = resolve_all(session, deck_id(deck), cards, today=TODAY)
+    config = result.resolved.config
+    if cut_tag == "finisher":
+        assert config.match_deck[RED_A] == 2
+        assert config.match_deck[BLUE_SIDE] == 1
+    else:
+        assert config.match_deck[RED_A] == 3
+        assert config.flags.errors

@@ -260,6 +260,37 @@ class DeckTags:
         pair = (key, role_tag_name(name))
         return replace(self, role=self.role - {pair})
 
+    def rename_role_tag(self, old: str, new: str) -> DeckTags:
+        """Return a copy with role tag ``old`` renamed to ``new`` everywhere.
+
+        Every ``(card, old)`` pair becomes ``(card, new)`` and the ranking of
+        ``old`` becomes the ranking of ``new``, same order. ``new`` is checked
+        by ``role_tag_name``; ``new == old`` after trimming returns ``self``.
+
+        Raises:
+            ValueError: ``old`` is not a role tag in use, ``new`` is already
+                one, or either name is invalid (``core``, inferred-looking,
+                blank).
+
+        """
+        old = role_tag_name(old)
+        new = role_tag_name(new)
+        if old not in self.role_tag_names:
+            msg = f"{old!r} is not a role tag in use"
+            raise ValueError(msg)
+        if new == old:
+            return self
+        if new in self.role_tag_names:
+            msg = f"Role tag {new!r} is already in use"
+            raise ValueError(msg)
+        role = frozenset((k, new if n == old else n) for k, n in self.role)
+        rankings = frozenset(
+            TagRanking(new, r.order) if r.tag == old else r
+            for r in self.rankings
+            if r.tag != new
+        )
+        return replace(self, role=role, rankings=rankings)
+
     def lock(self, key: CardKey) -> DeckTags:
         """Return a copy with ``key`` in the ``core`` lock."""
         _check_key(key)
@@ -306,6 +337,29 @@ class DeckTags:
         _check_hero(hero)
         pair = (hero, opponent_tag_name(name))
         return replace(self, opponent=self.opponent - {pair})
+
+    def rename_opponent_tag(self, old: str, new: str) -> DeckTags:
+        """Return a copy with opponent tag ``old`` renamed to ``new`` on every hero.
+
+        ``new == old`` after trimming returns ``self``.
+
+        Raises:
+            ValueError: ``old`` is not an opponent tag in use, ``new`` is
+                already one, or either name is blank.
+
+        """
+        old = opponent_tag_name(old)
+        new = opponent_tag_name(new)
+        if old not in self.opponent_tag_names:
+            msg = f"{old!r} is not an opponent tag in use"
+            raise ValueError(msg)
+        if new == old:
+            return self
+        if new in self.opponent_tag_names:
+            msg = f"Opponent tag {new!r} is already in use"
+            raise ValueError(msg)
+        pairs = frozenset((h, new if n == old else n) for h, n in self.opponent)
+        return replace(self, opponent=pairs)
 
     # Rankings
 

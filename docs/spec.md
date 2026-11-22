@@ -167,7 +167,8 @@ only way in, for new decks and syncs alike (see Import target).
   choice if it is still in the pool; if that still leaves a choice, you are asked once per matchup. A zone is left empty
   only when no pool item fits it.
 * Fabrary matchup names are free text: a hero, a class, an archetype ("Aggro", "Fatigue") or a custom name. A name that
-  is a hero's full name, or a moniker only one hero legal in the format has, maps to that hero. Anything else is shown
+  is a hero's full name, or a moniker (the text before the comma) or first word ("Zyggy") only one hero legal in the
+  format has, maps to that hero. Anything else is shown
   to you: pick one or more heroes for it (each gets its own matchup with the same rules), or skip it. Two Fabrary
   matchups landing on one hero (e.g. "Cindra First" and "Cindra 2nd") are both shown, and you pick which plan the hero
   gets.
@@ -176,6 +177,13 @@ only way in, for new decks and syncs alike (see Import target).
   unset, so the deck default applies. The short note starts empty, so the matchup shows as Needs attention until you add
   one.
 * A matchup bigger than 60 cards is imported as a fat-deck matchup.
+* A later decklist registration pdf must be for the deck's hero, or the import stops. A matchup that no longer fits
+  the deck (a card no longer in the decklist, more copies cut than main has, more added than the sideboard has) is
+  imported as far as possible: those lines are left out or reduced, and the matchup carries a Warning for each, to
+  review and acknowledge.
+* Each imported matchup remembers the Fabrary name it came from. Running the import again skips every Fabrary
+  matchup whose name was imported before (also names you resolved by hand) and every hero that already has a
+  matchup; it never overwrites a matchup.
 * Once rule suggestions exist (M6), they run after import so repeated patterns can become general rules. Until then,
   imported plans stay as concrete swaps.
 

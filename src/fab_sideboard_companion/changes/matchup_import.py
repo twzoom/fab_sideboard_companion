@@ -98,12 +98,15 @@ class HeroQuestion:
     """A matchup name that maps to no single hero: pick heroes, or skip it.
 
     ``preselected`` holds the hero another matchup name reaches too (two
-    matchups on one hero), unless that hero already has a matchup.
+    matchups on one hero), unless that hero already has a matchup. ``draft``
+    is the matchup's hero-agnostic draft (its ``warnings`` mark a matchup
+    imported with changes); ``None`` while its loadout question is open.
     """
 
     index: int
     name: str
     preselected: tuple[CardKey, ...] = ()
+    draft: MatchupDraft | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,6 +132,7 @@ class SkippedMatchup:
 
 
 ALREADY_THERE = "the deck already has a matchup against this hero"
+NAME_IMPORTED = "already imported from this Fabrary name"
 SKIPPED_BY_USER = "skipped"
 
 
@@ -252,7 +256,7 @@ def _skip_imported_names(
     """Skip the PDF matchups whose name a stored matchup was imported from.
 
     Names compare after stripping (owner decision 8); every PDF matchup with
-    such a name is skipped, naming the heroes that hold it. Returns the
+    such a name is skipped (``NAME_IMPORTED``), naming the heroes that hold it. Returns the
     skipped ones and the indexes of the rest.
     """
     sources: defaultdict[str, list[CardKey]] = defaultdict(list)
@@ -266,7 +270,7 @@ def _skip_imported_names(
         if heroes:
             skipped.append(
                 SkippedMatchup(
-                    index, matchup.name, tuple(sorted(heroes)), ALREADY_THERE
+                    index, matchup.name, tuple(sorted(heroes)), NAME_IMPORTED
                 )
             )
         else:
@@ -342,6 +346,7 @@ def stage_matchup_import(
             index,
             matchups[index].name,
             () if index not in shared or shared[index] in taken else (shared[index],),
+            draft if isinstance(draft := drafts[index], MatchupDraft) else None,
         )
         for index in (open_indexes[j] for j in mapping.unmapped)
     )

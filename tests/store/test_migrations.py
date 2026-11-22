@@ -819,6 +819,7 @@ def test_0005_backfills_fabrary_name_and_modified_at(tmp_path: Path) -> None:
     assert modified[1] == "2026-03-04 05:06:07.000008"
     assert modified[2] == "2026-01-01 00:00:00"
     assert modified[7] is not None  # no version: the migration time
+    # The models describe the head, not 0005: compare them after the later revisions.
     command.upgrade(config, "head")
     assert _autogen_diff(db.get_engine(target)) == []
     db.dispose_engines()

@@ -10,8 +10,8 @@ import pytest
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.changes.matchup_import import (
     ALREADY_THERE,
+    NAME_IMPORTED,
     SKIPPED_BY_USER,
-    HeroQuestion,
     MatchupImportError,
     StagedMatchupImport,
     StaleMatchupImportError,
@@ -180,7 +180,10 @@ def test_stage_and_confirm(session: Session, db: CardDatabase) -> None:
         ("Bravo", BRAVO),
         ("Gravy Bones", GRAVY),
     ]
-    assert staged.hero_questions == (HeroQuestion(1, "Aggro"),)
+    (question,) = staged.hero_questions
+    assert (question.index, question.name, question.preselected) == (1, "Aggro", ())
+    assert question.draft is not None
+    assert question.draft.actions == (ConcreteSwap.of({BLOOD: 1}, {SINK: 1}),)
     assert staged.loadout_questions == ()
     assert set(staged.offered) == {BOLFAR, BRAVO, DORINTHEA, GRAVY}
     result = confirm_matchup_import(
@@ -241,9 +244,9 @@ def test_rerun_does_not_overwrite(session: Session, db: CardDatabase) -> None:
     assert again.ready == ()
     assert again.hero_questions == ()
     assert [(s.heroes, s.why) for s in again.skipped] == [
-        ((BRAVO,), ALREADY_THERE),
-        ((BOLFAR,), ALREADY_THERE),
-        ((GRAVY,), ALREADY_THERE),
+        ((BRAVO,), NAME_IMPORTED),
+        ((BOLFAR,), NAME_IMPORTED),
+        ((GRAVY,), NAME_IMPORTED),
     ]
     assert BOLFAR not in again.offered
     result = confirm_matchup_import(
@@ -328,10 +331,10 @@ def test_two_matchups_on_one_hero_preselect_it(
 ) -> None:
     deck_id = make_deck(session, db)
     staged = stage(session, db, deck_id, block("Bravo", *SWAP), block("bravo", *SWAP))
-    assert staged.hero_questions == (
-        HeroQuestion(0, "Bravo", (BRAVO,)),
-        HeroQuestion(1, "bravo", (BRAVO,)),
-    )
+    assert [(q.index, q.name, q.preselected) for q in staged.hero_questions] == [
+        (0, "Bravo", (BRAVO,)),
+        (1, "bravo", (BRAVO,)),
+    ]
 
 
 def test_stale_stage_refused(session: Session, db: CardDatabase) -> None:
@@ -409,15 +412,17 @@ def test_rerun_after_a_sync_dropped_a_used_card(
     session.commit()
     again = stage(session, db, deck_id, *imported, block("Aggro", *SWAP))
     assert [(s.heroes, s.why) for s in again.skipped] == [
-        ((BRAVO,), ALREADY_THERE),
-        ((GRAVY,), ALREADY_THERE),
+        ((BRAVO,), NAME_IMPORTED),
+        ((GRAVY,), NAME_IMPORTED),
     ]
+    warning = f"-1x {BLOOD}: {BLOOD} is no longer in the decklist; left out"
+    (question,) = again.hero_questions
+    assert question.draft is not None
+    assert question.draft.warnings == (warning,)  # the UI marks it "with changes"
     confirm_matchup_import(
         session, db, again, hero_answers={2: [BOLFAR]}, loadout_answers={}
     )
-    assert deck_matchups(session, deck_id)[BOLFAR].import_warnings == (
-        f"-1x {BLOOD}: {BLOOD} is no longer in the decklist; left out",
-    )
+    assert deck_matchups(session, deck_id)[BOLFAR].import_warnings == (warning,)
 
 
 def test_rerun_skips_hand_resolved_names(session: Session, db: CardDatabase) -> None:
@@ -437,8 +442,8 @@ def test_rerun_skips_hand_resolved_names(session: Session, db: CardDatabase) -> 
     again = stage(session, db, deck_id, block(" Aggro ", *SWAP), block("Aggro", *SWAP))
     assert again.hero_questions == ()
     assert [(s.index, s.heroes, s.why) for s in again.skipped] == [
-        (0, (BOLFAR, DORINTHEA), ALREADY_THERE),
-        (1, (BOLFAR, DORINTHEA), ALREADY_THERE),
+        (0, (BOLFAR, DORINTHEA), NAME_IMPORTED),
+        (1, (BOLFAR, DORINTHEA), NAME_IMPORTED),
     ]
 
 

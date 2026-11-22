@@ -16,13 +16,12 @@ its differences from the default loadout become actions.
 """
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.cards.names import loose_name
 from fab_sideboard_companion.domain.enums import EquipZone, Format
 from fab_sideboard_companion.domain.loadout import (
-    HANDS_SUBJECT,
     DerivedLoadout,
     LoadoutConflict,
     NeedsChoice,
@@ -44,7 +43,7 @@ from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.importers.fabrary.deck import FabraryDeckError
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card, CardKey
@@ -170,9 +169,11 @@ class MatchupDraft:
 class LoadoutQuestion:
     """The matchup's equipment pool has slot groups the import can't settle.
 
-    ``conflicts`` and ``fixed`` are as in ``NeedsChoice`` for the pool.
-    Answer by calling ``draft_matchup`` again with ``choice``: the whole
-    chosen pool loadout (a sub-multiset of the pool that fits the slots).
+    ``conflicts`` are the pool's (as in ``NeedsChoice``); ``fixed`` holds what
+    the import would wear outside them (the default's choice kept). Answer by
+    calling ``draft_matchup`` again with ``choice``: the whole chosen pool
+    loadout (a sub-multiset of the pool that fits the slots and picks at least
+    one candidate of every conflict).
     """
 
     name: str
@@ -250,6 +251,10 @@ def _in_hands(card: Card) -> bool:
     return card.hand_use is not None
 
 
+def _is_zoned(card: Card) -> bool:
+    return card.hand_use is None and card.equip_zone is not None
+
+
 def _pick(
     options: Sequence[Counter[CardKey]],
     added: Counter[CardKey],
@@ -268,41 +273,118 @@ def _pick(
     return top[0] if len(top) == 1 else None
 
 
+@dataclass(slots=True)
+class _Settler:
+    """Settles the pool's loadout slot by slot (review rule of plan 18-2).
+
+    A slot keeps the default's item while it is in the pool; the matchup's
+    added items come first; a slot is refilled from the pool only when the
+    default's item was cut; a slot the default left empty stays empty unless
+    an item was added for it. ``chosen`` collects what is worn; ``settled``
+    turns false when a slot has two equal candidates (asked).
+    """
+
+    pool: Counter[CardKey]
+    added: Counter[CardKey]
+    default: Loadout
+    cards: CardDatabase
+    hero: CardKey
+    chosen: Counter[CardKey] = field(default_factory=Counter)
+    settled: bool = True
+
+    def _keys(self, test: Callable[[Card], bool]) -> list[CardKey]:
+        return sorted(key for key in self.pool if test(self.cards.get(key)))
+
+    def zones(self) -> int:
+        """Settle the zone slots; return how many stay free for modular items."""
+        free = 0
+        for zone in EquipZone:
+            fits = self._keys(
+                lambda card, z=zone: _is_zoned(card) and card.equip_zone is z
+            )
+            worn = self.default.zone(zone)
+            if new := [key for key in fits if self.added[key]]:
+                candidates = new
+            elif worn is not None and self.pool[worn]:
+                candidates = [worn]
+            elif worn is not None:
+                candidates = fits  # the default's item was cut: refill
+            else:
+                candidates = []
+            if len(candidates) == 1:
+                self.chosen[candidates[0]] += 1
+            elif candidates:
+                self.settled = False
+            else:
+                free += 1
+        return free
+
+    def modular(self, free: int) -> None:
+        """Wear the added modular items, then the default's, in the free zones."""
+        keys = self._keys(lambda card: not _is_zoned(card) and not _in_hands(card))
+        new = Counter({key: self.pool[key] for key in keys if self.added[key]})
+        kept = (
+            Counter(
+                {k: n for k, n in Counter(self.default.modular).items() if k not in new}
+            )
+            & self.pool
+        )
+        if new.total() > free:
+            self.settled = False
+            return
+        self.chosen += new
+        room = free - new.total()
+        if kept.total() <= room:
+            self.chosen += kept
+        elif len(kept) == 1:
+            (key,) = kept
+            self.chosen[key] += room
+        else:
+            self.settled = False
+
+    def hands(self) -> None:
+        """Settle the hands as one set: keep, else added first, then the default's."""
+        items = Counter({key: self.pool[key] for key in self._keys(_in_hands)})
+        before = Counter(self.default.hands)
+        kept = before & items
+        new = Counter({key: items[key] for key in items if self.added[key]})
+        if kept == before and not new:
+            self.chosen += before
+            return
+        # Only a cut opens the hands to the pool's other items.
+        base = items if kept != before else kept | new
+        pick = _pick(maximal_selections(base, self.cards, self.hero), new, before)
+        if pick is None:
+            self.settled = False
+        else:
+            self.chosen += pick
+
+
 def _pool_loadout(
     pool: Counter[CardKey],
     added: Counter[CardKey],
     default: Loadout,
     cards: CardDatabase,
     hero: CardKey,
-) -> Loadout | NeedsChoice:
-    """Derive the pool's loadout; settle each overflowing part, else ``NeedsChoice``.
+) -> Loadout | LoadoutQuestion:
+    """Settle the pool's loadout from the default (``_Settler``), else ask.
 
-    The hands and the body (zones plus modular items) never conflict with
-    each other, so each part that overflows is settled on its own: of its
-    maximal legal selections, the one wearing the most added items, then the
-    most items the default loadout wears; a tie is asked.
+    The question's ``fixed`` holds what the import would wear outside the
+    conflicts (the default's choice kept), so a picker can start from it.
     """
+    settler = _Settler(pool, added, default, cards, hero)
+    settler.modular(settler.zones())
+    settler.hands()
+    if settler.settled:
+        derived = derive_default(pool, cards, hero, settler.chosen)
+        if isinstance(derived, DerivedLoadout) and not derived.dropped:
+            return derived.loadout
     result = derive_default(pool, cards, hero)
-    if isinstance(result, DerivedLoadout):
+    if isinstance(result, DerivedLoadout):  # unreachable: a tie means a conflict
         return result.loadout
-    parts = {conflict.subject == HANDS_SUBJECT for conflict in result.options}
-    chosen = Counter(
-        key for key in result.fixed if _in_hands(cards.get(key)) not in parts
-    )
-    for hands in sorted(parts):
-        items = Counter(
-            {k: n for k, n in pool.items() if _in_hands(cards.get(k)) is hands}
-        )
-        pick = _pick(
-            maximal_selections(items, cards, hero), added, Counter(default.items)
-        )
-        if pick is None:
-            return result
-        chosen += pick
-    derived = derive_default(pool, cards, hero, chosen)
-    if isinstance(derived, DerivedLoadout) and not derived.dropped:
-        return derived.loadout
-    return result
+    contested = {key for conflict in result.options for key in conflict.candidates}
+    fixed = tuple(k for k in sorted(settler.chosen.elements()) if k not in contested)
+    return LoadoutQuestion("", result.options, fixed)
 
 
 def _answered(
@@ -312,38 +394,61 @@ def _answered(
     cards: CardDatabase,
     hero: CardKey,
 ) -> Loadout:
-    """Return the loadout of an answer to a ``LoadoutQuestion``."""
+    """Return the loadout of an answer to a ``LoadoutQuestion``.
+
+    The answer is the whole loadout: a sub-multiset of the pool that fits the
+    slots and picks at least one candidate of every conflict of the pool
+    (so an empty answer never settles a question).
+    """
     chosen = Counter(choice)
     extra = chosen - pool
     if extra:
         listed = ", ".join(map(str, sorted(extra.elements())))
         msg = f"matchup {name!r}: the choice holds items not in its pool: {listed}"
         raise ValueError(msg)
-    if not choice_conflicts(chosen, cards, hero):
-        derived = derive_default(pool, cards, hero, chosen)
-        if isinstance(derived, DerivedLoadout):
-            return derived.loadout
-    msg = f"matchup {name!r}: the chosen loadout does not fit the slots"
+    if choice_conflicts(chosen, cards, hero):
+        msg = f"matchup {name!r}: the chosen loadout does not fit the slots"
+        raise ValueError(msg)
+    result = derive_default(pool, cards, hero)
+    if isinstance(result, NeedsChoice):
+        for conflict in result.options:
+            if not any(chosen[key] for key in conflict.candidates):
+                msg = (
+                    f"matchup {name!r}: the choice picks nothing for {conflict.subject}"
+                )
+                raise ValueError(msg)
+    derived = derive_default(pool, cards, hero, chosen)
+    if isinstance(derived, DerivedLoadout):
+        return derived.loadout
+    msg = f"matchup {name!r}: the chosen loadout does not settle the pool"
     raise ValueError(msg)
 
 
 def _loadout_actions(new: Loadout, default: Loadout) -> list[Action]:
-    """Return the actions turning ``default`` into ``new`` (zones, hands, modular)."""
+    """Return the actions turning ``default`` into ``new``.
+
+    Order (review fix): modular removals, zone changes in zone order, the
+    hands, modular wears. Removing first keeps a zone change from pushing out
+    a modular item that a later removal would then not find.
+    """
+    worn, before = Counter(new.modular), Counter(default.modular)
     actions: list[Action] = [
+        ModularChange(item=key, wear=False, count=before[key] - worn[key])
+        for key in sorted(before)
+        if worn[key] < before[key]
+    ]
+    actions.extend(
         ZoneChange(zone=zone, item=new.zone(zone))
         for zone in EquipZone
         if new.zone(zone) != default.zone(zone)
-    ]
+    )
     if new.hands != default.hands:
         actions.append(HandsChange(items=new.hands))
-    worn, before = Counter(new.modular), Counter(default.modular)
-    for key in sorted(worn | before):
-        if worn[key] > before[key]:
-            actions.append(ModularChange(item=key, wear=True, count=worn[key]))
-        elif worn[key] < before[key]:
-            actions.append(
-                ModularChange(item=key, wear=False, count=before[key] - worn[key])
-            )
+    actions.extend(
+        ModularChange(item=key, wear=True, count=worn[key])
+        for key in sorted(worn)
+        if worn[key] > before[key]
+    )
     return actions
 
 
@@ -356,14 +461,15 @@ def draft_matchup(
 
     Deck-card lines form one ``ConcreteSwap`` (cuts out, adds in; the counts
     may differ). Equipment and weapon lines change the pool (main equipment
-    plus adds minus cuts); its loadout is derived like the default loadout
-    (``deck.default``: the deck's derived default, saved choice applied). Where a
-    slot group holds several candidates, the pick order is (owner decision
-    2026-11-14): the items the matchup added, then the default loadout's
-    items, else a ``LoadoutQuestion``. Only differences from the default
-    become loadout actions; a zone left empty gets ``ZoneChange(item=None)``,
-    which happens only when no pool item can fill it (or a picked modular
-    item takes it). A matchup without equipment lines has no loadout actions.
+    plus adds minus cuts), and its loadout starts from ``deck.default`` (the
+    deck's derived default, saved choice applied): a slot keeps the default's
+    item while it is in the pool, added items come first, a slot whose item
+    was cut is refilled from the pool, and a slot the default left empty
+    stays empty unless an item was added for it; the hands follow the same
+    rule as one set (owner decision 2026-11-14 and review). Two equal
+    candidates give a ``LoadoutQuestion``. Only differences from the default
+    become loadout actions; a zone left empty gets ``ZoneChange(item=None)``.
+    A matchup without equipment lines has no loadout actions.
     Over 60 cards in CC marks a fat deck; nothing is fat in SAGE.
 
     Raises:
@@ -389,8 +495,8 @@ def draft_matchup(
             loadout = _answered(matchup.name, pool, choice, cards, hero)
         else:
             found = _pool_loadout(pool, +pool_deltas, default, cards, hero)
-            if isinstance(found, NeedsChoice):
-                return LoadoutQuestion(matchup.name, found.options, found.fixed)
+            if isinstance(found, LoadoutQuestion):
+                return replace(found, name=matchup.name)
             loadout = found
         actions.extend(_loadout_actions(loadout, default))
     cc = deck.fmt is Format.CC

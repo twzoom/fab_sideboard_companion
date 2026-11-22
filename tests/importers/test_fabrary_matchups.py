@@ -21,7 +21,10 @@ from fab_sideboard_companion.domain.rules import (
     ZoneChange,
     new_rule_id,
 )
-from fab_sideboard_companion.importers.fabrary.deck import FabraryDeckError
+from fab_sideboard_companion.importers.fabrary.deck import (
+    FabraryDeckError,
+    deck_from_exports,
+)
 from fab_sideboard_companion.importers.fabrary.matchups import (
     DraftDeck,
     HeroMapping,
@@ -37,6 +40,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     MatchupChange,
     PdfTurnOrder,
 )
+from fab_sideboard_companion.importers.fabrary.text import parse_text_export
 from tests.factories import make_card
 
 if TYPE_CHECKING:
@@ -340,6 +344,42 @@ def test_two_added_heads_asks(draft_db: CardDatabase) -> None:
         draft_matchup(fabrary_matchup(*lines), deck, {HEAD_B: 1, HEAD_C: 1})
     with pytest.raises(ValueError, match="not in its pool: Ball Breaker"):
         draft_matchup(fabrary_matchup(*lines), deck, {HEAD_B: 1, BALL_BREAKER: 1})
+    # An answer is the whole loadout and must pick in every conflict.
+    with pytest.raises(ValueError, match="picks nothing for head"):
+        draft_matchup(fabrary_matchup(*lines), deck, {})
+    with pytest.raises(ValueError, match="picks nothing for head"):
+        draft_matchup(fabrary_matchup(*lines), deck, {CHEST: 1})
+
+
+def test_slot_the_default_left_empty_stays_empty(draft_db: CardDatabase) -> None:
+    """A saved default leaving the legs out keeps them out (Deck 1's Greaves)."""
+    deck = draft_deck(
+        draft_db,
+        {HEAD: 1, HEAD_B: 1, CHEST: 1, LEGS: 1},
+        choice={HEAD: 1, CHEST: 1},
+    )
+    draft = drafted(deck, change(-1, HEAD))
+    assert draft.actions == (ZoneChange(zone=EquipZone.HEAD, item=HEAD_B),)
+    # Cutting an unworn spare changes nothing.
+    assert drafted(deck, change(-1, HEAD_B)).actions == ()
+
+
+def test_added_item_for_an_empty_slot_is_worn(draft_db: CardDatabase) -> None:
+    deck = draft_deck(draft_db, {HEAD: 1, CHEST: 1}, {LEGS: 1}, choice={HEAD: 1})
+    draft = drafted(deck, change(+1, LEGS))
+    assert draft.actions == (ZoneChange(zone=EquipZone.LEGS, item=LEGS),)
+
+
+def test_modular_removal_comes_before_zone_changes(draft_db: CardDatabase) -> None:
+    """An added legs piece pushes out the modular item that sat in the legs."""
+    deck = draft_deck(draft_db, {HEAD: 1, CHEST: 1, ARMS: 1, PLATING: 1}, {LEGS: 1})
+    assert deck.default.modular == (PLATING,)
+    draft = drafted(deck, change(+1, LEGS))
+    assert draft.actions == (
+        ModularChange(item=PLATING, wear=False, count=1),
+        ZoneChange(zone=EquipZone.LEGS, item=LEGS),
+    )
+    round_trips(draft)
 
 
 def test_tied_modular_pick_asks(draft_db: CardDatabase) -> None:
@@ -459,3 +499,64 @@ def test_rule_name_cut(draft_db: CardDatabase) -> None:
     # The cut never leaves a space before the dots; blank names give no name.
     assert rule_name("a" * 58 + " bcd") == "a" * 58 + "\N{HORIZONTAL ELLIPSIS}"
     assert rule_name("   ") is None
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("default_head", ["Balance of Justice", "Crown of Providence"])
+def test_deck1_matchups_drafted(
+    pdf_card_db: CardDatabase,
+    pdf_export: PdfExport,
+    deck1_pdf_path: Path,
+    deck1_text: str,
+    default_head: str,
+) -> None:
+    """Every Deck 1 matchup drafts against a default that leaves the Greaves out."""
+    imported = deck_from_exports(
+        pdf_card_db, text=parse_text_export(deck1_text), pdf=pdf_export(deck1_pdf_path)
+    )
+    decklist = imported.decklist
+    refractor, iris = CardKey("Reality Refractor"), CardKey("Iris of Reality")
+    choice = {
+        CardKey(default_head): 1,
+        refractor: 1,
+        CardKey("Calming Gesture"): 1,
+        CardKey("Fyendal's Spring Tunic"): 1,
+    }
+    derived = derive_default(
+        decklist.default_loadout, pdf_card_db, decklist.hero, choice
+    )
+    assert isinstance(derived, DerivedLoadout), derived
+    assert derived.loadout.legs is None
+    deck = DraftDeck(decklist, derived.loadout, pdf_card_db, imported.format)
+    drafts: dict[str, MatchupDraft] = {}
+    for matchup in imported.matchups:
+        draft = draft_matchup(matchup, deck)
+        assert isinstance(draft, MatchupDraft), draft
+        drafts[matchup.name] = draft
+        if (rule := draft.rule(OPPONENT, new_rule_id())) is not None:
+            assert Rule.from_json(rule.to_json()) == rule
+
+    def loadout_actions(name: str) -> tuple[object, ...]:
+        return tuple(a for a in drafts[name].actions if not isinstance(a, ConcreteSwap))
+
+    providence = CardKey("Crown of Providence")
+    betsy = loadout_actions("Betsy")
+    if default_head == providence.name:
+        assert betsy == ()
+    else:
+        assert betsy == (ZoneChange(zone=EquipZone.HEAD, item=providence),)
+    assert ZoneChange(zone=EquipZone.ARMS, item=None) in loadout_actions("Dash IO")
+    assert ZoneChange(
+        zone=EquipZone.HEAD, item=CardKey("Crown of Reflection")
+    ) in loadout_actions("Oscilio")
+    assert loadout_actions("Gravy Bones") == (HandsChange(items=(iris,)),)
+    # The Greaves stay out unless a matchup adds a legs piece.
+    footsteps = CardKey("Phantasmal Footsteps")
+    for name, draft in drafts.items():
+        legs = [
+            a
+            for a in draft.actions
+            if isinstance(a, ZoneChange) and a.zone is EquipZone.LEGS
+        ]
+        expected = [ZoneChange(zone=EquipZone.LEGS, item=footsteps)]
+        assert legs == (expected if name in {"Dash IO", "Vynnset"} else []), name

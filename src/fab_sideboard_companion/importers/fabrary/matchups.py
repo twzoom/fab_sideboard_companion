@@ -63,10 +63,14 @@ class HeroMapping:
 
     ``mapped`` holds ``(index, hero key)`` pairs, ``unmapped`` the indexes of
     the names the user has to pick heroes for (or skip); both in input order.
+    ``shared`` holds ``(index, hero key)`` for the unmapped names that reach
+    a hero another name reaches too (two matchups on one hero), so a picker
+    can preselect it.
     """
 
     mapped: tuple[tuple[int, CardKey], ...] = ()
     unmapped: tuple[int, ...] = ()
+    shared: tuple[tuple[int, CardKey], ...] = ()
 
 
 def moniker(hero_name: str) -> str:
@@ -110,7 +114,12 @@ def map_matchup_names(names: Sequence[str], heroes: Sequence[Card]) -> HeroMappi
     )
     taken = {index for index, _ in mapped}
     unmapped = tuple(index for index in range(len(names)) if index not in taken)
-    return HeroMapping(mapped=mapped, unmapped=unmapped)
+    shared = tuple(
+        (index, key)
+        for index, key in enumerate(found)
+        if key is not None and reached[key] > 1
+    )
+    return HeroMapping(mapped=mapped, unmapped=unmapped, shared=shared)
 
 
 # --- One matchup to a rule draft -----------------------------------------------

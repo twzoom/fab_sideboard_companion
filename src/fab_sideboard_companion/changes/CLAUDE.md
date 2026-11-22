@@ -53,3 +53,10 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
   A registration-pdf-only sync never changes the Fabrary name or format; a hero change clears the stored loadout choice; a final decklist equal to
   the last approved one adds no version. A loadout choice must make `derive_default` equip exactly the chosen
   items (non-empty, nothing dropped or ignored), and a `NeedsChoice` without a choice is refused.
+- Matchup import (`changes/matchup_import.py`): `stage_matchup_import` (saves nothing; plain data with the deck id)
+  -> answers keyed by PDF index -> `confirm_matchup_import` (every check before the first write, never commits).
+  Re-running only fills heroes without a matchup: mapped names whose hero has one are `skipped`, questions offer only
+  heroes without one (`offered`), a hero that got a matchup since the stage is skipped, never a
+  `DuplicateMatchupError`. Stale check: the deck's newest version id, loadout choice and the card data version.
+  Change lines must name cards of the deck's newest decklist (sync first); the default loadout must not need a choice
+  (`LoadoutChoiceNeededError`). Several heroes for one matchup get rule copies with new ids.

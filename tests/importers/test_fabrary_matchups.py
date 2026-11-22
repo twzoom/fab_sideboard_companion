@@ -109,8 +109,11 @@ def test_archetype_and_custom_asked() -> None:
 )
 def test_two_names_one_hero_both_asked(names: list[str]) -> None:
     mapping = map_matchup_names(["Dorinthea Ironsong", *names], HEROES)
+    hero = map_matchup_names([names[0]], HEROES).mapped[0][1]
     assert mapping == HeroMapping(
-        mapped=((0, key("Dorinthea Ironsong")),), unmapped=(1, 2)
+        mapped=((0, key("Dorinthea Ironsong")),),
+        unmapped=(1, 2),
+        shared=((1, hero), (2, hero)),
     )
 
 

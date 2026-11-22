@@ -728,8 +728,12 @@ def test_rename_opponent_tag_and_refusal(
     deck_id = import_new(text_export())
     services.add_opponent_tag(deck_id, "aggro", [KAYO_NAME])
     services.add_opponent_tag(deck_id, "slow", [BOLFAR_NAME])
+    before = services.tags_view(deck_id)
     with pytest.raises(ValueError, match="already in use"):
         services.rename_opponent_tag(deck_id, "aggro", "slow")
+    assert services.tags_view(deck_id) == before
+    with get_session(library.engine) as session:
+        assert plans.list_rules(session, repo.get_deck(session, deck_id)) == ()
     assert services.rename_opponent_tag(deck_id, "aggro", " fast ") == "fast"
     view = services.tags_view(deck_id)
     assert view is not None

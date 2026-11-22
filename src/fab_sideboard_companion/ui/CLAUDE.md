@@ -132,5 +132,5 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   tags before they are drawn, so a refused chip resets by itself. Rows: deck cards and equipment (not the hero or
   Demi-Heroes); rankings list Demi-Heroes too ("-" in Main). A view that can't read the decklist gives `None`.
   Opponent tags (plan 3): tag-first cards (`tag_views.opponent_section`; options = the format's legal heroes plus any
-  tagged hero), keys `opp_heroes_<tag>`, `opp_rename_<tag>`, `opp_rename_input_<tag>`, `opp_new_name`, `opp_new_heroes`
+  tagged hero), keys `opp_heroes_<tag>`, `opp_rnbtn_<tag>`, `opp_rnin_<tag>`, `opp_rnform_<tag>` (no key prefix may start another: a tag "input_x" must not collide), `opp_new_name`, `opp_new_heroes`
   ("Add tag" needs a hero). `state._TAG_KEYS` (the Tags tab's per-deck state) is dropped by `state.open_deck`.

@@ -227,7 +227,7 @@ def _opp_heroes_changed(deck_id: int, tag: str) -> None:
 def _opp_open_rename(tag: str) -> None:
     state.put(state.OPP_RENAMING, tag)
     state.put(state.OPP_RENAME_ERROR, None)
-    st.session_state[f"opp_rename_input_{tag}"] = tag
+    st.session_state[f"opp_rnin_{tag}"] = tag
 
 
 def _opp_close_rename() -> None:
@@ -236,7 +236,7 @@ def _opp_close_rename() -> None:
 
 
 def _opp_save_rename(deck_id: int, old: str) -> None:
-    new = state.text(f"opp_rename_input_{old}") or ""
+    new = state.text(f"opp_rnin_{old}") or ""
     try:
         stored = services.rename_opponent_tag(deck_id, old, new)
     except (ValueError, TypeError) as error:
@@ -266,8 +266,8 @@ def _opp_add(deck_id: int) -> None:
 
 
 def _opp_rename_form(deck_id: int, tag: str) -> None:
-    with st.form(f"opp_rename_form_{tag}", border=False):
-        st.text_input("New name", key=f"opp_rename_input_{tag}")
+    with st.form(f"opp_rnform_{tag}", border=False):
+        st.text_input("New name", key=f"opp_rnin_{tag}")
         save_col, cancel_col, _ = st.columns([1, 1, 6])
         save_col.form_submit_button(
             "Save", type="primary", on_click=_opp_save_rename, args=(deck_id, tag)
@@ -296,7 +296,7 @@ def _opponent_tags(deck_id: int, section: tag_views.OpponentSection) -> None:
             else:
                 rename.button(
                     "Rename",
-                    key=f"opp_rename_{item.tag}",
+                    key=f"opp_rnbtn_{item.tag}",
                     on_click=_opp_open_rename,
                     args=(item.tag,),
                 )

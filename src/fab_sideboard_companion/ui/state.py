@@ -85,6 +85,8 @@ _TAG_KEYS = (
     "rank_rename_input",
 )
 """Tags-tab state that belongs to one deck: dropped when another deck opens."""
+_TAG_PREFIXES = ("opp_new_", "opp_rnin_", "opp_heroes_", "tag_core_", "tag_roles_")
+"""Prefixes of the Tags tab's per-card and per-tag widget keys (dropped with them)."""
 PITCH_DISPLAY = "pitch_display"
 """The app-wide pitch display setting, read from the database once per run."""
 CHOSEN_TARGET = "chosen_target"
@@ -170,6 +172,8 @@ def open_deck(deck_id: int | None) -> None:
     put(OPEN_DECK, deck_id)
     put(RENAMING, None)
     for key in _TAG_KEYS:
+        st.session_state.pop(key, None)
+    for key in [k for k in st.session_state if str(k).startswith(_TAG_PREFIXES)]:
         st.session_state.pop(key, None)
     go(Page.HOME)
 

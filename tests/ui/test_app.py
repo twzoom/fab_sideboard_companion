@@ -1894,8 +1894,8 @@ def test_rename_opponent_tag_updates_rule_condition(
         session.commit()
     app = add_opp_tag(open_deck(deck_id), "aggro", [KAYO_NAME])
     assert any("used by 1 rule" in c.value for c in app.caption)
-    app = click_key(app, "opp_rename_aggro")
-    app.text_input(key="opp_rename_input_aggro").set_value("fast")
+    app = click_key(app, "opp_rnbtn_aggro")
+    app.text_input(key="opp_rnin_aggro").set_value("fast")
     app = click(app, "Save")
     assert app.multiselect(key="opp_heroes_fast").value == [KAYO_NAME]
     with get_session(get_engine(services.db_path())) as session:
@@ -1903,7 +1903,36 @@ def test_rename_opponent_tag_updates_rule_condition(
     assert stored.condition == Condition(opponent_tags=frozenset({"fast"}))
     # A name in use is refused with the message and the form stays open.
     app = add_opp_tag(app, "slow", [BOLFAR_NAME])
-    app = click_key(app, "opp_rename_slow")
-    app.text_input(key="opp_rename_input_slow").set_value("fast")
+    app = click_key(app, "opp_rnbtn_slow")
+    app.text_input(key="opp_rnin_slow").set_value("fast")
     app = click(app, "Save")
     assert any("already in use" in w.value for w in app.warning)
+
+
+def test_opponent_tag_names_cannot_collide_widget_keys(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    app = add_opp_tag(open_deck(deck_id), "x", [KAYO_NAME])
+    app = add_opp_tag(app, "input_x", [BOLFAR_NAME])
+    app = click_key(app, "opp_rnbtn_x")
+    assert app.text_input(key="opp_rnin_x").value == "x"
+    app.text_input(key="opp_rnin_x").set_value("y")
+    app = click(app, "Save")
+    assert app.multiselect(key="opp_heroes_y").value == [KAYO_NAME]
+    assert app.multiselect(key="opp_heroes_input_x").value == [BOLFAR_NAME]
+
+
+def test_switching_decks_drops_tag_widget_state(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    first = saved_deck(text_export())
+    second = saved_deck(text_export(name="Other").split("\nSee the full")[0])
+    app = add_opp_tag(open_deck(first), "aggro", [KAYO_NAME])
+    app.text_input(key="opp_new_name").set_value("draft")
+    app.run()
+    app.sidebar.radio(key=state.DECK_RADIO).set_value(second).run()
+    assert not app.exception, app.exception
+    assert app.text_input(key="opp_new_name").value == ""
+    assert "opp_heroes_aggro" not in {m.key for m in app.multiselect}
+    assert first != second

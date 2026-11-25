@@ -29,7 +29,10 @@ checkout into the worktree's `data/cards/`), and run `uv --directory .claude/wor
 uv run --no-project .claude/scripts/pr_flow.py cleanup <n>
 ```
 
-It removes the worktree, the local and remote branch and `.claude/plans/<n>-*.md`, and pulls `main` when the main
+It first stops the issue's review app (`pr_flow.py review` started it; the app holds the worktree's files), then
+removes the worktree, the local and remote branch and `.claude/plans/<n>-*.md`, and pulls `main` when the main
 checkout is on a clean `main`. It skips (and says why) when the PR isn't merged, the worktree is dirty or the branch
 has commits the PR doesn't. `pr_flow.py sweep` does it for every merged issue. A PR closed without merging: ask
-before deleting anything.
+before deleting anything. If removing the worktree fails, a process sits in the folder, usually the Claude session
+itself after the filetree plugin's "Follow work" ran `/cd` into it: the owner runs `/cd` back to the main
+checkout (and may set "Follow work" off in `/config` under filetree), then re-run `cleanup`.

@@ -50,15 +50,16 @@ can't delete the folder on remove. Use `git -C <worktree>`, `uv --directory <wor
 
 - Product and rules questions go to the owner (hand back); small wording and test choices you may decide, and list
   them in the report.
-- Manual steps (captures, UI checks): hand back exact step-by-step instructions, including the worktree to run the
-  app from.
+- Manual steps (captures, UI checks): hand back exact step-by-step instructions. The app is already running for a
+  `merge:manual` PR (`pr_flow.py review <n>`, on a fresh test database): give its link, not a run command.
 - Never push to `main`, never force-push. Merge only through `pr_flow.py merge`, only for `merge:auto`.
 - Issues and PRs are public: no real deck links or ids, no personal data from PDF exports.
 
 ## Report
 
 Short, since the orchestrator keeps only this; a `QUESTION` still gives every option. Start with one status word:
-- `DONE`: merged (auto) or PR open (manual); give the PR link, plans, review rounds, decisions you made.
+- `DONE`: merged (auto) or PR open (manual); give the PR link (manual: and the review app link), plans, review
+  rounds, decisions you made.
 - `QUESTION`: what must be decided, the options, your recommendation, where you stopped, and whether the answer
   can change later plans.
 - `FAILED`: the step, the error, the worktree's `git status`, what you'd try next.

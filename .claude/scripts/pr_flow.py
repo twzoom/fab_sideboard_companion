@@ -1,4 +1,4 @@
-"""Scripted PR flow for issue branches: `test`, `open`, `merge`, `cleanup` and `sweep`.
+"""Scripted PR flow for issue branches: `test`, `open`, `review`, `stop`, `merge`, `cleanup` and `sweep`.
 
 Run from the main checkout: `uv run --no-project .claude/scripts/pr_flow.py <cmd> <issue number> ...`.
 The worktree is `.claude/worktrees/<n>`; the branch is the single local `issue/<n>-*` branch.
@@ -10,9 +10,12 @@ background.
 """
 
 import argparse
+import contextlib
 import json
 import os
 import re
+import signal
+import socket
 import subprocess
 import sys
 import time
@@ -28,6 +31,8 @@ PROTECTED_PATHS = (
 )
 NO_CHECKS_WAIT = 120  # seconds to wait for CI to report its first check
 NO_CHECKS_POLL = 10
+APP_START_WAIT = 90  # seconds for the review app to accept connections
+APP_START_POLL = 1
 
 
 class FlowError(Exception):
@@ -327,6 +332,100 @@ def cmd_merge(root: Path, number: int) -> str:
     return f"#{number}: merged PR #{num}; {cleaned}"
 
 
+def app_file(root: Path, number: int) -> Path:
+    """Return the file recording an issue's running review app (outside the worktree)."""
+    return root / ".claude" / "apps" / f"{number}.json"
+
+
+def kill_tree(pid: int) -> None:
+    """Stop a process and its children; a process that is already gone is fine."""
+    if sys.platform == "win32":
+        run_raw(["taskkill", "/PID", str(pid), "/T", "/F"])
+        return
+    with contextlib.suppress(OSError):
+        os.kill(pid, signal.SIGTERM)
+
+
+def stop_app(root: Path, number: int) -> bool:
+    """Stop the issue's review app, if one was started; return whether there was one."""
+    record = app_file(root, number)
+    if not record.is_file():
+        return False
+    try:
+        pid = int(json.loads(record.read_text(encoding="utf-8"))["pid"])
+    except ValueError, KeyError, TypeError:
+        pid = 0
+    if pid:
+        kill_tree(pid)
+    record.unlink(missing_ok=True)
+    return True
+
+
+def free_port() -> int:
+    """Return a TCP port that is free on localhost right now."""
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def port_open(port: int) -> bool:
+    """Return whether something accepts connections on the localhost port."""
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+def cmd_review(root: Path, number: int) -> str:
+    """Start the worktree's app on a fresh test database and return its link."""
+    wt = worktree(root, number)
+    stop_app(root, number)
+    port = free_port()
+    record = app_file(root, number)
+    record.parent.mkdir(parents=True, exist_ok=True)
+    app = wt / "src" / "fab_sideboard_companion" / "ui" / "app.py"
+    command = [
+        "uv", "run", "--directory", str(wt), "--extra", "ui",
+        "streamlit", "run", str(app),
+        "--server.port", str(port),
+        "--server.address", "127.0.0.1",
+        "--server.headless", "true",
+        "--browser.gatherUsageStats", "false",
+        "--", "--test-db",
+    ]  # fmt: skip
+    flags = 0
+    if sys.platform == "win32":
+        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    with record.with_suffix(".log").open("wb") as log:
+        process = subprocess.Popen(
+            command,
+            cwd=root,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            creationflags=flags,
+        )
+    record.write_text(json.dumps({"pid": process.pid, "port": port}), encoding="utf-8")
+    deadline = time.monotonic() + APP_START_WAIT
+    while not port_open(port):
+        if process.poll() is not None or time.monotonic() > deadline:
+            stop_app(root, number)
+            fail(
+                "start app",
+                f"no answer on port {port}; see {record.with_suffix('.log')}",
+            )
+        time.sleep(APP_START_POLL)
+    return f"#{number}: review app at http://localhost:{port} (fresh test database)"
+
+
+def cmd_stop(root: Path, number: int) -> str:
+    """Stop the issue's review app."""
+    if stop_app(root, number):
+        return f"#{number}: review app stopped"
+    return f"#{number}: no review app running"
+
+
 def cmd_cleanup(root: Path, number: int) -> str:
     """Remove a merged issue's worktree, branches and plans; never drop unpushed work."""
     branch = find_branch(root, number)
@@ -337,12 +436,18 @@ def cmd_cleanup(root: Path, number: int) -> str:
     if local != pr["headRefOid"]:
         fail("cleanup", f"{branch} has commits that were not pushed: skipped")
     wt = root / ".claude" / "worktrees" / str(number)
+    stop_app(root, number)
     if wt.is_dir():
         require_clean(wt)
-        run(
-            "git worktree remove",
-            ["git", "-C", str(root), "worktree", "remove", str(wt)],
-        )
+        removed = run_raw(["git", "-C", str(root), "worktree", "remove", str(wt)])
+        if removed.returncode != 0:
+            lines = (removed.stderr or removed.stdout).strip().splitlines()
+            fail(
+                "git worktree remove",
+                f"{lines[-1] if lines else f'exit {removed.returncode}'}; a process "
+                "may sit in the folder (the Claude session's cwd? `/cd` to the main "
+                "checkout, or turn off filetree's Follow work), then re-run cleanup",
+            )
     run("git branch -D", ["git", "-C", str(root), "branch", "-D", branch])
     remote = run(
         "git ls-remote",
@@ -426,7 +531,9 @@ def build_parser() -> argparse.ArgumentParser:
         "test": "run the full suite in the worktree and record the head SHA",
         "open": "push the branch, open the PR and label it",
         "merge": "squash-merge a merge:auto PR once the gates pass, then clean up",
-        "cleanup": "remove a merged issue's worktree, branches and plans",
+        "cleanup": "stop the review app, remove a merged issue's worktree, branches and plans",
+        "review": "start the worktree's app on a fresh test database and print its link",
+        "stop": "stop the issue's review app",
     }
     for name, text in helps.items():
         command = sub.add_parser(name, help=text)
@@ -449,9 +556,14 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "open":
             line = cmd_open(root, args.number, args.body)
         else:
-            line = {"test": cmd_test, "merge": cmd_merge, "cleanup": cmd_cleanup}[
-                args.cmd
-            ](root, args.number)
+            commands = {
+                "test": cmd_test,
+                "merge": cmd_merge,
+                "cleanup": cmd_cleanup,
+                "review": cmd_review,
+                "stop": cmd_stop,
+            }
+            line = commands[args.cmd](root, args.number)
     except FlowError as error:
         emit(sys.stderr, str(error))
         return 1

@@ -1,0 +1,189 @@
+"""Tests for the review app of the scripted PR flow: start, stop and stop-before-cleanup."""
+
+import json
+from typing import TYPE_CHECKING
+
+import pytest
+
+from tests.hooks.test_pr_flow import pr_flow
+from tests.hooks.test_pr_flow_merge import Fake, pr_json
+
+if TYPE_CHECKING:
+    import subprocess
+    from collections.abc import Callable
+    from pathlib import Path
+
+PID = 4242
+PORT = 8599
+
+
+class FakeProcess:
+    """Stands in for the Popen of the app; `alive` False means it exited at once."""
+
+    def __init__(self, *, alive: bool = True) -> None:
+        """Set the pid and whether the process keeps running."""
+        self.pid = PID
+        self.alive = alive
+
+    def poll(self) -> int | None:
+        """Return None while running, else an exit code."""
+        return None if self.alive else 1
+
+
+@pytest.fixture
+def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    (tmp_path / ".claude" / "worktrees" / "7").mkdir(parents=True)
+    (tmp_path / "gitdir").mkdir()
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setattr(pr_flow.time, "sleep", lambda _seconds: None)
+    return tmp_path
+
+
+@pytest.fixture
+def fake(root: Path, monkeypatch: pytest.MonkeyPatch) -> Fake:
+    stub = Fake(root)
+    stub.on("branch --list issue/7-", out="issue/7-thing\n")
+    stub.on("rev-parse issue/", out="a" * 40 + "\n")
+    stub.on("gh pr list", out=pr_json("MERGED", head="a" * 40))
+    stub.on("branch --show-current", out="main\n")
+    monkeypatch.setattr(pr_flow.subprocess, "run", stub)
+    return stub
+
+
+@pytest.fixture
+def started(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """Patch Popen and the port helpers; return the commands started."""
+    commands: list[list[str]] = []
+
+    def popen(args: list[str], **_: object) -> FakeProcess:
+        commands.append(args)
+        return FakeProcess()
+
+    monkeypatch.setattr(pr_flow.subprocess, "Popen", popen)
+    monkeypatch.setattr(pr_flow, "free_port", lambda: PORT)
+    monkeypatch.setattr(pr_flow, "port_open", lambda _port: True)
+    return commands
+
+
+def write_record(root: Path) -> Path:
+    record = root / ".claude" / "apps" / "7.json"
+    record.parent.mkdir(parents=True)
+    record.write_text(json.dumps({"pid": PID, "port": PORT}), encoding="utf-8")
+    return record
+
+
+@pytest.fixture
+def run_cmd(capsys: pytest.CaptureFixture[str]) -> Callable[..., tuple[int, str]]:
+    def _run(*argv: str) -> tuple[int, str]:
+        code = pr_flow.main(list(argv))
+        captured = capsys.readouterr()
+        return code, (captured.out if code == 0 else captured.err).strip()
+
+    return _run
+
+
+def test_review_starts_app_on_test_db_and_prints_link(
+    root: Path,
+    started: list[list[str]],
+    run_cmd: Callable[..., tuple[int, str]],
+) -> None:
+    code, message = run_cmd("review", "7")
+    assert code == 0
+    assert f"http://localhost:{PORT}" in message
+    command = started[0]
+    assert command[-2:] == ["--", "--test-db"]
+    assert str(root / ".claude" / "worktrees" / "7") in command
+    record = json.loads((root / ".claude" / "apps" / "7.json").read_text("utf-8"))
+    assert record == {"pid": PID, "port": PORT}
+
+
+def test_review_restarts_a_running_app(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    started: list[list[str]],
+    run_cmd: Callable[..., tuple[int, str]],
+) -> None:
+    killed: list[int] = []
+    monkeypatch.setattr(pr_flow, "kill_tree", killed.append)
+    write_record(root)
+    code, _message = run_cmd("review", "7")
+    assert code == 0
+    assert len(started) == 1
+    assert killed == [PID]
+
+
+@pytest.mark.usefixtures("fake")
+def test_review_fails_when_app_exits(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run_cmd: Callable[..., tuple[int, str]],
+) -> None:
+    monkeypatch.setattr(
+        pr_flow.subprocess, "Popen", lambda *_a, **_k: FakeProcess(alive=False)
+    )
+    monkeypatch.setattr(pr_flow, "free_port", lambda: PORT)
+    monkeypatch.setattr(pr_flow, "port_open", lambda _port: False)
+    code, message = run_cmd("review", "7")
+    assert code == 1
+    assert message.startswith("start app failed:")
+    assert not (root / ".claude" / "apps" / "7.json").exists()
+
+
+def test_stop_without_app(run_cmd: Callable[..., tuple[int, str]]) -> None:
+    code, message = run_cmd("stop", "7")
+    assert code == 0
+    assert message == "#7: no review app running"
+
+
+def test_stop_kills_and_forgets_the_app(
+    root: Path,
+    fake: Fake,
+    run_cmd: Callable[..., tuple[int, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    killed: list[int] = []
+    monkeypatch.setattr(pr_flow, "kill_tree", killed.append)
+    record = write_record(root)
+    code, message = run_cmd("stop", "7")
+    assert code == 0
+    assert message == "#7: review app stopped"
+    assert killed == [PID]
+    assert not record.exists()
+    assert fake.calls == []
+
+
+def test_cleanup_stops_the_app_before_removing_the_worktree(
+    root: Path,
+    fake: Fake,
+    run_cmd: Callable[..., tuple[int, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    order: list[str] = []
+    monkeypatch.setattr(pr_flow, "kill_tree", lambda _pid: order.append("stop"))
+    original = fake.__call__
+
+    def tracking(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if "worktree" in args and "remove" in args:
+            order.append("remove")
+        return original(args, **kwargs)
+
+    monkeypatch.setattr(pr_flow.subprocess, "run", tracking)
+    write_record(root)
+    code, _message = run_cmd("cleanup", "7")
+    assert code == 0
+    assert order == ["stop", "remove"]
+
+
+def test_cleanup_explains_a_locked_worktree(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on(
+        "worktree remove",
+        rc=1,
+        err="error: failed to delete: Permission denied\n",
+    )
+    code, message = run_cmd("cleanup", "7")
+    assert code == 1
+    assert "Permission denied" in message
+    assert "/cd" in message
+    assert not fake.ran("branch -D")

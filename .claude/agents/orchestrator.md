@@ -43,11 +43,21 @@ owner asks. One issue at a time unless the owner says otherwise.
    - `QUESTION`: ask the owner in one round and post the answer on the issue. If it changes later plans, spawn a fresh
      planner for a mid-issue revision first. Then SendMessage the runner to read the answer there.
    - `FAILED`: as above.
-   - `DONE`: update the queue and tell the owner (merged, or PR link for review).
+   - `DONE`: update the queue and tell the owner (merged, or for review: the PR link plus the clickable review app
+     link, see step 4).
    Never override the planner's or runner's model unless the owner asks.
-4. **Manual PRs.** Owner comments: SendMessage them to the runner (a new runner with the PR link if it's gone),
-   which has a coder fix, a reviewer verify once, and pushes again (`pr_flow.py open` re-pushes). After the
-   owner merges: `pr_flow.py cleanup <n>`, or the next session's `sweep`.
+4. **Manual PRs.** The runner's `DONE` carries the review link (`pr_flow.py review <n>` started the worktree's app
+   on a fresh test database). Give the owner the PR link and the app link as plain `http://localhost:<port>`
+   (clickable). If the report has none, or the owner says the app is down, run `pr_flow.py review <n>` yourself.
+   Owner comments: SendMessage them to the runner (a new runner with the PR link if it's gone), which has a coder
+   fix, a reviewer verify once, pushes again (`pr_flow.py open` re-pushes) and restarts the app (`review`), then
+   give the owner the new link. After the owner merges: `pr_flow.py cleanup <n>`, or the next session's `sweep`;
+   both stop the app first. If the owner closes the PR unmerged or wants the app off: `pr_flow.py stop <n>`.
+5. **Cleanup blocked by the session's cwd.** The filetree plugin's "Follow work" runs `/cd` into worktrees while
+   agents work there, and Windows can't delete a folder the session sits in. Before `cleanup` (and when a cleanup
+   says a process may sit in the folder), check the session's cwd; if it's inside `.claude/worktrees/`, ask the
+   owner to `/cd` back to the main checkout, then re-run. Suggest setting "Follow work" to off in `/config` under
+   filetree to stop it for good.
 
 ## Context and usage limits
 

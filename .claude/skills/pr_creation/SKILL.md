@@ -18,7 +18,10 @@ or one line naming the failed step. Run `test` and `merge` in the background: th
    - No full-suite record at the head: step 1 again, then step 4.
    - Touches the UI or PDF templates: relabel the issue and PR `merge:manual` and report it; the owner reviews.
    - CI failed: a coder fixes it, a reviewer verifies, then steps 1, 3 and 4 again.
-5. Report the PR link and whether it merged.
+5. `merge:manual` only (also after pushing fixes to an open PR): `pr_flow review <n>` starts the worktree's app on
+   a fresh test database and prints `http://localhost:<port>`. It keeps running until `cleanup` or `pr_flow stop <n>`.
+   A stacked PR gets it too.
+6. Report the PR link, whether it merged and, for a manual PR, the review link.
 
 **Stacked PR** (the branch builds on an unmerged PR): always `merge:manual`, opened by hand from the main checkout
 after step 1:

@@ -23,19 +23,23 @@ from fab_sideboard_companion.domain.enums import (
     TurnOrder,
 )
 from fab_sideboard_companion.domain.loadout import assign_modular
+from fab_sideboard_companion.domain.rules import rule_order
+from fab_sideboard_companion.engine.matching import applies, rule_label
 from fab_sideboard_companion.engine.stacking import STACKING
 from fab_sideboard_companion.engine.validate import MATCH_DECK_OVER
-from fab_sideboard_companion.ui import views
+from fab_sideboard_companion.ui import rule_views, views
 from fab_sideboard_companion.ui.models import LoadoutLine, ZoneLine, ZoneList
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping
+    from collections.abc import Collection, Iterable, Mapping
 
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.cards import Card, CardKey
     from fab_sideboard_companion.domain.flags import Flag
     from fab_sideboard_companion.domain.loadout import Loadout
-    from fab_sideboard_companion.domain.rules import RulePair
+    from fab_sideboard_companion.domain.matchup import Matchup
+    from fab_sideboard_companion.domain.rules import Rule, RulePair
+    from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.store.resolution import MatchupResult
 
 KIND_ERROR = "error"
@@ -368,3 +372,62 @@ class MatchupPageView:
     result: ResultView | None = None
     flags: FlagsView | None = None
     message: str | None = None
+
+
+# --- The rules section ----------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class MatchupRuleRow:
+    """One rule of the matchup page's rules section."""
+
+    rule_id: str
+    title: str
+    caption: str | None
+    """The action summary under a named rule's title; ``None`` when unnamed."""
+    enabled: bool
+    number: int | None = None
+    """General rules: the 1-based place among all general rules of the deck."""
+    condition: str = ""
+
+
+@dataclass(frozen=True)
+class MatchupRulesView:
+    """The hero's own rules and the general rules that match the hero."""
+
+    hero_rules: tuple[MatchupRuleRow, ...] = ()
+    general: tuple[MatchupRuleRow, ...] = ()
+    general_total: int = 0
+    """All general rules of the deck (for "2 of 3")."""
+
+
+def _rule_row(
+    rule: Rule, matchup: Matchup, number: int | None = None
+) -> MatchupRuleRow:
+    condition = rule.condition
+    return MatchupRuleRow(
+        rule_id=rule.id,
+        title=rule_label(rule),
+        caption=rule_label(rule.replace(name=None)) if rule.name else None,
+        enabled=matchup.is_enabled(rule),
+        number=number,
+        condition="" if condition is None else rule_views.condition_text(condition),
+    )
+
+
+def rule_rows(
+    matchup: Matchup, rules: Iterable[Rule], tags: DeckTags, hero_card: Card
+) -> MatchupRulesView:
+    """Return the rules section: the hero's rules and the matching general ones."""
+    all_rules = tuple(rules)
+    hero_tags = tags.opponent_tags(matchup.hero)
+    general = [r for r in sorted(all_rules, key=rule_order) if r.hero is None]
+    return MatchupRulesView(
+        hero_rules=tuple(_rule_row(r, matchup) for r in matchup.hero_rules(all_rules)),
+        general=tuple(
+            _rule_row(rule, matchup, number)
+            for number, rule in enumerate(general, start=1)
+            if applies(rule, matchup.hero, hero_tags, hero_card)
+        ),
+        general_total=len(general),
+    )

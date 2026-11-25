@@ -679,31 +679,43 @@ def editor_options(deck_id: int, rule_id: str | None) -> rule_views.EditorOption
 
 
 def save_rule(
-    deck_id: int, draft: rule_views.RuleDraft, rule_id: str | None
+    deck_id: int,
+    draft: rule_views.RuleDraft,
+    rule_id: str | None,
+    *,
+    hero: str | None = None,
 ) -> tuple[str, ...]:
     """Save the draft as a new rule (last) or as an edit of ``rule_id``.
 
-    A new rule gets a fresh id and goes after every other general rule; an edit
-    keeps the id, scope and priority. Returns the messages that stopped it
-    (empty on success); nothing is written then.
+    Without ``hero`` it is a general rule, with one that hero's rule. A new
+    rule gets a fresh id and goes after every other rule of its scope; an edit
+    keeps the id, scope and priority and must be in the same scope. Returns the
+    messages that stopped it (empty on success); nothing is written then.
 
     Raises:
         RuleNotFoundError: ``rule_id`` is not a rule of the deck.
         DeckNotFoundError: no deck has ``deck_id``.
 
     """
+    key = None if hero is None else CardKey(hero)
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
         if rule_id is None:
-            built = rule_views.build_rule(draft, rule_id=new_rule_id(), priority=0)
+            built = rule_views.build_rule(
+                draft, rule_id=new_rule_id(), priority=0, hero=key
+            )
             if isinstance(built, tuple):
                 return built
             plans.add_rule_last(session, deck, built)
         else:
             old = _deck_rule(session, deck, rule_id)
-            if old.hero is not None:
-                return ("Hero-specific rules are edited on the matchup page.",)
-            built = rule_views.build_rule(draft, rule_id=old.id, priority=old.priority)
+            if old.hero != key:
+                if old.hero is not None and key is None:
+                    return ("Hero-specific rules are edited on the matchup page.",)
+                return ("This rule belongs to another scope.",)
+            built = rule_views.build_rule(
+                draft, rule_id=old.id, priority=old.priority, hero=key
+            )
             if isinstance(built, tuple):
                 return built
             plans.save_rule(session, deck, built)
@@ -711,22 +723,27 @@ def save_rule(
     return ()
 
 
-def move_rule(deck_id: int, rule_id: str, step: int) -> None:
-    """Move general rule ``rule_id`` by ``step`` places (-1 up, 1 down).
+def move_rule(
+    deck_id: int, rule_id: str, step: int, *, hero: str | None = None
+) -> None:
+    """Move rule ``rule_id`` by ``step`` places (-1 up, 1 down) in its scope.
 
-    Every general rule's priority is rewritten (0, 1, 2, ...); a move past
-    either end changes nothing.
+    The scope is the general rules, or the rules of ``hero``. Every rule of the
+    scope gets a new priority (0, 1, 2, ...); a move past either end changes
+    nothing.
 
     Raises:
-        RuleNotFoundError: ``rule_id`` is not a general rule of the deck.
+        RuleNotFoundError: ``rule_id`` is not a rule of that scope in the deck.
         DeckNotFoundError: no deck has ``deck_id``.
 
     """
+    key = None if hero is None else CardKey(hero)
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        ids = [r.id for r in plans.list_rules(session, deck) if r.hero is None]
+        ids = [r.id for r in plans.list_rules(session, deck) if r.hero == key]
         if rule_id not in ids:
-            msg = f"The deck has no general rule {rule_id!r}"
+            scope = "general" if hero is None else f"{hero}"
+            msg = f"The deck has no {scope} rule {rule_id!r}"
             raise plans.RuleNotFoundError(msg)
         index = ids.index(rule_id)
         target = index + step
@@ -775,6 +792,28 @@ def delete_rule(deck_id: int, rule_id: str) -> None:
 
 
 # --- Matchups (#20) -----------------------------------------------------------
+
+
+def matchup_rules(deck_id: int, hero: str) -> matchup_views.MatchupRulesView:
+    """Return the matchup page's rules section for ``hero``.
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+        MatchupNotFoundError: the deck has no matchup against ``hero``.
+        UnknownCardError: ``hero`` is not in the card data.
+
+    """
+    cards = _cards()
+    key = CardKey(hero)
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        matchup = plans.get_matchup(session, deck, key)
+        if matchup is None:
+            msg = f"Deck {deck_id} has no matchup against {hero!r}"
+            raise plans.MatchupNotFoundError(msg)
+        rules = plans.list_rules(session, deck)
+        tags = plans.load_tags(session, deck)
+    return matchup_views.rule_rows(matchup, rules, tags, cards.get(key))
 
 
 @dataclass(frozen=True)

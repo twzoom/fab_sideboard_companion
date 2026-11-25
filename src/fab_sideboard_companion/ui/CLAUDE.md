@@ -135,7 +135,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   tagged hero), keys `opp_heroes_<tag>`, `opp_rnbtn_<tag>`, `opp_rnin_<tag>`, `opp_rnform_<tag>` (no key prefix may start another: a tag "input_x" must not collide), `opp_new_name`, `opp_new_heroes`
   ("Add tag" needs a hero). `state._TAG_KEYS` (the Tags tab's per-deck state) is dropped by `state.open_deck`.
 - Rules tab model (#19, `rule_views.py`, `services.rules_tab/get_rule/editor_options/save_rule/move_rule/rule_delete_impact/
-  delete_rule`; the screen is `screens/rules.py`): general rules only (hero rules are #20). A `RuleDraft` holds plain UI
+  delete_rule`; the screen is `screens/rules.py`): general rules; hero rules (#20) go through the same model: `build_rule(hero=)`, `save_rule/move_rule(hero=)`, `EditorState.hero`, `rule_views.hero_impact_text`, `services.matchup_rules`. A `RuleDraft` holds plain UI
   values; `build_rule` returns the `Rule` or readable messages ("Action 2 (Tag swap): ..."), never pydantic text. Every
   action and swap row has a `uid` that survives moves and removals (key widgets by it). New rules go last
   (`plans.add_rule_last`), an edit keeps id and priority, `move_rule` rewrites every general rule's priority.

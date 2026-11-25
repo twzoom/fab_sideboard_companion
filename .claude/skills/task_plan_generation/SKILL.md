@@ -13,3 +13,5 @@ description: Split a GitHub issue into ordered task plans for the coder, from th
    plan covers.
 5. Sort what nobody confirmed: the owner's to decide goes in "Open questions", the rest in "Assumptions". Finish all
    plans first, so the questions go to the owner in one batch.
+6. A fresh coder runs each plan without seeing the others' runs: state what it needs from earlier plans (names,
+   files) in "Read first".

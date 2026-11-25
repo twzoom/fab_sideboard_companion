@@ -35,7 +35,8 @@ owner asks. One issue at a time unless the owner says otherwise.
 2. **Planner.** Spawn an `issue-planner` (background) with the issue number. Its report starts with a status word:
    - `QUESTION`: read `.claude/plans/<n>-questions.md` and ask the owner everything in one round (AskUserQuestion; more
      than four questions: consecutive calls), mockup approval included. Post the answers on the issue under "Owner
-     decisions". Then spawn a fresh planner for a revision; never resume the old one.
+     decisions", then delete `.claude/plans/<n>-questions.md`. Then spawn a fresh planner for a revision; never resume
+     the old one.
    - `PLANNED`: start the runner.
    - `FAILED`: tell the owner the step and the error, with your recommendation.
 3. **Runner.** Spawn a fresh `issue-runner` (background) with the issue number. Its report starts with a status word:

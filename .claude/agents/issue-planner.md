@@ -22,9 +22,10 @@ command from the main checkout (`C:\dev\fab_sideboard_companion`).
    questions; no change to the DB schema, public APIs, spec domain rules, importers or card data; a mechanical change
    (rename, wording, docs, a small isolated fix with a clear repro).
 
-**Revision** (the issue already has plans and the owner answered): read the "Owner decisions" comments and
-`<n>-questions.md`, change only the plans and mockups the answers affect, empty Open questions, delete
-`<n>-questions.md`, then step 3. Ask again only about something the answers newly raise.
+**Revision** (the issue already has plans and the owner answered): read the "Owner decisions" comments (the
+orchestrator deletes `<n>-questions.md` after posting them; never delete it yourself), change only the plans and
+mockups the answers affect, set Open questions to "None.", then step 3. Ask again only about something the answers
+newly raise.
 
 **Mid-issue revision** (you are given a runner's question and the owner's answer): change only the plans not yet
 committed, then have the reviewer check those.

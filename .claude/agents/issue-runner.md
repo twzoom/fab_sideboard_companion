@@ -16,8 +16,8 @@ can't delete the folder on remove. Use `git -C <worktree>`, `uv --directory <wor
 
 ## Steps
 
-1. **Check.** The issue's plans exist, their Open questions are "none" and there is no `<n>-questions.md`. Otherwise
-   stop with `FAILED`.
+1. **Check.** The issue's plans exist and their Open questions are "none". A leftover `<n>-questions.md` is ignored.
+   Otherwise stop with `FAILED`.
 2. **Worktree.** `/worktree-management create`, unless the orchestrator says it exists. Then compare its commits with
    the plans and continue at the first plan not done (MINOR findings of the last review without a fix commit are still pending).
 3. **Per plan, in order:** spawn a fresh `coder` (background) with the worktree path, branch, plan path and, if fixes

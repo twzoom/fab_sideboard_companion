@@ -3,7 +3,9 @@
 The owner's issue queue lives in `.claude/queue.json` (`{"issues": [31, 32]}`, written by the
 orchestrator). On `startup` the hook reports a leftover queue and asks the owner; on `clear` it tells
 the session what is queued (never to start it unasked); `resume`, `compact` and unknown sources change
-nothing. The hook never deletes the queue.
+nothing. Only `claude --agent orchestrator` sessions (payload `agent_type` == "orchestrator") get any
+output: plain sessions and other agents stay silent, even for a malformed queue. The hook never deletes
+the queue.
 """
 
 import json
@@ -58,7 +60,9 @@ def main() -> int:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
     except ValueError:
         return 0
-    source = data.get("source") if isinstance(data, dict) else None
+    if not isinstance(data, dict) or data.get("agent_type") != "orchestrator":
+        return 0
+    source = data.get("source")
     if source not in {"startup", "clear"}:
         return 0
     text = context_for(source, PROJECT_DIR / QUEUE)

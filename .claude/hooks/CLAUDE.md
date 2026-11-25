@@ -7,5 +7,6 @@ Loaded when working in `.claude/hooks/`. Also read it before changing `.claude/s
   be unset for the status line: fall back to `git rev-parse --show-toplevel`). Read and write UTF-8 explicitly
   (`encoding="utf-8"`, `sys.stderr.buffer`): the Windows locale is cp1252. Payload fields may be missing. The hooks
   ruff-fix and format every edited project file (leftover lint errors come back as feedback). No Stop hook:
-  sessions run as the orchestrator, which edits no Python, and pyrefly runs at commit (prek) in the right worktree.
+  pyrefly runs at commit (prek) in the right worktree. `session_queue.py` speaks only in orchestrator sessions
+  (payload `agent_type`, absent in a plain `claude` session).
   `guard_worktree_cd.py` blocks `cd` into a worktree in the main session (subagents exempt).

@@ -44,7 +44,6 @@
       }
     ]
   },
-  "agent": "orchestrator",
   "statusLine": {
     "type": "command",
     "command": "uv run --no-project \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}\"/.claude/statusline.py",

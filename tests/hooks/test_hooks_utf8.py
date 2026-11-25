@@ -114,7 +114,7 @@ def test_session_queue_prints_non_cp1252_text(project_tmp: Path) -> None:
         [sys.executable, str(HOOKS / "session_queue.py")],
         check=False,
         capture_output=True,
-        input=b'{"source": "startup"}',
+        input=b'{"source": "startup", "agent_type": "orchestrator"}',
         env=env,
         cwd=ROOT,
     )

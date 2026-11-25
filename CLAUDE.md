@@ -6,8 +6,9 @@ tournament-ready matchup notes as a PDF. `docs/spec.md` is the product spec.
 
 ## Workflow
 
-Work is tracked in GitHub issues, one worktree and PR per issue. Sessions run as the `orchestrator` agent
-(`.claude/agents/`), which drives the skills in `.claude/skills/`. Task plans live in `.claude/plans/` (local only).
+Work is tracked in GitHub issues, one worktree and PR per issue. `claude --agent orchestrator` starts a
+session as the `orchestrator` agent (`.claude/agents/`), which drives the skills in `.claude/skills/`; plain `claude`
+is a default session without the queue. Task plans live in `.claude/plans/` (local only).
 Milestones M2–M6 group the open issues; issues without a milestone are unscheduled ideas.
 Each issue is labeled `merge:auto` (squash-merged by `.claude/scripts/pr_flow.py` once the local full suite and CI
 pass) or `merge:manual` (the owner reviews and merges). The orchestrator runs one `issue-runner` agent per issue

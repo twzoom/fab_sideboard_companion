@@ -2572,3 +2572,17 @@ def test_matchup_note_escaped(clean_app: None, clean_db: CardDatabase) -> None:
     texts = [m.value for m in app.markdown] + [c.value for c in app.caption]
     assert markup.label(note) in texts
     assert note not in texts
+
+
+def test_leaving_matchup_page_drops_error_and_dialog_flags(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = matchup_with_swap(clean_db, *pitch_swap())
+    app = open_page(deck_id)
+    app.session_state[state.MATCHUP_ERROR_KEY] = "A write was refused."
+    app.session_state["mu_delete_open"] = True
+    click_key(app, "mu_back")
+    assert not app.exception, app.exception
+    assert state.MATCHUP_ERROR_KEY not in app.session_state
+    assert "mu_delete_open" not in app.session_state
+    assert state.OPEN_MATCHUP not in app.session_state

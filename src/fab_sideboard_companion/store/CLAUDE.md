@@ -68,7 +68,8 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `session.exec(delete(...))` first (the unit of work inserts before it deletes). Rule ids are global (the PK): a rule
   id of another deck is refused. Stored values are re-validated on load (domain errors). Migration `0006`: nullable
   `matchuprow.fabrary_name` (plain `add_column`) and child table `importwarningrow` (`position` from 0, cascades
-  from `matchuprow`, replaced with the matchup's sets).
+  from `matchuprow`, replaced with the matchup's sets). `plans.reorder_rules` needs every rule of one scope (priorities
+  `0..n-1`); `add_rule_last` ignores the rule's own priority; `rename_*_tag` write nothing when refused.
 - Resolve service (`store/resolution.py`): read only, never writes; store may import engine, never the reverse.
   Stored rankings can be stale against the newest version: it resolves with `current_tags` (synced in memory,
   not written back). Known limit: a card that leaves and returns with no tag save in between keeps its stored

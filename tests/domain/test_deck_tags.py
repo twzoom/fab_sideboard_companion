@@ -408,3 +408,61 @@ def test_sync_property(
         DeckTags(role=frozenset(role), core=core).sync_rankings(reversed_order) == deck
     )
     assert deck.sync_rankings(inferred) == deck
+
+
+def test_rename_role_tag_moves_cards_and_ranking() -> None:
+    deck = (
+        DeckTags()
+        .add_role_tag(A, "slow")
+        .add_role_tag(B, "slow")
+        .add_role_tag(B, "fast")
+        .sync_rankings({A: INFERRED, B: INFERRED})
+        .move("slow", B, 0)
+    )
+    renamed = deck.rename_role_tag("slow", " sluggish ")
+    assert renamed.role_tags(A) == {"sluggish"}
+    assert renamed.role_tags(B) == {"sluggish", "fast"}
+    assert renamed.ranking("sluggish").order == (B, A)
+    assert renamed.ranking("slow").order == ()
+    assert renamed.ranking("fast") == deck.ranking("fast")
+    assert deck.rename_role_tag("slow", "slow ") is deck
+
+
+def test_rename_role_tag_refuses_taken_unknown_and_invalid() -> None:
+    deck = DeckTags().add_role_tag(A, "slow").add_role_tag(B, "fast")
+    for old, new, why in (
+        ("slow", "fast", "already in use"),
+        ("nope", "x", "not a role tag"),
+        ("slow", "core", "core lock"),
+        ("slow", "kw:x", "inferred"),
+        ("slow", "  ", "blank"),
+        ("core", "x", "core lock"),
+    ):
+        with pytest.raises(ValueError, match=why):
+            deck.rename_role_tag(old, new)
+
+
+def test_rename_opponent_tag() -> None:
+    deck = (
+        DeckTags()
+        .add_opponent_tag(HERO, "aggro")
+        .add_opponent_tag(OTHER_HERO, "aggro")
+        .add_opponent_tag(HERO, "arcane")
+        .add_role_tag(A, "aggro")
+    )
+    renamed = deck.rename_opponent_tag("aggro", "fast")
+    assert renamed.opponent_tags(HERO) == {"fast", "arcane"}
+    assert renamed.opponent_tags(OTHER_HERO) == {"fast"}
+    assert renamed.role_tags(A) == {"aggro"}  # separate vocabulary
+    assert deck.rename_opponent_tag("aggro", "aggro") is deck
+
+
+def test_rename_opponent_tag_refuses_taken_and_unknown() -> None:
+    deck = DeckTags().add_opponent_tag(HERO, "aggro").add_opponent_tag(HERO, "x")
+    for old, new, why in (
+        ("aggro", "x", "already in use"),
+        ("nope", "y", "not an opponent tag"),
+        ("aggro", " ", "blank"),
+    ):
+        with pytest.raises(ValueError, match=why):
+            deck.rename_opponent_tag(old, new)

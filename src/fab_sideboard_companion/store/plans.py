@@ -28,8 +28,22 @@ from sqlmodel import col, select
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.matchup import Matchup
-from fab_sideboard_companion.domain.rules import Rule, RulePair, rule_order
-from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
+from fab_sideboard_companion.domain.rules import (
+    MAX_PRIORITY,
+    Rule,
+    RulePair,
+    rule_order,
+)
+from fab_sideboard_companion.domain.tag_rename import (
+    rename_opponent_tag_in_rule,
+    rename_role_tag_in_rule,
+)
+from fab_sideboard_companion.domain.tags import (
+    DeckTags,
+    TagRanking,
+    opponent_tag_name,
+    role_tag_name,
+)
 from fab_sideboard_companion.store._session import (
     check_session,
     flushed_id,
@@ -50,6 +64,8 @@ from fab_sideboard_companion.store.models import (
 from fab_sideboard_companion.store.repo import touch_deck
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
     from sqlalchemy import ColumnElement
     from sqlmodel import Session
 
@@ -152,6 +168,58 @@ def save_tags(session: Session, deck: Deck, tags: DeckTags) -> None:
     session.flush()
 
 
+def _rewrite_rules(
+    session: Session, deck: Deck, change: Callable[[Rule], Rule]
+) -> None:
+    for rule in list_rules(session, deck):
+        changed = change(rule)
+        if changed is not rule:
+            save_rule(session, deck, changed)
+
+
+def rename_role_tag(session: Session, deck: Deck, old: str, new: str) -> None:
+    """Rename role tag ``old`` to ``new`` in the deck's tags, rankings and rules; flush.
+
+    Cards' role tags, the ranking and the tag swaps of every rule (any scope)
+    change together. Nothing is written when the rename is refused.
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
+            ``DeckTags.rename_role_tag`` refuses the names (unknown ``old``,
+            ``new`` in use, invalid name).
+
+    """
+    tags = load_tags(session, deck)
+    renamed = tags.rename_role_tag(old, new)
+    if renamed == tags:
+        return
+    old, new = role_tag_name(old), role_tag_name(new)
+    save_tags(session, deck, renamed)
+    _rewrite_rules(session, deck, lambda r: rename_role_tag_in_rule(r, old, new))
+
+
+def rename_opponent_tag(session: Session, deck: Deck, old: str, new: str) -> None:
+    """Rename opponent tag ``old`` to ``new`` on the deck's heroes and rules; flush.
+
+    Hero tags and the conditions of every general rule change together (a
+    condition already listing ``new`` merges). Nothing is written when the
+    rename is refused.
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
+            ``DeckTags.rename_opponent_tag`` refuses the names (unknown
+            ``old``, ``new`` in use, blank name).
+
+    """
+    tags = load_tags(session, deck)
+    renamed = tags.rename_opponent_tag(old, new)
+    if renamed == tags:
+        return
+    old, new = opponent_tag_name(old), opponent_tag_name(new)
+    save_tags(session, deck, renamed)
+    _rewrite_rules(session, deck, lambda r: rename_opponent_tag_in_rule(r, old, new))
+
+
 # --- Rules --------------------------------------------------------------------
 
 
@@ -228,6 +296,74 @@ def list_rules(session: Session, deck: Deck) -> tuple[Rule, ...]:
     deck_id = _deck_id(session, deck)
     rows = session.exec(select(RuleRow).where(RuleRow.deck_id == deck_id)).all()
     return tuple(sorted((_load_rule(row) for row in rows), key=rule_order))
+
+
+def reorder_rules(session: Session, deck: Deck, rule_ids: Sequence[str]) -> None:
+    """Give the listed rules priorities ``0..n-1`` in that order; flush.
+
+    ``rule_ids`` must hold every rule of one scope (all general rules, or all
+    rules of one hero), each once, so no two rules of a scope share a priority
+    by accident. An empty list does nothing.
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet, an
+            id is repeated, the ids mix scopes or miss a rule of their scope.
+        RuleNotFoundError: an id is not a rule of the deck.
+
+    """
+    by_id = {rule.id: rule for rule in list_rules(session, deck)}
+    unknown = [rule_id for rule_id in rule_ids if rule_id not in by_id]
+    if unknown:
+        msg = f"Deck {_deck_id(session, deck)} has no rules {unknown}"
+        raise RuleNotFoundError(msg)
+    if len(set(rule_ids)) != len(rule_ids):
+        msg = "A rule id is listed twice"
+        raise ValueError(msg)
+    if not rule_ids:
+        return
+    scope = by_id[rule_ids[0]].scope
+    if any(by_id[rule_id].scope != scope for rule_id in rule_ids):
+        msg = "The rules to reorder mix scopes"
+        raise ValueError(msg)
+    missing = sorted(r.id for r in by_id.values() if r.scope == scope)
+    missing = [rule_id for rule_id in missing if rule_id not in rule_ids]
+    if missing:
+        msg = f"The list must hold every rule of the scope; missing {missing}"
+        raise ValueError(msg)
+    for priority, rule_id in enumerate(rule_ids):
+        rule = by_id[rule_id]
+        if rule.priority != priority:
+            save_rule(session, deck, rule.replace(priority=priority))
+
+
+def add_rule_last(session: Session, deck: Deck, rule: Rule) -> Rule:
+    """Store ``rule`` after every other rule of its scope and return it; flush.
+
+    Its priority is the highest of the scope plus one (0 when it has no other
+    rule); the priority it comes with is ignored. At ``MAX_PRIORITY`` the scope
+    is renumbered first (the other rules, ``0..n-1``).
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
+            the rule's id is stored for another deck.
+
+    """
+    stored = session.get(RuleRow, rule.id)
+    if stored is not None and stored.deck_id != _deck_id(session, deck):
+        msg = f"Rule {rule.id!r} belongs to another deck (deck {stored.deck_id})"
+        raise ValueError(msg)
+    others = [
+        r
+        for r in list_rules(session, deck)
+        if r.scope == rule.scope and r.id != rule.id
+    ]
+    if others and others[-1].priority >= MAX_PRIORITY:
+        others = [r.replace(priority=i) for i, r in enumerate(others)]
+        for renumbered in others:
+            save_rule(session, deck, renumbered)
+    last = rule.replace(priority=others[-1].priority + 1 if others else 0)
+    save_rule(session, deck, last)
+    return last
 
 
 # --- Matchups -----------------------------------------------------------------

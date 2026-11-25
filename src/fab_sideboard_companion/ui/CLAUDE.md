@@ -122,3 +122,23 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   preselection is written to session state once in `flow.stage_matchups`, never `default=`. Import is blocked by a hero
   picked twice and by equipment questions of matchups that will be imported (`MatchupImportView.blockers`); the result is
   a one-time `Flash.INFO`. A stale stage offers "Stage again" (the kept PDF) like the sync review.
+- Tags tab (#19, `screens/tags.py`, `tag_views.py`, `services.tags_view/set_role_tags/set_core/move_ranked/rename_role_tag`):
+  the deck page is `st.tabs(["Deck", "Tags"])` under the title, caption and matchup offer (`st.tabs` runs every tab
+  body: give each tab's widgets their own key prefix). Every edit saves at once (an `on_change`/`on_click` callback
+  calls a service that starts from `current_tags`, applies one domain change and saves, so rankings stay synced); a
+  refused edit (`ValueError`/`TypeError`/`IndexError`) is shown via `state.TAG_ERROR`, never a traceback. Keys:
+  `tag_core_<card>`, `tag_roles_<card>`, `tag_show_inferred`, `rank_tag`, `rank_up_<card>`, `rank_down_<card>`,
+  `rank_rename_open`, `rank_rename_input`. Each run rewrites the checkbox and multi-select state from the stored
+  tags before they are drawn, so a refused chip resets by itself. Rows: deck cards and equipment (not the hero or
+  Demi-Heroes); rankings list Demi-Heroes too ("-" in Main). A view that can't read the decklist gives `None`.
+  Opponent tags (plan 3): tag-first cards (`tag_views.opponent_section`; options = the format's legal heroes plus any
+  tagged hero), keys `opp_heroes_<tag>`, `opp_rnbtn_<tag>`, `opp_rnin_<tag>`, `opp_rnform_<tag>` (no key prefix may start another: a tag "input_x" must not collide), `opp_new_name`, `opp_new_heroes`
+  ("Add tag" needs a hero). `state._TAG_KEYS` (the Tags tab's per-deck state) is dropped by `state.open_deck`.
+- Rules tab model (#19, `rule_views.py`, `services.rules_tab/get_rule/editor_options/save_rule/move_rule/rule_delete_impact/
+  delete_rule`; the screen is `screens/rules.py`): general rules only (hero rules are #20). A `RuleDraft` holds plain UI
+  values; `build_rule` returns the `Rule` or readable messages ("Action 2 (Tag swap): ..."), never pydantic text. Every
+  action and swap row has a `uid` that survives moves and removals (key widgets by it). New rules go last
+  (`plans.add_rule_last`), an edit keeps id and priority, `move_rule` rewrites every general rule's priority.
+  `EditorOptions` come from the saved decklist; a card of the stored rule that is gone stays selectable "(not in the
+  decklist)". `loadout.is_loadout_item` / `is_zoneless_modular` are the one definition of the zone, hands and modular lists.
+- Rules tab (#19, `screens/rules.py`): the deck page is `st.tabs(["Deck", "Tags", "Rules"])`. The list (`rule_new`, `rule_up_/down_/edit_/del_<id>`) is replaced by the editor while `state.RULE_EDITOR` (`rule_views.EditorState`: rule id or None, `RuleDraft`, editor counter, messages) is set. Widget keys are `redit_<counter>_<rule id|new>_...` plus the action's or swap row's `uid` (never its position); each run `_current` reads every widget into the draft, structural buttons (`_edit` callbacks: move, remove, + card, Add action) read first, so typed input survives. Start values are written once with `_init` (never `value=`). `state.drop_rule_editor()` (Save, Cancel, `open_deck`, `drop_flow`) pops the editor, `RULE_DELETE` and every `redit_` key. Save shows `services.save_rule` messages as one error and keeps the editor. Delete is an `st.dialog` (`rule_del_confirm`, `rule_del_cancel`) driven by `state.RULE_DELETE`. The sample cards have no zone-less modular item, so the AppTest of every action kind leaves that kind to `test_rule_views`.

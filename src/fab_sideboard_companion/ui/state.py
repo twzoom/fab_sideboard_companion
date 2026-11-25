@@ -15,6 +15,7 @@ from fab_sideboard_companion.changes.sync import DeckChoice, StagedSync, SyncTar
 from fab_sideboard_companion.domain.enums import PdfSplitMode, PitchDisplay
 from fab_sideboard_companion.importers import ParsedExports
 from fab_sideboard_companion.ui.models import WornState
+from fab_sideboard_companion.ui.rule_views import EditorState
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import CardKey
@@ -65,6 +66,35 @@ FLASHES = "flashes"
 DELETE_OPENED_AT = "delete_opened_at"
 RENAMING = "renaming"
 """The id of the deck whose rename box is open, ``None`` for none."""
+TAG_ERROR = "tag_error"
+"""A refused tag edit's message, shown once under the card tags (Tags tab)."""
+TAG_RENAMING = "tag_renaming"
+"""The role tag whose rename form is open in the rankings, ``None`` for none."""
+TAG_RENAME_ERROR = "tag_rename_error"
+RULE_EDITOR = "rule_editor"
+"""The open rule editor (``rule_views.EditorState``), ``None`` for the list."""
+RULE_COUNTER = "rule_editor_count"
+"""Counts editors opened: part of every ``redit_`` widget key."""
+RULE_DELETE = "rule_delete"
+"""The id of the rule whose delete dialog is open."""
+RULE_WIDGET_PREFIX = "redit_"
+OPP_RENAMING = "opp_renaming"
+"""The opponent tag whose rename form is open, ``None`` for none."""
+OPP_RENAME_ERROR = "opp_rename_error"
+OPP_NEW_ERROR = "opp_new_error"
+_TAG_KEYS = (
+    TAG_ERROR,
+    TAG_RENAMING,
+    TAG_RENAME_ERROR,
+    OPP_RENAMING,
+    OPP_RENAME_ERROR,
+    OPP_NEW_ERROR,
+    "rank_tag",
+    "rank_rename_input",
+)
+"""Tags-tab state that belongs to one deck: dropped when another deck opens."""
+_TAG_PREFIXES = ("opp_new_", "opp_rnin_", "opp_heroes_", "tag_core_", "tag_roles_")
+"""Prefixes of the Tags tab's per-card and per-tag widget keys (dropped with them)."""
 PITCH_DISPLAY = "pitch_display"
 """The app-wide pitch display setting, read from the database once per run."""
 CHOSEN_TARGET = "chosen_target"
@@ -149,13 +179,32 @@ def open_deck(deck_id: int | None) -> None:
     """Open ``deck_id`` (``None``: no deck open) and show it."""
     put(OPEN_DECK, deck_id)
     put(RENAMING, None)
+    for key in _TAG_KEYS:
+        st.session_state.pop(key, None)
+    drop_rule_editor()
+    for key in [k for k in st.session_state if str(k).startswith(_TAG_PREFIXES)]:
+        st.session_state.pop(key, None)
     go(Page.HOME)
+
+
+def rule_editor() -> EditorState | None:
+    """Return the open rule editor, or ``None``."""
+    return _typed(RULE_EDITOR, EditorState)
+
+
+def drop_rule_editor() -> None:
+    """Close the rule editor and its delete dialog; forget every ``redit_`` widget."""
+    st.session_state.pop(RULE_EDITOR, None)
+    st.session_state.pop(RULE_DELETE, None)
+    for key in [k for k in st.session_state if str(k).startswith(RULE_WIDGET_PREFIX)]:
+        st.session_state.pop(key, None)
 
 
 def drop_flow() -> None:
     """Forget the import flow: parsed exports, choice, stage, edits, picks."""
     for key in _FLOW_KEYS:
         st.session_state.pop(key, None)
+    drop_rule_editor()
 
 
 def matchup_offer(deck_id: int) -> ParsedExports | None:

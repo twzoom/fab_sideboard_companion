@@ -11,7 +11,13 @@ from fab_sideboard_companion.store.repo import DeckNotFoundError
 from fab_sideboard_companion.ui import flow, services, state
 from fab_sideboard_companion.ui.icons import svg
 from fab_sideboard_companion.ui.models import DroppedFile
-from fab_sideboard_companion.ui.screens import importing, loadout, matchup_import
+from fab_sideboard_companion.ui.screens import (
+    importing,
+    loadout,
+    matchup_import,
+    rules,
+    tags,
+)
 from fab_sideboard_companion.ui.screens.common import (
     alert,
     card_md,
@@ -303,28 +309,34 @@ def draw_deck(deck_id: int) -> None:
         f"last modified {label(view.modified)}"
     )
     _offer(view.deck_id)
-    _settings(view.deck_id, view.name, view.split_mode)
-    if view.fabrary_name is not None and view.fabrary_name != view.name:
-        st.markdown(f"Fabrary name: **{plain(view.fabrary_name)}**")
-    if view.link is not None:
-        button_col, link_col = st.columns([1, 5], vertical_alignment="center")
-        button_col.link_button("Open on Fabrary", deck_url(view.link))
-        link_col.caption(label(view.link))
-    else:
-        st.caption(
-            "No Fabrary link (imported from a decklist registration pdf, or the card list txt had none)."
-        )
-    if view.problem is not None:
-        st.error(plain(view.problem))
-    if view.equipment is not None:
-        loadout.draw_saved(view.equipment, view.loadout, view.hero)
-    for column, metric in zip(st.columns(3), view.metrics, strict=False):
-        with column:
-            st.metric(metric.label, metric.value)
-            if metric.caption:
-                st.caption(metric.caption)
-    _flags(view)
-    _zones(view)
+    deck_tab, tags_tab, rules_tab = st.tabs(["Deck", "Tags", "Rules"])
+    with deck_tab:
+        _settings(view.deck_id, view.name, view.split_mode)
+        if view.fabrary_name is not None and view.fabrary_name != view.name:
+            st.markdown(f"Fabrary name: **{plain(view.fabrary_name)}**")
+        if view.link is not None:
+            button_col, link_col = st.columns([1, 5], vertical_alignment="center")
+            button_col.link_button("Open on Fabrary", deck_url(view.link))
+            link_col.caption(label(view.link))
+        else:
+            st.caption(
+                "No Fabrary link (imported from a decklist registration pdf, or the card list txt had none)."
+            )
+        if view.problem is not None:
+            st.error(plain(view.problem))
+        if view.equipment is not None:
+            loadout.draw_saved(view.equipment, view.loadout, view.hero)
+        for column, metric in zip(st.columns(3), view.metrics, strict=False):
+            with column:
+                st.metric(metric.label, metric.value)
+                if metric.caption:
+                    st.caption(metric.caption)
+        _flags(view)
+        _zones(view)
+    with tags_tab:
+        tags.draw(view.deck_id)
+    with rules_tab:
+        rules.draw(view.deck_id)
     if state.get(state.DELETE_OPENED_AT) is not None:
         _delete_dialog(view.deck_id, view.name)
 

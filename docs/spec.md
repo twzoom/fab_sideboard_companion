@@ -249,6 +249,8 @@ strategic ones are yours.
   or start like an inferred tag in any letter case (`pitch:`, `cost:`, `power:`, `defense:`, `type:`, `class:`,
   `talent:`, `kw:`). Opponent tags are a separate vocabulary: the same word as an opponent tag and a role tag never
   mixes.
+* Role and opponent tags can be renamed: the new name replaces the old one on cards or heroes, in rankings and in
+  rules (tag swaps, conditions). Refused when the new name is already in use in that vocabulary.
 * In v2, opponent tags can be suggested from meta data instead of set by hand.
 
 ## Rules engine \& live resolution

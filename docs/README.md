@@ -60,7 +60,9 @@ App-wide settings (for now the pitch display: text or colored dots) live in the 
 
 A deck's sideboard plan is read and written through `store.plans` (same conventions as `store.repo`), as domain
 values: `load_tags`/`save_tags` (`DeckTags`: role tags, core lock, rankings, opponent tags), `save_rule`/
-`delete_rule`/`list_rules` (`Rule`, by priority), `create_matchup`/`save_matchup`/`get_matchup`/`list_matchups`/
+`delete_rule`/`list_rules` (`Rule`, by priority), `add_rule_last`/`reorder_rules` (new rules go last; reorder
+rewrites `Rule.priority` of a whole scope), `rename_role_tag`/`rename_opponent_tag` (tags, rankings and rules in one
+transaction), `create_matchup`/`save_matchup`/`get_matchup`/`list_matchups`/
 `delete_matchup` (`Matchup`, one per opponent hero) and `load_pair_acks`/`acknowledge_pair`/`withdraw_pair`
 (acknowledged stacking `RulePair`s). Deleting a rule drops it from every matchup's disabled set and every pair.
 `store.resolution` resolves a stored deck (read only): `resolve_matchup(session, deck_id, hero, cards, today=...)` and
@@ -131,4 +133,4 @@ It needs the downloaded card data (`scripts/fetch_cards.py`, see Setup) and open
 when one was made); an upgrade error, a database from a newer app or missing card data stops it with a message.
 "Import or sync a deck" in the sidebar is the one way in: paste Fabrary's card list txt, drop its decklist registration pdf (or the
 Card list txt as a `.txt` file, 2 MB at most), or both. The deck page shows the decklist, deck checks, the default
-loadout, the PDF split mode and "Delete deck". Code layout and gotchas: `src/fab_sideboard_companion/ui/CLAUDE.md`.
+loadout, the PDF split mode and "Delete deck" (tab "Deck"), a "Tags" tab: role tags, the core lock and rankings with move buttons and tag rename (every edit saves at once), and a "Rules" tab: the general rules list (new, reorder, edit, delete) with the six action forms. Code layout and gotchas: `src/fab_sideboard_companion/ui/CLAUDE.md`.

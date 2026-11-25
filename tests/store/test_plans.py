@@ -12,11 +12,13 @@ from fab_sideboard_companion.domain.enums import Format, Pitch, TurnOrder
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
+    MAX_PRIORITY,
     AddCut,
     Condition,
     HeroScope,
     Rule,
     RulePair,
+    TagSwap,
 )
 from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
 from fab_sideboard_companion.store import repo
@@ -44,6 +46,7 @@ from fab_sideboard_companion.store.plans import (
     MatchupNotFoundError,
     RuleNotFoundError,
     acknowledge_pair,
+    add_rule_last,
     create_matchup,
     delete_matchup,
     delete_rule,
@@ -52,6 +55,9 @@ from fab_sideboard_companion.store.plans import (
     list_rules,
     load_pair_acks,
     load_tags,
+    rename_opponent_tag,
+    rename_role_tag,
+    reorder_rules,
     save_matchup,
     save_rule,
     save_tags,
@@ -75,6 +81,7 @@ BRAVO = CardKey("Bravo")
 RULE_A = "01968a2e-4c1d-7a3b-9f00-0123456789aa"
 RULE_B = "01968a2e-4c1d-7a3b-9f00-0123456789ab"
 RULE_C = "01968a2e-4c1d-7a3b-9f00-0123456789ac"
+RULE_D = "01968a2e-4c1d-7a3b-9f00-0123456789ad"
 PRINT_1 = "a" * 64
 PRINT_2 = "b" * 64
 
@@ -503,3 +510,171 @@ def test_acknowledge_pair_stamps_only_when_it_acts(
     assert deck.modified_at == stamp
     acknowledge_pair(session, deck, pair)
     assert deck.modified_at == later
+
+
+def swap_rule(rule_id: str, cut: str, add: str, tag: str, priority: int = 0) -> Rule:
+    return Rule(
+        id=rule_id,
+        scope=GENERAL,
+        condition=Condition(opponent_tags=frozenset({tag})),
+        actions=(TagSwap(cut_tag=cut, add_tag=add, count=1),),
+        priority=priority,
+    )
+
+
+def test_rename_role_tag_updates_tags_rankings_and_rules(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    tags = full_tags().add_role_tag(BALL_LIGHTNING, "finisher")
+    tags = tags.sync_rankings({k: frozenset() for k in (SINGULARITY, BALL_LIGHTNING)})
+    save_tags(session, deck, tags.lock(BATTERY_PACK))
+    save_rule(session, deck, swap_rule(RULE_A, "finisher", "anti-aggro", "aggro"))
+    save_rule(session, deck, hero_rule())
+    rename_role_tag(session, deck, "finisher", "closer")
+    loaded = load_tags(session, deck)
+    assert loaded.role_tags(SINGULARITY) == {"closer"}
+    assert loaded.role_tags(BALL_LIGHTNING) == {"closer", "anti-aggro"}
+    assert loaded.ranking("closer").order == tags.ranking("finisher").order
+    assert loaded.ranking("finisher").order == ()
+    renamed, hero = list_rules(session, deck)
+    assert renamed.actions == (
+        TagSwap(cut_tag="closer", add_tag="anti-aggro", count=1),
+    )
+    assert hero == hero_rule()
+
+
+def test_rename_opponent_tag_updates_heroes_and_conditions(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    save_tags(session, deck, full_tags())
+    save_rule(session, deck, swap_rule(RULE_A, "slow", "fast", "aggro"))
+    rename_opponent_tag(session, deck, "aggro", "rush")
+    loaded = load_tags(session, deck)
+    assert loaded.opponent_tags(BRAVO) == {"rush"}
+    assert loaded.opponent_tags(KANO) == {"control", "arcane"}
+    (rule,) = list_rules(session, deck)
+    assert rule.condition == Condition(opponent_tags=frozenset({"rush"}))
+
+
+def test_rename_refused_writes_nothing(session: Session, card_db: CardDatabase) -> None:
+    deck = new_deck(session, card_db)
+    save_tags(session, deck, full_tags())
+    save_rule(session, deck, swap_rule(RULE_A, "finisher", "x", "aggro"))
+    before = (load_tags(session, deck), list_rules(session, deck))
+    with pytest.raises(ValueError, match="already in use"):
+        rename_role_tag(session, deck, "finisher", "anti-aggro")
+    with pytest.raises(ValueError, match="not a role tag"):
+        rename_role_tag(session, deck, "nope", "x")
+    with pytest.raises(ValueError, match="already in use"):
+        rename_opponent_tag(session, deck, "aggro", "arcane")
+    assert (load_tags(session, deck), list_rules(session, deck)) == before
+
+
+def test_reorder_rules_rewrites_priorities(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    save_rule(session, deck, general_rule(RULE_A, priority=5))
+    save_rule(session, deck, general_rule(RULE_B, priority=5))
+    save_rule(session, deck, general_rule(RULE_C, priority=-2))
+    hero = hero_rule(RULE_D, priority=9)
+    save_rule(session, deck, hero)
+    reorder_rules(session, deck, [RULE_B, RULE_C, RULE_A])
+    ordered = list_rules(session, deck)
+    assert [(r.id, r.priority) for r in ordered if r.hero is None] == [
+        (RULE_B, 0),
+        (RULE_C, 1),
+        (RULE_A, 2),
+    ]
+    assert hero in ordered
+    reorder_rules(session, deck, [])
+
+
+def test_reorder_rules_refuses_bad_ids(session: Session, card_db: CardDatabase) -> None:
+    deck = new_deck(session, card_db)
+    other = new_deck(session, card_db, "Other")
+    save_rule(session, deck, general_rule(RULE_A))
+    save_rule(session, deck, general_rule(RULE_B, priority=1))
+    save_rule(session, deck, hero_rule(RULE_D))
+    save_rule(session, other, general_rule(RULE_C))
+    with pytest.raises(RuleNotFoundError):
+        reorder_rules(session, deck, [RULE_A, RULE_C])
+    with pytest.raises(ValueError, match="twice"):
+        reorder_rules(session, deck, [RULE_A, RULE_A, RULE_B])
+    with pytest.raises(ValueError, match="mix scopes"):
+        reorder_rules(session, deck, [RULE_A, RULE_D])
+    with pytest.raises(ValueError, match="every rule"):
+        reorder_rules(session, deck, [RULE_B])
+    assert [r.priority for r in list_rules(session, deck)] == [0, 0, 1]
+
+
+def test_add_rule_last_goes_after_existing(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    first = add_rule_last(session, deck, general_rule(RULE_A, priority=40))
+    assert first.priority == 0
+    save_rule(session, deck, general_rule(RULE_B, priority=7))
+    hero = add_rule_last(session, deck, hero_rule(RULE_D, priority=3))
+    assert hero.priority == 0  # own scope
+    third = add_rule_last(session, deck, general_rule(RULE_C, priority=-5))
+    assert third.priority == 8
+    assert list_rules(session, deck)[-1] == third
+
+
+def test_add_rule_last_renumbers_at_max_priority(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    save_rule(session, deck, general_rule(RULE_A, priority=MAX_PRIORITY))
+    save_rule(session, deck, general_rule(RULE_B, priority=3))
+    added = add_rule_last(session, deck, general_rule(RULE_C))
+    assert added.priority == 2
+    assert [(r.id, r.priority) for r in list_rules(session, deck)] == [
+        (RULE_B, 0),
+        (RULE_A, 1),
+        (RULE_C, 2),
+    ]
+
+
+def test_add_rule_last_at_max_priority_with_stored_id(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    other = new_deck(session, card_db, "Other")
+    save_rule(session, deck, general_rule(RULE_A, priority=3))
+    save_rule(session, deck, general_rule(RULE_B, priority=MAX_PRIORITY))
+    save_rule(session, other, general_rule(RULE_C, priority=1))
+    with pytest.raises(ValueError, match="another deck"):
+        add_rule_last(session, deck, general_rule(RULE_C))
+    assert [(r.id, r.priority) for r in list_rules(session, deck)] == [
+        (RULE_A, 3),
+        (RULE_B, MAX_PRIORITY),
+    ]
+    again = add_rule_last(session, deck, general_rule(RULE_A, priority=0))
+    assert again.priority == 1
+    assert [(r.id, r.priority) for r in list_rules(session, deck)] == [
+        (RULE_B, 0),
+        (RULE_A, 1),
+    ]
+
+
+def test_rename_and_reorder_stamp_modified_at(
+    session: Session, card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deck = new_deck(session, card_db)
+    save_tags(session, deck, full_tags().add_opponent_tag(KANO, "x"))
+    save_rule(session, deck, general_rule(RULE_A, priority=5))
+    save_rule(session, deck, general_rule(RULE_B, priority=5))
+    steps = (
+        lambda: rename_role_tag(session, deck, "finisher", "closer"),
+        lambda: rename_opponent_tag(session, deck, "x", "y"),
+        lambda: reorder_rules(session, deck, [RULE_B, RULE_A]),
+    )
+    for day, step in enumerate(steps, start=1):
+        later = datetime(2030, 1, day, tzinfo=UTC)
+        monkeypatch.setattr(repo, "_now", lambda later=later: later)
+        step()
+        assert deck.modified_at == later

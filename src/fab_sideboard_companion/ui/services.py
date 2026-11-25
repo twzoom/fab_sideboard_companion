@@ -18,7 +18,7 @@ import datetime as dt
 import sys
 import threading
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import streamlit as st
 
@@ -32,15 +32,19 @@ from fab_sideboard_companion.cards.database import (
 from fab_sideboard_companion.cards.legality import LegalityError
 from fab_sideboard_companion.changes import matchup_import, sync
 from fab_sideboard_companion.changes.diff import diff
+from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckListError
 from fab_sideboard_companion.domain.loadout import (
     DerivedLoadout,
     derive_default,
 )
+from fab_sideboard_companion.domain.rules import Rule, new_rule_id
+from fab_sideboard_companion.domain.tags import opponent_tag_name, role_tag_name
+from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.formats.validate import validate_deck
 from fab_sideboard_companion.importers import ImportFailedError
 from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
-from fab_sideboard_companion.store import repo, throwaway_db
+from fab_sideboard_companion.store import plans, repo, throwaway_db
 from fab_sideboard_companion.store.db import (
     get_engine,
     get_session,
@@ -48,7 +52,8 @@ from fab_sideboard_companion.store.db import (
     upgrade_database,
 )
 from fab_sideboard_companion.store.models import decode_choice
-from fab_sideboard_companion.ui import views
+from fab_sideboard_companion.store.resolution import current_tags
+from fab_sideboard_companion.ui import rule_views, tag_views, views
 from fab_sideboard_companion.ui.models import (
     Confirmed,
     DeckSummary,
@@ -58,7 +63,7 @@ from fab_sideboard_companion.ui.models import (
 from fab_sideboard_companion.ui.options import AppOptions, parse_args
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
     from sqlalchemy import Engine
@@ -75,7 +80,6 @@ if TYPE_CHECKING:
         SyncTarget,
         TargetOption,
     )
-    from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.enums import (
         Format,
         PdfSplitMode,
@@ -83,7 +87,9 @@ if TYPE_CHECKING:
     )
     from fab_sideboard_companion.domain.flags import Flag
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.importers import ParsedExports
+    from fab_sideboard_companion.store.models import Deck
     from fab_sideboard_companion.ui.models import (
         ChoiceNeeded,
         ConflictView,
@@ -402,6 +408,362 @@ def delete_deck(deck_id: int) -> str:
         repo.delete_deck(session, deck)
         session.commit()
     return name
+
+
+# --- Tags (#19) ---------------------------------------------------------------
+
+
+def tags_view(deck_id: int) -> tag_views.TagsView | None:
+    """Return the Tags tab's view, or ``None`` when the decklist can't be read.
+
+    Rankings come synced with the saved version (``current_tags``).
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        try:
+            decklist = repo.latest_version(session, deck, cards)
+        except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+            return None
+        tags = current_tags(session, deck, decklist, cards)
+        inferred = {key: inferred_tags(cards.get(key)) for key in decklist.card_keys}
+        rules = plans.list_rules(session, deck)
+        deck_format = deck.format
+    heroes = [card.key.name for card in cards.heroes(deck_format)]
+    return tag_views.build(decklist, tags, inferred, rules, heroes)
+
+
+def _synced(session: Session, deck: Deck, cards: CardDatabase) -> DeckTags:
+    """Return the deck's tags with rankings synced to its saved version."""
+    decklist = repo.latest_version(session, deck, cards)
+    return current_tags(session, deck, decklist, cards)
+
+
+def _edit_tags(deck_id: int, change: Callable[[DeckTags], DeckTags]) -> None:
+    """Apply one domain change to the synced tags and save at once.
+
+    Rankings are synced again afterwards (a new or removed role tag changes
+    them). Any error rolls back, so a refused edit writes nothing.
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        decklist = repo.latest_version(session, deck, cards)
+        changed = change(current_tags(session, deck, decklist, cards))
+        inferred = {key: inferred_tags(cards.get(key)) for key in decklist.card_keys}
+        plans.save_tags(session, deck, changed.sync_rankings(inferred))
+        session.commit()
+
+
+def set_role_tags(deck_id: int, key: CardKey, names: Sequence[str]) -> None:
+    """Give ``key`` exactly the role tags ``names``; saved at once.
+
+    Raises:
+        ValueError, TypeError: a name is refused (blank, ``core``, looks like
+            an inferred tag); nothing is written.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+
+    def change(tags: DeckTags) -> DeckTags:
+        wanted = {role_tag_name(name) for name in names}
+        for old in sorted(tags.role_tags(key) - wanted):
+            tags = tags.remove_role_tag(key, old)
+        for new in sorted(wanted - tags.role_tags(key)):
+            tags = tags.add_role_tag(key, new)
+        return tags
+
+    _edit_tags(deck_id, change)
+
+
+def set_core(deck_id: int, key: CardKey, *, locked: bool) -> None:
+    """Lock or unlock ``key`` (the ``core`` tag); saved at once.
+
+    Raises:
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    _edit_tags(deck_id, lambda t: t.lock(key) if locked else t.unlock(key))
+
+
+def move_ranked(deck_id: int, tag: str, key: CardKey, index: int) -> None:
+    """Move ``key`` to ``index`` in the ranking of ``tag``; saved at once.
+
+    Raises:
+        ValueError, IndexError: ``key`` is not ranked or ``index`` is outside it.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    _edit_tags(deck_id, lambda t: t.move(tag, key, index))
+
+
+def _hero_keys(names: Sequence[str]) -> set[CardKey]:
+    return {CardKey(name) for name in names}
+
+
+def set_opponent_heroes(deck_id: int, tag: str, heroes: Sequence[str]) -> None:
+    """Give opponent tag ``tag`` exactly the heroes ``heroes`` (names); saved at once.
+
+    Removing the last hero drops the tag.
+
+    Raises:
+        ValueError: ``tag`` is blank.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+
+    def change(tags: DeckTags) -> DeckTags:
+        name = opponent_tag_name(tag)
+        wanted = _hero_keys(heroes)
+        have = {h for h, n in tags.opponent if n == name}
+        for hero in sorted(have - wanted):
+            tags = tags.remove_opponent_tag(hero, name)
+        for hero in sorted(wanted - have):
+            tags = tags.add_opponent_tag(hero, name)
+        return tags
+
+    _edit_tags(deck_id, change)
+
+
+def add_opponent_tag(deck_id: int, name: str, heroes: Sequence[str]) -> str:
+    """Give each hero in ``heroes`` the opponent tag ``name``; return the stored name.
+
+    Raises:
+        ValueError: ``name`` is blank or no hero is given ("Pick at least one hero.").
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    stored = opponent_tag_name(name)
+    if not heroes:
+        msg = "Pick at least one hero."
+        raise ValueError(msg)
+
+    def change(tags: DeckTags) -> DeckTags:
+        for hero in sorted(_hero_keys(heroes)):
+            tags = tags.add_opponent_tag(hero, stored)
+        return tags
+
+    _edit_tags(deck_id, change)
+    return stored
+
+
+def rename_opponent_tag(deck_id: int, old: str, new: str) -> str:
+    """Rename an opponent tag on its heroes and in every rule condition.
+
+    Raises:
+        ValueError: ``old`` is not in use, ``new`` is in use or blank; nothing is
+            written.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        plans.save_tags(session, deck, _synced(session, deck, cards))
+        plans.rename_opponent_tag(session, deck, old, new)
+        session.commit()
+    return opponent_tag_name(new)
+
+
+def rename_role_tag(deck_id: int, old: str, new: str) -> str:
+    """Rename a role tag in tags, rankings and rules; return the stored name.
+
+    Raises:
+        ValueError: ``old`` is not a role tag in use, ``new`` is in use or
+            invalid; nothing is written.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        plans.save_tags(session, deck, _synced(session, deck, cards))
+        plans.rename_role_tag(session, deck, old, new)
+        session.commit()
+    return role_tag_name(new)
+
+
+# --- General rules (#19) ------------------------------------------------------
+
+
+class DeleteImpact(NamedTuple):
+    """What deleting a rule takes along."""
+
+    matchups: tuple[str, ...]
+    """Heroes of the matchups where the rule is switched off."""
+    pairs: int
+    """Acknowledged stacking pairs that name the rule."""
+
+
+def _deck_rule(session: Session, deck: Deck, rule_id: str) -> Rule:
+    for rule in plans.list_rules(session, deck):
+        if rule.id == rule_id:
+            return rule
+    msg = f"The deck has no rule {rule_id!r}"
+    raise plans.RuleNotFoundError(msg)
+
+
+def rules_tab(deck_id: int) -> list[rule_views.RuleRowView]:
+    """Return the deck's general rules as list rows (in rule order).
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        tags = plans.load_tags(session, deck)
+        rules = plans.list_rules(session, deck)
+        matchup_heroes = {m.hero for m in plans.list_matchups(session, deck)}
+        heroes = cards.heroes(deck.format)
+    return rule_views.rule_rows(rules, tags, heroes, matchup_heroes)
+
+
+def matched_heroes(deck_id: int, draft: rule_views.RuleDraft) -> tuple[str, ...]:
+    """Return the legal heroes the draft's condition matches (for its caption).
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        tags = plans.load_tags(session, deck)
+        heroes = cards.heroes(deck.format)
+    return rule_views.matched_heroes(draft, tags, heroes)
+
+
+def get_rule(deck_id: int, rule_id: str) -> Rule:
+    """Return a rule of the deck.
+
+    Raises:
+        RuleNotFoundError: the deck has no such rule.
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    with _session() as session:
+        return _deck_rule(session, repo.get_deck(session, deck_id), rule_id)
+
+
+def editor_options(deck_id: int, rule_id: str | None) -> rule_views.EditorOptions:
+    """Return the editor's choice lists from the deck's saved version.
+
+    ``rule_id`` is the rule being edited (its cards and tags stay selectable).
+
+    Raises:
+        RuleNotFoundError: the deck has no such rule.
+        DeckNotFoundError, DeckListError, UnknownCardError: as ``tags_view``.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        decklist = repo.latest_version(session, deck, cards)
+        tags = current_tags(session, deck, decklist, cards)
+        rule = None if rule_id is None else _deck_rule(session, deck, rule_id)
+    return rule_views.editor_options(decklist, cards, tags, rule)
+
+
+def save_rule(
+    deck_id: int, draft: rule_views.RuleDraft, rule_id: str | None
+) -> tuple[str, ...]:
+    """Save the draft as a new rule (last) or as an edit of ``rule_id``.
+
+    A new rule gets a fresh id and goes after every other general rule; an edit
+    keeps the id, scope and priority. Returns the messages that stopped it
+    (empty on success); nothing is written then.
+
+    Raises:
+        RuleNotFoundError: ``rule_id`` is not a rule of the deck.
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        if rule_id is None:
+            built = rule_views.build_rule(draft, rule_id=new_rule_id(), priority=0)
+            if isinstance(built, tuple):
+                return built
+            plans.add_rule_last(session, deck, built)
+        else:
+            old = _deck_rule(session, deck, rule_id)
+            if old.hero is not None:
+                return ("Hero-specific rules are edited on the matchup page.",)
+            built = rule_views.build_rule(draft, rule_id=old.id, priority=old.priority)
+            if isinstance(built, tuple):
+                return built
+            plans.save_rule(session, deck, built)
+        session.commit()
+    return ()
+
+
+def move_rule(deck_id: int, rule_id: str, step: int) -> None:
+    """Move general rule ``rule_id`` by ``step`` places (-1 up, 1 down).
+
+    Every general rule's priority is rewritten (0, 1, 2, ...); a move past
+    either end changes nothing.
+
+    Raises:
+        RuleNotFoundError: ``rule_id`` is not a general rule of the deck.
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        ids = [r.id for r in plans.list_rules(session, deck) if r.hero is None]
+        if rule_id not in ids:
+            msg = f"The deck has no general rule {rule_id!r}"
+            raise plans.RuleNotFoundError(msg)
+        index = ids.index(rule_id)
+        target = index + step
+        if not 0 <= target < len(ids):
+            return
+        ids[index], ids[target] = ids[target], ids[index]
+        plans.reorder_rules(session, deck, ids)
+        session.commit()
+
+
+def rule_delete_impact(deck_id: int, rule_id: str) -> DeleteImpact:
+    """Return what deleting ``rule_id`` removes besides the rule itself.
+
+    Raises:
+        RuleNotFoundError: the deck has no such rule.
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        _deck_rule(session, deck, rule_id)
+        off = [
+            m.hero.name
+            for m in plans.list_matchups(session, deck)
+            if rule_id in m.disabled_rule_ids
+        ]
+        pairs = [
+            p
+            for p in plans.load_pair_acks(session, deck)
+            if rule_id in {p.first, p.second}
+        ]
+    return DeleteImpact(tuple(off), len(pairs))
+
+
+def delete_rule(deck_id: int, rule_id: str) -> None:
+    """Delete the rule (and its disabled-set and pair rows).
+
+    Raises:
+        RuleNotFoundError: the deck has no such rule.
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    with _session() as session:
+        plans.delete_rule(session, repo.get_deck(session, deck_id), rule_id)
+        session.commit()
 
 
 # --- Import -------------------------------------------------------------------

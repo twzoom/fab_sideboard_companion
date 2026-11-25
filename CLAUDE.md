@@ -19,6 +19,8 @@ an `issue-runner`, from a queue the owner sets (`.claude/queue.json`, local only
 
 - Engine is a standalone library; Streamlit UI (`ui` extra) and Jinja2 + WeasyPrint PDF (`pdf` extra) sit on top
   and depend on it, never the other way round. The PDF renderer only reads resolved matchups.
+- WeasyPrint's Pango on Windows comes from `scripts/setup_pango.py` in `.tools/` (found by `pdf/native.py`); the full
+  suite needs it.
 - Storage: SQLite via SQLModel; schema changes only via Alembic migrations (`store/migrations/`).
 - Import: Fabrary's text and/or decklist registration pdf, never its API (`docs/fabrary.md`). HTTP (httpx) only in the fetch
   scripts (`scripts/`), with a plain client User-Agent or a browser.

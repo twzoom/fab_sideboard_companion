@@ -247,6 +247,9 @@ data/cards/VERSION
 # mutmut
 /mutants/
 
+# Project-local MSYS2 with Pango (scripts/setup_pango.py)
+/.tools/
+
 # OS generated files
 .DS_Store
 .DS_Store?

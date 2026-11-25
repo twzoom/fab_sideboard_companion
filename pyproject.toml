@@ -106,8 +106,14 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 "scripts/*.py" = [
     "INP001", # standalone maintenance scripts, run with `uv run python scripts/...`
 ]
+"scripts/setup_pango.py" = [
+    "S603", # runs the downloaded MSYS2's bash with fixed argument lists
+]
 "tests/hooks/test_*.py" = [
     "S603", # runs the repo's own hook scripts with fixed arguments
+]
+"tests/pdf/test_native.py" = [
+    "PLC0415", # WeasyPrint is imported only after configure_weasyprint() ran
 ]
 "**/tests/**/*test*.py" = [
     "S101", # assert is needed for tests

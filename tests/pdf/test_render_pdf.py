@@ -22,8 +22,8 @@ from tests.pdf.pdf_checks import (
     TOLERANCE,
     assert_words_inside,
     content_bottom,
-    is_footer,
     position,
+    printed_words,
     read_pages,
     split_matchups,
 )
@@ -38,6 +38,8 @@ from tests.pdf.sheets import (
     STAFF,
     TUNIC,
     YELLOW,
+    mid_sized,
+    tall,
 )
 
 pytestmark = pytest.mark.slow
@@ -50,30 +52,10 @@ def _render(sheets: list[MatchupSheet], settings: PdfSettings = FULL) -> bytes:
     return render_pdf(render_html(sheets, settings, INFO))[0]
 
 
-def _mid_sized(count: int) -> tuple[list[MatchupSheet], list[tuple[str, str]]]:
-    """Return ``count`` matchups of varied lengths and their end words."""
-    sheets: list[MatchupSheet] = []
-    ends: list[tuple[str, str]] = []
-    for number in range(count):
-        heading, last = f"Hero{number:02d}", f"end{number:02d}"
-        words = 20 + number * 37 % 90
-        sheets.append(
-            replace(
-                BLANK,
-                hero=heading,
-                cards_in=(SheetLine(2, BLUE, ""),),
-                cards_out=(SheetLine(2, RED, ""),),
-                full_note=" ".join(["pressure"] * words + [last]),
-            )
-        )
-        ends.append((heading, last))
-    return sheets, ends
-
-
 def test_render_page_count() -> None:
     counts: list[int] = []
     for size in (1, 8, 24):
-        data, pages = render_pdf(render_html(_mid_sized(size)[0], FULL, INFO))
+        data, pages = render_pdf(render_html(mid_sized(size)[0], FULL, INFO))
         assert data.startswith(b"%PDF")
         assert pages == len(read_pages(data))
         counts.append(pages)
@@ -95,7 +77,7 @@ def test_page_sizes(page_size: PageSize, width: int, height: int) -> None:
 
 def test_matchups_kept_together() -> None:
     for count in range(6, 21):
-        sheets, ends = _mid_sized(count)
+        sheets, ends = mid_sized(count)
         assert long_matchups(sheets, FULL, INFO) == frozenset(), count
         data = render_sheets(sheets, FULL, INFO)[0]
         assert split_matchups(data, FULL, ends) == [], count
@@ -104,32 +86,12 @@ def test_matchups_kept_together() -> None:
 
 def test_without_break_rule_a_matchup_splits() -> None:
     # The control of the test above: it proves that check can fail.
-    sheets, ends = _mid_sized(20)
+    sheets, ends = mid_sized(20)
     html = render_html(sheets, FULL, INFO)
     assert KEEP_TOGETHER in html
     data = render_pdf(html.replace(KEEP_TOGETHER, ""))[0]
     assert_words_inside(data, FULL)
     assert split_matchups(data, FULL, ends)
-
-
-def _tall(hero: str, prefix: str, count: int) -> tuple[MatchupSheet, list[str]]:
-    """Return a matchup with a note of ``count`` one-word lines, and the words.
-
-    One word per line: its height does not depend on the font's text widths.
-    """
-    words = [f"{prefix}{number:03d}" for number in range(count)]
-    return replace(BLANK, hero=hero, full_note="\n".join(words)), words
-
-
-def _printed(data: bytes, settings: PdfSettings, words: list[str]) -> list[str]:
-    """Return ``words`` sorted, one entry per time they are printed."""
-    wanted = set(words)
-    return sorted(
-        word.text
-        for page in read_pages(data)
-        for word in page.words
-        if word.text in wanted and not is_footer(word, page, settings)
-    )
 
 
 def _place(data: bytes, settings: PdfSettings, text: str) -> tuple[int, int]:
@@ -143,10 +105,10 @@ def test_long_matchups_found(columns: int, page_size: PageSize) -> None:
     settings = FULL.model_copy(update={"columns": columns, "page_size": page_size})
     # About 56 lines of 10 pt text fill a column.
     sheets = [
-        _tall("Short", "a", 2)[0],
-        _tall("Half", "b", 30)[0],
-        _tall("Long", "c", 90)[0],
-        _tall("Last", "d", 2)[0],
+        tall("Short", "a", 2)[0],
+        tall("Half", "b", 30)[0],
+        tall("Long", "c", 90)[0],
+        tall("Last", "d", 2)[0],
     ]
     assert long_matchups(sheets, settings, INFO, font_pt=10) == {2}
     assert long_matchups(sheets, settings, INFO, font_pt=22) == {1, 2}
@@ -165,21 +127,21 @@ def test_long_matchups_column_boundary(page_size: PageSize, *, footer: bool) -> 
     count = next(
         count
         for count in range(40, 80)
-        if long_matchups([_tall("Edge", "e", count)[0]], settings, INFO)
+        if long_matchups([tall("Edge", "e", count)[0]], settings, INFO)
     )
     assert count > 40
-    shorter, words = _tall("Edge", "e", count - 1)
+    shorter, words = tall("Edge", "e", count - 1)
     data = _render([shorter], settings)
     assert _place(data, settings, "Edge") == (0, 0)
     assert _place(data, settings, words[-1]) == (0, 0)
-    longer, words = _tall("Edge", "e", count)
+    longer, words = tall("Edge", "e", count)
     data = _render([longer], settings)
     places = {_place(data, settings, word) for word in ("Edge", words[-1])}
     assert places != {(0, 0)}
 
 
 def test_long_matchup_splits_without_loss() -> None:
-    long, words = _tall("Longhero", "w", 80)
+    long, words = tall("Longhero", "w", 80)
     sheets = [
         replace(BLANK, hero="Shorthero", full_note="brief endshort"),
         long,
@@ -193,7 +155,7 @@ def test_long_matchup_splits_without_loss() -> None:
     assert long_matchups(sheets, FULL, INFO) == {1}
     data = render_sheets(sheets, FULL, INFO)[0]
     assert_words_inside(data, FULL)
-    assert _printed(data, FULL, words) == words
+    assert printed_words(data, FULL, words) == words
     assert split_matchups(data, FULL, ends, skip={1}) == []
     # It starts right below the short matchup (mockups board 4)...
     above_end = position(data, FULL, "endshort")[2]
@@ -214,17 +176,17 @@ def test_long_matchup_splits_without_loss() -> None:
 
 
 def test_long_heading_not_stranded() -> None:
-    long, words = _tall("Longhero", "w", 80)
+    long, words = tall("Longhero", "w", 80)
     long = replace(long, cards_in=(SheetLine(1, RED, ""),))
     columns: set[int] = set()
     for count in range(38, 54):
-        filler, filler_words = _tall("Filler", "f", count)
+        filler, filler_words = tall("Filler", "f", count)
         sheets = [filler, long]
         assert long_matchups(sheets, FULL, INFO) == {1}, count
         data = render_sheets(sheets, FULL, INFO)[0]
         assert_words_inside(data, FULL)
-        assert _printed(data, FULL, words) == words, count
-        assert _printed(data, FULL, filler_words) == filler_words, count
+        assert printed_words(data, FULL, words) == words, count
+        assert printed_words(data, FULL, filler_words) == filler_words, count
         ends = [("Filler", filler_words[-1])]
         assert split_matchups(data, FULL, ends) == [], count
         # "Below" (Sink Below) is on the change line, the first after the meta.
@@ -241,19 +203,19 @@ def test_long_heading_not_stranded() -> None:
 
 
 def test_long_matchups_at_column_and_page_breaks() -> None:
-    first, first_words = _tall("Fillerone", "f", 40)
-    one, one_words = _tall("Longone", "a", 80)
-    two, two_words = _tall("Longtwo", "b", 80)
-    tail, tail_words = _tall("Tailhero", "t", 3)
+    first, first_words = tall("Fillerone", "f", 40)
+    one, one_words = tall("Longone", "a", 80)
+    two, two_words = tall("Longtwo", "b", 80)
+    tail, tail_words = tall("Tailhero", "t", 3)
     starts: set[tuple[int, int]] = set()
     for count in range(38, 54):
-        second, second_words = _tall("Fillertwo", "g", count)
+        second, second_words = tall("Fillertwo", "g", count)
         sheets = [first, second, one, two, tail]
         assert long_matchups(sheets, FULL, INFO) == {2, 3}, count
         data = render_sheets(sheets, FULL, INFO)[0]
         assert_words_inside(data, FULL)
         every = first_words + second_words + one_words + two_words + tail_words
-        assert _printed(data, FULL, every) == sorted(every), count
+        assert printed_words(data, FULL, every) == sorted(every), count
         ends = [
             ("Fillerone", first_words[-1]),
             ("Fillertwo", second_words[-1]),
@@ -292,7 +254,7 @@ def _page_texts(data: bytes) -> list[str]:
 
 
 def test_footer_on_every_page() -> None:
-    sheets, _ends = _mid_sized(24)
+    sheets, _ends = mid_sized(24)
     texts = _page_texts(_render(sheets))
     assert len(texts) > 1
     for number, text in enumerate(texts, start=1):
@@ -308,7 +270,7 @@ def test_footer_on_every_page() -> None:
 def test_footer_fits(page_size: PageSize) -> None:
     settings = FULL.model_copy(update={"margin_mm": 0, "page_size": page_size})
     info = replace(INFO, deck_name=("Very Long Deck Name " * 8)[:150])
-    data = render_pdf(render_html(_mid_sized(12)[0], settings, info))[0]
+    data = render_pdf(render_html(mid_sized(12)[0], settings, info))[0]
     assert_words_inside(data, settings)
     for page in read_pages(data):
         footer = [word for word in page.words if abs(word.size - 7) < 0.1]

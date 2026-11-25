@@ -165,3 +165,14 @@ def split_matchups(
         if places[heading] != places[last]:
             split.append(heading)
     return split
+
+
+def printed_words(data: bytes, settings: PdfSettings, words: list[str]) -> list[str]:
+    """Return ``words`` sorted, one entry per time they are printed."""
+    wanted = set(words)
+    return sorted(
+        word.text
+        for page in read_pages(data)
+        for word in page.words
+        if word.text in wanted and not is_footer(word, page, settings)
+    )

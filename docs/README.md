@@ -51,6 +51,23 @@ variable is already set. Worktrees under the checkout share its install. Linux (
 `.github/workflows/ci.yml`; macOS uses the system packages from WeasyPrint's docs. The full test suite renders a
 PDF, so it needs Pango.
 
+## Matchup sheets (`pdf/`)
+
+`pdf.sheet.build_sheets(results, fmt=, deck_default=, cards=)` turns `store.resolution` results into one
+`MatchupSheet` per printed matchup, sorted by hero. `pdf.settings.PdfSettings.defaults(version)` gives the settings of
+the full-notes or compact version (page size, columns, margins, font sizes, fields, pitch display, marker, footer).
+`pdf.render.fit_pdf(sheets, settings, PrintInfo(deck_name, hero, printed))` is the print step: a `FittedPdf` (`pdf`,
+`page_count`, `font_pt`) on the fewest pages the minimum font size reaches, at the largest size that reaches it. Below
+it: `render_sheets` (one font size, same arguments plus `font_pt=`), `long_matchups` (the matchups longer than a
+column, which may split), `render_html(..., font_pt=, long=)` and `render_pdf(html)` (bytes and page count). Everything
+that lays out needs Pango; `render_html` does not.
+
+To check the layout by eye, render both versions of a made-up sideboard plan for a fixture deck (needs the card data):
+
+```sh
+uv run --extra pdf python scripts/render_sample_pdfs.py   # out/full.pdf, out/compact.pdf; --out PATH
+```
+
 ## Database
 
 Decks live in one SQLite file, `library.db`, in the OS user data folder (on Windows

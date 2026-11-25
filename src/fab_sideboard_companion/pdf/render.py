@@ -1,4 +1,4 @@
-"""Matchup sheets to HTML and PDF (``render_sheets``).
+"""Matchup sheets to HTML and PDF (``fit_pdf``, ``render_sheets``).
 
 ``templates/sheet.html.j2`` holds the layout and its CSS: the matchup blocks
 flow through the page's columns and each is kept together unless it is longer
@@ -7,11 +7,14 @@ on in the next (owner's mockup). WeasyPrint's ``break-inside: avoid`` would
 move it to the next column first, so a first layout (``long_matchups``) finds
 the long ones and only they are rendered without that rule. Only the body text
 has a size in points; everything else but the footer is relative to it, so it
-shrinks with the font. WeasyPrint is imported only when something is laid out:
-importing this module does not load Pango.
+shrinks with the font. ``fit_pdf`` uses that to print on the fewest pages the
+minimum font size reaches, at the largest size that reaches it. WeasyPrint is
+imported only when something is laid out: importing this module does not load
+Pango.
 """
 
 import io
+import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -38,6 +41,8 @@ FOOTER_MARGIN_MM = 8
 COLUMN_GAP_PX = 14
 """The space between two columns, in CSS pixels."""
 _MM_PER_PX = 25.4 / 96
+_FIT_STEP_PT = 0.25
+"""The grid of the font sizes ``fit_pdf`` tries between base and minimum."""
 _PAGE_SIZES_MM = {PageSize.LETTER: (215.9, 279.4), PageSize.A4: (210, 297)}
 _TEMPLATE = "sheet.html.j2"
 _MINUS = "\N{MINUS SIGN}"
@@ -65,6 +70,15 @@ class PrintInfo:
     deck_name: str
     hero: str
     printed: dt.date
+
+
+@dataclass(frozen=True, slots=True)
+class FittedPdf:
+    """The PDF ``fit_pdf`` made: its bytes, page count and body font size."""
+
+    pdf: bytes
+    page_count: int
+    font_pt: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -239,15 +253,31 @@ def long_matchups(
     )
 
 
+def _write(document: Document) -> bytes:
+    """Return the PDF of a laid out ``document``."""
+    target = io.BytesIO()
+    document.write_pdf(target)
+    return target.getvalue()
+
+
+def _layout_sheets(
+    sheets: Sequence[MatchupSheet],
+    settings: PdfSettings,
+    info: PrintInfo,
+    font_pt: float | None,
+) -> Document:
+    """Lay ``sheets`` out at ``font_pt`` in two passes (see ``render_sheets``)."""
+    long = long_matchups(sheets, settings, info, font_pt=font_pt)
+    return _layout(render_html(sheets, settings, info, font_pt=font_pt, long=long))
+
+
 def render_pdf(html: str) -> tuple[bytes, int]:
     """Return the PDF of ``html`` and its number of pages.
 
     Needs the Pango libraries (see ``pdf/native.py``).
     """
     document = _layout(html)
-    target = io.BytesIO()
-    document.write_pdf(target)
-    return target.getvalue(), len(document.pages)
+    return _write(document), len(document.pages)
 
 
 def render_sheets(
@@ -257,12 +287,52 @@ def render_sheets(
     *,
     font_pt: float | None = None,
 ) -> tuple[bytes, int]:
-    """Return the PDF of ``sheets`` and its number of pages.
+    """Return the PDF of ``sheets`` and its number of pages, at one font size.
 
     Two passes: ``long_matchups`` finds the matchups longer than a column, then
     the pages are rendered with only those allowed to split in place. Needs the
     Pango libraries.
     """
-    long = long_matchups(sheets, settings, info, font_pt=font_pt)
-    html = render_html(sheets, settings, info, font_pt=font_pt, long=long)
-    return render_pdf(html)
+    document = _layout_sheets(sheets, settings, info, font_pt)
+    return _write(document), len(document.pages)
+
+
+def _font_sizes(settings: PdfSettings) -> list[float]:
+    """Return the sizes ``fit_pdf`` may use, largest first.
+
+    The base size, the 0.25 pt grid values below it and above the minimum, and
+    the minimum.
+    """
+    base, minimum = settings.base_font_pt, settings.min_font_pt
+    sizes = [base]
+    step = math.ceil(base / _FIT_STEP_PT) - 1
+    while step * _FIT_STEP_PT > minimum:
+        sizes.append(step * _FIT_STEP_PT)
+        step -= 1
+    if minimum < base:
+        sizes.append(minimum)
+    return sizes
+
+
+def fit_pdf(
+    sheets: Sequence[MatchupSheet], settings: PdfSettings, info: PrintInfo
+) -> FittedPdf:
+    """Return the PDF of ``sheets`` on the fewest pages, with the largest text.
+
+    The page count at ``settings.min_font_pt`` is the target; the text gets the
+    largest size from ``settings.base_font_pt`` down that needs no more pages,
+    so it shrinks only when that saves a page and never below the minimum.
+    Each size is laid out in two passes like ``render_sheets``. Needs the Pango
+    libraries.
+    """
+    *larger, minimum = _font_sizes(settings)
+    smallest = _layout_sheets(sheets, settings, info, minimum)
+    # Every size is tried in turn: with matchups kept together the page count
+    # need not be monotonic in the size, so no binary search.
+    for font_pt in larger:
+        document = _layout_sheets(sheets, settings, info, font_pt)
+        if len(document.pages) <= len(smallest.pages):
+            break
+    else:
+        font_pt, document = minimum, smallest
+    return FittedPdf(_write(document), len(document.pages), font_pt)

@@ -1047,13 +1047,13 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
         title = f"{deck.name} vs. {hero}"
+        if plans.get_matchup(session, deck, key) is None:
+            msg = f"Deck {deck_id} has no matchup against {hero!r}"
+            raise plans.MatchupNotFoundError(msg)
         if deck.format is Format.SAGE:
             return matchup_views.MatchupPageView(
                 title, hero, message=matchup_views.SAGE_MESSAGE
             )
-        if plans.get_matchup(session, deck, key) is None:
-            msg = f"Deck {deck_id} has no matchup against {hero!r}"
-            raise plans.MatchupNotFoundError(msg)
         default = deck.turn_order_default
         try:
             result = resolve_matchup(session, deck_id, key, cards, today=today())

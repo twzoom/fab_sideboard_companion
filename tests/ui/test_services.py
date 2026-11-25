@@ -993,6 +993,24 @@ def test_create_matchup_refuses_sage_deck(
         services.create_matchup(deck_id, BRAVO_NAME)
 
 
+def test_matchup_page_unknown_hero_on_sage_deck_raises(
+    library: services.Library, db: CardDatabase
+) -> None:
+    with get_session(library.engine) as session:
+        deck = repo.create_deck(
+            session,
+            name="Young",
+            deck_format=Format.SAGE,
+            decklist=DeckList(HERO, db, main={SINK: 2}),
+            card_db_version="sample-1",
+        )
+        deck_id = deck.id
+        session.commit()
+    assert deck_id is not None
+    with pytest.raises(plans.MatchupNotFoundError):
+        services.matchup_page(deck_id, BRAVO_NAME)
+
+
 def test_matchup_settings_round_trip(
     library: services.Library, matchup_deck: int
 ) -> None:
@@ -1218,10 +1236,6 @@ def test_matchups_tab_sage_deck_without_matchups(
     assert view.message == "Silver Age matchups come with M4."
     assert view.rows == ()
     assert view.not_started == ()
-    page = services.matchup_page(deck_id, BRAVO_NAME)
-    assert page is not None
-    assert page.message == "Silver Age matchups come with M4."
-    assert page.result is None
 
 
 def test_matchups_tab_no_deck_version(

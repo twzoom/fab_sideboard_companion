@@ -149,6 +149,12 @@ def _loadout_rows(result: MatchupResult, cards: CardDatabase) -> tuple[LoadoutRo
     return tuple(rows)
 
 
+def filter_heroes(names: Iterable[str], text: str) -> tuple[str, ...]:
+    """Return the names that contain ``text`` (case-insensitive, trimmed)."""
+    needle = text.strip().casefold()
+    return tuple(name for name in names if needle in name.casefold())
+
+
 # --- Status and the list row --------------------------------------------------
 
 

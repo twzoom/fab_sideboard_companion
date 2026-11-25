@@ -30,6 +30,7 @@ from fab_sideboard_companion.domain.enums import (
     PdfSplitMode,
     Pitch,
     PitchDisplay,
+    TurnOrder,
 )
 from fab_sideboard_companion.domain.flags import Flag, FlagLevel
 from fab_sideboard_companion.domain.matchup import Matchup
@@ -48,6 +49,7 @@ from fab_sideboard_companion.ui.models import DroppedFile, WornState
 from fab_sideboard_companion.ui.screens import deck as deck_screen
 from fab_sideboard_companion.ui.screens import importing, loadout
 from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
+from tests.factories import FILLERS, SAMPLE_HERO, clean_decklist
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -1726,7 +1728,7 @@ def test_card_tags_persist_across_reload(
     assert again.multiselect(key=f"tag_roles_{SINK_RED}").value == ["slow"]
     assert again.checkbox(key=f"tag_core_{STEELBLADE}").value is True
     assert again.multiselect(key=f"tag_roles_{STEELBLADE}").value == []
-    assert [t.label for t in again.tabs] == ["Deck", "Tags", "Rules"]
+    assert [t.label for t in again.tabs] == ["Deck", "Tags", "Rules", "Matchups"]
 
 
 def test_ranking_move_buttons(
@@ -1848,6 +1850,8 @@ def test_open_rename_form_does_not_follow_to_another_deck(
 
 KAYO_NAME = "Kayo, Armed and Dangerous"
 BOLFAR_NAME = "Bolfar, Bear Hands"
+BRAVO_NAME = "Bravo, Star of the Show"
+DORI_NAME = "Dorinthea Ironsong"
 
 
 def add_opp_tag(app: AppTest, name: str, heroes: list[str]) -> AppTest:
@@ -2160,3 +2164,160 @@ def test_cancel_editor_saves_nothing(
     assert state.RULE_EDITOR not in app.session_state
     assert services.rules_tab(deck_id) == []
     assert "No general rules yet." in [i.value for i in app.info]
+
+
+# --- Matchups tab and matchup page (#20) -----------------------------------------------
+
+
+@pytest.fixture
+def clean_app(monkeypatch: pytest.MonkeyPatch, clean_db: CardDatabase) -> None:
+    """Run the app on the tmp database with the sample cards plus the clean fillers."""
+    monkeypatch.setattr(
+        services,
+        "library",
+        lambda: services.Library(get_engine(services.db_path()), clean_db),
+    )
+
+
+def saved_clean_deck(
+    clean_db: CardDatabase, name: str = "Gravy", deck_format: Format = Format.CC
+) -> int:
+    """Save the legal 60-card deck (a Silver Age stub for SAGE); return its id."""
+    services.open_library()
+    if deck_format is Format.SAGE:
+        decklist = DeckList(SAMPLE_HERO, clean_db, main={FILLERS[0]: 2})
+    else:
+        decklist = clean_decklist(clean_db)
+    with get_session(get_engine(services.db_path())) as session:
+        deck = repo.create_deck(
+            session,
+            name=name,
+            deck_format=deck_format,
+            decklist=decklist,
+            card_db_version=clean_db.version or "sample-1",
+        )
+        session.commit()
+        assert deck.id is not None
+        return deck.id
+
+
+def test_matchups_tab_lists_matchups_and_not_started(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    services.create_matchup(deck_id, BOLFAR_NAME)
+    services.set_short_note(deck_id, BRAVO_NAME, "Keep the blades")
+    app = open_deck(deck_id)
+    assert len(app.tabs) == 4
+    assert app.tabs[3].label == "Matchups"
+    assert "Matchups (2)" in [s.value for s in app.tabs[3].subheader]
+    captions = [c.value for c in app.tabs[3].caption]
+    assert "1 ready · 1 need attention" in captions
+    assert "no short note" in captions
+    rows = [m.value for m in app.tabs[3].markdown if BRAVO_NAME in m.value]
+    assert any(":green-badge[Ready]" in row for row in rows)
+    assert any(
+        ":orange-badge[Needs attention]" in m.value
+        for m in app.tabs[3].markdown
+        if BOLFAR_NAME in m.value
+    )
+    assert f"mlist_open_{BRAVO_NAME}" in {b.key for b in app.main.button}
+    not_started = services.matchups_tab(deck_id)
+    assert not_started is not None
+    expander = next(e for e in app.tabs[3].expander if "Not started" in e.label)
+    assert expander.label == f"Not started ({len(not_started.not_started)})"
+    keys = {b.key for b in app.main.button}
+    assert f"mlist_create_{DORI_NAME}" in keys
+    assert f"mlist_create_{BRAVO_NAME}" not in keys
+    app.text_input(key="mlist_filter").set_value("DORIN").run()
+    created = [
+        b.key for b in app.main.button if (b.key or "").startswith("mlist_create_")
+    ]
+    assert created == [f"mlist_create_{DORI_NAME}"]
+
+
+def test_matchups_tab_sage_deck_shows_message(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    app = open_deck(saved_clean_deck(clean_db, "Young", Format.SAGE))
+    assert "Silver Age matchups come with M4." in [i.value for i in app.tabs[3].info]
+    assert not [b for b in app.main.button if (b.key or "").startswith("mlist_create_")]
+
+
+def test_create_matchup_opens_its_page(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    app = open_deck(deck_id)
+    click_key(app, f"mlist_create_{DORI_NAME}")
+    assert app.session_state[state.PAGE] == state.Page.MATCHUP
+    assert app.session_state[state.OPEN_MATCHUP] == DORI_NAME
+    assert [t.value for t in app.title] == [f"Gravy vs. {DORI_NAME}"]
+    view = services.matchups_tab(deck_id)
+    assert view is not None
+    assert [row.hero for row in view.rows] == [DORI_NAME]
+    click_key(app, "mu_back")
+    assert f"mlist_open_{DORI_NAME}" in {b.key for b in app.main.button}
+    assert f"mlist_create_{DORI_NAME}" not in {b.key for b in app.main.button}
+
+
+def test_open_matchup_and_back(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    app = open_deck(deck_id)
+    click_key(app, f"mlist_open_{BRAVO_NAME}")
+    assert [t.value for t in app.title] == [f"Gravy vs. {BRAVO_NAME}"]
+    assert any("Needs attention" in m.value for m in app.markdown)
+    click_key(app, "mu_back")
+    assert state.OPEN_MATCHUP not in app.session_state
+    assert [t.value for t in app.title] == ["Gravy"]
+
+
+def test_matchup_page_gone_returns_to_deck(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    app = open_deck(deck_id)
+    click_key(app, f"mlist_open_{BRAVO_NAME}")
+    services.delete_matchup(deck_id, BRAVO_NAME)
+    app.run()
+    assert not app.exception, app.exception
+    assert [t.value for t in app.title] == ["Gravy"]
+    assert state.OPEN_MATCHUP not in app.session_state
+
+
+def test_turn_order_default_radio_saves(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    app = open_deck(deck_id)
+    radio = app.radio(key=f"turn_default_{deck_id}")
+    assert radio.options == ["Go first", "Go second"]
+    assert radio.value is TurnOrder.SECOND
+    radio.set_value(TurnOrder.FIRST).run()
+    assert not app.exception, app.exception
+    assert services.deck_view(deck_id).turn_order == "first"
+    assert any("turn order default: first" in c.value for c in app.caption)
+    assert any("First (default)" in w.value for w in app.tabs[3].markdown)
+
+
+def test_matchup_page_state_dropped_on_switch(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    first = saved_clean_deck(clean_db)
+    second = saved_clean_deck(clean_db, "Other")
+    services.create_matchup(first, BRAVO_NAME)
+    services.create_matchup(second, BOLFAR_NAME)
+    app = open_deck(first)
+    click_key(app, f"mlist_open_{BRAVO_NAME}")
+    app.session_state["mu_probe"] = 1
+    app.sidebar.radio(key=state.DECK_RADIO).set_value(second).run()
+    assert not app.exception, app.exception
+    assert state.OPEN_MATCHUP not in app.session_state
+    assert "mu_probe" not in app.session_state
+    click_key(app, f"mlist_open_{BOLFAR_NAME}")
+    app.session_state["mu_probe"] = 2
+    app.sidebar.radio(key=state.DECK_RADIO).set_value(first).run()
+    click_key(app, f"mlist_open_{BRAVO_NAME}")
+    assert app.session_state[state.OPEN_MATCHUP] == BRAVO_NAME

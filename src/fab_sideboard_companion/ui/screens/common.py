@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion.domain.enums import MatchupStatus
 from fab_sideboard_companion.ui import markup, state
 
 if TYPE_CHECKING:
@@ -21,6 +22,17 @@ FABRARY_DECK_URL = "https://fabrary.net/decks/"
 plain = markup.plain
 cap = markup.cap
 label = markup.label
+
+
+_STATUS_BADGES = {
+    MatchupStatus.READY: ":green-badge[Ready]",
+    MatchupStatus.NEEDS_ATTENTION: ":orange-badge[Needs attention]",
+}
+
+
+def status_badge(status: MatchupStatus) -> str:
+    """Return the Streamlit badge Markdown of a matchup status."""
+    return _STATUS_BADGES[status]
 
 
 def deck_url(link: str) -> str:

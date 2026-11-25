@@ -308,3 +308,11 @@ def test_rule_rows_disabled_flags(cards: CardDatabase) -> None:
     view = mv.rule_rows(matchup, [mine, general], tags, cards.get(HERO))
     assert [r.enabled for r in view.hero_rules] == [False]
     assert [r.enabled for r in view.general] == [True]
+
+
+def test_filter_heroes_case_insensitive() -> None:
+    names = ["Bravo, Star of the Show", "Kayo, Armed and Dangerous", "Bolfar"]
+    assert mv.filter_heroes(names, "BRAVO") == ("Bravo, Star of the Show",)
+    assert mv.filter_heroes(names, " bo ") == ("Bolfar",)
+    assert mv.filter_heroes(names, "") == tuple(names)
+    assert mv.filter_heroes(names, "zzz") == ()

@@ -32,6 +32,8 @@ class Page(StrEnum):
     REVIEW = "review"
     MATCHUP_IMPORT = "matchup_import"
     """The Fabrary matchup import screen of the open deck (#18)."""
+    MATCHUP = "matchup"
+    """The page of one matchup of the open deck (#20)."""
 
 
 class Flash(StrEnum):
@@ -78,6 +80,10 @@ RULE_COUNTER = "rule_editor_count"
 RULE_DELETE = "rule_delete"
 """The id of the rule whose delete dialog is open."""
 RULE_WIDGET_PREFIX = "redit_"
+OPEN_MATCHUP = "open_matchup"
+"""The hero (name) of the open matchup page."""
+MATCHUP_PAGE_PREFIX = "mu_"
+"""Prefix of the matchup page's widget keys (dropped with the page)."""
 OPP_RENAMING = "opp_renaming"
 """The opponent tag whose rename form is open, ``None`` for none."""
 OPP_RENAME_ERROR = "opp_rename_error"
@@ -182,9 +188,29 @@ def open_deck(deck_id: int | None) -> None:
     for key in _TAG_KEYS:
         st.session_state.pop(key, None)
     drop_rule_editor()
+    drop_matchup_page()
     for key in [k for k in st.session_state if str(k).startswith(_TAG_PREFIXES)]:
         st.session_state.pop(key, None)
     go(Page.HOME)
+
+
+def open_matchup_hero() -> str | None:
+    """Return the hero of the open matchup page, or ``None``."""
+    return _typed(OPEN_MATCHUP, str)
+
+
+def drop_matchup_page() -> None:
+    """Forget the open matchup and every ``mu_`` widget of its page."""
+    st.session_state.pop(OPEN_MATCHUP, None)
+    for key in [k for k in st.session_state if str(k).startswith(MATCHUP_PAGE_PREFIX)]:
+        st.session_state.pop(key, None)
+
+
+def open_matchup(hero: str) -> None:
+    """Show the page of the matchup against ``hero`` (a fresh page state)."""
+    drop_matchup_page()
+    put(OPEN_MATCHUP, hero)
+    go(Page.MATCHUP)
 
 
 def rule_editor() -> EditorState | None:
@@ -205,6 +231,7 @@ def drop_flow() -> None:
     for key in _FLOW_KEYS:
         st.session_state.pop(key, None)
     drop_rule_editor()
+    drop_matchup_page()
 
 
 def matchup_offer(deck_id: int) -> ParsedExports | None:

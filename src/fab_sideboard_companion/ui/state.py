@@ -205,8 +205,12 @@ def open_matchup_hero() -> str | None:
 
 
 def drop_matchup_page() -> None:
-    """Forget the open matchup and every ``mu_`` widget of its page."""
+    """Forget the open matchup, its hero-rule editor and every ``mu_`` widget."""
     st.session_state.pop(OPEN_MATCHUP, None)
+    editor = _typed(RULE_EDITOR, EditorState)
+    if editor is not None and editor.hero is not None:
+        drop_rule_editor()
+    st.session_state.pop(RULE_DELETE, None)
     for key in [k for k in st.session_state if str(k).startswith(MATCHUP_PAGE_PREFIX)]:
         st.session_state.pop(key, None)
 

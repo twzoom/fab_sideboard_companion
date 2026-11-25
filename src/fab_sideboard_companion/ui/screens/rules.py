@@ -141,8 +141,11 @@ def _edit(change: Callable[[rv.RuleDraft], rv.RuleDraft]) -> None:
 # --- Opening and closing -------------------------------------------------------------
 
 
-def _open(deck_id: int, rule_id: str | None) -> None:
-    """Open the editor on a new rule or on ``rule_id`` (a callback)."""
+def open_editor(deck_id: int, rule_id: str | None, hero: str | None = None) -> None:
+    """Open the editor on a new rule or on ``rule_id`` (a callback).
+
+    With ``hero`` it edits a rule of that hero's matchup (no "When" section).
+    """
     draft = rv.new_draft()
     try:
         if rule_id is not None:
@@ -152,10 +155,11 @@ def _open(deck_id: int, rule_id: str | None) -> None:
     count = int(str(state.get(state.RULE_COUNTER, 0))) + 1
     state.drop_rule_editor()
     state.put(state.RULE_COUNTER, count)
-    state.put(state.RULE_EDITOR, rv.EditorState(rule_id, draft, count))
+    state.put(state.RULE_EDITOR, rv.EditorState(rule_id, draft, count, hero=hero))
 
 
-def _close() -> None:
+def close_editor() -> None:
+    """Close the editor without saving (a callback)."""
     state.drop_rule_editor()
 
 
@@ -165,7 +169,7 @@ def _save(deck_id: int) -> None:
         return
     draft = _current(editor)
     try:
-        messages = services.save_rule(deck_id, draft, editor.rule_id)
+        messages = services.save_rule(deck_id, draft, editor.rule_id, hero=editor.hero)
     except RuleNotFoundError, DeckNotFoundError:
         state.drop_rule_editor()
         return
@@ -226,7 +230,7 @@ def _list(deck_id: int) -> None:
         "New rule",
         type="primary",
         key="rule_new",
-        on_click=_open,
+        on_click=open_editor,
         args=(deck_id, None),
     )
     st.caption(_LIST_CAPTION)
@@ -267,7 +271,7 @@ def _list(deck_id: int) -> None:
             icon=":material/edit:",
             key=f"rule_edit_{row.rule_id}",
             help="Edit",
-            on_click=_open,
+            on_click=open_editor,
             args=(deck_id, row.rule_id),
         )
         delete.button(
@@ -539,23 +543,26 @@ def _condition(
     )
 
 
-def _editor(deck_id: int, editor: rv.EditorState) -> None:
+def draw_editor(deck_id: int, editor: rv.EditorState) -> None:
+    """Draw the open editor (a hero editor has no "When" section)."""
     try:
         options = services.editor_options(deck_id, editor.rule_id)
     except _UNREADABLE:
         st.info("Rules need a readable decklist.")
-        st.button("Cancel", key="rule_unreadable_cancel", on_click=_close)
+        st.button("Cancel", key="rule_unreadable_cancel", on_click=close_editor)
         return
     except RuleNotFoundError:
-        _close()
+        close_editor()
         st.rerun()
     draft = _current(editor)
     _store(editor, draft, editor.errors)
-    st.subheader("New rule" if editor.rule_id is None else "Edit rule")
+    kind = "hero rule" if editor.hero is not None else "rule"
+    st.subheader(f"New {kind}" if editor.rule_id is None else f"Edit {kind}")
     name_key = _key(editor, "name")
     _init(name_key, draft.name)
     st.text_input(f"Name (optional, up to {MAX_NAME_LENGTH} characters)", key=name_key)
-    _condition(deck_id, editor, draft, options)
+    if editor.hero is None:
+        _condition(deck_id, editor, draft, options)
     st.markdown("**Actions** (run in this order)")
     for number, action in enumerate(draft.actions, start=1):
         with st.container(border=True):
@@ -586,7 +593,7 @@ def _editor(deck_id: int, editor: rv.EditorState) -> None:
         on_click=_save,
         args=(deck_id,),
     )
-    cancel_col.button("Cancel", key=_key(editor, "cancel"), on_click=_close)
+    cancel_col.button("Cancel", key=_key(editor, "cancel"), on_click=close_editor)
 
 
 def _add_action(kind_key: str) -> None:
@@ -597,7 +604,7 @@ def _add_action(kind_key: str) -> None:
 def draw(deck_id: int) -> None:
     """Draw the Rules tab of the open deck."""
     editor = state.rule_editor()
-    if editor is None:
+    if editor is None or editor.hero is not None:
         _list(deck_id)
     else:
-        _editor(deck_id, editor)
+        draw_editor(deck_id, editor)

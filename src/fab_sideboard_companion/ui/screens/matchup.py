@@ -6,16 +6,18 @@ are written into session state once per opened page, never passed as ``value=``,
 and ``state.drop_matchup_page()`` pops them when the page closes.
 """
 
+from contextlib import suppress
 from typing import TYPE_CHECKING
 
 import streamlit as st
 
 from fab_sideboard_companion.domain.enums import FlagLevel
-from fab_sideboard_companion.store.plans import MatchupNotFoundError
+from fab_sideboard_companion.store.plans import MatchupNotFoundError, RuleNotFoundError
 from fab_sideboard_companion.store.repo import DeckNotFoundError
 from fab_sideboard_companion.ui import matchup_views as mv
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import rule_views, services, state
 from fab_sideboard_companion.ui.icons import svg
+from fab_sideboard_companion.ui.screens import rules
 from fab_sideboard_companion.ui.screens.common import (
     alert,
     card_md,
@@ -39,6 +41,7 @@ _LEVEL_KINDS = {
     FlagLevel.INFO: "info",
 }
 _PAIR_CAPTION = "Quiet in every matchup where these two rules overlap."
+_RULE_COLUMNS = [1, 0.5, 4, 3.2]
 _TURN_LABELS = {mv.CHOICE_DEFAULT: "", "first": "Go first", "second": "Go second"}
 
 
@@ -326,6 +329,152 @@ def _delete_dialog(deck_id: int, hero: str) -> None:
     st.dialog(title, on_dismiss=_close_delete)(body)()
 
 
+# --- Rules ---------------------------------------------------------------------------
+
+
+def _toggle_rule(deck_id: int, hero: str, rule_id: str) -> None:
+    on = bool(st.session_state[f"mu_rule_on_{rule_id}"])
+    _write(lambda: services.set_rule_enabled(deck_id, hero, rule_id, enabled=on))
+
+
+def _move_hero_rule(deck_id: int, hero: str, rule_id: str, step: int) -> None:
+    with suppress(RuleNotFoundError, DeckNotFoundError):
+        services.move_rule(deck_id, rule_id, step, hero=hero)
+
+
+def _ask_delete_rule(rule_id: str) -> None:
+    state.put(state.RULE_DELETE, rule_id)
+
+
+def _cancel_delete_rule() -> None:
+    st.session_state.pop(state.RULE_DELETE, None)
+
+
+def _delete_rule(deck_id: int, rule_id: str) -> None:
+    with suppress(RuleNotFoundError, DeckNotFoundError):
+        services.delete_rule(deck_id, rule_id)
+    st.session_state.pop(state.RULE_DELETE, None)
+    state.flash(Flash.TOAST, "Deleted the rule")
+
+
+def _rule_delete_dialog(deck_id: int, row: mv.MatchupRuleRow) -> None:
+    def body() -> None:
+        try:
+            impact = services.rule_delete_impact(deck_id, row.rule_id)
+        except RuleNotFoundError, DeckNotFoundError:
+            _cancel_delete_rule()
+            st.rerun()
+        st.write(rule_views.hero_impact_text(impact.pairs))
+        delete_col, cancel_col, _ = st.columns([1, 1, 1])
+        delete_col.button(
+            "Delete rule",
+            type="primary",
+            key="mu_rule_del_confirm",
+            on_click=_delete_rule,
+            args=(deck_id, row.rule_id),
+        )
+        cancel_col.button(
+            "Cancel", key="mu_rule_del_cancel", on_click=_cancel_delete_rule
+        )
+
+    st.dialog(f'Delete "{label(row.title)}"?', on_dismiss=_cancel_delete_rule)(body)()
+
+
+def _rule_row(
+    deck_id: int, hero: str, row: mv.MatchupRuleRow, *, index: int, last: int
+) -> None:
+    """Draw one rule row; hero rules (``row.number is None``) also get buttons."""
+    on_col, number, title, rest = st.columns(_RULE_COLUMNS, vertical_alignment="center")
+    toggle_key = f"mu_rule_on_{row.rule_id}"
+    st.session_state[toggle_key] = row.enabled
+    on_col.toggle(
+        "On",
+        key=toggle_key,
+        label_visibility="collapsed",
+        on_change=_toggle_rule,
+        args=(deck_id, hero, row.rule_id),
+    )
+    hero_rule = row.number is None
+    number.markdown(str(index + 1 if hero_rule else row.number))
+    title.markdown(f"**{label(row.title)}**")
+    if row.caption:
+        title.caption(label(row.caption))
+    if not hero_rule:
+        rest.markdown(label(row.condition))
+        return
+    up, down, edit, delete = rest.columns(4)
+    up.button(
+        "",
+        icon=":material/arrow_upward:",
+        key=f"mu_rule_up_{row.rule_id}",
+        help="Move up",
+        disabled=index == 0,
+        on_click=_move_hero_rule,
+        args=(deck_id, hero, row.rule_id, -1),
+    )
+    down.button(
+        "",
+        icon=":material/arrow_downward:",
+        key=f"mu_rule_down_{row.rule_id}",
+        help="Move down",
+        disabled=index == last,
+        on_click=_move_hero_rule,
+        args=(deck_id, hero, row.rule_id, 1),
+    )
+    edit.button(
+        "",
+        icon=":material/edit:",
+        key=f"mu_rule_edit_{row.rule_id}",
+        help="Edit",
+        on_click=rules.open_editor,
+        args=(deck_id, row.rule_id, hero),
+    )
+    delete.button(
+        "",
+        icon=":material/delete:",
+        key=f"mu_rule_del_{row.rule_id}",
+        help="Delete",
+        on_click=_ask_delete_rule,
+        args=(row.rule_id,),
+    )
+
+
+def _rules_section(deck_id: int, hero: str) -> None:
+    editor = state.rule_editor()
+    if editor is not None and editor.hero is not None:
+        rules.draw_editor(deck_id, editor)
+        return
+    try:
+        view = services.matchup_rules(deck_id, hero)
+    except MatchupNotFoundError, DeckNotFoundError:
+        return
+    title_col, new_col = st.columns([5, 1], vertical_alignment="center")
+    title_col.subheader(f"{label(hero)} rules ({len(view.hero_rules)})")
+    new_col.button(
+        "New hero rule",
+        type="primary",
+        key="mu_rule_new",
+        on_click=rules.open_editor,
+        args=(deck_id, None, hero),
+    )
+    if not view.hero_rules:
+        st.caption("No rules for this hero yet.")
+    for index, row in enumerate(view.hero_rules):
+        _rule_row(deck_id, hero, row, index=index, last=len(view.hero_rules) - 1)
+    st.subheader(
+        f"General rules for {label(hero)} ({len(view.general)} of {view.general_total})"
+    )
+    st.caption(
+        "Edit general rules on the deck's Rules tab. Switching one off here only affects this matchup."
+    )
+    for index, row in enumerate(view.general):
+        _rule_row(deck_id, hero, row, index=index, last=0)
+    pending = state.get(state.RULE_DELETE)
+    for row in view.hero_rules:
+        if row.rule_id == pending:
+            _rule_delete_dialog(deck_id, row)
+
+
 # --- Page ----------------------------------------------------------------------------
 
 
@@ -356,6 +505,7 @@ def draw(deck_id: int, hero: str) -> None:
         _result(view.result)
     if view.flags is not None:
         _flags(deck_id, hero, view.flags)
+    _rules_section(deck_id, hero)
     st.button("Delete matchup…", key="mu_delete", on_click=_ask_delete)
     if state.get(state.MATCHUP_DELETE):
         _delete_dialog(deck_id, hero)

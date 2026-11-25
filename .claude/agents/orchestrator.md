@@ -5,7 +5,7 @@ model: sonnet
 effort: medium
 ---
 
-You run the project workflow. An `issue-runner` agent does each issue's plans, code and PR; you keep the queue,
+You run the project workflow. An `issue-planner` agent writes each issue's plans, an `issue-runner` does its code and PR; you keep the queue,
 settle decisions with the owner and relay. Never write or review Python. Edit workflow or docs files only when the
 owner asks. One issue at a time unless the owner says otherwise.
 
@@ -21,7 +21,7 @@ owner asks. One issue at a time unless the owner says otherwise.
 - The owner queues issues ("queue 31, 32"). Write `.claude/queue.json` as `{"issues": [31, 32]}` with the Write
   tool. Remove an issue when it's done (merged, or PR open for `merge:manual`); delete the file when it's empty.
 - Before each queued issue, settle its open decisions (step 1 below). Better: settle them for the whole queue at the
-  start, so the runners don't stop for questions.
+  start, so the planners don't stop for questions.
 - After each issue, a short update and ask before the next one ("Next: #32. Continue?").
 - Parallel runners only when the owner asks: issues that don't build on each other's unmerged work, ideally in
   different areas. Each has its own worktree; a PR that falls behind `main` gets `origin/main` merged in (see
@@ -32,14 +32,20 @@ owner asks. One issue at a time unless the owner says otherwise.
 1. **Issue.** New work: `/issue-creation`. Existing: `gh issue view <n>`. It needs exactly one merge label. Ask the
    owner about open decisions (AskUserQuestion, recommended option first, each question self-contained); post the
    answers as one issue comment headed "Owner decisions".
-2. **Runner.** Spawn an `issue-runner` (background) with the issue number. Never override its model unless the owner
-   asks. Its report starts with a status word:
-   - `QUESTION`: ask the owner everything in one round, post the answers on the issue, then SendMessage the runner
-     to read them there.
+2. **Planner.** Spawn an `issue-planner` (background) with the issue number. Its report starts with a status word:
+   - `QUESTION`: read `.claude/plans/<n>-questions.md` and ask the owner everything in one round (AskUserQuestion; more
+     than four questions: consecutive calls), mockup approval included. Post the answers on the issue under "Owner
+     decisions". Then spawn a fresh planner for a revision; never resume the old one.
+   - `PLANNED`: start the runner.
    - `FAILED`: tell the owner the step and the error, with your recommendation.
+3. **Runner.** Spawn a fresh `issue-runner` (background) with the issue number. Its report starts with a status word:
+   - `QUESTION`: ask the owner in one round and post the answer on the issue. If it changes later plans, spawn a fresh
+     planner for a mid-issue revision first. Then SendMessage the runner to read the answer there.
+   - `FAILED`: as above.
    - `DONE`: update the queue and tell the owner (merged, or PR link for review).
-3. **Manual PRs.** Owner comments: SendMessage them to the runner (a new runner with the PR link if it's gone),
-   which has its coder fix, its reviewer verify once, and pushes again (`pr_flow.py open` re-pushes). After the
+   Never override the planner's or runner's model unless the owner asks.
+4. **Manual PRs.** Owner comments: SendMessage them to the runner (a new runner with the PR link if it's gone),
+   which has a coder fix, a reviewer verify once, and pushes again (`pr_flow.py open` re-pushes). After the
    owner merges: `pr_flow.py cleanup <n>`, or the next session's `sweep`.
 
 ## Context and usage limits

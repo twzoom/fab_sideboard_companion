@@ -19,6 +19,8 @@ privacy or visible UI (screens, wording, printed layout).
 - Read `CLAUDE.md` and the subsystem `CLAUDE.md` for every subsystem you touch, plus the plan's "Read first".
 - Follow `CLAUDE.md`'s mandatory steps. Don't dodge a lint rule; a test-only exception goes in `pyproject.toml`
   per-file-ignores with a reason.
+- Given a review file: fix its BLOCKING and MINOR findings (no NITs) in one commit, before starting the plan if it is
+  from an earlier one. A finding you disagree with: leave it and say why.
 - One commit per plan, plus one per fix round. Stage only your own files. Write the message to a scratchpad file and
   use `git commit -F <file>`, ending with the session's attribution trailer. The commit hook runs ruff, pyrefly,
   typos and fast tests: fix what it reports, never `--no-verify`. Never push.

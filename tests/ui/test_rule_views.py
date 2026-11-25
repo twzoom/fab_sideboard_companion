@@ -1,5 +1,6 @@
 """Tests for the Rules tab pure builders (``ui/rule_views.py``)."""
 
+import dataclasses
 from typing import TYPE_CHECKING
 
 import pytest
@@ -335,3 +336,56 @@ def test_pydantic_errors_become_readable_lines() -> None:
     text = " ".join(result).lower()
     assert "input should" not in text
     assert "pydantic" not in text
+
+
+def test_build_hero_rule_has_no_condition() -> None:
+    draft = rv.add_action(rv.new_draft(), "add_cut")
+    action = draft.actions[0]
+    assert isinstance(action, rv.AddCutDraft)
+    draft = rv.replace_action(draft, dataclasses.replace(action, key=SINK))
+    # No condition fields and no "Add an opponent tag..." message.
+    rule = rv.build_rule(draft, rule_id=ID_A, priority=2, hero=KAYO)
+    assert isinstance(rule, Rule)
+    assert rule.scope == HeroScope(hero=KAYO)
+    assert rule.condition is None
+    assert rule.priority == 2
+    # The general path still demands a condition.
+    general = rv.build_rule(draft, rule_id=ID_A, priority=2)
+    assert general == ("Add an opponent tag or a class or talent.",)
+    # A hero rule still needs an action.
+    assert rv.build_rule(rv.new_draft(), rule_id=ID_A, priority=0, hero=KAYO) == (
+        "Add at least one action.",
+    )
+
+
+def test_build_hero_rule_ignores_condition_fields() -> None:
+    draft = rv.RuleDraft(opponent_tags=("aggro",), classes_talents=("not-a-class",))
+    draft = rv.add_action(draft, "add_cut")
+    action = draft.actions[0]
+    assert isinstance(action, rv.AddCutDraft)
+    draft = rv.replace_action(draft, dataclasses.replace(action, key=SINK))
+    rule = rv.build_rule(draft, rule_id=ID_A, priority=0, hero=KAYO)
+    assert isinstance(rule, Rule)
+    assert rule.condition is None
+
+
+def test_draft_from_hero_rule_round_trip() -> None:
+    rule = Rule(
+        id=ID_A,
+        name="Plan",
+        scope=HeroScope(hero=KAYO),
+        actions=(ConcreteSwap.of({SINK: 2}, {BLOOD: 1}), AddCut(key=SINK, delta=-1)),
+        priority=4,
+    )
+    draft = rv.draft_from_rule(rule)
+    assert (draft.opponent_tags, draft.classes_talents) == ((), ())
+    assert rv.build_rule(draft, rule_id=ID_A, priority=4, hero=KAYO) == rule
+
+
+def test_hero_impact_text() -> None:
+    assert (
+        rv.hero_impact_text(0)
+        == "It is removed from this matchup. This can't be undone."
+    )
+    assert "1 acknowledged stacking warning goes with it" in rv.hero_impact_text(1)
+    assert "2 acknowledged stacking warnings go with it" in rv.hero_impact_text(2)

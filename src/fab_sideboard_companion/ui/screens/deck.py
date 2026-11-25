@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import streamlit as st
 
 from fab_sideboard_companion.changes.sync import SPLIT_MODE_TITLES
-from fab_sideboard_companion.domain.enums import FlagLevel, PdfSplitMode
+from fab_sideboard_companion.domain.enums import FlagLevel, PdfSplitMode, TurnOrder
 from fab_sideboard_companion.store.repo import DeckNotFoundError
 from fab_sideboard_companion.ui import flow, services, state
 from fab_sideboard_companion.ui.icons import svg
@@ -15,6 +15,7 @@ from fab_sideboard_companion.ui.screens import (
     importing,
     loadout,
     matchup_import,
+    matchups,
     rules,
     tags,
 )
@@ -238,8 +239,29 @@ def _offer(deck_id: int) -> None:
         )
 
 
-def _settings(deck_id: int, name: str, mode: PdfSplitMode) -> None:
+_TURN_TITLES = {TurnOrder.FIRST: "Go first", TurnOrder.SECOND: "Go second"}
+
+
+def _set_turn_default(deck_id: int, key: str) -> None:
+    order = state.get(key)
+    if isinstance(order, TurnOrder):
+        services.set_turn_order_default(deck_id, order)
+
+
+def _settings(deck_id: int, name: str, mode: PdfSplitMode, turn: TurnOrder) -> None:
     with st.expander("Deck settings", expanded=True):
+        turn_key = f"turn_default_{deck_id}"
+        st.radio(
+            "Turn order default",
+            list(_TURN_TITLES),
+            index=list(_TURN_TITLES).index(turn),
+            format_func=lambda order: _TURN_TITLES[order],
+            key=turn_key,
+            on_change=_set_turn_default,
+            args=(deck_id, turn_key),
+            horizontal=True,
+        )
+        st.divider()
         key = f"split_mode_{deck_id}"
         st.radio(
             "PDF split mode",
@@ -267,7 +289,9 @@ def _flags(view: DeckView) -> None:
     if not view.flags:
         return
     st.subheader("Deck checks")
-    st.caption("For information only: acknowledging warnings arrives with matchups.")
+    st.caption(
+        "For information only: warnings of a matchup are acknowledged on its page."
+    )
     for level, title, kind in _FLAG_GROUPS:
         flags = [flag for flag in view.flags if flag.level is level]
         if not flags:
@@ -309,9 +333,11 @@ def draw_deck(deck_id: int) -> None:
         f"last modified {label(view.modified)}"
     )
     _offer(view.deck_id)
-    deck_tab, tags_tab, rules_tab = st.tabs(["Deck", "Tags", "Rules"])
+    deck_tab, tags_tab, rules_tab, matchups_tab = st.tabs(
+        ["Deck", "Tags", "Rules", "Matchups"]
+    )
     with deck_tab:
-        _settings(view.deck_id, view.name, view.split_mode)
+        _settings(view.deck_id, view.name, view.split_mode, TurnOrder(view.turn_order))
         if view.fabrary_name is not None and view.fabrary_name != view.name:
             st.markdown(f"Fabrary name: **{plain(view.fabrary_name)}**")
         if view.link is not None:
@@ -337,6 +363,8 @@ def draw_deck(deck_id: int) -> None:
         tags.draw(view.deck_id)
     with rules_tab:
         rules.draw(view.deck_id)
+    with matchups_tab:
+        matchups.draw(view.deck_id)
     if state.get(state.DELETE_OPENED_AT) is not None:
         _delete_dialog(view.deck_id, view.name)
 

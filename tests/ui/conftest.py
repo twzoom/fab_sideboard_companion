@@ -21,6 +21,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
 )
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.ui import services
+from tests.factories import clean_card_db, clean_decklist
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -169,6 +170,40 @@ def matchup_deck(session: Session, db: CardDatabase) -> int:
         name="Dori",
         deck_format=Format.CC,
         decklist=decklist,
+        card_db_version=SAMPLE_VERSION,
+    )
+    session.commit()
+    assert deck.id is not None
+    return deck.id
+
+
+@pytest.fixture
+def clean_db(db: CardDatabase) -> CardDatabase:
+    """Return the sample cards plus the fillers of a legal 60-card CC deck."""
+    return clean_card_db(db)
+
+
+@pytest.fixture
+def clean_library(
+    monkeypatch: pytest.MonkeyPatch, engine: Engine, clean_db: CardDatabase
+) -> services.Library:
+    """Point the services at the in-memory database and ``clean_db``."""
+    found = services.Library(engine, clean_db)
+    monkeypatch.setattr(services, "library", lambda: found)
+    return found
+
+
+@pytest.fixture
+def clean_deck(session: Session, clean_db: CardDatabase) -> int:
+    """Save the legal CC deck of ``factories.clean_decklist``; return its id.
+
+    Its default configuration has no flags: a matchup with a short note is Ready.
+    """
+    deck = repo.create_deck(
+        session,
+        name="Gravy",
+        deck_format=Format.CC,
+        decklist=clean_decklist(clean_db),
         card_db_version=SAMPLE_VERSION,
     )
     session.commit()

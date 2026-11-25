@@ -52,6 +52,7 @@ from fab_sideboard_companion.store.repo import (
     set_loadout_choice,
     set_pdf_split_mode,
     set_pitch_display,
+    set_turn_order_default,
     update_deck,
 )
 
@@ -788,3 +789,18 @@ def test_unknown_stored_pitch_display_reads_as_text(
 def test_pitch_display_must_be_the_enum(session: Session) -> None:
     with pytest.raises(TypeError, match="PitchDisplay"):
         set_pitch_display(session, cast("PitchDisplay", "dots"))
+
+
+def test_set_turn_order_default_saves_and_touches(
+    session: Session, card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deck = new_deck(session, card_db)
+    later = datetime(2030, 1, 1, tzinfo=UTC)
+    monkeypatch.setattr(repo, "_now", lambda: later)
+    set_turn_order_default(session, deck, TurnOrder.FIRST)
+    saved_id = deck_id(deck)
+    session.commit()
+    session.expunge_all()
+    loaded = get_deck(session, saved_id)
+    assert loaded.turn_order_default is TurnOrder.FIRST
+    assert loaded.modified_at == later

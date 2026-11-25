@@ -21,7 +21,7 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `Deck.fabrary_link` is not unique (migration `0005`: plain index `ix_deck_fabrary_link`; several decks may share a
   link; the `0005` downgrade refuses while two do). `Deck.fabrary_name` is the Fabrary name (nullable, separate from
   `name`); `Deck.modified_at` is the last saved change to the deck: every repo deck writer (`create_deck`,
-  `update_deck`, `set_fabrary_name`, `set_hero`, `set_link`, `add_version`, `set_loadout_choice`, `set_pdf_split_mode`) stamps it via
+  `update_deck`, `set_fabrary_name`, `set_hero`, `set_link`, `add_version`, `set_loadout_choice`, `set_pdf_split_mode`, `set_turn_order_default`) stamps it via
   `repo.touch_deck` and the one clock `repo._now` (tests patch it); the `plans.py` writers (tags, rules, matchups, acks) stamp it too.
   Raw SQL inserts into `deck` need `modified_at`.
 - DB access (`store/db.py`): path = argument > `FAB_SIDEBOARD_DB` > `platformdirs` user data dir `library.db`. An
@@ -70,7 +70,7 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `matchuprow.fabrary_name` (plain `add_column`) and child table `importwarningrow` (`position` from 0, cascades
   from `matchuprow`, replaced with the matchup's sets). `plans.reorder_rules` needs every rule of one scope (priorities
   `0..n-1`); `add_rule_last` ignores the rule's own priority; `rename_*_tag` write nothing when refused.
-- Resolve service (`store/resolution.py`): read only, never writes; store may import engine, never the reverse.
+- Resolve service (`store/resolution.py`): read only, never writes; `MatchupResult.start` is the default configuration (for Out/In); store may import engine, never the reverse.
   Stored rankings can be stale against the newest version: it resolves with `current_tags` (synced in memory,
   not written back). Known limit: a card that leaves and returns with no tag save in between keeps its stored
   ranking slot instead of joining at the bottom (writing synced rankings back at sync approval is M5). Tag edits

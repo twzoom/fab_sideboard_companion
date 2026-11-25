@@ -30,6 +30,7 @@ from fab_sideboard_companion.domain.enums import (
     PdfSplitMode,
     Pitch,
     PitchDisplay,
+    TurnOrder,
 )
 from fab_sideboard_companion.domain.flags import Flag, FlagLevel
 from fab_sideboard_companion.domain.matchup import Matchup
@@ -43,11 +44,19 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
 )
 from fab_sideboard_companion.store import plans, repo, resolution
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
-from fab_sideboard_companion.ui import rule_views, services, state, views
+from fab_sideboard_companion.ui import (
+    markup,
+    matchup_views,
+    rule_views,
+    services,
+    state,
+    views,
+)
 from fab_sideboard_companion.ui.models import DroppedFile, WornState
 from fab_sideboard_companion.ui.screens import deck as deck_screen
 from fab_sideboard_companion.ui.screens import importing, loadout
 from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
+from tests.factories import FILLERS, SAMPLE_HERO, SIDE_FILLERS, clean_decklist
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -1726,7 +1735,7 @@ def test_card_tags_persist_across_reload(
     assert again.multiselect(key=f"tag_roles_{SINK_RED}").value == ["slow"]
     assert again.checkbox(key=f"tag_core_{STEELBLADE}").value is True
     assert again.multiselect(key=f"tag_roles_{STEELBLADE}").value == []
-    assert [t.label for t in again.tabs] == ["Deck", "Tags", "Rules"]
+    assert [t.label for t in again.tabs] == ["Deck", "Tags", "Rules", "Matchups"]
 
 
 def test_ranking_move_buttons(
@@ -1848,6 +1857,8 @@ def test_open_rename_form_does_not_follow_to_another_deck(
 
 KAYO_NAME = "Kayo, Armed and Dangerous"
 BOLFAR_NAME = "Bolfar, Bear Hands"
+BRAVO_NAME = "Bravo, Star of the Show"
+DORI_NAME = "Dorinthea Ironsong"
 
 
 def add_opp_tag(app: AppTest, name: str, heroes: list[str]) -> AppTest:
@@ -2160,3 +2171,614 @@ def test_cancel_editor_saves_nothing(
     assert state.RULE_EDITOR not in app.session_state
     assert services.rules_tab(deck_id) == []
     assert "No general rules yet." in [i.value for i in app.info]
+
+
+# --- Matchups tab and matchup page (#20) -----------------------------------------------
+
+
+@pytest.fixture
+def clean_app(monkeypatch: pytest.MonkeyPatch, clean_db: CardDatabase) -> None:
+    """Run the app on the tmp database with the sample cards plus the clean fillers."""
+    monkeypatch.setattr(
+        services,
+        "library",
+        lambda: services.Library(get_engine(services.db_path()), clean_db),
+    )
+
+
+def saved_clean_deck(
+    clean_db: CardDatabase, name: str = "Gravy", deck_format: Format = Format.CC
+) -> int:
+    """Save the legal 60-card deck (a Silver Age stub for SAGE); return its id."""
+    services.open_library()
+    if deck_format is Format.SAGE:
+        decklist = DeckList(SAMPLE_HERO, clean_db, main={FILLERS[0]: 2})
+    else:
+        decklist = clean_decklist(clean_db)
+    with get_session(get_engine(services.db_path())) as session:
+        deck = repo.create_deck(
+            session,
+            name=name,
+            deck_format=deck_format,
+            decklist=decklist,
+            card_db_version=clean_db.version or "sample-1",
+        )
+        session.commit()
+        assert deck.id is not None
+        return deck.id
+
+
+def test_matchups_tab_lists_matchups_and_not_started(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    services.create_matchup(deck_id, BOLFAR_NAME)
+    services.set_short_note(deck_id, BRAVO_NAME, "Keep the blades")
+    app = open_deck(deck_id)
+    assert len(app.tabs) == 4
+    assert app.tabs[3].label == "Matchups"
+    assert "Matchups (2)" in [s.value for s in app.tabs[3].subheader]
+    captions = [c.value for c in app.tabs[3].caption]
+    assert "1 ready · 1 need attention" in captions
+    assert "no short note" in captions
+    rows = [m.value for m in app.tabs[3].markdown if BRAVO_NAME in m.value]
+    assert any(":green-badge[Ready]" in row for row in rows)
+    assert any(
+        ":orange-badge[Needs attention]" in m.value
+        for m in app.tabs[3].markdown
+        if BOLFAR_NAME in m.value
+    )
+    assert f"mlist_open_{BRAVO_NAME}" in {b.key for b in app.main.button}
+    not_started = services.matchups_tab(deck_id)
+    assert not_started is not None
+    expander = next(e for e in app.tabs[3].expander if "Not started" in e.label)
+    assert expander.label == f"Not started ({len(not_started.not_started)})"
+    keys = {b.key for b in app.main.button}
+    assert f"mlist_create_{DORI_NAME}" in keys
+    assert f"mlist_create_{BRAVO_NAME}" not in keys
+    app.text_input(key="mlist_filter").set_value("DORIN").run()
+    created = [
+        b.key for b in app.main.button if (b.key or "").startswith("mlist_create_")
+    ]
+    assert created == [f"mlist_create_{DORI_NAME}"]
+
+
+def test_matchups_tab_sage_deck_shows_message(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    app = open_deck(saved_clean_deck(clean_db, "Young", Format.SAGE))
+    assert "Silver Age matchups come with M4." in [i.value for i in app.tabs[3].info]
+    assert not [b for b in app.main.button if (b.key or "").startswith("mlist_create_")]
+
+
+def test_create_matchup_opens_its_page(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    app = open_deck(deck_id)
+    click_key(app, f"mlist_create_{DORI_NAME}")
+    assert app.session_state[state.PAGE] == state.Page.MATCHUP
+    assert app.session_state[state.OPEN_MATCHUP] == DORI_NAME
+    assert [t.value for t in app.title] == [f"Gravy vs. {DORI_NAME}"]
+    view = services.matchups_tab(deck_id)
+    assert view is not None
+    assert [row.hero for row in view.rows] == [DORI_NAME]
+    click_key(app, "mu_back")
+    assert f"mlist_open_{DORI_NAME}" in {b.key for b in app.main.button}
+    assert f"mlist_create_{DORI_NAME}" not in {b.key for b in app.main.button}
+
+
+def test_open_matchup_and_back(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    app = open_deck(deck_id)
+    click_key(app, f"mlist_open_{BRAVO_NAME}")
+    assert [t.value for t in app.title] == [f"Gravy vs. {BRAVO_NAME}"]
+    assert ":orange-badge[Needs attention]" in [m.value for m in app.markdown]
+    click_key(app, "mu_back")
+    assert state.OPEN_MATCHUP not in app.session_state
+    assert [t.value for t in app.title] == ["Gravy"]
+
+
+def test_matchup_page_gone_returns_to_deck(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    app = open_deck(deck_id)
+    click_key(app, f"mlist_open_{BRAVO_NAME}")
+    services.delete_matchup(deck_id, BRAVO_NAME)
+    app.run()
+    assert not app.exception, app.exception
+    assert [t.value for t in app.title] == ["Gravy"]
+    assert state.OPEN_MATCHUP not in app.session_state
+
+
+def test_turn_order_default_radio_saves(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    app = open_deck(deck_id)
+    radio = app.radio(key=f"turn_default_{deck_id}")
+    assert radio.options == ["Go first", "Go second"]
+    assert radio.value is TurnOrder.SECOND
+    radio.set_value(TurnOrder.FIRST).run()
+    assert not app.exception, app.exception
+    assert services.deck_view(deck_id).turn_order == "first"
+    assert any("turn order default: first" in c.value for c in app.caption)
+    assert any("First (default)" in w.value for w in app.tabs[3].markdown)
+
+
+def test_matchup_page_state_dropped_on_switch(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    first = saved_clean_deck(clean_db)
+    second = saved_clean_deck(clean_db, "Other")
+    services.create_matchup(first, BRAVO_NAME)
+    services.create_matchup(second, BOLFAR_NAME)
+    app = open_deck(first)
+    app.text_input(key=state.MATCHUP_FILTER).set_value("bravo").run()
+    click_key(app, f"mlist_open_{BRAVO_NAME}")
+    app.session_state["mu_probe"] = 1
+    app.sidebar.radio(key=state.DECK_RADIO).set_value(second).run()
+    assert not app.exception, app.exception
+    assert app.text_input(key=state.MATCHUP_FILTER).value == ""
+    assert state.OPEN_MATCHUP not in app.session_state
+    assert "mu_probe" not in app.session_state
+    click_key(app, f"mlist_open_{BOLFAR_NAME}")
+    app.session_state["mu_probe"] = 2
+    app.sidebar.radio(key=state.DECK_RADIO).set_value(first).run()
+    click_key(app, f"mlist_open_{BRAVO_NAME}")
+    assert app.session_state[state.OPEN_MATCHUP] == BRAVO_NAME
+
+
+# --- Matchup page: settings, result, flags, delete (#20 plan 5) -----------------------
+
+
+def swap_draft(outs: list[CardKey], ins: list[CardKey]) -> rule_views.RuleDraft:
+    """Return a hero draft with one concrete swap (one copy per card)."""
+    action = rule_views.ConcreteSwapDraft(
+        1,
+        outs=tuple(rule_views.SwapRow(10 + i, k, 1) for i, k in enumerate(outs)),
+        ins=tuple(rule_views.SwapRow(20 + i, k, 1) for i, k in enumerate(ins)),
+    )
+    return rule_views.RuleDraft(actions=(action,), next_uid=2)
+
+
+def matchup_with_swap(
+    clean_db: CardDatabase, outs: list[CardKey], ins: list[CardKey]
+) -> int:
+    """Save the clean deck with a matchup against Bravo and one hero swap."""
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    assert (
+        services.save_rule(deck_id, swap_draft(outs, ins), None, hero=BRAVO_NAME) == ()
+    )
+    return deck_id
+
+
+def open_page(deck_id: int) -> AppTest:
+    """Open the deck and then its matchup against Bravo."""
+    app = open_deck(deck_id)
+    return click_key(app, f"mlist_open_{BRAVO_NAME}")
+
+
+def page_view(deck_id: int) -> matchup_views.MatchupPageView:
+    """Return the stored state of the Bravo page."""
+    view = services.matchup_page(deck_id, BRAVO_NAME)
+    assert view is not None
+    return view
+
+
+def markdown_values(app: AppTest) -> list[str]:
+    """Return the value of every markdown element on the page."""
+    return [m.value for m in app.markdown]
+
+
+def pitch_swap() -> tuple[list[CardKey], list[CardKey]]:
+    """Return a swap that shifts the pitch curve (one warning)."""
+    return [FILLERS[0]], [SIDE_FILLERS[1]]
+
+
+def test_matchup_settings_save_at_once(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    app = open_page(deck_id)
+    assert app.radio(key="mu_turn").value == "default"
+    app.radio(key="mu_turn").set_value("second").run()
+    app.checkbox(key="mu_fat").check().run()
+    app.text_input(key="mu_short").set_value("Race them").run()
+    app.text_area(key="mu_full").set_value("Line one\nLine two").run()
+    assert not app.exception, app.exception
+    stored = page_view(deck_id)
+    assert stored.turn_order is TurnOrder.SECOND
+    assert stored.fat_deck
+    assert (stored.short_note, stored.full_note) == ("Race them", "Line one\nLine two")
+    click_key(app, "mu_back")
+    app = open_page(deck_id)
+    assert app.radio(key="mu_turn").value == "second"
+    assert app.checkbox(key="mu_fat").value
+    assert app.text_input(key="mu_short").value == "Race them"
+    assert app.text_area(key="mu_full").value == "Line one\nLine two"
+    click_key(app, "mu_back")
+    assert any("Race them" in v for v in markdown_values(app))
+    app = open_page(deck_id)
+    app.radio(key="mu_turn").set_value("default").run()
+    assert page_view(deck_id).turn_order is None
+
+
+def test_matchup_fabrary_name_caption_escaped(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    name = "Da**sh** <b>x</b> :fire:"
+    with get_session(get_engine(services.db_path())) as session:
+        deck = repo.get_deck(session, deck_id)
+        matchup = plans.get_matchup(session, deck, CardKey(BRAVO_NAME))
+        assert matchup is not None
+        plans.save_matchup(session, deck, matchup.replace(fabrary_name=name))
+        session.commit()
+    app = open_page(deck_id)
+    captions = [c.value for c in app.caption]
+    assert f'Imported from Fabrary as "{markup.label(name)}".' in captions
+
+
+def test_matchup_result_shows_out_in_and_loadout(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = matchup_with_swap(clean_db, *pitch_swap())
+    app = open_page(deck_id)
+    values = markdown_values(app)
+    assert "**Out (1)**" in values
+    assert "**In (1)**" in values
+    assert any(e.label == "Full match deck (60)" for e in app.expander)
+    unchanged = saved_clean_deck(clean_db, "Plain")
+    services.create_matchup(unchanged, BRAVO_NAME)
+    app = open_page(unchanged)
+    assert "Plays the main deck and default loadout." in [
+        m.value for m in app.main.markdown
+    ]
+
+
+def test_acknowledge_warning_and_withdraw(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = matchup_with_swap(clean_db, *pitch_swap())
+    fingerprint = page_view(deck_id).flags.open[0].fingerprint  # type: ignore[union-attr]
+    app = open_page(deck_id)
+    click_key(app, f"mu_ack_{fingerprint}")
+    flags = page_view(deck_id).flags
+    assert flags is not None
+    assert not flags.open
+    assert [f.fingerprint for f in flags.acknowledged] == [fingerprint]
+    assert any(e.label == "Acknowledged (1)" for e in app.expander)
+    click_key(app, f"mu_withdraw_{fingerprint}")
+    flags = page_view(deck_id).flags
+    assert flags is not None
+    assert len(flags.open) == 1
+    assert not any(e.label.startswith("Acknowledged") for e in app.expander)
+
+
+def test_acknowledge_stacking_pair(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = matchup_with_swap(clean_db, [FILLERS[0]], [SIDE_FILLERS[0]])
+    again = swap_draft([FILLERS[0]], [SIDE_FILLERS[0]])
+    assert services.save_rule(deck_id, again, None, hero=BRAVO_NAME) == ()
+    flags = page_view(deck_id).flags
+    assert flags is not None
+    stacking = [f for f in flags.open if f.kind == matchup_views.KIND_STACKING]
+    assert len(stacking) == 1
+    assert stacking[0].pair is not None
+    first, second = stacking[0].pair.first, stacking[0].pair.second
+    app = open_page(deck_id)
+    click_key(app, f"mu_pair_{first}_{second}")
+    flags = page_view(deck_id).flags
+    assert flags is not None
+    assert not [f for f in flags.open if f.kind == matchup_views.KIND_STACKING]
+    assert len(flags.acknowledged) == 1
+    click_key(app, f"mu_unpair_{first}_{second}")
+    flags = page_view(deck_id).flags
+    assert flags is not None
+    assert [f.kind for f in flags.open] == [matchup_views.KIND_STACKING]
+
+
+def test_mark_fat_deck_from_flag(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = matchup_with_swap(clean_db, [], [SIDE_FILLERS[1]])
+    flags = page_view(deck_id).flags
+    assert flags is not None
+    assert matchup_views.KIND_FAT_DECK in [f.kind for f in flags.open]
+    app = open_page(deck_id)
+    assert not app.checkbox(key="mu_fat").value
+    click_key(app, "mu_fat_flag")
+    assert app.checkbox(key="mu_fat").value
+    assert "mu_fat_flag" not in {b.key for b in app.main.button}
+    stored = page_view(deck_id)
+    assert stored.fat_deck
+    assert stored.flags is not None
+    assert matchup_views.KIND_FAT_DECK not in [f.kind for f in stored.flags.open]
+
+
+def test_matchup_from_needs_attention_to_ready(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = matchup_with_swap(clean_db, *pitch_swap())
+    fingerprint = page_view(deck_id).flags.open[0].fingerprint  # type: ignore[union-attr]
+    app = open_page(deck_id)
+    assert ":orange-badge[Needs attention]" in markdown_values(app)
+    reasons = " ".join(m.value for m in app.markdown)
+    assert "no short note" in reasons
+    assert "1 unacknowledged warning" in reasons
+    app.text_input(key="mu_short").set_value("Go wide").run()
+    click_key(app, f"mu_ack_{fingerprint}")
+    assert ":green-badge[Ready]" in markdown_values(app)
+    assert not any("Not Ready yet" in m.value for m in app.markdown)
+    click_key(app, "mu_back")
+    assert f"**{BRAVO_NAME}** :green-badge[Ready]" in markdown_values(app)
+
+
+def test_delete_matchup_confirmed(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = matchup_with_swap(clean_db, *pitch_swap())
+    app = open_page(deck_id)
+    click_key(app, "mu_delete")
+    dialog = [m.value for m in app.markdown]
+    assert any("1 hero rule" in v for v in dialog)
+    next(b for b in app.button if b.key == "mu_del_confirm").click().run()
+    assert not app.exception, app.exception
+    assert state.OPEN_MATCHUP not in app.session_state
+    assert [t.value for t in app.title] == ["Gravy"]
+    tab = services.matchups_tab(deck_id)
+    assert tab is not None
+    assert BRAVO_NAME in tab.not_started
+    with get_session(get_engine(services.db_path())) as session:
+        rules = plans.list_rules(session, repo.get_deck(session, deck_id))
+    assert not [r for r in rules if r.hero is not None]
+
+
+def test_delete_matchup_cancelled(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = matchup_with_swap(clean_db, *pitch_swap())
+    app = open_page(deck_id)
+    click_key(app, "mu_delete")
+    next(b for b in app.button if b.key == "mu_del_cancel").click().run()
+    assert not app.exception, app.exception
+    assert state.MATCHUP_DELETE not in app.session_state
+    assert app.session_state[state.OPEN_MATCHUP] == BRAVO_NAME
+    assert "mu_del_confirm" not in {b.key for b in app.button}
+    assert len(services.matchup_rules(deck_id, BRAVO_NAME).hero_rules) == 1
+
+
+def test_delete_matchup_dialog_dismissed(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    """Cancel and the dialog's ``on_dismiss`` share ``_close_delete``: no reopen."""
+    deck_id = matchup_with_swap(clean_db, *pitch_swap())
+    app = open_page(deck_id)
+    click_key(app, "mu_delete")
+    assert app.session_state[state.MATCHUP_DELETE]
+    next(b for b in app.button if b.key == "mu_del_cancel").click().run()
+    app.run()
+    assert not app.exception, app.exception
+    assert "mu_del_confirm" not in {b.key for b in app.button}
+
+
+def test_matchup_note_escaped(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    note = "**x** <b>y</b> :fire:"
+    app = open_page(deck_id)
+    app.text_input(key="mu_short").set_value(note).run()
+    assert page_view(deck_id).short_note == note
+    assert app.text_input(key="mu_short").value == note
+    click_key(app, "mu_back")
+    texts = [m.value for m in app.markdown] + [c.value for c in app.caption]
+    assert markup.label(note) in texts
+    assert note not in texts
+
+
+def test_leaving_matchup_page_drops_error_and_dialog_flags(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = matchup_with_swap(clean_db, *pitch_swap())
+    app = open_page(deck_id)
+    app.session_state[state.MATCHUP_ERROR_KEY] = "A write was refused."
+    app.session_state["mu_delete_open"] = True
+    click_key(app, "mu_back")
+    assert not app.exception, app.exception
+    assert state.MATCHUP_ERROR_KEY not in app.session_state
+    assert "mu_delete_open" not in app.session_state
+    assert state.OPEN_MATCHUP not in app.session_state
+
+
+# --- Matchup page: rules section (#20 plan 6) -------------------------------------------
+
+
+def hero_rule_ids(deck_id: int) -> list[str]:
+    """Return the ids of Bravo's rules in order."""
+    return [r.rule_id for r in services.matchup_rules(deck_id, BRAVO_NAME).hero_rules]
+
+
+def general_for_bravo(deck_id: int, name: str = "Cut a filler") -> str:
+    """Save a general rule that cuts ``FILLERS[0]`` and matches Bravo."""
+    services.add_opponent_tag(deck_id, "aggro", [BRAVO_NAME])
+    return draft_rule(deck_id, name, "aggro", FILLERS[0])
+
+
+def add_hero_rule(
+    deck_id: int, name: str, outs: list[CardKey], ins: list[CardKey]
+) -> str:
+    """Save a named hero swap for Bravo; return its id."""
+    draft = swap_draft(outs, ins)
+    draft = rule_views.RuleDraft(
+        name=name, actions=draft.actions, next_uid=draft.next_uid
+    )
+    assert services.save_rule(deck_id, draft, None, hero=BRAVO_NAME) == ()
+    return hero_rule_ids(deck_id)[-1]
+
+
+def test_matchup_rules_section_lists_hero_and_general_rules(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    general_for_bravo(deck_id)
+    draft_rule(deck_id, "Not for Bravo", "slow", FILLERS[1])
+    mine = add_hero_rule(deck_id, "Mine", *pitch_swap())
+    app = open_page(deck_id)
+    headings = [s.value for s in app.subheader]
+    assert any(h.endswith("rules (1)") for h in headings)
+    assert any("General rules for" in h and "(1 of 2)" in h for h in headings)
+    assert by_key(app, "mu_rule_new")
+    assert app.toggle(key=f"mu_rule_on_{mine}").value
+    assert any(m.value == "**Mine**" for m in app.markdown)
+    assert any(m.value == "**Cut a filler**" for m in app.markdown)
+    assert not any(m.value == "**Not for Bravo**" for m in app.markdown)
+
+
+def test_toggle_general_rule_off_changes_result(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    rule = general_for_bravo(deck_id)
+    app = open_page(deck_id)
+    assert "**Out (1)**" in markdown_values(app)
+    app.toggle(key=f"mu_rule_on_{rule}").set_value(False).run()
+    assert not app.exception, app.exception
+    assert "**Out (1)**" not in markdown_values(app)
+    assert services.matchup_rules(deck_id, BRAVO_NAME).general[0].enabled is False
+    app.toggle(key=f"mu_rule_on_{rule}").set_value(True).run()
+    assert "**Out (1)**" in markdown_values(app)
+    assert services.matchup_rules(deck_id, BRAVO_NAME).general[0].enabled
+
+
+def test_new_hero_rule_from_matchup_page(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    app = click_key(open_page(deck_id), "mu_rule_new")
+    assert not any(m.value == "**When**" for m in app.markdown)
+    assert not [w for w in app.multiselect if w.key and w.key.endswith("_tags")]
+    assert not any("Matches a hero" in c.value for c in app.caption)
+    assert any(s.value == "New hero rule" for s in app.subheader)
+    app = add_rule_action(app, rule_views.KIND_CONCRETE)
+    for side in ("out", "in"):
+        add = next(k for k in keys(app, "+ card") if k.endswith(f"_add_{side}"))
+        click_key(app, add)
+    cards = [w for w in app.selectbox if w.key and w.key.endswith("_card")]
+    assert len(cards) == 2
+    first = next(o for o in cards[0].options if FILLERS[0].name in o)
+    cards[0].set_value(first).run()
+    cards = [w for w in app.selectbox if w.key and w.key.endswith("_card")]
+    second = next(o for o in cards[1].options if SIDE_FILLERS[1].name in o)
+    cards[1].set_value(second).run()
+    press(app, "Save rule")
+    assert len(hero_rule_ids(deck_id)) == 1
+    assert "mu_rule_new" in {b.key for b in app.main.button}
+    assert state.RULE_EDITOR not in app.session_state
+    assert "**Out (1)**" in markdown_values(app)
+
+
+def test_edit_hero_rule_keeps_order(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    first = add_hero_rule(deck_id, "First", *pitch_swap())
+    second = add_hero_rule(deck_id, "Second", [FILLERS[1]], [SIDE_FILLERS[0]])
+    app = click_key(open_page(deck_id), f"mu_rule_edit_{first}")
+    assert not any(m.value == "**When**" for m in app.markdown)
+    assert rule_name(app).value == "First"
+    rule_name(app).set_value("Renamed").run()
+    press(app, "Save rule")
+    view = services.matchup_rules(deck_id, BRAVO_NAME)
+    assert [r.rule_id for r in view.hero_rules] == [first, second]
+    assert view.hero_rules[0].title == "Renamed"
+
+
+def test_move_hero_rule(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    general_for_bravo(deck_id, "G1")
+    draft_rule(deck_id, "G2", "aggro", FILLERS[1])
+    general_before = [r.rule_id for r in services.rules_tab(deck_id)]
+    first = add_hero_rule(deck_id, "First", *pitch_swap())
+    second = add_hero_rule(deck_id, "Second", [FILLERS[1]], [SIDE_FILLERS[0]])
+    app = open_page(deck_id)
+    assert by_key(app, f"mu_rule_up_{first}").disabled
+    click_key(app, f"mu_rule_down_{first}")
+    assert hero_rule_ids(deck_id) == [second, first]
+    assert [r.rule_id for r in services.rules_tab(deck_id)] == general_before
+    click_key(app, f"mu_rule_up_{first}")
+    assert hero_rule_ids(deck_id) == [first, second]
+
+
+def test_delete_hero_rule_confirmed(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    rule = add_hero_rule(deck_id, "Mine", *pitch_swap())
+    app = click_key(open_page(deck_id), f"mu_rule_del_{rule}")
+    assert any("removed from this matchup" in m.value for m in app.markdown)
+    next(b for b in app.button if b.key == "mu_rule_del_confirm").click().run()
+    assert not app.exception, app.exception
+    assert hero_rule_ids(deck_id) == []
+    assert state.RULE_DELETE not in app.session_state
+    assert "**Out (1)**" not in markdown_values(app)
+
+
+def test_delete_hero_rule_dialog_dismissed(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    rule = add_hero_rule(deck_id, "Mine", *pitch_swap())
+    app = click_key(open_page(deck_id), f"mu_rule_del_{rule}")
+    next(b for b in app.button if b.key == "mu_rule_del_cancel").click().run()
+    app.run()
+    assert not app.exception, app.exception
+    assert state.RULE_DELETE not in app.session_state
+    assert "mu_rule_del_confirm" not in {b.key for b in app.button}
+    assert hero_rule_ids(deck_id) == [rule]
+
+
+def test_rules_tab_ignores_open_hero_editor(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    general_for_bravo(deck_id)
+    add_hero_rule(deck_id, "Mine", *pitch_swap())
+    app = click_key(open_page(deck_id), "mu_rule_new")
+    state_editor = app.session_state[state.RULE_EDITOR]
+    assert state_editor.hero == BRAVO_NAME
+    app = open_deck(deck_id)
+    app.session_state[state.RULE_EDITOR] = state_editor
+    app.session_state[state.RULE_DELETE] = hero_rule_ids(deck_id)[0]
+    app.run()
+    assert not app.exception, app.exception
+    assert "rule_new" in {b.key for b in app.main.button}
+    assert not any(w.key and w.key.startswith("redit_") for w in app.text_input)
+    assert "rule_del_confirm" not in {b.key for b in app.button}
+
+
+def test_hero_editor_dropped_on_back_to_deck(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    app = click_key(open_page(deck_id), "mu_rule_new")
+    assert state.RULE_EDITOR in app.session_state
+    click_key(app, "mu_back")
+    assert state.RULE_EDITOR not in app.session_state
+    assert not any(w.key and w.key.startswith("redit_") for w in app.text_input)
+
+
+def test_toggle_hero_rule_off_changes_result(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    rule = add_hero_rule(deck_id, "Mine", *pitch_swap())
+    app = open_page(deck_id)
+    assert "**Out (1)**" in markdown_values(app)
+    app.toggle(key=f"mu_rule_on_{rule}").set_value(False).run()
+    assert not app.exception, app.exception
+    assert "**Out (1)**" not in markdown_values(app)
+    assert services.matchup_rules(deck_id, BRAVO_NAME).hero_rules[0].enabled is False

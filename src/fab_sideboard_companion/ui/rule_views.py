@@ -25,6 +25,7 @@ from fab_sideboard_companion.domain.rules import (
     ConcreteSwap,
     Condition,
     HandsChange,
+    HeroScope,
     ModularChange,
     Rule,
     TagSwap,
@@ -411,6 +412,8 @@ class EditorState:
     draft: RuleDraft
     counter: int
     errors: tuple[str, ...] = ()
+    hero: str | None = None
+    """The hero name of a hero-rule editor (matchup page); ``None`` on the Rules tab."""
 
 
 def impact_text(matchups: Sequence[str], pairs: int) -> str:
@@ -418,6 +421,19 @@ def impact_text(matchups: Sequence[str], pairs: int) -> str:
     sentence = "It is removed from every matchup"
     if matchups:
         sentence += f", including {len(matchups)} where it is switched off"
+    if pairs:
+        what = (
+            "1 acknowledged stacking warning goes"
+            if pairs == 1
+            else f"{pairs} acknowledged stacking warnings go"
+        )
+        sentence += f", and {what} with it"
+    return sentence + ". This can't be undone."
+
+
+def hero_impact_text(pairs: int) -> str:
+    """Return the delete dialog's sentence for a rule of one hero's matchup."""
+    sentence = "It is removed from this matchup"
     if pairs:
         what = (
             "1 acknowledged stacking warning goes"
@@ -527,17 +543,19 @@ def _name_problem(name: str) -> str | None:
 
 
 def build_rule(
-    draft: RuleDraft, *, rule_id: str, priority: int
+    draft: RuleDraft, *, rule_id: str, priority: int, hero: CardKey | None = None
 ) -> Rule | tuple[str, ...]:
-    """Return the general rule of ``draft``, or readable messages.
+    """Return the rule of ``draft``, or readable messages.
 
+    Without ``hero`` it is a general rule (a condition is required); with one it
+    is that hero's rule: no condition, the draft's condition fields are ignored.
     A blank name means no name. Messages name the action by number and kind.
     """
     messages: list[str] = []
     problem = _name_problem(draft.name)
     if problem:
         messages.append(problem)
-    if not draft.opponent_tags and not draft.classes_talents:
+    if hero is None and not draft.opponent_tags and not draft.classes_talents:
         messages.append("Add an opponent tag or a class or talent.")
     if not draft.actions:
         messages.append("Add at least one action.")
@@ -555,14 +573,18 @@ def build_rule(
     if messages:
         return tuple(messages)
     try:
-        condition = Condition(
-            opponent_tags=frozenset(draft.opponent_tags),
-            classes_talents=frozenset(draft.classes_talents),
+        condition = (
+            None
+            if hero is not None
+            else Condition(
+                opponent_tags=frozenset(draft.opponent_tags),
+                classes_talents=frozenset(draft.classes_talents),
+            )
         )
         return Rule(
             id=rule_id,
             name=draft.name.strip() or None,
-            scope=GENERAL,
+            scope=GENERAL if hero is None else HeroScope(hero=hero),
             condition=condition,
             actions=tuple(built),
             priority=priority,

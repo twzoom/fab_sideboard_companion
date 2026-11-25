@@ -2744,15 +2744,18 @@ def test_rules_tab_ignores_open_hero_editor(
     deck_id = saved_clean_deck(clean_db)
     services.create_matchup(deck_id, BRAVO_NAME)
     general_for_bravo(deck_id)
+    add_hero_rule(deck_id, "Mine", *pitch_swap())
     app = click_key(open_page(deck_id), "mu_rule_new")
     state_editor = app.session_state[state.RULE_EDITOR]
     assert state_editor.hero == BRAVO_NAME
     app = open_deck(deck_id)
     app.session_state[state.RULE_EDITOR] = state_editor
+    app.session_state[state.RULE_DELETE] = hero_rule_ids(deck_id)[0]
     app.run()
     assert not app.exception, app.exception
     assert "rule_new" in {b.key for b in app.main.button}
     assert not any(w.key and w.key.startswith("redit_") for w in app.text_input)
+    assert "rule_del_confirm" not in {b.key for b in app.button}
 
 
 def test_hero_editor_dropped_on_back_to_deck(
@@ -2765,3 +2768,17 @@ def test_hero_editor_dropped_on_back_to_deck(
     click_key(app, "mu_back")
     assert state.RULE_EDITOR not in app.session_state
     assert not any(w.key and w.key.startswith("redit_") for w in app.text_input)
+
+
+def test_toggle_hero_rule_off_changes_result(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    rule = add_hero_rule(deck_id, "Mine", *pitch_swap())
+    app = open_page(deck_id)
+    assert "**Out (1)**" in markdown_values(app)
+    app.toggle(key=f"mu_rule_on_{rule}").set_value(False).run()
+    assert not app.exception, app.exception
+    assert "**Out (1)**" not in markdown_values(app)
+    assert services.matchup_rules(deck_id, BRAVO_NAME).hero_rules[0].enabled is False

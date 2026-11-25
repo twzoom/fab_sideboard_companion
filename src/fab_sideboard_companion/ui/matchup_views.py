@@ -1,0 +1,370 @@
+"""Pure builders of the Matchups tab and the matchup page's read views (no Streamlit).
+
+``services.matchups_tab`` and ``services.matchup_page`` resolve the matchups and
+call these; the screens only draw what they return. The view dataclasses live
+here (like ``tag_views.py``), not in ``models.py``.
+
+Flag kinds of the page (``FlagView.kind``): ``error`` (no button), ``warning``
+(acknowledge by fingerprint), ``stacking`` (acknowledge the rule pair),
+``fat_deck`` (the over-60 warning: "Mark as fat deck"), ``info``. Stacking flags
+are classified only through ``ResolvedMatchup.stacking`` and their pair: a
+stacking fingerprint in ``acknowledged_fingerprints`` silences nothing.
+"""
+
+from collections import Counter
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from fab_sideboard_companion.domain.enums import (
+    EquipZone,
+    FlagLevel,
+    MatchupStatus,
+    Pitch,
+    TurnOrder,
+)
+from fab_sideboard_companion.domain.loadout import assign_modular
+from fab_sideboard_companion.engine.stacking import STACKING
+from fab_sideboard_companion.engine.validate import MATCH_DECK_OVER
+from fab_sideboard_companion.ui import views
+from fab_sideboard_companion.ui.models import LoadoutLine, ZoneLine, ZoneList
+
+if TYPE_CHECKING:
+    from collections.abc import Collection, Mapping
+
+    from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.flags import Flag
+    from fab_sideboard_companion.domain.loadout import Loadout
+    from fab_sideboard_companion.domain.rules import RulePair
+    from fab_sideboard_companion.store.resolution import MatchupResult
+
+KIND_ERROR = "error"
+KIND_WARNING = "warning"
+KIND_STACKING = "stacking"
+KIND_FAT_DECK = "fat_deck"
+KIND_INFO = "info"
+
+SAGE_MESSAGE = "Silver Age matchups come with M4."
+CHOICE_MESSAGE = "Pick the default loadout on the Deck tab first."
+
+CHOICE_DEFAULT = "default"
+_PITCH_LABELS = {
+    Pitch.RED: "Red",
+    Pitch.YELLOW: "Yellow",
+    Pitch.BLUE: "Blue",
+    Pitch.PURPLE: "Purple",
+    Pitch.WHITE: "No pitch",
+}
+_PITCH_ORDER = (Pitch.RED, Pitch.YELLOW, Pitch.BLUE, Pitch.PURPLE, Pitch.WHITE)
+
+
+# --- Turn order ---------------------------------------------------------------
+
+
+def turn_choice(order: TurnOrder | None) -> str:
+    """Return the radio option of a stored turn order: default, first, second."""
+    return CHOICE_DEFAULT if order is None else order.value
+
+
+def turn_order_from_choice(choice: str) -> TurnOrder | None:
+    """Return the stored turn order of a radio option (``None`` for default)."""
+    return None if choice == CHOICE_DEFAULT else TurnOrder(choice)
+
+
+def turn_text(order: TurnOrder | None, deck_default: TurnOrder | None) -> str:
+    """Return "First" / "Second", or "First (default)" when ``order`` is unset.
+
+    Without a ``deck_default`` an unset order reads "Deck default".
+    """
+    if order is not None:
+        return order.value.capitalize()
+    if deck_default is None:
+        return "Deck default"
+    return f"{deck_default.value.capitalize()} (default)"
+
+
+# --- Changes ------------------------------------------------------------------
+
+
+def _deck_changes(result: MatchupResult) -> tuple[Counter[CardKey], Counter[CardKey]]:
+    now = result.resolved.config.match_deck
+    before = result.start.match_deck
+    return now - before, before - now
+
+
+@dataclass(frozen=True)
+class LoadoutRow:
+    """One line of the result's loadout: ``replaced`` is what it held at the start."""
+
+    line: LoadoutLine
+    changed: bool
+    replaced: CardKey | None = None
+
+
+def _slots(loadout: Loadout) -> dict[str, tuple[CardKey | None, ...]]:
+    """Return the loadout by row group (lowercase: "hands", "head", ..., "other")."""
+    assignment = assign_modular(loadout)
+    placed = dict(assignment.placed)
+    slots: dict[str, tuple[CardKey | None, ...]] = {"hands": loadout.hands}
+    for zone in EquipZone:
+        key = loadout.zone(zone)
+        if key is None:
+            key = next((k for k, z in placed.items() if z is zone), None)
+        slots[zone.value] = (key,)
+    slots["other"] = assignment.unplaced
+    return slots
+
+
+def changed_zones(start: Loadout, now: Loadout) -> tuple[str, ...]:
+    """Return the names of the rows that differ ("hands", "head", ...)."""
+    before = _slots(start)
+    after = _slots(now)
+    return tuple(name for name in after if before[name] != after[name])
+
+
+def _loadout_rows(result: MatchupResult, cards: CardDatabase) -> tuple[LoadoutRow, ...]:
+    now = result.resolved.config.loadout
+    changed = changed_zones(result.start.loadout, now)
+    before = _slots(result.start.loadout)
+    rows: list[LoadoutRow] = []
+    seen: Counter[str] = Counter()
+    for line in views.loadout_lines(now, cards):
+        name = line.group.lower()
+        index = seen[name]
+        seen[name] += 1
+        old = before.get(name, ())
+        replaced = old[index] if index < len(old) else None
+        is_changed = name in changed
+        rows.append(
+            LoadoutRow(
+                line,
+                is_changed,
+                replaced if is_changed and replaced != line.key else None,
+            )
+        )
+    return tuple(rows)
+
+
+# --- Status and the list row --------------------------------------------------
+
+
+def status_reasons(result: MatchupResult) -> tuple[str, ...]:
+    """Return why a matchup needs attention, only the non-zero parts, in order."""
+    errors = sum(f.level is FlagLevel.ERROR for f in result.open_flags)
+    warnings = sum(f.level is FlagLevel.WARNING for f in result.open_flags)
+    reasons: list[str] = []
+    if errors:
+        reasons.append(views.plural(errors, "error", "errors"))
+    if warnings:
+        reasons.append(
+            views.plural(warnings, "unacknowledged warning", "unacknowledged warnings")
+        )
+    if not result.matchup.has_short_note:
+        reasons.append("no short note")
+    return tuple(reasons)
+
+
+@dataclass(frozen=True)
+class MatchupRowView:
+    """One row of the Matchups tab."""
+
+    hero: str
+    status: MatchupStatus
+    reasons: tuple[str, ...]
+    turn_order: str
+    changes: str
+    short_note: str
+
+
+def list_row(result: MatchupResult, deck_default: TurnOrder) -> MatchupRowView:
+    """Return the list row: "-3 +3 · head" in Changes, "-" when nothing changed."""
+    ins, outs = _deck_changes(result)
+    deck_part = " ".join(
+        text
+        for text in (
+            f"-{outs.total()}" if outs else "",
+            f"+{ins.total()}" if ins else "",
+        )
+        if text
+    )
+    zones = ", ".join(
+        changed_zones(result.start.loadout, result.resolved.config.loadout)
+    )
+    parts = [part for part in (deck_part, zones) if part]
+    matchup = result.matchup
+    return MatchupRowView(
+        hero=matchup.hero.name,
+        status=result.status,
+        reasons=status_reasons(result),
+        turn_order=turn_text(matchup.turn_order, deck_default),
+        changes=" · ".join(parts) or "-",
+        short_note=matchup.short_note or "-",
+    )
+
+
+@dataclass(frozen=True)
+class MatchupsTabView:
+    """Everything the Matchups tab shows; ``message`` replaces the list."""
+
+    rows: tuple[MatchupRowView, ...] = ()
+    not_started: tuple[str, ...] = ()
+    message: str | None = None
+
+    @property
+    def counts(self) -> Mapping[MatchupStatus, int]:
+        """Return the number of rows per status (every status present)."""
+        counts = dict.fromkeys(MatchupStatus, 0)
+        for row in self.rows:
+            counts[row.status] += 1
+        return counts
+
+
+# --- The result ---------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ResultView:
+    """A resolved matchup: Out, In, the loadout and the whole match deck."""
+
+    outs: tuple[tuple[int, CardKey], ...]
+    ins: tuple[tuple[int, CardKey], ...]
+    loadout: tuple[LoadoutRow, ...]
+    match_deck_count: int
+    turn_order: str
+    full_deck: tuple[ZoneList, ...]
+
+
+def _counted(counts: Counter[CardKey]) -> tuple[tuple[int, CardKey], ...]:
+    return tuple((count, key) for key, count in sorted(counts.items()))
+
+
+def _full_deck(match_deck: Counter[CardKey]) -> tuple[ZoneList, ...]:
+    lists: list[ZoneList] = []
+    for pitch in _PITCH_ORDER:
+        counts = {k: n for k, n in match_deck.items() if k.pitch is pitch}
+        if counts:
+            lines = tuple(ZoneLine(n, key) for key, n in sorted(counts.items()))
+            lists.append(ZoneList(_PITCH_LABELS[pitch], sum(counts.values()), lines))
+    return tuple(lists)
+
+
+def result_view(
+    result: MatchupResult,
+    cards: CardDatabase,
+    deck_default: TurnOrder | None = None,
+) -> ResultView:
+    """Return Out / In against the start, the loadout rows and the full deck."""
+    ins, outs = _deck_changes(result)
+    match_deck = result.resolved.config.match_deck
+    return ResultView(
+        outs=_counted(outs),
+        ins=_counted(ins),
+        loadout=_loadout_rows(result, cards),
+        match_deck_count=match_deck.total(),
+        turn_order=turn_text(result.matchup.turn_order, deck_default),
+        full_deck=_full_deck(match_deck),
+    )
+
+
+# --- Flags --------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class FlagView:
+    """One flag of the page: ``pair`` is set for stacking flags."""
+
+    level: FlagLevel
+    kind: str
+    message: str
+    fingerprint: str
+    pair: RulePair | None = None
+
+
+@dataclass(frozen=True)
+class FlagsView:
+    """Open flags (block Ready), infos and the acknowledged warnings."""
+
+    open: tuple[FlagView, ...]
+    infos: tuple[FlagView, ...]
+    acknowledged: tuple[FlagView, ...]
+
+
+def _pair_of(result: MatchupResult, flag: Flag) -> RulePair | None:
+    for found in result.resolved.stacking:
+        if found.flag == flag:
+            return found.pair
+    return None
+
+
+def _open_view(result: MatchupResult, flag: Flag) -> FlagView:
+    pair = _pair_of(result, flag) if flag.code == STACKING else None
+    if flag.level is FlagLevel.ERROR:
+        kind = KIND_ERROR
+    elif flag.code == STACKING:
+        kind = KIND_STACKING
+    elif flag.code == MATCH_DECK_OVER:
+        kind = KIND_FAT_DECK
+    else:
+        kind = KIND_WARNING
+    return FlagView(flag.level, kind, flag.message, flag.fingerprint, pair)
+
+
+def flag_views(result: MatchupResult, pair_acks: Collection[RulePair]) -> FlagsView:
+    """Classify the flags; the fat-deck warning is never listed as acknowledged."""
+    config_flags = tuple(result.resolved.config.flags)
+    matchup = result.matchup
+    acked_prints = matchup.acknowledged_fingerprints
+    acknowledged = [
+        FlagView(f.level, KIND_WARNING, f.message, f.fingerprint)
+        for f in config_flags
+        if f.level is FlagLevel.WARNING
+        and f.code != STACKING
+        and f.fingerprint in acked_prints
+        and not (f.code == MATCH_DECK_OVER and matchup.fat_deck)
+    ]
+    acknowledged.extend(
+        FlagView(
+            found.flag.level,
+            KIND_STACKING,
+            found.flag.message,
+            found.flag.fingerprint,
+            found.pair,
+        )
+        for found in result.resolved.stacking
+        if found.pair in pair_acks
+    )
+    return FlagsView(
+        open=tuple(_open_view(result, f) for f in result.open_flags),
+        infos=tuple(
+            FlagView(f.level, KIND_INFO, f.message, f.fingerprint)
+            for f in config_flags
+            if f.level is FlagLevel.INFO
+        ),
+        acknowledged=tuple(acknowledged),
+    )
+
+
+# --- The page -----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class MatchupPageView:
+    """Everything the matchup page shows; ``message`` replaces ``result``/``flags``.
+
+    ``turn_order`` is the matchup's own value (``None``: the deck default
+    ``deck_turn_default`` applies); the other stored fields feed the settings.
+    """
+
+    title: str
+    hero: str
+    status: MatchupStatus | None = None
+    reasons: tuple[str, ...] = ()
+    turn_order: TurnOrder | None = None
+    deck_turn_default: TurnOrder = TurnOrder.FIRST
+    short_note: str = ""
+    full_note: str = ""
+    fat_deck: bool = False
+    fabrary_name: str | None = None
+    result: ResultView | None = None
+    flags: FlagsView | None = None
+    message: str | None = None

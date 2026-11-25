@@ -70,7 +70,7 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `matchuprow.fabrary_name` (plain `add_column`) and child table `importwarningrow` (`position` from 0, cascades
   from `matchuprow`, replaced with the matchup's sets). `plans.reorder_rules` needs every rule of one scope (priorities
   `0..n-1`); `add_rule_last` ignores the rule's own priority; `rename_*_tag` write nothing when refused.
-- Resolve service (`store/resolution.py`): read only, never writes; store may import engine, never the reverse.
+- Resolve service (`store/resolution.py`): read only, never writes; `MatchupResult.start` is the default configuration (for Out/In); store may import engine, never the reverse.
   Stored rankings can be stale against the newest version: it resolves with `current_tags` (synced in memory,
   not written back). Known limit: a card that leaves and returns with no tag save in between keeps its stored
   ranking slot instead of joining at the bottom (writing synced rankings back at sync approval is M5). Tag edits

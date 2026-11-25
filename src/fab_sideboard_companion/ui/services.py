@@ -54,8 +54,14 @@ from fab_sideboard_companion.store.db import (
     upgrade_database,
 )
 from fab_sideboard_companion.store.models import decode_choice
-from fab_sideboard_companion.store.resolution import current_tags, not_started
-from fab_sideboard_companion.ui import rule_views, tag_views, views
+from fab_sideboard_companion.store.resolution import (
+    LoadoutChoiceNeededError,
+    current_tags,
+    not_started,
+    resolve_all,
+    resolve_matchup,
+)
+from fab_sideboard_companion.ui import matchup_views, rule_views, tag_views, views
 from fab_sideboard_companion.ui.models import (
     Confirmed,
     DeckSummary,
@@ -986,6 +992,97 @@ def delete_matchup(deck_id: int, hero: str) -> str:
             plans.delete_rule(session, deck, rule_id)
         session.commit()
     return key.name
+
+
+def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
+    """Return the Matchups tab: rows by hero, counts and the Not started heroes.
+
+    A Silver Age deck and a default loadout that needs a choice give a view
+    with a ``message`` and no rows. ``None`` when the decklist can't be read
+    (like ``tags_view``); until M5 one matchup whose hero is gone from the card
+    data blanks the whole tab. Resolves every matchup on every call.
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        if deck.format is Format.SAGE:
+            return matchup_views.MatchupsTabView(message=matchup_views.SAGE_MESSAGE)
+        default = deck.turn_order_default
+        try:
+            results = resolve_all(session, deck_id, cards, today=today())
+        except NotImplementedError:
+            return matchup_views.MatchupsTabView(message=matchup_views.SAGE_MESSAGE)
+        except LoadoutChoiceNeededError:
+            return matchup_views.MatchupsTabView(message=matchup_views.CHOICE_MESSAGE)
+        except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+            return None
+        rows = tuple(
+            sorted(
+                (matchup_views.list_row(result, default) for result in results),
+                key=lambda row: row.hero,
+            )
+        )
+        heroes = sorted(card.key.name for card in not_started(session, deck_id, cards))
+    return matchup_views.MatchupsTabView(rows, tuple(heroes))
+
+
+def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | None:
+    """Return the matchup page's view, or ``None`` when it can't be resolved.
+
+    Silver Age and a default loadout that needs a choice give a view with a
+    ``message``. ``None`` for an unreadable decklist or a hero missing from the
+    card data.
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+        MatchupNotFoundError: the deck has no matchup against ``hero``.
+
+    """
+    cards = _cards()
+    key = CardKey(hero)
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        title = f"{deck.name} vs. {hero}"
+        if deck.format is Format.SAGE:
+            return matchup_views.MatchupPageView(
+                title, hero, message=matchup_views.SAGE_MESSAGE
+            )
+        if plans.get_matchup(session, deck, key) is None:
+            msg = f"Deck {deck_id} has no matchup against {hero!r}"
+            raise plans.MatchupNotFoundError(msg)
+        default = deck.turn_order_default
+        try:
+            result = resolve_matchup(session, deck_id, key, cards, today=today())
+        except NotImplementedError:
+            return matchup_views.MatchupPageView(
+                title, hero, message=matchup_views.SAGE_MESSAGE
+            )
+        except LoadoutChoiceNeededError:
+            return matchup_views.MatchupPageView(
+                title, hero, message=matchup_views.CHOICE_MESSAGE
+            )
+        except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+            return None
+        pair_acks = plans.load_pair_acks(session, deck)
+    matchup = result.matchup
+    return matchup_views.MatchupPageView(
+        title=title,
+        hero=hero,
+        status=result.status,
+        reasons=matchup_views.status_reasons(result),
+        turn_order=matchup.turn_order,
+        deck_turn_default=default,
+        short_note=matchup.short_note,
+        full_note=matchup.full_note,
+        fat_deck=matchup.fat_deck,
+        fabrary_name=matchup.fabrary_name,
+        result=matchup_views.result_view(result, cards, default),
+        flags=matchup_views.flag_views(result, pair_acks),
+    )
 
 
 # --- Import -------------------------------------------------------------------

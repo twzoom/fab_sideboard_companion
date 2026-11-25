@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from sqlmodel import delete
 
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.changes.matchup_import import MatchupImportError
@@ -23,6 +24,7 @@ from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import (
     FlagLevel,
     Format,
+    MatchupStatus,
     PdfSplitMode,
     Pitch,
     PitchDisplay,
@@ -38,10 +40,12 @@ from fab_sideboard_companion.importers import ImportFailedError, ParsedExports
 from fab_sideboard_companion.store import db as store_db
 from fab_sideboard_companion.store import plans, repo, throwaway_db
 from fab_sideboard_companion.store.db import get_session
+from fab_sideboard_companion.store.models import DeckVersion
 from fab_sideboard_companion.store.resolution import resolve_all
 from fab_sideboard_companion.ui import rule_views, services, views
 from fab_sideboard_companion.ui.models import ChoiceNeeded, DroppedFile, LoadoutView
 from fab_sideboard_companion.ui.options import UsageError
+from tests.factories import SPARE_HEAD, clean_decklist
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -1131,3 +1135,125 @@ def test_matchup_writers_touch_deck(
     services.set_short_note(matchup_deck, BRAVO_NAME, "x")
     with get_session(library.engine) as session:
         assert repo.get_deck(session, matchup_deck).modified_at == later
+
+
+# --- Matchup read views (#20) ---------------------------------------------------
+
+
+def test_matchups_tab_lists_matchups_and_not_started(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    services.create_matchup(clean_deck, BOLFAR_NAME)
+    services.set_short_note(clean_deck, BRAVO_NAME, "Keep the blades")
+    services.set_turn_order_default(clean_deck, TurnOrder.SECOND)
+    view = services.matchups_tab(clean_deck)
+    assert view is not None
+    assert view.message is None
+    assert [row.hero for row in view.rows] == [BOLFAR_NAME, BRAVO_NAME]
+    by_hero = {row.hero: row for row in view.rows}
+    assert by_hero[BRAVO_NAME].status is MatchupStatus.READY
+    assert by_hero[BOLFAR_NAME].status is MatchupStatus.NEEDS_ATTENTION
+    assert by_hero[BOLFAR_NAME].reasons == ("no short note",)
+    assert by_hero[BRAVO_NAME].turn_order == "Second (default)"
+    assert dict(view.counts) == {
+        MatchupStatus.READY: 1,
+        MatchupStatus.NEEDS_ATTENTION: 1,
+    }
+    assert BRAVO_NAME not in view.not_started
+    assert BOLFAR_NAME not in view.not_started
+    assert list(view.not_started) == sorted(view.not_started)
+    assert len(view.not_started) >= 1
+
+
+def test_matchups_tab_loadout_choice_needed(
+    clean_library: services.Library, clean_db: CardDatabase
+) -> None:
+    # Two heads and one head slot: the default loadout needs a choice.
+    with get_session(clean_library.engine) as session:
+        base = clean_decklist(clean_db)
+        crowded = DeckList(
+            base.hero,
+            clean_db,
+            main=base.main,
+            default_loadout={**base.default_loadout, SPARE_HEAD: 1},
+        )
+        deck = repo.create_deck(
+            session,
+            name="Crowded",
+            deck_format=Format.CC,
+            decklist=crowded,
+            card_db_version="sample-1",
+        )
+        session.commit()
+        deck_id = deck.id
+    assert deck_id is not None
+    view = services.matchups_tab(deck_id)
+    assert view is not None
+    assert view.message == "Pick the default loadout on the Deck tab first."
+    assert view.rows == ()
+    assert view.not_started == ()
+
+
+def _sage_deck(library: services.Library, db: CardDatabase) -> int:
+    with get_session(library.engine) as session:
+        deck = repo.create_deck(
+            session,
+            name="Young",
+            deck_format=Format.SAGE,
+            decklist=DeckList(HERO, db, main={SINK: 2}),
+            card_db_version="sample-1",
+        )
+        session.commit()
+        assert deck.id is not None
+        return deck.id
+
+
+def test_matchups_tab_sage_deck_without_matchups(
+    library: services.Library, db: CardDatabase
+) -> None:
+    deck_id = _sage_deck(library, db)
+    view = services.matchups_tab(deck_id)
+    assert view is not None
+    assert view.message == "Silver Age matchups come with M4."
+    assert view.rows == ()
+    assert view.not_started == ()
+    page = services.matchup_page(deck_id, BRAVO_NAME)
+    assert page is not None
+    assert page.message == "Silver Age matchups come with M4."
+    assert page.result is None
+
+
+def test_matchups_tab_no_deck_version(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    with get_session(clean_library.engine) as session:
+        session.exec(delete(DeckVersion))
+        session.commit()
+    assert services.matchups_tab(clean_deck) is None
+
+
+def test_matchup_page_view(clean_library: services.Library, clean_deck: int) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    services.set_short_note(clean_deck, BRAVO_NAME, "Keep the blades")
+    services.set_matchup_turn_order(clean_deck, BRAVO_NAME, TurnOrder.FIRST)
+    services.set_turn_order_default(clean_deck, TurnOrder.SECOND)
+    page = services.matchup_page(clean_deck, BRAVO_NAME)
+    assert page is not None
+    assert page.title == "Gravy vs. Bravo, Star of the Show"
+    assert page.status is MatchupStatus.READY
+    assert page.reasons == ()
+    assert page.turn_order is TurnOrder.FIRST
+    assert page.deck_turn_default is TurnOrder.SECOND
+    assert page.short_note == "Keep the blades"
+    assert page.result is not None
+    assert page.result.match_deck_count == 60
+    assert page.flags is not None
+    assert page.flags.open == ()
+
+
+def test_matchup_page_missing_matchup(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    with pytest.raises(plans.MatchupNotFoundError):
+        services.matchup_page(clean_deck, BRAVO_NAME)

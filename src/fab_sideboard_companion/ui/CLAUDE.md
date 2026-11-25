@@ -6,7 +6,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
 - Layout: `app.py` (entry: upgrade DB, load card data, read the pitch setting, sidebar, current screen),
   `services.py` (the ONLY module screens call for library data; one session per call, writers commit),
   `views.py` (pure view builders, no Streamlit: counts/captions, zones, loadout lines, worn state, equipment list, split editor),
-  `markup.py` (escaping + pitch dots, no Streamlit), `icons.py` (SVG icons from card data), `models.py` (view
+  `markup.py` (escaping + pitch dots, no Streamlit), `icons.py` (re-exports `domain/icons.py`, the SVG icons from card data that the PDF shares), `models.py` (view
   dataclasses), `state.py` (session-state keys and accessors), `flow.py` (import flow steps, catches the library's
   errors), `screens/` (drawing only). Keep logic out of `screens/` (omitted from coverage, tested only by AppTest).
 - Never put `src` on `PYTHONPATH` when running the app (IDE run configurations included: PyCharm's "Add content

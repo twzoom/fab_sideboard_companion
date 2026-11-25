@@ -19,7 +19,7 @@ import html
 import re
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.domain.enums import DOT_COLORS, Pitch
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -43,14 +43,6 @@ colon breaks the code and shows nothing. Other colons (a Windows path,
 ``10:30``, ``https://``) stay as they are, so copied text has no hidden
 character.
 """
-
-DOT_COLORS: dict[Pitch, str] = {
-    Pitch.RED: "#d01007",
-    Pitch.YELLOW: "#fff000",
-    Pitch.BLUE: "#1887b9",
-    Pitch.PURPLE: "#be95be",
-}
-"""The pitch dot colors (owner's choice); a pitch's dot count is its value."""
 
 _DOT_OUTLINE = "rgba(0,0,0,.6)"
 """A thin dark outline: keeps the yellow dot visible on white (and on dark)."""

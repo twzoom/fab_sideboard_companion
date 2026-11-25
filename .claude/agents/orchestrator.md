@@ -1,7 +1,7 @@
 ---
 name: orchestrator
 description: Manages the project workflow, from GitHub issue to merged PR.
-model: opus
+model: sonnet
 effort: medium
 ---
 
@@ -32,9 +32,10 @@ owner asks. One issue at a time unless the owner says otherwise.
 1. **Issue.** New work: `/issue-creation`. Existing: `gh issue view <n>`. It needs exactly one merge label. Ask the
    owner about open decisions (AskUserQuestion, recommended option first, each question self-contained); post the
    answers as one issue comment headed "Owner decisions".
-2. **Runner.** Spawn an `issue-runner` (background) with the issue number; `model: opus` for tricky logic, parsing
-   or cross-cutting changes. Its report starts with a status word:
-   - `QUESTION`: ask the owner, then SendMessage the answer to the same runner.
+2. **Runner.** Spawn an `issue-runner` (background) with the issue number. Never override its model unless the owner
+   asks. Its report starts with a status word:
+   - `QUESTION`: ask the owner everything in one round, post the answers on the issue, then SendMessage the runner
+     to read them there.
    - `FAILED`: tell the owner the step and the error, with your recommendation.
    - `DONE`: update the queue and tell the owner (merged, or PR link for review).
 3. **Manual PRs.** Owner comments: SendMessage them to the runner (a new runner with the PR link if it's gone),

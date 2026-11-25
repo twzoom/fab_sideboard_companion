@@ -123,7 +123,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   picked twice and by equipment questions of matchups that will be imported (`MatchupImportView.blockers`); the result is
   a one-time `Flash.INFO`. A stale stage offers "Stage again" (the kept PDF) like the sync review.
 - Tags tab (#19, `screens/tags.py`, `tag_views.py`, `services.tags_view/set_role_tags/set_core/move_ranked/rename_role_tag`):
-  the deck page is `st.tabs(["Deck", "Tags"])` under the title, caption and matchup offer (`st.tabs` runs every tab
+  the deck page is `st.tabs(["Deck", "Tags", "Rules"])` under the title, caption and matchup offer (`st.tabs` runs every tab
   body: give each tab's widgets their own key prefix). Every edit saves at once (an `on_change`/`on_click` callback
   calls a service that starts from `current_tags`, applies one domain change and saves, so rankings stay synced); a
   refused edit (`ValueError`/`TypeError`/`IndexError`) is shown via `state.TAG_ERROR`, never a traceback. Keys:

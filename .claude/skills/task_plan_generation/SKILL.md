@@ -11,3 +11,5 @@ description: Split a GitHub issue into ordered task plans for the coder, from th
    checkout.
 4. "Read first" names exact files and spec sections; never paste them. "Original issue" holds only the part this
    plan covers.
+5. Sort what nobody confirmed: the owner's to decide goes in "Open questions", the rest in "Assumptions". Finish all
+   plans first, so the questions go to the owner in one batch.

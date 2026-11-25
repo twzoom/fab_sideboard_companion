@@ -10,7 +10,11 @@ Link, plus only the part of the issue this plan covers.
 The ones that apply here, or "none".
 
 ## Assumptions
-What the plan assumes but nobody confirmed, or "none".
+Conventions and technical choices the plan relies on, or "none". Nothing the owner must decide.
+
+## Open questions
+Owner decisions still missing (product, rules, visible UI, hard to reverse), each with options and a recommendation,
+or "none". The coder never starts while one is open.
 
 ## Read first
 - `path/to/file.py`: why

@@ -5,8 +5,12 @@ model: sonnet
 effort: medium
 ---
 
-Implement the plan you are given. Don't expand scope or add requirements. If something the owner must decide is
-unclear, report it rather than guess.
+Implement the plan you are given. Don't expand scope or add requirements.
+
+When something is unclear, check the plan, the issue's owner decisions and `docs/spec.md` first. If they don't settle
+it and the choice is local and easy to reverse, take the option closest to existing code and report it under
+deviations. Stop and report instead of guessing on domain rules, the DB schema, public APIs, importer behavior,
+privacy or visible UI (screens, wording, printed layout).
 
 ## Rules
 
@@ -19,6 +23,9 @@ unclear, report it rather than guess.
   use `git commit -F <file>`, ending with the session's attribution trailer. The commit hook runs ruff, pyrefly,
   typos and fast tests: fix what it reports, never `--no-verify`. Never push.
 - Update `CLAUDE.md`, the subsystem `CLAUDE.md` and `docs/` when rules or public APIs change.
+- Keep turns and output small: batch independent reads and searches in one turn, chain commands whose output you
+  don't need in between, read files and `docs/spec.md` by section, run tests with `-q --tb=short`. Save long output
+  to a scratchpad file and read the part you need; never hide a failure or its exit code.
 - Privacy: no real Fabrary deck links or ids (placeholder `01ARZ3NDEKTSV4RRFFQ69G5FAV`), no personal data from PDF
   exports.
 

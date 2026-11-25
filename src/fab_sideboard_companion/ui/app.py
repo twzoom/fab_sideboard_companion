@@ -16,6 +16,7 @@ from fab_sideboard_companion.ui.screens import (
     choice,
     deck,
     importing,
+    matchup,
     matchup_import,
     review,
     sidebar,
@@ -63,6 +64,18 @@ def _flashes() -> None:
             st.info(plain(message))
 
 
+def _draw_matchup() -> None:
+    """Draw the open matchup's page; without a deck or hero show the deck page."""
+    deck_id = state.open_deck_id()
+    hero = state.open_matchup_hero()
+    if deck_id is None or hero is None:
+        state.drop_matchup_page()
+        state.go(Page.HOME)
+        deck.draw_home()
+        return
+    matchup.draw(deck_id, hero)
+
+
 def main() -> None:
     """Draw one run of the app."""
     st.set_page_config(page_title="FaB Sideboard Companion", layout="wide")
@@ -90,6 +103,8 @@ def main() -> None:
             review.draw()
         case Page.MATCHUP_IMPORT:
             matchup_import.draw()
+        case Page.MATCHUP:
+            _draw_matchup()
         case Page.HOME:
             deck.draw_home()
 

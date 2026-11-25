@@ -45,7 +45,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
-    from fab_sideboard_companion.domain.enums import Format, PdfSplitMode
+    from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, TurnOrder
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
 
 
@@ -285,6 +285,21 @@ def set_pdf_split_mode(session: Session, deck: Deck, mode: PdfSplitMode) -> None
     check_session(session, deck)
     flushed_id(deck)
     deck.pdf_split_mode = mode
+    touch_deck(deck)
+    session.add(deck)
+    session.flush()
+
+
+def set_turn_order_default(session: Session, deck: Deck, order: TurnOrder) -> None:
+    """Set the deck's turn-order default (matchups without their own use it); flush.
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet.
+
+    """
+    check_session(session, deck)
+    flushed_id(deck)
+    deck.turn_order_default = order
     touch_deck(deck)
     session.add(deck)
     session.flush()

@@ -167,6 +167,7 @@ def direct(cards: CardDatabase, matchup: Matchup) -> MatchupResult:
         resolved,
         engine_matchup.open_flags(resolved, matchup, pairs),
         engine_matchup.matchup_status(resolved, matchup, pairs),
+        start,
     )
 
 
@@ -190,6 +191,19 @@ def test_resolve_all_from_db(tmp_path: Path, cards: CardDatabase) -> None:
     assert aurora.resolved.config.match_deck[RED_A] == 1
     assert bravo.status is MatchupStatus.NEEDS_ATTENTION
     assert [f.code for f in bravo.open_flags] == [PITCH_SHIFT]
+
+
+def test_result_carries_start_config(session: Session, cards: CardDatabase) -> None:
+    saved_id = deck_id(stored_deck(session, cards))
+    decklist = clean_decklist(cards)
+    derived = derive_default(decklist.default_loadout, cards, decklist.hero)
+    assert isinstance(derived, DerivedLoadout)
+    expected = default_config(decklist, derived)
+    results = resolve_all(session, saved_id, cards, today=TODAY)
+    assert [r.start for r in results] == [expected, expected]
+    assert (
+        resolve_matchup(session, saved_id, AURORA, cards, today=TODAY).start == expected
+    )
 
 
 def test_resolve_matchup_one_hero(session: Session, cards: CardDatabase) -> None:

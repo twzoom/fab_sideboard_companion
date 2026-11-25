@@ -2266,7 +2266,7 @@ def test_open_matchup_and_back(clean_app: None, clean_db: CardDatabase) -> None:
     app = open_deck(deck_id)
     click_key(app, f"mlist_open_{BRAVO_NAME}")
     assert [t.value for t in app.title] == [f"Gravy vs. {BRAVO_NAME}"]
-    assert any("Needs attention" in m.value for m in app.markdown)
+    assert ":orange-badge[Needs attention]" in [m.value for m in app.markdown]
     click_key(app, "mu_back")
     assert state.OPEN_MATCHUP not in app.session_state
     assert [t.value for t in app.title] == ["Gravy"]
@@ -2310,10 +2310,12 @@ def test_matchup_page_state_dropped_on_switch(
     services.create_matchup(first, BRAVO_NAME)
     services.create_matchup(second, BOLFAR_NAME)
     app = open_deck(first)
+    app.text_input(key=state.MATCHUP_FILTER).set_value("bravo").run()
     click_key(app, f"mlist_open_{BRAVO_NAME}")
     app.session_state["mu_probe"] = 1
     app.sidebar.radio(key=state.DECK_RADIO).set_value(second).run()
     assert not app.exception, app.exception
+    assert app.text_input(key=state.MATCHUP_FILTER).value == ""
     assert state.OPEN_MATCHUP not in app.session_state
     assert "mu_probe" not in app.session_state
     click_key(app, f"mlist_open_{BOLFAR_NAME}")

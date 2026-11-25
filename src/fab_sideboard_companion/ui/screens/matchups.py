@@ -9,7 +9,7 @@ from fab_sideboard_companion.domain.enums import MatchupStatus
 from fab_sideboard_companion.ui import matchup_views, services, state
 from fab_sideboard_companion.ui.screens.common import label, plain, status_badge
 
-FILTER_KEY = "mlist_filter"
+FILTER_KEY = state.MATCHUP_FILTER
 
 
 def _create(deck_id: int, hero: str) -> None:

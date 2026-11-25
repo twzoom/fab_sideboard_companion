@@ -1,0 +1,268 @@
+"""Matchup sheets to HTML and PDF (``render_sheets``).
+
+``templates/sheet.html.j2`` holds the layout and its CSS: the matchup blocks
+flow through the page's columns and each is kept together unless it is longer
+than a whole column. Such a long matchup fills the rest of its column and goes
+on in the next (owner's mockup). WeasyPrint's ``break-inside: avoid`` would
+move it to the next column first, so a first layout (``long_matchups``) finds
+the long ones and only they are rendered without that rule. Only the body text
+has a size in points; everything else but the footer is relative to it, so it
+shrinks with the font. WeasyPrint is imported only when something is laid out:
+importing this module does not load Pango.
+"""
+
+import io
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from jinja2 import Environment, PackageLoader, StrictUndefined
+from markupsafe import Markup
+
+from fab_sideboard_companion.domain.enums import DOT_COLORS, PitchDisplay, TurnOrder
+from fab_sideboard_companion.domain.icons import ICONS, UNKNOWN
+from fab_sideboard_companion.pdf.native import configure_weasyprint
+from fab_sideboard_companion.pdf.settings import PageSize, SheetField
+
+if TYPE_CHECKING:
+    import datetime as dt
+    from collections.abc import Collection, Iterable, Sequence
+
+    from weasyprint.document import Document
+
+    from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.pdf.settings import PdfSettings
+    from fab_sideboard_companion.pdf.sheet import MatchupSheet, SheetLine
+
+FOOTER_MARGIN_MM = 8
+"""The smallest bottom page margin that holds the footer."""
+COLUMN_GAP_PX = 14
+"""The space between two columns, in CSS pixels."""
+_MM_PER_PX = 25.4 / 96
+_PAGE_SIZES_MM = {PageSize.LETTER: (215.9, 279.4), PageSize.A4: (210, 297)}
+_TEMPLATE = "sheet.html.j2"
+_MINUS = "\N{MINUS SIGN}"
+_TURN_ORDERS = {TurnOrder.FIRST: "First", TurnOrder.SECOND: "Second"}
+_ICON = Markup(
+    '<svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" '
+    'stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="{}"/></svg>'
+)
+_DOT = Markup('<span class="dot pitch-{}"></span>')
+
+_ENVIRONMENT = Environment(
+    loader=PackageLoader("fab_sideboard_companion.pdf", "templates"),
+    autoescape=True,
+    undefined=StrictUndefined,
+    trim_blocks=True,
+    lstrip_blocks=True,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class PrintInfo:
+    """What the footer says about the printed deck."""
+
+    deck_name: str
+    hero: str
+    printed: dt.date
+
+
+@dataclass(frozen=True, slots=True)
+class _Line:
+    sign: str
+    icon: Markup | None
+    label: str
+
+
+@dataclass(frozen=True, slots=True)
+class _Block:
+    hero: str
+    attention: bool
+    meta: str
+    added: tuple[_Line, ...]
+    removed: tuple[_Line, ...]
+    unchanged: bool
+    note: str
+
+
+def _label(key: CardKey, display: PitchDisplay) -> str:
+    """Return the card's name with its pitch as words or as dots (``Markup``)."""
+    # A white (pitchless) card has no pitch text and no dots.
+    if display is PitchDisplay.TEXT or key.pitch not in DOT_COLORS:
+        return str(key)
+    dots = Markup().join([_DOT.format(key.pitch.value)] * key.pitch.value)
+    return Markup("{} ").format(key.name) + dots
+
+
+def _lines(
+    sign: str,
+    equipment: Iterable[SheetLine],
+    cards: Iterable[SheetLine],
+    settings: PdfSettings,
+) -> tuple[_Line, ...]:
+    """Return one side's printed lines: equipment first, then cards.
+
+    Cards always show their count, equipment and weapons only from two copies.
+    """
+    shown: list[tuple[str, SheetLine]] = []
+    if SheetField.EQUIPMENT in settings.fields:
+        shown += [
+            (f"{sign}{line.count}" if line.count > 1 else sign, line)
+            for line in equipment
+        ]
+    if SheetField.CARDS in settings.fields:
+        shown += [(f"{sign}{line.count}", line) for line in cards]
+    return tuple(
+        _Line(
+            sign=text,
+            icon=_ICON.format(ICONS.get(line.icon, ICONS[UNKNOWN]))
+            if line.icon
+            else None,
+            label=_label(line.key, settings.pitch_display),
+        )
+        for text, line in shown
+    )
+
+
+def _block(sheet: MatchupSheet, settings: PdfSettings) -> _Block:
+    fields = settings.fields
+    meta: list[str] = []
+    if SheetField.TURN_ORDER in fields:
+        meta.append(_TURN_ORDERS[sheet.turn_order])
+    if SheetField.DECK_SIZE in fields and sheet.deck_size is not None:
+        meta.append(f"Deck {sheet.deck_size}")
+    changes_shown = bool(fields & {SheetField.CARDS, SheetField.EQUIPMENT})
+    note = sheet.note(settings.version) if SheetField.NOTE in fields else ""
+    return _Block(
+        hero=sheet.hero,
+        attention=sheet.needs_attention and settings.needs_attention,
+        meta=" \N{MIDDLE DOT} ".join(meta),
+        added=_lines("+", sheet.equipment_in, sheet.cards_in, settings),
+        removed=_lines(_MINUS, sheet.equipment_out, sheet.cards_out, settings),
+        unchanged=changes_shown and not sheet.has_changes,
+        note=note,
+    )
+
+
+def _bottom_margin_mm(settings: PdfSettings) -> float:
+    """Return the bottom page margin: with the footer, large enough for it."""
+    if settings.footer:
+        return max(settings.margin_mm, FOOTER_MARGIN_MM)
+    return settings.margin_mm
+
+
+def _column_size_mm(settings: PdfSettings) -> tuple[float, float]:
+    """Return the width and height of one column of the page, in millimeters."""
+    width, height = _PAGE_SIZES_MM[settings.page_size]
+    gaps = (settings.columns - 1) * COLUMN_GAP_PX * _MM_PER_PX
+    return (
+        (width - 2 * settings.margin_mm - gaps) / settings.columns,
+        height - settings.margin_mm - _bottom_margin_mm(settings),
+    )
+
+
+def _context(
+    sheets: Sequence[MatchupSheet],
+    settings: PdfSettings,
+    info: PrintInfo,
+    font_pt: float | None,
+) -> dict[str, object]:
+    """Return what the template renders, for the real page and for the probe."""
+    column_width, column_height = _column_size_mm(settings)
+    return {
+        "settings": settings,
+        "info": info,
+        "blocks": [_block(sheet, settings) for sheet in sheets],
+        "font_pt": settings.base_font_pt if font_pt is None else font_pt,
+        "bottom_margin_mm": _bottom_margin_mm(settings),
+        "column_gap_px": COLUMN_GAP_PX,
+        "column_width_mm": column_width,
+        "column_height_mm": column_height,
+        "dot_colors": DOT_COLORS,
+    }
+
+
+def render_html(
+    sheets: Sequence[MatchupSheet],
+    settings: PdfSettings,
+    info: PrintInfo,
+    *,
+    font_pt: float | None = None,
+    long: Collection[int] = frozenset(),
+) -> str:
+    """Return the HTML of ``sheets``, in their order, laid out by ``settings``.
+
+    ``font_pt`` is the body text size in points (``None``:
+    ``settings.base_font_pt``). ``long`` holds the indexes of the matchups
+    longer than a column (``long_matchups``): only they may split in place. All
+    names and notes are escaped.
+    """
+    return _ENVIRONMENT.get_template(_TEMPLATE).render(
+        _context(sheets, settings, info, font_pt), probe=False, long=long
+    )
+
+
+def _layout(html: str) -> Document:
+    """Lay ``html`` out with WeasyPrint (needs Pango, see ``pdf/native.py``)."""
+    configure_weasyprint()
+    import weasyprint
+
+    return weasyprint.HTML(string=html).render()
+
+
+def long_matchups(
+    sheets: Sequence[MatchupSheet],
+    settings: PdfSettings,
+    info: PrintInfo,
+    *,
+    font_pt: float | None = None,
+) -> frozenset[int]:
+    """Return the indexes of the matchups taller than one column at ``font_pt``.
+
+    Lays out a probe whose pages are one column large, with every matchup
+    starting a new page: a matchup that covers two or more pages is long.
+    Needs the Pango libraries.
+    """
+    html = _ENVIRONMENT.get_template(_TEMPLATE).render(
+        _context(sheets, settings, info, font_pt), probe=True, long=()
+    )
+    pages = _layout(html).pages
+    starts: dict[str, int] = {}
+    for number, page in enumerate(pages):
+        # A split article's anchor is on every page it covers: keep the first.
+        for anchor in page.anchors:
+            starts.setdefault(anchor, number)
+    firsts = [starts[f"m{index}"] for index in range(len(sheets))]
+    ends = [*firsts[1:], len(pages)]
+    return frozenset(
+        index for index, first in enumerate(firsts) if ends[index] - first > 1
+    )
+
+
+def render_pdf(html: str) -> tuple[bytes, int]:
+    """Return the PDF of ``html`` and its number of pages.
+
+    Needs the Pango libraries (see ``pdf/native.py``).
+    """
+    document = _layout(html)
+    target = io.BytesIO()
+    document.write_pdf(target)
+    return target.getvalue(), len(document.pages)
+
+
+def render_sheets(
+    sheets: Sequence[MatchupSheet],
+    settings: PdfSettings,
+    info: PrintInfo,
+    *,
+    font_pt: float | None = None,
+) -> tuple[bytes, int]:
+    """Return the PDF of ``sheets`` and its number of pages.
+
+    Two passes: ``long_matchups`` finds the matchups longer than a column, then
+    the pages are rendered with only those allowed to split in place. Needs the
+    Pango libraries.
+    """
+    long = long_matchups(sheets, settings, info, font_pt=font_pt)
+    html = render_html(sheets, settings, info, font_pt=font_pt, long=long)
+    return render_pdf(html)

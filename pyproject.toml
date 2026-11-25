@@ -109,8 +109,15 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 "scripts/setup_pango.py" = [
     "S603", # runs the downloaded MSYS2's bash with fixed argument lists
 ]
+"src/fab_sideboard_companion/pdf/render.py" = [
+    "PLC0415", # WeasyPrint is imported only after configure_weasyprint() ran
+]
 "tests/hooks/test_*.py" = [
     "S603", # runs the repo's own hook scripts with fixed arguments
+]
+"tests/pdf/pdf_checks.py" = [
+    "S101", # shared PDF checks of the rendering tests: they assert
+    "PLR2004", # magic value comparision is fine in tests
 ]
 "tests/pdf/test_native.py" = [
     "PLC0415", # WeasyPrint is imported only after configure_weasyprint() ran

@@ -122,6 +122,9 @@ an `issue-runner`, from a queue the owner sets (`.claude/queue.json`, local only
   CI can't fetch the card data (fabtcg.com answers 403), so the real-data tests run only locally (owner,
   2026-11-17). Pinned files are `-text` in `.gitattributes` (autocrlf would break their hashes). CSV quirks:
   `docs/card_data.md`.
+- Render matchup sheets with `pdf.render.render_sheets` (two passes): WeasyPrint's `break-inside: avoid` moves a
+  matchup longer than a column to the next column, so `long_matchups` finds those first and only they may split in
+  place (owner's mockup).
 - Scripts in `scripts/` are type-checked and import-tested like code.
 - Every new test folder needs an `__init__.py` with a docstring (ruff D104). Annotation-only imports go under
   `if TYPE_CHECKING:` (ruff TC003; safe, 3.15 annotations are lazy).

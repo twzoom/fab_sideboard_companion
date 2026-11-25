@@ -1,0 +1,191 @@
+# serializer version: 1
+# name: test_compact_html_snapshot
+  '''
+  <!doctype html>
+  <html lang="en">
+  <head>
+  <meta charset="utf-8">
+  <title>Matchup notes</title>
+  <style>
+  @page {
+    size: letter;
+    margin: 10.0mm 10.0mm 10.0mm;
+    @bottom-left {
+      content: element(footer);
+      width: 65%;
+      margin-top: 1mm;
+      padding-top: 2px;
+      vertical-align: top;
+      border-top: 0.5px solid #bbb;
+    }
+    @bottom-right {
+      content: "Printed 2026-11-25 · Page " counter(page) " of " counter(pages);
+      width: 35%;
+      margin-top: 1mm;
+      padding-top: 2px;
+      vertical-align: top;
+      text-align: right;
+      white-space: nowrap;
+      font-family: sans-serif;
+      font-size: 7pt;
+      color: #555;
+      border-top: 0.5px solid #bbb;
+    }
+  }
+  body { margin: 0; font-family: sans-serif; font-size: 9.0pt; color: #111; }
+  .footer { position: running(footer); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 7pt; color: #555; }
+  .sheet { columns: 3; column-gap: 14px; column-rule: 0.5px solid #ccc; column-fill: auto; }
+  .matchup { break-inside: avoid; overflow-wrap: anywhere; margin: 0 0 0.9em; padding-bottom: 0.5em; border-bottom: 0.5px solid #bbb; }
+  .matchup.long { break-inside: auto; }
+  .matchup.long h2, .matchup.long .meta { break-after: avoid; }
+  h2 { font-size: 1.3em; margin: 0 0 0.15em; line-height: 1.15; }
+  .meta { font-size: 0.92em; color: #333; margin-bottom: 0.2em; }
+  .attention { display: inline-block; font-size: 0.7em; font-weight: 700; letter-spacing: 0.04em; border: 1.2px solid #111; border-radius: 3px; padding: 0 0.35em; vertical-align: 0.25em; margin-left: 0.4em; }
+  .line { line-height: 1.3; padding-left: 1.6em; text-indent: -1.6em; }
+  .sign { display: inline-block; min-width: 1.6em; text-indent: 0; font-weight: 700; }
+  .equip .sign { min-width: 0; margin-right: 0.3em; }
+  .sep { width: 4em; border: 0; border-top: 0.6px solid #777; margin: 0.25em 0; }
+  .none { color: #444; font-style: italic; line-height: 1.3; }
+  .icon { width: 1em; height: 1em; vertical-align: -0.15em; margin-right: 0.25em; }
+  .note { margin-top: 0.3em; line-height: 1.3; white-space: pre-wrap; }
+  .dot { display: inline-block; width: 0.62em; height: 0.62em; border-radius: 50%; margin-left: 0.12em; border: 0.06em solid rgba(0,0,0,.6); vertical-align: 0.02em; }
+  .pitch-1 { background: #d01007; }
+  .pitch-2 { background: #fff000; }
+  .pitch-3 { background: #1887b9; }
+  .pitch-4 { background: #be95be; }
+  </style>
+  </head>
+  <body>
+  <div class="footer">Test Deck · Test Hero</div>
+  <main class="sheet">
+  <article class="matchup" id="m0">
+  <h2>Kano<span class="attention">NEEDS ATTENTION</span></h2>
+  <div class="meta">Second · Deck 62</div>
+  <div class="line"><span class="sign">+3</span>Remembrance <span class="dot pitch-3"></span><span class="dot pitch-3"></span><span class="dot pitch-3"></span></div>
+  <hr class="sep">
+  <div class="line"><span class="sign">−2</span>Sink Below <span class="dot pitch-1"></span></div>
+  <div class="line"><span class="sign">−1</span>Oasis Respite <span class="dot pitch-2"></span><span class="dot pitch-2"></span></div>
+  <div class="note">Race.</div>
+  </article>
+  <article class="matchup" id="m1">
+  <h2>Bravo</h2>
+  <div class="meta">First</div>
+  <div class="none">No changes</div>
+  <div class="note">Never block with fewer than two.</div>
+  </article>
+  <article class="matchup" id="m2">
+  <h2>Dash</h2>
+  <div class="meta">First</div>
+  <div class="line"><span class="sign">+1</span>Violet Card <span class="dot pitch-4"></span><span class="dot pitch-4"></span><span class="dot pitch-4"></span><span class="dot pitch-4"></span></div>
+  <div class="line equip"><span class="sign">+1</span><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2 2 4v4l2 1v5h8V9l2-1V4l-3-2c0 1.5-1 2.5-3 2.5S5 3.5 5 2z M8 4.5V14"/></svg>Nullrune Robe</div>
+  </article>
+  <article class="matchup" id="m3">
+  <h2>Katsu</h2>
+  <div class="meta">First</div>
+  <div class="line equip"><span class="sign">+2</span><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 3.5 7 9 M5.5 7.5l3 3 M7 9l-3 3 M12.5 3.5l-.5 2"/></svg>Kunai of Retribution</div>
+  <hr class="sep">
+  <div class="line equip"><span class="sign">−</span><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 14 11 4.5 M12.5 1.5a1.8 1.8 0 1 0 .01 0z"/></svg>Crucible Staff</div>
+  <div class="line"><span class="sign">−1</span>Sink Below <span class="dot pitch-1"></span></div>
+  <div class="note">Block the third card.</div>
+  </article>
+  </main>
+  </body>
+  </html>
+  '''
+# ---
+# name: test_full_html_snapshot
+  '''
+  <!doctype html>
+  <html lang="en">
+  <head>
+  <meta charset="utf-8">
+  <title>Matchup notes</title>
+  <style>
+  @page {
+    size: letter;
+    margin: 10.0mm 10.0mm 10.0mm;
+    @bottom-left {
+      content: element(footer);
+      width: 65%;
+      margin-top: 1mm;
+      padding-top: 2px;
+      vertical-align: top;
+      border-top: 0.5px solid #bbb;
+    }
+    @bottom-right {
+      content: "Printed 2026-11-25 · Page " counter(page) " of " counter(pages);
+      width: 35%;
+      margin-top: 1mm;
+      padding-top: 2px;
+      vertical-align: top;
+      text-align: right;
+      white-space: nowrap;
+      font-family: sans-serif;
+      font-size: 7pt;
+      color: #555;
+      border-top: 0.5px solid #bbb;
+    }
+  }
+  body { margin: 0; font-family: sans-serif; font-size: 10.0pt; color: #111; }
+  .footer { position: running(footer); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 7pt; color: #555; }
+  .sheet { columns: 2; column-gap: 14px; column-rule: 0.5px solid #ccc; column-fill: auto; }
+  .matchup { break-inside: avoid; overflow-wrap: anywhere; margin: 0 0 0.9em; padding-bottom: 0.5em; border-bottom: 0.5px solid #bbb; }
+  .matchup.long { break-inside: auto; }
+  .matchup.long h2, .matchup.long .meta { break-after: avoid; }
+  h2 { font-size: 1.3em; margin: 0 0 0.15em; line-height: 1.15; }
+  .meta { font-size: 0.92em; color: #333; margin-bottom: 0.2em; }
+  .attention { display: inline-block; font-size: 0.7em; font-weight: 700; letter-spacing: 0.04em; border: 1.2px solid #111; border-radius: 3px; padding: 0 0.35em; vertical-align: 0.25em; margin-left: 0.4em; }
+  .line { line-height: 1.3; padding-left: 1.6em; text-indent: -1.6em; }
+  .sign { display: inline-block; min-width: 1.6em; text-indent: 0; font-weight: 700; }
+  .equip .sign { min-width: 0; margin-right: 0.3em; }
+  .sep { width: 4em; border: 0; border-top: 0.6px solid #777; margin: 0.25em 0; }
+  .none { color: #444; font-style: italic; line-height: 1.3; }
+  .icon { width: 1em; height: 1em; vertical-align: -0.15em; margin-right: 0.25em; }
+  .note { margin-top: 0.3em; line-height: 1.3; white-space: pre-wrap; }
+  .dot { display: inline-block; width: 0.62em; height: 0.62em; border-radius: 50%; margin-left: 0.12em; border: 0.06em solid rgba(0,0,0,.6); vertical-align: 0.02em; }
+  .pitch-1 { background: #d01007; }
+  .pitch-2 { background: #fff000; }
+  .pitch-3 { background: #1887b9; }
+  .pitch-4 { background: #be95be; }
+  </style>
+  </head>
+  <body>
+  <div class="footer">Test Deck · Test Hero</div>
+  <main class="sheet">
+  <article class="matchup" id="m0">
+  <h2>Kano<span class="attention">NEEDS ATTENTION</span></h2>
+  <div class="meta">Second · Deck 62</div>
+  <div class="line"><span class="sign">+3</span>Remembrance (blue)</div>
+  <hr class="sep">
+  <div class="line"><span class="sign">−2</span>Sink Below (red)</div>
+  <div class="line"><span class="sign">−1</span>Oasis Respite (yellow)</div>
+  <div class="note">Race.
+  Keep arcane barrier up.</div>
+  </article>
+  <article class="matchup" id="m1">
+  <h2>Bravo</h2>
+  <div class="meta">First</div>
+  <div class="none">No changes</div>
+  <div class="note">Never block with fewer than two.</div>
+  </article>
+  <article class="matchup" id="m2">
+  <h2>Dash</h2>
+  <div class="meta">First</div>
+  <div class="line"><span class="sign">+1</span>Violet Card (purple)</div>
+  <div class="line equip"><span class="sign">+1</span><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2 2 4v4l2 1v5h8V9l2-1V4l-3-2c0 1.5-1 2.5-3 2.5S5 3.5 5 2z M8 4.5V14"/></svg>Nullrune Robe</div>
+  <div class="note">Only adds.</div>
+  </article>
+  <article class="matchup" id="m3">
+  <h2>Katsu</h2>
+  <div class="meta">First</div>
+  <div class="line equip"><span class="sign">+2</span><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 3.5 7 9 M5.5 7.5l3 3 M7 9l-3 3 M12.5 3.5l-.5 2"/></svg>Kunai of Retribution</div>
+  <hr class="sep">
+  <div class="line equip"><span class="sign">−</span><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 14 11 4.5 M12.5 1.5a1.8 1.8 0 1 0 .01 0z"/></svg>Crucible Staff</div>
+  <div class="line"><span class="sign">−1</span>Sink Below (red)</div>
+  <div class="note">Block the third card.</div>
+  </article>
+  </main>
+  </body>
+  </html>
+  '''
+# ---

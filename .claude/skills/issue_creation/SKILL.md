@@ -4,7 +4,8 @@ description: Create a GitHub issue for a bug or a feature from the templates bes
 ---
 
 1. Pick the template beside this file: `feature.md` or `bug.md`.
-2. Fill it in from the conversation. Ask the owner only for what's missing or ambiguous (AskUserQuestion). Keep it
+2. Fill it in from the conversation. Ask the owner only for what's missing or ambiguous
+   (AskUserQuestion), "Decisions needed" included, all in one round; list there only what the owner defers. Keep it
    short; drop unused optional sections.
 3. Pick the merge label. Default `merge:auto`: the PR merges once the local full suite and CI pass. Use
    `merge:manual` only when tests can't verify the result (UI screens, printed layout, real PDF exports, live sites,

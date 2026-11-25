@@ -7,6 +7,10 @@ The intended behavior, in a few sentences.
 **Requirements**
 - [ ] Testable requirement
 
+**Decisions needed** (optional)
+What the owner must settle before planning, with options. Check: placement, empty and error states, conflicts with
+existing data, what a re-run does.
+
 **Verification**
 How to tell it's done (tests, a manual check).
 

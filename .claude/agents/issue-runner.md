@@ -15,9 +15,11 @@ can't delete the folder on remove. Use `git -C <worktree>`, `uv --directory <wor
 
 ## Steps
 
-1. **Plans.** `/task-plan-generation`.
-2. **Plan review.** One `reviewer` pass over all plans of the issue (`model: sonnet`). Skip only when all hold, and
-   say so in the report: a single plan; empty Assumptions and no pending decision; no change to the DB schema,
+1. **Plans.** `/task-plan-generation`. If any plan has Open questions, stop here: hand all of them back in one
+   `QUESTION` (with mockups to approve, if any), before plan review, a worktree or a coder. Once answered, update
+   the plans and empty the section.
+2. **Plan review.** One `reviewer` pass over all plans of the issue. Skip only when all hold, and
+   say so in the report: a single plan; empty Assumptions and Open questions; no change to the DB schema,
    public APIs, spec domain rules, importers or card data; a mechanical change (rename, wording, docs, a small
    isolated fix with a clear repro).
 3. **Worktree.** `/worktree-management create`.
@@ -32,8 +34,10 @@ can't delete the folder on remove. Use `git -C <worktree>`, `uv --directory <wor
 
 ## Agents
 
-- Default models and effort are in each agent's file. Override with `model: opus` for tricky logic, parsing or
-  cross-cutting changes. Keep the same coder and reviewer for the whole issue; agents can't message each other, so
+- Default models and effort are in each agent's file. The only override: `model: opus` for the code review of a
+  `merge:auto` issue's plan that changes `src/fab_sideboard_companion/{engine,domain,formats,importers,cards}/` or
+  `store/migrations/`. That reviewer is separate from the issue's default one. Any other override only when the
+  owner asks, however tricky the change looks. Keep the same coder and reviewers for the whole issue; agents can't message each other, so
   you relay.
 - Give agents paths (plan, worktree, files), never pasted content; their own files hold their rules. Ask for short
   reports and pass on only what the next agent needs.

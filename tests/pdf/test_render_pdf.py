@@ -385,3 +385,17 @@ def test_icons_render() -> None:
         for key in (ROBE, DAGGER, TUNIC, STAFF):
             assert key.name in text
     assert shapes[0] - shapes[1] >= 4
+
+
+def test_card_count_clear_of_the_name() -> None:
+    # The sign column leaves a visible gap in wide fonts too (Verdana on Windows).
+    sheet = replace(
+        BLANK,
+        cards_in=(SheetLine(3, BLUE, ""),),
+        cards_out=(SheetLine(2, RED, ""),),
+    )
+    words = read_pages(_render([sheet]))[0].words
+    for count, first in (("+3", "Remembrance"), ("\N{MINUS SIGN}2", "Sink")):
+        sign = next(word for word in words if word.text == count)
+        name = next(word for word in words if word.text == first)
+        assert name.x0 - sign.x1 >= 0.25 * sign.size, count

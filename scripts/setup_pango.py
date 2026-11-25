@@ -39,6 +39,8 @@ TIMEOUT = httpx.Timeout(30.0, read=120.0)
 DEFAULT_DIR = Path(__file__).resolve().parents[1] / DLL_SUBDIR.parts[0]
 DLL_DIR = DLL_SUBDIR.relative_to(DLL_SUBDIR.parts[0])
 """The DLL folder below the install folder."""
+MARKER = "*\n"
+"""The install folder's ``.gitignore``: ignores itself and marks it as ours."""
 STEPS = (
     ("first run (keyring setup)", "true"),
     ("system update, first pass", "pacman -Syuu --noconfirm"),
@@ -108,6 +110,27 @@ def remove_install(msys: Path) -> None:
         raise SetupError(msg) from error
 
 
+def check_folder(directory: Path) -> None:
+    """Raise ``SetupError`` unless ``directory`` is new, empty or made by us.
+
+    The setup writes a ``.gitignore`` there and removes an old ``msys64/``, so
+    it must never run in a folder that holds anything else.
+    """
+    if not directory.exists():
+        return
+    marker = directory / ".gitignore"
+    if directory.is_dir() and (
+        not any(directory.iterdir())
+        or (marker.is_file() and marker.read_bytes().splitlines() == [b"*"])
+    ):
+        return
+    msg = (
+        f"refusing to install into {directory}: it is not empty and was not made "
+        "by this script (name a new or empty folder)"
+    )
+    raise SetupError(msg)
+
+
 def run_steps(msys: Path, run: Callable[[list[str], dict[str, str]], int]) -> None:
     """Initialize and update the MSYS2 in ``msys``, then install Pango."""
     bash = str(msys / "usr" / "bin" / "bash.exe")
@@ -137,9 +160,10 @@ def setup(
     run: Callable[[list[str], dict[str, str]], int],
 ) -> None:
     """Make sure Pango is installed below ``directory``."""
+    check_folder(directory)
     directory.mkdir(parents=True, exist_ok=True)
     # Self-ignoring: git, ruff and typos skip the folder in any checkout.
-    (directory / ".gitignore").write_text("*\n", encoding="utf-8")
+    (directory / ".gitignore").write_text(MARKER, encoding="utf-8")
     dlls = directory / DLL_DIR
     if (dlls / "libpango-1.0-0.dll").exists() and not force:
         sys.stdout.write(f"Pango is already installed in {dlls} (--force reinstalls)\n")

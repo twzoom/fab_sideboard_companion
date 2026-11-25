@@ -71,7 +71,14 @@ def get(monkeypatch: pytest.MonkeyPatch) -> FakeGet:
     return FakeGet(content)
 
 
+def _mark(directory: Path) -> None:
+    """Write the ``.gitignore`` of a folder the script made."""
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / ".gitignore").write_text("*\n", encoding="utf-8")
+
+
 def _install(directory: Path) -> Path:
+    _mark(directory)
     dll = directory / DLL
     dll.parent.mkdir(parents=True)
     dll.write_bytes(b"old")
@@ -141,11 +148,41 @@ def test_force_reinstalls(tmp_path: Path, get: FakeGet) -> None:
 
 @pytest.mark.usefixtures("windows")
 def test_partial_install_is_removed_first(tmp_path: Path, get: FakeGet) -> None:
+    _mark(tmp_path)
     leftover = tmp_path / "msys64" / "leftover"
     leftover.parent.mkdir()
     leftover.write_bytes(b"old")
     assert setup_pango.main(["--dir", str(tmp_path)], get=get, run=FakeRun()) == 0
     assert not leftover.exists()
+
+
+@pytest.mark.usefixtures("windows")
+@pytest.mark.parametrize("gitignore", [None, "*.pyc\n"])
+@pytest.mark.parametrize("force", [False, True])
+def test_foreign_folder_is_refused(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    get: FakeGet,
+    gitignore: str | None,
+    *,
+    force: bool,
+) -> None:
+    theirs = tmp_path / "msys64" / "theirs"
+    theirs.parent.mkdir()
+    theirs.write_bytes(b"theirs")
+    if gitignore is not None:
+        (tmp_path / ".gitignore").write_text(gitignore, encoding="utf-8")
+    run = FakeRun()
+    argv = ["--dir", str(tmp_path), *(["--force"] if force else [])]
+    assert setup_pango.main(argv, get=get, run=run) == 1
+    assert str(tmp_path.resolve()) in capsys.readouterr().err
+    assert theirs.read_bytes() == b"theirs"
+    if gitignore is None:
+        assert not (tmp_path / ".gitignore").exists()
+    else:
+        assert (tmp_path / ".gitignore").read_text(encoding="utf-8") == gitignore
+    assert get.urls == []
+    assert run.calls == []
 
 
 @pytest.mark.usefixtures("windows")

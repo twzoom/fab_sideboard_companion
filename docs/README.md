@@ -39,7 +39,7 @@ pinned by `data/ocr/model.sha256`, checked before every use. To restore it:
 PDF rendering (WeasyPrint, `pdf` extra) needs the Pango libraries. On Windows install them once:
 
 ```sh
-uv run python scripts/setup_pango.py   # --dir PATH, --force to reinstall
+uv run python scripts/setup_pango.py   # --dir PATH (new or empty, or made by the script), --force to reinstall
 ```
 
 The script downloads a pinned portable MSYS2 base archive from repo.msys2.org, checks its SHA-256, unpacks it into

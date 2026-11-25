@@ -32,6 +32,7 @@ from fab_sideboard_companion.domain.enums import (
     PitchDisplay,
 )
 from fab_sideboard_companion.domain.flags import Flag, FlagLevel
+from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import GENERAL, AddCut, Condition, Rule
 from fab_sideboard_companion.importers import ParsedExports
 from fab_sideboard_companion.importers.fabrary.pdf import (
@@ -40,9 +41,9 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     PdfCardLine,
     SheetColumn,
 )
-from fab_sideboard_companion.store import plans, repo
+from fab_sideboard_companion.store import plans, repo, resolution
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
-from fab_sideboard_companion.ui import services, state, views
+from fab_sideboard_companion.ui import rule_views, services, state, views
 from fab_sideboard_companion.ui.models import DroppedFile, WornState
 from fab_sideboard_companion.ui.screens import deck as deck_screen
 from fab_sideboard_companion.ui.screens import importing, loadout
@@ -53,7 +54,12 @@ if TYPE_CHECKING:
     from types import SimpleNamespace
     from typing import NoReturn
 
-    from streamlit.testing.v1.element_tree import Button
+    from streamlit.testing.v1.element_tree import (
+        Button,
+        Multiselect,
+        Selectbox,
+        TextInput,
+    )
 
     from fab_sideboard_companion.cards.database import CardDatabase
 
@@ -335,7 +341,7 @@ def test_link_held_by_another_hero_offers_only_a_new_deck(
     assert [t.value for t in app.title] == ["Review the new deck"]
     app = click(answer_loadout(app, "Create deck"), "Create deck")
     assert app.success[0].value.startswith("Created Latvia National Championship")
-    assert not app.info
+    assert [i.value for i in app.info] == ["No general rules yet."]
     assert len(app.sidebar.radio(key=state.DECK_RADIO).options) == 2
 
 
@@ -1720,7 +1726,7 @@ def test_card_tags_persist_across_reload(
     assert again.multiselect(key=f"tag_roles_{SINK_RED}").value == ["slow"]
     assert again.checkbox(key=f"tag_core_{STEELBLADE}").value is True
     assert again.multiselect(key=f"tag_roles_{STEELBLADE}").value == []
-    assert [t.label for t in again.tabs] == ["Deck", "Tags"]
+    assert [t.label for t in again.tabs] == ["Deck", "Tags", "Rules"]
 
 
 def test_ranking_move_buttons(
@@ -1936,3 +1942,221 @@ def test_switching_decks_drops_tag_widget_state(
     assert app.text_input(key="opp_new_name").value == ""
     assert "opp_heroes_aggro" not in {m.key for m in app.multiselect}
     assert first != second
+
+
+# --- Rules tab (#19) ----------------------------------------------------------------
+
+
+def draft_rule(
+    deck_id: int, name: str, tag: str = "aggro", cut: CardKey = SINK_RED
+) -> str:
+    """Save a general add/cut rule through the services; return its id."""
+    draft = rule_views.RuleDraft(
+        name=name,
+        opponent_tags=(tag,),
+        actions=(rule_views.AddCutDraft(1, key=cut, add=False),),
+        next_uid=2,
+    )
+    assert services.save_rule(deck_id, draft, None) == ()
+    return services.rules_tab(deck_id)[-1].rule_id
+
+
+def rule_select(app: AppTest, suffix: str) -> Selectbox:
+    """Return the editor's one selectbox whose key ends in ``suffix``."""
+    found = [
+        w
+        for w in app.selectbox
+        if w.key and w.key.startswith("redit_") and w.key.endswith(suffix)
+    ]
+    assert len(found) == 1, (suffix, [w.key for w in app.selectbox])
+    return found[0]
+
+
+def rule_multi(app: AppTest, suffix: str) -> Multiselect:
+    """Return the editor's one multiselect whose key ends in ``suffix``."""
+    found = [
+        w
+        for w in app.multiselect
+        if w.key and w.key.startswith("redit_") and w.key.endswith(suffix)
+    ]
+    assert len(found) == 1, (suffix, [w.key for w in app.multiselect])
+    return found[0]
+
+
+def rule_name(app: AppTest) -> TextInput:
+    """Return the editor's name box."""
+    found = [
+        w
+        for w in app.text_input
+        if w.key and w.key.startswith("redit_") and w.key.endswith("_name")
+    ]
+    assert len(found) == 1, [w.key for w in app.text_input]
+    return found[0]
+
+
+def open_editor(deck_id: int, rule_id: str | None = None) -> AppTest:
+    """Open the deck and the rule editor ("New rule" or Edit of ``rule_id``)."""
+    app = open_deck(deck_id)
+    return click_key(app, "rule_new" if rule_id is None else f"rule_edit_{rule_id}")
+
+
+def press(app: AppTest, label: str) -> AppTest:
+    """Click the one main-area button labeled ``label``."""
+    found = [b for b in app.main.button if b.label == label]
+    assert len(found) == 1, (label, [b.label for b in app.main.button])
+    found[0].click().run()
+    assert not app.exception, app.exception
+    return app
+
+
+def add_rule_action(app: AppTest, kind: str) -> AppTest:
+    """Pick ``kind`` in "Add an action" and press "Add action"."""
+    rule_select(app, "_kind").set_value(kind).run()
+    return press(app, "Add action")
+
+
+def test_create_tag_rule_listed_with_matches_caption(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    services.set_role_tags(deck_id, SINK_RED, ["slow"])
+    services.set_role_tags(deck_id, BLOOD_YELLOW, ["fast"])
+    with get_session(get_engine(services.db_path())) as session:
+        deck = repo.get_deck(session, deck_id)
+        plans.create_matchup(session, deck, Matchup(hero=CardKey(BOLFAR_NAME)))
+        session.commit()
+    first = draft_rule(deck_id, "First", "other")
+    app = add_opp_tag(open_deck(deck_id), "aggro", [BOLFAR_NAME])
+    app = click_key(app, "rule_new")
+    rule_multi(app, "_tags").set_value(["aggro"]).run()
+    app = add_rule_action(app, rule_views.KIND_TAG)
+    rule_select(app, "_cut").set_value("slow").run()
+    rule_select(app, "_add").set_value("fast").run()
+    press(app, "Save rule")
+    rows = services.rules_tab(deck_id)
+    assert rows[0].rule_id == first
+    assert len(rows) == 2
+    caption = "matches 1 hero, 1 with a matchup"
+    assert rows[-1].matches == caption
+    assert caption in [c.value for c in app.caption]
+    with get_session(get_engine(services.db_path())) as session:
+        resolution.resolve_all(
+            session,
+            deck_id,
+            services.library().cards,
+            today=datetime.now(UTC).date(),
+        )
+
+
+def test_edit_rule_keeps_position(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    first = draft_rule(deck_id, "First")
+    second = draft_rule(deck_id, "Second", "fast")
+    app = open_editor(deck_id, first)
+    assert rule_name(app).value == "First"
+    rule_name(app).set_value("Renamed").run()
+    press(app, "Save rule")
+    rows = services.rules_tab(deck_id)
+    assert [r.rule_id for r in rows] == [first, second]
+    assert rows[0].title == "Renamed"
+
+
+def test_reorder_rules_buttons(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    first = draft_rule(deck_id, "First")
+    second = draft_rule(deck_id, "Second", "fast")
+    app = open_deck(deck_id)
+    assert by_key(app, f"rule_up_{first}").disabled
+    assert by_key(app, f"rule_down_{second}").disabled
+    click_key(app, f"rule_down_{first}")
+    assert [r.rule_id for r in services.rules_tab(deck_id)] == [second, first]
+    click_key(app, f"rule_up_{first}")
+    assert [r.rule_id for r in services.rules_tab(deck_id)] == [first, second]
+
+
+def test_delete_rule_dialog(sample_app: None, text_export: Callable[..., str]) -> None:
+    deck_id = saved_deck(text_export())
+    first = draft_rule(deck_id, "First")
+    second = draft_rule(deck_id, "Second", "fast")
+    app = click_key(open_deck(deck_id), f"rule_del_{first}")
+    assert any("can't be undone" in m.value for m in app.markdown)
+    next(b for b in app.button if b.key == "rule_del_cancel").click().run()
+    assert len(services.rules_tab(deck_id)) == 2
+    click_key(app, f"rule_del_{first}")
+    next(b for b in app.button if b.key == "rule_del_confirm").click().run()
+    assert not app.exception, app.exception
+    assert [r.rule_id for r in services.rules_tab(deck_id)] == [second]
+
+
+def test_save_rule_shows_messages(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    app = open_editor(deck_id)
+    rule_name(app).set_value("Typed").run()
+    press(app, "Save rule")
+    text = "\n".join(e.value for e in app.error)
+    assert "Add an opponent tag or a class or talent." in text
+    assert "Add at least one action." in text
+    assert rule_name(app).value == "Typed"
+    assert services.rules_tab(deck_id) == []
+
+
+def test_editor_every_action_kind(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    """One action of each kind; the sample cards have no zone-less modular item.
+
+    The modular action stays unfilled and its message is shown, so the other five
+    kinds are saved after it is removed.
+    """
+    deck_id = saved_deck(text_export())
+    services.set_role_tags(deck_id, SINK_RED, ["slow"])
+    services.set_role_tags(deck_id, BLOOD_YELLOW, ["fast"])
+    app = open_editor(deck_id)
+    rule_multi(app, "_classes").set_value(["warrior"]).run()
+    for kind in rule_views.KIND_TITLES:
+        app = add_rule_action(app, kind)
+    press(app, "Save rule")
+    text = "\n".join(e.value for e in app.error)
+    assert "Action 6 (Modular equipment)" in text
+    add_card = [b.key for b in app.main.button if b.label == "+ card" and b.key]
+    click_key(app, add_card[0])
+    for box in list(app.selectbox):
+        key = box.key or ""
+        if key.endswith(("_card", "_hand1")) and len(box.options) > 1:
+            box.set_value(box.options[1])
+        elif key.endswith("_cut"):
+            box.set_value("slow")
+        elif key.endswith("_add"):
+            box.set_value("fast")
+    app.run()
+    remove = [b.key for b in app.main.button if b.key and b.key.endswith("a6_remove")]
+    click_key(app, remove[0])
+    press(app, "Save rule")
+    assert not [e.value for e in app.error if "Action" in e.value]
+    (row,) = services.rules_tab(deck_id)
+    rule = services.get_rule(deck_id, row.rule_id)
+    assert [type(a).__name__ for a in rule.actions] == [
+        "ConcreteSwap",
+        "TagSwap",
+        "AddCut",
+        "ZoneChange",
+        "HandsChange",
+    ]
+
+
+def test_cancel_editor_saves_nothing(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    app = open_editor(deck_id)
+    rule_name(app).set_value("Nope").run()
+    press(app, "Cancel")
+    assert state.RULE_EDITOR not in app.session_state
+    assert services.rules_tab(deck_id) == []
+    assert "No general rules yet." in [i.value for i in app.info]

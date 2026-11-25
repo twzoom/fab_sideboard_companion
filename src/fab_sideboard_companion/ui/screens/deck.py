@@ -15,6 +15,7 @@ from fab_sideboard_companion.ui.screens import (
     importing,
     loadout,
     matchup_import,
+    rules,
     tags,
 )
 from fab_sideboard_companion.ui.screens.common import (
@@ -308,7 +309,7 @@ def draw_deck(deck_id: int) -> None:
         f"last modified {label(view.modified)}"
     )
     _offer(view.deck_id)
-    deck_tab, tags_tab = st.tabs(["Deck", "Tags"])
+    deck_tab, tags_tab, rules_tab = st.tabs(["Deck", "Tags", "Rules"])
     with deck_tab:
         _settings(view.deck_id, view.name, view.split_mode)
         if view.fabrary_name is not None and view.fabrary_name != view.name:
@@ -334,6 +335,8 @@ def draw_deck(deck_id: int) -> None:
         _zones(view)
     with tags_tab:
         tags.draw(view.deck_id)
+    with rules_tab:
+        rules.draw(view.deck_id)
     if state.get(state.DELETE_OPENED_AT) is not None:
         _delete_dialog(view.deck_id, view.name)
 

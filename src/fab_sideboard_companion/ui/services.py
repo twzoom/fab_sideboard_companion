@@ -624,6 +624,21 @@ def rules_tab(deck_id: int) -> list[rule_views.RuleRowView]:
     return rule_views.rule_rows(rules, tags, heroes, matchup_heroes)
 
 
+def matched_heroes(deck_id: int, draft: rule_views.RuleDraft) -> tuple[str, ...]:
+    """Return the legal heroes the draft's condition matches (for its caption).
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        tags = plans.load_tags(session, deck)
+        heroes = cards.heroes(deck.format)
+    return rule_views.matched_heroes(draft, tags, heroes)
+
+
 def get_rule(deck_id: int, rule_id: str) -> Rule:
     """Return a rule of the deck.
 

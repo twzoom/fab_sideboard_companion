@@ -399,6 +399,35 @@ def move_swap_row(draft: RuleDraft, uid: int, row_uid: int, step: int) -> RuleDr
     )
 
 
+@dataclass(frozen=True)
+class EditorState:
+    """The open rule editor: which rule (``None``: a new one) and its working copy.
+
+    ``counter`` is part of every widget key, so a reopened editor starts from
+    the stored rule and never from an earlier editor's widget values.
+    """
+
+    rule_id: str | None
+    draft: RuleDraft
+    counter: int
+    errors: tuple[str, ...] = ()
+
+
+def impact_text(matchups: Sequence[str], pairs: int) -> str:
+    """Return the delete dialog's sentence about what goes with the rule."""
+    sentence = "It is removed from every matchup"
+    if matchups:
+        sentence += f", including {len(matchups)} where it is switched off"
+    if pairs:
+        what = (
+            "1 acknowledged stacking warning goes"
+            if pairs == 1
+            else f"{pairs} acknowledged stacking warnings go"
+        )
+        sentence += f", and {what} with it"
+    return sentence + ". This can't be undone."
+
+
 # --- Building a rule ---------------------------------------------------------------
 
 

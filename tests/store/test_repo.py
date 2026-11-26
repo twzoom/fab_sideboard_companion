@@ -39,9 +39,12 @@ from fab_sideboard_companion.store.repo import (
     add_version,
     create_deck,
     delete_deck,
+    delete_pdf_layout,
     find_decks_by_link,
     get_deck,
+    get_pdf_layout,
     get_pitch_display,
+    get_print_needs_attention,
     latest_version,
     latest_version_id,
     list_decks,
@@ -50,8 +53,10 @@ from fab_sideboard_companion.store.repo import (
     set_hero,
     set_link,
     set_loadout_choice,
+    set_pdf_layout,
     set_pdf_split_mode,
     set_pitch_display,
+    set_print_needs_attention,
     set_turn_order_default,
     update_deck,
 )
@@ -789,6 +794,75 @@ def test_unknown_stored_pitch_display_reads_as_text(
 def test_pitch_display_must_be_the_enum(session: Session) -> None:
     with pytest.raises(TypeError, match="PitchDisplay"):
         set_pitch_display(session, cast("PitchDisplay", "dots"))
+
+
+def test_pdf_layout_starts_unset(session: Session) -> None:
+    assert get_pdf_layout(session, "full") is None
+    assert get_pdf_layout(session, "compact") is None
+
+
+def test_pdf_layout_set_get_and_overwrite(session: Session) -> None:
+    set_pdf_layout(session, "full", '{"columns": 2}')
+    session.commit()
+    assert get_pdf_layout(session, "full") == '{"columns": 2}'
+    set_pdf_layout(session, "full", "any text")
+    session.commit()
+    assert get_pdf_layout(session, "full") == "any text"
+    assert len(session.exec(select(AppSetting)).all()) == 1
+
+
+def test_pdf_layouts_are_per_version(session: Session) -> None:
+    set_pdf_layout(session, "full", "a")
+    set_pdf_layout(session, "compact", "b")
+    assert get_pdf_layout(session, "full") == "a"
+    assert get_pdf_layout(session, "compact") == "b"
+    names = {row.name for row in session.exec(select(AppSetting))}
+    assert names == {"pdf_layout_full", "pdf_layout_compact"}
+
+
+def test_delete_pdf_layout(session: Session) -> None:
+    delete_pdf_layout(session, "full")
+    set_pdf_layout(session, "full", "a")
+    set_pdf_layout(session, "compact", "b")
+    delete_pdf_layout(session, "full")
+    session.commit()
+    assert get_pdf_layout(session, "full") is None
+    assert get_pdf_layout(session, "compact") == "b"
+
+
+@pytest.mark.parametrize("version", ["", "FULL", "short"])
+def test_pdf_layout_unknown_version_refused(session: Session, version: str) -> None:
+    with pytest.raises(ValueError, match="unknown PDF version"):
+        get_pdf_layout(session, version)
+    with pytest.raises(ValueError, match="unknown PDF version"):
+        set_pdf_layout(session, version, "a")
+    with pytest.raises(ValueError, match="unknown PDF version"):
+        delete_pdf_layout(session, version)
+    assert not session.exec(select(AppSetting)).all()
+
+
+def test_print_needs_attention_defaults_on(session: Session) -> None:
+    assert get_print_needs_attention(session) is True
+
+
+def test_print_needs_attention_round_trip(session: Session) -> None:
+    for on in (False, True):
+        set_print_needs_attention(session, on=on)
+        session.commit()
+        assert get_print_needs_attention(session) is on
+    row = session.exec(select(AppSetting)).one()
+    assert (row.name, row.value) == ("pdf_needs_attention", "true")
+    with pytest.raises(TypeError, match="bool"):
+        set_print_needs_attention(session, on=cast("bool", "false"))
+
+
+def test_print_needs_attention_unknown_value_reads_on(
+    session: Session, caplog: pytest.LogCaptureFixture
+) -> None:
+    session.add(AppSetting(name="pdf_needs_attention", value="maybe"))
+    session.flush()
+    assert get_print_needs_attention(session) is True
+    assert "maybe" in caplog.text
 
 
 def test_set_turn_order_default_saves_and_touches(

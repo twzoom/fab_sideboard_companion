@@ -196,9 +196,9 @@ class DeckVersionCard(SQLModel, table=True):
 class AppSetting(SQLModel, table=True):
     """One app-wide setting: its ``name`` and its ``value`` as a string.
 
-    Not per deck (no deck id). Read and write settings through the repo
-    (``get_pitch_display`` / ``set_pitch_display``), which own the names and
-    turn the strings into typed values.
+    Not per deck (no deck id). Read and write settings through the repo's typed
+    functions (such as ``get_pitch_display`` / ``set_pitch_display``), which
+    own the names.
     """
 
     name: str = Field(primary_key=True)

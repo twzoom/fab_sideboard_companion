@@ -1,6 +1,8 @@
 """Deck repository: create, find, list and delete decks, add and load versions.
 
-Also the app-wide settings (``get_pitch_display`` / ``set_pitch_display``).
+Also the app-wide settings (``get_pitch_display`` / ``set_pitch_display``,
+``get_print_needs_attention`` / ``set_print_needs_attention`` and
+``get_pdf_layout`` / ``set_pdf_layout`` / ``delete_pdf_layout``).
 
 Every function takes the ``Session`` first and never commits: the caller owns
 the transaction (``with get_session() as session: ...; session.commit()``), so
@@ -51,6 +53,12 @@ if TYPE_CHECKING:
 
 PITCH_DISPLAY_SETTING = "pitch_display"
 """``AppSetting.name`` of the pitch display (a ``PitchDisplay`` value)."""
+
+PRINT_NEEDS_ATTENTION_SETTING = "pdf_needs_attention"
+"""``AppSetting.name`` of the PDF's NEEDS ATTENTION switch (``true``/``false``)."""
+
+PDF_LAYOUT_SETTINGS = {"full": "pdf_layout_full", "compact": "pdf_layout_compact"}
+"""``AppSetting.name`` of each saved PDF layout, by PDF version value."""
 
 _LOG = logging.getLogger(__name__)
 
@@ -468,3 +476,74 @@ def set_pitch_display(session: Session, display: PitchDisplay) -> None:
         msg = f"display must be a PitchDisplay, got {display!r}"
         raise TypeError(msg)
     _set_setting(session, PITCH_DISPLAY_SETTING, display.value)
+
+
+def get_print_needs_attention(session: Session) -> bool:
+    """Return whether the PDF prints NEEDS ATTENTION; ``True`` until turned off.
+
+    An unknown stored value is logged and read as ``True``: it is a display
+    choice only.
+    """
+    stored = _setting(session, PRINT_NEEDS_ATTENTION_SETTING)
+    if stored is None or stored == "true":
+        return True
+    if stored == "false":
+        return False
+    _LOG.warning("Unknown NEEDS ATTENTION setting %r, using on", stored)
+    return True
+
+
+def set_print_needs_attention(session: Session, *, on: bool) -> None:
+    """Store whether the PDF prints NEEDS ATTENTION (app-wide); flush, never commit.
+
+    Raises:
+        TypeError: ``on`` is not a ``bool``.
+
+    """
+    if not isinstance(on, bool):
+        msg = f"on must be a bool, got {on!r}"
+        raise TypeError(msg)
+    _set_setting(session, PRINT_NEEDS_ATTENTION_SETTING, "true" if on else "false")
+
+
+def _pdf_layout_name(version: str) -> str:
+    name = PDF_LAYOUT_SETTINGS.get(version)
+    if name is None:
+        msg = f"unknown PDF version {version!r}"
+        raise ValueError(msg)
+    return name
+
+
+def get_pdf_layout(session: Session, version: str) -> str | None:
+    """Return the saved layout of a PDF version, ``None`` when none is saved.
+
+    The text is opaque here (``pdf.settings`` owns its format).
+
+    Raises:
+        ValueError: ``version`` is not ``"full"`` or ``"compact"``.
+
+    """
+    return _setting(session, _pdf_layout_name(version))
+
+
+def set_pdf_layout(session: Session, version: str, layout: str) -> None:
+    """Save the layout of a PDF version (app-wide); flush, never commit.
+
+    Raises:
+        ValueError: ``version`` is not ``"full"`` or ``"compact"``.
+
+    """
+    _set_setting(session, _pdf_layout_name(version), layout)
+
+
+def delete_pdf_layout(session: Session, version: str) -> None:
+    """Forget the saved layout of a PDF version, if any; flush, never commit.
+
+    Raises:
+        ValueError: ``version`` is not ``"full"`` or ``"compact"``.
+
+    """
+    row = session.get(AppSetting, _pdf_layout_name(version))
+    if row is not None:
+        session.delete(row)
+        session.flush()

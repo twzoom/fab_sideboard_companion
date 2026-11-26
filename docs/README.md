@@ -56,6 +56,9 @@ PDF, so it needs Pango.
 `pdf.sheet.build_sheets(results, fmt=, deck_default=, cards=)` turns `store.resolution` results into one
 `MatchupSheet` per printed matchup, sorted by hero. `pdf.settings.PdfSettings.defaults(version)` gives the settings of
 the full-notes or compact version (page size, columns, margins, font sizes, fields, pitch display, marker, footer).
+`PdfSettings.layout_json()` is the saved form of a layout (all but version, pitch display and marker);
+`PdfSettings.from_layout_json(text, version=, pitch_display=, needs_attention=)` reads it back, and
+`pdf.settings.load_layout` (same arguments) gives the version's defaults for `None` or invalid text.
 `pdf.render.fit_pdf(sheets, settings, PrintInfo(deck_name, hero, printed))` is the print step: a `FittedPdf` (`pdf`,
 `page_count`, `font_pt`) on the fewest pages the minimum font size reaches, at the largest size that reaches it. Below
 it: `render_sheets` (one font size, same arguments plus `font_pt=`), `long_matchups` (the matchups longer than a
@@ -87,8 +90,10 @@ migrations (no schema version; no backup is made). After a successful upgrade on
 the new one always among them (older `.bak` files of that database are deleted where possible; a file that is in use
 is skipped and logged; nothing is deleted after a failure).
 
-App-wide settings (for now the pitch display: text or colored dots) live in the same file (`appsetting` table,
-`store.repo.get_pitch_display` / `set_pitch_display`).
+App-wide settings live in the same file (`appsetting` table, `store.repo`): the pitch display, text or colored dots
+(`get_pitch_display` / `set_pitch_display`), whether the PDF prints NEEDS ATTENTION
+(`get_print_needs_attention` / `set_print_needs_attention`, on by default) and the saved PDF layout of each version
+(`get_pdf_layout` / `set_pdf_layout` / `delete_pdf_layout`, JSON text from `PdfSettings.layout_json`).
 
 A deck's sideboard plan is read and written through `store.plans` (same conventions as `store.repo`), as domain
 values: `load_tags`/`save_tags` (`DeckTags`: role tags, core lock, rankings, opponent tags), `save_rule`/

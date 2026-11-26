@@ -17,7 +17,10 @@ from typing import TYPE_CHECKING
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from fab_sideboard_companion.cards.database import CardDataMissingError
+from fab_sideboard_companion.cards.database import (
+    CardDatabase,
+    CardDataMissingError,
+)
 from fab_sideboard_companion.changes.matchup_import import (
     MatchupImportError,
     StaleMatchupImportError,
@@ -42,9 +45,17 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     PdfCardLine,
     SheetColumn,
 )
+from fab_sideboard_companion.pdf.render import FittedPdf
+from fab_sideboard_companion.pdf.settings import (
+    PageSize,
+    PdfSettings,
+    PdfVersion,
+    SheetField,
+)
 from fab_sideboard_companion.store import plans, repo, resolution
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
 from fab_sideboard_companion.ui import (
+    export_views,
     markup,
     matchup_views,
     rule_views,
@@ -56,7 +67,13 @@ from fab_sideboard_companion.ui.models import DroppedFile, WornState
 from fab_sideboard_companion.ui.screens import deck as deck_screen
 from fab_sideboard_companion.ui.screens import importing, loadout
 from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
-from tests.factories import FILLERS, SAMPLE_HERO, SIDE_FILLERS, clean_decklist
+from tests.factories import (
+    FILLERS,
+    SAMPLE_HERO,
+    SIDE_FILLERS,
+    SPARE_HEAD,
+    clean_decklist,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -69,8 +86,6 @@ if TYPE_CHECKING:
         Selectbox,
         TextInput,
     )
-
-    from fab_sideboard_companion.cards.database import CardDatabase
 
 APP = Path(services.__file__).parent / "app.py"
 FABRARY = Path(__file__).parents[1] / "fixtures" / "fabrary"
@@ -2782,3 +2797,344 @@ def test_toggle_hero_rule_off_changes_result(
     assert not app.exception, app.exception
     assert "**Out (1)**" not in markdown_values(app)
     assert services.matchup_rules(deck_id, BRAVO_NAME).hero_rules[0].enabled is False
+
+
+# --- PDF export page (#23) -------------------------------------------------------------
+
+
+def export_deck(clean_db: CardDatabase) -> int:
+    """Save the clean deck with a Ready and a Needs attention matchup."""
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    services.create_matchup(deck_id, BOLFAR_NAME)
+    services.set_short_note(deck_id, BRAVO_NAME, "Block early.")
+    return deck_id
+
+
+def open_export(deck_id: int) -> AppTest:
+    """Open the deck and then its export page."""
+    return click_key(open_deck(deck_id), "mlist_export")
+
+
+def open_export_page(deck_id: int) -> AppTest:
+    """Start the app on the export page (the tab may not offer the button)."""
+    app = AppTest.from_file(str(APP), default_timeout=TIMEOUT)
+    app.session_state[state.OPEN_DECK] = deck_id
+    app.session_state[state.PAGE] = state.Page.PDF_EXPORT
+    app.run()
+    assert not app.exception, app.exception
+    return app
+
+
+def fake_pdf(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the export's print step instant, without Pango."""
+    monkeypatch.setattr(services, "load_weasyprint", lambda: None)
+    monkeypatch.setattr(
+        services, "fit_pdf", lambda *_args: FittedPdf(b"%PDF fake", 2, 8.75)
+    )
+
+
+def use_cards(monkeypatch: pytest.MonkeyPatch, cards: CardDatabase) -> None:
+    """Switch the running app to other card data."""
+    monkeypatch.setattr(
+        services,
+        "library",
+        lambda: services.Library(get_engine(services.db_path()), cards),
+    )
+
+
+def downloads(app: AppTest) -> int:
+    return len(app.get("download_button"))
+
+
+def assert_only_info(app: AppTest, message: str) -> None:
+    """Board F: "Back to deck" and one info box, no form."""
+    assert [i.value for i in app.main.info] == [message]
+    assert [b.key for b in app.main.button] == ["pdf_back"]
+    assert not app.main.radio
+
+
+def test_export_button_opens_export_page(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    app = open_export(export_deck(clean_db))
+    assert app.session_state[state.PAGE] == state.Page.PDF_EXPORT
+    assert [t.value for t in app.title] == ["Gravy · Export PDF"]
+    assert by_key(app, "pdf_back").label == "Back to deck"
+
+
+def test_export_button_disabled_without_matchups(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    app = open_deck(saved_clean_deck(clean_db))
+    button = by_key(app, "mlist_export")
+    assert button.disabled
+    assert button.help == "Create a matchup first."
+
+
+def test_export_page_shows_count_and_app_settings(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    app = open_export(export_deck(clean_db))
+    captions = [c.value for c in app.main.caption]
+    assert (
+        "2 matchups print (1 Needs attention). Archived and Not started heroes "
+        "are left out." in captions
+    )
+    assert (
+        "Pitch: words · NEEDS ATTENTION marker: on. Change these under Settings "
+        "in the sidebar." in captions
+    )
+    assert app.radio(key="pdf_version").value is PdfVersion.FULL
+    assert app.radio(key="pdf_page_size").options == ["Letter", "A4"]
+    assert app.toggle(key="pdf_footer").value is True
+    assert [e.label for e in app.main.expander] == ["Layout"]
+    assert app.number_input(key="pdf_base_font").value == 10.0
+    assert app.number_input(key="pdf_min_font").value == 7.0
+    assert app.number_input(key="pdf_columns").value == 2
+    assert app.number_input(key="pdf_margin").value == 10.0
+    assert [c.label for c in app.main.checkbox] == list(
+        export_views.FIELD_LABELS.values()
+    )
+    assert not by_key(app, "pdf_generate").disabled
+    assert downloads(app) == 0
+
+
+def test_export_setting_change_saved_per_version(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    app = open_export(export_deck(clean_db))
+    app.number_input(key="pdf_columns").set_value(4).run()
+    app.number_input(key="pdf_margin").set_value(2.5).run()
+    app.radio(key="pdf_page_size").set_value(PageSize.A4).run()
+    app.toggle(key="pdf_footer").set_value(False).run()
+    app.checkbox(key="pdf_field_note").uncheck().run()
+    app.radio(key="pdf_version").set_value(PdfVersion.COMPACT).run()
+    assert not app.exception, app.exception
+    assert app.number_input(key="pdf_columns").value == 3
+    assert app.checkbox(key="pdf_field_note").value is True
+    app.radio(key="pdf_version").set_value(PdfVersion.FULL).run()
+    app.run()
+    assert not app.exception, app.exception
+    assert app.number_input(key="pdf_columns").value == 4
+    assert app.number_input(key="pdf_margin").value == 2.5
+    assert app.radio(key="pdf_page_size").value is PageSize.A4
+    assert app.toggle(key="pdf_footer").value is False
+    assert app.checkbox(key="pdf_field_note").value is False
+    saved = services.pdf_settings(PdfVersion.FULL)
+    assert saved.columns == 4
+    assert saved.fields == frozenset(SheetField) - {SheetField.NOTE}
+    assert services.pdf_settings(PdfVersion.COMPACT) == PdfSettings.defaults(
+        PdfVersion.COMPACT
+    )
+
+
+def test_export_refused_change_shows_error_and_keeps_saved(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    app = open_export(export_deck(clean_db))
+    app.number_input(key="pdf_min_font").set_value(11.0).run()
+    assert not app.exception, app.exception
+    (error,) = app.main.expander[0].error
+    assert "must not be larger than the base font size" in error.value
+    assert "This change was not saved" in error.value
+    assert app.session_state["pdf_layout"]
+    assert app.number_input(key="pdf_min_font").value == 7.0
+    assert services.pdf_settings(PdfVersion.FULL).min_font_pt == 7
+    app.number_input(key="pdf_columns").set_value(3).run()
+    assert not app.error
+    assert app.session_state["pdf_layout"]
+
+
+def test_export_reset_to_defaults(clean_app: None, clean_db: CardDatabase) -> None:
+    app = open_export(export_deck(clean_db))
+    app.number_input(key="pdf_columns").set_value(4).run()
+    click_key(app, "pdf_reset")
+    assert app.number_input(key="pdf_columns").value == 2
+    assert services.pdf_settings(PdfVersion.FULL).columns == 2
+
+
+def test_export_back_to_deck_drops_page_state(
+    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
+) -> None:
+    fake_pdf(monkeypatch)
+    app = open_export(export_deck(clean_db))
+    app.radio(key="pdf_version").set_value(PdfVersion.COMPACT).run()
+    click_key(app, "pdf_generate")
+    assert state.PDF_RESULT in app.session_state
+    click_key(app, "pdf_back")
+    assert [t.value for t in app.title] == ["Gravy"]
+    assert state.PDF_RESULT not in app.session_state
+    assert "pdf_version" not in app.session_state
+    click_key(app, "mlist_export")
+    assert app.radio(key="pdf_version").value is PdfVersion.FULL
+    assert downloads(app) == 0
+
+
+def test_export_generate_shows_summary_and_download(
+    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
+) -> None:
+    fake_pdf(monkeypatch)
+    app = open_export(export_deck(clean_db))
+    click_key(app, "pdf_generate")
+    assert [s.value for s in app.main.success] == [
+        markup.plain(
+            "Full notes PDF ready: 2 pages, text at 8.75 pt "
+            "(base 10 pt; shrunk to save a page)."
+        )
+    ]
+    (button,) = app.get("download_button")
+    assert button.proto.label == "Download PDF"
+    assert "Gravy - full notes.pdf" in [c.value for c in app.main.caption]
+    app.run()
+    assert downloads(app) == 1
+
+
+def test_export_result_stale_after_setting_change(
+    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
+) -> None:
+    fake_pdf(monkeypatch)
+    app = open_export(export_deck(clean_db))
+    click_key(app, "pdf_generate")
+    app.sidebar.toggle(key="needs_attention_toggle").set_value(False).run()
+    assert not app.exception, app.exception
+    assert [i.value for i in app.main.info] == [export_views.STALE_MESSAGE]
+    assert downloads(app) == 0
+    assert not app.main.success
+    app.sidebar.toggle(key="needs_attention_toggle").set_value(True).run()
+    assert downloads(app) == 1
+    app.number_input(key="pdf_columns").set_value(3).run()
+    assert [i.value for i in app.main.info] == [export_views.STALE_MESSAGE]
+    assert downloads(app) == 0
+
+
+def test_export_without_pango_shows_error(
+    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
+) -> None:
+    def missing() -> None:
+        msg = "cannot load library"
+        raise OSError(msg)
+
+    monkeypatch.setattr(services, "load_weasyprint", missing)
+    app = open_export(export_deck(clean_db))
+    click_key(app, "pdf_generate")
+    assert [e.value for e in app.main.error] == [services.PDF_UNAVAILABLE_MESSAGE]
+    assert state.PDF_RESULT not in app.session_state
+    assert downloads(app) == 0
+
+
+def test_export_generate_value_error_shows_error(
+    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
+) -> None:
+    def refused(*_args: object) -> NoReturn:
+        raise ValueError(export_views.NOTHING_TO_PRINT)
+
+    monkeypatch.setattr(services, "export_pdf", refused)
+    app = open_export(export_deck(clean_db))
+    click_key(app, "pdf_generate")
+    assert [e.value for e in app.main.error] == [
+        markup.plain(export_views.NOTHING_TO_PRINT)
+    ]
+    assert state.PDF_RESULT not in app.session_state
+
+
+def test_export_page_sage_message(clean_app: None, clean_db: CardDatabase) -> None:
+    app = open_export_page(saved_clean_deck(clean_db, "Young", Format.SAGE))
+    assert_only_info(app, markup.plain(matchup_views.SAGE_MESSAGE))
+
+
+def test_export_page_choice_message(clean_app: None, clean_db: CardDatabase) -> None:
+    # Two heads and one head slot: the default loadout needs a choice.
+    services.open_library()
+    base = clean_decklist(clean_db)
+    crowded = DeckList(
+        base.hero,
+        clean_db,
+        main=base.main,
+        default_loadout={**base.default_loadout, SPARE_HEAD: 1},
+    )
+    with get_session(get_engine(services.db_path())) as session:
+        deck = repo.create_deck(
+            session,
+            name="Crowded",
+            deck_format=Format.CC,
+            decklist=crowded,
+            card_db_version="sample-1",
+        )
+        session.commit()
+        deck_id = deck.id
+    assert deck_id is not None
+    app = open_export_page(deck_id)
+    assert_only_info(app, markup.plain(matchup_views.CHOICE_MESSAGE))
+
+
+def test_export_page_unreadable_decklist(
+    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = export_deck(clean_db)
+    fewer = CardDatabase(
+        {c.key: c for c in clean_db if c.key != FILLERS[0]}, version=clean_db.version
+    )
+    use_cards(monkeypatch, fewer)
+    app = open_export_page(deck_id)
+    assert_only_info(app, export_views.UNREADABLE_MESSAGE)
+
+
+def test_export_page_nothing_prints_disables_generate(
+    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BOLFAR_NAME)
+    # Bolfar turns illegal, as with new card data: the matchup is Archived.
+    cards = {card.key: card for card in clean_db}
+    key = CardKey(BOLFAR_NAME)
+    legality = cards[key].legality | {Format.CC: False}
+    cards[key] = cards[key].model_copy(update={"legality": legality})
+    use_cards(monkeypatch, CardDatabase(cards, version=clean_db.version))
+    app = open_export(deck_id)
+    assert [i.value for i in app.main.info] == [export_views.NOTHING_TO_PRINT]
+    assert by_key(app, "pdf_generate").disabled
+    assert app.radio(key="pdf_version").value is PdfVersion.FULL
+
+
+def test_export_page_without_open_deck_falls_back(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    saved_clean_deck(clean_db)
+    app = AppTest.from_file(str(APP), default_timeout=TIMEOUT)
+    app.session_state[state.PAGE] = state.Page.PDF_EXPORT
+    app.run()
+    assert not app.exception, app.exception
+    assert app.session_state[state.PAGE] == state.Page.HOME
+    assert "pdf_back" not in {b.key for b in app.main.button}
+
+
+def test_needs_attention_switch_saved(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = export_deck(clean_db)
+    app = open_deck(deck_id)
+    toggle = app.sidebar.toggle(key="needs_attention_toggle")
+    assert toggle.label == "Print NEEDS ATTENTION on the PDF"
+    assert toggle.value is True
+    toggle.set_value(False).run()
+    assert not app.exception, app.exception
+    again = open_export(deck_id)
+    assert again.sidebar.toggle(key="needs_attention_toggle").value is False
+    assert any("NEEDS ATTENTION marker: off" in c.value for c in again.main.caption)
+
+
+@pytest.mark.slow
+def test_export_real_pdf_download(clean_app: None, clean_db: CardDatabase) -> None:
+    """Real rendering of both versions (needs Pango)."""
+    app = open_export(export_deck(clean_db))
+    for version, name in (
+        (PdfVersion.FULL, "Gravy - full notes.pdf"),
+        (PdfVersion.COMPACT, "Gravy - compact sheet.pdf"),
+    ):
+        app.radio(key="pdf_version").set_value(version).run()
+        by_key(app, "pdf_generate").click().run(timeout=180)
+        assert not app.exception, app.exception
+        assert not app.error
+        assert downloads(app) == 1
+        made = app.session_state[state.PDF_RESULT]
+        assert made.result.pdf.startswith(b"%PDF")
+        assert made.result.file_name == name

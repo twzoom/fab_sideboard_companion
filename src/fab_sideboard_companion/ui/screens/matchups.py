@@ -1,6 +1,7 @@
 """The deck page's Matchups tab (#20): the matchup list and the Not started heroes.
 
-Keys: ``mlist_open_<hero>``, ``mlist_create_<hero>``, ``mlist_filter``.
+Keys: ``mlist_export``, ``mlist_open_<hero>``, ``mlist_create_<hero>``,
+``mlist_filter``.
 """
 
 import streamlit as st
@@ -69,7 +70,15 @@ def draw(deck_id: int) -> None:
     counts = view.counts
     ready = counts[MatchupStatus.READY]
     attention = counts[MatchupStatus.NEEDS_ATTENTION]
-    st.subheader(f"Matchups ({len(view.rows)})")
+    title_col, export_col = st.columns([5, 1], vertical_alignment="center")
+    title_col.subheader(f"Matchups ({len(view.rows)})")
+    export_col.button(
+        "Export PDF",
+        key="mlist_export",
+        disabled=not view.rows,
+        help=None if view.rows else "Create a matchup first.",
+        on_click=state.open_export,
+    )
     st.caption(f"{ready} ready · {attention} need attention")
     if not view.rows:
         st.caption("No matchups yet. Create one below.")

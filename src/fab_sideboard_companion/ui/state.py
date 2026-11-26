@@ -5,6 +5,7 @@ split edits, loadout picks), never ``Deck`` rows. Widget keys are listed too,
 so callbacks can set them before the widgets are drawn.
 """
 
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -19,6 +20,8 @@ from fab_sideboard_companion.ui.rule_views import EditorState
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.pdf.settings import PdfSettings
+    from fab_sideboard_companion.ui.export_views import ExportResult
     from fab_sideboard_companion.ui.models import Counts
 
 
@@ -34,6 +37,8 @@ class Page(StrEnum):
     """The Fabrary matchup import screen of the open deck (#18)."""
     MATCHUP = "matchup"
     """The page of one matchup of the open deck (#20)."""
+    PDF_EXPORT = "pdf_export"
+    """The PDF export page of the open deck (#23)."""
 
 
 class Flash(StrEnum):
@@ -42,6 +47,15 @@ class Flash(StrEnum):
     SUCCESS = "success"
     INFO = "info"
     TOAST = "toast"
+
+
+@dataclass(frozen=True, slots=True)
+class GeneratedPdf:
+    """The export page's made PDF, with the deck and settings it was made from."""
+
+    result: ExportResult
+    deck_id: int
+    settings: PdfSettings
 
 
 PAGE = "page"
@@ -89,6 +103,12 @@ MATCHUP_DELETE = "mu_delete_open"
 MATCHUP_ERROR_KEY = "mu_error"
 """A refused write of the matchup page, shown once."""
 """Prefix of the matchup page's widget keys (dropped with the page)."""
+PDF_PAGE_PREFIX = "pdf_"
+"""Prefix of the export page's widget and state keys (dropped with the page)."""
+PDF_RESULT = "pdf_result"
+"""The made PDF (``GeneratedPdf``), kept for this page visit only."""
+PDF_ERROR = "pdf_error"
+"""A refused export setting's message, shown once."""
 OPP_RENAMING = "opp_renaming"
 """The opponent tag whose rename form is open, ``None`` for none."""
 OPP_RENAME_ERROR = "opp_rename_error"
@@ -194,6 +214,7 @@ def open_deck(deck_id: int | None) -> None:
         st.session_state.pop(key, None)
     drop_rule_editor()
     drop_matchup_page()
+    drop_pdf_page()
     for key in [k for k in st.session_state if str(k).startswith(_TAG_PREFIXES)]:
         st.session_state.pop(key, None)
     go(Page.HOME)
@@ -218,8 +239,26 @@ def drop_matchup_page() -> None:
 def open_matchup(hero: str) -> None:
     """Show the page of the matchup against ``hero`` (a fresh page state)."""
     drop_matchup_page()
+    drop_pdf_page()
     put(OPEN_MATCHUP, hero)
     go(Page.MATCHUP)
+
+
+def drop_pdf_page() -> None:
+    """Forget the export page: every ``pdf_`` widget and the made PDF."""
+    for key in [k for k in st.session_state if str(k).startswith(PDF_PAGE_PREFIX)]:
+        st.session_state.pop(key, None)
+
+
+def open_export() -> None:
+    """Show the PDF export page of the open deck (a fresh page state)."""
+    drop_pdf_page()
+    go(Page.PDF_EXPORT)
+
+
+def generated_pdf() -> GeneratedPdf | None:
+    """Return the PDF made on this visit of the export page."""
+    return _typed(PDF_RESULT, GeneratedPdf)
 
 
 def rule_editor() -> EditorState | None:
@@ -241,6 +280,7 @@ def drop_flow() -> None:
         st.session_state.pop(key, None)
     drop_rule_editor()
     drop_matchup_page()
+    drop_pdf_page()
 
 
 def matchup_offer(deck_id: int) -> ParsedExports | None:

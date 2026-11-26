@@ -14,6 +14,8 @@ PITCH_CHOICES = {
 }
 """The app-wide pitch display setting's options."""
 
+ATTENTION_TOGGLE = "needs_attention_toggle"
+
 _LIST_HEIGHT = 320
 _ROWS_BEFORE_SCROLL = 5
 
@@ -91,9 +93,14 @@ def _keep_pitch() -> None:
         state.put(state.PITCH_DISPLAY, picked)
 
 
+def _keep_attention() -> None:
+    services.set_print_needs_attention(on=bool(state.get(ATTENTION_TOGGLE)))
+
+
 def _settings() -> None:
     """Draw the app settings (saved in the deck library, for every session)."""
     state.put(PITCH_RADIO, state.get(state.PITCH_DISPLAY) or PitchDisplay.TEXT)
+    state.put(ATTENTION_TOGGLE, services.print_needs_attention())
     with st.expander("Settings"):
         st.radio(
             "Pitch",
@@ -101,4 +108,9 @@ def _settings() -> None:
             format_func=lambda choice: PITCH_CHOICES[choice],
             key=PITCH_RADIO,
             on_change=_keep_pitch,
+        )
+        st.toggle(
+            "Print NEEDS ATTENTION on the PDF",
+            key=ATTENTION_TOGGLE,
+            on_change=_keep_attention,
         )

@@ -12,13 +12,25 @@ from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
-from fab_sideboard_companion.pdf.settings import PdfSettings, PdfVersion, SheetField
+from fab_sideboard_companion.domain.enums import PitchDisplay
+from fab_sideboard_companion.pdf.settings import (
+    PageSize,
+    PdfSettings,
+    PdfVersion,
+    SheetField,
+)
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.pdf.render import FittedPdf
 
 VERSION_LABELS = {PdfVersion.FULL: "Full notes", PdfVersion.COMPACT: "Compact sheet"}
 """Each version's name on the page, in the summary and in the file name."""
+VERSION_CAPTIONS = {
+    PdfVersion.FULL: "Full note (short note when empty)",
+    PdfVersion.COMPACT: "Short notes only",
+}
+"""What each version prints, under its name on the page."""
+PAGE_SIZE_LABELS = {PageSize.LETTER: "Letter", PageSize.A4: "A4"}
 FIELD_LABELS = {
     SheetField.TURN_ORDER: "Turn order",
     SheetField.DECK_SIZE: "Deck size (fat-deck matchups)",
@@ -29,6 +41,9 @@ FIELD_LABELS = {
 """The checkbox label of each part of a matchup block."""
 NOTHING_TO_PRINT = "No matchups to print yet. Create one on the Matchups tab."
 UNREADABLE_MESSAGE = "The PDF can't be made: the decklist can't be read."
+STALE_MESSAGE = (
+    "The settings changed since this PDF was made. Generate it again to download."
+)
 
 _NOT_SAVED = "This change was not saved."
 _FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f-\x9f]')
@@ -90,6 +105,16 @@ def count_text(view: ExportView) -> str:
     if view.needs_attention:
         counted += f" ({view.needs_attention} Needs attention)"
     return f"{counted}. Archived and Not started heroes are left out."
+
+
+def app_settings_text(settings: PdfSettings) -> str:
+    """Return the line naming the app settings the PDF follows."""
+    pitch = "colored dots" if settings.pitch_display is PitchDisplay.DOTS else "words"
+    marker = "on" if settings.needs_attention else "off"
+    return (
+        f"Pitch: {pitch} · NEEDS ATTENTION marker: {marker}. "
+        "Change these under Settings in the sidebar."
+    )
 
 
 def change_setting(settings: PdfSettings, name: str, value: object) -> PdfSettings:

@@ -481,6 +481,12 @@ date and page numbers (it can be switched off).
 Adjustable settings: base font size, minimum font size, column count, margins, page size (Letter, the default, or A4),
 which fields appear, pitch display, the NEEDS ATTENTION marker and the footer.
 
+**Export from the app.** "Export PDF" on the Matchups tab opens an export page: the version, page size and footer, with
+font sizes, columns, margins and the printed fields under "Layout". Settings are saved per version, with "Reset to
+defaults". Pitch display and "Print NEEDS ATTENTION on the PDF" are app settings (in the sidebar's Settings), not part
+of a version. Export is download only: after "Generate PDF" the page shows the page count and font size used, then a
+download button.
+
 ## Tech stack \& architecture
 
 Build the engine as a standalone Python library and put a Streamlit UI on it for v1; a hosted web app can replace the UI

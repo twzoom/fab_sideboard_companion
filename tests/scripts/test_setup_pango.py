@@ -3,6 +3,7 @@
 import hashlib
 import importlib.util
 import io
+import stat
 import sys
 import tarfile
 from pathlib import Path
@@ -144,6 +145,18 @@ def test_force_reinstalls(tmp_path: Path, get: FakeGet) -> None:
     assert len(run.calls) == 4
     assert not dll.exists()  # the old install was removed first
     assert (tmp_path / BASH).is_file()
+
+
+@pytest.mark.usefixtures("windows")
+def test_force_removes_read_only_files(tmp_path: Path, get: FakeGet) -> None:
+    _install(tmp_path)
+    locked = tmp_path / "msys64" / "ucrt64" / "lib" / "read-only.msg"
+    locked.parent.mkdir()
+    locked.write_bytes(b"old")
+    locked.chmod(stat.S_IREAD)  # as MSYS2 unpacks many of its files
+    argv = ["--dir", str(tmp_path), "--force"]
+    assert setup_pango.main(argv, get=get, run=FakeRun()) == 0
+    assert not locked.exists()
 
 
 @pytest.mark.usefixtures("windows")

@@ -12,7 +12,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def _found(monkeypatch: pytest.MonkeyPatch, directory: Path, platform: str) -> None:
+def _found(
+    monkeypatch: pytest.MonkeyPatch, directory: Path | None, platform: str
+) -> None:
     monkeypatch.setattr(sys, "platform", platform)
     monkeypatch.setattr(native, "find_dll_directory", lambda _start: directory)
     # Set first, so monkeypatch also undoes what the code under test sets.
@@ -24,9 +26,19 @@ def _found(monkeypatch: pytest.MonkeyPatch, directory: Path, platform: str) -> N
 def test_finds_dll_directory_in_an_ancestor(tmp_path: Path) -> None:
     dlls = tmp_path / "root" / native.DLL_SUBDIR
     dlls.mkdir(parents=True)
+    (dlls / native.PANGO_DLL).write_bytes(b"stub")
     start = tmp_path / "root" / "a" / "b" / "c"
     start.mkdir(parents=True)
     assert native.find_dll_directory(start) == dlls
+
+
+def test_incomplete_install_does_not_shadow_an_ancestor(tmp_path: Path) -> None:
+    dlls = tmp_path / native.DLL_SUBDIR
+    dlls.mkdir(parents=True)
+    (dlls / native.PANGO_DLL).write_bytes(b"stub")
+    worktree = tmp_path / "worktree"
+    (worktree / native.DLL_SUBDIR).mkdir(parents=True)  # what a failed setup leaves
+    assert native.find_dll_directory(worktree) == dlls
 
 
 def test_no_dll_directory_gives_none(
@@ -46,6 +58,15 @@ def test_configure_sets_variable_on_windows(
     assert os.environ[native.DLL_VARIABLE] == str(tmp_path)
     # First on PATH, once: ahead of any other program's harfbuzz.dll.
     assert os.environ["PATH"] == f"{tmp_path}{os.pathsep}other"
+
+
+def test_configure_changes_nothing_without_a_dll_folder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _found(monkeypatch, None, "win32")
+    native.configure_weasyprint()
+    assert native.DLL_VARIABLE not in os.environ
+    assert os.environ["PATH"] == "other"
 
 
 def test_configure_keeps_existing_value(

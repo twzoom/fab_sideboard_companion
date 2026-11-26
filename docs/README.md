@@ -45,9 +45,9 @@ uv run python scripts/setup_pango.py   # --dir PATH (new or empty, or made by th
 The script downloads a pinned portable MSYS2 base archive from repo.msys2.org, checks its SHA-256, unpacks it into
 the git-ignored `.tools/msys64/`, updates it and installs `mingw-w64-ucrt-x86_64-pango`; nothing is installed
 system-wide. `pdf.native.configure_weasyprint()` (call it before every `import weasyprint`) sets
-`WEASYPRINT_DLL_DIRECTORIES` to the first `.tools/msys64/ucrt64/bin` above the package and puts that folder first
-on the process's `PATH` (else another program's `harfbuzz.dll` there is loaded and rendering crashes), unless the
-variable is already set. Worktrees under the checkout share its install. Linux (and CI) use the apt packages in
+`WEASYPRINT_DLL_DIRECTORIES` to the first `.tools/msys64/ucrt64/bin` above the package that holds the Pango DLL and
+puts that folder first on the process's `PATH` (else another program's `harfbuzz.dll` there is loaded and rendering
+crashes), unless the variable is already set. Worktrees under the checkout share its install. Linux (and CI) use the apt packages in
 `.github/workflows/ci.yml`; macOS uses the system packages from WeasyPrint's docs. The full test suite renders a
 PDF, so it needs Pango.
 

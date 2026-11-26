@@ -18,6 +18,7 @@ import argparse
 import hashlib
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -26,7 +27,7 @@ from typing import TYPE_CHECKING
 
 import httpx
 
-from fab_sideboard_companion.pdf.native import DLL_SUBDIR
+from fab_sideboard_companion.pdf.native import DLL_SUBDIR, PANGO_DLL
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -99,12 +100,25 @@ def extract(archive: Path, directory: Path) -> None:
         raise SetupError(msg) from error
 
 
+def _retry_writable(
+    function: Callable[[str], object], path: str, error: BaseException
+) -> None:
+    """``rmtree`` error handler: make a read-only file writable and try again.
+
+    Windows refuses to delete read-only files, and MSYS2 unpacks many.
+    """
+    if not isinstance(error, PermissionError):
+        raise error
+    Path(path).chmod(stat.S_IWRITE)
+    function(path)
+
+
 def remove_install(msys: Path) -> None:
     """Delete an earlier (complete or partial) MSYS2 folder, if there is one."""
     if not msys.exists():
         return
     try:
-        shutil.rmtree(msys)
+        shutil.rmtree(msys, onexc=_retry_writable)
     except OSError as error:
         msg = f"could not remove {msys} (close running MSYS2 programs): {error}"
         raise SetupError(msg) from error
@@ -165,7 +179,7 @@ def setup(
     # Self-ignoring: git, ruff and typos skip the folder in any checkout.
     (directory / ".gitignore").write_text(MARKER, encoding="utf-8")
     dlls = directory / DLL_DIR
-    if (dlls / "libpango-1.0-0.dll").exists() and not force:
+    if (dlls / PANGO_DLL).exists() and not force:
         sys.stdout.write(f"Pango is already installed in {dlls} (--force reinstalls)\n")
         return
     downloads = directory / "downloads"

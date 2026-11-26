@@ -12,17 +12,21 @@ from pathlib import Path
 DLL_SUBDIR = Path(".tools", "msys64", "ucrt64", "bin")
 """Where the DLLs are, below the folder that holds ``.tools/``."""
 DLL_VARIABLE = "WEASYPRINT_DLL_DIRECTORIES"
+PANGO_DLL = "libpango-1.0-0.dll"
+"""The DLL that shows a folder holds a Pango install."""
 
 
 def find_dll_directory(start: Path) -> Path | None:
     """Return the DLL folder below ``start`` or its nearest ancestor, if any.
+
+    Only a folder holding Pango counts: a failed setup leaves an empty one.
 
     Every ancestor is searched on purpose: an issue worktree
     (``.claude/worktrees/<n>/``) finds the main checkout's ``.tools/``.
     """
     for folder in (start, *start.parents):
         candidate = folder / DLL_SUBDIR
-        if candidate.is_dir():
+        if (candidate / PANGO_DLL).is_file():
             return candidate
     return None
 

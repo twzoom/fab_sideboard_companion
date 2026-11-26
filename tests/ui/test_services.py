@@ -37,12 +37,14 @@ from fab_sideboard_companion.formats.validate import (
     DECKLIST_UNDER_MAX,
 )
 from fab_sideboard_companion.importers import ImportFailedError, ParsedExports
+from fab_sideboard_companion.pdf.render import FittedPdf, PrintInfo
+from fab_sideboard_companion.pdf.settings import PdfSettings, PdfVersion
 from fab_sideboard_companion.store import db as store_db
 from fab_sideboard_companion.store import plans, repo, throwaway_db
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.store.models import DeckVersion
 from fab_sideboard_companion.store.resolution import resolve_all
-from fab_sideboard_companion.ui import rule_views, services, views
+from fab_sideboard_companion.ui import export_views, rule_views, services, views
 from fab_sideboard_companion.ui.models import ChoiceNeeded, DroppedFile, LoadoutView
 from fab_sideboard_companion.ui.options import UsageError
 from tests.factories import FILLERS, SIDE_FILLERS, SPARE_HEAD, clean_decklist
@@ -54,6 +56,7 @@ if TYPE_CHECKING:
     from sqlalchemy import Engine
 
     from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
+    from fab_sideboard_companion.pdf.sheet import MatchupSheet
 
 LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 """The placeholder deck link of the sample card list txt (``conftest``)."""
@@ -1419,3 +1422,271 @@ def test_hero_rule_changes_resolved_matchup(
     assert page.result is not None
     assert page.result.outs == ((1, out_key),)
     assert page.result.ins == ((1, in_key),)
+
+
+# --- PDF export --------------------------------------------------------------------
+
+
+def test_print_needs_attention_round_trip(library: services.Library) -> None:
+    assert services.print_needs_attention() is True
+    services.set_print_needs_attention(on=False)
+    assert services.print_needs_attention() is False
+    services.set_print_needs_attention(on=True)
+    assert services.print_needs_attention() is True
+
+
+@pytest.mark.parametrize("version", list(PdfVersion))
+def test_pdf_settings_default_per_version(
+    library: services.Library, version: PdfVersion
+) -> None:
+    assert services.pdf_settings(version) == PdfSettings.defaults(version)
+
+
+def test_pdf_settings_saved_per_version(library: services.Library) -> None:
+    full = export_views.change_setting(
+        services.pdf_settings(PdfVersion.FULL), "columns", 1
+    )
+    services.save_pdf_settings(full)
+    assert services.pdf_settings(PdfVersion.FULL) == full
+    compact = services.pdf_settings(PdfVersion.COMPACT)
+    assert compact == PdfSettings.defaults(PdfVersion.COMPACT)
+
+
+def test_pdf_settings_follow_app_settings(library: services.Library) -> None:
+    services.save_pdf_settings(services.pdf_settings(PdfVersion.FULL))
+    services.set_pitch_display(PitchDisplay.DOTS)
+    services.set_print_needs_attention(on=False)
+    for version in PdfVersion:
+        found = services.pdf_settings(version)
+        assert found.pitch_display is PitchDisplay.DOTS
+        assert found.needs_attention is False
+
+
+def test_reset_pdf_settings_only_that_version(library: services.Library) -> None:
+    for version in PdfVersion:
+        changed = export_views.change_setting(
+            services.pdf_settings(version), "columns", 1
+        )
+        services.save_pdf_settings(changed)
+    services.set_print_needs_attention(on=False)
+    reset = services.reset_pdf_settings(PdfVersion.FULL)
+    assert reset.columns == PdfSettings.defaults(PdfVersion.FULL).columns
+    assert reset.needs_attention is False
+    assert services.pdf_settings(PdfVersion.FULL) == reset
+    assert services.pdf_settings(PdfVersion.COMPACT).columns == 1
+
+
+def _illegal_in_cc(
+    monkeypatch: pytest.MonkeyPatch, library: services.Library, hero: str
+) -> None:
+    """Make ``hero`` illegal in CC, as new card data could."""
+    cards = {card.key: card for card in library.cards}
+    key = CardKey(hero)
+    legality = cards[key].legality | {Format.CC: False}
+    cards[key] = cards[key].model_copy(update={"legality": legality})
+    changed = CardDatabase(cards, version=library.cards.version)
+    found = services.Library(library.engine, changed)
+    monkeypatch.setattr(services, "library", lambda: found)
+
+
+def _sage_deck(library: services.Library, db: CardDatabase) -> int:
+    with get_session(library.engine) as session:
+        deck = repo.create_deck(
+            session,
+            name="Young",
+            deck_format=Format.SAGE,
+            decklist=DeckList(HERO, db, main={SINK: 2}),
+            card_db_version="sample-1",
+        )
+        deck_id = deck.id
+        session.commit()
+    assert deck_id is not None
+    return deck_id
+
+
+def test_export_view_counts_printed_matchups(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    services.create_matchup(clean_deck, BOLFAR_NAME)
+    services.set_short_note(clean_deck, BRAVO_NAME, "Block early.")
+    assert services.export_view(clean_deck) == export_views.ExportView("Gravy", 2, 1)
+
+
+def test_export_view_leaves_out_archived(
+    monkeypatch: pytest.MonkeyPatch,
+    clean_library: services.Library,
+    clean_deck: int,
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    services.create_matchup(clean_deck, BOLFAR_NAME)
+    _illegal_in_cc(monkeypatch, clean_library, BOLFAR_NAME)
+    view = services.export_view(clean_deck)
+    assert view is not None
+    assert view.matchups == 1
+
+
+def test_export_view_no_matchups(library: services.Library, matchup_deck: int) -> None:
+    assert services.export_view(matchup_deck) == export_views.ExportView("Dori")
+
+
+def test_export_view_sage_message(library: services.Library, db: CardDatabase) -> None:
+    deck_id = _sage_deck(library, db)
+    view = services.export_view(deck_id)
+    assert view == export_views.ExportView(
+        "Young", message="Silver Age matchups come with M4."
+    )
+    with pytest.raises(ValueError, match="Silver Age matchups come with M4"):
+        services.export_pdf(deck_id, PdfSettings.defaults(PdfVersion.FULL))
+
+
+def test_export_view_choice_message(
+    clean_library: services.Library, clean_db: CardDatabase
+) -> None:
+    # Two heads and one head slot: the default loadout needs a choice.
+    with get_session(clean_library.engine) as session:
+        base = clean_decklist(clean_db)
+        crowded = DeckList(
+            base.hero,
+            clean_db,
+            main=base.main,
+            default_loadout={**base.default_loadout, SPARE_HEAD: 1},
+        )
+        deck = repo.create_deck(
+            session,
+            name="Crowded",
+            deck_format=Format.CC,
+            decklist=crowded,
+            card_db_version="sample-1",
+        )
+        session.commit()
+        deck_id = deck.id
+    assert deck_id is not None
+    message = "Pick the default loadout on the Deck tab first."
+    view = services.export_view(deck_id)
+    assert view == export_views.ExportView("Crowded", message=message)
+    with pytest.raises(ValueError, match=message):
+        services.export_pdf(deck_id, PdfSettings.defaults(PdfVersion.FULL))
+
+
+def test_export_view_unreadable_decklist(
+    monkeypatch: pytest.MonkeyPatch,
+    library: services.Library,
+    text_export: Callable[..., str],
+    db: CardDatabase,
+) -> None:
+    deck_id = import_new(text_export())
+    fewer = CardDatabase({c.key: c for c in db if c.key != SINK}, version=db.version)
+    monkeypatch.setattr(
+        services, "library", lambda: services.Library(library.engine, fewer)
+    )
+    assert services.export_view(deck_id) is None
+    with pytest.raises(ValueError, match="the decklist can't be read"):
+        services.export_pdf(deck_id, PdfSettings.defaults(PdfVersion.FULL))
+
+
+def test_export_view_of_a_deleted_deck(library: services.Library) -> None:
+    with pytest.raises(repo.DeckNotFoundError):
+        services.export_view(1)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    ("version", "name"),
+    [
+        (PdfVersion.FULL, "Gravy - full notes.pdf"),
+        (PdfVersion.COMPACT, "Gravy - compact sheet.pdf"),
+    ],
+)
+def test_export_pdf_both_versions(
+    clean_library: services.Library,
+    clean_deck: int,
+    version: PdfVersion,
+    name: str,
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    services.set_short_note(clean_deck, BRAVO_NAME, "Block early.")
+    settings = services.pdf_settings(version)
+    result = services.export_pdf(clean_deck, settings)
+    assert result.pdf.startswith(b"%PDF")
+    assert result.page_count >= 1
+    assert settings.min_font_pt <= result.font_pt <= settings.base_font_pt
+    assert result.file_name == name
+    assert result.summary.startswith(export_views.VERSION_LABELS[version])
+
+
+def test_export_pdf_passes_sheets_settings_and_footer(
+    monkeypatch: pytest.MonkeyPatch,
+    clean_library: services.Library,
+    clean_deck: int,
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    services.create_matchup(clean_deck, BOLFAR_NAME)
+    _illegal_in_cc(monkeypatch, clean_library, BOLFAR_NAME)
+    services.set_print_needs_attention(on=False)
+    calls: list[tuple[list[str], PdfSettings, PrintInfo]] = []
+
+    def fake_fit(
+        sheets: tuple[MatchupSheet, ...], settings: PdfSettings, info: PrintInfo
+    ) -> FittedPdf:
+        calls.append(([sheet.hero for sheet in sheets], settings, info))
+        return FittedPdf(b"%PDF fake", 2, 10)
+
+    monkeypatch.setattr(services, "load_weasyprint", lambda: None)
+    monkeypatch.setattr(services, "fit_pdf", fake_fit)
+    monkeypatch.setattr(services, "today", lambda: dt.date(2026, 11, 25))
+    settings = services.pdf_settings(PdfVersion.FULL)
+    result = services.export_pdf(clean_deck, settings)
+    hero = clean_decklist(clean_library.cards).hero.name
+    info = PrintInfo("Gravy", hero, dt.date(2026, 11, 25))
+    assert calls == [([BRAVO_NAME], settings, info)]
+    assert settings.needs_attention is False
+    assert result == export_views.ExportResult(
+        pdf=b"%PDF fake",
+        page_count=2,
+        font_pt=10,
+        file_name="Gravy - full notes.pdf",
+        summary="Full notes PDF ready: 2 pages, text at 10 pt (base size).",
+    )
+
+
+def test_export_pdf_nothing_to_print(
+    library: services.Library, matchup_deck: int
+) -> None:
+    with pytest.raises(ValueError, match="No matchups to print yet"):
+        services.export_pdf(matchup_deck, PdfSettings.defaults(PdfVersion.FULL))
+
+
+def test_export_pdf_without_pango_raises_readable_error(
+    monkeypatch: pytest.MonkeyPatch,
+    library: services.Library,
+    matchup_deck: int,
+) -> None:
+    def missing() -> None:
+        msg = "cannot load library"
+        raise OSError(msg)
+
+    services.create_matchup(matchup_deck, BRAVO_NAME)
+    monkeypatch.setattr(services, "load_weasyprint", missing)
+    with pytest.raises(services.PdfUnavailableError) as raised:
+        services.export_pdf(matchup_deck, PdfSettings.defaults(PdfVersion.FULL))
+    assert str(raised.value) == services.PDF_UNAVAILABLE_MESSAGE
+    assert isinstance(raised.value.__cause__, OSError)
+
+
+def test_export_pdf_other_oserror_not_wrapped(
+    monkeypatch: pytest.MonkeyPatch,
+    library: services.Library,
+    matchup_deck: int,
+) -> None:
+    error = OSError("no font")
+
+    def failing(*_args: object) -> FittedPdf:
+        raise error
+
+    services.create_matchup(matchup_deck, BRAVO_NAME)
+    monkeypatch.setattr(services, "load_weasyprint", lambda: None)
+    monkeypatch.setattr(services, "fit_pdf", failing)
+    with pytest.raises(OSError, match="no font") as raised:
+        services.export_pdf(matchup_deck, PdfSettings.defaults(PdfVersion.FULL))
+    assert raised.value is error

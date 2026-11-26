@@ -18,6 +18,7 @@ from fab_sideboard_companion.ui.screens import (
     importing,
     matchup,
     matchup_import,
+    pdf_export,
     review,
     sidebar,
 )
@@ -76,6 +77,36 @@ def _draw_matchup() -> None:
     matchup.draw(deck_id, hero)
 
 
+def _draw_pdf_export() -> None:
+    """Draw the PDF export page; without an open deck show the home page."""
+    deck_id = state.open_deck_id()
+    if deck_id is None:
+        state.drop_pdf_page()
+        state.go(Page.HOME)
+        deck.draw_home()
+        return
+    pdf_export.draw(deck_id)
+
+
+def _draw_page() -> None:
+    """Draw the current screen in the main area."""
+    match state.page():
+        case Page.IMPORT:
+            importing.draw()
+        case Page.CHOICE:
+            choice.draw()
+        case Page.REVIEW:
+            review.draw()
+        case Page.MATCHUP_IMPORT:
+            matchup_import.draw()
+        case Page.MATCHUP:
+            _draw_matchup()
+        case Page.PDF_EXPORT:
+            _draw_pdf_export()
+        case Page.HOME:
+            deck.draw_home()
+
+
 def main() -> None:
     """Draw one run of the app."""
     st.set_page_config(page_title="FaB Sideboard Companion", layout="wide")
@@ -94,19 +125,7 @@ def main() -> None:
     state.put(state.PITCH_DISPLAY, services.pitch_display())
     sidebar.draw()
     _flashes()
-    match state.page():
-        case Page.IMPORT:
-            importing.draw()
-        case Page.CHOICE:
-            choice.draw()
-        case Page.REVIEW:
-            review.draw()
-        case Page.MATCHUP_IMPORT:
-            matchup_import.draw()
-        case Page.MATCHUP:
-            _draw_matchup()
-        case Page.HOME:
-            deck.draw_home()
+    _draw_page()
 
 
 if __name__ == "__main__":

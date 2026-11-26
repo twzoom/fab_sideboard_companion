@@ -55,7 +55,11 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   off. The in-memory `engine`/`session` test fixtures live in `tests/conftest.py` (the sync tests use them too).
   App settings (migration `0003`): table `appsetting` (`name` PK, `value` string), app-wide, no deck id.
   Read/write only through typed repo pairs (`get_pitch_display`/`set_pitch_display`, name constant
-  `PITCH_DISPLAY_SETTING`); an unknown stored value is logged and read as the default (display-only settings).
+  `PITCH_DISPLAY_SETTING`; `get_print_needs_attention`/`set_print_needs_attention`, name `pdf_needs_attention`,
+  `true`/`false`, default on); an unknown stored value is logged and read as the default (display-only settings).
+  `get_pdf_layout`/`set_pdf_layout`/`delete_pdf_layout` take the PDF version `full`/`compact` (names
+  `pdf_layout_full`/`pdf_layout_compact`): the JSON is opaque text here, owned and validated by `pdf/settings.py`
+  (`store` never imports `pdf`).
 - Sideboard plans (migration `0004`, repo `store/plans.py`, same session/flush rules as `repo.py`, shared checks in
   `store/_session.py`): tables `roletagrow`, `corecardrow`, `rankingrow` (one row per ranked card, `position` from 0),
   `opponenttagrow` (hero name only: heroes are pitchless), `rulerow`, `matchuprow` (unique per deck + hero, nullable

@@ -13,6 +13,7 @@ imported only when something is laid out: importing this module does not load
 Pango.
 """
 
+import importlib
 import io
 import math
 from dataclasses import dataclass
@@ -216,9 +217,20 @@ def render_html(
     )
 
 
+def load_weasyprint() -> None:
+    """Load WeasyPrint and the Pango libraries (see ``pdf/native.py``).
+
+    Raises:
+        OSError: the libraries can't be loaded.
+
+    """
+    configure_weasyprint()
+    importlib.import_module("weasyprint")
+
+
 def _layout(html: str) -> Document:
     """Lay ``html`` out with WeasyPrint (needs Pango, see ``pdf/native.py``)."""
-    configure_weasyprint()
+    load_weasyprint()
     import weasyprint
 
     return weasyprint.HTML(string=html).render()

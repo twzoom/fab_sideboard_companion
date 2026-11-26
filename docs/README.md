@@ -56,11 +56,16 @@ PDF, so it needs Pango.
 `pdf.sheet.build_sheets(results, fmt=, deck_default=, cards=)` turns `store.resolution` results into one
 `MatchupSheet` per printed matchup, sorted by hero. `pdf.settings.PdfSettings.defaults(version)` gives the settings of
 the full-notes or compact version (page size, columns, margins, font sizes, fields, pitch display, marker, footer).
+`PdfSettings.layout_json()` is the saved form of a layout (all but version, pitch display and marker);
+`PdfSettings.from_layout_json(text, version=, pitch_display=, needs_attention=)` reads it back, and
+`pdf.settings.load_layout` (same arguments) gives the version's defaults for `None` or invalid text.
 `pdf.render.fit_pdf(sheets, settings, PrintInfo(deck_name, hero, printed))` is the print step: a `FittedPdf` (`pdf`,
 `page_count`, `font_pt`) on the fewest pages the minimum font size reaches, at the largest size that reaches it. Below
 it: `render_sheets` (one font size, same arguments plus `font_pt=`), `long_matchups` (the matchups longer than a
 column, which may split), `render_html(..., font_pt=, long=)` and `render_pdf(html)` (bytes and page count). Everything
 that lays out needs Pango; `render_html` does not.
+`pdf.render.load_weasyprint()` loads WeasyPrint and raises `OSError` when Pango can't be loaded. The app's export
+goes through `ui.services` (`export_view`, `export_pdf`, the `pdf_settings` services; view model `ui/export_views.py`).
 
 To check the layout by eye, render both versions of a made-up sideboard plan for a fixture deck (needs the card data):
 
@@ -87,8 +92,10 @@ migrations (no schema version; no backup is made). After a successful upgrade on
 the new one always among them (older `.bak` files of that database are deleted where possible; a file that is in use
 is skipped and logged; nothing is deleted after a failure).
 
-App-wide settings (for now the pitch display: text or colored dots) live in the same file (`appsetting` table,
-`store.repo.get_pitch_display` / `set_pitch_display`).
+App-wide settings live in the same file (`appsetting` table, `store.repo`): the pitch display, text or colored dots
+(`get_pitch_display` / `set_pitch_display`), whether the PDF prints NEEDS ATTENTION
+(`get_print_needs_attention` / `set_print_needs_attention`, on by default) and the saved PDF layout of each version
+(`get_pdf_layout` / `set_pdf_layout` / `delete_pdf_layout`, JSON text from `PdfSettings.layout_json`).
 
 A deck's sideboard plan is read and written through `store.plans` (same conventions as `store.repo`), as domain
 values: `load_tags`/`save_tags` (`DeckTags`: role tags, core lock, rankings, opponent tags), `save_rule`/
@@ -165,4 +172,5 @@ It needs the downloaded card data (`scripts/fetch_cards.py`, see Setup) and open
 when one was made); an upgrade error, a database from a newer app or missing card data stops it with a message.
 "Import or sync a deck" in the sidebar is the one way in: paste Fabrary's card list txt, drop its decklist registration pdf (or the
 Card list txt as a `.txt` file, 2 MB at most), or both. The deck page shows the decklist, deck checks, the default
-loadout, the PDF split mode and "Delete deck" (tab "Deck"), a "Tags" tab: role tags, the core lock and rankings with move buttons and tag rename (every edit saves at once), and a "Rules" tab: the general rules list (new, reorder, edit, delete) with the six action forms. Code layout and gotchas: `src/fab_sideboard_companion/ui/CLAUDE.md`.
+loadout, the PDF split mode and "Delete deck" (tab "Deck"), a "Tags" tab: role tags, the core lock and rankings with move buttons and tag rename (every edit saves at once), and a "Rules" tab: the general rules list (new, reorder, edit, delete) with the six action forms, and a "Matchups" tab whose "Export PDF" opens the export page (version and layout settings,
+generate, then download the PDF). Code layout and gotchas: `src/fab_sideboard_companion/ui/CLAUDE.md`.

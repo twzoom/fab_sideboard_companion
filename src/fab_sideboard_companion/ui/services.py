@@ -11,7 +11,7 @@ ids and the library's plain data (``ParsedExports``, ``DeckChoice``,
 Errors are the library's: ``ImportFailedError``, ``SyncError`` /
 ``StaleSyncError``, ``DeckNotFoundError``, ``DatabaseUpgradeError`` (incl.
 ``UnversionedDatabaseError``), ``DatabaseTooNewError`` and the card data
-errors in ``CARD_DATA_ERRORS``.
+errors in ``CARD_DATA_ERRORS``; the PDF export adds ``PdfUnavailableError``.
 """
 
 import datetime as dt
@@ -46,6 +46,9 @@ from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.formats.validate import validate_deck
 from fab_sideboard_companion.importers import ImportFailedError
 from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
+from fab_sideboard_companion.pdf.render import PrintInfo, fit_pdf, load_weasyprint
+from fab_sideboard_companion.pdf.settings import load_layout
+from fab_sideboard_companion.pdf.sheet import build_sheets
 from fab_sideboard_companion.store import plans, repo, throwaway_db
 from fab_sideboard_companion.store.db import (
     get_engine,
@@ -61,7 +64,13 @@ from fab_sideboard_companion.store.resolution import (
     resolve_all,
     resolve_matchup,
 )
-from fab_sideboard_companion.ui import matchup_views, rule_views, tag_views, views
+from fab_sideboard_companion.ui import (
+    export_views,
+    matchup_views,
+    rule_views,
+    tag_views,
+    views,
+)
 from fab_sideboard_companion.ui.models import (
     Confirmed,
     DeckSummary,
@@ -97,6 +106,8 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.importers import ParsedExports
+    from fab_sideboard_companion.pdf.settings import PdfSettings, PdfVersion
+    from fab_sideboard_companion.pdf.sheet import MatchupSheet
     from fab_sideboard_companion.store.models import Deck
     from fab_sideboard_companion.ui.models import (
         ChoiceNeeded,
@@ -117,6 +128,15 @@ MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 
 CARD_DATA_ERRORS = (CardDataMissingError, CardDataError, LegalityError)
 """Why the card data can't be loaded (the app stops on these)."""
+
+PDF_UNAVAILABLE_MESSAGE = (
+    "The PDF can't be made: WeasyPrint couldn't load its Pango libraries. On "
+    "Windows run `uv run scripts/setup_pango.py` once, then restart the app."
+)
+
+
+class PdfUnavailableError(RuntimeError):
+    """WeasyPrint can't load its Pango libraries (``PDF_UNAVAILABLE_MESSAGE``)."""
 
 
 @dataclass(frozen=True)
@@ -262,6 +282,60 @@ def set_pitch_display(display: PitchDisplay) -> None:
     with _session() as session:
         repo.set_pitch_display(session, display)
         session.commit()
+
+
+def print_needs_attention() -> bool:
+    """Return whether the PDF prints NEEDS ATTENTION (app-wide, stored)."""
+    with _session() as session:
+        return repo.get_print_needs_attention(session)
+
+
+def set_print_needs_attention(*, on: bool) -> None:
+    """Save whether the PDF prints NEEDS ATTENTION."""
+    with _session() as session:
+        repo.set_print_needs_attention(session, on=on)
+        session.commit()
+
+
+def _pdf_settings(session: Session, version: PdfVersion) -> PdfSettings:
+    return load_layout(
+        repo.get_pdf_layout(session, version.value),
+        version=version,
+        pitch_display=repo.get_pitch_display(session),
+        needs_attention=repo.get_print_needs_attention(session),
+    )
+
+
+def pdf_settings(version: PdfVersion) -> PdfSettings:
+    """Return the PDF settings of ``version``.
+
+    The saved layout (the defaults when none is saved or it is invalid), with
+    the app's pitch display and NEEDS ATTENTION switch.
+    """
+    with _session() as session:
+        return _pdf_settings(session, version)
+
+
+def save_pdf_settings(settings: PdfSettings) -> None:
+    """Save the layout of ``settings`` for its version.
+
+    The pitch display and NEEDS ATTENTION values are app settings: not saved.
+    """
+    with _session() as session:
+        repo.set_pdf_layout(session, settings.version.value, settings.layout_json())
+        session.commit()
+
+
+def reset_pdf_settings(version: PdfVersion) -> PdfSettings:
+    """Forget the saved layout of ``version``; return its defaults.
+
+    They carry the app's pitch display and NEEDS ATTENTION switch.
+    """
+    with _session() as session:
+        repo.delete_pdf_layout(session, version.value)
+        settings = _pdf_settings(session, version)
+        session.commit()
+    return settings
 
 
 # --- Decks --------------------------------------------------------------------
@@ -1121,6 +1195,100 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
         fabrary_name=matchup.fabrary_name,
         result=matchup_views.result_view(result, cards, default),
         flags=matchup_views.flag_views(result, pair_acks),
+    )
+
+
+# --- PDF export ---------------------------------------------------------------
+
+
+class _Printed(NamedTuple):
+    """The sheets that print, or the ``message`` why the deck can't be printed."""
+
+    sheets: tuple[MatchupSheet, ...] = ()
+    message: str | None = None
+
+
+def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | None:
+    """Return what prints now, resolved fresh.
+
+    A ``message`` for a Silver Age deck and a default loadout that needs a
+    choice; ``None`` when the decklist can't be read.
+    """
+    if deck.format is Format.SAGE:
+        return _Printed(message=matchup_views.SAGE_MESSAGE)
+    try:
+        results = resolve_all(session, _id(deck.id), cards, today=today())
+        return _Printed(
+            build_sheets(
+                results,
+                fmt=deck.format,
+                deck_default=deck.turn_order_default,
+                cards=cards,
+            )
+        )
+    except NotImplementedError:
+        return _Printed(message=matchup_views.SAGE_MESSAGE)
+    except LoadoutChoiceNeededError:
+        return _Printed(message=matchup_views.CHOICE_MESSAGE)
+    except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+        return None
+
+
+def export_view(deck_id: int) -> export_views.ExportView | None:
+    """Return the export page's view: how many matchups would print.
+
+    A Silver Age deck and a default loadout that needs a choice give a view
+    with a ``message``. ``None`` when the decklist can't be read (like
+    ``matchups_tab``).
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        name = deck.name
+        found = _printed(session, deck, cards)
+    if found is None:
+        return None
+    attention = sum(sheet.needs_attention for sheet in found.sheets)
+    return export_views.ExportView(name, len(found.sheets), attention, found.message)
+
+
+def export_pdf(deck_id: int, settings: PdfSettings) -> export_views.ExportResult:
+    """Resolve the deck's matchups afresh and return their fitted PDF.
+
+    Raises:
+        ValueError: nothing prints, or the deck can't be printed now (the
+            message is meant for the user).
+        PdfUnavailableError: WeasyPrint can't load its Pango libraries.
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        info = PrintInfo(deck.name, deck.hero_name, today())
+        found = _printed(session, deck, cards)
+    if found is None:
+        raise ValueError(export_views.UNREADABLE_MESSAGE)
+    if found.message is not None:
+        raise ValueError(found.message)
+    if not found.sheets:
+        raise ValueError(export_views.NOTHING_TO_PRINT)
+    # Only the library load is guarded: other OSErrors are not about Pango.
+    try:
+        load_weasyprint()
+    except OSError as error:
+        raise PdfUnavailableError(PDF_UNAVAILABLE_MESSAGE) from error
+    fitted = fit_pdf(found.sheets, settings, info)
+    return export_views.ExportResult(
+        pdf=fitted.pdf,
+        page_count=fitted.page_count,
+        font_pt=fitted.font_pt,
+        file_name=export_views.file_name(info.deck_name, settings.version),
+        summary=export_views.summary(fitted, settings),
     )
 
 

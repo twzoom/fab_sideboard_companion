@@ -1,0 +1,146 @@
+"""Pure builders of the PDF export page's texts (no Streamlit).
+
+``services.export_view`` and ``services.export_pdf`` fill ``ExportView`` and
+``ExportResult``; the screen only draws what they hold. ``change_setting`` is
+how the page edits a ``PdfSettings``: a refused change raises a readable
+``ValueError``.
+"""
+
+import re
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from pydantic import ValidationError
+
+from fab_sideboard_companion.domain.enums import PitchDisplay
+from fab_sideboard_companion.pdf.settings import (
+    PageSize,
+    PdfSettings,
+    PdfVersion,
+    SheetField,
+)
+
+if TYPE_CHECKING:
+    from fab_sideboard_companion.pdf.render import FittedPdf
+
+VERSION_LABELS = {PdfVersion.FULL: "Full notes", PdfVersion.COMPACT: "Compact sheet"}
+"""Each version's name on the page, in the summary and in the file name."""
+VERSION_CAPTIONS = {
+    PdfVersion.FULL: "Full note (short note when empty)",
+    PdfVersion.COMPACT: "Short notes only",
+}
+"""What each version prints, under its name on the page."""
+PAGE_SIZE_LABELS = {PageSize.LETTER: "Letter", PageSize.A4: "A4"}
+FIELD_LABELS = {
+    SheetField.TURN_ORDER: "Turn order",
+    SheetField.DECK_SIZE: "Deck size (fat-deck matchups)",
+    SheetField.CARDS: "Card lines",
+    SheetField.EQUIPMENT: "Equipment lines",
+    SheetField.NOTE: "Note",
+}
+"""The checkbox label of each part of a matchup block."""
+NOTHING_TO_PRINT = "No matchups to print yet. Create one on the Matchups tab."
+UNREADABLE_MESSAGE = "The PDF can't be made: the decklist can't be read."
+STALE_MESSAGE = (
+    "The settings changed since this PDF was made. Generate it again to download."
+)
+
+_NOT_SAVED = "This change was not saved."
+_FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f-\x9f]')
+"""What Windows refuses in a file name, and the other control characters."""
+_FALLBACK_NAME = "deck"
+
+
+@dataclass(frozen=True, slots=True)
+class ExportView:
+    """What the export page knows of the deck; ``message`` replaces the form."""
+
+    deck_name: str
+    matchups: int = 0
+    """How many matchups print."""
+    needs_attention: int = 0
+    """How many of the printed matchups need attention."""
+    message: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ExportResult:
+    """A made PDF: its bytes, page count, body font size, file name and summary."""
+
+    pdf: bytes
+    page_count: int
+    font_pt: float
+    file_name: str
+    summary: str
+
+
+def file_name(deck_name: str, version: PdfVersion) -> str:
+    """Return the PDF's file name, "<deck name> - full notes.pdf" or alike.
+
+    Characters Windows refuses become "-" and surrounding spaces and dots are
+    stripped; a name with nothing left is "deck".
+    """
+    name = _FORBIDDEN.sub("-", deck_name).strip(" .") or _FALLBACK_NAME
+    return f"{name} - {VERSION_LABELS[version].lower()}.pdf"
+
+
+def summary(fitted: FittedPdf, settings: PdfSettings) -> str:
+    """Return what was made: the version, its page count and the font size used."""
+    pages = "1 page" if fitted.page_count == 1 else f"{fitted.page_count} pages"
+    base = settings.base_font_pt
+    if fitted.font_pt < base:
+        size = f"{fitted.font_pt:g} pt (base {base:g} pt; shrunk to save a page)"
+    else:
+        size = f"{base:g} pt (base size)"
+    return f"{VERSION_LABELS[settings.version]} PDF ready: {pages}, text at {size}."
+
+
+def count_text(view: ExportView) -> str:
+    """Return how many matchups print, or ``NOTHING_TO_PRINT``."""
+    if view.matchups == 0:
+        return NOTHING_TO_PRINT
+    counted = (
+        "1 matchup prints" if view.matchups == 1 else f"{view.matchups} matchups print"
+    )
+    if view.needs_attention:
+        counted += f" ({view.needs_attention} Needs attention)"
+    return f"{counted}. Archived and Not started heroes are left out."
+
+
+def app_settings_text(settings: PdfSettings) -> str:
+    """Return the line naming the app settings the PDF follows."""
+    pitch = "colored dots" if settings.pitch_display is PitchDisplay.DOTS else "words"
+    marker = "on" if settings.needs_attention else "off"
+    return (
+        f"Pitch: {pitch} · NEEDS ATTENTION marker: {marker}. "
+        "Change these under Settings in the sidebar."
+    )
+
+
+def change_setting(settings: PdfSettings, name: str, value: object) -> PdfSettings:
+    """Return ``settings`` with the field ``name`` set to ``value``, validated.
+
+    ``fields`` takes the whole new ``frozenset`` of ``SheetField``.
+
+    Raises:
+        ValueError: ``name`` is no setting or the new settings are invalid; the
+            message is meant for the user.
+
+    """
+    if name not in PdfSettings.model_fields:
+        msg = f"Unknown PDF setting {name!r}. {_NOT_SAVED}"
+        raise ValueError(msg)
+    changed = settings.model_dump() | {name: value}
+    try:
+        return PdfSettings.model_validate(changed)
+    except ValidationError as error:
+        # The only check of the whole model (no field location) is min <= base.
+        if all(not found["loc"] for found in error.errors()):
+            msg = (
+                f"The minimum font size ({changed['min_font_pt']:g} pt) must not be "
+                f"larger than the base font size ({changed['base_font_pt']:g} pt). "
+                f"{_NOT_SAVED}"
+            )
+        else:
+            msg = f"This value is not valid. {_NOT_SAVED}"
+        raise ValueError(msg) from error

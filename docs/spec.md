@@ -103,7 +103,7 @@ heroes without a matchup appear in a **Not started** list in the UI and never on
 | Status          | Meaning                                                   | On the PDF                                                                              |
 |-----------------|-----------------------------------------------------------|-----------------------------------------------------------------------------------------|
 | Ready           | No errors, no unacknowledged warnings, short note present | Printed                                                                                 |
-| Needs attention | Errors, unacknowledged warnings, or no short note yet     | Printed with a warning marker                                                           |
+| Needs attention | Errors, unacknowledged warnings, or no short note yet     | Printed with a NEEDS ATTENTION marker (an option, on by default)                        |
 | Archived        | Hero not legal in the deck's format                       | Never printed. Restored automatically, with a notice, when the hero becomes legal again |
 
 * **New-hero suggestion:** when a card-database update makes new heroes legal, the tool offers to create their matchups
@@ -449,29 +449,37 @@ The PDF is read between games, after you know the opponent's hero, so it is laid
 the swaps at a glance. It always includes every Ready and Needs attention matchup; only Archived matchups are left out,
 and nothing is dropped to save space.
 
-**Each matchup shows**
+**Each matchup shows**, in this order
 
-* Opponent hero name as the heading, matchups sorted alphabetically.
-* Turn order (First / Second).
-* Cards in and out with counts, then loadout changes (equipment and weapons) on their own line.
-* The short note (compact mode) or the full note (per-page mode).
-* The match-deck size for fat-deck matchups, and a warning marker for Needs attention matchups.
+* Opponent hero name as the heading, matchups sorted alphabetically. A Needs attention matchup has a NEEDS ATTENTION
+  marker after the name (an option, on by default).
+* Turn order (First / Second), and the match-deck size for fat-deck matchups.
+* The changes, one per line, each starting with + or − (no "In" / "Out" labels): added equipment and weapons, added
+  cards, a small separator (only when there are both added and removed lines), removed equipment and weapons, removed
+  cards. Cards always show their count; equipment and weapons only for two or more copies. Equipment and weapons show
+  their icon before the name; deck equipment is listed with the cards, with a count and its icon. A matchup without
+  changes says "No changes".
+* The note, as typed.
 
-**Two layout modes**
+**Two versions**
 
-|            | One per page          | Compact sheet                                          |
-|------------|-----------------------|--------------------------------------------------------|
-| Layout     | One matchup per page  | Matchups flow in columns                               |
-| Notes      | Full note, any length | Short note                                             |
-| Page count | One per matchup       | You set a budget, e.g. one double-sided sheet          |
-| Text size  | Your chosen size      | Shrinks to fit, never below your minimum readable size |
+|          | Full notes                                            | Compact                       |
+|----------|-------------------------------------------------------|-------------------------------|
+| Notes    | Full note (the short note when the full one is empty) | Short note only               |
+| Defaults | 2 columns, 10 pt, minimum 7 pt                        | 3 columns, 9 pt, minimum 6 pt |
 
-**Overflow rule (compact mode).** If every matchup can't fit within the page budget at the minimum font size, the tool
-tells you which matchups overflow and lets you shorten their short notes or raise the page budget. Text is never cut
-off.
+In both, matchups flow in columns, as many per page as fit.
 
-Adjustable settings: base font size, minimum font size, column count, margins, page size (Letter or A4), and which
-fields appear.
+* **Shrink-to-fit.** Each version aims for the fewest pages: the text shrinks from the base size toward the minimum
+  whenever that saves a page, and never goes below the minimum. There is no page limit, and text is never cut off.
+* **Keeping matchups together.** A matchup moves whole to the next column or page. Only one longer than a whole column
+  splits: it fills the rest of the current column and continues in the next.
+
+Pitch is printed as words or as colored dots. Each page has a small footer with the deck name, your hero, the print
+date and page numbers (it can be switched off).
+
+Adjustable settings: base font size, minimum font size, column count, margins, page size (Letter, the default, or A4),
+which fields appear, pitch display, the NEEDS ATTENTION marker and the footer.
 
 ## Tech stack \& architecture
 
@@ -524,7 +532,8 @@ whose output has to stay correct.
 **Optional**
 
 * `typos` as a prek hook, for spelling mistakes in code and notes templates.
-* A small script that renders sample PDFs from fixture decks, for eyeballing layout changes.
+* A small script (`scripts/render_sample_pdfs.py`) that renders sample PDFs of both versions from a fixture deck, for
+  eyeballing layout changes.
 
 ## Fabrary integration
 
@@ -565,7 +574,7 @@ review arrives in M5.
 |--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------|
 | M1 Foundations     | Pinned card database, Fabrary deck import from the card list txt, the decklist registration pdf or both (main/sideboard inferred from the decklist registration pdf), deck store with migrations, CC decklist validation                                                                          | Decks load and validate                                            |
 | M2 Matchups        | All rule types, tags and rankings, core lock, resolution, flags with acknowledge, turn order, statuses, one-time Fabrary matchup import (decklist registration pdf) as concrete swaps                                                                                            | Plans can be built and checked in the UI                           |
-| M3 PDF             | Both layout modes, page budget, overflow handling                                                                                                                                                                                                                 | First tournament use                                               |
+| M3 PDF             | Full-notes and compact versions, shrink-to-fit                                                                                                                                                                                                                    | First tournament use                                               |
 | M4 Silver Age      | SAGE format rules, copy limits and legality checks (an illegal hero's matchup is flagged)                                                                                                                                                                         | SAGE decks supported; archiving and season sit-outs arrive with M5 |
 | M5 Change handling | Outcome-based review for syncs and card-database updates with Follow and Preserve, breaks and fixes, new-hero suggestions, automatic archiving for Living Legend, bans and SAGE season sit-outs, forked decks                                                     | Deck edits and meta shifts are cheap                               |
 | M6 Suggestions     | Rule suggestions from patterns (including after import), turn-order suggestions                                                                                                                                                                                   | Plans get smarter over time                                        |

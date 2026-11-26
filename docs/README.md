@@ -36,6 +36,38 @@ and the model `data/ocr/eng.traineddata` (tessdata_fast 4.1.0, Apache-2.0, 4 MB)
 pinned by `data/ocr/model.sha256`, checked before every use. To restore it:
 `uv run python scripts/fetch_ocr_model.py`.
 
+PDF rendering (WeasyPrint, `pdf` extra) needs the Pango libraries. On Windows install them once:
+
+```sh
+uv run python scripts/setup_pango.py   # --dir PATH (new or empty, or made by the script), --force to reinstall
+```
+
+The script downloads a pinned portable MSYS2 base archive from repo.msys2.org, checks its SHA-256, unpacks it into
+the git-ignored `.tools/msys64/`, updates it and installs `mingw-w64-ucrt-x86_64-pango`; nothing is installed
+system-wide. `pdf.native.configure_weasyprint()` (call it before every `import weasyprint`) sets
+`WEASYPRINT_DLL_DIRECTORIES` to the first `.tools/msys64/ucrt64/bin` above the package that holds the Pango DLL and
+puts that folder first on the process's `PATH` (else another program's `harfbuzz.dll` there is loaded and rendering
+crashes), unless the variable is already set. Worktrees under the checkout share its install. Linux (and CI) use the apt packages in
+`.github/workflows/ci.yml`; macOS uses the system packages from WeasyPrint's docs. The full test suite renders a
+PDF, so it needs Pango.
+
+## Matchup sheets (`pdf/`)
+
+`pdf.sheet.build_sheets(results, fmt=, deck_default=, cards=)` turns `store.resolution` results into one
+`MatchupSheet` per printed matchup, sorted by hero. `pdf.settings.PdfSettings.defaults(version)` gives the settings of
+the full-notes or compact version (page size, columns, margins, font sizes, fields, pitch display, marker, footer).
+`pdf.render.fit_pdf(sheets, settings, PrintInfo(deck_name, hero, printed))` is the print step: a `FittedPdf` (`pdf`,
+`page_count`, `font_pt`) on the fewest pages the minimum font size reaches, at the largest size that reaches it. Below
+it: `render_sheets` (one font size, same arguments plus `font_pt=`), `long_matchups` (the matchups longer than a
+column, which may split), `render_html(..., font_pt=, long=)` and `render_pdf(html)` (bytes and page count). Everything
+that lays out needs Pango; `render_html` does not.
+
+To check the layout by eye, render both versions of a made-up sideboard plan for a fixture deck (needs the card data):
+
+```sh
+uv run --extra pdf python scripts/render_sample_pdfs.py   # out/full.pdf, out/compact.pdf; --out PATH
+```
+
 ## Database
 
 Decks live in one SQLite file, `library.db`, in the OS user data folder (on Windows

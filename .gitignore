@@ -247,6 +247,12 @@ data/cards/VERSION
 # mutmut
 /mutants/
 
+# Sample PDFs (scripts/render_sample_pdfs.py)
+/out/
+
+# Project-local MSYS2 with Pango (scripts/setup_pango.py)
+/.tools/
+
 # OS generated files
 .DS_Store
 .DS_Store?

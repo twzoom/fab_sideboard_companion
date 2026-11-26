@@ -1,0 +1,249 @@
+"""Tests for the HTML of the matchup sheets (no Pango: nothing is laid out)."""
+
+import re
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
+import pytest
+
+from fab_sideboard_companion.domain.enums import PitchDisplay, TurnOrder
+from fab_sideboard_companion.pdf.render import render_html
+from fab_sideboard_companion.pdf.settings import (
+    PageSize,
+    PdfSettings,
+    PdfVersion,
+    SheetField,
+)
+from fab_sideboard_companion.pdf.sheet import MatchupSheet, SheetLine
+from tests.pdf.sheets import (
+    BLANK,
+    BLUE,
+    DAGGER,
+    INFO,
+    PURPLE,
+    RED,
+    ROBE,
+    STAFF,
+    TUNIC,
+    YELLOW,
+)
+
+if TYPE_CHECKING:
+    from syrupy.assertion import SnapshotAssertion
+
+FULL = PdfSettings.defaults(PdfVersion.FULL)
+MINUS = "\N{MINUS SIGN}"
+SHEETS = (
+    replace(
+        BLANK,
+        hero="Kano",
+        turn_order=TurnOrder.SECOND,
+        cards_in=(SheetLine(3, BLUE, ""),),
+        cards_out=(SheetLine(2, RED, ""), SheetLine(1, YELLOW, "")),
+        short_note="Race.",
+        full_note="Race.\nKeep arcane barrier up.",
+        deck_size=62,
+        needs_attention=True,
+    ),
+    replace(BLANK, hero="Bravo", short_note="Never block with fewer than two."),
+    replace(
+        BLANK,
+        hero="Dash",
+        cards_in=(SheetLine(1, PURPLE, ""), SheetLine(1, ROBE, "chest")),
+        full_note="Only adds.",
+    ),
+    replace(
+        BLANK,
+        hero="Katsu",
+        equipment_in=(SheetLine(2, DAGGER, "dagger"),),
+        equipment_out=(SheetLine(1, STAFF, "staff"),),
+        cards_out=(SheetLine(1, RED, ""),),
+        short_note="Block the third card.",
+    ),
+)
+"""A fat deck needing attention, no changes, only adds, equipment and weapons;
+Bravo and Katsu have no full note."""
+CHANGES = replace(
+    BLANK,
+    equipment_in=(SheetLine(1, ROBE, "chest"), SheetLine(2, DAGGER, "dagger")),
+    cards_in=(SheetLine(3, BLUE, ""),),
+    equipment_out=(SheetLine(1, TUNIC, "chest"),),
+    cards_out=(SheetLine(1, RED, ""),),
+)
+_LINE = re.compile(
+    r'<div class="(line(?: equip)?)"><span class="sign">([^<]*)</span>(.*?)</div>'
+)
+
+
+def _html(*sheets: MatchupSheet, settings: PdfSettings = FULL) -> str:
+    return render_html(sheets, settings, INFO)
+
+
+def _body(html: str) -> str:
+    return html.partition("<body>")[2]
+
+
+def _lines(html: str) -> list[tuple[str, str, str]]:
+    """Return class, sign and name (icon removed) of every change line."""
+    return [
+        (classes, sign, re.sub(r"<svg.*?</svg>", "", rest))
+        for classes, sign, rest in _LINE.findall(html)
+    ]
+
+
+def test_full_html_snapshot(snapshot: SnapshotAssertion) -> None:
+    assert render_html(SHEETS, FULL, INFO) == snapshot
+
+
+def test_compact_html_snapshot(snapshot: SnapshotAssertion) -> None:
+    settings = PdfSettings.defaults(PdfVersion.COMPACT).model_copy(
+        update={"pitch_display": PitchDisplay.DOTS}
+    )
+    assert render_html(SHEETS, settings, INFO) == snapshot
+
+
+def test_change_line_order() -> None:
+    html = _html(CHANGES)
+    assert [(sign, name) for _, sign, name in _lines(html)] == [
+        ("+", "Nullrune Robe"),
+        ("+2", "Kunai of Retribution"),
+        ("+3", "Remembrance (blue)"),
+        (MINUS, "Spring Tunic"),
+        (f"{MINUS}1", "Sink Below (red)"),
+    ]
+    assert ord(MINUS) == 0x2212
+    assert (
+        html.index("Remembrance")
+        < html.index('<hr class="sep">')
+        < html.index("Spring Tunic")
+    )
+    assert html.count('<hr class="sep">') == 1
+
+
+@pytest.mark.parametrize(
+    "one_side",
+    [
+        replace(BLANK, cards_in=(SheetLine(1, RED, ""),)),
+        replace(BLANK, equipment_out=(SheetLine(1, ROBE, "chest"),)),
+    ],
+)
+def test_separator_only_with_both_sides(one_side: MatchupSheet) -> None:
+    html = _html(one_side)
+    assert len(_lines(html)) == 1
+    assert '<hr class="sep">' not in html
+
+
+def test_icons_drawn_for_equipment_lines() -> None:
+    plain = _html(replace(BLANK, cards_in=(SheetLine(1, RED, ""),)))
+    assert "<svg" not in plain
+    assert "equip" not in _body(plain)
+    html = _html(
+        replace(
+            BLANK,
+            cards_in=(SheetLine(1, ROBE, "chest"),),
+            equipment_out=(SheetLine(1, TUNIC, "chest"),),
+        )
+    )
+    assert html.count("<svg") == 2
+    assert _lines(html) == [
+        ("line equip", "+1", "Nullrune Robe"),
+        ("line equip", MINUS, "Spring Tunic"),
+    ]
+    for _, _, rest in _LINE.findall(html):
+        assert rest.startswith('<svg class="icon" viewBox="0 0 16 16"')
+
+
+def test_needs_attention_switch() -> None:
+    marker = '<span class="attention">NEEDS ATTENTION</span>'
+    needs = replace(BLANK, needs_attention=True)
+    assert marker in _html(needs)
+    off = FULL.model_copy(update={"needs_attention": False})
+    assert "NEEDS ATTENTION" not in _html(needs, settings=off)
+    assert marker not in _html(BLANK)
+
+
+def test_html_escapes_names_and_notes() -> None:
+    text = "<b>A & B</b>"
+    escaped = "&lt;b&gt;A &amp; B&lt;/b&gt;"
+    one = replace(
+        BLANK,
+        hero=text,
+        cards_in=(SheetLine(1, replace(RED, name=text), ""),),
+        full_note=text,
+    )
+    info = replace(INFO, deck_name=text, hero=text)
+    for display in PitchDisplay:
+        settings = FULL.model_copy(update={"pitch_display": display})
+        html = render_html([one], settings, info)
+        assert "<b>" not in html
+        # Deck name, footer hero, hero heading, card name and note.
+        assert html.count(escaped) == 5
+
+
+def test_hidden_fields_left_out() -> None:
+    settings = FULL.model_copy(
+        update={"fields": frozenset(), "needs_attention": False, "footer": False}
+    )
+    body = _body(render_html(SHEETS, settings, INFO))
+    text = re.sub(r"<[^>]*>", " ", body).split()
+    assert text == [sheet.hero for sheet in SHEETS]
+
+
+def test_hidden_card_or_equipment_lines() -> None:
+    cards = FULL.model_copy(update={"fields": frozenset({SheetField.CARDS})})
+    html = _html(CHANGES, settings=cards)
+    assert [name for *_, name in _lines(html)] == [
+        "Remembrance (blue)",
+        "Sink Below (red)",
+    ]
+    equipment = FULL.model_copy(update={"fields": frozenset({SheetField.EQUIPMENT})})
+    assert len(_lines(_html(CHANGES, settings=equipment))) == 3
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({SheetField.DECK_SIZE}, "Deck 62"),
+        ({SheetField.TURN_ORDER, SheetField.DECK_SIZE}, "Second · Deck 62"),
+        ({SheetField.TURN_ORDER}, "Second"),
+    ],
+)
+def test_meta_line_joins_visible_parts(fields: set[SheetField], expected: str) -> None:
+    settings = FULL.model_copy(update={"fields": frozenset(fields)})
+    one = replace(BLANK, turn_order=TurnOrder.SECOND, deck_size=62)
+    assert f'<div class="meta">{expected}</div>' in _html(one, settings=settings)
+
+
+def test_footer_switch() -> None:
+    on = _html(BLANK)
+    assert '<div class="footer">Test Deck · Test Hero</div>' in on
+    assert "@bottom-left" in on
+    assert "Printed 2026-11-25" in on
+    off = _html(BLANK, settings=FULL.model_copy(update={"footer": False}))
+    assert 'class="footer"' not in off
+    assert "@bottom-" not in off
+    assert "Test Deck" not in off
+
+
+def test_long_class_only_on_given_indexes() -> None:
+    sheets = [BLANK, BLANK, BLANK]
+    html = render_html(sheets, FULL, INFO, long={1})
+    assert re.findall(r"<article [^>]*>", html) == [
+        '<article class="matchup" id="m0">',
+        '<article class="matchup long" id="m1">',
+        '<article class="matchup" id="m2">',
+    ]
+    assert "matchup long" not in _body(_html(*sheets))
+
+
+def test_font_pt_overrides_base() -> None:
+    assert "font-size: 10.0pt; color: #111" in _html(BLANK)
+    html = render_html([BLANK], FULL, INFO, font_pt=7.25)
+    assert "font-size: 7.25pt; color: #111" in html
+    assert "10.0pt" not in html
+
+
+@pytest.mark.parametrize("page_size", list(PageSize))
+def test_page_size_css(page_size: PageSize) -> None:
+    settings = FULL.model_copy(update={"page_size": page_size})
+    assert f"size: {page_size.value};" in _html(BLANK, settings=settings)

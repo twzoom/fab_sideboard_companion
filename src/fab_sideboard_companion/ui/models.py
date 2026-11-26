@@ -115,7 +115,7 @@ class LoadoutLine:
     """One line of a default loadout: a slot group and what it holds.
 
     ``key`` is ``None`` for an empty slot; ``icon`` names the equipment type
-    or weapon subtype (``ui/icons.py``); ``note`` is "2H" for a two-handed
+    or weapon subtype (``domain/icons.py``); ``note`` is "2H" for a two-handed
     weapon.
     """
 

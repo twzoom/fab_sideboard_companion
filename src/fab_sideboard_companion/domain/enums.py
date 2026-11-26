@@ -25,6 +25,15 @@ class Pitch(IntEnum):
     PURPLE = 4  # a single card in the game pitches for 4
 
 
+DOT_COLORS: dict[Pitch, str] = {
+    Pitch.RED: "#d01007",
+    Pitch.YELLOW: "#fff000",
+    Pitch.BLUE: "#1887b9",
+    Pitch.PURPLE: "#be95be",
+}
+"""The pitch dot colors (owner's choice); a pitch's dot count is its value."""
+
+
 class EquipZone(StrEnum):
     """Equipment zone an equipment card occupies (hands are `HandUse`)."""
 

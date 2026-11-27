@@ -152,3 +152,14 @@ def test_missing_browser_message_names_command(tmp_path: Path) -> None:
     message = ui_screenshots.missing_browser_message(tmp_path)
     assert str(tmp_path) in message
     assert "uv run python scripts/ui_screenshots.py install" in message
+
+
+def test_install_empty_browsers_path_counts_as_unset(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(VARIABLE, "")
+    run = FakeRun()
+    assert ui_screenshots.main(["install"], run=run) == 0
+    [(_args, env)] = run.calls
+    assert env[VARIABLE] == str(checkout / ".tools" / "ms-playwright")
+    assert (checkout / ".tools" / ".gitignore").is_file()

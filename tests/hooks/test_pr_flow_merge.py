@@ -92,7 +92,6 @@ def fake(root: Path, monkeypatch: pytest.MonkeyPatch) -> Fake:
     stub.on("branch --list issue/*", out=f"{BRANCH}\n")
     stub.on("rev-parse issue/", out=f"{HEAD}\n")
     stub.on("gh pr list", out=pr_json())
-    stub.on("gh pr diff", out="src/fab_sideboard_companion/domain/cards.py\n")
     stub.on("branch --show-current", out="main\n")
     monkeypatch.setattr(pr_flow.subprocess, "run", stub)
     return stub
@@ -132,23 +131,27 @@ def test_merge_refuses_stale_suite_record(
     assert not fake.ran("gh pr merge")
 
 
-def test_merge_refuses_ui_change(
+def test_merge_allows_ui_and_template_changes(
     fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
-    fake.on("gh pr diff", out="src/fab_sideboard_companion/ui/app.py\n")
-    code, message = run_cmd("merge", "7")
-    assert code == 1
-    assert "ui/app.py" in message
-    assert not fake.ran("gh pr merge")
-
-
-def test_merge_refuses_pdf_template_change(
-    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
-) -> None:
-    fake.on("gh pr diff", out="src/fab_sideboard_companion/pdf/templates/a.html\n")
+    fake.on(
+        "gh pr diff",
+        out="src/fab_sideboard_companion/ui/app.py\n"
+        "src/fab_sideboard_companion/pdf/templates/a.html\n",
+    )
+    fake.then("gh pr list", (0, pr_json(), ""), (0, pr_json("MERGED"), ""))
     code, _message = run_cmd("merge", "7")
-    assert code == 1
-    assert not fake.ran("gh pr merge")
+    assert code == 0
+    assert fake.ran("gh pr merge 12 --squash")
+
+
+def test_merge_does_not_read_the_diff(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.then("gh pr list", (0, pr_json(), ""), (0, pr_json("MERGED"), ""))
+    code, _message = run_cmd("merge", "7")
+    assert code == 0
+    assert not fake.ran("gh pr diff")
 
 
 def test_merge_refuses_failed_checks(

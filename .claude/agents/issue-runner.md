@@ -31,7 +31,9 @@ can't delete the folder on remove. Use `git -C <worktree>`, `uv --directory <wor
      same reviewer verifies once. Still BLOCKING: `QUESTION` with both sides' reasoning and your recommendation.
    Read a review file only for BLOCKING or a `needs-owner` finding (then `QUESTION`). NITs are dropped.
 4. **PR.** `/pr-creation`. For a `merge:auto` issue it ends with `pr_flow.py merge`, which squash-merges and cleans
-   up; for `merge:manual` it ends with the PR open.
+   up; for `merge:manual` it ends with the PR open. A `merge:auto` PR with UI or PDF template changes (trigger in the
+   skill) is first checked by you in the running app and/or a rendered PDF; if the check can't be done or a
+   difference remains, you relabel it `merge:manual` and it ends open.
 
 ## Agents
 
@@ -50,8 +52,9 @@ can't delete the folder on remove. Use `git -C <worktree>`, `uv --directory <wor
 
 - Product and rules questions go to the owner (hand back); small wording and test choices you may decide, and list
   them in the report.
-- Manual steps (captures, UI checks): hand back exact step-by-step instructions. The app is already running for a
-  `merge:manual` PR (`pr_flow.py review <n>`, on a fresh test database): give its link, not a run command.
+- Manual steps (captures, the owner's UI checks): hand back exact step-by-step instructions. The app is already
+  running for a `merge:manual` PR (`pr_flow.py review <n>`, on a fresh test database): give its link, not a run
+  command.
 - Never push to `main`, never force-push. Merge only through `pr_flow.py merge`, only for `merge:auto`.
 - Issues and PRs are public: no real deck links or ids, no personal data from PDF exports.
 
@@ -59,7 +62,10 @@ can't delete the folder on remove. Use `git -C <worktree>`, `uv --directory <wor
 
 Short, since the orchestrator keeps only this; a `QUESTION` still gives every option. Start with one status word:
 - `DONE`: merged (auto) or PR open (manual); give the PR link (manual: and the review app link), plans, review
-  rounds, decisions you made.
+  rounds, decisions you made. A relabeled PR: say it is open for the owner, with the review link and why it was
+  relabeled. Every merged PR that hit the agent check's trigger: which screens or PDFs were compared, against which
+  mockup boards (or the issue's described behavior when there is no mockup), at which head and the result, or that no
+  check was needed because the change has no visible effect.
 - `QUESTION`: what must be decided, the options, your recommendation, where you stopped, and whether the answer
   can change later plans.
 - `FAILED`: the step, the error, the worktree's `git status`, what you'd try next.

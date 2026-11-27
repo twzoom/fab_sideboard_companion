@@ -24,11 +24,6 @@ from typing import Any, NoReturn, TextIO
 
 RECORD = "fab-full-suite-ok"
 MERGE_LABELS = ("merge:auto", "merge:manual")
-# `merge` refuses PRs touching these, whatever the label.
-PROTECTED_PATHS = (
-    "src/fab_sideboard_companion/ui/",
-    "src/fab_sideboard_companion/pdf/templates/",
-)
 NO_CHECKS_WAIT = 120  # seconds to wait for CI to report its first check
 NO_CHECKS_POLL = 10
 APP_START_WAIT = 90  # seconds for the review app to accept connections
@@ -315,10 +310,6 @@ def cmd_merge(root: Path, number: int) -> str:
     record = record_path(wt)
     if not record.is_file() or record.read_text(encoding="utf-8").strip() != head:
         fail("merge", f"no full-suite record for head {head[:8]}: run test first")
-    files = run("gh pr diff", ["gh", "pr", "diff", str(num), "--name-only"], cwd=root)
-    touched = [f for f in files.splitlines() if f.startswith(PROTECTED_PATHS)]
-    if touched:
-        fail("merge", f"PR #{num} touches {touched[0]}: needs the owner (merge:manual)")
     checks_pass(root, num)
     run(
         "gh pr merge",

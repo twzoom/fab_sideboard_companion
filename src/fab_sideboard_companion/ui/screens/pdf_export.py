@@ -1,11 +1,14 @@
-"""The PDF export page (#23): version, layout settings, generate and download.
+"""The PDF export page (#23): version, layout, statistics, generate, download.
 
 Widget keys start with ``pdf_`` (``state.PDF_PAGE_PREFIX``). Every setting saves
 at once through an ``on_change`` callback; each run rewrites the widgets' state
 from the saved settings of the shown version (never ``value=``), so a refused
 value resets by itself. The made PDF lives in session state only, and
-``state.drop_pdf_page()`` pops it with the page.
+``state.drop_pdf_page()`` pops it with the page. The match deck statistics list
+(#72) belongs to the deck, not to a version; its changes save at once too.
 """
+
+from typing import TYPE_CHECKING
 
 import streamlit as st
 
@@ -23,8 +26,19 @@ from fab_sideboard_companion.store.repo import DeckNotFoundError
 from fab_sideboard_companion.ui import export_views, services, state
 from fab_sideboard_companion.ui.screens.common import label, plain
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 VERSION_KEY = "pdf_version"
 LAYOUT_KEY = "pdf_layout"
+STAT_ADD_KEY = "pdf_stat_add"
+_STAT_WIDTHS = (1, 12, 4)
+_STATS_CAPTION = (
+    "Printed in every matchup, right above its note: how many match-deck cards "
+    "have the tag, and their share of that match deck. Arcane barrier and "
+    "spellvoid print the total of the matchup's equipped loadout instead. Saved "
+    "for this deck, both versions."
+)
 _SETTING_KEYS = {
     "page_size": "pdf_page_size",
     "footer": "pdf_footer",
@@ -180,6 +194,94 @@ def _form() -> PdfSettings:
     return settings
 
 
+# --- Match deck statistics -----------------------------------------------------------
+
+
+def _attempt(call: Callable[[], object]) -> None:
+    """Run a statistic list write; a refused one shows a one-time error."""
+    try:
+        call()
+    except (ValueError, IndexError, TypeError) as error:
+        state.put(state.PDF_STATS_ERROR, str(error))
+    except DeckNotFoundError:
+        return  # the page notices the deleted deck on its next draw
+
+
+def _add_stat(deck_id: int) -> None:
+    tag = st.session_state.get(STAT_ADD_KEY)
+    st.session_state[STAT_ADD_KEY] = None
+    if isinstance(tag, str):
+        _attempt(lambda: services.add_stat_tag(deck_id, tag))
+
+
+def _move_stat(deck_id: int, tag: str, index: int) -> None:
+    _attempt(lambda: services.move_stat_tag(deck_id, tag, index))
+
+
+def _remove_stat(deck_id: int, tag: str) -> None:
+    _attempt(lambda: services.remove_stat_tag(deck_id, tag))
+
+
+def _stat_row(deck_id: int, index: int, last: int, row: export_views.StatRow) -> None:
+    number, name, buttons = st.columns(_STAT_WIDTHS, vertical_alignment="center")
+    number.caption(str(index + 1))
+    name.markdown(f"{label(row.label)} `{row.chip}`")
+    if row.total:
+        name.caption("total of the equipped loadout")
+    if row.vanished:
+        printed = "0" if row.total else "0 (0%)"
+        name.caption(f"no card in the deck has this tag now: prints {printed}")
+    with buttons.container(horizontal=True):
+        st.button(
+            "",
+            icon=":material/arrow_upward:",
+            key=f"pdf_stat_up_{row.tag}",
+            help="Move up",
+            disabled=index == 0,
+            on_click=_move_stat,
+            args=(deck_id, row.tag, index - 1),
+        )
+        st.button(
+            "",
+            icon=":material/arrow_downward:",
+            key=f"pdf_stat_down_{row.tag}",
+            help="Move down",
+            disabled=index == last,
+            on_click=_move_stat,
+            args=(deck_id, row.tag, index + 1),
+        )
+        st.button(
+            "",
+            icon=":material/close:",
+            key=f"pdf_stat_del_{row.tag}",
+            help="Remove",
+            on_click=_remove_stat,
+            args=(deck_id, row.tag),
+        )
+
+
+def _statistics(deck_id: int, view: export_views.StatsView) -> None:
+    st.subheader("Match deck statistics")
+    st.caption(_STATS_CAPTION)
+    error = st.session_state.pop(state.PDF_STATS_ERROR, None)
+    if error is not None:
+        st.error(plain(str(error)))
+    last = len(view.rows) - 1
+    for index, row in enumerate(view.rows):
+        _stat_row(deck_id, index, last, row)
+    texts = {option.tag: option.text for option in view.options}
+    st.selectbox(
+        "Add a statistic",
+        list(texts),
+        index=None,
+        format_func=lambda tag: texts.get(tag, tag),
+        placeholder="Pick a tag…",
+        key=STAT_ADD_KEY,
+        on_change=_add_stat,
+        args=(deck_id,),
+    )
+
+
 # --- Generate and download -----------------------------------------------------------
 
 
@@ -199,11 +301,16 @@ def _generate(deck_id: int, settings: PdfSettings) -> None:
     state.put(state.PDF_RESULT, state.GeneratedPdf(result, deck_id, settings))
 
 
-def _download(deck_id: int, settings: PdfSettings) -> None:
+def _download(deck_id: int, settings: PdfSettings, stat_tags: tuple[str, ...]) -> None:
+    """Offer the made PDF while it fits the deck, settings and statistic list."""
     made = state.generated_pdf()
     if made is None:
         return
-    if made.deck_id != deck_id or made.settings != settings:
+    if (
+        made.deck_id != deck_id
+        or made.settings != settings
+        or made.result.stat_tags != stat_tags
+    ):
         st.info(export_views.STALE_MESSAGE)
         return
     st.success(plain(made.result.summary))
@@ -242,6 +349,9 @@ def draw(deck_id: int) -> None:
     else:
         st.caption(export_views.count_text(view))
     settings = _form()
+    stats = services.stats_view(deck_id)
+    if stats is not None:
+        _statistics(deck_id, stats)
     with st.container(horizontal=True):
         generate = st.button(
             "Generate PDF", type="primary", key="pdf_generate", disabled=nothing
@@ -254,4 +364,5 @@ def draw(deck_id: int) -> None:
         )
     if generate:
         _generate(deck_id, settings)
-    _download(deck_id, settings)
+    picked = () if stats is None else tuple(row.tag for row in stats.rows)
+    _download(deck_id, settings, picked)

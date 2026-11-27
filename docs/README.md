@@ -68,7 +68,8 @@ it: `render_sheets` (one font size, same arguments plus `font_pt=`), `long_match
 column, which may split), `render_html(..., font_pt=, long=)` and `render_pdf(html)` (bytes and page count). Everything
 that lays out needs Pango; `render_html` does not.
 `pdf.render.load_weasyprint()` loads WeasyPrint and raises `OSError` when Pango can't be loaded. The app's export
-goes through `ui.services` (`export_view`, `export_pdf`, the `pdf_settings` services; view model `ui/export_views.py`).
+goes through `ui.services` (`export_view`, `export_pdf`, the `pdf_settings` services, `stats_view` and
+`add_stat_tag`/`remove_stat_tag`/`move_stat_tag`; view model `ui/export_views.py`).
 
 To check the layout by eye, render both versions of a made-up sideboard plan for a fixture deck (needs the card data):
 

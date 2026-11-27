@@ -3008,6 +3008,71 @@ def test_export_result_stale_after_setting_change(
     assert downloads(app) == 0
 
 
+def stored_stats(deck_id: int) -> list[str]:
+    view = services.stats_view(deck_id)
+    assert view is not None
+    return [row.tag for row in view.rows]
+
+
+def add_stat(app: AppTest, tag: str) -> AppTest:
+    app.selectbox(key="pdf_stat_add").set_value(tag).run()
+    assert not app.exception, app.exception
+    return app
+
+
+def test_export_page_adds_moves_and_removes_stat_tags(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = export_deck(clean_db)
+    app = open_export(deck_id)
+    assert "Match deck statistics" in [s.value for s in app.main.subheader]
+    add_stat(app, "type:action")
+    assert stored_stats(deck_id) == ["type:action"]
+    assert app.selectbox(key="pdf_stat_add").value is None
+    add_stat(app, "pitch:1")
+    assert stored_stats(deck_id) == ["type:action", "pitch:1"]
+    assert by_key(app, "pdf_stat_up_type:action").disabled
+    assert by_key(app, "pdf_stat_down_pitch:1").disabled
+    click_key(app, "pdf_stat_up_pitch:1")
+    assert stored_stats(deck_id) == ["pitch:1", "type:action"]
+    click_key(app, "pdf_stat_del_type:action")
+    assert stored_stats(deck_id) == ["pitch:1"]
+    click_key(app, "pdf_reset")
+    assert stored_stats(deck_id) == ["pitch:1"]
+
+
+def test_stat_change_makes_generated_pdf_stale(
+    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
+) -> None:
+    fake_pdf(monkeypatch)
+    app = open_export(export_deck(clean_db))
+    click_key(app, "pdf_generate")
+    assert downloads(app) == 1
+    add_stat(app, "pitch:1")
+    assert [i.value for i in app.main.info] == [export_views.STALE_MESSAGE]
+    assert downloads(app) == 0
+    click_key(app, "pdf_generate")
+    assert downloads(app) == 1
+    click_key(app, "pdf_stat_del_pitch:1")
+    assert [i.value for i in app.main.info] == [export_views.STALE_MESSAGE]
+    assert downloads(app) == 0
+
+
+def test_refused_stat_change_shows_error_once(
+    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
+) -> None:
+    def refused(*_args: object) -> NoReturn:
+        msg = "refused"
+        raise ValueError(msg)
+
+    monkeypatch.setattr(services, "add_stat_tag", refused)
+    app = open_export(export_deck(clean_db))
+    add_stat(app, "pitch:1")
+    assert [e.value for e in app.main.error] == ["refused"]
+    app.run()
+    assert not app.error
+
+
 def test_export_without_pango_shows_error(
     monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
 ) -> None:

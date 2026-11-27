@@ -2,6 +2,9 @@
 
 import pytest
 
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.pdf.render import FittedPdf
 from fab_sideboard_companion.pdf.settings import PdfSettings, PdfVersion, SheetField
 from fab_sideboard_companion.ui import export_views
@@ -97,3 +100,81 @@ def test_change_setting_unknown_name() -> None:
 
 def test_field_labels_cover_every_field() -> None:
     assert set(export_views.FIELD_LABELS) == set(SheetField)
+
+
+# --- Match deck statistics (#72) ---------------------------------------------------
+
+SINK = CardKey("Sink Below", Pitch.RED)
+STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
+GONE = CardKey("Blood on Her Hands", Pitch.YELLOW)
+
+
+def stat_tags() -> DeckTags:
+    """Return synced tags of two deck cards and a role tag on a card that left."""
+    tags = (
+        DeckTags()
+        .lock(SINK)
+        .add_role_tag(SINK, "slow")
+        .add_role_tag(STEELBLADE, "Anti Aggro")
+        .add_role_tag(GONE, "gone")
+    )
+    return tags.sync_rankings(
+        {
+            SINK: frozenset(
+                {"pitch:1", "kw:arcane-barrier", "kw:arcane-barrier-1", "kw:ward-x"}
+            ),
+            STEELBLADE: frozenset({"pitch:2", "kw:spellvoid-x", "cost:1"}),
+        }
+    )
+
+
+def test_stats_view_rows_in_saved_order() -> None:
+    picked = ("slow", "pitch:1", "core", "kw:arcane-barrier")
+    rows = export_views.stats_view(picked, stat_tags()).rows
+    row = export_views.StatRow
+    barrier = "kw:arcane-barrier"
+    assert rows == (
+        row("slow", "slow", "custom", total=False, vanished=False),
+        row("pitch:1", "red", "pitch:1", total=False, vanished=False),
+        row("core", "core", "core", total=False, vanished=False),
+        row(barrier, "arcane barrier", barrier, total=True, vanished=False),
+    )
+
+
+def test_stats_view_marks_vanished_tag() -> None:
+    picked = ("cost:3", "kw:spellvoid", "gone", "pitch:1")
+    rows = export_views.stats_view(picked, stat_tags()).rows
+    assert [row.vanished for row in rows] == [True, True, True, False]
+
+
+def test_stats_view_options_exclude_picked_and_follow_ranking_order() -> None:
+    view = export_views.stats_view(("pitch:1", "slow"), stat_tags())
+    assert [option.tag for option in view.options] == [
+        "core",
+        "Anti Aggro",
+        "gone",
+        "pitch:2",
+        "cost:1",
+        "kw:arcane-barrier",
+        "kw:ward-x",
+    ]
+
+
+def test_stats_view_offers_core_and_role_tags() -> None:
+    view = export_views.stats_view((), stat_tags())
+    texts = {option.tag: option.text for option in view.options}
+    assert texts["core"] == "core · 1 card"
+    assert texts["Anti Aggro"] == "Anti Aggro · custom · 1 card"
+    assert texts["gone"] == "gone · custom · 0 cards"
+    assert texts["pitch:1"] == "red (pitch:1) · 1 card"
+
+
+def test_stats_view_offers_totals_without_numbered_forms() -> None:
+    view = export_views.stats_view((), stat_tags())
+    texts = {option.tag: option.text for option in view.options}
+    assert texts["kw:arcane-barrier"] == (
+        "arcane barrier (kw:arcane-barrier) · loadout total"
+    )
+    assert "kw:arcane-barrier-1" not in texts
+    assert "kw:spellvoid-x" not in texts
+    assert texts["kw:ward-x"] == "ward X (kw:ward-x) · 1 card"

@@ -505,9 +505,10 @@ matchup and both versions.
 
 **Export from the app.** "Export PDF" on the Matchups tab opens an export page: the version, page size and footer, with
 font sizes, columns, margins and the printed fields under "Layout". Settings are saved per version, with "Reset to
-defaults". Pitch display and "Print NEEDS ATTENTION on the PDF" are app settings (in the sidebar's Settings), not part
-of a version. Export is download only: after "Generate PDF" the page shows the page count and font size used, then a
-download button.
+defaults". "Match deck statistics" picks the deck's statistic tags and their order (saved at once, for both versions;
+"Reset to defaults" leaves them). Pitch display and "Print NEEDS ATTENTION on the PDF" are app settings (in the
+sidebar's Settings), not part of a version. Export is download only: after "Generate PDF" the page shows the page count
+and font size used, then a download button.
 
 ## Tech stack \& architecture
 

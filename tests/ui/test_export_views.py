@@ -178,3 +178,16 @@ def test_stats_view_offers_totals_without_numbered_forms() -> None:
     assert "kw:arcane-barrier-1" not in texts
     assert "kw:spellvoid-x" not in texts
     assert texts["kw:ward-x"] == "ward X (kw:ward-x) · 1 card"
+
+
+def test_stat_row_captions() -> None:
+    def captions(*, total: bool, vanished: bool) -> tuple[str, ...]:
+        row = export_views.StatRow("t", "t", "t", total=total, vanished=vanished)
+        return row.captions
+
+    total = "total of the equipped loadout"
+    gone = "no card in the deck has this tag now: prints"
+    assert captions(total=False, vanished=False) == ()
+    assert captions(total=True, vanished=False) == (total,)
+    assert captions(total=False, vanished=True) == (f"{gone} 0 (0%)",)
+    assert captions(total=True, vanished=True) == (total, f"{gone} 0")

@@ -226,11 +226,8 @@ def _stat_row(deck_id: int, index: int, last: int, row: export_views.StatRow) ->
     number, name, buttons = st.columns(_STAT_WIDTHS, vertical_alignment="center")
     number.caption(str(index + 1))
     name.markdown(f"{label(row.label)} `{row.chip}`")
-    if row.total:
-        name.caption("total of the equipped loadout")
-    if row.vanished:
-        printed = "0" if row.total else "0 (0%)"
-        name.caption(f"no card in the deck has this tag now: prints {printed}")
+    for text in row.captions:
+        name.caption(text)
     with buttons.container(horizontal=True):
         st.button(
             "",

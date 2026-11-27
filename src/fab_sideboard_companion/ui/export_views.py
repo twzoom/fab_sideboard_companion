@@ -99,6 +99,17 @@ class StatRow:
     vanished: bool
     """Whether no card of the decklist has the tag now."""
 
+    @property
+    def captions(self) -> tuple[str, ...]:
+        """Return the notes shown under the label (none for an ordinary row)."""
+        found = []
+        if self.total:
+            found.append("total of the equipped loadout")
+        if self.vanished:
+            printed = "0" if self.total else "0 (0%)"
+            found.append(f"no card in the deck has this tag now: prints {printed}")
+        return tuple(found)
+
 
 @dataclass(frozen=True, slots=True)
 class StatOption:

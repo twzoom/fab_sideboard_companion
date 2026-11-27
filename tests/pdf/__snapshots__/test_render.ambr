@@ -37,7 +37,7 @@
   .sheet { columns: 3; column-gap: 14px; column-rule: 0.5px solid #ccc; column-fill: auto; }
   .matchup { break-inside: avoid; overflow-wrap: anywhere; margin: 0 0 0.9em; padding-bottom: 0.5em; border-bottom: 0.5px solid #bbb; }
   .matchup.long { break-inside: auto; }
-  .matchup.long h2, .matchup.long .meta { break-after: avoid; }
+  .matchup.long h2, .matchup.long .meta, .matchup.long .stats { break-after: avoid; }
   h2 { font-size: 1.3em; margin: 0 0 0.15em; line-height: 1.15; }
   .meta { font-size: 0.92em; color: #333; margin-bottom: 0.2em; }
   .attention { display: inline-block; font-size: 0.7em; font-weight: 700; letter-spacing: 0.04em; border: 1.2px solid #111; border-radius: 3px; padding: 0 0.35em; vertical-align: 0.25em; margin-left: 0.4em; }
@@ -47,6 +47,7 @@
   .sep { width: 4em; border: 0; border-top: 0.6px solid #777; margin: 0.25em 0; }
   .none { color: #444; font-style: italic; line-height: 1.3; }
   .icon { width: 1em; height: 1em; vertical-align: -0.15em; margin-right: 0.25em; }
+  .stats { margin-top: 0.3em; font-size: 0.92em; color: #333; line-height: 1.3; }
   .note { margin-top: 0.3em; line-height: 1.3; white-space: pre-wrap; }
   .dot { display: inline-block; width: 0.62em; height: 0.62em; border-radius: 50%; margin-left: 0.12em; border: 0.06em solid rgba(0,0,0,.6); vertical-align: 0.02em; }
   .pitch-1 { background: #d01007; }
@@ -131,7 +132,7 @@
   .sheet { columns: 2; column-gap: 14px; column-rule: 0.5px solid #ccc; column-fill: auto; }
   .matchup { break-inside: avoid; overflow-wrap: anywhere; margin: 0 0 0.9em; padding-bottom: 0.5em; border-bottom: 0.5px solid #bbb; }
   .matchup.long { break-inside: auto; }
-  .matchup.long h2, .matchup.long .meta { break-after: avoid; }
+  .matchup.long h2, .matchup.long .meta, .matchup.long .stats { break-after: avoid; }
   h2 { font-size: 1.3em; margin: 0 0 0.15em; line-height: 1.15; }
   .meta { font-size: 0.92em; color: #333; margin-bottom: 0.2em; }
   .attention { display: inline-block; font-size: 0.7em; font-weight: 700; letter-spacing: 0.04em; border: 1.2px solid #111; border-radius: 3px; padding: 0 0.35em; vertical-align: 0.25em; margin-left: 0.4em; }
@@ -141,6 +142,7 @@
   .sep { width: 4em; border: 0; border-top: 0.6px solid #777; margin: 0.25em 0; }
   .none { color: #444; font-style: italic; line-height: 1.3; }
   .icon { width: 1em; height: 1em; vertical-align: -0.15em; margin-right: 0.25em; }
+  .stats { margin-top: 0.3em; font-size: 0.92em; color: #333; line-height: 1.3; }
   .note { margin-top: 0.3em; line-height: 1.3; white-space: pre-wrap; }
   .dot { display: inline-block; width: 0.62em; height: 0.62em; border-radius: 50%; margin-left: 0.12em; border: 0.06em solid rgba(0,0,0,.6); vertical-align: 0.02em; }
   .pitch-1 { background: #d01007; }

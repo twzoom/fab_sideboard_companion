@@ -1650,6 +1650,32 @@ def test_export_pdf_passes_sheets_settings_and_footer(
     )
 
 
+def test_export_pdf_prints_stat_tags(
+    monkeypatch: pytest.MonkeyPatch,
+    clean_library: services.Library,
+    clean_deck: int,
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    with get_session(clean_library.engine) as session:
+        deck = repo.get_deck(session, clean_deck)
+        plans.save_stat_tags(session, deck, ("type:action", "kw:arcane-barrier"))
+        session.commit()
+    printed: list[tuple[MatchupSheet, ...]] = []
+
+    def fake_fit(sheets: tuple[MatchupSheet, ...], *_args: object) -> FittedPdf:
+        printed.append(sheets)
+        return FittedPdf(b"%PDF fake", 1, 10)
+
+    monkeypatch.setattr(services, "load_weasyprint", lambda: None)
+    monkeypatch.setattr(services, "fit_pdf", fake_fit)
+    services.export_pdf(clean_deck, services.pdf_settings(PdfVersion.FULL))
+    ((sheet,),) = printed
+    assert [(s.tag, s.count, s.percent) for s in sheet.stats] == [
+        ("type:action", 60, 100),
+        ("kw:arcane-barrier", 0, None),
+    ]
+
+
 def test_export_pdf_nothing_to_print(
     library: services.Library, matchup_deck: int
 ) -> None:

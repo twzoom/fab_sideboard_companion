@@ -85,6 +85,7 @@ def resolve(cards: CardDatabase, matchup: Matchup, *rules: Rule) -> MatchupResul
         engine_matchup.open_flags(resolved, matchup, frozenset()),
         engine_matchup.matchup_status(resolved, matchup, frozenset()),
         start,
+        DeckTags(),
     )
 
 
@@ -104,6 +105,7 @@ def synthetic(
         engine_matchup.open_flags(resolved, matchup, pairs),
         engine_matchup.matchup_status(resolved, matchup, pairs),
         start,
+        DeckTags(),
     )
 
 

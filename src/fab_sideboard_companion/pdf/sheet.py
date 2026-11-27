@@ -5,6 +5,9 @@ against a hero that is not legal (or banned) in the deck's format are archived
 and left out. Changes are the difference to the start configuration: card lines
 from the match deck (deck equipment is a deck card), equipment lines from the
 loadout. Lines keep card keys, so the template formats pitch and draws icons.
+
+Statistics (``TagStat``) follow the deck's statistic list: copies of the match
+deck that have a tag, or the loadout's total of arcane barrier or spellvoid.
 """
 
 from collections import Counter
@@ -13,11 +16,15 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.enums import MatchupStatus
 from fab_sideboard_companion.domain.icons import icon_for
+from fab_sideboard_companion.domain.loadout_totals import loadout_total
+from fab_sideboard_companion.domain.tag_stats import is_total_stat, stat_label
+from fab_sideboard_companion.domain.tags import KEYWORD
+from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.formats.rules import CC_RULES
 from fab_sideboard_companion.pdf.settings import PdfVersion
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import CardKey
@@ -39,6 +46,22 @@ class SheetLine:
 
 
 @dataclass(frozen=True, slots=True)
+class TagStat:
+    """One statistic of a matchup.
+
+    ``count`` copies of the match deck have ``tag``, ``percent`` of its size.
+    ``percent`` None marks a loadout total: ``count`` is its number and
+    ``unresolved_x`` how many unknown X come on top.
+    """
+
+    tag: str
+    label: str
+    count: int
+    percent: int | None
+    unresolved_x: int = 0
+
+
+@dataclass(frozen=True, slots=True)
 class MatchupSheet:
     """What one matchup block prints; the line tuples are sorted by card key.
 
@@ -56,6 +79,7 @@ class MatchupSheet:
     full_note: str
     deck_size: int | None
     needs_attention: bool
+    stats: tuple[TagStat, ...] = ()
 
     def note(self, version: PdfVersion) -> str:
         """Return the note ``version`` prints; ``""`` when there is none.
@@ -85,8 +109,41 @@ def _lines(counts: Counter[CardKey], cards: CardDatabase) -> tuple[SheetLine, ..
     return tuple(lines)
 
 
+def percent(count: int, size: int) -> int:
+    """Return ``count`` of ``size`` in whole percent, halves up; 0 for size 0."""
+    return (200 * count + size) // (2 * size) if size else 0
+
+
+def _stats(
+    result: MatchupResult, stat_tags: Sequence[str], cards: CardDatabase
+) -> tuple[TagStat, ...]:
+    """Return the statistics of ``stat_tags`` for the resolved configuration."""
+    if not stat_tags:
+        return ()
+    config = result.resolved.config
+    tagged = [
+        (result.tags.tags_for(key, inferred_tags(cards.get(key))), copies)
+        for key, copies in config.match_deck.items()
+    ]
+    equipped = [cards.get(key) for key in config.loadout.items]
+    size = config.match_deck_count
+    stats: list[TagStat] = []
+    for tag in stat_tags:
+        label = stat_label(tag)
+        if is_total_stat(tag):
+            total = loadout_total(tag.removeprefix(f"{KEYWORD}:"), equipped)
+            stats.append(TagStat(tag, label, total.number, None, total.unresolved_x))
+        else:
+            count = sum(copies for tags, copies in tagged if tag in tags)
+            stats.append(TagStat(tag, label, count, percent(count, size)))
+    return tuple(stats)
+
+
 def _sheet(
-    result: MatchupResult, deck_default: TurnOrder, cards: CardDatabase
+    result: MatchupResult,
+    deck_default: TurnOrder,
+    cards: CardDatabase,
+    stat_tags: Sequence[str],
 ) -> MatchupSheet:
     matchup = result.matchup
     start = result.start
@@ -107,6 +164,7 @@ def _sheet(
         full_note=matchup.full_note,
         deck_size=size if fat else None,
         needs_attention=result.status is MatchupStatus.NEEDS_ATTENTION,
+        stats=_stats(result, stat_tags, cards),
     )
 
 
@@ -116,18 +174,22 @@ def build_sheets(
     fmt: Format,
     deck_default: TurnOrder,
     cards: CardDatabase,
+    stat_tags: Sequence[str] = (),
 ) -> tuple[MatchupSheet, ...]:
     """Return the sheets of ``results``, sorted by hero name (ignoring case).
 
     A matchup whose hero is not legal in ``fmt`` (or is banned) is left out.
+    ``stat_tags`` is the deck's statistic list; each sheet gets one ``TagStat``
+    per entry, in that order.
 
     Raises:
-        UnknownCardError: a changed card is missing from ``cards``.
+        UnknownCardError: a changed card, or with ``stat_tags`` a match-deck or
+            equipped card, is missing from ``cards``.
 
     """
     legal = {hero.key for hero in cards.heroes(fmt)}
     sheets = (
-        _sheet(result, deck_default, cards)
+        _sheet(result, deck_default, cards, stat_tags)
         for result in results
         if result.matchup.hero in legal
     )

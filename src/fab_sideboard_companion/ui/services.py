@@ -1224,6 +1224,7 @@ def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | No
                 fmt=deck.format,
                 deck_default=deck.turn_order_default,
                 cards=cards,
+                stat_tags=plans.load_stat_tags(session, deck),
             )
         )
     except NotImplementedError:

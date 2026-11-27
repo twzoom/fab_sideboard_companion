@@ -77,6 +77,9 @@ class MatchupResult:
     start: Configuration
     """The default configuration the matchup started from (same for every
     matchup of one call): Out and In are the match deck's difference to it."""
+    tags: DeckTags
+    """The deck's tags with synced rankings (``current_tags``; the same value for
+    every matchup of one call)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,6 +161,7 @@ def _resolve(
         open_flags=engine_matchup.open_flags(resolved, matchup, plan.pair_acks),
         status=engine_matchup.matchup_status(resolved, matchup, plan.pair_acks),
         start=plan.start,
+        tags=plan.tags,
     )
 
 

@@ -15,10 +15,17 @@ from fab_sideboard_companion.domain.enums import (
 from fab_sideboard_companion.domain.icons import icon_for
 from fab_sideboard_companion.domain.loadout import Loadout
 from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.tags import CORE, DeckTags
 from fab_sideboard_companion.engine.config import Configuration
 from fab_sideboard_companion.engine.matchup import ResolvedMatchup
 from fab_sideboard_companion.pdf.settings import PdfVersion
-from fab_sideboard_companion.pdf.sheet import MatchupSheet, SheetLine, build_sheets
+from fab_sideboard_companion.pdf.sheet import (
+    MatchupSheet,
+    SheetLine,
+    TagStat,
+    build_sheets,
+    percent,
+)
 from fab_sideboard_companion.store.resolution import MatchupResult
 from tests.factories import (
     FILLERS,
@@ -39,6 +46,16 @@ ANOTHOS = CardKey("Anothos")
 TEKLO_HEAD = CardKey("Teklo Base Head")
 EVO = CardKey("Evo Battery Pack", Pitch.YELLOW)
 
+STAT_HERO = CardKey("Stat Hero")
+GO_RED = CardKey("Go", Pitch.RED)
+GO_BLUE = CardKey("Go", Pitch.BLUE)
+PLAIN = CardKey("Plain", Pitch.RED)
+GO_PACK = CardKey("Go Pack", Pitch.YELLOW)
+GO_HELM = CardKey("Go Helm")
+VOID_HELM = CardKey("Void Helm")
+BARRIER_ROBE = CardKey("Barrier Robe")
+GO_DEMI = CardKey("Go Demi")
+
 
 @pytest.fixture
 def cards(card_db: CardDatabase) -> CardDatabase:
@@ -57,6 +74,7 @@ def result(
     start: Configuration | None = None,
     now: Configuration | None = None,
     status: MatchupStatus = MatchupStatus.READY,
+    tags: DeckTags | None = None,
 ) -> MatchupResult:
     """Build a result by hand (the engine is not involved)."""
     start = start or deck({})
@@ -66,6 +84,7 @@ def result(
         (),
         status,
         start,
+        tags or DeckTags(),
     )
 
 
@@ -167,3 +186,139 @@ def test_note_full_falls_back_to_short(
     assert (found.short_note, found.full_note) == (short, full)
     assert found.note(PdfVersion.FULL) == printed_full
     assert found.note(PdfVersion.COMPACT) == printed_compact
+
+
+@pytest.fixture
+def stat_cards() -> CardDatabase:
+    """Return a hero, deck cards, equipment and a Demi-Hero with keywords."""
+    action = frozenset({"action"})
+    go = frozenset({"go-again"})
+    head = frozenset({"equipment", "head"})
+    loud = go | {"arcane-barrier-5"}
+    made = [
+        make_card(
+            STAT_HERO.name, Pitch.WHITE, types=frozenset({"hero"}), keywords=loud
+        ),
+        make_card(GO_RED.name, GO_RED.pitch, types=action, keywords=loud),
+        make_card(GO_BLUE.name, GO_BLUE.pitch, types=action, keywords=go),
+        make_card(PLAIN.name, PLAIN.pitch, types=action),
+        make_card(
+            GO_PACK.name,
+            GO_PACK.pitch,
+            types=frozenset({"action", "equipment"}),
+            keywords=go,
+        ),
+        make_card(
+            GO_HELM.name,
+            Pitch.WHITE,
+            types=head,
+            keywords=go | {"arcane-barrier-1"},
+        ),
+        make_card(
+            VOID_HELM.name,
+            Pitch.WHITE,
+            types=head,
+            keywords=frozenset({"arcane-barrier-2", "spellvoid-x"}),
+        ),
+        make_card(
+            BARRIER_ROBE.name,
+            Pitch.WHITE,
+            types=frozenset({"equipment", "chest"}),
+            keywords=frozenset({"arcane-barrier-1"}),
+        ),
+        make_card(
+            GO_DEMI.name, Pitch.WHITE, types=frozenset({"demi-hero"}), keywords=loud
+        ),
+    ]
+    return CardDatabase({card.key: card for card in made})
+
+
+def stat_sheet(
+    db: CardDatabase,
+    stat_tags: tuple[str, ...],
+    counts: Mapping[CardKey, int],
+    loadout: Loadout | None = None,
+    *,
+    tags: DeckTags | None = None,
+) -> MatchupSheet:
+    found = result(Matchup(hero=STAT_HERO), now=deck(counts, loadout), tags=tags)
+    (only,) = build_sheets(
+        [found],
+        fmt=Format.CC,
+        deck_default=TurnOrder.FIRST,
+        cards=db,
+        stat_tags=stat_tags,
+    )
+    return only
+
+
+def counted(found: MatchupSheet) -> list[tuple[str, int, int | None]]:
+    return [(stat.tag, stat.count, stat.percent) for stat in found.stats]
+
+
+def test_stats_count_copies_in_match_deck(stat_cards: CardDatabase) -> None:
+    tag = ("kw:go-again",)
+    before = stat_sheet(stat_cards, tag, {GO_RED: 3, PLAIN: 7})
+    assert counted(before) == [("kw:go-again", 3, 30)]
+    # The deck-equipment card counts; the equipped helm, like the hero and the
+    # Demi-Hero in the card data, is not in the match deck.
+    swapped = stat_sheet(
+        stat_cards,
+        tag,
+        {GO_RED: 3, GO_BLUE: 2, GO_PACK: 1, PLAIN: 4},
+        Loadout(head=GO_HELM),
+    )
+    assert swapped.stats == (TagStat("kw:go-again", "go again", 6, 60),)
+
+
+def test_stats_use_role_and_core_tags(stat_cards: CardDatabase) -> None:
+    tags = DeckTags().add_role_tag(PLAIN, "finisher").lock(GO_RED).lock(PLAIN)
+    found = stat_sheet(
+        stat_cards, ("finisher", CORE), {GO_RED: 1, GO_BLUE: 1, PLAIN: 2}, tags=tags
+    )
+    assert counted(found) == [("finisher", 2, 50), (CORE, 3, 75)]
+
+
+def test_stats_percent_of_fat_deck_size(stat_cards: CardDatabase) -> None:
+    found = stat_sheet(stat_cards, ("kw:go-again",), {GO_RED: 16, PLAIN: 48})
+    assert found.deck_size == 64
+    assert counted(found) == [("kw:go-again", 16, 25)]
+
+
+def test_stats_zero_for_missing_tag(stat_cards: CardDatabase) -> None:
+    found = stat_sheet(stat_cards, ("gone", "kw:go-again"), {PLAIN: 3})
+    assert counted(found) == [("gone", 0, 0), ("kw:go-again", 0, 0)]
+
+
+def test_stats_keep_list_order(stat_cards: CardDatabase) -> None:
+    order = ("pitch:1", "kw:spellvoid", "kw:go-again", "type:action")
+    found = stat_sheet(stat_cards, order, {GO_RED: 1})
+    assert tuple(stat.tag for stat in found.stats) == order
+    labels = [stat.label for stat in found.stats]
+    assert labels == ["red", "spellvoid", "go again", "action"]
+    assert stat_sheet(stat_cards, (), {GO_RED: 1}).stats == ()
+
+
+@pytest.mark.parametrize(
+    ("count", "size", "expected"),
+    [(1, 60, 2), (1, 200, 1), (18, 60, 30), (1, 3, 33), (60, 60, 100), (0, 0, 0)],
+)
+def test_percent_rounds_half_up(count: int, size: int, expected: int) -> None:
+    assert percent(count, size) == expected
+
+
+def test_stats_total_over_equipped_loadout_only(stat_cards: CardDatabase) -> None:
+    tags = ("kw:arcane-barrier", "kw:spellvoid")
+    # The hero, the deck card and the unequipped ``VOID_HELM`` add nothing.
+    default = Loadout(head=GO_HELM, chest=BARRIER_ROBE)
+    before = stat_sheet(stat_cards, tags, {GO_RED: 3}, default)
+    assert before.stats == (
+        TagStat("kw:arcane-barrier", "arcane barrier", 2, None),
+        TagStat("kw:spellvoid", "spellvoid", 0, None),
+    )
+    swapped = Loadout(head=VOID_HELM, chest=BARRIER_ROBE)
+    after = stat_sheet(stat_cards, tags, {GO_RED: 3}, swapped)
+    assert after.stats == (
+        TagStat("kw:arcane-barrier", "arcane barrier", 3, None),
+        TagStat("kw:spellvoid", "spellvoid", 0, None, 1),
+    )

@@ -131,8 +131,8 @@ cases too). Per issue, the orchestrator runs an `issue-planner`, then an `issue-
 - Every new test folder needs an `__init__.py` with a docstring (ruff D104). Annotation-only imports go under
   `if TYPE_CHECKING:` (ruff TC003; safe, 3.15 annotations are lazy).
 - Hero text that changes deckbuilding or slots lives in small tables (`domain/hero_restrictions.py`,
-  `domain/hero_slots.py`) with a slow test checking the phrase in the downloaded card data. Crouching Tiger is
-  Ephemeral: use Goldfin Harpoon as the pitchless deck card in tests.
+  `domain/hero_slots.py`; loadout totals: `domain/loadout_totals.py`) with a slow test checking the phrase in the
+  downloaded card data. Crouching Tiger is Ephemeral: use Goldfin Harpoon as the pitchless deck card in tests.
 - **Claude hooks / status line:** read `.claude/hooks/CLAUDE.md` before changing `.claude/hooks/`,
   `.claude/statusline.py` or `tests/hooks/`.
 - The user's DB is never touched by tests: an autouse fixture points `FAB_SIDEBOARD_DB` at a tmp file.

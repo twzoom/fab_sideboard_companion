@@ -53,9 +53,12 @@ PDF, so it needs Pango.
 
 ## Matchup sheets (`pdf/`)
 
-`pdf.sheet.build_sheets(results, fmt=, deck_default=, cards=)` turns `store.resolution` results into one
-`MatchupSheet` per printed matchup, sorted by hero. `pdf.settings.PdfSettings.defaults(version)` gives the settings of
-the full-notes or compact version (page size, columns, margins, font sizes, fields, pitch display, marker, footer).
+`pdf.sheet.build_sheets(results, fmt=, deck_default=, cards=, stat_tags=())` turns `store.resolution` results into
+one `MatchupSheet` per printed matchup, sorted by hero. `stat_tags` (the deck's `load_stat_tags`) fills
+`MatchupSheet.stats` with one `TagStat` per tag: match-deck copies and percent, or for arcane barrier and spellvoid
+the equipped loadout's total (`domain.loadout_totals.loadout_total`).
+`pdf.settings.PdfSettings.defaults(version)` gives the settings of the full-notes or compact version (page size,
+columns, margins, font sizes, fields, pitch display, marker, footer).
 `PdfSettings.layout_json()` is the saved form of a layout (all but version, pitch display and marker);
 `PdfSettings.from_layout_json(text, version=, pitch_display=, needs_attention=)` reads it back, and
 `pdf.settings.load_layout` (same arguments) gives the version's defaults for `None` or invalid text.
@@ -107,8 +110,8 @@ transaction), `create_matchup`/`save_matchup`/`get_matchup`/`list_matchups`/
 (acknowledged stacking `RulePair`s). Deleting a rule drops it from every matchup's disabled set and every pair.
 `store.resolution` resolves a stored deck (read only): `resolve_matchup(session, deck_id, hero, cards, today=...)` and
 `resolve_all(session, deck_id, cards, today=...)` load the newest version, tags, rules, matchups and pair
-acknowledgments, run the engine and return `MatchupResult`s (resolved configuration, open flags, status; sorted by
-hero). `cards` is the card data of the deck's `card_db_version`; a loadout that needs a choice raises
+acknowledgments, run the engine and return `MatchupResult`s (resolved configuration, open flags, status, synced tags;
+sorted by hero). `cards` is the card data of the deck's `card_db_version`; a loadout that needs a choice raises
 `LoadoutChoiceNeededError`. `not_started(session, deck_id, cards)` lists the heroes legal in the deck's format
 that have no matchup; `current_tags` returns the stored tags with rankings synced to a decklist.
 

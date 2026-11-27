@@ -77,7 +77,7 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `0007`: `stattagrow` (a deck's statistic tags, `position` from 0, `load_stat_tags`/`save_stat_tags`); `save_tags`
   prunes role entries no longer in use (inferred and `core` stay), so `rename_role_tag` loads the list before it and
   saves the renamed one after.
-- Resolve service (`store/resolution.py`): read only, never writes; `MatchupResult.start` is the default configuration (for Out/In); store may import engine, never the reverse.
+- Resolve service (`store/resolution.py`): read only, never writes; `MatchupResult.start` is the default configuration (for Out/In), `MatchupResult.tags` the synced deck tags (PDF statistics); store may import engine, never the reverse.
   Stored rankings can be stale against the newest version: it resolves with `current_tags` (synced in memory,
   not written back). Known limit: a card that leaves and returns with no tag save in between keeps its stored
   ranking slot instead of joining at the bottom (writing synced rankings back at sync approval is M5). Tag edits

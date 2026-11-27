@@ -14,7 +14,7 @@ from fab_sideboard_companion.pdf.settings import (
     PdfVersion,
     SheetField,
 )
-from fab_sideboard_companion.pdf.sheet import MatchupSheet, SheetLine
+from fab_sideboard_companion.pdf.sheet import MatchupSheet, SheetLine, TagStat
 from tests.pdf.sheets import (
     BLANK,
     BLUE,
@@ -247,3 +247,65 @@ def test_font_pt_overrides_base() -> None:
 def test_page_size_css(page_size: PageSize) -> None:
     settings = FULL.model_copy(update={"page_size": page_size})
     assert f"size: {page_size.value};" in _html(BLANK, settings=settings)
+
+
+STATS = (
+    TagStat("kw:go-again", "go again", 18, 30),
+    TagStat("core", "core", 0, 0),
+)
+STATS_LINE = '<div class="stats">go again: 18 (30%) · core: 0 (0%)</div>'
+_BRAVO_BODY = """
+<div class="footer">Test Deck · Test Hero</div>
+<main class="sheet">
+<article class="matchup" id="m0">
+<h2>Bravo</h2>
+<div class="meta">First</div>
+<div class="none">No changes</div>
+<div class="note">Never block with fewer than two.</div>
+</article>
+</main>
+</body>
+</html>"""
+"""The body of the snapshots' Bravo sheet as rendered before statistics."""
+
+
+@pytest.mark.parametrize("version", list(PdfVersion))
+def test_stats_line_above_note(version: PdfVersion) -> None:
+    one = replace(CHANGES, stats=STATS, short_note="Race.")
+    body = _body(_html(one, settings=PdfSettings.defaults(version)))
+    assert (
+        body.index("Sink Below")
+        < body.index(STATS_LINE)
+        < body.index('<div class="note">Race.</div>')
+    )
+    assert body.count('class="stats"') == 1
+
+
+def test_stats_line_without_note() -> None:
+    body = _body(_html(replace(BLANK, stats=STATS)))
+    assert body.index("No changes") < body.index(STATS_LINE)
+    assert 'class="note"' not in body
+    # It prints whatever fields are chosen.
+    settings = FULL.model_copy(update={"fields": frozenset()})
+    assert STATS_LINE in _html(replace(BLANK, stats=STATS), settings=settings)
+
+
+def test_stats_escaped() -> None:
+    html = _html(replace(BLANK, stats=(TagStat("<b>", "<b>", 1, 2),)))
+    assert "<b>" not in html
+    assert '<div class="stats">&lt;b&gt;: 1 (2%)</div>' in html
+
+
+def test_total_stat_prints_without_percent() -> None:
+    stats = (
+        TagStat("kw:arcane-barrier", "arcane barrier", 3, None),
+        TagStat("kw:spellvoid", "spellvoid", 1, None, 1),
+    )
+    html = _html(replace(BLANK, stats=stats))
+    assert '<div class="stats">arcane barrier: 3 · spellvoid: 1+X</div>' in html
+
+
+def test_no_stats_body_unchanged() -> None:
+    body = _body(_html(SHEETS[1]))
+    assert body == _BRAVO_BODY
+    assert 'class="stats"' not in _body(_html(*SHEETS))

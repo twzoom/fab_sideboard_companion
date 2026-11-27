@@ -63,6 +63,9 @@ deck" page; anywhere else it fails with "open the import box first". It pastes t
 txt" and/or uploads the `pdf` fixture, clicks "Read exports", chooses a new deck if asked, wears a candidate in each
 pending loadout group (never "Leave empty"), clicks "Create deck" and waits for the deck page.
 
+The first later step that reruns the app puts the deck page back on its Deck tab: click the wanted `tab` again after
+that step.
+
 ## Targets
 
 A step names exactly one target (`screenshot`: at most one). Targets match **visible** elements only (hidden tabs and

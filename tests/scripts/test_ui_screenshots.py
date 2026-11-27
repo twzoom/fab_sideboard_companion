@@ -809,6 +809,9 @@ class ImportDriver(FakeDriver):
         self.pending = dict(pending or {})
         self.alert = ""
         self.review_alert = review_alert
+        self.read_disabled = False
+        self.create_fails = False
+        """"Create deck" stays on the review, which only then shows its alert."""
 
     def _shown(self) -> set[tuple[str, str]]:
         buttons = {
@@ -834,7 +837,10 @@ class ImportDriver(FakeDriver):
 
     def is_enabled(self, target: object) -> bool:
         """Enable what is shown; "Create deck" once nothing is pending."""
-        if cast("Any", target).value == "Create deck" and self.pending:
+        value = cast("Any", target).value
+        if value == "Create deck" and self.pending:
+            return False
+        if value == "Read exports" and self.read_disabled:
             return False
         return self.is_visible(target)
 
@@ -850,11 +856,13 @@ class ImportDriver(FakeDriver):
         match cast("Any", target).value:
             case "Read exports":
                 self.screen = self.after_read
-                self.alert = self.review_alert
+                self.alert = "" if self.create_fails else self.review_alert
             case "Create a new deck" if self.screen == "radio":
                 pass
             case "Create a new deck" | "Import as a new deck" | "Continue":
                 self.screen = "review"
+            case "Create deck" if self.create_fails:
+                self.alert = self.review_alert
             case "Create deck":
                 self.screen = "deck"
             case value:
@@ -888,6 +896,7 @@ def import_fixtures(checkout: Path) -> Path:
     folder.mkdir(parents=True)
     (folder / "deck1.txt").write_bytes(b"line one\r\nline two\r\n")
     (folder / "deck1.pdf").write_bytes(b"pdf")
+    (folder / "binary.pdf").write_bytes(b"\xff\x00")
     return folder.resolve()
 
 
@@ -998,6 +1007,47 @@ def test_import_fixture_fails_on_the_way(
         run(driver, tmp_path, IMPORT)
     assert str(error.value) == f"step 1 (import_fixture): {message}"
     assert clicked("Create deck") not in driver.actions()
+
+
+@pytest.mark.parametrize("alert", ["", "The file is too big."])
+def test_import_fixture_read_exports_disabled(
+    import_fixtures: Path, tmp_path: Path, alert: str
+) -> None:
+    driver = ImportDriver()
+    driver.read_disabled = True
+    driver.alert = alert
+    with pytest.raises(ui_screenshots.RunError) as error:
+        run(driver, tmp_path, IMPORT)
+    message = alert or "'Read exports' is disabled"
+    assert str(error.value) == f"step 1 (import_fixture): {message}"
+    assert clicked("Read exports") not in driver.actions()
+
+
+@pytest.mark.parametrize(
+    ("alert", "message"),
+    [("", "no deck page: timeout"), ("The review is stale.", "The review is stale.")],
+)
+def test_import_fixture_no_deck_page(
+    import_fixtures: Path, tmp_path: Path, alert: str, message: str
+) -> None:
+    driver = ImportDriver(review_alert=alert)
+    driver.create_fails = True
+    with pytest.raises(ui_screenshots.RunError) as error:
+        run(driver, tmp_path, IMPORT)
+    assert str(error.value) == f"step 1 (import_fixture): {message}"
+    assert driver.actions()[-1] == clicked("Create deck")
+
+
+def test_import_fixture_text_fixture_must_be_text(
+    import_fixtures: Path, tmp_path: Path
+) -> None:
+    driver = ImportDriver()
+    with pytest.raises(ui_screenshots.RunError) as error:
+        run(driver, tmp_path, {"do": "import_fixture", "text": "binary.pdf"})
+    assert str(error.value).startswith(
+        "step 1 (import_fixture): the text fixture 'binary.pdf' is not text:"
+    )
+    assert driver.actions() == []
 
 
 def test_import_fixture_fails_outside_import_box(

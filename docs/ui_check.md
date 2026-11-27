@@ -53,10 +53,10 @@ refused. After every step but `screenshot` the script waits until the app has st
 | `screenshot` | `name`, a target (optional) | Saves the whole page as `NN-name.png`, scrolled to the target first |
 | `import_fixture` | `text` and/or `pdf` | Creates a deck from fixtures (below) |
 
-`fill` on a selectbox or multiselect picks one option: the one whose text is the value, else the only one
-containing it, else the value as new input where the widget takes it (never "Select N matches"). It fails when no
-option or several could be meant, also for an option already picked or not offered; one `fill` per multiselect
-option.
+`fill` on a selectbox or multiselect picks one option, never "Select N matches": the one whose text is the value,
+else the only one containing it. A widget that takes new input picks an existing option only when it equals the value
+(case aside), else adds the value. The step fails when no option or several could be meant, also for an option already
+picked or not offered; one `fill` per multiselect option.
 
 A screenshot's `name` uses `a-z`, `0-9`, `_` and `-`, once per file. `fixture`, `text` and `pdf` are file names
 inside `tests/fixtures/fabrary/`.

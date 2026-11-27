@@ -719,10 +719,14 @@ ADD = ("__creatable__", "Add: agg")
         # The only option containing the value, whatever its case.
         ("showstop", [("1", "Bravo, Showstopper")], 0),
         ("pitch:1", [("1", "pitch:1 · 12 cards"), ("2", "pitch:2 · 1 card")], 0),
-        # New input, where the widget takes it.
+        # New input, where the widget takes it: part of an option is not it.
         ("agg", [("__creatable__", "Add: agg")], 0),
         ("agg", [("1", "control"), ADD], 1),
-        ("agg", [ADD, ("1", "aggro")], 1),  # an existing match comes first
+        ("agg", [("1", "aggro"), ADD], 1),
+        ("agg", [ADD, ("1", "aggro"), ("2", "aggressive")], 0),
+        ("agg", [ADD, ("1", "aggro"), ("2", "agg")], 2),
+        ("agg", [ADD, ("1", "aggro"), ("2", "Agg")], 2),  # only the case differs
+        ("agg", [ADD, ("1", "Agg"), ("2", "agg")], 2),  # the exact text first
         # Never the entry that selects several, even by its own text.
         ("Select 2 matches", [MATCHES, ("1", "Select 2 matches")], 1),
     ],
@@ -737,7 +741,6 @@ def test_choose_option(
     ("value", "entries", "message"),
     [
         ("a", [MATCHES, ("1", "Azalea"), ("2", "Aurora")], "(Azalea; Aurora)"),
-        ("a", [ADD, ("1", "Azalea"), ("2", "Aurora")], "several options match 'a'"),
         ("Kano", [(None, "No results")], "no option matches 'Kano'"),
         ("Select", [("__select_all__", "Select all")], "no option matches"),
         ("zzz", [("1", "Azalea")], "no option matches 'zzz'"),

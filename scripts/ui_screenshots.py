@@ -441,10 +441,11 @@ class Option:
 def choose_option(value: str, options: Sequence[Option]) -> int:
     """Return the index of the entry to pick for ``value``.
 
-    That is the option whose text is ``value``, else the only one containing it
-    (ignoring case), else the entry that adds ``value`` as a new one. Never the
-    entry selecting several options. Raise ``DriverError`` when none or several
-    could be meant.
+    That is the option whose text is ``value``. Else, in a list with an entry
+    adding ``value`` as new input, the option equal to it ignoring case, or that
+    entry; in any other list, the only option containing it (ignoring case).
+    Never the entry selecting several options. Raise ``DriverError`` when none or
+    several could be meant.
     """
     offered = [
         (index, option)
@@ -456,6 +457,11 @@ def choose_option(value: str, options: Sequence[Option]) -> int:
     for index, option in offered:
         if option.text == value:
             return index
+    for new_index, new in enumerate(options):
+        if new.key == NEW_OPTION_KEY:  # a part of an option's text may be new
+            wanted = value.casefold()
+            equal = (i for i, option in offered if option.text.casefold() == wanted)
+            return next(equal, new_index)
     matches = [
         (index, option)
         for index, option in offered
@@ -474,9 +480,6 @@ def choose_option(value: str, options: Sequence[Option]) -> int:
             "give the option's whole text"
         )
         raise DriverError(msg)
-    for index, option in enumerate(options):
-        if option.key == NEW_OPTION_KEY:
-            return index
     msg = f"no option matches {value!r} (not offered, or already picked)"
     raise DriverError(msg)
 

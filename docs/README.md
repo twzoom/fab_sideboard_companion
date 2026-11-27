@@ -51,6 +51,17 @@ crashes), unless the variable is already set. Worktrees under the checkout share
 `.github/workflows/ci.yml`; macOS uses the system packages from WeasyPrint's docs. The full test suite renders a
 PDF, so it needs Pango.
 
+The screenshots for the agent UI check need a browser, also installed once:
+
+```sh
+uv run python scripts/ui_screenshots.py install   # --force to reinstall
+```
+
+It is a Chromium headless shell pinned by the locked Playwright version (a dev dependency), not the system browser,
+about 300 MB in the main checkout's git-ignored `.tools/ms-playwright/`, which worktrees share
+(`PLAYWRIGHT_BROWSERS_PATH`, when set, names another folder). CI installs only the Python package, no browser.
+Running it and writing its step files: `docs/ui_check.md`.
+
 ## Matchup sheets (`pdf/`)
 
 `pdf.sheet.build_sheets(results, fmt=, deck_default=, cards=, stat_tags=())` turns `store.resolution` results into

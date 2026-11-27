@@ -14,8 +14,9 @@ Milestones M2–M6 group the open issues; issues without a milestone are unsched
 Each issue is labeled `merge:auto` (squash-merged by `.claude/scripts/pr_flow.py` once the local full suite and CI
 pass) or `merge:manual` (the owner reviews and merges). Before merging `merge:auto` UI or PDF template changes, an
 agent checks them against the approved mockup, else they are relabeled `merge:manual` (`/pr-creation`, no-mockup
-cases too). Per issue, the orchestrator runs an `issue-planner`, then an `issue-runner`, from a queue the owner sets
-(`.claude/queue.json`, local only), and asks before each issue.
+cases too; its screenshots come from `scripts/ui_screenshots.py`, `docs/ui_check.md`). Per issue, the orchestrator
+runs an `issue-planner`, then an `issue-runner`, from a queue the owner sets (`.claude/queue.json`, local only), and
+asks before each issue.
 
 ## Stack
 
@@ -23,6 +24,7 @@ cases too). Per issue, the orchestrator runs an `issue-planner`, then an `issue-
   and depend on it, never the other way round. The PDF renderer only reads resolved matchups.
 - WeasyPrint's Pango on Windows comes from `scripts/setup_pango.py` in `.tools/` (found by `pdf/native.py`); the full
   suite needs it.
+- The agent UI check's browser is Playwright's Chromium, put in `.tools/` by `scripts/ui_screenshots.py install`.
 - Storage: SQLite via SQLModel; schema changes only via Alembic migrations (`store/migrations/`).
 - Import: Fabrary's text and/or decklist registration pdf, never its API (`docs/fabrary.md`). HTTP (httpx) only in the fetch
   scripts (`scripts/`), with a plain client User-Agent or a browser.

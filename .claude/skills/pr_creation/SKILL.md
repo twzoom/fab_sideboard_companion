@@ -16,19 +16,23 @@ or one line naming the failed step. Run `test` and `merge` in the background: th
    or the issue's purpose is a visible UI or printed change, whatever the paths. No visible effect: no check, say so
    in the report. A new or redesigned view without an approved mockup: relabel. Otherwise compare with
    `.claude/plans/<n>-mockups.html` (a small visible fix without a mockup: with the behavior the issue describes).
-   - App: `pr_flow review <n>` (fresh test database). Fill it through the app, only from the redacted fixtures:
-     paste `tests/fixtures/fabrary/deck1.txt` (others there as needed) into the card list text field, answer the
-     loadout choice, create the deck, then the matchups, rules or tags the screen needs. Never the owner's exports
-     or database. Look with a browser tool (Claude in Chrome or the built-in browser). Then always `pr_flow stop <n>`,
-     also when the check fails or is abandoned.
+   - App: `pr_flow review <n>` (fresh test database). Write a step file (`docs/ui_check.md`) to the scratchpad that
+     fills the database with `import_fixture` (then the matchups, rules or tags the screen needs) and screenshots the
+     changed screens. Only the redacted fixtures, never the owner's exports or database. Run
+     `uv --directory <worktree> run python scripts/ui_screenshots.py run --issue <n> --steps <file> --out <scratchpad dir>`
+     (the worktree's script, fixtures and labels match the app; for a branch older than the script, the same command
+     from the main checkout), then Read the screenshots and compare. A step-file mistake (wrong target, missing navigation)
+     is fixed and re-run, not a reason to relabel. Then always `pr_flow stop <n>`, also when the check fails or is
+     abandoned.
    - PDF: `uv --directory <worktree> run --extra pdf python scripts/render_sample_pdfs.py --out <scratchpad dir>`,
      then Read the PDFs. The sample has default settings only: for a change that shows only with other settings (page
      size, columns, field toggles, needs-attention), export from the review app with them and read that PDF.
    - The check counts only for the head it ran on: after any later commit touching those paths or the files that make
      the visible change (difference or CI fix, conflict resolution, `origin/main` merge), check again before `merge`.
    - Difference: a coder fixes it, a reviewer verifies, then steps 1, 3 and 4. One fix round (other re-runs don't count).
-   - Relabel when it can't be done (no browser tool, or the changed state can't be reached even after filling the
-     database, e.g. an upload the tool can't do), or a difference remains or can't be fixed without an owner decision:
+   - Relabel when it can't be done (the browser is not installed (report `uv run python scripts/ui_screenshots.py
+     install`; don't download it yourself), or the changed state can't be reached even after filling the database, e.g.
+     an upload the tool can't do), or a difference remains or can't be fixed without an owner decision:
      `gh issue edit <n> --remove-label merge:auto --add-label merge:manual`, the same with `gh pr edit <pr>`, then
      step 6 and report why.
 5. `merge:auto` only: `pr_flow merge <n>`. It refuses a PR that is behind `main` or untested at its head; otherwise
@@ -40,7 +44,7 @@ or one line naming the failed step. Run `test` and `merge` in the background: th
 6. `merge:manual` only (also after pushing fixes to an open PR): `pr_flow review <n>` starts the worktree's app on
    a fresh test database and prints `http://localhost:<port>`. It keeps running until `cleanup` or `pr_flow stop <n>`.
    A stacked PR gets it too.
-7. Report the PR link, whether it merged and, for a manual PR, the review link. If step 4 applied: the screens or
+7. Report the PR link, whether it merged and, for a manual PR, the review link. If step 4 applied: the screenshots or
    PDFs compared, the mockup boards (or the issue's described behavior), the head and result, or "no visible effect".
 
 **Stacked PR** (the branch builds on an unmerged PR): always `merge:manual`, opened by hand from the main checkout

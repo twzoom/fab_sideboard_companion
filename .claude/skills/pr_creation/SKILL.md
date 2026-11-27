@@ -24,8 +24,8 @@ or one line naming the failed step. Run `test` and `merge` in the background: th
    - PDF: `uv --directory <worktree> run --extra pdf python scripts/render_sample_pdfs.py --out <scratchpad dir>`,
      then Read the PDFs. The sample has default settings only: for a change that shows only with other settings (page
      size, columns, field toggles, needs-attention), export from the review app with them and read that PDF.
-   - The check counts only for the head it ran on: after any later commit touching those paths (difference fix, CI
-     fix, conflict resolution, an `origin/main` merge changing them), check again before `merge`.
+   - The check counts only for the head it ran on: after any later commit touching those paths or the files that make
+     the visible change (difference or CI fix, conflict resolution, `origin/main` merge), check again before `merge`.
    - Difference: a coder fixes it, a reviewer verifies, then steps 1, 3 and 4. One fix round (other re-runs don't count).
    - Relabel when it can't be done (no browser tool, or the changed state can't be reached even after filling the
      database, e.g. an upload the tool can't do), or a difference remains or can't be fixed without an owner decision:

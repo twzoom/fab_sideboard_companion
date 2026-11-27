@@ -51,10 +51,11 @@ FIXTURES_SUBDIR = Path("tests", "fixtures", "fabrary")
 
 TEST_DB_BANNER = "Test database: emptied every time the app starts."
 """The app's own text (``ui/screens/startup.py``); a test keeps them equal."""
-NOT_A_TEST_APP = (
-    "not an app on a test database (start it with pr_flow review <n> or "
-    "`-- --test-db`); nothing was done"
+NOT_A_TEST_APP_REASON = (
+    "not an app on a test database (start it with pr_flow review <n> or `-- --test-db`)"
 )
+NOT_A_TEST_APP = f"{NOT_A_TEST_APP_REASON}; nothing was done"
+"""The refusal of the first load; a later one names its step instead."""
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
 NO_EXECUTABLE = "Executable doesn't exist"
 """Playwright's launch error when the pinned browser build is missing."""
@@ -78,6 +79,11 @@ BUSY_SCRIPT = """() => {
     const busy = ['initial', 'running', 'rerunRequested', 'stopRequested'];
     return !app || busy.includes(app.getAttribute('data-test-script-state'));
 }"""
+FIELD_SCRIPT = """element => [
+    element.tagName,
+    !!element.closest('[data-testid="stForm"]'),
+    element.getAttribute('role') === 'combobox',
+]"""
 HIDDEN_HEIGHT_SCRIPT = """() => {
     const main = document.querySelector('[data-testid="stMain"]');
     return main ? main.scrollHeight - main.clientHeight : 0;
@@ -550,8 +556,11 @@ class PlaywrightDriver:
         with driver_errors(str(target)):
             field = self._element(target, "fill")
             field.fill(value)
-            if field.evaluate("element => element.tagName") == "TEXTAREA":
-                field.blur()  # Ctrl+Enter would also submit a surrounding form
+            tag, in_form, combobox = field.evaluate(FIELD_SCRIPT)
+            # (Ctrl+)Enter would also submit a surrounding form; a combobox needs
+            # it to pick its option.
+            if tag == "TEXTAREA" or (in_form and not combobox):
+                field.blur()
             else:
                 field.press("Enter")
 
@@ -746,6 +755,9 @@ def run_steps(
                 sys.stdout.write(f"{shot}\n")
             else:
                 _act(step, driver, url, timeout)
+        except RunError as error:  # a goto without the banner: no error.png of it
+            msg = f"step {number} ({step.do}): {NOT_A_TEST_APP_REASON}"
+            raise RunError(msg) from error
         except (DriverError, UsageError, OSError) as error:
             message = f"step {number} ({step.do}): {error}"
             raise _failure(driver, out, message) from error

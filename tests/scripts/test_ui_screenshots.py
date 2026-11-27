@@ -13,7 +13,7 @@ import pytest
 from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator, Sequence
 
 SCRIPT = Path(__file__).parents[2] / "scripts" / "ui_screenshots.py"
 _spec = importlib.util.spec_from_file_location("ui_screenshots", SCRIPT)
@@ -513,11 +513,27 @@ class FakeElement:
 class FakePage:
     """What ``PlaywrightDriver`` calls on a new page."""
 
+    def __init__(self, url: str = "", busy: Sequence[bool] = ()) -> None:
+        """Be at ``url``; answer ``busy`` in turn, its last value from then on."""
+        self.url = url
+        self.busy = list(busy)
+        self.now = 0.0
+        self.handlers: dict[str, Callable[[object], None]] = {}
+
     def set_default_timeout(self, timeout: float) -> None:
         """Accept the timeout."""
 
-    def on(self, event: str, handler: object) -> None:
-        """Accept the handler."""
+    def on(self, event: str, handler: Callable[[object], None]) -> None:
+        """Keep the handler."""
+        self.handlers[event] = handler
+
+    def evaluate(self, script: str) -> bool:
+        """Say whether the app is busy."""
+        return self.busy.pop(0) if len(self.busy) > 1 else self.busy[0]
+
+    def wait_for_timeout(self, milliseconds: float) -> None:
+        """Let the time pass."""
+        self.now += milliseconds / 1000
 
 
 def test_target_locators_inner_control_or_container() -> None:
@@ -533,9 +549,18 @@ def test_target_locators_inner_control_or_container() -> None:
 class FakeField:
     """A matched control that records what is done with it."""
 
-    def __init__(self, tag: str = "INPUT", wrapper: FakeField | None = None) -> None:
+    def __init__(
+        self,
+        tag: str = "INPUT",
+        wrapper: FakeField | None = None,
+        *,
+        in_form: bool = False,
+        combobox: bool = False,
+    ) -> None:
         """Be a ``tag`` element, a hidden choice input if it has a ``wrapper``."""
         self.tag = tag
+        self.in_form = in_form
+        self.combobox = combobox
         self.wrapper = wrapper
         self.done: list[str] = []
 
@@ -555,9 +580,9 @@ class FakeField:
         """Record the text."""
         self.done.append(f"fill {value}")
 
-    def evaluate(self, script: str) -> str:
-        """Answer with the tag name."""
-        return self.tag
+    def evaluate(self, script: str) -> tuple[str, bool, bool]:
+        """Answer with the tag name, whether in a form and whether a combobox."""
+        return self.tag, self.in_form, self.combobox
 
     def blur(self) -> None:
         """Record the blur."""
@@ -568,16 +593,24 @@ class FakeField:
         self.done.append(f"press {key}")
 
 
-@pytest.mark.parametrize(("tag", "commit"), [("TEXTAREA", "blur"), ("INPUT", "press")])
+@pytest.mark.parametrize(
+    ("field", "commit"),
+    [
+        (FakeField("TEXTAREA"), "blur"),
+        (FakeField("TEXTAREA", in_form=True), "blur"),
+        (FakeField(), "press Enter"),
+        (FakeField(in_form=True), "blur"),  # Enter would submit the form
+        (FakeField(combobox=True), "press Enter"),
+        (FakeField(in_form=True, combobox=True), "press Enter"),  # picks the option
+    ],
+)
 def test_fill_commits_the_value(
-    monkeypatch: pytest.MonkeyPatch, tag: str, commit: str
+    monkeypatch: pytest.MonkeyPatch, field: FakeField, commit: str
 ) -> None:
-    field = FakeField(tag)
     driver = ui_screenshots.PlaywrightDriver(cast("Any", FakePage()), 1)
     monkeypatch.setattr(driver, "_element", lambda *_args: field)
     driver.fill(target("label", "a"), "v")
-    assert field.done[0] == "fill v"
-    assert field.done[1].startswith(commit)
+    assert field.done == ["fill v", commit]
 
 
 def test_click_on_a_hidden_choice_input_clicks_its_label(
@@ -591,6 +624,46 @@ def test_click_on_a_hidden_choice_input_clicks_its_label(
     assert (label.done, box.done) == (["click"], [])
     driver.click(target("key", "other"), 0)
     assert box.done == ["click"]
+
+
+def settle(monkeypatch: pytest.MonkeyPatch, page: FakePage) -> None:
+    """Run ``wait_idle`` against the page's own clock."""
+    monkeypatch.setattr(ui_screenshots.time, "monotonic", lambda: page.now)
+    # An eighth of a second adds up without rounding errors.
+    monkeypatch.setattr(ui_screenshots, "POLL_MILLISECONDS", 125)
+    ui_screenshots.PlaywrightDriver(cast("Any", page), 1).wait_idle(5)
+
+
+def test_wait_idle_needs_a_whole_settle_period(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = FakePage(busy=[False])
+    settle(monkeypatch, page)
+    assert page.now == pytest.approx(ui_screenshots.SETTLE_SECONDS)
+
+
+def test_wait_idle_starts_over_after_a_busy_poll(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = FakePage(busy=[False, False, False, True, False])
+    settle(monkeypatch, page)
+    busy_until = 4 * ui_screenshots.POLL_MILLISECONDS / 1000
+    assert page.now == pytest.approx(busy_until + ui_screenshots.SETTLE_SECONDS)
+
+
+def test_wait_idle_gives_up_on_a_busy_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    page = FakePage(busy=[True])
+    with pytest.raises(ui_screenshots.DriverError, match="still busy after 5 s"):
+        settle(monkeypatch, page)
+    assert page.now == pytest.approx(5, abs=0.2)
+
+
+def test_current_url_follows_a_popup() -> None:
+    page = FakePage(url=APP)
+    driver = ui_screenshots.PlaywrightDriver(cast("Any", page), 1)
+    assert driver.current_url() == APP
+    page.handlers["popup"](FakePage(url="https://example.com/"))
+    assert driver.current_url() == "https://example.com/"
 
 
 def run(driver: FakeDriver, out: Path, *steps: dict[str, Any]) -> list[Path]:
@@ -697,6 +770,21 @@ def test_refuses_app_without_banner(tmp_path: Path) -> None:
         run(driver, tmp_path, {"do": "click", "text": "x"})
     assert str(error.value) == ui_screenshots.NOT_A_TEST_APP
     assert names(driver) == ["goto"]  # nothing done, no screenshot of that app
+
+
+def test_goto_without_banner_names_its_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    driver = FakeDriver()
+
+    def lose_banner(*_args: object) -> None:
+        driver.banner = False
+
+    monkeypatch.setattr(driver, "click", lose_banner)
+    with pytest.raises(ui_screenshots.RunError) as error:
+        run(driver, tmp_path, {"do": "click", "text": "x"}, {"do": "goto"})
+    assert str(error.value) == f"step 2 (goto): {ui_screenshots.NOT_A_TEST_APP_REASON}"
+    assert "screenshot" not in names(driver)  # no error.png of that app
 
 
 @pytest.fixture

@@ -12,8 +12,10 @@ is a default session without the queue. Task plans, questions and
 reviews live in `.claude/plans/` (local only).
 Milestones M2–M6 group the open issues; issues without a milestone are unscheduled ideas.
 Each issue is labeled `merge:auto` (squash-merged by `.claude/scripts/pr_flow.py` once the local full suite and CI
-pass) or `merge:manual` (the owner reviews and merges). Per issue, the orchestrator runs an `issue-planner`, then
-an `issue-runner`, from a queue the owner sets (`.claude/queue.json`, local only), and asks before each issue.
+pass) or `merge:manual` (the owner reviews and merges). Before merging `merge:auto` UI or PDF template changes, an
+agent checks them against the approved mockup, else they are relabeled `merge:manual` (`/pr-creation`, no-mockup
+cases too). Per issue, the orchestrator runs an `issue-planner`, then an `issue-runner`, from a queue the owner sets
+(`.claude/queue.json`, local only), and asks before each issue.
 
 ## Stack
 

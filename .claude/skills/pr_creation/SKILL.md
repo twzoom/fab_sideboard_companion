@@ -11,17 +11,37 @@ or one line naming the failed step. Run `test` and `merge` in the background: th
    file.
 3. `pr_flow open <n> --body <file>`: pushes, opens the PR against `main` (or reuses the open one) and copies the
    issue's merge label. Re-run it to push later fixes.
-4. `merge:auto` only: `pr_flow merge <n>`. It refuses a PR that is behind `main`, untested at its head or touching
-   the UI or PDF templates; otherwise it waits for CI, squash-merges and cleans up. On a refusal:
+4. **Agent check**, `merge:auto` only, before `merge`. Needed when `gh pr diff <pr> --name-only` lists anything
+   under `src/fab_sideboard_companion/{ui,pdf}/` or `.streamlit/`, or `src/fab_sideboard_companion/domain/icons.py`,
+   or the issue's purpose is a visible UI or printed change, whatever the paths. No visible effect: no check, say so
+   in the report. A new or redesigned view without an approved mockup: relabel. Otherwise compare with
+   `.claude/plans/<n>-mockups.html` (a small visible fix without a mockup: with the behavior the issue describes).
+   - App: `pr_flow review <n>` (fresh test database). Fill it through the app, only from the redacted fixtures:
+     paste `tests/fixtures/fabrary/deck1.txt` (others there as needed) into the card list text field, answer the
+     loadout choice, create the deck, then the matchups, rules or tags the screen needs. Never the owner's exports
+     or database. Look with a browser tool (Claude in Chrome or the built-in browser). Then always `pr_flow stop <n>`,
+     also when the check fails or is abandoned.
+   - PDF: `uv --directory <worktree> run --extra pdf python scripts/render_sample_pdfs.py --out <scratchpad dir>`,
+     then Read the PDFs. The sample has default settings only: for a change that shows only with other settings (page
+     size, columns, field toggles, needs-attention), export from the review app with them and read that PDF.
+   - The check counts only for the head it ran on: after any later commit touching those paths (difference fix, CI
+     fix, conflict resolution, an `origin/main` merge changing them), check again before `merge`.
+   - Difference: a coder fixes it, a reviewer verifies, then steps 1, 3 and 4. One fix round (other re-runs don't count).
+   - Relabel when it can't be done (no browser tool, or the changed state can't be reached even after filling the
+     database, e.g. an upload the tool can't do), or a difference remains or can't be fixed without an owner decision:
+     `gh issue edit <n> --remove-label merge:auto --add-label merge:manual`, the same with `gh pr edit <pr>`, then
+     step 6 and report why.
+5. `merge:auto` only: `pr_flow merge <n>`. It refuses a PR that is behind `main` or untested at its head; otherwise
+   it waits for CI, squash-merges and cleans up. On a refusal:
    - Behind `main`: `git -C <worktree> merge origin/main` (never rebase). On conflicts, `git -C <worktree> merge
-     --abort` and have a coder do the merge, then a reviewer verify. Then steps 1, 3 and 4 again.
-   - No full-suite record at the head: step 1 again, then step 4.
-   - Touches the UI or PDF templates: relabel the issue and PR `merge:manual` and report it; the owner reviews.
-   - CI failed: a coder fixes it, a reviewer verifies, then steps 1, 3 and 4 again.
-5. `merge:manual` only (also after pushing fixes to an open PR): `pr_flow review <n>` starts the worktree's app on
+     --abort` and have a coder do the merge, then a reviewer verify. Then steps 1, 3, 4 (if due) and 5 again.
+   - No full-suite record at the head: step 1 again, then steps 4 (if due) and 5.
+   - CI failed: a coder fixes it, a reviewer verifies, then steps 1, 3, 4 (if due) and 5 again.
+6. `merge:manual` only (also after pushing fixes to an open PR): `pr_flow review <n>` starts the worktree's app on
    a fresh test database and prints `http://localhost:<port>`. It keeps running until `cleanup` or `pr_flow stop <n>`.
    A stacked PR gets it too.
-6. Report the PR link, whether it merged and, for a manual PR, the review link.
+7. Report the PR link, whether it merged and, for a manual PR, the review link. If step 4 applied: the screens or
+   PDFs compared, the mockup boards (or the issue's described behavior), the head and result, or "no visible effect".
 
 **Stacked PR** (the branch builds on an unmerged PR): always `merge:manual`, opened by hand from the main checkout
 after step 1:

@@ -44,7 +44,7 @@ owner asks. One issue at a time unless the owner says otherwise.
      planner for a mid-issue revision first. Then SendMessage the runner to read the answer there.
    - `FAILED`: as above.
    - `DONE`: update the queue and tell the owner (merged, or for review: the PR link plus the clickable review app
-     link, see step 4).
+     link, see step 4). Pass on its agent check line (UI or PDF changes) and why a PR was relabeled.
    Never override the planner's or runner's model unless the owner asks.
 4. **Manual PRs.** The runner's `DONE` carries the review link (`pr_flow.py review <n>` started the worktree's app
    on a fresh test database). Give the owner the PR link and the app link as plain `http://localhost:<port>`

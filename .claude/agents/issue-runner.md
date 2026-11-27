@@ -37,6 +37,10 @@ can't delete the folder on remove. Use `git -C <worktree>`, `uv --directory <wor
 
 ## Agents
 
+- Wait for a coder or reviewer by ending your turn: its report wakes you. Don't arm a `Monitor` or poll for it. Claude
+  Code makes you hand back as soon as you end a turn with no agent or background command of yours running, which
+  includes a child that paused to wait on its own background work. Their files forbid that pausing; if you are forced
+  to report anyway, report `FAILED` naming the child's agent id and the worktree's `git status`.
 - Default models and effort are in each agent's file. The only override: `model: opus` for the code review of a
   `merge:auto` issue's plan that changes `src/fab_sideboard_companion/{engine,domain,formats,importers,cards}/` or
   `store/migrations/`. Any other override only when the owner asks, however tricky the change looks.

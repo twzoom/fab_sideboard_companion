@@ -30,6 +30,9 @@ privacy or visible UI (screens, wording, printed layout).
   to a scratchpad file and read the part you need; never hide a failure or its exit code.
 - Privacy: no real Fabrary deck links or ids (placeholder `01ARZ3NDEKTSV4RRFFQ69G5FAV`), no personal data from PDF
   exports.
+- Never end your turn before your report is ready: run every command in the foreground (`timeout` up to 600000 ms; split
+  a longer test run by folder), never with `run_in_background` or `Monitor`, and start no background agent. A paused
+  agent forces the runner that spawned it to end its run.
 
 ## Report
 

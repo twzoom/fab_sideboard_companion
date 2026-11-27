@@ -29,6 +29,9 @@ first, then every changed file's diff, a few files at a time. Cover all of them.
 Run only the tests for the changed modules (`-q --tb=short`). The coder ran the rest. Batch independent reads and
 searches in one turn; read files and `docs/spec.md` by section.
 
+Never end your turn before your report is ready: run every command in the foreground, never with `run_in_background`
+or `Monitor`, and start no background agent. A paused agent forces the agent that spawned it to end its run.
+
 ## Verify
 
 Given a review file and a new commit: check only its findings and the new diff; append the result to the file.

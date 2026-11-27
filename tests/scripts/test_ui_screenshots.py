@@ -1,17 +1,26 @@
-"""Tests for the UI screenshot script (no download: the runner is faked)."""
+"""Tests for the UI screenshot script: no download and no browser (both faked)."""
 
+import contextlib
 import importlib.util
+import json
 import os
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
+
+from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 SCRIPT = Path(__file__).parents[2] / "scripts" / "ui_screenshots.py"
 _spec = importlib.util.spec_from_file_location("ui_screenshots", SCRIPT)
 assert _spec is not None
 assert _spec.loader is not None
 ui_screenshots = importlib.util.module_from_spec(_spec)
+sys.modules["ui_screenshots"] = ui_screenshots  # pydantic and dataclass look here
 _spec.loader.exec_module(ui_screenshots)
 
 VARIABLE = "PLAYWRIGHT_BROWSERS_PATH"
@@ -39,7 +48,8 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     scripts.mkdir(parents=True)
     (scripts.parent / ".git").write_text("gitdir: elsewhere\n", encoding="utf-8")
     monkeypatch.setattr(ui_screenshots, "SCRIPT_DIR", scripts)
-    monkeypatch.delenv(VARIABLE, raising=False)
+    monkeypatch.setenv(VARIABLE, "")  # so whatever a test sets is undone
+    monkeypatch.delenv(VARIABLE)
     return tmp_path
 
 
@@ -163,3 +173,632 @@ def test_install_empty_browsers_path_counts_as_unset(
     [(_args, env)] = run.calls
     assert env[VARIABLE] == str(checkout / ".tools" / "ms-playwright")
     assert (checkout / ".tools" / ".gitignore").is_file()
+
+
+APP = "http://localhost:8501"
+EVERY_KIND = [
+    {"do": "goto"},
+    {"do": "click", "button": "Read exports", "nth": 1},
+    {"do": "fill", "label": "Card list txt", "value": "text"},
+    {"do": "upload", "key_prefix": "import_upload", "fixture": "deck1.txt"},
+    {"do": "wait_for", "text": "Not started", "exact": False, "timeout": 5},
+    {"do": "screenshot", "name": "first"},
+    {"do": "click", "tab": "Matchups"},
+    {"do": "screenshot", "name": "second_one-2", "key": "mlist_export"},
+]
+
+
+def load(*steps: dict[str, Any]) -> list[Any]:
+    return ui_screenshots.load_steps(json.dumps({"steps": steps}))
+
+
+def refusal(*steps: dict[str, Any]) -> str:
+    with pytest.raises(ui_screenshots.UsageError) as error:
+        load(*steps)
+    return str(error.value)
+
+
+def target(kind: str, value: str, *, exact: bool = True) -> object:
+    return ui_screenshots.Target(kind, value, exact)
+
+
+class FakeDriver:
+    """A ``Driver`` that records the calls and pretends to be on the app."""
+
+    def __init__(
+        self, *, banner: bool = True, fail: str = "", leave_after: str = ""
+    ) -> None:
+        """Fail the action ``fail``; go to another site after ``leave_after``."""
+        self.banner = banner
+        self.fail = fail
+        self.leave_after = leave_after
+        self.url = "about:blank"
+        self.calls: list[tuple[Any, ...]] = []
+
+    def _record(self, name: str, *args: object) -> None:
+        self.calls.append((name, *args))
+        if name == self.fail:
+            msg = "it did not work"
+            raise ui_screenshots.DriverError(msg)
+        if name == self.leave_after:
+            self.url = "https://example.com/page"
+
+    def goto(self, url: str) -> None:
+        """Go there."""
+        self.url = url
+        self._record("goto", url)
+
+    def click(self, target: object, nth: int) -> None:
+        """Record the click."""
+        self._record("click", target, nth)
+
+    def fill(self, target: object, value: str) -> None:
+        """Record the text."""
+        self._record("fill", target, value)
+
+    def upload(self, target: object, path: Path) -> None:
+        """Record the file."""
+        self._record("upload", target, path)
+
+    def wait_for(self, target: object, timeout: float) -> None:
+        """Find the banner, if any."""
+        if target == ui_screenshots.BANNER_TARGET:
+            if not self.banner:
+                msg = "timeout"
+                raise ui_screenshots.DriverError(msg)
+            self._record("banner", timeout)
+            return
+        self._record("wait_for", target, timeout)
+
+    def is_visible(self, target: object) -> bool:
+        """See nothing."""
+        return False
+
+    def is_enabled(self, target: object) -> bool:
+        """Enable nothing."""
+        return False
+
+    def count(self, target: object) -> int:
+        """Match nothing."""
+        return 0
+
+    def visible_alert_text(self) -> str:
+        """Show no alert."""
+        return ""
+
+    def current_url(self) -> str:
+        """Return where the driver is."""
+        return self.url
+
+    def wait_idle(self, timeout: float) -> None:
+        """Record the wait."""
+        self._record("wait_idle", timeout)
+
+    def screenshot(self, path: Path, target: object) -> None:
+        """Write a stand-in file."""
+        self._record("screenshot", path.name, target)
+        path.write_bytes(b"png")
+
+
+class FakeLaunch:
+    """Stands in for ``launch_driver``; records the environment it saw."""
+
+    def __init__(self, driver: FakeDriver | None = None, error: str = "") -> None:
+        """Yield ``driver``, or fail to start with ``error``."""
+        self.driver = driver or FakeDriver()
+        self.error = error
+        self.calls: list[tuple[int, float, str | None]] = []
+
+    @contextlib.contextmanager
+    def __call__(self, width: int, timeout: float) -> Generator[FakeDriver]:
+        """Record the call and yield the driver."""
+        self.calls.append((width, timeout, os.environ.get(VARIABLE)))
+        if self.error:
+            raise ui_screenshots.DriverError(self.error)
+        yield self.driver
+
+
+def test_steps_parse_every_kind() -> None:
+    steps = load(*EVERY_KIND)
+    assert [step.do for step in steps] == [step["do"] for step in EVERY_KIND]
+    assert steps[0].path == "/"
+    assert steps[1].nth == 1
+    assert steps[1].target == target("button", "Read exports")
+    assert steps[4].target == target("text", "Not started", exact=False)
+    assert steps[4].timeout == 5
+    assert steps[5].targets() == []
+    assert steps[7].targets() == [target("key", "mlist_export")]
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        {"do": "click"},
+        {"do": "click", "button": "a", "tab": "b"},
+        {"do": "fill", "value": "x"},
+        {"do": "screenshot", "name": "x", "text": "a", "key": "b"},
+    ],
+)
+def test_step_needs_exactly_one_target(step: dict[str, Any]) -> None:
+    message = refusal({"do": "goto"}, step)
+    assert message.startswith(f"step 2 ({step['do']})")
+    assert "exactly one target" in message
+
+
+def test_exact_only_for_named_targets() -> None:
+    assert "exact goes only with" in refusal(
+        {"do": "click", "key": "a", "exact": False}
+    )
+
+
+def test_unknown_field_fails_with_step_number() -> None:
+    message = refusal({"do": "goto"}, {"do": "click", "button": "a", "nht": 1})
+    assert message.startswith("step 2 (click): nht:")
+    assert refusal({"do": "hover", "text": "a"}).startswith("step 1")
+    assert "steps" in refusal()
+
+
+def test_step_file_must_be_json() -> None:
+    with pytest.raises(ui_screenshots.UsageError, match="not valid JSON"):
+        ui_screenshots.load_steps("{")
+
+
+def test_screenshot_names_unique_and_safe() -> None:
+    shot = {"do": "screenshot", "name": "a"}
+    assert "step 2: screenshot name 'a' is used twice" in refusal(shot, shot)
+    for name in ("", "A", "a b", "../a", "a.png"):
+        assert refusal({"do": "screenshot", "name": name}).startswith(
+            "step 1 (screenshot): name:"
+        )
+
+
+def test_goto_path_must_be_local() -> None:
+    assert load({"do": "goto", "path": "/page?x=1"})[0].path == "/page?x=1"
+    for path in ("//host", "/\\host", "http://example.com", "page", ""):
+        assert "single '/'" in refusal({"do": "goto", "path": path})
+
+
+@pytest.fixture
+def fixtures_root(tmp_path: Path) -> Path:
+    folder = tmp_path / "root" / "tests" / "fixtures" / "fabrary"
+    (folder / "cases").mkdir(parents=True)
+    (folder / "cases" / "a.txt").write_text("a", encoding="utf-8")
+    (folder.parent / "outside.txt").write_text("b", encoding="utf-8")
+    return tmp_path / "root"
+
+
+def test_fixture_path_inside_fixtures(fixtures_root: Path) -> None:
+    path = ui_screenshots.fixture_path(fixtures_root, "cases/a.txt")
+    assert path.read_text(encoding="utf-8") == "a"
+
+
+def test_fixture_path_refuses_escape_and_absolute(fixtures_root: Path) -> None:
+    inside = fixtures_root / "tests" / "fixtures" / "fabrary" / "cases" / "a.txt"
+    for name in ("../outside.txt", "cases/../../outside.txt", str(inside), "/a.txt"):
+        with pytest.raises(ui_screenshots.UsageError):
+            ui_screenshots.fixture_path(fixtures_root, name)
+
+
+def test_fixture_path_missing(fixtures_root: Path) -> None:
+    for name in ("missing.txt", "cases"):
+        with pytest.raises(ui_screenshots.UsageError, match="no fixture"):
+            ui_screenshots.fixture_path(fixtures_root, name)
+
+
+def test_out_dir_inside_checkout_refused(checkout: Path) -> None:
+    scripts = ui_screenshots.SCRIPT_DIR
+    worktree = scripts.parent
+    for out in (worktree, worktree / "shots", checkout / "shots", scripts / "a"):
+        with pytest.raises(ui_screenshots.UsageError, match="outside the repository"):
+            ui_screenshots.check_out_dir(out, scripts)
+    assert not (checkout / "shots").exists()
+
+
+def test_out_dir_outside_created(
+    checkout: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    out = tmp_path_factory.mktemp("out") / "a" / "b"
+    assert ui_screenshots.check_out_dir(out, ui_screenshots.SCRIPT_DIR) == out
+    assert out.is_dir()
+
+
+def test_out_dir_old_pngs_removed(
+    checkout: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    out = tmp_path_factory.mktemp("out")
+    old = ["01-review.png", "12-a_b-c.png", "100-x.png", "error.png"]
+    kept = ["photo.png", "1-a.png", "01-review.txt", "01-My Photo.png"]
+    for name in old + kept:
+        (out / name).write_bytes(b"x")
+    ui_screenshots.check_out_dir(out, ui_screenshots.SCRIPT_DIR)
+    assert sorted(path.name for path in out.iterdir()) == sorted(kept)
+
+
+def test_url_from_issue_record(tmp_path: Path) -> None:
+    apps = tmp_path / ".claude" / "apps"
+    apps.mkdir(parents=True)
+    (apps / "7.json").write_text('{"pid": 1, "port": 4321}', encoding="utf-8")
+    assert ui_screenshots.url_from_record(tmp_path, 7) == "http://127.0.0.1:4321"
+
+
+@pytest.mark.parametrize("content", [None, "{", '{"pid": 1}', '{"port": 0}'])
+def test_url_missing_record(tmp_path: Path, content: str | None) -> None:
+    if content is not None:
+        apps = tmp_path / ".claude" / "apps"
+        apps.mkdir(parents=True)
+        (apps / "7.json").write_text(content, encoding="utf-8")
+    with pytest.raises(ui_screenshots.UsageError, match="pr_flow review 7"):
+        ui_screenshots.url_from_record(tmp_path, 7)
+
+
+def test_url_refuses_other_hosts() -> None:
+    assert ui_screenshots.local_url("http://localhost:8501/") == APP
+    assert ui_screenshots.local_url("http://127.0.0.1:1234") == (
+        "http://127.0.0.1:1234"
+    )
+    for url in (
+        "http://example.com",
+        "http://example.com:8501",
+        "http://localhost.example.com:8501",
+        "http://localhost:8501@example.com",
+        "http://user@localhost:8501",
+        "https://localhost:8501",
+        "http://localhost",
+        "http://localhost:x",
+        "http://localhost:99999",
+        "http://localhost:8501/page",
+        "http://localhost:8501?x=1",
+        "localhost:8501",
+    ):
+        with pytest.raises(ui_screenshots.UsageError):
+            ui_screenshots.local_url(url)
+
+
+def test_banner_text_matches_app() -> None:
+    assert ui_screenshots.TEST_DB_BANNER == TEST_DB_BANNER
+
+
+def test_st_key_class_sanitizes() -> None:
+    key = " pick_Head_Hope's End (red), 2 "
+    assert ui_screenshots.st_key_class(key) == "pick_Head_Hope-s-End--red---2"
+
+
+def test_target_locators() -> None:
+    spec = ui_screenshots.LocatorSpec
+    locate = ui_screenshots.target_locator
+    assert locate(target("button", "Go", exact=False), "click") == spec(
+        "role", "Go", role="button", exact=False
+    )
+    assert locate(target("tab", "Deck"), "click") == spec("role", "Deck", role="tab")
+    assert locate(target("text", "Hi"), "show") == spec("text", "Hi")
+    assert locate(target("label", "Name"), "fill") == spec("label", "Name")
+    assert locate(target("label", "Drop"), "upload") == spec(
+        "css",
+        '[data-testid="stFileUploader"]',
+        has_text="Drop",
+        inner='input[type="file"]',
+    )
+    assert locate(target("key", "a b"), "click") == spec(
+        "css", ".st-key-a-b", inner="button"
+    )
+    assert locate(target("key", "a"), "fill").inner == "input, textarea"
+    assert locate(target("key", "a"), "show").inner is None
+    assert locate(target("key_prefix", "mlist_create_"), "upload") == spec(
+        "css", '[class*="st-key-mlist_create_"]', inner='input[type="file"]'
+    )
+
+
+class FakeElement:
+    """A Playwright locator holding the controls that ``inner`` selects."""
+
+    def __init__(self, name: str, inner: str = "") -> None:
+        """Match one control for the selector ``inner``, none for others."""
+        self.name = name
+        self.inner = inner
+
+    def locator(self, selector: str) -> FakeElement:
+        """Return the controls ``selector`` finds."""
+        return FakeElement(selector if selector == self.inner else "")
+
+    def count(self) -> int:
+        """Count a found control as one."""
+        return 1 if self.name else 0
+
+    @property
+    def first(self) -> FakeElement:
+        """Return the only match."""
+        return self
+
+
+class FakePage:
+    """What ``PlaywrightDriver`` calls on a new page."""
+
+    def set_default_timeout(self, timeout: float) -> None:
+        """Accept the timeout."""
+
+    def on(self, event: str, handler: object) -> None:
+        """Accept the handler."""
+
+
+def test_target_locators_inner_control_or_container() -> None:
+    driver = ui_screenshots.PlaywrightDriver(cast("Any", FakePage()), 1)
+    keyed = target("key", "a")
+    container = FakeElement("container", inner="button")
+    assert driver._control(container, keyed, "click").name == "button"
+    empty = FakeElement("container")
+    assert driver._control(empty, keyed, "click") is empty
+    assert driver._control(container, target("text", "a"), "click") is container
+
+
+class FakeField:
+    """A matched control that records what is done with it."""
+
+    def __init__(self, tag: str = "INPUT", wrapper: FakeField | None = None) -> None:
+        """Be a ``tag`` element, a hidden choice input if it has a ``wrapper``."""
+        self.tag = tag
+        self.wrapper = wrapper
+        self.done: list[str] = []
+
+    def locator(self, selector: str) -> FakeField:
+        """Return the wrapping label, or something that matches nothing."""
+        return self.wrapper or FakeField(tag="")
+
+    def count(self) -> int:
+        """Count the wrapper as one match."""
+        return 1 if self.tag else 0
+
+    def click(self) -> None:
+        """Record the click."""
+        self.done.append("click")
+
+    def fill(self, value: str) -> None:
+        """Record the text."""
+        self.done.append(f"fill {value}")
+
+    def evaluate(self, script: str) -> str:
+        """Answer with the tag name."""
+        return self.tag
+
+    def blur(self) -> None:
+        """Record the blur."""
+        self.done.append("blur")
+
+    def press(self, key: str) -> None:
+        """Record the key."""
+        self.done.append(f"press {key}")
+
+
+@pytest.mark.parametrize(("tag", "commit"), [("TEXTAREA", "blur"), ("INPUT", "press")])
+def test_fill_commits_the_value(
+    monkeypatch: pytest.MonkeyPatch, tag: str, commit: str
+) -> None:
+    field = FakeField(tag)
+    driver = ui_screenshots.PlaywrightDriver(cast("Any", FakePage()), 1)
+    monkeypatch.setattr(driver, "_element", lambda *_args: field)
+    driver.fill(target("label", "a"), "v")
+    assert field.done[0] == "fill v"
+    assert field.done[1].startswith(commit)
+
+
+def test_click_on_a_hidden_choice_input_clicks_its_label(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    label = FakeField("LABEL")
+    box = FakeField(wrapper=label)
+    driver = ui_screenshots.PlaywrightDriver(cast("Any", FakePage()), 1)
+    monkeypatch.setattr(driver, "_element", lambda *_args: box)
+    driver.click(target("label", "Fat deck"), 0)
+    assert (label.done, box.done) == (["click"], [])
+    driver.click(target("key", "other"), 0)
+    assert box.done == ["click"]
+
+
+def run(driver: FakeDriver, out: Path, *steps: dict[str, Any]) -> list[Path]:
+    return ui_screenshots.run_steps(load(*steps), driver, out, 9, url=APP)
+
+
+def names(driver: FakeDriver) -> list[str]:
+    return [call[0] for call in driver.calls]
+
+
+def test_run_steps_in_order(checkout: Path, tmp_path: Path) -> None:
+    fixtures = ui_screenshots.SCRIPT_DIR.parent / "tests" / "fixtures" / "fabrary"
+    fixtures.mkdir(parents=True)
+    (fixtures / "deck1.txt").write_text("deck", encoding="utf-8")
+    driver = FakeDriver()
+    run(driver, tmp_path, *EVERY_KIND)
+    load_calls = ["goto", "banner", "wait_idle"]
+    assert names(driver) == [
+        *load_calls,  # the first load
+        *load_calls,  # the goto step
+        *("click", "wait_idle"),
+        *("fill", "wait_idle"),
+        *("upload", "wait_idle"),
+        *("wait_for", "wait_idle"),
+        "screenshot",
+        *("click", "wait_idle"),
+        "screenshot",
+    ]
+    assert driver.calls[0] == ("goto", f"{APP}/")
+    assert ("click", target("button", "Read exports"), 1) in driver.calls
+    assert ("fill", target("label", "Card list txt"), "text") in driver.calls
+    uploaded = next(call for call in driver.calls if call[0] == "upload")
+    assert uploaded[2] == (fixtures / "deck1.txt").resolve()
+    waited = next(call for call in driver.calls if call[0] == "wait_for")
+    assert waited[2] == 5  # the step's own timeout wins
+    assert ("wait_idle", 9) in driver.calls
+
+
+def test_screenshot_files_numbered(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    driver = FakeDriver()
+    shots = run(
+        driver,
+        tmp_path,
+        {"do": "screenshot", "name": "b"},
+        {"do": "click", "text": "x"},
+        {"do": "screenshot", "name": "a", "text": "y"},
+    )
+    assert shots == [tmp_path / "01-b.png", tmp_path / "02-a.png"]
+    assert capsys.readouterr().out.splitlines() == [str(shot) for shot in shots]
+    assert ("screenshot", "02-a.png", target("text", "y")) in driver.calls
+
+
+def test_failed_step_saves_error_png_and_names_step(tmp_path: Path) -> None:
+    driver = FakeDriver(fail="fill")
+    with pytest.raises(ui_screenshots.RunError) as error:
+        run(
+            driver,
+            tmp_path,
+            {"do": "click", "text": "x"},
+            {"do": "fill", "label": "y", "value": "z"},
+            {"do": "click", "text": "never"},
+        )
+    assert str(error.value) == "step 2 (fill): it did not work"
+    assert driver.calls[-1] == ("screenshot", "error.png", None)
+    assert names(driver).count("click") == 1
+
+
+def test_failed_first_load(tmp_path: Path) -> None:
+    with pytest.raises(ui_screenshots.RunError, match="loading http://localhost"):
+        run(FakeDriver(fail="goto"), tmp_path, {"do": "goto"})
+
+
+def test_leaving_origin_fails_step(tmp_path: Path) -> None:
+    driver = FakeDriver(leave_after="click")
+    with pytest.raises(ui_screenshots.RunError) as error:
+        run(
+            driver,
+            tmp_path,
+            {"do": "click", "text": "a link"},
+            {"do": "click", "text": "never"},
+        )
+    assert str(error.value).startswith("step 1 (click): the browser left the app")
+    assert names(driver).count("click") == 1
+
+
+def test_origin_checked_before_every_action(tmp_path: Path) -> None:
+    # Nothing checks after a screenshot: the next step's own check must.
+    driver = FakeDriver(leave_after="screenshot")
+    with pytest.raises(ui_screenshots.RunError, match=r"step 2 .*left the app"):
+        run(
+            driver,
+            tmp_path,
+            {"do": "screenshot", "name": "a"},
+            {"do": "click", "text": "never"},
+        )
+    assert "click" not in names(driver)
+
+
+def test_refuses_app_without_banner(tmp_path: Path) -> None:
+    driver = FakeDriver(banner=False)
+    with pytest.raises(ui_screenshots.RunError) as error:
+        run(driver, tmp_path, {"do": "click", "text": "x"})
+    assert str(error.value) == ui_screenshots.NOT_A_TEST_APP
+    assert names(driver) == ["goto"]  # nothing done, no screenshot of that app
+
+
+@pytest.fixture
+def run_args(checkout: Path, tmp_path_factory: pytest.TempPathFactory) -> list[str]:
+    """``run`` arguments for a checkout with the browser installed."""
+    (checkout / ".tools" / "ms-playwright" / "chromium_headless_shell-1").mkdir(
+        parents=True
+    )
+    work = tmp_path_factory.mktemp("work")
+    steps = work / "steps.json"
+    steps.write_text(
+        json.dumps({"steps": [{"do": "screenshot", "name": "home"}]}), encoding="utf-8"
+    )
+    return ["run", "--url", APP, "--steps", str(steps), "--out", str(work / "out")]
+
+
+def test_run_saves_screenshots(
+    run_args: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    launch = FakeLaunch()
+    assert ui_screenshots.main(run_args, launch=launch) == 0
+    assert launch.calls[0][:2] == (1280, 30)
+    out = Path(run_args[-1])
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == str(out / "01-home.png")
+    assert lines[1] == f"Done: 1 steps, 1 screenshots in {out}"
+
+
+def test_run_width_and_timeout(run_args: list[str]) -> None:
+    launch = FakeLaunch()
+    extra = ["--width", "400", "--timeout", "2.5"]
+    assert ui_screenshots.main([*run_args, *extra], launch=launch) == 0
+    assert launch.calls[0][:2] == (400, 2.5)
+
+
+def test_run_failure_exits_1(
+    run_args: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    launch = FakeLaunch(FakeDriver(banner=False))
+    assert ui_screenshots.main(run_args, launch=launch) == 1
+    assert "not an app on a test database" in capsys.readouterr().err
+
+
+def test_run_missing_browser_exits_2(
+    checkout: Path, run_args: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    message = ui_screenshots.missing_browser_message(
+        checkout / ".tools" / "ms-playwright"
+    )
+    stale = FakeLaunch(error="BrowserType.launch: Executable doesn't exist at x")
+    assert ui_screenshots.main(run_args, launch=stale) == 2
+    assert message in capsys.readouterr().err
+    (checkout / ".tools" / "ms-playwright" / "chromium_headless_shell-1").rmdir()
+    launch = FakeLaunch()
+    assert ui_screenshots.main(run_args, launch=launch) == 2
+    assert message in capsys.readouterr().err
+    assert launch.calls == []
+
+
+def test_run_other_launch_error_exits_1(
+    run_args: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert ui_screenshots.main(run_args, launch=FakeLaunch(error="crash")) == 1
+    assert "the browser failed: crash" in capsys.readouterr().err
+
+
+def test_run_sets_browsers_path_before_launch(
+    checkout: Path, run_args: list[str]
+) -> None:
+    launch = FakeLaunch()
+    assert ui_screenshots.main(run_args, launch=launch) == 0
+    assert launch.calls[0][2] == str(checkout / ".tools" / "ms-playwright")
+
+
+def test_run_keeps_existing_browsers_path(
+    run_args: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    browsers = tmp_path / "elsewhere"
+    (browsers / "chromium_headless_shell-1").mkdir(parents=True)
+    monkeypatch.setenv(VARIABLE, str(browsers))
+    launch = FakeLaunch()
+    assert ui_screenshots.main(run_args, launch=launch) == 0
+    assert launch.calls[0][2] == str(browsers)
+
+
+def test_run_checks_fixtures_before_the_browser(
+    run_args: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    Path(run_args[4]).write_text(
+        json.dumps(
+            {"steps": [{"do": "upload", "text": "x", "fixture": "../secret.pdf"}]}
+        ),
+        encoding="utf-8",
+    )
+    launch = FakeLaunch()
+    assert ui_screenshots.main(run_args, launch=launch) == 2
+    assert "step 1 (upload):" in capsys.readouterr().err
+    assert launch.calls == []
+
+
+@pytest.mark.parametrize("app", [[], ["--issue", "1", "--url", APP], ["--issue", "0"]])
+def test_run_needs_exactly_one_app(app: list[str]) -> None:
+    with pytest.raises(SystemExit) as stop:
+        ui_screenshots.main(["run", *app, "--steps", "s", "--out", "o"])
+    assert stop.value.code == 2

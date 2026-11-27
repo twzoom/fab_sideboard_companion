@@ -5,17 +5,39 @@ version into the main checkout's git-ignored ``.tools/ms-playwright/``, which
 issue worktrees share (``PLAYWRIGHT_BROWSERS_PATH``, when set, names another
 folder). Run it once with
 ``uv run python scripts/ui_screenshots.py install``.
+
+``run`` drives a local app on a test database through a JSON step file and
+saves screenshots to a folder outside the repository:
+``uv run python scripts/ui_screenshots.py run --issue N --steps FILE --out DIR``
+(``--url http://localhost:PORT`` instead of ``--issue``). The file is
+``{"steps": [...]}``. Each step's ``do`` is ``goto``, ``click``, ``fill``,
+``upload`` (a fixture of ``tests/fixtures/fabrary/``), ``wait_for`` or
+``screenshot``, and names its widget by ``button``, ``tab``, ``label``,
+``text``, ``key`` or ``key_prefix``.
 """
 
 import argparse
+import contextlib
+import json
 import os
+import re
 import subprocess
 import sys
+import time
+from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated, Literal, Protocol, Self
+from urllib.parse import urlsplit
+
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import sync_playwright
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Generator, Mapping, Sequence
+    from contextlib import AbstractContextManager
+
+    from playwright.sync_api import Locator, Page
 
 BROWSERS_VARIABLE = "PLAYWRIGHT_BROWSERS_PATH"
 BROWSERS_SUBDIR = Path(".tools", "ms-playwright")
@@ -25,10 +47,712 @@ BROWSER_PATTERN = "chromium_headless_shell-*"
 """The folder Playwright makes for ``BROWSER``, one per build."""
 INSTALL_COMMAND = "uv run python scripts/ui_screenshots.py install"
 SCRIPT_DIR = Path(__file__).resolve().parent
+FIXTURES_SUBDIR = Path("tests", "fixtures", "fabrary")
+
+TEST_DB_BANNER = "Test database: emptied every time the app starts."
+"""The app's own text (``ui/screens/startup.py``); a test keeps them equal."""
+NOT_A_TEST_APP = (
+    "not an app on a test database (start it with pr_flow review <n> or "
+    "`-- --test-db`); nothing was done"
+)
+LOCAL_HOSTS = ("localhost", "127.0.0.1")
+NO_EXECUTABLE = "Executable doesn't exist"
+"""Playwright's launch error when the pinned browser build is missing."""
+OLD_SCREENSHOT = re.compile(r"\d{2,}-[a-z0-9_-]+\.png|error\.png")
+
+DEFAULT_WIDTH = 1280
+VIEWPORT_HEIGHT = 900
+DEFAULT_TIMEOUT = 30.0
+SETTLE_SECONDS = 0.5
+"""How long the app must stay idle to count as settled."""
+POLL_MILLISECONDS = 100
+RESIZE_ATTEMPTS = 3
+
+UPLOADER = '[data-testid="stFileUploader"]'
+FILE_NAME = '[data-testid="stFileChipName"]'
+UPLOAD_SPINNER = '[data-testid="stFileChipIconSpinner"]'
+ERROR_ALERT = '[data-testid="stAlertContentError"]'
+CHOICE_LABEL = "xpath=self::input[@type='checkbox' or @type='radio']/ancestor::label[1]"
+BUSY_SCRIPT = """() => {
+    const app = document.querySelector('[data-testid="stApp"]');
+    const busy = ['initial', 'running', 'rerunRequested', 'stopRequested'];
+    return !app || busy.includes(app.getAttribute('data-test-script-state'));
+}"""
+HIDDEN_HEIGHT_SCRIPT = """() => {
+    const main = document.querySelector('[data-testid="stMain"]');
+    return main ? main.scrollHeight - main.clientHeight : 0;
+}"""
 
 
 class CheckoutError(Exception):
     """There is no main checkout to hold the browser."""
+
+
+class UsageError(Exception):
+    """The command line, step file, output folder or target app can't be used."""
+
+
+class DriverError(Exception):
+    """The browser could not do what was asked."""
+
+
+class RunError(Exception):
+    """A run stopped; the message is the one line to show."""
+
+
+# Step files
+
+type TargetKind = Literal["button", "tab", "label", "text", "key", "key_prefix"]
+type Action = Literal["click", "fill", "upload", "show"]
+
+TARGET_KINDS: tuple[TargetKind, ...] = (
+    "button",
+    "tab",
+    "label",
+    "text",
+    "key",
+    "key_prefix",
+)
+EXACT_KINDS = ("button", "tab", "text")
+
+
+@dataclass(frozen=True)
+class Target:
+    """A widget or text on the page, as a step names it."""
+
+    kind: TargetKind
+    value: str
+    exact: bool = True
+
+    def __str__(self) -> str:
+        """Name the target in messages."""
+        return f"{self.kind} {self.value!r}"
+
+
+BANNER_TARGET = Target("text", TEST_DB_BANNER, exact=False)
+
+
+class _Step(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class _TargetStep(_Step):
+    """A step that names exactly one target."""
+
+    button: str | None = Field(default=None, min_length=1)
+    tab: str | None = Field(default=None, min_length=1)
+    label: str | None = Field(default=None, min_length=1)
+    text: str | None = Field(default=None, min_length=1)
+    key: str | None = Field(default=None, min_length=1)
+    key_prefix: str | None = Field(default=None, min_length=1)
+    exact: bool | None = None
+
+    def targets(self) -> list[Target]:
+        """Return the targets the step names."""
+        return [
+            Target(kind, value, exact=self.exact is not False)
+            for kind in TARGET_KINDS
+            if (value := getattr(self, kind)) is not None
+        ]
+
+    @property
+    def target(self) -> Target:
+        """Return the step's one target."""
+        return self.targets()[0]
+
+    def target_count_allowed(self, count: int) -> bool:
+        """Return whether the step may name ``count`` targets."""
+        return count == 1
+
+    @model_validator(mode="after")
+    def _check_targets(self) -> Self:
+        targets = self.targets()
+        if not self.target_count_allowed(len(targets)):
+            msg = (
+                f"needs exactly one target of {', '.join(TARGET_KINDS)}; "
+                f"got {len(targets)}"
+            )
+            raise ValueError(msg)
+        if self.exact is not None and not any(t.kind in EXACT_KINDS for t in targets):
+            msg = f"exact goes only with {', '.join(EXACT_KINDS)}"
+            raise ValueError(msg)
+        return self
+
+
+class GotoStep(_Step):
+    """Load a page of the app: a new Streamlit session."""
+
+    do: Literal["goto"]
+    path: str = "/"
+
+    @model_validator(mode="after")
+    def _check_path(self) -> Self:
+        # Browsers read a backslash after the first slash like a second slash.
+        if not self.path.startswith("/") or self.path.startswith(("//", "/\\")):
+            msg = f"path must start with a single '/': {self.path!r}"
+            raise ValueError(msg)
+        return self
+
+
+class ClickStep(_TargetStep):
+    """Click the ``nth`` visible match of the target."""
+
+    do: Literal["click"]
+    nth: int = Field(default=0, ge=0)
+
+
+class FillStep(_TargetStep):
+    """Type ``value`` into a field and commit it."""
+
+    do: Literal["fill"]
+    value: str
+
+
+class UploadStep(_TargetStep):
+    """Give a file uploader one of the redacted fixtures."""
+
+    do: Literal["upload"]
+    fixture: str = Field(min_length=1)
+
+
+class WaitForStep(_TargetStep):
+    """Wait until the target is visible."""
+
+    do: Literal["wait_for"]
+    timeout: float | None = Field(default=None, gt=0)
+
+
+class ScreenshotStep(_TargetStep):
+    """Save the whole page, scrolled to the target first if there is one."""
+
+    do: Literal["screenshot"]
+    name: str = Field(pattern=r"^[a-z0-9_-]+$")
+
+    def target_count_allowed(self, count: int) -> bool:
+        """Return whether the step may name ``count`` targets: at most one."""
+        return count <= 1
+
+
+type Step = GotoStep | ClickStep | FillStep | UploadStep | WaitForStep | ScreenshotStep
+
+
+class StepFile(BaseModel):
+    """The content of a step file."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    steps: list[Annotated[Step, Field(discriminator="do")]] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _check_names(self) -> Self:
+        names: set[str] = set()
+        for number, step in enumerate(self.steps, 1):
+            if not isinstance(step, ScreenshotStep):
+                continue
+            if step.name in names:
+                msg = f"step {number}: screenshot name {step.name!r} is used twice"
+                raise ValueError(msg)
+            names.add(step.name)
+        return self
+
+
+def load_steps(text: str) -> list[Step]:
+    """Parse a step file; raise ``UsageError`` naming the first bad step."""
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as error:
+        msg = f"the step file is not valid JSON: {error}"
+        raise UsageError(msg) from error
+    try:
+        return StepFile.model_validate(data).steps
+    except ValidationError as error:
+        first = error.errors()[0]
+        location = list(first["loc"])
+        parts = []
+        match location:  # ("steps", index, kind, field...)
+            case ["steps", int(index), *rest]:
+                kind = f" ({rest[0]})" if rest else ""
+                parts.append(f"step {index + 1}{kind}")
+                location = rest[1:]
+        parts.extend(str(item) for item in location)
+        parts.append(first["msg"].removeprefix("Value error, "))
+        raise UsageError(": ".join(parts)) from error
+
+
+# Files and the target app
+
+
+def fixture_path(root: Path, name: str) -> Path:
+    """Return the fixture ``name`` of the checkout ``root``.
+
+    Raise ``UsageError`` for a path outside the fixtures or a missing file.
+    """
+    folder = (root / FIXTURES_SUBDIR).resolve()
+    if Path(name).anchor:
+        msg = f"fixture must be a name inside {folder}, not {name!r}"
+        raise UsageError(msg)
+    path = (folder / name).resolve()
+    if not path.is_relative_to(folder):
+        msg = f"fixture {name!r} is outside {folder}"
+        raise UsageError(msg)
+    if not path.is_file():
+        msg = f"no fixture {name!r} in {folder}"
+        raise UsageError(msg)
+    return path
+
+
+def check_out_dir(out: Path, script_dir: Path) -> Path:
+    """Make ``out`` ready for screenshots and return it resolved.
+
+    It must lie outside every git checkout at or above ``script_dir``. Earlier
+    screenshots of this script in it are deleted, nothing else.
+    """
+    folder = out.resolve()
+    for root in (script_dir, *script_dir.parents):
+        if (root / ".git").exists() and folder.is_relative_to(root.resolve()):
+            msg = f"--out must be outside the repository: {folder} is inside {root}"
+            raise UsageError(msg)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        for old in folder.iterdir():
+            if OLD_SCREENSHOT.fullmatch(old.name) and old.is_file():
+                old.unlink()
+    except OSError as error:
+        msg = f"--out can't be used: {error}"
+        raise UsageError(msg) from error
+    return folder
+
+
+class _AppRecord(BaseModel):
+    """What ``pr_flow.py review`` records about a running app."""
+
+    port: int = Field(gt=0, lt=65536)
+
+
+def url_from_record(root: Path, number: int) -> str:
+    """Return the URL of the issue's review app, from the main checkout ``root``."""
+    record = root / ".claude" / "apps" / f"{number}.json"
+    try:
+        port = _AppRecord.model_validate_json(record.read_bytes()).port
+    except (OSError, ValidationError) as error:
+        msg = (
+            f"no usable review app record {record}; "
+            f"start it with pr_flow review {number}"
+        )
+        raise UsageError(msg) from error
+    return f"http://127.0.0.1:{port}"
+
+
+def local_url(url: str) -> str:
+    """Return ``url`` as ``http://<local host>:<port>``; refuse anything else."""
+    msg = f"--url must be http://localhost:<port> or http://127.0.0.1:<port>: {url!r}"
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError as error:
+        raise UsageError(msg) from error
+    if (
+        parts.scheme != "http"
+        or parts.hostname not in LOCAL_HOSTS
+        or not port
+        or "@" in parts.netloc
+        or parts.path not in ("", "/")
+        or parts.query
+        or parts.fragment
+    ):
+        raise UsageError(msg)
+    return f"http://{parts.hostname}:{port}"
+
+
+def origin(url: str) -> tuple[str, str | None, int]:
+    """Return the scheme, host and port of an http ``url``."""
+    parts = urlsplit(url)
+    return parts.scheme, parts.hostname, parts.port or 80
+
+
+# The browser
+
+
+@dataclass(frozen=True)
+class LocatorSpec:
+    """How to find a target: the matched element, then a control inside it."""
+
+    by: Literal["role", "label", "text", "css"]
+    value: str
+    role: Literal["button", "tab"] = "button"
+    """Only for ``by="role"``."""
+    exact: bool = True
+    has_text: str | None = None
+    """For ``css``: only elements holding exactly this text."""
+    inner: str | None = None
+    """The control to act on inside the element; the element if it has none."""
+
+
+INNER_CONTROLS: dict[Action, str] = {
+    "click": "button",
+    "fill": "input, textarea",
+    "upload": 'input[type="file"]',
+}
+
+
+def st_key_class(key: str) -> str:
+    """Return ``key`` as Streamlit writes it in the class ``st-key-...``."""
+    return re.sub(r"[^a-zA-Z0-9_-]", "-", key.strip())
+
+
+def target_locator(target: Target, action: Action) -> LocatorSpec:
+    """Describe how to find ``target`` for ``action``."""
+    match target.kind:
+        case "button" | "tab":
+            return LocatorSpec(
+                "role", target.value, role=target.kind, exact=target.exact
+            )
+        case "text":
+            return LocatorSpec("text", target.value, exact=target.exact)
+        case "label" if action == "upload":
+            return LocatorSpec(
+                "css", UPLOADER, has_text=target.value, inner=INNER_CONTROLS[action]
+            )
+        case "label":
+            return LocatorSpec("label", target.value)
+        case "key":
+            css = f".st-key-{st_key_class(target.value)}"
+        case "key_prefix":
+            css = f'[class*="st-key-{st_key_class(target.value)}"]'
+    return LocatorSpec("css", css, inner=INNER_CONTROLS.get(action))
+
+
+class Driver(Protocol):
+    """What a run needs of a browser. Failures raise ``DriverError``."""
+
+    def goto(self, url: str) -> None:
+        """Load ``url``."""
+        ...
+
+    def click(self, target: Target, nth: int) -> None:
+        """Click the ``nth`` visible match."""
+        ...
+
+    def fill(self, target: Target, value: str) -> None:
+        """Type ``value`` and commit it."""
+        ...
+
+    def upload(self, target: Target, path: Path) -> None:
+        """Give the uploader ``path`` and wait until it shows the file."""
+        ...
+
+    def wait_for(self, target: Target, timeout: float) -> None:
+        """Wait until the target is visible."""
+        ...
+
+    def is_visible(self, target: Target) -> bool:
+        """Return whether a match is visible now."""
+        ...
+
+    def is_enabled(self, target: Target) -> bool:
+        """Return whether the first visible match is enabled now."""
+        ...
+
+    def count(self, target: Target) -> int:
+        """Return the number of visible matches now."""
+        ...
+
+    def visible_alert_text(self) -> str:
+        """Return the text of the visible error alerts, "" without one."""
+        ...
+
+    def current_url(self) -> str:
+        """Return the page's URL, or that of a window it opened."""
+        ...
+
+    def wait_idle(self, timeout: float) -> None:
+        """Wait until the app has stopped running for a moment."""
+        ...
+
+    def screenshot(self, path: Path, target: Target | None) -> None:
+        """Save the whole page, scrolled to ``target`` first if given."""
+        ...
+
+
+@contextlib.contextmanager
+def driver_errors(subject: str = "") -> Generator[None]:
+    """Turn a Playwright error into a one-line ``DriverError``."""
+    try:
+        yield
+    except PlaywrightError as error:
+        reason = error.message.strip().partition("\n")[0]
+        raise DriverError(f"{subject}: {reason}" if subject else reason) from error
+
+
+class PlaywrightDriver:
+    """The ``Driver`` of a Playwright page."""
+
+    def __init__(self, page: Page, timeout: float) -> None:
+        """Drive ``page``; ``timeout`` (seconds) bounds each wait."""
+        self._page = page
+        self._popups: list[Page] = []
+        page.set_default_timeout(timeout * 1000)
+        page.on("popup", self._opened)
+
+    def _opened(self, popup: Page) -> None:
+        self._popups.append(popup)
+
+    def _matches(self, target: Target, action: Action) -> Locator:
+        """Return the visible matches (``st.tabs`` keeps hidden ones around)."""
+        spec = target_locator(target, action)
+        match spec.by:
+            case "role":
+                found = self._page.get_by_role(
+                    spec.role, name=spec.value, exact=spec.exact
+                )
+            case "label":
+                found = self._page.get_by_label(spec.value, exact=spec.exact)
+            case "text":
+                found = self._page.get_by_text(spec.value, exact=spec.exact)
+            case "css":
+                found = self._page.locator(spec.value)
+                if spec.has_text is not None:
+                    found = found.filter(
+                        has=self._page.get_by_text(spec.has_text, exact=True)
+                    )
+        return found.filter(visible=True)
+
+    def _control(self, element: Locator, target: Target, action: Action) -> Locator:
+        inner = target_locator(target, action).inner
+        if inner is None:
+            return element
+        controls = element.locator(inner)
+        return controls.first if controls.count() else element
+
+    def _element(self, target: Target, action: Action, nth: int = 0) -> Locator:
+        element = self._matches(target, action).nth(nth)
+        element.wait_for(state="visible")
+        return self._control(element, target, action)
+
+    def goto(self, url: str) -> None:
+        """Load ``url``."""
+        with driver_errors():
+            self._page.goto(url)
+
+    def click(self, target: Target, nth: int) -> None:
+        """Click the ``nth`` visible match."""
+        with driver_errors(str(target)):
+            element = self._element(target, "click", nth)
+            if target.kind == "label":
+                # Streamlit hides a checkbox's or radio's input: click its label.
+                wrapper = element.locator(CHOICE_LABEL)
+                if wrapper.count():
+                    element = wrapper
+            element.click()
+
+    def fill(self, target: Target, value: str) -> None:
+        """Type ``value`` and commit it, so the app sees it before the next step."""
+        with driver_errors(str(target)):
+            field = self._element(target, "fill")
+            field.fill(value)
+            if field.evaluate("element => element.tagName") == "TEXTAREA":
+                field.blur()  # Ctrl+Enter would also submit a surrounding form
+            else:
+                field.press("Enter")
+
+    def upload(self, target: Target, path: Path) -> None:
+        """Give the uploader ``path`` and wait until it shows the file."""
+        with driver_errors(str(target)):
+            self._element(target, "upload").set_input_files(path)
+            shown = self._page.locator(FILE_NAME).filter(has_text=path.name)
+            shown.filter(visible=True).first.wait_for(state="visible")
+            self._page.locator(UPLOAD_SPINNER).first.wait_for(state="hidden")
+
+    def wait_for(self, target: Target, timeout: float) -> None:
+        """Wait until the target is visible."""
+        with driver_errors(str(target)):
+            self._matches(target, "show").first.wait_for(
+                state="visible", timeout=timeout * 1000
+            )
+
+    def is_visible(self, target: Target) -> bool:
+        """Return whether a match is visible now."""
+        return self.count(target) > 0
+
+    def is_enabled(self, target: Target) -> bool:
+        """Return whether the first visible match is enabled now."""
+        with driver_errors(str(target)):
+            matches = self._matches(target, "click")
+            if not matches.count():
+                return False
+            return self._control(matches.first, target, "click").is_enabled()
+
+    def count(self, target: Target) -> int:
+        """Return the number of visible matches now."""
+        with driver_errors(str(target)):
+            return self._matches(target, "show").count()
+
+    def visible_alert_text(self) -> str:
+        """Return the text of the visible error alerts, "" without one."""
+        with driver_errors():
+            alerts = self._page.locator(ERROR_ALERT).filter(visible=True)
+            return "\n".join(alerts.all_inner_texts())
+
+    def current_url(self) -> str:
+        """Return the page's URL, or that of a window it opened."""
+        return (self._popups[-1] if self._popups else self._page).url
+
+    def wait_idle(self, timeout: float) -> None:
+        """Wait until the script has not been running for a settle period.
+
+        The period matters: right after an action the run may not have started.
+        """
+        deadline = time.monotonic() + timeout
+        idle_since: float | None = None
+        while True:
+            try:
+                busy = self._page.evaluate(BUSY_SCRIPT)
+            except PlaywrightError:  # the page is navigating
+                busy = True
+            now = time.monotonic()
+            if busy:
+                idle_since = None
+            elif idle_since is None:
+                idle_since = now
+            elif now - idle_since >= SETTLE_SECONDS:
+                return
+            if now >= deadline:
+                msg = f"the app was still busy after {timeout:g} s"
+                raise DriverError(msg)
+            with driver_errors():
+                self._page.wait_for_timeout(POLL_MILLISECONDS)
+
+    def screenshot(self, path: Path, target: Target | None) -> None:
+        """Save the whole page: the viewport grows to the main area's height.
+
+        Streamlit scrolls an inner container, so a full-page screenshot alone
+        would stop at the viewport.
+        """
+        with driver_errors("" if target is None else str(target)):
+            if target is not None:
+                self._element(target, "show").scroll_into_view_if_needed()
+            original = self._page.viewport_size or {
+                "width": DEFAULT_WIDTH,
+                "height": VIEWPORT_HEIGHT,
+            }
+            height = original["height"]
+            try:
+                for _ in range(RESIZE_ATTEMPTS):
+                    hidden = self._page.evaluate(HIDDEN_HEIGHT_SCRIPT)
+                    if hidden <= 0:
+                        break
+                    height += hidden
+                    self._page.set_viewport_size(
+                        {"width": original["width"], "height": height}
+                    )
+                    self._page.wait_for_timeout(SETTLE_SECONDS * 1000)
+                self._page.screenshot(path=path, full_page=True, animations="disabled")
+            finally:
+                self._page.set_viewport_size(original)
+
+
+@contextlib.contextmanager
+def launch_driver(width: int, timeout: float) -> Generator[Driver]:
+    """Start the headless browser and yield its driver."""
+    with driver_errors():
+        playwright = sync_playwright().start()
+    try:
+        with driver_errors():
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page(
+                viewport={"width": width, "height": VIEWPORT_HEIGHT}
+            )
+        yield PlaywrightDriver(page, timeout)
+    finally:
+        playwright.stop()  # closes the browser too
+
+
+# Running the steps
+
+
+def _check_origin(driver: Driver, url: str) -> None:
+    current = driver.current_url()
+    if origin(current) != origin(url):
+        msg = f"the browser left the app: it is at {current}"
+        raise DriverError(msg)
+
+
+def _settle(driver: Driver, url: str, timeout: float) -> None:
+    try:
+        driver.wait_idle(timeout)
+    except DriverError:
+        _check_origin(driver, url)  # the better reason, when it applies
+        raise
+    _check_origin(driver, url)
+
+
+def _load(driver: Driver, url: str, path: str, timeout: float) -> None:
+    """Load a page of the app and refuse one without the test-database banner."""
+    driver.goto(url + path)
+    _check_origin(driver, url)
+    try:
+        driver.wait_for(BANNER_TARGET, timeout)
+    except DriverError as error:
+        raise RunError(NOT_A_TEST_APP) from error
+    _settle(driver, url, timeout)
+
+
+def _act(step: Step, driver: Driver, url: str, timeout: float) -> None:
+    """Do a step that is not a screenshot, and wait for the app to settle."""
+    match step:
+        case GotoStep():
+            _load(driver, url, step.path, timeout)
+            return
+        case ClickStep():
+            driver.click(step.target, step.nth)
+        case FillStep():
+            driver.fill(step.target, step.value)
+        case UploadStep():
+            path = fixture_path(SCRIPT_DIR.parent, step.fixture)
+            driver.upload(step.target, path)
+        case WaitForStep():
+            driver.wait_for(step.target, step.timeout or timeout)
+    _settle(driver, url, timeout)
+
+
+def _failure(driver: Driver, out: Path, message: str) -> RunError:
+    """Save ``error.png`` if the browser still can; return the error to raise."""
+    with contextlib.suppress(DriverError, OSError):
+        driver.screenshot(out / "error.png", None)
+    return RunError(message)
+
+
+def run_steps(
+    steps: Sequence[Step], driver: Driver, out: Path, timeout: float, *, url: str
+) -> list[Path]:
+    """Load the app at ``url``, run ``steps`` and return the screenshots' paths.
+
+    Raise ``RunError`` for an app that isn't on a test database, and for a
+    failed step (after saving ``error.png``).
+    """
+    try:
+        _load(driver, url, "/", timeout)
+    except DriverError as error:
+        raise _failure(driver, out, f"loading {url}: {error}") from error
+    shots: list[Path] = []
+    for number, step in enumerate(steps, 1):
+        try:
+            _check_origin(driver, url)
+            if isinstance(step, ScreenshotStep):
+                shot = out / f"{len(shots) + 1:02}-{step.name}.png"
+                targets = step.targets()
+                driver.screenshot(shot, targets[0] if targets else None)
+                shots.append(shot)
+                sys.stdout.write(f"{shot}\n")
+            else:
+                _act(step, driver, url, timeout)
+        except (DriverError, UsageError, OSError) as error:
+            message = f"step {number} ({step.do}): {error}"
+            raise _failure(driver, out, message) from error
+    return shots
+
+
+# Commands
 
 
 def run_command(args: list[str], env: dict[str, str]) -> int:
@@ -104,22 +828,117 @@ def install(
     return 0
 
 
+def _report(message: str, code: int) -> int:
+    sys.stderr.write(f"ui_screenshots: {message}\n")
+    return code
+
+
+def _read_steps(path: Path) -> list[Step]:
+    """Load the step file and check its fixtures, before any browser starts."""
+    try:
+        steps = load_steps(path.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeDecodeError) as error:
+        msg = f"the step file can't be read: {error}"
+        raise UsageError(msg) from error
+    for number, step in enumerate(steps, 1):
+        if isinstance(step, UploadStep):
+            try:
+                fixture_path(SCRIPT_DIR.parent, step.fixture)
+            except UsageError as error:
+                msg = f"step {number} (upload): {error}"
+                raise UsageError(msg) from error
+    return steps
+
+
+def _app_url(args: argparse.Namespace) -> str:
+    """Return the URL of the app named by ``--url`` or ``--issue``."""
+    if args.url is not None:
+        return local_url(args.url)
+    root = checkout_root(SCRIPT_DIR)
+    if root is None:
+        msg = f"no main checkout at or above {SCRIPT_DIR}; use --url"
+        raise UsageError(msg)
+    return url_from_record(root, args.issue)
+
+
+def run_app(
+    args: argparse.Namespace,
+    launch: Callable[[int, float], AbstractContextManager[Driver]],
+) -> int:
+    """Handle ``run``; return a process exit code.
+
+    Raise ``UsageError`` or ``CheckoutError`` for what stops it before the
+    browser starts.
+    """
+    steps = _read_steps(args.steps)
+    url = _app_url(args)
+    browsers = browsers_path(SCRIPT_DIR, os.environ)
+    if not browser_installed(browsers):
+        return _report(missing_browser_message(browsers), 2)
+    out = check_out_dir(args.out, SCRIPT_DIR)
+    os.environ[BROWSERS_VARIABLE] = str(browsers)  # read when Playwright starts
+    try:
+        with launch(args.width, args.timeout) as driver:
+            shots = run_steps(steps, driver, out, args.timeout, url=url)
+    except DriverError as error:  # the browser itself did not start
+        if NO_EXECUTABLE in str(error):
+            return _report(missing_browser_message(browsers), 2)
+        return _report(f"the browser failed: {error}", 1)
+    except RunError as error:
+        return _report(str(error), 1)
+    sys.stdout.write(f"Done: {len(steps)} steps, {len(shots)} screenshots in {out}\n")
+    return 0
+
+
+def positive_int(value: str) -> int:
+    """Parse a positive whole number for argparse."""
+    number = int(value)
+    if number <= 0:
+        raise ValueError(value)
+    return number
+
+
+def positive_float(value: str) -> float:
+    """Parse a positive number for argparse."""
+    number = float(value)
+    if not number > 0:
+        raise ValueError(value)
+    return number
+
+
 def main(
     argv: list[str] | None = None,
     *,
     run: Callable[[list[str], dict[str, str]], int] = run_command,
+    launch: Callable[[int, float], AbstractContextManager[Driver]] = launch_driver,
 ) -> int:
     """Run a command; return a process exit code."""
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     install_parser = commands.add_parser("install", help="install the browser")
     install_parser.add_argument("--force", action="store_true", help="reinstall")
+    run_parser = commands.add_parser("run", help="run a step file against the app")
+    app = run_parser.add_mutually_exclusive_group(required=True)
+    app.add_argument("--issue", type=positive_int, help="the issue's review app")
+    app.add_argument("--url", help="a local app on a test database")
+    run_parser.add_argument("--steps", type=Path, required=True, help="step file")
+    run_parser.add_argument(
+        "--out", type=Path, required=True, help="screenshot folder, outside the repo"
+    )
+    run_parser.add_argument("--width", type=positive_int, default=DEFAULT_WIDTH)
+    run_parser.add_argument(
+        "--timeout",
+        type=positive_float,
+        default=DEFAULT_TIMEOUT,
+        help="seconds to wait per step",
+    )
     args = parser.parse_args(argv)
     try:
+        if args.command == "run":
+            return run_app(args, launch)
         path = browsers_path(SCRIPT_DIR, os.environ)
-    except CheckoutError as error:
-        sys.stderr.write(f"ui_screenshots: {error}\n")
-        return 2
+    except (CheckoutError, UsageError) as error:
+        return _report(str(error), 2)
     if not os.environ.get(BROWSERS_VARIABLE):
         mark_tools_folder(path.parent)
     return install(path, force=args.force, run=run)

@@ -26,6 +26,7 @@ from tests.factories import (
     CLEAN_LOADOUT,
     FILLERS,
     SIDE_FILLERS,
+    cc_legal_heroes,
     clean_card_db,
     clean_decklist,
 )
@@ -113,7 +114,7 @@ def resolved_matchups(
     card_db: CardDatabase,
 ) -> dict[str, tuple[dict[str, object], MatchupStatus]]:
     """Resolve each hero's matchup; return its description and its status."""
-    db = clean_card_db(card_db)
+    db = cc_legal_heroes(clean_card_db(card_db), *(hero.name for hero in HEROES))
     decklist = clean_decklist(db)
     tags = (
         DeckTags(

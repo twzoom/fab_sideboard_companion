@@ -589,7 +589,7 @@ def test_import_from_pdf_fixture(
 
 @pytest.mark.slow
 def test_sage_deck_import(session: Session, pinned_card_db: CardDatabase) -> None:
-    """A SAGE deck imports its matchups (its resolution is not built yet, #24)."""
+    """A SAGE deck imports its matchups."""
     db = pinned_card_db
     parsed = parse_exports(
         db,

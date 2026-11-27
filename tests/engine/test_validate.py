@@ -24,7 +24,7 @@ from fab_sideboard_companion.engine.validate import (
     pitch_shift_flag,
     validate_matchup,
 )
-from fab_sideboard_companion.formats.rules import CC_RULES, FormatRules
+from fab_sideboard_companion.formats.rules import rules_for
 from tests.factories import (
     BANNED_HEAD,
     CLEAN_LOADOUT,
@@ -39,6 +39,8 @@ from tests.factories import (
     UNDATED,
     clean_card_db,
     clean_decklist,
+    sage_card_db,
+    sage_decklist,
 )
 
 if TYPE_CHECKING:
@@ -49,13 +51,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.loadout import Loadout
 
 TODAY = dt.date(2026, 11, 20)
-SAGE_SHAPED = FormatRules(
-    max_decklist=55,
-    min_match_deck=40,
-    exact_match_deck=40,
-    max_copies=2,
-    legendary_copies=1,
-)
 LIGHTNING = CardKey("Ball Lightning", Pitch.RED)  # banned in CC (sample data)
 FABRIC = CardKey("Fabric of Spring", Pitch.YELLOW)  # not CC legal (sample data)
 RED_A, RED_B = FILLERS[0], FILLERS[1]
@@ -200,22 +195,30 @@ def test_start_loadout_warnings_replaced(
 
 
 @pytest.mark.parametrize(
-    ("count", "rules", "expected"),
+    ("fmt", "count", "expected"),
     [
-        (59, CC_RULES, [(MATCH_DECK_TOO_SMALL, ERROR)]),
-        (60, CC_RULES, []),
-        (61, CC_RULES, [(MATCH_DECK_OVER, WARNING)]),
-        (39, SAGE_SHAPED, [(MATCH_DECK_NOT_EXACT, ERROR)]),
-        (40, SAGE_SHAPED, []),
-        (41, SAGE_SHAPED, [(MATCH_DECK_NOT_EXACT, ERROR)]),
+        (Format.CC, 59, [(MATCH_DECK_TOO_SMALL, ERROR)]),
+        (Format.CC, 60, []),
+        (Format.CC, 61, [(MATCH_DECK_OVER, WARNING)]),
+        (Format.SAGE, 39, [(MATCH_DECK_NOT_EXACT, ERROR)]),
+        (Format.SAGE, 40, []),
+        (Format.SAGE, 41, [(MATCH_DECK_NOT_EXACT, ERROR)]),
     ],
 )
-def test_match_deck_size(
-    count: int, rules: FormatRules, expected: Sequence[tuple[str, FlagLevel]]
+def test_match_deck_size_per_format(
+    fmt: Format, count: int, expected: Sequence[tuple[str, FlagLevel]]
 ) -> None:
-    flags = match_deck_size_flags(count, rules)
+    flags = match_deck_size_flags(count, rules_for(fmt))
     assert [(f.code, f.level) for f in flags] == list(expected)
     assert all(f.subject == MATCH_DECK_SUBJECT for f in flags)
+
+
+def test_sage_default_configuration_is_clean(card_db: CardDatabase) -> None:
+    db = sage_card_db(card_db)
+    deck = sage_decklist(db)
+    default = config(deck.main)
+    checks = ValidationInputs(deck, db, Format.SAGE, TODAY)
+    assert codes(validate_matchup(default, default, checks)) == []
 
 
 def _curve(

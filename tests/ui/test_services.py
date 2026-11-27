@@ -288,9 +288,7 @@ def test_deck_checks_warn_about_cards_unreleased_on_the_system_date(
     assert unreleased.message.startswith("Not released yet: ")
 
 
-def test_sage_deck_has_no_checks_yet(
-    library: services.Library, db: CardDatabase
-) -> None:
+def test_sage_deck_has_checks(library: services.Library, db: CardDatabase) -> None:
     with get_session(library.engine) as session:
         deck = repo.create_deck(
             session,
@@ -302,7 +300,10 @@ def test_sage_deck_has_no_checks_yet(
         deck_id = deck.id
         session.commit()
     assert deck_id is not None
-    assert services.deck_view(deck_id).flags is None
+    flags = services.deck_view(deck_id).flags
+    assert flags is not None
+    (under,) = [flag for flag in flags if flag.code == DECKLIST_UNDER_MAX]
+    assert "55" in under.message
 
 
 def test_deck_view_when_the_card_data_moved_on(

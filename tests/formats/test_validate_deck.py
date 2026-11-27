@@ -10,7 +10,7 @@ from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import FlagLevel, Format, Pitch
-from fab_sideboard_companion.formats.rules import CC_RULES
+from fab_sideboard_companion.formats.rules import CC_RULES, rules_for
 from fab_sideboard_companion.formats.validate import (
     CARD_BANNED,
     CARD_NOT_LEGAL,
@@ -36,7 +36,13 @@ from fab_sideboard_companion.formats.validate import (
     unreleased_flag,
     validate_deck,
 )
-from tests.factories import make_card
+from tests.factories import (
+    SAGE_HERO,
+    SAMPLE_HERO,
+    make_card,
+    sage_card_db,
+    sage_decklist,
+)
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.domain.decklist import ZoneCounts
@@ -386,10 +392,55 @@ def test_has_moniker(
     assert has_moniker(hero, moniker) is expected
 
 
-def test_sage_not_yet_supported(card_db: CardDatabase) -> None:
+@pytest.mark.parametrize(
+    ("fmt", "hero"),
+    [(Format.CC, SAMPLE_HERO), (Format.SAGE, SAGE_HERO)],
+    ids=["CC", "SAGE"],
+)
+def test_size_and_copy_limits(
+    card_db: CardDatabase, fmt: Format, hero: CardKey
+) -> None:
+    rules = rules_for(fmt)
+    legality = {Format.CC: True, Format.SAGE: True}
+    action = frozenset({"action"})
+    # One more distinct card than the maximum, so sizes need no second copy.
+    singles = [
+        make_card(f"Single {n:02d}", types=action, legality=legality)
+        for n in range(rules.max_decklist + 1)
+    ]
+    legend = make_card("Legend", types=action, legality=legality, legendary=True)
+    base = sage_card_db(card_db)
+    db = CardDatabase({card.key: card for card in (*base, *singles, legend)})
+
+    def check(main: dict[CardKey, int]) -> list[tuple[str, FlagLevel]]:
+        deck = DeckList(hero, db, main=main)
+        return [(f.code, f.level) for f in validate_deck(deck, db, fmt, today=TODAY)]
+
+    def of_size(total: int) -> list[tuple[str, FlagLevel]]:
+        return check({card.key: 1 for card in singles[:total]})
+
+    under = (DECKLIST_UNDER_MAX, FlagLevel.WARNING)
+    too_many = (TOO_MANY_COPIES, FlagLevel.ERROR)
+    assert of_size(rules.max_decklist) == []
+    assert of_size(rules.max_decklist - 1) == [under]
+    assert of_size(rules.max_decklist + 1) == [(DECKLIST_TOO_LARGE, FlagLevel.ERROR)]
+    card = singles[0].key
+    assert check({card: rules.max_copies}) == [under]
+    assert sorted(check({card: rules.max_copies + 1})) == sorted([under, too_many])
+    assert sorted(check({legend.key: 2})) == sorted([under, too_many])
+
+
+def test_sage_sample_deck_only_warns_under_max(card_db: CardDatabase) -> None:
+    db = sage_card_db(card_db)
+    (flag,) = validate_deck(sage_decklist(db), db, Format.SAGE, today=TODAY)
+    assert flag.code == DECKLIST_UNDER_MAX
+    assert "55" in flag.message
+
+
+def test_adult_hero_not_legal_in_sage(card_db: CardDatabase) -> None:
     deck = DeckList(DORINTHEA, card_db, main=LEGAL_MAIN)
-    with pytest.raises(NotImplementedError, match="#24"):
-        validate_deck(deck, card_db, Format.SAGE, today=TODAY)
+    flags = validate_deck(deck, card_db, Format.SAGE, today=TODAY)
+    assert HERO_NOT_LEGAL in {f.code for f in flags}
 
 
 def test_hero_restriction_flag(card_db: CardDatabase) -> None:

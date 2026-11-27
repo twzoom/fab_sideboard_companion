@@ -29,15 +29,17 @@ CC_RULES = FormatRules(
     legendary_copies=1,
 )
 
+SAGE_RULES = FormatRules(
+    max_decklist=55,
+    min_match_deck=40,
+    exact_match_deck=40,
+    max_copies=2,
+    legendary_copies=1,
+)
+
+_RULES = {Format.CC: CC_RULES, Format.SAGE: SAGE_RULES}
+
 
 def rules_for(fmt: Format) -> FormatRules:
-    """Return the rules for `fmt`.
-
-    Raises:
-        NotImplementedError: for formats whose rules are not defined yet (SAGE, #24).
-
-    """
-    if fmt is Format.CC:
-        return CC_RULES
-    msg = f"Rules for format {fmt.value} are not implemented yet (see issue #24)"
-    raise NotImplementedError(msg)
+    """Return the rules for `fmt`."""
+    return _RULES[fmt]

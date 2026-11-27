@@ -220,3 +220,70 @@ CLEAN_LOADOUT = Loadout(
     hands=(LOADOUT_BLADE_A, LOADOUT_BLADE_B),
 )
 """The full default loadout of ``clean_decklist``."""
+
+
+# --- Hero legality and a Silver Age sample deck -------------------------------
+
+
+def cc_legal_heroes(db: CardDatabase, *names: str) -> CardDatabase:
+    """Return ``db`` with the named heroes CC legal, not banned or Living Legend.
+
+    For tests that use a sample hero as a plain CC opponent.
+    """
+    cards = {card.key: card for card in db}
+    for name in names:
+        hero = db.get(CardKey(name))
+        cards[hero.key] = hero.model_copy(
+            update={
+                "legality": hero.legality | {Format.CC: True},
+                "banned": hero.banned | {Format.CC: False},
+                "living_legend": False,
+            }
+        )
+    return CardDatabase(cards, version=db.version)
+
+
+SAGE_HERO = CardKey("Puffin")
+"""The hero of ``sage_decklist`` (a sample card: young, SAGE legal)."""
+
+_SAGE_LOADOUT = (
+    LOADOUT_HEAD,
+    LOADOUT_CHEST,
+    LOADOUT_ARMS,
+    LOADOUT_LEGS,
+    LOADOUT_BLADE_A,
+    LOADOUT_BLADE_B,
+)
+
+
+def sage_card_db(base: CardDatabase) -> CardDatabase:
+    """Return ``clean_card_db(base)`` with a Silver Age deck's cards made legal.
+
+    ``FILLERS``, ``SIDE_FILLERS``, the ``LOADOUT_*`` equipment and
+    ``SPARE_HEAD`` become legal in CC and SAGE (in this database only).
+    """
+    db = clean_card_db(base)
+    cards = {card.key: card for card in db}
+    for key in (*FILLERS, *SIDE_FILLERS, *_SAGE_LOADOUT, SPARE_HEAD):
+        cards[key] = cards[key].model_copy(
+            update={"legality": {Format.CC: True, Format.SAGE: True}}
+        )
+    return CardDatabase(cards, version=db.version)
+
+
+def sage_decklist(db: CardDatabase) -> DeckList:
+    """Return a legal SAGE decklist (``db`` from ``sage_card_db``).
+
+    A 40-card main (two copies of each filler), one copy of each sideboard
+    filler, a full default loadout and ``SPARE_HEAD`` as sideboard equipment.
+    It is under the decklist maximum, and its default configuration validates
+    with no flags.
+    """
+    return DeckList(
+        SAGE_HERO,
+        db,
+        main=dict.fromkeys(FILLERS, 2),
+        side_cards=dict.fromkeys(SIDE_FILLERS, 1),
+        default_loadout=dict.fromkeys(_SAGE_LOADOUT, 1),
+        side_equipment={SPARE_HEAD: 1},
+    )

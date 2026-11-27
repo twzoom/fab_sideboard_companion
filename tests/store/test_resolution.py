@@ -62,6 +62,7 @@ from tests.factories import (
     LOADOUT_HEAD,
     SIDE_FILLERS,
     SPARE_HEAD,
+    cc_legal_heroes,
     clean_card_db,
     clean_decklist,
 )
@@ -89,7 +90,7 @@ NOTE = "Keep the blades"
 
 @pytest.fixture
 def cards(card_db: CardDatabase) -> CardDatabase:
-    return clean_card_db(card_db)
+    return cc_legal_heroes(clean_card_db(card_db), AURORA.name)
 
 
 def swap_rule(rule_id: str, priority: int) -> Rule:

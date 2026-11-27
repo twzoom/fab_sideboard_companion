@@ -1,8 +1,8 @@
 """What one matchup block of the PDF prints (``MatchupSheet``), no rendering.
 
 ``build_sheets`` turns resolved matchups into sheets sorted by hero. Matchups
-against a hero that is not legal (or banned) in the deck's format are archived
-and left out. Changes are the difference to the start configuration: card lines
+against a hero that is not legal (or banned) in the deck's format are left out;
+``left_out`` lists them with the reason. Changes are the difference to the start configuration: card lines
 from the match deck (deck equipment is a deck card), equipment lines from the
 loadout. Lines keep card keys, so the template formats pitch and draws icons.
 
@@ -20,7 +20,8 @@ from fab_sideboard_companion.domain.loadout_totals import loadout_total
 from fab_sideboard_companion.domain.tag_stats import is_total_stat, stat_label
 from fab_sideboard_companion.domain.tags import KEYWORD
 from fab_sideboard_companion.engine.tags import inferred_tags
-from fab_sideboard_companion.formats.rules import CC_RULES
+from fab_sideboard_companion.engine.validate import hero_legality_reason
+from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.pdf.settings import PdfVersion
 
 if TYPE_CHECKING:
@@ -65,8 +66,9 @@ class TagStat:
 class MatchupSheet:
     """What one matchup block prints; the line tuples are sorted by card key.
 
-    ``deck_size`` is the match deck's size for fat-deck matchups (marked so, or
-    over 60 cards), else ``None``.
+    ``deck_size`` is the match deck's size when it is printed, else ``None``:
+    in CC for fat-deck matchups (marked so, or over 60 cards), in SAGE only
+    when it isn't 40 (the fat-deck marker has no effect).
     """
 
     hero: str
@@ -139,8 +141,17 @@ def _stats(
     return tuple(stats)
 
 
+def _shown_size(size: int, fmt: Format, *, fat_deck: bool) -> int | None:
+    """Return ``size`` if a matchup with that match-deck size prints it."""
+    rules = rules_for(fmt)
+    if rules.exact_match_deck is not None:
+        return size if size != rules.exact_match_deck else None
+    return size if fat_deck or size > rules.min_match_deck else None
+
+
 def _sheet(
     result: MatchupResult,
+    fmt: Format,
     deck_default: TurnOrder,
     cards: CardDatabase,
     stat_tags: Sequence[str],
@@ -151,8 +162,6 @@ def _sheet(
     deck_before, deck_now = start.match_deck, config.match_deck
     items_before = Counter(start.loadout.items)
     items_now = Counter(config.loadout.items)
-    size = config.match_deck_count
-    fat = matchup.fat_deck or size > CC_RULES.min_match_deck
     return MatchupSheet(
         hero=matchup.hero.name,
         turn_order=matchup.effective_turn_order(deck_default),
@@ -162,10 +171,44 @@ def _sheet(
         equipment_out=_lines(items_before - items_now, cards),
         short_note=matchup.short_note,
         full_note=matchup.full_note,
-        deck_size=size if fat else None,
+        deck_size=_shown_size(config.match_deck_count, fmt, fat_deck=matchup.fat_deck),
         needs_attention=result.status is MatchupStatus.NEEDS_ATTENTION,
         stats=_stats(result, stat_tags, cards),
     )
+
+
+def _hero_order(name: str) -> tuple[str, str]:
+    """Sort key of hero names: ignoring case."""
+    return name.casefold(), name
+
+
+@dataclass(frozen=True, slots=True)
+class LeftOut:
+    """A matchup the PDF leaves out: the hero's name and the reason.
+
+    ``reason`` is ``engine.validate.hero_legality_reason``'s text.
+    """
+
+    hero: str
+    reason: str
+
+
+def left_out(
+    results: Iterable[MatchupResult], *, fmt: Format, cards: CardDatabase
+) -> tuple[LeftOut, ...]:
+    """Return the matchups ``build_sheets`` leaves out, sorted like the sheets.
+
+    Raises:
+        UnknownCardError: a hero is missing from ``cards``.
+
+    """
+    found: list[LeftOut] = []
+    for result in results:
+        hero = result.matchup.hero
+        reason = hero_legality_reason(cards.get(hero), fmt)
+        if reason is not None:
+            found.append(LeftOut(hero.name, reason))
+    return tuple(sorted(found, key=lambda entry: _hero_order(entry.hero)))
 
 
 def build_sheets(
@@ -178,19 +221,19 @@ def build_sheets(
 ) -> tuple[MatchupSheet, ...]:
     """Return the sheets of ``results``, sorted by hero name (ignoring case).
 
-    A matchup whose hero is not legal in ``fmt`` (or is banned) is left out.
+    A matchup whose hero is not legal in ``fmt`` (or is banned) is left out
+    (see ``left_out``).
     ``stat_tags`` is the deck's statistic list; each sheet gets one ``TagStat``
     per entry, in that order.
 
     Raises:
-        UnknownCardError: a changed card, or with ``stat_tags`` a match-deck or
-            equipped card, is missing from ``cards``.
+        UnknownCardError: a hero, a changed card, or with ``stat_tags`` a
+            match-deck or equipped card, is missing from ``cards``.
 
     """
-    legal = {hero.key for hero in cards.heroes(fmt)}
     sheets = (
-        _sheet(result, deck_default, cards, stat_tags)
+        _sheet(result, fmt, deck_default, cards, stat_tags)
         for result in results
-        if result.matchup.hero in legal
+        if hero_legality_reason(cards.get(result.matchup.hero), fmt) is None
     )
-    return tuple(sorted(sheets, key=lambda s: (s.hero.casefold(), s.hero)))
+    return tuple(sorted(sheets, key=lambda s: _hero_order(s.hero)))

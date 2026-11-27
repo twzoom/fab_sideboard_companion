@@ -39,6 +39,7 @@ extra-build-variables = { pyyaml = { PYYAML_FORCE_LIBYAML = "0" } }
 [dependency-groups]
 dev = [
     "hypothesis>=6.170.17",
+    "playwright>=1.65.2",
     "prek>=0.5.11",
     "pyrefly>=1.5.0",
     "pytest>=9.2.0",
@@ -108,6 +109,9 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 ]
 "scripts/setup_pango.py" = [
     "S603", # runs the downloaded MSYS2's bash with fixed argument lists
+]
+"scripts/ui_screenshots.py" = [
+    "S603", # runs this Python's Playwright with fixed argument lists
 ]
 "src/fab_sideboard_companion/pdf/render.py" = [
     "PLC0415", # WeasyPrint is imported only after configure_weasyprint() ran

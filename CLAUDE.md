@@ -23,6 +23,7 @@ cases too). Per issue, the orchestrator runs an `issue-planner`, then an `issue-
   and depend on it, never the other way round. The PDF renderer only reads resolved matchups.
 - WeasyPrint's Pango on Windows comes from `scripts/setup_pango.py` in `.tools/` (found by `pdf/native.py`); the full
   suite needs it.
+- The agent UI check's browser is Playwright's Chromium, put in `.tools/` by `scripts/ui_screenshots.py install`.
 - Storage: SQLite via SQLModel; schema changes only via Alembic migrations (`store/migrations/`).
 - Import: Fabrary's text and/or decklist registration pdf, never its API (`docs/fabrary.md`). HTTP (httpx) only in the fetch
   scripts (`scripts/`), with a plain client User-Agent or a browser.

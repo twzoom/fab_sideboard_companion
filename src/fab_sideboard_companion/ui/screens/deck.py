@@ -282,10 +282,6 @@ def _settings(deck_id: int, name: str, mode: PdfSplitMode, turn: TurnOrder) -> N
 
 def _flags(view: DeckView) -> None:
     """Draw the deck checks; hidden when there is nothing to say."""
-    if view.flags is None:
-        st.subheader("Deck checks")
-        st.info("Silver Age deck checks arrive in a later version.")
-        return
     if not view.flags:
         return
     st.subheader("Deck checks")

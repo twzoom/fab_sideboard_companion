@@ -7,6 +7,7 @@ specific version, and the hero, name and format live on the deck only.
 
 A deck's sideboard plan (``store/plans.py`` reads and writes it) is its tags
 (``RoleTagRow``, ``CoreCardRow``, ``RankingRow``, ``OpponentTagRow``), its
+match-deck statistic tags (``StatTagRow``), its
 rules (``RuleRow``, the whole rule as its JSON), its matchups (``MatchupRow``
 with ``DisabledRuleRow`` and ``AckFingerprintRow``) and its acknowledged
 stacking pairs (``PairAckRow``). Every one is deleted with its deck
@@ -262,6 +263,21 @@ class RankingRow(SQLModel, table=True):
     position: int
     name: str
     pitch: int
+
+
+class StatTagRow(SQLModel, table=True):
+    """One tag of a deck's statistic list: ``position`` 0 prints first (``0007``)."""
+
+    __table_args__ = (
+        sa.UniqueConstraint("deck_id", "position", name="position"),
+        sa.UniqueConstraint("deck_id", "tag", name="tag"),
+        sa.CheckConstraint("position >= 0", name="position"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    deck_id: int = Field(sa_column=_deck_id_column())
+    position: int
+    tag: str
 
 
 class OpponentTagRow(SQLModel, table=True):

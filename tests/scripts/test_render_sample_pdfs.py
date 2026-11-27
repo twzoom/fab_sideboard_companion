@@ -66,6 +66,7 @@ def test_main_renders_both_versions(
         with pdfplumber.open(io.BytesIO(data)) as document:
             text = " ".join(page.extract_text() for page in document.pages)
         assert "NEEDS ATTENTION" in text
+        assert "arcane barrier:" in text
         # A hero's name may wrap: look for its first word.
         for hero in heroes:
             assert hero.key.name.split()[0] in text

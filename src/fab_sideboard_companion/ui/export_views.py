@@ -13,14 +13,24 @@ from typing import TYPE_CHECKING
 from pydantic import ValidationError
 
 from fab_sideboard_companion.domain.enums import PitchDisplay
+from fab_sideboard_companion.domain.tag_stats import (
+    is_offered_stat,
+    is_role_stat,
+    is_total_stat,
+    stat_label,
+)
 from fab_sideboard_companion.pdf.settings import (
     PageSize,
     PdfSettings,
     PdfVersion,
     SheetField,
 )
+from fab_sideboard_companion.ui import tag_views
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.pdf.render import FittedPdf
 
 VERSION_LABELS = {PdfVersion.FULL: "Full notes", PdfVersion.COMPACT: "Compact sheet"}
@@ -72,6 +82,49 @@ class ExportResult:
     font_pt: float
     file_name: str
     summary: str
+    stat_tags: tuple[str, ...] = ()
+    """The statistic list the PDF was made from."""
+
+
+@dataclass(frozen=True, slots=True)
+class StatRow:
+    """One picked statistic tag of the export page's list."""
+
+    tag: str
+    label: str
+    chip: str
+    """The tag itself, or "custom" for a role tag."""
+    total: bool
+    """Whether it prints as a loadout total."""
+    vanished: bool
+    """Whether no card of the decklist has the tag now."""
+
+    @property
+    def captions(self) -> tuple[str, ...]:
+        """Return the notes shown under the label (none for an ordinary row)."""
+        found = []
+        if self.total:
+            found.append("total of the equipped loadout")
+        if self.vanished:
+            printed = "0" if self.total else "0 (0%)"
+            found.append(f"no card in the deck has this tag now: prints {printed}")
+        return tuple(found)
+
+
+@dataclass(frozen=True, slots=True)
+class StatOption:
+    """One tag the "Add a statistic" selectbox offers."""
+
+    tag: str
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class StatsView:
+    """The "Match deck statistics" section: picked rows and addable tags."""
+
+    rows: tuple[StatRow, ...]
+    options: tuple[StatOption, ...]
 
 
 def file_name(deck_name: str, version: PdfVersion) -> str:
@@ -115,6 +168,48 @@ def app_settings_text(settings: PdfSettings) -> str:
         f"Pitch: {pitch} · NEEDS ATTENTION marker: {marker}. "
         "Change these under Settings in the sidebar."
     )
+
+
+def _option_text(option: tag_views.RankingOption) -> str:
+    tag = option.tag
+    cards = "1 card" if option.cards == 1 else f"{option.cards} cards"
+    if option.kind == tag_views.KIND_ROLE:
+        return f"{tag} · custom · {cards}"
+    if option.kind == tag_views.KIND_LOCK:
+        return f"{tag} · {cards}"
+    counted = "loadout total" if is_total_stat(tag) else cards
+    return f"{stat_label(tag)} ({tag}) · {counted}"
+
+
+def stats_view(picked: Sequence[str], tags: DeckTags) -> StatsView:
+    """Return the statistics section of the ``picked`` list.
+
+    ``tags`` are the deck's tags with rankings synced to its decklist. Offered
+    are the ranked tags and every role tag in use that is not picked yet, in the
+    order of the Rankings list; numbered forms of a total keyword never are.
+    """
+    ranked = tag_views.ranking_options(tags)
+    held = {option.tag for option in ranked}
+    rows = tuple(
+        StatRow(
+            tag=tag,
+            label=stat_label(tag),
+            chip="custom" if is_role_stat(tag) else tag,
+            total=is_total_stat(tag),
+            vanished=tag not in held,
+        )
+        for tag in picked
+    )
+    unranked = (
+        tag_views.RankingOption(name, tag_views.KIND_ROLE, 0)
+        for name in tags.role_tag_names - held
+    )
+    options = tuple(
+        StatOption(option.tag, _option_text(option))
+        for option in sorted((*ranked, *unranked), key=tag_views.option_order)
+        if option.tag not in picked and is_offered_stat(option.tag)
+    )
+    return StatsView(rows, options)
 
 
 def change_setting(settings: PdfSettings, name: str, value: object) -> PdfSettings:

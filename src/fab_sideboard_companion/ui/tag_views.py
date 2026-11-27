@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 KIND_LOCK = "lock"
 KIND_ROLE = "role"
 KIND_INFERRED = "inferred"
+_KIND_ORDER = {KIND_LOCK: 0, KIND_ROLE: 1, KIND_INFERRED: 2}
 
 
 @dataclass(frozen=True)
@@ -147,14 +148,14 @@ def ranking_options(tags: DeckTags) -> tuple[RankingOption, ...]:
         else:
             kind = KIND_INFERRED
         options.append(RankingOption(ranking.tag, kind, len(ranking.order)))
-    order = {KIND_LOCK: 0, KIND_ROLE: 1, KIND_INFERRED: 2}
+    return tuple(sorted(options, key=option_order))
 
-    def sort_key(option: RankingOption) -> tuple[int, int, str]:
-        if option.kind == KIND_INFERRED:
-            return (order[option.kind], *_prefix_rank(option.tag))
-        return (order[option.kind], 0, option.tag)
 
-    return tuple(sorted(options, key=sort_key))
+def option_order(option: RankingOption) -> tuple[int, int, str]:
+    """Return the sort key of a tag option (the order of ``ranking_options``)."""
+    if option.kind == KIND_INFERRED:
+        return (_KIND_ORDER[option.kind], *_prefix_rank(option.tag))
+    return (_KIND_ORDER[option.kind], 0, option.tag)
 
 
 def ranking_rows(

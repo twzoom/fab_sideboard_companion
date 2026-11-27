@@ -17,7 +17,7 @@ from fab_sideboard_companion.pdf.render import (
     render_sheets,
 )
 from fab_sideboard_companion.pdf.settings import PageSize, PdfSettings, PdfVersion
-from fab_sideboard_companion.pdf.sheet import MatchupSheet, SheetLine
+from fab_sideboard_companion.pdf.sheet import MatchupSheet, SheetLine, TagStat
 from tests.pdf.pdf_checks import (
     TOLERANCE,
     assert_words_inside,
@@ -199,6 +199,38 @@ def test_long_heading_not_stranded() -> None:
             filler_end = position(data, FULL, filler_words[-1])[2]
             bottom = content_bottom(read_pages(data)[0], FULL)
             assert bottom - filler_end.bottom < 100, count
+    assert columns == {0, 1}
+
+
+STATS = (TagStat("finisher", "finisher", 18, 30),)
+
+
+def test_short_matchup_with_stats_moves_whole() -> None:
+    short = replace(BLANK, hero="Shorthero", stats=STATS, full_note="brief endshort")
+    columns: set[int] = set()
+    for count in range(40, 56):
+        filler = tall("Filler", "f", count)[0]
+        data = render_sheets([filler, short], FULL, INFO)[0]
+        assert_words_inside(data, FULL)
+        place = _place(data, FULL, "Shorthero")
+        assert _place(data, FULL, "finisher:") == place, count
+        assert _place(data, FULL, "endshort") == place, count
+        columns.add(place[1])
+    assert columns == {0, 1}
+
+
+def test_long_matchup_keeps_stats_with_note() -> None:
+    long, words = tall("Longhero", "w", 80)
+    long = replace(long, stats=STATS)
+    columns: set[int] = set()
+    for count in range(38, 54):
+        sheets = [tall("Filler", "f", count)[0], long]
+        assert long_matchups(sheets, FULL, INFO) == {1}, count
+        data = render_sheets(sheets, FULL, INFO)[0]
+        assert_words_inside(data, FULL)
+        place = _place(data, FULL, "finisher:")
+        assert _place(data, FULL, words[0]) == place, count
+        columns.add(place[1])
     assert columns == {0, 1}
 
 

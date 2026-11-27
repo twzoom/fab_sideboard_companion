@@ -85,7 +85,7 @@ decklist every time. Nothing stored points at a specific deck version, so nothin
 
 | Entity                 | What it holds                                                                                                                                                                                                                                                                             | Scope and notes                                                                                                                                                                                                                                                                                                                                                |
 |------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Deck                   | Its own id (its identity), name, one format, your hero, optional Fabrary link, Fabrary name (separate from your own name), last-modified time (any saved change), turn-order default, default-loadout choice (when the main deck holds more equipment than the slots allow), PDF split mode (infer the split again or keep it; default infer), current card-database version | The Fabrary link is metadata: stored whenever a card list txt carries it, never asked for, not unique (several decks may share one, e.g. versions of one Fabrary deck); a sync can find the deck by it. The hero never changes on a sync. A new deck can copy state from an existing deck (for forks and copies). Deleting a deck (always confirmed) removes everything stored for it; its id is never given to another deck |
+| Deck                   | Its own id (its identity), name, one format, your hero, optional Fabrary link, Fabrary name (separate from your own name), last-modified time (any saved change), turn-order default, default-loadout choice (when the main deck holds more equipment than the slots allow), PDF split mode (infer the split again or keep it; default infer), current card-database version, match-deck statistic tags in your order | The Fabrary link is metadata: stored whenever a card list txt carries it, never asked for, not unique (several decks may share one, e.g. versions of one Fabrary deck); a sync can find the deck by it. The hero never changes on a sync. A new deck can copy state from an existing deck (for forks and copies), the statistic tags included. Deleting a deck (always confirmed) removes everything stored for it; its id is never given to another deck |
 | Deck version           | The decklist by zone (main-deck cards, default loadout, sideboard cards, sideboard equipment and weapons, Demi-Heroes) with counts, import time                                                                                                                                           | One per approved sync                                                                                                                                                                                                                                                                                                                                          |
 | Card                   | Identified by name and pitch, or by name alone for cards without pitch; cost, power, defense, types, keywords, class/talent, Legendary, equipment zone or hand use, legality per format                                                                                                   | From the pinned card database, never edited by hand                                                                                                                                                                                                                                                                                                            |
 | Card tag               | Inferred tags and your role tags, including the `core` lock. Every tag keeps a ranked list of its cards                                                                                                                                                                                   | Per deck. New cards join the bottom of a ranking (several at once in alphabetical order)                                                                                                                                                                                                                                                                       |
@@ -243,7 +243,8 @@ strategic ones are yours.
 
 * Opponent tags let one general rule cover many heroes. A new hero is covered by class/talent rules from day one, and by
   tag rules as soon as you tag it.
-* Everything you set is per deck: role tags, the `core` lock and opponent-hero tags. A forked deck can copy them.
+* Everything you set is per deck: role tags, the `core` lock and opponent-hero tags. A forked deck can copy them, and
+  the statistic tag list.
 * Tag names you type are kept exactly as typed ("Anti Aggro" and "anti-aggro" are two tags); only leading and trailing
   whitespace is trimmed, and a blank name is refused. A role tag can't be named `core` in any letter case (use the lock)
   or start like an inferred tag in any letter case (`pitch:`, `cost:`, `power:`, `defense:`, `type:`, `class:`,
@@ -251,6 +252,8 @@ strategic ones are yours.
   mixes.
 * Role and opponent tags can be renamed: the new name replaces the old one on cards or heroes, in rankings and in
   rules (tag swaps, conditions). Refused when the new name is already in use in that vocabulary.
+* Deleting a role tag (taking it off its last card) drops it from the statistic list (see PDF output); renaming one
+  renames its entry, in the same position.
 * In v2, opponent tags can be suggested from meta data instead of set by hand.
 
 ## Rules engine \& live resolution
@@ -481,11 +484,31 @@ date and page numbers (it can be switched off).
 Adjustable settings: base font size, minimum font size, column count, margins, page size (Letter, the default, or A4),
 which fields appear, pitch display, the NEEDS ATTENTION marker and the footer.
 
+**Match deck statistics.** Each deck has one list of tags to print statistics for, in your own order, used by every
+matchup and both versions.
+
+* Any tag of the deck can be picked: inferred, your own or `core`. With a list, every matchup prints it as one wrapping
+  line, entries joined with " · ", directly above its note (last when it has none), whether or not the note is printed.
+  With an empty list nothing is added.
+* A tag prints the number of copies in that matchup's match deck that have it (deck cards only) and their share of that
+  match deck's size, rounded to the nearest whole percent, halves up: "go again: 18 (30%)".
+* Arcane barrier (`kw:arcane-barrier`) and spellvoid (`kw:spellvoid`) print the total of those values over the
+  matchup's equipped loadout, without a percentage: "arcane barrier: 3". Spare equipment, the hero and match-deck
+  cards never count. An X that can't be resolved is printed like "2+X". A conditional value (e.g. Arcanite Skullcap's
+  Arcane Barrier 3) is counted in full, as if its condition holds. Their numbered forms (`kw:arcane-barrier-1`,
+  `kw:spellvoid-x`) can't be picked.
+* An inferred tag that no card of the deck has any more (after a sync) stays in the list and prints "0 (0%)" (a total
+  prints "0") until you remove it.
+* Labels: pitch prints as red, yellow, blue, purple or "no pitch"; `cost:`, `power:` and `defense:` tags like "cost 0"
+  (`defense:none` as "no defense"); type, class, talent and keyword tags as the value with spaces for hyphens
+  ("attack", "go again", "ward X"), except "Demi-Hero" and "off-hand". `core` and your own tags print as typed.
+
 **Export from the app.** "Export PDF" on the Matchups tab opens an export page: the version, page size and footer, with
 font sizes, columns, margins and the printed fields under "Layout". Settings are saved per version, with "Reset to
-defaults". Pitch display and "Print NEEDS ATTENTION on the PDF" are app settings (in the sidebar's Settings), not part
-of a version. Export is download only: after "Generate PDF" the page shows the page count and font size used, then a
-download button.
+defaults". "Match deck statistics" picks the deck's statistic tags and their order (saved at once, for both versions;
+"Reset to defaults" leaves them). Pitch display and "Print NEEDS ATTENTION on the PDF" are app settings (in the
+sidebar's Settings), not part of a version. Export is download only: after "Generate PDF" the page shows the page count
+and font size used, then a download button.
 
 ## Tech stack \& architecture
 

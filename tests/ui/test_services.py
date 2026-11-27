@@ -1650,6 +1650,83 @@ def test_export_pdf_passes_sheets_settings_and_footer(
     )
 
 
+def test_export_pdf_prints_stat_tags(
+    monkeypatch: pytest.MonkeyPatch,
+    clean_library: services.Library,
+    clean_deck: int,
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    with get_session(clean_library.engine) as session:
+        deck = repo.get_deck(session, clean_deck)
+        plans.save_stat_tags(session, deck, ("type:action", "kw:arcane-barrier"))
+        session.commit()
+    printed: list[tuple[MatchupSheet, ...]] = []
+
+    def fake_fit(sheets: tuple[MatchupSheet, ...], *_args: object) -> FittedPdf:
+        printed.append(sheets)
+        return FittedPdf(b"%PDF fake", 1, 10)
+
+    monkeypatch.setattr(services, "load_weasyprint", lambda: None)
+    monkeypatch.setattr(services, "fit_pdf", fake_fit)
+    result = services.export_pdf(clean_deck, services.pdf_settings(PdfVersion.FULL))
+    assert result.stat_tags == ("type:action", "kw:arcane-barrier")
+    ((sheet,),) = printed
+    assert [(s.tag, s.count, s.percent) for s in sheet.stats] == [
+        ("type:action", 60, 100),
+        ("kw:arcane-barrier", 0, None),
+    ]
+
+
+def _picked(deck_id: int) -> list[str]:
+    view = services.stats_view(deck_id)
+    assert view is not None
+    return [row.tag for row in view.rows]
+
+
+def test_add_move_remove_stat_tag_saves_order(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    for tag in ("type:action", "pitch:1", "kw:arcane-barrier"):
+        services.add_stat_tag(clean_deck, tag)
+    assert _picked(clean_deck) == ["type:action", "pitch:1", "kw:arcane-barrier"]
+    services.move_stat_tag(clean_deck, "kw:arcane-barrier", 0)
+    assert _picked(clean_deck) == ["kw:arcane-barrier", "type:action", "pitch:1"]
+    services.remove_stat_tag(clean_deck, "type:action")
+    assert _picked(clean_deck) == ["kw:arcane-barrier", "pitch:1"]
+
+
+def test_add_stat_tag_refuses_duplicate(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    services.add_stat_tag(clean_deck, "pitch:1")
+    with pytest.raises(ValueError, match="listed twice"):
+        services.add_stat_tag(clean_deck, "pitch:1")
+    assert _picked(clean_deck) == ["pitch:1"]
+
+
+def test_add_stat_tag_refuses_numbered_total_form(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    with pytest.raises(ValueError, match="not offered"):
+        services.add_stat_tag(clean_deck, "kw:arcane-barrier-1")
+    assert _picked(clean_deck) == []
+
+
+def test_stats_view_none_for_unreadable_decklist(
+    monkeypatch: pytest.MonkeyPatch,
+    library: services.Library,
+    text_export: Callable[..., str],
+    db: CardDatabase,
+) -> None:
+    deck_id = import_new(text_export())
+    assert services.stats_view(deck_id) is not None
+    fewer = CardDatabase({c.key: c for c in db if c.key != SINK}, version=db.version)
+    monkeypatch.setattr(
+        services, "library", lambda: services.Library(library.engine, fewer)
+    )
+    assert services.stats_view(deck_id) is None
+
+
 def test_export_pdf_nothing_to_print(
     library: services.Library, matchup_deck: int
 ) -> None:

@@ -168,6 +168,7 @@ def direct(cards: CardDatabase, matchup: Matchup) -> MatchupResult:
         engine_matchup.open_flags(resolved, matchup, pairs),
         engine_matchup.matchup_status(resolved, matchup, pairs),
         start,
+        tags,
     )
 
 
@@ -204,6 +205,18 @@ def test_result_carries_start_config(session: Session, cards: CardDatabase) -> N
     assert (
         resolve_matchup(session, saved_id, AURORA, cards, today=TODAY).start == expected
     )
+
+
+def test_result_carries_synced_tags(session: Session, cards: CardDatabase) -> None:
+    saved_id = deck_id(stored_deck(session, cards))
+    expected = stored_tags().sync_rankings(
+        {key: inferred_tags(cards.get(key)) for key in clean_decklist(cards).card_keys}
+    )
+    results = resolve_all(session, saved_id, cards, today=TODAY)
+    assert [r.tags for r in results] == [expected, expected]
+    one = resolve_matchup(session, saved_id, BRAVO, cards, today=TODAY)
+    assert one.tags == expected
+    assert expected.rankings
 
 
 def test_resolve_matchup_one_hero(session: Session, cards: CardDatabase) -> None:

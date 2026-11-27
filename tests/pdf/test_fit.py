@@ -17,6 +17,7 @@ from fab_sideboard_companion.pdf.render import (
     render_sheets,
 )
 from fab_sideboard_companion.pdf.settings import PdfSettings, PdfVersion
+from fab_sideboard_companion.pdf.sheet import TagStat
 from tests.pdf.pdf_checks import (
     assert_words_inside,
     content_bottom,
@@ -65,6 +66,28 @@ def test_keeps_base_when_shrinking_saves_nothing() -> None:
     fit = fit_pdf(mid_sized(2)[0], FULL, INFO)
     assert fit.pdf.startswith(b"%PDF")
     assert (fit.font_pt, fit.page_count) == (FULL.base_font_pt, 1)
+
+
+def test_stats_take_part_in_shrink_to_fit() -> None:
+    def pair(count: int) -> list[MatchupSheet]:
+        return [tall("Alpha", "a", count)[0], tall("Beta", "b", count)[0]]
+
+    # The longest notes that still print on one page at the base size.
+    for count in range(70, 30, -1):
+        if (
+            not long_matchups(pair(count), FULL, INFO)
+            and _pages(pair(count), FULL, FULL.base_font_pt) == 1
+        ):
+            break
+    else:
+        pytest.fail("no pair of matchups fits one page")
+    fit = fit_pdf(pair(count), FULL, INFO)
+    assert (fit.font_pt, fit.page_count) == (FULL.base_font_pt, 1)
+    stats = (TagStat("kw:go-again", "go again", 18, 30),)
+    with_stats = [replace(sheet, stats=stats) for sheet in pair(count)]
+    fit = fit_pdf(with_stats, FULL, INFO)
+    assert fit.font_pt < FULL.base_font_pt or fit.page_count > 1
+    assert_words_inside(fit.pdf, FULL)
 
 
 def test_never_below_minimum() -> None:

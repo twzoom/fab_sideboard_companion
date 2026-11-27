@@ -41,6 +41,7 @@ from fab_sideboard_companion.domain.loadout import (
 )
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import Rule, RulePair, new_rule_id
+from fab_sideboard_companion.domain.tag_stats import add_stat, move_stat, remove_stat
 from fab_sideboard_companion.domain.tags import opponent_tag_name, role_tag_name
 from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.formats.validate import validate_deck
@@ -1206,6 +1207,8 @@ class _Printed(NamedTuple):
 
     sheets: tuple[MatchupSheet, ...] = ()
     message: str | None = None
+    stat_tags: tuple[str, ...] = ()
+    """The statistic list the sheets were built from."""
 
 
 def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | None:
@@ -1218,14 +1221,15 @@ def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | No
         return _Printed(message=matchup_views.SAGE_MESSAGE)
     try:
         results = resolve_all(session, _id(deck.id), cards, today=today())
-        return _Printed(
-            build_sheets(
-                results,
-                fmt=deck.format,
-                deck_default=deck.turn_order_default,
-                cards=cards,
-            )
+        stat_tags = plans.load_stat_tags(session, deck)
+        sheets = build_sheets(
+            results,
+            fmt=deck.format,
+            deck_default=deck.turn_order_default,
+            cards=cards,
+            stat_tags=stat_tags,
         )
+        return _Printed(sheets, stat_tags=stat_tags)
     except NotImplementedError:
         return _Printed(message=matchup_views.SAGE_MESSAGE)
     except LoadoutChoiceNeededError:
@@ -1289,7 +1293,72 @@ def export_pdf(deck_id: int, settings: PdfSettings) -> export_views.ExportResult
         font_pt=fitted.font_pt,
         file_name=export_views.file_name(info.deck_name, settings.version),
         summary=export_views.summary(fitted, settings),
+        stat_tags=found.stat_tags,
     )
+
+
+def stats_view(deck_id: int) -> export_views.StatsView | None:
+    """Return the export page's statistics section.
+
+    ``None`` when the decklist can't be read.
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        try:
+            tags = _synced(session, deck, cards)
+        except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+            return None
+        picked = plans.load_stat_tags(session, deck)
+    return export_views.stats_view(picked, tags)
+
+
+def _edit_stats(
+    deck_id: int, change: Callable[[tuple[str, ...]], tuple[str, ...]]
+) -> None:
+    """Apply one change to the stored statistic list and save at once."""
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        changed = change(plans.load_stat_tags(session, deck))
+        plans.save_stat_tags(session, deck, changed)
+        session.commit()
+
+
+def add_stat_tag(deck_id: int, tag: str) -> None:
+    """Add ``tag`` at the bottom of the deck's statistic list; saved at once.
+
+    Raises:
+        ValueError: ``tag`` is already listed, blank, not offered or a role tag
+            not in use; nothing is written.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    _edit_stats(deck_id, lambda tags: add_stat(tags, tag))
+
+
+def remove_stat_tag(deck_id: int, tag: str) -> None:
+    """Take ``tag`` off the statistic list (no-op if absent); saved at once.
+
+    Raises:
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    _edit_stats(deck_id, lambda tags: remove_stat(tags, tag))
+
+
+def move_stat_tag(deck_id: int, tag: str, index: int) -> None:
+    """Move ``tag`` to ``index`` of the statistic list; saved at once.
+
+    Raises:
+        ValueError, IndexError: ``tag`` is not listed or ``index`` is outside it.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    _edit_stats(deck_id, lambda tags: move_stat(tags, tag, index))
 
 
 # --- Import -------------------------------------------------------------------

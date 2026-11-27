@@ -1,4 +1,4 @@
-"""Sideboard plan repository: a deck's tags, rules, matchups and pair acks.
+"""Sideboard plan repository: a deck's tags, statistic tags, rules and matchups.
 
 Same conventions as ``store/repo.py``: every function takes the ``Session``
 first, flushes but never commits (the caller owns the transaction), and a
@@ -6,7 +6,7 @@ first, flushes but never commits (the caller owns the transaction), and a
 ``ValueError`` before any change.
 
 Values go in and come out as the domain values (``DeckTags``, ``Rule``,
-``Matchup``, ``RulePair``); stored values are re-validated on load, so a bad
+``Matchup``, ``RulePair``, the statistic list as a tuple of tags); stored values are re-validated on load, so a bad
 stored value raises the domain's validation error. Rules are stored as their
 JSON (``Rule.to_json``); an edit updates that JSON in place, so the rule's
 disabled-set and pair rows stay. Deleting a rule (``delete_rule``) or a deck
@@ -38,6 +38,12 @@ from fab_sideboard_companion.domain.tag_rename import (
     rename_opponent_tag_in_rule,
     rename_role_tag_in_rule,
 )
+from fab_sideboard_companion.domain.tag_stats import (
+    check_stat_tags,
+    is_role_stat,
+    prune_stats,
+    rename_stat,
+)
 from fab_sideboard_companion.domain.tags import (
     DeckTags,
     TagRanking,
@@ -60,6 +66,7 @@ from fab_sideboard_companion.store.models import (
     RankingRow,
     RoleTagRow,
     RuleRow,
+    StatTagRow,
 )
 from fab_sideboard_companion.store.repo import touch_deck
 
@@ -127,7 +134,8 @@ def load_tags(session: Session, deck: Deck) -> DeckTags:
 def save_tags(session: Session, deck: Deck, tags: DeckTags) -> None:
     """Replace everything ``load_tags`` returns for the deck with ``tags``; flush.
 
-    Rankings are stored in their order.
+    Rankings are stored in their order. Statistic entries that are role tags no
+    longer in use are dropped (``domain.tag_stats.prune_stats``).
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
@@ -166,6 +174,10 @@ def save_tags(session: Session, deck: Deck, tags: DeckTags) -> None:
         for position, key in enumerate(ranking.order)
     )
     session.flush()
+    stats = load_stat_tags(session, deck)
+    kept = prune_stats(stats, tags.role_tag_names)
+    if kept != stats:
+        save_stat_tags(session, deck, kept)
 
 
 def _rewrite_rules(
@@ -180,8 +192,8 @@ def _rewrite_rules(
 def rename_role_tag(session: Session, deck: Deck, old: str, new: str) -> None:
     """Rename role tag ``old`` to ``new`` in the deck's tags, rankings and rules; flush.
 
-    Cards' role tags, the ranking and the tag swaps of every rule (any scope)
-    change together. Nothing is written when the rename is refused.
+    Cards' role tags, the ranking, the statistic entry (same position) and the
+    tag swaps of every rule (any scope) change together. Nothing is written when the rename is refused.
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
@@ -194,7 +206,9 @@ def rename_role_tag(session: Session, deck: Deck, old: str, new: str) -> None:
     if renamed == tags:
         return
     old, new = role_tag_name(old), role_tag_name(new)
+    stats = load_stat_tags(session, deck)  # save_tags prunes the old name
     save_tags(session, deck, renamed)
+    save_stat_tags(session, deck, rename_stat(stats, old, new))
     _rewrite_rules(session, deck, lambda r: rename_role_tag_in_rule(r, old, new))
 
 
@@ -218,6 +232,51 @@ def rename_opponent_tag(session: Session, deck: Deck, old: str, new: str) -> Non
     old, new = opponent_tag_name(old), opponent_tag_name(new)
     save_tags(session, deck, renamed)
     _rewrite_rules(session, deck, lambda r: rename_opponent_tag_in_rule(r, old, new))
+
+
+# --- Statistic tags -----------------------------------------------------------
+
+
+def load_stat_tags(session: Session, deck: Deck) -> tuple[str, ...]:
+    """Return the tags the deck prints match-deck statistics for, in order.
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or a
+            stored value is invalid (``check_stat_tags``).
+
+    """
+    deck_id = _deck_id(session, deck)
+    query = (
+        select(StatTagRow)
+        .where(StatTagRow.deck_id == deck_id)
+        .order_by(col(StatTagRow.position))
+    )
+    return check_stat_tags([row.tag for row in session.exec(query)])
+
+
+def save_stat_tags(session: Session, deck: Deck, tags: Sequence[str]) -> None:
+    """Replace the deck's statistic list with ``tags``, in that order; flush.
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet,
+            ``check_stat_tags`` refuses the list, or a role entry is not a role
+            tag in use in the deck.
+
+    """
+    deck_id = _deck_id(session, deck)
+    checked = check_stat_tags(tags)
+    roles = load_tags(session, deck).role_tag_names
+    unknown = [tag for tag in checked if is_role_stat(tag) and tag not in roles]
+    if unknown:
+        msg = f"Statistic tags that are not role tags in use: {unknown}"
+        raise ValueError(msg)
+    session.exec(delete(StatTagRow).where(col(StatTagRow.deck_id) == deck_id))
+    touch_deck(deck)
+    session.add_all(
+        StatTagRow(deck_id=deck_id, position=position, tag=tag)
+        for position, tag in enumerate(checked)
+    )
+    session.flush()
 
 
 # --- Rules --------------------------------------------------------------------

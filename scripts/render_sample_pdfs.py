@@ -8,7 +8,8 @@ notes, pitch as dots) into ``--out`` (default ``out/``).
 It runs the real pipeline: the redacted exports of Deck 1 in
 ``tests/fixtures/fabrary/`` (card list txt, then decklist registration pdf for
 the sideboard) go into a fresh database in a temporary folder, deleted at the
-end (never the user's database). The matchups, notes and rules are made up.
+end (never the user's database). The matchups, notes, rules and statistic list
+are made up.
 """
 
 import argparse
@@ -61,7 +62,7 @@ from fab_sideboard_companion.store.db import (
     get_session,
     upgrade_database,
 )
-from fab_sideboard_companion.store.resolution import resolve_all
+from fab_sideboard_companion.store.resolution import current_tags, resolve_all
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -94,6 +95,10 @@ MIRAGE = _blue("Shimmering Mirage")
 CROWN = CardKey("Crown of Reflection")
 FOOTSTEPS = CardKey("Phantasmal Footsteps")
 REFRACTOR = CardKey("Reality Refractor")
+
+ROLE = "finisher"
+STAT_TAGS = ("kw:arcane-barrier", "kw:go-again", ROLE)
+"""The sample deck's statistic list: a loadout total, a keyword and a role tag."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -314,6 +319,16 @@ def acknowledge_warnings(
     session.commit()
 
 
+def add_stat_tags(session: Session, cards: CardDatabase, deck_id: int) -> None:
+    """Give the deck a role tag and its statistic list; commit."""
+    deck = repo.get_deck(session, deck_id)
+    decklist = repo.latest_version(session, deck, cards)
+    tags = current_tags(session, deck, decklist, cards)
+    plans.save_tags(session, deck, tags.add_role_tag(CHIMERA, ROLE))
+    plans.save_stat_tags(session, deck, STAT_TAGS)
+    session.commit()
+
+
 def sample_sheets(
     database: Path, cards: CardDatabase, today: dt.date
 ) -> tuple[tuple[MatchupSheet, ...], PrintInfo]:
@@ -322,6 +337,7 @@ def sample_sheets(
     with get_session(get_engine(database)) as session:
         deck_id = import_deck(session, cards)
         add_matchups(session, cards, deck_id)
+        add_stat_tags(session, cards, deck_id)
         acknowledge_warnings(session, cards, deck_id, today)
         deck = repo.get_deck(session, deck_id)
         decklist = repo.latest_version(session, deck, cards)
@@ -330,6 +346,7 @@ def sample_sheets(
             fmt=deck.format,
             deck_default=deck.turn_order_default,
             cards=cards,
+            stat_tags=plans.load_stat_tags(session, deck),
         )
         return sheets, PrintInfo(deck.name, decklist.hero.name, today)
 

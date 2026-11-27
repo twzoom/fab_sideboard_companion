@@ -24,6 +24,7 @@ from markupsafe import Markup
 
 from fab_sideboard_companion.domain.enums import DOT_COLORS, PitchDisplay, TurnOrder
 from fab_sideboard_companion.domain.icons import ICONS, UNKNOWN
+from fab_sideboard_companion.domain.loadout_totals import Amount
 from fab_sideboard_companion.pdf.native import configure_weasyprint
 from fab_sideboard_companion.pdf.settings import PageSize, SheetField
 
@@ -35,7 +36,7 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.pdf.settings import PdfSettings
-    from fab_sideboard_companion.pdf.sheet import MatchupSheet, SheetLine
+    from fab_sideboard_companion.pdf.sheet import MatchupSheet, SheetLine, TagStat
 
 FOOTER_MARGIN_MM = 8
 """The smallest bottom page margin that holds the footer."""
@@ -97,6 +98,7 @@ class _Block:
     added: tuple[_Line, ...]
     removed: tuple[_Line, ...]
     unchanged: bool
+    stats: str
     note: str
 
 
@@ -139,6 +141,16 @@ def _lines(
     )
 
 
+def _stats_text(stats: Iterable[TagStat]) -> str:
+    """Return the statistics line; ``""`` without statistics."""
+    return " \N{MIDDLE DOT} ".join(
+        f"{stat.label}: {Amount(stat.count, stat.unresolved_x).text()}"
+        if stat.percent is None
+        else f"{stat.label}: {stat.count} ({stat.percent}%)"
+        for stat in stats
+    )
+
+
 def _block(sheet: MatchupSheet, settings: PdfSettings) -> _Block:
     fields = settings.fields
     meta: list[str] = []
@@ -155,6 +167,7 @@ def _block(sheet: MatchupSheet, settings: PdfSettings) -> _Block:
         added=_lines("+", sheet.equipment_in, sheet.cards_in, settings),
         removed=_lines(_MINUS, sheet.equipment_out, sheet.cards_out, settings),
         unchanged=changes_shown and not sheet.has_changes,
+        stats=_stats_text(sheet.stats),
         note=note,
     )
 

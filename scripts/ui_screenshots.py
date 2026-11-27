@@ -78,6 +78,20 @@ UPLOADER = '[data-testid="stFileUploader"]'
 FILE_NAME = '[data-testid="stFileChipName"]'
 UPLOAD_SPINNER = '[data-testid="stFileChipIconSpinner"]'
 ERROR_ALERT = '[data-testid="stAlertContentError"]'
+DROPDOWN_OPTION = '[role="listbox"] [role="option"]'
+"""The entries of an open selectbox or multiselect (only those scrolled to)."""
+OPTION_SCRIPT = """elements => elements.map(element => [
+    element.dataset.key ?? null,
+    element.innerText.trim(),
+    Number(element.getAttribute('aria-setsize') ?? 0),
+])"""
+SELECT_KEY_PREFIX = "__select"
+"""The multiselect's "Select all" and "Select N matches" entries."""
+NEW_OPTION_KEY = "__creatable__"
+"""The "Add: ..." entry of a widget that accepts new input."""
+OPEN_MILLISECONDS = 1000
+"""How long typing may take to open a dropdown before the arrow key is tried."""
+SHOWN_MATCHES = 5
 CHOICE_LABEL = "xpath=self::input[@type='checkbox' or @type='radio']/ancestor::label[1]"
 BUSY_SCRIPT = """() => {
     const app = document.querySelector('[data-testid="stApp"]');
@@ -414,6 +428,60 @@ def origin(url: str) -> tuple[str, str | None, int]:
 
 
 @dataclass(frozen=True)
+class Option:
+    """An entry of an open dropdown."""
+
+    key: str | None
+    """``None`` for an entry that is only a message ("No results")."""
+    text: str
+    total: int = 0
+    """How many entries the list holds, also those not shown; 0 if unsaid."""
+
+
+def choose_option(value: str, options: Sequence[Option]) -> int:
+    """Return the index of the entry to pick for ``value``.
+
+    That is the option whose text is ``value``, else the only one containing it
+    (ignoring case), else the entry that adds ``value`` as a new one. Never the
+    entry selecting several options. Raise ``DriverError`` when none or several
+    could be meant.
+    """
+    offered = [
+        (index, option)
+        for index, option in enumerate(options)
+        if option.key is not None
+        and option.key != NEW_OPTION_KEY
+        and not option.key.startswith(SELECT_KEY_PREFIX)
+    ]
+    for index, option in offered:
+        if option.text == value:
+            return index
+    matches = [
+        (index, option)
+        for index, option in offered
+        if value.casefold() in option.text.casefold()
+    ]
+    # A long list is only partly shown: an unseen option may match too.
+    partly = any(option.total > len(options) for option in options)
+    if len(matches) == 1 and not partly:
+        return matches[0][0]
+    if matches or partly:
+        shown = "; ".join(
+            option.text for _, option in (matches or offered)[:SHOWN_MATCHES]
+        )
+        msg = (
+            f"several options match {value!r} and none is exactly it ({shown}); "
+            "give the option's whole text"
+        )
+        raise DriverError(msg)
+    for index, option in enumerate(options):
+        if option.key == NEW_OPTION_KEY:
+            return index
+    msg = f"no option matches {value!r} (not offered, or already picked)"
+    raise DriverError(msg)
+
+
+@dataclass(frozen=True)
 class LocatorSpec:
     """How to find a target: the matched element, then a control inside it."""
 
@@ -589,14 +657,37 @@ class PlaywrightDriver:
         """Type ``value`` and commit it, so the app sees it before the next step."""
         with driver_errors(str(target)):
             field = self._element(target, "fill")
-            field.fill(value)
             tag, in_form, combobox = field.evaluate(FIELD_SCRIPT)
-            # (Ctrl+)Enter would also submit a surrounding form; a combobox needs
-            # it to pick its option.
-            if tag == "TEXTAREA" or (in_form and not combobox):
-                field.blur()
+            if combobox:
+                try:
+                    self._pick(field, value)
+                except DriverError as error:
+                    msg = f"{target}: {error}"
+                    raise DriverError(msg) from error
+                return
+            field.fill(value)
+            if tag == "TEXTAREA" or in_form:
+                field.blur()  # (Ctrl+)Enter would also submit a surrounding form
             else:
                 field.press("Enter")
+
+    def _pick(self, field: Locator, value: str) -> None:
+        """Pick the option for ``value`` in the dropdown of ``field``, close it."""
+        options = self._page.locator(DROPDOWN_OPTION)
+        # Typing opens the dropdown only in a field that has the focus already.
+        field.focus()
+        field.fill("")
+        field.fill(value)
+        try:
+            options.first.wait_for(state="attached", timeout=OPEN_MILLISECONDS)
+        except PlaywrightError:
+            field.press("ArrowDown")
+            options.first.wait_for(state="attached")
+        self._page.wait_for_timeout(SETTLE_SECONDS * 1000)  # the list is filtered
+        found = [Option(*entry) for entry in options.evaluate_all(OPTION_SCRIPT)]
+        options.nth(choose_option(value, found)).click()
+        # An open dropdown hides the rest of the page from the next step.
+        field.blur()
 
     def upload(self, target: Target, path: Path) -> None:
         """Give the uploader ``path`` and wait until it shows the file."""

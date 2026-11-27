@@ -47,11 +47,16 @@ refused. After every step but `screenshot` the script waits until the app has st
 | --- | --- | --- |
 | `goto` | `path` (default `/`) | Loads the page: a new Streamlit session, so the open screen and unsaved input are gone |
 | `click` | a target, `nth` (default 0) | Clicks the `nth` match, counted from 0 |
-| `fill` | a target, `value` | Types the value and commits it (Enter; text areas and fields in a form are left instead) |
+| `fill` | a target, `value` | Types the value and commits it (Enter; text areas and fields in a form are left instead; dropdowns: below) |
 | `upload` | a target, `fixture` | Gives a file uploader a fixture and waits until it shows the file |
 | `wait_for` | a target, `timeout` | Waits until the target is visible |
 | `screenshot` | `name`, a target (optional) | Saves the whole page as `NN-name.png`, scrolled to the target first |
 | `import_fixture` | `text` and/or `pdf` | Creates a deck from fixtures (below) |
+
+`fill` on a selectbox or multiselect picks one option: the one whose text is the value, else the only one
+containing it, else the value as new input where the widget takes it (never "Select N matches"). It fails when no
+option or several could be meant, also for an option already picked or not offered; one `fill` per multiselect
+option.
 
 A screenshot's `name` uses `a-z`, `0-9`, `_` and `-`, once per file. `fixture`, `text` and `pdf` are file names
 inside `tests/fixtures/fabrary/`.

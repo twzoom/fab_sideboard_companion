@@ -585,6 +585,10 @@ class FakeField:
         """Answer with the tag name, whether in a form and whether a combobox."""
         return self.tag, self.in_form, self.combobox
 
+    def focus(self) -> None:
+        """Record the focus."""
+        self.done.append("focus")
+
     def blur(self) -> None:
         """Record the blur."""
         self.done.append("blur")
@@ -601,8 +605,6 @@ class FakeField:
         (FakeField("TEXTAREA", in_form=True), "blur"),
         (FakeField(), "press Enter"),
         (FakeField(in_form=True), "blur"),  # Enter would submit the form
-        (FakeField(combobox=True), "press Enter"),
-        (FakeField(in_form=True, combobox=True), "press Enter"),  # picks the option
     ],
 )
 def test_fill_commits_the_value(
@@ -612,6 +614,148 @@ def test_fill_commits_the_value(
     monkeypatch.setattr(driver, "_element", lambda *_args: field)
     driver.fill(target("label", "a"), "v")
     assert field.done == ["fill v", commit]
+
+
+class FakeOptions:
+    """The entries of a pretend dropdown, opened by typing or the arrow key."""
+
+    def __init__(
+        self,
+        field: FakeField,
+        entries: list[tuple[str | None, str, int]],
+        opened_by: str,
+    ) -> None:
+        """Show ``entries`` once ``field`` has done ``opened_by``."""
+        self.field = field
+        self.entries = entries
+        self.opened_by = opened_by
+
+    @property
+    def first(self) -> FakeOptions:
+        """Wait on the list itself."""
+        return self
+
+    def wait_for(self, *, state: str, timeout: float | None = None) -> None:
+        """Time out while the dropdown is closed."""
+        if self.opened_by not in self.field.done:
+            msg = "Timeout"
+            raise ui_screenshots.PlaywrightError(msg)
+
+    def evaluate_all(self, script: str) -> list[tuple[str | None, str, int]]:
+        """Return the entries."""
+        return self.entries
+
+    def nth(self, index: int) -> FakeField:
+        """Return an entry; clicking it is recorded on the field."""
+        entry = FakeField("DIV")
+        entry.click = lambda: self.field.done.append(f"pick {self.entries[index][1]}")
+        return entry
+
+
+def combobox_fill(
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+    entries: list[tuple[str | None, str, int]],
+    opened_by: str,
+) -> FakeField:
+    field = FakeField(in_form=True, combobox=True)
+    page = FakePage()
+    options = FakeOptions(field, entries, opened_by)
+    monkeypatch.setattr(page, "locator", lambda _selector: options, raising=False)
+    driver = ui_screenshots.PlaywrightDriver(cast("Any", page), 1)
+    monkeypatch.setattr(driver, "_element", lambda *_args: field)
+    driver.fill(target("label", "Heroes"), value)
+    return field
+
+
+HEROES: list[tuple[str | None, str, int]] = [
+    ("__select_matches__", "Select 2 matches", 3),
+    ("1", "Bravo", 3),
+]
+
+
+@pytest.mark.parametrize(
+    ("opened_by", "arrow"),
+    [("fill Bravo", []), ("press ArrowDown", ["press ArrowDown"])],
+)
+def test_fill_combobox_opens_picks_and_closes(
+    monkeypatch: pytest.MonkeyPatch, opened_by: str, arrow: list[str]
+) -> None:
+    entries = [*HEROES, ("2", "Bravo, Showstopper", 3)]
+    field = combobox_fill(monkeypatch, "Bravo", entries, opened_by)
+    assert field.done == [
+        "focus",
+        "fill ",
+        "fill Bravo",
+        *arrow,
+        "pick Bravo",
+        "blur",
+    ]
+
+
+def test_fill_combobox_fails_without_a_pick(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with pytest.raises(ui_screenshots.DriverError) as error:
+        combobox_fill(monkeypatch, "Kano", [(None, "No results", 0)], "fill Kano")
+    assert str(error.value).startswith("label 'Heroes': no option matches 'Kano'")
+    with pytest.raises(ui_screenshots.DriverError, match="label 'Heroes': Timeout"):
+        combobox_fill(monkeypatch, "Kano", [], "never")
+
+
+def options(*entries: tuple[str | None, str]) -> list[Any]:
+    return [ui_screenshots.Option(key, text, len(entries)) for key, text in entries]
+
+
+MATCHES = ("__select_matches__", "Select 2 matches")
+ADD = ("__creatable__", "Add: agg")
+
+
+@pytest.mark.parametrize(
+    ("value", "entries", "picked"),
+    [
+        # The exact text wins over other matches.
+        ("Bravo", [MATCHES, ("1", "Bravo, Showstopper"), ("2", "Bravo")], 2),
+        # The only option containing the value, whatever its case.
+        ("showstop", [("1", "Bravo, Showstopper")], 0),
+        ("pitch:1", [("1", "pitch:1 · 12 cards"), ("2", "pitch:2 · 1 card")], 0),
+        # New input, where the widget takes it.
+        ("agg", [("__creatable__", "Add: agg")], 0),
+        ("agg", [("1", "control"), ADD], 1),
+        ("agg", [ADD, ("1", "aggro")], 1),  # an existing match comes first
+        # Never the entry that selects several, even by its own text.
+        ("Select 2 matches", [MATCHES, ("1", "Select 2 matches")], 1),
+    ],
+)
+def test_choose_option(
+    value: str, entries: list[tuple[str | None, str]], picked: int
+) -> None:
+    assert ui_screenshots.choose_option(value, options(*entries)) == picked
+
+
+@pytest.mark.parametrize(
+    ("value", "entries", "message"),
+    [
+        ("a", [MATCHES, ("1", "Azalea"), ("2", "Aurora")], "(Azalea; Aurora)"),
+        ("a", [ADD, ("1", "Azalea"), ("2", "Aurora")], "several options match 'a'"),
+        ("Kano", [(None, "No results")], "no option matches 'Kano'"),
+        ("Select", [("__select_all__", "Select all")], "no option matches"),
+        ("zzz", [("1", "Azalea")], "no option matches 'zzz'"),
+    ],
+)
+def test_choose_option_refuses(
+    value: str, entries: list[tuple[str | None, str]], message: str
+) -> None:
+    with pytest.raises(ui_screenshots.DriverError) as error:
+        ui_screenshots.choose_option(value, options(*entries))
+    assert message in str(error.value)
+
+
+def test_choose_option_in_a_partly_shown_list() -> None:
+    shown = [ui_screenshots.Option("1", "Azalea", 40)]
+    with pytest.raises(ui_screenshots.DriverError, match="several options"):
+        ui_screenshots.choose_option("Aza", shown)
+    assert ui_screenshots.choose_option("Azalea", shown) == 0
 
 
 def test_click_on_a_hidden_choice_input_clicks_its_label(

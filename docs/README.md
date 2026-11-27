@@ -98,7 +98,8 @@ App-wide settings live in the same file (`appsetting` table, `store.repo`): the 
 (`get_pdf_layout` / `set_pdf_layout` / `delete_pdf_layout`, JSON text from `PdfSettings.layout_json`).
 
 A deck's sideboard plan is read and written through `store.plans` (same conventions as `store.repo`), as domain
-values: `load_tags`/`save_tags` (`DeckTags`: role tags, core lock, rankings, opponent tags), `save_rule`/
+values: `load_tags`/`save_tags` (`DeckTags`: role tags, core lock, rankings, opponent tags), `load_stat_tags`/
+`save_stat_tags` (the match-deck statistic tags in order; helpers in `domain.tag_stats`), `save_rule`/
 `delete_rule`/`list_rules` (`Rule`, by priority), `add_rule_last`/`reorder_rules` (new rules go last; reorder
 rewrites `Rule.priority` of a whole scope), `rename_role_tag`/`rename_opponent_tag` (tags, rankings and rules in one
 transaction), `create_matchup`/`save_matchup`/`get_matchup`/`list_matchups`/

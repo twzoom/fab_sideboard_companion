@@ -248,6 +248,7 @@ def test_check_constraints_at_head_match_the_models(tmp_path: Path) -> None:
     assert len(expected["matchuprow"]) == 1  # turn order
     assert len(expected["pairackrow"]) == 1  # pair order
     assert len(expected["importwarningrow"]) == 1  # position
+    assert len(expected["stattagrow"]) == 1  # position
     assert reflected == expected
 
 
@@ -282,6 +283,7 @@ def test_migration_constraint_names_do_not_use_the_live_convention(
         "ck_matchuprow_turn_order",
         "ck_pairackrow_pair_order",
         "ck_importwarningrow_position",
+        "ck_stattagrow_position",
     }
 
 
@@ -306,6 +308,7 @@ def test_head_schema_equals_create_all(tmp_path: Path) -> None:
         "rankingrow",
         "roletagrow",
         "rulerow",
+        "stattagrow",
     }
     assert expected["deck"]["autoincrement"]
     assert _schema(db.get_engine(migrated)) == expected
@@ -893,6 +896,7 @@ def test_0006_adds_the_import_source_and_keeps_the_matchups(tmp_path: Path) -> N
         )
         connection.execute("UPDATE matchuprow SET fabrary_name = 'Kano' WHERE id = 1")
         connection.commit()
+    command.upgrade(config, "head")
     assert _autogen_diff(db.get_engine(target)) == []
     db.dispose_engines()
     command.downgrade(config, "0005")

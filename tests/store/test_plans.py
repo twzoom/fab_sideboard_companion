@@ -40,6 +40,7 @@ from fab_sideboard_companion.store.models import (
     RankingRow,
     RoleTagRow,
     RuleRow,
+    StatTagRow,
 )
 from fab_sideboard_companion.store.plans import (
     DuplicateMatchupError,
@@ -54,12 +55,14 @@ from fab_sideboard_companion.store.plans import (
     list_matchups,
     list_rules,
     load_pair_acks,
+    load_stat_tags,
     load_tags,
     rename_opponent_tag,
     rename_role_tag,
     reorder_rules,
     save_matchup,
     save_rule,
+    save_stat_tags,
     save_tags,
     withdraw_pair,
 )
@@ -678,3 +681,105 @@ def test_rename_and_reorder_stamp_modified_at(
         monkeypatch.setattr(repo, "_now", lambda later=later: later)
         step()
         assert deck.modified_at == later
+
+
+def stat_deck(session: Session, db: CardDatabase) -> Deck:
+    """Return a deck with ``full_tags`` (role tags finisher and anti-aggro)."""
+    deck = new_deck(session, db)
+    save_tags(session, deck, full_tags())
+    return deck
+
+
+def test_stat_tags_round_trip_in_order(session: Session, card_db: CardDatabase) -> None:
+    deck = stat_deck(session, card_db)
+    assert load_stat_tags(session, deck) == ()
+    stats = ("finisher", "pitch:3", "core", "anti-aggro", "kw:spellvoid")
+    save_stat_tags(session, deck, [" finisher ", *stats[1:]])
+    session.commit()
+    assert load_stat_tags(session, deck) == stats
+    save_stat_tags(session, deck, stats[::-1])  # the same tags, moved
+    session.commit()
+    assert load_stat_tags(session, deck) == stats[::-1]
+    save_stat_tags(session, deck, ())
+    assert load_stat_tags(session, deck) == ()
+
+
+def test_save_stat_tags_refuses_unknown_role_tag(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = stat_deck(session, card_db)
+    save_stat_tags(session, deck, ["core"])
+    with pytest.raises(ValueError, match="nope"):
+        save_stat_tags(session, deck, ["finisher", "nope"])
+    assert load_stat_tags(session, deck) == ("core",)
+
+
+def test_save_stat_tags_refuses_numbered_total_form(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = stat_deck(session, card_db)
+    save_stat_tags(session, deck, ["core"])
+    with pytest.raises(ValueError, match="kw:arcane-barrier-1"):
+        save_stat_tags(session, deck, ["finisher", "kw:arcane-barrier-1"])
+    assert load_stat_tags(session, deck) == ("core",)
+
+
+def test_save_stat_tags_touches_deck(
+    session: Session, card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deck = stat_deck(session, card_db)
+    later = datetime(2033, 1, 1, tzinfo=UTC)
+    monkeypatch.setattr(repo, "_now", lambda: later)
+    assert deck.modified_at != later
+    save_stat_tags(session, deck, ["core"])
+    assert deck.modified_at == later
+
+
+def test_stat_tags_deleted_with_deck(session: Session, card_db: CardDatabase) -> None:
+    gone = stat_deck(session, card_db)
+    keep = new_deck(session, card_db, "Keep")
+    save_stat_tags(session, gone, ["core", "finisher"])
+    save_stat_tags(session, keep, ["core"])
+    session.commit()
+    delete_deck(session, gone)
+    session.commit()
+    rows = session.exec(select(StatTagRow)).all()
+    assert [(row.deck_id, row.tag) for row in rows] == [(deck_id(keep), "core")]
+
+
+def test_removing_last_role_tag_drops_stat_entry(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = stat_deck(session, card_db)
+    tags = full_tags().add_role_tag(BALL_LIGHTNING, "finisher")
+    save_tags(session, deck, tags)
+    save_stat_tags(session, deck, ["core", "finisher", "anti-aggro"])
+    one_left = tags.remove_role_tag(SINGULARITY, "finisher")
+    save_tags(session, deck, one_left)
+    assert load_stat_tags(session, deck) == ("core", "finisher", "anti-aggro")
+    save_tags(session, deck, one_left.remove_role_tag(BALL_LIGHTNING, "finisher"))
+    session.commit()
+    assert load_stat_tags(session, deck) == ("core", "anti-aggro")
+
+
+def test_vanished_inferred_stat_entry_stays(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = stat_deck(session, card_db)
+    save_stat_tags(session, deck, ["pitch:1", "core", "cost:3"])
+    save_tags(session, deck, DeckTags())  # no ranking or core card left
+    assert load_stat_tags(session, deck) == ("pitch:1", "core", "cost:3")
+
+
+def test_rename_role_tag_renames_stat_entry(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = stat_deck(session, card_db)
+    stats = ("core", "finisher", "pitch:1")
+    save_stat_tags(session, deck, stats)
+    with pytest.raises(ValueError, match="already in use"):
+        rename_role_tag(session, deck, "finisher", "anti-aggro")
+    assert load_stat_tags(session, deck) == stats
+    rename_role_tag(session, deck, " finisher ", " closer ")
+    session.commit()
+    assert load_stat_tags(session, deck) == ("core", "closer", "pitch:1")

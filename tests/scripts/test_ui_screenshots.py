@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Sequence
 
 SCRIPT = Path(__file__).parents[2] / "scripts" / "ui_screenshots.py"
+DOC = SCRIPT.parents[1] / "docs" / "ui_check.md"
 _spec = importlib.util.spec_from_file_location("ui_screenshots", SCRIPT)
 assert _spec is not None
 assert _spec.loader is not None
@@ -785,6 +786,258 @@ def test_goto_without_banner_names_its_step(
         run(driver, tmp_path, {"do": "click", "text": "x"}, {"do": "goto"})
     assert str(error.value) == f"step 2 (goto): {ui_screenshots.NOT_A_TEST_APP_REASON}"
     assert "screenshot" not in names(driver)  # no error.png of that app
+
+
+class ImportDriver(FakeDriver):
+    """A driver on a pretend app that walks through the import screens."""
+
+    def __init__(
+        self,
+        *,
+        screen: str = "import",
+        after_read: str = "review",
+        pending: dict[str, list[bool]] | None = None,
+        review_alert: str = "",
+    ) -> None:
+        """Go from ``screen`` to ``after_read``; ``pending`` rows await a pick.
+
+        Each row lists its candidates: whether the app lets it be worn.
+        """
+        super().__init__()
+        self.screen = screen
+        self.after_read = after_read
+        self.pending = dict(pending or {})
+        self.alert = ""
+        self.review_alert = review_alert
+
+    def _shown(self) -> set[tuple[str, str]]:
+        buttons = {
+            "import": ["Read exports"],
+            "create_button": ["Create a new deck"],
+            "import_button": ["Import as a new deck"],
+            "radio": ["Continue"],
+            "review": ["Create deck"],
+        }
+        shown = {("button", name) for name in buttons.get(self.screen, [])}
+        if self.screen == "radio":
+            shown.add(("text", "Create a new deck"))
+        if self.screen == "review":
+            shown |= {("key", f"leave_empty_{row}") for row in self.pending}
+        if self.screen == "deck":
+            shown.add(("tab", "Matchups"))
+        return shown
+
+    def is_visible(self, target: object) -> bool:
+        """See what the screen has."""
+        wanted = cast("Any", target)
+        return (wanted.kind, wanted.value) in self._shown()
+
+    def is_enabled(self, target: object) -> bool:
+        """Enable what is shown; "Create deck" once nothing is pending."""
+        if cast("Any", target).value == "Create deck" and self.pending:
+            return False
+        return self.is_visible(target)
+
+    def count(self, target: object) -> int:
+        """Count a row's candidates."""
+        value = cast("Any", target).value
+        row = value.removeprefix("pick_").removesuffix("_")
+        return len(self.pending.get(row, []))
+
+    def click(self, target: object, nth: int) -> None:
+        """Move on as the app would."""
+        super().click(target, nth)
+        match cast("Any", target).value:
+            case "Read exports":
+                self.screen = self.after_read
+                self.alert = self.review_alert
+            case "Create a new deck" if self.screen == "radio":
+                pass
+            case "Create a new deck" | "Import as a new deck" | "Continue":
+                self.screen = "review"
+            case "Create deck":
+                self.screen = "deck"
+            case value:
+                row = value.removeprefix("pick_").removesuffix("_")
+                if self.pending[row][nth]:
+                    del self.pending[row]
+                    self.alert = ""
+                else:
+                    self.alert = f"{row} item {nth}\ndoesn't fit"
+
+    def wait_for(self, target: object, timeout: float) -> None:
+        """Find only what the screen has."""
+        if target != ui_screenshots.BANNER_TARGET and not self.is_visible(target):
+            msg = "timeout"
+            raise ui_screenshots.DriverError(msg)
+        super().wait_for(target, timeout)
+
+    def visible_alert_text(self) -> str:
+        """Show the current alert."""
+        return self.alert
+
+    def actions(self) -> list[tuple[Any, ...]]:
+        """Return the calls that act on the app, after the first load."""
+        quiet = ("goto", "banner", "wait_idle", "screenshot")
+        return [call for call in self.calls if call[0] not in quiet]
+
+
+@pytest.fixture
+def import_fixtures(checkout: Path) -> Path:
+    folder = ui_screenshots.SCRIPT_DIR.parent / "tests" / "fixtures" / "fabrary"
+    folder.mkdir(parents=True)
+    (folder / "deck1.txt").write_bytes(b"line one\r\nline two\r\n")
+    (folder / "deck1.pdf").write_bytes(b"pdf")
+    return folder.resolve()
+
+
+IMPORT = {"do": "import_fixture", "text": "deck1.txt"}
+
+
+def clicked(name: str, nth: int = 0) -> tuple[str, object, int]:
+    return ("click", target("button", name), nth)
+
+
+def picked(row: str, nth: int) -> tuple[str, object, int]:
+    return ("click", target("key_prefix", f"pick_{row}_"), nth)
+
+
+def test_import_fixture_sequence(import_fixtures: Path, tmp_path: Path) -> None:
+    driver = ImportDriver(pending={"Head": [True, True], "modular": [True]})
+    run(driver, tmp_path, {**IMPORT, "pdf": "deck1.pdf"})
+    assert driver.actions() == [
+        ("fill", target("label", "Card list txt"), "line one\nline two\n"),
+        (
+            "upload",
+            target("key_prefix", "import_upload"),
+            import_fixtures / "deck1.pdf",
+        ),
+        clicked("Read exports"),
+        picked("Head", 0),
+        picked("modular", 0),
+        clicked("Create deck"),
+        ("wait_for", target("tab", "Matchups"), 9),
+    ]
+    # Every action is followed by a wait for the app.
+    for number, call in enumerate(driver.calls[:-1]):
+        if call[0] in ("fill", "upload", "click"):
+            assert driver.calls[number + 1][0] == "wait_idle"
+
+
+def test_import_fixture_pdf_alone(import_fixtures: Path, tmp_path: Path) -> None:
+    driver = ImportDriver()
+    run(driver, tmp_path, {"do": "import_fixture", "pdf": "deck1.pdf"})
+    assert [call[0] for call in driver.actions()] == [
+        "upload",
+        "click",
+        "click",
+        "wait_for",
+    ]
+
+
+def test_import_fixture_choice_radio_shape(
+    import_fixtures: Path, tmp_path: Path
+) -> None:
+    driver = ImportDriver(after_read="radio")
+    run(driver, tmp_path, IMPORT)
+    assert driver.actions()[2:5] == [
+        ("click", target("text", "Create a new deck"), 0),
+        clicked("Continue"),
+        clicked("Create deck"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("screen", "button"),
+    [
+        ("create_button", "Create a new deck"),
+        ("import_button", "Import as a new deck"),
+    ],
+)
+def test_import_fixture_choice_button_shapes(
+    import_fixtures: Path, tmp_path: Path, screen: str, button: str
+) -> None:
+    driver = ImportDriver(after_read=screen)
+    run(driver, tmp_path, IMPORT)
+    assert driver.actions()[2:4] == [clicked(button), clicked("Create deck")]
+
+
+def test_import_fixture_tries_next_candidate(
+    import_fixtures: Path, tmp_path: Path
+) -> None:
+    driver = ImportDriver(pending={"Hands": [False, True, True]})
+    run(driver, tmp_path, IMPORT)
+    assert driver.actions()[2:5] == [
+        picked("Hands", 0),
+        picked("Hands", 1),
+        clicked("Create deck"),
+    ]
+    refused = ImportDriver(pending={"Hands": [False, False]})
+    with pytest.raises(ui_screenshots.RunError) as error:
+        run(refused, tmp_path, IMPORT)
+    assert str(error.value) == "step 1 (import_fixture): Hands item 1 doesn't fit"
+    assert refused.actions()[2:] == [picked("Hands", 0), picked("Hands", 1)]
+
+
+@pytest.mark.parametrize(
+    ("driver", "message"),
+    [
+        (ImportDriver(after_read="import"), "the review of a new deck did not appear"),
+        (
+            ImportDriver(after_read="import", review_alert="Line 3: no such card"),
+            "Line 3: no such card",
+        ),
+        (ImportDriver(review_alert="Nothing is equipped."), "Nothing is equipped."),
+        (ImportDriver(pending={"Elsewhere": [True]}), "'Create deck' is disabled"),
+    ],
+)
+def test_import_fixture_fails_on_the_way(
+    import_fixtures: Path, tmp_path: Path, driver: ImportDriver, message: str
+) -> None:
+    with pytest.raises(ui_screenshots.RunError) as error:
+        run(driver, tmp_path, IMPORT)
+    assert str(error.value) == f"step 1 (import_fixture): {message}"
+    assert clicked("Create deck") not in driver.actions()
+
+
+def test_import_fixture_fails_outside_import_box(
+    import_fixtures: Path, tmp_path: Path
+) -> None:
+    driver = ImportDriver(screen="deck")
+    with pytest.raises(ui_screenshots.RunError) as error:
+        run(driver, tmp_path, IMPORT)
+    assert str(error.value) == "step 1 (import_fixture): open the import box first"
+    assert driver.actions() == []
+
+
+def test_import_fixture_needs_a_fixture() -> None:
+    message = refusal({"do": "import_fixture"})
+    assert message.startswith("step 1 (import_fixture):")
+    assert "a text or a pdf fixture" in message
+
+
+def test_run_checks_import_fixtures_before_the_browser(
+    run_args: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    Path(run_args[4]).write_text(
+        json.dumps({"steps": [{"do": "import_fixture", "pdf": "../secret.pdf"}]}),
+        encoding="utf-8",
+    )
+    launch = FakeLaunch()
+    assert ui_screenshots.main(run_args, launch=launch) == 2
+    assert "step 1 (import_fixture):" in capsys.readouterr().err
+    assert launch.calls == []
+
+
+def test_docs_example_parses() -> None:
+    text = DOC.read_text(encoding="utf-8")
+    example = text.split("```json\n", 1)[1].split("```", 1)[0]
+    steps = ui_screenshots.load_steps(example)
+    assert steps[0].do == "import_fixture"
+    for name in steps[0].fixtures():
+        ui_screenshots.fixture_path(SCRIPT.parents[1], name)
+    assert steps[-1].do == "screenshot"
+    assert steps[-1].targets() == [target("text", "Match deck statistics")]
 
 
 @pytest.fixture

@@ -60,6 +60,7 @@ uv run python scripts/ui_screenshots.py install   # --force to reinstall
 It is a Chromium headless shell pinned by the locked Playwright version (a dev dependency), not the system browser,
 about 300 MB in the main checkout's git-ignored `.tools/ms-playwright/`, which worktrees share
 (`PLAYWRIGHT_BROWSERS_PATH`, when set, names another folder). CI installs only the Python package, no browser.
+Running it and writing its step files: `docs/ui_check.md`.
 
 ## Matchup sheets (`pdf/`)
 

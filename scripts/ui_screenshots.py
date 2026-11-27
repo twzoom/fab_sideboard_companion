@@ -11,9 +11,11 @@ saves screenshots to a folder outside the repository:
 ``uv run python scripts/ui_screenshots.py run --issue N --steps FILE --out DIR``
 (``--url http://localhost:PORT`` instead of ``--issue``). The file is
 ``{"steps": [...]}``. Each step's ``do`` is ``goto``, ``click``, ``fill``,
-``upload`` (a fixture of ``tests/fixtures/fabrary/``), ``wait_for`` or
-``screenshot``, and names its widget by ``button``, ``tab``, ``label``,
-``text``, ``key`` or ``key_prefix``.
+``upload`` (a fixture of ``tests/fixtures/fabrary/``), ``wait_for``,
+``screenshot`` or ``import_fixture``, which creates a deck in the empty test
+database through the app, from fixtures. The widget steps name their widget by
+``button``, ``tab``, ``label``, ``text``, ``key`` or ``key_prefix``. The step
+file is described in ``docs/ui_check.md``.
 """
 
 import argparse
@@ -68,6 +70,9 @@ SETTLE_SECONDS = 0.5
 """How long the app must stay idle to count as settled."""
 POLL_MILLISECONDS = 100
 RESIZE_ATTEMPTS = 3
+LOADOUT_ROWS = ("Hands", "Head", "Chest", "Arms", "Legs", "modular")
+"""The names in the review's loadout keys (``ui/screens/loadout.py``)."""
+NO_IMPORT_BOX = "open the import box first"
 
 UPLOADER = '[data-testid="stFileUploader"]'
 FILE_NAME = '[data-testid="stFileChipName"]'
@@ -239,7 +244,36 @@ class ScreenshotStep(_TargetStep):
         return count <= 1
 
 
-type Step = GotoStep | ClickStep | FillStep | UploadStep | WaitForStep | ScreenshotStep
+class ImportFixtureStep(_Step):
+    """Create a deck from redacted fixtures, through the app's import box."""
+
+    do: Literal["import_fixture"]
+    text: str | None = Field(default=None, min_length=1)
+    """The fixture whose content goes into the card list text field."""
+    pdf: str | None = Field(default=None, min_length=1)
+    """The fixture given to the uploader."""
+
+    def fixtures(self) -> list[str]:
+        """Return the fixtures the step names."""
+        return [name for name in (self.text, self.pdf) if name is not None]
+
+    @model_validator(mode="after")
+    def _check_fixtures(self) -> Self:
+        if not self.fixtures():
+            msg = "needs a text or a pdf fixture, or both"
+            raise ValueError(msg)
+        return self
+
+
+type Step = (
+    GotoStep
+    | ClickStep
+    | FillStep
+    | UploadStep
+    | WaitForStep
+    | ScreenshotStep
+    | ImportFixtureStep
+)
 
 
 class StepFile(BaseModel):
@@ -706,6 +740,85 @@ def _load(driver: Driver, url: str, path: str, timeout: float) -> None:
     _settle(driver, url, timeout)
 
 
+def _alert_failure(driver: Driver, otherwise: str) -> DriverError:
+    """Return the error of an import: the visible alert's text, if there is one."""
+    return DriverError(" ".join(driver.visible_alert_text().split()) or otherwise)
+
+
+def _press(
+    driver: Driver, url: str, timeout: float, target: Target, nth: int = 0
+) -> None:
+    driver.click(target, nth)
+    _settle(driver, url, timeout)
+
+
+def _take_new_deck(driver: Driver, url: str, timeout: float) -> None:
+    """On the target choice screen, in any of its shapes, choose a new deck."""
+    for name in ("Create a new deck", "Import as a new deck"):
+        button = Target("button", name)
+        if driver.is_visible(button):
+            _press(driver, url, timeout, button)
+            return
+    option = Target("text", "Create a new deck")
+    go_on = Target("button", "Continue")
+    if driver.is_visible(option) and driver.is_visible(go_on):
+        _press(driver, url, timeout, option)
+        _press(driver, url, timeout, go_on)
+
+
+def _resolve_loadout(driver: Driver, url: str, timeout: float) -> None:
+    """Wear a candidate of each pending loadout group; never "Leave empty"."""
+    for row in LOADOUT_ROWS:
+        pending = Target("key", f"leave_empty_{row}")
+        if not driver.is_visible(pending):
+            continue
+        candidates = Target("key_prefix", f"pick_{row}_")
+        for nth in range(driver.count(candidates)):
+            _press(driver, url, timeout, candidates, nth)
+            if not driver.is_visible(pending):
+                break
+        else:
+            raise _alert_failure(driver, f"no candidate of {row} can be worn")
+
+
+def _import_fixture(
+    step: ImportFixtureStep, driver: Driver, url: str, timeout: float
+) -> None:
+    """Create a deck from the step's fixtures, starting on the import box."""
+    read = Target("button", "Read exports")
+    if not driver.is_visible(read):
+        raise DriverError(NO_IMPORT_BOX)
+    if step.text is not None:
+        path = fixture_path(SCRIPT_DIR.parent, step.text)
+        try:
+            content = path.read_text(encoding="utf-8-sig")
+        except UnicodeDecodeError as error:
+            msg = f"the text fixture {step.text!r} is not text: {error}"
+            raise UsageError(msg) from error
+        driver.fill(Target("label", "Card list txt"), content)
+        _settle(driver, url, timeout)
+    if step.pdf is not None:
+        path = fixture_path(SCRIPT_DIR.parent, step.pdf)
+        driver.upload(Target("key_prefix", "import_upload"), path)
+        _settle(driver, url, timeout)
+    if not driver.is_enabled(read):
+        raise _alert_failure(driver, "'Read exports' is disabled")
+    _press(driver, url, timeout, read)
+    create = Target("button", "Create deck")
+    if not driver.is_visible(create):
+        _take_new_deck(driver, url, timeout)
+    if not driver.is_visible(create):
+        raise _alert_failure(driver, "the review of a new deck did not appear")
+    _resolve_loadout(driver, url, timeout)
+    if driver.visible_alert_text() or not driver.is_enabled(create):
+        raise _alert_failure(driver, "'Create deck' is disabled")
+    _press(driver, url, timeout, create)
+    try:
+        driver.wait_for(Target("tab", "Matchups"), timeout)
+    except DriverError as error:
+        raise _alert_failure(driver, f"no deck page: {error}") from error
+
+
 def _act(step: Step, driver: Driver, url: str, timeout: float) -> None:
     """Do a step that is not a screenshot, and wait for the app to settle."""
     match step:
@@ -721,6 +834,8 @@ def _act(step: Step, driver: Driver, url: str, timeout: float) -> None:
             driver.upload(step.target, path)
         case WaitForStep():
             driver.wait_for(step.target, step.timeout or timeout)
+        case ImportFixtureStep():
+            _import_fixture(step, driver, url, timeout)
     _settle(driver, url, timeout)
 
 
@@ -853,12 +968,19 @@ def _read_steps(path: Path) -> list[Step]:
         msg = f"the step file can't be read: {error}"
         raise UsageError(msg) from error
     for number, step in enumerate(steps, 1):
-        if isinstance(step, UploadStep):
-            try:
-                fixture_path(SCRIPT_DIR.parent, step.fixture)
-            except UsageError as error:
-                msg = f"step {number} (upload): {error}"
-                raise UsageError(msg) from error
+        match step:
+            case UploadStep():
+                fixtures = [step.fixture]
+            case ImportFixtureStep():
+                fixtures = step.fixtures()
+            case _:
+                continue
+        try:
+            for name in fixtures:
+                fixture_path(SCRIPT_DIR.parent, name)
+        except UsageError as error:
+            msg = f"step {number} ({step.do}): {error}"
+            raise UsageError(msg) from error
     return steps
 
 

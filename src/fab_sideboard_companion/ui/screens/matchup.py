@@ -131,7 +131,6 @@ def _delete(deck_id: int, hero: str) -> None:
 def _settings(deck_id: int, view: mv.MatchupPageView) -> None:
     hero = view.hero
     _init("mu_turn", mv.turn_choice(view.turn_order))
-    _init("mu_fat", view.fat_deck)
     _init("mu_short", view.short_note)
     _init("mu_full", view.full_note)
     default = view.deck_turn_default.value.capitalize()
@@ -145,13 +144,15 @@ def _settings(deck_id: int, view: mv.MatchupPageView) -> None:
         on_change=_save_turn,
         args=(deck_id, hero),
     )
-    st.checkbox(
-        "Fat deck (more than 60 cards on purpose)",
-        key="mu_fat",
-        on_change=_save_fat,
-        args=(deck_id, hero),
-        help="Acknowledges the over-60 warning; the PDF prints the card count.",
-    )
+    if view.fat_deck_option:
+        _init("mu_fat", view.fat_deck)
+        st.checkbox(
+            "Fat deck (more than 60 cards on purpose)",
+            key="mu_fat",
+            on_change=_save_fat,
+            args=(deck_id, hero),
+            help="Acknowledges the over-60 warning; the PDF prints the card count.",
+        )
     st.text_input(
         "Short note (compact PDF)",
         key="mu_short",

@@ -17,8 +17,7 @@ The start configuration is the deck's default loadout
 (``derive_default`` with the saved choice) and its main deck
 (``default_config``). A loadout that needs a choice has no default
 configuration: ``LoadoutChoiceNeededError``, checked once per call before any
-matchup. A format without matchup rules yet (SAGE) raises the engine's
-``NotImplementedError``; an opponent hero missing from ``cards`` raises the
+matchup. An opponent hero missing from ``cards`` raises the
 engine's ``UnknownCardError`` (M5's archiving handles heroes that leave).
 
 Rankings: the stored rankings may be stale against the newest version, so the
@@ -181,7 +180,6 @@ def resolve_matchup(
         DeckNotFoundError: no deck has ``deck_id``.
         MatchupNotFoundError: the deck has no matchup against ``hero``.
         LoadoutChoiceNeededError: the default loadout needs a choice.
-        NotImplementedError: the deck's format has no matchup rules yet (SAGE).
         UnknownCardError: a stored card or the hero is missing from ``cards``.
 
     """

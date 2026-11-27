@@ -262,8 +262,7 @@ class DeckView:
     card_db_version: str
     split_mode: PdfSplitMode
     metrics: tuple[Metric, ...] = ()
-    flags: tuple[Flag, ...] | None = ()
-    """``None`` while the format's checks don't exist yet (SAGE)."""
+    flags: tuple[Flag, ...] = ()
     zones: tuple[ZoneList, ...] = ()
     loadout: LoadoutView | ChoiceNeeded | None = None
     equipment: EquipmentView | None = None

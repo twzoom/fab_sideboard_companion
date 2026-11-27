@@ -21,7 +21,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
 )
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.ui import services
-from tests.factories import clean_card_db, clean_decklist
+from tests.factories import clean_card_db, clean_decklist, sage_card_db
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -189,6 +189,22 @@ def clean_library(
 ) -> services.Library:
     """Point the services at the in-memory database and ``clean_db``."""
     found = services.Library(engine, clean_db)
+    monkeypatch.setattr(services, "library", lambda: found)
+    return found
+
+
+@pytest.fixture
+def sage_db(db: CardDatabase) -> CardDatabase:
+    """Return the sample cards plus the cards of a legal Silver Age deck."""
+    return sage_card_db(db)
+
+
+@pytest.fixture
+def sage_library(
+    monkeypatch: pytest.MonkeyPatch, engine: Engine, sage_db: CardDatabase
+) -> services.Library:
+    """Point the services at the in-memory database and ``sage_db``."""
+    found = services.Library(engine, sage_db)
     monkeypatch.setattr(services, "library", lambda: found)
     return found
 

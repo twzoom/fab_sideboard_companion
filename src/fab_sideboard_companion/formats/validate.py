@@ -334,7 +334,6 @@ def validate_deck(
     match-deck size is a matchup check (#16).
 
     Raises:
-        NotImplementedError: for a format without rules yet (SAGE, #24).
         UnknownCardError: for a card that is not in ``db``.
 
     """

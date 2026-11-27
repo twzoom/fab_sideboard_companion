@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import (
     FlagLevel,
@@ -35,21 +36,27 @@ from fab_sideboard_companion.engine.stacking import STACKING
 from fab_sideboard_companion.engine.validate import (
     MATCH_DECK_OVER,
     MATCH_DECK_TOO_SMALL,
+    MATCHUP_HERO_NOT_LEGAL,
     PITCH_SHIFT,
+    hero_legality_flag,
+    hero_legality_reason,
 )
 from tests.engine.helpers import AURORA, rule
 from tests.factories import (
     CLEAN_LOADOUT,
     FILLERS,
+    SAMPLE_HERO,
     SIDE_FILLERS,
+    cc_legal_heroes,
     clean_card_db,
     clean_decklist,
+    sage_card_db,
+    sage_decklist,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.rules import Rule
 
@@ -68,13 +75,12 @@ def resolve_for(
     deck: DeckList | None = None,
 ) -> tuple[ResolvedMatchup, Matchup]:
     """Resolve ``rules`` against the clean deck for ``hero``."""
-    decklist = deck or clean_decklist(clean_card_db(card_db))
+    db = cc_legal_heroes(clean_card_db(card_db), AURORA.name, KANO.name)
+    decklist = deck or clean_decklist(db)
     tags = DeckTags().add_opponent_tag(AURORA, "aggro").add_opponent_tag(KANO, "aggro")
     matchup = Matchup(hero=hero, short_note=NOTE)
     start = Configuration(decklist.main, CLEAN_LOADOUT)
-    inputs = ResolveInputs(
-        decklist, clean_card_db(card_db), tags, tuple(rules), matchup
-    )
+    inputs = ResolveInputs(decklist, db, tags, tuple(rules), matchup)
     resolved = resolve_matchup(start, inputs, fmt=Format.CC, today=TODAY)
     return resolved, matchup
 
@@ -167,11 +173,10 @@ def test_status_table(
 def _resolve_imported(
     card_db: CardDatabase, matchup: Matchup, rules: Sequence[Rule] = ()
 ) -> ResolvedMatchup:
-    decklist = clean_decklist(clean_card_db(card_db))
+    db = cc_legal_heroes(clean_card_db(card_db), AURORA.name)
+    decklist = clean_decklist(db)
     start = Configuration(decklist.main, CLEAN_LOADOUT)
-    inputs = ResolveInputs(
-        decklist, clean_card_db(card_db), DeckTags(), tuple(rules), matchup
-    )
+    inputs = ResolveInputs(decklist, db, DeckTags(), tuple(rules), matchup)
     return resolve_matchup(start, inputs, fmt=Format.CC, today=TODAY)
 
 
@@ -206,3 +211,66 @@ def test_dropped_add_leaves_the_size_error(card_db: CardDatabase) -> None:
     codes = {(f.level, f.code) for f in resolved.config.flags}
     assert (FlagLevel.ERROR, MATCH_DECK_TOO_SMALL) in codes
     assert (FlagLevel.WARNING, IMPORT_ADJUSTED) in codes
+
+
+def _resolve_against(
+    db: CardDatabase, fmt: Format, hero: CardKey
+) -> tuple[ResolvedMatchup, Matchup]:
+    """Resolve a rule-less matchup of the sample deck of ``fmt``."""
+    decklist = (clean_decklist if fmt is Format.CC else sage_decklist)(db)
+    matchup = Matchup(hero=hero, short_note=NOTE)
+    start = Configuration(decklist.main, CLEAN_LOADOUT)
+    inputs = ResolveInputs(decklist, db, DeckTags(), (), matchup)
+    return resolve_matchup(start, inputs, fmt=fmt, today=TODAY), matchup
+
+
+@pytest.mark.parametrize(
+    ("fmt", "name", "banned", "reason"),
+    [
+        (
+            Format.CC,
+            "Dash, Inventor Extraordinaire",
+            False,
+            "not legal in CC (Living Legend)",
+        ),
+        (Format.CC, "Bravo, Star of the Show", True, "banned in CC"),
+        (Format.SAGE, "Dorinthea Ironsong", False, "not legal in SAGE"),
+        (Format.SAGE, "Oldhim", False, "banned in SAGE"),
+    ],
+    ids=["cc-living-legend", "cc-banned", "sage-adult", "sage-benched"],
+)
+def test_illegal_hero_flagged(
+    card_db: CardDatabase, fmt: Format, name: str, *, banned: bool, reason: str
+) -> None:
+    db = sage_card_db(card_db)
+    hero = db.get(CardKey(name))
+    if banned:  # the sample data has no CC-banned hero
+        hero = hero.model_copy(update={"banned": {Format.CC: True}})
+        cards = {card.key: card for card in db} | {hero.key: hero}
+        db = CardDatabase(cards, version=db.version)
+    resolved, matchup = _resolve_against(db, fmt, hero.key)
+    (flag,) = [f for f in resolved.config.flags if f.code == MATCHUP_HERO_NOT_LEGAL]
+    assert flag.level is FlagLevel.ERROR
+    assert flag.message == f"Opponent hero {name} is {reason}"
+    assert flag.subject == str(hero.key)
+    assert flag == hero_legality_flag(hero, fmt)
+    assert hero_legality_reason(hero, fmt) == reason
+    acked = matchup.replace(acknowledged_fingerprints=frozenset({flag.fingerprint}))
+    assert flag in open_flags(resolved, acked, ())
+    assert matchup_status(resolved, acked, ()) is MatchupStatus.NEEDS_ATTENTION
+
+
+@pytest.mark.parametrize(
+    ("fmt", "hero"),
+    [(Format.CC, SAMPLE_HERO), (Format.SAGE, KANO)],
+    ids=["CC", "SAGE"],
+)
+def test_legal_hero_not_flagged(
+    card_db: CardDatabase, fmt: Format, hero: CardKey
+) -> None:
+    db = sage_card_db(card_db)
+    resolved, matchup = _resolve_against(db, fmt, hero)
+    assert not list(resolved.config.flags)
+    assert matchup_status(resolved, matchup, ()) is MatchupStatus.READY
+    assert hero_legality_reason(db.get(hero), fmt) is None
+    assert hero_legality_flag(db.get(hero), fmt) is None

@@ -325,6 +325,16 @@ def _download(deck_id: int, settings: PdfSettings, stat_tags: tuple[str, ...]) -
 # --- Page ----------------------------------------------------------------------------
 
 
+def _left_out(view: export_views.ExportView) -> None:
+    """Draw the matchups left off the PDF; nothing when there are none."""
+    if not view.left_out:
+        return
+    st.markdown(f"**{label(export_views.left_out_heading(view))}**")
+    lines = export_views.left_out_lines(view)
+    st.markdown("\n".join(f"- {label(line)}" for line in lines))
+    st.caption(label(export_views.left_out_caption(view)))
+
+
 def draw(deck_id: int) -> None:
     """Draw the export page; a deck that is gone goes back to the home page."""
     try:
@@ -345,6 +355,7 @@ def draw(deck_id: int) -> None:
         st.info(export_views.count_text(view))
     else:
         st.caption(export_views.count_text(view))
+    _left_out(view)
     settings = _form()
     stats = services.stats_view(deck_id)
     if stats is not None:

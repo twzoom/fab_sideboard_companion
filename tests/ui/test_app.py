@@ -69,10 +69,10 @@ from fab_sideboard_companion.ui.screens import importing, loadout
 from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
 from tests.factories import (
     FILLERS,
-    SAMPLE_HERO,
     SIDE_FILLERS,
     SPARE_HEAD,
     clean_decklist,
+    sage_decklist,
 )
 
 if TYPE_CHECKING:
@@ -1304,6 +1304,8 @@ SWAP = ((+1, SINK_RED), (-1, BLOOD_YELLOW))
 ANOTHOS = CardKey("Anothos")
 BALL_BREAKER = CardKey("Ball Breaker")
 BOLFAR = CardKey("Bolfar, Bear Hands")
+KANO_NAME = "Kano"
+SCURV_NAME = "Scurv, Stowaway"
 BRAVO = CardKey("Bravo, Star of the Show")
 SPARES = [
     (1, "Anothos", SheetColumn.EQUIPMENT),
@@ -2201,13 +2203,22 @@ def clean_app(monkeypatch: pytest.MonkeyPatch, clean_db: CardDatabase) -> None:
     )
 
 
+@pytest.fixture
+def sage_app(monkeypatch: pytest.MonkeyPatch, sage_db: CardDatabase) -> None:
+    """Run the app on the tmp database with ``sage_db``."""
+    use_cards(monkeypatch, sage_db)
+
+
 def saved_clean_deck(
     clean_db: CardDatabase, name: str = "Gravy", deck_format: Format = Format.CC
 ) -> int:
-    """Save the legal 60-card deck (a Silver Age stub for SAGE); return its id."""
+    """Save the legal 60-card CC or 40-card SAGE deck; return its id.
+
+    A SAGE deck needs ``sage_db`` as ``clean_db``.
+    """
     services.open_library()
     if deck_format is Format.SAGE:
-        decklist = DeckList(SAMPLE_HERO, clean_db, main={FILLERS[0]: 2})
+        decklist = sage_decklist(clean_db)
     else:
         decklist = clean_decklist(clean_db)
     with get_session(get_engine(services.db_path())) as session:
@@ -2259,12 +2270,32 @@ def test_matchups_tab_lists_matchups_and_not_started(
     assert created == [f"mlist_create_{DORI_NAME}"]
 
 
-def test_matchups_tab_sage_deck_shows_message(
-    clean_app: None, clean_db: CardDatabase
+def test_sage_matchups_tab_lists_matchups_and_not_started(
+    sage_app: None, sage_db: CardDatabase
 ) -> None:
-    app = open_deck(saved_clean_deck(clean_db, "Young", Format.SAGE))
-    assert "Silver Age matchups come with M4." in [i.value for i in app.tabs[3].info]
-    assert not [b for b in app.main.button if (b.key or "").startswith("mlist_create_")]
+    deck_id = saved_clean_deck(sage_db, "Young", Format.SAGE)
+    services.create_matchup(deck_id, KANO_NAME)
+    app = open_deck(deck_id)
+    assert "Matchups (1)" in [s.value for s in app.tabs[3].subheader]
+    assert not app.tabs[3].info
+    keys = {b.key for b in app.main.button}
+    assert f"mlist_open_{KANO_NAME}" in keys
+    assert f"mlist_create_{SCURV_NAME}" in keys
+    assert f"mlist_create_{KANO_NAME}" not in keys
+    # The Deck tab shows the Silver Age checks.
+    assert any("maximum of 55" in w.value for w in app.warning)
+
+
+def test_sage_matchup_page_has_no_fat_checkbox(
+    sage_app: None, sage_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(sage_db, "Young", Format.SAGE)
+    services.create_matchup(deck_id, KANO_NAME)
+    app = open_deck(deck_id)
+    click_key(app, f"mlist_open_{KANO_NAME}")
+    assert app.session_state[state.PAGE] == state.Page.MATCHUP
+    assert app.radio(key="mu_turn").value == "default"
+    assert "mu_fat" not in {c.key for c in app.checkbox}
 
 
 def test_create_matchup_opens_its_page(clean_app: None, clean_db: CardDatabase) -> None:
@@ -2400,6 +2431,7 @@ def test_matchup_settings_save_at_once(clean_app: None, clean_db: CardDatabase) 
     services.create_matchup(deck_id, BRAVO_NAME)
     app = open_page(deck_id)
     assert app.radio(key="mu_turn").value == "default"
+    assert "mu_fat" in {c.key for c in app.checkbox}
     app.radio(key="mu_turn").set_value("second").run()
     app.checkbox(key="mu_fat").check().run()
     app.text_input(key="mu_short").set_value("Race them").run()
@@ -2878,8 +2910,8 @@ def test_export_page_shows_count_and_app_settings(
     app = open_export(export_deck(clean_db))
     captions = [c.value for c in app.main.caption]
     assert (
-        "2 matchups print (1 Needs attention). Archived and Not started heroes "
-        "are left out." in captions
+        "2 matchups print (1 Needs attention). Not started heroes are left out."
+        in captions
     )
     assert (
         "Pitch: words · NEEDS ATTENTION marker: on. Change these under Settings "
@@ -3103,9 +3135,47 @@ def test_export_generate_value_error_shows_error(
     assert state.PDF_RESULT not in app.session_state
 
 
-def test_export_page_sage_message(clean_app: None, clean_db: CardDatabase) -> None:
-    app = open_export_page(saved_clean_deck(clean_db, "Young", Format.SAGE))
-    assert_only_info(app, markup.plain(matchup_views.SAGE_MESSAGE))
+def test_sage_export_page_shows_form(sage_app: None, sage_db: CardDatabase) -> None:
+    deck_id = saved_clean_deck(sage_db, "Young", Format.SAGE)
+    services.create_matchup(deck_id, KANO_NAME)
+    app = open_export(deck_id)
+    assert [t.value for t in app.title] == ["Young · Export PDF"]
+    assert app.radio(key="pdf_version").value is PdfVersion.FULL
+    assert not by_key(app, "pdf_generate").disabled
+    assert not [m for m in app.main.markdown if "Left off" in m.value]
+
+
+@pytest.mark.parametrize("left", [1, 2])
+def test_export_page_lists_left_out_matchups(
+    monkeypatch: pytest.MonkeyPatch,
+    sage_app: None,
+    sage_db: CardDatabase,
+    left: int,
+) -> None:
+    deck_id = saved_clean_deck(sage_db, "Young", Format.SAGE)
+    heroes = [KANO_NAME, SCURV_NAME]
+    for hero in heroes:
+        services.create_matchup(deck_id, hero)
+    cards = {card.key: card for card in sage_db}
+    for hero in heroes[:left]:
+        key = CardKey(hero)
+        banned = cards[key].banned | {Format.SAGE: True}
+        cards[key] = cards[key].model_copy(update={"banned": banned})
+    use_cards(monkeypatch, CardDatabase(cards, version=sage_db.version))
+    app = open_export_page(deck_id)
+    markdown = [m.value for m in app.main.markdown]
+    assert f"**Left off the PDF ({left})**" in markdown
+    lines = "\n".join(f"- {hero}: banned in SAGE" for hero in heroes[:left])
+    assert lines in markdown
+    captions = [c.value for c in app.main.caption]
+    assert (
+        "Matchups against a hero who is not legal or banned in Silver Age don't "
+        "print." in captions
+    )
+    nothing = left == len(heroes)
+    assert by_key(app, "pdf_generate").disabled == nothing
+    infos = [i.value for i in app.main.info]
+    assert infos == ([export_views.NOTHING_TO_PRINT] if nothing else [])
 
 
 def test_export_page_choice_message(clean_app: None, clean_db: CardDatabase) -> None:
@@ -3150,7 +3220,7 @@ def test_export_page_nothing_prints_disables_generate(
 ) -> None:
     deck_id = saved_clean_deck(clean_db)
     services.create_matchup(deck_id, BOLFAR_NAME)
-    # Bolfar turns illegal, as with new card data: the matchup is Archived.
+    # Bolfar turns illegal, as with new card data: the matchup doesn't print.
     cards = {card.key: card for card in clean_db}
     key = CardKey(BOLFAR_NAME)
     legality = cards[key].legality | {Format.CC: False}

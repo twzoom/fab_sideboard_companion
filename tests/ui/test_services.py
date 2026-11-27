@@ -39,15 +39,28 @@ from fab_sideboard_companion.formats.validate import (
 from fab_sideboard_companion.importers import ImportFailedError, ParsedExports
 from fab_sideboard_companion.pdf.render import FittedPdf, PrintInfo
 from fab_sideboard_companion.pdf.settings import PdfSettings, PdfVersion
+from fab_sideboard_companion.pdf.sheet import LeftOut
 from fab_sideboard_companion.store import db as store_db
 from fab_sideboard_companion.store import plans, repo, throwaway_db
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.store.models import DeckVersion
 from fab_sideboard_companion.store.resolution import resolve_all
-from fab_sideboard_companion.ui import export_views, rule_views, services, views
+from fab_sideboard_companion.ui import (
+    export_views,
+    matchup_views,
+    rule_views,
+    services,
+    views,
+)
 from fab_sideboard_companion.ui.models import ChoiceNeeded, DroppedFile, LoadoutView
 from fab_sideboard_companion.ui.options import UsageError
-from tests.factories import FILLERS, SIDE_FILLERS, SPARE_HEAD, clean_decklist
+from tests.factories import (
+    FILLERS,
+    SIDE_FILLERS,
+    SPARE_HEAD,
+    clean_decklist,
+    sage_decklist,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -65,10 +78,43 @@ SINK = CardKey("Sink Below", Pitch.RED)
 STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
 KAYO_NAME = "Kayo, Armed and Dangerous"
 BOLFAR_NAME = "Bolfar, Bear Hands"
+KANO_NAME = "Kano"
+SCURV_NAME = "Scurv, Stowaway"
 TALISHAR = CardKey("Talishar, the Lost Prince")
 PARRY = CardKey("Parry Blade")
 BALL = CardKey("Ball Breaker")
 FABRARY = Path(__file__).parents[1] / "fixtures" / "fabrary"
+
+
+def _sage_deck(library: services.Library) -> int:
+    """Save the legal SAGE deck (``library`` is ``sage_library``); return its id."""
+    with get_session(library.engine) as session:
+        deck = repo.create_deck(
+            session,
+            name="Young",
+            deck_format=Format.SAGE,
+            decklist=sage_decklist(library.cards),
+            card_db_version="sample-1",
+        )
+        session.commit()
+        assert deck.id is not None
+        return deck.id
+
+
+def _banned(
+    monkeypatch: pytest.MonkeyPatch,
+    library: services.Library,
+    hero: str,
+    fmt: Format,
+) -> None:
+    """Ban ``hero`` in ``fmt``, as new card data could."""
+    cards = {card.key: card for card in library.cards}
+    key = CardKey(hero)
+    banned = cards[key].banned | {fmt: True}
+    cards[key] = cards[key].model_copy(update={"banned": banned})
+    changed = CardDatabase(cards, version=library.cards.version)
+    found = services.Library(library.engine, changed)
+    monkeypatch.setattr(services, "library", lambda: found)
 
 
 def import_new(text: str, **confirm: object) -> int:
@@ -288,21 +334,11 @@ def test_deck_checks_warn_about_cards_unreleased_on_the_system_date(
     assert unreleased.message.startswith("Not released yet: ")
 
 
-def test_sage_deck_has_no_checks_yet(
-    library: services.Library, db: CardDatabase
-) -> None:
-    with get_session(library.engine) as session:
-        deck = repo.create_deck(
-            session,
-            name="Young",
-            deck_format=Format.SAGE,
-            decklist=DeckList(HERO, db, main={SINK: 2}),
-            card_db_version="sample-1",
-        )
-        deck_id = deck.id
-        session.commit()
-    assert deck_id is not None
-    assert services.deck_view(deck_id).flags is None
+def test_sage_deck_checks(sage_library: services.Library) -> None:
+    deck_id = _sage_deck(sage_library)
+    flags = services.deck_view(deck_id).flags
+    (under,) = [flag for flag in flags if flag.code == DECKLIST_UNDER_MAX]
+    assert "55" in under.message
 
 
 def test_deck_view_when_the_card_data_moved_on(
@@ -978,40 +1014,79 @@ def test_create_matchup_refuses_existing_or_illegal_hero(
         services.create_matchup(matchup_deck, "Sink Below")
 
 
-def test_create_matchup_refuses_sage_deck(
-    library: services.Library, db: CardDatabase
-) -> None:
-    with get_session(library.engine) as session:
-        deck = repo.create_deck(
-            session,
-            name="Young",
-            deck_format=Format.SAGE,
-            decklist=DeckList(HERO, db, main={SINK: 2}),
-            card_db_version="sample-1",
-        )
-        deck_id = deck.id
-        session.commit()
-    assert deck_id is not None
-    with pytest.raises(ValueError, match="Silver Age matchups come with M4"):
-        services.create_matchup(deck_id, BRAVO_NAME)
+def test_sage_matchup_created_and_resolved(sage_library: services.Library) -> None:
+    deck_id = _sage_deck(sage_library)
+    services.create_matchup(deck_id, KANO_NAME)
+    services.set_short_note(deck_id, KANO_NAME, "Block early.")
+    tab = services.matchups_tab(deck_id)
+    assert tab is not None
+    assert tab.message is None
+    assert [row.hero for row in tab.rows] == [KANO_NAME]
+    assert SCURV_NAME in tab.not_started
+    assert KANO_NAME not in tab.not_started
+    page = services.matchup_page(deck_id, KANO_NAME)
+    assert page is not None
+    assert page.message is None
+    assert page.status is MatchupStatus.READY
+    assert page.result is not None
+    assert page.flags is not None
+    assert page.flags.open == ()
 
 
 def test_matchup_page_unknown_hero_on_sage_deck_raises(
-    library: services.Library, db: CardDatabase
+    sage_library: services.Library,
 ) -> None:
-    with get_session(library.engine) as session:
-        deck = repo.create_deck(
-            session,
-            name="Young",
-            deck_format=Format.SAGE,
-            decklist=DeckList(HERO, db, main={SINK: 2}),
-            card_db_version="sample-1",
-        )
-        deck_id = deck.id
-        session.commit()
-    assert deck_id is not None
+    deck_id = _sage_deck(sage_library)
     with pytest.raises(plans.MatchupNotFoundError):
-        services.matchup_page(deck_id, BRAVO_NAME)
+        services.matchup_page(deck_id, KANO_NAME)
+
+
+def test_matchup_page_sage_has_no_fat_deck_option(
+    sage_library: services.Library,
+) -> None:
+    deck_id = _sage_deck(sage_library)
+    services.create_matchup(deck_id, KANO_NAME)
+    page = services.matchup_page(deck_id, KANO_NAME)
+    assert page is not None
+    assert not page.fat_deck_option
+
+
+def test_matchup_page_cc_has_fat_deck_option(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    page = services.matchup_page(clean_deck, BRAVO_NAME)
+    assert page is not None
+    assert page.fat_deck_option
+
+
+def test_set_fat_deck_refused_for_sage(sage_library: services.Library) -> None:
+    deck_id = _sage_deck(sage_library)
+    services.create_matchup(deck_id, KANO_NAME)
+    with pytest.raises(ValueError, match="Silver Age has no fat-deck matchups"):
+        services.set_fat_deck(deck_id, KANO_NAME, fat=True)
+    assert not _matchup(sage_library, deck_id, KANO_NAME).fat_deck
+    services.set_fat_deck(deck_id, KANO_NAME, fat=False)
+
+
+def test_matchup_page_shows_illegal_hero_error(
+    monkeypatch: pytest.MonkeyPatch,
+    clean_library: services.Library,
+    clean_deck: int,
+) -> None:
+    services.create_matchup(clean_deck, BOLFAR_NAME)
+    services.set_short_note(clean_deck, BOLFAR_NAME, "Block early.")
+    _banned(monkeypatch, clean_library, BOLFAR_NAME, Format.CC)
+    page = services.matchup_page(clean_deck, BOLFAR_NAME)
+    assert page is not None
+    assert page.status is MatchupStatus.NEEDS_ATTENTION
+    assert page.flags is not None
+    (error,) = page.flags.open
+    assert (error.level, error.kind) == (FlagLevel.ERROR, matchup_views.KIND_ERROR)
+    assert error.message == f"Opponent hero {BOLFAR_NAME} is banned in CC"
+    tab = services.matchups_tab(clean_deck)
+    assert tab is not None
+    assert [row.status for row in tab.rows] == [MatchupStatus.NEEDS_ATTENTION]
 
 
 def test_matchup_settings_round_trip(
@@ -1212,31 +1287,6 @@ def test_matchups_tab_loadout_choice_needed(
     view = services.matchups_tab(deck_id)
     assert view is not None
     assert view.message == "Pick the default loadout on the Deck tab first."
-    assert view.rows == ()
-    assert view.not_started == ()
-
-
-def _sage_deck(library: services.Library, db: CardDatabase) -> int:
-    with get_session(library.engine) as session:
-        deck = repo.create_deck(
-            session,
-            name="Young",
-            deck_format=Format.SAGE,
-            decklist=DeckList(HERO, db, main={SINK: 2}),
-            card_db_version="sample-1",
-        )
-        session.commit()
-        assert deck.id is not None
-        return deck.id
-
-
-def test_matchups_tab_sage_deck_without_matchups(
-    library: services.Library, db: CardDatabase
-) -> None:
-    deck_id = _sage_deck(library, db)
-    view = services.matchups_tab(deck_id)
-    assert view is not None
-    assert view.message == "Silver Age matchups come with M4."
     assert view.rows == ()
     assert view.not_started == ()
 
@@ -1489,21 +1539,6 @@ def _illegal_in_cc(
     monkeypatch.setattr(services, "library", lambda: found)
 
 
-def _sage_deck(library: services.Library, db: CardDatabase) -> int:
-    with get_session(library.engine) as session:
-        deck = repo.create_deck(
-            session,
-            name="Young",
-            deck_format=Format.SAGE,
-            decklist=DeckList(HERO, db, main={SINK: 2}),
-            card_db_version="sample-1",
-        )
-        deck_id = deck.id
-        session.commit()
-    assert deck_id is not None
-    return deck_id
-
-
 def test_export_view_counts_printed_matchups(
     clean_library: services.Library, clean_deck: int
 ) -> None:
@@ -1530,14 +1565,44 @@ def test_export_view_no_matchups(library: services.Library, matchup_deck: int) -
     assert services.export_view(matchup_deck) == export_views.ExportView("Dori")
 
 
-def test_export_view_sage_message(library: services.Library, db: CardDatabase) -> None:
-    deck_id = _sage_deck(library, db)
-    view = services.export_view(deck_id)
-    assert view == export_views.ExportView(
-        "Young", message="Silver Age matchups come with M4."
+def test_sage_export_view_counts(
+    monkeypatch: pytest.MonkeyPatch, sage_library: services.Library
+) -> None:
+    deck_id = _sage_deck(sage_library)
+    services.create_matchup(deck_id, KANO_NAME)
+    services.set_short_note(deck_id, KANO_NAME, "Block early.")
+    assert services.export_view(deck_id) == export_views.ExportView(
+        "Young", 1, format=Format.SAGE
     )
-    with pytest.raises(ValueError, match="Silver Age matchups come with M4"):
-        services.export_pdf(deck_id, PdfSettings.defaults(PdfVersion.FULL))
+    printed: list[tuple[MatchupSheet, ...]] = []
+
+    def fit(sheets: tuple[MatchupSheet, ...], *_args: object) -> FittedPdf:
+        printed.append(sheets)
+        return FittedPdf(b"%PDF fake", 1, 10.0)
+
+    monkeypatch.setattr(services, "load_weasyprint", lambda: None)
+    monkeypatch.setattr(services, "fit_pdf", fit)
+    services.export_pdf(deck_id, PdfSettings.defaults(PdfVersion.FULL))
+    assert [[sheet.hero for sheet in sheets] for sheets in printed] == [[KANO_NAME]]
+
+
+@pytest.mark.parametrize("left", [1, 2])
+def test_export_view_lists_left_out_matchups(
+    monkeypatch: pytest.MonkeyPatch, sage_library: services.Library, left: int
+) -> None:
+    deck_id = _sage_deck(sage_library)
+    heroes = [KANO_NAME, SCURV_NAME]
+    for hero in heroes:
+        services.create_matchup(deck_id, hero)
+    for hero in heroes[:left]:
+        _banned(monkeypatch, services.library(), hero, Format.SAGE)
+    view = services.export_view(deck_id)
+    assert view is not None
+    assert view.matchups == len(heroes) - left
+    assert view.format is Format.SAGE
+    assert view.left_out == tuple(
+        LeftOut(hero, "banned in SAGE") for hero in heroes[:left]
+    )
 
 
 def test_export_view_choice_message(

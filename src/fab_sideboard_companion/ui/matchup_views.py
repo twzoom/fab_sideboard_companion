@@ -48,7 +48,6 @@ KIND_STACKING = "stacking"
 KIND_FAT_DECK = "fat_deck"
 KIND_INFO = "info"
 
-SAGE_MESSAGE = "Silver Age matchups come with M4."
 CHOICE_MESSAGE = "Pick the default loadout on the Deck tab first."
 
 CHOICE_DEFAULT = "default"
@@ -374,6 +373,8 @@ class MatchupPageView:
     short_note: str = ""
     full_note: str = ""
     fat_deck: bool = False
+    fat_deck_option: bool = False
+    """Whether the format has fat-deck matchups (CC only)."""
     fabrary_name: str | None = None
     result: ResultView | None = None
     flags: FlagsView | None = None

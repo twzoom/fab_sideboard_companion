@@ -108,6 +108,8 @@ heroes without a matchup appear in a **Not started** list in the UI and never on
 
 * **New-hero suggestion:** when a card-database update makes new heroes legal, the tool offers to create their matchups
   in one click. Heroes you skip stay in Not started.
+* Until automatic archiving (M5), a matchup against a hero not legal or banned in the deck's format is Needs
+  attention with that error and is left off the PDF.
 * An unset turn order never causes Needs attention, because the deck default fills it.
 * A pending sync is shown on the deck, not as a matchup status: matchups keep resolving against the last approved deck
   version until the sync review is done.
@@ -314,13 +316,14 @@ Every action is checked before it's applied, so nothing is ever undone later in 
 
 **Flags**
 
-| Level   | Examples                                                                                                                                      | Effect                                                                                                  |
-|---------|-----------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
-| Error   | Match deck under 60 in CC or not 40 in SAGE; over a copy limit; illegal or banned card; loadout over its slots; a rule that can't fully apply | Blocks Ready until fixed                                                                                |
-| Warning | Over 60 in CC; rules stacking on one card or tag; a skipped cut of a core card; any change in the pitch curve (share of each pitch group)     | Blocks Ready until fixed or acknowledged. An acknowledgment holds until the condition behind it changes |
-| Info    | Suggestions (rules, turn order, new sideboard cards); a general rule action skipped in this matchup                                           | Never blocks                                                                                            |
+| Level   | Examples                                                                                                                                                                                                 | Effect                                                                                                  |
+|---------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
+| Error   | Match deck under 60 in CC or not 40 in SAGE; over a copy limit; illegal or banned card; loadout over its slots; a rule that can't fully apply; an opponent hero not legal or banned in the deck's format | Blocks Ready until fixed                                                                                |
+| Warning | Over 60 in CC; rules stacking on one card or tag; a skipped cut of a core card; any change in the pitch curve (share of each pitch group)                                                                | Blocks Ready until fixed or acknowledged. An acknowledgment holds until the condition behind it changes |
+| Info    | Suggestions (rules, turn order, new sideboard cards); a general rule action skipped in this matchup                                                                                                      | Never blocks                                                                                            |
 
-* Marking a matchup as fat deck is how you acknowledge the over-60 warning; fat-deck matchups print their card count.
+* Marking a matchup as fat deck is how you acknowledge the over-60 warning; fat-deck matchups print their card count (a Silver Age
+  matchup, which has no fat-deck path, prints its size only when its match deck isn't 40).
 * Deck-level checks (decklist over the maximum is an error; below it is a warning) show on the deck, not on each
   matchup.
 * A stacking warning is acknowledged per pair of rules: once acknowledged, it stays quiet in every matchup where that
@@ -449,14 +452,15 @@ Every matchup has a fixed choice: go first or go second.
 ## PDF output
 
 The PDF is read between games, after you know the opponent's hero, so it is laid out for finding a hero fast and reading
-the swaps at a glance. It always includes every Ready and Needs attention matchup; only Archived matchups are left out,
-and nothing is dropped to save space.
+the swaps at a glance. It always includes every Ready and Needs attention matchup; only Archived matchups and matchups
+against a hero not legal or banned in the deck's format are left out, and nothing is dropped to save space.
 
 **Each matchup shows**, in this order
 
 * Opponent hero name as the heading, matchups sorted alphabetically. A Needs attention matchup has a NEEDS ATTENTION
   marker after the name (an option, on by default).
-* Turn order (First / Second), and the match-deck size for fat-deck matchups.
+* Turn order (First / Second), and the match-deck size for fat-deck matchups (Silver Age: only when the match deck
+  isn't 40).
 * The changes, one per line, each starting with + or − (no "In" / "Out" labels): added equipment and weapons, added
   cards, a small separator (only when there are both added and removed lines), removed equipment and weapons, removed
   cards. Cards always show their count; equipment and weapons only for two or more copies. Equipment and weapons show

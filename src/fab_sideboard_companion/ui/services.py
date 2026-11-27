@@ -49,7 +49,7 @@ from fab_sideboard_companion.importers import ImportFailedError
 from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
 from fab_sideboard_companion.pdf.render import PrintInfo, fit_pdf, load_weasyprint
 from fab_sideboard_companion.pdf.settings import load_layout
-from fab_sideboard_companion.pdf.sheet import build_sheets
+from fab_sideboard_companion.pdf.sheet import build_sheets, left_out
 from fab_sideboard_companion.store import plans, repo, throwaway_db
 from fab_sideboard_companion.store.db import (
     get_engine,
@@ -108,7 +108,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.importers import ParsedExports
     from fab_sideboard_companion.pdf.settings import PdfSettings, PdfVersion
-    from fab_sideboard_companion.pdf.sheet import MatchupSheet
+    from fab_sideboard_companion.pdf.sheet import LeftOut, MatchupSheet
     from fab_sideboard_companion.store.models import Deck
     from fab_sideboard_companion.ui.models import (
         ChoiceNeeded,
@@ -369,8 +369,8 @@ def deck_view(deck_id: int) -> DeckView:
     """Return the open deck at its last approved version, with counts and flags.
 
     Deck checks: ``validate_deck`` plus the default loadout's warnings (empty
-    slots); ``flags`` is ``None`` for a format without checks yet (SAGE). A
-    version that no longer fits the card data gives a view with ``problem``.
+    slots). A version that no longer fits the card data gives a view with
+    ``problem``.
 
     Raises:
         DeckNotFoundError: no deck has ``deck_id`` (it was deleted).
@@ -423,20 +423,16 @@ def deck_flags(
     cards: CardDatabase,
     deck_format: Format,
     choice: LoadoutChoice | None,
-) -> tuple[Flag, ...] | None:
+) -> tuple[Flag, ...]:
     """Return the deck checks: ``validate_deck`` plus the loadout's warnings.
 
     Unreleased cards are checked against ``today()``.
 
-    ``None`` for a format whose checks don't exist yet (SAGE, #24). The
-    loadout's warnings (empty slot, unused quiver, spare modular) come from
+    The loadout's warnings (empty slot, unused quiver, spare modular) come from
     ``derive_default`` with the saved choice; an overflowing loadout has none
     (the deck page shows it in the Default loadout section).
     """
-    try:
-        flags = validate_deck(decklist, cards, deck_format, today=today())
-    except NotImplementedError:
-        return None
+    flags = validate_deck(decklist, cards, deck_format, today=today())
     derived = derive_default(decklist.default_loadout, cards, decklist.hero, choice)
     if isinstance(derived, DerivedLoadout):
         flags |= derived.flags
@@ -917,16 +913,13 @@ def create_matchup(deck_id: int, hero: str) -> None:
     """Create an empty matchup against ``hero``.
 
     Raises:
-        ValueError: a Silver Age deck, or ``hero`` is not a hero without a
-            matchup that is legal in the deck's format.
+        ValueError: ``hero`` is not a hero without a matchup that is legal in
+            the deck's format.
         DeckNotFoundError: the deck was deleted.
 
     """
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        if deck.format is Format.SAGE:
-            msg = "Silver Age matchups come with M4."
-            raise ValueError(msg)
         key = CardKey(hero)
         if key not in {c.key for c in not_started(session, deck_id, _cards())}:
             msg = f"{hero} is not a hero that can get a new matchup in this deck"
@@ -981,9 +974,14 @@ def set_fat_deck(deck_id: int, hero: str, *, fat: bool) -> None:
     """Save the fat-deck marker.
 
     Raises:
+        ValueError: ``fat`` on a Silver Age deck.
+        DeckNotFoundError: the deck was deleted.
         MatchupNotFoundError: the deck has no matchup against ``hero``.
 
     """
+    if fat and deck_format(deck_id) is Format.SAGE:
+        msg = "Silver Age has no fat-deck matchups."
+        raise ValueError(msg)
     _edit_matchup(deck_id, hero, fat_deck=fat)
 
 
@@ -1111,8 +1109,8 @@ def delete_matchup(deck_id: int, hero: str) -> str:
 def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
     """Return the Matchups tab: rows by hero, counts and the Not started heroes.
 
-    A Silver Age deck and a default loadout that needs a choice give a view
-    with a ``message`` and no rows. ``None`` when the decklist can't be read
+    A default loadout that needs a choice gives a view with a ``message`` and
+    no rows. ``None`` when the decklist can't be read
     (like ``tags_view``); until M5 one matchup whose hero is gone from the card
     data blanks the whole tab. Resolves every matchup on every call.
 
@@ -1123,13 +1121,9 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
     cards = _cards()
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        if deck.format is Format.SAGE:
-            return matchup_views.MatchupsTabView(message=matchup_views.SAGE_MESSAGE)
         default = deck.turn_order_default
         try:
             results = resolve_all(session, deck_id, cards, today=today())
-        except NotImplementedError:
-            return matchup_views.MatchupsTabView(message=matchup_views.SAGE_MESSAGE)
         except LoadoutChoiceNeededError:
             return matchup_views.MatchupsTabView(message=matchup_views.CHOICE_MESSAGE)
         except DeckListError, UnknownCardError, repo.NoDeckVersionError:
@@ -1147,9 +1141,8 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
 def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | None:
     """Return the matchup page's view, or ``None`` when it can't be resolved.
 
-    Silver Age and a default loadout that needs a choice give a view with a
-    ``message``. ``None`` for an unreadable decklist or a hero missing from the
-    card data.
+    A default loadout that needs a choice gives a view with a ``message``.
+    ``None`` for an unreadable decklist or a hero missing from the card data.
 
     Raises:
         DeckNotFoundError: no deck has ``deck_id``.
@@ -1164,17 +1157,9 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
         if plans.get_matchup(session, deck, key) is None:
             msg = f"Deck {deck_id} has no matchup against {hero!r}"
             raise plans.MatchupNotFoundError(msg)
-        if deck.format is Format.SAGE:
-            return matchup_views.MatchupPageView(
-                title, hero, message=matchup_views.SAGE_MESSAGE
-            )
         default = deck.turn_order_default
         try:
             result = resolve_matchup(session, deck_id, key, cards, today=today())
-        except NotImplementedError:
-            return matchup_views.MatchupPageView(
-                title, hero, message=matchup_views.SAGE_MESSAGE
-            )
         except LoadoutChoiceNeededError:
             return matchup_views.MatchupPageView(
                 title, hero, message=matchup_views.CHOICE_MESSAGE
@@ -1182,6 +1167,7 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
         except DeckListError, UnknownCardError, repo.NoDeckVersionError:
             return None
         pair_acks = plans.load_pair_acks(session, deck)
+        fat_deck_option = deck.format is Format.CC
     matchup = result.matchup
     return matchup_views.MatchupPageView(
         title=title,
@@ -1193,6 +1179,7 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
         short_note=matchup.short_note,
         full_note=matchup.full_note,
         fat_deck=matchup.fat_deck,
+        fat_deck_option=fat_deck_option,
         fabrary_name=matchup.fabrary_name,
         result=matchup_views.result_view(result, cards, default),
         flags=matchup_views.flag_views(result, pair_acks),
@@ -1209,16 +1196,16 @@ class _Printed(NamedTuple):
     message: str | None = None
     stat_tags: tuple[str, ...] = ()
     """The statistic list the sheets were built from."""
+    left_out: tuple[LeftOut, ...] = ()
+    """The matchups the sheets leave out, with the reason."""
 
 
 def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | None:
     """Return what prints now, resolved fresh.
 
-    A ``message`` for a Silver Age deck and a default loadout that needs a
-    choice; ``None`` when the decklist can't be read.
+    A ``message`` for a default loadout that needs a choice; ``None`` when the
+    decklist can't be read.
     """
-    if deck.format is Format.SAGE:
-        return _Printed(message=matchup_views.SAGE_MESSAGE)
     try:
         results = resolve_all(session, _id(deck.id), cards, today=today())
         stat_tags = plans.load_stat_tags(session, deck)
@@ -1229,9 +1216,8 @@ def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | No
             cards=cards,
             stat_tags=stat_tags,
         )
-        return _Printed(sheets, stat_tags=stat_tags)
-    except NotImplementedError:
-        return _Printed(message=matchup_views.SAGE_MESSAGE)
+        skipped = left_out(results, fmt=deck.format, cards=cards)
+        return _Printed(sheets, stat_tags=stat_tags, left_out=skipped)
     except LoadoutChoiceNeededError:
         return _Printed(message=matchup_views.CHOICE_MESSAGE)
     except DeckListError, UnknownCardError, repo.NoDeckVersionError:
@@ -1239,11 +1225,10 @@ def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | No
 
 
 def export_view(deck_id: int) -> export_views.ExportView | None:
-    """Return the export page's view: how many matchups would print.
+    """Return the export page's view: what would print and what is left off.
 
-    A Silver Age deck and a default loadout that needs a choice give a view
-    with a ``message``. ``None`` when the decklist can't be read (like
-    ``matchups_tab``).
+    A default loadout that needs a choice gives a view with a ``message``.
+    ``None`` when the decklist can't be read (like ``matchups_tab``).
 
     Raises:
         DeckNotFoundError: no deck has ``deck_id``.
@@ -1252,12 +1237,19 @@ def export_view(deck_id: int) -> export_views.ExportView | None:
     cards = _cards()
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        name = deck.name
+        name, fmt = deck.name, deck.format
         found = _printed(session, deck, cards)
     if found is None:
         return None
     attention = sum(sheet.needs_attention for sheet in found.sheets)
-    return export_views.ExportView(name, len(found.sheets), attention, found.message)
+    return export_views.ExportView(
+        name,
+        len(found.sheets),
+        attention,
+        found.message,
+        left_out=found.left_out,
+        format=fmt,
+    )
 
 
 def export_pdf(deck_id: int, settings: PdfSettings) -> export_views.ExportResult:

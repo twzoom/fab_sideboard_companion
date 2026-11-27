@@ -67,7 +67,8 @@ Running it and writing its step files: `docs/ui_check.md`.
 `pdf.sheet.build_sheets(results, fmt=, deck_default=, cards=, stat_tags=())` turns `store.resolution` results into
 one `MatchupSheet` per printed matchup, sorted by hero. `stat_tags` (the deck's `load_stat_tags`) fills
 `MatchupSheet.stats` with one `TagStat` per tag: match-deck copies and percent, or for arcane barrier and spellvoid
-the equipped loadout's total (`domain.loadout_totals.loadout_total`).
+the equipped loadout's total (`domain.loadout_totals.loadout_total`). Matchups against a hero not legal or banned
+in `fmt` get no sheet; `left_out(results, fmt=, cards=)` lists them as `LeftOut(hero, reason)`.
 `pdf.settings.PdfSettings.defaults(version)` gives the settings of the full-notes or compact version (page size,
 columns, margins, font sizes, fields, pitch display, marker, footer).
 `PdfSettings.layout_json()` is the saved form of a layout (all but version, pitch display and marker);
@@ -162,9 +163,10 @@ per pair of rules touching the same card or tag (fingerprint: the two rule ids; 
 `engine.validate`: `validate_matchup(config, default, ValidationInputs(decklist, cards, fmt, today))` adds step 5's
 flags (`matchup.*` codes: match-deck size, over the decklist, pitch-curve change; plus the deck-level copy, legality
 and unreleased checks and the loadout checks), replacing the start configuration's empty-slot warnings; `resolve`
-does not call it yet.
-`engine.matchup`: `resolve_matchup(start, inputs, fmt=, today=)` runs steps 1 to 5 (resolve, validate, stacking flags;
-SAGE raises `NotImplementedError` until #24) and returns a `ResolvedMatchup`. `open_flags(resolved, matchup, pair_acks)`
+does not call it yet. `hero_legality_reason(card, fmt)` says why an opponent hero is not legal or banned (else None);
+`hero_legality_flag` makes it a `matchup.hero_not_legal` Error.
+`engine.matchup`: `resolve_matchup(start, inputs, fmt=, today=)` runs steps 1 to 5 (resolve, validate, stacking and
+hero legality flags) and returns a `ResolvedMatchup`. `open_flags(resolved, matchup, pair_acks)`
 applies acknowledgments (fingerprints; the fat-deck marker for the over-60 warning; the deck's `RulePair` set for
 stacking only) and `matchup_status(...)` gives `MatchupStatus.READY` (no open flag, short note present) or
 `NEEDS_ATTENTION`.

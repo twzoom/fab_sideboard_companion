@@ -20,10 +20,12 @@ from fab_sideboard_companion.engine.config import Configuration
 from fab_sideboard_companion.engine.matchup import ResolvedMatchup
 from fab_sideboard_companion.pdf.settings import PdfVersion
 from fab_sideboard_companion.pdf.sheet import (
+    LeftOut,
     MatchupSheet,
     SheetLine,
     TagStat,
     build_sheets,
+    left_out,
     percent,
 )
 from fab_sideboard_companion.store.resolution import MatchupResult
@@ -149,14 +151,50 @@ def test_sheet_turn_order_uses_deck_default(cards: CardDatabase) -> None:
 
 
 @pytest.mark.parametrize(
-    ("count", "fat", "shown"),
-    [(60, False, None), (61, False, 61), (60, True, 60)],
+    ("fmt", "count", "fat", "shown"),
+    [
+        (Format.CC, 60, False, None),
+        (Format.CC, 61, False, 61),
+        (Format.CC, 60, True, 60),
+        (Format.SAGE, 40, False, None),
+        (Format.SAGE, 40, True, None),
+        (Format.SAGE, 39, False, 39),
+        (Format.SAGE, 41, False, 41),
+    ],
 )
-def test_sheet_deck_size_only_for_fat_deck(
-    cards: CardDatabase, count: int, shown: int | None, *, fat: bool
+def test_sheet_deck_size_per_format(
+    cards: CardDatabase, fmt: Format, count: int, shown: int | None, *, fat: bool
 ) -> None:
+    hero = cards.get(HERO).model_copy(
+        update={"legality": {Format.CC: True, Format.SAGE: True}}
+    )
+    db = CardDatabase({card.key: card for card in cards} | {HERO: hero})
     found = result(Matchup(hero=HERO, fat_deck=fat), start=deck({RED_A: count}))
-    assert sheet(found, cards).deck_size == shown
+    (only,) = build_sheets([found], fmt=fmt, deck_default=TurnOrder.FIRST, cards=db)
+    assert only.deck_size == shown
+
+
+def test_left_out_lists_illegal_heroes_with_reason() -> None:
+    heroes = [
+        make_card(name, Pitch.WHITE, types=frozenset({"hero"}), **extra)
+        for name, extra in (
+            ("Zed", {"banned": {Format.CC: True}}),
+            ("Fine", {}),
+            ("alpha", {"legality": {Format.CC: False}}),
+            ("Beta", {"legality": {Format.CC: False}, "living_legend": True}),
+        )
+    ]
+    db = CardDatabase({card.key: card for card in heroes})
+    results = [result(Matchup(hero=card.key)) for card in heroes]
+    assert left_out(results, fmt=Format.CC, cards=db) == (
+        LeftOut("alpha", "not legal in CC"),
+        LeftOut("Beta", "not legal in CC (Living Legend)"),
+        LeftOut("Zed", "banned in CC"),
+    )
+    sheets = build_sheets(
+        results, fmt=Format.CC, deck_default=TurnOrder.FIRST, cards=db
+    )
+    assert [found.hero for found in sheets] == ["Fine"]
 
 
 def test_sheet_marks_needs_attention(cards: CardDatabase) -> None:

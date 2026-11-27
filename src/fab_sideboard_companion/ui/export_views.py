@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
-from fab_sideboard_companion.domain.enums import PitchDisplay
+from fab_sideboard_companion.domain.enums import Format, PitchDisplay
 from fab_sideboard_companion.domain.tag_stats import (
     is_offered_stat,
     is_role_stat,
@@ -26,12 +26,14 @@ from fab_sideboard_companion.pdf.settings import (
     SheetField,
 )
 from fab_sideboard_companion.ui import tag_views
+from fab_sideboard_companion.ui.models import format_title
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.pdf.render import FittedPdf
+    from fab_sideboard_companion.pdf.sheet import LeftOut
 
 VERSION_LABELS = {PdfVersion.FULL: "Full notes", PdfVersion.COMPACT: "Compact sheet"}
 """Each version's name on the page, in the summary and in the file name."""
@@ -43,7 +45,7 @@ VERSION_CAPTIONS = {
 PAGE_SIZE_LABELS = {PageSize.LETTER: "Letter", PageSize.A4: "A4"}
 FIELD_LABELS = {
     SheetField.TURN_ORDER: "Turn order",
-    SheetField.DECK_SIZE: "Deck size (fat-deck matchups)",
+    SheetField.DECK_SIZE: "Deck size (fat-deck or off-size matchups)",
     SheetField.CARDS: "Card lines",
     SheetField.EQUIPMENT: "Equipment lines",
     SheetField.NOTE: "Note",
@@ -71,6 +73,9 @@ class ExportView:
     needs_attention: int = 0
     """How many of the printed matchups need attention."""
     message: str | None = None
+    left_out: tuple[LeftOut, ...] = ()
+    """The matchups that don't print because of their hero."""
+    format: Format = Format.CC
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,7 +162,25 @@ def count_text(view: ExportView) -> str:
     )
     if view.needs_attention:
         counted += f" ({view.needs_attention} Needs attention)"
-    return f"{counted}. Archived and Not started heroes are left out."
+    return f"{counted}. Not started heroes are left out."
+
+
+def left_out_heading(view: ExportView) -> str:
+    """Return the heading of the list of matchups left off the PDF."""
+    return f"Left off the PDF ({len(view.left_out)})"
+
+
+def left_out_lines(view: ExportView) -> tuple[str, ...]:
+    """Return one line per matchup left off the PDF: the hero and the reason."""
+    return tuple(f"{entry.hero}: {entry.reason}" for entry in view.left_out)
+
+
+def left_out_caption(view: ExportView) -> str:
+    """Return why the listed matchups don't print."""
+    return (
+        "Matchups against a hero who is not legal or banned in "
+        f"{format_title(view.format)} don't print."
+    )
 
 
 def app_settings_text(settings: PdfSettings) -> str:

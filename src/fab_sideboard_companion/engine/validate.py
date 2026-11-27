@@ -18,6 +18,9 @@ The deck-level checks it reuses (``formats.validate``) keep their own codes:
 ``deck.too_many_copies``, ``deck.card_not_legal``, ``deck.card_banned`` and
 ``deck.cards_unreleased`` (subject ``"match deck"``). Loadout errors and
 empty-slot warnings come from ``domain.loadout``.
+
+``hero_legality_flag`` (``MATCHUP_HERO_NOT_LEGAL``, error) checks the opponent
+hero, not the configuration: ``engine.matchup.resolve_matchup`` attaches it.
 """
 
 from collections import Counter
@@ -56,6 +59,7 @@ MATCH_DECK_OVER = "matchup.match_deck_over"
 MATCH_DECK_NOT_EXACT = "matchup.match_deck_not_exact"
 OVER_DECKLIST = "matchup.over_decklist"
 PITCH_SHIFT = "matchup.pitch_shift"
+MATCHUP_HERO_NOT_LEGAL = "matchup.hero_not_legal"
 
 MATCH_DECK_SUBJECT = "match deck"
 PITCH_SUBJECT = "pitch curve"
@@ -170,13 +174,47 @@ def pitch_shift_flag(
     )
 
 
+def hero_legality_reason(card: Card, fmt: Format) -> str | None:
+    """Return why the hero ``card`` can't be played in ``fmt``, or None.
+
+    ``"not legal in CC"`` (with ``" (Living Legend)"`` for a Living Legend) or
+    ``"banned in SAGE"``; benched Silver Age heroes count as banned.
+    """
+    if not card.legality.get(fmt, False):
+        why = " (Living Legend)" if card.living_legend else ""
+        return f"not legal in {fmt.value}{why}"
+    if card.banned.get(fmt, False):
+        return f"banned in {fmt.value}"
+    return None
+
+
+def hero_legality_flag(card: Card, fmt: Format) -> Flag | None:
+    """Return an error if the opponent hero ``card`` is not legal or is banned.
+
+    The message ends in ``hero_legality_reason``'s text; the subject is the
+    card key.
+    """
+    reason = hero_legality_reason(card, fmt)
+    if reason is None:
+        return None
+    return Flag.create(
+        FlagLevel.ERROR,
+        MATCHUP_HERO_NOT_LEGAL,
+        f"Opponent hero {card.key.name} is {reason}",
+        str(card.key),
+        condition={
+            "hero": card.key,
+            "format": fmt,
+            "reason": "banned" if card.legality.get(fmt, False) else "not legal",
+        },
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class ValidationInputs:
     """The read-only inputs of ``validate_matchup``.
 
     ``today`` is the system date (callers pass it; tests pass a fixed one).
-    ``validate_matchup`` calls ``rules_for(fmt)``, so it raises
-    ``NotImplementedError`` for SAGE until its rules exist (#24).
     """
 
     decklist: DeckList
@@ -234,7 +272,6 @@ def validate_matchup(
     beside the new ones; ``loadout.choice_dropped`` and the rest stay.
 
     Raises:
-        NotImplementedError: for a format without rules yet (SAGE, #24).
         UnknownCardError: for a card that is not in ``inputs.cards``.
 
     """

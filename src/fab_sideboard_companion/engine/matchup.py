@@ -2,9 +2,11 @@
 
 ``resolve_matchup`` runs the rules (``engine.resolve``), validates the result
 (``engine.validate``) and attaches the stacking warnings (``engine.stacking``).
+An opponent hero that is not legal or is banned in the format is an error
+(``engine.validate.MATCHUP_HERO_NOT_LEGAL``).
 ``open_flags`` applies the acknowledgments and ``matchup_status`` turns the
 open flags and the short note into Ready or Needs attention (Archived arrives
-with automatic archiving in M5; an illegal hero is flagged in M4).
+with automatic archiving in M5).
 
 Acknowledgments:
 
@@ -35,6 +37,7 @@ from fab_sideboard_companion.engine.stacking import STACKING, stacking_flags
 from fab_sideboard_companion.engine.validate import (
     MATCH_DECK_OVER,
     ValidationInputs,
+    hero_legality_flag,
     validate_matchup,
 )
 
@@ -89,7 +92,7 @@ def resolve_matchup(
     ``today`` is the system date; tests pass a fixed one.
 
     Raises:
-        NotImplementedError: for a format without rules yet (SAGE, #24).
+        UnknownCardError: a card or the opponent hero is not in ``inputs.cards``.
 
     """
     traced = resolve_traced(start, inputs)
@@ -98,6 +101,9 @@ def resolve_matchup(
     stacking = stacking_flags(traced.applied)
     config = validated.with_flags(found.flag for found in stacking)
     config = config.with_flags(import_flags(inputs.matchup))
+    hero_flag = hero_legality_flag(inputs.cards.get(inputs.matchup.hero), fmt)
+    if hero_flag is not None:
+        config = config.with_flags([hero_flag])
     return ResolvedMatchup(config, stacking)
 
 

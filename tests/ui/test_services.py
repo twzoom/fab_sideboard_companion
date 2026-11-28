@@ -48,6 +48,7 @@ from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
     AddCut,
+    ConcreteSwap,
     Condition,
     HeroScope,
     Rule,
@@ -1017,6 +1018,17 @@ def _store(library: services.Library, deck_id: int, *rules: Rule) -> None:
         session.commit()
 
 
+def _warn(library: services.Library, deck_id: int, hero: str) -> None:
+    """Give the hero's clean-deck matchup one warning (a pitch-curve swap)."""
+    rule = Rule(
+        id=HERO_RULE_A,
+        scope=HeroScope(hero=CardKey(hero)),
+        actions=(ConcreteSwap.of({FILLERS[0]: 1}, {SIDE_FILLERS[1]: 1}),),
+        priority=0,
+    )
+    _store(library, deck_id, rule)
+
+
 def _general_ids(deck_id: int, count: int) -> list[str]:
     for name in ("A", "B")[:count]:
         services.save_rule(deck_id, tag_rule_draft(name), None)
@@ -1059,7 +1071,7 @@ def test_create_matchup_refuses_existing_or_illegal_hero(
 def test_sage_matchup_created_and_resolved(sage_library: services.Library) -> None:
     deck_id = _sage_deck(sage_library)
     services.create_matchup(deck_id, KANO_NAME)
-    services.set_short_note(deck_id, KANO_NAME, "Block early.")
+    services.set_note(deck_id, KANO_NAME, "Block early.")
     tab = services.matchups_tab(deck_id)
     assert tab is not None
     assert tab.message is None
@@ -1139,7 +1151,7 @@ def test_matchup_page_shows_illegal_hero_error(
     clean_deck: int,
 ) -> None:
     services.create_matchup(clean_deck, DORI_NAME)
-    services.set_short_note(clean_deck, DORI_NAME, "Block early.")
+    services.set_note(clean_deck, DORI_NAME, "Block early.")
     _banned(monkeypatch, clean_library, DORI_NAME, Format.CC)
     page = services.matchup_page(clean_deck, DORI_NAME)
     assert page is not None
@@ -1158,14 +1170,12 @@ def test_matchup_settings_round_trip(
 ) -> None:
     services.create_matchup(matchup_deck, BRAVO_NAME)
     services.set_matchup_turn_order(matchup_deck, BRAVO_NAME, TurnOrder.FIRST)
-    services.set_short_note(matchup_deck, BRAVO_NAME, "short")
-    services.set_full_note(matchup_deck, BRAVO_NAME, "full")
+    services.set_note(matchup_deck, BRAVO_NAME, "note")
     services.set_fat_deck(matchup_deck, BRAVO_NAME, fat=True)
     found = _matchup(library, matchup_deck, BRAVO_NAME)
-    assert (found.turn_order, found.short_note, found.full_note, found.fat_deck) == (
+    assert (found.turn_order, found.note, found.fat_deck) == (
         TurnOrder.FIRST,
-        "short",
-        "full",
+        "note",
         True,
     )
     services.set_matchup_turn_order(matchup_deck, BRAVO_NAME, None)
@@ -1173,16 +1183,14 @@ def test_matchup_settings_round_trip(
     found = _matchup(library, matchup_deck, BRAVO_NAME)
     assert (found.turn_order, found.fat_deck) == (None, False)
     with pytest.raises(plans.MatchupNotFoundError):
-        services.set_short_note(matchup_deck, "Nobody", "x")
+        services.set_note(matchup_deck, "Nobody", "x")
 
 
-def test_notes_kept_as_typed(library: services.Library, matchup_deck: int) -> None:
+def test_set_note_saves_as_typed(library: services.Library, matchup_deck: int) -> None:
     services.create_matchup(matchup_deck, BRAVO_NAME)
     text = "  line one\n\nline two \n"
-    services.set_short_note(matchup_deck, BRAVO_NAME, text)
-    services.set_full_note(matchup_deck, BRAVO_NAME, text)
-    found = _matchup(library, matchup_deck, BRAVO_NAME)
-    assert (found.short_note, found.full_note) == (text, text)
+    services.set_note(matchup_deck, BRAVO_NAME, text)
+    assert _matchup(library, matchup_deck, BRAVO_NAME).note == text
 
 
 def test_set_rule_enabled_toggles_disabled_set(
@@ -1292,7 +1300,7 @@ def test_matchup_writers_touch_deck(
     services.create_matchup(matchup_deck, BRAVO_NAME)
     later = dt.datetime(2030, 1, 1, tzinfo=dt.UTC)
     monkeypatch.setattr(repo, "_now", lambda: later)
-    services.set_short_note(matchup_deck, BRAVO_NAME, "x")
+    services.set_note(matchup_deck, BRAVO_NAME, "x")
     with get_session(library.engine) as session:
         assert repo.get_deck(session, matchup_deck).modified_at == later
 
@@ -1305,7 +1313,7 @@ def test_matchups_tab_lists_matchups_and_not_started(
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
     services.create_matchup(clean_deck, DORI_NAME)
-    services.set_short_note(clean_deck, BRAVO_NAME, "Keep the blades")
+    _warn(clean_library, clean_deck, DORI_NAME)
     services.set_turn_order_default(clean_deck, TurnOrder.SECOND)
     view = services.matchups_tab(clean_deck)
     assert view is not None
@@ -1314,7 +1322,7 @@ def test_matchups_tab_lists_matchups_and_not_started(
     by_hero = {row.hero: row for row in view.rows}
     assert by_hero[BRAVO_NAME].status is MatchupStatus.READY
     assert by_hero[DORI_NAME].status is MatchupStatus.NEEDS_ATTENTION
-    assert by_hero[DORI_NAME].reasons == ("no short note",)
+    assert by_hero[DORI_NAME].reasons == ("1 unacknowledged warning",)
     assert by_hero[BRAVO_NAME].turn_order == "Second (default)"
     assert dict(view.counts) == {
         MatchupStatus.READY: 1,
@@ -1366,7 +1374,7 @@ def test_matchups_tab_no_deck_version(
 
 def test_matchup_page_view(clean_library: services.Library, clean_deck: int) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
-    services.set_short_note(clean_deck, BRAVO_NAME, "Keep the blades")
+    services.set_note(clean_deck, BRAVO_NAME, "Keep the blades")
     services.set_matchup_turn_order(clean_deck, BRAVO_NAME, TurnOrder.FIRST)
     services.set_turn_order_default(clean_deck, TurnOrder.SECOND)
     page = services.matchup_page(clean_deck, BRAVO_NAME)
@@ -1376,7 +1384,7 @@ def test_matchup_page_view(clean_library: services.Library, clean_deck: int) -> 
     assert page.reasons == ()
     assert page.turn_order is TurnOrder.FIRST
     assert page.deck_turn_default is TurnOrder.SECOND
-    assert page.short_note == "Keep the blades"
+    assert page.note == "Keep the blades"
     assert page.result is not None
     assert page.result.match_deck_count == 60
     assert page.flags is not None
@@ -1608,7 +1616,7 @@ def test_export_view_counts_printed_matchups(
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
     services.create_matchup(clean_deck, DORI_NAME)
-    services.set_short_note(clean_deck, BRAVO_NAME, "Block early.")
+    _warn(clean_library, clean_deck, DORI_NAME)
     assert services.export_view(clean_deck) == export_views.ExportView("Gravy", 2, 1)
 
 
@@ -1634,7 +1642,7 @@ def test_sage_export_view_counts(
 ) -> None:
     deck_id = _sage_deck(sage_library)
     services.create_matchup(deck_id, KANO_NAME)
-    services.set_short_note(deck_id, KANO_NAME, "Block early.")
+    services.set_note(deck_id, KANO_NAME, "Block early.")
     assert services.export_view(deck_id) == export_views.ExportView(
         "Young", 1, format=Format.SAGE
     )
@@ -1736,7 +1744,7 @@ def test_export_pdf_both_versions(
     name: str,
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
-    services.set_short_note(clean_deck, BRAVO_NAME, "Block early.")
+    services.set_note(clean_deck, BRAVO_NAME, "Block early.")
     settings = services.pdf_settings(version)
     result = services.export_pdf(clean_deck, settings)
     assert result.pdf.startswith(b"%PDF")
@@ -1979,14 +1987,13 @@ def test_matchups_tab_with_a_hero_gone_from_the_card_data(
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
     services.create_matchup(clean_deck, DORI_NAME)
-    services.set_short_note(clean_deck, DORI_NAME, "Go wide.")
     lose_cards(monkeypatch, clean_library, CardKey(BRAVO_NAME))
     tab = services.matchups_tab(clean_deck)
     assert tab is not None
     bravo, dori = tab.rows
     assert dori.status is MatchupStatus.READY
     assert bravo.status is MatchupStatus.NEEDS_ATTENTION
-    assert bravo.reasons == ("1 error", "no short note")
+    assert bravo.reasons == ("1 error",)
     page = services.matchup_page(clean_deck, BRAVO_NAME)
     assert page is not None
     assert page.flags is not None

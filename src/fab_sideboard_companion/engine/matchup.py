@@ -5,8 +5,8 @@
 An opponent hero that is not legal or is banned in the format is an error
 (``engine.validate.MATCHUP_HERO_NOT_LEGAL``).
 ``open_flags`` applies the acknowledgments and ``matchup_status`` turns the
-open flags and the short note into Ready or Needs attention (Archived arrives
-with automatic archiving in M5).
+open flags into Ready or Needs attention (Archived arrives with automatic
+archiving in M5).
 
 Acknowledgments:
 
@@ -133,7 +133,7 @@ def open_flags(
 def matchup_status(
     resolved: ResolvedMatchup, matchup: Matchup, pair_acks: Collection[RulePair]
 ) -> MatchupStatus:
-    """Return Ready if no flag is open and the short note is present."""
-    if matchup.has_short_note and not open_flags(resolved, matchup, pair_acks):
-        return MatchupStatus.READY
-    return MatchupStatus.NEEDS_ATTENTION
+    """Return Ready if no flag is open; the note never matters."""
+    if open_flags(resolved, matchup, pair_acks):
+        return MatchupStatus.NEEDS_ATTENTION
+    return MatchupStatus.READY

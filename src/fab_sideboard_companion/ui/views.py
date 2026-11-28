@@ -847,10 +847,7 @@ def skipped_line(skipped: SkippedMatchup) -> str:
 def imported_message(result: MatchupImportResult) -> str:
     """Return the one-time message after Import (Board D)."""
     created = len(result.created)
-    message = (
-        f"Imported {counted(created, 'matchup')} from Fabrary. They are Needs "
-        "attention until each has a short note (the matchup page arrives with #20)."
-    )
+    message = f"Imported {counted(created, 'matchup')} from Fabrary."
     by_user = [s.name for s in result.skipped if s.why == SKIPPED_BY_USER]
     there = sum(1 for s in result.skipped if s.why != SKIPPED_BY_USER)
     parts = list(by_user)

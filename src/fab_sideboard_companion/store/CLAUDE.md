@@ -67,7 +67,8 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
 - Sideboard plans (migration `0004`, repo `store/plans.py`, same session/flush rules as `repo.py`, shared checks in
   `store/_session.py`): tables `roletagrow`, `corecardrow`, `rankingrow` (one row per ranked card, `position` from 0),
   `opponenttagrow` (hero name only: heroes are pitchless), `rulerow`, `matchuprow` (unique per deck + hero, nullable
-  `turn_order`, notes as typed), `disabledrulerow` and `ackfingerprintrow` (per matchup), `pairackrow` (per deck,
+  `turn_order`, one `note` as typed: migration `0009` combines the former short and full note, and its downgrade
+  copies it into both), `disabledrulerow` and `ackfingerprintrow` (per matchup), `pairackrow` (per deck,
   CHECK `first_rule_id < second_rule_id`). Every one cascades from `deck` (directly or via `matchuprow`);
   disabled-rule and pair rows also cascade from `rulerow`, so `delete_rule` needs foreign keys on. `rulerow.rule_json`
   is TEXT holding `Rule.to_json()` (not `sa.JSON`, so it stays the stable form); `rulerow.id` is derived from it

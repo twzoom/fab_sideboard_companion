@@ -26,8 +26,7 @@ BLANK = MatchupSheet(
     cards_out=(),
     equipment_in=(),
     equipment_out=(),
-    short_note="",
-    full_note="",
+    note="",
     deck_size=None,
     needs_attention=False,
 )
@@ -47,7 +46,7 @@ def mid_sized(count: int) -> tuple[list[MatchupSheet], list[tuple[str, str]]]:
                 hero=heading,
                 cards_in=(SheetLine(2, BLUE, ""),),
                 cards_out=(SheetLine(2, RED, ""),),
-                full_note=" ".join(["pressure"] * words + [last]),
+                note=" ".join(["pressure"] * words + [last]),
             )
         )
         ends.append((heading, last))
@@ -60,4 +59,4 @@ def tall(hero: str, prefix: str, count: int) -> tuple[MatchupSheet, list[str]]:
     One word per line: its height does not depend on the font's text widths.
     """
     words = [f"{prefix}{number:03d}" for number in range(count)]
-    return replace(BLANK, hero=hero, full_note="\n".join(words)), words
+    return replace(BLANK, hero=hero, note="\n".join(words)), words

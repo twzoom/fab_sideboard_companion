@@ -143,9 +143,9 @@ def test_long_matchups_column_boundary(page_size: PageSize, *, footer: bool) -> 
 def test_long_matchup_splits_without_loss() -> None:
     long, words = tall("Longhero", "w", 80)
     sheets = [
-        replace(BLANK, hero="Shorthero", full_note="brief endshort"),
+        replace(BLANK, hero="Shorthero", note="brief endshort"),
         long,
-        replace(BLANK, hero="Afterhero", full_note="brief endafter"),
+        replace(BLANK, hero="Afterhero", note="brief endafter"),
     ]
     ends = [
         ("Shorthero", "endshort"),
@@ -206,7 +206,7 @@ STATS = (TagStat("finisher", "finisher", 18, 30),)
 
 
 def test_short_matchup_with_stats_moves_whole() -> None:
-    short = replace(BLANK, hero="Shorthero", stats=STATS, full_note="brief endshort")
+    short = replace(BLANK, hero="Shorthero", stats=STATS, note="brief endshort")
     columns: set[int] = set()
     for count in range(40, 56):
         filler = tall("Filler", "f", count)[0]
@@ -274,7 +274,7 @@ def test_long_unbroken_word_wraps() -> None:
     settings = PdfSettings.defaults(PdfVersion.COMPACT)
     note = "https://example.invalid/" + "x" * 176
     assert len(note) == 200
-    data = _render([replace(BLANK, hero=note[:60], short_note=note)], settings)
+    data = _render([replace(BLANK, hero=note[:60], note=note)], settings)
     assert_words_inside(data, settings)
     text = "".join(word.text for word in read_pages(data)[0].words)
     assert text.count("x") >= 176

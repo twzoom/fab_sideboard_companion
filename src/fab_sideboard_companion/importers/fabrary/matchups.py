@@ -155,8 +155,8 @@ class MatchupDraft:
 
     ``actions`` are ``[swap?, zone changes in zone order, hands change?,
     modular changes by key]``; empty when the matchup changes nothing.
-    ``turn_order`` is ``None`` for "No preference". ``full_note`` is the
-    matchup's note; the short note stays empty (owner decision).
+    ``turn_order`` is ``None`` for "No preference". ``note`` is the
+    matchup's note.
     ``warnings`` are the lines imported with changes (owner decision 7), stored
     on the matchup as ``import_warnings``; ``name`` is stored as its
     ``fabrary_name`` (owner decision 8).
@@ -165,7 +165,7 @@ class MatchupDraft:
     name: str
     actions: tuple[Action, ...]
     turn_order: TurnOrder | None
-    full_note: str
+    note: str
     fat_deck: bool
     warnings: tuple[str, ...] = ()
 
@@ -182,11 +182,11 @@ class MatchupDraft:
         )
 
     def matchup(self, hero: CardKey) -> Matchup:
-        """Return the matchup for ``hero`` (short note empty, source name kept)."""
+        """Return the matchup for ``hero`` (source name kept)."""
         return Matchup(
             hero=hero,
             turn_order=self.turn_order,
-            full_note=self.full_note,
+            note=self.note,
             fat_deck=self.fat_deck,
             fabrary_name=self.name,
             import_warnings=self.warnings,
@@ -571,7 +571,7 @@ def draft_matchup(
         name=matchup.name,
         actions=tuple(actions),
         turn_order=matchup.turn_order.preference,
-        full_note=matchup.note,
+        note=matchup.note,
         fat_deck=fat,
         warnings=tuple(warnings),
     )

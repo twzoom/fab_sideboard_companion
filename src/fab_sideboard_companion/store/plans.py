@@ -446,8 +446,7 @@ def _write_matchup(
     session: Session, row: MatchupRow, matchup: Matchup, *, replace_sets: bool
 ) -> None:
     row.turn_order = matchup.turn_order
-    row.short_note = matchup.short_note
-    row.full_note = matchup.full_note
+    row.note = matchup.note
     row.fat_deck = matchup.fat_deck
     row.fabrary_name = matchup.fabrary_name
     session.add(row)
@@ -528,8 +527,7 @@ def _load_matchup(session: Session, row: MatchupRow) -> Matchup:
         hero=CardKey(row.hero_name),
         disabled_rule_ids=frozenset(disabled),
         turn_order=row.turn_order,
-        short_note=row.short_note,
-        full_note=row.full_note,
+        note=row.note,
         fat_deck=row.fat_deck,
         acknowledged_fingerprints=frozenset(prints),
         fabrary_name=row.fabrary_name,

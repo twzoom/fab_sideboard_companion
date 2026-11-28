@@ -78,7 +78,7 @@ def resolve_for(
     db = cc_legal_heroes(clean_card_db(card_db), AURORA.name, KANO.name)
     decklist = deck or clean_decklist(db)
     tags = DeckTags().add_opponent_tag(AURORA, "aggro").add_opponent_tag(KANO, "aggro")
-    matchup = Matchup(hero=hero, short_note=NOTE)
+    matchup = Matchup(hero=hero, note=NOTE)
     start = Configuration(decklist.main, CLEAN_LOADOUT)
     inputs = ResolveInputs(decklist, db, tags, tuple(rules), matchup)
     resolved = resolve_matchup(start, inputs, fmt=Format.CC, today=TODAY)
@@ -144,7 +144,8 @@ READY, ATTENTION = MatchupStatus.READY, MatchupStatus.NEEDS_ATTENTION
     ("flags", "settings", "expected"),
     [
         ([], {}, READY),
-        ([], {"short_note": ""}, ATTENTION),
+        ([], {"note": ""}, READY),
+        ([WARN], {"note": "Race."}, ATTENTION),
         ([ERR], {}, ATTENTION),
         ([ERR], {"acked": ERR}, ATTENTION),
         ([WARN], {}, ATTENTION),
@@ -160,7 +161,7 @@ READY, ATTENTION = MatchupStatus.READY, MatchupStatus.NEEDS_ATTENTION
 def test_status_table(
     flags: list[Flag], settings: dict[str, object], expected: MatchupStatus
 ) -> None:
-    fields: dict[str, object] = {"short_note": NOTE}
+    fields: dict[str, object] = {"note": NOTE}
     acked = settings.get("acked")
     if isinstance(acked, Flag):
         fields["acknowledged_fingerprints"] = frozenset({acked.fingerprint})
@@ -168,6 +169,13 @@ def test_status_table(
     matchup = Matchup.model_validate({"hero": AURORA} | fields)
     resolved = ResolvedMatchup(Configuration({}, Loadout(), FlagSet(flags)), ())
     assert matchup_status(resolved, matchup, ()) is expected
+
+
+@pytest.mark.parametrize("note", ["", " \n\t "])
+def test_blank_note_is_ready(note: str) -> None:
+    resolved = ResolvedMatchup(Configuration({}, Loadout(), FlagSet()), ())
+    matchup = Matchup(hero=AURORA, note=note)
+    assert matchup_status(resolved, matchup, ()) is MatchupStatus.READY
 
 
 def _resolve_imported(
@@ -183,7 +191,7 @@ def _resolve_imported(
 def test_import_warnings_flag(card_db: CardDatabase) -> None:
     """Each line the import changed is a WARNING, acknowledged one by one."""
     lines = ("-1x A: left out", "+3x B: adds 2 instead")
-    matchup = Matchup(hero=AURORA, short_note=NOTE, import_warnings=lines)
+    matchup = Matchup(hero=AURORA, note=NOTE, import_warnings=lines)
     resolved = _resolve_imported(card_db, matchup)
     flags = [f for f in resolved.config.flags if f.code == IMPORT_ADJUSTED]
     assert [(f.level, f.subject) for f in flags] == [
@@ -203,9 +211,7 @@ def test_import_warnings_flag(card_db: CardDatabase) -> None:
 
 def test_dropped_add_leaves_the_size_error(card_db: CardDatabase) -> None:
     """A cut whose add was left out: the size Error comes with the warning."""
-    matchup = Matchup(
-        hero=AURORA, short_note=NOTE, import_warnings=("+1x X: left out",)
-    )
+    matchup = Matchup(hero=AURORA, note=NOTE, import_warnings=("+1x X: left out",))
     cut_only = rule(ConcreteSwap.of({RED_A: 1}, {}), rule_id=RULE_ID, hero=AURORA)
     resolved = _resolve_imported(card_db, matchup, [cut_only])
     codes = {(f.level, f.code) for f in resolved.config.flags}
@@ -218,7 +224,7 @@ def _resolve_against(
 ) -> tuple[ResolvedMatchup, Matchup]:
     """Resolve a rule-less matchup of the sample deck of ``fmt``."""
     decklist = (clean_decklist if fmt is Format.CC else sage_decklist)(db)
-    matchup = Matchup(hero=hero, short_note=NOTE)
+    matchup = Matchup(hero=hero, note=NOTE)
     start = Configuration(decklist.main, CLEAN_LOADOUT)
     inputs = ResolveInputs(decklist, db, DeckTags(), (), matchup)
     return resolve_matchup(start, inputs, fmt=fmt, today=TODAY), matchup

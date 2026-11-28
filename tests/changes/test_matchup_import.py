@@ -213,15 +213,16 @@ def test_stage_and_confirm(session: Session, db: CardDatabase) -> None:
     assert matchups[BRAVO] == Matchup(
         hero=BRAVO,
         turn_order=TurnOrder.FIRST,
-        full_note="Keep Sink Below.",
+        note="Keep Sink Below.",
         fabrary_name="Bravo",
     )
     rules = {rule.hero: rule for rule in deck_rules(session, deck_id)}
     assert rules[BRAVO].actions == (ConcreteSwap.of({BLOOD: 1}, {SINK: 1}),)
     assert rules[GRAVY].actions == (HandsChange(items=(ANOTHOS,)),)
-    statuses = {
-        r.matchup.hero: r.status for r in resolve_all(session, deck_id, db, today=TODAY)
-    }
+    results = resolve_all(session, deck_id, db, today=TODAY)
+    statuses = {r.matchup.hero: r.status for r in results}
+    # The 7-card sample deck is too small: each has an open flag.
+    assert all(r.open_flags for r in results)
     assert statuses == {
         BRAVO: MatchupStatus.NEEDS_ATTENTION,
         GRAVY: MatchupStatus.NEEDS_ATTENTION,
@@ -253,7 +254,7 @@ def test_rerun_does_not_overwrite(session: Session, db: CardDatabase) -> None:
     )
     session.commit()
     deck = repo.get_deck(session, deck_id)
-    edited = deck_matchups(session, deck_id)[BRAVO].replace(full_note="My own note")
+    edited = deck_matchups(session, deck_id)[BRAVO].replace(note="My own note")
     plans.save_matchup(session, deck, edited)
     session.commit()
     rules_before = deck_rules(session, deck_id)
@@ -271,7 +272,7 @@ def test_rerun_does_not_overwrite(session: Session, db: CardDatabase) -> None:
     )
     session.commit()
     assert result.created == ()
-    assert deck_matchups(session, deck_id)[BRAVO].full_note == "My own note"
+    assert deck_matchups(session, deck_id)[BRAVO].note == "My own note"
     assert deck_rules(session, deck_id) == rules_before
 
 
@@ -620,7 +621,11 @@ def test_import_from_pdf_fixture(
     for found in results:
         name = hero_names[found.matchup.hero]
         source = by_name[name]
-        assert found.status is MatchupStatus.NEEDS_ATTENTION, name
+        expected = (
+            MatchupStatus.NEEDS_ATTENTION if found.open_flags else MatchupStatus.READY
+        )
+        assert found.status is expected, name
+        assert found.matchup.note == source.note, name
         errors = [f for f in found.resolved.config.flags if f.level is FlagLevel.ERROR]
         assert errors == [], name
         assert found.resolved.config.match_deck.total() == source.deck_size, name
@@ -661,7 +666,12 @@ def test_sage_deck_import(session: Session, pinned_card_db: CardDatabase) -> Non
     matchups = deck_matchups(session, deck_id)
     assert set(matchups) == set(result.created)
     assert all(not matchup.fat_deck for matchup in matchups.values())
-    assert all(matchup.short_note == "" for matchup in matchups.values())
+    assert parsed.pdf is not None
+    notes = {matchup.name: matchup.note for matchup in parsed.pdf.matchups}
+    assert all(
+        matchup.note == notes[str(matchup.fabrary_name)]
+        for matchup in matchups.values()
+    )
     for rule in deck_rules(session, deck_id):
         assert rule.hero in matchups
         assert rule.priority == 0

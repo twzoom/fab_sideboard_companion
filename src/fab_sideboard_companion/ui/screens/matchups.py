@@ -35,8 +35,8 @@ def _row(row: matchup_views.MatchupRowView) -> None:
         turn_col.write(label(row.turn_order))
         changes_col.caption("Changes")
         changes_col.write(label(row.changes))
-        note_col.caption("Short note")
-        note_col.write(label(row.short_note))
+        note_col.caption("Notes")
+        note_col.write(label(row.note))
         if open_col.button("Open", key=f"mlist_open_{row.hero}"):
             state.open_matchup(row.hero)
             st.rerun()

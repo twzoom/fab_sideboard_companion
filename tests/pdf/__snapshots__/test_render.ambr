@@ -66,7 +66,8 @@
   <hr class="sep">
   <div class="line"><span class="sign">−2</span>Sink Below <span class="dot pitch-1"></span></div>
   <div class="line"><span class="sign">−1</span>Oasis Respite <span class="dot pitch-2"></span><span class="dot pitch-2"></span></div>
-  <div class="note">Race.</div>
+  <div class="note">Race.
+  Keep arcane barrier up.</div>
   </article>
   <article class="matchup" id="m1">
   <h2>Bravo</h2>
@@ -79,6 +80,7 @@
   <div class="meta">First</div>
   <div class="line"><span class="sign">+1</span>Violet Card <span class="dot pitch-4"></span><span class="dot pitch-4"></span><span class="dot pitch-4"></span><span class="dot pitch-4"></span></div>
   <div class="line equip"><span class="sign">+1</span><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2 2 4v4l2 1v5h8V9l2-1V4l-3-2c0 1.5-1 2.5-3 2.5S5 3.5 5 2z M8 4.5V14"/></svg>Nullrune Robe</div>
+  <div class="note">Only adds.</div>
   </article>
   <article class="matchup" id="m3">
   <h2>Katsu</h2>

@@ -173,7 +173,7 @@ does not call it yet. `hero_legality_reason(card, fmt)` says why an opponent her
 `engine.matchup`: `resolve_matchup(start, inputs, fmt=, today=)` runs steps 1 to 5 (resolve, validate, stacking and
 hero legality flags) and returns a `ResolvedMatchup`. `open_flags(resolved, matchup, pair_acks)`
 applies acknowledgments (fingerprints; the fat-deck marker for the over-60 warning; the deck's `RulePair` set for
-stacking only) and `matchup_status(...)` gives `MatchupStatus.READY` (no open flag, short note present) or
+stacking only) and `matchup_status(...)` gives `MatchupStatus.READY` (no open flag; the note never matters) or
 `NEEDS_ATTENTION`.
 
 ## Running the app

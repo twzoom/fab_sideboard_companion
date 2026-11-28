@@ -116,10 +116,7 @@ def test_prints_at_the_minimum_when_only_it_reaches_the_target() -> None:
 
 
 def test_fit_both_versions() -> None:
-    sheets = [
-        replace(sheet, short_note=f"Short note {number}.")
-        for number, sheet in enumerate(mid_sized(24)[0])
-    ]
+    sheets = mid_sized(24)[0]
     compact_settings = PdfSettings.defaults(PdfVersion.COMPACT)
     full = fit_pdf(sheets, FULL, INFO)
     compact = fit_pdf(sheets, compact_settings, INFO)

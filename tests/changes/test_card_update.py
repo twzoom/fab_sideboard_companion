@@ -130,7 +130,7 @@ def saved_deck(
 def two_decks(session: Session, cards: CardDatabase) -> tuple[Deck, Deck]:
     """Return a CC deck with a Ready matchup and a SAGE deck without one."""
     dash = saved_deck(session, "Dash Classic", clean_decklist(cards))
-    create_matchup(session, dash, Matchup(hero=AURORA, short_note="Keep"))
+    create_matchup(session, dash, Matchup(hero=AURORA, note="Keep"))
     kano = saved_deck(session, "Kano Silver", sage_decklist(cards), Format.SAGE)
     return dash, kano
 
@@ -412,7 +412,7 @@ def test_apply_lists_a_deck_that_became_unreadable(
     session: Session, old: CardDatabase, base: CardDatabase
 ) -> None:
     dash = saved_deck(session, "Dash Classic", clean_decklist(old))
-    create_matchup(session, dash, Matchup(hero=AURORA, short_note="Keep"))
+    create_matchup(session, dash, Matchup(hero=AURORA, note="Keep"))
     hero = dash.hero_key
     without = versioned(base, "v2", without=(hero,))
     summary = apply(session, without, old)

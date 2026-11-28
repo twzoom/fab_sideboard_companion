@@ -902,8 +902,80 @@ def test_0006_adds_the_import_source_and_keeps_the_matchups(tmp_path: Path) -> N
     command.downgrade(config, "0005")
     assert "importwarningrow" not in _tables(target)
     assert "fabrary_name" not in _columns(target, "matchuprow")
-    assert _rows(target, _MATCHUPS) == matchups
+    # Back through 0009, whose downgrade copies the one note into both columns.
+    assert _rows(target, _MATCHUPS) == [
+        (1, 1, "Kano", "first", "Race", "Race", 1),
+        (2, 2, "Bravo", None, "x", "x", 0),
+    ]
     assert _count(target, "ackfingerprintrow") == 1
+
+
+_OLD_NOTES = [
+    (1, "Race", "", "Race"),
+    (2, "", "Block early.", "Block early."),
+    (3, "Race", "Block early.\nThen attack.", "Race\nBlock early.\nThen attack."),
+    (4, " Same\ntext ", " Same\ntext ", " Same\ntext "),
+    (5, "", "", ""),
+    (6, " \n\t", "  Kept as typed \n", "  Kept as typed \n"),
+]
+"""Matchup id, short and full note at 0008, and the note 0009 makes of them."""
+
+
+def _matchups_at_0008(path: Path) -> None:
+    """Upgrade a new file to 0008 with the ``_OLD_NOTES`` matchups and child rows."""
+    config = db.alembic_config(path)
+    command.upgrade(config, "0001")
+    _insert_decks_at_0001(path)
+    command.upgrade(config, "0008")
+    with closing(sqlite3.connect(path)) as connection:
+        connection.executemany(
+            "INSERT INTO matchuprow (id, deck_id, hero_name, short_note, full_note,"
+            " fat_deck) VALUES (?, 1, 'Hero ' || ?, ?, ?, 0)",
+            [(number, number, short, full) for number, short, full, _ in _OLD_NOTES],
+        )
+        connection.execute(
+            "INSERT INTO rulerow (id, deck_id, rule_json) VALUES ('r', 1, '{}')"
+        )
+        connection.execute(
+            "INSERT INTO disabledrulerow (matchup_id, rule_id) VALUES (1, 'r')"
+        )
+        connection.execute(
+            "INSERT INTO ackfingerprintrow (matchup_id, fingerprint) VALUES (2, 'f')"
+        )
+        connection.execute(
+            "INSERT INTO importwarningrow (matchup_id, position, message)"
+            " VALUES (3, 0, '-1x A: left out')"
+        )
+        connection.commit()
+
+
+_CHILD_TABLES = ("disabledrulerow", "ackfingerprintrow", "importwarningrow")
+
+
+def test_0009_combines_the_notes(tmp_path: Path) -> None:
+    target = tmp_path / "notes.db"
+    _matchups_at_0008(target)
+    command.upgrade(db.alembic_config(target), "0009")
+    assert _rows(target, "SELECT id, note FROM matchuprow ORDER BY id") == [
+        (number, note) for number, _, _, note in _OLD_NOTES
+    ]
+    assert {"short_note", "full_note"}.isdisjoint(_columns(target, "matchuprow"))
+    assert [_count(target, table) for table in _CHILD_TABLES] == [1, 1, 1]
+    db.dispose_engines()
+
+
+def test_0009_downgrade_copies_the_note_to_both(tmp_path: Path) -> None:
+    target = tmp_path / "notes_down.db"
+    _matchups_at_0008(target)
+    config = db.alembic_config(target)
+    command.upgrade(config, "0009")
+    command.downgrade(config, "0008")
+    assert "note" not in _columns(target, "matchuprow")
+    assert _rows(
+        target, "SELECT id, short_note, full_note FROM matchuprow ORDER BY id"
+    ) == [(number, note, note) for number, _, _, note in _OLD_NOTES]
+    assert [_count(target, table) for table in _CHILD_TABLES] == [1, 1, 1]
+    db.dispose_engines()
 
 
 _NEW_LL_DECK = _NEW_DECK_AT_HEAD.replace("'CC'", "'LL'")

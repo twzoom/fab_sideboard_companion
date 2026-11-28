@@ -2484,14 +2484,16 @@ def test_matchups_tab_lists_matchups_and_not_started(
     deck_id = saved_clean_deck(clean_db)
     services.create_matchup(deck_id, BRAVO_NAME)
     services.create_matchup(deck_id, GRAVY_NAME)
-    services.set_short_note(deck_id, BRAVO_NAME, "Keep the blades")
+    services.set_note(deck_id, BRAVO_NAME, "Keep the blades")
+    warn(deck_id, GRAVY_NAME)
     app = open_deck(deck_id)
     assert len(app.tabs) == 4
     assert app.tabs[3].label == "Matchups"
     assert "Matchups (2)" in [s.value for s in app.tabs[3].subheader]
     captions = [c.value for c in app.tabs[3].caption]
     assert "1 ready · 1 need attention" in captions
-    assert "no short note" in captions
+    assert "1 unacknowledged warning" in captions
+    assert "Notes" in captions
     rows = [m.value for m in app.tabs[3].markdown if BRAVO_NAME in m.value]
     assert any(":green-badge[Ready]" in row for row in rows)
     assert any(
@@ -2563,7 +2565,7 @@ def test_open_matchup_and_back(clean_app: None, clean_db: CardDatabase) -> None:
     app = open_deck(deck_id)
     click_key(app, f"mlist_open_{BRAVO_NAME}")
     assert [t.value for t in app.title] == [f"Gravy vs. {BRAVO_NAME}"]
-    assert ":orange-badge[Needs attention]" in [m.value for m in app.markdown]
+    assert ":green-badge[Ready]" in [m.value for m in app.markdown]
     click_key(app, "mu_back")
     assert state.OPEN_MATCHUP not in app.session_state
     assert [t.value for t in app.title] == ["Gravy"]
@@ -2635,6 +2637,12 @@ def swap_draft(outs: list[CardKey], ins: list[CardKey]) -> rule_views.RuleDraft:
     return rule_views.RuleDraft(actions=(action,), next_uid=2)
 
 
+def warn(deck_id: int, hero: str) -> None:
+    """Give the hero's clean-deck matchup one warning (a hero rule's swap)."""
+    draft = swap_draft(*pitch_swap())
+    assert services.save_rule(deck_id, draft, None, hero=hero) == ()
+
+
 def matchup_with_swap(
     clean_db: CardDatabase, outs: list[CardKey], ins: list[CardKey]
 ) -> int:
@@ -2678,24 +2686,38 @@ def test_matchup_settings_save_at_once(clean_app: None, clean_db: CardDatabase) 
     assert "mu_fat" in {c.key for c in app.checkbox}
     app.radio(key="mu_turn").set_value("second").run()
     app.checkbox(key="mu_fat").check().run()
-    app.text_input(key="mu_short").set_value("Race them").run()
-    app.text_area(key="mu_full").set_value("Line one\nLine two").run()
     assert not app.exception, app.exception
     stored = page_view(deck_id)
     assert stored.turn_order is TurnOrder.SECOND
     assert stored.fat_deck
-    assert (stored.short_note, stored.full_note) == ("Race them", "Line one\nLine two")
     click_key(app, "mu_back")
     app = open_page(deck_id)
     assert app.radio(key="mu_turn").value == "second"
     assert app.checkbox(key="mu_fat").value
-    assert app.text_input(key="mu_short").value == "Race them"
-    assert app.text_area(key="mu_full").value == "Line one\nLine two"
-    click_key(app, "mu_back")
-    assert any("Race them" in v for v in markdown_values(app))
-    app = open_page(deck_id)
     app.radio(key="mu_turn").set_value("default").run()
     assert page_view(deck_id).turn_order is None
+
+
+def test_matchup_page_saves_the_note(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    app = open_page(deck_id)
+    note = app.text_area(key="mu_note")
+    assert (note.label, note.help) == (
+        "Notes",
+        "Printed on the PDF as typed. Optional.",
+    )
+    note.set_value("Race them\nBlock late").run()
+    app.run()
+    assert not app.exception, app.exception
+    assert page_view(deck_id).note == "Race them\nBlock late"
+    labels = [w.label for w in [*app.text_input, *app.text_area]]
+    assert not any("short note" in text.lower() for text in labels)
+    assert [w.key for w in app.text_area] == ["mu_note"]
+    click_key(app, "mu_back")
+    assert "Race them …" in " ".join(markdown_values(app))
+    app = open_page(deck_id)
+    assert app.text_area(key="mu_note").value == "Race them\nBlock late"
 
 
 def test_matchup_fabrary_name_caption_escaped(
@@ -2797,9 +2819,7 @@ def test_matchup_from_needs_attention_to_ready(
     app = open_page(deck_id)
     assert ":orange-badge[Needs attention]" in markdown_values(app)
     reasons = " ".join(m.value for m in app.markdown)
-    assert "no short note" in reasons
     assert "1 unacknowledged warning" in reasons
-    app.text_input(key="mu_short").set_value("Go wide").run()
     click_key(app, f"mu_ack_{fingerprint}")
     assert ":green-badge[Ready]" in markdown_values(app)
     assert not any("Not Ready yet" in m.value for m in app.markdown)
@@ -2856,9 +2876,9 @@ def test_matchup_note_escaped(clean_app: None, clean_db: CardDatabase) -> None:
     services.create_matchup(deck_id, BRAVO_NAME)
     note = "**x** <b>y</b> :fire:"
     app = open_page(deck_id)
-    app.text_input(key="mu_short").set_value(note).run()
-    assert page_view(deck_id).short_note == note
-    assert app.text_input(key="mu_short").value == note
+    app.text_area(key="mu_note").set_value(note).run()
+    assert page_view(deck_id).note == note
+    assert app.text_area(key="mu_note").value == note
     click_key(app, "mu_back")
     texts = [m.value for m in app.markdown] + [c.value for c in app.caption]
     assert markup.label(note) in texts
@@ -3083,7 +3103,7 @@ def export_deck(clean_db: CardDatabase) -> int:
     deck_id = saved_clean_deck(clean_db)
     services.create_matchup(deck_id, BRAVO_NAME)
     services.create_matchup(deck_id, GRAVY_NAME)
-    services.set_short_note(deck_id, BRAVO_NAME, "Block early.")
+    warn(deck_id, GRAVY_NAME)
     return deck_id
 
 

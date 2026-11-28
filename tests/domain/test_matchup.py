@@ -56,8 +56,7 @@ def test_defaults() -> None:
     matchup = Matchup(hero=KANO)
     assert matchup.disabled_rule_ids == frozenset()
     assert matchup.turn_order is None
-    assert matchup.short_note == matchup.full_note == ""
-    assert not matchup.has_short_note
+    assert matchup.note == ""
     assert matchup.fat_deck is False
     assert matchup.acknowledged_fingerprints == frozenset()
     assert Matchup(hero=KANO) == matchup
@@ -80,9 +79,9 @@ def test_defaults() -> None:
         {"acknowledged_fingerprints": frozenset({FP + "0"})},
         {"acknowledged_fingerprints": [FP]},
         {"turn_order": "first"},
-        {"short_note": None},
-        {"short_note": 1},
-        {"full_note": b"x"},
+        {"note": None},
+        {"note": 1},
+        {"note": b"x"},
         {"fat_deck": 1},
         {"fat_deck": "yes"},
         {"unknown": 1},
@@ -105,23 +104,20 @@ def test_valid_sets_accepted() -> None:
     assert matchup.acknowledged_fingerprints == {FP}
 
 
-@pytest.mark.parametrize("note", ["  ", "\n", " x ", "a\r\nb\tc\x00", "é" * 5000])
-def test_notes_kept_exactly(note: str) -> None:
-    matchup = Matchup(hero=KANO, short_note=note, full_note=note)
-    assert matchup.short_note == matchup.full_note == note
-    assert matchup.has_short_note
-
-
-def test_empty_short_note_is_missing() -> None:
-    assert not Matchup(hero=KANO, short_note="").has_short_note
-    assert Matchup(hero=KANO, full_note="long").has_short_note is False
+@pytest.mark.parametrize(
+    "note",
+    ["", "  ", "\n", " x ", "one\ntwo\n", "a\r\nb\tc\x00", "é" * 5000],
+)
+def test_note_is_kept_as_typed(note: str) -> None:
+    assert Matchup(hero=KANO, note=note).note == note
+    assert Matchup(hero=KANO).note == ""
 
 
 def test_replace_revalidates() -> None:
-    matchup = Matchup(hero=KANO, short_note="a")
-    changed = matchup.replace(short_note="b", fat_deck=True)
-    assert (changed.short_note, changed.fat_deck) == ("b", True)
-    assert matchup.short_note == "a"
+    matchup = Matchup(hero=KANO, note="a")
+    changed = matchup.replace(note="b", fat_deck=True)
+    assert (changed.note, changed.fat_deck) == ("b", True)
+    assert matchup.note == "a"
     assert changed.hero == KANO
     with pytest.raises(ValidationError):
         matchup.replace(hero=CardKey("Kano", Pitch.BLUE))

@@ -40,17 +40,16 @@ SHEETS = (
         turn_order=TurnOrder.SECOND,
         cards_in=(SheetLine(3, BLUE, ""),),
         cards_out=(SheetLine(2, RED, ""), SheetLine(1, YELLOW, "")),
-        short_note="Race.",
-        full_note="Race.\nKeep arcane barrier up.",
+        note="Race.\nKeep arcane barrier up.",
         deck_size=62,
         needs_attention=True,
     ),
-    replace(BLANK, hero="Bravo", short_note="Never block with fewer than two."),
+    replace(BLANK, hero="Bravo", note="Never block with fewer than two."),
     replace(
         BLANK,
         hero="Dash",
         cards_in=(SheetLine(1, PURPLE, ""), SheetLine(1, ROBE, "chest")),
-        full_note="Only adds.",
+        note="Only adds.",
     ),
     replace(
         BLANK,
@@ -58,11 +57,10 @@ SHEETS = (
         equipment_in=(SheetLine(2, DAGGER, "dagger"),),
         equipment_out=(SheetLine(1, STAFF, "staff"),),
         cards_out=(SheetLine(1, RED, ""),),
-        short_note="Block the third card.",
+        note="Block the third card.",
     ),
 )
-"""A fat deck needing attention, no changes, only adds, equipment and weapons;
-Bravo and Katsu have no full note."""
+"""A fat deck needing attention, no changes, only adds, equipment and weapons."""
 CHANGES = replace(
     BLANK,
     equipment_in=(SheetLine(1, ROBE, "chest"), SheetLine(2, DAGGER, "dagger")),
@@ -169,7 +167,7 @@ def test_html_escapes_names_and_notes() -> None:
         BLANK,
         hero=text,
         cards_in=(SheetLine(1, replace(RED, name=text), ""),),
-        full_note=text,
+        note=text,
     )
     info = replace(INFO, deck_name=text, hero=text)
     for display in PitchDisplay:
@@ -271,7 +269,7 @@ _BRAVO_BODY = """
 
 @pytest.mark.parametrize("version", list(PdfVersion))
 def test_stats_line_above_note(version: PdfVersion) -> None:
-    one = replace(CHANGES, stats=STATS, short_note="Race.")
+    one = replace(CHANGES, stats=STATS, note="Race.")
     body = _body(_html(one, settings=PdfSettings.defaults(version)))
     assert (
         body.index("Sink Below")
@@ -279,6 +277,13 @@ def test_stats_line_above_note(version: PdfVersion) -> None:
         < body.index('<div class="note">Race.</div>')
     )
     assert body.count('class="stats"') == 1
+
+
+@pytest.mark.parametrize("version", list(PdfVersion))
+def test_whitespace_only_note_prints_nothing(version: PdfVersion) -> None:
+    settings = PdfSettings.defaults(version)
+    blank = replace(BLANK, note=" \n\t ")
+    assert 'class="note"' not in _body(_html(blank, settings=settings))
 
 
 def test_stats_line_without_note() -> None:

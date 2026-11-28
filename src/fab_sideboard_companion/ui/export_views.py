@@ -39,8 +39,8 @@ if TYPE_CHECKING:
 VERSION_LABELS = {PdfVersion.FULL: "Full notes", PdfVersion.COMPACT: "Compact sheet"}
 """Each version's name on the page, in the summary and in the file name."""
 VERSION_CAPTIONS = {
-    PdfVersion.FULL: "Full note (short note when empty)",
-    PdfVersion.COMPACT: "Short notes only",
+    PdfVersion.FULL: "2 columns, 10 pt",
+    PdfVersion.COMPACT: "3 columns, 9 pt",
 }
 """What each version prints, under its name on the page."""
 PAGE_SIZE_LABELS = {PageSize.LETTER: "Letter", PageSize.A4: "A4"}

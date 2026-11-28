@@ -19,7 +19,6 @@ from fab_sideboard_companion.domain.tags import CORE, DeckTags
 from fab_sideboard_companion.engine.config import Configuration
 from fab_sideboard_companion.engine.deck_resolution import MatchupResult
 from fab_sideboard_companion.engine.matchup import ResolvedMatchup
-from fab_sideboard_companion.pdf.settings import PdfVersion
 from fab_sideboard_companion.pdf.sheet import (
     NOT_IN_CARD_DATA,
     LeftOut,
@@ -205,27 +204,9 @@ def test_sheet_marks_needs_attention(cards: CardDatabase) -> None:
     assert sheet(flagged, cards).needs_attention
 
 
-@pytest.mark.parametrize(
-    ("short", "full", "printed_full", "printed_compact"),
-    [
-        ("short", "full\nlines", "full\nlines", "short"),
-        ("short", "", "short", "short"),
-        ("short", "  \n ", "short", "short"),
-        ("  ", "full", "full", ""),
-        ("", "", "", ""),
-    ],
-)
-def test_note_full_falls_back_to_short(
-    cards: CardDatabase,
-    short: str,
-    full: str,
-    printed_full: str,
-    printed_compact: str,
-) -> None:
-    found = sheet(result(Matchup(hero=HERO, short_note=short, full_note=full)), cards)
-    assert (found.short_note, found.full_note) == (short, full)
-    assert found.note(PdfVersion.FULL) == printed_full
-    assert found.note(PdfVersion.COMPACT) == printed_compact
+@pytest.mark.parametrize("note", ["one\nlines", "  padded ", " \n ", ""])
+def test_sheet_has_the_matchups_note(cards: CardDatabase, note: str) -> None:
+    assert sheet(result(Matchup(hero=HERO, note=note)), cards).note == note
 
 
 @pytest.fixture

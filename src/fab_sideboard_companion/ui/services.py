@@ -1020,24 +1020,14 @@ def set_matchup_turn_order(deck_id: int, hero: str, order: TurnOrder | None) -> 
     _edit_matchup(deck_id, hero, turn_order=order)
 
 
-def set_short_note(deck_id: int, hero: str, text: str) -> None:
-    """Save the short note exactly as typed.
+def set_note(deck_id: int, hero: str, text: str) -> None:
+    """Save the note exactly as typed.
 
     Raises:
         MatchupNotFoundError: the deck has no matchup against ``hero``.
 
     """
-    _edit_matchup(deck_id, hero, short_note=text)
-
-
-def set_full_note(deck_id: int, hero: str, text: str) -> None:
-    """Save the full note exactly as typed.
-
-    Raises:
-        MatchupNotFoundError: the deck has no matchup against ``hero``.
-
-    """
-    _edit_matchup(deck_id, hero, full_note=text)
+    _edit_matchup(deck_id, hero, note=text)
 
 
 def set_fat_deck(deck_id: int, hero: str, *, fat: bool) -> None:
@@ -1245,8 +1235,7 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
         reasons=matchup_views.status_reasons(result),
         turn_order=matchup.turn_order,
         deck_turn_default=default,
-        short_note=matchup.short_note,
-        full_note=matchup.full_note,
+        note=matchup.note,
         fat_deck=matchup.fat_deck,
         fat_deck_option=fat_deck_option,
         fabrary_name=matchup.fabrary_name,

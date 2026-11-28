@@ -100,20 +100,24 @@ STAT_TAGS = ("kw:arcane-barrier", "kw:go-again", ROLE)
 
 @dataclass(frozen=True, slots=True)
 class _Plan:
-    """One sample matchup: its notes and its hero rule's actions."""
+    """One sample matchup: its note and its hero rule's actions.
 
-    short_note: str
-    full_note: str
+    ``acknowledge`` False leaves its warnings open.
+    """
+
+    note: str
     actions: tuple[Action, ...] = ()
     turn_order: TurnOrder | None = None
     fat_deck: bool = False
+    acknowledge: bool = True
 
 
 # The default match deck has 63 cards (every non-sideboard deck card), so each
-# plan that is not a fat deck cuts 3 more cards than it adds, down to 60.
+# plan that is not a fat deck cuts 3 more cards than it adds, down to 60 (but
+# for the one that is left needing attention).
 PLANS = (
     _Plan(
-        "Race. Keep arcane damage in mind.",
+        "Race. Keep arcane damage in mind.\n"
         "Race them from the first turn and do not trade cards for chip damage.\n"
         "Pitch blue early so the second cycle holds the red attacks.\n"
         "Keep one defense reaction for the turn they go wide.",
@@ -127,7 +131,7 @@ PLANS = (
         turn_order=TurnOrder.FIRST,
     ),
     _Plan(
-        "Block big, answer with auras.",
+        "Block big, answer with auras.\n"
         "Their attacks are large and few. Block with two cards when the hit has "
         "an effect, otherwise take it and build auras.\n"
         "Do not leave Spectra attacks open into an empty hand.",
@@ -139,7 +143,7 @@ PLANS = (
         ),
     ),
     _Plan(
-        "Swap to the Refractor.",
+        "Swap to the Refractor.\n"
         "The long game favors you once two auras stick. Use the Refractor and "
         "keep the resource curve low.\n\n"
         "Turn plan: one aura per turn, attack only when it costs them a card.",
@@ -151,7 +155,6 @@ PLANS = (
     ),
     _Plan(
         "Save defense reactions for the combo turn.",
-        "",
         (
             ConcreteSwap.of(
                 {_red("Sigil of Solace"): 3, _blue("Warmonger's Diplomacy"): 3},
@@ -159,15 +162,16 @@ PLANS = (
             ),
         ),
     ),
-    # No short note: this one needs attention and prints the marker.
+    # 61 cards without a fat deck, its warning left open: this one needs
+    # attention and prints the marker.
     _Plan(
-        "",
-        "Not tested yet. Write the short note after a few games.",
-        (ConcreteSwap.of({_red("Sink Below"): 3}),),
+        "Not tested yet.",
+        (ConcreteSwap.of({_red("Sink Below"): 2}),),
+        acknowledge=False,
     ),
     # Only cards come in: a fat deck.
     _Plan(
-        "Fatigue: bring everything blue.",
+        "Fatigue: bring everything blue.\n"
         "Go to fatigue. Every card that blocks for three comes in; do not draw "
         "faster than needed and count their remaining attacks each cycle.",
         (ConcreteSwap.of({}, {CHIMERA: 3, MIRAGE: 3}),),
@@ -176,12 +180,12 @@ PLANS = (
     ),
     # No changes: the whole main deck.
     _Plan(
-        "Play the default deck.",
+        "Play the default deck.\n"
         "Nothing changes. Mulligan for an aura and a way to attack with it.",
         fat_deck=True,
     ),
     _Plan(
-        "Go wide before they set up.",
+        "Go wide before they set up.\n"
         "They need two turns to set up. Spend whole hands on offense until their "
         "first big turn, then switch to blocking with the cards that do not fit "
         "the next attack.\n"
@@ -196,7 +200,7 @@ PLANS = (
         turn_order=TurnOrder.FIRST,
     ),
     _Plan(
-        "Respect the dominate attacks.",
+        "Respect the dominate attacks.\n"
         "Keep two blocking cards for dominate turns. Sink Below fixes the hand "
         "afterwards.\nAttack with one card when the rest has to block.",
         (
@@ -209,13 +213,13 @@ PLANS = (
         ),
     ),
     _Plan(
-        "Pressure the arsenal.",
+        "Pressure the arsenal.\n"
         "Their best turns start from arsenal. Force blocks early so they have to "
         "use it for defense.",
         (ConcreteSwap.of({_red("Fate Foreseen"): 3}),),
     ),
     _Plan(
-        "Illusion mirror: pop first.",
+        "Illusion mirror: pop first.\n"
         "Whoever keeps an aura wins. Save cheap attacks to destroy theirs and "
         "never attack into a six power block.\n\n"
         "If they hold four cards, expect the pop and attack with the smallest "
@@ -230,7 +234,7 @@ PLANS = (
         turn_order=TurnOrder.SECOND,
     ),
     _Plan(
-        "Count their damage, then race.",
+        "Count their damage, then race.\n"
         "Take small hits freely above twenty life. Below that, block fully and "
         "finish with Stardust Spike turns.",
         (ConcreteSwap.of({_red("Enlightened Strike"): 3}),),
@@ -277,8 +281,7 @@ def add_matchups(session: Session, cards: CardDatabase, deck_id: int) -> None:
             Matchup(
                 hero=hero.key,
                 turn_order=plan.turn_order,
-                short_note=plan.short_note,
-                full_note=plan.full_note,
+                note=plan.note,
                 fat_deck=plan.fat_deck,
             ),
         )
@@ -296,18 +299,28 @@ def add_matchups(session: Session, cards: CardDatabase, deck_id: int) -> None:
 def acknowledge_warnings(
     session: Session, cards: CardDatabase, deck_id: int, today: dt.date
 ) -> None:
-    """Acknowledge every matchup's warnings, as a user who reviewed them; commit.
+    """Acknowledge the matchups' warnings, as a user who reviewed them; commit.
+
+    A plan with ``acknowledge`` False keeps its warnings open.
 
     Raises:
         SampleError: a rule no longer applies (an error flag).
 
     """
     deck = repo.get_deck(session, deck_id)
+    heroes = cards.heroes(deck.format)
+    unreviewed = {
+        hero.key
+        for hero, plan in zip(heroes, PLANS, strict=False)
+        if not plan.acknowledge
+    }
     for result in resolve_all(session, deck_id, cards, today=today):
         errors = [f.message for f in result.open_flags if f.level is FlagLevel.ERROR]
         if errors:
             msg = f"the plan against {result.matchup.hero.name} fails: {errors}"
             raise SampleError(msg)
+        if result.matchup.hero in unreviewed:
+            continue
         warnings = frozenset(
             f.fingerprint for f in result.open_flags if f.level is FlagLevel.WARNING
         )

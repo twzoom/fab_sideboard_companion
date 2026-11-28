@@ -21,9 +21,9 @@ class PdfVersion(StrEnum):
     """Which notes the sheet prints."""
 
     FULL = "full"
-    """Each matchup's full note (its short note when the full one is empty)."""
+    """The note; default 2 columns, 10 pt."""
     COMPACT = "compact"
-    """Short notes only."""
+    """The note; default 3 columns, 9 pt."""
 
 
 class PageSize(StrEnum):

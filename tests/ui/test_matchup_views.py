@@ -119,30 +119,55 @@ def test_list_row_changes_and_default_turn_order(cards: CardDatabase) -> None:
         ConcreteSwap.of({RED_A: 3}, {RED_SIDE: 2}),
         ZoneChange(zone=EquipZone.HEAD, item=SPARE_HEAD),
     )
-    result = resolve(cards, Matchup(hero=HERO, short_note=NOTE), rule)
+    result = resolve(cards, Matchup(hero=HERO, note=f"{NOTE}\nThen race."), rule)
     row = mv.list_row(result, TurnOrder.SECOND)
     assert row.changes == "-3 +2 · head"
     assert row.turn_order == "Second (default)"
-    assert (row.hero, row.short_note) == ("Aurora, Shooting Star", NOTE)
+    assert (row.hero, row.note) == ("Aurora, Shooting Star", f"{NOTE} …")
 
     plain = resolve(cards, Matchup(hero=HERO, turn_order=TurnOrder.FIRST))
     row = mv.list_row(plain, TurnOrder.SECOND)
-    assert (row.changes, row.turn_order, row.short_note) == ("-", "First", "-")
+    assert (row.changes, row.turn_order, row.note) == ("-", "First", "-")
+
+
+@pytest.mark.parametrize(
+    ("note", "preview"),
+    [
+        ("", "-"),
+        (" \n\t ", "-"),
+        ("Race them.", "Race them."),
+        ("Race them.\nBlock late.", "Race them. …"),
+        ("Race them.\r\n\r\nBlock late.", "Race them. …"),
+        ("  \n\nRace them.", "Race them."),
+        ("Race them.\n  \n", "Race them."),
+        ("a" * 80, "a" * 80),
+        ("word " * 20, ("word " * 16).strip() + " …"),
+        ("a" * 80 + " tail", "a" * 80 + " …"),
+        ("a" * 90, "a" * 80 + " …"),
+    ],
+)
+def test_note_preview(note: str, preview: str) -> None:
+    assert mv.note_preview(note) == preview
+
+
+@pytest.mark.parametrize("note", ["", " \n "])
+def test_status_reasons_ignore_a_blank_note(cards: CardDatabase, note: str) -> None:
+    ready = resolve(cards, Matchup(hero=HERO, note=note))
+    assert mv.status_reasons(ready) == ()
+    shift = hero_rule(ConcreteSwap.of({RED_B: 1}, {BLUE_SIDE: 1}))
+    warned = resolve(cards, Matchup(hero=HERO, note=note), shift)
+    assert mv.status_reasons(warned) == ("1 unacknowledged warning",)
 
 
 def test_status_reasons(cards: CardDatabase) -> None:
-    ready = resolve(cards, Matchup(hero=HERO, short_note=NOTE))
+    ready = resolve(cards, Matchup(hero=HERO, note=NOTE))
     assert ready.status is MatchupStatus.READY
     assert mv.status_reasons(ready) == ()
     # Three cards out and none in: the match deck is too small (an error).
     bad = resolve(cards, Matchup(hero=HERO), hero_rule(ConcreteSwap.of({RED_A: 3})))
-    assert mv.status_reasons(bad) == (
-        "1 error",
-        "1 unacknowledged warning",
-        "no short note",
-    )
+    assert mv.status_reasons(bad) == ("1 error", "1 unacknowledged warning")
     shift = hero_rule(ConcreteSwap.of({RED_B: 1}, {BLUE_SIDE: 1}))
-    warned = resolve(cards, Matchup(hero=HERO, short_note=NOTE), shift)
+    warned = resolve(cards, Matchup(hero=HERO, note=NOTE), shift)
     assert mv.status_reasons(warned) == ("1 unacknowledged warning",)
 
 

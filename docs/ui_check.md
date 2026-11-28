@@ -14,7 +14,17 @@ uv run python scripts/ui_screenshots.py install
 
 ## Running
 
-Start the app on a test database (`pr_flow review <n>`, or `streamlit run ... -- --test-db`), then:
+For an issue worktree, one command from the main checkout starts the app, takes the screenshots and always stops the
+app (the worktree must be clean; it prints the commit shown):
+
+```sh
+uv run --no-project .claude/scripts/pr_flow.py check N --steps FILE --out DIR
+```
+
+After comparing them, `pr_flow.py checked N --note TEXT [--head SHA]` records the check for that commit; a later
+commit makes the record stale.
+
+By hand: start the app on a test database (`pr_flow review <n>`, or `streamlit run ... -- --test-db`), then:
 
 ```sh
 uv run python scripts/ui_screenshots.py run --issue N --steps FILE --out DIR

@@ -170,7 +170,11 @@ def test_missing_card_data_blocks_the_app(monkeypatch: pytest.MonkeyPatch) -> No
     assert len(app.sidebar.button) == 0
 
 
-def test_card_data_error_for_override_names_the_file() -> None:
+def test_card_data_error_for_override_names_the_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # No installed card data needed (CI): the overrides are read before the load.
+    monkeypatch.setattr(services, "installed_version", lambda: "sample-1")
     path = overrides.DEFAULT_OVERRIDES_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("[[card]\n", encoding="utf-8")

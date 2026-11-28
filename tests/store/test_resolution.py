@@ -1,6 +1,7 @@
 """Tests for the resolve service over the store (``store/resolution.py``)."""
 
 import datetime as dt
+from collections import Counter
 from typing import TYPE_CHECKING
 
 import pytest
@@ -8,17 +9,27 @@ import pytest
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Format, MatchupStatus, Pitch
+from fab_sideboard_companion.domain.enums import (
+    EquipZone,
+    FlagLevel,
+    Format,
+    MatchupStatus,
+    Pitch,
+)
 from fab_sideboard_companion.domain.loadout import DerivedLoadout, derive_default
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
+    AddCut,
     ConcreteSwap,
     Condition,
+    HandsChange,
     HeroScope,
+    ModularChange,
     Rule,
     RulePair,
     TagSwap,
+    ZoneChange,
 )
 from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
 from fab_sideboard_companion.engine import matchup as engine_matchup
@@ -34,6 +45,7 @@ from fab_sideboard_companion.store.db import (
     get_session,
     upgrade_database,
 )
+from fab_sideboard_companion.store.models import decode_choice
 from fab_sideboard_companion.store.plans import (
     MatchupNotFoundError,
     acknowledge_pair,
@@ -44,21 +56,28 @@ from fab_sideboard_companion.store.plans import (
     save_tags,
 )
 from fab_sideboard_companion.store.repo import (
+    CARD_NOT_IN_DATA,
     DeckNotFoundError,
     add_version,
     create_deck,
     latest_version,
+    load_latest,
+    set_loadout_choice,
 )
 from fab_sideboard_companion.store.resolution import (
+    HERO_NOT_IN_DATA,
     LoadoutChoiceNeededError,
     MatchupResult,
     current_tags,
+    deck_checks,
     not_started,
     resolve_all,
     resolve_matchup,
 )
 from tests.factories import (
     FILLERS,
+    LOADOUT_BLADE_A,
+    LOADOUT_CHEST,
     LOADOUT_HEAD,
     SIDE_FILLERS,
     SPARE_HEAD,
@@ -476,3 +495,154 @@ def test_new_general_tag_rule_resolves(
     else:
         assert config.match_deck[RED_A] == 3
         assert {f.code for f in config.flags.errors} == {NOT_FULLY_APPLIED}
+
+
+def fewer(cards: CardDatabase, *keys: CardKey) -> CardDatabase:
+    """Return ``cards`` without ``keys``, still version "v1"."""
+    return CardDatabase(
+        {card.key: card for card in cards if card.key not in keys}, version="v1"
+    )
+
+
+def test_left_out_card_is_an_error_on_every_matchup(
+    session: Session, cards: CardDatabase
+) -> None:
+    saved_id = deck_id(stored_deck(session, cards))
+    gone = fewer(cards, FILLERS[5])
+    results = resolve_all(session, saved_id, gone, today=TODAY)
+    assert len(results) == 2
+    for result in results:
+        assert CARD_NOT_IN_DATA in {f.code for f in result.open_flags}
+        assert result.status is MatchupStatus.NEEDS_ATTENTION
+    one = resolve_matchup(session, saved_id, AURORA, gone, today=TODAY)
+    assert one == results[0]
+    back = resolve_all(session, saved_id, cards, today=TODAY)
+    assert back[0].status is MatchupStatus.READY
+
+
+def test_matchup_without_the_left_out_card_still_resolves(
+    session: Session, cards: CardDatabase
+) -> None:
+    saved_id = deck_id(stored_deck(session, cards))
+    gone = fewer(cards, FILLERS[5])
+    aurora, bravo = resolve_all(session, saved_id, gone, today=TODAY)
+    assert aurora.resolved.config.match_deck[RED_SIDE] == 2
+    assert aurora.resolved.config.match_deck[RED_A] == 1
+    assert bravo.resolved.config.match_deck[BLUE_SIDE] == 1
+    assert FILLERS[5] not in aurora.resolved.config.match_deck
+
+
+def test_deck_checks_include_left_out_cards(
+    session: Session, cards: CardDatabase
+) -> None:
+    deck = stored_deck(session, cards)
+    gone = fewer(cards, FILLERS[5])
+    stored = load_latest(session, deck, gone)
+    flags = deck_checks(stored, gone, Format.CC, None, TODAY)
+    (left,) = [f for f in flags if f.code == CARD_NOT_IN_DATA]
+    assert left.subject == str(FILLERS[5])
+    whole = load_latest(session, deck, cards)
+    codes = {f.code for f in deck_checks(whole, cards, Format.CC, None, TODAY)}
+    assert CARD_NOT_IN_DATA not in codes
+
+
+@pytest.mark.parametrize(
+    "choice",
+    [
+        # The rest of the choice still fits: it is used.
+        {SPARE_HEAD: 1, LOADOUT_CHEST: 1},
+        # Nothing is left of it: the main equipment overflows, so it is asked.
+        {SPARE_HEAD: 1},
+    ],
+)
+def test_loadout_choice_with_a_left_out_card(
+    session: Session, cards: CardDatabase, choice: dict[CardKey, int]
+) -> None:
+    base = clean_decklist(cards)
+    other_head = CardKey("Other Head")
+    extra = cards.get(SPARE_HEAD).model_copy(update={"key": other_head})
+    bigger = CardDatabase(
+        {**{c.key: c for c in cards}, other_head: extra}, version="v1"
+    )
+    three_heads = DeckList(
+        base.hero,
+        bigger,
+        main=dict(base.main),
+        side_cards=dict(base.side_cards),
+        default_loadout={**base.default_loadout, SPARE_HEAD: 1, other_head: 1},
+    )
+    deck = create_deck(
+        session,
+        name="Heads",
+        deck_format=Format.CC,
+        decklist=three_heads,
+        card_db_version="v1",
+    )
+    set_loadout_choice(session, deck, choice)
+    create_matchup(session, deck, Matchup(hero=AURORA))
+    gone = fewer(bigger, SPARE_HEAD)
+    stored = load_latest(session, deck, gone)
+    kept = stored.loadout_choice(Counter(choice))
+    if LOADOUT_CHEST in choice:
+        assert kept == Counter({LOADOUT_CHEST: 1})
+        (result,) = resolve_all(session, deck_id(deck), gone, today=TODAY)
+        assert result.start.loadout.items == (LOADOUT_CHEST,)
+    else:
+        assert kept is None
+        with pytest.raises(LoadoutChoiceNeededError):
+            resolve_all(session, deck_id(deck), gone, today=TODAY)
+    assert decode_choice(deck.default_loadout_choice) == Counter(choice)
+
+
+@pytest.mark.parametrize("hero_rule", [False, True])
+def test_rule_naming_a_left_out_card_resolves(
+    session: Session, cards: CardDatabase, *, hero_rule: bool
+) -> None:
+    deck = create_deck(
+        session,
+        name="Gravy",
+        deck_format=Format.CC,
+        decklist=clean_decklist(cards),
+        card_db_version="v1",
+    )
+    save_tags(session, deck, stored_tags())
+    actions = (
+        ConcreteSwap.of({RED_A: 1}, {RED_SIDE: 1}),
+        AddCut(key=RED_A, delta=-1),
+        ZoneChange(zone=EquipZone.HEAD, item=SPARE_HEAD),
+        HandsChange(items=(LOADOUT_BLADE_A,)),
+        ModularChange(item=SPARE_HEAD, wear=True, count=1),
+    )
+    rule = Rule(
+        id=GENERAL_1,
+        scope=HeroScope(hero=AURORA) if hero_rule else GENERAL,
+        condition=None if hero_rule else Condition(opponent_tags=frozenset({"aggro"})),
+        actions=actions,
+        priority=0,
+    )
+    save_rule(session, deck, rule)
+    create_matchup(session, deck, Matchup(hero=AURORA, short_note=NOTE))
+    gone = fewer(cards, RED_A, SPARE_HEAD, LOADOUT_BLADE_A)
+    (result,) = resolve_all(session, deck_id(deck), gone, today=TODAY)
+    codes = [f.code for f in result.resolved.config.flags]
+    assert NOT_FULLY_APPLIED in codes
+    assert codes.count(CARD_NOT_IN_DATA) == 3
+    assert result.status is MatchupStatus.NEEDS_ATTENTION
+
+
+def test_matchup_of_a_hero_gone_from_the_card_data(
+    session: Session, cards: CardDatabase
+) -> None:
+    saved_id = deck_id(stored_deck(session, cards))
+    gone = fewer(cards, BRAVO, FILLERS[5])
+    aurora, bravo = resolve_all(session, saved_id, gone, today=TODAY)
+    assert aurora.resolved.config.match_deck[RED_A] == 1
+    flags = tuple(bravo.resolved.config.flags)
+    assert sorted(f.code for f in flags) == [CARD_NOT_IN_DATA, HERO_NOT_IN_DATA]
+    hero_flag = next(f for f in flags if f.code == HERO_NOT_IN_DATA)
+    assert hero_flag.message == f"{BRAVO.name} is not in the card data v1"
+    assert hero_flag.level is FlagLevel.ERROR
+    assert bravo.resolved.stacking == ()
+    assert bravo.resolved.config.match_deck == bravo.start.match_deck
+    assert bravo.status is MatchupStatus.NEEDS_ATTENTION
+    assert resolve_matchup(session, saved_id, BRAVO, gone, today=TODAY) == bravo

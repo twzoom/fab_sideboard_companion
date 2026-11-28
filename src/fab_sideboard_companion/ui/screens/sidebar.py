@@ -31,10 +31,7 @@ def _start_import() -> None:
 
 def _open_picked() -> None:
     picked = state.get(state.DECK_RADIO)
-    state.drop_flow()
-    state.drop_matchup_offer()
-    state.drop_matchup_import()
-    state.open_deck(picked if isinstance(picked, int) else None)
+    state.switch_deck(picked if isinstance(picked, int) else None)
 
 
 def _open_deck_gone() -> None:
@@ -83,6 +80,12 @@ def draw() -> None:
                     on_change=_open_picked,
                 )
         st.caption(f"Card data {services.card_data_version()}")
+        st.button(
+            "Update card data",
+            key=state.CARD_UPDATE,
+            on_click=state.request_card_update,
+            disabled=state.card_update_run() is not None,
+        )
         _settings()
 
 

@@ -1,10 +1,10 @@
 """What one matchup block of the PDF prints (``MatchupSheet``), no rendering.
 
 ``build_sheets`` turns resolved matchups into sheets sorted by hero. Matchups
-against a hero that is not legal (or banned) in the deck's format are left out;
-``left_out`` lists them with the reason. Changes are the difference to the start configuration: card lines
-from the match deck (deck equipment is a deck card), equipment lines from the
-loadout. Lines keep card keys, so the template formats pitch and draws icons.
+against a hero that is not legal (or banned) in the deck's format, or is gone
+from the card data, are left out; ``left_out`` lists them with the reason.
+Changes are the difference to the start configuration: card lines from the match
+deck (deck equipment is a deck card), equipment lines from the loadout. Lines keep card keys, so the template formats pitch and draws icons.
 
 Statistics (``TagStat``) follow the deck's statistic list: copies of the match
 deck that have a tag, or the loadout's total of arcane barrier or spellvoid.
@@ -14,6 +14,7 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.enums import MatchupStatus
 from fab_sideboard_companion.domain.icons import icon_for
 from fab_sideboard_companion.domain.loadout_totals import loadout_total
@@ -182,30 +183,39 @@ def _hero_order(name: str) -> tuple[str, str]:
     return name.casefold(), name
 
 
+NOT_IN_CARD_DATA = "not in the card data"
+"""The ``LeftOut.reason`` of a hero that is gone from the card data."""
+
+
 @dataclass(frozen=True, slots=True)
 class LeftOut:
     """A matchup the PDF leaves out: the hero's name and the reason.
 
-    ``reason`` is ``engine.validate.hero_legality_reason``'s text.
+    ``reason`` is ``engine.validate.hero_legality_reason``'s text, or
+    ``NOT_IN_CARD_DATA``.
     """
 
     hero: str
     reason: str
 
 
+def _skip_reason(hero: CardKey, fmt: Format, cards: CardDatabase) -> str | None:
+    """Return why a matchup against ``hero`` doesn't print, or ``None``."""
+    try:
+        card = cards.get(hero)
+    except UnknownCardError:
+        return NOT_IN_CARD_DATA
+    return hero_legality_reason(card, fmt)
+
+
 def left_out(
     results: Iterable[MatchupResult], *, fmt: Format, cards: CardDatabase
 ) -> tuple[LeftOut, ...]:
-    """Return the matchups ``build_sheets`` leaves out, sorted like the sheets.
-
-    Raises:
-        UnknownCardError: a hero is missing from ``cards``.
-
-    """
+    """Return the matchups ``build_sheets`` leaves out, sorted like the sheets."""
     found: list[LeftOut] = []
     for result in results:
         hero = result.matchup.hero
-        reason = hero_legality_reason(cards.get(hero), fmt)
+        reason = _skip_reason(hero, fmt, cards)
         if reason is not None:
             found.append(LeftOut(hero.name, reason))
     return tuple(sorted(found, key=lambda entry: _hero_order(entry.hero)))
@@ -221,19 +231,19 @@ def build_sheets(
 ) -> tuple[MatchupSheet, ...]:
     """Return the sheets of ``results``, sorted by hero name (ignoring case).
 
-    A matchup whose hero is not legal in ``fmt`` (or is banned) is left out
-    (see ``left_out``).
+    A matchup whose hero is not legal in ``fmt`` (or is banned, or is not in
+    ``cards``) is left out (see ``left_out``).
     ``stat_tags`` is the deck's statistic list; each sheet gets one ``TagStat``
     per entry, in that order.
 
     Raises:
-        UnknownCardError: a hero, a changed card, or with ``stat_tags`` a
+        UnknownCardError: a changed card, or with ``stat_tags`` a
             match-deck or equipped card, is missing from ``cards``.
 
     """
     sheets = (
         _sheet(result, fmt, deck_default, cards, stat_tags)
         for result in results
-        if hero_legality_reason(cards.get(result.matchup.hero), fmt) is None
+        if _skip_reason(result.matchup.hero, fmt, cards) is None
     )
     return tuple(sorted(sheets, key=lambda s: _hero_order(s.hero)))

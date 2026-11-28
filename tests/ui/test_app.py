@@ -7,6 +7,7 @@ slow (and skip without it); the startup error screens need none.
 
 import dataclasses
 import sqlite3
+import subprocess
 import sys
 import time
 from contextlib import closing
@@ -63,12 +64,17 @@ from fab_sideboard_companion.ui import (
     state,
     views,
 )
+from fab_sideboard_companion.ui.card_update_views import (
+    FetchOutcome,
+    FetchStatus,
+)
 from fab_sideboard_companion.ui.models import DroppedFile, WornState
 from fab_sideboard_companion.ui.screens import deck as deck_screen
 from fab_sideboard_companion.ui.screens import importing, loadout
 from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
 from tests.factories import (
     FILLERS,
+    SAMPLE_HERO,
     SIDE_FILLERS,
     SPARE_HEAD,
     clean_decklist,
@@ -245,7 +251,10 @@ def test_unwritable_temp_folder_shows_a_test_db_error(
 def test_starts_on_an_empty_database(pinned_card_db: CardDatabase) -> None:
     app = start()
     assert [s.value for s in app.subheader] == ["Import your first deck"]
-    assert [b.label for b in app.sidebar.button] == ["Import or sync a deck"]
+    assert [b.label for b in app.sidebar.button] == [
+        "Import or sync a deck",
+        "Update card data",
+    ]
     assert "No decks yet." in [c.value for c in app.sidebar.caption]
     assert f"Card data {pinned_card_db.version}" in [c.value for c in app.caption]
 
@@ -3208,7 +3217,7 @@ def test_export_page_unreadable_decklist(
 ) -> None:
     deck_id = export_deck(clean_db)
     fewer = CardDatabase(
-        {c.key: c for c in clean_db if c.key != FILLERS[0]}, version=clean_db.version
+        {c.key: c for c in clean_db if c.key != SAMPLE_HERO}, version=clean_db.version
     )
     use_cards(monkeypatch, fewer)
     app = open_export_page(deck_id)
@@ -3273,3 +3282,302 @@ def test_export_real_pdf_download(clean_app: None, clean_db: CardDatabase) -> No
         made = app.session_state[state.PDF_RESULT]
         assert made.result.pdf.startswith(b"%PDF")
         assert made.result.file_name == name
+
+
+def test_open_matchup_of_a_gone_hero(
+    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    bravo = CardKey(BRAVO_NAME)
+    use_cards(
+        monkeypatch,
+        CardDatabase(
+            {c.key: c for c in clean_db if c.key != bravo}, version=clean_db.version
+        ),
+    )
+    app = open_page(deck_id)
+    assert any("is not in the card data" in e.value for e in app.main.error)
+    click_key(app, "mu_delete")
+    next(b for b in app.button if b.key == "mu_del_confirm").click().run()
+    assert not app.exception, app.exception
+    assert state.OPEN_MATCHUP not in app.session_state
+    tab = services.matchups_tab(deck_id)
+    assert tab is not None
+    assert tab.rows == ()
+
+
+# --- Card data updates (#80) --------------------------------------------------
+
+
+def versions_of(deck_id: int) -> str:
+    """Return the card data version the saved deck is on."""
+    with get_session(get_engine(resolve_db_path())) as session:
+        return repo.get_deck(session, deck_id).card_db_version
+
+
+def captions(app: AppTest) -> list[str]:
+    return [c.value for c in app.caption]
+
+
+def update_button(app: AppTest) -> AppTest:
+    """Click the sidebar's "Update card data" and let the app finish."""
+    app.sidebar.button(key=state.CARD_UPDATE).click().run()
+    assert not app.exception, app.exception
+    return app
+
+
+def fake_fetch(
+    monkeypatch: pytest.MonkeyPatch,
+    code: int,
+    stderr: str = "",
+    install: Callable[[], object] | None = None,
+) -> list[list[str]]:
+    """Replace the fetch script: ``install`` the new data, exit with ``code``."""
+    calls: list[list[str]] = []
+
+    def run(command: list[str]) -> subprocess.CompletedProcess[str]:
+        calls.append(command)
+        if install is not None:
+            install()
+        return subprocess.CompletedProcess(command, code, "", stderr)
+
+    monkeypatch.setattr(services, "run_fetch", run)
+    return calls
+
+
+def box_shown(app: AppTest) -> bool:
+    return "Card data updated" in [s.value for s in app.subheader]
+
+
+def card_data_infos(app: AppTest) -> list[str]:
+    """Return the info alerts about the card data (the home page has its own)."""
+    return [i.value for i in app.info if "card data" in i.value]
+
+
+def locked() -> NoReturn:
+    msg = "database is locked"
+    raise OSError(msg)
+
+
+def test_startup_applies_new_card_data(
+    card_versions: Callable[..., CardDatabase], text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    assert not box_shown(start())
+    card_versions("sample-2", banned=(SINK_RED,))
+    app = start()
+    assert versions_of(deck_id) == "sample-2"
+    assert box_shown(app)
+    assert "Card data sample-2" in captions(app)
+    assert any(c.startswith("sample-1 → sample-2") for c in captions(app))
+    assert "#### Newly flagged decks" in [m.value for m in app.markdown]
+
+
+def test_startup_apply_failure_shows_an_error(
+    card_versions: Callable[..., CardDatabase],
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    deck_id = saved_deck(text_export())
+    card_versions("sample-2")
+    monkeypatch.setattr(services, "apply_card_data", locked)
+    app = start()
+    assert app.error[0].value.startswith(
+        "**Your decks can't be updated to the new card data.**"
+    )
+    assert "database is locked" in app.error[0].value
+    assert len(app.sidebar.button) == 0
+    assert versions_of(deck_id) == "sample-1"
+
+
+def test_summary_box_dismiss(
+    card_versions: Callable[..., CardDatabase], text_export: Callable[..., str]
+) -> None:
+    saved_deck(text_export())
+    card_versions("sample-2")
+    app = start()
+    assert box_shown(app)
+    assert "Test deck: nothing new." in captions(app)
+    app.main.button(key=state.CARD_UPDATE_DISMISS).click().run()
+    assert not app.exception, app.exception
+    assert not box_shown(app)
+    assert not box_shown(start())  # every session
+
+
+def test_summary_box_opens_a_flagged_deck(
+    card_versions: Callable[..., CardDatabase], text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export(name="Flagged"))
+    card_versions("sample-2", banned=(SINK_RED,))
+    app = start()
+    assert "Flagged" not in [t.value for t in app.title]
+    app.main.button(key=f"card_update_open_{deck_id}").click().run()
+    assert not app.exception, app.exception
+    assert [t.value for t in app.title] == ["Flagged"]
+    assert box_shown(app)  # until dismissed
+
+
+def test_summary_box_opens_a_deck_from_a_review_page(
+    card_versions: Callable[..., CardDatabase], text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export(name="Flagged"))
+    card_versions("sample-2", banned=(SINK_RED,))
+    app = start()
+    app.sidebar.button[0].click().run()
+    app = paste(app, text_export(name="Other"))
+    assert state.PARSED in app.session_state
+    assert app.session_state[state.PAGE] != state.Page.HOME
+    app.main.button(key=f"card_update_open_{deck_id}").click().run()
+    assert not app.exception, app.exception
+    assert [t.value for t in app.title] == ["Flagged"]
+    assert state.PARSED not in app.session_state
+
+
+def test_update_button_success(
+    card_versions: Callable[..., CardDatabase],
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    deck_id = saved_deck(text_export())
+    calls = fake_fetch(monkeypatch, 0, install=lambda: card_versions("sample-2"))
+    app = update_button(start())
+    assert len(calls) == 1
+    assert "Card data sample-2" in captions(app)
+    assert versions_of(deck_id) == "sample-2"
+    assert box_shown(app)
+    assert not app.error
+    assert card_data_infos(app) == []
+    assert not app.sidebar.button(key=state.CARD_UPDATE).disabled
+
+
+def test_update_without_a_summary_names_the_version(
+    card_versions: Callable[..., CardDatabase], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = start()
+    fake_fetch(monkeypatch, 0, install=lambda: card_versions("sample-2"))
+    monkeypatch.setattr(services, "pending_card_update", lambda: None)
+    app = update_button(app)
+    assert "The card data is now sample-2." in [
+        i.value.replace("\\", "") for i in app.info
+    ]
+
+
+def test_update_button_is_disabled_while_running(
+    card_versions: Callable[..., CardDatabase], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An unexpected error stops the run mid-update, leaving that state to see."""
+
+    def crash(command: list[str]) -> NoReturn:
+        msg = "stopped mid-update"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(services, "run_fetch", crash)
+    app = start()
+    assert not app.sidebar.button(key=state.CARD_UPDATE).disabled
+    app.sidebar.button(key=state.CARD_UPDATE).click().run()
+    assert app.exception
+    assert app.sidebar.button(key=state.CARD_UPDATE).disabled
+
+
+def test_a_finished_fetch_is_not_run_again(
+    card_versions: Callable[..., CardDatabase], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A click during the fetch reruns the app after the outcome is kept."""
+    calls = fake_fetch(monkeypatch, 0)
+    app = AppTest.from_file(str(APP), default_timeout=TIMEOUT)
+    app.session_state[state.CARD_UPDATE_RUN] = state.CardUpdateRun(
+        FetchOutcome(FetchStatus.UP_TO_DATE, "sample-1", "Up to date")
+    )
+    app.run()
+    assert not app.exception, app.exception
+    assert not calls
+    assert "Up to date" in [i.value for i in app.info]
+    assert state.CARD_UPDATE_RUN not in app.session_state
+
+
+def test_update_button_failure_keeps_decks(
+    card_versions: Callable[..., CardDatabase],
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    deck_id = saved_deck(text_export())
+    fake_fetch(monkeypatch, 1, "fetch_cards: could not download it\n")
+    app = update_button(start())
+    expected = markup.plain(
+        "The card data could not be updated: could not download it. The card "
+        "data on disk and your decks are unchanged."
+    )
+    assert expected in [e.value for e in app.error]
+    assert versions_of(deck_id) == "sample-1"
+    assert "Card data sample-1" in captions(app)
+    assert not box_shown(app)
+    assert not app.sidebar.button(key=state.CARD_UPDATE).disabled
+    assert expected not in [e.value for e in app.run().error]  # shown once
+
+
+def test_update_button_up_to_date_is_info(
+    card_versions: Callable[..., CardDatabase], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_fetch(monkeypatch, 0)
+    app = update_button(start())
+    expected = markup.plain("The card data is already up to date (sample-1).")
+    assert expected in [i.value for i in app.info]
+    assert expected not in [e.value for e in app.error]
+
+
+def test_update_button_exit_3_then_rerun(
+    card_versions: Callable[..., CardDatabase],
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    deck_id = saved_deck(text_export())
+    app = start()
+    fake_fetch(
+        monkeypatch,
+        3,
+        "fetch_cards: the decks were not updated\n",
+        install=lambda: card_versions("sample-2"),
+    )
+    app = update_button(app)
+    assert versions_of(deck_id) == "sample-2"
+    assert box_shown(app)
+    assert card_data_infos(app) == []
+    assert not app.warning
+    assert not any("could not be updated" in e.value for e in app.error)
+
+
+def test_update_button_exit_3_apply_failure_shows_the_error_screen(
+    card_versions: Callable[..., CardDatabase],
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    deck_id = saved_deck(text_export())
+    app = start()
+
+    def install() -> None:
+        card_versions("sample-2")
+        monkeypatch.setattr(services, "apply_card_data", locked)
+
+    fake_fetch(monkeypatch, 3, install=install)
+    app = update_button(app)
+    assert app.error[0].value.startswith(
+        "**Your decks can't be updated to the new card data.**"
+    )
+    assert versions_of(deck_id) == "sample-1"
+    assert not app.warning
+
+
+def test_deck_with_a_missing_card_is_usable(
+    card_versions: Callable[..., CardDatabase], text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    services.create_matchup(deck_id, BRAVO_NAME)
+    card_versions("sample-2", without=(CardKey("Blood on Her Hands", Pitch.YELLOW),))
+    app = open_deck(deck_id)
+    assert [t.label for t in app.tabs][:4] == ["Deck", "Tags", "Rules", "Matchups"]
+    assert any("not in the card data sample-2" in e.value for e in app.error)
+    assert app.button(key="rule_new")
+    app.button(key=f"mlist_open_{BRAVO_NAME}").click().run()
+    assert not app.exception, app.exception
+    assert any("not in the card data sample-2" in e.value for e in app.error)

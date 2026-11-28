@@ -21,6 +21,7 @@ from fab_sideboard_companion.ui.rule_views import EditorState
 if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.pdf.settings import PdfSettings
+    from fab_sideboard_companion.ui.card_update_views import FetchOutcome
     from fab_sideboard_companion.ui.export_views import ExportResult
     from fab_sideboard_companion.ui.models import Counts
 
@@ -47,6 +48,14 @@ class Flash(StrEnum):
     SUCCESS = "success"
     INFO = "info"
     TOAST = "toast"
+    ERROR = "error"
+
+
+@dataclass(slots=True)
+class CardUpdateRun:
+    """A requested card data update; ``outcome`` is set once the fetch ended."""
+
+    outcome: FetchOutcome | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +137,14 @@ _TAG_KEYS = (
 """Tags-tab state that belongs to one deck: dropped when another deck opens."""
 _TAG_PREFIXES = ("opp_new_", "opp_rnin_", "opp_heroes_", "tag_core_", "tag_roles_")
 """Prefixes of the Tags tab's per-card and per-tag widget keys (dropped with them)."""
+CARD_UPDATE = "card_update"
+"""The sidebar's "Update card data" button."""
+CARD_UPDATE_RUN = "card_update_run"
+"""The requested update (``CardUpdateRun``), gone once its result is handled."""
+CARD_UPDATED = "card_updated"
+"""The version a finished update installed, announced after the next start."""
+CARD_UPDATE_DISMISS = "card_update_dismiss"
+CARD_UPDATE_OPEN_PREFIX = "card_update_open_"
 PITCH_DISPLAY = "pitch_display"
 """The app-wide pitch display setting, read from the database once per run."""
 CHOSEN_TARGET = "chosen_target"
@@ -220,6 +237,35 @@ def open_deck(deck_id: int | None) -> None:
     for key in [k for k in st.session_state if str(k).startswith(_TAG_PREFIXES)]:
         st.session_state.pop(key, None)
     go(Page.HOME)
+
+
+def switch_deck(deck_id: int | None) -> None:
+    """Open ``deck_id`` from outside its pages: drop the flow and matchup import."""
+    drop_flow()
+    drop_matchup_offer()
+    drop_matchup_import()
+    open_deck(deck_id)
+
+
+def request_card_update() -> None:
+    """Ask for a card data update; the main area runs it."""
+    put(CARD_UPDATE_RUN, CardUpdateRun())
+
+
+def card_update_run() -> CardUpdateRun | None:
+    """Return the requested card data update, if any."""
+    return _typed(CARD_UPDATE_RUN, CardUpdateRun)
+
+
+def drop_card_update_run() -> None:
+    """Forget the update: the button works again."""
+    st.session_state.pop(CARD_UPDATE_RUN, None)
+
+
+def take_card_updated() -> str | None:
+    """Return and clear the version a finished update installed."""
+    version = st.session_state.pop(CARD_UPDATED, None)
+    return version if isinstance(version, str) else None
 
 
 def open_matchup_hero() -> str | None:

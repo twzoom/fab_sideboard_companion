@@ -423,9 +423,13 @@ def _rule_row(
 
 
 def rule_rows(
-    matchup: Matchup, rules: Iterable[Rule], tags: DeckTags, hero_card: Card
+    matchup: Matchup, rules: Iterable[Rule], tags: DeckTags, hero_card: Card | None
 ) -> MatchupRulesView:
-    """Return the rules section: the hero's rules and the matching general ones."""
+    """Return the rules section: the hero's rules and the matching general ones.
+
+    Without a ``hero_card`` (a hero gone from the card data) general rules are
+    matched by the hero's opponent tags only.
+    """
     all_rules = tuple(rules)
     hero_tags = tags.opponent_tags(matchup.hero)
     general = [r for r in sorted(all_rules, key=rule_order) if r.hero is None]

@@ -3,6 +3,7 @@
 import dataclasses
 import datetime as dt
 import importlib
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -31,7 +32,14 @@ from fab_sideboard_companion.domain.enums import (
     TurnOrder,
 )
 from fab_sideboard_companion.domain.matchup import Matchup
-from fab_sideboard_companion.domain.rules import AddCut, HeroScope, Rule, RulePair
+from fab_sideboard_companion.domain.rules import (
+    GENERAL,
+    AddCut,
+    Condition,
+    HeroScope,
+    Rule,
+    RulePair,
+)
 from fab_sideboard_companion.formats.validate import (
     CARDS_UNRELEASED,
     DECKLIST_UNDER_MAX,
@@ -46,6 +54,7 @@ from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.store.models import DeckVersion
 from fab_sideboard_companion.store.resolution import resolve_all
 from fab_sideboard_companion.ui import (
+    card_update_views,
     export_views,
     matchup_views,
     rule_views,
@@ -67,6 +76,7 @@ if TYPE_CHECKING:
     from types import SimpleNamespace
 
     from sqlalchemy import Engine
+    from sqlmodel import Session
 
     from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
     from fab_sideboard_companion.pdf.sheet import MatchupSheet
@@ -75,6 +85,7 @@ LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 """The placeholder deck link of the sample card list txt (``conftest``)."""
 HERO = CardKey("Dorinthea Ironsong")
 SINK = CardKey("Sink Below", Pitch.RED)
+DORINTHEA = CardKey("Dorinthea Ironsong")
 STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
 KAYO_NAME = "Kayo, Armed and Dangerous"
 BOLFAR_NAME = "Bolfar, Bear Hands"
@@ -348,7 +359,9 @@ def test_deck_view_when_the_card_data_moved_on(
     text_export: Callable[..., str],
 ) -> None:
     deck_id = import_new(text_export())
-    fewer = CardDatabase({c.key: c for c in db if c.key != SINK}, version="sample-2")
+    fewer = CardDatabase(
+        {c.key: c for c in db if c.key != DORINTHEA}, version="sample-2"
+    )
     monkeypatch.setattr(
         services, "library", lambda: services.Library(library.engine, fewer)
     )
@@ -726,7 +739,9 @@ def test_tags_view_is_none_when_the_decklist_is_unreadable(
 ) -> None:
     deck_id = import_new(text_export())
     assert services.tags_view(deck_id) is not None
-    fewer = CardDatabase({c.key: c for c in db if c.key != SINK}, version="sample-2")
+    fewer = CardDatabase(
+        {c.key: c for c in db if c.key != DORINTHEA}, version="sample-2"
+    )
     monkeypatch.setattr(
         services, "library", lambda: services.Library(library.engine, fewer)
     )
@@ -1641,7 +1656,9 @@ def test_export_view_unreadable_decklist(
     db: CardDatabase,
 ) -> None:
     deck_id = import_new(text_export())
-    fewer = CardDatabase({c.key: c for c in db if c.key != SINK}, version=db.version)
+    fewer = CardDatabase(
+        {c.key: c for c in db if c.key != DORINTHEA}, version=db.version
+    )
     monkeypatch.setattr(
         services, "library", lambda: services.Library(library.engine, fewer)
     )
@@ -1785,7 +1802,9 @@ def test_stats_view_none_for_unreadable_decklist(
 ) -> None:
     deck_id = import_new(text_export())
     assert services.stats_view(deck_id) is not None
-    fewer = CardDatabase({c.key: c for c in db if c.key != SINK}, version=db.version)
+    fewer = CardDatabase(
+        {c.key: c for c in db if c.key != DORINTHEA}, version=db.version
+    )
     monkeypatch.setattr(
         services, "library", lambda: services.Library(library.engine, fewer)
     )
@@ -1832,3 +1851,324 @@ def test_export_pdf_other_oserror_not_wrapped(
     with pytest.raises(OSError, match="no font") as raised:
         services.export_pdf(matchup_deck, PdfSettings.defaults(PdfVersion.FULL))
     assert raised.value is error
+
+
+def lose_cards(
+    monkeypatch: pytest.MonkeyPatch, library: services.Library, *keys: CardKey
+) -> None:
+    """Switch the services to card data without ``keys`` (same version)."""
+    cards = CardDatabase(
+        {c.key: c for c in library.cards if c.key not in keys},
+        version=library.cards.version,
+    )
+    monkeypatch.setattr(
+        services, "library", lambda: services.Library(library.engine, cards)
+    )
+
+
+def test_deck_view_shows_a_missing_card_as_an_error(
+    monkeypatch: pytest.MonkeyPatch,
+    library: services.Library,
+    text_export: Callable[..., str],
+) -> None:
+    deck_id = import_new(text_export())
+    whole = services.deck_view(deck_id)
+    lose_cards(monkeypatch, library, SINK)
+    view = services.deck_view(deck_id)
+    assert view.problem is None
+    (error,) = [f for f in view.flags or () if f.code == repo.CARD_NOT_IN_DATA]
+    assert error.message.startswith(
+        "Sink Below (red): 3 copies in the main deck are not in the card data "
+        "sample-1 and are left out."
+    )
+    assert view.zones != whole.zones
+    assert view.loadout is not None
+    assert view.equipment is not None
+
+
+def test_tags_and_matchups_tabs_work_with_a_missing_card(
+    monkeypatch: pytest.MonkeyPatch,
+    clean_library: services.Library,
+    clean_deck: int,
+) -> None:
+    gone = FILLERS[0]
+    services.set_role_tags(clean_deck, gone, ["slow"])
+    services.set_core(clean_deck, gone, locked=True)
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    lose_cards(monkeypatch, clean_library, gone)
+    tags = services.tags_view(clean_deck)
+    assert tags is not None
+    assert gone not in {row.key for row in tags.rows}
+    services.set_role_tags(clean_deck, FILLERS[1], ["fast"])
+    services.rename_role_tag(clean_deck, "slow", "slower")
+    assert services.editor_options(clean_deck, None).deck_cards
+    assert services.rules_tab(clean_deck) == []
+    assert services.stats_view(clean_deck) is not None
+    tab = services.matchups_tab(clean_deck)
+    assert tab is not None
+    (row,) = tab.rows
+    assert row.status is MatchupStatus.NEEDS_ATTENTION
+    page = services.matchup_page(clean_deck, BRAVO_NAME)
+    assert page is not None
+    assert page.flags is not None
+    assert any(str(gone) in flag.message for flag in page.flags.open)
+    export = services.export_view(clean_deck)
+    assert export is not None
+    assert export.matchups == 1
+    monkeypatch.setattr(services, "library", lambda: clean_library)
+    back = services.tags_view(clean_deck)
+    assert back is not None
+    returned = next(row for row in back.rows if row.key == gone)
+    assert returned.roles == ("slower",)
+    assert returned.core
+
+
+def test_matchups_tab_with_a_hero_gone_from_the_card_data(
+    monkeypatch: pytest.MonkeyPatch,
+    clean_library: services.Library,
+    clean_deck: int,
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    services.create_matchup(clean_deck, BOLFAR_NAME)
+    services.set_short_note(clean_deck, BOLFAR_NAME, "Go wide.")
+    lose_cards(monkeypatch, clean_library, CardKey(BRAVO_NAME))
+    tab = services.matchups_tab(clean_deck)
+    assert tab is not None
+    bolfar, bravo = tab.rows
+    assert bolfar.status is MatchupStatus.READY
+    assert bravo.status is MatchupStatus.NEEDS_ATTENTION
+    assert bravo.reasons == ("1 error", "no short note")
+    page = services.matchup_page(clean_deck, BRAVO_NAME)
+    assert page is not None
+    assert page.flags is not None
+    (flag,) = page.flags.open
+    assert flag.message == f"{BRAVO_NAME} is not in the card data sample-1"
+
+
+def test_matchup_rules_of_a_hero_gone_from_the_card_data(
+    monkeypatch: pytest.MonkeyPatch,
+    session: Session,
+    clean_library: services.Library,
+    clean_deck: int,
+) -> None:
+    bravo = CardKey(BRAVO_NAME)
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    services.add_opponent_tag(clean_deck, "aggro", [BRAVO_NAME])
+    action = AddCut(key=FILLERS[0], delta=-1)
+    ids = [f"00000000-0000-4000-8000-0000000000c{n}" for n in range(3)]
+    rules = (
+        Rule(id=ids[0], scope=HeroScope(hero=bravo), actions=(action,), priority=0),
+        Rule(
+            id=ids[1],
+            scope=GENERAL,
+            condition=Condition(opponent_tags=frozenset({"aggro"})),
+            actions=(action,),
+            priority=0,
+        ),
+        Rule(
+            id=ids[2],
+            scope=GENERAL,
+            condition=Condition(classes_talents=frozenset({"guardian"})),
+            actions=(action,),
+            priority=1,
+        ),
+    )
+    deck = repo.get_deck(session, clean_deck)
+    for rule in rules:
+        plans.save_rule(session, deck, rule)
+    session.commit()
+    lose_cards(monkeypatch, clean_library, bravo)
+    view = services.matchup_rules(clean_deck, BRAVO_NAME)
+    assert [row.rule_id for row in view.hero_rules] == [ids[0]]
+    assert [row.rule_id for row in view.general] == [ids[1]]
+    assert view.general_total == 2
+
+
+def test_export_with_a_gone_hero_matchup(
+    monkeypatch: pytest.MonkeyPatch,
+    clean_library: services.Library,
+    clean_deck: int,
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    services.create_matchup(clean_deck, BOLFAR_NAME)
+    lose_cards(monkeypatch, clean_library, CardKey(BRAVO_NAME))
+    printed: list[str] = []
+
+    def fake_fit(sheets: tuple[MatchupSheet, ...], *_args: object) -> FittedPdf:
+        printed.extend(sheet.hero for sheet in sheets)
+        return FittedPdf(b"%PDF fake", 1, 8.75)
+
+    monkeypatch.setattr(services, "load_weasyprint", lambda: None)
+    monkeypatch.setattr(services, "fit_pdf", fake_fit)
+    view = services.export_view(clean_deck)
+    assert view is not None
+    assert view.matchups == 1
+    assert view.left_out == (LeftOut(BRAVO_NAME, "not in the card data"),)
+    assert export_views.left_out_caption(view) == (
+        "Matchups against a hero who is not in the card data, or not legal or "
+        "banned in Classic Constructed, don't print."
+    )
+    services.export_pdf(clean_deck, PdfSettings.defaults(PdfVersion.FULL))
+    assert printed == [BOLFAR_NAME]
+
+
+# --- Card data updates (#80) --------------------------------------------------
+
+
+def _import_deck(export: str) -> int:
+    services.open_library()
+    parsed = services.parse_inputs(export, None)
+    return services.confirm_sync(services.stage_sync(parsed, NEW_DECK)).deck_id
+
+
+def test_apply_card_data_moves_decks(
+    card_versions: Callable[..., CardDatabase], text_export: Callable[..., str]
+) -> None:
+    deck_id = _import_deck(text_export())
+    assert not services.decks_need_card_data()
+    card_versions("sample-2", banned=(SINK,))
+    assert services.decks_need_card_data()
+    services.apply_card_data()
+    assert services.deck_view(deck_id).card_db_version == "sample-2"
+    assert not services.decks_need_card_data()
+    view = services.pending_card_update()
+    assert view is not None
+    assert [deck.deck_id for deck in view.flagged] == [deck_id]
+    services.dismiss_card_update()
+    assert services.pending_card_update() is None
+
+
+def test_apply_card_data_after_versions_a_b_a(
+    card_versions: Callable[..., CardDatabase], text_export: Callable[..., str]
+) -> None:
+    deck_id = _import_deck(text_export())
+    for version in ("sample-2", "sample-1", "sample-2"):
+        card_versions(version)
+        services.apply_card_data()
+        assert services.deck_view(deck_id).card_db_version == version
+
+
+_FORBIDDEN = """\
+fetch_cards: notice: the vault's products list doesn't name 1 product
+fetch_cards: could not download https://fabtcg.com/x: Client error '403 Forbidden'
+For more information check: https://developer.mozilla.org/403 (fabtcg.com refused)
+"""
+_UNCHANGED = " The card data on disk and your decks are unchanged."
+_NOT_UPDATED = "The card data could not be updated: "
+
+type _Run = Callable[[list[str]], subprocess.CompletedProcess[str]]
+
+
+def _fetch(
+    monkeypatch: pytest.MonkeyPatch, run: _Run, before: str, after: str
+) -> card_update_views.FetchOutcome:
+    """Run the button's update with a fake script between two installed versions."""
+    installed = iter((before, after))
+    monkeypatch.setattr(services, "installed_version", lambda: next(installed))
+    monkeypatch.setattr(services, "run_fetch", run)
+    return services.update_card_data()
+
+
+def _exits(code: int, stderr: str = "") -> _Run:
+    return lambda command: subprocess.CompletedProcess(command, code, "", stderr)
+
+
+def _raises(error: Exception) -> _Run:
+    def run(command: list[str]) -> subprocess.CompletedProcess[str]:
+        raise error
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("run", "after", "status", "message"),
+    [
+        (_exits(0), "v2", "updated", ""),
+        (_exits(0), "v1", "up_to_date", "The card data is already up to date (v1)."),
+        (
+            _exits(1, "fetch_cards: the card data does not load: bad\n"),
+            "v1",
+            "failed",
+            f"{_NOT_UPDATED}the card data does not load: bad.{_UNCHANGED}",
+        ),
+        (
+            _exits(1, "Traceback (most recent call last):\n  boom\n"),
+            "v1",
+            "failed",
+            f"{_NOT_UPDATED}the fetch script failed (exit code 1).{_UNCHANGED}",
+        ),
+        (_exits(3, "fetch_cards: not updated\n"), "v2", "not_applied", ""),
+        (
+            _raises(subprocess.TimeoutExpired("fetch", 900)),
+            "v1",
+            "failed",
+            f"{_NOT_UPDATED}the download did not finish within 15 minutes.{_UNCHANGED}",
+        ),
+        (
+            _raises(OSError("no python")),
+            "v1",
+            "failed",
+            (
+                f"{_NOT_UPDATED}the fetch script could not be started: no python."
+                f"{_UNCHANGED}"
+            ),
+        ),
+        (
+            _exits(2),
+            "v1",
+            "failed",
+            f"{_NOT_UPDATED}the fetch script ended with exit code 2.{_UNCHANGED}",
+        ),
+    ],
+    ids=[
+        "updated",
+        "up-to-date",
+        "failed",
+        "traceback",
+        "exit-3",
+        "timeout",
+        "not-started",
+        "other-exit",
+    ],
+)
+def test_update_card_data_outcomes(
+    monkeypatch: pytest.MonkeyPatch,
+    run: _Run,
+    after: str,
+    status: str,
+    message: str,
+) -> None:
+    found = _fetch(monkeypatch, run, "v1", after)
+    assert (found.status, found.version, found.message) == (status, after, message)
+
+
+def test_update_card_data_reads_a_multi_line_403(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    found = _fetch(monkeypatch, _exits(1, _FORBIDDEN), "v1", "v1")
+    assert found.message == (
+        f"{_NOT_UPDATED}could not download https://fabtcg.com/x: Client error "
+        "'403 Forbidden' For more information check: "
+        f"https://developer.mozilla.org/403 (fabtcg.com refused).{_UNCHANGED}"
+    )
+
+
+@pytest.mark.parametrize("argv", [["app.py"], ["app.py", "--test-db"]])
+def test_update_card_data_passes_the_app_db(
+    monkeypatch: pytest.MonkeyPatch, argv: list[str]
+) -> None:
+    monkeypatch.setattr(sys, "argv", argv)
+    commands: list[list[str]] = []
+
+    def run(command: list[str]) -> subprocess.CompletedProcess[str]:
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    _fetch(monkeypatch, run, "v1", "v1")
+    ((python, script, *options),) = commands
+    assert python == sys.executable
+    assert Path(script).name == "fetch_cards.py"
+    assert Path(script).is_file()
+    assert options == ["--db", str(services.db_path())]
+    users = store_db.resolve_db_path()
+    assert (services.db_path() == users) is ("--test-db" not in argv)

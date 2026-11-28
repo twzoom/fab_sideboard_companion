@@ -18,14 +18,21 @@ before the session closes, or keep the session open while using it.
 """
 
 import logging
+from collections import Counter
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from sqlalchemy import text
 from sqlmodel import col, select
 
+from fab_sideboard_companion.cards.database import UnknownCardError
+from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.deck_id import is_deck_id
-from fab_sideboard_companion.domain.enums import PitchDisplay
+from fab_sideboard_companion.domain.decklist import DeckZone, zone_problem
+from fab_sideboard_companion.domain.enums import FlagLevel, Pitch, PitchDisplay
+from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.store._session import (
     check_session,
     flushed_id,
@@ -42,10 +49,11 @@ from fab_sideboard_companion.store.models import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
+
     from sqlmodel import Session
 
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, TurnOrder
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
@@ -57,8 +65,30 @@ PITCH_DISPLAY_SETTING = "pitch_display"
 PRINT_NEEDS_ATTENTION_SETTING = "pdf_needs_attention"
 """``AppSetting.name`` of the PDF's NEEDS ATTENTION switch (``true``/``false``)."""
 
+CARD_DATA_APPLIED_SETTING = "card_data_applied"
+"""App setting: the card data version every deck was last moved to."""
+
+CARD_UPDATE_SUMMARY_SETTING = "card_update_summary"
+"""App setting: the card update summary not yet dismissed (JSON)."""
+
 PDF_LAYOUT_SETTINGS = {"full": "pdf_layout_full", "compact": "pdf_layout_compact"}
 """``AppSetting.name`` of each saved PDF layout, by PDF version value."""
+
+CARD_NOT_IN_DATA = "deck.card_not_in_data"
+"""Error code: a stored card is missing from the card data."""
+
+CARD_DOES_NOT_FIT = "deck.card_does_not_fit"
+"""Error code: a stored card no longer fits its zone in the card data."""
+
+_MAX_SUGGESTIONS = 3
+
+_ZONE_PHRASES = {
+    DeckZone.MAIN: "the main deck",
+    DeckZone.DEFAULT_LOADOUT: "the main-deck equipment",
+    DeckZone.SIDE_CARDS: "the sideboard",
+    DeckZone.SIDE_EQUIPMENT: "the sideboard equipment",
+    DeckZone.DEMI_HEROES: "the Demi-Heroes",
+}
 
 _LOG = logging.getLogger(__name__)
 
@@ -266,6 +296,27 @@ def update_deck(
     session.flush()
 
 
+def set_card_db_version(session: Session, deck: Deck, version: str) -> None:
+    """Move the deck to card data ``version``; flush.
+
+    Unlike every other deck writer it does not stamp ``modified_at``: applying
+    new card data is not a change the user made.
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
+            ``version`` is blank.
+
+    """
+    check_session(session, deck)
+    flushed_id(deck)
+    if not version.strip():
+        msg = "version must name the card data version"
+        raise ValueError(msg)
+    deck.card_db_version = version
+    session.add(deck)
+    session.flush()
+
+
 def set_fabrary_name(session: Session, deck: Deck, fabrary_name: str | None) -> None:
     """Set the name Fabrary gave the deck (None clears it); flush.
 
@@ -424,11 +475,149 @@ def latest_version(session: Session, deck: Deck, card_db: CardDatabase) -> DeckL
         UnknownCardError: a stored card is missing from ``card_db``.
 
     """
+    rows = _latest_rows(session, deck)
+    return decklist_from_rows(deck.hero_key, rows, card_db)
+
+
+def _latest_rows(session: Session, deck: Deck) -> Sequence[DeckVersionCard]:
     version_id = latest_version_id(session, deck)
-    rows = session.exec(
+    return session.exec(
         select(DeckVersionCard).where(DeckVersionCard.version_id == version_id)
     ).all()
-    return decklist_from_rows(deck.hero_key, rows, card_db)
+
+
+class LeftOutReason(StrEnum):
+    """Why ``load_latest`` leaves a stored card out."""
+
+    MISSING = "missing"
+    DOES_NOT_FIT = "does_not_fit"
+
+
+@dataclass(frozen=True, slots=True)
+class LeftOutCard:
+    """A stored card the lenient decklist leaves out (one per card and zone).
+
+    ``detail`` follows the card and says what is wrong ("is not in the card
+    data", "is a token"); ``suggestions`` holds at most 3 close matches of a
+    missing card.
+    """
+
+    key: CardKey
+    zone: DeckZone
+    count: int
+    reason: LeftOutReason
+    detail: str
+    suggestions: tuple[str, ...] = ()
+
+    def problem(self, version: str | None) -> str:
+        """Return "2 copies in <zone> are not in the card data <version>" etc."""
+        data = "the card data" if version is None else f"the card data {version}"
+        one = self.count == 1
+        copies = "1 copy" if one else f"{self.count} copies"
+        where = f"{copies} in {_ZONE_PHRASES[self.zone]}"
+        if self.reason is LeftOutReason.MISSING:
+            return f"{where} {'is' if one else 'are'} not in {data}"
+        verb = "doesn't" if one else "don't"
+        return f"{where} {verb} fit there in {data} (the card {self.detail})"
+
+
+@dataclass(frozen=True, slots=True)
+class StoredDeckList:
+    """The newest version as far as the card data can read it."""
+
+    decklist: DeckList
+    left_out: tuple[LeftOutCard, ...] = ()
+
+    def loadout_choice(
+        self, stored: Counter[CardKey] | None
+    ) -> Counter[CardKey] | None:
+        """Return the stored loadout choice without the left-out equipment.
+
+        ``None`` when nothing is left of it (as without a choice). A rest that
+        no longer fits is ignored by ``derive_default``.
+        """
+        if stored is None:
+            return None
+        gone = {c.key for c in self.left_out if c.zone is DeckZone.DEFAULT_LOADOUT}
+        kept = Counter({k: n for k, n in stored.items() if k not in gone})
+        return kept or None
+
+
+def _left_out_card(
+    key: CardKey, zone: DeckZone, count: int, card_db: CardDatabase
+) -> LeftOutCard | None:
+    try:
+        card = card_db.get(key)
+    except UnknownCardError as error:
+        return LeftOutCard(
+            key,
+            zone,
+            count,
+            LeftOutReason.MISSING,
+            "is not in the card data",
+            tuple(error.suggestions[:_MAX_SUGGESTIONS]),
+        )
+    problem = zone_problem(zone, card)
+    if problem is None:
+        return None
+    return LeftOutCard(key, zone, count, LeftOutReason.DOES_NOT_FIT, problem)
+
+
+def _place_of(row: DeckVersionCard) -> tuple[DeckZone, CardKey]:
+    return DeckZone(row.zone), CardKey(row.name, Pitch(row.pitch))
+
+
+def load_latest(session: Session, deck: Deck, card_db: CardDatabase) -> StoredDeckList:
+    """Return the deck's newest version, leaving out cards ``card_db`` can't read.
+
+    A stored card that is missing from ``card_db`` or no longer fits its zone
+    is not in the ``DeckList`` and is listed in ``left_out`` (by zone, then
+    card). The stored rows are never changed. Everything else is what
+    ``latest_version`` returns.
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session``.
+        NoDeckVersionError: the deck has no version.
+        DeckListError: the deck's hero is no longer a hero in ``card_db``.
+        UnknownCardError: the deck's hero is missing from ``card_db``.
+
+    """
+    rows = _latest_rows(session, deck)
+    counts: Counter[tuple[DeckZone, CardKey]] = Counter()
+    for row in rows:
+        counts[_place_of(row)] += row.count
+    order = list(DeckZone)
+    places = sorted(counts, key=lambda place: (order.index(place[0]), place[1]))
+    found = (
+        _left_out_card(key, zone, counts[zone, key], card_db) for zone, key in places
+    )
+    left_out = tuple(card for card in found if card is not None)
+    gone = {(card.zone, card.key) for card in left_out}
+    kept = [row for row in rows if _place_of(row) not in gone]
+    return StoredDeckList(decklist_from_rows(deck.hero_key, kept, card_db), left_out)
+
+
+def left_out_flags(
+    left_out: Iterable[LeftOutCard], version: str | None
+) -> tuple[Flag, ...]:
+    """Return one Error flag per left-out card, naming it and the card data."""
+    flags: list[Flag] = []
+    for card in left_out:
+        verb = "is" if card.count == 1 else "are"
+        message = f"{card.key}: {card.problem(version)} and {verb} left out."
+        if card.suggestions:
+            message += f" Did you mean {', '.join(card.suggestions)}?"
+        missing = card.reason is LeftOutReason.MISSING
+        flags.append(
+            Flag.create(
+                FlagLevel.ERROR,
+                CARD_NOT_IN_DATA if missing else CARD_DOES_NOT_FIT,
+                message,
+                str(card.key),
+                condition={"card": card.key, "zone": card.zone, "count": card.count},
+            )
+        )
+    return tuple(flags)
 
 
 # --- App settings -------------------------------------------------------------
@@ -447,6 +636,13 @@ def _set_setting(session: Session, name: str, value: str) -> None:
         row.value = value
     session.add(row)
     session.flush()
+
+
+def _delete_setting(session: Session, name: str) -> None:
+    row = session.get(AppSetting, name)
+    if row is not None:
+        session.delete(row)
+        session.flush()
 
 
 def get_pitch_display(session: Session) -> PitchDisplay:
@@ -543,7 +739,40 @@ def delete_pdf_layout(session: Session, version: str) -> None:
         ValueError: ``version`` is not ``"full"`` or ``"compact"``.
 
     """
-    row = session.get(AppSetting, _pdf_layout_name(version))
-    if row is not None:
-        session.delete(row)
-        session.flush()
+    _delete_setting(session, _pdf_layout_name(version))
+
+
+def get_card_data_applied(session: Session) -> str | None:
+    """Return the card data version the decks were last moved to, if any."""
+    return _setting(session, CARD_DATA_APPLIED_SETTING)
+
+
+def set_card_data_applied(session: Session, version: str) -> None:
+    """Record the card data version the decks were moved to; flush, never commit.
+
+    Raises:
+        ValueError: ``version`` is blank.
+
+    """
+    if not version.strip():
+        msg = "version must name the card data version"
+        raise ValueError(msg)
+    _set_setting(session, CARD_DATA_APPLIED_SETTING, version)
+
+
+def get_card_update_summary(session: Session) -> str | None:
+    """Return the pending card update summary, ``None`` when there is none.
+
+    The text is opaque here (``changes.card_update`` owns its format).
+    """
+    return _setting(session, CARD_UPDATE_SUMMARY_SETTING)
+
+
+def set_card_update_summary(session: Session, summary: str) -> None:
+    """Store the pending card update summary; flush, never commit."""
+    _set_setting(session, CARD_UPDATE_SUMMARY_SETTING, summary)
+
+
+def delete_card_update_summary(session: Session) -> None:
+    """Forget the pending card update summary, if any; flush, never commit."""
+    _delete_setting(session, CARD_UPDATE_SUMMARY_SETTING)

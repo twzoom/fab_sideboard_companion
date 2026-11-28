@@ -10,7 +10,7 @@ override file (#25).
 ## Fetching
 
 ```sh
-uv run python scripts/fetch_cards.py
+uv run python scripts/fetch_cards.py   # --db PATH (another deck library), --no-apply (only download)
 ```
 
 One run downloads (all of it untrusted data that is only parsed, never executed):
@@ -49,6 +49,22 @@ type word, bold term or rarity turns them red on purpose when the owner fetches 
 `tests/fixtures/cards_sample.csv` (real English rows of about 70 cards) and
 `tests/fixtures/legality_sample.json` (hand-made lists for those cards, in `dump_legality_data`'s exact
 layout); both are `-text`.
+
+**Applying to the decks:** after a successful fetch the script moves every deck of the deck library to the new
+version at once, with no review (`changes.card_update.apply_card_data`, owner decision on #80), and prints the
+summary: new heroes, legality changes per format, Living Legends, gone cards, newly flagged decks. The library is
+`--db PATH`, else the app's (`FAB_SIDEBOARD_DB`, else the user data folder); a missing file is never created, and an
+older schema is upgraded first. `--no-apply` skips this step. Exit status 0; 1 when the fetch failed (the data on
+disk and the decks are unchanged); 3 when the data was fetched but the decks were not updated (the app applies it at
+its next start). "The decks are already on <version>." means nothing was left to move, also when an open app applied
+it first; the reverse race can give "database is locked", which the app's next run or start retries. A card that
+is missing from the new data, or renamed in it, is left out of its decks and shows as an Error there; it returns if
+later data has it again. Keep the older version folders: the summary compares against them (without them it lists no
+card changes and counts every current flag of those decks as new).
+
+**In the app:** it applies the installed version to every deck at each start (and when the version changes while it
+runs), and the sidebar's "Update card data" button runs this script with the app's own library (`--db`), giving up
+after 15 minutes. After exit status 3 the app applies the data itself right away.
 
 ## Shape
 

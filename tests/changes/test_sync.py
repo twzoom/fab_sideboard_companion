@@ -1060,16 +1060,81 @@ def test_stage_of_a_deleted_deck_is_stale(session: Session, db: CardDatabase) ->
         stage_sync(session, db, text_parsed(db), SyncTarget(42))
 
 
-def test_stage_when_the_saved_version_no_longer_fits(
-    session: Session, db: CardDatabase
-) -> None:
+def newer_data(db: CardDatabase) -> tuple[CardDatabase, CardKey]:
+    """Return older card data with one card more than ``db``, and its key."""
     extra = CardKey("Sink Below Again", Pitch.RED)
     copy: Card = db.get(SINK).model_copy(update={"key": extra})
-    bigger = CardDatabase({**{c.key: c for c in db}, extra: copy}, version="v0")
-    decklist = DeckList(DORINTHEA, bigger, main={extra: 1})
-    deck_id = make_deck(session, bigger, "Old", decklist=decklist)
-    with pytest.raises(SyncError, match="no longer fits the card data sample-1"):
-        stage_sync(session, db, text_parsed(db), SyncTarget(deck_id))
+    cards = {**{c.key: c for c in db}, extra: copy}
+    return CardDatabase(cards, version="v0"), extra
+
+
+def deck_with_a_left_out_card(
+    session: Session, db: CardDatabase, main: dict[CardKey, int] | None = None
+) -> tuple[int, CardKey]:
+    """Save a deck holding ``main`` plus one card that ``db`` lacks.
+
+    Without ``main`` the rest is the text export's decklist.
+    """
+    older, extra = newer_data(db)
+    exported = stage_sync(session, db, text_parsed(db), NEW_DECK).decklist
+    decklist = DeckList(
+        DORINTHEA,
+        older,
+        main={**(main or exported.main), extra: 1},
+        default_loadout=exported.default_loadout,
+    )
+    return make_deck(session, older, "Old", decklist=decklist), extra
+
+
+def test_sync_of_a_deck_with_a_left_out_card(
+    session: Session, db: CardDatabase
+) -> None:
+    deck_id, extra = deck_with_a_left_out_card(session, db, {SINK: 1})
+    staged = stage_sync(session, db, text_parsed(db), SyncTarget(deck_id))
+    assert [card.key for card in staged.left_out] == [extra]
+    assert staged.previous is not None
+    assert staged.previous.main == Counter({SINK: 1})
+    result = confirm_sync(session, db, staged)
+    assert result.version_added
+    stored = repo.load_latest(session, get_deck(session, deck_id), db)
+    assert stored.left_out == ()
+    assert stored.decklist == staged.decklist
+
+
+def test_sync_equal_to_the_lenient_list_adds_a_version_and_clears_the_errors(
+    session: Session, db: CardDatabase
+) -> None:
+    deck_id, _ = deck_with_a_left_out_card(session, db)
+    before = latest_version_id(session, get_deck(session, deck_id))
+    staged = stage_sync(session, db, text_parsed(db), SyncTarget(deck_id))
+    assert staged.decklist == staged.previous
+    assert not staged.is_empty
+    result = confirm_sync(session, db, staged)
+    assert result.version_added
+    assert result.version_id > before
+    assert repo.load_latest(session, get_deck(session, deck_id), db).left_out == ()
+
+
+def test_sync_review_names_the_dropped_card(session: Session, db: CardDatabase) -> None:
+    deck_id, extra = deck_with_a_left_out_card(session, db)
+    staged = stage_sync(session, db, text_parsed(db), SyncTarget(deck_id))
+    (line,) = [line for line in staged.deck_changes() if str(extra) in line]
+    assert line == (
+        f"{extra}: dropped by this sync, 1 copy in the main deck is not in the "
+        "card data sample-1"
+    )
+
+
+def test_stage_when_the_saved_hero_no_longer_fits(
+    session: Session, db: CardDatabase
+) -> None:
+    deck_id = make_deck(session, db, "Old")
+    fewer = CardDatabase(
+        {c.key: c for c in db if c.key != DORINTHEA}, version="sample-2"
+    )
+    parsed = text_parsed(db)
+    with pytest.raises(SyncError, match="no longer fits the card data sample-2"):
+        stage_sync(session, fewer, parsed, SyncTarget(deck_id))
 
 
 def test_staged_sync_is_immutable(session: Session, db: CardDatabase) -> None:

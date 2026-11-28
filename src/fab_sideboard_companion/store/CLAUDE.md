@@ -23,6 +23,7 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `name`); `Deck.modified_at` is the last saved change to the deck: every repo deck writer (`create_deck`,
   `update_deck`, `set_fabrary_name`, `set_hero`, `set_link`, `add_version`, `set_loadout_choice`, `set_pdf_split_mode`, `set_turn_order_default`) stamps it via
   `repo.touch_deck` and the one clock `repo._now` (tests patch it); the `plans.py` writers (tags, rules, matchups, acks) stamp it too.
+  The one exception: `set_card_db_version` (applying new card data) does not; syncs use `update_deck`.
   Raw SQL inserts into `deck` need `modified_at`.
 - DB access (`store/db.py`): path = argument > `FAB_SIDEBOARD_DB` > `platformdirs` user data dir `library.db`. An
   autouse fixture in `tests/conftest.py` points the env var at a tmp file: never touch the user folder, and never
@@ -59,7 +60,9 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `true`/`false`, default on); an unknown stored value is logged and read as the default (display-only settings).
   `get_pdf_layout`/`set_pdf_layout`/`delete_pdf_layout` take the PDF version `full`/`compact` (names
   `pdf_layout_full`/`pdf_layout_compact`): the JSON is opaque text here, owned and validated by `pdf/settings.py`
-  (`store` never imports `pdf`).
+  (`store` never imports `pdf`). `get_`/`set_card_data_applied` (name `card_data_applied`) and
+  `get_`/`set_`/`delete_card_update_summary` (name `card_update_summary`): opaque JSON here, owned and validated by
+  `changes/card_update.py`.
 - Sideboard plans (migration `0004`, repo `store/plans.py`, same session/flush rules as `repo.py`, shared checks in
   `store/_session.py`): tables `roletagrow`, `corecardrow`, `rankingrow` (one row per ranked card, `position` from 0),
   `opponenttagrow` (hero name only: heroes are pitchless), `rulerow`, `matchuprow` (unique per deck + hero, nullable
@@ -77,11 +80,19 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `0007`: `stattagrow` (a deck's statistic tags, `position` from 0, `load_stat_tags`/`save_stat_tags`); `save_tags`
   prunes role entries no longer in use (inferred and `core` stay), so `rename_role_tag` loads the list before it and
   saves the renamed one after.
+- Cards the card data can't read: `repo.load_latest` leaves a stored card that is missing or no longer fits its zone
+  out of the in-memory `DeckList` (`left_out`; an Error each, `left_out_flags`) and never changes the rows, so it
+  returns with card data that has it. Use it (and `StoredDeckList.loadout_choice` for the saved choice) wherever a
+  deck must stay usable; the strict `latest_version` is for callers that must refuse. An unreadable hero still raises.
+  Known limit: a tag edit while a card is gone saves rankings synced to the lenient list, so the card rejoins at the
+  bottom when it returns (role tags and `core` stay).
 - Resolve service (`store/resolution.py`): read only, never writes; `MatchupResult.start` is the default configuration (for Out/In), `MatchupResult.tags` the synced deck tags (PDF statistics); store may import engine, never the reverse.
   Stored rankings can be stale against the newest version: it resolves with `current_tags` (synced in memory,
   not written back). Known limit: a card that leaves and returns with no tag save in between keeps its stored
   ranking slot instead of joining at the bottom (writing synced rankings back at sync approval is M5). Tag edits
-  (UI) should start from and save `current_tags`, so the synced rankings are kept.
+  (UI) should start from and save `current_tags`, so the synced rankings are kept. Every result carries the left-out
+  Errors; a gone opponent hero gives the start configuration plus `HERO_NOT_IN_DATA`. `deck_checks` is the deck's own
+  flags.
 - Throwaway DB (`store/throwaway_db.py`, the app's `--test-db`): one `fab-sideboard-test-db-*` temp folder per
   process. Its state is a `SimpleNamespace` on `sys` (`STATE_NAME`), so re-imports of app modules (Streamlit's
   source watcher) and "Clear cache" can't reset it. The running process holds an OS lock on `in-use.lock`

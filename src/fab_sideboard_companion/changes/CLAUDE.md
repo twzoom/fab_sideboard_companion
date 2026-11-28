@@ -1,13 +1,14 @@
 # Changes: rules and gotchas
 
-Loaded when working in `changes/` (decklist diff, sync service). Also read it before changing `tests/changes/`.
+Loaded when working in `changes/` (decklist diff, sync service, card update). Also read it before changing
+`tests/changes/`.
 
 - Diff (`changes/diff.py`): needs no card data, so it imports nothing from `store` (`DeckZone` lives in
   `domain/decklist.py`). Its dataclasses are frozen with `slots` and validate in
   `__post_init__`, so rows rebuilt by M5 fail loudly. `default_loadout` is Fabrary's main-deck equipment, labeled
   "main-deck equipment", never "default loadout" (that wording is for `derive_default` results). `rezoned` and
-  cross-pair changes appear only when the old version is rebuilt with its OLD card data: `latest_version` raises
-  `DeckListError` once a stored card no longer fits, so don't expect them after a card-DB update.
+  cross-pair changes appear only when the old version is rebuilt with its OLD card data: after a card-DB update
+  `latest_version` raises on a stored card that no longer fits and `load_latest` leaves it out, so don't expect them.
   `human_summary()` is `()` when nothing changed; the UI shows its own "No changes".
 - Sync (`changes/sync.py`): parse → `pick_target` → `stage_sync` (saves nothing) → `confirm_sync(session,
   database, staged, ...)` (one caller-owned transaction, never commits). Keep `SyncTarget`/`DeckChoice`/`StagedSync`
@@ -18,6 +19,10 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
   loadout choice, `pdf_split_mode` and `card_db_version`, and a new deck's stage the newest deck id). Staging needs a non-empty
   `CardDatabase.version` (set by `load`; fixtures have None: tests wrap the sample DB with
   `CardDatabase(cards, version=...)`).
+- Left-out cards: sync and matchup import load the deck with `repo.load_latest`. `StagedSync.left_out` are the cards
+  `previous` lacks; `deck_changes()` lists each as dropped (never "No changes") and `confirm_sync` adds a version even
+  when the final list equals `previous` (the stored rows differ), which clears their Errors. `stage_sync` refuses only
+  an unreadable hero.
 - Deck ids are AUTOINCREMENT (never reused while migrations keep the sequence, store/CLAUDE.md;
   `delete_deck` exists): `newest_deck_id` reads `sqlite_sequence`, the
   highest id ever given, so a deck created and deleted between a new-deck stage and its confirm still makes the
@@ -64,3 +69,11 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
   stored as `Matchup.import_warnings`); only a hero mismatch, unknown cards or a non-deck, non-equipment line stop the
   stage. The default loadout must not need a choice (`LoadoutChoiceNeededError`). Several heroes for one matchup get
   rule copies with new ids; `SkippedMatchup.heroes` is a tuple.
+- Card update (`changes/card_update.py`, #80): no review. `apply_card_data` moves every deck whose
+  `card_db_version` differs (via `repo.set_card_db_version`, `modified_at` unchanged), flushes, never commits, and
+  returns `None` when there is nothing to do or no earlier version is known. Compare old data with new BEFORE and
+  after each move (`resolve_all` checks the deck's version). Newly flagged = a new deck-check Error/Warning
+  fingerprint, a matchup that left Ready, or newly unreadable or needing a loadout choice. A second update merges
+  into the pending summary (oldest `from_version`, union of decks; a deck flagged by both gets all new flags,
+  errors first, without duplicates, all "no longer Ready" heroes and the newer reason, else the earlier one); `pending_summary` drops deleted decks from its
+  lists, not from `deck_count`. The summary is stored JSON: a changed model reads old values as none.

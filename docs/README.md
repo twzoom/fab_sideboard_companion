@@ -14,7 +14,9 @@ The card data is Legend Story Studios' official card vault CSV ("Download Card D
 The URLs always serve the latest data, so nothing is pinned: each download becomes a version
 `vault-YYYY-MM-DD-<first 8 hex of the SHA-256 of its SHA256SUMS>` in `data/cards/<version>/` (`SHA256SUMS`
 is checked on every load), and `data/cards/VERSION` (local, not committed) names the one in use. Run the
-script again to update; identical data keeps its version and older version folders are kept.
+script again (or use the app's "Update card data" button) to update; identical data keeps its version and older
+version folders are kept. After a fetch the script applies the data to every deck and prints a summary (`--db PATH`
+picks the library, `--no-apply` only downloads; exit 3: fetched, decks not updated). The app also applies it at start.
 `docs/card_data.md` describes the data and the fields the tool uses. Fast tests do not need the download; slow
 tests use it when it is there and skip without it (`FAB_REQUIRE_CARD_DATA=1` makes them fail instead). CI has
 no card data: fabtcg.com refuses GitHub's runners (403), so the real-data tests run only locally (owner,
@@ -68,7 +70,7 @@ Running it and writing its step files: `docs/ui_check.md`.
 one `MatchupSheet` per printed matchup, sorted by hero. `stat_tags` (the deck's `load_stat_tags`) fills
 `MatchupSheet.stats` with one `TagStat` per tag: match-deck copies and percent, or for arcane barrier and spellvoid
 the equipped loadout's total (`domain.loadout_totals.loadout_total`). Matchups against a hero not legal or banned
-in `fmt` get no sheet; `left_out(results, fmt=, cards=)` lists them as `LeftOut(hero, reason)`.
+in `fmt`, or gone from the card data, get no sheet; `left_out(results, fmt=, cards=)` lists them as `LeftOut(hero, reason)`.
 `pdf.settings.PdfSettings.defaults(version)` gives the settings of the full-notes or compact version (page size,
 columns, margins, font sizes, fields, pitch display, marker, footer).
 `PdfSettings.layout_json()` is the saved form of a layout (all but version, pitch display and marker);
@@ -101,6 +103,8 @@ Imports and syncs go through `changes.sync`: `pick_target` (the deck holding the
 picks "new deck" or a deck with the same hero), then `stage_sync` (a review, nothing saved), then `confirm_sync`
 (writes in the caller's transaction). `store.repo.delete_deck` deletes a deck with everything stored for it; deck
 ids are never reused (a migration that recreates the deck table must keep its sequence).
+New card data goes through `changes.card_update`: `apply_card_data(session, cards, load_old=..., today=...)` moves
+every deck, `pending_summary`/`dismiss_summary` hold the summary until dismissed, `summary_lines` is its text.
 
 If an upgrade fails, the backup is restored and the app reports an error naming the backup file; a database written
 by a newer app version is refused untouched, and so is a file that holds the app's tables but was not created by its
@@ -126,7 +130,8 @@ transaction), `create_matchup`/`save_matchup`/`get_matchup`/`list_matchups`/
 acknowledgments, run the engine and return `MatchupResult`s (resolved configuration, open flags, status, synced tags;
 sorted by hero). `cards` is the card data of the deck's `card_db_version`; a loadout that needs a choice raises
 `LoadoutChoiceNeededError`. `not_started(session, deck_id, cards)` lists the heroes legal in the deck's format
-that have no matchup; `current_tags` returns the stored tags with rankings synced to a decklist.
+that have no matchup; `current_tags` returns the stored tags with rankings synced to a decklist. Stored cards the
+card data can't read are left out (`store.repo.load_latest`) and flagged (`deck_checks` for the deck's own flags).
 
 The one-time matchup import goes through `changes.matchup_import`: `stage_matchup_import(session, cards, deck_id,
 parsed)` (a decklist registration pdf of the deck's hero; saves nothing) maps each Fabrary matchup to a hero and

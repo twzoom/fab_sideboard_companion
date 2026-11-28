@@ -85,7 +85,7 @@ decklist every time. Nothing stored points at a specific deck version, so nothin
 
 | Entity                 | What it holds                                                                                                                                                                                                                                                                             | Scope and notes                                                                                                                                                                                                                                                                                                                                                |
 |------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Deck                   | Its own id (its identity), name, one format, your hero, optional Fabrary link, Fabrary name (separate from your own name), last-modified time (any saved change), turn-order default, default-loadout choice (when the main deck holds more equipment than the slots allow), PDF split mode (infer the split again or keep it; default infer), current card-database version, match-deck statistic tags in your order | The Fabrary link is metadata: stored whenever a card list txt carries it, never asked for, not unique (several decks may share one, e.g. versions of one Fabrary deck); a sync can find the deck by it. The hero never changes on a sync. A new deck can copy state from an existing deck (for forks and copies), the statistic tags included. Deleting a deck (always confirmed) removes everything stored for it; its id is never given to another deck |
+| Deck                   | Its own id (its identity), name, one format, your hero, optional Fabrary link, Fabrary name (separate from your own name), last-modified time (any saved change; moving to new card data is not one), turn-order default, default-loadout choice (when the main deck holds more equipment than the slots allow), PDF split mode (infer the split again or keep it; default infer), current card-database version, match-deck statistic tags in your order | The Fabrary link is metadata: stored whenever a card list txt carries it, never asked for, not unique (several decks may share one, e.g. versions of one Fabrary deck); a sync can find the deck by it. The hero never changes on a sync. A new deck can copy state from an existing deck (for forks and copies), the statistic tags included. Deleting a deck (always confirmed) removes everything stored for it; its id is never given to another deck |
 | Deck version           | The decklist by zone (main-deck cards, default loadout, sideboard cards, sideboard equipment and weapons, Demi-Heroes) with counts, import time                                                                                                                                           | One per approved sync                                                                                                                                                                                                                                                                                                                                          |
 | Card                   | Identified by name and pitch, or by name alone for cards without pitch; cost, power, defense, types, keywords, class/talent, Legendary, equipment zone or hand use, legality per format                                                                                                   | From the pinned card database, never edited by hand                                                                                                                                                                                                                                                                                                            |
 | Card tag               | Inferred tags and your role tags, including the `core` lock. Every tag keeps a ranked list of its cards                                                                                                                                                                                   | Per deck. New cards join the bottom of a ranking (several at once in alphabetical order)                                                                                                                                                                                                                                                                       |
@@ -93,23 +93,27 @@ decklist every time. Nothing stored points at a specific deck version, so nothin
 | Rule                   | Optional short name, condition, actions, scope (general or one hero), priority within its scope, per-matchup on/off                                                                                                                                                                       | Per deck. Lists and flags show the name when set, else a summary of the actions                                                                                                                                                                                                                                                                                |
 | Matchup                | One opponent hero for one deck: its rules, turn order, short note, full note, fat-deck marker, acknowledged warnings (stacking ones per deck), status                                                                                                                                     | Exists only once created (see Matchup lifecycle)                                                                                                                                                                                                                                                                                                               |
 | Resolved configuration | The computed match deck and loadout for one matchup, plus flags                                                                                                                                                                                                                           | Regenerated on demand, never the source of truth                                                                                                                                                                                                                                                                                                               |
-| Change log             | Every approved sync and applied card-database update: what changed and which matchups were affected                                                                                                                                                                                       | Per deck                                                                                                                                                                                                                                                                                                                                                       |
+| Change log             | Every approved sync: what changed and which matchups were affected                                                                                                                                                                                                                        | Per deck                                                                                                                                                                                                                                                                                                                                                       |
 
 ## Matchup lifecycle
 
 A matchup exists only once it is created: by the Fabrary import, by hand, or by accepting a new-hero suggestion. Legal
 heroes without a matchup appear in a **Not started** list in the UI and never on the PDF.
 
-| Status          | Meaning                                                   | On the PDF                                                                              |
-|-----------------|-----------------------------------------------------------|-----------------------------------------------------------------------------------------|
-| Ready           | No errors, no unacknowledged warnings, short note present | Printed                                                                                 |
-| Needs attention | Errors, unacknowledged warnings, or no short note yet     | Printed with a NEEDS ATTENTION marker (an option, on by default)                        |
-| Archived        | Hero not legal in the deck's format                       | Never printed. Restored automatically, with a notice, when the hero becomes legal again |
+| Status          | Meaning                                                                                                   | On the PDF                                                                              |
+|-----------------|-----------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
+| Ready           | No errors, no unacknowledged warnings, short note present                                                 | Printed                                                                                 |
+| Needs attention | Errors (a card or the hero gone from the card data is one), unacknowledged warnings, or no short note yet | Printed with a NEEDS ATTENTION marker (an option, on by default)                        |
+| Archived        | Hero not legal in the deck's format                                                                       | Never printed. Restored automatically, with a notice, when the hero becomes legal again |
 
 * **New-hero suggestion:** when a card-database update makes new heroes legal, the tool offers to create their matchups
   in one click. Heroes you skip stay in Not started.
 * Until automatic archiving (M5), a matchup against a hero not legal or banned in the deck's format is Needs
   attention with that error and is left off the PDF.
+* A deck card missing from the card data (or no longer fitting its zone) is left out of the decklist and is an Error on
+  the deck and on every matchup of the deck; it returns by itself if the card data has it again. A matchup whose
+  opponent hero is missing from the card data has that Error, resolves no changes, is Needs attention and is left off
+  the PDF ("not in the card data").
 * An unset turn order never causes Needs attention, because the deck default fills it.
 * A pending sync is shown on the deck, not as a matchup status: matchups keep resolving against the last approved deck
   version until the sync review is done.
@@ -139,7 +143,8 @@ only way in, for new decks and syncs alike (see Import target).
   starts with it).
 * **Card list txt and decklist registration pdf together:** their decklists must agree. If they differ, the import stops and asks for new exports.
 * **Unknown cards:** a card missing from the pinned card database (for example from a set the pinned data doesn't have
-  yet) fails the import with a clear message naming it.
+  yet) fails the import with a clear message naming it. A card of a saved deck that leaves the card data later does
+  not block the deck: it shows as an Error (see Matchup lifecycle), and the next sync drops it, listed in its review.
 
 1. **First import of a deck.** Give the card list txt, the decklist registration pdf, or both. With a PDF, the tool infers main vs
    sideboard from its matchups (a card a matchup adds was in the sideboard; one that is only cut was in main; the
@@ -343,12 +348,12 @@ Every action is checked before it's applied, so nothing is ever undone later in 
 
 ## Change handling
 
-Every sync and every card-database update is staged and reviewed **by outcome**. The tool resolves every matchup twice,
-against the last approved state and against the new one, and every matchup whose resolved deck or loadout would change
-goes into the **review**, whatever caused it: a moved card, a sideboard change, a ranking change that shifts a tag pick,
-a rule that can now apply fully, or an erratum that changes a card's keywords or pitch. Until you finish the review,
-matchups and the PDF keep using the last approved state, and the deck shows "review pending". Breaks get flags with
-fixes.
+Every sync is staged and reviewed **by outcome** (card-database updates are not: they apply at once, see Meta
+shifts). The tool resolves every matchup twice, against the last approved state and against the new one, and every
+matchup whose resolved deck or loadout would change goes into the **review**, whatever caused it: a moved card, a
+sideboard change, a ranking change that shifts a tag pick, or a rule that can now apply fully. Until you finish the
+review, matchups and the PDF keep using the last approved state, and the deck shows "review pending". Breaks get flags
+with fixes.
 
 **Breaks: rules that no longer resolve**
 
@@ -362,7 +367,7 @@ Fixes are ranked by closeness: same tags first, then same pitch, then same card 
 
 **Follow or Preserve**
 
-The review lists each cause (a moved card, an added card, an erratum, and so on) with the matchups it affects and each
+The review lists each cause (a moved card, an added card, and so on) with the matchups it affects and each
 matchup's before and after. For each cause you choose, for all its matchups at once or one by one:
 
 * **Follow:** the change flows through your rules. This is the usual choice for cards you added or cut on purpose.
@@ -374,8 +379,7 @@ matchup's before and after. For each cause you choose, for all its matchups at o
 | Card added to or cut from the main deck, or a main-deck count changed                              | Follow         |
 | Default loadout changed                                                                            | Follow         |
 | Sideboard or ranking change that shifts a tag pick                                                 | Preserve       |
-| Card-database errata (keywords, pitch)                                                             | Preserve       |
-| Card banned or made illegal                                                                        | Follow only    |
+| Card banned or made illegal (in a sync)                                                            | Follow only    |
 
 **When Preserve isn't offered.** If keeping a matchup's old result would need a card that has been cut from the
 decklist, banned or made illegal, only Follow is offered and the matchup goes to the breaks table above.
@@ -417,16 +421,20 @@ matchup as it is by switching the new rule off there.
 
 ## Meta shifts
 
-Meta shifts reach the tool through card-database updates, which are applied only when you choose.
+Meta shifts reach the tool through card-database updates, which apply to every deck at once.
 
 **Card-database updates**
 
-* The card database is pinned to a version. Each deck records the version it currently resolves against, and every
-  applied update becomes a change-log entry.
-* "Check for update" is manual. When a new version exists, the tool first shows what it would change across your decks:
-  new heroes, bans, legality changes, flagged rules.
-* Applying an update opens the same outcome-based review as a sync, so errata that shift tag picks get Follow or
-  Preserve like any other change.
+* Each download is a card-data version. Each deck records the version it resolves against, and every update moves
+  all decks to the new one.
+* You fetch an update with the fetch script or the app's button. Newly fetched data is applied to every deck, by the
+  script and when the app starts, with no review. Moving a deck doesn't change its last-modified time. A failed fetch
+  keeps the data on disk and the decks unchanged.
+* A card that is missing or renamed in the new data shows as an error on its deck.
+* A short summary follows: new heroes, newly banned, unbanned, newly legal and no longer legal cards per format, new
+  Living Legends, the number of new cards, cards gone from the data, and the newly flagged decks (a deck-check error
+  or warning the deck didn't have before, or a matchup that was Ready and no longer is); the other decks are named in
+  one line. A second update before you dismiss it merges into the same summary.
 
 | Trigger                                            | What the tool does                                                                                                                                                                                                                                                                                   |
 |----------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -609,7 +617,7 @@ review arrives in M5.
 | M2 Matchups        | All rule types, tags and rankings, core lock, resolution, flags with acknowledge, turn order, statuses, one-time Fabrary matchup import (decklist registration pdf) as concrete swaps                                                                                            | Plans can be built and checked in the UI                           |
 | M3 PDF             | Full-notes and compact versions, shrink-to-fit                                                                                                                                                                                                                    | First tournament use                                               |
 | M4 Silver Age      | SAGE format rules, copy limits and legality checks (an illegal hero's matchup is flagged)                                                                                                                                                                         | SAGE decks supported; archiving and season sit-outs arrive with M5 |
-| M5 Change handling | Outcome-based review for syncs and card-database updates with Follow and Preserve, breaks and fixes, new-hero suggestions, automatic archiving for Living Legend, bans and SAGE season sit-outs, forked decks                                                     | Deck edits and meta shifts are cheap                               |
+| M5 Change handling | Outcome-based review for syncs with Follow and Preserve, breaks and fixes, new-hero suggestions, automatic archiving for Living Legend, bans and SAGE season sit-outs, forked decks                                                                               | Deck edits and meta shifts are cheap                               |
 | M6 Suggestions     | Rule suggestions from patterns (including after import), turn-order suggestions                                                                                                                                                                                   | Plans get smarter over time                                        |
 | v2                 | Meta data from fablazing to suggest opponent tags and sideboard inclusions; fabtcg.com import                                                                                                                                                                     |                                                                    |
 | Later              | Sharing with other players; a hosted web app (FastAPI or Django); live Fabrary sync and writing back to Fabrary if the developer agrees; separate plans per turn order, per opponent deck type and per opponent player; matchups that target a class or archetype |                                                                    |

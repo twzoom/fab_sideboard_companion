@@ -217,8 +217,9 @@ def _prepare(
         LoadoutChoiceNeededError: the default loadout needs a choice first.
 
     """
-    decklist = repo.latest_version(session, deck, database)
-    choice = decode_choice(deck.default_loadout_choice)
+    stored = repo.load_latest(session, deck, database)
+    decklist = stored.decklist
+    choice = stored.loadout_choice(decode_choice(deck.default_loadout_choice))
     derived = derive_default(decklist.default_loadout, database, decklist.hero, choice)
     if isinstance(derived, NeedsChoice):
         msg = (

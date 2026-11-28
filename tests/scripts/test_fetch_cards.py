@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import httpx
 import pytest
+from sqlalchemy.exc import OperationalError
 
 from fab_sideboard_companion.cards.database import (
     CARD_FILE,
@@ -21,7 +22,16 @@ from fab_sideboard_companion.cards.database import (
 )
 from fab_sideboard_companion.cards.policy import POLICY_URL, PROMOS_URL
 from fab_sideboard_companion.cards.products import PRODUCTS_URL
-from fab_sideboard_companion.domain.enums import Format
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.decklist import DeckList
+from fab_sideboard_companion.domain.enums import Format, Pitch
+from fab_sideboard_companion.store import repo
+from fab_sideboard_companion.store.db import (
+    get_engine,
+    get_session,
+    resolve_db_path,
+    upgrade_database,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -342,7 +352,7 @@ def test_main_reports_failure(
         raise fetch_cards.FetchError(msg)
 
     monkeypatch.setattr(fetch_cards, "fetch", fail)
-    assert fetch_cards.main() == 1
+    assert fetch_cards.main([]) == 1
     assert "fetch_cards: boom" in capsys.readouterr().err
 
 
@@ -350,5 +360,167 @@ def test_main_reports_version_and_card_count(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(fetch_cards, "fetch", lambda: (VERSION, 71))
-    assert fetch_cards.main() == 0
+    assert fetch_cards.main([]) == 0
     assert f"{VERSION}: 71 cards" in capsys.readouterr().out
+
+
+# --- Applying the data to the deck library ------------------------------------
+
+_BANNED = POLICY_HTML.replace(
+    b"<li>Ball Lightning</li>", b"<li>Ball Lightning</li><li>Sink Below</li>", 1
+)
+"""A policy page that also bans Sink Below in CC."""
+
+
+def _library(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Fetch the sample data and save one deck on it; return the database file."""
+    cards_dir = tmp_path / "cards"
+    monkeypatch.setattr(fetch_cards, "CARDS_DIR", cards_dir)
+    version, _ = _fetch(cards_dir)
+    cards = CardDatabase.load(version, cards_dir)
+    db_file = tmp_path / "decks.db"
+    upgrade_database(db_file)
+    with get_session(get_engine(db_file)) as session:
+        decklist = DeckList(
+            cards.heroes(Format.CC)[0].key,
+            cards,
+            main={CardKey("Sink Below", Pitch.RED): 3},
+        )
+        repo.create_deck(
+            session,
+            name="Practice",
+            deck_format=Format.CC,
+            decklist=decklist,
+            card_db_version=version,
+        )
+        session.commit()
+    return db_file
+
+
+def _replace_fetch(
+    monkeypatch: pytest.MonkeyPatch, cards_dir: Path, get: FakeGet, today: dt.date
+) -> None:
+    """Make ``main``'s zero-argument fetch run on fake downloads."""
+    run = functools.partial(fetch_cards.fetch, cards_dir, get, today, Sleeps())
+    monkeypatch.setattr(fetch_cards, "fetch", run)
+
+
+def _fetch_newer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make ``main``'s fetch install a version that bans one more card."""
+    get = FakeGet(policy=_BANNED)
+    _replace_fetch(monkeypatch, tmp_path / "cards", get, dt.date(2026, 12, 1))
+
+
+def _deck_versions(db_file: Path) -> list[str]:
+    with get_session(get_engine(db_file)) as session:
+        return [deck.card_db_version for deck in repo.list_decks(session)]
+
+
+def test_fetch_applies_to_the_deck_library(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db_file = _library(tmp_path, monkeypatch)
+    _fetch_newer(tmp_path, monkeypatch)
+    assert fetch_cards.main(["--db", str(db_file)]) == 0
+    version = installed_version(tmp_path / "cards")
+    assert version != VERSION
+    assert _deck_versions(db_file) == [version]
+    out = capsys.readouterr().out
+    assert f"Card data {VERSION} -> {version}, applied to 1 deck" in out
+    assert "CC: banned Sink Below (red)" in out
+    assert "  Practice: " in out
+    with get_session(get_engine(db_file)) as session:
+        assert repo.get_card_update_summary(session) is not None
+
+
+def test_fetch_without_a_library_applies_nothing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(fetch_cards, "fetch", lambda: (VERSION, 71))
+    assert fetch_cards.main([]) == 0
+    path = resolve_db_path()
+    assert f"No deck library at {path}; nothing to apply." in capsys.readouterr().out
+    assert not path.exists()
+
+
+def test_no_apply_leaves_the_decks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_file = _library(tmp_path, monkeypatch)
+    _fetch_newer(tmp_path, monkeypatch)
+    assert fetch_cards.main(["--db", str(db_file), "--no-apply"]) == 0
+    assert installed_version(tmp_path / "cards") != VERSION
+    assert _deck_versions(db_file) == [VERSION]
+
+
+def test_failed_fetch_keeps_data_and_decks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db_file = _library(tmp_path, monkeypatch)
+    cards_dir = tmp_path / "cards"
+    folders = sorted(path.name for path in cards_dir.iterdir())
+    _replace_fetch(monkeypatch, cards_dir, FakeGet(csv=b"not,card,data\n"), TODAY)
+    assert fetch_cards.main(["--db", str(db_file)]) == 1
+    assert "fetch_cards: the card data does not load" in capsys.readouterr().err
+    assert installed_version(cards_dir) == VERSION
+    assert sorted(path.name for path in cards_dir.iterdir()) == folders
+    assert _deck_versions(db_file) == [VERSION]
+
+
+def test_fetch_os_error_exits_1_with_a_message(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def fail() -> tuple[str, int]:
+        msg = "disk full"
+        raise OSError(msg)
+
+    monkeypatch.setattr(fetch_cards, "fetch", fail)
+    assert fetch_cards.main([]) == 1
+    assert "fetch_cards: disk full" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "error",
+    [OSError("locked"), OperationalError("UPDATE", {}, Exception("locked"))],
+)
+def test_apply_failure_exits_3_with_a_message(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    error: Exception,
+) -> None:
+    db_file = _library(tmp_path, monkeypatch)
+    _fetch_newer(tmp_path, monkeypatch)
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise error
+
+    monkeypatch.setattr(fetch_cards, "apply_card_data", fail)
+    assert fetch_cards.main(["--db", str(db_file)]) == 3
+    version = installed_version(tmp_path / "cards")
+    err = capsys.readouterr().err
+    assert (
+        f"fetch_cards: the card data {version} was fetched, but the decks were not "
+        "updated: " in err
+    )
+    assert "locked" in err
+    assert err.rstrip().endswith("The app applies it at its next start.")
+    assert _deck_versions(db_file) == [VERSION]
+
+
+def test_apply_with_nothing_to_move_prints_already_on(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db_file = _library(tmp_path, monkeypatch)
+    with get_session(get_engine(db_file)) as session:
+        repo.set_card_data_applied(session, VERSION)
+        session.commit()
+    monkeypatch.setattr(fetch_cards, "fetch", lambda: (VERSION, 71))
+    assert fetch_cards.main(["--db", str(db_file)]) == 0
+    assert f"The decks are already on {VERSION}." in capsys.readouterr().out

@@ -50,21 +50,22 @@ if TYPE_CHECKING:
 
 
 def applies(
-    rule: Rule, hero: CardKey, hero_tags: frozenset[str], hero_card: Card
+    rule: Rule, hero: CardKey, hero_tags: frozenset[str], hero_card: Card | None
 ) -> bool:
     """Whether ``rule`` applies to the opponent ``hero``.
 
     A general rule applies when its condition matches ``hero_tags`` (the hero's
     opponent tags in the deck) or the supertypes and Essence of ``hero_card``;
-    a hero-specific rule applies exactly when its scope names ``hero``.
+    a hero-specific rule applies exactly when its scope names ``hero``. Without
+    a ``hero_card`` (a hero gone from the card data) only the tags are matched.
     """
     if isinstance(rule.scope, HeroScope):
         return rule.scope.hero == hero
     condition = rule.condition
     return condition is not None and condition.matches(
         opponent_tags=hero_tags,
-        supertypes=hero_card.supertypes,
-        essence=hero_card.essence,
+        supertypes=frozenset() if hero_card is None else hero_card.supertypes,
+        essence=frozenset() if hero_card is None else hero_card.essence,
     )
 
 

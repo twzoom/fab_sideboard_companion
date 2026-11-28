@@ -62,6 +62,34 @@ _WHAT_BELONGS: dict[str, tuple[Callable[[Card], bool], str]] = {
 }
 
 
+_NEVER_IN_A_ZONE: tuple[tuple[Callable[[Card], bool], str, str], ...] = (
+    (lambda card: card.is_token, "is a token", "drop tokens before building"),
+    (lambda card: card.is_back_face, "is a back face", "list its front face instead"),
+    (lambda card: card.is_hero, "is a hero", "the hero is not in any zone"),
+    (lambda card: card.is_non_deck, "is not a playable card", "macro, event, marker"),
+)
+"""Cards no zone takes: the check, the reason and a hint for the error."""
+
+
+def _problem(zone: DeckZone, card: Card) -> tuple[str, str] | None:
+    for check, reason, hint in _NEVER_IN_A_ZONE:
+        if check(card):
+            return reason, hint
+    belongs, what = _WHAT_BELONGS[zone.value]
+    if not belongs(card):
+        return "does not belong there", f"expected {what}"
+    return None
+
+
+def zone_problem(zone: DeckZone, card: Card) -> str | None:
+    """Return why ``DeckList`` refuses ``card`` in ``zone``, or ``None``.
+
+    A short phrase that follows the card, e.g. ``"is a token"``.
+    """
+    found = _problem(zone, card)
+    return None if found is None else found[0]
+
+
 @dataclass(frozen=True, slots=True, init=False, repr=False)
 class DeckList:
     """The decklist of one deck version, by zone. Treat it as an immutable value.
@@ -130,26 +158,15 @@ class DeckList:
     def _check_zone(
         name: str, counts: Mapping[CardKey, int], db: CardDatabase
     ) -> _Zone:
-        belongs, what = _WHAT_BELONGS[name]
+        zone = DeckZone(name)
         for key, count in counts.items():
             if count < 1:
                 msg = f"{name}: {key} has count {count}, expected at least 1"
                 raise DeckListError(msg)
-            card = db.get(key)
-            if card.is_token:
-                msg = f"{name}: {key} is a token (drop tokens before building)"
-                raise DeckListError(msg)
-            if card.is_back_face:
-                msg = f"{name}: {key} is a back face (list its front face instead)"
-                raise DeckListError(msg)
-            if card.is_hero:
-                msg = f"{name}: {key} is a hero (the hero is not in any zone)"
-                raise DeckListError(msg)
-            if card.is_non_deck:
-                msg = f"{name}: {key} is not a playable card (macro, event, marker)"
-                raise DeckListError(msg)
-            if not belongs(card):
-                msg = f"{name}: {key} does not belong here, expected {what}"
+            found = _problem(zone, db.get(key))
+            if found is not None:
+                reason, hint = found
+                msg = f"{name}: {key} {reason} ({hint})"
                 raise DeckListError(msg)
         return frozenset(counts.items())
 

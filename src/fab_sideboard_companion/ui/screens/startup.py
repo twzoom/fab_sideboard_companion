@@ -66,6 +66,13 @@ def draw_db_error(error: Exception) -> NoReturn:
     st.stop()
 
 
+def _backup_info(backup: Path) -> None:
+    st.info(
+        "The deck library was upgraded. A backup of the old file was kept: "
+        f"{plain(str(backup))}"
+    )
+
+
 def draw_card_data_error(error: Exception, backup: Path | None = None) -> NoReturn:
     """Show why the card data can't be loaded, then stop the app.
 
@@ -79,8 +86,23 @@ def draw_card_data_error(error: Exception, backup: Path | None = None) -> NoRetu
         "then start the app again."
     )
     if backup is not None:
-        st.info(
-            "The deck library was upgraded. A backup of the old file was kept: "
-            f"{plain(str(backup))}"
-        )
+        _backup_info(backup)
+    st.stop()
+
+
+def draw_card_update_error(error: Exception, backup: Path | None = None) -> NoReturn:
+    """Show why the decks can't be moved to the new card data, then stop the app.
+
+    ``backup`` as in ``draw_card_data_error``.
+    """
+    st.title(_TITLE)
+    st.error(
+        f"**Your decks can't be updated to the new card data.**\n\n{plain(str(error))}"
+    )
+    st.write(
+        "The app stops here. Your decks keep their last card data. Close this tab, "
+        "then start the app again after the problem is fixed."
+    )
+    if backup is not None:
+        _backup_info(backup)
     st.stop()

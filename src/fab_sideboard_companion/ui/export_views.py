@@ -25,6 +25,7 @@ from fab_sideboard_companion.pdf.settings import (
     PdfVersion,
     SheetField,
 )
+from fab_sideboard_companion.pdf.sheet import NOT_IN_CARD_DATA
 from fab_sideboard_companion.ui import tag_views
 from fab_sideboard_companion.ui.models import format_title
 
@@ -177,10 +178,10 @@ def left_out_lines(view: ExportView) -> tuple[str, ...]:
 
 def left_out_caption(view: ExportView) -> str:
     """Return why the listed matchups don't print."""
-    return (
-        "Matchups against a hero who is not legal or banned in "
-        f"{format_title(view.format)} don't print."
-    )
+    why = f"not legal or banned in {format_title(view.format)}"
+    if any(entry.reason == NOT_IN_CARD_DATA for entry in view.left_out):
+        why = f"{NOT_IN_CARD_DATA}, or {why},"
+    return f"Matchups against a hero who is {why} don't print."
 
 
 def app_settings_text(settings: PdfSettings) -> str:

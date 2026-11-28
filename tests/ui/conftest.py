@@ -20,6 +20,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     SheetColumn,
 )
 from fab_sideboard_companion.store import repo
+from fab_sideboard_companion.store.db import get_engine
 from fab_sideboard_companion.ui import services
 from tests.factories import clean_card_db, clean_decklist, sage_card_db
 
@@ -225,3 +226,41 @@ def clean_deck(session: Session, clean_db: CardDatabase) -> int:
     session.commit()
     assert deck.id is not None
     return deck.id
+
+
+@pytest.fixture
+def card_versions(
+    monkeypatch: pytest.MonkeyPatch, db: CardDatabase
+) -> Callable[..., CardDatabase]:
+    """Run the services on the tmp database with switchable sample card data.
+
+    Starts on the sample cards. The returned ``install(version, without=(),
+    banned=())`` makes a version of them the installed one (``banned``: in CC);
+    earlier versions stay loadable.
+    """
+    current = [db]
+    known = {SAMPLE_VERSION: db}
+
+    def install(
+        version: str,
+        *,
+        without: tuple[CardKey, ...] = (),
+        banned: tuple[CardKey, ...] = (),
+    ) -> CardDatabase:
+        ban = {"banned": {Format.CC: True}}
+        cards = {
+            card.key: card.model_copy(update=ban) if card.key in banned else card
+            for card in db
+            if card.key not in without
+        }
+        current[0] = known[version] = CardDatabase(cards, version=version)
+        return current[0]
+
+    monkeypatch.setattr(services, "installed_version", lambda: current[0].version)
+    monkeypatch.setattr(
+        services,
+        "library",
+        lambda: services.Library(get_engine(services.db_path()), current[0]),
+    )
+    monkeypatch.setattr(services, "load_old_card_data", known.__getitem__)
+    return install

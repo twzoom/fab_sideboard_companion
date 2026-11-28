@@ -205,6 +205,16 @@ def test_new_deck_then_unchanged_resync(
     assert not done.version_added
 
 
+def test_pdf_only_cc_hero_reads_and_stages_as_cc(
+    library: services.Library, matchup_pdf: Callable[..., ParsedExports]
+) -> None:
+    parsed = matchup_pdf()
+    assert parsed.format_options == (Format.CC, Format.LL)
+    summary = services.parsed_summary(parsed)
+    assert (summary.format, summary.stated_format) == (Format.CC, None)
+    assert services.stage_sync(parsed, NEW_DECK).format is Format.CC
+
+
 @pytest.mark.slow
 def test_stage_sync_passes_split_mode(
     monkeypatch: pytest.MonkeyPatch, engine: Engine, pdf_card_db: CardDatabase

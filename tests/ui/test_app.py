@@ -420,7 +420,7 @@ def test_link_held_by_another_hero_offers_only_a_new_deck(
 def test_pdf_only_choice_then_stale_stage_again(
     pdf_card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Cindra is a Living Legend now: a decklist registration pdf alone needs her legal (``pdf_card_db``).
+    # Cindra as in the data the fixtures were exported with (``pdf_card_db``).
     monkeypatch.setattr(services, "_card_database", lambda _version: pdf_card_db)
     app = create_cindra()
     deck_id = state.OPEN_DECK
@@ -1134,6 +1134,8 @@ def pdf_only(
         hero=hero,
         deck_link=None,
         hero_key=CardKey(hero),
+        format=None,
+        format_options=(Format.CC, Format.LL),
     )
     monkeypatch.setattr(services, "parse_inputs", lambda _text, _file: parsed)
 
@@ -1375,6 +1377,8 @@ def pdf_with(*matchups: FabraryMatchup, spares: bool = False) -> ParsedExports:
         hero=hero,
         deck_link=None,
         hero_key=CardKey(hero),
+        format=None,
+        format_options=(Format.CC, Format.LL),
     )
 
 

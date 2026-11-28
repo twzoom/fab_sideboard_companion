@@ -16,7 +16,7 @@ from collections import Counter
 from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict, Unpack
 
 from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.decklist import DeckList
@@ -84,6 +84,14 @@ class FabraryDeckError(ValueError):
         super().__init__("; ".join(errors))
 
 
+class FormatChoice(TypedDict, total=False):
+    """The optional ``fmt`` keyword of a build or a sync stage."""
+
+    fmt: Format | None
+    """The format of a decklist registration pdf alone: the sync target deck's, or
+    the user's pick; ignored when the exports leave no choice open."""
+
+
 class SplitNoteKind(StrEnum):
     """What a ``SplitNote`` reports about the main/side split."""
 
@@ -118,6 +126,9 @@ class SplitNote:
 class ImportedDeck:
     """A deck built from Fabrary exports, before the user confirms the split.
 
+    ``format`` is ``None`` when the exports leave it open (registration pdf only,
+    no ``fmt`` given, a hero legal in several formats or none); then
+    ``format_options`` holds the formats to pick from, else it is ``()``.
     ``decklist`` holds the imported split (main equipment stays in
     ``default_loadout``; the caller derives the default loadout with
     ``derive_default`` and the deck's stored choice). ``deck_link`` is the
@@ -132,11 +143,12 @@ class ImportedDeck:
 
     decklist: DeckList
     name: str
-    format: Format
+    format: Format | None
     deck_link: str | None
     split_notes: tuple[SplitNote, ...] = ()
     warnings: tuple[str, ...] = ()
     matchups: tuple[FabraryMatchup, ...] = ()
+    format_options: tuple[Format, ...] = ()
 
 
 def _visible(name: str) -> str:
@@ -529,31 +541,41 @@ def _hero(name: str, where: str, database: CardDatabase) -> Card:
     return heroes[0]
 
 
-def hero_format(hero: Card) -> Format:
-    """Return the one format a hero is legal in, ignoring bans (registration-pdf-only import).
+def hero_formats(hero: Card) -> tuple[Format, ...]:
+    """Return the formats a hero is legal in, ignoring bans, in ``Format`` order.
 
     A SAGE-banned hero still means Silver Age.
-
-    Raises:
-        FabraryDeckError: the hero is legal in neither format (e.g. a Living
-            Legend) or in both; the message names the hero and suggests the
-            card list txt.
-
     """
-    # Temporary: Living Legend is ignored here until plan 4 of #40 replaces this
-    # inference.
-    inferable = (Format.CC, Format.SAGE)
-    formats = [fmt for fmt in inferable if hero.legality.get(fmt, False)]
-    if len(formats) == 1:
-        return formats[0]
-    titles = [FORMAT_TITLES[fmt] for fmt in inferable]
-    what = " nor ".join(titles) if not formats else " and ".join(titles)
-    what = f"neither {what}" if not formats else f"both {what}"
-    msg = (
-        f"hero {hero.key.name!r} is legal in {what}, so the decklist registration pdf alone doesn't "
-        "tell the deck's format; import the deck's card list txt too"
-    )
-    raise FabraryDeckError([msg])
+    return tuple(fmt for fmt in Format if hero.legality.get(fmt, False))
+
+
+def format_options(hero: Card) -> tuple[Format, ...]:
+    """Return the formats the user picks from for a registration-pdf-only import.
+
+    ``()`` when the hero is legal in exactly one format (that is the deck's), the
+    legal formats when several, every format when none.
+    """
+    legal = hero_formats(hero)
+    if len(legal) == 1:
+        return ()
+    return legal or tuple(Format)
+
+
+def _format(
+    hero: Card, text: FabraryTextExport | None, chosen: Format | None
+) -> tuple[Format | None, tuple[Format, ...]]:
+    """Return the deck's format, or ``None`` and the formats to pick it from.
+
+    The card list txt's, else ``chosen``, else the hero's one legal format.
+    """
+    if text is not None:
+        return text.format, ()
+    if chosen is not None:
+        return chosen, ()
+    legal = hero_formats(hero)
+    if len(legal) == 1:
+        return legal[0], ()
+    return None, format_options(hero)
 
 
 def _change_text(change: MatchupChange) -> str:
@@ -784,12 +806,8 @@ def _resolve(
     database: CardDatabase,
     text: FabraryTextExport | None,
     pdf: FabraryPdfExport | None,
-) -> tuple[Card, Format, Counter[CardKey]]:
-    """Return the hero, the format and the decklist counts (card list txt first).
-
-    Without a card list txt the format comes from the hero (``hero_format``);
-    its error is reported with the decklist's.
-    """
+) -> tuple[Card, Counter[CardKey]]:
+    """Return the hero and the decklist counts (card list txt first)."""
     errors: list[str] = []
     hero: Card | None = None
     try:
@@ -803,12 +821,6 @@ def _resolve(
             )
     except FabraryDeckError as error:
         errors.extend(error.errors)
-    fmt: Format | None = text.format if text is not None else None
-    if hero is not None and fmt is None:
-        try:
-            fmt = hero_format(hero)
-        except FabraryDeckError as error:
-            errors.extend(error.errors)
     if text is not None:
         totals = _text_counts(text, database, errors)
     elif pdf is not None:
@@ -818,9 +830,9 @@ def _resolve(
             "no export given: give the card list txt, the decklist registration pdf or both"
         )
         totals = Counter()
-    if errors or hero is None or fmt is None:
+    if errors or hero is None:
         raise FabraryDeckError(errors)
-    return hero, fmt, totals
+    return hero, totals
 
 
 def deck_from_exports(
@@ -830,14 +842,18 @@ def deck_from_exports(
     pdf: FabraryPdfExport | None = None,
     previous: DeckList | None = None,
     keep_split: bool = False,
+    **choice: Unpack[FormatChoice],
 ) -> ImportedDeck:
     """Build a deck from a card list txt, a decklist registration pdf, or both.
 
     The caller has checked that both list the same cards (``compare_decklists``)
     and, for a card list txt, run ``check_cards``. Deck facts: hero from either
     export; name, format and deck link from the card list txt. PDF only: the
-    name is the hero's and the format the one the hero is legal in, ignoring
-    bans (``hero_format``); the deck link is ``None``.
+    name is the hero's and the deck link ``None``; the format is ``fmt`` (the
+    sync target deck's, or the user's pick), else the one format the hero is
+    legal in, ignoring bans (``hero_formats``), else open (``format`` is
+    ``None``, ``format_options`` holds the choices). ``fmt`` is ignored with a
+    card list txt.
 
     Split: with a PDF it is inferred from the matchups (``previous`` is not
     used); the matchup sizes cross-check it (``split_notes``). Without a PDF
@@ -851,7 +867,7 @@ def deck_from_exports(
 
     Raises:
         FabraryDeckError: every problem found (unknown cards, unresolvable
-            sheet lines, a hero without one format, matchup lines naming
+            sheet lines, an unknown hero, matchup lines naming
             cards the decklist can't account for).
         ValueError: ``keep_split`` without ``previous``.
 
@@ -861,7 +877,8 @@ def deck_from_exports(
         raise ValueError(msg)
     if pdf is not None:
         pdf = _real_change_keys(pdf, database)
-    hero, fmt, totals = _resolve(database, text, pdf)
+    hero, totals = _resolve(database, text, pdf)
+    fmt, options = _format(hero, text, choice.get("fmt"))
     if pdf is not None:
         pdf = _resolve_pictured(pdf, totals)
         pdf = _resolve_cut_changes(pdf, database, totals)
@@ -898,4 +915,5 @@ def deck_from_exports(
         split_notes=tuple(notes),
         warnings=tuple(warnings),
         matchups=matchups,
+        format_options=options,
     )

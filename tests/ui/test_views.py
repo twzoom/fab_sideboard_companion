@@ -1,5 +1,6 @@
 """Tests for the screens' views of library data (``ui/views.py``)."""
 
+import dataclasses
 from collections import Counter
 from datetime import UTC, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Unpack
@@ -21,7 +22,10 @@ from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.domain.loadout import Loadout
 from fab_sideboard_companion.importers import parse_exports
-from fab_sideboard_companion.importers.fabrary.pdf import PdfTurnOrder
+from fab_sideboard_companion.importers.fabrary.pdf import (
+    FabraryPdfExport,
+    PdfTurnOrder,
+)
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.ui import views
 from fab_sideboard_companion.ui.models import (
@@ -309,7 +313,7 @@ Deck cards
 
 
 def test_parsed_summary_of_a_card_list_txt(db: CardDatabase) -> None:
-    summary = views.parsed_summary(parse_exports(db, text=TEXT), db)
+    summary = views.parsed_summary(parse_exports(db, text=TEXT))
     assert summary.sources == "card list txt"
     assert summary.has_text
     assert summary.name == "Test <deck>"
@@ -317,6 +321,32 @@ def test_parsed_summary_of_a_card_list_txt(db: CardDatabase) -> None:
     assert summary.format is Format.CC
     assert summary.stated_format is Format.CC
     assert summary.deck_link is None
+
+
+@pytest.mark.parametrize(
+    ("fmt", "options", "shown"),
+    [
+        (None, (Format.CC, Format.LL), Format.CC),
+        (None, tuple(Format), Format.CC),  # a hero legal in no format
+        (Format.LL, (), Format.LL),
+    ],
+)
+def test_parsed_summary_of_a_pdf_alone(
+    db: CardDatabase,
+    fmt: Format | None,
+    options: tuple[Format, ...],
+    shown: Format,
+) -> None:
+    text = parse_exports(db, text=TEXT)
+    parsed = dataclasses.replace(
+        text,
+        text=None,
+        pdf=FabraryPdfExport(hero=text.hero, lines=(), matchups=()),
+        format=fmt,
+        format_options=options,
+    )
+    summary = views.parsed_summary(parsed)
+    assert (summary.format, summary.stated_format) == (shown, None)
 
 
 def test_plural() -> None:

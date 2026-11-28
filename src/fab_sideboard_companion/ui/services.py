@@ -1452,7 +1452,7 @@ def parse_inputs(text: str | None, dropped: DroppedFile | None) -> ParsedExports
 
 def parsed_summary(parsed: ParsedExports) -> ParsedSummary:
     """Return what the exports say (sources, name, hero, format, link)."""
-    return views.parsed_summary(parsed, _cards())
+    return views.parsed_summary(parsed)
 
 
 def pick_target(
@@ -1478,8 +1478,12 @@ def stage_sync(
         SyncError: another hero, or the last version no longer fits the card data.
 
     """
+    # Temporary: plan 5 of #40 replaces this with the user's format choice.
+    fmt = parsed.format_options[0] if parsed.format_options else None
     with _session() as session:
-        return sync.stage_sync(session, _cards(), parsed, target, split_mode=split_mode)
+        return sync.stage_sync(
+            session, _cards(), parsed, target, split_mode=split_mode, fmt=fmt
+        )
 
 
 def confirm_sync(

@@ -145,7 +145,13 @@ def _parsed_pdf(*matchups: FabraryMatchup) -> ParsedExports:
     )
     pdf = FabraryPdfExport(hero=_DORINTHEA.name, lines=lines, matchups=matchups)
     return ParsedExports(
-        text=None, pdf=pdf, hero=_DORINTHEA.name, deck_link=None, hero_key=_DORINTHEA
+        text=None,
+        pdf=pdf,
+        hero=_DORINTHEA.name,
+        deck_link=None,
+        hero_key=_DORINTHEA,
+        format=None,
+        format_options=(Format.CC, Format.LL),
     )
 
 

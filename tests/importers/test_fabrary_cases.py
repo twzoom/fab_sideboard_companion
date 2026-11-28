@@ -39,18 +39,30 @@ class Outcome(BaseModel):
     imports: bool
     hero: str | None = None
     format: Format | None = None
+    format_options: list[Format] = []
     card_total: int | None = None
     matchups: int | None = None
     error: str | None = None
 
     @model_validator(mode="after")
     def _fields_fit_outcome(self) -> Self:
-        facts = (self.hero, self.format, self.card_total, self.matchups)
-        if self.imports and (self.error is not None or None in facts):
-            msg = "an importing case has hero, format, card_total and matchups"
+        facts = (self.hero, self.card_total, self.matchups)
+        has_format = self.format is not None
+        if self.imports and (
+            self.error is not None
+            or None in facts
+            or has_format == bool(self.format_options)
+        ):
+            msg = (
+                "an importing case has hero, card_total, matchups and either "
+                "format or format_options"
+            )
             raise ValueError(msg)
         if not self.imports and (
-            self.error is None or any(fact is not None for fact in facts)
+            self.error is None
+            or has_format
+            or self.format_options
+            or any(fact is not None for fact in facts)
         ):
             msg = "a failing case has only error (a substring of the message)"
             raise ValueError(msg)
@@ -148,7 +160,8 @@ def test_case(
     assert outcome.imports, "imported, but the case expects an error"
     assert parsed.pdf is not None
     assert parsed.hero_key.name == outcome.hero
-    assert deck.format == outcome.format
+    assert (parsed.format, deck.format) == (outcome.format, outcome.format)
+    assert parsed.format_options == tuple(outcome.format_options)
     assert deck.decklist.decklist_total == outcome.card_total
     assert len(parsed.pdf.matchups) == outcome.matchups
 

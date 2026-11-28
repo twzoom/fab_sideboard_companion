@@ -140,9 +140,11 @@ its id is never reused.
 **One import box** takes a card list txt, a decklist registration pdf, or both; the tool tells them apart by content. It is the app's
 only way in, for new decks and syncs alike (see Import target).
 
-* **Decklist registration pdf only:** the format is inferred from the hero's legality, ignoring bans (no hero is legal in both CC and SAGE; a
-  SAGE-banned hero still means SAGE), and the deck name defaults to the hero's name. A hero legal in neither format
-  (e.g. a Living Legend) fails the import with a message naming the hero and suggesting the card list txt. The PDF's
+* **Decklist registration pdf only:** a new deck whose hero is legal in exactly one format, ignoring bans, takes that
+  format (a SAGE-banned hero still means SAGE; a Living Legend means LL). A hero legal in several formats (every adult
+  CC hero is also LL legal) leaves you to pick one of those; a hero legal in none, any format (the deck then shows
+  the legality errors). A sync into an existing deck keeps that deck's format. The deck name defaults to the hero's
+  name. The PDF's
   "Pitch 0 / Pitch 1 (Red)" column doesn't tell pitchless from red cards, and long names may be cut short with "...";
   both are resolved with card data (the pitchless-or-red version that is not a token, or the token when every version is
   one, which is then dropped like any token; a cut name matches the exact name first, then the one card whose name

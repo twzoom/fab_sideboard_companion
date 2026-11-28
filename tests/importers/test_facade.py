@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from fab_sideboard_companion import importers
+from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format, Pitch
@@ -18,11 +20,15 @@ from fab_sideboard_companion.importers import (
     parse_inputs,
 )
 from fab_sideboard_companion.importers.fabrary import name_images
+from fab_sideboard_companion.importers.fabrary.pdf import (
+    FabraryPdfExport,
+    PdfCardLine,
+    SheetColumn,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from fab_sideboard_companion.cards.database import CardDatabase
 
 LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 DORINTHEA = CardKey("Dorinthea Ironsong")
@@ -120,6 +126,49 @@ def test_check_cards_runs(card_db: CardDatabase) -> None:
     (problem,) = raised.value.problems
     assert problem.startswith("line 7:")
     assert "Not A Real Card" in problem
+
+
+@pytest.mark.parametrize(
+    ("hero", "expected", "options"),
+    [
+        ("Dorinthea Ironsong", None, (Format.CC, Format.LL)),
+        ("Kayo, Armed and Dangerous", Format.LL, ()),
+        ("Twin Hero", None, tuple(Format)),  # legal in no format
+    ],
+)
+def test_pdf_only_format_and_options(
+    card_db: CardDatabase,
+    monkeypatch: pytest.MonkeyPatch,
+    hero: str,
+    expected: Format | None,
+    options: tuple[Format, ...],
+) -> None:
+    cards = {card.key: card for card in card_db}
+    twin = CardKey("Twin Hero")
+    cards[twin] = card_db.get(DORINTHEA).model_copy(
+        update={"key": twin, "legality": dict.fromkeys(Format, False)}
+    )
+    database = CardDatabase(cards)
+    line = PdfCardLine(
+        name="Sink Below",
+        count=3,
+        column=SheetColumn.WHITE_OR_RED,
+        page=1,
+        line=1,
+    )
+    export = FabraryPdfExport(hero=hero, lines=(line,), matchups=())
+    monkeypatch.setattr(importers, "parse_pdf_export", lambda _data: export)
+    parsed = parse_exports(database, pdf=b"%PDF-1.7")
+    assert (parsed.format, parsed.format_options) == (expected, options)
+    assert parsed.stated_format is None
+    assert build_deck(database, parsed).format is expected
+    assert build_deck(database, parsed, fmt=Format.CC).format is Format.CC
+
+
+def test_text_states_the_format(card_db: CardDatabase) -> None:
+    parsed = parse_exports(card_db, text=TEXT)
+    assert (parsed.format, parsed.format_options) == (Format.CC, ())
+    assert build_deck(card_db, parsed, fmt=Format.LL).format is Format.CC
 
 
 @pytest.mark.parametrize(

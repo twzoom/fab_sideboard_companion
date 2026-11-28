@@ -573,6 +573,7 @@ def test_deck1_matchups_drafted(
         pdf_card_db, text=parse_text_export(deck1_text), pdf=pdf_export(deck1_pdf_path)
     )
     decklist = imported.decklist
+    assert imported.format is not None
     refractor, iris = CardKey("Reality Refractor"), CardKey("Iris of Reality")
     choice = {
         CardKey(default_head): 1,

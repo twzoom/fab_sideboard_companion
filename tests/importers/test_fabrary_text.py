@@ -3,6 +3,7 @@
 import copy
 import pickle
 import re
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -307,6 +308,13 @@ def test_living_legend_format(value: str) -> None:
     header = HEADER.replace("Classic Constructed", value)
     assert parse_text_export(make("1x A", header)).format is Format.LL
     assert FORMAT_TITLES[Format.LL] == "Living Legend"
+
+
+def test_living_legend_export_states_the_format() -> None:
+    path = Path(__file__).parents[1] / "fixtures" / "fabrary" / "cases" / "dromai.txt"
+    text = path.read_text(encoding="utf-8")
+    assert "Format: Living Legend" in text.splitlines()
+    assert parse_text_export(text).format is Format.LL
 
 
 def test_missing_hero_and_format() -> None:

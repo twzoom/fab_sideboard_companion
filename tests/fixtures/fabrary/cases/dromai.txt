@@ -1,0 +1,46 @@
+Name: Dromai Sideboard Companion Test
+Hero: Dromai, Ash Artist
+Format: Living Legend
+
+Arena cards
+1x Balance of Justice
+1x Calming Gesture
+1x Crown of Dominion
+1x Dragonscaler Flight Path
+1x Flamescale Furnace
+1x Stonewall Gauntlet
+1x Storm of Sandikai
+
+Deck cards
+3x Billowing Mirage (red)
+2x Burn Them All (red)
+3x Command and Conquer (red)
+3x Drone of Brutality (red)
+3x Fate Foreseen (red)
+3x Haboob (red)
+3x Invoke Azvolai (red)
+3x Invoke Cromai (red)
+1x Invoke Dominia (red)
+3x Invoke Kyloria (red)
+3x Invoke Miragai (red)
+2x Invoke Nekria (red)
+2x Invoke Ouvia (red)
+3x Invoke Themai (red)
+1x Invoke Tomeltai (red)
+1x Invoke Vynserakai (red)
+3x Invoke Yendurai (red)
+3x Oath of Loyalty (red)
+3x Rake the Embers (red)
+3x Shelter from the Storm (red)
+3x Sigil of Solace (red)
+3x Sink Below (red)
+3x Ten Foot Tall and Bulletproof (red)
+3x Tome of Imperial Flame (red)
+1x Remembrance (yellow)
+2x Amulet of Echoes (blue)
+2x Fearless Confrontation (blue)
+2x Hold the Line (blue)
+3x Warmonger's Diplomacy (blue)
+
+Made with love at the FaBrary
+See the full deck @ https://fabrary.net/decks/01ARZ3NDEKTSV4RRFFQ69G5FAV

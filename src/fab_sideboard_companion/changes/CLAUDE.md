@@ -54,6 +54,11 @@ Loaded when working in `changes/` (decklist diff, sync service, card update). Al
   `LinkChange` has no `taken_from` and no note.
   The own name never changes on a sync (`name` stays `before.name`); a card list txt sets `fabrary_name`
   (`fabrary_name_change`, "Fabrary name set to/changed from"), a new deck's own name starts as the import's name.
+- Format: `stage_sync(..., fmt=)` matters only for a new deck from a PDF alone with `parsed.format` None: missing
+  raises `FormatNeededError` (a `SyncError`, `.options`), another value than `parsed.format_options` a `SyncError`;
+  `StagedSync.format_options` then holds the choices (else `()`). An existing deck builds with its own format (also
+  when its hero is no longer legal in it), a card list txt states it. Matchup import builds with the deck's format.
+  Until plan 5 of #40, `ui.services.stage_sync` passes the first option.
 - Sync rules: the review drops the importer's `NEW_CARD`/`COUNT_CHANGED` split notes (the diff repeats them).
   A registration-pdf-only sync never changes the Fabrary name or format; a hero change clears the stored loadout choice; a final decklist equal to
   the last approved one adds no version. A loadout choice must make `derive_default` equip exactly the chosen

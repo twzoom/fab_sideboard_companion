@@ -306,7 +306,7 @@ def stage_matchup_import(
         )
         raise MatchupImportError([msg])
     try:
-        matchups = build_deck(database, parsed).matchups
+        matchups = build_deck(database, parsed, fmt=loaded.deck.format).matchups
     except ImportFailedError as error:
         raise MatchupImportError(error.problems) from error
     stored = plans.list_matchups(session, loaded.deck)

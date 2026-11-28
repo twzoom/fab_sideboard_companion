@@ -25,10 +25,11 @@ impersonating the website.
   Fabrary deck). The card list txt's name is stored as the deck's Fabrary name; the deck's own name starts as it
   and a sync never changes the own name.
 - One import box takes a card list txt, a decklist registration pdf, or both, told apart by content. Either export alone is enough.
-  Decklist registration pdf only: the deck name defaults to the hero's name and the format is inferred from the hero's legality,
-  ignoring bans (no hero is legal in both CC and SAGE; a SAGE-banned hero maps to SAGE); a hero legal in neither
-  (e.g. a Living Legend) or both fails the import, naming the hero and suggesting the card list txt. The "white or
-  red" column and cut names are resolved with card data (see below).
+  Decklist registration pdf only: the deck name defaults to the hero's name. A sync keeps the deck's format. A new
+  deck takes the one format the hero is legal in, ignoring bans (`hero_formats`; a SAGE-banned hero maps to SAGE, a
+  Living Legend to LL); a hero legal in several formats (CC and LL) or in none leaves the format open, and the user
+  picks it from `format_options` (the legal ones, else every format). The "white or red" column and cut names are
+  resolved with card data (see below).
 - Card list txt and decklist registration pdf together whose decklists differ (`compare_decklists`): the import stops and asks for new exports.
 - Import target (the import box is the only entry point; the open deck never decides): exactly one saved deck
   with the export's hero holding the export's link is synced without asking; with two or more, the user chooses
@@ -81,6 +82,7 @@ See the full deck @ https://fabrary.net/decks/01ARZ3NDEKTSV4RRFFQ69G5FAV
   are sideboard.
 - Silver Age exports (`tests/fixtures/fabrary/sage.txt`, hero Fai) read exactly `Format: Silver Age`
   (confirmed). Card names can contain colons (`Art of the Dragon: Fire`).
+- Living Legend exports read exactly `Format: Living Legend` (`cases/dromai.txt`).
 - Parser: `importers/fabrary/text.py` (`parse_text_export`, `check_cards`, `parse_deck_link`). A card line
   without a color is white; whether that is ambiguous (the card only exists pitched) is checked against card
   data by `check_cards`. Duplicate lines are merged with a warning.
@@ -333,4 +335,7 @@ Kept in case Fabrary grants access later.
   never from the parser), matchup count, or an expected error substring. `test_fabrary_cases.py` imports every case
   through the facade; cases that fail today are listed once in its `XFAILS` table (strict, with the cause). To add a
   case: copy the files in, run the privacy tests (they discover every PDF and txt), write the expected file. Matchup
-  names and notes are the owner's own text and are not checked.
+  names and notes are the owner's own text and are not checked. A `pdf` outcome whose format is open gives
+  `"format": null` with `format_options`.
+- `cases/dromai.txt` and `cases/dromai_decklist_only.pdf` are a Living Legend deck (Dromai, Ash Artist, 80 cards, no
+  matchups): the PDF alone infers LL.

@@ -142,7 +142,7 @@ def record_path(wt: Path) -> Path:
 
 
 def cmd_test(root: Path, number: int) -> str:
-    """Run the full suite in the worktree and record the head SHA on success."""
+    """Run the full suite in parallel in the worktree; record the head SHA on success."""
     wt = worktree(root, number)
     require_clean(wt)
     record = record_path(wt)
@@ -152,7 +152,10 @@ def cmd_test(root: Path, number: int) -> str:
     ).strip()
     run(
         "full suite",
-        ["uv", "run", "--directory", str(wt), "pytest", "-m", "slow or not slow", "-q"],
+        [
+            *("uv", "run", "--directory", str(wt), "pytest"),
+            *("-m", "slow or not slow", "-n", "auto", "-q"),
+        ],
         env={"FAB_REQUIRE_CARD_DATA": "1"},
         prefer_stdout=True,
     )

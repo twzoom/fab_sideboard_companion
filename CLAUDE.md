@@ -46,8 +46,8 @@ asks before each issue.
    (`uv run pytest tests/store/test_repo.py -m "slow or not slow" -q`). New behavior gets tests, bug fixes get
    regression tests.
 3. Once per issue, before the push, with the card data installed (`scripts/fetch_cards.py`; CI can't fetch it, see
-   below): the full suite, `FAB_REQUIRE_CARD_DATA=1 uv run pytest -m "slow or not slow"` (missing data fails, not
-   skips). CI runs everything else on push, on 3.15.2.
+   below): the full suite, `FAB_REQUIRE_CARD_DATA=1 uv run pytest -m "slow or not slow" -n auto` (missing data
+   fails, not skips; `docs/testing.md`). CI runs everything else on push, on 3.15.2.
 4. Update docs after major changes: `docs/README.md` for public APIs/setup/structure; new rules and gotchas go below or
    in the subsystem's `CLAUDE.md`. Keep all of these files under 200 lines.
 
@@ -60,8 +60,8 @@ asks before each issue.
 
 ## Commands
 
-- `uv run pytest -m "slow or not slow"` — full suite; `--cov` for coverage (target ≥ 85%);
-  `uv run pytest -m "not slow" -x -q` — fast tests (the pre-commit hook)
+- `uv run pytest -m "slow or not slow" -n auto` — full suite, in parallel (pytest-xdist); `--cov` for coverage
+  (target ≥ 85%); `uv run pytest -m "not slow" -x -q` — fast tests (the pre-commit hook, serial)
 - `uv run typos` — spell check; `uv run prek run --all-files` — all hooks (same as CI)
 - `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py` — the app (DB: `FAB_SIDEBOARD_DB`);
   `-- --test-db` uses a fresh, empty temp database per start

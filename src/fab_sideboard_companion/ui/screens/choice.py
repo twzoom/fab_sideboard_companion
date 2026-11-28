@@ -4,12 +4,12 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
-from fab_sideboard_companion.changes.sync import NEW_DECK, ChoiceReason
+from fab_sideboard_companion.changes.sync_target import NEW_DECK, ChoiceReason
 from fab_sideboard_companion.ui import flow, services, state
 from fab_sideboard_companion.ui.screens.common import deck_url, label, plain
 
 if TYPE_CHECKING:
-    from fab_sideboard_companion.changes.sync import DeckChoice
+    from fab_sideboard_companion.changes.sync_target import DeckChoice
     from fab_sideboard_companion.domain.enums import Format
     from fab_sideboard_companion.ui.models import ParsedSummary
 

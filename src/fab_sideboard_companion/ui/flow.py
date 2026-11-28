@@ -10,13 +10,12 @@ from fab_sideboard_companion.changes.matchup_import import (
     MatchupImportError,
     StaleMatchupImportError,
 )
-from fab_sideboard_companion.changes.sync import (
-    NEW_DECK,
-    DeckChoice,
+from fab_sideboard_companion.changes.sync_stage import (
     FormatNeededError,
     StaleSyncError,
     SyncError,
 )
+from fab_sideboard_companion.changes.sync_target import NEW_DECK, DeckChoice
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.importers import ImportFailedError, ParsedExports
 from fab_sideboard_companion.ui import services, state, views
@@ -24,7 +23,8 @@ from fab_sideboard_companion.ui.state import Flash, Page
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.changes.matchup_import import StagedMatchupImport
-    from fab_sideboard_companion.changes.sync import StagedSync, SyncTarget
+    from fab_sideboard_companion.changes.sync_stage import StagedSync
+    from fab_sideboard_companion.changes.sync_target import SyncTarget
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import Format, PdfSplitMode

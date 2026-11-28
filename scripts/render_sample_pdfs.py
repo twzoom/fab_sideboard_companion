@@ -27,12 +27,9 @@ from fab_sideboard_companion.cards.database import (
     CardDataMissingError,
     installed_version,
 )
-from fab_sideboard_companion.changes.sync import (
-    NEW_DECK,
-    SyncTarget,
-    confirm_sync,
-    stage_sync,
-)
+from fab_sideboard_companion.changes.sync_confirm import confirm_sync
+from fab_sideboard_companion.changes.sync_stage import stage_sync
+from fab_sideboard_companion.changes.sync_target import NEW_DECK, SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import (
     EquipZone,

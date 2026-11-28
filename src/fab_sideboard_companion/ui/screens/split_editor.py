@@ -10,7 +10,7 @@ from fab_sideboard_companion.ui.models import SplitRow
 from fab_sideboard_companion.ui.screens.common import card_md
 
 if TYPE_CHECKING:
-    from fab_sideboard_companion.changes.sync import StagedSync
+    from fab_sideboard_companion.changes.sync_stage import StagedSync
     from fab_sideboard_companion.domain.decklist import DeckList
 
 _ROW_WIDTHS = [5, 1.2, 1, 1, 1.2, 1]

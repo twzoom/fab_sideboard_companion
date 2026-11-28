@@ -10,7 +10,8 @@ Loaded when working in `changes/` (decklist diff, sync service, card update). Al
   cross-pair changes appear only when the old version is rebuilt with its OLD card data: after a card-DB update
   `latest_version` raises on a stored card that no longer fits and `load_latest` leaves it out, so don't expect them.
   `human_summary()` is `()` when nothing changed; the UI shows its own "No changes".
-- Sync (`changes/sync.py`): parse → `pick_target` → `stage_sync` (saves nothing) → `confirm_sync(session,
+- Sync (`changes/sync_target.py`, `sync_stage.py`, `sync_confirm.py`; imports run only confirm → stage → target):
+  parse → `pick_target` → `stage_sync` (saves nothing) → `confirm_sync(session,
   database, staged, ...)` (one caller-owned transaction, never commits). Keep `SyncTarget`/`DeckChoice`/`StagedSync`
   (deck ids, no ORM rows) across reruns and drop the stage after a confirm (a second confirm is
   stale or a harmless no-op). `confirm_sync` runs every check

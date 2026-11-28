@@ -99,9 +99,9 @@ Decks live in one SQLite file, `library.db`, in the OS user data folder (on Wind
 older file is copied to `library.db.<UTC timestamp>.bak` next to it, then upgraded. `uv run alembic current`
 and `uv run alembic upgrade head` use the same location (point the env var at a temp file when experimenting).
 Code reads and writes decks and their versions through `store.repo` (functions take a session; the caller commits).
-Imports and syncs go through `changes.sync`: `pick_target` (the deck holding the export's link, else the user
-picks "new deck" or a deck with the same hero), then `stage_sync` (a review, nothing saved; `fmt=` answers a
-`FormatNeededError`), then `confirm_sync` (writes in the caller's transaction). `store.repo.delete_deck` deletes a
+Imports and syncs go through `changes`: `sync_target.pick_target` (the deck holding the export's link, else the user
+picks "new deck" or a deck with the same hero), then `sync_stage.stage_sync` (a review, nothing saved; `fmt=` answers a
+`FormatNeededError`), then `sync_confirm.confirm_sync` (caller's transaction). `store.repo.delete_deck` deletes a
 deck with everything stored for it; deck ids are never reused (a migration recreating the table keeps its sequence).
 New card data goes through `changes.card_update`: `apply_card_data(session, cards, load_old=..., today=...)` moves
 every deck, `pending_summary`/`dismiss_summary` hold the summary until dismissed, `summary_lines` is its text.

@@ -702,7 +702,9 @@ class PlaywrightDriver:
         """Give the uploader ``path`` and wait until it shows the file."""
         with driver_errors(str(target)):
             self._element(target, "upload").set_input_files(path)
-            shown = self._page.locator(FILE_NAME).filter(has_text=path.name)
+            # A long name is shown shortened; the title holds it whole.
+            titled = self._page.get_by_title(path.name, exact=True)
+            shown = self._page.locator(FILE_NAME).and_(titled)
             shown.filter(visible=True).first.wait_for(state="visible")
             self._page.locator(UPLOAD_SPINNER).first.wait_for(state="hidden")
 

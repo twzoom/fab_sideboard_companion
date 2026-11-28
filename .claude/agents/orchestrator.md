@@ -43,6 +43,8 @@ owner asks. One issue at a time unless the owner says otherwise.
    - `QUESTION`: ask the owner in one round and post the answer on the issue. If it changes later plans, spawn a fresh
      planner for a mid-issue revision first. Then SendMessage the runner to read the answer there.
    - `FAILED`: as above.
+   - `IN_PROGRESS`: not a failure, nothing to ask the owner; wait for the runner to resume. If it stops with no
+     background work left and no final report, SendMessage it to continue and to answer with SendMessage.
    - `DONE`: update the queue and tell the owner (merged, or for review: the PR link plus the clickable review app
      link, see step 4). Pass on its agent check line (UI or PDF changes) and why a PR was relabeled.
    Never override the planner's or runner's model unless the owner asks.

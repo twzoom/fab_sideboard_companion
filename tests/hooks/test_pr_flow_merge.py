@@ -131,27 +131,72 @@ def test_merge_refuses_stale_suite_record(
     assert not fake.ran("gh pr merge")
 
 
-def test_merge_allows_ui_and_template_changes(
+UI_DIFF = (
+    "src/fab_sideboard_companion/ui/app.py\n"
+    "src/fab_sideboard_companion/pdf/templates/a.html\n"
+)
+
+
+def write_check_record(root: Path, head: str) -> None:
+    record = json.dumps({"head": head, "note": "ok"})
+    (root / "gitdir" / "fab-ui-check-ok").write_text(record, encoding="utf-8")
+
+
+def assert_refused_for_ui_check(fake: Fake, result: tuple[int, str]) -> None:
+    code, message = result
+    assert code == 1
+    assert message == (
+        f"merge failed: PR #12 needs the agent UI check at {HEAD[:8]}: "
+        "run check/checked, then ship again"
+    )
+    assert not fake.ran("gh pr checks")
+    assert not fake.ran("gh pr merge")
+
+
+def test_merge_refuses_ui_change_without_check(
     fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
-    fake.on(
-        "gh pr diff",
-        out="src/fab_sideboard_companion/ui/app.py\n"
-        "src/fab_sideboard_companion/pdf/templates/a.html\n",
-    )
+    fake.on("diff --name-only", out=UI_DIFF)
+    assert_refused_for_ui_check(fake, run_cmd("merge", "7"))
+
+
+def test_merge_refuses_stale_check_record(
+    root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("diff --name-only", out=UI_DIFF)
+    write_check_record(root, "f" * 40)
+    assert_refused_for_ui_check(fake, run_cmd("merge", "7"))
+
+
+def test_merge_refuses_check_record_for_unpushed_head(
+    root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    local = "f" * 40
+    fake.on("diff --name-only", out=UI_DIFF)
+    fake.on("rev-parse HEAD", out=f"{local}\n")
+    write_check_record(root, local)
+    assert_refused_for_ui_check(fake, run_cmd("merge", "7"))
+
+
+def test_merge_with_matching_check_record_merges(
+    root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("diff --name-only", out=UI_DIFF)
+    write_check_record(root, HEAD)
     fake.then("gh pr list", (0, pr_json(), ""), (0, pr_json("MERGED"), ""))
     code, _message = run_cmd("merge", "7")
     assert code == 0
     assert fake.ran("gh pr merge 12 --squash")
 
 
-def test_merge_does_not_read_the_diff(
+def test_merge_without_ui_change_needs_no_record(
     fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
+    fake.on("diff --name-only", out="src/fab_sideboard_companion/domain/loadout.py\n")
     fake.then("gh pr list", (0, pr_json(), ""), (0, pr_json("MERGED"), ""))
     code, _message = run_cmd("merge", "7")
     assert code == 0
-    assert not fake.ran("gh pr diff")
+    assert fake.ran("gh pr merge 12 --squash")
 
 
 def test_merge_refuses_failed_checks(

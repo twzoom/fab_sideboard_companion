@@ -45,6 +45,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-recording>=0.15.0",
+    "pytest-xdist>=3.8.0",
     "ruff>=0.17.6",
     "syrupy>=7.0.2",
     "typos>=1.52.2",
@@ -106,6 +107,10 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 ]
 "scripts/*.py" = [
     "INP001", # standalone maintenance scripts, run with `uv run python scripts/...`
+]
+"scripts/check.py" = [
+    "S603", # runs git and uv with fixed argument lists plus the changed file paths
+    "S607", # git and uv resolved from PATH on purpose
 ]
 "scripts/setup_pango.py" = [
     "S603", # runs the downloaded MSYS2's bash with fixed argument lists

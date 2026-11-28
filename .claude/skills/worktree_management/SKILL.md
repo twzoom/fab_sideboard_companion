@@ -10,20 +10,30 @@ never stash, reset, commit or switch branches there. Never `cd` into a worktree.
 
 With `<n>` the issue number and `<slug>` a few words of its title:
 
+If the issue builds on an unmerged PR, ask the owner first: wait for the merge, or branch from that PR's branch
+instead of `origin/main` (the PR then targets that branch and is `merge:manual`).
+
+```
+uv run --no-project .claude/scripts/pr_flow.py start <n> <slug>
+```
+
+It fetches, creates `.claude/worktrees/<n>` on `issue/<n>-<slug>` from `origin/main`, copies the card data (not in git)
+from the main checkout and runs `uv sync --all-extras` there. The slug is lowercase words joined by `-`. It fails when
+the worktree or an `issue/<n>-*` branch already exists, or the main checkout has no card data.
+
+For a stacked branch, set it up by hand:
+
 ```
 git fetch origin
-git worktree add .claude/worktrees/<n> -b issue/<n>-<slug> origin/main
+git worktree add .claude/worktrees/<n> -b issue/<n>-<slug> origin/<parent branch>
 ```
 
-If the issue builds on an unmerged PR, ask the owner: wait for the merge, or branch from that PR's branch instead
-of `origin/main` (the PR then targets that branch and is `merge:manual`).
-
-Then set it up: copy the card data, which isn't in git (`data/cards/VERSION` and the folder it names, from the main
-checkout into the worktree's `data/cards/`), and run `uv --directory .claude/worktrees/<n> sync --all-extras`.
+Then copy the card data (`data/cards/VERSION` and the folder it names, from the main checkout into the worktree's
+`data/cards/`) and run `uv --directory .claude/worktrees/<n> sync --all-extras`.
 
 ## remove
 
-`pr_flow merge` does this itself for `merge:auto`. Otherwise, once the PR is merged:
+`pr_flow ship` and `merge` do this themselves for `merge:auto`. Otherwise, once the PR is merged:
 
 ```
 uv run --no-project .claude/scripts/pr_flow.py cleanup <n>

@@ -22,6 +22,9 @@ privacy or visible UI (screens, wording, printed layout).
   breaks, and the format hook only runs on Write and Edit.
 - Follow `CLAUDE.md`'s mandatory steps. Don't dodge a lint rule; a test-only exception goes in `pyproject.toml`
   per-file-ignores with a reason.
+- Lint and test with `cd <worktree> && uv run python scripts/check.py`, not hand-built commands, always in the
+  foreground with `timeout` 600000 (a selection with slow tests exceeds the 120 s default). Pick the tests by hand for
+  files it lists under "no tests for". Run the full suite only when the plan asks, with `--full`.
 - Given a review file: fix its BLOCKING and MINOR findings (no NITs) in one commit, before starting the plan if it is
   from an earlier one. A finding you disagree with: leave it and say why.
 - One commit per plan, plus one per fix round. Stage only your own files. Write the message to a scratchpad file and

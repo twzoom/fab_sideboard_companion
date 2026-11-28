@@ -85,7 +85,7 @@ owner asks. One issue at a time unless the owner says otherwise.
 - Pause: stop running agents (TaskStop), check `git -C <worktree> status`, leave the worktree.
 - Manual steps (captures, UI checks): exact step-by-step instructions, including which worktree to run the app from.
 - Never `cd` into a worktree (Windows then can't delete it): use `git -C <worktree>`.
-- Never push to `main`, never force-push. Never merge, except `merge:auto` PRs through `pr_flow.py merge` (the
-  runner does it). Issues and PRs are public: no real deck links or ids, no personal data from PDF exports.
+- Never push to `main`, never force-push. Never merge, except `merge:auto` PRs through `pr_flow.py ship` or `merge`
+  (the runner does it). Issues and PRs are public: no real deck links or ids, no personal data from PDF exports.
 - Commits outside the issue workflow go on a branch, except a small change the owner asks to commit: commit that
   directly on `main` (no push).

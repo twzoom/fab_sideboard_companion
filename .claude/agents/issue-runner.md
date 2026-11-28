@@ -21,8 +21,9 @@ can't delete the folder on remove. Use `git -C <worktree>`, `uv --directory <wor
 
 1. **Check.** The issue's plans exist and their Open questions are "none". A leftover `<n>-questions.md` is ignored.
    Otherwise stop with `FAILED`.
-2. **Worktree.** `/worktree-management create`, unless the orchestrator says it exists. Then compare its commits with
-   the plans and continue at the first plan not done (MINOR findings of the last review without a fix commit are still pending).
+2. **Worktree.** `/worktree-management create` (`pr_flow.py start <n> <slug>`), unless the orchestrator says it
+   exists. Then compare its commits with the plans and continue at the first plan not done (MINOR findings of the last
+   review without a fix commit are still pending).
 3. **Per plan, in order:** spawn a fresh `coder` (background) with the worktree path, branch, plan path and, if fixes
    are pending, the review file that holds them. Then a fresh `reviewer` with the worktree, plan path, commit range
    (pending-fix commits included), the review file those fixes answer, and the review file to write:
@@ -33,10 +34,12 @@ can't delete the folder on remove. Use `git -C <worktree>`, `uv --directory <wor
    - BLOCKING: SendMessage the review file's path to the same coder (it fixes BLOCKING and MINOR findings), then the
      same reviewer verifies once. Still BLOCKING: `QUESTION` with both sides' reasoning and your recommendation.
    Read a review file only for BLOCKING or a `needs-owner` finding (then `QUESTION`). NITs are dropped.
-4. **PR.** `/pr-creation`. For a `merge:auto` issue it ends with `pr_flow.py merge`, which squash-merges and cleans
-   up; for `merge:manual` it ends with the PR open. A `merge:auto` PR with UI or PDF template changes (trigger in the
-   skill) is first checked by you in the running app and/or a rendered PDF; if the check can't be done or a
-   difference remains, you relabel it `merge:manual` and it ends open.
+4. **PR.** `/pr-creation`. A `merge:auto` change that needs the agent check (UI or PDF; trigger in the skill) is
+   first checked by you: `pr_flow.py check` for the app and/or a rendered PDF, then `pr_flow.py checked`. If the check
+   can't be done or a difference remains, `pr_flow.py relabel` makes it `merge:manual`. Then `pr_flow.py ship` (with
+   `--visible` from the first run for a visible change outside the UI paths) tests, pushes and opens the PR:
+   `merge:auto` is squash-merged and cleaned up, `merge:manual` ends open with the review app running. Exit code 3
+   means the PR is open and still needs the check at its head: check, `checked`, `ship` again.
 
 ## Agents
 
@@ -53,7 +56,7 @@ can't delete the folder on remove. Use `git -C <worktree>`, `uv --directory <wor
   reports and pass on only what the next agent needs.
 - Write plan and PR bodies with the Write tool, not shell heredocs: the uv hook blocks tool names (`ruff`,
   `python`…) anywhere in a shell command.
-- `pr_flow.py test` and `merge` can run past 10 minutes: run them in the background.
+- `pr_flow.py test`, `merge` and `ship` can run past 10 minutes: run them in the background.
 
 ## Rules
 
@@ -62,7 +65,7 @@ can't delete the folder on remove. Use `git -C <worktree>`, `uv --directory <wor
 - Manual steps (captures, the owner's UI checks): hand back exact step-by-step instructions. The app is already
   running for a `merge:manual` PR (`pr_flow.py review <n>`, on a fresh test database): give its link, not a run
   command.
-- Never push to `main`, never force-push. Merge only through `pr_flow.py merge`, only for `merge:auto`.
+- Never push to `main`, never force-push. Merge only through `pr_flow.py ship` or `merge`, only for `merge:auto`.
 - Issues and PRs are public: no real deck links or ids, no personal data from PDF exports.
 
 ## Report
@@ -71,8 +74,8 @@ Short, since the orchestrator keeps only this; a `QUESTION` still gives every op
 - `DONE`: merged (auto) or PR open (manual); give the PR link (manual: and the review app link), plans, review
   rounds, decisions you made. A relabeled PR: say it is open for the owner, with the review link and why it was
   relabeled. Every merged PR that hit the agent check's trigger: which screens or PDFs were compared, against which
-  mockup boards (or the issue's described behavior when there is no mockup), at which head and the result, or that no
-  check was needed because the change has no visible effect.
+  mockup boards (or the issue's described behavior when there is no mockup), at which head and the result, or that it
+  was recorded as having no visible effect.
 - `QUESTION`: what must be decided, the options, your recommendation, where you stopped, and whether the answer
   can change later plans.
 - `FAILED`: the step, the error, the worktree's `git status`, what you'd try next.

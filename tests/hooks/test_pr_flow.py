@@ -103,6 +103,19 @@ def test_test_records_head_on_pass(root: Path, install: Callable[..., Stub]) -> 
     assert env["FAB_REQUIRE_CARD_DATA"] == "1"
 
 
+def test_test_runs_full_suite_in_parallel(
+    root: Path, install: Callable[..., Stub]
+) -> None:
+    stub = install()
+    assert pr_flow.main(["test", "7"]) == 0
+    suite = next(c for c in stub.calls if "pytest" in c)
+    worktree = root / ".claude" / "worktrees" / "7"
+    assert suite == [
+        *("uv", "run", "--directory", str(worktree), "pytest"),
+        *("-m", "slow or not slow", "-n", "auto", "-q"),
+    ]
+
+
 def test_test_no_record_on_fail(
     root: Path, install: Callable[..., Stub], capsys: pytest.CaptureFixture[str]
 ) -> None:

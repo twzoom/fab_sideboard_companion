@@ -27,7 +27,8 @@ first, then every changed file's diff, a few files at a time. Cover all of them.
 - Scope: nothing beyond the plan, nothing in the plan missing
 - Maintainability
 
-Run only the tests for the changed modules (`-q --tb=short`). The coder ran the rest. Batch independent reads and
+Don't pick tests by hand: run `cd <worktree> && uv run python scripts/check.py --no-fix --base <range base>` with
+`timeout` 600000 (ruff, pyrefly, typos and the changed files' tests; it writes nothing). Batch independent reads and
 searches in one turn; read files and `docs/spec.md` by section.
 
 Never end your turn before your report is ready: run every command in the foreground, never with `run_in_background`

@@ -1,0 +1,456 @@
+"""Tests for the check command (git and the tools are stubbed)."""
+
+import importlib.util
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+SCRIPT = Path(__file__).parents[2] / "scripts" / "check.py"
+_spec = importlib.util.spec_from_file_location("check", SCRIPT)
+assert _spec is not None
+assert _spec.loader is not None
+check = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(check)
+
+SRC = "src/fab_sideboard_companion"
+
+
+def _tree(root: Path, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def _selected(root: Path, *changed: str) -> list[str]:
+    return [path.as_posix() for path in check.select_tests(root, changed).tests]
+
+
+def test_select_maps_module_to_tests(tmp_path: Path) -> None:
+    _tree(
+        tmp_path,
+        {
+            f"{SRC}/pdf/render.py": "",
+            "tests/pdf/test_render.py": "",
+            "tests/pdf/test_render_long.py": "",
+            "tests/pdf/test_sheet.py": "",
+            "tests/store/test_render.py": "",
+        },
+    )
+    assert _selected(tmp_path, f"{SRC}/pdf/render.py") == [
+        "tests/pdf/test_render.py",
+        "tests/pdf/test_render_long.py",
+    ]
+
+
+def test_select_nested_package(tmp_path: Path) -> None:
+    _tree(
+        tmp_path,
+        {
+            "tests/importers/test_fabrary_text.py": "",
+            "tests/importers/test_fabrary_pdf.py": "",
+            "tests/importers/test_importers.py": "",
+            "tests/ui/test_screens_decks.py": "",
+        },
+    )
+    assert _selected(tmp_path, f"{SRC}/importers/fabrary/text.py") == [
+        "tests/importers/test_fabrary_text.py"
+    ]
+    assert _selected(tmp_path, f"{SRC}/importers/fabrary/__init__.py") == [
+        "tests/importers/test_fabrary_pdf.py",
+        "tests/importers/test_fabrary_text.py",
+    ]
+    assert _selected(tmp_path, f"{SRC}/importers/__init__.py") == [
+        "tests/importers/test_importers.py"
+    ]
+    assert _selected(tmp_path, f"{SRC}/ui/screens/decks.py") == [
+        "tests/ui/test_screens_decks.py"
+    ]
+
+
+def test_select_scripts_and_hooks(tmp_path: Path) -> None:
+    _tree(
+        tmp_path,
+        {
+            "tests/scripts/test_fetch_cards.py": "",
+            "tests/hooks/test_pr_flow.py": "",
+            "tests/hooks/test_pr_flow_merge.py": "",
+            "tests/hooks/test_enforce_uv.py": "",
+            "tests/hooks/test_statusline.py": "",
+        },
+    )
+    assert _selected(tmp_path, "scripts/fetch_cards.py") == [
+        "tests/scripts/test_fetch_cards.py"
+    ]
+    assert _selected(tmp_path, ".claude/scripts/pr_flow.py") == [
+        "tests/hooks/test_pr_flow.py",
+        "tests/hooks/test_pr_flow_merge.py",
+    ]
+    assert _selected(
+        tmp_path, ".claude/hooks/enforce_uv.py", ".claude/statusline.py"
+    ) == ["tests/hooks/test_enforce_uv.py", "tests/hooks/test_statusline.py"]
+
+
+def test_select_changed_tests(tmp_path: Path) -> None:
+    _tree(tmp_path, {"tests/store/test_b.py": "", "tests/store/test_a.py": ""})
+    changed = ["tests/store/test_b.py", "tests/store/test_a.py"]
+    assert _selected(tmp_path, *changed, *changed, "tests/store/test_gone.py") == [
+        "tests/store/test_a.py",
+        "tests/store/test_b.py",
+    ]
+    assert check.select_tests(tmp_path, ["tests/store/test_gone.py"]).untested == []
+
+
+def test_select_importers_of_changed_module(tmp_path: Path) -> None:
+    _tree(
+        tmp_path,
+        {
+            "tests/a/test_plain.py": "import fab_sideboard_companion.domain.cards\n",
+            "tests/a/test_from.py": (
+                "from fab_sideboard_companion.domain.cards import Card\n"
+            ),
+            "tests/a/test_name.py": "from fab_sideboard_companion.domain import cards\n",
+            "tests/a/test_other.py": (
+                "from fab_sideboard_companion.domain import flags\n"
+            ),
+            "tests/a/test_script.py": "from scripts import fetch_cards\n",
+            "tests/a/test_helper.py": "from tests.factories import card\n",
+            "tests/a/test_pdf.py": "from tests.pdf import pdf_checks\n",
+        },
+    )
+    assert _selected(tmp_path, f"{SRC}/domain/cards.py") == [
+        "tests/a/test_from.py",
+        "tests/a/test_name.py",
+        "tests/a/test_plain.py",
+    ]
+    assert _selected(tmp_path, "scripts/fetch_cards.py") == ["tests/a/test_script.py"]
+    assert _selected(tmp_path, "tests/factories.py") == ["tests/a/test_helper.py"]
+    assert _selected(tmp_path, "tests/pdf/pdf_checks.py") == ["tests/a/test_pdf.py"]
+
+
+def test_select_importers_with_parenthesized_import(tmp_path: Path) -> None:
+    text = (
+        "def test_x() -> None:\n"
+        "    from fab_sideboard_companion.domain import (\n"
+        "        flags,\n"
+        "        cards,\n"
+        "    )\n"
+    )
+    _tree(tmp_path, {"tests/a/test_multi.py": text})
+    assert _selected(tmp_path, f"{SRC}/domain/cards.py") == ["tests/a/test_multi.py"]
+
+
+def test_select_conftest_folder(tmp_path: Path) -> None:
+    _tree(
+        tmp_path,
+        {
+            "tests/ui/conftest.py": "",
+            "tests/ui/test_a.py": "",
+            "tests/ui/sub/test_b.py": "",
+            "tests/store/test_c.py": "",
+        },
+    )
+    assert _selected(tmp_path, "tests/ui/conftest.py") == [
+        "tests/ui/sub/test_b.py",
+        "tests/ui/test_a.py",
+    ]
+
+
+def test_select_deleted_module_still_selects_tests(tmp_path: Path) -> None:
+    _tree(
+        tmp_path,
+        {
+            "tests/domain/test_gone.py": "",
+            "tests/a/test_user.py": "import fab_sideboard_companion.domain.gone\n",
+        },
+    )
+    assert _selected(tmp_path, f"{SRC}/domain/gone.py") == [
+        "tests/a/test_user.py",
+        "tests/domain/test_gone.py",
+    ]
+
+
+def test_select_reports_files_without_tests(tmp_path: Path) -> None:
+    _tree(tmp_path, {"tests/domain/test_cards.py": ""})
+    untested = [
+        f"{SRC}/pdf/templates/sheet.html",
+        f"{SRC}/store/migrations/script.py.mako",
+        f"{SRC}/ui/screens/x.py",
+    ]
+    changed = [*untested, f"{SRC}/domain/cards.py", "docs/README.md"]
+    selection = check.select_tests(tmp_path, changed)
+    assert [path.as_posix() for path in selection.untested] == untested
+
+
+def _git(
+    root: Path, listings: dict[str, list[str]] | None = None
+) -> Callable[[Path, list[str]], str]:
+    """Stub git; `listings` maps committed/staged/unstaged/untracked to paths."""
+    listings = listings or {}
+
+    def git(cwd: Path, args: list[str]) -> str:
+        if args[0] == "rev-parse":
+            return f"{root.as_posix()}\n"
+        if args[0] == "merge-base":
+            return "abc123\n"
+        if args[0] == "ls-files":
+            key = "all" if "--cached" in args else "untracked"
+        elif "--cached" in args:
+            key = "staged"
+        else:
+            key = "committed" if "abc123" in args else "unstaged"
+        return "".join(f"{path}\0" for path in listings.get(key, []))
+
+    return git
+
+
+class Tools:
+    """Stubbed tool calls: record them and return the configured results."""
+
+    def __init__(self, **results: tuple[int, str]) -> None:
+        """Take a (code, output) pair per tool name; others succeed silently."""
+        self.results = results
+        self.commands: list[list[str]] = []
+        self.envs: dict[str, dict[str, str]] = {}
+
+    def __call__(
+        self, root: Path, command: list[str], env: dict[str, str]
+    ) -> tuple[int, str]:
+        """Stand in for `check.run_tool`."""
+        self.commands.append(command)
+        tool = command[2]
+        self.envs[tool] = env
+        return check.Result(*self.results.get(tool, (0, "")))
+
+    def command(self, *start: str) -> list[str]:
+        """Return the first call of `uv run <start...>`."""
+        wanted = ["uv", "run", *start]
+        return next(x for x in self.commands if x[: len(wanted)] == wanted)
+
+
+def _changed_module(root: Path) -> Callable[[Path, list[str]], str]:
+    _tree(root, {f"{SRC}/domain/cards.py": "", "tests/domain/test_cards.py": ""})
+    return _git(root, {"unstaged": [f"{SRC}/domain/cards.py"]})
+
+
+def test_changed_files_combines_committed_staged_unstaged_untracked(
+    tmp_path: Path,
+) -> None:
+    _tree(tmp_path, {"a.py": "", "b.py": "", "c.py": "", "d.py": ""})
+    stub = _git(
+        tmp_path,
+        {
+            "committed": ["a.py", "old.py"],
+            "staged": ["b.py", "a.py"],
+            "unstaged": ["c.py"],
+            "untracked": ["d.py"],
+        },
+    )
+    calls: list[list[str]] = []
+
+    def git(cwd: Path, args: list[str]) -> str:
+        calls.append(args)
+        return stub(cwd, args)
+
+    assert check.changed_files(tmp_path, "base", git) == [
+        ("a.py", False),
+        ("b.py", False),
+        ("c.py", False),
+        ("d.py", False),
+        ("old.py", True),
+    ]
+    assert calls[0] == ["merge-base", "base", "HEAD"]
+    diffs = [args for args in calls if args[0] == "diff"]
+    assert len(diffs) == 3
+    assert all("--no-renames" in args for args in diffs)
+    untracked = next(args for args in calls if args[0] == "ls-files")
+    assert "--others" in untracked
+    assert "--exclude-standard" in untracked  # ignored files are left out
+
+
+@pytest.mark.parametrize("count", [5, 6])
+def test_selection_parallel_only_above_five_files(tmp_path: Path, count: int) -> None:
+    parallel = count > 5
+    names = [f"tests/a/test_{number}.py" for number in range(count)]
+    _tree(tmp_path, dict.fromkeys(names, ""))
+    tools = Tools()
+    check.main([], git=_git(tmp_path, {"untracked": names}), run=tools)
+    command = tools.command("pytest")
+    assert (command[-2:] == ["-n", "auto"]) is parallel
+    assert ("-n" in command) is parallel
+
+
+def test_check_all_ok_prints_summary_only(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tools = Tools(
+        ruff=(0, "All checks passed!"),
+        pytest=(0, "....\n4 passed, 2 warnings in 1.20s\n"),
+    )
+    assert check.main([], git=_changed_module(tmp_path), run=tools) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "ruff: ok",
+        "pyrefly: ok",
+        "typos: ok",
+        "tests: 4 passed (1 file)",
+        "check: ok",
+    ]
+    assert tools.command("pytest") == [
+        "uv",
+        "run",
+        "pytest",
+        "tests/domain/test_cards.py",
+        "-m",
+        "slow or not slow",
+        "-q",
+        "--tb=short",
+    ]
+    assert tools.command("typos")[3:] == [
+        "--force-exclude",
+        f"{SRC}/domain/cards.py",
+    ]
+
+
+def test_check_counts_fixed_files_and_names_untested_ones(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    changed = [f"{SRC}/ui/screens/x.py"]
+    _tree(tmp_path, {changed[0]: "x=1\n"})
+
+    def run(root: Path, command: list[str], env: dict[str, str]) -> tuple[int, str]:
+        if command[2:4] == ["ruff", "format"]:
+            (root / changed[0]).write_text("x = 1\n", encoding="utf-8")
+        return check.Result(0, "")
+
+    assert check.main([], git=_git(tmp_path, {"staged": changed}), run=run) == 0
+    out = capsys.readouterr().out
+    assert "ruff: ok, 1 file fixed" in out
+    assert "tests: no tests selected; no tests for: ui/screens/x.py" in out
+
+
+def test_check_failing_step_exits_nonzero_and_shows_output(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    report = (
+        "..F\n=================== FAILURES ===================\n"
+        "assert 1 == 2\n1 failed, 2 passed in 0.50s\n"
+    )
+    tools = Tools(
+        pyrefly=(1, "ERROR bad type\nERROR worse type\n INFO 2 errors\n"),
+        pytest=(1, report),
+    )
+    assert check.main([], git=_changed_module(tmp_path), run=tools) == 1
+    out = capsys.readouterr().out
+    assert "pyrefly: 2 errors\nERROR bad type" in out
+    assert "tests: 1 failed, 2 passed (1 file)\n====" in out
+    assert "assert 1 == 2" in out
+    assert "..F" not in out
+    assert out.endswith("check: failed (pyrefly, tests)\n")
+
+
+def test_check_runs_all_steps_after_a_failure(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tools = Tools(
+        ruff=(1, "ruff says no"),
+        pyrefly=(1, "boom"),
+        typos=(2, "error: a misspelled word"),
+    )
+    assert check.main([], git=_changed_module(tmp_path), run=tools) == 1
+    assert [command[2] for command in tools.commands] == [
+        "ruff",
+        "ruff",
+        "pyrefly",
+        "typos",
+        "pytest",
+    ]
+    out = capsys.readouterr().out
+    assert "ruff: failed\nruff says no" in out
+    assert "pyrefly: failed\nboom" in out
+    assert "typos: 1 error\nerror: a misspelled word" in out
+    assert out.endswith("check: failed (ruff, pyrefly, typos)\n")
+
+
+def test_check_no_fix_writes_nothing(tmp_path: Path) -> None:
+    tools = Tools()
+    assert check.main(["--no-fix"], git=_changed_module(tmp_path), run=tools) == 0
+    module = f"{SRC}/domain/cards.py"
+    assert [x[2:] for x in tools.commands if x[2] == "ruff"] == [
+        ["ruff", "check", module],
+        ["ruff", "format", "--check", module],
+    ]
+
+
+def test_check_full_runs_full_suite_with_card_data(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tools = Tools(pytest=(0, "3 passed, 1 skipped in 130.00s (0:02:10)\n"))
+    assert check.main(["--full"], git=_git(tmp_path), run=tools) == 0
+    assert [x[2:] for x in tools.commands] == [
+        ["ruff", "check", "--fix", "."],
+        ["ruff", "format", "."],
+        ["pyrefly", "check"],
+        ["typos", "--force-exclude", "--hidden", "--exclude", ".git"],
+        ["pytest", "-m", "slow or not slow", "-q", "--tb=short", "-n", "auto"],
+    ]
+    assert tools.envs["pytest"] == {"FAB_REQUIRE_CARD_DATA": "1"}
+    assert "tests: 3 passed, 1 skipped\ncheck: ok" in capsys.readouterr().out
+
+
+def test_check_no_changes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    tools = Tools()
+    assert check.main([], git=_git(tmp_path), run=tools) == 0
+    assert capsys.readouterr().out == (
+        "no changed files since origin/main\ncheck: ok\n"
+    )
+    assert tools.commands == []
+
+
+def test_check_pytest_without_failure_section_shows_tail(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    report = "\n".join(f"line {number:02}" for number in range(60))
+    tools = Tools(pytest=(4, report))
+    assert check.main([], git=_changed_module(tmp_path), run=tools) == 1
+    out = capsys.readouterr().out
+    assert "tests: failed with exit code 4 (1 file)\nline 20\n" in out
+    assert "line 59" in out
+    assert "line 19" not in out
+
+
+def test_run_tool_merges_streams_adds_env_and_strips_codes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAB_INHERITED", "kept")
+    child = r"""
+import os, sys
+link = '\x1b]8;;file:///x\x1b\\name\x1b]8;;\x1b\\'
+print('\x1b[31mERROR\x1b[0m ' + link, flush=True)
+print('on stderr', file=sys.stderr, flush=True)
+print(os.environ['X'], os.environ['FAB_INHERITED'], flush=True)
+sys.stdout.buffer.write(b'bad \xff byte\n')
+sys.exit(3)
+"""
+    result = check.run_tool(tmp_path, [sys.executable, "-c", child], {"X": "1"})
+    assert result.code == 3
+    assert result.output.splitlines() == [
+        "ERROR name",
+        "on stderr",
+        "1 kept",
+        "bad � byte",
+    ]
+
+
+def test_check_git_failure_is_reported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def git(cwd: Path, args: list[str]) -> str:
+        return check.run_git(tmp_path, ["rev-parse", "--verify", "no-such-ref"])
+
+    assert check.main([], git=git, run=Tools()) == 2
+    assert "check: git failed" in capsys.readouterr().err

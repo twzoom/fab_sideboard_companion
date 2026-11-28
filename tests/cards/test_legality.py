@@ -49,7 +49,6 @@ def _fact(
     rarity: str = "common",
     kind: str = "card",
     products: tuple[str, ...] = ("Set",),
-    types: tuple[str, ...] = (),
 ) -> CardFacts:
     """Facts of a card; ``kind`` is ``card``, ``hero`` or ``young`` (hero)."""
     return CardFacts(
@@ -59,8 +58,12 @@ def _fact(
         young=kind == "young",
         rarities=frozenset({rarity}),
         products=frozenset(products),
-        types=frozenset(types),
     )
+
+
+def _typed(fact: CardFacts, *types: str) -> CardFacts:
+    """Return ``fact`` with these type slugs."""
+    return replace(fact, types=frozenset(types))
 
 
 def _data(**policy: object) -> LegalityData:
@@ -310,19 +313,19 @@ def _never_legal_facts(*products: str) -> list[CardFacts]:
 def test_pit_fighter_adjudicator_and_merchant_heroes_are_never_legal() -> None:
     """Issue #94: no format, whatever the rarity or youth."""
     excluded = [
-        _fact("Fighter", kind="hero", types=("hero", "pit-fighter")),
-        _fact("Judge", kind="hero", types=("hero", "adjudicator")),
-        _fact(
-            "Young Seller",
-            rarity="token",
-            kind="young",
-            types=("hero", "young", "merchant"),
+        _typed(_fact("Fighter", kind="hero"), "hero", "pit-fighter"),
+        _typed(_fact("Judge", kind="hero"), "hero", "adjudicator"),
+        _typed(
+            _fact("Young Seller", rarity="token", kind="young"),
+            "hero",
+            "young",
+            "merchant",
         ),
-        _fact("Seller", kind="hero", types=("hero", "merchant")),
+        _typed(_fact("Seller", kind="hero"), "hero", "merchant"),
     ]
     others = [
-        _fact("Judge's Brush", types=("adjudicator", "weapon")),
-        _fact("Plain", kind="hero", types=("hero", "guardian")),
+        _typed(_fact("Judge's Brush"), "adjudicator", "weapon"),
+        _typed(_fact("Plain", kind="hero"), "hero", "guardian"),
     ]
     result = _statuses(excluded + others, _data())
     for fact in excluded:
@@ -363,7 +366,7 @@ def test_not_legal_entry_missing_its_pitch_fails() -> None:
 
 
 def test_page_ban_on_a_never_legal_hero_is_not_legal() -> None:
-    facts = [_fact("Fighter", kind="hero", types=("hero", "pit-fighter"))]
+    facts = [_typed(_fact("Fighter", kind="hero"), "hero", "pit-fighter")]
     data = _data(cc_banned=[{"name": "Fighter"}])
     assert decide(facts, data)["Fighter-0"].cc == "not legal"
 

@@ -227,6 +227,8 @@ __marimo__/
 # scripts/fetch_cards.py at setup) and the local VERSION file naming the one in use.
 data/cards/*/
 data/cards/VERSION
+# Hand-edited legality overrides (local only; docs/card_data.md)
+/data/legality_overrides.toml
 # PyCharm: keep shared project files, ignore per-user state
 .idea/workspace.xml
 .idea/shelf/

@@ -2,6 +2,7 @@
 
 import dataclasses
 import datetime as dt
+import hashlib
 import importlib
 import subprocess
 import sys
@@ -12,7 +13,16 @@ from typing import TYPE_CHECKING
 import pytest
 from sqlmodel import delete
 
-from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.cards import database as database_module
+from fab_sideboard_companion.cards import overrides as overrides_module
+from fab_sideboard_companion.cards.database import (
+    CARD_FILE,
+    HASH_FILE,
+    LEGALITY_FILE,
+    CardDatabase,
+    card_data_version,
+    hash_file_content,
+)
 from fab_sideboard_companion.changes.matchup_import import MatchupImportError
 from fab_sideboard_companion.changes.sync import (
     NEW_DECK,
@@ -72,7 +82,7 @@ from tests.factories import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from types import SimpleNamespace
 
     from sqlalchemy import Engine
@@ -2172,3 +2182,40 @@ def test_update_card_data_passes_the_app_db(
     assert options == ["--db", str(services.db_path())]
     users = store_db.resolve_db_path()
     assert (services.db_path() == users) is ("--test-db" not in argv)
+
+
+# --- Legality overrides (#25) -----------------------------------------------------
+
+
+@pytest.fixture
+def overridden_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    """Install the sample card data and an override banning Sink Below in CC.
+
+    Yields the version.
+    """
+    fixtures = Path(__file__).parents[1] / "fixtures"
+    files = {
+        CARD_FILE: (fixtures / "cards_sample.csv").read_bytes(),
+        LEGALITY_FILE: (fixtures / "legality_sample.json").read_bytes(),
+    }
+    sums = hash_file_content(files)
+    version = card_data_version(dt.date(2026, 11, 15), hashlib.sha256(sums).hexdigest())
+    folder = tmp_path / "cards" / version
+    folder.mkdir(parents=True)
+    for name, content in (files | {HASH_FILE: sums}).items():
+        (folder / name).write_bytes(content)
+    path = tmp_path / "overrides.toml"
+    path.write_text('[[card]]\nname = "Sink Below"\ncc = "banned"\n', encoding="utf-8")
+    monkeypatch.setattr(database_module, "DEFAULT_DATA_DIR", folder.parent)
+    monkeypatch.setattr(overrides_module, "DEFAULT_OVERRIDES_FILE", path)
+    services._card_database.clear()
+    yield version
+    services._card_database.clear()
+
+
+def test_card_database_applies_overrides(overridden_data: str) -> None:
+    assert services._card_database(overridden_data).get(SINK).banned[Format.CC]
+
+
+def test_old_card_data_applies_overrides(overridden_data: str) -> None:
+    assert services.load_old_card_data(overridden_data).get(SINK).banned[Format.CC]

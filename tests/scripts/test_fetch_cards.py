@@ -12,6 +12,7 @@ import httpx
 import pytest
 from sqlalchemy.exc import OperationalError
 
+from fab_sideboard_companion.cards import overrides as overrides_module
 from fab_sideboard_companion.cards.database import (
     CARD_FILE,
     HASH_FILE,
@@ -20,6 +21,7 @@ from fab_sideboard_companion.cards.database import (
     hash_file_content,
     installed_version,
 )
+from fab_sideboard_companion.cards.overrides import LegalityOverrides
 from fab_sideboard_companion.cards.policy import POLICY_URL, PROMOS_URL
 from fab_sideboard_companion.cards.products import PRODUCTS_URL
 from fab_sideboard_companion.domain.cards import CardKey
@@ -347,7 +349,7 @@ def test_download_wraps_connection_errors(monkeypatch: pytest.MonkeyPatch) -> No
 def test_main_reports_failure(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def fail() -> tuple[str, int]:
+    def fail(**_kwargs: object) -> tuple[str, int]:
         msg = "boom"
         raise fetch_cards.FetchError(msg)
 
@@ -359,7 +361,7 @@ def test_main_reports_failure(
 def test_main_reports_version_and_card_count(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(fetch_cards, "fetch", lambda: (VERSION, 71))
+    monkeypatch.setattr(fetch_cards, "fetch", lambda **_: (VERSION, 71))
     assert fetch_cards.main([]) == 0
     assert f"{VERSION}: 71 cards" in capsys.readouterr().out
 
@@ -438,7 +440,7 @@ def test_fetch_applies_to_the_deck_library(
 def test_fetch_without_a_library_applies_nothing(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(fetch_cards, "fetch", lambda: (VERSION, 71))
+    monkeypatch.setattr(fetch_cards, "fetch", lambda **_: (VERSION, 71))
     assert fetch_cards.main([]) == 0
     path = resolve_db_path()
     assert f"No deck library at {path}; nothing to apply." in capsys.readouterr().out
@@ -474,7 +476,7 @@ def test_failed_fetch_keeps_data_and_decks(
 def test_fetch_os_error_exits_1_with_a_message(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def fail() -> tuple[str, int]:
+    def fail(**_kwargs: object) -> tuple[str, int]:
         msg = "disk full"
         raise OSError(msg)
 
@@ -521,6 +523,105 @@ def test_apply_with_nothing_to_move_prints_already_on(
     with get_session(get_engine(db_file)) as session:
         repo.set_card_data_applied(session, VERSION)
         session.commit()
-    monkeypatch.setattr(fetch_cards, "fetch", lambda: (VERSION, 71))
+    monkeypatch.setattr(fetch_cards, "fetch", lambda **_: (VERSION, 71))
     assert fetch_cards.main(["--db", str(db_file)]) == 0
     assert f"The decks are already on {VERSION}." in capsys.readouterr().out
+
+
+# --- Legality overrides -------------------------------------------------------
+
+_SINK_BELOW = '[[card]]\nname = "Sink Below"\ncc = "not legal"\n'
+_NO_SUCH_CARD = '[[card]]\nname = "Nope"\ncc = "legal"\n'
+
+
+def _write_overrides(content: str) -> None:
+    """Write the override file where the autouse fixture points."""
+    path = overrides_module.DEFAULT_OVERRIDES_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+
+def test_fetch_fails_on_override_matching_no_card(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db_file = _library(tmp_path, monkeypatch)
+    cards_dir = tmp_path / "cards"
+    folders = sorted(path.name for path in cards_dir.iterdir())
+    _fetch_newer(tmp_path, monkeypatch)
+    _write_overrides(_NO_SUCH_CARD)
+    assert fetch_cards.main(["--db", str(db_file)]) == 1
+    err = capsys.readouterr().err
+    assert "entry 1: 'Nope' matches no card" in err
+    assert str(overrides_module.DEFAULT_OVERRIDES_FILE) in err
+    assert installed_version(cards_dir) == VERSION
+    assert sorted(path.name for path in cards_dir.iterdir()) == folders
+    assert _deck_versions(db_file) == [VERSION]
+
+
+def test_fetch_fails_on_malformed_override_before_downloading(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    get = FakeGet()
+    _write_overrides("[[card]\n")
+    with pytest.raises(fetch_cards.FetchError, match="fix or remove it"):
+        _fetch(tmp_path, get)
+    _replace_fetch(monkeypatch, tmp_path, get, TODAY)
+    assert fetch_cards.main(["--no-apply"]) == 1
+    assert "fix or remove it" in capsys.readouterr().err
+    assert get.urls == []
+    assert not list(tmp_path.glob("vault-*"))
+
+
+def test_apply_to_library_loads_with_overrides(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_file = _library(tmp_path, monkeypatch)
+    _fetch_newer(tmp_path, monkeypatch)
+    _write_overrides(_SINK_BELOW)
+    loaded: list[CardDatabase] = []
+
+    def spy(
+        _session: object,
+        new: CardDatabase,
+        *,
+        load_old: Callable[[str], CardDatabase],
+        **_kwargs: object,
+    ) -> None:
+        loaded.extend([new, load_old(VERSION)])
+
+    monkeypatch.setattr(fetch_cards, "apply_card_data", spy)
+    assert fetch_cards.main(["--db", str(db_file)]) == 0
+    new, old = loaded
+    assert new.version != old.version == VERSION
+    key = CardKey("Sink Below", Pitch.RED)
+    assert not new.get(key).legality[Format.CC]
+    assert not old.get(key).legality[Format.CC]
+
+
+def test_main_loads_overrides_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    loaded: list[LegalityOverrides] = []
+    used: list[object] = []
+
+    def load() -> LegalityOverrides:
+        loaded.append(LegalityOverrides.empty())
+        return loaded[-1]
+
+    def fetch(*, overrides: LegalityOverrides) -> tuple[str, int]:
+        used.append(overrides)
+        return VERSION, 71
+
+    def apply(*args: object) -> int:
+        used.append(args[-1])
+        return 0
+
+    monkeypatch.setattr(fetch_cards, "load_default_overrides", load)
+    monkeypatch.setattr(fetch_cards, "fetch", fetch)
+    monkeypatch.setattr(fetch_cards, "apply_to_library", apply)
+    assert fetch_cards.main([]) == 0
+    assert len(loaded) == 1
+    assert len(used) == 2
+    assert all(item is loaded[0] for item in used)

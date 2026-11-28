@@ -25,6 +25,10 @@ from fab_sideboard_companion.cards.database import (
     read_hash_file,
 )
 from fab_sideboard_companion.cards.legality import LegalityError
+from fab_sideboard_companion.cards.overrides import (
+    LegalityOverride,
+    LegalityOverrides,
+)
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, Pitch
 from tests.factories import make_card
@@ -184,6 +188,16 @@ def test_load_rejects_edited_files(tmp_path: Path, name: str) -> None:
     (folder / name).write_bytes(FILES[name][:-10])
     with pytest.raises(CardDataError, match=rf"{name}: SHA-256 .*fetch_cards\.py"):
         CardDatabase.load(VERSION, base_dir=tmp_path)
+
+
+def test_load_applies_overrides(tmp_path: Path) -> None:
+    _write_card_data(tmp_path)
+    key = CardKey("Sink Below", Pitch.RED)
+    entry = LegalityOverride(name=key.name, cc="banned")
+    overrides = LegalityOverrides("my.toml", (entry,))
+    db = CardDatabase.load(VERSION, base_dir=tmp_path, overrides=overrides)
+    assert db.get(key).banned[Format.CC]
+    assert not CardDatabase.load(VERSION, base_dir=tmp_path).get(key).banned[Format.CC]
 
 
 def test_load_rejects_an_edited_hash_file(tmp_path: Path) -> None:

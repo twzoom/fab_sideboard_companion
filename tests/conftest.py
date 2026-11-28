@@ -10,6 +10,7 @@ from sqlalchemy import event
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, create_engine
 
+from fab_sideboard_companion.cards import overrides
 from fab_sideboard_companion.cards.database import (
     CARD_FILE,
     DEFAULT_DATA_DIR,
@@ -148,6 +149,18 @@ def _isolated_database(
     monkeypatch.setenv(DB_ENV_VAR, str(tmp_path / "isolated" / "library.db"))
     yield
     dispose_engines()
+
+
+@pytest.fixture(autouse=True)
+def _isolated_overrides(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point the legality override file at a missing tmp file.
+
+    The owner's ``data/legality_overrides.toml`` must not change test results.
+    Every consumer reads this one global when it loads, so patching it covers
+    the app and the fetch script.
+    """
+    missing = tmp_path / "isolated" / overrides.OVERRIDES_FILE
+    monkeypatch.setattr(overrides, "DEFAULT_OVERRIDES_FILE", missing)
 
 
 @pytest.fixture

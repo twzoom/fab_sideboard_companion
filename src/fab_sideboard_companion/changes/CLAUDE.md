@@ -69,6 +69,8 @@ Loaded when working in `changes/` (decklist diff, sync service, card update). Al
   stored as `Matchup.import_warnings`); only a hero mismatch, unknown cards or a non-deck, non-equipment line stop the
   stage. The default loadout must not need a choice (`LoadoutChoiceNeededError`). Several heroes for one matchup get
   rule copies with new ids; `SkippedMatchup.heroes` is a tuple.
+- Legality overrides apply to old card data too: an entry an old version doesn't fit makes it unloadable (no card
+  changes listed, every current flag of those decks counts as new; accepted, `docs/card_data.md`).
 - Card update (`changes/card_update.py`, #80): no review. `apply_card_data` moves every deck whose
   `card_db_version` differs (via `repo.set_card_db_version`, `modified_at` unchanged), flushes, never commits, and
   returns `None` when there is nothing to do or no earlier version is known. Compare old data with new BEFORE and

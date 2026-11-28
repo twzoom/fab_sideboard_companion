@@ -114,7 +114,9 @@ asks before each issue.
   the import; names match exactly, else loosely when unique (`CardDatabase.by_name`/`find`). Target pick
   and sync: `changes/CLAUDE.md`.
 - **Card data** comes only from the card vault CSV (`scripts/fetch_cards.py`, version
-  `vault-YYYY-MM-DD-<8 hex>`); never edit it by hand (corrections go in a documented override file, #25).
+  `vault-YYYY-MM-DD-<8 hex>`); never edit it by hand. Legality corrections go in the local, gitignored `data/legality_overrides.toml`
+  (`docs/card_data.md`), loaded only by the app and the fetch script via
+  `cards.overrides.load_default_overrides()`; an autouse fixture isolates tests from it.
   `CardDatabase.load` checks it against its local `SHA256SUMS`. Types come from the type line, keywords from the
   bold text terms (`cards/keywords.py`: a new bold term or type word fails a slow test; the owner decides).
   Legality and bans are decided by `cards/legality.py` from the policy pages and product release dates that

@@ -31,6 +31,7 @@ from fab_sideboard_companion.cards.database import (
     installed_version,
 )
 from fab_sideboard_companion.cards.legality import LegalityError
+from fab_sideboard_companion.cards.overrides import load_default_overrides
 from fab_sideboard_companion.changes import card_update, matchup_import, sync
 from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.domain.cards import CardKey
@@ -209,7 +210,7 @@ def _announced() -> _Announced:
 
 @st.cache_resource(show_spinner="Loading the card data...", max_entries=1)
 def _card_database(version: str) -> CardDatabase:
-    return CardDatabase.load(version)
+    return CardDatabase.load(version, overrides=load_default_overrides())
 
 
 def open_library() -> Path | None:
@@ -253,7 +254,8 @@ def library() -> Library:
 
     Raises:
         CardDataMissingError, CardDataError, LegalityError: the card
-            data is missing or does not match its hash file (``CARD_DATA_ERRORS``).
+            data is missing or does not match its hash file, or the legality
+            override file is malformed or doesn't fit it (``CARD_DATA_ERRORS``).
 
     """
     return Library(get_engine(db_path()), _card_database(installed_version()))
@@ -277,7 +279,7 @@ def card_data_version() -> str:
 
 def load_old_card_data(version: str) -> CardDatabase:
     """Load an earlier card data version, to compare with (not cached)."""
-    return CardDatabase.load(version)
+    return CardDatabase.load(version, overrides=load_default_overrides())
 
 
 def decks_need_card_data() -> bool:

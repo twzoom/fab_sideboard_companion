@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, NoReturn
 
 import streamlit as st
 
+from fab_sideboard_companion.cards.legality import OverrideError
 from fab_sideboard_companion.ui.screens.common import plain
 
 if TYPE_CHECKING:
@@ -81,9 +82,13 @@ def draw_card_data_error(error: Exception, backup: Path | None = None) -> NoRetu
     """
     st.title(_TITLE)
     st.error(f"**The card data can't be loaded.**\n\n{plain(str(error))}")
+    fix = (
+        "Fix or remove the override file named above"
+        if isinstance(error, OverrideError)
+        else "Run the command named above"
+    )
     st.write(
-        "Decks can't be read or imported without it. Run the command named above, "
-        "then start the app again."
+        f"Decks can't be read or imported without it. {fix}, then start the app again."
     )
     if backup is not None:
         _backup_info(backup)

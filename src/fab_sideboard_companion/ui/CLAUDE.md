@@ -22,7 +22,8 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   The card database is `st.cache_resource` (keyed by `installed_version()`); the engine is NOT (it is
   `get_engine`'s own per-path cache, which `dispose_engines()` resets in tests). `DatabaseUpgradeError` (incl.
   `UnversionedDatabaseError`), `DatabaseTooNewError` and `services.CARD_DATA_ERRORS` stop the app before the
-  sidebar is drawn (their error screen has no sidebar).
+  sidebar is drawn (their error screen has no sidebar). `_card_database` and `load_old_card_data` apply the
+  legality override file (`cards/overrides.py`), read at each load.
 - Card data updates (#80): after `services.library()` every run calls `services.apply_card_data()` (a cheap no-op
   when nothing differs, so never cached; spinner only when `decks_need_card_data()`; old versions load through
   `services.load_old_card_data`). Any failure stops the app (`startup.draw_card_update_error`). `_card_database`

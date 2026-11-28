@@ -22,6 +22,10 @@ disk keeps that version; earlier version folders are kept. Everything
 downloaded is untrusted data: it is only parsed (CSV, HTML text, JSON), never
 executed, and it must load as a card database before anything is written.
 
+The local legality override file (``cards/overrides.py``) is read before any
+download and applied whenever the data is loaded: a malformed file, or one that
+doesn't fit the new data, fails the fetch.
+
 After a successful fetch the data is applied to every deck of the deck library
 (``--db PATH``, else the app's database; ``--no-apply`` skips it) and the update
 summary is printed. Exit status: 0, 1 when the fetch failed (nothing changed),
@@ -55,8 +59,10 @@ from fab_sideboard_companion.cards.database import (
 from fab_sideboard_companion.cards.legality import (
     LegalityData,
     LegalityError,
+    OverrideError,
     dump_legality_data,
 )
+from fab_sideboard_companion.cards.overrides import load_default_overrides
 from fab_sideboard_companion.cards.policy import (
     POLICY_URL,
     PROMOS_URL,
@@ -85,6 +91,7 @@ from fab_sideboard_companion.store.db import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
+    from fab_sideboard_companion.cards.overrides import LegalityOverrides
     from fab_sideboard_companion.cards.schema import RawCard
 
 URL = "https://d1pn9y8e99aays.cloudfront.net/public_card_data.csv"
@@ -279,10 +286,25 @@ def build_legality(
     )
 
 
-def verify(raws: list[RawCard], legality: LegalityData) -> CardDatabase:
-    """Load the parsed card data as a card database with the legality lists."""
+def read_overrides() -> LegalityOverrides:
+    """Load the local legality override file.
+
+    Raises:
+        FetchError: if it is malformed.
+
+    """
     try:
-        return CardDatabase.from_raw(raws, legality)
+        return load_default_overrides()
+    except OverrideError as error:
+        raise FetchError(str(error)) from error
+
+
+def verify(
+    raws: list[RawCard], legality: LegalityData, overrides: LegalityOverrides
+) -> CardDatabase:
+    """Load the parsed data as a card database with legality and overrides."""
+    try:
+        return CardDatabase.from_raw(raws, legality, overrides=overrides)
     except (CardDataError, LegalityError) as error:
         msg = f"the card data does not load: {error}"
         raise FetchError(msg) from error
@@ -312,17 +334,21 @@ def fetch(
     get: Callable[[str], bytes] = download,
     today: dt.date | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    overrides: LegalityOverrides | None = None,
 ) -> tuple[str, int]:
     """Download, check and install the card data; return its version and size.
 
     The size is the number of cards in the database. ``today`` defaults to
-    the local date; ``sleep`` waits between products pages.
+    the local date; ``sleep`` waits between products pages; ``overrides``
+    defaults to the local override file, read before any download.
     """
+    if overrides is None:
+        overrides = read_overrides()
     content = get(URL)
     raws = read_cards(content)
     names = {product for raw in raws for product in raw.product_names}
     legality = build_legality(get, names, sleep)
-    database = verify(raws, legality)
+    database = verify(raws, legality, overrides)
     if legality.unlisted_products:
         sys.stderr.write(
             "fetch_cards: notice: the vault's products list doesn't name "
@@ -350,7 +376,9 @@ def fetch(
     return version, len(database)
 
 
-def apply_to_library(version: str, cards_dir: Path, db_path: Path) -> int:
+def apply_to_library(
+    version: str, cards_dir: Path, db_path: Path, overrides: LegalityOverrides
+) -> int:
     """Move the decks in ``db_path`` to ``version``; return a process exit code.
 
     A missing database file is never created.
@@ -363,8 +391,10 @@ def apply_to_library(version: str, cards_dir: Path, db_path: Path) -> int:
         with get_session(get_engine(db_path)) as session:
             summary = apply_card_data(
                 session,
-                CardDatabase.load(version, cards_dir),
-                load_old=lambda old: CardDatabase.load(old, cards_dir),
+                CardDatabase.load(version, cards_dir, overrides=overrides),
+                load_old=lambda old: CardDatabase.load(
+                    old, cards_dir, overrides=overrides
+                ),
                 today=dt.datetime.now().astimezone().date(),
             )
             session.commit()
@@ -405,14 +435,16 @@ def main(argv: list[str] | None = None) -> int:
     """Fetch the card data and apply it; return a process exit code."""
     args = _parser().parse_args(argv)
     try:
-        version, count = fetch()
+        overrides = read_overrides()
+        version, count = fetch(overrides=overrides)
     except (FetchError, OSError) as error:
         sys.stderr.write(f"fetch_cards: {error}\n")
         return 1
     sys.stdout.write(f"{version}: {count} cards in {CARDS_DIR / version}\n")
     if args.no_apply:
         return 0
-    return apply_to_library(version, CARDS_DIR, resolve_db_path(args.db))
+    db_path = resolve_db_path(args.db)
+    return apply_to_library(version, CARDS_DIR, db_path, overrides)
 
 
 if __name__ == "__main__":

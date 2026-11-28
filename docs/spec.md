@@ -446,7 +446,8 @@ Meta shifts reach the tool through card-database updates, which apply to every d
 Legality and bans are built at setup, with the card data, from Legend Story Studios' card legality policy pages
 (Living Legends, ban lists, benched heroes, special use promos) and card rarities; release dates come from the
 official card vault's products list, and unreleased cards are legal with a warning until their release date
-(`docs/card_data.md`). A small hand-maintained override file fills any gap.
+(`docs/card_data.md`). A small hand-maintained override file, local to your machine
+(`data/legality_overrides.toml`), fills any gap and wins over the built legality.
 
 ## Turn order
 
@@ -632,8 +633,8 @@ review arrives in M5.
   The community data set does, but lags behind (v8.2.0 has the SAGE heroes backwards). Since the legality build,
   legality and bans for CC and SAGE are built at setup from LSS's card legality policy pages (with the card data
   from the official card vault's CSV). The page lists benched heroes in their own table (kept apart in
-  `legality.json`), but cards show them as SAGE banned, as the earlier vault snapshot did; the override file
-  (#25) still layers over the result (see `docs/card_data.md`).
+  `legality.json`), but cards show them as SAGE banned, as the earlier vault snapshot did. A local override
+  file (built, `data/legality_overrides.toml`) wins over the result (see `docs/card_data.md`).
 * \[ ] Which data does fablazing expose, and on what terms?
 * \[x] Does Fabrary's deck data mark which equipment and weapons are in the main deck (the default loadout)?
   The API has main and sideboard counts per card but no separate loadout marker (a main deck may hold two heads).

@@ -1,5 +1,6 @@
 """Tests for the local legality override file."""
 
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -319,7 +320,7 @@ def _facts(card_id: str, name: str) -> CardFacts:
     )
 
 
-def test_override_ambiguous_name_fails() -> None:
+def _no_lists() -> LegalityData:
     nothing = PolicyLists(
         special_use_promos=(),
         living_legends=(),
@@ -329,7 +330,28 @@ def test_override_ambiguous_name_fails() -> None:
         ll_banned=(),
         ll_restricted=(),
     )
-    data = LegalityData(policy=nothing, release_dates={})
+    return LegalityData(policy=nothing, release_dates={})
+
+
+def test_override_wins_over_never_legal_rules() -> None:
+    """The code's exceptions (#94) give way to the local override file."""
+    hero = replace(
+        _facts("h", "Fighter"),
+        hero=True,
+        types=frozenset({"hero", "pit-fighter"}),
+    )
+    facts = [hero, _facts("c", "Cut to Shreds")]
+    overrides = _overrides(
+        {"name": "Fighter", "cc": "legal"}, {"name": "Cut to Shreds", "cc": "legal"}
+    )
+    result = decide(facts, _no_lists(), overrides)
+    for card_id in ("h", "c"):
+        found = result[card_id]
+        assert (found.cc, found.sage, found.ll) == ("legal", "not legal", "not legal")
+
+
+def test_override_ambiguous_name_fails() -> None:
+    data = _no_lists()
     facts = [_facts("a", "Cut n' Carve"), _facts("b", "Cut 'n Carve")]
     overrides = _overrides({"name": "cut n carve", "cc": "legal"})
     with pytest.raises(OverrideError, match=r"entry 1: .* matches several cards"):

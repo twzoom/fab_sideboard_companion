@@ -455,7 +455,8 @@ Meta shifts reach the tool through card-database updates, which apply to every d
 Legality and bans are built at setup, with the card data, from Legend Story Studios' card legality policy pages
 (Living Legends, ban lists, the Living Legend restricted list, benched heroes, special use promos) and card rarities; release dates come from the
 official card vault's products list, and unreleased cards are legal with a warning until their release date
-(`docs/card_data.md`). A small hand-maintained override file, local to your machine
+(`docs/card_data.md`). A short list in code also excludes Pit-Fighter, Adjudicator and Merchant heroes and some
+promos the pages don't name. A small hand-maintained override file, local to your machine
 (`data/legality_overrides.toml`), fills any gap and wins over the built legality.
 
 ## Turn order

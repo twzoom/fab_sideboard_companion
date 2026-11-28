@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 
 HERO = CardKey("Dorinthea Ironsong")
 KAYO = CardKey("Kayo, Armed and Dangerous")
-BOLFAR = CardKey("Bolfar, Bear Hands")
+GRAVY = CardKey("Gravy Bones, Shipwrecked Looter")
 SINK = CardKey("Sink Below", Pitch.RED)
 STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
 BLOOD = CardKey("Blood on Her Hands", Pitch.YELLOW)
@@ -92,8 +92,8 @@ def test_rule_rows_title_caption_condition_matches(db: CardDatabase) -> None:
         actions=(AddCut(key=SINK, delta=1),),
         priority=0,
     )
-    tags = DeckTags().add_opponent_tag(KAYO, "aggro").add_opponent_tag(BOLFAR, "aggro")
-    heroes = [db.get(k) for k in (HERO, KAYO, BOLFAR)]
+    tags = DeckTags().add_opponent_tag(KAYO, "aggro").add_opponent_tag(GRAVY, "aggro")
+    heroes = [db.get(k) for k in (HERO, KAYO, GRAVY)]
     rows = rv.rule_rows([unnamed, hero_rule, named], tags, heroes, {KAYO})
     assert [r.rule_id for r in rows] == [ID_B, ID_A]  # priority order, no hero rule
     by_id = {r.rule_id: r for r in rows}
@@ -282,7 +282,7 @@ def test_action_uids_stable_on_move_and_remove() -> None:
 
 def test_matched_heroes(db: CardDatabase) -> None:
     tags = DeckTags().add_opponent_tag(KAYO, "aggro")
-    heroes = [db.get(k) for k in (HERO, KAYO, BOLFAR)]
+    heroes = [db.get(k) for k in (HERO, KAYO, GRAVY)]
     assert rv.matched_heroes(rv.new_draft(), tags, heroes) == ()
     by_tag = rv.RuleDraft(opponent_tags=("aggro",))
     assert rv.matched_heroes(by_tag, tags, heroes) == (KAYO.name,)

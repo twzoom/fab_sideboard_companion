@@ -27,10 +27,10 @@ pages, one per second, for release dates), and saves the parsed lists as `legali
 `SHA256SUMS`). `cards/legality.py` applies the rules: CC is every card except young heroes, Living Legend heroes and
 their signature weapons and special use promos; SAGE needs a common, rare, basic or token printing and young heroes;
 LL all but young heroes and promos; bans and benched heroes make cards "legal but banned"; LL also restricts (1 copy).
-Unreleased cards are legal; deck validation warns about them until their release date (`validate_deck(...,
-today=...)`). Any failure (a site down, a page section missing, a listed name that matches no card) fails the fetch
-and keeps the data already on disk. A local `data/legality_overrides.toml` wins over the built legality. Details:
-`docs/card_data.md`.
+Code exceptions (#94): Pit-Fighter, Adjudicator and Merchant heroes and some promos are legal nowhere. Unreleased
+cards are legal; deck validation warns about them until their release date (`validate_deck(..., today=...)`). Any
+failure (a site down, a page section missing, a listed name that matches no card) fails the fetch and keeps the data
+already on disk. A local `data/legality_overrides.toml` wins over the built legality. Details: `docs/card_data.md`.
 
 Card names a Fabrary PDF prints as images (letters its font lacks, such as "ō") are read with Tesseract
 OCR: `tesserocr` is a core dependency (its wheels bundle Tesseract; about 57 MB installed on Windows),

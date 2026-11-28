@@ -314,6 +314,7 @@ def card_facts(raw: RawCard) -> CardFacts:
         rarities=raw.rarities,
         products=raw.product_names,
         back_name=None if raw.back is None else face_key(raw.back).name,
+        types=words,
     )
 
 

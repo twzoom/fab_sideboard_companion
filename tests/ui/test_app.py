@@ -1545,7 +1545,7 @@ BLOOD_YELLOW = CardKey("Blood on Her Hands", Pitch.YELLOW)
 SWAP = ((+1, SINK_RED), (-1, BLOOD_YELLOW))
 ANOTHOS = CardKey("Anothos")
 BALL_BREAKER = CardKey("Ball Breaker")
-BOLFAR = CardKey("Bolfar, Bear Hands")
+GRAVY = CardKey("Gravy Bones, Shipwrecked Looter")
 KANO_NAME = "Kano"
 SCURV_NAME = "Scurv, Stowaway"
 BRAVO = CardKey("Bravo, Star of the Show")
@@ -1761,7 +1761,7 @@ def test_hero_pick_and_import(
     assert app.caption[0].value == "2 Fabrary matchups: 1 ready · 1 need a hero"
     (heroes,) = app.multiselect
     assert heroes.value == []
-    heroes.select(BOLFAR).run()
+    heroes.select(GRAVY).run()
     assert not app.exception, app.exception
     app = click(app, "Import 2 matchups")
     assert matchup_names(deck_id) == ["Aggro", "Bravo"]
@@ -1799,12 +1799,12 @@ def test_hero_picked_twice_blocks_import(
         matchup_block("Fast", *SWAP),
     )
     for heroes in app.multiselect:
-        heroes.select(BOLFAR)
+        heroes.select(GRAVY)
     app.run()
     assert not app.exception, app.exception
-    assert any("Bolfar" in w.value and "keep it on one" in w.value for w in app.warning)
+    assert any("Gravy" in w.value and "keep it on one" in w.value for w in app.warning)
     assert next(b for b in app.main.button if b.key == "mi_import").disabled
-    app.multiselect[1].unselect(BOLFAR).run()
+    app.multiselect[1].unselect(GRAVY).run()
     assert not next(b for b in app.main.button if b.key == "mi_import").disabled
 
 
@@ -2117,7 +2117,7 @@ def test_open_rename_form_does_not_follow_to_another_deck(
 
 
 KAYO_NAME = "Kayo, Armed and Dangerous"
-BOLFAR_NAME = "Bolfar, Bear Hands"
+GRAVY_NAME = "Gravy Bones, Shipwrecked Looter"
 BRAVO_NAME = "Bravo, Star of the Show"
 DORI_NAME = "Dorinthea Ironsong"
 
@@ -2136,10 +2136,10 @@ def test_opponent_tags_persist_across_reload(
     app = add_opp_tag(open_deck(deck_id), "aggro", [KAYO_NAME])
     assert app.multiselect(key="opp_heroes_aggro").value == [KAYO_NAME]
     assert app.text_input(key="opp_new_name").value == ""  # the form is cleared
-    app.multiselect(key="opp_heroes_aggro").set_value([KAYO_NAME, BOLFAR_NAME]).run()
+    app.multiselect(key="opp_heroes_aggro").set_value([KAYO_NAME, GRAVY_NAME]).run()
     assert not app.exception, app.exception
     again = open_deck(deck_id)
-    assert again.multiselect(key="opp_heroes_aggro").value == [BOLFAR_NAME, KAYO_NAME]
+    assert again.multiselect(key="opp_heroes_aggro").value == [GRAVY_NAME, KAYO_NAME]
     # Removing the last heroes drops the tag's card.
     again.multiselect(key="opp_heroes_aggro").set_value([]).run()
     assert "opp_heroes_aggro" not in {m.key for m in again.multiselect}
@@ -2180,7 +2180,7 @@ def test_rename_opponent_tag_updates_rule_condition(
         (stored,) = plans.list_rules(session, repo.get_deck(session, deck_id))
     assert stored.condition == Condition(opponent_tags=frozenset({"fast"}))
     # A name in use is refused with the message and the form stays open.
-    app = add_opp_tag(app, "slow", [BOLFAR_NAME])
+    app = add_opp_tag(app, "slow", [GRAVY_NAME])
     app = click_key(app, "opp_rnbtn_slow")
     app.text_input(key="opp_rnin_slow").set_value("fast")
     app = click(app, "Save")
@@ -2192,13 +2192,13 @@ def test_opponent_tag_names_cannot_collide_widget_keys(
 ) -> None:
     deck_id = saved_deck(text_export())
     app = add_opp_tag(open_deck(deck_id), "x", [KAYO_NAME])
-    app = add_opp_tag(app, "input_x", [BOLFAR_NAME])
+    app = add_opp_tag(app, "input_x", [GRAVY_NAME])
     app = click_key(app, "opp_rnbtn_x")
     assert app.text_input(key="opp_rnin_x").value == "x"
     app.text_input(key="opp_rnin_x").set_value("y")
     app = click(app, "Save")
     assert app.multiselect(key="opp_heroes_y").value == [KAYO_NAME]
-    assert app.multiselect(key="opp_heroes_input_x").value == [BOLFAR_NAME]
+    assert app.multiselect(key="opp_heroes_input_x").value == [GRAVY_NAME]
 
 
 def test_switching_decks_drops_tag_widget_state(
@@ -2295,10 +2295,10 @@ def test_create_tag_rule_listed_with_matches_caption(
     services.set_role_tags(deck_id, BLOOD_YELLOW, ["fast"])
     with get_session(get_engine(services.db_path())) as session:
         deck = repo.get_deck(session, deck_id)
-        plans.create_matchup(session, deck, Matchup(hero=CardKey(BOLFAR_NAME)))
+        plans.create_matchup(session, deck, Matchup(hero=CardKey(GRAVY_NAME)))
         session.commit()
     first = draft_rule(deck_id, "First", "other")
-    app = add_opp_tag(open_deck(deck_id), "aggro", [BOLFAR_NAME])
+    app = add_opp_tag(open_deck(deck_id), "aggro", [GRAVY_NAME])
     app = click_key(app, "rule_new")
     rule_multi(app, "_tags").set_value(["aggro"]).run()
     app = add_rule_action(app, rule_views.KIND_TAG)
@@ -2483,7 +2483,7 @@ def test_matchups_tab_lists_matchups_and_not_started(
 ) -> None:
     deck_id = saved_clean_deck(clean_db)
     services.create_matchup(deck_id, BRAVO_NAME)
-    services.create_matchup(deck_id, BOLFAR_NAME)
+    services.create_matchup(deck_id, GRAVY_NAME)
     services.set_short_note(deck_id, BRAVO_NAME, "Keep the blades")
     app = open_deck(deck_id)
     assert len(app.tabs) == 4
@@ -2497,7 +2497,7 @@ def test_matchups_tab_lists_matchups_and_not_started(
     assert any(
         ":orange-badge[Needs attention]" in m.value
         for m in app.tabs[3].markdown
-        if BOLFAR_NAME in m.value
+        if GRAVY_NAME in m.value
     )
     assert f"mlist_open_{BRAVO_NAME}" in {b.key for b in app.main.button}
     not_started = services.matchups_tab(deck_id)
@@ -2605,7 +2605,7 @@ def test_matchup_page_state_dropped_on_switch(
     first = saved_clean_deck(clean_db)
     second = saved_clean_deck(clean_db, "Other")
     services.create_matchup(first, BRAVO_NAME)
-    services.create_matchup(second, BOLFAR_NAME)
+    services.create_matchup(second, GRAVY_NAME)
     app = open_deck(first)
     app.text_input(key=state.MATCHUP_FILTER).set_value("bravo").run()
     click_key(app, f"mlist_open_{BRAVO_NAME}")
@@ -2615,7 +2615,7 @@ def test_matchup_page_state_dropped_on_switch(
     assert app.text_input(key=state.MATCHUP_FILTER).value == ""
     assert state.OPEN_MATCHUP not in app.session_state
     assert "mu_probe" not in app.session_state
-    click_key(app, f"mlist_open_{BOLFAR_NAME}")
+    click_key(app, f"mlist_open_{GRAVY_NAME}")
     app.session_state["mu_probe"] = 2
     app.sidebar.radio(key=state.DECK_RADIO).set_value(first).run()
     click_key(app, f"mlist_open_{BRAVO_NAME}")
@@ -3082,7 +3082,7 @@ def export_deck(clean_db: CardDatabase) -> int:
     """Save the clean deck with a Ready and a Needs attention matchup."""
     deck_id = saved_clean_deck(clean_db)
     services.create_matchup(deck_id, BRAVO_NAME)
-    services.create_matchup(deck_id, BOLFAR_NAME)
+    services.create_matchup(deck_id, GRAVY_NAME)
     services.set_short_note(deck_id, BRAVO_NAME, "Block early.")
     return deck_id
 
@@ -3463,10 +3463,10 @@ def test_export_page_nothing_prints_disables_generate(
     monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
 ) -> None:
     deck_id = saved_clean_deck(clean_db)
-    services.create_matchup(deck_id, BOLFAR_NAME)
-    # Bolfar turns illegal, as with new card data: the matchup doesn't print.
+    services.create_matchup(deck_id, DORI_NAME)
+    # Dorinthea turns illegal, as with new card data: the matchup doesn't print.
     cards = {card.key: card for card in clean_db}
-    key = CardKey(BOLFAR_NAME)
+    key = CardKey(DORI_NAME)
     legality = cards[key].legality | {Format.CC: False}
     cards[key] = cards[key].model_copy(update={"legality": legality})
     use_cards(monkeypatch, CardDatabase(cards, version=clean_db.version))

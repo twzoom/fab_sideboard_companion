@@ -69,7 +69,6 @@ VERSION = "sample-1"
 DORINTHEA = CardKey("Dorinthea Ironsong")
 BRAVO = CardKey("Bravo, Star of the Show")
 GRAVY = CardKey("Gravy Bones, Shipwrecked Looter")
-BOLFAR = CardKey("Bolfar, Bear Hands")
 SINK = CardKey("Sink Below", Pitch.RED)
 STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
 BLOOD = CardKey("Blood on Her Hands", Pitch.YELLOW)
@@ -203,7 +202,7 @@ def test_stage_and_confirm(session: Session, db: CardDatabase) -> None:
     assert question.draft is not None
     assert question.draft.actions == (ConcreteSwap.of({BLOOD: 1}, {SINK: 1}),)
     assert staged.loadout_questions == ()
-    assert set(staged.offered) == {BOLFAR, BRAVO, DORINTHEA, GRAVY}
+    assert set(staged.offered) == {BRAVO, DORINTHEA, GRAVY}
     result = confirm_matchup_import(
         session, db, staged, hero_answers={1: []}, loadout_answers={}
     )
@@ -233,24 +232,24 @@ def test_several_heroes_copy_rules(session: Session, db: CardDatabase) -> None:
     deck_id = make_deck(session, db)
     staged = stage(session, db, deck_id, block("Aggro", *SWAP))
     result = confirm_matchup_import(
-        session, db, staged, hero_answers={0: [BOLFAR, GRAVY]}, loadout_answers={}
+        session, db, staged, hero_answers={0: [DORINTHEA, GRAVY]}, loadout_answers={}
     )
-    assert result.created == (BOLFAR, GRAVY)
+    assert result.created == (DORINTHEA, GRAVY)
     rules = deck_rules(session, deck_id)
     assert len({rule.id for rule in rules}) == 2
     assert {rule.scope for rule in rules} == {
-        HeroScope(hero=BOLFAR),
+        HeroScope(hero=DORINTHEA),
         HeroScope(hero=GRAVY),
     }
     assert rules[0].actions == rules[1].actions
-    assert set(deck_matchups(session, deck_id)) == {BOLFAR, GRAVY}
+    assert set(deck_matchups(session, deck_id)) == {DORINTHEA, GRAVY}
 
 
 def test_rerun_does_not_overwrite(session: Session, db: CardDatabase) -> None:
     deck_id = make_deck(session, db)
     staged = stage(session, db, deck_id)
     confirm_matchup_import(
-        session, db, staged, hero_answers={1: [BOLFAR]}, loadout_answers={}
+        session, db, staged, hero_answers={1: [DORINTHEA]}, loadout_answers={}
     )
     session.commit()
     deck = repo.get_deck(session, deck_id)
@@ -263,10 +262,10 @@ def test_rerun_does_not_overwrite(session: Session, db: CardDatabase) -> None:
     assert again.hero_questions == ()
     assert [(s.heroes, s.why) for s in again.skipped] == [
         ((BRAVO,), NAME_IMPORTED),
-        ((BOLFAR,), NAME_IMPORTED),
+        ((DORINTHEA,), NAME_IMPORTED),
         ((GRAVY,), NAME_IMPORTED),
     ]
-    assert BOLFAR not in again.offered
+    assert DORINTHEA not in again.offered
     result = confirm_matchup_import(
         session, db, again, hero_answers={}, loadout_answers={}
     )
@@ -462,9 +461,9 @@ def test_rerun_after_a_sync_dropped_a_used_card(
     assert question.draft is not None
     assert question.draft.warnings == (warning,)  # the UI marks it "with changes"
     confirm_matchup_import(
-        session, db, again, hero_answers={2: [BOLFAR]}, loadout_answers={}
+        session, db, again, hero_answers={2: [DORINTHEA]}, loadout_answers={}
     )
-    assert deck_matchups(session, deck_id)[BOLFAR].import_warnings == (warning,)
+    assert deck_matchups(session, deck_id)[DORINTHEA].import_warnings == (warning,)
 
 
 def test_rerun_skips_hand_resolved_names(session: Session, db: CardDatabase) -> None:
@@ -475,17 +474,17 @@ def test_rerun_skips_hand_resolved_names(session: Session, db: CardDatabase) -> 
         session,
         db,
         staged,
-        hero_answers={0: [BOLFAR, DORINTHEA], 1: []},
+        hero_answers={0: [DORINTHEA, GRAVY], 1: []},
         loadout_answers={},
     )
     session.commit()
     stored = deck_matchups(session, deck_id)
-    assert {stored[BOLFAR].fabrary_name, stored[DORINTHEA].fabrary_name} == {"Aggro"}
+    assert {stored[DORINTHEA].fabrary_name, stored[GRAVY].fabrary_name} == {"Aggro"}
     again = stage(session, db, deck_id, block(" Aggro ", *SWAP), block("Aggro", *SWAP))
     assert again.hero_questions == ()
     assert [(s.index, s.heroes, s.why) for s in again.skipped] == [
-        (0, (BOLFAR, DORINTHEA), NAME_IMPORTED),
-        (1, (BOLFAR, DORINTHEA), NAME_IMPORTED),
+        (0, (DORINTHEA, GRAVY), NAME_IMPORTED),
+        (1, (DORINTHEA, GRAVY), NAME_IMPORTED),
     ]
 
 

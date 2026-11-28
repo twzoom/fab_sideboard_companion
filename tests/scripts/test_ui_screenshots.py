@@ -774,6 +774,111 @@ def test_click_on_a_hidden_choice_input_clicks_its_label(
     assert box.done == ["click"]
 
 
+class FakeChips:
+    """File chip names, each a pair of the shown text and the title."""
+
+    def __init__(self, chips: list[tuple[str, str]]) -> None:
+        """Match ``chips``."""
+        self.chips = chips
+
+    def and_(self, other: FakeChips) -> FakeChips:
+        """Keep the chips that ``other`` matches too."""
+        return FakeChips([chip for chip in self.chips if chip in other.chips])
+
+    def filter(
+        self, *, has_text: str | None = None, visible: bool | None = None
+    ) -> FakeChips:
+        """Keep the chips showing ``has_text``; every chip is visible."""
+        if has_text is None:
+            return self
+        return FakeChips([chip for chip in self.chips if has_text in chip[0]])
+
+    @property
+    def first(self) -> FakeChips:
+        """Wait on the matches themselves."""
+        return self
+
+    def wait_for(self, *, state: str) -> None:
+        """Time out when nothing matches."""
+        if not self.chips:
+            msg = "Timeout 1000ms exceeded."
+            raise ui_screenshots.PlaywrightError(msg)
+
+
+class FakeSpinner:
+    """The upload spinners, recording what is waited for."""
+
+    def __init__(self) -> None:
+        """Have waited for nothing."""
+        self.waited: list[str] = []
+
+    @property
+    def first(self) -> FakeSpinner:
+        """Return the only spinner."""
+        return self
+
+    def wait_for(self, *, state: str) -> None:
+        """Record the awaited state."""
+        self.waited.append(state)
+
+
+class FakeUploadPage(FakePage):
+    """A page showing the chips of uploaded files."""
+
+    def __init__(self, *chips: tuple[str, str]) -> None:
+        """Show ``chips``."""
+        super().__init__()
+        self.chips = list(chips)
+        self.spinner = FakeSpinner()
+        self.given: list[Path] = []
+
+    def locator(self, selector: str) -> FakeChips | FakeSpinner:
+        """Return the chip names or the spinners."""
+        found = {
+            ui_screenshots.FILE_NAME: FakeChips(self.chips),
+            ui_screenshots.UPLOAD_SPINNER: self.spinner,
+        }
+        return found[selector]
+
+    def get_by_title(self, text: str, *, exact: bool = False) -> FakeChips:
+        """Match titles whole if ``exact``, else any part, ignoring case."""
+        return FakeChips(
+            [
+                chip
+                for chip in self.chips
+                if (chip[1] == text if exact else text.lower() in chip[1].lower())
+            ]
+        )
+
+    def set_input_files(self, path: Path) -> None:
+        """Record the file given to the uploader."""
+        self.given.append(path)
+
+
+def upload(monkeypatch: pytest.MonkeyPatch, page: FakeUploadPage, path: Path) -> None:
+    driver = ui_screenshots.PlaywrightDriver(cast("Any", page), 1)
+    monkeypatch.setattr(driver, "_element", lambda *_args: page)
+    driver.upload(target("label", "Drop"), path)
+
+
+def test_upload_waits_for_a_shortened_file_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = FakeUploadPage(("zyggy_d...t_only.pdf", "zyggy_decklist_only.pdf"))
+    path = Path("zyggy_decklist_only.pdf")
+    upload(monkeypatch, page, path)
+    assert page.given == [path]
+    assert page.spinner.waited == ["hidden"]
+
+
+def test_upload_ignores_a_chip_of_another_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = FakeUploadPage(("old_deck1.pdf", "old_deck1.pdf"))
+    with pytest.raises(ui_screenshots.DriverError, match="Timeout"):
+        upload(monkeypatch, page, Path("deck1.pdf"))
+
+
 def settle(monkeypatch: pytest.MonkeyPatch, page: FakePage) -> None:
     """Run ``wait_idle`` against the page's own clock."""
     monkeypatch.setattr(ui_screenshots.time, "monotonic", lambda: page.now)

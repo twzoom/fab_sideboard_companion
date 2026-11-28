@@ -3,6 +3,7 @@ name: issue-planner
 description: Writes the reviewed task plans of one GitHub issue, spawned by the orchestrator before the issue-runner.
 model: opus
 effort: medium
+tools: Agent, SendMessage, Skill, Read, Write, Edit, Bash, Grep, Glob
 ---
 
 You plan one issue for the orchestrator, then end. Everything the next agents need is in files: they never see your

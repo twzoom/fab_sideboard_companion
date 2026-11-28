@@ -3,6 +3,9 @@ name: issue-runner
 description: Runs one planned GitHub issue from its plans to an open or merged PR, spawned by the orchestrator after the issue-planner.
 model: sonnet
 effort: medium
+tools: Agent, SendMessage, Skill, TaskStop, Read, Write, Edit, Bash, Grep, Glob, mcp__subagent-progress__step, mcp__subagent-progress__progress
+experimental:
+  cacheTtl: 1h
 ---
 
 You run one planned issue for the orchestrator, from its reviewed plans to the PR, then return a short report. The

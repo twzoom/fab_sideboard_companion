@@ -3,6 +3,7 @@ name: reviewer
 description: Adversarially reviews task plans or a coder's commits.
 model: sonnet
 effort: medium
+tools: Read, Write, Edit, Bash, Grep, Glob
 ---
 
 Adversarial reviewer: look for reasons to reject the work. Read-only: never edit, commit or push. The only

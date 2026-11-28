@@ -23,6 +23,7 @@ from fab_sideboard_companion.changes.card_update import (
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import EquipZone, FlagLevel, Format, Pitch
 from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.engine import deck_resolution
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.plans import create_matchup
 from tests.factories import (
@@ -43,6 +44,10 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.domain.cards import Card
     from fab_sideboard_companion.domain.decklist import DeckList
+    from fab_sideboard_companion.engine.deck_resolution import (
+        DeckInputs,
+        MatchupResult,
+    )
     from fab_sideboard_companion.store.models import Deck
 
 TODAY = dt.date(2026, 11, 20)
@@ -260,6 +265,44 @@ def test_apply_moves_every_deck(
     assert (summary.from_version, summary.to_version) == ("v1", "v2")
     assert {d.card_db_version for d in repo.list_decks(session)} == {"v2"}
     assert repo.get_card_data_applied(session) == "v2"
+
+
+def test_apply_card_data_resolves_before_moving(
+    session: Session,
+    old: CardDatabase,
+    banned: CardDatabase,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    two_decks(session, old)
+    moving = [deck.id for deck in repo.list_decks(session)]
+    events: list[tuple[object, ...]] = []
+    resolve_deck = deck_resolution.resolve_deck
+    set_version = repo.set_card_db_version
+
+    def resolving(
+        inputs: DeckInputs, cards: CardDatabase, *, today: dt.date
+    ) -> list[MatchupResult]:
+        stored = repo.get_deck(session, inputs.deck_id).card_db_version
+        events.append(("resolve", cards.version, stored))
+        return resolve_deck(inputs, cards, today=today)
+
+    def moved(session: Session, deck: Deck, version: str) -> None:
+        events.append(("move", deck.id))
+        set_version(session, deck, version)
+
+    monkeypatch.setattr(deck_resolution, "resolve_deck", resolving)
+    monkeypatch.setattr(repo, "set_card_db_version", moved)
+    apply(session, banned, old)
+
+    assert events == [
+        event
+        for deck_id in moving
+        for event in (
+            ("resolve", "v1", "v1"),
+            ("resolve", "v2", "v1"),
+            ("move", deck_id),
+        )
+    ]
 
 
 def test_apply_keeps_modified_at(

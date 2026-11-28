@@ -40,6 +40,7 @@ from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import Rule, RulePair, new_rule_id
 from fab_sideboard_companion.domain.tag_stats import add_stat, move_stat, remove_stat
 from fab_sideboard_companion.domain.tags import opponent_tag_name, role_tag_name
+from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.importers import ImportFailedError
@@ -56,7 +57,6 @@ from fab_sideboard_companion.store.db import (
 )
 from fab_sideboard_companion.store.models import decode_choice
 from fab_sideboard_companion.store.resolution import (
-    LoadoutChoiceNeededError,
     current_tags,
     deck_checks,
     not_started,

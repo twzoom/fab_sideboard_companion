@@ -77,9 +77,9 @@ Loaded when working in `changes/` (decklist diff, sync service, card update). Al
   changes listed, every current flag of those decks counts as new; accepted, `docs/card_data.md`).
 - Card update (`changes/card_update.py`, #80): no review. `apply_card_data` moves every deck whose
   `card_db_version` differs (via `repo.set_card_db_version`, `modified_at` unchanged), flushes, never commits, and
-  returns `None` when there is nothing to do or no earlier version is known. Compare old data with new BEFORE and
-  after each move (`resolve_all` checks the deck's version). Newly flagged = a new deck-check Error/Warning
-  fingerprint, a matchup that left Ready, or newly unreadable or needing a loadout choice. A second update merges
+  returns `None` when there is nothing to do or no earlier version is known. Each deck's old and new states are
+  resolved from loaded inputs (`load_inputs` + `deck_resolution.resolve_deck`) before its move. Newly flagged = a
+  new deck-check Error/Warning fingerprint, a matchup that left Ready, or newly unreadable or needing a loadout choice. A second update merges
   into the pending summary (oldest `from_version`, union of decks; a deck flagged by both gets all new flags,
   errors first, without duplicates, all "no longer Ready" heroes and the newer reason, else the earlier one); `pending_summary` drops deleted decks from its
   lists, not from `deck_count`. The summary is stored JSON: a changed model reads old values as none.

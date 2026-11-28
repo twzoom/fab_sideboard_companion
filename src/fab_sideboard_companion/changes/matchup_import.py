@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.loadout import NeedsChoice, derive_default
 from fab_sideboard_companion.domain.rules import new_rule_id
+from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.importers import ImportFailedError, build_deck
 from fab_sideboard_companion.importers.fabrary.deck import FabraryDeckError
 from fab_sideboard_companion.importers.fabrary.matchups import (
@@ -49,7 +50,6 @@ from fab_sideboard_companion.importers.fabrary.matchups import (
 )
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.models import decode_choice
-from fab_sideboard_companion.store.resolution import LoadoutChoiceNeededError
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence

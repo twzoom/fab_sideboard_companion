@@ -17,6 +17,7 @@ from fab_sideboard_companion.domain.loadout import Loadout
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.tags import CORE, DeckTags
 from fab_sideboard_companion.engine.config import Configuration
+from fab_sideboard_companion.engine.deck_resolution import MatchupResult
 from fab_sideboard_companion.engine.matchup import ResolvedMatchup
 from fab_sideboard_companion.pdf.settings import PdfVersion
 from fab_sideboard_companion.pdf.sheet import (
@@ -29,7 +30,6 @@ from fab_sideboard_companion.pdf.sheet import (
     left_out,
     percent,
 )
-from fab_sideboard_companion.store.resolution import MatchupResult
 from tests.factories import (
     FILLERS,
     LOADOUT_HEAD,

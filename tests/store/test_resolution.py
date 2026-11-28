@@ -2,6 +2,7 @@
 
 import datetime as dt
 from collections import Counter
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -35,6 +36,12 @@ from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
 from fab_sideboard_companion.engine import matchup as engine_matchup
 from fab_sideboard_companion.engine.actions import NOT_FULLY_APPLIED
 from fab_sideboard_companion.engine.config import default_config
+from fab_sideboard_companion.engine.deck_resolution import (
+    HERO_NOT_IN_DATA,
+    LoadoutChoiceNeededError,
+    MatchupResult,
+    resolve_deck,
+)
 from fab_sideboard_companion.engine.resolve import ResolveInputs
 from fab_sideboard_companion.engine.stacking import STACKING
 from fab_sideboard_companion.engine.tags import inferred_tags
@@ -51,6 +58,7 @@ from fab_sideboard_companion.store.plans import (
     acknowledge_pair,
     add_rule_last,
     create_matchup,
+    list_rules,
     save_matchup,
     save_rule,
     save_tags,
@@ -65,11 +73,9 @@ from fab_sideboard_companion.store.repo import (
     set_loadout_choice,
 )
 from fab_sideboard_companion.store.resolution import (
-    HERO_NOT_IN_DATA,
-    LoadoutChoiceNeededError,
-    MatchupResult,
     current_tags,
     deck_checks,
+    load_inputs,
     not_started,
     resolve_all,
     resolve_matchup,
@@ -404,6 +410,63 @@ def test_needs_loadout_choice_raises(session: Session, cards: CardDatabase) -> N
         resolve_all(session, deck_id(deck), cards, today=TODAY)
     with pytest.raises(LoadoutChoiceNeededError):
         resolve_matchup(session, deck_id(deck), AURORA, cards, today=TODAY)
+
+
+def test_missing_matchup_raises_before_loading(
+    session: Session, cards: CardDatabase
+) -> None:
+    base = clean_decklist(cards)
+    two_heads = DeckList(
+        base.hero,
+        cards,
+        main=dict(base.main),
+        side_cards=dict(base.side_cards),
+        default_loadout={**base.default_loadout, SPARE_HEAD: 1},
+    )
+    deck = create_deck(
+        session,
+        name="Two heads",
+        deck_format=Format.CC,
+        decklist=two_heads,
+        card_db_version="v1",
+    )
+    with pytest.raises(MatchupNotFoundError):
+        resolve_matchup(session, deck_id(deck), AURORA, cards, today=TODAY)
+
+
+def test_load_inputs_then_resolve_changed_rules(
+    session: Session, cards: CardDatabase
+) -> None:
+    deck = stored_deck(session, cards)
+    saved_id = deck_id(deck)
+    stored_rules = list_rules(session, deck)
+    before = resolve_all(session, saved_id, cards, today=TODAY)
+    inputs = load_inputs(session, saved_id, cards)
+    assert resolve_deck(inputs, cards, today=TODAY) == before
+
+    changed = Rule(
+        id=GENERAL_2,
+        scope=GENERAL,
+        condition=Condition(opponent_tags=frozenset({"aggro"})),
+        actions=(AddCut(key=RED_A, delta=-2),),
+        priority=1,
+    )
+    rules = tuple(changed if r.id == GENERAL_2 else r for r in inputs.rules)
+    aurora, _ = resolve_deck(replace(inputs, rules=rules), cards, today=TODAY)
+
+    assert before[0].resolved.config.match_deck[RED_A] == 1
+    assert aurora.resolved.config.match_deck[RED_A] == 0
+    assert resolve_all(session, saved_id, cards, today=TODAY) == before
+    assert list_rules(session, deck) == stored_rules
+
+
+def test_load_inputs_other_card_version(session: Session, cards: CardDatabase) -> None:
+    saved_id = deck_id(stored_deck(session, cards))
+    other = CardDatabase({card.key: card for card in cards}, version="v2")
+    inputs = load_inputs(session, saved_id, other)
+    assert len(resolve_deck(inputs, other, today=TODAY)) == 2
+    with pytest.raises(ValueError, match="v1, not v2"):
+        resolve_all(session, saved_id, other, today=TODAY)
 
 
 def test_card_data_version_mismatch_raises(

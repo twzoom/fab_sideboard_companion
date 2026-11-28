@@ -17,8 +17,8 @@ from fab_sideboard_companion.changes.sync import (
     StaleSyncError,
     SyncError,
 )
+from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.importers import ImportFailedError, ParsedExports
-from fab_sideboard_companion.store.resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.ui import services, state, views
 from fab_sideboard_companion.ui.state import Flash, Page
 

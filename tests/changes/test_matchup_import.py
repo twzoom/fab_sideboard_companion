@@ -39,6 +39,7 @@ from fab_sideboard_companion.domain.rules import (
     HeroScope,
     ZoneChange,
 )
+from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.importers import (
     ImportedDeck,
     ParsedExports,
@@ -55,10 +56,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     SheetColumn,
 )
 from fab_sideboard_companion.store import plans, repo
-from fab_sideboard_companion.store.resolution import (
-    LoadoutChoiceNeededError,
-    resolve_all,
-)
+from fab_sideboard_companion.store.resolution import resolve_all
 
 if TYPE_CHECKING:
     from sqlmodel import Session

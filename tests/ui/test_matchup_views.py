@@ -33,12 +33,12 @@ from fab_sideboard_companion.domain.rules import (
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine import matchup as engine_matchup
 from fab_sideboard_companion.engine.config import Configuration, default_config
+from fab_sideboard_companion.engine.deck_resolution import MatchupResult
 from fab_sideboard_companion.engine.matching import rule_label
 from fab_sideboard_companion.engine.matchup import ResolvedMatchup
 from fab_sideboard_companion.engine.resolve import ResolveInputs
 from fab_sideboard_companion.engine.stacking import STACKING, StackingFlag
 from fab_sideboard_companion.engine.validate import MATCH_DECK_OVER
-from fab_sideboard_companion.store.resolution import MatchupResult
 from fab_sideboard_companion.ui import matchup_views as mv
 from tests.factories import (
     FILLERS,

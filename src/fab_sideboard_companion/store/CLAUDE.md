@@ -87,9 +87,14 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   deck must stay usable; the strict `latest_version` is for callers that must refuse. An unreadable hero still raises.
   Known limit: a tag edit while a card is gone saves rankings synced to the lenient list, so the card rejoins at the
   bottom when it returns (role tags and `core` stay).
-- Resolve service (`store/resolution.py`): read only, never writes; `MatchupResult.start` is the default configuration (for Out/In), `MatchupResult.tags` the synced deck tags (PDF statistics); store may import engine, never the reverse.
-  Stored rankings can be stale against the newest version: it resolves with `current_tags` (synced in memory,
-  not written back). Known limit: a card that leaves and returns with no tag save in between keeps its stored
+- Resolve service (`store/resolution.py`): read only, never writes; it only loads (`load_inputs` ->
+  `DeckInputs`; `resolve_matchup`/`resolve_all` wrap load + resolve). Resolution is `engine/deck_resolution.py`
+  (`resolve_deck`, `resolve_deck_matchup`, no session); store may import engine, never the reverse.
+  `load_inputs` skips the version check: inputs belong to the card data they were loaded with (`decklist`, `left_out`),
+  so load once per version to compare card data (other `cards` only when they read every decklist card).
+  `MatchupResult.start` is the default configuration (for Out/In), `MatchupResult.tags` the synced deck tags (PDF
+  statistics). Stored rankings can be stale against the newest version: resolution syncs them in memory (`sync_tags`),
+  not written back. Known limit: a card that leaves and returns with no tag save in between keeps its stored
   ranking slot instead of joining at the bottom (writing synced rankings back at sync approval is M5). Tag edits
   (UI) should start from and save `current_tags`, so the synced rankings are kept. Every result carries the left-out
   Errors; a gone opponent hero gives the start configuration plus `HERO_NOT_IN_DATA`. `deck_checks` is the deck's own

@@ -36,10 +36,10 @@ can't delete the folder on remove. Use `git -C <worktree>`, `uv --directory <wor
    Read a review file only for BLOCKING or a `needs-owner` finding (then `QUESTION`). NITs are dropped.
 4. **PR.** `/pr-creation`. A `merge:auto` change that needs the agent check (UI or PDF; trigger in the skill) is
    first checked by you: `pr_flow.py check` for the app and/or a rendered PDF, then `pr_flow.py checked`. If the check
-   can't be done or a difference remains, `pr_flow.py relabel` makes it `merge:manual`. Then `pr_flow.py ship` tests,
-   pushes and opens the PR: `merge:auto` is squash-merged and cleaned up, `merge:manual` ends open with the review app
-   running. Exit code 3 means the PR is open and still needs the check at its head: check, `checked`, `ship` again
-   (add `--visible` for a visible change outside the UI paths).
+   can't be done or a difference remains, `pr_flow.py relabel` makes it `merge:manual`. Then `pr_flow.py ship` (with
+   `--visible` from the first run for a visible change outside the UI paths) tests, pushes and opens the PR:
+   `merge:auto` is squash-merged and cleaned up, `merge:manual` ends open with the review app running. Exit code 3
+   means the PR is open and still needs the check at its head: check, `checked`, `ship` again.
 
 ## Agents
 

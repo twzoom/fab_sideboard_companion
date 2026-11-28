@@ -22,6 +22,7 @@ from a queue the owner sets (`.claude/queue.json`, local only), and asks before 
 
 - Engine is a standalone library; Streamlit UI (`ui` extra) and Jinja2 + WeasyPrint PDF (`pdf` extra) sit on top
   and depend on it, never the other way round. The PDF renderer only reads resolved matchups.
+- Which subpackage may import which is the layer table in `tests/test_layering.py`; a new subpackage must be added.
 - WeasyPrint's Pango on Windows comes from `scripts/setup_pango.py` in `.tools/` (found by `pdf/native.py`); the full
   suite needs it.
 - The agent UI check's browser is Playwright's Chromium, put in `.tools/` by `scripts/ui_screenshots.py install`.

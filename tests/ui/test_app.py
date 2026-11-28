@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from fab_sideboard_companion.cards import overrides
+from fab_sideboard_companion.cards import database, overrides
 from fab_sideboard_companion.cards.database import (
     CardDatabase,
     CardDataMissingError,
@@ -80,6 +80,7 @@ from tests.factories import (
     SPARE_HEAD,
     clean_decklist,
     sage_decklist,
+    write_pre_living_legend_data,
 )
 
 if TYPE_CHECKING:
@@ -165,6 +166,22 @@ def test_missing_card_data_blocks_the_app(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(services, "installed_version", missing)
     app = start()
     assert app.error[0].value.startswith("**The card data can't be loaded.**")
+    text = " ".join(element.value for element in app.markdown)
+    assert "Run the command named above, then start the app again." in text
+    assert len(app.sidebar.button) == 0
+
+
+def test_card_data_from_before_living_legend_blocks_the_app(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    version = write_pre_living_legend_data(tmp_path)
+    monkeypatch.setattr(database, "DEFAULT_DATA_DIR", tmp_path)
+    monkeypatch.setattr(services, "installed_version", lambda: version)
+    services._card_database.clear()
+    app = start()
+    assert app.error[0].value.startswith("**The card data can't be loaded.**")
+    assert "made before Living Legend support" in app.error[0].value
+    assert "scripts/fetch" in app.error[0].value
     text = " ".join(element.value for element in app.markdown)
     assert "Run the command named above, then start the app again." in text
     assert len(app.sidebar.button) == 0

@@ -215,10 +215,11 @@ decisions 2026-11-15) from three sources; the committed vault snapshot and its h
 - `cards/policy.py`: the card legality policy page (`POLICY_URL`). Under the `<h1>` **Classic Constructed**:
   the "Living Legend Heroes" table (columns Hero, Signature Weapon; a `<br>` separates two weapons, `–` means
   none) and the list under the **Banned** heading. Under **Silver Age**: the "Benched heroes" table (Hero,
-  From, Until; only the hero is read) and the **Banned** list. Under a Banned heading (up to the next heading)
-  there must be exactly one flat list, or none and "There are no banned cards"; a second list, a table or a
-  nested list fails (`PolicyPageError`), as does a nested promos list. The other formats (Living Legend,
-  Blitz, UPF) and the history of benched heroes are not read.
+  From, Until; only the hero is read) and the **Banned** list. Under **Living Legend** (read 2026-11-27): the
+  **Banned** and **Restricted** lists; both headings are required. Under a Banned or Restricted heading (up to
+  the next heading) there must be exactly one flat list, or none and "There are no banned (restricted) cards"; a
+  second list, a table or a nested list fails (`PolicyPageError`), as does a nested promos list. The other
+  formats (Blitz, UPF) and the history of benched heroes are not read.
 - `cards/policy.py`: the special use promos page (`PROMOS_URL`): the list after the paragraph "The following
   special use promos are not legal ...".
 - `cards/products.py`: the vault's products list (`PRODUCTS_URL`, JSON, ten per page, each page naming the
@@ -239,7 +240,9 @@ decisions 2026-11-15) from three sources; the committed vault snapshot and its h
   "living_legends": [{"hero": "Dash, Inventor Extraordinaire", "weapons": ["Teklo Plasma Pistol"]}, ...],
   "cc_banned": [{"name": "Ball Lightning", "pitch": null}, {"name": "Bonds of Ancestry", "pitch": 3}, ...],
   "benched": ["Chane", "Briar", ...],
-  "sage_banned": [{"name": "Aether Flare", "pitch": null}, ...]
+  "sage_banned": [{"name": "Aether Flare", "pitch": null}, ...],
+  "ll_banned": [{"name": "Crown of Seeds", "pitch": null}, ...],
+  "ll_restricted": [{"name": "Crippling Crush", "pitch": null}, ...]
  },
  "release_dates": {"Arcane Rising": "2020-03-27", "Some Product": null, ...},
  "unlisted_products": []
@@ -248,6 +251,10 @@ decisions 2026-11-15) from three sources; the committed vault snapshot and its h
 
 Names are kept as the pages spell them (curly apostrophes, typos); `SHA256SUMS` covers the file, so a hand edit
 fails the load.
+
+Both Living Legend lists are required (an empty list is fine). Card data fetched before Living Legend support
+lacks them and no longer loads: the `LegalityError` says so and names `scripts/fetch_cards.py`; fetch it again.
+Such an earlier version can't be loaded for a card update summary either, so that summary shows no card changes.
 
 **Rules** (`cards.legality.decide`, per vault `card_id`; page last checked 2026-11-17):
 
@@ -262,9 +269,12 @@ fails the load.
   they stay "banned" as in the vault snapshot, so a benched hero's deck still reads as SAGE; `benched` stays
   its own list in `legality.json`).
 - **Living Legend (format):** every card, including Living Legend heroes and their signature weapons, except
-  young heroes and special use promos; rarity doesn't matter (policy page, read 2026-11-27). The page's Living
-  Legend ban and restricted lists are not read yet (#40), so no card is LL banned unless an override says so.
-- **Ban entries:** `Name` covers every pitch, `Name (Red)` one pitch (`BanEntry.pitch`).
+  young heroes and special use promos; rarity doesn't matter (policy page, read 2026-11-27). Cards on the Living
+  Legend ban list are legal and banned. Cards on its restricted list get `Card.restricted[Format.LL]` (the deck
+  check does not limit their copies yet, #40). The card update summary does not list restricted changes.
+- **Ban and restricted entries:** `Name` covers every pitch, `Name (Red)` one pitch (`BanEntry.pitch`);
+  `Name (Yellow, Blue)` is read as one entry per color. With any other word in the parentheses the whole text is
+  the name, which matches no card and fails the fetch.
 - **Living Legends:** the table's heroes get `Card.living_legend` (heroes only; a weapon is just not CC legal).
 - **Benched entries** are young heroes' names (`Chane`), matched like every name (a name matching several
   cards loosely fails); only when it matches no card name, the one young hero whose moniker (the name before
@@ -301,8 +311,8 @@ which takes `today`) adds a `deck.cards_unreleased` Warning naming each unreleas
 **Failures** stop the fetch (exit status 1, nothing written, the data on disk is kept); the message names the
 page and section:
 
-- `PolicyPageError`: a heading, table or list is missing or empty, or a Banned heading holds a second list, a
-  table or a nested list, e.g. `card legality policy page: no
+- `PolicyPageError`: a heading, table or list is missing or empty, or a Banned or Restricted heading holds a
+  second list, a table or a nested list, e.g. `card legality policy page: no
   'Silver Age' section (an <h1> heading)` or `card legality policy page, Classic Constructed, Living Legend
   Heroes: no table with the columns Hero, Signature Weapon`;
 - `ProductsError` / `FetchError`: a malformed products page, a `next` link off the list, or a total that is
@@ -339,15 +349,16 @@ pitch = "red"             # optional: red | yellow | blue | purple; omitted = ev
 cc = "legal"              # optional: "legal" | "banned" | "not legal"
 sage = "banned"           # optional, same values
 ll = "legal"              # optional, same values (Living Legend format)
+ll_restricted = false     # optional: true | false (on the Living Legend restricted list)
 living_legend = true      # optional: true | false
 ```
 
-- An entry sets at least one of `cc`, `sage`, `ll` and `living_legend`; a field left out keeps what the rules
+- An entry sets at least one of `cc`, `sage`, `ll`, `ll_restricted` and `living_legend`; a field left out keeps what the rules
   decided. Unknown keys fail.
 - **Overrides win** over every rule above, including the rarity, young/adult hero and promo rules. `banned`
   means legal but banned, as on the ban lists.
 - **Pitch:** any entry may name one pitch (`purple` is pitch 4). Pitchless cards are named without `pitch`.
-- **No cascade:** an entry changes only the cards it names. `living_legend` changes only the mark (the
+- **No cascade:** an entry changes only the cards it names. `ll_restricted` changes only the restricted mark. `living_legend` changes only the mark (the
   "(Living Legend)" reason and the card update summary), not `cc`: to retire a hero write `cc = "not legal"`
   and `living_legend = true`, and give each signature weapon an entry of its own. `living_legend = true` on a
   card that is not a hero fails.

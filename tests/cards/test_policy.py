@@ -9,6 +9,7 @@ from fab_sideboard_companion.cards.policy import (
     BanEntry,
     LivingLegend,
     PolicyPageError,
+    ban_entry,
     page_blocks,
     parse_policy,
     parse_policy_page,
@@ -22,6 +23,9 @@ POLICY_HTML = (FIXTURES / "policy" / "card_legality_policy.html").read_text(
 PROMOS_HTML = (FIXTURES / "policy" / "special_use_promos.html").read_text(
     encoding="utf-8"
 )
+_MULTI_COLOR = (
+    '<li>Ball Lightning (<mark class="has-inline-color">Yellow, Blue</mark>)</li>'
+)
 
 
 def test_policy_page_parse() -> None:
@@ -33,7 +37,11 @@ def test_policy_page_parse() -> None:
         LivingLegend(hero="Dash, Inventor Extraordinaire", weapons=("Nebula Blade",)),
         LivingLegend(hero="Kayo, Armed and Dangerous"),
     )
-    assert policy.cc_banned == (BanEntry(name="Ball Lightning"),)
+    assert policy.cc_banned == (
+        BanEntry(name="Ball Lightning"),
+        BanEntry(name="Ball Lightning", pitch=2),
+        BanEntry(name="Ball Lightning", pitch=3),
+    )
     assert policy.benched == ("Chane", "Briar", "Oldhim", "Oscilio")
     assert policy.sage_banned == (
         BanEntry(name="Aether Flare", pitch=1),
@@ -98,7 +106,106 @@ def test_several_weapons_in_one_cell_and_curly_names() -> None:
 )
 def test_ban_entries(text: str, entry: BanEntry) -> None:
     html = POLICY_HTML.replace("<li>Ball Lightning</li>", f"<li>{text}</li>", 1)
+    html = html.replace(_MULTI_COLOR, "")
     assert parse_policy_page(html)["cc_banned"] == (entry,)
+
+
+@pytest.mark.parametrize(
+    ("text", "pitches"),
+    [
+        ("Bonds of Ancestry (Yellow, Blue)", (2, 3)),
+        ("Bonds of Ancestry (Red, Yellow)", (1, 2)),
+        ("Bonds of Ancestry (RED,blue)", (1, 3)),
+    ],
+)
+def test_multi_color_ban_entry(text: str, pitches: tuple[int, ...]) -> None:
+    assert ban_entry(text, "here") == tuple(
+        BanEntry.model_validate({"name": "Bonds of Ancestry", "pitch": pitch})
+        for pitch in pitches
+    )
+
+
+def test_unknown_color_stays_in_the_name() -> None:
+    text = "Bonds of Ancestry (Yellow, Green)"
+    assert ban_entry(text, "here") == (BanEntry(name=text),)
+
+
+def test_living_legend_lists() -> None:
+    lists = parse_policy_page(POLICY_HTML)
+    assert lists["ll_banned"] == (
+        BanEntry(name="Aether Bindings of the Third Age"),
+        BanEntry(name="Alluvion Constellas"),
+    )
+    assert lists["ll_restricted"] == (
+        BanEntry(name="Blood on Her Hands"),
+        BanEntry(name="Fyendal\N{RIGHT SINGLE QUOTATION MARK}s Spring Tunic"),
+    )
+
+
+def test_no_restricted_cards_is_an_empty_list() -> None:
+    start = POLICY_HTML.index("<ul", POLICY_HTML.index("of a restricted card:"))
+    end = POLICY_HTML.index("</ul>", start) + len("</ul>")
+    html = POLICY_HTML.replace(
+        POLICY_HTML[start:end], "<p>There are no restricted cards.</p>", 1
+    )
+    assert parse_policy_page(html)["ll_restricted"] == ()
+
+
+def test_living_legend_section_missing() -> None:
+    old = 'id="other">Living Legend</h1>'
+    assert old in POLICY_HTML
+    html = POLICY_HTML.replace(old, 'id="other">Legends</h1>')
+    message = "card legality policy page: no 'Living Legend' section"
+    with pytest.raises(PolicyPageError, match=message):
+        parse_policy_page(html)
+
+
+def _legend_html(old: str, new: str) -> str:
+    """Return the policy page with a change after the Living Legend heading."""
+    start = POLICY_HTML.index('id="other">Living Legend</h1>')
+    assert old in POLICY_HTML[start:]
+    return POLICY_HTML[:start] + POLICY_HTML[start:].replace(old, new, 1)
+
+
+@pytest.mark.parametrize("heading", ["Banned", "Restricted"])
+def test_restricted_heading_missing(heading: str) -> None:
+    html = _legend_html(f">{heading}</h3>", ">Other</h3>")
+    with pytest.raises(PolicyPageError, match=f"Living Legend: no {heading} heading"):
+        parse_policy_page(html)
+
+
+_FIRST = "<li>Blood on Her Hands</li>"
+_SECOND = "<li>Fyendal&#8217;s Spring Tunic</li>"
+_INTRO = "of a restricted card:</p>"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        (_INTRO, f"{_INTRO}<h3>Next</h3>", "the Restricted heading has no list"),
+        (_FIRST, f"</ul><ul>{_FIRST}", "the Restricted heading has more than one"),
+        (
+            _INTRO,
+            f"{_INTRO}<table><tr><td>Cull</td></tr></table>",
+            "the Restricted heading has more than one list or a table",
+        ),
+        (
+            _SECOND,
+            "<li>Cull<ul><li>Awakening</li></ul></li>",
+            "Living Legend, Restricted: a nested list",
+        ),
+        (_FIRST, "<li></li>", "Living Legend, Restricted: the list is empty"),
+        (f"{_FIRST}\n{_SECOND}", "", "Living Legend, Restricted: the list is empty"),
+        (
+            "<li>Alluvion Constellas</li>",
+            "<li> </li>",
+            "Living Legend, Banned: the list is empty",
+        ),
+    ],
+)
+def test_restricted_list_malformed(old: str, new: str, message: str) -> None:
+    with pytest.raises(PolicyPageError, match=message):
+        parse_policy_page(_legend_html(old, new))
 
 
 def test_no_banned_cards_is_an_empty_list() -> None:

@@ -5,9 +5,9 @@ Two pages (``scripts/fetch_cards.py`` downloads them; nothing here does HTTP):
 * the card legality policy (``POLICY_URL``): under the ``Classic
   Constructed`` heading (an ``<h1>``) the "Living Legend Heroes" table (Hero,
   Signature Weapon) and the ``Banned`` list; under ``Silver Age`` the
-  "Benched heroes" table (Hero, From, Until) and the ``Banned`` list. The other
-  formats (Living Legend, Blitz, UPF) and the benched heroes' history are not
-  read;
+  "Benched heroes" table (Hero, From, Until) and the ``Banned`` list; under
+  ``Living Legend`` the ``Banned`` and ``Restricted`` lists. The other formats
+  (Blitz, UPF) and the benched heroes' history are not read;
 * the special use promos (``PROMOS_URL``): the list after "The following
   special use promos are not legal ...".
 
@@ -40,9 +40,10 @@ NO_WEAPON = "\N{EN DASH}"
 
 _PITCHES = {"red": 1, "yellow": 2, "blue": 3}
 _BAN_PITCH = re.compile(
-    r"(?P<name>.+?)\s*\((?P<color>red|yellow|blue)\)", re.IGNORECASE
+    r"(?P<name>.+?)\s*\((?P<colors>(?:red|yellow|blue)"
+    r"(?:\s*,\s*(?:red|yellow|blue))*)\)",
+    re.IGNORECASE,
 )
-_NO_BANS = re.compile(r"\bno\s+banned\s+cards\b", re.IGNORECASE)
 _HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 _TEXT_BLOCKS = _HEADINGS | {"p", "summary", "li", "td", "th"}
 _LISTS = frozenset({"ul", "ol"})
@@ -60,7 +61,11 @@ class PolicyModel(BaseModel):
 
 
 class BanEntry(PolicyModel):
-    """One ban list entry: a name and, for ``Name (Red)``, the one pitch."""
+    """One card of a ban or restricted list: a name and maybe one pitch.
+
+    An item naming several colors (``Name (Red, Blue)``) gives one entry per
+    color.
+    """
 
     name: str
     pitch: Literal[1, 2, 3] | None = None
@@ -81,6 +86,8 @@ class PolicyLists(PolicyModel):
     cc_banned: tuple[BanEntry, ...]
     benched: tuple[str, ...]
     sage_banned: tuple[BanEntry, ...]
+    ll_banned: tuple[BanEntry, ...]
+    ll_restricted: tuple[BanEntry, ...]
 
 
 @dataclass(frozen=True)
@@ -284,40 +291,66 @@ def _items(block: Block, where: str) -> tuple[str, ...]:
 def banned_list(section: list[Block], where: str) -> tuple[BanEntry, ...]:
     """Return the list under the section's ``Banned`` heading.
 
-    The blocks up to the next heading must hold exactly one list, or no list
-    and "There are no banned cards" (an empty ban list).
+    Raises:
+        PolicyPageError: see ``_card_list``.
+
+    """
+    return _card_list(section, where, "Banned")
+
+
+def restricted_list(section: list[Block], where: str) -> tuple[BanEntry, ...]:
+    """Return the list under the section's ``Restricted`` heading.
 
     Raises:
-        PolicyPageError: if there is no ``Banned`` heading; no list under it;
+        PolicyPageError: see ``_card_list``.
+
+    """
+    return _card_list(section, where, "Restricted")
+
+
+def _card_list(section: list[Block], where: str, title: str) -> tuple[BanEntry, ...]:
+    """Return the list under the section's ``title`` heading.
+
+    The blocks up to the next heading must hold exactly one list, or no list
+    and "There are no banned cards" ("restricted"): an empty list.
+
+    Raises:
+        PolicyPageError: if there is no ``title`` heading; no list under it;
             a table or a second list under it (a changed page); the list is
             nested or empty.
 
     """
+    no_cards = re.compile(rf"\bno\s+{title}\s+cards\b", re.IGNORECASE)
     for index, block in enumerate(section):
-        if block.kind in _HEADINGS and _same(block.text, "Banned"):
+        if block.kind in _HEADINGS and _same(block.text, title):
             under = _under(section, index)
             lists = [after for after in under if after.kind in {"list", "table"}]
             none = any(
-                after.kind == "p" and _NO_BANS.search(after.text) for after in under
+                after.kind == "p" and no_cards.search(after.text) for after in under
             )
             for found in lists:
-                _flat(found, f"{where}, Banned")
+                _flat(found, f"{where}, {title}")
             if len(lists) > 1 or (lists and (none or lists[0].kind == "table")):
-                msg = f"{where}: the Banned heading has more than one list or a table"
+                msg = f"{where}: the {title} heading has more than one list or a table"
                 raise PolicyPageError(msg)
             if lists:
-                items = _items(lists[0], f"{where}, Banned")
-                return tuple(ban_entry(item, where) for item in items)
+                items = _items(lists[0], f"{where}, {title}")
+                return tuple(
+                    entry for item in items for entry in ban_entry(item, where)
+                )
             if none:
                 return ()
-            msg = f"{where}: the Banned heading has no list"
+            msg = f"{where}: the {title} heading has no list"
             raise PolicyPageError(msg)
-    msg = f"{where}: no Banned heading"
+    msg = f"{where}: no {title} heading"
     raise PolicyPageError(msg)
 
 
-def ban_entry(text: str, where: str) -> BanEntry:
-    """Read one ban list item: ``Name`` or ``Name (Red)``.
+def ban_entry(text: str, where: str) -> tuple[BanEntry, ...]:
+    """Read one list item: ``Name``, ``Name (Red)`` or ``Name (Yellow, Blue)``.
+
+    Returns one entry per color named; without known colors, one entry with the
+    whole text as the name.
 
     Raises:
         PolicyPageError: if the item is empty.
@@ -328,9 +361,13 @@ def ban_entry(text: str, where: str) -> BanEntry:
         raise PolicyPageError(msg)
     match = _BAN_PITCH.fullmatch(text)
     if match is None:
-        return BanEntry(name=text)
-    pitch = _PITCHES[match["color"].casefold()]
-    return BanEntry.model_validate({"name": match["name"], "pitch": pitch})
+        return (BanEntry(name=text),)
+    return tuple(
+        BanEntry.model_validate(
+            {"name": match["name"], "pitch": _PITCHES[color.strip().casefold()]}
+        )
+        for color in match["colors"].split(",")
+    )
 
 
 def _living_legends(section: list[Block]) -> tuple[LivingLegend, ...]:
@@ -368,7 +405,8 @@ def parse_policy_page(html: str) -> dict[str, object]:
     """Read the card legality policy page.
 
     Returns the ``PolicyLists`` fields it holds: ``living_legends``,
-    ``cc_banned``, ``benched`` and ``sage_banned``.
+    ``cc_banned``, ``benched``, ``sage_banned``, ``ll_banned`` and
+    ``ll_restricted``.
 
     Raises:
         PolicyPageError: if a section, table or list is missing or malformed.
@@ -377,11 +415,14 @@ def parse_policy_page(html: str) -> dict[str, object]:
     blocks = page_blocks(html)
     classic = format_section(blocks, "Classic Constructed", POLICY_PAGE)
     silver = format_section(blocks, "Silver Age", POLICY_PAGE)
+    legend = format_section(blocks, "Living Legend", POLICY_PAGE)
     return {
         "living_legends": _living_legends(classic),
         "cc_banned": banned_list(classic, f"{POLICY_PAGE}, Classic Constructed"),
         "benched": _benched(silver),
         "sage_banned": banned_list(silver, f"{POLICY_PAGE}, Silver Age"),
+        "ll_banned": banned_list(legend, f"{POLICY_PAGE}, Living Legend"),
+        "ll_restricted": restricted_list(legend, f"{POLICY_PAGE}, Living Legend"),
     }
 
 

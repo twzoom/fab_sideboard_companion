@@ -26,7 +26,7 @@ fabtcg.com (with a browser User-Agent: the site refuses plain clients) and the v
 pages, one per second, for release dates), and saves the parsed lists as `legality.json` next to the CSV (covered by
 `SHA256SUMS`). `cards/legality.py` applies the rules: CC is every card except young heroes, Living Legend heroes and
 their signature weapons and special use promos; SAGE needs a common, rare, basic or token printing and young heroes;
-LL every card but young heroes and special use promos; ban lists and benched heroes make cards "legal but banned".
+LL all but young heroes and promos; bans and benched heroes make cards "legal but banned"; LL also marks restricted.
 Unreleased cards are legal; deck validation warns about them until their release date (`validate_deck(...,
 today=...)`). Any failure (a site down, a page section missing, a listed name that matches no card) fails the fetch
 and keeps the data already on disk. A local `data/legality_overrides.toml` wins over the built legality. Details:

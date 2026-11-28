@@ -85,9 +85,10 @@ def _legality(
     ll: Status = "legal",
     *,
     living_legend: bool = False,
+    ll_restricted: bool = False,
 ) -> CardLegality:
     date = dt.date(2025, 1, 31)
-    return CardLegality(cc, sage, ll, living_legend, release_date=date)
+    return CardLegality(cc, sage, ll, living_legend, ll_restricted, release_date=date)
 
 
 ALL = {Format.CC: True, Format.SAGE: True, Format.LL: True}
@@ -395,6 +396,13 @@ def test_living_legend_status_maps_to_legality_and_ban(
     card = map_face(_face("goldfin-harpoon"), legality=_legality(ll=status))
     assert (card.legality[Format.LL], card.banned[Format.LL]) == (legal, banned)
     assert (card.legality[Format.CC], card.banned[Format.CC]) == (True, False)
+
+
+@pytest.mark.parametrize("restricted", [True, False])
+def test_restricted_is_set_for_living_legend(*, restricted: bool) -> None:
+    legality = _legality(ll_restricted=restricted)
+    card = map_face(_face("goldfin-harpoon"), legality=legality)
+    assert card.restricted == {Format.LL: restricted}
 
 
 def test_living_legend_is_only_set_for_heroes() -> None:

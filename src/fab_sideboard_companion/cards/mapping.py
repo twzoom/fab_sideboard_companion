@@ -263,7 +263,8 @@ def map_face(
     status). It, the double-faced card fields and the hero ``monikers`` (for
     ``Card.named_heroes``) need the whole card set, so they are passed in
     (``map_cards`` works them out). A ``banned`` status is legal and banned;
-    ``Card.living_legend`` is set for Living Legend heroes only.
+    ``Card.living_legend`` is set for Living Legend heroes only,
+    ``Card.restricted`` for the Living Legend format.
 
     Raises:
         CardDataError: if the card names more than one equipment zone or hand
@@ -297,6 +298,7 @@ def map_face(
         living_legend=legality.living_legend and "hero" in types,
         legality={fmt: legality.status(fmt) != "not legal" for fmt in Format},
         banned={fmt: legality.status(fmt) == "banned" for fmt in Format},
+        restricted={Format.LL: legality.ll_restricted},
         release_date=legality.release_date,
     )
 

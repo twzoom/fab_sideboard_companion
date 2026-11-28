@@ -1,13 +1,22 @@
 """Shared test factories and card data helpers."""
 
 import datetime as dt
+import hashlib
+import json
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
 import pytest
 
-from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.cards.database import (
+    CARD_FILE,
+    HASH_FILE,
+    LEGALITY_FILE,
+    CardDatabase,
+    card_data_version,
+    hash_file_content,
+)
 from fab_sideboard_companion.cards.schema import load_raw_cards
 from fab_sideboard_companion.domain.cards import Card, CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
@@ -76,6 +85,28 @@ def no_card_data() -> NoReturn:
     if os.environ.get(REQUIRE_CARD_DATA) == "1":
         pytest.fail(f"{msg}; {REQUIRE_CARD_DATA}=1 requires it")
     pytest.skip(msg)
+
+
+def write_pre_living_legend_data(data_dir: Path) -> str:
+    """Write the sample card data as fetched before Living Legend support.
+
+    Its ``legality.json`` has no Living Legend lists; the hashes are right.
+    Returns the version, the folder ``<data_dir>/<version>/``.
+    """
+    fixtures = Path(__file__).parent / "fixtures"
+    legality = json.loads((fixtures / "legality_sample.json").read_bytes())
+    del legality["policy"]["ll_banned"], legality["policy"]["ll_restricted"]
+    files = {
+        CARD_FILE: (fixtures / "cards_sample.csv").read_bytes(),
+        LEGALITY_FILE: json.dumps(legality).encode(),
+    }
+    sums = hash_file_content(files)
+    version = card_data_version(dt.date(2026, 11, 15), hashlib.sha256(sums).hexdigest())
+    folder = data_dir / version
+    folder.mkdir(parents=True)
+    for name, content in (files | {HASH_FILE: sums}).items():
+        (folder / name).write_bytes(content)
+    return version
 
 
 def hero_texts(path: Path) -> dict[str, str]:

@@ -108,6 +108,10 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 "scripts/*.py" = [
     "INP001", # standalone maintenance scripts, run with `uv run python scripts/...`
 ]
+"scripts/check.py" = [
+    "S603", # runs git and uv with fixed argument lists plus the changed file paths
+    "S607", # git and uv resolved from PATH on purpose
+]
 "scripts/setup_pango.py" = [
     "S603", # runs the downloaded MSYS2's bash with fixed argument lists
 ]

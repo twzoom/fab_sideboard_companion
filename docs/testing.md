@@ -11,6 +11,40 @@ fast tests (`prek.toml`) and CI (`.github/workflows/ci.yml`, a 2-core runner) st
 
 It fits the Bash tool's 10-minute limit, as `pr_flow.py test` runs it: 2 to 2.5 minutes on the machine below.
 
+## Check command
+
+`scripts/check.py` runs every check on a worktree (or the main checkout) in one call, from any folder inside it:
+
+```sh
+uv run python scripts/check.py                  # the changed files
+uv run python scripts/check.py --full           # the whole project and the full suite
+```
+
+| Option       | Effect                                                                                        |
+|--------------|-----------------------------------------------------------------------------------------------|
+| `--base REF` | Changed files are those since the merge base with `REF` (default `origin/main`).              |
+| `--no-fix`   | Only report: `ruff check` and `ruff format --check`, so no file is changed (for reviewers).   |
+| `--full`     | Ruff and typos on everything, pyrefly, the full suite in parallel with card data required.    |
+
+Changed files are the committed, staged, unstaged and untracked ones. The steps are ruff (check with fixes, then
+format), pyrefly, typos and pytest on the selected test files, slow tests included (in parallel above 5 files). All
+steps run even after one fails. Each prints one summary line, plus the tool's output when it failed; the exit code
+is 1 if a step failed (2 if git failed).
+
+Selected tests:
+
+- `src/fab_sideboard_companion/<pkg>/<a>/<mod>.py`: `tests/<pkg>/test_<a>_<mod>*.py` (an `__init__.py` is named after
+  its package)
+- `scripts/<x>.py`: `tests/scripts/test_<x>*.py`; `.claude/**/<x>.py`: `tests/hooks/test_<x>*.py`
+- changed test files, and test files importing a changed module or test helper
+- a changed `conftest.py`: the test files in its folder and below
+
+The tests line names the changed source files (Python, templates, migrations) that selected no test (`no tests for:
+...`): pick tests for those by hand. This is not a failure.
+
+A `--full` run took 134 s on the machine below (2026-11-28, 3281 tests), within the 10-minute limit, so it is not
+split.
+
 ## pytest-xdist trial (issue #85, 2026-11-28)
 
 Machine: Windows 11, Intel i7-8700K (6 cores, 12 logical CPUs), 32 GB RAM. 3259 tests (3258 passed, 1 skipped:

@@ -1,13 +1,19 @@
 """Scripted PR flow for issue branches.
 
-Commands: `start`, `test`, `check`, `checked`, `relabel`, `open`, `review`, `stop`, `merge`, `cleanup` and `sweep`.
+Commands: `start`, `test`, `check`, `checked`, `relabel`, `open`, `ship`, `review`, `stop`, `merge`, `cleanup` and
+`sweep`.
 
 Run from the main checkout: `uv run --no-project .claude/scripts/pr_flow.py <cmd> <issue number> ...`.
 The worktree is `.claude/worktrees/<n>`; the branch is the single local `issue/<n>-*` branch.
-Success prints one line (`sweep`: one per issue) and exits 0; failure prints one line naming the step and
-the tool's error, exit 1.
+Success prints one line (`sweep`: one per issue; `ship`: the full-suite line, then its result) and exits 0;
+failure prints one line naming the step and the tool's error, exit 1.
 
-`test` and `merge` can run past the Bash tool's 10-minute limit, so the orchestrator runs them in the
+`ship` runs the full suite (unless recorded for the head), pushes and opens the PR, then merges a `merge:auto` PR or
+starts the review app for `merge:manual`. `ship` and `merge` merge a PR that needs the agent UI check only with a
+`checked` record for its head: it is needed for changes to the UI, PDF, theme or icon files, and, once `--visible`
+was passed, for every later head. `ship` stopping for that check says so and exits 3.
+
+`test`, `merge` and `ship` can run past the Bash tool's 10-minute limit, so the orchestrator runs them in the
 background.
 """
 
@@ -30,6 +36,16 @@ if TYPE_CHECKING:
 
 RECORD = "fab-full-suite-ok"
 UI_RECORD = "fab-ui-check-ok"
+UI_VISIBLE = "fab-ui-check-visible"  # marker: `--visible` was passed once
+UI_PREFIXES = (
+    "src/fab_sideboard_companion/ui/",
+    "src/fab_sideboard_companion/pdf/",
+    ".streamlit/",
+)
+UI_FILES = ("src/fab_sideboard_companion/domain/icons.py",)
+NEEDS_CHECK_EXIT = 3  # not 1 (failure) or 2 (usage errors)
+PR_HEAD_WAIT = 30  # seconds for GitHub to show a pushed commit on the PR
+PR_HEAD_POLL = 2
 MERGE_LABELS = ("merge:auto", "merge:manual")
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 SHA_PREFIX = re.compile(r"[0-9a-f]{7,40}")
@@ -43,6 +59,14 @@ APP_START_POLL = 1
 
 class FlowError(Exception):
     """A step failed; the message names the step and the tool's error."""
+
+
+class NeedsUiCheckError(FlowError):
+    """The merge gate refused: no UI check record for the PR head."""
+
+
+class ShipStoppedError(Exception):
+    """`ship` stopped on purpose before merging; the message is its result line."""
 
 
 def fail(step: str, detail: str) -> NoReturn:
@@ -247,18 +271,24 @@ def issue_info(root: Path, number: int) -> tuple[str, list[str]]:
     return title, labels
 
 
-def cmd_open(root: Path, number: int, body: str) -> str:
-    """Push the branch, create the PR against main and copy the merge label to it."""
-    wt = worktree(root, number)
-    branch = find_branch(root, number)
-    require_clean(wt)
-    title, labels = issue_info(root, number)
+def merge_label(number: int, labels: list[str]) -> str:
+    """Return the issue's single merge label; fail on none or several."""
     found = [label for label in labels if label in MERGE_LABELS]
     if len(found) != 1:
         fail(
             "merge label",
             f"issue #{number} needs exactly one of {', '.join(MERGE_LABELS)}",
         )
+    return found[0]
+
+
+def cmd_open(root: Path, number: int, body: str) -> str:
+    """Push the branch, create the PR against main and copy the merge label to it."""
+    wt = worktree(root, number)
+    branch = find_branch(root, number)
+    require_clean(wt)
+    title, labels = issue_info(root, number)
+    label = merge_label(number, labels)
     run("git push", ["git", "-C", str(root), "push", "-u", "origin", branch])
     url = run(
         "gh pr list",
@@ -296,7 +326,7 @@ def cmd_open(root: Path, number: int, body: str) -> str:
             cwd=root,
         )
         url = created.strip().splitlines()[-1]
-    run("gh pr edit", ["gh", "pr", "edit", url, "--add-label", found[0]], cwd=root)
+    run("gh pr edit", ["gh", "pr", "edit", url, "--add-label", label], cwd=root)
     return url
 
 
@@ -362,9 +392,33 @@ def checks_pass(root: Path, pr_number: int) -> None:
         time.sleep(NO_CHECKS_POLL)
 
 
-def cmd_merge(root: Path, number: int) -> str:
+def mark_visible(wt: Path) -> None:
+    """Require the UI check for this worktree from now on, whatever its head."""
+    record_path(wt, UI_VISIBLE).write_text("", encoding="utf-8")
+
+
+def ui_check_needed(root: Path, wt: Path, head: str, *, visible: bool) -> bool:
+    """Return whether merging `head` needs the UI check: a visible change or a UI path."""
+    if visible or record_path(wt, UI_VISIBLE).is_file():
+        return True
+    # --no-renames: a file moved out of a UI folder lists its old path too.
+    out = run(
+        "git diff",
+        [
+            *("git", "-C", str(root), "-c", "core.quotepath=off", "diff"),
+            *("--name-only", "--no-renames", f"origin/main...{head}"),
+        ],
+    )
+    return any(
+        path.startswith(UI_PREFIXES) or path in UI_FILES for path in out.splitlines()
+    )
+
+
+def cmd_merge(root: Path, number: int, *, visible: bool = False) -> str:
     """Squash-merge a `merge:auto` PR once the gates pass, then clean up."""
     wt = worktree(root, number)
+    if visible:
+        mark_visible(wt)
     pr = find_pr(root, find_branch(root, number))
     num, head = pr["number"], pr["headRefOid"]
     if pr["state"] != "OPEN":
@@ -388,6 +442,13 @@ def cmd_merge(root: Path, number: int) -> str:
     record = record_path(wt)
     if not record.is_file() or record.read_text(encoding="utf-8").strip() != head:
         fail("merge", f"no full-suite record for head {head[:8]}: run test first")
+    needed = ui_check_needed(root, wt, head, visible=visible)
+    if needed and ui_check_record(wt, head=head) is None:
+        message = (
+            f"merge failed: PR #{num} needs the agent UI check at {head[:8]}: "
+            "run check/checked, then ship again"
+        )
+        raise NeedsUiCheckError(message)
     checks_pass(root, num)
     run(
         "gh pr merge",
@@ -554,6 +615,48 @@ def cmd_checked(root: Path, number: int, note: str, head: str | None = None) -> 
     return f"#{number}: UI check recorded at {current[:8]}"
 
 
+def wait_for_pr_head(root: Path, branch: str, head: str) -> None:
+    """Wait until the PR shows `head` (GitHub can lag a push)."""
+    deadline = time.monotonic() + PR_HEAD_WAIT
+    while True:
+        pr = lookup_pr(root, branch)
+        if pr is not None and pr["headRefOid"] == head:
+            return
+        if time.monotonic() > deadline:
+            seen = "no PR" if pr is None else f"PR at {pr['headRefOid'][:8]}"
+            fail("PR head", f"{seen}, not at {head[:8]} after {PR_HEAD_WAIT} s")
+        time.sleep(PR_HEAD_POLL)
+
+
+def cmd_ship(root: Path, number: int, body: str, *, visible: bool = False) -> str:
+    """Test, push and open the PR, then merge it (auto) or start the review app (manual)."""
+    wt = worktree(root, number)
+    if visible:
+        mark_visible(wt)
+    require_clean(wt)
+    label = merge_label(number, issue_info(root, number)[1])
+    head = head_sha(wt)
+    record = record_path(wt)
+    if record.is_file() and record.read_text(encoding="utf-8").strip() == head:
+        suite = f"#{number}: full suite already passed at {head[:8]}"
+    else:
+        suite = cmd_test(root, number)
+    emit(sys.stdout, suite)
+    url = cmd_open(root, number, body)
+    wait_for_pr_head(root, find_branch(root, number), head)
+    if label == "merge:manual":
+        return f"{url} {cmd_review(root, number)}"
+    try:
+        merged = cmd_merge(root, number, visible=visible)
+    except NeedsUiCheckError as error:
+        message = (
+            f"#{number}: PR {url} open, not merged: needs the agent UI check at "
+            f"{head[:8]} (pr_flow check/checked, then ship again)"
+        )
+        raise ShipStoppedError(message) from error
+    return f"{url} {merged}"
+
+
 def cmd_cleanup(root: Path, number: int) -> str:
     """Remove a merged issue's worktree, branches and plans; never drop unpushed work."""
     branch = find_branch(root, number)
@@ -662,6 +765,7 @@ def build_parser() -> argparse.ArgumentParser:
         "checked": "record that the agent UI/PDF check was done at the current head",
         "relabel": "switch the issue and its open PR to merge:manual",
         "open": "push the branch, open the PR and label it",
+        "ship": "test, open the PR, then merge it or start the review app, as labeled",
         "merge": "squash-merge a merge:auto PR once the gates pass, then clean up",
         "cleanup": "stop the review app, remove a merged issue's worktree, branches and plans",
         "review": "start the worktree's app on a fresh test database and print its link",
@@ -672,11 +776,17 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("number", type=int)
         if name == "start":
             command.add_argument("slug", help="a few words of the title, like-this")
-        elif name == "open":
+        if name in {"open", "ship"}:
             command.add_argument(
                 "--body", required=True, help="file with the PR description"
             )
-        elif name == "check":
+        if name in {"ship", "merge"}:
+            command.add_argument(
+                "--visible",
+                action="store_true",
+                help="visible change outside the UI paths: require the UI check",
+            )
+        if name == "check":
             command.add_argument("--steps", required=True, help="screenshot step file")
             command.add_argument(
                 "--out", required=True, help="screenshot folder, outside the repo"
@@ -702,6 +812,7 @@ def main(argv: list[str] | None = None) -> int:
         "checked": cmd_checked,
         "relabel": cmd_relabel,
         "open": cmd_open,
+        "ship": cmd_ship,
         "merge": cmd_merge,
         "cleanup": cmd_cleanup,
         "review": cmd_review,
@@ -712,6 +823,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         # The parser's argument names are the commands' parameter names.
         line = command(project_root(), **options)
+    except ShipStoppedError as stopped:
+        emit(sys.stdout, str(stopped))
+        return NEEDS_CHECK_EXIT
     except FlowError as error:
         emit(sys.stderr, str(error))
         return 1

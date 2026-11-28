@@ -18,6 +18,7 @@ from fab_sideboard_companion.changes.sync import (
     ChoiceReason,
     DeckChoice,
     DeckRef,
+    FormatNeededError,
     HeroMismatch,
     LinkChange,
     OptionKind,
@@ -170,7 +171,13 @@ def pdf_parsed(
     )
     pdf = FabraryPdfExport(hero=hero, lines=lines, matchups=matchups)
     return ParsedExports(
-        text=None, pdf=pdf, hero=hero, deck_link=None, hero_key=CardKey(hero)
+        text=None,
+        pdf=pdf,
+        hero=hero,
+        deck_link=None,
+        hero_key=CardKey(hero),
+        format=None,
+        format_options=(Format.CC, Format.LL),
     )
 
 
@@ -716,12 +723,14 @@ def test_pdf_without_matchups_has_its_own_label(
         "Split: kept from your saved split (the decklist registration pdf has no matchups)"
     )
     assert not staged.diff.moves
-    new = stage_sync(session, db, pdf_parsed(), NEW_DECK)
+    new = stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.CC)
     assert new.split_label == (
         "Split: the decklist registration pdf has no matchups, everything in main; "
         "choose Keep my saved split in Deck settings to mark sideboard cards"
     )
-    with_matchups = stage_sync(session, db, pdf_parsed(SINK_SIDE), NEW_DECK)
+    with_matchups = stage_sync(
+        session, db, pdf_parsed(SINK_SIDE), NEW_DECK, fmt=Format.CC
+    )
     assert with_matchups.pdf_has_matchups
     text_only = stage_sync(session, db, text_parsed(db), SyncTarget(deck_id))
     assert not text_only.pdf_has_matchups
@@ -743,7 +752,7 @@ def test_stage_refuses_another_hero(session: Session, db: CardDatabase) -> None:
 
 
 def test_new_deck_infers_by_default(session: Session, db: CardDatabase) -> None:
-    staged = stage_sync(session, db, pdf_parsed(SINK_SIDE), NEW_DECK)
+    staged = stage_sync(session, db, pdf_parsed(SINK_SIDE), NEW_DECK, fmt=Format.CC)
     assert staged.split_mode is PdfSplitMode.INFER
     assert staged.decklist.side_cards == Counter({SINK: 1})
     result = confirm_sync(session, db, staged)
@@ -757,8 +766,10 @@ def test_stage_new_deck_keep_starts_from_inferred_split(
     session: Session, db: CardDatabase
 ) -> None:
     parsed = pdf_parsed(SINK_SIDE)
-    inferred = stage_sync(session, db, parsed, NEW_DECK)
-    kept = stage_sync(session, db, parsed, NEW_DECK, split_mode=PdfSplitMode.KEEP)
+    inferred = stage_sync(session, db, parsed, NEW_DECK, fmt=Format.CC)
+    kept = stage_sync(
+        session, db, parsed, NEW_DECK, fmt=Format.CC, split_mode=PdfSplitMode.KEEP
+    )
     assert kept.split_mode is PdfSplitMode.KEEP
     assert kept.decklist == inferred.decklist
     assert (
@@ -766,7 +777,7 @@ def test_stage_new_deck_keep_starts_from_inferred_split(
     )
     assert kept.deck_changes() == ()
     no_matchups = stage_sync(
-        session, db, pdf_parsed(), NEW_DECK, split_mode=PdfSplitMode.KEEP
+        session, db, pdf_parsed(), NEW_DECK, fmt=Format.CC, split_mode=PdfSplitMode.KEEP
     )
     assert no_matchups.split_label.endswith("everything in main, yours to change")
 
@@ -840,7 +851,12 @@ def test_split_mode_change_is_a_deck_change(session: Session, db: CardDatabase) 
 
 def test_confirm_saves_split_mode_new_deck(session: Session, db: CardDatabase) -> None:
     staged = stage_sync(
-        session, db, pdf_parsed(SINK_SIDE), NEW_DECK, split_mode=PdfSplitMode.KEEP
+        session,
+        db,
+        pdf_parsed(SINK_SIDE),
+        NEW_DECK,
+        fmt=Format.CC,
+        split_mode=PdfSplitMode.KEEP,
     )
     result = confirm_sync(session, db, staged)
     session.commit()
@@ -890,7 +906,7 @@ def test_pdf_only_sync_keeps_fabrary_name(session: Session, db: CardDatabase) ->
     session.commit()
     deck = get_deck(session, deck_id)
     assert (deck.name, deck.fabrary_name) == ("Own", "Theirs")
-    new = stage_sync(session, db, pdf_parsed(), NEW_DECK)
+    new = stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.CC)
     assert new.fabrary_name is None
     created = get_deck(session, confirm_sync(session, db, new).deck_id)
     assert (created.name, created.fabrary_name) == ("Dorinthea Ironsong", None)
@@ -964,7 +980,7 @@ def test_pdf_only_sync_keeps_the_format(session: Session, db: CardDatabase) -> N
 def test_pdf_only_new_deck_is_named_after_the_hero(
     session: Session, db: CardDatabase
 ) -> None:
-    staged = stage_sync(session, db, pdf_parsed(), NEW_DECK)
+    staged = stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.CC)
     assert (staged.name, staged.format) == ("Dorinthea Ironsong", Format.CC)
     assert staged.link_change is None
     result = confirm_sync(session, db, staged)
@@ -1014,16 +1030,20 @@ def test_split_notes_filtered(session: Session, db: CardDatabase) -> None:
     assert staged.split_notes == ()
 
     unused = stage_sync(
-        session, db, pdf_parsed(matchup("Aggro", 7, (1, SINK), (-1, BLOOD))), NEW_DECK
+        session,
+        db,
+        pdf_parsed(matchup("Aggro", 7, (1, SINK), (-1, BLOOD))),
+        NEW_DECK,
+        fmt=Format.CC,
     )
     assert unused.split_notes == ()
     gap = matchup("Aggro", 6, (1, SINK), (-1, BLOOD))
-    staged = stage_sync(session, db, pdf_parsed(gap), NEW_DECK)
+    staged = stage_sync(session, db, pdf_parsed(gap), NEW_DECK, fmt=Format.CC)
     assert [note.kind for note in staged.split_notes] == [
         SplitNoteKind.UNUSED_SIDEBOARD
     ]
     mismatch = (gap, matchup("Control", 7))
-    staged = stage_sync(session, db, pdf_parsed(*mismatch), NEW_DECK)
+    staged = stage_sync(session, db, pdf_parsed(*mismatch), NEW_DECK, fmt=Format.CC)
     assert [note.kind for note in staged.split_notes] == [SplitNoteKind.SIZE_MISMATCH]
 
 
@@ -1323,7 +1343,7 @@ def test_stale_loadout_choice_or_card_data(session: Session, db: CardDatabase) -
 
 def test_new_deck_stage_confirmed_twice(session: Session, db: CardDatabase) -> None:
     """Without a link nothing else ties the stage to the store: deck ids do."""
-    staged = stage_sync(session, db, pdf_parsed(), NEW_DECK)
+    staged = stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.CC)
     assert staged.newest_deck_id is None
     confirm_sync(session, db, staged)
     session.commit()
@@ -1333,7 +1353,7 @@ def test_new_deck_stage_confirmed_twice(session: Session, db: CardDatabase) -> N
     assert len(deck_rows(session)) == 1
 
     first = make_deck(session, db, "Other")
-    staged = stage_sync(session, db, pdf_parsed(), NEW_DECK)
+    staged = stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.CC)
     assert staged.newest_deck_id == first
     confirm_sync(session, db, staged)
     session.commit()
@@ -1345,14 +1365,14 @@ def test_new_deck_stage_stale_after_a_deck_came_and_went(
 ) -> None:
     """Ids are never reused: a deck saved and deleted since the stage counts."""
     make_deck(session, db, "Old")
-    staged = stage_sync(session, db, pdf_parsed(), NEW_DECK)
+    staged = stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.CC)
     newest = make_deck(session, db, "Newest")
     delete_deck(session, get_deck(session, newest))
     session.commit()
     with pytest.raises(StaleSyncError, match="confirmed already"):
         confirm_sync(session, db, staged)
     session.rollback()
-    staged = stage_sync(session, db, pdf_parsed(), NEW_DECK)
+    staged = stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.CC)
     assert staged.newest_deck_id == newest
     result = confirm_sync(session, db, staged)
     assert result.deck_id > newest
@@ -1501,7 +1521,7 @@ def test_unchanged_sync_adds_no_version(session: Session, db: CardDatabase) -> N
     result = confirm_sync(session, db, staged)
     assert result.version_added
     assert result.version_id > version
-    assert not stage_sync(session, db, pdf_parsed(), NEW_DECK).is_empty
+    assert not stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.CC).is_empty
 
 
 def test_rollback_leaves_nothing(
@@ -1527,7 +1547,85 @@ def test_rollback_leaves_nothing(
     assert get_deck(session, deck_id).card_db_version == "v0"
 
 
+# --- Format of a registration-pdf-only sync ---------------------------------
+
+
+def test_new_pdf_only_deck_needs_a_format(session: Session, db: CardDatabase) -> None:
+    with pytest.raises(FormatNeededError, match="Living Legend") as info:
+        stage_sync(session, db, pdf_parsed(), NEW_DECK)
+    assert info.value.options == (Format.CC, Format.LL)
+
+
+def test_new_pdf_only_deck_with_chosen_format(
+    session: Session, db: CardDatabase
+) -> None:
+    staged = stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.LL)
+    assert (staged.format, staged.format_options) == (Format.LL, (Format.CC, Format.LL))
+    result = confirm_sync(session, db, staged)
+    assert get_deck(session, result.deck_id).format is Format.LL
+
+
+def test_chosen_format_must_be_an_option(session: Session, db: CardDatabase) -> None:
+    with pytest.raises(SyncError, match="Silver Age is not one of") as info:
+        stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.SAGE)
+    assert not isinstance(info.value, FormatNeededError)
+
+
+def test_chosen_format_ignored_without_a_choice(
+    session: Session, db: CardDatabase
+) -> None:
+    text = stage_sync(session, db, text_parsed(db), NEW_DECK, fmt=Format.LL)
+    inferred = dataclasses.replace(pdf_parsed(), format=Format.CC, format_options=())
+    pdf = stage_sync(session, db, inferred, NEW_DECK, fmt=Format.LL)
+    for staged in (text, pdf):
+        assert (staged.format, staged.format_options) == (Format.CC, ())
+    deck_id = make_deck(session, db, "Dori")
+    existing = stage_sync(session, db, pdf_parsed(), SyncTarget(deck_id), fmt=Format.LL)
+    assert (existing.format, existing.format_options) == (Format.CC, ())
+
+
+def test_pdf_only_sync_keeps_the_deck_format(
+    session: Session, db: CardDatabase
+) -> None:
+    """The saved CC deck's hero is a Living Legend now: the sync keeps CC."""
+    deck_id = make_deck(session, db, "Dori")
+    cards = {card.key: card for card in db}
+    cards[DORINTHEA] = db.get(DORINTHEA).model_copy(
+        update={"legality": {fmt: fmt is Format.LL for fmt in Format}}
+    )
+    newer = CardDatabase(cards, version=VERSION)
+    parsed = dataclasses.replace(pdf_parsed(), format=Format.LL, format_options=())
+    staged = stage_sync(session, newer, parsed, SyncTarget(deck_id))
+    assert staged.format is Format.CC
+    assert staged.format_change is None
+    confirm_sync(session, newer, staged)
+    assert get_deck(session, deck_id).format is Format.CC
+
+
 # --- Real exports (pinned card data) ----------------------------------------
+
+
+@pytest.mark.slow
+def test_pdf_only_living_legend_deck(
+    session: Session, pinned_card_db: CardDatabase
+) -> None:
+    """A Living Legend's PDF alone: a new deck is LL, a saved CC deck stays CC."""
+    db = pinned_card_db
+    parsed = parse_exports(db, pdf=FABRARY_DIR / "cindra_overflow.pdf")
+    assert (parsed.format, parsed.format_options) == (Format.LL, ())
+    new = stage_sync(session, db, parsed, NEW_DECK)
+    assert new.format is Format.LL
+    deck = create_deck(
+        session,
+        name="Cindra",
+        deck_format=Format.CC,
+        decklist=new.decklist,
+        card_db_version="v0",
+    )
+    session.commit()
+    assert deck.id is not None
+    staged = stage_sync(session, db, parsed, SyncTarget(deck.id))
+    assert (staged.format, staged.format_change) == (Format.CC, None)
 
 
 def _import_deck1_text(
@@ -1614,7 +1712,7 @@ def test_pdf_without_matchups_keeps_split_in_infer_mode(
 def test_first_import_pdf_without_matchups_all_main(
     session: Session, db: CardDatabase
 ) -> None:
-    staged = stage_sync(session, db, pdf_parsed(), NEW_DECK)
+    staged = stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.CC)
     assert not staged.decklist.side_cards
     assert staged.split_label == (
         "Split: the decklist registration pdf has no matchups, everything in main; "

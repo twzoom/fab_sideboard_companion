@@ -129,7 +129,9 @@ class ParsedExports:
 
     ``hero`` is the hero's name as written (the same in both exports) and
     ``hero_key`` the hero card it resolves to; ``deck_link`` is the text
-    export's deck id, ``None`` without one. The PDF's page-1 personal data is
+    export's deck id, ``None`` without one. ``format`` is the stated format,
+    else the one inferred from the hero, ``None`` when the user has to pick it
+    from ``format_options`` (else ``()``). The PDF's page-1 personal data is
     never kept: the parsed export drops it.
     """
 
@@ -138,6 +140,8 @@ class ParsedExports:
     hero: str
     deck_link: str | None
     hero_key: CardKey
+    format: Format | None
+    format_options: tuple[Format, ...]
 
     @property
     def stated_format(self) -> Format | None:
@@ -293,6 +297,8 @@ def parse_exports(
         hero=hero or built.decklist.hero.name,
         deck_link=link,
         hero_key=built.decklist.hero,
+        format=built.format,
+        format_options=built.format_options,
     )
 
 
@@ -332,6 +338,7 @@ def build_deck(
     previous: DeckList | None = None,
     *,
     keep_split: bool = False,
+    fmt: Format | None = None,
 ) -> ImportedDeck:
     """Build the deck, inferring or carrying over the main/side split.
 
@@ -341,6 +348,8 @@ def build_deck(
     ``KEEP``) carries ``previous`` over as a card list txt sync does. The PDF has
     passed the same checks at parse either way. The default loadout is not
     derived here (``derive_default`` with the deck's stored choice does that).
+    ``fmt`` is the format of a decklist registration pdf alone
+    (``deck_from_exports``).
 
     Raises:
         ImportFailedError: the exports can't be turned into a deck (after
@@ -355,6 +364,7 @@ def build_deck(
             pdf=parsed.pdf,
             previous=previous if parsed.pdf is None or keep_split else None,
             keep_split=keep_split,
+            fmt=fmt,
         )
     except FabraryDeckError as error:
         _fail("exports", error.errors, _BUILD_ADVICE)

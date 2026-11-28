@@ -66,6 +66,8 @@ def _data(**policy: object) -> LegalityData:
         "cc_banned": [],
         "benched": [],
         "sage_banned": [],
+        "ll_banned": [],
+        "ll_restricted": [],
     } | policy
     content = {
         "policy": lists,
@@ -159,6 +161,27 @@ def test_cc_sage_rules() -> None:
     assert result["ole-3"].release_date == result["ol-3"].release_date == DAY
 
 
+@pytest.mark.parametrize(
+    ("card_id", "expected"),
+    [
+        ("Common Card-0", "legal"),
+        ("Majestic Card-0", "legal"),  # rarity doesn't matter
+        ("Young Hero-0", "not legal"),
+        ("Benched-0", "not legal"),  # young hero
+        ("Promo Card-0", "not legal"),
+        ("Promo Hero, Not Legal-0", "not legal"),
+        ("Retired, Hero-0", "legal"),  # Living Legend hero
+        ("Retired Weapon-0", "legal"),  # its signature weapon
+        ("Young Hero, the Adult-0", "legal"),
+        ("Ball Lightning-2", "legal"),  # the CC and SAGE ban lists don't apply
+        ("Benched, Grown Up-0", "legal"),
+    ],
+)
+def test_living_legend_format_rules(card_id: str, expected: str) -> None:
+    result = decide(FACTS, _data(**POLICY))
+    assert result[card_id].status(Format.LL) == expected
+
+
 def test_super_rare_with_a_rare_printing_is_sage_legal() -> None:
     fact = CardFacts(
         card_id="x",
@@ -214,6 +237,8 @@ def test_benched_entry_falls_back_to_the_young_heroes_moniker() -> None:
             "Classic Constructed, Banned: 'Common Card' has no red card",
         ),
         ({"sage_banned": [{"name": "Nope"}]}, "Silver Age, Banned: 'Nope'"),
+        ({"ll_banned": [{"name": "Nope"}]}, "Living Legend, Banned: 'Nope'"),
+        ({"ll_restricted": [{"name": "Nope"}]}, "Living Legend, Restricted: 'Nope'"),
         (
             {"benched": ["Nope"]},
             "Benched heroes: 'Nope' names no hero card and 0 young heroes",
@@ -300,21 +325,70 @@ def test_product_missing_from_the_lists_fails() -> None:
 
 
 def test_combine_keeps_the_earliest_known_date() -> None:
-    dated = CardLegality("legal", "legal", living_legend=False, release_date=LATER)
+    dated = CardLegality(
+        "legal",
+        "legal",
+        "legal",
+        living_legend=False,
+        ll_restricted=False,
+        release_date=LATER,
+    )
     unknown = replace(dated, release_date=None)
     assert combine([unknown, dated]).release_date == LATER
     assert combine([unknown, unknown]).release_date is None
 
 
 def test_combine_is_the_most_permissive() -> None:
-    adult = CardLegality("legal", "not legal", living_legend=False, release_date=DAY)
-    young = CardLegality("not legal", "banned", living_legend=True, release_date=LATER)
+    adult = CardLegality(
+        "legal",
+        "not legal",
+        "not legal",
+        living_legend=False,
+        ll_restricted=True,
+        release_date=DAY,
+    )
+    young = CardLegality(
+        "not legal",
+        "banned",
+        "banned",
+        living_legend=True,
+        ll_restricted=False,
+        release_date=LATER,
+    )
     both = combine([adult, young])
     assert (both.cc, both.sage, both.living_legend) == ("legal", "banned", False)
     assert both.release_date == DAY
     assert combine([young]) is young
     assert both.status(Format.CC) == "legal"
     assert both.status(Format.SAGE) == "banned"
+    assert both.status(Format.LL) == "banned"
+    assert not both.ll_restricted
+    assert combine([adult, replace(young, ll_restricted=True)]).ll_restricted
+
+
+def test_living_legend_lists_ban_and_restrict() -> None:
+    data = _data(
+        ll_banned=[
+            {"name": "Common Card"},
+            {"name": "Young Hero"},
+            {"name": "Ball Lightning", "pitch": 3},
+        ],
+        ll_restricted=[{"name": "Snapback"}, {"name": "Ball Lightning", "pitch": 2}],
+    )
+    result = decide(FACTS, data)
+    assert result["Common Card-0"].ll == "banned"
+    assert result["Common Card-0"].cc == "legal"
+    assert result["Young Hero-0"].ll == "not legal"
+    assert [result[f"Ball Lightning-{p}"].ll for p in (1, 2, 3)] == [
+        "legal",
+        "legal",
+        "banned",
+    ]
+    restricted = {card_id for card_id, found in result.items() if found.ll_restricted}
+    assert restricted == {"Snapback-0", "Ball Lightning-2"}
+    assert result["Snapback-0"].ll == "legal"
+    every = decide(FACTS, _data(ll_restricted=[{"name": "Ball Lightning"}]))
+    assert all(every[f"Ball Lightning-{p}"].ll_restricted for p in (1, 2, 3))
 
 
 def test_legality_data_round_trip(tmp_path: Path) -> None:
@@ -353,11 +427,35 @@ def test_malformed_legality_data_fails(content: bytes) -> None:
         parse_legality_data(content)
 
 
+@pytest.mark.parametrize(
+    "missing", [("ll_banned", "ll_restricted"), ("ll_banned",), ("ll_restricted",)]
+)
+def test_old_legality_file_needs_fetch(missing: tuple[str, ...]) -> None:
+    content = json.loads(SAMPLE.read_bytes())
+    for field in missing:
+        del content["policy"][field]
+    with pytest.raises(LegalityError) as info:
+        parse_legality_data(json.dumps(content).encode())
+    assert str(info.value) == (
+        "the legality lists were made before Living Legend support; run "
+        "`uv run python scripts/fetch_cards.py` to download the card data again"
+    )
+
+
+def test_old_and_otherwise_malformed_file_keeps_the_format_message() -> None:
+    content = json.loads(SAMPLE.read_bytes())
+    del content["policy"]["ll_banned"]
+    del content["policy"]["benched"]
+    with pytest.raises(LegalityError, match="not in the expected format"):
+        parse_legality_data(json.dumps(content).encode())
+
+
 def test_policy_lists_are_strict() -> None:
     with pytest.raises(ValueError, match="pitch"):
         PolicyLists.model_validate_json(
             '{"special_use_promos": [], "living_legends": [], "benched": [],'
-            ' "cc_banned": [{"name": "X", "pitch": 4}], "sage_banned": []}'
+            ' "cc_banned": [{"name": "X", "pitch": 4}], "sage_banned": [],'
+            ' "ll_banned": [], "ll_restricted": []}'
         )
 
 
@@ -444,6 +542,33 @@ def test_downloaded_legality_invariants(pinned_card_db: CardDatabase) -> None:
 
 
 @pytest.mark.slow
+def test_downloaded_living_legend_format(pinned_card_db: CardDatabase) -> None:
+    """LL: adult heroes only, every CC-legal hero, the Living Legends."""
+    heroes = [c for c in pinned_card_db if c.is_hero and not c.is_back_face]
+    for hero in heroes:
+        if hero.legality[Format.LL]:
+            assert "young" not in hero.types, hero.key
+        if hero.legality[Format.CC]:
+            assert hero.legality[Format.LL], hero.key
+    legends = [hero for hero in heroes if hero.living_legend]
+    assert legends
+    assert all(hero.legality[Format.LL] for hero in legends)
+
+
+@pytest.mark.slow
+def test_downloaded_living_legend_lists(pinned_card_db: CardDatabase) -> None:
+    """LL has banned and restricted cards; restricted ones are legal, not banned."""
+    policy = _downloaded_policy(pinned_card_db)
+    assert policy.ll_banned
+    assert policy.ll_restricted
+    restricted = [card for card in pinned_card_db if card.restricted.get(Format.LL)]
+    assert restricted
+    for card in restricted:
+        assert card.legality[Format.LL], card.key
+        assert not card.banned[Format.LL], card.key
+
+
+@pytest.mark.slow
 def test_downloaded_lists_apply(pinned_card_db: CardDatabase) -> None:
     """Promos are not legal; ban lists and benched heroes ban (real data)."""
     policy = _downloaded_policy(pinned_card_db)
@@ -452,6 +577,7 @@ def test_downloaded_lists_apply(pinned_card_db: CardDatabase) -> None:
             assert not any(card.legality.values()), card.key
     bans = [(Format.CC, entry) for entry in policy.cc_banned]
     bans += [(Format.SAGE, entry) for entry in policy.sage_banned]
+    bans += [(Format.LL, entry) for entry in policy.ll_banned]
     for fmt, entry in bans:
         cards = pinned_card_db.by_name(entry.name)
         for card in cards:

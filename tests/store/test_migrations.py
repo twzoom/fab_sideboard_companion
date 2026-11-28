@@ -904,3 +904,54 @@ def test_0006_adds_the_import_source_and_keeps_the_matchups(tmp_path: Path) -> N
     assert "fabrary_name" not in _columns(target, "matchuprow")
     assert _rows(target, _MATCHUPS) == matchups
     assert _count(target, "ackfingerprintrow") == 1
+
+
+_NEW_LL_DECK = _NEW_DECK_AT_HEAD.replace("'CC'", "'LL'")
+
+
+def test_0008_accepts_living_legend_and_keeps_the_decks(tmp_path: Path) -> None:
+    target = tmp_path / "ll.db"
+    config = db.alembic_config(target)
+    command.upgrade(config, "0001")
+    _insert_decks_at_0001(target)
+    command.upgrade(config, "0007")
+    decks = _rows(target, _DECK_COLUMNS)
+    with (
+        closing(sqlite3.connect(target)) as connection,
+        pytest.raises(sqlite3.IntegrityError, match="ck_deck_format"),
+    ):
+        connection.execute(_NEW_LL_DECK)
+    assert db.upgrade_database(target) is not None
+    assert _rows(target, _DECK_COLUMNS) == decks
+    assert _count(target, "deckversioncard") == 4
+    db.dispose_engines()
+    with closing(sqlite3.connect(target)) as connection:
+        assert connection.execute(_NEW_LL_DECK).lastrowid == 8
+        connection.commit()
+
+
+def test_0008_downgrade_refuses_living_legend_decks(tmp_path: Path) -> None:
+    target = tmp_path / "ll_down.db"
+    config = db.alembic_config(target)
+    db.upgrade_database(target)
+    db.dispose_engines()
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute(_NEW_DECK_AT_HEAD)
+        connection.execute(_NEW_LL_DECK)
+        connection.commit()
+    with pytest.raises(RuntimeError, match=r"Living Legend decks \(D\)"):
+        command.downgrade(config, "0007")
+    assert db.current_revision(target) == db.head_revision()
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute("DELETE FROM deck WHERE format = 'LL'")
+        connection.commit()
+    command.downgrade(config, "0007")
+    assert db.current_revision(target) == "0007"
+    assert _rows(target, "SELECT id, format FROM deck") == [(1, "CC")]
+    assert _autoincrement(db.get_engine(target), "deck")
+    db.dispose_engines()
+    with closing(sqlite3.connect(target)) as connection:
+        with pytest.raises(sqlite3.IntegrityError, match="ck_deck_format"):
+            connection.execute(_NEW_LL_DECK)
+        # The deleted LL deck's id (2) stays used.
+        assert connection.execute(_NEW_DECK_AT_HEAD).lastrowid == 3

@@ -31,7 +31,7 @@ from fab_sideboard_companion.cards.overrides import (
 )
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, Pitch
-from tests.factories import make_card
+from tests.factories import make_card, write_pre_living_legend_data
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 SAMPLE_CSV = (FIXTURES / "cards_sample.csv").read_bytes()
@@ -274,6 +274,14 @@ def test_malformed_legality_file_fails(tmp_path: Path) -> None:
     path.write_text("{}", encoding="utf-8")
     with pytest.raises(LegalityError, match="not in the expected format"):
         CardDatabase.from_path(FIXTURES / "cards_sample.csv", path)
+
+
+def test_load_of_data_from_before_living_legend_fails(tmp_path: Path) -> None:
+    version = write_pre_living_legend_data(tmp_path)
+    with pytest.raises(
+        LegalityError, match=r"made before Living Legend support.*fetch_cards\.py"
+    ):
+        CardDatabase.load(version, base_dir=tmp_path)
 
 
 def test_missing_file_error(tmp_path: Path) -> None:

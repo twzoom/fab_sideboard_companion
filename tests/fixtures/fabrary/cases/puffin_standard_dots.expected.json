@@ -2,7 +2,8 @@
   "pdf": {
     "imports": true,
     "hero": "Puffin, Hightail",
-    "format": "CC",
+    "format": null,
+    "format_options": ["CC", "LL"],
     "card_total": 80,
     "matchups": 2
   },

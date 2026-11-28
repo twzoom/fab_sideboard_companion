@@ -33,9 +33,12 @@ from tests.factories import (
     make_card,
     sage_card_db,
     sage_decklist,
+    write_pre_living_legend_data,
 )
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from sqlmodel import Session
 
     from fab_sideboard_companion.domain.cards import Card
@@ -139,6 +142,9 @@ def test_card_changes_lists_new_heroes(card_db: CardDatabase) -> None:
         cc.key: tuple(f for f in Format if cc.legality.get(f)),
         sage.key: tuple(f for f in Format if sage.legality.get(f)),
     }
+    formats = {hero.key: hero.formats for hero in found}
+    assert Format.LL in formats[cc.key]  # an adult hero
+    assert Format.LL not in formats[sage.key]  # a young hero
     assert [hero.key for hero in found] == sorted((cc.key, sage.key))
 
 
@@ -338,6 +344,25 @@ def test_apply_with_unloadable_old_data(
     assert [f.level for f in flagged["Kano Silver"].flags] == [FlagLevel.WARNING]
     assert all(deck.not_ready == () for deck in summary.flagged)
     assert summary.unflagged == ()
+
+
+def test_apply_with_old_data_from_before_living_legend(
+    session: Session,
+    old: CardDatabase,
+    banned: CardDatabase,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    two_decks(session, old)
+    version = write_pre_living_legend_data(tmp_path)
+
+    def load_old(_: str) -> CardDatabase:
+        return CardDatabase.load(version, base_dir=tmp_path)
+
+    summary = apply_card_data(session, banned, load_old=load_old, today=TODAY)
+    assert summary is not None
+    assert summary.cards is None
+    assert "made before Living Legend support" in caplog.text
 
 
 def test_apply_lists_a_deck_that_became_unreadable(

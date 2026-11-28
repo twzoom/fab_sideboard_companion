@@ -27,7 +27,7 @@ STR_ENUMS: list[type[Enum]] = [
 ]
 
 EXPECTED_VALUES: dict[type[Enum], list[str | int]] = {
-    Format: ["CC", "SAGE"],
+    Format: ["CC", "SAGE", "LL"],
     Pitch: [0, 1, 2, 3, 4],
     EquipZone: ["head", "chest", "arms", "legs"],
     HandUse: ["one_handed", "two_handed", "off_hand", "quiver"],

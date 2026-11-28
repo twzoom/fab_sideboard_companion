@@ -26,12 +26,14 @@ from fab_sideboard_companion.formats.validate import (
     SPECIALIZATION_MISMATCH,
     SUPERTYPE_MISMATCH,
     TOO_MANY_COPIES,
+    TOO_MANY_RESTRICTED,
     card_pool_flags,
     copy_limit,
     copy_limit_flag,
     display_name,
     has_moniker,
     legality_flags,
+    restricted_flags,
     specializations,
     unreleased_flag,
     validate_deck,
@@ -45,6 +47,7 @@ from tests.factories import (
 )
 
 if TYPE_CHECKING:
+    from fab_sideboard_companion.domain.cards import Card
     from fab_sideboard_companion.domain.decklist import ZoneCounts
     from fab_sideboard_companion.domain.flags import Flag
 
@@ -526,3 +529,84 @@ def test_unreleased_flag_names_unknown_dates() -> None:
     )
     assert only_undated.fingerprint != flag.fingerprint
     assert unreleased_flag([later, released], dt.date(2027, 1, 1)) is None
+
+
+CRUSH_RED = CardKey("Crippling Crush", Pitch.RED)
+CRUSH_BLUE = CardKey("Crippling Crush", Pitch.BLUE)
+
+
+def crush_cards(*restricted: CardKey) -> dict[CardKey, Card]:
+    """Two colors of one name, restricted in LL for the keys in ``restricted``."""
+    return {
+        key: make_card(
+            key.name,
+            key.pitch,
+            restricted={Format.LL: True} if key in restricted else {},
+        )
+        for key in (CRUSH_RED, CRUSH_BLUE)
+    }
+
+
+def test_restricted_one_copy_is_fine() -> None:
+    cards = crush_cards(CRUSH_RED, CRUSH_BLUE)
+    assert restricted_flags({CRUSH_RED: 1}, cards, Format.LL) == []
+
+
+def test_restricted_two_copies_error() -> None:
+    cards = crush_cards(CRUSH_RED, CRUSH_BLUE)
+    (flag,) = restricted_flags({CRUSH_RED: 2}, cards, Format.LL)
+    assert (flag.code, flag.level, flag.subject) == (
+        TOO_MANY_RESTRICTED,
+        FlagLevel.ERROR,
+        "Crippling Crush",
+    )
+    assert flag.message == (
+        "2 copies of Crippling Crush, at most 1 allowed: restricted in LL"
+    )
+
+
+def test_restricted_counts_all_colors() -> None:
+    cards = crush_cards(CRUSH_RED, CRUSH_BLUE)
+    (flag,) = restricted_flags({CRUSH_RED: 1, CRUSH_BLUE: 1}, cards, Format.LL)
+    assert flag.message == (
+        "2 copies of Crippling Crush (all colors together), at most 1 allowed: "
+        "restricted in LL"
+    )
+    (one_color,) = restricted_flags({CRUSH_RED: 2}, cards, Format.LL)
+    assert flag.fingerprint != one_color.fingerprint
+
+
+def test_restricted_only_in_living_legend() -> None:
+    cards = crush_cards(CRUSH_RED, CRUSH_BLUE)
+    counts = {CRUSH_RED: 2, CRUSH_BLUE: 1}
+    assert restricted_flags(counts, cards, Format.CC) == []
+
+
+def test_restricted_color_entry_counts_its_pitch() -> None:
+    cards = crush_cards(CRUSH_RED)
+    assert restricted_flags({CRUSH_RED: 1, CRUSH_BLUE: 2}, cards, Format.LL) == []
+    (flag,) = restricted_flags({CRUSH_RED: 2, CRUSH_BLUE: 2}, cards, Format.LL)
+    assert flag.message.startswith("2 copies of Crippling Crush, at most 1")
+
+
+def test_validate_deck_restricted(card_db: CardDatabase) -> None:
+    sink = card_db.get(SINK_BELOW).model_copy(
+        update={"legality": {Format.LL: True}, "restricted": {Format.LL: True}}
+    )
+    db = CardDatabase({card.key: card for card in card_db} | {SINK_BELOW: sink})
+    deck = DeckList(DORINTHEA, db, main={SINK_BELOW: 1}, side_cards={SINK_BELOW: 1})
+    flags = validate_deck(deck, db, Format.LL, today=TODAY)
+    (flag,) = [f for f in flags if f.code == TOO_MANY_RESTRICTED]
+    assert flag.subject == SINK_BELOW.name
+    assert flag.message.startswith("2 copies of Sink Below, at most 1")
+
+
+def test_living_legend_banned_card(card_db: CardDatabase) -> None:
+    banned = card_db.get(SINK_BELOW).model_copy(
+        update={"legality": {Format.LL: True}, "banned": {Format.LL: True}}
+    )
+    db = CardDatabase({card.key: card for card in card_db} | {SINK_BELOW: banned})
+    deck = DeckList(DORINTHEA, db, main={SINK_BELOW: 1})
+    flags = validate_deck(deck, db, Format.LL, today=TODAY)
+    (flag,) = [f for f in flags if f.code == CARD_BANNED]
+    assert flag.message == "Card Sink Below (red) is banned in LL"

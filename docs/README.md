@@ -21,15 +21,15 @@ picks the library, `--no-apply` only downloads; exit 3: fetched, decks not updat
 tests use it when it is there and skip without it (`FAB_REQUIRE_CARD_DATA=1` makes them fail instead). CI has
 no card data: fabtcg.com refuses GitHub's runners (403), so the real-data tests run only locally (owner, 2026-11-17).
 
-The same run builds legality: it reads Legend Story Studios' card legality policy and special use promos pages
-on fabtcg.com (with a browser User-Agent: the site refuses plain clients) and the vault's products list (about
-67 pages, one per second, for release dates), and saves the parsed lists as `legality.json` next to the CSV
-(covered by `SHA256SUMS`). `cards/legality.py` applies the rules: CC is every card except young heroes, Living
-Legend heroes and their signature weapons and special use promos; SAGE needs a common, rare, basic or token
-printing and young heroes; ban lists and benched heroes make cards "legal but banned". Unreleased cards are
-legal; deck validation warns about them until their release date (`validate_deck(..., today=...)`). Any
-failure (a site down, a page section missing, a listed name that matches no card) fails the fetch and keeps
-the data already on disk. A local `data/legality_overrides.toml` wins over the built legality. Details:
+The same run builds legality: it reads Legend Story Studios' card legality policy and special use promos pages on
+fabtcg.com (with a browser User-Agent: the site refuses plain clients) and the vault's products list (about 67
+pages, one per second, for release dates), and saves the parsed lists as `legality.json` next to the CSV (covered by
+`SHA256SUMS`). `cards/legality.py` applies the rules: CC is every card except young heroes, Living Legend heroes and
+their signature weapons and special use promos; SAGE needs a common, rare, basic or token printing and young heroes;
+LL all but young heroes and promos; bans and benched heroes make cards "legal but banned"; LL also restricts (1 copy).
+Unreleased cards are legal; deck validation warns about them until their release date (`validate_deck(...,
+today=...)`). Any failure (a site down, a page section missing, a listed name that matches no card) fails the fetch
+and keeps the data already on disk. A local `data/legality_overrides.toml` wins over the built legality. Details:
 `docs/card_data.md`.
 
 Card names a Fabrary PDF prints as images (letters its font lacks, such as "ō") are read with Tesseract
@@ -100,9 +100,9 @@ older file is copied to `library.db.<UTC timestamp>.bak` next to it, then upgrad
 and `uv run alembic upgrade head` use the same location (point the env var at a temp file when experimenting).
 Code reads and writes decks and their versions through `store.repo` (functions take a session; the caller commits).
 Imports and syncs go through `changes.sync`: `pick_target` (the deck holding the export's link, else the user
-picks "new deck" or a deck with the same hero), then `stage_sync` (a review, nothing saved), then `confirm_sync`
-(writes in the caller's transaction). `store.repo.delete_deck` deletes a deck with everything stored for it; deck
-ids are never reused (a migration that recreates the deck table must keep its sequence).
+picks "new deck" or a deck with the same hero), then `stage_sync` (a review, nothing saved; `fmt=` answers a
+`FormatNeededError`), then `confirm_sync` (writes in the caller's transaction). `store.repo.delete_deck` deletes a
+deck with everything stored for it; deck ids are never reused (a migration recreating the table keeps its sequence).
 New card data goes through `changes.card_update`: `apply_card_data(session, cards, load_old=..., today=...)` moves
 every deck, `pending_summary`/`dismiss_summary` hold the summary until dismissed, `summary_lines` is its text.
 

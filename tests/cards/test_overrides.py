@@ -77,6 +77,7 @@ def test_load_reads_entries(tmp_path: Path) -> None:
         name = "Ball Lightning"
         cc = "legal"
         sage = "not legal"
+        ll = "banned"
 
         [[card]]
         name = "Kano"
@@ -86,7 +87,7 @@ def test_load_reads_entries(tmp_path: Path) -> None:
     loaded = load_overrides(path)
     assert loaded.source == str(path)
     first, second = loaded.entries
-    assert first.changes() == {"cc": "legal", "sage": "not legal"}
+    assert first.changes() == {"cc": "legal", "sage": "not legal", "ll": "banned"}
     assert first.pitch is None
     assert second.changes() == {"living_legend": True}
 
@@ -127,7 +128,7 @@ def test_load_rejects_directory(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "content",
     [
-        '[[card]]\nname = "X"\ncc = "legal"\nll = "legal"\n',
+        '[[card]]\nname = "X"\ncc = "legal"\nupf = "legal"\n',
         '[[cards]]\nname = "X"\ncc = "legal"\n',
     ],
 )
@@ -136,7 +137,13 @@ def test_load_rejects_unknown_key(tmp_path: Path, content: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "line", ['cc = "Legal"', 'pitch = "green"', 'living_legend = "true"']
+    "line",
+    [
+        'cc = "Legal"',
+        'pitch = "green"',
+        'living_legend = "true"',
+        'll_restricted = "true"',
+    ],
 )
 def test_load_rejects_bad_status(tmp_path: Path, line: str) -> None:
     content = f'[[card]]\nname = "X"\nsage = "legal"\n{line}\n'
@@ -145,7 +152,10 @@ def test_load_rejects_bad_status(tmp_path: Path, line: str) -> None:
 
 def test_load_rejects_entry_without_change(tmp_path: Path) -> None:
     content = '[[card]]\nname = "X"\npitch = "red"\n'
-    _fails(_write(tmp_path, content), "at least one of")
+    _fails(
+        _write(tmp_path, content),
+        "at least one of cc, sage, ll, ll_restricted, living_legend",
+    )
 
 
 def test_load_default_reads_patched_global(
@@ -193,6 +203,24 @@ def test_override_wins(card_db: CardDatabase) -> None:
     assert not dash.living_legend
 
 
+def test_override_living_legend_format(card_db: CardDatabase) -> None:
+    assert _status(_card(card_db, "Kano"), Format.LL) == "not legal"  # young
+    assert _status(_card(card_db, DASH), Format.LL) == "legal"
+    db = _load(
+        {"name": "Kano", "ll": "legal"},
+        {"name": DASH, "ll": "banned"},
+        {"name": "Anothos", "ll": "not legal"},
+    )
+    assert _status(_card(db, "Kano"), Format.LL) == "legal"
+    assert _status(_card(db, "Anothos"), Format.LL) == "not legal"
+    dash = _card(db, DASH)
+    assert _status(dash, Format.LL) == "banned"
+    built = _card(card_db, DASH)
+    assert _status(dash, Format.CC) == _status(built, Format.CC)
+    assert _status(dash, Format.SAGE) == _status(built, Format.SAGE)
+    assert dash.living_legend == built.living_legend
+
+
 def test_override_one_pitch() -> None:
     one = _load({"name": "Ball Lightning", "pitch": "yellow", "cc": "legal"})
     found = [_status(_card(one, "Ball Lightning", p), Format.CC) for p in PITCHES]
@@ -232,9 +260,28 @@ def test_override_redundant_entry_is_fine(card_db: CardDatabase) -> None:
     assert db.get(key) == card_db.get(key)
 
 
-@pytest.mark.parametrize("field", ["cc", "sage", "living_legend"])
+def test_override_ll_restricted(card_db: CardDatabase) -> None:
+    blood = ("Blood on Her Hands", Pitch.YELLOW)
+    assert _card(card_db, *blood).restricted[Format.LL]
+    assert not _card(card_db, DASH).restricted[Format.LL]
+    db = _load(
+        {"name": "Blood on Her Hands", "ll_restricted": False},
+        {"name": DASH, "ll_restricted": True},
+    )
+    assert not _card(db, *blood).restricted[Format.LL]
+    assert _card(db, DASH).restricted[Format.LL]
+    assert _card(db, DASH).legality == _card(card_db, DASH).legality
+    # Another field leaves the mark as the page decided it.
+    other = _load({"name": "Blood on Her Hands", "cc": "banned"})
+    assert _card(other, *blood).restricted[Format.LL]
+
+
+@pytest.mark.parametrize(
+    "field", ["cc", "sage", "ll", "ll_restricted", "living_legend"]
+)
 def test_override_conflict_fails(field: str) -> None:
-    first, second = (True, False) if field == "living_legend" else ("legal", "banned")
+    flag = field in {"ll_restricted", "living_legend"}
+    first, second = (True, False) if flag else ("legal", "banned")
     with pytest.raises(OverrideError, match=r"my\.toml, entries 1 and 3: ") as info:
         _load(
             {"name": DASH, field: first},
@@ -279,6 +326,8 @@ def test_override_ambiguous_name_fails() -> None:
         cc_banned=(),
         benched=(),
         sage_banned=(),
+        ll_banned=(),
+        ll_restricted=(),
     )
     data = LegalityData(policy=nothing, release_dates={})
     facts = [_facts("a", "Cut n' Carve"), _facts("b", "Cut 'n Carve")]

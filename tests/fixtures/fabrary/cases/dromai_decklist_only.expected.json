@@ -1,0 +1,16 @@
+{
+  "pdf": {
+    "imports": true,
+    "hero": "Dromai, Ash Artist",
+    "format": "LL",
+    "card_total": 80,
+    "matchups": 0
+  },
+  "pdf+txt": {
+    "imports": true,
+    "hero": "Dromai, Ash Artist",
+    "format": "LL",
+    "card_total": 80,
+    "matchups": 0
+  }
+}

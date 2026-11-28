@@ -3,6 +3,7 @@
 import copy
 import pickle
 import re
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -12,6 +13,7 @@ from pydantic import ValidationError
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, Pitch
+from fab_sideboard_companion.importers.fabrary.deck import FORMAT_TITLES
 from fab_sideboard_companion.importers.fabrary.text import (
     FabraryTextError,
     check_cards,
@@ -291,12 +293,28 @@ def test_duplicate_cards_merge_and_warn() -> None:
 
 def test_unknown_format() -> None:
     header = HEADER.replace("Classic Constructed", "Blitz")
-    assert "line 3: unknown format 'Blitz'" in errors_of(make("1x A", header))[0]
+    error = errors_of(make("1x A", header))[0]
+    assert "line 3: unknown format 'Blitz'" in error
+    assert "(expected Classic Constructed, Silver Age or Living Legend)" in error
 
 
 def test_silver_age_format() -> None:
     header = HEADER.replace("Classic Constructed", "Silver Age")
     assert parse_text_export(make("1x A", header)).format is Format.SAGE
+
+
+@pytest.mark.parametrize("value", ["Living Legend", "living legend", "LL"])
+def test_living_legend_format(value: str) -> None:
+    header = HEADER.replace("Classic Constructed", value)
+    assert parse_text_export(make("1x A", header)).format is Format.LL
+    assert FORMAT_TITLES[Format.LL] == "Living Legend"
+
+
+def test_living_legend_export_states_the_format() -> None:
+    path = Path(__file__).parents[1] / "fixtures" / "fabrary" / "cases" / "dromai.txt"
+    text = path.read_text(encoding="utf-8")
+    assert "Format: Living Legend" in text.splitlines()
+    assert parse_text_export(text).format is Format.LL
 
 
 def test_missing_hero_and_format() -> None:

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.domain.flags import Flag, FlagLevel, FlagSet
@@ -16,9 +17,11 @@ from fab_sideboard_companion.engine.validate import (
     MATCH_DECK_OVER,
     MATCH_DECK_SUBJECT,
     MATCH_DECK_TOO_SMALL,
+    MATCHUP_HERO_NOT_LEGAL,
     OVER_DECKLIST,
     PITCH_SHIFT,
     ValidationInputs,
+    hero_legality_flag,
     match_deck_size_flags,
     pitch_curve,
     pitch_shift_flag,
@@ -46,7 +49,6 @@ from tests.factories import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.loadout import Loadout
 
@@ -168,6 +170,24 @@ def test_matchup_validation(
     assert result.loadout == start.loadout
 
 
+def test_matchup_restricted_copies(deck_db: CardDatabase, decklist: DeckList) -> None:
+    ll = {Format.LL: True}
+    cards = CardDatabase(
+        {
+            card.key: card.model_copy(
+                update={"legality": ll, "restricted": ll if card.key == RED_A else {}}
+            )
+            for card in deck_db
+        }
+    )
+    start = config(decklist.main)
+    inputs = ValidationInputs(decklist, cards, Format.LL, TODAY)
+    result = validate_matchup(start, start, inputs)
+    assert codes(result) == [("deck.too_many_restricted", ERROR)]
+    (flag,) = result.flags
+    assert flag.subject == RED_A.name
+
+
 def test_unreleased_names(deck_db: CardDatabase, decklist: DeckList) -> None:
     dated = run(deck_db, decklist, config(swap(decklist.main, RED_A, FUTURE)))
     (flag,) = dated.flags
@@ -211,6 +231,18 @@ def test_match_deck_size_per_format(
     flags = match_deck_size_flags(count, rules_for(fmt))
     assert [(f.code, f.level) for f in flags] == list(expected)
     assert all(f.subject == MATCH_DECK_SUBJECT for f in flags)
+
+
+def test_living_legend_opponent_heroes(card_db: CardDatabase) -> None:
+    young = card_db.get(CardKey("Kano"))
+    flag = hero_legality_flag(young, Format.LL)
+    assert flag is not None
+    assert (flag.code, flag.level) == (MATCHUP_HERO_NOT_LEGAL, ERROR)
+    assert flag.message == "Opponent hero Kano is not legal in LL"
+    legend = card_db.get(CardKey("Kayo, Armed and Dangerous"))
+    assert legend.living_legend
+    assert hero_legality_flag(legend, Format.CC) is not None
+    assert hero_legality_flag(legend, Format.LL) is None
 
 
 def test_sage_default_configuration_is_clean(card_db: CardDatabase) -> None:

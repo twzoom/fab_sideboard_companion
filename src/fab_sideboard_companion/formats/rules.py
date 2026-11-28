@@ -20,6 +20,11 @@ class FormatRules:
     max_copies: int
     legendary_copies: int
 
+    @property
+    def allows_fat_deck(self) -> bool:
+        """Whether matchups may be fat decks: only without an exact match-deck size."""
+        return self.exact_match_deck is None
+
 
 CC_RULES = FormatRules(
     max_decklist=80,
@@ -37,7 +42,15 @@ SAGE_RULES = FormatRules(
     legendary_copies=1,
 )
 
-_RULES = {Format.CC: CC_RULES, Format.SAGE: SAGE_RULES}
+LL_RULES = FormatRules(
+    max_decklist=80,
+    min_match_deck=60,
+    exact_match_deck=None,
+    max_copies=3,
+    legendary_copies=1,
+)
+
+_RULES = {Format.CC: CC_RULES, Format.SAGE: SAGE_RULES, Format.LL: LL_RULES}
 
 
 def rules_for(fmt: Format) -> FormatRules:

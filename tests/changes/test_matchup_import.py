@@ -1,5 +1,6 @@
 """Tests for the one-time matchup import: stage, answer, confirm, re-run."""
 
+import dataclasses
 import datetime as dt
 from collections import Counter
 from pathlib import Path
@@ -8,6 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.changes import matchup_import
 from fab_sideboard_companion.changes.matchup_import import (
     ALREADY_THERE,
     NAME_IMPORTED,
@@ -37,7 +39,12 @@ from fab_sideboard_companion.domain.rules import (
     HeroScope,
     ZoneChange,
 )
-from fab_sideboard_companion.importers import ParsedExports, parse_exports
+from fab_sideboard_companion.importers import (
+    ImportedDeck,
+    ParsedExports,
+    build_deck,
+    parse_exports,
+)
 from fab_sideboard_companion.importers.fabrary.pdf import (
     ChangeAction,
     FabraryMatchup,
@@ -91,7 +98,12 @@ def db(card_db: CardDatabase) -> CardDatabase:
     return CardDatabase({card.key: card for card in card_db}, version=VERSION)
 
 
-def make_deck(session: Session, db: CardDatabase, **zones: dict[CardKey, int]) -> int:
+def make_deck(
+    session: Session,
+    db: CardDatabase,
+    deck_format: Format = Format.CC,
+    **zones: dict[CardKey, int],
+) -> int:
     """Save a Dorinthea deck (Talishar worn, Anothos and Ball Breaker spare); commit."""
     decklist = DeckList(
         DORINTHEA,
@@ -104,7 +116,7 @@ def make_deck(session: Session, db: CardDatabase, **zones: dict[CardKey, int]) -
     deck = repo.create_deck(
         session,
         name="Dori",
-        deck_format=Format.CC,
+        deck_format=deck_format,
         decklist=decklist,
         card_db_version=VERSION,
     )
@@ -144,7 +156,13 @@ def parsed_pdf(*matchups: FabraryMatchup, hero: CardKey = DORINTHEA) -> ParsedEx
     )
     pdf = FabraryPdfExport(hero=hero.name, lines=lines, matchups=matchups)
     return ParsedExports(
-        text=None, pdf=pdf, hero=hero.name, deck_link=None, hero_key=hero
+        text=None,
+        pdf=pdf,
+        hero=hero.name,
+        deck_link=None,
+        hero_key=hero,
+        format=None,
+        format_options=(Format.CC, Format.LL),
     )
 
 
@@ -267,12 +285,36 @@ def test_hero_mismatch_fails(session: Session, db: CardDatabase) -> None:
     )
 
 
+def test_matchups_import_into_cc_and_ll_decks(
+    session: Session, db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One PDF of a CC + LL hero: each import builds with its deck's format."""
+    used: list[Format | None] = []
+
+    def spy(
+        database: CardDatabase, parsed: ParsedExports, *, fmt: Format | None = None
+    ) -> ImportedDeck:
+        used.append(fmt)
+        return build_deck(database, parsed, fmt=fmt)
+
+    monkeypatch.setattr(matchup_import, "build_deck", spy)
+    parsed = parsed_pdf(block("Bravo", *SWAP))
+    for deck_format in (Format.CC, Format.LL):
+        deck_id = make_deck(session, db, deck_format)
+        staged = stage_matchup_import(session, db, deck_id, parsed)
+        assert set(staged.offered) <= {hero.key for hero in db.heroes(deck_format)}
+        result = confirm_matchup_import(
+            session, db, staged, hero_answers={}, loadout_answers={}
+        )
+        assert result.created == (BRAVO,)
+        assert set(deck_matchups(session, deck_id)) == {BRAVO}
+    assert used == [Format.CC, Format.LL]
+
+
 def test_no_pdf_fails(session: Session, db: CardDatabase) -> None:
     deck_id = make_deck(session, db)
     parsed = parsed_pdf()
-    text_only = ParsedExports(
-        text=None, pdf=None, hero=parsed.hero, deck_link=None, hero_key=DORINTHEA
-    )
+    text_only = dataclasses.replace(parsed, pdf=None)
     with pytest.raises(MatchupImportError, match="needs a decklist registration pdf"):
         stage_matchup_import(session, db, deck_id, text_only)
 
@@ -507,7 +549,7 @@ def _new_deck(
     session: Session, db: CardDatabase, parsed: ParsedExports, choice: dict[str, int]
 ) -> int:
     """Create a deck through the sync service with a default-loadout choice."""
-    staged = stage_sync(session, db, parsed, NEW_DECK)
+    staged = stage_sync(session, db, parsed, NEW_DECK, fmt=Format.CC)
     loadout_choice = None
     if isinstance(staged.loadout, NeedsChoice):
         loadout_choice = {CardKey(name): count for name, count in choice.items()}

@@ -53,15 +53,18 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   only an import with an image name); its stubs type the `PSM` members as `...`. Readings vary a little by
   render: compare normalized names in tests, never raw OCR text.
 - Fabrary exports to a deck: `importers/fabrary/deck.py` `deck_from_exports(db, text=, pdf=, previous=,
-  keep_split=)` -> `ImportedDeck`; errors are `FabraryDeckError(.errors)`. With both exports the text decklist is
+  keep_split=, fmt=)` -> `ImportedDeck`; errors are `FabraryDeckError(.errors)`. With both exports the text decklist is
   used and the decklist registration pdf only for its matchups (caller ran `compare_decklists` and `check_cards`). `keep_split` (a deck in
   PDF split mode KEEP; needs `previous`) carries `previous` over with a PDF too: matchup lines are still checked,
   but give neither the split nor size notes. Cut sheet names never prefix-match a
   back face. Every test that loads the downloaded card DB (`pinned_card_db` fixture) is marked slow; the
   `db_without_soul` fixture stands in for card data older than an export. `pdf_card_db` (`tests/conftest.py`) is
-  the real data with Cindra and Kunai of Retribution made CC legal: Cindra became a Living Legend, so a decklist registration pdf alone
-  (format inferred from the hero) no longer imports the Cindra and name-image fixtures; tests about reading those
-  PDFs use it.
+  the real data with Cindra and Kunai of Retribution made CC legal (she became a Living Legend; the Cindra and
+  name-image fixtures are CC decks, and tests about reading those PDFs use it).
+- Format: the card list txt's, else `fmt` (the sync target deck's, or the user's pick; ignored with a txt), else the
+  hero's one legal format ignoring bans (`deck.hero_formats`), else open: `ImportedDeck.format` is None and
+  `.format_options` (`deck.format_options`: the legal formats when several, every format when none) holds the
+  choices. Nothing else in the build depends on the format, and no hero fails it for its legality.
 - `ImportedDeck.matchups`: the PDF's matchups as the split inference saw them (resolved keys, no `pictured`, no
   Demi-Hero lines; `()` without a PDF). `importers/fabrary/matchups.py` `map_matchup_names(names, heroes)` maps a
   name to a hero by full name, else by a short name one hero has (`short_names`: the moniker, i.e. text before the
@@ -74,7 +77,7 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   empty unless an item was added for it (a saved choice leaving Greaves out must hold); hands are one set
   (`loadout.maximal_selections`, most added then most default items). Two equal candidates: `LoadoutQuestion`,
   answered with the whole pool loadout as `choice` (must pick in every conflict). Actions: modular removals,
-  zones, hands, modular wears. No equipment lines, no loadout actions. Fat deck: CC over 60. Lines that no longer
+  zones, hands, modular wears. No equipment lines, no loadout actions. Fat deck: CC/LL over 60. Lines that no longer
   fit (owner decision 7), on net deltas per card: a card not in the decklist is left out, a cut beyond main or an
   add beyond the sideboard is reduced; each is one `MatchupDraft.warnings` message, stored as
   `Matchup.import_warnings` (a WARNING `matchup.import_adjusted` per line, `engine.matchup`).
@@ -86,6 +89,8 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   Exports that differ stop the import; `previous` is used without a PDF, or with one when `keep_split`. Don't keep
   `read_pdf_pages` output. `parse_exports` ends with a dry build (no `previous`), so input errors fail at parse and
   `build_deck` only on `previous`; it also gives `ParsedExports.hero_key` (the resolved hero card) for the sync's
-  target pick. `stated_format` is the card list txt's format, None for a decklist registration pdf alone (an inferred format is not stated).
+  target pick. `stated_format` is the card list txt's format, None for a decklist registration pdf alone (an inferred
+  format is not stated); `ParsedExports.format`/`format_options` are the dry build's (stated or inferred, else None
+  and the choices). `build_deck(..., fmt=)` passes the format on.
 - Tests that only read a parsed fixture PDF use the session `pdf_export(path)` fixture (`tests/importers/conftest.py`, one
   parse per file, frozen result); tests of the read paths (path, bytes, file) call `parse_pdf_export` themselves.

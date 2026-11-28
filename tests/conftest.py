@@ -98,11 +98,11 @@ CINDRA_CARDS = frozenset({CINDRA, "Kunai of Retribution"})
 def pdf_card_db(pinned_card_db: CardDatabase) -> CardDatabase:
     """Return the downloaded card data from before Cindra became a Living Legend.
 
-    The Cindra and name-image PDF fixtures are Cindra decks. A decklist registration pdf alone takes
-    its format from the hero's legality, so once Cindra became a Living Legend
-    (legal in no format per the legality data) those exports no longer import alone,
-    which is not what those tests are about. Here Cindra and her weapon are
-    CC legal again, as in the data the fixtures were exported with.
+    The Cindra and name-image PDF fixtures are CC Cindra decks. Since Cindra became
+    a Living Legend a decklist registration pdf alone of hers is inferred as Living
+    Legend, and her cards are no longer CC legal, which is not what those tests are
+    about. Here Cindra and her weapon are CC legal again, as in the data the
+    fixtures were exported with (so a PDF alone leaves CC or LL open).
     """
     cards = {card.key: card for card in pinned_card_db}
     for name in CINDRA_CARDS:

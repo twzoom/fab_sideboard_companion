@@ -14,7 +14,11 @@ the card data CSV: the lists of the card legality policy pages
   heroes only with the Young subtype; except special use promos. Cards on the
   SAGE ban list and the heroes of the "Benched heroes" table (``_benched_ids``)
   are legal and banned.
-* A ban entry ``Name`` covers every pitch, ``Name (Red)`` one.
+* **Living Legend:** every card (Living Legend heroes and their signature
+  weapons included) except young heroes and special use promos. Cards on the
+  Living Legend ban list are legal and banned; cards on its restricted list are
+  marked restricted.
+* A ban or restricted entry ``Name`` covers every pitch, ``Name (Red)`` one.
 * ``release_date``: the earliest release date of the products the card's
   English printings come from, leaving out pre-release products
   (``Pre-release - ...``) unless the card is in nothing else; ``None`` when
@@ -22,8 +26,8 @@ the card data CSV: the lists of the card legality policy pages
   2026-11-17). Unreleased cards are legal by the rules above; deck validation
   warns about them (``formats/validate.py``).
 * Last, the entries of the local override file (``cards/overrides.py``), when
-  given, replace a card's CC status, SAGE status or Living Legend mark; they
-  win over every rule above, field by field, with no cascade to other cards.
+  given, replace a card's CC, SAGE or LL status, its LL restricted mark or its
+  Living Legend mark; they win over every rule above, field by field, with no cascade to other cards.
 
 Names on the pages match card names exactly, else loosely
 (``cards.names.loose_name``) when exactly one card name matches;
@@ -61,6 +65,12 @@ if TYPE_CHECKING:
 
 LEGALITY_FILE = "legality.json"
 """The legality lists in ``data/cards/<version>/`` (``LegalityData`` as JSON)."""
+
+_LL_FIELDS = frozenset({("policy", "ll_banned"), ("policy", "ll_restricted")})
+_PREDATES_LL = (
+    "the legality lists were made before Living Legend support; run "
+    "`uv run python scripts/fetch_cards.py` to download the card data again"
+)
 
 Status = Literal["legal", "banned", "not legal"]
 """A card's status in one format; ``banned`` cards are legal but banned."""
@@ -142,12 +152,18 @@ def parse_legality_data(content: bytes) -> LegalityData:
     """Validate ``legality.json`` content (parsed as data only).
 
     Raises:
-        LegalityError: if it is not ``LegalityData`` JSON.
+        LegalityError: if it is not ``LegalityData`` JSON; content that only
+            lacks the Living Legend lists says so and names the fetch command.
 
     """
     try:
         return LegalityData.model_validate_json(content)
     except ValidationError as error:
+        if all(
+            found["type"] == "missing" and found["loc"] in _LL_FIELDS
+            for found in error.errors()
+        ):
+            raise LegalityError(_PREDATES_LL) from error
         msg = f"the legality lists are not in the expected format: {error}"
         raise LegalityError(msg) from error
 
@@ -190,26 +206,29 @@ class CardFacts:
 class CardLegality:
     """A card's status per format, Living Legend mark and release date.
 
-    ``living_legend`` marks a hero of the Living Legend table.
+    ``living_legend`` marks a hero of the Living Legend table,
+    ``ll_restricted`` a card of the Living Legend restricted list.
     ``release_date`` is ``None`` when unknown: the card counts as unreleased.
     """
 
     cc: Status
     sage: Status
+    ll: Status
     living_legend: bool
+    ll_restricted: bool
     release_date: dt.date | None
 
     def status(self, fmt: Format) -> Status:
         """Return the status in ``fmt``."""
-        return self.cc if fmt is Format.CC else self.sage
+        return {Format.CC: self.cc, Format.SAGE: self.sage, Format.LL: self.ll}[fmt]
 
 
 def combine(fronts: Sequence[CardLegality]) -> CardLegality:
     """Return the legality of a back face shared by several fronts.
 
     Per format the most permissive status of its fronts (legal, banned, not
-    legal); a Living Legend only when every front is one; the earliest
-    known release date. Back faces never count or get sideboarded, so this only
+    legal); a Living Legend, or restricted, only when every front is; the
+    earliest known release date. Back faces never count or get sideboarded, so this only
     keeps their shown status sensible (``Viserai, Usurper`` backs an adult and
     a young hero).
     """
@@ -218,7 +237,9 @@ def combine(fronts: Sequence[CardLegality]) -> CardLegality:
     return CardLegality(
         cc=max((front.cc for front in fronts), key=_STATUS_RANK.__getitem__),
         sage=max((front.sage for front in fronts), key=_STATUS_RANK.__getitem__),
+        ll=max((front.ll for front in fronts), key=_STATUS_RANK.__getitem__),
         living_legend=all(front.living_legend for front in fronts),
+        ll_restricted=all(front.ll_restricted for front in fronts),
         release_date=min(
             (front.release_date for front in fronts if front.release_date is not None),
             default=None,
@@ -285,7 +306,7 @@ class _Names:
         return {fact.card_id for name in names for fact in self.cards(name, where)}
 
     def banned(self, entries: Iterable[BanEntry], where: str) -> set[str]:
-        """Return the card ids a ban list covers.
+        """Return the card ids a ban or restricted list covers.
 
         Raises:
             LegalityError: if a name matches no card, or no card of its pitch.
@@ -479,7 +500,11 @@ def _apply_overrides(
                 built,
                 cc=entry.cc or built.cc,
                 sage=entry.sage or built.sage,
+                ll=entry.ll or built.ll,
                 living_legend=built.living_legend if legend is None else legend,
+                ll_restricted=built.ll_restricted
+                if entry.ll_restricted is None
+                else entry.ll_restricted,
             )
 
 
@@ -512,6 +537,10 @@ def decide(
     sage_banned = names.banned(
         policy.sage_banned, f"{POLICY_PAGE}, Silver Age, Banned"
     ) | _benched_ids(names, cards, policy.benched)
+    ll_banned = names.banned(policy.ll_banned, f"{POLICY_PAGE}, Living Legend, Banned")
+    restricted = names.banned(
+        policy.ll_restricted, f"{POLICY_PAGE}, Living Legend, Restricted"
+    )
     released = _release_dates(cards, data.release_dates)
     result: dict[str, CardLegality] = {}
     for fact in cards:
@@ -527,10 +556,13 @@ def decide(
             and (fact.young or not fact.hero)
             and card_id not in promos
         )
+        ll_legal = not ((fact.hero and fact.young) or card_id in promos)
         result[card_id] = CardLegality(
             cc=_status(legal=cc_legal, banned=card_id in cc_banned),
             sage=_status(legal=sage_legal, banned=card_id in sage_banned),
+            ll=_status(legal=ll_legal, banned=card_id in ll_banned),
             living_legend=card_id in legends,
+            ll_restricted=card_id in restricted,
             release_date=released[card_id],
         )
     if overrides is not None:

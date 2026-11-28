@@ -37,7 +37,8 @@ Rules (spec "Deck import & sync", owner decisions 2026-11-13):
   its format replaces the deck's; the deck's own name never changes on a sync
   (a new deck's own name starts as the import's name). A registration-pdf-only
   sync keeps the Fabrary name and format, even with another hero (a new deck
-  from a PDF alone gets the hero's name and inferred format, no Fabrary name).
+  from a PDF alone gets the hero's name and no Fabrary name; its format is the
+  hero's one legal format, else the user's pick, ``FormatNeededError``).
   Hero, Fabrary name and format changes are staged and applied on confirm. A
   hero change clears the stored default loadout choice.
 * **Versions**: confirming adds a version only when the decklist differs
@@ -51,7 +52,7 @@ Rules (spec "Deck import & sync", owner decisions 2026-11-13):
 from collections import Counter
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Unpack
 
 from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.changes.diff import diff
@@ -99,7 +100,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.enums import Format
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.importers import ParsedExports
-    from fab_sideboard_companion.importers.fabrary.deck import SplitNote
+    from fab_sideboard_companion.importers.fabrary.deck import FormatChoice, SplitNote
     from fab_sideboard_companion.store.models import Deck
     from fab_sideboard_companion.store.repo import LeftOutCard, StoredDeckList
 
@@ -120,6 +121,19 @@ class SyncError(ValueError):
 
 class StaleSyncError(SyncError):
     """The deck changed since the choice or the stage: pick or stage again."""
+
+
+class FormatNeededError(SyncError):
+    """A new deck's format is open: stage again with one of ``options`` as ``fmt``."""
+
+    def __init__(self, options: tuple[Format, ...]) -> None:
+        """Keep the formats to pick from."""
+        self.options = options
+        titles = ", ".join(FORMAT_TITLES[fmt] for fmt in options)
+        super().__init__(
+            "The decklist registration pdf doesn't tell the deck's format; choose "
+            f"one of: {titles}"
+        )
 
 
 # --- Target -----------------------------------------------------------------
@@ -480,7 +494,8 @@ class StagedSync:
     built with; ``newest_deck_id`` the highest deck id when staged (a new
     deck's stage is stale once a newer deck exists). ``left_out`` are the
     stored cards ``previous`` lacks because the card data can't read them: the
-    sync drops them.
+    sync drops them. ``format_options`` are the formats the user chose
+    ``format`` from (a new deck whose format was open), else ``()``.
     """
 
     target: SyncTarget
@@ -500,6 +515,7 @@ class StagedSync:
     card_db_version: str
     newest_deck_id: int | None
     left_out: tuple[LeftOutCard, ...] = ()
+    format_options: tuple[Format, ...] = ()
 
     @property
     def is_new(self) -> bool:
@@ -668,6 +684,7 @@ class _StageOptions:
 
     allow_hero_change: bool = False
     split_mode: PdfSplitMode | None = None
+    fmt: Format | None = None
 
 
 def stage_sync(
@@ -677,6 +694,7 @@ def stage_sync(
     target: SyncTarget,
     *,
     split_mode: PdfSplitMode | None = None,
+    **choice: Unpack[FormatChoice],
 ) -> StagedSync:
     """Stage a sync of ``parsed`` into ``target``; save nothing.
 
@@ -691,6 +709,11 @@ def stage_sync(
     PDF it replaces the deck's stored mode (saved on confirm), without one it
     is ignored.
 
+    The format is the card list txt's. From a decklist registration pdf alone an
+    existing deck keeps its format, and a new deck takes ``parsed.format``; when
+    that is open, ``fmt`` is the user's pick from ``parsed.format_options``.
+    ``fmt`` is ignored when no choice is open.
+
     A sync never changes a deck's hero: an existing ``target`` with another
     hero than the export's is refused (``stage_hero_change`` is the hidden
     engine support for a hero swap, plan "Future"; ``pick_target`` never
@@ -700,15 +723,15 @@ def stage_sync(
         ImportFailed: building the deck failed (only ``previous``-related
             problems are left after ``parse_exports``).
         StaleSyncError: the target deck no longer exists.
-        SyncError: the target deck has another hero; the last approved version is
-            missing, or its hero no longer fits the card data (other cards that
+        FormatNeededError: a new deck's format is open and ``fmt`` is not given.
+        SyncError: ``fmt`` is not one of the open choices; the target deck has
+            another hero; the last approved version is missing, or its hero no longer fits the card data (other cards that
             don't are left out, see ``StagedSync.left_out``).
         ValueError: ``database`` has no ``version``.
 
     """
-    return _stage(
-        session, database, parsed, target, _StageOptions(split_mode=split_mode)
-    )
+    options = _StageOptions(split_mode=split_mode, fmt=choice.get("fmt"))
+    return _stage(session, database, parsed, target, options)
 
 
 def stage_hero_change(
@@ -718,6 +741,25 @@ def stage_hero_change(
     return _stage(
         session, database, parsed, target, _StageOptions(allow_hero_change=True)
     )
+
+
+def _deck_format(
+    parsed: ParsedExports, before: DeckState | None, chosen: Format | None
+) -> Format:
+    """Return the format of the deck after the sync (see ``stage_sync``)."""
+    if parsed.text is not None:
+        return parsed.text.format
+    if before is not None:
+        return before.format
+    if parsed.format is not None:
+        return parsed.format
+    if chosen is None:
+        raise FormatNeededError(parsed.format_options)
+    if chosen not in parsed.format_options:
+        titles = ", ".join(FORMAT_TITLES[fmt] for fmt in parsed.format_options)
+        msg = f"{FORMAT_TITLES[chosen]} is not one of the formats to choose: {titles}"
+        raise SyncError(msg)
+    return chosen
 
 
 def _stage(
@@ -764,16 +806,18 @@ def _stage(
             and not parsed.pdf.matchups
         )
     )
-    imported = build_deck(database, parsed, previous, keep_split=keep_split)
+    deck_format = _deck_format(parsed, before, options.fmt)
+    open_choice = before is None and parsed.format is None
+    imported = build_deck(
+        database, parsed, previous, keep_split=keep_split, fmt=deck_format
+    )
     decklist = imported.decklist
-    name, deck_format = imported.name, imported.format
+    name = imported.name
     fabrary_name = None if parsed.text is None else parsed.text.name.strip() or None
     if before is not None:
         name = before.name
         if fabrary_name is None:
             fabrary_name = before.fabrary_name
-        if parsed.text is None:
-            deck_format = before.format
     link = imported.deck_link
     kept = None
     if before is not None and decklist.hero == before.hero:
@@ -803,6 +847,7 @@ def _stage(
         card_db_version=version,
         newest_deck_id=newest_deck_id(session),
         left_out=left_out,
+        format_options=parsed.format_options if open_choice else (),
     )
 
 

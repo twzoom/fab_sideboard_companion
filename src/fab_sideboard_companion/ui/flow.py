@@ -11,7 +11,9 @@ from fab_sideboard_companion.changes.matchup_import import (
     StaleMatchupImportError,
 )
 from fab_sideboard_companion.changes.sync import (
+    NEW_DECK,
     DeckChoice,
+    FormatNeededError,
     StaleSyncError,
     SyncError,
 )
@@ -25,7 +27,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.sync import StagedSync, SyncTarget
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
-    from fab_sideboard_companion.domain.enums import PdfSplitMode
+    from fab_sideboard_companion.domain.enums import Format, PdfSplitMode
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.ui.models import DroppedFile, MatchupImportView
 
@@ -49,7 +51,10 @@ def read_exports(text: str | None, dropped: DroppedFile | None) -> None:
 
 
 def pick() -> None:
-    """Pick the target of the parsed exports and show the next step."""
+    """Pick the target of the parsed exports and show the next step.
+
+    A new deck whose format is open asks for it on the target page first.
+    """
     parsed = state.parsed()
     if parsed is None:
         state.go(Page.IMPORT)
@@ -59,12 +64,22 @@ def pick() -> None:
         state.put(state.CHOICE, target)
         state.go(Page.CHOICE)
         return
+    if target == NEW_DECK and parsed.format is None:
+        state.put(state.CHOICE, None)
+        state.put(state.FORMAT_STEP, value=True)
+        state.go(Page.CHOICE)
+        return
     stage(target)
 
 
-def stage(target: SyncTarget) -> None:
-    """Stage the parsed exports into ``target`` (forgetting a chosen split mode)."""
+def stage(target: SyncTarget, fmt: Format | None = None) -> None:
+    """Stage the parsed exports into ``target`` (forgetting a chosen split mode).
+
+    ``fmt`` is the format picked for a new deck whose format is open; it is
+    kept for later stages of the same target.
+    """
     state.put(state.SPLIT_CHOICE, None)
+    state.put(state.FORMAT_CHOICE, fmt)
     _stage(target)
 
 
@@ -91,7 +106,13 @@ def _stage(target: SyncTarget) -> None:
     for key in (state.STAGE_ERROR, state.REVIEW_ERROR, state.REVIEW_STALE):
         state.put(key, None)
     try:
-        staged = services.stage_sync(parsed, target, state.split_choice())
+        staged = services.stage_sync(
+            parsed, target, state.split_choice(), fmt=state.format_choice()
+        )
+    except FormatNeededError:
+        state.put(state.STAGED, None)
+        pick()
+        return
     except StaleSyncError as error:
         state.put(state.CHOICE_ERROR, str(error))
         state.put(state.STAGED, None)

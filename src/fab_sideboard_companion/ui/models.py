@@ -59,10 +59,23 @@ class ParsedSummary:
     name: str | None
     """The card list txt's deck name (``None`` for a decklist registration pdf alone)."""
     hero: str
-    format: Format
+    format: Format | None
+    """The deck's format; ``None`` while open (the user picks one of ``format_options``)."""
     stated_format: Format | None
-    """The card list txt's format; ``None`` when inferred from the hero (decklist registration pdf alone)."""
+    """The card list txt's format; ``None`` for a decklist registration pdf alone."""
     deck_link: str | None
+    format_options: tuple[Format, ...]
+    """The formats to pick from while the format is open, else ``()``."""
+    legal_formats: tuple[Format, ...]
+    """The formats the hero is legal in, ignoring bans (``()``: in none)."""
+
+    @property
+    def legal_titles(self) -> str:
+        """Return the legal formats' titles: "A and B", three as "A, B and C"."""
+        titles = [format_title(fmt) for fmt in self.legal_formats]
+        if len(titles) <= 1:
+            return "".join(titles)
+        return f"{', '.join(titles[:-1])} and {titles[-1]}"
 
 
 @dataclass(frozen=True)

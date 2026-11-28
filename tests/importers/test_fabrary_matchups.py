@@ -517,7 +517,13 @@ def test_turn_order_imported(
 
 @pytest.mark.parametrize(
     ("fmt", "size", "fat"),
-    [(Format.CC, 61, True), (Format.CC, 60, False), (Format.SAGE, 61, False)],
+    [
+        (Format.CC, 61, True),
+        (Format.CC, 60, False),
+        (Format.SAGE, 61, False),
+        (Format.LL, 61, True),
+        (Format.LL, 60, False),
+    ],
 )
 def test_fat_deck_marked(
     draft_db: CardDatabase, fmt: Format, size: int, *, fat: bool
@@ -567,6 +573,7 @@ def test_deck1_matchups_drafted(
         pdf_card_db, text=parse_text_export(deck1_text), pdf=pdf_export(deck1_pdf_path)
     )
     decklist = imported.decklist
+    assert imported.format is not None
     refractor, iris = CardKey("Reality Refractor"), CardKey("Iris of Reality")
     choice = {
         CardKey(default_head): 1,

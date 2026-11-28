@@ -37,7 +37,7 @@ from fab_sideboard_companion.domain.rules import (
 )
 from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.formats.validate import card_pool_flags
-from fab_sideboard_companion.importers.fabrary.deck import hero_format
+from fab_sideboard_companion.importers.fabrary.deck import hero_formats
 from fab_sideboard_companion.ui.icons import HANDS, icon_for
 from fab_sideboard_companion.ui.markup import cap
 from fab_sideboard_companion.ui.models import (
@@ -583,7 +583,8 @@ def equipment_view(
 def parsed_summary(parsed: ParsedExports, cards: CardDatabase) -> ParsedSummary:
     """Return what the exports say: sources, name, hero, format, link.
 
-    A decklist registration pdf alone states no format: it is the hero's (``hero_format``).
+    A decklist registration pdf alone states no format: it is the one inferred
+    from the hero, else open (``format`` is ``None``).
     """
     text = parsed.text
     if text is not None and parsed.pdf is not None:
@@ -592,16 +593,16 @@ def parsed_summary(parsed: ParsedExports, cards: CardDatabase) -> ParsedSummary:
         sources = (
             "card list txt" if text is not None else "decklist registration pdf only"
         )
-    stated = parsed.stated_format
-    deck_format = stated or hero_format(cards.get(parsed.hero_key))
     return ParsedSummary(
         sources=sources,
         has_text=text is not None,
         name=None if text is None else text.name,
         hero=parsed.hero,
-        format=deck_format,
-        stated_format=stated,
+        format=parsed.format,
+        stated_format=parsed.stated_format,
         deck_link=parsed.deck_link,
+        format_options=parsed.format_options,
+        legal_formats=hero_formats(cards.get(parsed.hero_key)),
     )
 
 
@@ -659,7 +660,6 @@ def option_label(
 
 # --- Matchup import (#18) -------------------------------------------------------
 
-_CC_MIN_MATCH_DECK = rules_for(Format.CC).min_match_deck
 _TWICE = 2
 
 
@@ -674,7 +674,8 @@ def _cards_text(deck_size: int, *, fat: bool) -> str:
 
 def matchup_line(matchup: FabraryMatchup, fmt: Format) -> MatchupLine:
     """Return a Fabrary matchup's summary line for the hero picker."""
-    fat = fmt is Format.CC and matchup.deck_size > _CC_MIN_MATCH_DECK
+    rules = rules_for(fmt)
+    fat = rules.allows_fat_deck and matchup.deck_size > rules.min_match_deck
     return MatchupLine(
         turn_order=matchup.turn_order.value,
         cards=f"{_cards_text(matchup.deck_size, fat=fat)} cards",

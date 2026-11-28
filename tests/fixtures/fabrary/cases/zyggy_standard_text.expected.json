@@ -2,7 +2,8 @@
   "pdf": {
     "imports": true,
     "hero": "Zyggy Starlight",
-    "format": "CC",
+    "format": null,
+    "format_options": ["CC", "LL"],
     "card_total": 87,
     "matchups": 22
   },

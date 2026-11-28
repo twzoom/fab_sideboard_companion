@@ -4,7 +4,7 @@ import datetime as dt
 from dataclasses import dataclass
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
 
@@ -151,7 +151,9 @@ class Card(BaseModel):
     ``legality`` and ``banned`` are per format; a format missing from a dict
     means not legal / not banned. A banned card keeps ``legality`` True; a card
     that is not legal (e.g. a young hero in CC, a Living Legend) is not also
-    marked banned. Both come from LSS's policy pages (``cards/legality.py``).
+    marked banned. ``restricted`` marks the cards on a format's restricted list
+    (only Living Legend has one); a format missing from it means not
+    restricted. All three come from LSS's policy pages (``cards/legality.py``).
 
     ``release_date`` is the earliest release date of the products the card is
     printed in (pre-release products only when there is nothing else); a card
@@ -185,6 +187,7 @@ class Card(BaseModel):
     living_legend: bool
     legality: dict[Format, bool]
     banned: dict[Format, bool]
+    restricted: dict[Format, bool] = Field(default_factory=dict)
     release_date: dt.date | None
 
     def released_by(self, today: dt.date) -> bool:

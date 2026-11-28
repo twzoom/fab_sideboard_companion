@@ -21,6 +21,7 @@ from fab_sideboard_companion.cards.database import (
     hash_file_content,
     installed_version,
 )
+from fab_sideboard_companion.cards.legality import load_legality_data
 from fab_sideboard_companion.cards.overrides import LegalityOverrides
 from fab_sideboard_companion.cards.policy import POLICY_URL, PROMOS_URL
 from fab_sideboard_companion.cards.products import PRODUCTS_URL
@@ -144,6 +145,22 @@ def test_fetch_writes_data_legality_hash_and_version(tmp_path: Path) -> None:
     assert installed_version(tmp_path) == VERSION
     database = CardDatabase.load(VERSION, base_dir=tmp_path)
     assert count == len(database) > 60
+
+
+def test_fetch_writes_the_living_legend_lists(tmp_path: Path) -> None:
+    version, _ = _fetch(tmp_path)
+    policy = load_legality_data(tmp_path / version / LEGALITY_FILE).policy
+    assert [entry.name for entry in policy.ll_banned] == [
+        "Aether Bindings of the Third Age",
+        "Alluvion Constellas",
+    ]
+    assert [entry.name for entry in policy.ll_restricted] == [
+        "Blood on Her Hands",
+        "Fyendal\N{RIGHT SINGLE QUOTATION MARK}s Spring Tunic",
+    ]
+    db = CardDatabase.load(version, base_dir=tmp_path)
+    assert db.by_name("Alluvion Constellas")[0].banned[Format.LL]
+    assert db.by_name("Blood on Her Hands")[0].restricted[Format.LL]
 
 
 def test_same_data_keeps_its_version(tmp_path: Path) -> None:

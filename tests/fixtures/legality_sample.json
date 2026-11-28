@@ -23,6 +23,14 @@
    {
     "name": "Ball Lightning",
     "pitch": null
+   },
+   {
+    "name": "Ball Lightning",
+    "pitch": 2
+   },
+   {
+    "name": "Ball Lightning",
+    "pitch": 3
    }
   ],
   "benched": [
@@ -42,6 +50,26 @@
    },
    {
     "name": "Sink Below",
+    "pitch": null
+   }
+  ],
+  "ll_banned": [
+   {
+    "name": "Aether Bindings of the Third Age",
+    "pitch": null
+   },
+   {
+    "name": "Alluvion Constellas",
+    "pitch": null
+   }
+  ],
+  "ll_restricted": [
+   {
+    "name": "Blood on Her Hands",
+    "pitch": null
+   },
+   {
+    "name": "Fyendal’s Spring Tunic",
     "pitch": null
    }
   ]

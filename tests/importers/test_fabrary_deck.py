@@ -14,6 +14,8 @@ from fab_sideboard_companion.importers.fabrary.deck import (
     ImportedDeck,
     SplitNoteKind,
     deck_from_exports,
+    format_options,
+    hero_formats,
     resolve_sheet_line,
 )
 from fab_sideboard_companion.importers.fabrary.name_images import printed_as_text
@@ -175,7 +177,7 @@ def test_no_pdf_all_main(card_db: CardDatabase) -> None:
 
 
 def test_pdf_only_same_decklist_as_text(card_db: CardDatabase) -> None:
-    from_pdf = deck_from_exports(card_db, pdf=pdf_export())
+    from_pdf = deck_from_exports(card_db, pdf=pdf_export(), fmt=Format.CC)
     from_text = deck_from_exports(card_db, text=parse_text_export(TEXT))
     assert from_pdf.decklist == from_text.decklist
     assert (from_pdf.name, from_pdf.format) == ("Dorinthea Ironsong", Format.CC)
@@ -253,47 +255,74 @@ def test_no_export_given(card_db: CardDatabase) -> None:
     )
 
 
+def hero_legal_in(card_db: CardDatabase, *formats: Format) -> CardDatabase:
+    """Return the sample database plus "Twin Hero", legal in ``formats`` only."""
+    hero = copy_card(card_db, DORINTHEA, CardKey("Twin Hero")).model_copy(
+        update={"legality": {fmt: fmt in formats for fmt in Format}}
+    )
+    return with_cards(card_db, hero)
+
+
 @pytest.mark.parametrize(
-    ("hero", "expected"),
+    ("hero", "legal", "options"),
     [
-        ("Dorinthea Ironsong", Format.CC),
-        ("Kano", Format.SAGE),
-        ("Chane", Format.SAGE),  # SAGE-banned (benched): still Silver Age
-        ("Oscilio", Format.SAGE),
+        ("Dorinthea Ironsong", (Format.CC, Format.LL), (Format.CC, Format.LL)),
+        ("Kayo, Armed and Dangerous", (Format.LL,), ()),  # a Living Legend
+        ("Kano", (Format.SAGE,), ()),
+        ("Chane", (Format.SAGE,), ()),  # SAGE-banned (benched): still Silver Age
+        ("Oscilio", (Format.SAGE,), ()),
     ],
 )
-def test_pdf_only_hero_format(
-    card_db: CardDatabase, hero: str, expected: Format
+def test_hero_formats(
+    card_db: CardDatabase,
+    hero: str,
+    legal: tuple[Format, ...],
+    options: tuple[Format, ...],
 ) -> None:
+    card = card_db.get(CardKey(hero))
+    assert (hero_formats(card), format_options(card)) == (legal, options)
     deck = deck_from_exports(card_db, pdf=pdf_export(hero=hero))
-    assert (deck.format, deck.name) == (expected, hero)
+    expected = legal[0] if len(legal) == 1 else None
+    assert (deck.format, deck.format_options, deck.name) == (expected, options, hero)
 
 
-def test_pdf_only_hero_legal_in_neither_fails(card_db: CardDatabase) -> None:
-    """A Living Legend is legal in neither format: name it, suggest the text."""
-    (error,) = errors_of(card_db, pdf=pdf_export(hero="Kayo, Armed and Dangerous"))
-    assert "'Kayo, Armed and Dangerous'" in error
-    assert "neither Classic Constructed nor Silver Age" in error
-    assert "card list txt" in error
+def test_pdf_only_cc_hero_leaves_cc_or_ll(card_db: CardDatabase) -> None:
+    deck = deck_from_exports(card_db, pdf=pdf_export())
+    assert deck.format is None
+    assert deck.format_options == (Format.CC, Format.LL)
 
 
-def test_hero_format_error_reported_with_card_errors(card_db: CardDatabase) -> None:
+def test_pdf_only_hero_legal_nowhere_offers_every_format(
+    card_db: CardDatabase,
+) -> None:
+    database = hero_legal_in(card_db)
+    assert hero_formats(database.get(CardKey("Twin Hero"))) == ()
+    deck = deck_from_exports(database, pdf=pdf_export(hero="Twin Hero"))
+    assert (deck.format, deck.format_options) == (None, tuple(Format))
+
+
+def test_pdf_only_hero_legal_in_several_offers_those(card_db: CardDatabase) -> None:
+    database = hero_legal_in(card_db, Format.CC, Format.SAGE)
+    deck = deck_from_exports(database, pdf=pdf_export(hero="Twin Hero"))
+    assert (deck.format, deck.format_options) == (None, (Format.CC, Format.SAGE))
+
+
+@pytest.mark.parametrize("hero", ["Dorinthea Ironsong", "Kayo, Armed and Dangerous"])
+def test_pdf_only_fmt_is_used(card_db: CardDatabase, hero: str) -> None:
+    deck = deck_from_exports(card_db, pdf=pdf_export(hero=hero), fmt=Format.CC)
+    assert (deck.format, deck.format_options) == (Format.CC, ())
+
+
+def test_fmt_is_ignored_with_a_card_list_txt(card_db: CardDatabase) -> None:
+    deck = deck_from_exports(card_db, text=parse_text_export(TEXT), fmt=Format.LL)
+    assert (deck.format, deck.format_options) == (Format.CC, ())
+
+
+def test_card_errors_of_a_hero_legal_nowhere(card_db: CardDatabase) -> None:
     lines = [*SHEET, (1, "Nope One", SheetColumn.BLUE)]
-    pdf = pdf_export(hero="Kayo, Armed and Dangerous", lines=lines)
-    errors = errors_of(card_db, pdf=pdf)
-    assert len(errors) == 2
-    assert errors[0].startswith("hero 'Kayo, Armed and Dangerous' is legal in neither")
-    assert errors[1].startswith("page 1, line 7: unknown card: Nope One")
-
-
-def test_pdf_only_hero_legal_in_both_fails(card_db: CardDatabase) -> None:
-    both = copy_card(card_db, DORINTHEA, CardKey("Twin Hero")).model_copy(
-        update={"legality": {Format.CC: True, Format.SAGE: True}}
-    )
-    database = with_cards(card_db, both)
-    (error,) = errors_of(database, pdf=pdf_export(hero="Twin Hero"))
-    assert "'Twin Hero' is legal in both Classic Constructed and Silver Age" in error
-    assert "card list txt" in error
+    pdf = pdf_export(hero="Twin Hero", lines=lines)
+    (error,) = errors_of(hero_legal_in(card_db), pdf=pdf)
+    assert error.startswith("page 1, line 7: unknown card: Nope One")
 
 
 def test_card_list_txt_hero_legality_not_used(card_db: CardDatabase) -> None:
@@ -717,7 +746,9 @@ def test_pdf_only_deck(
     pdf_export: PdfExport,
 ) -> None:
     both = _deck1(pinned_card_db, deck1_text, deck1_pdf_path, pdf_export)
-    deck = deck_from_exports(pinned_card_db, pdf=pdf_export(deck1_pdf_path))
+    deck = deck_from_exports(
+        pinned_card_db, pdf=pdf_export(deck1_pdf_path), fmt=Format.CC
+    )
     assert deck.decklist == both.decklist
     assert (deck.format, deck.name, deck.deck_link) == (
         Format.CC,
@@ -829,6 +860,7 @@ def test_deck_from_exports(
     snapshot: SnapshotAssertion,
 ) -> None:
     deck = _deck1(pinned_card_db, deck1_text, deck1_pdf_path, pdf_export)
+    assert deck.format is not None
     assert {
         "hero": str(deck.decklist.hero),
         "name": deck.name,

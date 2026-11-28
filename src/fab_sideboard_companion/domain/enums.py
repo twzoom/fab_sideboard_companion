@@ -8,6 +8,7 @@ class Format(StrEnum):
 
     CC = "CC"
     SAGE = "SAGE"
+    LL = "LL"
 
 
 class Pitch(IntEnum):

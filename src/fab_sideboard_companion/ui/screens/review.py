@@ -331,12 +331,13 @@ def _draw_new(staged: StagedSync) -> None:
         _notes(staged)
     link = staged.deck_link
     shown_link = "none" if link is None else f"[{link}]({deck_url(link)})"
+    chosen = " (you chose it)" if staged.format_options else ""
     st.markdown(
         "  \n".join(
             (
                 f"**Name:** {plain(staged.name)} :gray[{_name_source()}]",
                 f"**Hero:** {plain(str(staged.decklist.hero))}",
-                f"**Format:** {services.format_name(staged.format)}",
+                f"**Format:** {services.format_name(staged.format)}{chosen}",
                 _TURN_ORDER,
                 f"**Fabrary link:** {shown_link}",
             )

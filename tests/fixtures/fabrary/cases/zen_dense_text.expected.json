@@ -1,7 +1,10 @@
 {
   "pdf": {
-    "imports": false,
-    "error": "card list txt too"
+    "imports": true,
+    "hero": "Zen, Tamer of Purpose",
+    "format": "LL",
+    "card_total": 80,
+    "matchups": 5
   },
   "pdf+txt": {
     "imports": true,

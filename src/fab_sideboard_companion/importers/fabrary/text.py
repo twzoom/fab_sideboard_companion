@@ -250,7 +250,7 @@ def _check_headers(parser: _Parser) -> Format | None:
     if fmt is None:
         parser.errors.append(
             f"line {number}: unknown format {value!r} (expected Classic "
-            "Constructed or Silver Age)"
+            "Constructed, Silver Age or Living Legend)"
         )
     return fmt
 

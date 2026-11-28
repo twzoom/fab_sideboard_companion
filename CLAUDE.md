@@ -11,12 +11,12 @@ session as the `orchestrator` agent (`.claude/agents/`), which drives the skills
 is a default session without the queue. Task plans, questions and
 reviews live in `.claude/plans/` (local only).
 Milestones M2–M6 group the open issues; issues without a milestone are unscheduled ideas.
-Each issue is labeled `merge:auto` (squash-merged by `.claude/scripts/pr_flow.py` once the local full suite and CI
-pass) or `merge:manual` (the owner reviews and merges). Before merging `merge:auto` UI or PDF template changes, an
-agent checks them against the approved mockup, else they are relabeled `merge:manual` (`/pr-creation`, no-mockup
-cases too; its screenshots come from `scripts/ui_screenshots.py`, `docs/ui_check.md`). Per issue, the orchestrator
-runs an `issue-planner`, then an `issue-runner`, from a queue the owner sets (`.claude/queue.json`, local only), and
-asks before each issue.
+Each issue is labeled `merge:auto` (squash-merged by `.claude/scripts/pr_flow.py ship` once the local full suite and
+CI pass) or `merge:manual` (the owner reviews and merges). For `merge:auto` UI or PDF changes, an agent checks them
+against the approved mockup and records it with `pr_flow.py checked` (`ship` merges them only with a record for the
+PR's head), else they are relabeled `merge:manual` (`/pr-creation`, no-mockup cases too; the screenshots come from
+`pr_flow.py check`, `docs/ui_check.md`). Per issue, the orchestrator runs an `issue-planner`, then an `issue-runner`,
+from a queue the owner sets (`.claude/queue.json`, local only), and asks before each issue.
 
 ## Stack
 
@@ -41,13 +41,14 @@ asks before each issue.
 1. Lint and types: a Claude hook ruff-fixes and formats every edited file; the commit hook (prek) runs ruff, pyrefly,
    typos and the fast tests. Fix every error they report; never `--no-verify`. No `# noqa` or
    `# pyrefly: ignore` unless the user prescribes it.
-2. While coding, test only what changed: `pkg/<pkg>/<mod>.py` maps to `tests/<pkg>/test_<mod>*.py`, plus added or
-   changed test files and tests importing a changed module, slow ones included
-   (`uv run pytest tests/store/test_repo.py -m "slow or not slow" -q`). New behavior gets tests, bug fixes get
-   regression tests.
+2. While coding, test only what changed: run `uv run python scripts/check.py` (`docs/testing.md`). It applies the
+   mapping: `pkg/<pkg>/<mod>.py` maps to `tests/<pkg>/test_<mod>*.py`, plus added or changed test files and tests
+   importing a changed module, slow ones included. Pick tests by hand for files it lists under "no tests for". New
+   behavior gets tests, bug fixes get regression tests.
 3. Once per issue, before the push, with the card data installed (`scripts/fetch_cards.py`; CI can't fetch it, see
-   below): the full suite, `FAB_REQUIRE_CARD_DATA=1 uv run pytest -m "slow or not slow" -n auto` (missing data
-   fails, not skips; `docs/testing.md`). CI runs everything else on push, on 3.15.2.
+   below): the full suite, as `pr_flow.py ship` / `test` runs it (or `scripts/check.py --full`):
+   `FAB_REQUIRE_CARD_DATA=1 uv run pytest -m "slow or not slow" -n auto` (missing data fails, not skips). CI runs
+   everything else on push, on 3.15.2.
 4. Update docs after major changes: `docs/README.md` for public APIs/setup/structure; new rules and gotchas go below or
    in the subsystem's `CLAUDE.md`. Keep all of these files under 200 lines.
 
@@ -60,6 +61,7 @@ asks before each issue.
 
 ## Commands
 
+- `uv run python scripts/check.py` — ruff, pyrefly, typos and the tests for the changed files (`--full`: everything)
 - `uv run pytest -m "slow or not slow" -n auto` — full suite, in parallel (pytest-xdist); `--cov` for coverage
   (target ≥ 85%); `uv run pytest -m "not slow" -x -q` — fast tests (the pre-commit hook, serial)
 - `uv run typos` — spell check; `uv run prek run --all-files` — all hooks (same as CI)

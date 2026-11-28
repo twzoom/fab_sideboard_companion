@@ -1,54 +1,30 @@
-"""Resolve a stored deck's matchups: load everything, run the engine, read only.
+"""Resolve a stored deck's matchups: load from the store, run the engine, read only.
 
-``resolve_matchup`` and ``resolve_all`` load the deck's newest version, tags,
-rules, matchups and stacking pair acknowledgments, run
-``engine.matchup.resolve_matchup`` and return each matchup's resolved
-configuration, open flags and status (``MatchupResult``). ``not_started``
-lists the heroes legal in the deck's format that have no matchup yet.
+``load_inputs`` loads a deck's ``DeckInputs`` (newest version, tags, rules,
+matchups and stacking pair acknowledgments); ``engine.deck_resolution``
+resolves them. ``resolve_matchup`` and ``resolve_all`` do both and return each
+matchup's ``MatchupResult``. ``not_started`` lists the heroes legal in the
+deck's format that have no matchup yet.
 
 Same conventions as ``store/repo.py``: the ``Session`` comes first; nothing is
 written or committed. ``cards`` is the ``CardDatabase`` of the deck's
 ``card_db_version`` (the caller loads and caches it); a versioned database of
 another version raises ``ValueError``, an unversioned one (``version`` None,
-test data) is not checked. ``today`` is the system date (tests pass a fixed
-one).
-
-The start configuration is the deck's default loadout
-(``derive_default`` with the saved choice) and its main deck
-(``default_config``). A loadout that needs a choice has no default
-configuration: ``LoadoutChoiceNeededError``, checked once per call before any
-matchup.
+test data) is not checked. ``load_inputs`` does not check the version.
+``today`` is the system date (tests pass a fixed one).
 
 The newest version is loaded leniently (``repo.load_latest``): cards the card
 data can't read are left out and every result carries their Errors
-(``repo.left_out_flags``). A matchup whose opponent hero is missing from
-``cards`` is not resolved: it keeps the start configuration with the
-``HERO_NOT_IN_DATA`` Error and the left-out Errors (M5's archiving handles
-heroes that leave). ``deck_checks`` returns the deck's own flags.
-
-Rankings: the stored rankings may be stale against the newest version, so the
-tags are synced first (``current_tags``: ``DeckTags.sync_rankings``), in
-memory only. Known limit: a card that leaves and returns while nothing saved
-the tags in between keeps its stored slot instead of joining at the bottom
-(writing synced rankings back at sync approval belongs to M5 change handling).
+(``repo.left_out_flags``). ``deck_checks`` returns the deck's own flags.
 """
 
 from collections import Counter
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.cards.database import UnknownCardError
-from fab_sideboard_companion.domain.enums import FlagLevel, Pitch
-from fab_sideboard_companion.domain.flags import Flag, FlagSet
-from fab_sideboard_companion.domain.loadout import (
-    DerivedLoadout,
-    NeedsChoice,
-    derive_default,
-)
-from fab_sideboard_companion.engine import matchup as engine_matchup
-from fab_sideboard_companion.engine.config import Configuration, default_config
-from fab_sideboard_companion.engine.resolve import ResolveInputs
-from fab_sideboard_companion.engine.tags import inferred_tags
+from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.domain.flags import FlagSet
+from fab_sideboard_companion.domain.loadout import DerivedLoadout, derive_default
+from fab_sideboard_companion.engine import deck_resolution
 from fab_sideboard_companion.formats.validate import validate_deck
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.models import decode_choice
@@ -61,53 +37,12 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card, CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
-    from fab_sideboard_companion.domain.enums import Format, MatchupStatus
+    from fab_sideboard_companion.domain.enums import Format
+    from fab_sideboard_companion.domain.flags import Flag
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.domain.matchup import Matchup
-    from fab_sideboard_companion.domain.rules import Rule, RulePair
     from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.store.models import Deck
-
-HERO_NOT_IN_DATA = "matchup.hero_not_in_data"
-"""Error code: the matchup's opponent hero is missing from the card data."""
-
-
-class LoadoutChoiceNeededError(ValueError):
-    """The deck's default loadout overflows: the user must pick one first."""
-
-
-@dataclass(frozen=True, slots=True)
-class MatchupResult:
-    """One resolved matchup: the stored matchup, its result, open flags, status.
-
-    ``open_flags`` and ``status`` apply the matchup's acknowledgments and the
-    deck's stacking pair acknowledgments (``engine.matchup``).
-    """
-
-    matchup: Matchup
-    resolved: engine_matchup.ResolvedMatchup
-    open_flags: tuple[Flag, ...]
-    status: MatchupStatus
-    start: Configuration
-    """The default configuration the matchup started from (same for every
-    matchup of one call): Out and In are the match deck's difference to it."""
-    tags: DeckTags
-    """The deck's tags with synced rankings (``current_tags``; the same value for
-    every matchup of one call)."""
-
-
-@dataclass(frozen=True, slots=True)
-class _Plan:
-    """Everything loaded once per call, shared by every matchup."""
-
-    deck: Deck
-    decklist: DeckList
-    start: Configuration
-    tags: DeckTags
-    rules: tuple[Rule, ...]
-    pair_acks: frozenset[RulePair]
-    left_out: tuple[Flag, ...]
-    """The Errors of the cards the decklist leaves out."""
 
 
 def deck_checks(
@@ -146,8 +81,7 @@ def current_tags(
 
     """
     stored = plans.load_tags(session, deck)
-    inferred = {key: inferred_tags(cards.get(key)) for key in decklist.card_keys}
-    return stored.sync_rankings(inferred)
+    return deck_resolution.sync_tags(stored, decklist, cards)
 
 
 def _load_deck(session: Session, deck_id: int, cards: CardDatabase) -> Deck:
@@ -161,76 +95,43 @@ def _load_deck(session: Session, deck_id: int, cards: CardDatabase) -> Deck:
     return deck
 
 
-def _load_plan(session: Session, deck: Deck, cards: CardDatabase) -> _Plan:
-    """Load what every matchup shares; ``deck`` comes from ``_load_deck``."""
+def load_inputs(
+    session: Session,
+    deck_id: int,
+    cards: CardDatabase,
+    *,
+    matchups: tuple[Matchup, ...] | None = None,
+) -> deck_resolution.DeckInputs:
+    """Load what resolving the deck's matchups reads, from the newest version.
+
+    ``matchups`` None loads every stored matchup, sorted by hero; a given tuple
+    is used as is and no stored matchup is read. ``cards`` may be another card
+    data version than the deck's ``card_db_version`` (nothing is checked); the
+    inputs belong to it, so load once per version to compare card data.
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+        NoDeckVersionError: the deck has no version.
+        UnknownCardError: the deck's hero is missing from ``cards``.
+
+    """
+    deck = repo.get_deck(session, deck_id)
     stored = repo.load_latest(session, deck, cards)
-    decklist = stored.decklist
-    derived = derive_default(
-        decklist.default_loadout,
-        cards,
-        decklist.hero,
-        stored.loadout_choice(decode_choice(deck.default_loadout_choice)),
-    )
-    if isinstance(derived, NeedsChoice):
-        msg = (
-            f"Deck {deck.id} ({deck.name!r}) needs a default loadout choice "
-            "before its matchups can be resolved"
-        )
-        raise LoadoutChoiceNeededError(msg)
-    return _Plan(
-        deck=deck,
-        decklist=decklist,
-        start=default_config(decklist, derived),
-        tags=current_tags(session, deck, decklist, cards),
+    return deck_resolution.DeckInputs(
+        deck_id=deck_id,
+        name=deck.name,
+        format=deck.format,
+        decklist=stored.decklist,
+        loadout_choice=stored.loadout_choice(
+            decode_choice(deck.default_loadout_choice)
+        ),
+        tags=plans.load_tags(session, deck),
         rules=plans.list_rules(session, deck),
+        matchups=(
+            tuple(plans.list_matchups(session, deck)) if matchups is None else matchups
+        ),
         pair_acks=plans.load_pair_acks(session, deck),
         left_out=repo.left_out_flags(stored.left_out, cards.version),
-    )
-
-
-def _unresolved(
-    plan: _Plan, matchup: Matchup, cards: CardDatabase
-) -> engine_matchup.ResolvedMatchup:
-    """Return the start configuration with the gone hero's Error."""
-    name = matchup.hero.name
-    data = "the card data"
-    if cards.version is not None:
-        data += f" {cards.version}"
-    flag = Flag.create(
-        FlagLevel.ERROR,
-        HERO_NOT_IN_DATA,
-        f"{name} is not in {data}",
-        str(matchup.hero),
-        condition={"hero": name, "version": cards.version},
-    )
-    config = Configuration(
-        plan.start.match_deck, plan.start.loadout, FlagSet([flag, *plan.left_out])
-    )
-    return engine_matchup.ResolvedMatchup(config, ())
-
-
-def _resolve(
-    plan: _Plan, matchup: Matchup, cards: CardDatabase, today: dt.date
-) -> MatchupResult:
-    try:
-        cards.get(matchup.hero)
-    except UnknownCardError:
-        resolved = _unresolved(plan, matchup, cards)
-    else:
-        inputs = ResolveInputs(plan.decklist, cards, plan.tags, plan.rules, matchup)
-        found = engine_matchup.resolve_matchup(
-            plan.start, inputs, fmt=plan.deck.format, today=today
-        )
-        resolved = engine_matchup.ResolvedMatchup(
-            found.config.with_flags(plan.left_out), found.stacking
-        )
-    return MatchupResult(
-        matchup=matchup,
-        resolved=resolved,
-        open_flags=engine_matchup.open_flags(resolved, matchup, plan.pair_acks),
-        status=engine_matchup.matchup_status(resolved, matchup, plan.pair_acks),
-        start=plan.start,
-        tags=plan.tags,
     )
 
 
@@ -241,7 +142,7 @@ def resolve_matchup(
     cards: CardDatabase,
     *,
     today: dt.date,
-) -> MatchupResult:
+) -> deck_resolution.MatchupResult:
     """Resolve the deck's matchup against ``hero`` (pitchless).
 
     Raises:
@@ -261,20 +162,21 @@ def resolve_matchup(
     if matchup is None:
         msg = f"Deck {deck_id} ({deck.name!r}) has no matchup against {hero.name!r}"
         raise plans.MatchupNotFoundError(msg)
-    return _resolve(_load_plan(session, deck, cards), matchup, cards, today)
+    inputs = load_inputs(session, deck_id, cards, matchups=(matchup,))
+    return deck_resolution.resolve_deck_matchup(inputs, matchup, cards, today=today)
 
 
 def resolve_all(
     session: Session, deck_id: int, cards: CardDatabase, *, today: dt.date
-) -> list[MatchupResult]:
+) -> list[deck_resolution.MatchupResult]:
     """Resolve every matchup of the deck, sorted by hero.
 
     Raises like ``resolve_matchup`` (without the hero and matchup checks);
     a deck without matchups returns ``[]`` after the same deck checks.
     """
-    plan = _load_plan(session, _load_deck(session, deck_id, cards), cards)
-    matchups = plans.list_matchups(session, plan.deck)
-    return [_resolve(plan, matchup, cards, today) for matchup in matchups]
+    _load_deck(session, deck_id, cards)
+    inputs = load_inputs(session, deck_id, cards)
+    return deck_resolution.resolve_deck(inputs, cards, today=today)
 
 
 def not_started(session: Session, deck_id: int, cards: CardDatabase) -> list[Card]:

@@ -18,6 +18,7 @@ from fab_sideboard_companion.cards.legality import LegalityError
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.enums import FlagLevel, Format, MatchupStatus
+from fab_sideboard_companion.engine import deck_resolution
 from fab_sideboard_companion.store import repo, resolution
 from fab_sideboard_companion.store.models import decode_choice
 
@@ -229,8 +230,9 @@ def _deck_state(
     choice = decode_choice(deck.default_loadout_choice)
     checks = resolution.deck_checks(stored, cards, deck.format, choice, today)
     try:
-        results = resolution.resolve_all(session, deck_id, cards, today=today)
-    except resolution.LoadoutChoiceNeededError:
+        inputs = resolution.load_inputs(session, deck_id, cards)
+        results = deck_resolution.resolve_deck(inputs, cards, today=today)
+    except deck_resolution.LoadoutChoiceNeededError:
         return _DeckState(checks, reason=_NEEDS_CHOICE)
     ready = tuple(r.matchup.hero for r in results if r.status is MatchupStatus.READY)
     return _DeckState(checks, ready)
@@ -332,8 +334,8 @@ def _move_decks(
         deck_id = _deck_id(deck)
         old = old_data(deck.card_db_version)
         before = None if old is None else _deck_state(session, deck, old, today)
-        repo.set_card_db_version(session, deck, new.version or "")
         after = _deck_state(session, deck, new, today)
+        repo.set_card_db_version(session, deck, new.version or "")
         found = _newly_flagged(deck_id, deck.name, before, after)
         if found is None:
             unflagged.append(MovedDeck(deck_id=deck_id, name=deck.name))

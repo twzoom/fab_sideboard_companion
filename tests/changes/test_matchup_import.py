@@ -20,7 +20,9 @@ from fab_sideboard_companion.changes.matchup_import import (
     confirm_matchup_import,
     stage_matchup_import,
 )
-from fab_sideboard_companion.changes.sync import NEW_DECK, confirm_sync, stage_sync
+from fab_sideboard_companion.changes.sync_confirm import confirm_sync
+from fab_sideboard_companion.changes.sync_stage import stage_sync
+from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import (
@@ -39,6 +41,7 @@ from fab_sideboard_companion.domain.rules import (
     HeroScope,
     ZoneChange,
 )
+from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.importers import (
     ImportedDeck,
     ParsedExports,
@@ -55,10 +58,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     SheetColumn,
 )
 from fab_sideboard_companion.store import plans, repo
-from fab_sideboard_companion.store.resolution import (
-    LoadoutChoiceNeededError,
-    resolve_all,
-)
+from fab_sideboard_companion.store.resolution import resolve_all
 
 if TYPE_CHECKING:
     from sqlmodel import Session

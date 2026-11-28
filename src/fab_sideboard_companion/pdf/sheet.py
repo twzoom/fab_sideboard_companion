@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.enums import Format, TurnOrder
-    from fab_sideboard_companion.store.resolution import MatchupResult
+    from fab_sideboard_companion.engine.deck_resolution import MatchupResult
 
 
 @dataclass(frozen=True, slots=True)

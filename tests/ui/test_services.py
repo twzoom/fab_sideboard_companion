@@ -24,11 +24,13 @@ from fab_sideboard_companion.cards.database import (
     hash_file_content,
 )
 from fab_sideboard_companion.changes.matchup_import import MatchupImportError
-from fab_sideboard_companion.changes.sync import (
-    NEW_DECK,
-    DeckChoice,
+from fab_sideboard_companion.changes.sync_stage import (
     FormatNeededError,
     StaleSyncError,
+)
+from fab_sideboard_companion.changes.sync_target import (
+    NEW_DECK,
+    DeckChoice,
     SyncTarget,
 )
 from fab_sideboard_companion.domain.cards import CardKey

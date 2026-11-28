@@ -11,26 +11,28 @@ import pytest
 from sqlmodel import Session, select
 
 from fab_sideboard_companion.cards.database import CardDatabase
-from fab_sideboard_companion.changes import sync
+from fab_sideboard_companion.changes import sync_confirm
 from fab_sideboard_companion.changes.diff import Move
-from fab_sideboard_companion.changes.sync import (
+from fab_sideboard_companion.changes.sync_confirm import confirm_sync
+from fab_sideboard_companion.changes.sync_stage import (
+    FormatNeededError,
+    LinkChange,
+    StagedSync,
+    StaleSyncError,
+    SyncError,
+    stage_hero_change,
+    stage_sync,
+)
+from fab_sideboard_companion.changes.sync_target import (
     NEW_DECK,
     ChoiceReason,
     DeckChoice,
     DeckRef,
-    FormatNeededError,
     HeroMismatch,
-    LinkChange,
     OptionKind,
-    StagedSync,
-    StaleSyncError,
-    SyncError,
     SyncTarget,
     TargetOption,
-    confirm_sync,
     pick_target,
-    stage_hero_change,
-    stage_sync,
 )
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
@@ -235,7 +237,7 @@ def stamp(session: Session, deck_id: int, day: int) -> None:
 
 def sync_into(
     session: Session, db: CardDatabase, parsed: ParsedExports, target: SyncTarget
-) -> sync.SyncResult:
+) -> sync_confirm.SyncResult:
     """Stage and confirm a sync, then commit."""
     result = confirm_sync(session, db, stage_sync(session, db, parsed, target))
     session.commit()
@@ -1535,7 +1537,7 @@ def test_rollback_leaves_nothing(
         msg = "disk full"
         raise RuntimeError(msg)
 
-    monkeypatch.setattr(sync, "set_link", broken)
+    monkeypatch.setattr(sync_confirm, "set_link", broken)
     parsed = text_parsed(db, name="Renamed")
     for target in (SyncTarget(deck_id), NEW_DECK):
         staged = stage_sync(session, db, parsed, target)
@@ -1630,7 +1632,7 @@ def test_pdf_only_living_legend_deck(
 
 def _import_deck1_text(
     session: Session, db: CardDatabase
-) -> tuple[sync.SyncResult, dict[CardKey, int]]:
+) -> tuple[sync_confirm.SyncResult, dict[CardKey, int]]:
     """Import Deck 1's card list txt as a new deck (all main); commit."""
     text = (FABRARY_DIR / "deck1.txt").read_text(encoding="utf-8")
     staged = stage_sync(session, db, parse_exports(db, text=text), NEW_DECK)

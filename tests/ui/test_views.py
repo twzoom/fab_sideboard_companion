@@ -17,7 +17,7 @@ from fab_sideboard_companion.changes.matchup_import import (
     confirm_matchup_import,
     stage_matchup_import,
 )
-from fab_sideboard_companion.changes.sync import (
+from fab_sideboard_companion.changes.sync_target import (
     NEW_DECK,
     OptionKind,
     SyncTarget,

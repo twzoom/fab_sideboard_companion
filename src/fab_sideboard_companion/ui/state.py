@@ -12,7 +12,8 @@ from typing import TYPE_CHECKING
 import streamlit as st
 
 from fab_sideboard_companion.changes.matchup_import import StagedMatchupImport
-from fab_sideboard_companion.changes.sync import DeckChoice, StagedSync, SyncTarget
+from fab_sideboard_companion.changes.sync_stage import StagedSync
+from fab_sideboard_companion.changes.sync_target import DeckChoice, SyncTarget
 from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, PitchDisplay
 from fab_sideboard_companion.importers import ParsedExports
 from fab_sideboard_companion.ui.models import WornState

@@ -27,7 +27,7 @@ from fab_sideboard_companion.changes.matchup_import import (
     MatchupImportError,
     StaleMatchupImportError,
 )
-from fab_sideboard_companion.changes.sync import NEW_DECK
+from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import (

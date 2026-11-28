@@ -66,13 +66,13 @@ Running it and writing its step files: `docs/ui_check.md`.
 
 ## Matchup sheets (`pdf/`)
 
-`pdf.sheet.build_sheets(results, fmt=, deck_default=, cards=, stat_tags=())` turns `store.resolution` results into
-one `MatchupSheet` per printed matchup, sorted by hero. `stat_tags` (the deck's `load_stat_tags`) fills
-`MatchupSheet.stats` with one `TagStat` per tag: match-deck copies and percent, or for arcane barrier and spellvoid
-the equipped loadout's total (`domain.loadout_totals.loadout_total`). Matchups against a hero not legal or banned
-in `fmt`, or gone from the card data, get no sheet; `left_out(results, fmt=, cards=)` lists them as `LeftOut(hero, reason)`.
-`pdf.settings.PdfSettings.defaults(version)` gives the settings of the full-notes or compact version (page size,
-columns, margins, font sizes, fields, pitch display, marker, footer).
+`pdf.sheet.build_sheets(results, fmt=, deck_default=, cards=, stat_tags=())` turns `engine.deck_resolution` results
+(`resolve_deck` of `load_inputs`) into one `MatchupSheet` per printed matchup, sorted by hero. `stat_tags`
+(`load_stat_tags`) fills `MatchupSheet.stats` with one `TagStat` per tag: match-deck copies and percent, or for arcane
+barrier and spellvoid the equipped loadout's total (`domain.loadout_totals.loadout_total`). Matchups against a hero
+not legal or banned in `fmt`, or gone from the card data, get no sheet; `left_out(results, fmt=, cards=)` lists them
+as `LeftOut(hero, reason)`. `pdf.settings.PdfSettings.defaults(version)` gives the settings of the full-notes or
+compact version (page size, columns, margins, font sizes, fields, pitch display, marker, footer).
 `PdfSettings.layout_json()` is the saved form of a layout (all but version, pitch display and marker);
 `PdfSettings.from_layout_json(text, version=, pitch_display=, needs_attention=)` reads it back, and
 `pdf.settings.load_layout` (same arguments) gives the version's defaults for `None` or invalid text.
@@ -99,9 +99,9 @@ Decks live in one SQLite file, `library.db`, in the OS user data folder (on Wind
 older file is copied to `library.db.<UTC timestamp>.bak` next to it, then upgraded. `uv run alembic current`
 and `uv run alembic upgrade head` use the same location (point the env var at a temp file when experimenting).
 Code reads and writes decks and their versions through `store.repo` (functions take a session; the caller commits).
-Imports and syncs go through `changes.sync`: `pick_target` (the deck holding the export's link, else the user
-picks "new deck" or a deck with the same hero), then `stage_sync` (a review, nothing saved; `fmt=` answers a
-`FormatNeededError`), then `confirm_sync` (writes in the caller's transaction). `store.repo.delete_deck` deletes a
+Imports and syncs go through `changes`: `sync_target.pick_target` (the deck holding the export's link, else the user
+picks "new deck" or a deck with the same hero), then `sync_stage.stage_sync` (a review, nothing saved; `fmt=` answers a
+`FormatNeededError`), then `sync_confirm.confirm_sync` (caller's transaction). `store.repo.delete_deck` deletes a
 deck with everything stored for it; deck ids are never reused (a migration recreating the table keeps its sequence).
 New card data goes through `changes.card_update`: `apply_card_data(session, cards, load_old=..., today=...)` moves
 every deck, `pending_summary`/`dismiss_summary` hold the summary until dismissed, `summary_lines` is its text.
@@ -125,10 +125,10 @@ rewrites `Rule.priority` of a whole scope), `rename_role_tag`/`rename_opponent_t
 transaction), `create_matchup`/`save_matchup`/`get_matchup`/`list_matchups`/
 `delete_matchup` (`Matchup`, one per opponent hero) and `load_pair_acks`/`acknowledge_pair`/`withdraw_pair`
 (acknowledged stacking `RulePair`s). Deleting a rule drops it from every matchup's disabled set and every pair.
-`store.resolution` resolves a stored deck (read only): `resolve_matchup(session, deck_id, hero, cards, today=...)` and
-`resolve_all(session, deck_id, cards, today=...)` load the newest version, tags, rules, matchups and pair
-acknowledgments, run the engine and return `MatchupResult`s (resolved configuration, open flags, status, synced tags;
-sorted by hero). `cards` is the card data of the deck's `card_db_version`; a loadout that needs a choice raises
+`engine.deck_resolution` resolves in-memory `DeckInputs` (`resolve_deck`, `resolve_deck_matchup`; no session) into
+`MatchupResult`s (configuration, open flags, status, synced tags). `store.resolution` (read only) loads them with
+`load_inputs` (any card data); `resolve_matchup(session, deck_id, hero, cards, today=...)` and `resolve_all` (by hero)
+also resolve, with the card data of the deck's `card_db_version`. A loadout that needs a choice raises
 `LoadoutChoiceNeededError`. `not_started(session, deck_id, cards)` lists the heroes legal in the deck's format
 that have no matchup; `current_tags` returns the stored tags with rankings synced to a decklist. Stored cards the
 card data can't read are left out (`store.repo.load_latest`) and flagged (`deck_checks` for the deck's own flags).

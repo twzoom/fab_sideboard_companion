@@ -72,7 +72,7 @@ if TYPE_CHECKING:
         SkippedMatchup,
         StagedMatchupImport,
     )
-    from fab_sideboard_companion.changes.sync import TargetOption
+    from fab_sideboard_companion.changes.sync_target import TargetOption
     from fab_sideboard_companion.domain.cards import Card, CardKey
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.domain.rules import Action

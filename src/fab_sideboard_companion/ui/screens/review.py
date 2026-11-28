@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
-from fab_sideboard_companion.changes.sync import SPLIT_MODE_TITLES
+from fab_sideboard_companion.changes.sync_stage import SPLIT_MODE_TITLES
 from fab_sideboard_companion.domain.enums import PdfSplitMode
 from fab_sideboard_companion.ui import flow, services, state
 from fab_sideboard_companion.ui.screens import loadout, split_editor
@@ -20,7 +20,7 @@ from fab_sideboard_companion.ui.state import Page
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.changes.diff import DecklistDiff
-    from fab_sideboard_companion.changes.sync import StagedSync
+    from fab_sideboard_companion.changes.sync_stage import StagedSync
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.ui.models import LoadoutAnswer, WornState
 

@@ -32,7 +32,13 @@ from fab_sideboard_companion.cards.database import (
 )
 from fab_sideboard_companion.cards.legality import LegalityError
 from fab_sideboard_companion.cards.overrides import load_default_overrides
-from fab_sideboard_companion.changes import card_update, matchup_import, sync
+from fab_sideboard_companion.changes import (
+    card_update,
+    matchup_import,
+    sync_confirm,
+    sync_stage,
+    sync_target,
+)
 from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckListError
@@ -40,6 +46,7 @@ from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import Rule, RulePair, new_rule_id
 from fab_sideboard_companion.domain.tag_stats import add_stat, move_stat, remove_stat
 from fab_sideboard_companion.domain.tags import opponent_tag_name, role_tag_name
+from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.importers import ImportFailedError
@@ -56,7 +63,6 @@ from fab_sideboard_companion.store.db import (
 )
 from fab_sideboard_companion.store.models import decode_choice
 from fab_sideboard_companion.store.resolution import (
-    LoadoutChoiceNeededError,
     current_tags,
     deck_checks,
     not_started,
@@ -96,9 +102,9 @@ if TYPE_CHECKING:
         MatchupImportResult,
         StagedMatchupImport,
     )
-    from fab_sideboard_companion.changes.sync import (
+    from fab_sideboard_companion.changes.sync_stage import StagedSync
+    from fab_sideboard_companion.changes.sync_target import (
         DeckChoice,
-        StagedSync,
         SyncTarget,
         TargetOption,
     )
@@ -1460,7 +1466,7 @@ def pick_target(
 ) -> SyncTarget | DeckChoice:
     """Return where the export goes, or the user's choice (``pick_target``)."""
     with _session() as session:
-        return sync.pick_target(session, parsed, open_deck_id)
+        return sync_target.pick_target(session, parsed, open_deck_id)
 
 
 def stage_sync(
@@ -1483,7 +1489,7 @@ def stage_sync(
 
     """
     with _session() as session:
-        return sync.stage_sync(
+        return sync_stage.stage_sync(
             session, _cards(), parsed, target, split_mode=split_mode, fmt=fmt
         )
 
@@ -1504,7 +1510,7 @@ def confirm_sync(
 
     """
     with _session() as session:
-        result = sync.confirm_sync(
+        result = sync_confirm.confirm_sync(
             session,
             _cards(),
             staged,

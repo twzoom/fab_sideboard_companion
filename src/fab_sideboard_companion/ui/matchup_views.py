@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.matchup import Matchup
     from fab_sideboard_companion.domain.rules import Rule, RulePair
     from fab_sideboard_companion.domain.tags import DeckTags
-    from fab_sideboard_companion.store.resolution import MatchupResult
+    from fab_sideboard_companion.engine.deck_resolution import MatchupResult
 
 KIND_ERROR = "error"
 KIND_WARNING = "warning"

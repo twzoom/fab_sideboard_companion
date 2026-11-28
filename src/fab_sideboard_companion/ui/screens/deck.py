@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
-from fab_sideboard_companion.changes.sync import SPLIT_MODE_TITLES
+from fab_sideboard_companion.changes.sync_stage import SPLIT_MODE_TITLES
 from fab_sideboard_companion.domain.enums import FlagLevel, PdfSplitMode, TurnOrder
 from fab_sideboard_companion.store.repo import DeckNotFoundError
 from fab_sideboard_companion.ui import flow, services, state

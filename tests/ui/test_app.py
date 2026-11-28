@@ -3463,6 +3463,23 @@ def test_update_without_a_summary_names_the_version(
     ]
 
 
+def test_update_button_is_disabled_while_running(
+    card_versions: Callable[..., CardDatabase], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An unexpected error stops the run mid-update, leaving that state to see."""
+
+    def crash(command: list[str]) -> NoReturn:
+        msg = "stopped mid-update"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(services, "run_fetch", crash)
+    app = start()
+    assert not app.sidebar.button(key=state.CARD_UPDATE).disabled
+    app.sidebar.button(key=state.CARD_UPDATE).click().run()
+    assert app.exception
+    assert app.sidebar.button(key=state.CARD_UPDATE).disabled
+
+
 def test_a_finished_fetch_is_not_run_again(
     card_versions: Callable[..., CardDatabase], monkeypatch: pytest.MonkeyPatch
 ) -> None:

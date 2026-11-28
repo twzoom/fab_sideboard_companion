@@ -42,6 +42,7 @@ _NO_COMPARISON = (
     "The old card data could not be loaded, so new heroes and legality changes "
     "are not listed."
 )
+_NEEDS_CHOICE = "needs a default loadout choice"
 _LOG = logging.getLogger(__name__)
 
 
@@ -229,8 +230,8 @@ def _deck_state(
     checks = resolution.deck_checks(stored, cards, deck.format, choice, today)
     try:
         results = resolution.resolve_all(session, deck_id, cards, today=today)
-    except resolution.LoadoutChoiceNeededError as error:
-        return _DeckState(checks, reason=str(error))
+    except resolution.LoadoutChoiceNeededError:
+        return _DeckState(checks, reason=_NEEDS_CHOICE)
     ready = tuple(r.matchup.hero for r in results if r.status is MatchupStatus.READY)
     return _DeckState(checks, ready)
 
@@ -256,11 +257,24 @@ def _newly_flagged(
     )
 
 
+def _combine(earlier: FlaggedDeck, later: FlaggedDeck) -> FlaggedDeck:
+    """Return ``later`` with everything ``earlier`` listed too (owner, #80)."""
+    flags = dict.fromkeys((*later.flags, *earlier.flags))
+    return later.model_copy(
+        update={
+            "flags": tuple(sorted(flags, key=lambda f: f.level is not FlagLevel.ERROR)),
+            "not_ready": tuple(sorted({*earlier.not_ready, *later.not_ready})),
+            "reason": later.reason or earlier.reason,
+        }
+    )
+
+
 def _merge(earlier: CardUpdateSummary, later: CardUpdateSummary) -> CardUpdateSummary:
     """Return ``later`` with the decks of the not yet dismissed ``earlier``."""
     flagged = {deck.deck_id: deck for deck in later.flagged}
     for deck in earlier.flagged:
-        flagged.setdefault(deck.deck_id, deck)
+        newer = flagged.get(deck.deck_id)
+        flagged[deck.deck_id] = deck if newer is None else _combine(deck, newer)
     unflagged = {deck.deck_id: deck for deck in earlier.unflagged_decks}
     unflagged |= {deck.deck_id: deck for deck in later.unflagged_decks}
     return later.model_copy(

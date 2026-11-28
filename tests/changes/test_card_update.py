@@ -21,12 +21,13 @@ from fab_sideboard_companion.changes.card_update import (
     summary_lines,
 )
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import FlagLevel, Format, Pitch
+from fab_sideboard_companion.domain.enums import EquipZone, FlagLevel, Format, Pitch
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.plans import create_matchup
 from tests.factories import (
     FILLERS,
+    LOADOUT_ARMS,
     cc_legal_heroes,
     clean_decklist,
     make_card,
@@ -358,6 +359,76 @@ def test_apply_lists_a_deck_that_became_unreadable(
     assert again is not None
     assert again.flagged == ()
     assert again.unflagged == ("Dash Classic",)
+
+
+def overflowing(db: CardDatabase, version: str) -> CardDatabase:
+    """Return ``db`` with the arms item now a second head item."""
+    head: dict[str, object] = {
+        "equip_zone": EquipZone.HEAD,
+        "types": frozenset({"equipment", "head"}),
+    }
+    return versioned(db, version, update={LOADOUT_ARMS: head})
+
+
+def test_apply_lists_a_deck_that_needs_a_loadout_choice(
+    session: Session, old: CardDatabase, banned: CardDatabase
+) -> None:
+    two_decks(session, old)
+    newer = overflowing(banned, "v2")
+    summary = apply(session, newer, old)
+    assert summary is not None
+    flagged, kano = sorted(summary.flagged, key=lambda deck: deck.name)
+    assert (flagged.name, kano.name) == ("Dash Classic", "Kano Silver")
+    assert flagged.reason == kano.reason == "needs a default loadout choice"
+    assert flagged.not_ready == (AURORA.name,)
+    (flag,) = [f for f in flagged.flags if f.level is FlagLevel.ERROR]
+    assert str(BANNED) in flag.message
+    (line,) = [x for x in summary_lines(summary) if x.startswith("  Dash")]
+    assert line.endswith("; needs a default loadout choice")
+    dismiss_summary(session)
+    # Already needing the choice before: nothing new.
+    again = apply(session, versioned(newer, "v3"), newer)
+    assert again is not None
+    assert again.flagged == ()
+    assert again.unflagged == ("Dash Classic", "Kano Silver")
+
+
+@pytest.mark.parametrize("newer_needs_choice", [False, True])
+def test_second_apply_combines_a_deck_flagged_twice(
+    session: Session,
+    old: CardDatabase,
+    banned: CardDatabase,
+    *,
+    newer_needs_choice: bool,
+) -> None:
+    dash, _ = two_decks(session, old)
+    new = overflowing(banned, "v2") if newer_needs_choice else banned
+    first = apply(session, new, old)
+    assert first is not None
+    (entry,) = [deck for deck in first.flagged if deck.deck_id == dash.id]
+    warning = NewFlag(level=FlagLevel.WARNING, message="earlier warning")
+    error = NewFlag(level=FlagLevel.ERROR, message="earlier error")
+    earlier = entry.model_copy(
+        update={
+            "flags": (error, *entry.flags, warning),
+            "not_ready": ("Zed", AURORA.name),
+            "reason": "earlier reason",
+        }
+    )
+    pending = first.model_copy(update={"flagged": (earlier,)})
+    repo.set_card_update_summary(session, pending.model_dump_json())
+    # Flag the deck again, with the same flags as the first time.
+    repo.set_card_db_version(session, dash, "v1")
+    repo.set_card_data_applied(session, "v1")
+    merged = apply(session, new, old)
+    assert merged is not None
+    (combined,) = [deck for deck in merged.flagged if deck.deck_id == dash.id]
+    errors = [f for f in entry.flags if f.level is FlagLevel.ERROR]
+    warnings = [f for f in entry.flags if f.level is FlagLevel.WARNING]
+    assert combined.flags == (*errors, error, *warnings, warning)
+    assert combined.not_ready == (AURORA.name, "Zed")
+    expected = "needs a default loadout choice" if newer_needs_choice else None
+    assert combined.reason == (expected or "earlier reason")
 
 
 def test_second_apply_merges_the_pending_summary(

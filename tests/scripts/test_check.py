@@ -1,6 +1,7 @@
 """Tests for the check command (git and the tools are stubbed)."""
 
 import importlib.util
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -420,6 +421,29 @@ def test_check_pytest_without_failure_section_shows_tail(
     assert "tests: failed with exit code 4 (1 file)\nline 20\n" in out
     assert "line 59" in out
     assert "line 19" not in out
+
+
+def test_run_tool_merges_streams_adds_env_and_strips_codes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAB_INHERITED", "kept")
+    child = r"""
+import os, sys
+link = '\x1b]8;;file:///x\x1b\\name\x1b]8;;\x1b\\'
+print('\x1b[31mERROR\x1b[0m ' + link, flush=True)
+print('on stderr', file=sys.stderr, flush=True)
+print(os.environ['X'], os.environ['FAB_INHERITED'], flush=True)
+sys.stdout.buffer.write(b'bad \xff byte\n')
+sys.exit(3)
+"""
+    result = check.run_tool(tmp_path, [sys.executable, "-c", child], {"X": "1"})
+    assert result.code == 3
+    assert result.output.splitlines() == [
+        "ERROR name",
+        "on stderr",
+        "1 kept",
+        "bad � byte",
+    ]
 
 
 def test_check_git_failure_is_reported(

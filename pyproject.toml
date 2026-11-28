@@ -124,6 +124,9 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 "src/fab_sideboard_companion/pdf/render.py" = [
     "PLC0415", # WeasyPrint is imported only after configure_weasyprint() ran
 ]
+"tests/cards/test_legality.py" = [
+    "PLR0913", # the card factory takes one keyword per fact a test varies
+]
 "tests/hooks/test_*.py" = [
     "S603", # runs the repo's own hook scripts with fixed arguments
 ]

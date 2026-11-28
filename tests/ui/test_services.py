@@ -101,7 +101,7 @@ SINK = CardKey("Sink Below", Pitch.RED)
 DORINTHEA = CardKey("Dorinthea Ironsong")
 STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
 KAYO_NAME = "Kayo, Armed and Dangerous"
-BOLFAR_NAME = "Bolfar, Bear Hands"
+DORI_NAME = "Dorinthea Ironsong"
 KANO_NAME = "Kano"
 SCURV_NAME = "Scurv, Stowaway"
 TALISHAR = CardKey("Talishar, the Lost Prince")
@@ -779,13 +779,13 @@ def test_opponent_tag_writers_round_trip(
     library: services.Library, text_export: Callable[..., str]
 ) -> None:
     deck_id = import_new(text_export())
-    assert services.add_opponent_tag(deck_id, " aggro ", [KAYO_NAME, BOLFAR_NAME]) == (
+    assert services.add_opponent_tag(deck_id, " aggro ", [KAYO_NAME, DORI_NAME]) == (
         "aggro"
     )
     view = services.tags_view(deck_id)
     assert view is not None
     assert [(t.tag, t.heroes) for t in view.opponent.tags] == [
-        ("aggro", (BOLFAR_NAME, KAYO_NAME))
+        ("aggro", (DORI_NAME, KAYO_NAME))
     ]
     assert HERO.name in view.opponent.hero_options
     services.set_opponent_heroes(deck_id, "aggro", [KAYO_NAME])
@@ -816,7 +816,7 @@ def test_rename_opponent_tag_and_refusal(
 ) -> None:
     deck_id = import_new(text_export())
     services.add_opponent_tag(deck_id, "aggro", [KAYO_NAME])
-    services.add_opponent_tag(deck_id, "slow", [BOLFAR_NAME])
+    services.add_opponent_tag(deck_id, "slow", [DORI_NAME])
     before = services.tags_view(deck_id)
     with pytest.raises(ValueError, match="already in use"):
         services.rename_opponent_tag(deck_id, "aggro", "slow")
@@ -1138,16 +1138,16 @@ def test_matchup_page_shows_illegal_hero_error(
     clean_library: services.Library,
     clean_deck: int,
 ) -> None:
-    services.create_matchup(clean_deck, BOLFAR_NAME)
-    services.set_short_note(clean_deck, BOLFAR_NAME, "Block early.")
-    _banned(monkeypatch, clean_library, BOLFAR_NAME, Format.CC)
-    page = services.matchup_page(clean_deck, BOLFAR_NAME)
+    services.create_matchup(clean_deck, DORI_NAME)
+    services.set_short_note(clean_deck, DORI_NAME, "Block early.")
+    _banned(monkeypatch, clean_library, DORI_NAME, Format.CC)
+    page = services.matchup_page(clean_deck, DORI_NAME)
     assert page is not None
     assert page.status is MatchupStatus.NEEDS_ATTENTION
     assert page.flags is not None
     (error,) = page.flags.open
     assert (error.level, error.kind) == (FlagLevel.ERROR, matchup_views.KIND_ERROR)
-    assert error.message == f"Opponent hero {BOLFAR_NAME} is banned in CC"
+    assert error.message == f"Opponent hero {DORI_NAME} is banned in CC"
     tab = services.matchups_tab(clean_deck)
     assert tab is not None
     assert [row.status for row in tab.rows] == [MatchupStatus.NEEDS_ATTENTION]
@@ -1304,24 +1304,24 @@ def test_matchups_tab_lists_matchups_and_not_started(
     clean_library: services.Library, clean_deck: int
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
-    services.create_matchup(clean_deck, BOLFAR_NAME)
+    services.create_matchup(clean_deck, DORI_NAME)
     services.set_short_note(clean_deck, BRAVO_NAME, "Keep the blades")
     services.set_turn_order_default(clean_deck, TurnOrder.SECOND)
     view = services.matchups_tab(clean_deck)
     assert view is not None
     assert view.message is None
-    assert [row.hero for row in view.rows] == [BOLFAR_NAME, BRAVO_NAME]
+    assert [row.hero for row in view.rows] == [BRAVO_NAME, DORI_NAME]
     by_hero = {row.hero: row for row in view.rows}
     assert by_hero[BRAVO_NAME].status is MatchupStatus.READY
-    assert by_hero[BOLFAR_NAME].status is MatchupStatus.NEEDS_ATTENTION
-    assert by_hero[BOLFAR_NAME].reasons == ("no short note",)
+    assert by_hero[DORI_NAME].status is MatchupStatus.NEEDS_ATTENTION
+    assert by_hero[DORI_NAME].reasons == ("no short note",)
     assert by_hero[BRAVO_NAME].turn_order == "Second (default)"
     assert dict(view.counts) == {
         MatchupStatus.READY: 1,
         MatchupStatus.NEEDS_ATTENTION: 1,
     }
     assert BRAVO_NAME not in view.not_started
-    assert BOLFAR_NAME not in view.not_started
+    assert DORI_NAME not in view.not_started
     assert list(view.not_started) == sorted(view.not_started)
     assert len(view.not_started) >= 1
 
@@ -1607,7 +1607,7 @@ def test_export_view_counts_printed_matchups(
     clean_library: services.Library, clean_deck: int
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
-    services.create_matchup(clean_deck, BOLFAR_NAME)
+    services.create_matchup(clean_deck, DORI_NAME)
     services.set_short_note(clean_deck, BRAVO_NAME, "Block early.")
     assert services.export_view(clean_deck) == export_views.ExportView("Gravy", 2, 1)
 
@@ -1618,8 +1618,8 @@ def test_export_view_leaves_out_archived(
     clean_deck: int,
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
-    services.create_matchup(clean_deck, BOLFAR_NAME)
-    _illegal_in_cc(monkeypatch, clean_library, BOLFAR_NAME)
+    services.create_matchup(clean_deck, DORI_NAME)
+    _illegal_in_cc(monkeypatch, clean_library, DORI_NAME)
     view = services.export_view(clean_deck)
     assert view is not None
     assert view.matchups == 1
@@ -1752,8 +1752,8 @@ def test_export_pdf_passes_sheets_settings_and_footer(
     clean_deck: int,
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
-    services.create_matchup(clean_deck, BOLFAR_NAME)
-    _illegal_in_cc(monkeypatch, clean_library, BOLFAR_NAME)
+    services.create_matchup(clean_deck, DORI_NAME)
+    _illegal_in_cc(monkeypatch, clean_library, DORI_NAME)
     services.set_print_needs_attention(on=False)
     calls: list[tuple[list[str], PdfSettings, PrintInfo]] = []
 
@@ -1978,13 +1978,13 @@ def test_matchups_tab_with_a_hero_gone_from_the_card_data(
     clean_deck: int,
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
-    services.create_matchup(clean_deck, BOLFAR_NAME)
-    services.set_short_note(clean_deck, BOLFAR_NAME, "Go wide.")
+    services.create_matchup(clean_deck, DORI_NAME)
+    services.set_short_note(clean_deck, DORI_NAME, "Go wide.")
     lose_cards(monkeypatch, clean_library, CardKey(BRAVO_NAME))
     tab = services.matchups_tab(clean_deck)
     assert tab is not None
-    bolfar, bravo = tab.rows
-    assert bolfar.status is MatchupStatus.READY
+    bravo, dori = tab.rows
+    assert dori.status is MatchupStatus.READY
     assert bravo.status is MatchupStatus.NEEDS_ATTENTION
     assert bravo.reasons == ("1 error", "no short note")
     page = services.matchup_page(clean_deck, BRAVO_NAME)
@@ -2039,7 +2039,7 @@ def test_export_with_a_gone_hero_matchup(
     clean_deck: int,
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
-    services.create_matchup(clean_deck, BOLFAR_NAME)
+    services.create_matchup(clean_deck, DORI_NAME)
     lose_cards(monkeypatch, clean_library, CardKey(BRAVO_NAME))
     printed: list[str] = []
 
@@ -2058,7 +2058,7 @@ def test_export_with_a_gone_hero_matchup(
         "banned in Classic Constructed, don't print."
     )
     services.export_pdf(clean_deck, PdfSettings.defaults(PdfVersion.FULL))
-    assert printed == [BOLFAR_NAME]
+    assert printed == [DORI_NAME]
 
 
 # --- Card data updates (#80) --------------------------------------------------

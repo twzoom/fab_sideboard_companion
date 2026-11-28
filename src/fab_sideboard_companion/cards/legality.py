@@ -25,6 +25,9 @@ the card data CSV: the lists of the card legality policy pages
   none of its products has a date (unreleased, date unknown; owner decision
   2026-11-17). Unreleased cards are legal by the rules above; deck validation
   warns about them (``formats/validate.py``).
+* Never legal (code, #94): heroes with a ``NOT_LEGAL_HERO_TYPES`` type word and
+  the ``NOT_LEGAL_CARDS`` are not legal in CC, SAGE and LL, whatever the pages,
+  rarities or youth say (a page ban does not make them "banned").
 * Last, the entries of the local override file (``cards/overrides.py``), when
   given, replace a card's CC, SAGE or LL status, its LL restricted mark or its
   Living Legend mark; they win over every rule above, field by field, with no cascade to other cards.
@@ -98,6 +101,31 @@ PAGE_NAME_ALIASES: dict[str, str] = {
     "Squizzy and Floof": "Squizzy & Floof",
 }
 """Page spellings that match no card -> the card name meant."""
+
+NOT_LEGAL_HERO_TYPES = frozenset({"pit-fighter", "adjudicator", "merchant"})
+"""Type slugs of heroes legal in no format, though no policy page says so.
+
+Issue #94; Merchant heroes by owner decision. Only heroes: other cards with
+these words are not touched.
+"""
+
+NOT_LEGAL_CARDS: tuple[BanEntry, ...] = (
+    BanEntry(name="Frankie, Make Ends Meat"),
+    BanEntry(name="Off Cuts", pitch=3),
+    BanEntry(name="Morbid Shears"),
+    BanEntry(name="Cut to Shreds", pitch=1),
+    BanEntry(name="Skull Candy"),
+    BanEntry(name="Sugar Casket"),
+    BanEntry(name="Death's Door Knocker"),
+    BanEntry(name="Hemlock Heels"),
+    BanEntry(name="Adaptive Cadaver"),
+)
+"""Cosplay Pack cards legal in no format (issue #94).
+
+By name, so a reprint stays excluded until this list is edited (or a local
+legality override is added; owner decision). A name the card data lacks is
+skipped.
+"""
 
 PRE_RELEASE_PREFIX = "pre-release - "
 """Pre-release products (``Pre-release - Rosetta``, compared casefolded):
@@ -190,7 +218,8 @@ class CardFacts:
     ``rarities`` and ``products`` are those of its English printings.
     ``decide`` pools them over card ids with the same ``key`` (the vault lists
     ``Olé`` blue under two ids): one card, one status. ``back_name`` is the
-    name of the card's back face, if it has one.
+    name of the card's back face, if it has one. ``types`` are the type slugs
+    of the front face.
     """
 
     card_id: str
@@ -200,6 +229,7 @@ class CardFacts:
     rarities: frozenset[str]
     products: frozenset[str]
     back_name: str | None = None
+    types: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -380,6 +410,28 @@ def _benched_ids(
     return ids
 
 
+def _never_legal_ids(names: _Names, facts: Sequence[CardFacts]) -> set[str]:
+    """Return the card ids legal in no format by the code's own exceptions.
+
+    Raises:
+        LegalityError: if a ``NOT_LEGAL_CARDS`` name matches several cards
+            loosely, or no card of its pitch.
+
+    """
+    ids = {
+        fact.card_id
+        for fact in facts
+        if fact.hero and fact.types & NOT_LEGAL_HERO_TYPES
+    }
+    for entry in NOT_LEGAL_CARDS:
+        try:
+            cards = names.pitched(entry.name, entry.pitch, "NOT_LEGAL_CARDS")
+        except _NoCardError:
+            continue
+        ids.update(fact.card_id for fact in cards)
+    return ids
+
+
 def is_pre_release(product: str) -> bool:
     """Whether ``product`` is a pre-release product (``PRE_RELEASE_PREFIX``)."""
     return product.casefold().startswith(PRE_RELEASE_PREFIX)
@@ -520,8 +572,8 @@ def decide(
 
     Raises:
         LegalityError: if a listed name matches no card (or no hero, or no
-            card of its pitch), or a product of the card data is not in
-            ``data.release_dates``.
+            card of its pitch), a product of the card data is not in
+            ``data.release_dates``, or see ``_never_legal_ids``.
         OverrideError: if the overrides don't fit the cards
             (``_apply_overrides``).
 
@@ -542,6 +594,7 @@ def decide(
         policy.ll_restricted, f"{POLICY_PAGE}, Living Legend, Restricted"
     )
     released = _release_dates(cards, data.release_dates)
+    excluded = promos | _never_legal_ids(names, cards)  # in every format
     result: dict[str, CardLegality] = {}
     for fact in cards:
         card_id = fact.card_id
@@ -549,14 +602,14 @@ def decide(
             (fact.hero and fact.young)
             or card_id in legends
             or card_id in legend_weapons
-            or card_id in promos
+            or card_id in excluded
         )
         sage_legal = (
             not fact.rarities.isdisjoint(SAGE_RARITIES)
             and (fact.young or not fact.hero)
-            and card_id not in promos
+            and card_id not in excluded
         )
-        ll_legal = not ((fact.hero and fact.young) or card_id in promos)
+        ll_legal = not ((fact.hero and fact.young) or card_id in excluded)
         result[card_id] = CardLegality(
             cc=_status(legal=cc_legal, banned=card_id in cc_banned),
             sage=_status(legal=sage_legal, banned=card_id in sage_banned),

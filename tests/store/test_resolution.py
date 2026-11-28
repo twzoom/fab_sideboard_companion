@@ -103,6 +103,7 @@ TODAY = dt.date(2026, 11, 20)
 AURORA = CardKey("Aurora, Shooting Star")
 BRAVO = CardKey("Bravo, Star of the Show")
 BOLFAR = CardKey("Bolfar, Bear Hands")
+DORINTHEA = CardKey("Dorinthea Ironsong")
 KANO = CardKey("Kano")
 RED_A, RED_B = FILLERS[0], FILLERS[1]
 RED_SIDE, BLUE_SIDE = SIDE_FILLERS
@@ -521,10 +522,10 @@ def test_not_started_excludes_existing(session: Session, cards: CardDatabase) ->
         decklist=clean_decklist(cards),
         card_db_version="v1",
     )
-    create_matchup(session, other, Matchup(hero=BOLFAR))
+    create_matchup(session, other, Matchup(hero=DORINTHEA))
     assert [c.key for c in not_started(session, deck_id(deck), cards)] == expected
     assert [c.key for c in not_started(session, deck_id(other), cards)] == [
-        key for key in legal if key != BOLFAR
+        key for key in legal if key != DORINTHEA
     ]
 
 

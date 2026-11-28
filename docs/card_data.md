@@ -273,6 +273,12 @@ Such an earlier version can't be loaded for a card update summary either, so tha
   Legend ban list are legal and banned. Cards on its restricted list get `Card.restricted[Format.LL]` (deck and
   matchup checks allow one copy per name, `formats.validate.restricted_flags`). The card update summary does not list
   restricted changes.
+- **Never legal (code, #94):** heroes whose type line has a `NOT_LEGAL_HERO_TYPES` word (`pit-fighter`,
+  `adjudicator`, `merchant`; heroes only) and the cards of `NOT_LEGAL_CARDS` (Cosplay Pack promos, at their
+  pitch) are not legal in CC, SAGE and LL. Applied after the page rules (a page ban doesn't make them "banned"),
+  to every card data version on load; `legality.json` is unchanged. The list is by name, so a reprint stays
+  excluded until the list in code is edited (owner 2026-11-28). A listed name the card data lacks is skipped;
+  one without its pitch fails. Overrides still win.
 - **Ban and restricted entries:** `Name` covers every pitch, `Name (Red)` one pitch (`BanEntry.pitch`);
   `Name (Yellow, Blue)` is read as one entry per color. With any other word in the parentheses the whole text is
   the name, which matches no card and fails the fetch.
@@ -332,9 +338,10 @@ shown as CC "banned"; Cindra becoming a Living Legend; and non-deck entries (eve
 tokens). Where the vault and the page disagree, the page wins and the vault's extra or missing entries are
 not used (owner decision 2026-11-17): the vault's bans of Entwine Lightning, Orb-Weaver Spinneret (yellow,
 blue) and Absorb in Aether, which appear nowhere on the page; the page's bans of Bonds of Ancestry (yellow),
-Traverse the Universe and Volzar (SAGE), which the vault lacked; and the vault's "not legal" for the Smash
-Palace Pit-Fighter heroes, the Cosplay Pack Necromancer promos and The Librarian, Magister of History, which
-no list on the page names (all CC legal here).
+Traverse the Universe and Volzar (SAGE), which the vault lacked. The Smash Palace Pit-Fighter heroes, the
+Cosplay Pack Necromancer promos and The Librarian, Magister of History, which no list on the page names, are
+not legal since #94 (the code exceptions above), together with the Merchant heroes (owner decision); the rest of
+the "page wins" outcome stands.
 
 ## Legality overrides
 
@@ -356,8 +363,8 @@ living_legend = true      # optional: true | false
 
 - An entry sets at least one of `cc`, `sage`, `ll`, `ll_restricted` and `living_legend`; a field left out keeps what the rules
   decided. Unknown keys fail.
-- **Overrides win** over every rule above, including the rarity, young/adult hero and promo rules. `banned`
-  means legal but banned, as on the ban lists.
+- **Overrides win** over every rule above, including the rarity, young/adult hero and promo rules and the
+  never-legal code exceptions (#94). `banned` means legal but banned, as on the ban lists.
 - **Pitch:** any entry may name one pitch (`purple` is pitch 4). Pitchless cards are named without `pitch`.
 - **No cascade:** an entry changes only the cards it names. `ll_restricted` changes only the restricted mark. `living_legend` changes only the mark (the
   "(Living Legend)" reason and the card update summary), not `cc`: to retire a hero write `cc = "not legal"`

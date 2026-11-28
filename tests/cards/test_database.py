@@ -144,6 +144,14 @@ def test_legal_heroes_sage(card_db: CardDatabase) -> None:
         assert hero.banned[Format.SAGE]
 
 
+def test_pit_fighter_is_no_legal_hero(card_db: CardDatabase) -> None:
+    """Issue #94: a Pit-Fighter hero is legal in no format."""
+    bolfar = card_db.get(CardKey("Bolfar, Bear Hands"))
+    for fmt in Format:
+        assert not bolfar.legality[fmt], fmt
+        assert bolfar not in card_db.heroes(fmt), fmt
+
+
 FILES = {CARD_FILE: SAMPLE_CSV, LEGALITY_FILE: SAMPLE_LEGALITY}
 SUMS = hash_file_content(FILES)
 DIGEST = hashlib.sha256(SUMS).hexdigest()

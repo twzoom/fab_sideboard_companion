@@ -439,6 +439,13 @@ def test_card_facts(raws: list[RawCard]) -> None:
     assert {"common", "gold", "promo", "promo-marvel", "rare"} == sink.rarities
 
 
+def test_card_facts_has_type_words() -> None:
+    raw = _raw("kano")
+    front = raw.front.model_copy(update={"typebox": "Guardian Hero - Pit-Fighter"})
+    facts = card_facts(raw.model_copy(update={"front": front}))
+    assert facts.types == {"guardian", "hero", "pit-fighter"}
+
+
 def test_same_key_different_cards_fail(raws: list[RawCard]) -> None:
     ole = next(raw for raw in raws if raw.card_id == "ol-3")
     other = ole.model_copy(update={"front": ole.front.model_copy(update={"cost": "5"})})

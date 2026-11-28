@@ -15,6 +15,8 @@ from fab_sideboard_companion.cards.database import (
 )
 from fab_sideboard_companion.cards.legality import (
     KNOWN_RARITIES,
+    NOT_LEGAL_CARDS,
+    NOT_LEGAL_HERO_TYPES,
     PAGE_NAME_ALIASES,
     CardFacts,
     CardLegality,
@@ -47,6 +49,7 @@ def _fact(
     rarity: str = "common",
     kind: str = "card",
     products: tuple[str, ...] = ("Set",),
+    types: tuple[str, ...] = (),
 ) -> CardFacts:
     """Facts of a card; ``kind`` is ``card``, ``hero`` or ``young`` (hero)."""
     return CardFacts(
@@ -56,6 +59,7 @@ def _fact(
         young=kind == "young",
         rarities=frozenset({rarity}),
         products=frozenset(products),
+        types=frozenset(types),
     )
 
 
@@ -285,6 +289,83 @@ def test_benched_exact_name_benches_that_card_only() -> None:
     result = decide(facts, _data(benched=["Oscilio"]))
     assert result["Oscilio-0"].sage == "banned"
     assert result["Oscilio, Scion of the Third Age-0"].sage == "legal"
+
+
+def _statuses(facts: list[CardFacts], data: LegalityData) -> dict[str, set[str]]:
+    """Return card id -> the set of its statuses over the three formats."""
+    return {
+        card_id: {found.status(fmt) for fmt in Format}
+        for card_id, found in decide(facts, data).items()
+    }
+
+
+def _never_legal_facts(*products: str) -> list[CardFacts]:
+    """One common card per ``NOT_LEGAL_CARDS`` entry, at its pitch."""
+    return [
+        _fact(entry.name, Pitch(entry.pitch or 0), products=products or ("Set",))
+        for entry in NOT_LEGAL_CARDS
+    ]
+
+
+def test_pit_fighter_adjudicator_and_merchant_heroes_are_never_legal() -> None:
+    """Issue #94: no format, whatever the rarity or youth."""
+    excluded = [
+        _fact("Fighter", kind="hero", types=("hero", "pit-fighter")),
+        _fact("Judge", kind="hero", types=("hero", "adjudicator")),
+        _fact(
+            "Young Seller",
+            rarity="token",
+            kind="young",
+            types=("hero", "young", "merchant"),
+        ),
+        _fact("Seller", kind="hero", types=("hero", "merchant")),
+    ]
+    others = [
+        _fact("Judge's Brush", types=("adjudicator", "weapon")),
+        _fact("Plain", kind="hero", types=("hero", "guardian")),
+    ]
+    result = _statuses(excluded + others, _data())
+    for fact in excluded:
+        assert result[fact.card_id] == {"not legal"}, fact.key
+    assert result["Judge's Brush-0"] == {"legal"}
+    plain = decide(others, _data())["Plain-0"]
+    assert (plain.cc, plain.sage, plain.ll) == ("legal", "not legal", "legal")
+
+
+def test_not_legal_cards_are_never_legal() -> None:
+    """Issue #94: the listed cards, at their pitch only."""
+    facts = _never_legal_facts()
+    others = [_fact("Cut to Shreds", Pitch.YELLOW), _fact("Off Cuts", Pitch.RED)]
+    result = _statuses(facts + others, _data())
+    for fact in facts:
+        assert result[fact.card_id] == {"not legal"}, fact.key
+    for fact in others:
+        assert result[fact.card_id] == {"legal"}, fact.key
+
+
+def test_not_legal_card_reprint_stays_not_legal() -> None:
+    """Owner: a reprint stays excluded until the list in code is edited."""
+    first = _never_legal_facts("Set", "Next Set")
+    reprints = [replace(fact, card_id=f"{fact.card_id}-re") for fact in first]
+    result = _statuses(first + reprints, _data())
+    assert all(found == {"not legal"} for found in result.values())
+
+
+def test_not_legal_entry_without_the_card_is_skipped() -> None:
+    assert not {fact.key.name for fact in FACTS} & {e.name for e in NOT_LEGAL_CARDS}
+    result = decide([_fact("Common Card")], _data())
+    assert {result["Common Card-0"].status(fmt) for fmt in Format} == {"legal"}
+
+
+def test_not_legal_entry_missing_its_pitch_fails() -> None:
+    with pytest.raises(LegalityError, match="'Off Cuts' has no blue card"):
+        decide([_fact("Off Cuts", Pitch.RED)], _data())
+
+
+def test_page_ban_on_a_never_legal_hero_is_not_legal() -> None:
+    facts = [_fact("Fighter", kind="hero", types=("hero", "pit-fighter"))]
+    data = _data(cc_banned=[{"name": "Fighter"}])
+    assert decide(facts, data)["Fighter-0"].cc == "not legal"
 
 
 def _dates(**dates: dt.date | None) -> LegalityData:
@@ -539,6 +620,45 @@ def test_downloaded_legality_invariants(pinned_card_db: CardDatabase) -> None:
             assert not (young and card.legality[Format.CC]), card.key
             assert not (not young and card.legality[Format.SAGE]), card.key
         assert not (card.living_legend and not card.is_hero), card.key
+
+
+NEVER_LEGAL_HERO_NAMES = (
+    "The Librarian, Magister of History",
+    "Bolfar, Bear Hands",
+    "Genis Wotchuneed",
+    "Kavdaen, Trader of Skins",
+    "Squizzy & Floof",
+    "Ruu'di, Gem Keeper",
+)
+"""Heroes issue #94 names (Pit-Fighter, Adjudicator, Merchant)."""
+
+
+@pytest.mark.slow
+def test_downloaded_never_legal_heroes(pinned_card_db: CardDatabase) -> None:
+    """Real data (#94): no such hero is legal in any format."""
+    heroes = [
+        card
+        for card in pinned_card_db
+        if card.is_hero and not card.is_back_face and card.types & NOT_LEGAL_HERO_TYPES
+    ]
+    for hero in heroes:
+        assert not any(hero.legality.values()), hero.key
+    assert {word for hero in heroes for word in hero.types} >= NOT_LEGAL_HERO_TYPES
+    assert {hero.key.name for hero in heroes} >= set(NEVER_LEGAL_HERO_NAMES)
+
+
+@pytest.mark.slow
+def test_downloaded_never_legal_cards(pinned_card_db: CardDatabase) -> None:
+    """Real data (#94): every listed card exists and is legal nowhere."""
+    for entry in NOT_LEGAL_CARDS:
+        cards = [
+            card
+            for card in pinned_card_db.by_name(entry.name)
+            if entry.pitch is None or card.key.pitch == entry.pitch
+        ]
+        assert cards, entry
+        for card in cards:
+            assert not any(card.legality.values()), card.key
 
 
 @pytest.mark.slow

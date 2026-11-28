@@ -806,7 +806,7 @@ def test_matchup_import_view_counts_and_ready_rows(
     assert view.import_count == 2
     assert view.can_import
     assert not view.nothing_new
-    picked = views.matchup_import_view(staged, {1: [BOLFAR]}, {}, db, HERO)
+    picked = views.matchup_import_view(staged, {1: [HERO]}, {}, db, HERO)
     assert picked.import_count == 3
 
 
@@ -824,12 +824,12 @@ def test_duplicate_hero_blocks_import(
         matchup_pdf(matchup_block("Aggro", *SWAP), matchup_block("Fast", *SWAP)),
     )
     assert [q.index for q in staged.hero_questions] == [0, 1]
-    twice = views.matchup_import_view(staged, {0: [BOLFAR], 1: [BOLFAR]}, {}, db, HERO)
+    twice = views.matchup_import_view(staged, {0: [HERO], 1: [HERO]}, {}, db, HERO)
     assert set(twice.duplicates) == {0, 1}
-    assert "Bolfar" in twice.duplicates[0]
+    assert "Dorinthea" in twice.duplicates[0]
     assert not twice.can_import
     assert twice.blockers == ("A hero is picked for more than one name.",)
-    once = views.matchup_import_view(staged, {0: [BOLFAR], 1: []}, {}, db, HERO)
+    once = views.matchup_import_view(staged, {0: [HERO], 1: []}, {}, db, HERO)
     assert once.duplicates == {}
     assert once.can_import
     empty = views.matchup_import_view(staged, {0: [], 1: []}, {}, db, HERO)
@@ -879,7 +879,7 @@ def test_equipment_question_of_a_skipped_name_does_not_block(
     )
     skipped = views.matchup_import_view(staged, {0: []}, {}, db, HERO)
     assert skipped.can_import
-    wanted = views.matchup_import_view(staged, {0: [BOLFAR]}, {}, db, HERO)
+    wanted = views.matchup_import_view(staged, {0: [HERO]}, {}, db, HERO)
     assert not wanted.can_import
 
 

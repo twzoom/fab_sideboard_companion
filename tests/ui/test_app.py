@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from fab_sideboard_companion.cards import overrides
 from fab_sideboard_companion.cards.database import (
     CardDatabase,
     CardDataMissingError,
@@ -164,6 +165,26 @@ def test_missing_card_data_blocks_the_app(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(services, "installed_version", missing)
     app = start()
     assert app.error[0].value.startswith("**The card data can't be loaded.**")
+    text = " ".join(element.value for element in app.markdown)
+    assert "Run the command named above, then start the app again." in text
+    assert len(app.sidebar.button) == 0
+
+
+def test_card_data_error_for_override_names_the_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # No installed card data needed (CI): the overrides are read before the load.
+    monkeypatch.setattr(services, "installed_version", lambda: "sample-1")
+    path = overrides.DEFAULT_OVERRIDES_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("[[card]\n", encoding="utf-8")
+    services._card_database.clear()
+    app = start()
+    assert app.error[0].value.startswith("**The card data can't be loaded.**")
+    assert overrides.OVERRIDES_FILE.replace("_", "\\_") in app.error[0].value
+    text = " ".join(element.value for element in app.markdown)
+    assert "Fix or remove the override file named above, then start" in text
+    assert "Run the command named above" not in text
     assert len(app.sidebar.button) == 0
 
 

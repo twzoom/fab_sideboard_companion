@@ -19,8 +19,7 @@ version folders are kept. After a fetch the script applies the data to every dec
 picks the library, `--no-apply` only downloads; exit 3: fetched, decks not updated). The app also applies it at start.
 `docs/card_data.md` describes the data and the fields the tool uses. Fast tests do not need the download; slow
 tests use it when it is there and skip without it (`FAB_REQUIRE_CARD_DATA=1` makes them fail instead). CI has
-no card data: fabtcg.com refuses GitHub's runners (403), so the real-data tests run only locally (owner,
-2026-11-17).
+no card data: fabtcg.com refuses GitHub's runners (403), so the real-data tests run only locally (owner, 2026-11-17).
 
 The same run builds legality: it reads Legend Story Studios' card legality policy and special use promos pages
 on fabtcg.com (with a browser User-Agent: the site refuses plain clients) and the vault's products list (about
@@ -30,7 +29,8 @@ Legend heroes and their signature weapons and special use promos; SAGE needs a c
 printing and young heroes; ban lists and benched heroes make cards "legal but banned". Unreleased cards are
 legal; deck validation warns about them until their release date (`validate_deck(..., today=...)`). Any
 failure (a site down, a page section missing, a listed name that matches no card) fails the fetch and keeps
-the data already on disk. Details: `docs/card_data.md`.
+the data already on disk. A local `data/legality_overrides.toml` wins over the built legality. Details:
+`docs/card_data.md`.
 
 Card names a Fabrary PDF prints as images (letters its font lacks, such as "ō") are read with Tesseract
 OCR: `tesserocr` is a core dependency (its wheels bundle Tesseract; about 57 MB installed on Windows),

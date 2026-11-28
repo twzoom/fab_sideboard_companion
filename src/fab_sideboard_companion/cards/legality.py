@@ -21,6 +21,9 @@ the card data CSV: the lists of the card legality policy pages
   none of its products has a date (unreleased, date unknown; owner decision
   2026-11-17). Unreleased cards are legal by the rules above; deck validation
   warns about them (``formats/validate.py``).
+* Last, the entries of the local override file (``cards/overrides.py``), when
+  given, replace a card's CC status, SAGE status or Living Legend mark; they
+  win over every rule above, field by field, with no cascade to other cards.
 
 Names on the pages match card names exactly, else loosely
 (``cards.names.loose_name``) when exactly one card name matches;
@@ -50,6 +53,10 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
 
+    from fab_sideboard_companion.cards.overrides import (
+        LegalityOverride,
+        LegalityOverrides,
+    )
     from fab_sideboard_companion.domain.cards import CardKey
 
 LEGALITY_FILE = "legality.json"
@@ -92,6 +99,10 @@ _STATUS_RANK: dict[Status, int] = {"legal": 2, "banned": 1, "not legal": 0}
 
 class LegalityError(ValueError):
     """The legality lists are malformed or don't fit the card data."""
+
+
+class OverrideError(LegalityError):
+    """The local override file is malformed or doesn't fit the card data."""
 
 
 class _NoCardError(LegalityError):
@@ -162,7 +173,8 @@ class CardFacts:
 
     ``rarities`` and ``products`` are those of its English printings.
     ``decide`` pools them over card ids with the same ``key`` (the vault lists
-    ``Olé`` blue under two ids): one card, one status.
+    ``Olé`` blue under two ids): one card, one status. ``back_name`` is the
+    name of the card's back face, if it has one.
     """
 
     card_id: str
@@ -171,6 +183,7 @@ class CardFacts:
     young: bool
     rarities: frozenset[str]
     products: frozenset[str]
+    back_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -250,6 +263,23 @@ class _Names:
         )
         raise _NoCardError(msg)
 
+    def pitched(self, name: str, pitch: int | None, where: str) -> list[CardFacts]:
+        """Return ``cards(name)``, only those of ``pitch`` when one is given.
+
+        Raises:
+            LegalityError: see ``cards``; also if no card has that pitch.
+
+        """
+        cards = self.cards(name, where)
+        if pitch is None:
+            return cards
+        cards = [fact for fact in cards if fact.key.pitch == pitch]
+        if not cards:
+            color = Pitch(pitch).name.lower()
+            msg = f"{where}: {name!r} has no {color} card"
+            raise LegalityError(msg)
+        return cards
+
     def ids(self, names: Iterable[str], where: str) -> set[str]:
         """Return the card ids of every name in ``names``."""
         return {fact.card_id for name in names for fact in self.cards(name, where)}
@@ -261,17 +291,11 @@ class _Names:
             LegalityError: if a name matches no card, or no card of its pitch.
 
         """
-        ids: set[str] = set()
-        for entry in entries:
-            cards = self.cards(entry.name, where)
-            if entry.pitch is not None:
-                cards = [fact for fact in cards if fact.key.pitch == entry.pitch]
-                if not cards:
-                    color = Pitch(entry.pitch).name.lower()
-                    msg = f"{where}: {entry.name!r} has no {color} card"
-                    raise LegalityError(msg)
-            ids.update(fact.card_id for fact in cards)
-        return ids
+        return {
+            fact.card_id
+            for entry in entries
+            for fact in self.pitched(entry.name, entry.pitch, where)
+        }
 
 
 def _legend_ids(names: _Names, policy: PolicyLists) -> tuple[set[str], set[str]]:
@@ -397,15 +421,84 @@ def _pooled(facts: Iterable[CardFacts]) -> list[CardFacts]:
     ]
 
 
-def decide(facts: Iterable[CardFacts], data: LegalityData) -> dict[str, CardLegality]:
+def _override_cards(
+    names: _Names, cards: Sequence[CardFacts], entry: LegalityOverride, where: str
+) -> list[CardFacts]:
+    """Return the cards an override entry covers.
+
+    Raises:
+        OverrideError: if the name matches no card or several, no card has the
+            entry's pitch, or a Living Legend entry names a card that is no hero.
+
+    """
+    pitch = None if entry.pitch is None else Pitch[entry.pitch.upper()]
+    try:
+        found = names.pitched(entry.name, pitch, where)
+    except _NoCardError:
+        msg = f"{where}: {entry.name!r} matches no card"
+        backs = {loose_name(fact.back_name) for fact in cards if fact.back_name}
+        if loose_name(entry.name) in backs:
+            msg += " (back faces follow their front cards)"
+        raise OverrideError(msg) from None
+    except LegalityError as error:
+        raise OverrideError(str(error)) from error
+    if entry.living_legend and not all(fact.hero for fact in found):
+        msg = f"{where}: {entry.name!r} is not a hero"
+        raise OverrideError(msg)
+    return found
+
+
+def _apply_overrides(
+    names: _Names,
+    cards: Sequence[CardFacts],
+    overrides: LegalityOverrides,
+    result: dict[str, CardLegality],
+) -> None:
+    """Replace the fields of ``result`` that the override entries set.
+
+    Raises:
+        OverrideError: see ``_override_cards``; also if two entries set one
+            field of one card to different values.
+
+    """
+    seen: dict[tuple[CardKey, str], tuple[int, Status | bool]] = {}
+    for number, entry in enumerate(overrides.entries, start=1):
+        where = f"{overrides.source}, entry {number}"
+        for fact in _override_cards(names, cards, entry, where):
+            for field, value in entry.changes().items():
+                first, other = seen.setdefault((fact.key, field), (number, value))
+                if other != value:
+                    msg = (
+                        f"{overrides.source}, entries {first} and {number}: "
+                        f"different {field} values for {fact.key}"
+                    )
+                    raise OverrideError(msg)
+            built = result[fact.card_id]
+            legend = entry.living_legend
+            result[fact.card_id] = replace(
+                built,
+                cc=entry.cc or built.cc,
+                sage=entry.sage or built.sage,
+                living_legend=built.living_legend if legend is None else legend,
+            )
+
+
+def decide(
+    facts: Iterable[CardFacts],
+    data: LegalityData,
+    overrides: LegalityOverrides | None = None,
+) -> dict[str, CardLegality]:
     """Return every card's legality (by card id) under the policy rules.
 
-    See the module docstring for the rules.
+    ``overrides`` (the local override file) are applied last. See the module
+    docstring for the rules.
 
     Raises:
         LegalityError: if a listed name matches no card (or no hero, or no
             card of its pitch), or a product of the card data is not in
             ``data.release_dates``.
+        OverrideError: if the overrides don't fit the cards
+            (``_apply_overrides``).
 
     """
     cards = _pooled(facts)
@@ -440,6 +533,8 @@ def decide(facts: Iterable[CardFacts], data: LegalityData) -> dict[str, CardLega
             living_legend=card_id in legends,
             release_date=released[card_id],
         )
+    if overrides is not None:
+        _apply_overrides(names, cards, overrides, result)
     return result
 
 

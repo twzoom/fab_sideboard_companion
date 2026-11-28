@@ -14,6 +14,9 @@ Layout of ``data/cards``:
 * ``<version>/SHA256SUMS``: ``<sha256>  <file name>`` per file (``sha256sum``
   format, ``DATA_FILES`` order), written with the download. ``load`` checks
   it, so a truncated or edited file never loads.
+
+The loaders apply the local legality override file (``cards/overrides.py``)
+only when it is passed as ``overrides``.
 """
 
 import difflib
@@ -36,6 +39,7 @@ if TYPE_CHECKING:
     import datetime as dt
     from collections.abc import Iterable, Iterator, Mapping
 
+    from fab_sideboard_companion.cards.overrides import LegalityOverrides
     from fab_sideboard_companion.cards.schema import RawCard
     from fab_sideboard_companion.domain.cards import Card, CardKey
     from fab_sideboard_companion.domain.enums import Format
@@ -225,18 +229,21 @@ class CardDatabase:
         legality: Path | LegalityData,
         *,
         version: str | None = None,
+        overrides: LegalityOverrides | None = None,
     ) -> Self:
         """Load a card data CSV, with its legality lists.
 
         ``legality`` is a ``legality.json`` file or loaded ``LegalityData``.
         Neither is hash-checked (test fixtures use this); ``load`` checks the
-        downloaded data. ``version`` becomes the database's ``version``.
+        downloaded data. ``version`` becomes the database's ``version``;
+        ``overrides`` are applied over the legality.
 
         Raises:
             CardDataMissingError: if the CSV does not exist.
             CardDataError: if the data is malformed (``schema``, ``mapping``).
             LegalityError: if the legality lists are malformed or don't fit
                 the cards (``legality.decide``).
+            OverrideError: if ``overrides`` don't fit the cards.
 
         """
         if not path.is_file():
@@ -244,7 +251,9 @@ class CardDatabase:
             raise CardDataMissingError(msg)
         if not isinstance(legality, LegalityData):
             legality = load_legality_data(legality)
-        return cls.from_raw(load_raw_cards(path), legality, version=version)
+        return cls.from_raw(
+            load_raw_cards(path), legality, version=version, overrides=overrides
+        )
 
     @classmethod
     def from_raw(
@@ -253,17 +262,25 @@ class CardDatabase:
         legality: LegalityData,
         *,
         version: str | None = None,
+        overrides: LegalityOverrides | None = None,
     ) -> Self:
         """Map raw cards (``RawCard`` objects) and index them."""
-        return cls(map_cards(raws, legality), version=version)
+        cards = map_cards(raws, legality, overrides=overrides)
+        return cls(cards, version=version)
 
     @classmethod
-    def load(cls, version: str, base_dir: Path | None = None) -> Self:
+    def load(
+        cls,
+        version: str,
+        base_dir: Path | None = None,
+        *,
+        overrides: LegalityOverrides | None = None,
+    ) -> Self:
         """Load the version folder ``<base_dir>/<version>/`` (default: ``data/cards``).
 
         The database's ``version`` is ``version``. The CSV and
         ``legality.json`` must match the folder's hash file
-        (``check_card_data``).
+        (``check_card_data``). ``overrides`` are applied over the legality.
 
         Raises:
             CardDataMissingError: if the card data has not been downloaded.
@@ -271,11 +288,15 @@ class CardDatabase:
                 is malformed.
             LegalityError: if the legality lists are malformed or don't fit
                 the cards.
+            OverrideError: if ``overrides`` don't fit the cards.
 
         """
         folder = check_card_data(base_dir or DEFAULT_DATA_DIR, version)
         return cls.from_path(
-            folder / CARD_FILE, folder / LEGALITY_FILE, version=version
+            folder / CARD_FILE,
+            folder / LEGALITY_FILE,
+            version=version,
+            overrides=overrides,
         )
 
     @property

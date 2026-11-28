@@ -12,7 +12,8 @@ Types are the words of the printed type line (``typebox``); keywords are the
 known keywords among the bold terms of the text (``cards/keywords.py``).
 Legality, bans, Living Legend marks and release dates come from the policy
 rules (``cards/legality.py``), per ``card_id``; a back face takes its fronts'
-(``legality.combine``). See ``docs/card_data.md``.
+(``legality.combine``). The local override file (``cards/overrides.py``) is
+applied by ``decide`` when passed in. See ``docs/card_data.md``.
 """
 
 import re
@@ -39,6 +40,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from fab_sideboard_companion.cards.legality import CardLegality, LegalityData
+    from fab_sideboard_companion.cards.overrides import LegalityOverrides
     from fab_sideboard_companion.cards.schema import RawCard, RawFace
 
 _EQUIP_ZONES = {
@@ -309,6 +311,7 @@ def card_facts(raw: RawCard) -> CardFacts:
         young="young" in words,
         rarities=raw.rarities,
         products=raw.product_names,
+        back_name=None if raw.back is None else face_key(raw.back).name,
     )
 
 
@@ -319,7 +322,10 @@ def _put(cards: dict[CardKey, Card], card: Card, what: str) -> None:
 
 
 def map_cards(
-    raw_cards: Iterable[RawCard], legality: LegalityData
+    raw_cards: Iterable[RawCard],
+    legality: LegalityData,
+    *,
+    overrides: LegalityOverrides | None = None,
 ) -> dict[CardKey, Card]:
     """Map raw vault cards to ``Card``s keyed (and deduplicated) by ``CardKey``.
 
@@ -330,12 +336,13 @@ def map_cards(
     Raises:
         LegalityError: if the legality lists don't fit the cards
             (``legality.decide``).
+        OverrideError: if ``overrides`` don't fit the cards.
         CardDataError: if two entries share a key but map to different cards,
             or a card is malformed (see ``map_face``).
 
     """
     raws = list(raw_cards)
-    status = decide((card_facts(raw) for raw in raws), legality)
+    status = decide((card_facts(raw) for raw in raws), legality, overrides)
     backs: dict[CardKey, list[RawCard]] = {}
     for raw in raws:
         if raw.back is not None:

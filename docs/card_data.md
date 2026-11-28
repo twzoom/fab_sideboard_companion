@@ -4,8 +4,8 @@ The card database is Legend Story Studios' official [card vault](https://cardvau
 CSV ("Download Card Data": `https://d1pn9y8e99aays.cloudfront.net/public_card_data.csv`), switched from the
 community flesh-and-blood-cards set by owner decision (2026-11-15). **Legality, bans and release dates**
 are built at the same time from LSS's card legality policy pages and the vault's products list (see
-"Legality: LSS's policy pages" below). Card data is never edited by hand; corrections go in a documented
-override file (#25).
+"Legality: LSS's policy pages" below). Card data is never edited by hand; legality is corrected in a local
+override file (see "Legality overrides" below).
 
 ## Fetching
 
@@ -321,3 +321,48 @@ blue) and Absorb in Aether, which appear nowhere on the page; the page's bans of
 Traverse the Universe and Volzar (SAGE), which the vault lacked; and the vault's "not legal" for the Smash
 Palace Pit-Fighter heroes, the Cosplay Pack Necromancer promos and The Librarian, Magister of History, which
 no list on the page names (all CC legal here).
+
+## Legality overrides
+
+When the policy pages lag or are wrong, `data/legality_overrides.toml` (beside `data/cards/`) corrects the
+built legality. You write it by hand; it is local only (gitignored, no example file is committed). No file, an
+empty file or one without a `[[card]]` table means no overrides. It is TOML (comments allowed), UTF-8 (a BOM is
+fine), with one `[[card]]` table per entry:
+
+```toml
+[[card]]
+name = "Ball Lightning"   # required; matched like the policy page names
+pitch = "red"             # optional: red | yellow | blue | purple; omitted = every pitch of that name
+cc = "legal"              # optional: "legal" | "banned" | "not legal"
+sage = "banned"           # optional, same values
+living_legend = true      # optional: true | false
+```
+
+- An entry sets at least one of `cc`, `sage` and `living_legend`; a field left out keeps what the rules decided.
+  Unknown keys fail.
+- **Overrides win** over every rule above, including the rarity, young/adult hero and promo rules. `banned`
+  means legal but banned, as on the ban lists.
+- **Pitch:** any entry may name one pitch (`purple` is pitch 4). Pitchless cards are named without `pitch`.
+- **No cascade:** an entry changes only the cards it names. `living_legend` changes only the mark (the
+  "(Living Legend)" reason and the card update summary), not `cc`: to retire a hero write `cc = "not legal"`
+  and `living_legend = true`, and give each signature weapon an entry of its own. `living_legend = true` on a
+  card that is not a hero fails.
+- **Benched heroes** are SAGE "legal + banned", so bench a hero with `sage = "banned"` and unbench with
+  `sage = "legal"`.
+- **Names** match exactly, else loosely when exactly one card name matches. Only front faces can be named: back
+  faces follow their front cards (`legality.combine`).
+- **Redundant entries** are fine. Two entries that set the same field of the same card must agree.
+- **Errors** (`cards.legality.OverrideError`): a file that can't be read or is malformed, a name that matches no
+  card or several, a missing pitch, conflicting entries. The message names the file, and for entry problems the
+  entry number (1-based) or, for a malformed file, what pydantic or the TOML parser reports.
+- **When it applies:** the app reads it when it loads card data (edit, then restart; an app that has loaded the
+  card data keeps it). `scripts/fetch_cards.py` reads it before downloading: a malformed file, or one that
+  doesn't fit the new data, fails the fetch, writes nothing and keeps the data on disk. Fix or remove the entry
+  and fetch again.
+- It is **not part of the version** or `SHA256SUMS`, so an edit makes no card update summary. Earlier versions
+  loaded for a summary get the same overrides, so the summary shows only data changes. If an entry doesn't fit
+  an earlier version (it names a card the old data lacks), that version can't load: the summary then lists no
+  card changes and counts every current flag of those decks as new.
+- Living Legend format entries are not supported yet; #40 adds them to this file.
+- In code only the app and the fetch script load it (`cards.overrides.load_default_overrides()`);
+  `CardDatabase` loaders and `legality.decide` apply the `overrides` they are given.

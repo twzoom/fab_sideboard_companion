@@ -75,9 +75,9 @@ from fab_sideboard_companion.store.repo import (
     create_deck,
     find_decks_by_link,
     get_deck,
-    latest_version,
     latest_version_id,
     list_decks,
+    load_latest,
     newest_deck_id,
     set_fabrary_name,
     set_hero,
@@ -101,6 +101,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.importers import ParsedExports
     from fab_sideboard_companion.importers.fabrary.deck import SplitNote
     from fab_sideboard_companion.store.models import Deck
+    from fab_sideboard_companion.store.repo import LeftOutCard, StoredDeckList
 
 KEPT_SPLIT_NOTES = frozenset(
     {SplitNoteKind.UNUSED_SIDEBOARD, SplitNoteKind.SIZE_MISMATCH}
@@ -477,7 +478,9 @@ class StagedSync:
     a default loadout (``confirm_sync``'s ``loadout_choice``).
     ``card_db_version`` is the version of the card data the decklist was
     built with; ``newest_deck_id`` the highest deck id when staged (a new
-    deck's stage is stale once a newer deck exists).
+    deck's stage is stale once a newer deck exists). ``left_out`` are the
+    stored cards ``previous`` lacks because the card data can't read them: the
+    sync drops them.
     """
 
     target: SyncTarget
@@ -496,6 +499,7 @@ class StagedSync:
     loadout: DerivedLoadout | NeedsChoice
     card_db_version: str
     newest_deck_id: int | None
+    left_out: tuple[LeftOutCard, ...] = ()
 
     @property
     def is_new(self) -> bool:
@@ -543,6 +547,7 @@ class StagedSync:
         """
         return (
             self.before is not None
+            and not self.left_out
             and self.diff.is_empty
             and not self.deck_changes()
             and isinstance(self.loadout, DerivedLoadout)
@@ -626,7 +631,8 @@ class StagedSync:
     def deck_changes(self) -> tuple[str, ...]:
         """Return one line per deck-fact change: Fabrary name, format, link.
 
-        The hero change is the first line of ``diff.human_summary()``.
+        Then one line per stored card the sync drops (``left_out``). The hero
+        change is the first line of ``diff.human_summary()``.
         """
         lines: list[str] = []
         if (name := self.fabrary_name_change) is not None:
@@ -649,6 +655,10 @@ class StagedSync:
             lines.append(
                 f"PDF split mode changed to {SPLIT_MODE_TITLES[self.split_mode_change]}"
             )
+        lines.extend(
+            f"{card.key}: dropped by this sync, {card.problem(self.card_db_version)}"
+            for card in self.left_out
+        )
         return tuple(lines)
 
 
@@ -690,8 +700,9 @@ def stage_sync(
         ImportFailed: building the deck failed (only ``previous``-related
             problems are left after ``parse_exports``).
         StaleSyncError: the target deck no longer exists.
-        SyncError: the target deck has another hero; the last approved version is missing or no
-            longer fits the card data.
+        SyncError: the target deck has another hero; the last approved version is
+            missing, or its hero no longer fits the card data (other cards that
+            don't are left out, see ``StagedSync.left_out``).
         ValueError: ``database`` has no ``version``.
 
     """
@@ -724,6 +735,7 @@ def _stage(
         raise ValueError(msg)
     before: DeckState | None = None
     previous: DeckList | None = None
+    left_out: tuple[LeftOutCard, ...] = ()
     if target.deck_id is not None:
         deck = _load(session, target.deck_id, "deck")
         before = _state(session, deck)
@@ -734,7 +746,8 @@ def _stage(
                 "as a new deck."
             )
             raise SyncError(msg)
-        previous = _previous(session, deck, database)
+        stored = _previous(session, deck, database)
+        previous, left_out = stored.decklist, stored.left_out
     staged_mode: PdfSplitMode | None = None
     if parsed.pdf is not None:
         if split_mode is not None:
@@ -789,12 +802,13 @@ def _stage(
         ),
         card_db_version=version,
         newest_deck_id=newest_deck_id(session),
+        left_out=left_out,
     )
 
 
-def _previous(session: Session, deck: Deck, database: CardDatabase) -> DeckList:
+def _previous(session: Session, deck: Deck, database: CardDatabase) -> StoredDeckList:
     try:
-        return latest_version(session, deck, database)
+        return load_latest(session, deck, database)
     except (DeckListError, UnknownCardError) as error:
         msg = (
             f"The last approved version of {deck.name} no longer fits the card "
@@ -811,7 +825,8 @@ class SyncResult:
     """What a confirmed sync wrote: the deck, its newest version, the link change.
 
     ``version_id`` is the deck's newest version: the one added, or the last
-    approved one when the decklist did not change (``version_added`` False).
+    approved one when the decklist did not change (``version_added`` False;
+    a stage with left-out cards always adds one).
     ``link_change`` is ``None`` when no link changed.
     """
 
@@ -944,7 +959,7 @@ def confirm_sync(
 
     Creates the deck (new, with its Fabrary name) or applies the staged hero,
     Fabrary name and format changes (the own name never changes); adds the decklist as the newest version unless it equals the
-    last approved one; applies the link rule (``set_link``); sets
+    last approved one and the stage left no stored card out; applies the link rule (``set_link``); sets
     ``card_db_version``. ``database`` is the card data the stage was built
     with. ``decklist`` is the user's corrected split: the same cards per key
     as ``staged.decklist``, only moved between main and sideboard (deck
@@ -986,7 +1001,7 @@ def confirm_sync(
         deck = get_deck(session, staged.before.deck_id)
         if staged.hero_change is not None:
             set_hero(session, deck, final.hero)
-        version_added = final != staged.previous
+        version_added = final != staged.previous or bool(staged.left_out)
         if version_added:
             add_version(session, deck, final)
         update_deck(

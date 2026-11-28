@@ -35,16 +35,11 @@ from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckListError
 from fab_sideboard_companion.domain.enums import Format
-from fab_sideboard_companion.domain.loadout import (
-    DerivedLoadout,
-    derive_default,
-)
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import Rule, RulePair, new_rule_id
 from fab_sideboard_companion.domain.tag_stats import add_stat, move_stat, remove_stat
 from fab_sideboard_companion.domain.tags import opponent_tag_name, role_tag_name
 from fab_sideboard_companion.engine.tags import inferred_tags
-from fab_sideboard_companion.formats.validate import validate_deck
 from fab_sideboard_companion.importers import ImportFailedError
 from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
 from fab_sideboard_companion.pdf.render import PrintInfo, fit_pdf, load_weasyprint
@@ -61,6 +56,7 @@ from fab_sideboard_companion.store.models import decode_choice
 from fab_sideboard_companion.store.resolution import (
     LoadoutChoiceNeededError,
     current_tags,
+    deck_checks,
     not_started,
     resolve_all,
     resolve_matchup,
@@ -368,9 +364,9 @@ def list_decks() -> list[DeckSummary]:
 def deck_view(deck_id: int) -> DeckView:
     """Return the open deck at its last approved version, with counts and flags.
 
-    Deck checks: ``validate_deck`` plus the default loadout's warnings (empty
-    slots). A version that no longer fits the card data gives a view with
-    ``problem``.
+    Deck checks: ``deck_flags``. Stored cards the card data can't read are left
+    out and flagged; an unreadable hero or a deck without a version gives a view
+    with ``problem``.
 
     Raises:
         DeckNotFoundError: no deck has ``deck_id`` (it was deleted).
@@ -392,19 +388,20 @@ def deck_view(deck_id: int) -> DeckView:
             card_db_version=deck.card_db_version,
             split_mode=deck.pdf_split_mode,
         )
-        choice = decode_choice(deck.default_loadout_choice)
         try:
-            decklist = repo.latest_version(session, deck, cards)
+            stored = repo.load_latest(session, deck, cards)
         except (DeckListError, UnknownCardError, repo.NoDeckVersionError) as error:
             problem = (
                 f"The last approved version of {deck.name} can't be read with the "
                 f"card data {cards.version}: {error}"
             )
             return replace(base, problem=problem)
+        decklist = stored.decklist
+        choice = stored.loadout_choice(decode_choice(deck.default_loadout_choice))
     return replace(
         base,
         metrics=views.deck_counts(decklist),
-        flags=deck_flags(decklist, cards, base.format, choice),
+        flags=deck_flags(stored, cards, base.format, choice),
         zones=views.zone_lists(decklist, cards),
         loadout=views.describe_loadout(decklist, cards, choice),
         equipment=views.equipment_view(
@@ -419,24 +416,17 @@ def today() -> dt.date:
 
 
 def deck_flags(
-    decklist: DeckList,
+    stored: repo.StoredDeckList,
     cards: CardDatabase,
     deck_format: Format,
     choice: LoadoutChoice | None,
 ) -> tuple[Flag, ...]:
-    """Return the deck checks: ``validate_deck`` plus the loadout's warnings.
+    """Return the deck checks (``resolution.deck_checks``) as of ``today()``.
 
-    Unreleased cards are checked against ``today()``.
-
-    The loadout's warnings (empty slot, unused quiver, spare modular) come from
-    ``derive_default`` with the saved choice; an overflowing loadout has none
-    (the deck page shows it in the Default loadout section).
+    An overflowing loadout has no loadout warnings (the deck page shows it in
+    the Default loadout section).
     """
-    flags = validate_deck(decklist, cards, deck_format, today=today())
-    derived = derive_default(decklist.default_loadout, cards, decklist.hero, choice)
-    if isinstance(derived, DerivedLoadout):
-        flags |= derived.flags
-    return tuple(flags)
+    return deck_checks(stored, cards, deck_format, choice, today())
 
 
 def set_pdf_split_mode(deck_id: int, mode: PdfSplitMode) -> None:
@@ -495,6 +485,8 @@ def delete_deck(deck_id: int) -> str:
 def tags_view(deck_id: int) -> tag_views.TagsView | None:
     """Return the Tags tab's view, or ``None`` when the decklist can't be read.
 
+    Cards the card data can't read are not listed (``repo.load_latest``).
+
     Rankings come synced with the saved version (``current_tags``).
 
     Raises:
@@ -505,7 +497,7 @@ def tags_view(deck_id: int) -> tag_views.TagsView | None:
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
         try:
-            decklist = repo.latest_version(session, deck, cards)
+            decklist = repo.load_latest(session, deck, cards).decklist
         except DeckListError, UnknownCardError, repo.NoDeckVersionError:
             return None
         tags = current_tags(session, deck, decklist, cards)
@@ -518,7 +510,7 @@ def tags_view(deck_id: int) -> tag_views.TagsView | None:
 
 def _synced(session: Session, deck: Deck, cards: CardDatabase) -> DeckTags:
     """Return the deck's tags with rankings synced to its saved version."""
-    decklist = repo.latest_version(session, deck, cards)
+    decklist = repo.load_latest(session, deck, cards).decklist
     return current_tags(session, deck, decklist, cards)
 
 
@@ -531,7 +523,7 @@ def _edit_tags(deck_id: int, change: Callable[[DeckTags], DeckTags]) -> None:
     cards = _cards()
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        decklist = repo.latest_version(session, deck, cards)
+        decklist = repo.load_latest(session, deck, cards).decklist
         changed = change(current_tags(session, deck, decklist, cards))
         inferred = {key: inferred_tags(cards.get(key)) for key in decklist.card_keys}
         plans.save_tags(session, deck, changed.sync_rankings(inferred))
@@ -743,7 +735,7 @@ def editor_options(deck_id: int, rule_id: str | None) -> rule_views.EditorOption
     cards = _cards()
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        decklist = repo.latest_version(session, deck, cards)
+        decklist = repo.load_latest(session, deck, cards).decklist
         tags = current_tags(session, deck, decklist, cards)
         rule = None if rule_id is None else _deck_rule(session, deck, rule_id)
     return rule_views.editor_options(decklist, cards, tags, rule)
@@ -868,10 +860,12 @@ def delete_rule(deck_id: int, rule_id: str) -> None:
 def matchup_rules(deck_id: int, hero: str) -> matchup_views.MatchupRulesView:
     """Return the matchup page's rules section for ``hero``.
 
+    A ``hero`` gone from the card data still lists its own rules; general rules
+    are then matched by its opponent tags only.
+
     Raises:
         DeckNotFoundError: no deck has ``deck_id``.
         MatchupNotFoundError: the deck has no matchup against ``hero``.
-        UnknownCardError: ``hero`` is not in the card data.
 
     """
     cards = _cards()
@@ -884,7 +878,11 @@ def matchup_rules(deck_id: int, hero: str) -> matchup_views.MatchupRulesView:
             raise plans.MatchupNotFoundError(msg)
         rules = plans.list_rules(session, deck)
         tags = plans.load_tags(session, deck)
-    return matchup_views.rule_rows(matchup, rules, tags, cards.get(key))
+    try:
+        hero_card = cards.get(key)
+    except UnknownCardError:
+        hero_card = None
+    return matchup_views.rule_rows(matchup, rules, tags, hero_card)
 
 
 @dataclass(frozen=True)
@@ -1111,8 +1109,7 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
 
     A default loadout that needs a choice gives a view with a ``message`` and
     no rows. ``None`` when the decklist can't be read
-    (like ``tags_view``); until M5 one matchup whose hero is gone from the card
-    data blanks the whole tab. Resolves every matchup on every call.
+    (like ``tags_view``). Resolves every matchup on every call.
 
     Raises:
         DeckNotFoundError: no deck has ``deck_id``.
@@ -1142,7 +1139,7 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
     """Return the matchup page's view, or ``None`` when it can't be resolved.
 
     A default loadout that needs a choice gives a view with a ``message``.
-    ``None`` for an unreadable decklist or a hero missing from the card data.
+    ``None`` for an unreadable decklist.
 
     Raises:
         DeckNotFoundError: no deck has ``deck_id``.

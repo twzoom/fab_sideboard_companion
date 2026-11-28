@@ -9,9 +9,11 @@ from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
+from fab_sideboard_companion.cards.database import CardDatabase, UnknownCardError
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.decklist import DeckList
+from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
 from fab_sideboard_companion.domain.enums import (
+    FlagLevel,
     Format,
     PdfSplitMode,
     Pitch,
@@ -33,8 +35,11 @@ from fab_sideboard_companion.store.models import (
     decode_choice,
 )
 from fab_sideboard_companion.store.repo import (
+    CARD_DOES_NOT_FIT,
+    CARD_NOT_IN_DATA,
     PITCH_DISPLAY_SETTING,
     DeckNotFoundError,
+    LeftOutReason,
     NoDeckVersionError,
     add_version,
     create_deck,
@@ -47,7 +52,9 @@ from fab_sideboard_companion.store.repo import (
     get_print_needs_attention,
     latest_version,
     latest_version_id,
+    left_out_flags,
     list_decks,
+    load_latest,
     newest_deck_id,
     set_fabrary_name,
     set_hero,
@@ -68,8 +75,6 @@ if TYPE_CHECKING:
     from sqlalchemy import Engine
     from sqlalchemy.engine.interfaces import DBAPIConnection
     from sqlalchemy.pool import ConnectionPoolEntry
-
-    from fab_sideboard_companion.cards.database import CardDatabase
 
 LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 OTHER_LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAW"
@@ -878,3 +883,103 @@ def test_set_turn_order_default_saves_and_touches(
     loaded = get_deck(session, saved_id)
     assert loaded.turn_order_default is TurnOrder.FIRST
     assert loaded.modified_at == later
+
+
+def without(db: CardDatabase, *keys: CardKey) -> CardDatabase:
+    """Return ``db`` as newer card data that lost ``keys``."""
+    kept = {card.key: card for card in db if card.key not in keys}
+    return CardDatabase(kept, version="vault-2026-12-01-5e6f7a8b")
+
+
+def test_load_latest_leaves_out_a_missing_card(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    stored = load_latest(session, deck, without(card_db, SINGULARITY))
+    expected = first_list(card_db)
+    assert stored.decklist.main == expected.main - Counter({SINGULARITY: 3})
+    assert stored.decklist.side_cards == Counter({BALL_LIGHTNING: 1})
+    assert stored.decklist.default_loadout == expected.default_loadout
+    assert [(c.key, c.zone, c.count, c.reason) for c in stored.left_out] == [
+        (SINGULARITY, DeckZone.MAIN, 3, LeftOutReason.MISSING),
+        (SINGULARITY, DeckZone.SIDE_CARDS, 1, LeftOutReason.MISSING),
+    ]
+
+
+def test_load_latest_leaves_out_a_card_that_no_longer_fits(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    changed = {card.key: card for card in card_db}
+    changed[HEAD] = changed[HEAD].model_copy(update={"types": frozenset({"token"})})
+    changed[BLASTER] = changed[SINGULARITY].model_copy(update={"key": BLASTER})
+    stored = load_latest(session, deck, CardDatabase(changed))
+    assert stored.decklist.default_loadout == Counter()
+    assert [(c.key, c.reason, c.detail) for c in stored.left_out] == [
+        (HEAD, LeftOutReason.DOES_NOT_FIT, "is a token"),
+        (BLASTER, LeftOutReason.DOES_NOT_FIT, "does not belong there"),
+    ]
+    (token, _) = left_out_flags(stored.left_out, None)
+    assert token.code == CARD_DOES_NOT_FIT
+    assert token.message == (
+        f"{HEAD}: 1 copy in the main-deck equipment doesn't fit there in the card "
+        "data (the card is a token) and is left out."
+    )
+
+
+def test_load_latest_equals_latest_version_when_all_fit(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    stored = load_latest(session, deck, card_db)
+    assert stored.decklist == latest_version(session, deck, card_db)
+    assert stored.left_out == ()
+
+
+def test_load_latest_keeps_the_stored_rows(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    load_latest(session, deck, without(card_db, SINGULARITY))
+    session.commit()
+    assert load_latest(session, deck, card_db).decklist == first_list(card_db)
+
+
+def test_load_latest_without_the_hero_raises(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    with pytest.raises(UnknownCardError):
+        load_latest(session, deck, without(card_db, DASH))
+
+
+def test_left_out_flags_name_the_card(session: Session, card_db: CardDatabase) -> None:
+    deck = new_deck(session, card_db)
+    fewer = without(card_db, SINGULARITY)
+    stored = load_latest(session, deck, fewer)
+    flags = left_out_flags(stored.left_out, fewer.version)
+    main = flags[0]
+    assert (main.level, main.code) == (FlagLevel.ERROR, CARD_NOT_IN_DATA)
+    assert main.subject == "Singularity (red)"
+    assert main.message.startswith(
+        "Singularity (red): 3 copies in the main deck are not in the card data "
+        "vault-2026-12-01-5e6f7a8b and are left out."
+    )
+    assert flags[1].message.startswith(
+        "Singularity (red): 1 copy in the sideboard is not in the card data "
+    )
+    assert flags[0].fingerprint != flags[1].fingerprint
+    other = left_out_flags(stored.left_out, "vault-2027-01-01-00000000")
+    assert [f.fingerprint for f in other] == [f.fingerprint for f in flags]
+
+
+def test_left_out_flags_suggest_close_names(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    renamed = CardKey("Teklo Base Heads")
+    cards = {c.key: c for c in card_db if c.key != HEAD}
+    cards[renamed] = card_db.get(HEAD).model_copy(update={"key": renamed})
+    stored = load_latest(session, deck, CardDatabase(cards))
+    (flag,) = left_out_flags(stored.left_out, None)
+    assert "Did you mean Teklo Base Heads" in flag.message

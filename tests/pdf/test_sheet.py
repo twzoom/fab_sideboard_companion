@@ -20,6 +20,7 @@ from fab_sideboard_companion.engine.config import Configuration
 from fab_sideboard_companion.engine.matchup import ResolvedMatchup
 from fab_sideboard_companion.pdf.settings import PdfVersion
 from fab_sideboard_companion.pdf.sheet import (
+    NOT_IN_CARD_DATA,
     LeftOut,
     MatchupSheet,
     SheetLine,
@@ -34,6 +35,7 @@ from tests.factories import (
     LOADOUT_HEAD,
     SIDE_FILLERS,
     SPARE_HEAD,
+    cc_legal_heroes,
     clean_card_db,
     make_card,
 )
@@ -359,4 +361,18 @@ def test_stats_total_over_equipped_loadout_only(stat_cards: CardDatabase) -> Non
     assert after.stats == (
         TagStat("kw:arcane-barrier", "arcane barrier", 3, None),
         TagStat("kw:spellvoid", "spellvoid", 0, None, 1),
+    )
+
+
+def test_gone_hero_is_left_out(cards: CardDatabase) -> None:
+    gone = Matchup(hero=CardKey("Gone Hero"))
+    kept = Matchup(hero=HERO)
+    results = [result(gone), result(kept)]
+    legal = cc_legal_heroes(cards, HERO.name)
+    (only,) = build_sheets(
+        results, fmt=Format.CC, deck_default=TurnOrder.FIRST, cards=legal
+    )
+    assert only.hero == HERO.name
+    assert left_out(results, fmt=Format.CC, cards=legal) == (
+        LeftOut("Gone Hero", NOT_IN_CARD_DATA),
     )

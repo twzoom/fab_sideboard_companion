@@ -100,16 +100,20 @@ decklist every time. Nothing stored points at a specific deck version, so nothin
 A matchup exists only once it is created: by the Fabrary import, by hand, or by accepting a new-hero suggestion. Legal
 heroes without a matchup appear in a **Not started** list in the UI and never on the PDF.
 
-| Status          | Meaning                                                   | On the PDF                                                                              |
-|-----------------|-----------------------------------------------------------|-----------------------------------------------------------------------------------------|
-| Ready           | No errors, no unacknowledged warnings, short note present | Printed                                                                                 |
-| Needs attention | Errors, unacknowledged warnings, or no short note yet     | Printed with a NEEDS ATTENTION marker (an option, on by default)                        |
-| Archived        | Hero not legal in the deck's format                       | Never printed. Restored automatically, with a notice, when the hero becomes legal again |
+| Status          | Meaning                                                                                                   | On the PDF                                                                              |
+|-----------------|-----------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
+| Ready           | No errors, no unacknowledged warnings, short note present                                                 | Printed                                                                                 |
+| Needs attention | Errors (a card or the hero gone from the card data is one), unacknowledged warnings, or no short note yet | Printed with a NEEDS ATTENTION marker (an option, on by default)                        |
+| Archived        | Hero not legal in the deck's format                                                                       | Never printed. Restored automatically, with a notice, when the hero becomes legal again |
 
 * **New-hero suggestion:** when a card-database update makes new heroes legal, the tool offers to create their matchups
   in one click. Heroes you skip stay in Not started.
 * Until automatic archiving (M5), a matchup against a hero not legal or banned in the deck's format is Needs
   attention with that error and is left off the PDF.
+* A deck card missing from the card data (or no longer fitting its zone) is left out of the decklist and is an Error on
+  the deck and on every matchup of the deck; it returns by itself if the card data has it again. A matchup whose
+  opponent hero is missing from the card data has that Error, resolves no changes, is Needs attention and is left off
+  the PDF ("not in the card data").
 * An unset turn order never causes Needs attention, because the deck default fills it.
 * A pending sync is shown on the deck, not as a matchup status: matchups keep resolving against the last approved deck
   version until the sync review is done.
@@ -139,7 +143,8 @@ only way in, for new decks and syncs alike (see Import target).
   starts with it).
 * **Card list txt and decklist registration pdf together:** their decklists must agree. If they differ, the import stops and asks for new exports.
 * **Unknown cards:** a card missing from the pinned card database (for example from a set the pinned data doesn't have
-  yet) fails the import with a clear message naming it.
+  yet) fails the import with a clear message naming it. A card of a saved deck that leaves the card data later does
+  not block the deck: it shows as an Error (see Matchup lifecycle), and the next sync drops it, listed in its review.
 
 1. **First import of a deck.** Give the card list txt, the decklist registration pdf, or both. With a PDF, the tool infers main vs
    sideboard from its matchups (a card a matchup adds was in the sideboard; one that is only cut was in main; the

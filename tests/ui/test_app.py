@@ -69,6 +69,7 @@ from fab_sideboard_companion.ui.screens import importing, loadout
 from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
 from tests.factories import (
     FILLERS,
+    SAMPLE_HERO,
     SIDE_FILLERS,
     SPARE_HEAD,
     clean_decklist,
@@ -3208,7 +3209,7 @@ def test_export_page_unreadable_decklist(
 ) -> None:
     deck_id = export_deck(clean_db)
     fewer = CardDatabase(
-        {c.key: c for c in clean_db if c.key != FILLERS[0]}, version=clean_db.version
+        {c.key: c for c in clean_db if c.key != SAMPLE_HERO}, version=clean_db.version
     )
     use_cards(monkeypatch, fewer)
     app = open_export_page(deck_id)
@@ -3273,3 +3274,26 @@ def test_export_real_pdf_download(clean_app: None, clean_db: CardDatabase) -> No
         made = app.session_state[state.PDF_RESULT]
         assert made.result.pdf.startswith(b"%PDF")
         assert made.result.file_name == name
+
+
+def test_open_matchup_of_a_gone_hero(
+    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    bravo = CardKey(BRAVO_NAME)
+    use_cards(
+        monkeypatch,
+        CardDatabase(
+            {c.key: c for c in clean_db if c.key != bravo}, version=clean_db.version
+        ),
+    )
+    app = open_page(deck_id)
+    assert any("is not in the card data" in e.value for e in app.main.error)
+    click_key(app, "mu_delete")
+    next(b for b in app.button if b.key == "mu_del_confirm").click().run()
+    assert not app.exception, app.exception
+    assert state.OPEN_MATCHUP not in app.session_state
+    tab = services.matchups_tab(deck_id)
+    assert tab is not None
+    assert tab.rows == ()

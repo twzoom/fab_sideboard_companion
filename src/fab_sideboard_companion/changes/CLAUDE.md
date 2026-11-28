@@ -6,8 +6,8 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
   `domain/decklist.py`). Its dataclasses are frozen with `slots` and validate in
   `__post_init__`, so rows rebuilt by M5 fail loudly. `default_loadout` is Fabrary's main-deck equipment, labeled
   "main-deck equipment", never "default loadout" (that wording is for `derive_default` results). `rezoned` and
-  cross-pair changes appear only when the old version is rebuilt with its OLD card data: `latest_version` raises
-  `DeckListError` once a stored card no longer fits, so don't expect them after a card-DB update.
+  cross-pair changes appear only when the old version is rebuilt with its OLD card data: after a card-DB update
+  `latest_version` raises on a stored card that no longer fits and `load_latest` leaves it out, so don't expect them.
   `human_summary()` is `()` when nothing changed; the UI shows its own "No changes".
 - Sync (`changes/sync.py`): parse → `pick_target` → `stage_sync` (saves nothing) → `confirm_sync(session,
   database, staged, ...)` (one caller-owned transaction, never commits). Keep `SyncTarget`/`DeckChoice`/`StagedSync`
@@ -18,6 +18,10 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
   loadout choice, `pdf_split_mode` and `card_db_version`, and a new deck's stage the newest deck id). Staging needs a non-empty
   `CardDatabase.version` (set by `load`; fixtures have None: tests wrap the sample DB with
   `CardDatabase(cards, version=...)`).
+- Left-out cards: sync and matchup import load the deck with `repo.load_latest`. `StagedSync.left_out` are the cards
+  `previous` lacks; `deck_changes()` lists each as dropped (never "No changes") and `confirm_sync` adds a version even
+  when the final list equals `previous` (the stored rows differ), which clears their Errors. `stage_sync` refuses only
+  an unreadable hero.
 - Deck ids are AUTOINCREMENT (never reused while migrations keep the sequence, store/CLAUDE.md;
   `delete_deck` exists): `newest_deck_id` reads `sqlite_sequence`, the
   highest id ever given, so a deck created and deleted between a new-deck stage and its confirm still makes the

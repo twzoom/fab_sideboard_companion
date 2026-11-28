@@ -624,3 +624,16 @@ def test_sage_deck_import(session: Session, pinned_card_db: CardDatabase) -> Non
     for rule in deck_rules(session, deck_id):
         assert rule.hero in matchups
         assert rule.priority == 0
+
+
+def test_import_into_a_deck_with_a_left_out_card(
+    session: Session, db: CardDatabase
+) -> None:
+    extra = CardKey("Sink Below Again", Pitch.RED)
+    cards = {c.key: c for c in db}
+    cards[extra] = db.get(SINK).model_copy(update={"key": extra})
+    older = CardDatabase(cards, version=VERSION)
+    deck_id = make_deck(session, older, main={SINK: 2, BLOOD: 2, extra: 1})
+    staged = stage(session, db, deck_id, block("Bravo", *SWAP))
+    confirm_matchup_import(session, db, staged, hero_answers={}, loadout_answers={})
+    assert BRAVO in deck_matchups(session, deck_id)

@@ -68,7 +68,7 @@ Running it and writing its step files: `docs/ui_check.md`.
 one `MatchupSheet` per printed matchup, sorted by hero. `stat_tags` (the deck's `load_stat_tags`) fills
 `MatchupSheet.stats` with one `TagStat` per tag: match-deck copies and percent, or for arcane barrier and spellvoid
 the equipped loadout's total (`domain.loadout_totals.loadout_total`). Matchups against a hero not legal or banned
-in `fmt` get no sheet; `left_out(results, fmt=, cards=)` lists them as `LeftOut(hero, reason)`.
+in `fmt`, or gone from the card data, get no sheet; `left_out(results, fmt=, cards=)` lists them as `LeftOut(hero, reason)`.
 `pdf.settings.PdfSettings.defaults(version)` gives the settings of the full-notes or compact version (page size,
 columns, margins, font sizes, fields, pitch display, marker, footer).
 `PdfSettings.layout_json()` is the saved form of a layout (all but version, pitch display and marker);
@@ -126,7 +126,8 @@ transaction), `create_matchup`/`save_matchup`/`get_matchup`/`list_matchups`/
 acknowledgments, run the engine and return `MatchupResult`s (resolved configuration, open flags, status, synced tags;
 sorted by hero). `cards` is the card data of the deck's `card_db_version`; a loadout that needs a choice raises
 `LoadoutChoiceNeededError`. `not_started(session, deck_id, cards)` lists the heroes legal in the deck's format
-that have no matchup; `current_tags` returns the stored tags with rankings synced to a decklist.
+that have no matchup; `current_tags` returns the stored tags with rankings synced to a decklist. Stored cards the
+card data can't read are left out (`store.repo.load_latest`) and flagged (`deck_checks` for the deck's own flags).
 
 The one-time matchup import goes through `changes.matchup_import`: `stage_matchup_import(session, cards, deck_id,
 parsed)` (a decklist registration pdf of the deck's hero; saves nothing) maps each Fabrary matchup to a hero and

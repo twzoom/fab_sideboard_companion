@@ -77,11 +77,19 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `0007`: `stattagrow` (a deck's statistic tags, `position` from 0, `load_stat_tags`/`save_stat_tags`); `save_tags`
   prunes role entries no longer in use (inferred and `core` stay), so `rename_role_tag` loads the list before it and
   saves the renamed one after.
+- Cards the card data can't read: `repo.load_latest` leaves a stored card that is missing or no longer fits its zone
+  out of the in-memory `DeckList` (`left_out`; an Error each, `left_out_flags`) and never changes the rows, so it
+  returns with card data that has it. Use it (and `StoredDeckList.loadout_choice` for the saved choice) wherever a
+  deck must stay usable; the strict `latest_version` is for callers that must refuse. An unreadable hero still raises.
+  Known limit: a tag edit while a card is gone saves rankings synced to the lenient list, so the card rejoins at the
+  bottom when it returns (role tags and `core` stay).
 - Resolve service (`store/resolution.py`): read only, never writes; `MatchupResult.start` is the default configuration (for Out/In), `MatchupResult.tags` the synced deck tags (PDF statistics); store may import engine, never the reverse.
   Stored rankings can be stale against the newest version: it resolves with `current_tags` (synced in memory,
   not written back). Known limit: a card that leaves and returns with no tag save in between keeps its stored
   ranking slot instead of joining at the bottom (writing synced rankings back at sync approval is M5). Tag edits
-  (UI) should start from and save `current_tags`, so the synced rankings are kept.
+  (UI) should start from and save `current_tags`, so the synced rankings are kept. Every result carries the left-out
+  Errors; a gone opponent hero gives the start configuration plus `HERO_NOT_IN_DATA`. `deck_checks` is the deck's own
+  flags.
 - Throwaway DB (`store/throwaway_db.py`, the app's `--test-db`): one `fab-sideboard-test-db-*` temp folder per
   process. Its state is a `SimpleNamespace` on `sys` (`STATE_NAME`), so re-imports of app modules (Streamlit's
   source watcher) and "Clear cache" can't reset it. The running process holds an OS lock on `in-use.lock`

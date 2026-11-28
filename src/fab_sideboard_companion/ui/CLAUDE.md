@@ -3,7 +3,7 @@
 Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the app with
 `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py`.
 
-- Layout: `app.py` (entry: upgrade DB, load card data, read the pitch setting, sidebar, current screen),
+- Layout: `app.py` (entry: upgrade DB, load and apply card data, read the pitch setting, sidebar, current screen),
   `services.py` (the ONLY module screens call for library data; one session per call, writers commit),
   `views.py` (pure view builders, no Streamlit: counts/captions, zones, loadout lines, worn state, equipment list, split editor),
   `markup.py` (escaping + pitch dots, no Streamlit), `icons.py` (re-exports `domain/icons.py`, the SVG icons from card data that the PDF shares), `models.py` (view
@@ -23,6 +23,17 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   `get_engine`'s own per-path cache, which `dispose_engines()` resets in tests). `DatabaseUpgradeError` (incl.
   `UnversionedDatabaseError`), `DatabaseTooNewError` and `services.CARD_DATA_ERRORS` stop the app before the
   sidebar is drawn (their error screen has no sidebar).
+- Card data updates (#80): after `services.library()` every run calls `services.apply_card_data()` (a cheap no-op
+  when nothing differs, so never cached; spinner only when `decks_need_card_data()`; old versions load through
+  `services.load_old_card_data`). Any failure stops the app (`startup.draw_card_update_error`). `_card_database`
+  keeps one version (`max_entries=1`). Sidebar button `card_update` sets a `state.CardUpdateRun`;
+  `screens/card_update.run` (after the page, spinner in a slot above it) calls `services.update_card_data`, which runs
+  `scripts/fetch_cards.py --db <app db>` through the seam `services.run_fetch` (`ui/fetch_runner.py`; tests never
+  fetch), keeps the outcome on the run object (a click meanwhile must not fetch twice) and reruns. Failures flash
+  `Flash.ERROR`, "up to date" `Flash.INFO`; updated and exit 3 flash only when no summary is pending. The summary box
+  (`ui/card_update_views.py`, pure) is on every page until `card_update_dismiss`; `card_update_open_<deck id>` opens
+  a deck through `state.switch_deck`, as the sidebar pick does. Both `st.empty` slots in `app.main` are always made,
+  so the page keeps its place. The `card_versions` fixture switches sample card data versions.
 - Default loadout section (#62, `screens/loadout.py`): slot rows (Hands is one row) with "To sideboard", Sideboard
   equipment with "Wear" or a reason, and "Leave empty" on unanswered pending groups. It is the only equipment control
   of the review; it comes right after the Deck section (deck page: after the header and Deck settings) and is

@@ -113,6 +113,9 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 "scripts/ui_screenshots.py" = [
     "S603", # runs this Python's Playwright with fixed argument lists
 ]
+"src/fab_sideboard_companion/ui/fetch_runner.py" = [
+    "S603", # runs this Python's fetch script with a fixed argument list
+]
 "src/fab_sideboard_companion/pdf/render.py" = [
     "PLC0415", # WeasyPrint is imported only after configure_weasyprint() ran
 ]

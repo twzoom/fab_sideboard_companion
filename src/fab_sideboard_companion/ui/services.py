@@ -15,6 +15,7 @@ errors in ``CARD_DATA_ERRORS``; the PDF export adds ``PdfUnavailableError``.
 """
 
 import datetime as dt
+import subprocess
 import sys
 import threading
 from dataclasses import dataclass, replace
@@ -30,7 +31,7 @@ from fab_sideboard_companion.cards.database import (
     installed_version,
 )
 from fab_sideboard_companion.cards.legality import LegalityError
-from fab_sideboard_companion.changes import matchup_import, sync
+from fab_sideboard_companion.changes import card_update, matchup_import, sync
 from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckListError
@@ -62,11 +63,17 @@ from fab_sideboard_companion.store.resolution import (
     resolve_matchup,
 )
 from fab_sideboard_companion.ui import (
+    card_update_views,
     export_views,
     matchup_views,
     rule_views,
     tag_views,
     views,
+)
+from fab_sideboard_companion.ui.fetch_runner import (
+    FETCH_SCRIPT,
+    FETCH_TIMEOUT,
+    run_fetch,
 )
 from fab_sideboard_companion.ui.models import (
     Confirmed,
@@ -200,7 +207,7 @@ def _announced() -> _Announced:
     return _Announced()
 
 
-@st.cache_resource(show_spinner="Loading the card data...")
+@st.cache_resource(show_spinner="Loading the card data...", max_entries=1)
 def _card_database(version: str) -> CardDatabase:
     return CardDatabase.load(version)
 
@@ -263,6 +270,62 @@ def _cards() -> CardDatabase:
 def card_data_version() -> str:
     """Return the card data's version (``CardDatabase.version``)."""
     return _cards().version or ""
+
+
+# --- Card data updates (#80) --------------------------------------------------
+
+
+def load_old_card_data(version: str) -> CardDatabase:
+    """Load an earlier card data version, to compare with (not cached)."""
+    return CardDatabase.load(version)
+
+
+def decks_need_card_data() -> bool:
+    """Return whether a saved deck is not on the installed card data."""
+    version = card_data_version()
+    with _session() as session:
+        return any(d.card_db_version != version for d in repo.list_decks(session))
+
+
+def apply_card_data() -> None:
+    """Move every deck to the installed card data (``changes.card_update``)."""
+    cards = _cards()
+    with _session() as session:
+        card_update.apply_card_data(
+            session, cards, load_old=load_old_card_data, today=today()
+        )
+        session.commit()
+
+
+def pending_card_update() -> card_update_views.CardUpdateView | None:
+    """Return the summary box of the update not yet dismissed, if any."""
+    with _session() as session:
+        summary = card_update.pending_summary(session)
+    return None if summary is None else card_update_views.summary_view(summary)
+
+
+def dismiss_card_update() -> None:
+    """Forget the pending update summary, for every session."""
+    with _session() as session:
+        card_update.dismiss_summary(session)
+        session.commit()
+
+
+def update_card_data() -> card_update_views.FetchOutcome:
+    """Run the fetch script for this app's deck library and say how it went."""
+    before = installed_version()
+    command = [sys.executable, str(FETCH_SCRIPT), "--db", str(db_path())]
+    try:
+        done = run_fetch(command)
+    except subprocess.TimeoutExpired:
+        reason = f"the download did not finish within {FETCH_TIMEOUT // 60} minutes"
+    except OSError as error:
+        reason = f"the fetch script could not be started: {error}"
+    else:
+        return card_update_views.fetch_outcome(
+            done.returncode, done.stderr, before=before, after=installed_version()
+        )
+    return card_update_views.failed(reason, before=before, after=installed_version())
 
 
 # --- Settings -----------------------------------------------------------------

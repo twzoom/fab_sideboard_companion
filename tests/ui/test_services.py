@@ -3,6 +3,7 @@
 import dataclasses
 import datetime as dt
 import importlib
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -53,6 +54,7 @@ from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.store.models import DeckVersion
 from fab_sideboard_companion.store.resolution import resolve_all
 from fab_sideboard_companion.ui import (
+    card_update_views,
     export_views,
     matchup_views,
     rule_views,
@@ -2008,3 +2010,165 @@ def test_export_with_a_gone_hero_matchup(
     )
     services.export_pdf(clean_deck, PdfSettings.defaults(PdfVersion.FULL))
     assert printed == [BOLFAR_NAME]
+
+
+# --- Card data updates (#80) --------------------------------------------------
+
+
+def _import_deck(export: str) -> int:
+    services.open_library()
+    parsed = services.parse_inputs(export, None)
+    return services.confirm_sync(services.stage_sync(parsed, NEW_DECK)).deck_id
+
+
+def test_apply_card_data_moves_decks(
+    card_versions: Callable[..., CardDatabase], text_export: Callable[..., str]
+) -> None:
+    deck_id = _import_deck(text_export())
+    assert not services.decks_need_card_data()
+    card_versions("sample-2", banned=(SINK,))
+    assert services.decks_need_card_data()
+    services.apply_card_data()
+    assert services.deck_view(deck_id).card_db_version == "sample-2"
+    assert not services.decks_need_card_data()
+    view = services.pending_card_update()
+    assert view is not None
+    assert [deck.deck_id for deck in view.flagged] == [deck_id]
+    services.dismiss_card_update()
+    assert services.pending_card_update() is None
+
+
+def test_apply_card_data_after_versions_a_b_a(
+    card_versions: Callable[..., CardDatabase], text_export: Callable[..., str]
+) -> None:
+    deck_id = _import_deck(text_export())
+    for version in ("sample-2", "sample-1", "sample-2"):
+        card_versions(version)
+        services.apply_card_data()
+        assert services.deck_view(deck_id).card_db_version == version
+
+
+_FORBIDDEN = """\
+fetch_cards: notice: the vault's products list doesn't name 1 product
+fetch_cards: could not download https://fabtcg.com/x: Client error '403 Forbidden'
+For more information check: https://developer.mozilla.org/403 (fabtcg.com refused)
+"""
+_UNCHANGED = " The card data on disk and your decks are unchanged."
+_NOT_UPDATED = "The card data could not be updated: "
+
+type _Run = Callable[[list[str]], subprocess.CompletedProcess[str]]
+
+
+def _fetch(
+    monkeypatch: pytest.MonkeyPatch, run: _Run, before: str, after: str
+) -> card_update_views.FetchOutcome:
+    """Run the button's update with a fake script between two installed versions."""
+    installed = iter((before, after))
+    monkeypatch.setattr(services, "installed_version", lambda: next(installed))
+    monkeypatch.setattr(services, "run_fetch", run)
+    return services.update_card_data()
+
+
+def _exits(code: int, stderr: str = "") -> _Run:
+    return lambda command: subprocess.CompletedProcess(command, code, "", stderr)
+
+
+def _raises(error: Exception) -> _Run:
+    def run(command: list[str]) -> subprocess.CompletedProcess[str]:
+        raise error
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("run", "after", "status", "message"),
+    [
+        (_exits(0), "v2", "updated", ""),
+        (_exits(0), "v1", "up_to_date", "The card data is already up to date (v1)."),
+        (
+            _exits(1, "fetch_cards: the card data does not load: bad\n"),
+            "v1",
+            "failed",
+            f"{_NOT_UPDATED}the card data does not load: bad.{_UNCHANGED}",
+        ),
+        (
+            _exits(1, "Traceback (most recent call last):\n  boom\n"),
+            "v1",
+            "failed",
+            f"{_NOT_UPDATED}the fetch script failed (exit code 1).{_UNCHANGED}",
+        ),
+        (_exits(3, "fetch_cards: not updated\n"), "v2", "not_applied", ""),
+        (
+            _raises(subprocess.TimeoutExpired("fetch", 900)),
+            "v1",
+            "failed",
+            f"{_NOT_UPDATED}the download did not finish within 15 minutes.{_UNCHANGED}",
+        ),
+        (
+            _raises(OSError("no python")),
+            "v1",
+            "failed",
+            (
+                f"{_NOT_UPDATED}the fetch script could not be started: no python."
+                f"{_UNCHANGED}"
+            ),
+        ),
+        (
+            _exits(2),
+            "v1",
+            "failed",
+            f"{_NOT_UPDATED}the fetch script ended with exit code 2.{_UNCHANGED}",
+        ),
+    ],
+    ids=[
+        "updated",
+        "up-to-date",
+        "failed",
+        "traceback",
+        "exit-3",
+        "timeout",
+        "not-started",
+        "other-exit",
+    ],
+)
+def test_update_card_data_outcomes(
+    monkeypatch: pytest.MonkeyPatch,
+    run: _Run,
+    after: str,
+    status: str,
+    message: str,
+) -> None:
+    found = _fetch(monkeypatch, run, "v1", after)
+    assert (found.status, found.version, found.message) == (status, after, message)
+
+
+def test_update_card_data_reads_a_multi_line_403(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    found = _fetch(monkeypatch, _exits(1, _FORBIDDEN), "v1", "v1")
+    assert found.message == (
+        f"{_NOT_UPDATED}could not download https://fabtcg.com/x: Client error "
+        "'403 Forbidden' For more information check: "
+        f"https://developer.mozilla.org/403 (fabtcg.com refused).{_UNCHANGED}"
+    )
+
+
+@pytest.mark.parametrize("argv", [["app.py"], ["app.py", "--test-db"]])
+def test_update_card_data_passes_the_app_db(
+    monkeypatch: pytest.MonkeyPatch, argv: list[str]
+) -> None:
+    monkeypatch.setattr(sys, "argv", argv)
+    commands: list[list[str]] = []
+
+    def run(command: list[str]) -> subprocess.CompletedProcess[str]:
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    _fetch(monkeypatch, run, "v1", "v1")
+    ((python, script, *options),) = commands
+    assert python == sys.executable
+    assert Path(script).name == "fetch_cards.py"
+    assert Path(script).is_file()
+    assert options == ["--db", str(services.db_path())]
+    users = store_db.resolve_db_path()
+    assert (services.db_path() == users) is ("--test-db" not in argv)

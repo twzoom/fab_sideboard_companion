@@ -2,10 +2,15 @@
 
 Opens the deck library first: the database is upgraded once (an upgrade or
 version error blocks the app with no sidebar), then the downloaded card data is
-loaded (missing data blocks it too). Then it reads the pitch setting for this
-run, draws the sidebar and the current screen. Screens reach the library only
-through ``ui/services.py``.
+loaded (missing data blocks it too) and applied to every deck (a failure blocks
+it too). Then it reads the pitch setting for this run, draws the sidebar, the
+card data update's summary and the current screen. Screens reach the library
+only through ``ui/services.py``.
 """
+
+import contextlib
+import logging
+from typing import TYPE_CHECKING
 
 import streamlit as st
 
@@ -13,6 +18,7 @@ from fab_sideboard_companion.store.db import DatabaseTooNewError, DatabaseUpgrad
 from fab_sideboard_companion.ui import services, state
 from fab_sideboard_companion.ui.options import UsageError
 from fab_sideboard_companion.ui.screens import (
+    card_update,
     choice,
     deck,
     importing,
@@ -25,12 +31,19 @@ from fab_sideboard_companion.ui.screens import (
 from fab_sideboard_companion.ui.screens.common import plain
 from fab_sideboard_companion.ui.screens.startup import (
     draw_card_data_error,
+    draw_card_update_error,
     draw_db_error,
     draw_test_db_banner,
     draw_test_db_error,
     draw_usage_error,
 )
 from fab_sideboard_companion.ui.state import Flash, Page
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+APPLYING_TEXT = "Applying the card data to your decks..."
+_LOGGER = logging.getLogger(__name__)
 
 
 def _open_library() -> None:
@@ -47,6 +60,7 @@ def _open_library() -> None:
         services.library()
     except services.CARD_DATA_ERRORS as error:
         draw_card_data_error(error, upgraded)
+    _apply_card_data(upgraded)
     backup = services.upgrade_notice()
     if backup is not None:
         st.toast(
@@ -55,12 +69,30 @@ def _open_library() -> None:
         )
 
 
+def _apply_card_data(upgraded: Path | None) -> None:
+    """Move every deck to the installed card data, or block the app."""
+    try:
+        spinner = (
+            st.spinner(APPLYING_TEXT)
+            if services.decks_need_card_data()
+            else contextlib.nullcontext()
+        )
+        with spinner:
+            services.apply_card_data()
+    except Exception as error:
+        # Whatever fails, the decks keep their data and the app has to say so.
+        _LOGGER.exception("Applying the card data failed")
+        draw_card_update_error(error, upgraded)
+
+
 def _flashes() -> None:
     for kind, message in state.take_flashes():
         if kind is Flash.TOAST:
             st.toast(plain(message))
         elif kind is Flash.SUCCESS:
             st.success(plain(message))
+        elif kind is Flash.ERROR:
+            st.error(plain(message))
         else:
             st.info(plain(message))
 
@@ -122,10 +154,16 @@ def main() -> None:
             draw_test_db_error(error)
         draw_test_db_banner(test_file)
     _open_library()
+    card_update.announce()
     state.put(state.PITCH_DISPLAY, services.pitch_display())
     sidebar.draw()
+    # Both slots are always there, so the page below keeps its place.
+    update_slot = st.empty()
     _flashes()
+    with st.empty():
+        card_update.draw_summary()
     _draw_page()
+    card_update.run(update_slot)
 
 
 if __name__ == "__main__":

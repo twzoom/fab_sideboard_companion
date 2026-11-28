@@ -38,7 +38,7 @@ _UNLOADABLE = (CardDataError, LegalityError, OSError)
 _UNREADABLE = (DeckListError, UnknownCardError, repo.NoDeckVersionError)
 """Why a stored deck can't be read with some card data."""
 
-_NO_COMPARISON = (
+NO_COMPARISON = (
     "The old card data could not be loaded, so new heroes and legality changes "
     "are not listed."
 )
@@ -480,7 +480,7 @@ def summary_lines(summary: CardUpdateSummary) -> list[str]:
     )
     cards = summary.cards
     if cards is None:
-        body = [_NO_COMPARISON]
+        body = [NO_COMPARISON]
     else:
         counts: list[str] = []
         if cards.new_cards:
@@ -499,6 +499,7 @@ def summary_lines(summary: CardUpdateSummary) -> list[str]:
 
 
 __all__ = [
+    "NO_COMPARISON",
     "CardChanges",
     "CardUpdateSummary",
     "FlaggedDeck",

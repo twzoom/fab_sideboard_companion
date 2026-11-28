@@ -62,6 +62,10 @@ is missing from the new data, or renamed in it, is left out of its decks and sho
 later data has it again. Keep the older version folders: the summary compares against them (without them it lists no
 card changes and counts every current flag of those decks as new).
 
+**In the app:** it applies the installed version to every deck at each start (and when the version changes while it
+runs), and the sidebar's "Update card data" button runs this script with the app's own library (`--db`), giving up
+after 15 minutes. After exit status 3 the app applies the data itself right away.
+
 ## Shape
 
 One row per **printing per language** (en, fr, ja, it, de, es, ...; about 49k rows, 18k English, 5.4k

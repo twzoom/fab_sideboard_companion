@@ -695,6 +695,8 @@ def test_matchup_line_marks_fat_decks_in_cc(
     assert views.matchup_line(block, Format.SAGE).cards == "64 cards"
     sixty = matchup_block("X", size=60)
     assert views.matchup_line(sixty, Format.CC).cards == "60 cards"
+    assert views.matchup_line(block, Format.LL).cards == "64 (fat deck) cards"
+    assert views.matchup_line(sixty, Format.LL).cards == "60 cards"
 
 
 def test_matchup_import_view_counts_and_ready_rows(

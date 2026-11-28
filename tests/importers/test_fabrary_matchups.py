@@ -517,7 +517,13 @@ def test_turn_order_imported(
 
 @pytest.mark.parametrize(
     ("fmt", "size", "fat"),
-    [(Format.CC, 61, True), (Format.CC, 60, False), (Format.SAGE, 61, False)],
+    [
+        (Format.CC, 61, True),
+        (Format.CC, 60, False),
+        (Format.SAGE, 61, False),
+        (Format.LL, 61, True),
+        (Format.LL, 60, False),
+    ],
 )
 def test_fat_deck_marked(
     draft_db: CardDatabase, fmt: Format, size: int, *, fat: bool

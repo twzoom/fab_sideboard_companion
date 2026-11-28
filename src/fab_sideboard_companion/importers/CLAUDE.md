@@ -74,7 +74,7 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   empty unless an item was added for it (a saved choice leaving Greaves out must hold); hands are one set
   (`loadout.maximal_selections`, most added then most default items). Two equal candidates: `LoadoutQuestion`,
   answered with the whole pool loadout as `choice` (must pick in every conflict). Actions: modular removals,
-  zones, hands, modular wears. No equipment lines, no loadout actions. Fat deck: CC over 60. Lines that no longer
+  zones, hands, modular wears. No equipment lines, no loadout actions. Fat deck: CC/LL over 60. Lines that no longer
   fit (owner decision 7), on net deltas per card: a card not in the decklist is left out, a cut beyond main or an
   add beyond the sideboard is reduced; each is one `MatchupDraft.warnings` message, stored as
   `Matchup.import_warnings` (a WARNING `matchup.import_adjusted` per line, `engine.matchup`).

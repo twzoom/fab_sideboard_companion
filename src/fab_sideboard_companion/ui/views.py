@@ -659,7 +659,6 @@ def option_label(
 
 # --- Matchup import (#18) -------------------------------------------------------
 
-_CC_MIN_MATCH_DECK = rules_for(Format.CC).min_match_deck
 _TWICE = 2
 
 
@@ -674,7 +673,8 @@ def _cards_text(deck_size: int, *, fat: bool) -> str:
 
 def matchup_line(matchup: FabraryMatchup, fmt: Format) -> MatchupLine:
     """Return a Fabrary matchup's summary line for the hero picker."""
-    fat = fmt is Format.CC and matchup.deck_size > _CC_MIN_MATCH_DECK
+    rules = rules_for(fmt)
+    fat = rules.allows_fat_deck and matchup.deck_size > rules.min_match_deck
     return MatchupLine(
         turn_order=matchup.turn_order.value,
         cards=f"{_cards_text(matchup.deck_size, fat=fat)} cards",

@@ -48,6 +48,7 @@ class LegalityOverride(BaseModel):
     pitch: Literal["red", "yellow", "blue", "purple"] | None = None
     cc: Status | None = None
     sage: Status | None = None
+    ll: Status | None = None
     living_legend: bool | None = None
 
     def changes(self) -> dict[str, Status | bool]:
@@ -55,6 +56,7 @@ class LegalityOverride(BaseModel):
         fields = {
             "cc": self.cc,
             "sage": self.sage,
+            "ll": self.ll,
             "living_legend": self.living_legend,
         }
         return {name: value for name, value in fields.items() if value is not None}
@@ -62,7 +64,7 @@ class LegalityOverride(BaseModel):
     @model_validator(mode="after")
     def _changes_something(self) -> Self:
         if not self.changes():
-            msg = f"{self.name!r}: set at least one of cc, sage, living_legend"
+            msg = f"{self.name!r}: set at least one of cc, sage, ll, living_legend"
             raise ValueError(msg)
         return self
 

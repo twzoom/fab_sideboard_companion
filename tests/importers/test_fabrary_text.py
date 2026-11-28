@@ -299,6 +299,12 @@ def test_silver_age_format() -> None:
     assert parse_text_export(make("1x A", header)).format is Format.SAGE
 
 
+@pytest.mark.parametrize("value", ["Living Legend", "living legend", "LL"])
+def test_living_legend_format(value: str) -> None:
+    header = HEADER.replace("Classic Constructed", value)
+    assert parse_text_export(make("1x A", header)).format is Format.LL
+
+
 def test_missing_hero_and_format() -> None:
     errors = errors_of("Name: X\n\nDeck cards\n1x A\n")
     assert errors == ("missing Hero: line", "missing Format: line")

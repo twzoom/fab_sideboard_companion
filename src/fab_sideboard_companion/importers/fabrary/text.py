@@ -37,8 +37,10 @@ FORMAT_NAMES: Mapping[str, Format] = MappingProxyType(
     {
         "classic constructed": Format.CC,
         "silver age": Format.SAGE,
+        "living legend": Format.LL,
         "cc": Format.CC,
         "sage": Format.SAGE,
+        "ll": Format.LL,
     }
 )
 """``Format:`` values (case-insensitive) and the format each stands for.

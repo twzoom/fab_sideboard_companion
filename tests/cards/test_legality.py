@@ -159,6 +159,27 @@ def test_cc_sage_rules() -> None:
     assert result["ole-3"].release_date == result["ol-3"].release_date == DAY
 
 
+@pytest.mark.parametrize(
+    ("card_id", "expected"),
+    [
+        ("Common Card-0", "legal"),
+        ("Majestic Card-0", "legal"),  # rarity doesn't matter
+        ("Young Hero-0", "not legal"),
+        ("Benched-0", "not legal"),  # young hero
+        ("Promo Card-0", "not legal"),
+        ("Promo Hero, Not Legal-0", "not legal"),
+        ("Retired, Hero-0", "legal"),  # Living Legend hero
+        ("Retired Weapon-0", "legal"),  # its signature weapon
+        ("Young Hero, the Adult-0", "legal"),
+        ("Ball Lightning-2", "legal"),  # the CC and SAGE ban lists don't apply
+        ("Benched, Grown Up-0", "legal"),
+    ],
+)
+def test_living_legend_format_rules(card_id: str, expected: str) -> None:
+    result = decide(FACTS, _data(**POLICY))
+    assert result[card_id].status(Format.LL) == expected
+
+
 def test_super_rare_with_a_rare_printing_is_sage_legal() -> None:
     fact = CardFacts(
         card_id="x",
@@ -300,21 +321,28 @@ def test_product_missing_from_the_lists_fails() -> None:
 
 
 def test_combine_keeps_the_earliest_known_date() -> None:
-    dated = CardLegality("legal", "legal", living_legend=False, release_date=LATER)
+    dated = CardLegality(
+        "legal", "legal", "legal", living_legend=False, release_date=LATER
+    )
     unknown = replace(dated, release_date=None)
     assert combine([unknown, dated]).release_date == LATER
     assert combine([unknown, unknown]).release_date is None
 
 
 def test_combine_is_the_most_permissive() -> None:
-    adult = CardLegality("legal", "not legal", living_legend=False, release_date=DAY)
-    young = CardLegality("not legal", "banned", living_legend=True, release_date=LATER)
+    adult = CardLegality(
+        "legal", "not legal", "not legal", living_legend=False, release_date=DAY
+    )
+    young = CardLegality(
+        "not legal", "banned", "banned", living_legend=True, release_date=LATER
+    )
     both = combine([adult, young])
     assert (both.cc, both.sage, both.living_legend) == ("legal", "banned", False)
     assert both.release_date == DAY
     assert combine([young]) is young
     assert both.status(Format.CC) == "legal"
     assert both.status(Format.SAGE) == "banned"
+    assert both.status(Format.LL) == "banned"
 
 
 def test_legality_data_round_trip(tmp_path: Path) -> None:
@@ -441,6 +469,20 @@ def test_downloaded_legality_invariants(pinned_card_db: CardDatabase) -> None:
             assert not (young and card.legality[Format.CC]), card.key
             assert not (not young and card.legality[Format.SAGE]), card.key
         assert not (card.living_legend and not card.is_hero), card.key
+
+
+@pytest.mark.slow
+def test_downloaded_living_legend_format(pinned_card_db: CardDatabase) -> None:
+    """LL: adult heroes only, every CC-legal hero, the Living Legends."""
+    heroes = [c for c in pinned_card_db if c.is_hero and not c.is_back_face]
+    for hero in heroes:
+        if hero.legality[Format.LL]:
+            assert "young" not in hero.types, hero.key
+        if hero.legality[Format.CC]:
+            assert hero.legality[Format.LL], hero.key
+    legends = [hero for hero in heroes if hero.living_legend]
+    assert legends
+    assert all(hero.legality[Format.LL] for hero in legends)
 
 
 @pytest.mark.slow

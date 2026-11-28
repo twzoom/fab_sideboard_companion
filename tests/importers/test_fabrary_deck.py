@@ -277,6 +277,20 @@ def test_pdf_only_hero_legal_in_neither_fails(card_db: CardDatabase) -> None:
     assert "card list txt" in error
 
 
+def test_pdf_only_cc_and_ll_hero_is_cc_for_now(card_db: CardDatabase) -> None:
+    """Until plan 4 of #40, the PDF-only inference ignores Living Legend."""
+    hero = card_db.get(DORINTHEA)
+    assert hero.legality[Format.CC]
+    assert hero.legality[Format.LL]
+    deck = deck_from_exports(card_db, pdf=pdf_export(hero=DORINTHEA.name))
+    assert deck.format is Format.CC
+    legend = card_db.get(CardKey("Kayo, Armed and Dangerous"))
+    assert [fmt for fmt in Format if legend.legality[fmt]] == [Format.LL]
+    (error,) = errors_of(card_db, pdf=pdf_export(hero=legend.key.name))
+    assert "is legal in neither Classic Constructed nor Silver Age, so" in error
+    assert "Living Legend" not in error
+
+
 def test_hero_format_error_reported_with_card_errors(card_db: CardDatabase) -> None:
     lines = [*SHEET, (1, "Nope One", SheetColumn.BLUE)]
     pdf = pdf_export(hero="Kayo, Armed and Dangerous", lines=lines)

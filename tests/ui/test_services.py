@@ -1085,6 +1085,28 @@ def test_matchup_page_cc_has_fat_deck_option(
     assert page.fat_deck_option
 
 
+def test_living_legend_matchup_can_be_a_fat_deck(
+    clean_library: services.Library,
+) -> None:
+    with get_session(clean_library.engine) as session:
+        deck = repo.create_deck(
+            session,
+            name="Legends",
+            deck_format=Format.LL,
+            decklist=clean_decklist(clean_library.cards),
+            card_db_version="sample-1",
+        )
+        session.commit()
+        deck_id = deck.id
+    assert deck_id is not None
+    services.create_matchup(deck_id, BRAVO_NAME)
+    page = services.matchup_page(deck_id, BRAVO_NAME)
+    assert page is not None
+    assert page.fat_deck_option
+    services.set_fat_deck(deck_id, BRAVO_NAME, fat=True)
+    assert _matchup(clean_library, deck_id, BRAVO_NAME).fat_deck
+
+
 def test_set_fat_deck_refused_for_sage(sage_library: services.Library) -> None:
     deck_id = _sage_deck(sage_library)
     services.create_matchup(deck_id, KANO_NAME)

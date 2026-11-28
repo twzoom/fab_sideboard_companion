@@ -16,9 +16,11 @@ from fab_sideboard_companion.engine.validate import (
     MATCH_DECK_OVER,
     MATCH_DECK_SUBJECT,
     MATCH_DECK_TOO_SMALL,
+    MATCHUP_HERO_NOT_LEGAL,
     OVER_DECKLIST,
     PITCH_SHIFT,
     ValidationInputs,
+    hero_legality_flag,
     match_deck_size_flags,
     pitch_curve,
     pitch_shift_flag,
@@ -211,6 +213,18 @@ def test_match_deck_size_per_format(
     flags = match_deck_size_flags(count, rules_for(fmt))
     assert [(f.code, f.level) for f in flags] == list(expected)
     assert all(f.subject == MATCH_DECK_SUBJECT for f in flags)
+
+
+def test_living_legend_opponent_heroes(card_db: CardDatabase) -> None:
+    young = card_db.get(CardKey("Kano"))
+    flag = hero_legality_flag(young, Format.LL)
+    assert flag is not None
+    assert (flag.code, flag.level) == (MATCHUP_HERO_NOT_LEGAL, ERROR)
+    assert flag.message == "Opponent hero Kano is not legal in LL"
+    legend = card_db.get(CardKey("Kayo, Armed and Dangerous"))
+    assert legend.living_legend
+    assert hero_legality_flag(legend, Format.CC) is not None
+    assert hero_legality_flag(legend, Format.LL) is None
 
 
 def test_sage_default_configuration_is_clean(card_db: CardDatabase) -> None:

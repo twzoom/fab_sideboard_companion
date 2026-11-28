@@ -139,6 +139,9 @@ def test_card_changes_lists_new_heroes(card_db: CardDatabase) -> None:
         cc.key: tuple(f for f in Format if cc.legality.get(f)),
         sage.key: tuple(f for f in Format if sage.legality.get(f)),
     }
+    formats = {hero.key: hero.formats for hero in found}
+    assert Format.LL in formats[cc.key]  # an adult hero
+    assert Format.LL not in formats[sage.key]  # a young hero
     assert [hero.key for hero in found] == sorted((cc.key, sage.key))
 
 

@@ -261,6 +261,9 @@ fails the load.
   list and the heroes of the Benched table are legal and banned (the page calls benched heroes "not legal";
   they stay "banned" as in the vault snapshot, so a benched hero's deck still reads as SAGE; `benched` stays
   its own list in `legality.json`).
+- **Living Legend (format):** every card, including Living Legend heroes and their signature weapons, except
+  young heroes and special use promos; rarity doesn't matter (policy page, read 2026-11-27). The page's Living
+  Legend ban and restricted lists are not read yet (#40), so no card is LL banned unless an override says so.
 - **Ban entries:** `Name` covers every pitch, `Name (Red)` one pitch (`BanEntry.pitch`).
 - **Living Legends:** the table's heroes get `Card.living_legend` (heroes only; a weapon is just not CC legal).
 - **Benched entries** are young heroes' names (`Chane`), matched like every name (a name matching several
@@ -335,11 +338,12 @@ name = "Ball Lightning"   # required; matched like the policy page names
 pitch = "red"             # optional: red | yellow | blue | purple; omitted = every pitch of that name
 cc = "legal"              # optional: "legal" | "banned" | "not legal"
 sage = "banned"           # optional, same values
+ll = "legal"              # optional, same values (Living Legend format)
 living_legend = true      # optional: true | false
 ```
 
-- An entry sets at least one of `cc`, `sage` and `living_legend`; a field left out keeps what the rules decided.
-  Unknown keys fail.
+- An entry sets at least one of `cc`, `sage`, `ll` and `living_legend`; a field left out keeps what the rules
+  decided. Unknown keys fail.
 - **Overrides win** over every rule above, including the rarity, young/adult hero and promo rules. `banned`
   means legal but banned, as on the ban lists.
 - **Pitch:** any entry may name one pitch (`purple` is pitch 4). Pitchless cards are named without `pitch`.
@@ -363,6 +367,5 @@ living_legend = true      # optional: true | false
   loaded for a summary get the same overrides, so the summary shows only data changes. If an entry doesn't fit
   an earlier version (it names a card the old data lacks), that version can't load: the summary then lists no
   card changes and counts every current flag of those decks as new.
-- Living Legend format entries are not supported yet; #40 adds them to this file.
 - In code only the app and the fetch script load it (`cards.overrides.load_default_overrides()`);
   `CardDatabase` loaders and `legality.decide` apply the `overrides` they are given.

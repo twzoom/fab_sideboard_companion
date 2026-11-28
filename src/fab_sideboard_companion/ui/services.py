@@ -36,12 +36,12 @@ from fab_sideboard_companion.changes import card_update, matchup_import, sync
 from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckListError
-from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import Rule, RulePair, new_rule_id
 from fab_sideboard_companion.domain.tag_stats import add_stat, move_stat, remove_stat
 from fab_sideboard_companion.domain.tags import opponent_tag_name, role_tag_name
 from fab_sideboard_companion.engine.tags import inferred_tags
+from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.importers import ImportFailedError
 from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
 from fab_sideboard_companion.pdf.render import PrintInfo, fit_pdf, load_weasyprint
@@ -103,6 +103,7 @@ if TYPE_CHECKING:
         TargetOption,
     )
     from fab_sideboard_companion.domain.enums import (
+        Format,
         PdfSplitMode,
         PitchDisplay,
         TurnOrder,
@@ -1042,7 +1043,7 @@ def set_fat_deck(deck_id: int, hero: str, *, fat: bool) -> None:
         MatchupNotFoundError: the deck has no matchup against ``hero``.
 
     """
-    if fat and deck_format(deck_id) is Format.SAGE:
+    if fat and not rules_for(deck_format(deck_id)).allows_fat_deck:
         msg = "Silver Age has no fat-deck matchups."
         raise ValueError(msg)
     _edit_matchup(deck_id, hero, fat_deck=fat)
@@ -1229,7 +1230,7 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
         except DeckListError, UnknownCardError, repo.NoDeckVersionError:
             return None
         pair_acks = plans.load_pair_acks(session, deck)
-        fat_deck_option = deck.format is Format.CC
+        fat_deck_option = rules_for(deck.format).allows_fat_deck
     matchup = result.matchup
     return matchup_views.MatchupPageView(
         title=title,

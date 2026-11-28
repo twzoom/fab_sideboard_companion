@@ -16,6 +16,7 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   name = 'deck'` then `INSERT INTO sqlite_sequence (name, seq) SELECT 'deck', max(:saved, coalesce(max(id), 0))
   FROM deck` (copy `_saved_deck_seq`/`_restore_deck_seq` from `0002`: revisions don't import the app).
   `test_deleted_deck_ids_stay_used_through_later_migrations` fails when a revision forgets it.
+  Migration `0008` adds `LL` to `ck_deck_format`; its downgrade refuses while a Living Legend deck exists.
   SQLite enforces foreign keys only with `PRAGMA foreign_keys=ON`. JSON columns (`default_loadout_choice`) are not
   change-tracked: assign a fresh `encode_choice(...)`, never edit in place.
   `Deck.fabrary_link` is not unique (migration `0005`: plain index `ix_deck_fabrary_link`; several decks may share a

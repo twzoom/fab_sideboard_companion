@@ -14,6 +14,9 @@ the card data CSV: the lists of the card legality policy pages
   heroes only with the Young subtype; except special use promos. Cards on the
   SAGE ban list and the heroes of the "Benched heroes" table (``_benched_ids``)
   are legal and banned.
+* **Living Legend:** every card (Living Legend heroes and their signature
+  weapons included) except young heroes and special use promos. The page's
+  Living Legend ban list is not read yet (#40).
 * A ban entry ``Name`` covers every pitch, ``Name (Red)`` one.
 * ``release_date``: the earliest release date of the products the card's
   English printings come from, leaving out pre-release products
@@ -22,7 +25,7 @@ the card data CSV: the lists of the card legality policy pages
   2026-11-17). Unreleased cards are legal by the rules above; deck validation
   warns about them (``formats/validate.py``).
 * Last, the entries of the local override file (``cards/overrides.py``), when
-  given, replace a card's CC status, SAGE status or Living Legend mark; they
+  given, replace a card's CC, SAGE or LL status or its Living Legend mark; they
   win over every rule above, field by field, with no cascade to other cards.
 
 Names on the pages match card names exactly, else loosely
@@ -196,12 +199,13 @@ class CardLegality:
 
     cc: Status
     sage: Status
+    ll: Status
     living_legend: bool
     release_date: dt.date | None
 
     def status(self, fmt: Format) -> Status:
         """Return the status in ``fmt``."""
-        return self.cc if fmt is Format.CC else self.sage
+        return {Format.CC: self.cc, Format.SAGE: self.sage, Format.LL: self.ll}[fmt]
 
 
 def combine(fronts: Sequence[CardLegality]) -> CardLegality:
@@ -218,6 +222,7 @@ def combine(fronts: Sequence[CardLegality]) -> CardLegality:
     return CardLegality(
         cc=max((front.cc for front in fronts), key=_STATUS_RANK.__getitem__),
         sage=max((front.sage for front in fronts), key=_STATUS_RANK.__getitem__),
+        ll=max((front.ll for front in fronts), key=_STATUS_RANK.__getitem__),
         living_legend=all(front.living_legend for front in fronts),
         release_date=min(
             (front.release_date for front in fronts if front.release_date is not None),
@@ -479,6 +484,7 @@ def _apply_overrides(
                 built,
                 cc=entry.cc or built.cc,
                 sage=entry.sage or built.sage,
+                ll=entry.ll or built.ll,
                 living_legend=built.living_legend if legend is None else legend,
             )
 
@@ -527,9 +533,11 @@ def decide(
             and (fact.young or not fact.hero)
             and card_id not in promos
         )
+        ll_legal = not ((fact.hero and fact.young) or card_id in promos)
         result[card_id] = CardLegality(
             cc=_status(legal=cc_legal, banned=card_id in cc_banned),
             sage=_status(legal=sage_legal, banned=card_id in sage_banned),
+            ll=_status(legal=ll_legal, banned=False),
             living_legend=card_id in legends,
             release_date=released[card_id],
         )

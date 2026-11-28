@@ -46,7 +46,11 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.importers.fabrary.text import FabraryTextExport
 
 FORMAT_TITLES: Mapping[Format, str] = MappingProxyType(
-    {Format.CC: "Classic Constructed", Format.SAGE: "Silver Age"}
+    {
+        Format.CC: "Classic Constructed",
+        Format.SAGE: "Silver Age",
+        Format.LL: "Living Legend",
+    }
 )
 """Format names as Fabrary writes them, for messages."""
 
@@ -536,10 +540,13 @@ def hero_format(hero: Card) -> Format:
             card list txt.
 
     """
-    formats = [fmt for fmt in Format if hero.legality.get(fmt, False)]
+    # Temporary: Living Legend is ignored here until plan 4 of #40 replaces this
+    # inference.
+    inferable = (Format.CC, Format.SAGE)
+    formats = [fmt for fmt in inferable if hero.legality.get(fmt, False)]
     if len(formats) == 1:
         return formats[0]
-    titles = [FORMAT_TITLES[fmt] for fmt in Format]
+    titles = [FORMAT_TITLES[fmt] for fmt in inferable]
     what = " nor ".join(titles) if not formats else " and ".join(titles)
     what = f"neither {what}" if not formats else f"both {what}"
     msg = (

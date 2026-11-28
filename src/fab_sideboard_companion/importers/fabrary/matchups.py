@@ -565,8 +565,8 @@ def draft_matchup(
                 return replace(found, name=matchup.name)
             loadout = found
         actions.extend(_loadout_actions(loadout, default))
-    cc = deck.fmt is Format.CC
-    fat = cc and matchup.deck_size > rules_for(Format.CC).min_match_deck
+    rules = rules_for(deck.fmt)
+    fat = rules.allows_fat_deck and matchup.deck_size > rules.min_match_deck
     return MatchupDraft(
         name=matchup.name,
         actions=tuple(actions),

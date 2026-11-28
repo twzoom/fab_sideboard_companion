@@ -44,6 +44,7 @@ weapons and off-hand equipment fill one each.
 |--------------------------|----------------------|-----------------------------------------------|-----------------|
 | Classic Constructed (CC) | Up to 80             | 60 or more; over 60 only in fat-deck matchups | Up to 3         |
 | Silver Age (SAGE)        | Up to 55             | Exactly 40                                    | Up to 2         |
+| Living Legend (LL)       | Up to 80             | 60 or more; over 60 only in fat-deck matchups | Up to 3         |
 
 Legendary cards are limited to 1 copy in every format.
 
@@ -323,7 +324,7 @@ Every action is checked before it's applied, so nothing is ever undone later in 
 
 | Level   | Examples                                                                                                                                                                                                 | Effect                                                                                                  |
 |---------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
-| Error   | Match deck under 60 in CC or not 40 in SAGE; over a copy limit; illegal or banned card; loadout over its slots; a rule that can't fully apply; an opponent hero not legal or banned in the deck's format | Blocks Ready until fixed                                                                                |
+| Error   | Match deck under 60 in CC or LL or not 40 in SAGE; over a copy limit; illegal or banned card; loadout over its slots; a rule that can't fully apply; an opponent hero not legal or banned in the deck's format | Blocks Ready until fixed                                                                                |
 | Warning | Over 60 in CC; rules stacking on one card or tag; a skipped cut of a core card; any change in the pitch curve (share of each pitch group)                                                                | Blocks Ready until fixed or acknowledged. An acknowledgment holds until the condition behind it changes |
 | Info    | Suggestions (rules, turn order, new sideboard cards); a general rule action skipped in this matchup                                                                                                      | Never blocks                                                                                            |
 

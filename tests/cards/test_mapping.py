@@ -80,14 +80,21 @@ def _face(card_id: str, **changes: object) -> RawFace:
 
 
 def _legality(
-    cc: Status = "legal", sage: Status = "legal", *, living_legend: bool = False
+    cc: Status = "legal",
+    sage: Status = "legal",
+    ll: Status = "legal",
+    *,
+    living_legend: bool = False,
 ) -> CardLegality:
-    return CardLegality(cc, sage, living_legend, release_date=dt.date(2025, 1, 31))
+    date = dt.date(2025, 1, 31)
+    return CardLegality(cc, sage, ll, living_legend, release_date=date)
 
 
-BOTH = {Format.CC: True, Format.SAGE: True}
-NEITHER = {Format.CC: False, Format.SAGE: False}
-CC_ONLY = {Format.CC: True, Format.SAGE: False}
+ALL = {Format.CC: True, Format.SAGE: True, Format.LL: True}
+NONE = {Format.CC: False, Format.SAGE: False, Format.LL: False}
+CC_AND_LL = {Format.CC: True, Format.SAGE: False, Format.LL: True}
+CC_AND_SAGE_BANS = {Format.CC: True, Format.SAGE: True, Format.LL: False}
+LL_ONLY = {Format.CC: False, Format.SAGE: False, Format.LL: True}
 
 # Expected field and property values per fixture card ("field by field").
 EXPECTED: dict[CardKey, dict[str, object]] = {
@@ -96,7 +103,7 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
         "types": {"pirate", "ranger", "action", "arrow", "attack"},
         "keywords": set(),
         "classes": {"pirate", "ranger"}, "talents": set(), "legendary": False,
-        "legality": BOTH, "banned": NEITHER,
+        "legality": ALL, "banned": NONE,
         "counts_toward_decklist": True, "counts_in_match_deck": True,
         "sideboardable": True,
     },
@@ -105,7 +112,7 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
         "types": {"ninja", "action", "attack"},
         "keywords": {"ephemeral", "go-again"},
         "classes": {"ninja"}, "talents": set(), "legendary": False,
-        "legality": BOTH, "banned": NEITHER,
+        "legality": ALL, "banned": NONE,
         "counts_toward_decklist": True, "counts_in_match_deck": True,
         "sideboardable": True,
     },
@@ -156,12 +163,12 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
         "equip_zone": None, "hand_use": None, "is_equipment": True,
     },
     CardKey("Aurora, Shooting Star"): {  # Living Legend hero
-        "essence": {"lightning"}, "is_hero": True, "legality": NEITHER, "banned": NEITHER,
+        "essence": {"lightning"}, "is_hero": True, "legality": LL_ONLY, "banned": NONE,
         "classes": {"runeblade"}, "talents": {"elemental"}, "living_legend": True,
         "counts_toward_decklist": False,
     },
     CardKey("Dorinthea Ironsong"): {
-        "is_hero": True, "living_legend": False, "legality": CC_ONLY,
+        "is_hero": True, "living_legend": False, "legality": CC_AND_LL,
     },
     CardKey("Levia, Redeemed"): {  # front face (the vault names it)
         "is_back_face": False, "is_demi_hero": True, "living_legend": False,
@@ -174,30 +181,31 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
         "counts_toward_decklist": False, "sideboardable": False,
     },
     CardKey("Kano"): {  # young hero; SAGE-banned in community v8.2.0, legal now
-        "legality": {Format.CC: False, Format.SAGE: True},
-        "banned": NEITHER, "release_date": dt.date(2020, 3, 27),
+        "legality": {Format.CC: False, Format.SAGE: True, Format.LL: False},
+        "banned": NONE, "release_date": dt.date(2020, 3, 27),
     },
     CardKey("Chane"): {  # benched in SAGE: legal and banned
-        "legality": {Format.CC: False, Format.SAGE: True},
-        "banned": {Format.CC: False, Format.SAGE: True}, "living_legend": False,
+        "legality": {Format.CC: False, Format.SAGE: True, Format.LL: False},
+        "banned": {Format.CC: False, Format.SAGE: True, Format.LL: False},
+        "living_legend": False,
     },
     CardKey("Kayo, Armed and Dangerous"): {  # Living Legend (policy table)
-        "legality": NEITHER, "banned": NEITHER, "living_legend": True,
+        "legality": LL_ONLY, "banned": NONE, "living_legend": True,
     },
     CardKey("Dash, Inventor Extraordinaire"): {  # Living Legend (policy table)
-        "legality": NEITHER, "banned": NEITHER, "is_hero": True,
+        "legality": LL_ONLY, "banned": NONE, "is_hero": True,
         "living_legend": True,
     },
     CardKey("Nebula Blade"): {  # a Living Legend weapon (sample table)
-        "legality": {Format.CC: False, Format.SAGE: True}, "banned": NEITHER,
-        "living_legend": False,
+        "legality": {Format.CC: False, Format.SAGE: True, Format.LL: True},
+        "banned": NONE, "living_legend": False,
     },
     CardKey("Brand with Cinderclaw", Pitch.RED): {  # unbanned in CC since v8.2.0
-        "legality": BOTH, "banned": NEITHER,
+        "legality": ALL, "banned": NONE,
     },
 
     CardKey("Ball Lightning", Pitch.YELLOW): {  # banned in both formats
-        "legality": BOTH, "banned": BOTH,
+        "legality": ALL, "banned": CC_AND_SAGE_BANS,
         "talents": {"lightning"}, "classes": set(),
     },
     CardKey("Hyper Scrapper", Pitch.BLUE): {"cost": None, "power": 2},
@@ -227,13 +235,13 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
         "keywords": {"crank", "perched"}, "supertypes": set(),
         "hand_use": HandUse.OFF_HAND, "equip_zone": None,
         "is_perched": True, "is_equipment": True, "is_weapon": False,
-        "is_deck_equipment": False, "legality": CC_ONLY, "banned": NEITHER,
+        "is_deck_equipment": False, "legality": CC_AND_LL, "banned": NONE,
         "counts_toward_decklist": True, "counts_in_match_deck": False,
         "sideboardable": True,
     },
     CardKey("Soul of Existence", Pitch.PURPLE): {  # the one purple card
         "types": {"shadow", "resource", "gem"}, "talents": {"shadow"},
-        "legendary": True, "counts_in_match_deck": True, "legality": CC_ONLY,
+        "legendary": True, "counts_in_match_deck": True, "legality": CC_AND_LL,
     },
     CardKey("Violent Gusto", Pitch.RED): {  # newer than community v8.2.0
         "cost": 2, "power": 6, "defense": 3, "keywords": set(),
@@ -375,6 +383,18 @@ def test_status_maps_to_legality_and_ban(
     assert (card.legality[Format.SAGE], card.banned[Format.SAGE]) == (legal, banned)
     assert (card.legality[Format.CC], card.banned[Format.CC]) == (True, False)
     assert card.release_date == dt.date(2025, 1, 31)
+
+
+@pytest.mark.parametrize(
+    ("status", "legal", "banned"),
+    [("legal", True, False), ("banned", True, True), ("not legal", False, False)],
+)
+def test_living_legend_status_maps_to_legality_and_ban(
+    status: Status, *, legal: bool, banned: bool
+) -> None:
+    card = map_face(_face("goldfin-harpoon"), legality=_legality(ll=status))
+    assert (card.legality[Format.LL], card.banned[Format.LL]) == (legal, banned)
+    assert (card.legality[Format.CC], card.banned[Format.CC]) == (True, False)
 
 
 def test_living_legend_is_only_set_for_heroes() -> None:

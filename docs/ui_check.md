@@ -51,7 +51,7 @@ refused. After every step but `screenshot` the script waits until the app has st
 | `upload` | a target, `fixture` | Gives a file uploader a fixture and waits until it shows the file |
 | `wait_for` | a target, `timeout` | Waits until the target is visible |
 | `screenshot` | `name`, a target (optional) | Saves the whole page as `NN-name.png`, scrolled to the target first |
-| `import_fixture` | `text` and/or `pdf` | Creates a deck from fixtures (below) |
+| `import_fixture` | `text` and/or `pdf`, `format` (optional) | Creates a deck from fixtures (below) |
 
 `fill` on a selectbox or multiselect picks one option, never "Select N matches": the one whose text is the value,
 else the only one containing it. A widget that takes new input picks an existing option only when it equals the value
@@ -67,6 +67,9 @@ Starts on the import box: the home page while no deck is saved (a fresh test dat
 deck" page; anywhere else it fails with "open the import box first". It pastes the `text` fixture into "Card list
 txt" and/or uploads the `pdf` fixture, clicks "Read exports", chooses a new deck if asked, wears a candidate in each
 pending loadout group (never "Leave empty"), clicks "Create deck" and waits for the deck page.
+
+When the app asks for the new deck's format (a `pdf` alone whose hero fits several formats, or none), the step picks
+the option `format` names (for example `"Living Legend"`); a format dropdown without the field fails the step.
 
 The first later step that reruns the app puts the deck page back on its Deck tab: click the wanted `tab` again after
 that step.

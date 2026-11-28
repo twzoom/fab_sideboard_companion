@@ -945,6 +945,7 @@ class ImportDriver(FakeDriver):
         after_read: str = "review",
         pending: dict[str, list[bool]] | None = None,
         review_alert: str = "",
+        dropdown: bool = False,
     ) -> None:
         """Go from ``screen`` to ``after_read``; ``pending`` rows await a pick.
 
@@ -956,6 +957,8 @@ class ImportDriver(FakeDriver):
         self.pending = dict(pending or {})
         self.alert = ""
         self.review_alert = review_alert
+        self.dropdown = dropdown
+        """The target choice screen asks for the new deck's format."""
         self.read_disabled = False
         self.create_fails = False
         """"Create deck" stays on the review, which only then shows its alert."""
@@ -971,6 +974,8 @@ class ImportDriver(FakeDriver):
         shown = {("button", name) for name in buttons.get(self.screen, [])}
         if self.screen == "radio":
             shown.add(("text", "Create a new deck"))
+        if self.dropdown and self.screen in ("create_button", "radio"):
+            shown.add(("label", "Format"))
         if self.screen == "review":
             shown |= {("key", f"leave_empty_{row}") for row in self.pending}
         if self.screen == "deck":
@@ -1116,6 +1121,59 @@ def test_import_fixture_choice_button_shapes(
     driver = ImportDriver(after_read=screen)
     run(driver, tmp_path, IMPORT)
     assert driver.actions()[2:4] == [clicked(button), clicked("Create deck")]
+
+
+@pytest.mark.parametrize(
+    ("screen", "before", "button"),
+    [
+        ("create_button", [], "Create a new deck"),
+        ("radio", [("click", target("text", "Create a new deck"), 0)], "Continue"),
+    ],
+)
+def test_import_fixture_picks_the_format(
+    import_fixtures: Path,
+    tmp_path: Path,
+    screen: str,
+    before: list[tuple[str, object, int]],
+    button: str,
+) -> None:
+    driver = ImportDriver(after_read=screen, dropdown=True)
+    run(driver, tmp_path, {**IMPORT, "format": "Living Legend"})
+    expected = [
+        *before,
+        ("fill", target("label", "Format"), "Living Legend"),
+        clicked(button),
+        clicked("Create deck"),
+    ]
+    assert driver.actions()[2 : 2 + len(expected)] == expected
+
+
+@pytest.mark.parametrize("screen", ["create_button", "radio"])
+def test_import_fixture_format_dropdown_needs_the_field(
+    import_fixtures: Path, tmp_path: Path, screen: str
+) -> None:
+    driver = ImportDriver(after_read=screen, dropdown=True)
+    with pytest.raises(ui_screenshots.RunError) as error:
+        run(driver, tmp_path, IMPORT)
+    message = ui_screenshots.NO_FORMAT
+    assert str(error.value) == f"step 1 (import_fixture): {message}"
+    assert clicked("Create deck") not in driver.actions()
+
+
+def test_import_fixture_format_without_a_dropdown_is_unused(
+    import_fixtures: Path, tmp_path: Path
+) -> None:
+    driver = ImportDriver()
+    run(driver, tmp_path, {**IMPORT, "format": "Living Legend"})
+    assert "Living Legend" not in [call[-1] for call in driver.actions()]
+    assert driver.actions()[-2] == clicked("Create deck")
+
+
+@pytest.mark.parametrize("value", ["", 1])
+def test_import_fixture_format_must_be_an_option_text(value: object) -> None:
+    text = json.dumps({"steps": [{**IMPORT, "format": value}]})
+    with pytest.raises(ui_screenshots.UsageError, match="format"):
+        ui_screenshots.load_steps(text)
 
 
 def test_import_fixture_tries_next_candidate(

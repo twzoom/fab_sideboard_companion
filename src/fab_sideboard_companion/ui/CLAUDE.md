@@ -69,6 +69,13 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
 - Session state holds deck ids and the library's plain data (`ParsedExports`, `DeckChoice`, `StagedSync`,
   chosen `SyncTarget`), never `Deck` rows. `state.drop_flow()` drops the flow keys (incl. the stage and the
   chosen target): after confirm, cancel, a new import, opening a deck, delete, and when the open deck is gone.
+- Format step (#40, `screens/choice.py`): a new deck from a PDF alone with `parsed.format` None picks it on the target
+  page, never in the review (which only says "(you chose it)", from `StagedSync.format_options`). Nothing saved:
+  `flow.pick` sets `state.FORMAT_STEP` instead of staging, and `choice.draw` shows the new-deck-only page while there is
+  no `state.CHOICE`. With deck options the "Format" selectbox sits between the radio and the deck picker, enabled only
+  for a new deck. `flow.stage(target, fmt)` keeps the pick in `state.FORMAT_CHOICE` (re-stages reuse it; the widget has
+  no key, its state ends with the page); a `FormatNeededError` goes back through `pick()`. Both are flow keys. An
+  empty `ParsedSummary.legal_formats` (never the options' length) selects the "not legal in any format" warning.
 - Escaping: anything rendered with `unsafe_allow_html=True` (and every alert) goes through `markup.plain`
   (HTML-escape, then backslash-escape Markdown) BEFORE pitch words become dot spans (`pitch_md`). Widget labels,
   radio options, titles and captions (no HTML there) use `markup.label` (Markdown escape only; an entity would

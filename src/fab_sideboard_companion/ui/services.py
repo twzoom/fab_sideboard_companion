@@ -1452,7 +1452,7 @@ def parse_inputs(text: str | None, dropped: DroppedFile | None) -> ParsedExports
 
 def parsed_summary(parsed: ParsedExports) -> ParsedSummary:
     """Return what the exports say (sources, name, hero, format, link)."""
-    return views.parsed_summary(parsed)
+    return views.parsed_summary(parsed, _cards())
 
 
 def pick_target(
@@ -1467,19 +1467,21 @@ def stage_sync(
     parsed: ParsedExports,
     target: SyncTarget,
     split_mode: PdfSplitMode | None = None,
+    *,
+    fmt: Format | None = None,
 ) -> StagedSync:
     """Stage the sync for the review; nothing is saved (``stage_sync``).
 
-    ``split_mode`` is the review's PDF split mode choice (saved on confirm).
+    ``split_mode`` is the review's PDF split mode choice (saved on confirm);
+    ``fmt`` is the user's pick where a new deck's format is open.
 
     Raises:
         ImportFailedError: building the deck failed.
         StaleSyncError: the target deck no longer exists.
+        FormatNeededError: a new deck's format is open and ``fmt`` is not given.
         SyncError: another hero, or the last version no longer fits the card data.
 
     """
-    # Temporary: plan 5 of #40 replaces this with the user's format choice.
-    fmt = parsed.format_options[0] if parsed.format_options else None
     with _session() as session:
         return sync.stage_sync(
             session, _cards(), parsed, target, split_mode=split_mode, fmt=fmt

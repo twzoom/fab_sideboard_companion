@@ -13,7 +13,7 @@ import streamlit as st
 
 from fab_sideboard_companion.changes.matchup_import import StagedMatchupImport
 from fab_sideboard_companion.changes.sync import DeckChoice, StagedSync, SyncTarget
-from fab_sideboard_companion.domain.enums import PdfSplitMode, PitchDisplay
+from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, PitchDisplay
 from fab_sideboard_companion.importers import ParsedExports
 from fab_sideboard_companion.ui.models import WornState
 from fab_sideboard_companion.ui.rule_views import EditorState
@@ -151,6 +151,11 @@ CHOSEN_TARGET = "chosen_target"
 SPLIT_CHOICE = "split_choice"
 """The PDF split mode picked in the review (a ``PdfSplitMode``); saved only on confirm."""
 
+FORMAT_STEP = "format_step"
+"""Set when the target page asks only for a new deck's format (nothing to sync into)."""
+FORMAT_CHOICE = "format_choice"
+"""The ``Format`` picked on the target page for a new deck whose format is open."""
+
 MATCHUP_OFFER = "matchup_offer"
 """``(deck_id, ParsedExports)``: the new deck's PDF matchups offered for import."""
 MATCHUP_STAGE = "matchup_stage"
@@ -192,6 +197,8 @@ _FLOW_KEYS = (
     WORN,
     CHOSEN_TARGET,
     SPLIT_CHOICE,
+    FORMAT_STEP,
+    FORMAT_CHOICE,
 )
 
 
@@ -440,6 +447,16 @@ def chosen_target() -> SyncTarget | None:
 def split_choice() -> PdfSplitMode | None:
     """Return the review's chosen PDF split mode, or ``None`` (the deck's own)."""
     return _typed(SPLIT_CHOICE, PdfSplitMode)
+
+
+def format_step() -> bool:
+    """Return whether the target page only asks for the new deck's format."""
+    return get(FORMAT_STEP) is True
+
+
+def format_choice() -> Format | None:
+    """Return the picked format of the new deck, or ``None``."""
+    return _typed(FORMAT_CHOICE, Format)
 
 
 def text(key: str) -> str | None:

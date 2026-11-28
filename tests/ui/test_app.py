@@ -1121,13 +1121,15 @@ SPLIT_RADIO = "review_split_mode"
 def pdf_only(
     monkeypatch: pytest.MonkeyPatch,
     sheet: list[tuple[int, str, SheetColumn]] | None = None,
+    *,
+    hero: str = "Dorinthea Ironsong",
+    options: tuple[Format, ...] = (Format.CC, Format.LL),
 ) -> None:
     """Make the next "Read exports" read a decklist registration pdf of the sample deck."""
     lines = tuple(
         PdfCardLine(name=name, count=count, column=column, page=1, line=number)
         for number, (count, name, column) in enumerate(sheet or PDF_SHEET, start=1)
     )
-    hero = "Dorinthea Ironsong"
     parsed = ParsedExports(
         text=None,
         pdf=FabraryPdfExport(hero=hero, lines=lines, matchups=()),
@@ -1135,14 +1137,29 @@ def pdf_only(
         deck_link=None,
         hero_key=CardKey(hero),
         format=None,
-        format_options=(Format.CC, Format.LL),
+        format_options=options,
     )
     monkeypatch.setattr(services, "parse_inputs", lambda _text, _file: parsed)
 
 
 def new_pdf_review(monkeypatch: pytest.MonkeyPatch) -> AppTest:
     pdf_only(monkeypatch)
-    return paste(start(), "pdf")
+    return new_deck_as_cc(paste(start(), "pdf"))
+
+
+def format_box(app: AppTest) -> Selectbox:
+    return next(box for box in app.main.selectbox if box.label == "Format")
+
+
+def pick_format(app: AppTest, deck_format: Format) -> AppTest:
+    format_box(app).set_value(deck_format).run()
+    assert not app.exception, app.exception
+    return app
+
+
+def new_deck_as_cc(app: AppTest) -> AppTest:
+    """Pick CC on the format step and go on to the review."""
+    return click(pick_format(app, Format.CC), "Create a new deck")
 
 
 def sync_pdf_review(
@@ -1168,6 +1185,182 @@ def pick_split_mode(app: AppTest, mode: PdfSplitMode) -> AppTest:
 
 def subheaders(app: AppTest) -> list[str]:
     return [s.value for s in app.subheader]
+
+
+# --- The format of a registration-pdf-only new deck (#40) ---------------------------
+
+NO_SAVED_DECK = (
+    "Nothing is saved yet. No saved deck has the hero {}, so this export becomes a "
+    "new deck."
+)
+FORMAT_CAPTION = (
+    "A decklist registration pdf states no format, and {} is legal in Classic "
+    "Constructed and Living Legend. Later syncs keep the format you pick."
+)
+NOWHERE_WARNING = (
+    "{} is not legal in any format. Pick the format the deck is for: the deck page "
+    "will show the hero's legality error."
+)
+
+
+def button(app: AppTest, text: str) -> Button:
+    return next(b for b in app.main.button if b.label == text)
+
+
+def format_line(app: AppTest) -> str:
+    return next(m.value for m in app.markdown if "**Format:**" in m.value)
+
+
+@pytest.mark.slow
+def test_pdf_only_new_deck_asks_for_the_format(
+    pinned_card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = (FABRARY / "deck1.pdf").read_bytes()
+    monkeypatch.setattr(
+        importing, "dropped", lambda: DroppedFile("deck1.pdf", len(data), data)
+    )
+    app = click(import_page(), "Read exports")
+    assert [t.value for t in app.title] == ["Where should this export go?"]
+    assert "**Format:** choose below" in format_line(app)
+    assert [i.value for i in app.info] == [NO_SAVED_DECK.format("Zyggy Starlight")]
+    box = format_box(app)
+    assert box.options == ["Classic Constructed", "Living Legend"]
+    assert box.value is None
+    assert box.placeholder == "Choose a format"
+    assert FORMAT_CAPTION.format("Zyggy Starlight") in [c.value for c in app.caption]
+    assert not app.warning
+    assert button(app, "Create a new deck").disabled
+    app = click(pick_format(app, Format.LL), "Create a new deck")
+    assert [t.value for t in app.title] == ["Review the new deck"]
+    assert "**Format:** Living Legend (you chose it)" in format_line(app)
+    assert not [b for b in app.selectbox if b.label == "Format"]
+    app = click(answer_loadout(app, "Create deck"), "Create deck")
+    assert any("Living Legend" in c.value for c in app.main.caption)
+    assert [deck.format for deck in services.list_decks()] == [Format.LL]
+
+
+def test_restage_keeps_the_picked_format(
+    sample_app: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pdf_only(monkeypatch)
+    app = pick_format(paste(start(), "pdf"), Format.LL)
+    app = click(app, "Create a new deck")
+    app = pick_split_mode(app, PdfSplitMode.KEEP)
+    assert app.session_state[state.STAGED].format is Format.LL
+    # A lost pick leads back to the target page.
+    app.session_state[state.FORMAT_CHOICE] = None
+    app = pick_split_mode(app, PdfSplitMode.INFER)
+    assert [t.value for t in app.title] == ["Where should this export go?"]
+    assert button(app, "Create a new deck").disabled
+    app = click(app, "Cancel")
+    assert state.FORMAT_STEP not in app.session_state
+    assert state.FORMAT_CHOICE not in app.session_state
+
+
+def test_pdf_only_format_with_saved_decks(
+    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    saved_deck(text_export())
+    app = import_page()
+    pdf_only(monkeypatch)
+    app = paste(app, "pdf")
+    order = [
+        getattr(el, "label", "") for el in app.main if el.type in {"radio", "selectbox"}
+    ]
+    assert order == [
+        "Where should this export go?",
+        "Format",
+        "Deck with Dorinthea Ironsong (any format)",
+    ]
+    captions = list(app.main.radio[0].proto.captions)
+    assert captions[0] == "Named after the hero: Dorinthea Ironsong"
+    assert FORMAT_CAPTION.format("Dorinthea Ironsong") not in [
+        c.value for c in app.main.caption
+    ]
+    assert format_box(app).disabled
+    assert button(app, "Continue").disabled
+    app.main.radio[0].set_value("Sync into an existing deck").run()
+    assert format_box(app).disabled
+    app.main.radio[0].set_value("Create a new deck").run()
+    assert not format_box(app).disabled
+    assert button(app, "Continue").disabled
+    app = click(pick_format(app, Format.LL), "Continue")
+    assert [t.value for t in app.title] == ["Review the new deck"]
+    assert "**Format:** Living Legend (you chose it)" in format_line(app)
+
+
+def test_pdf_only_format_with_other_hero_decks(
+    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    saved_deck(text_export())
+    app = import_page()
+    pdf_only(monkeypatch, hero=BRAVO.name)
+    app = paste(app, "pdf")
+    assert not app.main.radio
+    assert app.info[0].value.endswith(
+        f"No saved deck has the hero {BRAVO.name}, so this export becomes a new deck."
+    )
+    assert format_box(app).value is None
+    assert FORMAT_CAPTION.format(BRAVO.name) in [c.value for c in app.main.caption]
+    assert [b.label for b in app.main.button] == ["Create a new deck", "Cancel"]
+    assert button(app, "Create a new deck").disabled
+    app = pick_format(app, Format.CC)
+    assert not button(app, "Create a new deck").disabled
+
+
+@pytest.mark.parametrize("with_saved_deck", [False, True])
+def test_pdf_only_hero_legal_nowhere_lists_every_format(
+    sample_app: None,
+    db: CardDatabase,
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    with_saved_deck: bool,
+) -> None:
+    if with_saved_deck:
+        saved_deck(text_export())
+    cards = {card.key: card for card in db}
+    hero = CardKey("Dorinthea Ironsong")
+    cards[hero] = cards[hero].model_copy(update={"legality": {}})
+    nowhere = CardDatabase(cards, version=db.version)
+    monkeypatch.setattr(
+        services,
+        "library",
+        lambda: services.Library(get_engine(services.db_path()), nowhere),
+    )
+    app = import_page() if with_saved_deck else start()
+    pdf_only(monkeypatch, options=tuple(Format))
+    app = paste(app, "pdf")
+    go = "Create a new deck"
+    if with_saved_deck:
+        app.main.radio[0].set_value(go).run()
+        go = "Continue"
+    assert format_box(app).options == [
+        "Classic Constructed",
+        "Silver Age",
+        "Living Legend",
+    ]
+    assert NOWHERE_WARNING.format(hero.name) in [w.value for w in app.warning]
+    assert not any("states no format, and" in c.value for c in app.caption)
+    assert button(app, go).disabled
+    app = click(pick_format(app, Format.LL), go)
+    app = click(app, "Create deck")
+    assert any(f"{hero.name} is not legal in LL" in e.value for e in app.error)
+
+
+def test_pdf_only_sync_does_not_ask(
+    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = open_deck(saved_deck(text_export()))
+    pdf_only(monkeypatch)
+    app.sidebar.button[0].click().run()
+    app = paste(app, "pdf")
+    assert format_box(app).disabled  # the sync is preselected
+    app = click(app, "Continue")
+    assert [t.value for t in app.title] == ["Review the sync into Test deck"]
+    assert not [b for b in app.selectbox if b.label == "Format"]
+    staged = app.session_state[state.STAGED]
+    assert (staged.format, staged.format_options) == (Format.CC, ())
 
 
 def test_review_hides_split_when_inferred(
@@ -1314,7 +1507,7 @@ def test_new_import_clears_the_chosen_split_mode(
     app = pick_split_mode(new_pdf_review(monkeypatch), PdfSplitMode.KEEP)
     assert app.session_state[state.SPLIT_CHOICE] is PdfSplitMode.KEEP
     app = click(app, "Cancel")
-    app = paste(import_page(), text_export())
+    app = new_deck_as_cc(paste(import_page(), text_export()))
     assert app.session_state[state.SPLIT_CHOICE] is None
     assert app.radio(key=SPLIT_RADIO).value is PdfSplitMode.INFER
 
@@ -1456,7 +1649,7 @@ def test_offer_after_first_import(
     matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
     read_pdf(monkeypatch, pdf_with(matchup_block("Bravo", *SWAP)))
-    app = click(paste(start(), "pdf"), "Create deck")
+    app = click(new_deck_as_cc(paste(start(), "pdf")), "Create deck")
     assert offer_buttons(app) == ["Import matchups…"]
     assert any("Import the PDF's 1 Fabrary matchups?" in m.value for m in app.markdown)
     app = click(app, "Not now")
@@ -1467,7 +1660,7 @@ def test_no_offer_without_matchups(
     sample_app: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     read_pdf(monkeypatch, pdf_with())
-    app = click(paste(start(), "pdf"), "Create deck")
+    app = click(new_deck_as_cc(paste(start(), "pdf")), "Create deck")
     assert offer_buttons(app) == []
 
 
@@ -1491,7 +1684,7 @@ def test_offer_goes_when_a_new_import_starts(
     matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
     read_pdf(monkeypatch, pdf_with(matchup_block("Bravo", *SWAP)))
-    app = click(paste(start(), "pdf"), "Create deck")
+    app = click(new_deck_as_cc(paste(start(), "pdf")), "Create deck")
     assert state.MATCHUP_OFFER in app.session_state
     app.sidebar.button[0].click().run()
     assert state.MATCHUP_OFFER not in app.session_state
@@ -1503,7 +1696,7 @@ def test_offer_opens_the_import_screen(
     matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
     read_pdf(monkeypatch, pdf_with(matchup_block("Bravo", *SWAP)))
-    app = click(paste(start(), "pdf"), "Create deck")
+    app = click(new_deck_as_cc(paste(start(), "pdf")), "Create deck")
     app = click(app, "Import matchups…")
     assert next(t.value for t in app.title).startswith("Import Fabrary matchups")
 

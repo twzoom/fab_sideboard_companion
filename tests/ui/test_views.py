@@ -3,10 +3,16 @@
 import dataclasses
 from collections import Counter
 from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
 from typing import TYPE_CHECKING, Unpack
 
 import pytest
 
+from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.cards.overrides import (
+    LegalityOverride,
+    LegalityOverrides,
+)
 from fab_sideboard_companion.changes.matchup_import import (
     confirm_matchup_import,
     stage_matchup_import,
@@ -39,13 +45,13 @@ from fab_sideboard_companion.ui.models import (
     SplitRow,
     WornState,
 )
+from tests.factories import SAMPLE_CARDS_CSV
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from sqlmodel import Session
 
-    from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.changes.matchup_import import StagedMatchupImport
     from fab_sideboard_companion.domain.decklist import ZoneCounts
     from fab_sideboard_companion.importers import ParsedExports
@@ -300,6 +306,7 @@ def test_with_side_edits_moves_deck_cards_only(db: CardDatabase) -> None:
 
 # --- Import ---------------------------------------------------------------------
 
+SAMPLE_LEGALITY = Path(__file__).parents[1] / "fixtures" / "legality_sample.json"
 TEXT = """Name: Test <deck>
 Hero: Dorinthea Ironsong
 Format: Classic Constructed
@@ -313,7 +320,7 @@ Deck cards
 
 
 def test_parsed_summary_of_a_card_list_txt(db: CardDatabase) -> None:
-    summary = views.parsed_summary(parse_exports(db, text=TEXT))
+    summary = views.parsed_summary(parse_exports(db, text=TEXT), db)
     assert summary.sources == "card list txt"
     assert summary.has_text
     assert summary.name == "Test <deck>"
@@ -323,30 +330,73 @@ def test_parsed_summary_of_a_card_list_txt(db: CardDatabase) -> None:
     assert summary.deck_link is None
 
 
-@pytest.mark.parametrize(
-    ("fmt", "options", "shown"),
-    [
-        (None, (Format.CC, Format.LL), Format.CC),
-        (None, tuple(Format), Format.CC),  # a hero legal in no format
-        (Format.LL, (), Format.LL),
-    ],
-)
-def test_parsed_summary_of_a_pdf_alone(
-    db: CardDatabase,
-    fmt: Format | None,
-    options: tuple[Format, ...],
-    shown: Format,
-) -> None:
+def pdf_alone(
+    db: CardDatabase, fmt: Format | None, options: tuple[Format, ...]
+) -> ParsedExports:
+    """Return the parsed exports of a decklist registration pdf alone."""
     text = parse_exports(db, text=TEXT)
-    parsed = dataclasses.replace(
+    return dataclasses.replace(
         text,
         text=None,
         pdf=FabraryPdfExport(hero=text.hero, lines=(), matchups=()),
         format=fmt,
         format_options=options,
     )
-    summary = views.parsed_summary(parsed)
-    assert (summary.format, summary.stated_format) == (shown, None)
+
+
+def with_hero_legality(db: CardDatabase, *formats: Format) -> CardDatabase:
+    """Return ``db`` with Dorinthea legal in ``formats`` only."""
+    cards = {card.key: card for card in db}
+    hero = cards[CardKey("Dorinthea Ironsong")]
+    legality = {fmt: fmt in formats for fmt in Format}
+    cards[hero.key] = hero.model_copy(update={"legality": legality})
+    return CardDatabase(cards, version=db.version)
+
+
+def test_parsed_summary_of_an_inferred_format(db: CardDatabase) -> None:
+    summary = views.parsed_summary(
+        pdf_alone(db, Format.LL, ()), with_hero_legality(db, Format.LL)
+    )
+    assert (summary.format, summary.stated_format) == (Format.LL, None)
+    assert (summary.format_options, summary.legal_formats) == ((), (Format.LL,))
+
+
+@pytest.mark.parametrize(
+    ("legal", "options", "titles"),
+    [
+        (
+            (Format.CC, Format.LL),
+            (Format.CC, Format.LL),
+            "Classic Constructed and Living Legend",
+        ),
+        ((), tuple(Format), ""),  # a hero legal in no format
+    ],
+)
+def test_parsed_summary_of_an_open_format(
+    db: CardDatabase,
+    legal: tuple[Format, ...],
+    options: tuple[Format, ...],
+    titles: str,
+) -> None:
+    summary = views.parsed_summary(
+        pdf_alone(db, None, options), with_hero_legality(db, *legal)
+    )
+    assert (summary.format, summary.stated_format) == (None, None)
+    assert (summary.format_options, summary.legal_formats) == (options, legal)
+    assert summary.legal_titles == titles
+
+
+def test_parsed_summary_of_a_hero_legal_everywhere() -> None:
+    entry = LegalityOverride(
+        name="Dorinthea Ironsong", cc="legal", sage="legal", ll="legal"
+    )
+    db = CardDatabase.from_path(
+        SAMPLE_CARDS_CSV, SAMPLE_LEGALITY, overrides=LegalityOverrides("test", (entry,))
+    )
+    summary = views.parsed_summary(pdf_alone(db, None, tuple(Format)), db)
+    assert summary.format_options == tuple(Format)
+    assert summary.legal_formats == tuple(Format)
+    assert summary.legal_titles == ("Classic Constructed, Silver Age and Living Legend")
 
 
 def test_plural() -> None:

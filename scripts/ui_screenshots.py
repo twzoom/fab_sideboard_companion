@@ -73,6 +73,10 @@ RESIZE_ATTEMPTS = 3
 LOADOUT_ROWS = ("Hands", "Head", "Chest", "Arms", "Legs", "modular")
 """The names in the review's loadout keys (``ui/screens/loadout.py``)."""
 NO_IMPORT_BOX = "open the import box first"
+NO_FORMAT = (
+    "the app asks for the new deck's format: give the step a 'format' field with "
+    "the option to pick"
+)
 
 UPLOADER = '[data-testid="stFileUploader"]'
 FILE_NAME = '[data-testid="stFileChipName"]'
@@ -266,6 +270,8 @@ class ImportFixtureStep(_Step):
     """The fixture whose content goes into the card list text field."""
     pdf: str | None = Field(default=None, min_length=1)
     """The fixture given to the uploader."""
+    format: str | None = Field(default=None, min_length=1)
+    """The option to pick when the app asks for the new deck's format."""
 
     def fixtures(self) -> list[str]:
         """Return the fixtures the step names."""
@@ -846,17 +852,32 @@ def _press(
     _settle(driver, url, timeout)
 
 
-def _take_new_deck(driver: Driver, url: str, timeout: float) -> None:
+def _pick_format(driver: Driver, url: str, timeout: float, option: str | None) -> None:
+    """Pick the new deck's format, when the screen has the dropdown for it."""
+    dropdown = Target("label", "Format")
+    if not driver.is_visible(dropdown):
+        return
+    if option is None:
+        raise DriverError(NO_FORMAT)
+    driver.fill(dropdown, option)
+    _settle(driver, url, timeout)
+
+
+def _take_new_deck(
+    driver: Driver, url: str, timeout: float, option_format: str | None
+) -> None:
     """On the target choice screen, in any of its shapes, choose a new deck."""
     for name in ("Create a new deck", "Import as a new deck"):
         button = Target("button", name)
         if driver.is_visible(button):
+            _pick_format(driver, url, timeout, option_format)
             _press(driver, url, timeout, button)
             return
     option = Target("text", "Create a new deck")
     go_on = Target("button", "Continue")
     if driver.is_visible(option) and driver.is_visible(go_on):
         _press(driver, url, timeout, option)
+        _pick_format(driver, url, timeout, option_format)
         _press(driver, url, timeout, go_on)
 
 
@@ -900,7 +921,7 @@ def _import_fixture(
     _press(driver, url, timeout, read)
     create = Target("button", "Create deck")
     if not driver.is_visible(create):
-        _take_new_deck(driver, url, timeout)
+        _take_new_deck(driver, url, timeout, step.format)
     if not driver.is_visible(create):
         raise _alert_failure(driver, "the review of a new deck did not appear")
     _resolve_loadout(driver, url, timeout)

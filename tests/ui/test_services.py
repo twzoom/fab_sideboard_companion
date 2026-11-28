@@ -27,6 +27,7 @@ from fab_sideboard_companion.changes.matchup_import import MatchupImportError
 from fab_sideboard_companion.changes.sync import (
     NEW_DECK,
     DeckChoice,
+    FormatNeededError,
     StaleSyncError,
     SyncTarget,
 )
@@ -205,14 +206,17 @@ def test_new_deck_then_unchanged_resync(
     assert not done.version_added
 
 
-def test_pdf_only_cc_hero_reads_and_stages_as_cc(
+def test_pdf_only_open_format_stages_with_the_pick(
     library: services.Library, matchup_pdf: Callable[..., ParsedExports]
 ) -> None:
     parsed = matchup_pdf()
     assert parsed.format_options == (Format.CC, Format.LL)
     summary = services.parsed_summary(parsed)
-    assert (summary.format, summary.stated_format) == (Format.CC, None)
-    assert services.stage_sync(parsed, NEW_DECK).format is Format.CC
+    assert (summary.format, summary.stated_format) == (None, None)
+    with pytest.raises(FormatNeededError):
+        services.stage_sync(parsed, NEW_DECK)
+    staged = services.stage_sync(parsed, NEW_DECK, fmt=Format.LL)
+    assert (staged.format, staged.format_options) == (Format.LL, parsed.format_options)
 
 
 @pytest.mark.slow
@@ -223,8 +227,9 @@ def test_stage_sync_passes_split_mode(
     monkeypatch.setattr(services, "library", lambda: found)
     data = (FABRARY / "cindra_dots.pdf").read_bytes()
     parsed = services.parse_inputs(None, DroppedFile("cindra.pdf", len(data), data))
-    assert services.stage_sync(parsed, NEW_DECK).split_mode is PdfSplitMode.INFER
-    staged = services.stage_sync(parsed, NEW_DECK, PdfSplitMode.KEEP)
+    inferred = services.stage_sync(parsed, NEW_DECK, fmt=Format.CC)
+    assert inferred.split_mode is PdfSplitMode.INFER
+    staged = services.stage_sync(parsed, NEW_DECK, PdfSplitMode.KEEP, fmt=Format.CC)
     assert staged.split_mode is PdfSplitMode.KEEP
 
 
@@ -527,7 +532,7 @@ def test_dropped_pdf_with_name_images_parses(
     data = (FABRARY / "name_images.pdf").read_bytes()
     parsed = services.parse_inputs(None, DroppedFile("names.pdf", len(data), data))
     assert parsed.pdf is not None
-    staged = services.stage_sync(parsed, NEW_DECK)
+    staged = services.stage_sync(parsed, NEW_DECK, fmt=Format.CC)
     assert staged.decklist.main[CardKey("Riches of Trōpal-Dhani", Pitch.YELLOW)] == 1
 
 

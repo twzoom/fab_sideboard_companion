@@ -37,6 +37,7 @@ from fab_sideboard_companion.domain.rules import (
 )
 from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.formats.validate import card_pool_flags
+from fab_sideboard_companion.importers.fabrary.deck import hero_formats
 from fab_sideboard_companion.ui.icons import HANDS, icon_for
 from fab_sideboard_companion.ui.markup import cap
 from fab_sideboard_companion.ui.models import (
@@ -579,11 +580,11 @@ def equipment_view(
 # --- Import -------------------------------------------------------------------
 
 
-def parsed_summary(parsed: ParsedExports) -> ParsedSummary:
+def parsed_summary(parsed: ParsedExports, cards: CardDatabase) -> ParsedSummary:
     """Return what the exports say: sources, name, hero, format, link.
 
-    A decklist registration pdf alone states no format: it is the inferred one,
-    else the first choice.
+    A decklist registration pdf alone states no format: it is the one inferred
+    from the hero, else open (``format`` is ``None``).
     """
     text = parsed.text
     if text is not None and parsed.pdf is not None:
@@ -592,17 +593,16 @@ def parsed_summary(parsed: ParsedExports) -> ParsedSummary:
         sources = (
             "card list txt" if text is not None else "decklist registration pdf only"
         )
-    stated = parsed.stated_format
-    # Temporary: plan 5 of #40 replaces this with the format choice.
-    deck_format = parsed.format or parsed.format_options[0]
     return ParsedSummary(
         sources=sources,
         has_text=text is not None,
         name=None if text is None else text.name,
         hero=parsed.hero,
-        format=deck_format,
-        stated_format=stated,
+        format=parsed.format,
+        stated_format=parsed.stated_format,
         deck_link=parsed.deck_link,
+        format_options=parsed.format_options,
+        legal_formats=hero_formats(cards.get(parsed.hero_key)),
     )
 
 

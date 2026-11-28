@@ -94,8 +94,8 @@ asks before each issue.
   nothing is undone later. Resolution is deterministic.
 - **Flags:** Error blocks Ready; Warning blocks Ready until acknowledged; Info never blocks.
 - **Matchup status:** Ready / Needs attention / Archived. Never delete a matchup automatically.
-- **Change handling (M5):** syncs and card-DB updates are staged and reviewed by outcome; matchups keep using the
-  last approved state until the review is done.
+- **Change handling (M5):** syncs are staged and reviewed by outcome; matchups keep using the last approved state
+  until the review is done. Card-DB updates apply to every deck at once, with no review (#80).
 
 ## Architectural rules and gotchas
 

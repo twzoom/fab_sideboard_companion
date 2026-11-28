@@ -43,9 +43,12 @@ from fab_sideboard_companion.store.repo import (
     NoDeckVersionError,
     add_version,
     create_deck,
+    delete_card_update_summary,
     delete_deck,
     delete_pdf_layout,
     find_decks_by_link,
+    get_card_data_applied,
+    get_card_update_summary,
     get_deck,
     get_pdf_layout,
     get_pitch_display,
@@ -56,6 +59,9 @@ from fab_sideboard_companion.store.repo import (
     list_decks,
     load_latest,
     newest_deck_id,
+    set_card_data_applied,
+    set_card_db_version,
+    set_card_update_summary,
     set_fabrary_name,
     set_hero,
     set_link,
@@ -983,3 +989,32 @@ def test_left_out_flags_suggest_close_names(
     stored = load_latest(session, deck, CardDatabase(cards))
     (flag,) = left_out_flags(stored.left_out, None)
     assert "Did you mean Teklo Base Heads" in flag.message
+
+
+def test_card_update_settings_round_trip(session: Session) -> None:
+    assert get_card_data_applied(session) is None
+    assert get_card_update_summary(session) is None
+    delete_card_update_summary(session)
+    set_card_data_applied(session, "v1")
+    set_card_data_applied(session, "v2")
+    set_card_update_summary(session, "any text")
+    session.commit()
+    assert get_card_data_applied(session) == "v2"
+    assert get_card_update_summary(session) == "any text"
+    delete_card_update_summary(session)
+    session.commit()
+    assert get_card_update_summary(session) is None
+    with pytest.raises(ValueError, match="version"):
+        set_card_data_applied(session, " ")
+
+
+def test_set_card_db_version_keeps_modified_at(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    stamped = deck.modified_at
+    set_card_db_version(session, deck, "v9")
+    session.commit()
+    assert (deck.card_db_version, deck.modified_at) == ("v9", stamped)
+    with pytest.raises(ValueError, match="version"):
+        set_card_db_version(session, deck, " ")

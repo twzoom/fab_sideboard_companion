@@ -14,7 +14,9 @@ The card data is Legend Story Studios' official card vault CSV ("Download Card D
 The URLs always serve the latest data, so nothing is pinned: each download becomes a version
 `vault-YYYY-MM-DD-<first 8 hex of the SHA-256 of its SHA256SUMS>` in `data/cards/<version>/` (`SHA256SUMS`
 is checked on every load), and `data/cards/VERSION` (local, not committed) names the one in use. Run the
-script again to update; identical data keeps its version and older version folders are kept.
+script again to update; identical data keeps its version and older version folders are kept. After a fetch the
+script applies the data to every deck and prints a summary (`--db PATH` picks the library, `--no-apply` only
+downloads; exit 3: fetched, decks not updated).
 `docs/card_data.md` describes the data and the fields the tool uses. Fast tests do not need the download; slow
 tests use it when it is there and skip without it (`FAB_REQUIRE_CARD_DATA=1` makes them fail instead). CI has
 no card data: fabtcg.com refuses GitHub's runners (403), so the real-data tests run only locally (owner,
@@ -101,6 +103,8 @@ Imports and syncs go through `changes.sync`: `pick_target` (the deck holding the
 picks "new deck" or a deck with the same hero), then `stage_sync` (a review, nothing saved), then `confirm_sync`
 (writes in the caller's transaction). `store.repo.delete_deck` deletes a deck with everything stored for it; deck
 ids are never reused (a migration that recreates the deck table must keep its sequence).
+New card data goes through `changes.card_update`: `apply_card_data(session, cards, load_old=..., today=...)` moves
+every deck, `pending_summary`/`dismiss_summary` hold the summary until dismissed, `summary_lines` is its text.
 
 If an upgrade fails, the backup is restored and the app reports an error naming the backup file; a database written
 by a newer app version is refused untouched, and so is a file that holds the app's tables but was not created by its

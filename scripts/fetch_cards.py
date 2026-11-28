@@ -20,10 +20,16 @@ pinned: the version is ``vault-YYYY-MM-DD-<first 8 hex of the SHA-256 of
 SHA256SUMS>`` (download date, content). Data identical to a version already on
 disk keeps that version; earlier version folders are kept. Everything
 downloaded is untrusted data: it is only parsed (CSV, HTML text, JSON), never
-executed, and it must load as a card database before anything is written. See
+executed, and it must load as a card database before anything is written.
+
+After a successful fetch the data is applied to every deck of the deck library
+(``--db PATH``, else the app's database; ``--no-apply`` skips it) and the update
+summary is printed. Exit status: 0, 1 when the fetch failed (nothing changed),
+3 when the data was fetched but the decks were not updated. See
 ``docs/card_data.md``.
 """
 
+import argparse
 import datetime as dt
 import hashlib
 import sys
@@ -33,6 +39,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 import httpx
+from sqlalchemy.exc import SQLAlchemyError
 
 from fab_sideboard_companion.cards.database import (
     CARD_FILE,
@@ -65,6 +72,15 @@ from fab_sideboard_companion.cards.products import (
     unlisted_products,
 )
 from fab_sideboard_companion.cards.schema import parse_raw_cards
+from fab_sideboard_companion.changes.card_update import apply_card_data, summary_lines
+from fab_sideboard_companion.store.db import (
+    DatabaseTooNewError,
+    DatabaseUpgradeError,
+    get_engine,
+    get_session,
+    resolve_db_path,
+    upgrade_database,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -106,6 +122,8 @@ TIMEOUT = httpx.Timeout(30.0, read=120.0)
 _TOO_MANY_REQUESTS = 429
 _SERVER_ERROR = 500
 _FORBIDDEN = 403
+_NOT_APPLIED = 3
+"""Exit status when the data was fetched but the decks were not updated."""
 
 
 class FetchError(Exception):
@@ -332,15 +350,69 @@ def fetch(
     return version, len(database)
 
 
-def main() -> int:
-    """Fetch the card data; return a process exit code."""
+def apply_to_library(version: str, cards_dir: Path, db_path: Path) -> int:
+    """Move the decks in ``db_path`` to ``version``; return a process exit code.
+
+    A missing database file is never created.
+    """
+    if not db_path.is_file():
+        sys.stdout.write(f"No deck library at {db_path}; nothing to apply.\n")
+        return 0
+    try:
+        upgrade_database(db_path)
+        with get_session(get_engine(db_path)) as session:
+            summary = apply_card_data(
+                session,
+                CardDatabase.load(version, cards_dir),
+                load_old=lambda old: CardDatabase.load(old, cards_dir),
+                today=dt.datetime.now().astimezone().date(),
+            )
+            session.commit()
+    except (
+        DatabaseUpgradeError,
+        DatabaseTooNewError,
+        SQLAlchemyError,
+        OSError,
+    ) as error:
+        sys.stderr.write(
+            f"fetch_cards: the card data {version} was fetched, but the decks were "
+            f"not updated: {error}. The app applies it at its next start.\n"
+        )
+        return _NOT_APPLIED
+    lines = (
+        [f"The decks are already on {version}."]
+        if summary is None
+        else summary_lines(summary)
+    )
+    sys.stdout.write("".join(f"{line}\n" for line in lines))
+    return 0
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Download the card data and apply it to the deck library."
+    )
+    parser.add_argument(
+        "--db", type=Path, help="the deck library to update (default: the app's)"
+    )
+    parser.add_argument(
+        "--no-apply", action="store_true", help="only download, leave the decks"
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Fetch the card data and apply it; return a process exit code."""
+    args = _parser().parse_args(argv)
     try:
         version, count = fetch()
-    except FetchError as error:
+    except (FetchError, OSError) as error:
         sys.stderr.write(f"fetch_cards: {error}\n")
         return 1
     sys.stdout.write(f"{version}: {count} cards in {CARDS_DIR / version}\n")
-    return 0
+    if args.no_apply:
+        return 0
+    return apply_to_library(version, CARDS_DIR, resolve_db_path(args.db))
 
 
 if __name__ == "__main__":

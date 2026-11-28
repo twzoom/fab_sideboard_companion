@@ -1,6 +1,7 @@
 # Changes: rules and gotchas
 
-Loaded when working in `changes/` (decklist diff, sync service). Also read it before changing `tests/changes/`.
+Loaded when working in `changes/` (decklist diff, sync service, card update). Also read it before changing
+`tests/changes/`.
 
 - Diff (`changes/diff.py`): needs no card data, so it imports nothing from `store` (`DeckZone` lives in
   `domain/decklist.py`). Its dataclasses are frozen with `slots` and validate in
@@ -68,3 +69,10 @@ Loaded when working in `changes/` (decklist diff, sync service). Also read it be
   stored as `Matchup.import_warnings`); only a hero mismatch, unknown cards or a non-deck, non-equipment line stop the
   stage. The default loadout must not need a choice (`LoadoutChoiceNeededError`). Several heroes for one matchup get
   rule copies with new ids; `SkippedMatchup.heroes` is a tuple.
+- Card update (`changes/card_update.py`, #80): no review. `apply_card_data` moves every deck whose
+  `card_db_version` differs (via `repo.set_card_db_version`, `modified_at` unchanged), flushes, never commits, and
+  returns `None` when there is nothing to do or no earlier version is known. Compare old data with new BEFORE and
+  after each move (`resolve_all` checks the deck's version). Newly flagged = a new deck-check Error/Warning
+  fingerprint, a matchup that left Ready, or newly unreadable or needing a loadout choice. A second update merges
+  into the pending summary (oldest `from_version`, union of decks); `pending_summary` drops deleted decks from its
+  lists, not from `deck_count`. The summary is stored JSON: a changed model reads old values as none.

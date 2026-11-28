@@ -23,6 +23,7 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `name`); `Deck.modified_at` is the last saved change to the deck: every repo deck writer (`create_deck`,
   `update_deck`, `set_fabrary_name`, `set_hero`, `set_link`, `add_version`, `set_loadout_choice`, `set_pdf_split_mode`, `set_turn_order_default`) stamps it via
   `repo.touch_deck` and the one clock `repo._now` (tests patch it); the `plans.py` writers (tags, rules, matchups, acks) stamp it too.
+  The one exception: `set_card_db_version` (applying new card data) does not; syncs use `update_deck`.
   Raw SQL inserts into `deck` need `modified_at`.
 - DB access (`store/db.py`): path = argument > `FAB_SIDEBOARD_DB` > `platformdirs` user data dir `library.db`. An
   autouse fixture in `tests/conftest.py` points the env var at a tmp file: never touch the user folder, and never
@@ -59,7 +60,9 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `true`/`false`, default on); an unknown stored value is logged and read as the default (display-only settings).
   `get_pdf_layout`/`set_pdf_layout`/`delete_pdf_layout` take the PDF version `full`/`compact` (names
   `pdf_layout_full`/`pdf_layout_compact`): the JSON is opaque text here, owned and validated by `pdf/settings.py`
-  (`store` never imports `pdf`).
+  (`store` never imports `pdf`). `get_`/`set_card_data_applied` (name `card_data_applied`) and
+  `get_`/`set_`/`delete_card_update_summary` (name `card_update_summary`): opaque JSON here, owned and validated by
+  `changes/card_update.py`.
 - Sideboard plans (migration `0004`, repo `store/plans.py`, same session/flush rules as `repo.py`, shared checks in
   `store/_session.py`): tables `roletagrow`, `corecardrow`, `rankingrow` (one row per ranked card, `position` from 0),
   `opponenttagrow` (hero name only: heroes are pitchless), `rulerow`, `matchuprow` (unique per deck + hero, nullable

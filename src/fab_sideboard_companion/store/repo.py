@@ -65,6 +65,12 @@ PITCH_DISPLAY_SETTING = "pitch_display"
 PRINT_NEEDS_ATTENTION_SETTING = "pdf_needs_attention"
 """``AppSetting.name`` of the PDF's NEEDS ATTENTION switch (``true``/``false``)."""
 
+CARD_DATA_APPLIED_SETTING = "card_data_applied"
+"""App setting: the card data version every deck was last moved to."""
+
+CARD_UPDATE_SUMMARY_SETTING = "card_update_summary"
+"""App setting: the card update summary not yet dismissed (JSON)."""
+
 PDF_LAYOUT_SETTINGS = {"full": "pdf_layout_full", "compact": "pdf_layout_compact"}
 """``AppSetting.name`` of each saved PDF layout, by PDF version value."""
 
@@ -286,6 +292,27 @@ def update_deck(
     if card_db_version is not None:
         deck.card_db_version = card_db_version
     touch_deck(deck)
+    session.add(deck)
+    session.flush()
+
+
+def set_card_db_version(session: Session, deck: Deck, version: str) -> None:
+    """Move the deck to card data ``version``; flush.
+
+    Unlike every other deck writer it does not stamp ``modified_at``: applying
+    new card data is not a change the user made.
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
+            ``version`` is blank.
+
+    """
+    check_session(session, deck)
+    flushed_id(deck)
+    if not version.strip():
+        msg = "version must name the card data version"
+        raise ValueError(msg)
+    deck.card_db_version = version
     session.add(deck)
     session.flush()
 
@@ -611,6 +638,13 @@ def _set_setting(session: Session, name: str, value: str) -> None:
     session.flush()
 
 
+def _delete_setting(session: Session, name: str) -> None:
+    row = session.get(AppSetting, name)
+    if row is not None:
+        session.delete(row)
+        session.flush()
+
+
 def get_pitch_display(session: Session) -> PitchDisplay:
     """Return how the UI shows pitch; ``TEXT`` until the user picks another.
 
@@ -705,7 +739,40 @@ def delete_pdf_layout(session: Session, version: str) -> None:
         ValueError: ``version`` is not ``"full"`` or ``"compact"``.
 
     """
-    row = session.get(AppSetting, _pdf_layout_name(version))
-    if row is not None:
-        session.delete(row)
-        session.flush()
+    _delete_setting(session, _pdf_layout_name(version))
+
+
+def get_card_data_applied(session: Session) -> str | None:
+    """Return the card data version the decks were last moved to, if any."""
+    return _setting(session, CARD_DATA_APPLIED_SETTING)
+
+
+def set_card_data_applied(session: Session, version: str) -> None:
+    """Record the card data version the decks were moved to; flush, never commit.
+
+    Raises:
+        ValueError: ``version`` is blank.
+
+    """
+    if not version.strip():
+        msg = "version must name the card data version"
+        raise ValueError(msg)
+    _set_setting(session, CARD_DATA_APPLIED_SETTING, version)
+
+
+def get_card_update_summary(session: Session) -> str | None:
+    """Return the pending card update summary, ``None`` when there is none.
+
+    The text is opaque here (``changes.card_update`` owns its format).
+    """
+    return _setting(session, CARD_UPDATE_SUMMARY_SETTING)
+
+
+def set_card_update_summary(session: Session, summary: str) -> None:
+    """Store the pending card update summary; flush, never commit."""
+    _set_setting(session, CARD_UPDATE_SUMMARY_SETTING, summary)
+
+
+def delete_card_update_summary(session: Session) -> None:
+    """Forget the pending card update summary, if any; flush, never commit."""
+    _delete_setting(session, CARD_UPDATE_SUMMARY_SETTING)

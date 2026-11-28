@@ -69,7 +69,7 @@ asks before each issue.
 ## Domain essentials (from docs/spec.md)
 
 - **Formats:** each deck has exactly one. CC: decklist ≤ 80, match deck ≥ 60 (over 60 only in fat-deck
-  matchups), ≤ 3 copies. SAGE: decklist ≤ 55, match deck exactly 40, ≤ 2 copies. LL: the CC limits. Legendary:
+  matchups), ≤ 3 copies. SAGE: decklist ≤ 55, match deck exactly 40, ≤ 2 copies. LL: the CC limits; restricted: 1 per name. Legendary:
   1 copy everywhere. Fat-deck logic asks `FormatRules.allows_fat_deck`, never the format.
 - **Card identity is name + pitch.** Pitchless cards use `Pitch.WHITE` (0), never `None`; it is falsy, so never
   write `if pitch:`. Pitch 4 (purple) exists for one card. Copy limits, tags, rules and counts all use this key.

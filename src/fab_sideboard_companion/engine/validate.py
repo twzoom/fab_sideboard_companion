@@ -15,7 +15,8 @@ helpers are public so each check is testable alone. Flag codes (all under
   from the default configuration's (owner decision 2026-11-20).
 
 The deck-level checks it reuses (``formats.validate``) keep their own codes:
-``deck.too_many_copies``, ``deck.card_not_legal``, ``deck.card_banned`` and
+``deck.too_many_copies``, ``deck.too_many_restricted``,
+``deck.card_not_legal``, ``deck.card_banned`` and
 ``deck.cards_unreleased`` (subject ``"match deck"``). Loadout errors and
 empty-slot warnings come from ``domain.loadout``.
 
@@ -41,6 +42,7 @@ from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.formats.validate import (
     copy_limit_flag,
     legality_flags,
+    restricted_flags,
     unreleased_flag,
 )
 
@@ -260,13 +262,14 @@ def validate_matchup(
     """Return ``config`` with the flags of every matchup check attached.
 
     ``default`` is the default configuration, the "before" of the pitch curve.
-    Checks: match-deck size, copy limits, counts above the decklist
+    Checks: match-deck size, copy limits, restricted cards (match deck and
+    loadout items counted together), counts above the decklist
     (``OVER_DECKLIST``: deck cards against ``main + side_cards``, loadout items
     against ``default_loadout + side_equipment``), the loadout
     (``loadout.validate`` errors; ``empty_slot_flags`` with the pool of default
     loadout plus ``side_equipment``), legality and bans, unreleased cards
-    (subject ``"match deck"``) and the pitch curve. Copy limit, legality and
-    unreleased checks cover the match-deck cards and the loadout items, not the
+    (subject ``"match deck"``) and the pitch curve. Copy limit, restricted,
+    legality and unreleased checks cover the match-deck cards and the loadout items, not the
     hero. The start configuration's empty-slot, unused-quiver and
     spare-modular warnings (main-equipment pool) are replaced, never kept
     beside the new ones; ``loadout.choice_dropped`` and the rest stay.
@@ -286,6 +289,9 @@ def validate_matchup(
     deck_cards, deck_flags = _per_card_flags(match_deck, inputs, rules)
     item_cards, item_flags = _per_card_flags(items, inputs, rules)
     flags += deck_flags + item_flags
+    flags += restricted_flags(
+        Counter(match_deck) + items, deck_cards | item_cards, inputs.fmt
+    )
     flags += validate(config.loadout, inputs.cards, decklist.hero)
     flags += empty_slot_flags(config.loadout, pool, inputs.cards, decklist.hero)
     unreleased = unreleased_flag(

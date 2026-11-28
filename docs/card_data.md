@@ -270,8 +270,9 @@ Such an earlier version can't be loaded for a card update summary either, so tha
   its own list in `legality.json`).
 - **Living Legend (format):** every card, including Living Legend heroes and their signature weapons, except
   young heroes and special use promos; rarity doesn't matter (policy page, read 2026-11-27). Cards on the Living
-  Legend ban list are legal and banned. Cards on its restricted list get `Card.restricted[Format.LL]` (the deck
-  check does not limit their copies yet, #40). The card update summary does not list restricted changes.
+  Legend ban list are legal and banned. Cards on its restricted list get `Card.restricted[Format.LL]` (deck and
+  matchup checks allow one copy per name, `formats.validate.restricted_flags`). The card update summary does not list
+  restricted changes.
 - **Ban and restricted entries:** `Name` covers every pitch, `Name (Red)` one pitch (`BanEntry.pitch`);
   `Name (Yellow, Blue)` is read as one entry per color. With any other word in the parentheses the whole text is
   the name, which matches no card and fails the fetch.

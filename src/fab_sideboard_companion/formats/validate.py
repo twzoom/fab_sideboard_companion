@@ -1,9 +1,9 @@
 """Deck-level validation: hero, decklist size, copy limits, legality, card pool.
 
-``validate_deck`` checks a whole decklist. The per-card helpers
-(``legality_flags``, ``copy_limit``, ``copy_limit_flag``, ``unreleased_flag``)
-are public so that matchup validation (#16) reuses the same checks and flag
-codes.
+``validate_deck`` checks a whole decklist. The helpers
+(``legality_flags``, ``copy_limit``, ``copy_limit_flag``, ``restricted_flags``,
+``unreleased_flag``) are public so that matchup validation (#16) reuses the same
+checks and flag codes.
 
 Card-pool rules (Flesh and Blood Comprehensive Rules, rules.fabtcg.com):
 
@@ -23,6 +23,8 @@ Card-pool rules (Flesh and Blood Comprehensive Rules, rules.fabtcg.com):
   applied (``domain/hero_restrictions.py``), to deck cards, not equipment.
 * 8.3.21a / 8.3.46a: Ephemeral and Incarnate cards can't be in the card-pool.
 * 8.3.6 Legendary: one copy; 8.3.40 Unlimited: any number of copies.
+* Restricted cards (Living Legend's list, ``Card.restricted``): one copy in
+  total per name, all colors together (owner decision 2026-11-27).
 * Unreleased cards (owner decision 2026-11-15): legal, but a warning names
   them and their release dates until the day they are released.
 """
@@ -37,10 +39,10 @@ from fab_sideboard_companion.domain.hero_restrictions import restriction_violate
 from fab_sideboard_companion.formats.rules import rules_for
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
 
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.domain.cards import Card
+    from fab_sideboard_companion.domain.cards import Card, CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import Format
     from fab_sideboard_companion.formats.rules import FormatRules
@@ -50,6 +52,7 @@ HERO_BANNED = "deck.hero_banned"
 DECKLIST_TOO_LARGE = "deck.decklist_too_large"
 DECKLIST_UNDER_MAX = "deck.decklist_under_max"
 TOO_MANY_COPIES = "deck.too_many_copies"
+TOO_MANY_RESTRICTED = "deck.too_many_restricted"
 CARD_NOT_LEGAL = "deck.card_not_legal"
 CARD_BANNED = "deck.card_banned"
 SUPERTYPE_MISMATCH = "deck.supertype_mismatch"
@@ -61,6 +64,7 @@ HERO_RESTRICTION = "deck.hero_restriction"
 CARDS_UNRELEASED = "deck.cards_unreleased"
 
 DECKLIST_SUBJECT = "decklist"
+RESTRICTED_COPIES = 1
 
 _SPECIALIZATION_SUFFIX = "-specialization"
 _EXCLUDED_KEYWORDS = ("ephemeral", "incarnate")
@@ -133,6 +137,38 @@ def copy_limit_flag(card: Card, count: int, rules: FormatRules) -> Flag | None:
         str(card.key),
         condition={"card": card.key, "count": count, "max": limit},
     )
+
+
+def restricted_flags(
+    counts: Mapping[CardKey, int], cards: Mapping[CardKey, Card], fmt: Format
+) -> list[Flag]:
+    """Return an error per name with too many restricted copies in ``fmt``.
+
+    The copies in ``counts`` of every key whose card (from ``cards``, which
+    holds every key of ``counts``) is restricted in ``fmt`` are summed by name;
+    more than ``RESTRICTED_COPIES`` is an error. The subject is the card name.
+    """
+    restricted: dict[str, list[CardKey]] = {}
+    for key in sorted(counts):
+        if cards[key].restricted.get(fmt, False):
+            restricted.setdefault(key.name, []).append(key)
+    flags: list[Flag] = []
+    for name, keys in restricted.items():
+        count = sum(counts[key] for key in keys)
+        if count <= RESTRICTED_COPIES:
+            continue
+        colors = " (all colors together)" if len(keys) > 1 else ""
+        flags.append(
+            Flag.create(
+                FlagLevel.ERROR,
+                TOO_MANY_RESTRICTED,
+                f"{count} copies of {name}{colors}, at most {RESTRICTED_COPIES} "
+                f"allowed: restricted in {fmt.value}",
+                name,
+                condition={"name": name, "format": fmt, "count": count, "keys": keys},
+            )
+        )
+    return flags
 
 
 def unreleased_flag(
@@ -325,7 +361,8 @@ def validate_deck(
 
     Flags: hero legality (``HERO_NOT_LEGAL``, ``HERO_BANNED``), decklist size
     (``DECKLIST_TOO_LARGE`` error, ``DECKLIST_UNDER_MAX`` warning), copy limits
-    over all zones (``TOO_MANY_COPIES``), card legality (``CARD_NOT_LEGAL``,
+    over all zones (``TOO_MANY_COPIES``), restricted cards over all zones
+    (``TOO_MANY_RESTRICTED``), card legality (``CARD_NOT_LEGAL``,
     ``CARD_BANNED``), card-pool fit (``SUPERTYPE_MISMATCH``,
     ``SPECIALIZATION_MISMATCH``, ``NAMED_HERO_MISMATCH``,
     ``MENTOR_NEEDS_YOUNG_HERO``, ``NOT_IN_CARD_POOL``, ``HERO_RESTRICTION``)
@@ -348,16 +385,19 @@ def validate_deck(
         + decklist.side_equipment
         + decklist.demi_heroes
     )
-    cards = [hero]
+    cards: dict[CardKey, Card] = {}
+    counts: dict[CardKey, int] = {}
     for key in sorted(keys):
         card = db.get(key)
-        cards.append(card)
-        limit_flag = copy_limit_flag(card, decklist.total_copies(key), rules)
+        cards[key] = card
+        counts[key] = decklist.total_copies(key)
+        limit_flag = copy_limit_flag(card, counts[key], rules)
         if limit_flag is not None:
             flags.append(limit_flag)
         flags += legality_flags(card, fmt)
         flags += card_pool_flags(card, hero)
-    unreleased = unreleased_flag(cards, today)
+    flags += restricted_flags(counts, cards, fmt)
+    unreleased = unreleased_flag([hero, *cards.values()], today)
     if unreleased is not None:
         flags.append(unreleased)
     return FlagSet(flags)

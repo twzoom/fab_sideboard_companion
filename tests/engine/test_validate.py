@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.domain.flags import Flag, FlagLevel, FlagSet
@@ -48,7 +49,6 @@ from tests.factories import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.loadout import Loadout
 
@@ -168,6 +168,24 @@ def test_matchup_validation(
     assert codes(result) == sorted(expected)
     assert result.match_deck == start.match_deck
     assert result.loadout == start.loadout
+
+
+def test_matchup_restricted_copies(deck_db: CardDatabase, decklist: DeckList) -> None:
+    ll = {Format.LL: True}
+    cards = CardDatabase(
+        {
+            card.key: card.model_copy(
+                update={"legality": ll, "restricted": ll if card.key == RED_A else {}}
+            )
+            for card in deck_db
+        }
+    )
+    start = config(decklist.main)
+    inputs = ValidationInputs(decklist, cards, Format.LL, TODAY)
+    result = validate_matchup(start, start, inputs)
+    assert codes(result) == [("deck.too_many_restricted", ERROR)]
+    (flag,) = result.flags
+    assert flag.subject == RED_A.name
 
 
 def test_unreleased_names(deck_db: CardDatabase, decklist: DeckList) -> None:

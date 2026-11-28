@@ -10,7 +10,8 @@ takes minutes to absorb, not an evening of fixing broken plans.
 
 **In scope**
 
-* Classic Constructed first, then Silver Age (SAGE); other constructed formats later. Draft and sealed are out.
+* Classic Constructed first, then Silver Age (SAGE) and Living Legend (LL); other constructed formats later. Draft and
+  sealed are out.
 * Per-matchup card swaps, turn-order choice (go first or second), and free-form notes.
 * Import from Fabrary's exports: the card list txt, the decklist registration pdf, or both. Either one carries the decklist; the PDF also
   carries the existing Fabrary matchups for a one-time import.
@@ -47,6 +48,10 @@ weapons and off-hand equipment fill one each.
 | Living Legend (LL)       | Up to 80             | 60 or more; over 60 only in fat-deck matchups | Up to 3         |
 
 Legendary cards are limited to 1 copy in every format.
+
+**Living Legend** is played by every adult hero, Living Legends included; young heroes are not legal. It has its own
+banned and restricted lists. A decklist, and each match deck, holds at most 1 copy of a restricted card, counted over
+all colors of the name (a restriction that names one color counts only that color).
 
 **Decklists below the maximum** are legal but get a warning, since there's currently no reason to bring fewer cards than
 allowed.
@@ -322,14 +327,14 @@ Every action is checked before it's applied, so nothing is ever undone later in 
 
 **Flags**
 
-| Level   | Examples                                                                                                                                                                                                 | Effect                                                                                                  |
-|---------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
-| Error   | Match deck under 60 in CC or LL or not 40 in SAGE; over a copy limit; illegal or banned card; loadout over its slots; a rule that can't fully apply; an opponent hero not legal or banned in the deck's format | Blocks Ready until fixed                                                                                |
-| Warning | Over 60 in CC; rules stacking on one card or tag; a skipped cut of a core card; any change in the pitch curve (share of each pitch group)                                                                | Blocks Ready until fixed or acknowledged. An acknowledgment holds until the condition behind it changes |
-| Info    | Suggestions (rules, turn order, new sideboard cards); a general rule action skipped in this matchup                                                                                                      | Never blocks                                                                                            |
+| Level   | Examples                                                                                                                                                                                                                                              | Effect                                                                                                  |
+|---------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
+| Error   | Match deck under 60 in CC or LL or not 40 in SAGE; over a copy limit; more than 1 copy of a restricted card; illegal or banned card; loadout over its slots; a rule that can't fully apply; an opponent hero not legal or banned in the deck's format | Blocks Ready until fixed                                                                                |
+| Warning | Over 60 in CC or LL; rules stacking on one card or tag; a skipped cut of a core card; any change in the pitch curve (share of each pitch group)                                                                                                       | Blocks Ready until fixed or acknowledged. An acknowledgment holds until the condition behind it changes |
+| Info    | Suggestions (rules, turn order, new sideboard cards); a general rule action skipped in this matchup                                                                                                                                                   | Never blocks                                                                                            |
 
-* Marking a matchup as fat deck is how you acknowledge the over-60 warning; fat-deck matchups print their card count (a Silver Age
-  matchup, which has no fat-deck path, prints its size only when its match deck isn't 40).
+* Marking a matchup as fat deck (CC and LL) is how you acknowledge the over-60 warning; fat-deck matchups print their
+  card count (a Silver Age matchup, which has no fat-deck path, prints its size only when its match deck isn't 40).
 * Deck-level checks (decklist over the maximum is an error; below it is a warning) show on the deck, not on each
   matchup.
 * A stacking warning is acknowledged per pair of rules: once acknowledged, it stays quiet in every matchup where that
@@ -339,7 +344,8 @@ Every action is checked before it's applied, so nothing is ever undone later in 
 **Validation**
 
 * Match-deck size for the format.
-* Copy limits by name and pitch: 3 in CC, 2 in SAGE, 1 for Legendary cards.
+* Copy limits by name and pitch: 3 in CC and LL, 2 in SAGE, 1 for Legendary cards.
+* Restricted cards (LL): 1 copy per name, all colors together.
 * Every card brought in comes from the sideboard, every card cut is in the current match deck, and no count exceeds the
   decklist.
 * Loadout: at most one item per head, chest, arms and legs; hands hold one two-handed weapon or up to two one-handed or
@@ -445,7 +451,7 @@ Meta shifts reach the tool through card-database updates, which apply to every d
 | SAGE: hero sits out a season                       | Matchup archived for that season and restored automatically, with a notice, when the hero returns. In Silver Age, community votes and a development pick remove some heroes for one season ([StarCityGames](https://articles.starcitygames.com/?p=189903)).                                          |
 
 Legality and bans are built at setup, with the card data, from Legend Story Studios' card legality policy pages
-(Living Legends, ban lists, benched heroes, special use promos) and card rarities; release dates come from the
+(Living Legends, ban lists, the Living Legend restricted list, benched heroes, special use promos) and card rarities; release dates come from the
 official card vault's products list, and unreleased cards are legal with a warning until their release date
 (`docs/card_data.md`). A small hand-maintained override file, local to your machine
 (`data/legality_overrides.toml`), fills any gap and wins over the built legality.
@@ -609,20 +615,20 @@ fabrary.net. Getting around that would mean impersonating the website, so v1 rea
 
 ## Roadmap
 
-v1 is split into milestones, each usable on its own. M1 to M3 cover CC only; M4 adds Silver Age. From M1 until M5,
+v1 is split into milestones, each usable on its own. M1 to M3 cover CC only; M4 adds Silver Age and Living Legend. From M1 until M5,
 re-syncs show a decklist diff and a warning, and once you confirm, plans follow the new decklist; the outcome-based
 review arrives in M5.
 
-| Milestone          | Includes                                                                                                                                                                                                                                                          | Usable result                                                      |
-|--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------|
-| M1 Foundations     | Pinned card database, Fabrary deck import from the card list txt, the decklist registration pdf or both (main/sideboard inferred from the decklist registration pdf), deck store with migrations, CC decklist validation                                                                          | Decks load and validate                                            |
-| M2 Matchups        | All rule types, tags and rankings, core lock, resolution, flags with acknowledge, turn order, statuses, one-time Fabrary matchup import (decklist registration pdf) as concrete swaps                                                                                            | Plans can be built and checked in the UI                           |
-| M3 PDF             | Full-notes and compact versions, shrink-to-fit                                                                                                                                                                                                                    | First tournament use                                               |
-| M4 Silver Age      | SAGE format rules, copy limits and legality checks (an illegal hero's matchup is flagged)                                                                                                                                                                         | SAGE decks supported; archiving and season sit-outs arrive with M5 |
-| M5 Change handling | Outcome-based review for syncs with Follow and Preserve, breaks and fixes, new-hero suggestions, automatic archiving for Living Legend, bans and SAGE season sit-outs, forked decks                                                                               | Deck edits and meta shifts are cheap                               |
-| M6 Suggestions     | Rule suggestions from patterns (including after import), turn-order suggestions                                                                                                                                                                                   | Plans get smarter over time                                        |
-| v2                 | Meta data from fablazing to suggest opponent tags and sideboard inclusions; fabtcg.com import                                                                                                                                                                     |                                                                    |
-| Later              | Sharing with other players; a hosted web app (FastAPI or Django); live Fabrary sync and writing back to Fabrary if the developer agrees; separate plans per turn order, per opponent deck type and per opponent player; matchups that target a class or archetype |                                                                    |
+| Milestone          | Includes                                                                                                                                                                                                                                                          | Usable result                                                             |
+|--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
+| M1 Foundations     | Pinned card database, Fabrary deck import from the card list txt, the decklist registration pdf or both (main/sideboard inferred from the decklist registration pdf), deck store with migrations, CC decklist validation                                          | Decks load and validate                                                   |
+| M2 Matchups        | All rule types, tags and rankings, core lock, resolution, flags with acknowledge, turn order, statuses, one-time Fabrary matchup import (decklist registration pdf) as concrete swaps                                                                             | Plans can be built and checked in the UI                                  |
+| M3 PDF             | Full-notes and compact versions, shrink-to-fit                                                                                                                                                                                                                    | First tournament use                                                      |
+| M4 Silver Age      | SAGE and Living Legend format rules, copy limits and legality checks (an illegal hero's matchup is flagged)                                                                                                                                                       | SAGE and LL decks supported; archiving and season sit-outs arrive with M5 |
+| M5 Change handling | Outcome-based review for syncs with Follow and Preserve, breaks and fixes, new-hero suggestions, automatic archiving for Living Legend, bans and SAGE season sit-outs, forked decks                                                                               | Deck edits and meta shifts are cheap                                      |
+| M6 Suggestions     | Rule suggestions from patterns (including after import), turn-order suggestions                                                                                                                                                                                   | Plans get smarter over time                                               |
+| v2                 | Meta data from fablazing to suggest opponent tags and sideboard inclusions; fabtcg.com import                                                                                                                                                                     |                                                                           |
+| Later              | Sharing with other players; a hosted web app (FastAPI or Django); live Fabrary sync and writing back to Fabrary if the developer agrees; separate plans per turn order, per opponent deck type and per opponent player; matchups that target a class or archetype |                                                                           |
 
 ## Open questions
 
@@ -632,7 +638,7 @@ review arrives in M5.
   which carries the same changes (as +/− lines against the default), turn order, size and notes.
 * \[x] Does the card database track Silver Age legality, bans and season sit-outs, or is an override file needed?
   The community data set does, but lags behind (v8.2.0 has the SAGE heroes backwards). Since the legality build,
-  legality and bans for CC and SAGE are built at setup from LSS's card legality policy pages (with the card data
+  legality and bans for CC, SAGE and LL are built at setup from LSS's card legality policy pages (with the card data
   from the official card vault's CSV). The page lists benched heroes in their own table (kept apart in
   `legality.json`), but cards show them as SAGE banned, as the earlier vault snapshot did. A local override
   file (built, `data/legality_overrides.toml`) wins over the result (see `docs/card_data.md`).

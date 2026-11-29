@@ -16,6 +16,11 @@ from fab_sideboard_companion.domain.enums import (
 from fab_sideboard_companion.domain.flags import Flag, FlagSet
 from fab_sideboard_companion.domain.loadout import Loadout
 from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.pitch_warning import (
+    DEFAULT_PITCH_WARNING,
+    ColorWarning,
+    PitchWarningSettings,
+)
 from fab_sideboard_companion.domain.rules import (
     AddCut,
     ConcreteSwap,
@@ -73,6 +78,7 @@ def resolve_for(
     rules: Sequence[Rule],
     hero: CardKey = AURORA,
     deck: DeckList | None = None,
+    pitch_warning: PitchWarningSettings = DEFAULT_PITCH_WARNING,
 ) -> tuple[ResolvedMatchup, Matchup]:
     """Resolve ``rules`` against the clean deck for ``hero``."""
     db = cc_legal_heroes(clean_card_db(card_db), AURORA.name, KANO.name)
@@ -81,7 +87,9 @@ def resolve_for(
     matchup = Matchup(hero=hero, note=NOTE)
     start = Configuration(decklist.main, CLEAN_LOADOUT)
     inputs = ResolveInputs(decklist, db, tags, tuple(rules), matchup)
-    resolved = resolve_matchup(start, inputs, fmt=Format.CC, today=TODAY)
+    resolved = resolve_matchup(
+        start, inputs, fmt=Format.CC, today=TODAY, pitch_warning=pitch_warning
+    )
     return resolved, matchup
 
 
@@ -105,6 +113,24 @@ def test_ack_holds_until_condition_changes(card_db: CardDatabase) -> None:
     (new_shift,) = changed.config.flags
     assert new_shift.fingerprint != shift.fingerprint
     assert [f.code for f in open_flags(changed, acked, ())] == [PITCH_SHIFT]
+    assert matchup_status(changed, acked, ()) is MatchupStatus.NEEDS_ATTENTION
+
+
+def test_pitch_ack_back_when_another_color_triggers(card_db: CardDatabase) -> None:
+    # One red and one yellow filler out, two blue cards in.
+    swap = rule(
+        ConcreteSwap.of({RED_A: 1, FILLERS[8]: 1}, {BLUE_SIDE: 2}),
+        rule_id=RULE_ID,
+    )
+    resolved, matchup = resolve_for(card_db, [swap])
+    (shift,) = resolved.config.flags
+    acked = matchup.replace(acknowledged_fingerprints=frozenset({shift.fingerprint}))
+    assert matchup_status(resolved, acked, ()) is MatchupStatus.READY
+    with_red = PitchWarningSettings(red=ColorWarning(enabled=True, threshold=1))
+    changed, _ = resolve_for(card_db, [swap], pitch_warning=with_red)
+    (new_shift,) = changed.config.flags
+    assert new_shift.fingerprint != shift.fingerprint
+    assert "red 24 before, 23 now" in new_shift.message
     assert matchup_status(changed, acked, ()) is MatchupStatus.NEEDS_ATTENTION
 
 

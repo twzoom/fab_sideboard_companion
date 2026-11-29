@@ -165,7 +165,7 @@ def test_status_reasons(cards: CardDatabase) -> None:
     assert mv.status_reasons(ready) == ()
     # Three cards out and none in: the match deck is too small (an error).
     bad = resolve(cards, Matchup(hero=HERO), hero_rule(ConcreteSwap.of({RED_A: 3})))
-    assert mv.status_reasons(bad) == ("1 error", "1 unacknowledged warning")
+    assert mv.status_reasons(bad) == ("1 error",)
     shift = hero_rule(ConcreteSwap.of({RED_B: 1}, {BLUE_SIDE: 1}))
     warned = resolve(cards, Matchup(hero=HERO, note=NOTE), shift)
     assert mv.status_reasons(warned) == ("1 unacknowledged warning",)

@@ -11,6 +11,7 @@ from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import FlagLevel, Format, MatchupStatus
 from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
     ConcreteSwap,
@@ -25,6 +26,7 @@ from fab_sideboard_companion.engine.deck_resolution import (
     resolve_deck,
     resolve_deck_matchup,
 )
+from fab_sideboard_companion.engine.validate import PITCH_SHIFT
 from tests.factories import (
     FILLERS,
     SIDE_FILLERS,
@@ -92,6 +94,22 @@ def test_resolve_deck_without_session(cards: CardDatabase) -> None:
     assert result.matchup == matchup
     assert result.resolved.config.match_deck[OUT] == 2
     assert result.resolved.config.match_deck[IN] == 1
+    assert result.status is MatchupStatus.READY
+
+
+def test_pitch_warning_from_inputs(cards: CardDatabase) -> None:
+    matchup = Matchup(hero=AURORA)
+    inputs = deck_inputs(cards, matchup)
+    # One red filler out, one blue card in.
+    blue = inputs.rules[0].replace(
+        actions=(ConcreteSwap.of({OUT: 1}, {SIDE_FILLERS[1]: 1}),)
+    )
+    inputs = replace(inputs, rules=(blue,))
+    (warned,) = resolve_deck(inputs, cards, today=TODAY)
+    assert [f.code for f in warned.open_flags] == [PITCH_SHIFT]
+    off = replace(inputs, pitch_warning=PitchWarningSettings(enabled=False))
+    (result,) = resolve_deck(off, cards, today=TODAY)
+    assert PITCH_SHIFT not in {f.code for f in result.resolved.config.flags}
     assert result.status is MatchupStatus.READY
 
 

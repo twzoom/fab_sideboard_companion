@@ -11,8 +11,9 @@ helpers are public so each check is testable alone. Flag codes (all under
   other count.
 * ``OVER_DECKLIST`` (error): a match-deck card or loadout item with more copies
   than the decklist holds.
-* ``PITCH_SHIFT`` (warning): any pitch group's share of the match deck differs
-  from the default configuration's (owner decision 2026-11-20).
+* ``PITCH_SHIFT`` (warning): the match deck's count of an enabled color differs
+  from the default configuration's by at least that color's threshold
+  (``domain.pitch_warning``); one flag for all triggering colors.
 
 The deck-level checks it reuses (``formats.validate``) keep their own codes:
 ``deck.too_many_copies``, ``deck.too_many_restricted``,
@@ -37,6 +38,7 @@ from fab_sideboard_companion.domain.loadout import (
     empty_slot_flags,
     validate,
 )
+from fab_sideboard_companion.domain.pitch_warning import DEFAULT_PITCH_WARNING
 from fab_sideboard_companion.engine.config import Configuration
 from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.formats.validate import (
@@ -54,6 +56,10 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import Card, CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import Format
+    from fab_sideboard_companion.domain.pitch_warning import (
+        ColorWarning,
+        PitchWarningSettings,
+    )
     from fab_sideboard_companion.formats.rules import FormatRules
 
 MATCH_DECK_TOO_SMALL = "matchup.match_deck_too_small"
@@ -135,43 +141,45 @@ def pitch_curve(match_deck: Mapping[CardKey, int]) -> dict[Pitch, int]:
     return dict(curve)
 
 
-def _share_text(curve: Mapping[Pitch, int], total: int) -> str:
-    return ", ".join(
-        f"{p.name.lower()} {curve[p]} ({curve[p] * 100 / total:.1f}%)"
-        for p in Pitch
-        if curve.get(p, 0) > 0
-    )
+def _triggers(change: int, color: ColorWarning | None) -> bool:
+    return color is not None and color.enabled and abs(change) >= color.threshold
 
 
 def pitch_shift_flag(
-    before: Mapping[Pitch, int], after: Mapping[Pitch, int]
+    before: Mapping[Pitch, int],
+    after: Mapping[Pitch, int],
+    settings: PitchWarningSettings,
 ) -> Flag | None:
-    """Return a ``PITCH_SHIFT`` warning if any pitch group's share changed.
+    """Return a ``PITCH_SHIFT`` warning if an enabled color's count changed enough.
 
-    Shares are each group's count over the curve's total, compared exactly
-    (cross-multiplied counts, no floats). With an empty curve on either side
-    there is nothing to compare (the size error covers it). The condition
-    holds both curves' counts per pitch value (groups with no cards on both
-    sides left out), so an acknowledgment lasts until the curve changes.
+    A color triggers when its count differs, up or down, by at least its
+    threshold; white and purple never do, and with ``settings.enabled`` false
+    nothing does. One warning lists every triggering color in pitch order. The
+    condition holds only those colors' counts per pitch value, so an
+    acknowledgment lasts until a triggering count changes or another color
+    starts or stops triggering.
     """
-    total_before = sum(before.values())
-    total_after = sum(after.values())
-    if total_before == 0 or total_after == 0:
+    if not settings.enabled:
         return None
-    groups = [p for p in Pitch if before.get(p, 0) or after.get(p, 0)]
-    if all(
-        before.get(p, 0) * total_after == after.get(p, 0) * total_before for p in groups
-    ):
+    colors = [
+        p
+        for p in Pitch
+        if _triggers(after.get(p, 0) - before.get(p, 0), settings.for_pitch(p))
+    ]
+    if not colors:
         return None
+    changes = "; ".join(
+        f"{p.name.lower()} {before.get(p, 0)} before, {after.get(p, 0)} now"
+        for p in colors
+    )
     return Flag.create(
         FlagLevel.WARNING,
         PITCH_SHIFT,
-        f"Pitch curve changed: {_share_text(before, total_before)} before, "
-        f"{_share_text(after, total_after)} now",
+        f"Pitch counts changed: {changes}",
         PITCH_SUBJECT,
         condition={
-            "before": {int(p): before.get(p, 0) for p in groups},
-            "after": {int(p): after.get(p, 0) for p in groups},
+            "before": {int(p): before.get(p, 0) for p in colors},
+            "after": {int(p): after.get(p, 0) for p in colors},
         },
     )
 
@@ -223,6 +231,7 @@ class ValidationInputs:
     cards: CardDatabase
     fmt: Format
     today: dt.date
+    pitch_warning: PitchWarningSettings = DEFAULT_PITCH_WARNING
 
 
 def _over_decklist_flags(
@@ -268,7 +277,8 @@ def validate_matchup(
     against ``default_loadout + side_equipment``), the loadout
     (``loadout.validate`` errors; ``empty_slot_flags`` with the pool of default
     loadout plus ``side_equipment``), legality and bans, unreleased cards
-    (subject ``"match deck"``) and the pitch curve. Copy limit, restricted,
+    (subject ``"match deck"``) and the pitch counts
+    (``inputs.pitch_warning``). Copy limit, restricted,
     legality and unreleased checks cover the match-deck cards and the loadout items, not the
     hero. The start configuration's empty-slot, unused-quiver and
     spare-modular warnings (main-equipment pool) are replaced, never kept
@@ -299,7 +309,11 @@ def validate_matchup(
     )
     if unreleased is not None:
         flags.append(unreleased)
-    shift = pitch_shift_flag(pitch_curve(default.match_deck), pitch_curve(match_deck))
+    shift = pitch_shift_flag(
+        pitch_curve(default.match_deck),
+        pitch_curve(match_deck),
+        inputs.pitch_warning,
+    )
     if shift is not None:
         flags.append(shift)
     kept = FlagSet(f for f in config.flags if f.code not in _START_LOADOUT_WARNINGS)

@@ -60,7 +60,7 @@ allowed.
 all refer to cards by name plus pitch. Pitch values are 1 (red), 2 (yellow) and 3 (blue), plus one purple card that
 pitches for 4. Cards without pitch, like most equipment and weapons and some deck cards, get pitch 0 ("white") and are
 shown by name alone. White is an ordinary pitch value everywhere: "same pitch" in fixes, and its own group
-in the pitch curve.
+in the pitch curve. White and purple never raise the pitch warning.
 
 **What the counts include.** Decklist totals include deck cards, equipment, weapons and Demi-Heroes. Match-deck counts
 include deck cards only: Mechanologist action equipment and cards that flip into a Demi-Hero count; equipment and
@@ -241,6 +241,11 @@ dots can be drawn (option lists) the text form is used. Dots appear only in card
 loadout lines, split editor); errors, warnings, deck checks, import problems and split notes always keep the pitch words
 ("Sink Below (red)"), so a message reads the same whatever the setting (owner decision 2026-11-14).
 
+**Pitch warning (app setting).** A global switch (default on), and for red, yellow and blue each a switch and a
+threshold in cards (at least 1). By default only blue is on and every threshold is 1. White (pitchless) and purple have
+no setting and never raise the warning. The settings are app-wide, saved in the deck library file, and apply to every
+deck and matchup at once.
+
 **Other import sources.** The official fabtcg.com decklists come in v2.
 
 ## Tags
@@ -331,7 +336,7 @@ Every action is checked before it's applied, so nothing is ever undone later in 
 | Level   | Examples                                                                                                                                                                                                                                              | Effect                                                                                                  |
 |---------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
 | Error   | Match deck under 60 in CC or LL or not 40 in SAGE; over a copy limit; more than 1 copy of a restricted card; illegal or banned card; loadout over its slots; a rule that can't fully apply; an opponent hero not legal or banned in the deck's format | Blocks Ready until fixed                                                                                |
-| Warning | Over 60 in CC or LL; rules stacking on one card or tag; a skipped cut of a core card; any change in the pitch curve (share of each pitch group)                                                                                                       | Blocks Ready until fixed or acknowledged. An acknowledgment holds until the condition behind it changes |
+| Warning | Over 60 in CC or LL; rules stacking on one card or tag; a skipped cut of a core card; an enabled color's count changed by at least its threshold                                                                                                      | Blocks Ready until fixed or acknowledged. An acknowledgment holds until the condition behind it changes |
 | Info    | Suggestions (rules, turn order, new sideboard cards); a general rule action skipped in this matchup                                                                                                                                                   | Never blocks                                                                                            |
 
 * Marking a matchup as fat deck (CC and LL) is how you acknowledge the over-60 warning; fat-deck matchups print their
@@ -352,7 +357,9 @@ Every action is checked before it's applied, so nothing is ever undone later in 
 * Loadout: at most one item per head, chest, arms and legs; hands hold one two-handed weapon or up to two one-handed or
   off-hand items; only items in the decklist.
 * Legality and bans in the deck's format.
-* Pitch curve before and after, with a warning on any change (the share of each pitch group in the match deck).
+* Pitch counts against the default configuration: an enabled color (see "Pitch warning (app setting)") warns when its
+  card count in the match deck differs, up or down, by at least its threshold. One combined warning lists every
+  triggering color with its counts before and after; white and purple never raise it.
 
 ## Change handling
 

@@ -412,6 +412,23 @@ def test_changed_products_update_a_date() -> None:
     }
 
 
+def test_changed_products_read_past_the_newest_cached_change() -> None:
+    """A change just older than the cache's newest one, on page 2, is merged."""
+    within = _day(0) - dt.timedelta(hours=12)
+    late = _day(0) - dt.timedelta(hours=18)
+    get = ProductsGet(
+        {
+            CHANGED_URL: _page(
+                [_OLD[0], _entry("b", "Beta", "2021-01-01", within)], 3, CHANGED_2
+            ),
+            CHANGED_2: _page([_entry("c", "Gamma", "2027-03-01", late)], 3),
+        }
+    )
+    merged = fetch_cards.fetch_changed_products(get, _cache(_OLD), Sleeps())
+    assert get.urls == [CHANGED_URL, CHANGED_2]
+    assert _names_and_dates(merged)["Gamma"] == dt.date(2027, 3, 1)
+
+
 @pytest.mark.parametrize(
     "pages",
     [

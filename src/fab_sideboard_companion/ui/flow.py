@@ -59,6 +59,7 @@ def pick() -> None:
     if parsed is None:
         state.go(Page.IMPORT)
         return
+    state.drop_choice_widgets()
     target = services.pick_target(parsed, state.open_deck_id())
     if isinstance(target, DeckChoice):
         state.put(state.CHOICE, target)

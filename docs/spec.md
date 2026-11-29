@@ -128,6 +128,25 @@ either list never print on the PDF.
 * A pending sync is shown on the deck, not as a matchup status: matchups keep resolving against the last approved deck
   version until the sync review is done.
 * Deleting a matchup is always an explicit action; the tool never deletes one on its own.
+* The matchup list, Not started, Unreleased and the matchup page name heroes as under "Hero names" and sort by that
+  label (Unreleased by release date first). The page shows the full name under its title when the label differs.
+  Filtering the heroes also finds them by full name.
+
+### Hero names
+
+An opponent hero is labeled by its nickname, else its short name, else its full name; stored data keeps hero identity
+by full card name. The short name is the moniker (the part before the comma), or the first word of a comma-less name
+(Dorinthea, Dash, Kassai, Gravy); Data Doll MKII and Dr. Mortimer keep the whole name, and Professor Teklovossen is
+Teklovossen. It is ambiguous, so the full name shows, when another released hero legal in the deck's format shares it
+(unreleased heroes don't count against released ones, with no exception: an unreleased "Kassai" and a released
+"Kassai, ..." may both read "Kassai" until the release date; for an unreleased hero all others count) or when it is
+another hero's nickname. A hero not legal in the format, banned or gone from the card data is never shortened.
+
+Nicknames are app-wide: any hero can get one, and it can be changed or removed, on the "Hero nicknames" page (opened
+from the sidebar's Settings, with or without an open deck; every change saves at once). It is refused when it equals
+(case-insensitive) another hero's nickname, full name or short name. Prefilled: "Arakni, Marionette" = Mario,
+"Arakni, Huntsman" = Huntsman, "Arakni, 5L!p3d 7hRu 7h3 cR4X" = Slippy. The spelling "Arakni, 5L!p3d 7hRu 73h cR4X"
+is a card-data mistake for the same card: both count as one hero.
 
 ## Deck import \& sync
 
@@ -486,8 +505,8 @@ against a hero not legal or banned in the deck's format are left out, and nothin
 
 **Each matchup shows**, in this order
 
-* Opponent hero name as the heading, matchups sorted alphabetically. A Needs attention matchup has a NEEDS ATTENTION
-  marker after the name (an option, on by default).
+* Opponent hero's name per "Hero names" as the heading, matchups sorted alphabetically by it. A Needs attention
+  matchup has a NEEDS ATTENTION marker after the name (an option, on by default).
 * Turn order (First / Second), and the match-deck size for fat-deck matchups (Silver Age: only when the match deck
   isn't 40).
 * The changes, one per line, each starting with + or − (no "In" / "Out" labels): added equipment and weapons, added
@@ -505,8 +524,8 @@ Matchups flow in columns, as many per page as fit.
 * **Keeping matchups together.** A matchup moves whole to the next column or page. Only one longer than a whole column
   splits: it fills the rest of the current column and continues in the next.
 
-Pitch is printed as words or as colored dots. Each page has a small footer with the deck name, your hero, the print
-date and page numbers (it can be switched off).
+Pitch is printed as words or as colored dots. Each page has a small footer with the deck name, your hero (named per
+"Hero names"), the print date and page numbers (it can be switched off).
 
 Adjustable settings: base font size, minimum font size, column count, margins, page size (Letter, the default, or A4),
 which fields appear, pitch display, the NEEDS ATTENTION marker and the footer.

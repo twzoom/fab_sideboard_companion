@@ -15,6 +15,7 @@ from fab_sideboard_companion.domain.enums import (
     TurnOrder,
 )
 from fab_sideboard_companion.domain.flags import Flag
+from fab_sideboard_companion.domain.hero_names import HeroNamer, HeroNicknames
 from fab_sideboard_companion.domain.loadout import (
     DerivedLoadout,
     Loadout,
@@ -122,14 +123,20 @@ def test_list_row_changes_and_default_turn_order(cards: CardDatabase) -> None:
         ZoneChange(zone=EquipZone.HEAD, item=SPARE_HEAD),
     )
     result = resolve(cards, Matchup(hero=HERO, note=f"{NOTE}\nThen race."), rule)
-    row = mv.list_row(result, TurnOrder.SECOND)
+    row = mv.list_row(result, TurnOrder.SECOND, "Aurora")
     assert row.changes == "-3 +2 · head"
     assert row.turn_order == "Second (default)"
     assert (row.hero, row.note) == ("Aurora, Shooting Star", f"{NOTE} …")
 
     plain = resolve(cards, Matchup(hero=HERO, turn_order=TurnOrder.FIRST))
-    row = mv.list_row(plain, TurnOrder.SECOND)
+    row = mv.list_row(plain, TurnOrder.SECOND, "Aurora")
     assert (row.changes, row.turn_order, row.note) == ("-", "First", "-")
+
+
+def test_list_row_label(cards: CardDatabase) -> None:
+    result = resolve(cards, Matchup(hero=HERO))
+    row = mv.list_row(result, TurnOrder.FIRST, "Sparky")
+    assert (row.hero, row.label) == (HERO.name, "Sparky")
 
 
 @pytest.mark.parametrize(
@@ -341,17 +348,37 @@ def test_rule_rows_disabled_flags(cards: CardDatabase) -> None:
 
 
 def test_filter_heroes_case_insensitive() -> None:
-    names = ["Bravo, Star of the Show", "Kayo, Armed and Dangerous", "Bolfar"]
-    assert mv.filter_heroes(names, "BRAVO") == ("Bravo, Star of the Show",)
-    assert mv.filter_heroes(names, " bo ") == ("Bolfar",)
-    assert mv.filter_heroes(names, "") == tuple(names)
-    assert mv.filter_heroes(names, "zzz") == ()
+    entries = [
+        mv.HeroEntry(name, name)
+        for name in (
+            "Bravo, Star of the Show",
+            "Kayo, Armed and Dangerous",
+            "Bolfar",
+        )
+    ]
+    assert mv.filter_heroes(entries, "BRAVO") == (entries[0],)
+    assert mv.filter_heroes(entries, " bo ") == (entries[2],)
+    assert mv.filter_heroes(entries, "") == tuple(entries)
+    assert mv.filter_heroes(entries, "zzz") == ()
+
+
+def test_filter_finds_full_name_and_label() -> None:
+    mario = mv.HeroEntry("Arakni, Marionette", "Mario Bros")
+    kano = mv.HeroEntry("Kano", "Kano")
+    entries = (mario, kano)
+    assert mv.filter_heroes(entries, " BROS ") == (mario,)
+    assert mv.filter_heroes(entries, "marionette") == (mario,)
+    assert mv.filter_heroes(entries, "arakni, m") == (mario,)
 
 
 def _hero(name: str, release_date: dt.date | None) -> Card:
     return make_card(
         name, Pitch.WHITE, types=frozenset({"hero"}), release_date=release_date
     )
+
+
+def _namer(heroes: list[Card], nicknames: dict[str, str] | None = None) -> HeroNamer:
+    return HeroNamer(heroes, HeroNicknames(nicknames or {}), TODAY)
 
 
 def test_split_by_release() -> None:
@@ -366,26 +393,54 @@ def test_split_by_release() -> None:
         _hero("Undated A", None),
         _hero("Soon A", soon),
     ]
-    released, unreleased = mv.split_by_release(heroes, TODAY)
-    assert released == ("Abe", "Zed")
+    released, unreleased = mv.split_by_release(heroes, TODAY, _namer(heroes))
+    assert released == (mv.HeroEntry("Abe", "Abe"), mv.HeroEntry("Zed", "Zed"))
     assert unreleased == (
-        mv.UnreleasedHero("Soon A", soon),
-        mv.UnreleasedHero("Soon B", soon),
-        mv.UnreleasedHero("Later", later),
-        mv.UnreleasedHero("Undated A", None),
-        mv.UnreleasedHero("Undated B", None),
+        mv.UnreleasedHero("Soon A", "Soon A", soon),
+        mv.UnreleasedHero("Soon B", "Soon B", soon),
+        mv.UnreleasedHero("Later", "Later", later),
+        mv.UnreleasedHero("Undated A", "Undated A", None),
+        mv.UnreleasedHero("Undated B", "Undated B", None),
+    )
+
+
+def test_split_by_release_labels_and_order() -> None:
+    soon = TODAY + dt.timedelta(days=5)
+    later = TODAY + dt.timedelta(days=30)
+    heroes = [
+        _hero("Abe, First", TODAY),
+        _hero("Kay, Two", TODAY),
+        _hero("Zed, Last", TODAY),
+        _hero("Kay, One", TODAY),
+        _hero("Bea, Soon", soon),
+        _hero("Cal, Soon", soon),
+        _hero("Ada, Later", later),
+    ]
+    namer = _namer(heroes, {"Abe, First": "Yoyo", "Bea, Soon": "dune"})
+    released, unreleased = mv.split_by_release(heroes, TODAY, namer)
+    assert released == (
+        mv.HeroEntry("Kay, One", "Kay, One"),
+        mv.HeroEntry("Kay, Two", "Kay, Two"),
+        mv.HeroEntry("Abe, First", "Yoyo"),
+        mv.HeroEntry("Zed, Last", "Zed"),
+    )
+    assert unreleased == (
+        mv.UnreleasedHero("Cal, Soon", "Cal", soon),
+        mv.UnreleasedHero("Bea, Soon", "dune", soon),
+        mv.UnreleasedHero("Ada, Later", "Ada", later),
     )
 
 
 def test_split_by_release_on_release_day() -> None:
     tomorrow = TODAY + dt.timedelta(days=1)
     heroes = [_hero("Today", TODAY), _hero("Tomorrow", tomorrow)]
-    released, unreleased = mv.split_by_release(heroes, TODAY)
-    assert released == ("Today",)
-    assert unreleased == (mv.UnreleasedHero("Tomorrow", tomorrow),)
+    released, unreleased = mv.split_by_release(heroes, TODAY, _namer(heroes))
+    assert released == (mv.HeroEntry("Today", "Today"),)
+    assert unreleased == (mv.UnreleasedHero("Tomorrow", "Tomorrow", tomorrow),)
 
 
 def test_unreleased_date_text() -> None:
-    dated = mv.UnreleasedHero("Dated", dt.date(2027, 1, 1))
+    dated = mv.UnreleasedHero("Dated", "Dated", dt.date(2027, 1, 1))
     assert dated.date_text == "Releases 2027-01-01"
-    assert mv.UnreleasedHero("Undated", None).date_text == "Release date unknown"
+    undated = mv.UnreleasedHero("Undated", "Undated", None)
+    assert undated.date_text == "Release date unknown"

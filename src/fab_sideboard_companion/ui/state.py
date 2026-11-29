@@ -21,6 +21,7 @@ from fab_sideboard_companion.ui.rule_views import EditorState
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.hero_names import HeroNicknames
     from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
     from fab_sideboard_companion.pdf.settings import PdfSettings
     from fab_sideboard_companion.ui.card_update_views import FetchOutcome
@@ -42,6 +43,8 @@ class Page(StrEnum):
     """The page of one matchup of the open deck (#20)."""
     PDF_EXPORT = "pdf_export"
     """The PDF export page of the open deck (#23)."""
+    HERO_NICKNAMES = "hero_nicknames"
+    """The app-wide "Hero nicknames" page (#96)."""
 
 
 class Flash(StrEnum):
@@ -68,6 +71,7 @@ class GeneratedPdf:
     deck_id: int
     settings: PdfSettings
     pitch_warning: PitchWarningSettings
+    nicknames: HeroNicknames
 
 
 PAGE = "page"
@@ -123,6 +127,12 @@ PDF_ERROR = "pdf_error"
 """A refused export setting's message, shown once."""
 PDF_STATS_ERROR = "pdf_stats_error"
 """A refused statistic list change's message, shown once."""
+NICKNAME_PAGE_PREFIX = "nick_"
+"""Prefix of the nicknames page's widget and state keys (dropped with the page)."""
+NICKNAME_ERROR = "nick_error"
+"""A refused nickname's message, shown once."""
+NICKNAME_RETURN = "nick_return"
+"""The ``Page`` that "Back" on the nicknames page returns to."""
 OPP_RENAMING = "opp_renaming"
 """The opponent tag whose rename form is open, ``None`` for none."""
 OPP_RENAME_ERROR = "opp_rename_error"
@@ -176,6 +186,14 @@ MATCHUP_CONFIRM_ERROR = "matchup_confirm_error"
 MATCHUP_UPLOAD_VERSION = "matchup_upload_version"
 MATCHUP_WIDGET_PREFIX = "mi_"
 
+CHOICE_ANSWER = "choice_answer"
+"""The target page's radio (new deck or sync)."""
+CHOICE_DECK = "choice_deck"
+"""The target page's deck selectbox."""
+CHOICE_FORMAT = "choice_format"
+"""The target page's "Format" selectbox."""
+_CHOICE_WIDGETS = (CHOICE_ANSWER, CHOICE_DECK, CHOICE_FORMAT)
+
 _MATCHUP_KEYS = (
     MATCHUP_STAGE,
     MATCHUP_PARSED,
@@ -202,6 +220,7 @@ _FLOW_KEYS = (
     SPLIT_CHOICE,
     FORMAT_STEP,
     FORMAT_CHOICE,
+    *_CHOICE_WIDGETS,
 )
 
 
@@ -244,6 +263,7 @@ def open_deck(deck_id: int | None) -> None:
     drop_rule_editor()
     drop_matchup_page()
     drop_pdf_page()
+    drop_nickname_page()
     for key in [k for k in st.session_state if str(k).startswith(_TAG_PREFIXES)]:
         st.session_state.pop(key, None)
     go(Page.HOME)
@@ -314,6 +334,48 @@ def open_export() -> None:
     go(Page.PDF_EXPORT)
 
 
+def drop_nickname_page() -> None:
+    """Forget the nicknames page: every ``nick_`` key."""
+    for key in [k for k in st.session_state if str(k).startswith(NICKNAME_PAGE_PREFIX)]:
+        st.session_state.pop(key, None)
+
+
+def open_nicknames() -> None:
+    """Show the nicknames page, remembering the page "Back" returns to."""
+    current = page()
+    if current is not Page.HERO_NICKNAMES:
+        drop_nickname_page()
+        put(NICKNAME_RETURN, current)
+    go(Page.HERO_NICKNAMES)
+
+
+def close_nicknames() -> None:
+    """Leave the nicknames page for the one it was opened from."""
+    target = Page(str(get(NICKNAME_RETURN, Page.HOME)))
+    drop_nickname_page()
+    go(target)
+
+
+def keep_import_widgets() -> None:
+    """Keep the import flows' typed values while their page is not drawn.
+
+    Streamlit forgets the state of a widget a run doesn't draw; writing a value
+    back keeps it. These are the pasted card list txt, the target page's picks and
+    the matchup import's hero picks, which are stored nowhere else.
+    """
+    heroes = f"{MATCHUP_WIDGET_PREFIX}heroes_"
+    kept = (IMPORT_TEXT, *_CHOICE_WIDGETS)
+    for key in list(st.session_state):
+        if str(key) in kept or str(key).startswith(heroes):
+            st.session_state[key] = st.session_state[key]
+
+
+def drop_choice_widgets() -> None:
+    """Forget the target page's picks: it starts from the preselection again."""
+    for key in _CHOICE_WIDGETS:
+        st.session_state.pop(key, None)
+
+
 def generated_pdf() -> GeneratedPdf | None:
     """Return the PDF made on this visit of the export page."""
     return _typed(PDF_RESULT, GeneratedPdf)
@@ -339,6 +401,7 @@ def drop_flow() -> None:
     drop_rule_editor()
     drop_matchup_page()
     drop_pdf_page()
+    drop_nickname_page()
 
 
 def matchup_offer(deck_id: int) -> ParsedExports | None:

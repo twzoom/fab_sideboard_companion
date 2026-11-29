@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card, CardKey
     from fab_sideboard_companion.domain.flags import Flag
+    from fab_sideboard_companion.domain.hero_names import HeroNamer
     from fab_sideboard_companion.domain.loadout import Loadout
     from fab_sideboard_companion.domain.matchup import Matchup
     from fab_sideboard_companion.domain.rules import Rule, RulePair
@@ -151,17 +152,36 @@ def _loadout_rows(result: MatchupResult, cards: CardDatabase) -> tuple[LoadoutRo
     return tuple(rows)
 
 
-def filter_heroes(names: Iterable[str], text: str) -> tuple[str, ...]:
-    """Return the names that contain ``text`` (case-insensitive, trimmed)."""
+@dataclass(frozen=True)
+class HeroEntry:
+    """A Not started hero: ``hero`` is the full name, ``label`` what is shown."""
+
+    hero: str
+    label: str
+
+
+def filter_heroes(entries: Iterable[HeroEntry], text: str) -> tuple[HeroEntry, ...]:
+    """Return the entries whose label or full name contains ``text``.
+
+    The text is trimmed and the case ignored.
+    """
     needle = text.strip().casefold()
-    return tuple(name for name in names if needle in name.casefold())
+    return tuple(
+        entry
+        for entry in entries
+        if needle in entry.label.casefold() or needle in entry.hero.casefold()
+    )
 
 
 @dataclass(frozen=True)
 class UnreleasedHero:
-    """A row of the Unreleased list: a hero not released yet, without a matchup."""
+    """A row of the Unreleased list: a hero not released yet, without a matchup.
+
+    ``hero`` is the full name, ``label`` what is shown.
+    """
 
     hero: str
+    label: str
     release_date: dt.date | None
 
     @property
@@ -173,21 +193,27 @@ class UnreleasedHero:
 
 
 def split_by_release(
-    heroes: Iterable[Card], today: dt.date
-) -> tuple[tuple[str, ...], tuple[UnreleasedHero, ...]]:
-    """Return the released hero names, by name, and the unreleased heroes.
+    heroes: Iterable[Card], today: dt.date, namer: HeroNamer
+) -> tuple[tuple[HeroEntry, ...], tuple[UnreleasedHero, ...]]:
+    """Return the released heroes, by label, and the unreleased heroes.
 
-    Unreleased heroes are ordered by release date (unknown last), then name.
+    Unreleased heroes are ordered by release date (unknown last), then label.
     """
-    released: list[str] = []
+    released: list[HeroEntry] = []
     unreleased: list[UnreleasedHero] = []
     for card in heroes:
+        name = card.key.name
         if card.released_by(today):
-            released.append(card.key.name)
+            released.append(HeroEntry(name, namer.label(name)))
         else:
-            unreleased.append(UnreleasedHero(card.key.name, card.release_date))
-    unreleased.sort(key=lambda row: (row.release_date or dt.date.max, row.hero))
-    return tuple(sorted(released)), tuple(unreleased)
+            unreleased.append(
+                UnreleasedHero(name, namer.label(name), card.release_date)
+            )
+    released.sort(key=lambda entry: namer.sort_key(entry.hero))
+    unreleased.sort(
+        key=lambda row: (row.release_date or dt.date.max, namer.sort_key(row.hero))
+    )
+    return tuple(released), tuple(unreleased)
 
 
 # --- Status and the list row --------------------------------------------------
@@ -226,9 +252,10 @@ def note_preview(note: str) -> str:
 
 @dataclass(frozen=True)
 class MatchupRowView:
-    """One row of the Matchups tab."""
+    """One row of the Matchups tab: ``label`` is shown for the full name ``hero``."""
 
     hero: str
+    label: str
     status: MatchupStatus
     reasons: tuple[str, ...]
     turn_order: str
@@ -237,7 +264,9 @@ class MatchupRowView:
     """The note's preview (``note_preview``)."""
 
 
-def list_row(result: MatchupResult, deck_default: TurnOrder) -> MatchupRowView:
+def list_row(
+    result: MatchupResult, deck_default: TurnOrder, label: str
+) -> MatchupRowView:
     """Return the list row: "-3 +3 · head" in Changes, "-" when nothing changed."""
     ins, outs = _deck_changes(result)
     deck_part = " ".join(
@@ -255,6 +284,7 @@ def list_row(result: MatchupResult, deck_default: TurnOrder) -> MatchupRowView:
     matchup = result.matchup
     return MatchupRowView(
         hero=matchup.hero.name,
+        label=label,
         status=result.status,
         reasons=status_reasons(result),
         turn_order=turn_text(matchup.turn_order, deck_default),
@@ -268,9 +298,14 @@ class MatchupsTabView:
     """Everything the Matchups tab shows; ``message`` replaces the list."""
 
     rows: tuple[MatchupRowView, ...] = ()
-    not_started: tuple[str, ...] = ()
+    not_started: tuple[HeroEntry, ...] = ()
     unreleased: tuple[UnreleasedHero, ...] = ()
     message: str | None = None
+
+    @property
+    def not_started_names(self) -> tuple[str, ...]:
+        """Return the full names of the Not started heroes, in list order."""
+        return tuple(entry.hero for entry in self.not_started)
 
     @property
     def counts(self) -> Mapping[MatchupStatus, int]:
@@ -415,10 +450,14 @@ class MatchupPageView:
 
     ``turn_order`` is the matchup's own value (``None``: the deck default
     ``deck_turn_default`` applies); the other stored fields feed the settings.
+    ``hero`` is the full name, ``label`` what the page shows for it.
     """
 
     title: str
     hero: str
+    label: str
+    full_name: str | None = None
+    """The caption under the title; ``None`` when the label is the full name."""
     status: MatchupStatus | None = None
     reasons: tuple[str, ...] = ()
     turn_order: TurnOrder | None = None

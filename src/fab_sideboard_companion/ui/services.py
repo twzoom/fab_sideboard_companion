@@ -42,6 +42,7 @@ from fab_sideboard_companion.changes import (
 from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckListError
+from fab_sideboard_companion.domain.hero_names import HeroNamer, canonical_hero
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import Rule, RulePair, new_rule_id
 from fab_sideboard_companion.domain.tag_stats import add_stat, move_stat, remove_stat
@@ -73,6 +74,7 @@ from fab_sideboard_companion.ui import (
     card_update_views,
     export_views,
     matchup_views,
+    nickname_views,
     rule_views,
     tag_views,
     views,
@@ -115,6 +117,7 @@ if TYPE_CHECKING:
         TurnOrder,
     )
     from fab_sideboard_companion.domain.flags import Flag
+    from fab_sideboard_companion.domain.hero_names import HeroNicknames
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
     from fab_sideboard_companion.domain.tags import DeckTags
@@ -377,6 +380,48 @@ def set_pitch_warning(settings: PitchWarningSettings) -> None:
     """Save the app-wide pitch warning settings."""
     with _session() as session:
         repo.set_pitch_warning(session, settings)
+        session.commit()
+
+
+def hero_nicknames() -> HeroNicknames:
+    """Return the app-wide hero nicknames (stored in the database)."""
+    with _session() as session:
+        return repo.get_hero_nicknames(session)
+
+
+def _hero_names() -> set[str]:
+    """Return the canonical names of every hero of the card data."""
+    return {
+        canonical_hero(card.key.name)
+        for card in _cards()
+        if card.is_hero and not card.is_back_face
+    }
+
+
+def nicknames_view() -> nickname_views.NicknamesView:
+    """Return the "Hero nicknames" page's rows and hero options."""
+    return nickname_views.nicknames_view(hero_nicknames(), _hero_names())
+
+
+def set_hero_nickname(hero: str, nickname: str) -> None:
+    """Add or replace a hero's nickname.
+
+    Raises:
+        NicknameError: the nickname is refused (``HeroNicknames.with_nickname``).
+
+    """
+    heroes = _hero_names()
+    with _session() as session:
+        changed = repo.get_hero_nicknames(session).with_nickname(hero, nickname, heroes)
+        repo.set_hero_nicknames(session, changed)
+        session.commit()
+
+
+def remove_hero_nickname(hero: str) -> None:
+    """Remove a hero's nickname (it may have none)."""
+    with _session() as session:
+        changed = repo.get_hero_nicknames(session).without(hero)
+        repo.set_hero_nicknames(session, changed)
         session.commit()
 
 
@@ -1222,14 +1267,20 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
             return matchup_views.MatchupsTabView(message=matchup_views.CHOICE_MESSAGE)
         except DeckListError, UnknownCardError, repo.NoDeckVersionError:
             return None
+        namer = _hero_namer(session, deck.format, cards)
         rows = tuple(
             sorted(
-                (matchup_views.list_row(result, default) for result in results),
-                key=lambda row: row.hero,
+                (
+                    matchup_views.list_row(
+                        result, default, namer.label(result.matchup.hero.name)
+                    )
+                    for result in results
+                ),
+                key=lambda row: namer.sort_key(row.hero),
             )
         )
         released, unreleased = matchup_views.split_by_release(
-            not_started(session, deck_id, cards), today()
+            not_started(session, deck_id, cards), today(), namer
         )
         if not repo.get_show_unreleased(session):
             unreleased = ()
@@ -1251,16 +1302,22 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
     key = CardKey(hero)
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        title = f"{deck.name} vs. {hero}"
         if plans.get_matchup(session, deck, key) is None:
             msg = f"Deck {deck_id} has no matchup against {hero!r}"
             raise plans.MatchupNotFoundError(msg)
+        shown = _hero_namer(session, deck.format, cards).label(hero)
+        title = f"{deck.name} vs. {shown}"
+        full_name = hero if shown != hero else None
         default = deck.turn_order_default
         try:
             result = resolve_matchup(session, deck_id, key, cards, today=today())
         except LoadoutChoiceNeededError:
             return matchup_views.MatchupPageView(
-                title, hero, message=matchup_views.CHOICE_MESSAGE
+                title,
+                hero,
+                shown,
+                full_name,
+                message=matchup_views.CHOICE_MESSAGE,
             )
         except DeckListError, UnknownCardError, repo.NoDeckVersionError:
             return None
@@ -1270,6 +1327,8 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
     return matchup_views.MatchupPageView(
         title=title,
         hero=hero,
+        label=shown,
+        full_name=full_name,
         status=result.status,
         reasons=matchup_views.status_reasons(result),
         turn_order=matchup.turn_order,
@@ -1297,6 +1356,11 @@ class _Printed(NamedTuple):
     """The matchups the sheets leave out, with the reason."""
 
 
+def _hero_namer(session: Session, fmt: Format, cards: CardDatabase) -> HeroNamer:
+    """Return today's labels for the heroes of ``fmt``, with the stored nicknames."""
+    return HeroNamer(cards.heroes(fmt), repo.get_hero_nicknames(session), today())
+
+
 def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | None:
     """Return what prints now, resolved fresh.
 
@@ -1312,6 +1376,7 @@ def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | No
             deck_default=deck.turn_order_default,
             cards=cards,
             stat_tags=stat_tags,
+            names=_hero_namer(session, deck.format, cards),
         )
         skipped = left_out(results, fmt=deck.format, cards=cards)
         return _Printed(sheets, stat_tags=stat_tags, left_out=skipped)
@@ -1362,7 +1427,8 @@ def export_pdf(deck_id: int, settings: PdfSettings) -> export_views.ExportResult
     cards = _cards()
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        info = PrintInfo(deck.name, deck.hero_name, today())
+        namer = _hero_namer(session, deck.format, cards)
+        info = PrintInfo(deck.name, namer.label(deck.hero_name), today())
         found = _printed(session, deck, cards)
     if found is None:
         raise ValueError(export_views.UNREADABLE_MESSAGE)

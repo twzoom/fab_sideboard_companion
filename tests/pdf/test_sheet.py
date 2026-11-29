@@ -1,5 +1,6 @@
 """Tests for the sheet view model (``pdf/sheet.py``)."""
 
+import datetime as dt
 from typing import TYPE_CHECKING
 
 import pytest
@@ -12,6 +13,7 @@ from fab_sideboard_companion.domain.enums import (
     Pitch,
     TurnOrder,
 )
+from fab_sideboard_companion.domain.hero_names import HeroNamer, HeroNicknames
 from fab_sideboard_companion.domain.icons import icon_for
 from fab_sideboard_companion.domain.loadout import Loadout
 from fab_sideboard_companion.domain.matchup import Matchup
@@ -42,6 +44,7 @@ from tests.factories import (
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+TODAY = dt.date(2026, 11, 28)
 HERO = CardKey("Bravo, Star of the Show")
 RED_A, RED_B = FILLERS[:2]
 RED_SIDE = SIDE_FILLERS[0]
@@ -117,6 +120,45 @@ def test_sheet_sorting_and_exclusion() -> None:
         cards=db,
     )
     assert [found.hero for found in sheets] == ["alpha", "Beta", "Zed"]
+
+
+def _named(
+    names: tuple[str, ...], nicknames: Mapping[str, str] | None = None
+) -> tuple[str, ...]:
+    """Return the headings of matchups against ``names``, labeled by a namer."""
+    heroes = [make_card(name, Pitch.WHITE, types=frozenset({"hero"})) for name in names]
+    namer = None
+    if nicknames is not None:
+        namer = HeroNamer(heroes, HeroNicknames(nicknames), TODAY)
+    sheets = build_sheets(
+        [result(Matchup(hero=card.key)) for card in heroes],
+        fmt=Format.CC,
+        deck_default=TurnOrder.FIRST,
+        cards=CardDatabase({card.key: card for card in heroes}),
+        names=namer,
+    )
+    return tuple(found.hero for found in sheets)
+
+
+def test_sheet_heading_uses_label() -> None:
+    heroes = ("Azalea, Ace", "Bravo, Showstopper", "Bravo, Star", "Kano, Adept")
+    assert _named(heroes, {"Kano, Adept": "Wizard"}) == (
+        "Azalea",
+        "Bravo, Showstopper",
+        "Bravo, Star",
+        "Wizard",
+    )
+
+
+def test_sheets_sorted_by_label() -> None:
+    heroes = ("Azalea, Ace", "Dash, Inventor", "Kano, Adept")
+    nicknames = {"Azalea, Ace": "zed", "Kano, Adept": "Bolt"}
+    assert _named(heroes, nicknames) == ("Bolt", "Dash", "zed")
+
+
+def test_without_namer_full_names() -> None:
+    heroes = ("Kano, Adept", "Azalea, Ace")
+    assert _named(heroes) == ("Azalea, Ace", "Kano, Adept")
 
 
 def test_sheet_changes_and_equipment(cards: CardDatabase) -> None:

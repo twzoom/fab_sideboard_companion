@@ -2,7 +2,8 @@
 
 Also the app-wide settings (``get_pitch_display`` / ``set_pitch_display``,
 ``get_print_needs_attention`` / ``set_print_needs_attention``,
-``get_pitch_warning`` / ``set_pitch_warning`` and
+``get_pitch_warning`` / ``set_pitch_warning``,
+``get_hero_nicknames`` / ``set_hero_nicknames`` and
 ``get_pdf_layout`` / ``set_pdf_layout`` / ``delete_pdf_layout``).
 
 Every function takes the ``Session`` first and never commits: the caller owns
@@ -34,6 +35,10 @@ from fab_sideboard_companion.domain.deck_id import is_deck_id
 from fab_sideboard_companion.domain.decklist import DeckZone, zone_problem
 from fab_sideboard_companion.domain.enums import FlagLevel, Pitch, PitchDisplay
 from fab_sideboard_companion.domain.flags import Flag
+from fab_sideboard_companion.domain.hero_names import (
+    DEFAULT_HERO_NICKNAMES,
+    HeroNicknames,
+)
 from fab_sideboard_companion.domain.pitch_warning import (
     DEFAULT_PITCH_WARNING,
     PitchWarningSettings,
@@ -84,6 +89,9 @@ PDF_LAYOUT_SETTING = "pdf_layout"
 
 PITCH_WARNING_SETTING = "pitch_warning"
 """``AppSetting.name`` of the pitch warning settings (JSON)."""
+
+HERO_NICKNAMES_SETTING = "hero_nicknames"
+"""``AppSetting.name`` of the hero nicknames (JSON)."""
 
 CARD_NOT_IN_DATA = "deck.card_not_in_data"
 """Error code: a stored card is missing from the card data."""
@@ -742,6 +750,36 @@ def set_pitch_warning(session: Session, settings: PitchWarningSettings) -> None:
         msg = f"settings must be PitchWarningSettings, got {settings!r}"
         raise TypeError(msg)
     _set_setting(session, PITCH_WARNING_SETTING, settings.to_json())
+
+
+def get_hero_nicknames(session: Session) -> HeroNicknames:
+    """Return the hero nicknames; the prefilled ones until others are saved.
+
+    The saved list is the whole list (a removed prefill stays removed). An
+    unreadable stored value is logged and read as the default: it is a display
+    choice only.
+    """
+    stored = _setting(session, HERO_NICKNAMES_SETTING)
+    if stored is None:
+        return DEFAULT_HERO_NICKNAMES
+    try:
+        return HeroNicknames.from_json(stored)
+    except ValueError:
+        _LOG.warning("Unreadable hero nicknames setting %r, using defaults", stored)
+        return DEFAULT_HERO_NICKNAMES
+
+
+def set_hero_nicknames(session: Session, nicknames: HeroNicknames) -> None:
+    """Store the hero nicknames (app-wide); flush, never commit.
+
+    Raises:
+        TypeError: ``nicknames`` is not a ``HeroNicknames``.
+
+    """
+    if not isinstance(nicknames, HeroNicknames):
+        msg = f"nicknames must be HeroNicknames, got {nicknames!r}"
+        raise TypeError(msg)
+    _set_setting(session, HERO_NICKNAMES_SETTING, nicknames.to_json())
 
 
 def get_show_unreleased(session: Session) -> bool:

@@ -8,8 +8,11 @@ the default layout, into ``--out`` (default ``out/``).
 It runs the real pipeline: the redacted exports of Deck 1 in
 ``tests/fixtures/fabrary/`` (card list txt, then decklist registration pdf for
 the sideboard) go into a fresh database in a temporary folder, deleted at the
-end (never the user's database). The matchups, notes, rules and statistic list
-are made up.
+end (never the user's database). The matchups, notes, rules, statistic list and
+one hero nickname (``SAMPLE_NICKNAME``) are made up.
+
+Heroes are labeled as in the app's export: the prefilled nicknames and the made-up
+one, else the short name, else (an ambiguous short name) the full name.
 """
 
 import argparse
@@ -38,6 +41,7 @@ from fab_sideboard_companion.domain.enums import (
     PitchDisplay,
     TurnOrder,
 )
+from fab_sideboard_companion.domain.hero_names import HeroNamer
 from fab_sideboard_companion.domain.loadout import NeedsChoice
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import (
@@ -96,6 +100,9 @@ REFRACTOR = CardKey("Reality Refractor")
 ROLE = "finisher"
 STAT_TAGS = ("kw:arcane-barrier", "kw:go-again", ROLE)
 """The sample deck's statistic list: a loadout total, a keyword and a role tag."""
+
+SAMPLE_NICKNAME = ("Bravo, Showstopper", "Big Stage")
+"""A made-up nickname for one sample opponent without a prefilled one."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -339,6 +346,14 @@ def add_stat_tags(session: Session, cards: CardDatabase, deck_id: int) -> None:
     session.commit()
 
 
+def add_nickname(session: Session, cards: CardDatabase) -> None:
+    """Add ``SAMPLE_NICKNAME`` to the prefilled nicknames; commit."""
+    heroes = {card.key.name for card in cards if card.is_hero}
+    nicknames = repo.get_hero_nicknames(session)
+    repo.set_hero_nicknames(session, nicknames.with_nickname(*SAMPLE_NICKNAME, heroes))
+    session.commit()
+
+
 def sample_sheets(
     database: Path, cards: CardDatabase, today: dt.date
 ) -> tuple[tuple[MatchupSheet, ...], PrintInfo]:
@@ -349,16 +364,21 @@ def sample_sheets(
         add_matchups(session, cards, deck_id)
         add_stat_tags(session, cards, deck_id)
         acknowledge_warnings(session, cards, deck_id, today)
+        add_nickname(session, cards)
         deck = repo.get_deck(session, deck_id)
         decklist = repo.latest_version(session, deck, cards)
+        namer = HeroNamer(
+            cards.heroes(deck.format), repo.get_hero_nicknames(session), today
+        )
         sheets = build_sheets(
             resolve_all(session, deck_id, cards, today=today),
             fmt=deck.format,
             deck_default=deck.turn_order_default,
             cards=cards,
             stat_tags=plans.load_stat_tags(session, deck),
+            names=namer,
         )
-        return sheets, PrintInfo(deck.name, decklist.hero.name, today)
+        return sheets, PrintInfo(deck.name, namer.label(decklist.hero.name), today)
 
 
 def render_samples(out: Path, cards: CardDatabase) -> None:

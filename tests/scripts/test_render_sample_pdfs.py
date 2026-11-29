@@ -1,5 +1,6 @@
 """Tests for the sample PDF script (the render needs card data and Pango)."""
 
+import datetime as dt
 import importlib.util
 import io
 import os
@@ -14,6 +15,10 @@ from fab_sideboard_companion.cards.database import (
     installed_version,
 )
 from fab_sideboard_companion.domain.enums import Format
+from fab_sideboard_companion.domain.hero_names import (
+    DEFAULT_HERO_NICKNAMES,
+    HeroNamer,
+)
 from tests.factories import no_card_data
 
 if TYPE_CHECKING:
@@ -59,7 +64,17 @@ def test_main_renders_both_pitch_displays(
         no_card_data()
     assert render_sample_pdfs.main(["--out", str(tmp_path)]) == 0
     report = capsys.readouterr().out
-    heroes = pinned_card_db.heroes(Format.CC)[: len(render_sample_pdfs.PLANS)]
+    legal = pinned_card_db.heroes(Format.CC)
+    heroes = legal[: len(render_sample_pdfs.PLANS)]
+    nicknamed, custom = render_sample_pdfs.SAMPLE_NICKNAME
+    assert nicknamed in {card.key.name for card in heroes}
+    namer = HeroNamer(
+        legal,
+        DEFAULT_HERO_NICKNAMES.with_nickname(
+            nicknamed, custom, (card.key.name for card in legal)
+        ),
+        dt.datetime.now().astimezone().date(),
+    )
     for name in ("words.pdf", "dots.pdf"):
         assert name in report
         data = (tmp_path / name).read_bytes()
@@ -67,8 +82,16 @@ def test_main_renders_both_pitch_displays(
             text = " ".join(page.extract_text() for page in document.pages)
         assert "NEEDS ATTENTION" in text
         assert "arcane barrier:" in text
-        # A hero's name may wrap: look for its first word.
+        # Headings are the app's labels. One may wrap: look for its first word.
         for hero in heroes:
-            assert hero.key.name.split()[0] in text
+            assert namer.label(hero.key.name).split()[0] in text
+        # A prefilled nickname, the script's own one and a short name.
+        for label in ("Slippy", custom.split()[0], "Betsy"):
+            assert label in text
+        # No full name where a label belongs: two headings and the footer's hero.
+        assert "Showstopper" not in text
+        assert "Skin in the Game" not in text
+        assert "Zyggy" in text
+        assert "Zyggy Starlight" not in text
     # The sample deck lives in its own temporary database.
     assert not Path(os.environ["FAB_SIDEBOARD_DB"]).exists()

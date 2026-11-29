@@ -44,6 +44,11 @@ from fab_sideboard_companion.domain.enums import (
     PitchDisplay,
     TurnOrder,
 )
+from fab_sideboard_companion.domain.hero_names import (
+    DEFAULT_HERO_NICKNAMES,
+    HeroNicknames,
+    NicknameError,
+)
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.pitch_warning import (
     ColorWarning,
@@ -85,12 +90,14 @@ from tests.factories import (
     FILLERS,
     FUTURE_DATE,
     FUTURE_HERO,
+    SAMPLE_HERO,
     SIDE_FILLERS,
     SOON_DATE,
     SOON_HERO,
     SPARE_HEAD,
     UNDATED_HERO,
     clean_decklist,
+    make_card,
     sage_decklist,
 )
 
@@ -1085,8 +1092,8 @@ def test_sage_matchup_created_and_resolved(sage_library: services.Library) -> No
     assert tab is not None
     assert tab.message is None
     assert [row.hero for row in tab.rows] == [KANO_NAME]
-    assert SCURV_NAME in tab.not_started
-    assert KANO_NAME not in tab.not_started
+    assert SCURV_NAME in tab.not_started_names
+    assert KANO_NAME not in tab.not_started_names
     page = services.matchup_page(deck_id, KANO_NAME)
     assert page is not None
     assert page.message is None
@@ -1337,10 +1344,68 @@ def test_matchups_tab_lists_matchups_and_not_started(
         MatchupStatus.READY: 1,
         MatchupStatus.NEEDS_ATTENTION: 1,
     }
-    assert BRAVO_NAME not in view.not_started
-    assert DORI_NAME not in view.not_started
-    assert list(view.not_started) == sorted(view.not_started)
+    assert BRAVO_NAME not in view.not_started_names
+    assert DORI_NAME not in view.not_started_names
+    labels = [entry.label for entry in view.not_started]
+    assert labels == sorted(labels, key=str.casefold)
     assert len(view.not_started) >= 1
+
+
+def test_matchups_tab_shows_labels(
+    monkeypatch: pytest.MonkeyPatch, engine: Engine, clean_db: CardDatabase
+) -> None:
+    shared = [CardKey("Dash, Inventor"), CardKey("Dash, Database")]
+    extra = {
+        key: make_card(
+            key.name,
+            Pitch.WHITE,
+            types=frozenset({"hero"}),
+            legality={Format.CC: True},
+        )
+        for key in shared
+    }
+    cards = {card.key: card for card in clean_db} | extra
+    library = services.Library(engine, CardDatabase(cards, version=clean_db.version))
+    monkeypatch.setattr(services, "library", lambda: library)
+    deck_id = _clean_deck_in(library)
+    with get_session(engine) as session:
+        repo.set_hero_nicknames(session, HeroNicknames({BRAVO_NAME: "Showman"}))
+        session.commit()
+
+    before = _tab(deck_id)
+    assert [(e.hero, e.label) for e in before.not_started] == [
+        ("Dash, Database", "Dash, Database"),
+        ("Dash, Inventor", "Dash, Inventor"),
+        (DORI_NAME, "Dorinthea"),
+        (SAMPLE_HERO.name, "Gravy Bones"),
+        (BRAVO_NAME, "Showman"),
+    ]
+    for hero in (BRAVO_NAME, DORI_NAME, "Dash, Inventor"):
+        services.create_matchup(deck_id, hero)
+    assert [(row.hero, row.label) for row in _tab(deck_id).rows] == [
+        ("Dash, Inventor", "Dash, Inventor"),
+        (DORI_NAME, "Dorinthea"),
+        (BRAVO_NAME, "Showman"),
+    ]
+
+
+def test_matchup_page_title_uses_label(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    with get_session(clean_library.engine) as session:
+        repo.set_hero_nicknames(session, HeroNicknames({BRAVO_NAME: "Showman"}))
+        session.commit()
+    page = services.matchup_page(clean_deck, BRAVO_NAME)
+    assert page is not None
+    assert (page.title, page.hero) == ("Gravy vs. Showman", BRAVO_NAME)
+    assert (page.label, page.full_name) == ("Showman", BRAVO_NAME)
+    with get_session(clean_library.engine) as session:
+        repo.set_hero_nicknames(session, HeroNicknames({BRAVO_NAME: BRAVO_NAME}))
+        session.commit()
+    same = services.matchup_page(clean_deck, BRAVO_NAME)
+    assert same is not None
+    assert (same.label, same.full_name) == (BRAVO_NAME, None)
 
 
 BEFORE_RELEASES = dt.date(2026, 12, 1)
@@ -1382,13 +1447,13 @@ def test_matchups_tab_splits_unreleased(
     _on(monkeypatch, BEFORE_RELEASES)
     view = _tab(_clean_deck_in(unreleased_library))
     assert view.unreleased == (
-        matchup_views.UnreleasedHero(SOON_HERO.name, SOON_DATE),
-        matchup_views.UnreleasedHero(FUTURE_HERO.name, FUTURE_DATE),
-        matchup_views.UnreleasedHero(UNDATED_HERO.name, None),
+        matchup_views.UnreleasedHero(SOON_HERO.name, "Soon", SOON_DATE),
+        matchup_views.UnreleasedHero(FUTURE_HERO.name, "Future", FUTURE_DATE),
+        matchup_views.UnreleasedHero(UNDATED_HERO.name, "Undated", None),
     )
     legal = {card.key.name for card in unreleased_library.cards.heroes(Format.CC)}
     new = {SOON_HERO.name, FUTURE_HERO.name, UNDATED_HERO.name}
-    assert list(view.not_started) == sorted(legal - new)
+    assert list(view.not_started_names) == sorted(legal - new)
 
 
 def test_hero_moves_to_not_started_on_release_day(
@@ -1397,11 +1462,11 @@ def test_hero_moves_to_not_started_on_release_day(
     deck_id = _clean_deck_in(unreleased_library)
     _on(monkeypatch, SOON_DATE - dt.timedelta(days=1))
     before = _tab(deck_id)
-    assert SOON_HERO.name not in before.not_started
+    assert SOON_HERO.name not in before.not_started_names
     assert SOON_HERO.name in {row.hero for row in before.unreleased}
     _on(monkeypatch, SOON_DATE)
     released = _tab(deck_id)
-    assert SOON_HERO.name in released.not_started
+    assert SOON_HERO.name in released.not_started_names
     assert SOON_HERO.name not in {row.hero for row in released.unreleased}
 
 
@@ -1431,9 +1496,9 @@ def test_create_matchup_for_unreleased_hero(
     created = [FUTURE_HERO.name, UNDATED_HERO.name]
     assert [row.hero for row in shown.rows] == created
     assert hidden.rows == shown.rows
-    listed = {*shown.not_started, *(row.hero for row in shown.unreleased)}
+    listed = {*shown.not_started_names, *(row.hero for row in shown.unreleased)}
     assert not listed & set(created)
-    assert not set(hidden.not_started) & set(created)
+    assert not set(hidden.not_started_names) & set(created)
 
 
 def test_no_unreleased_list_without_unreleased_heroes(
@@ -1498,7 +1563,7 @@ def test_matchup_page_view(clean_library: services.Library, clean_deck: int) -> 
     services.set_turn_order_default(clean_deck, TurnOrder.SECOND)
     page = services.matchup_page(clean_deck, BRAVO_NAME)
     assert page is not None
-    assert page.title == "Gravy vs. Bravo, Star of the Show"
+    assert page.title == "Gravy vs. Bravo"
     assert page.status is MatchupStatus.READY
     assert page.reasons == ()
     assert page.turn_order is TurnOrder.FIRST
@@ -1880,9 +1945,8 @@ def test_export_pdf_passes_sheets_settings_and_footer(
     monkeypatch.setattr(services, "today", lambda: dt.date(2026, 11, 25))
     settings = services.pdf_settings()
     result = services.export_pdf(clean_deck, settings)
-    hero = clean_decklist(clean_library.cards).hero.name
-    info = PrintInfo("Gravy", hero, dt.date(2026, 11, 25))
-    assert calls == [([BRAVO_NAME], settings, info)]
+    info = PrintInfo("Gravy", "Gravy Bones", dt.date(2026, 11, 25))
+    assert calls == [(["Bravo"], settings, info)]
     assert settings.needs_attention is False
     assert result == export_views.ExportResult(
         pdf=b"%PDF fake",
@@ -1891,6 +1955,70 @@ def test_export_pdf_passes_sheets_settings_and_footer(
         file_name="Gravy - matchup notes.pdf",
         summary="PDF ready: 2 pages, text at 9 pt (base size).",
     )
+
+
+def test_export_pdf_prints_labels(
+    monkeypatch: pytest.MonkeyPatch,
+    clean_library: services.Library,
+    clean_deck: int,
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    services.create_matchup(clean_deck, DORI_NAME)
+    own = clean_decklist(clean_library.cards).hero.name
+    with get_session(clean_library.engine) as session:
+        repo.set_hero_nicknames(
+            session, HeroNicknames({BRAVO_NAME: "Showman", own: "Captain"})
+        )
+        session.commit()
+    calls: list[tuple[list[str], str]] = []
+
+    def fake_fit(
+        sheets: tuple[MatchupSheet, ...], _settings: PdfSettings, info: PrintInfo
+    ) -> FittedPdf:
+        calls.append(([sheet.hero for sheet in sheets], info.hero))
+        return FittedPdf(b"%PDF fake", 1, 10)
+
+    monkeypatch.setattr(services, "load_weasyprint", lambda: None)
+    monkeypatch.setattr(services, "fit_pdf", fake_fit)
+    services.export_pdf(clean_deck, services.pdf_settings())
+    assert calls == [(["Dorinthea", "Showman"], "Captain")]
+
+
+def test_hero_nicknames_default(library: services.Library) -> None:
+    assert services.hero_nicknames() == DEFAULT_HERO_NICKNAMES
+
+
+def test_set_hero_nickname_saves(clean_library: services.Library) -> None:
+    services.set_hero_nickname(BRAVO_NAME, " Showman ")
+
+    assert services.hero_nicknames().nickname(BRAVO_NAME) == "Showman"
+    view = services.nicknames_view()
+    row = next(row for row in view.rows if row.hero == BRAVO_NAME)
+    assert (row.nickname, row.in_card_data) == ("Showman", True)
+    assert BRAVO_NAME not in view.options
+    assert DORI_NAME in view.options
+
+
+@pytest.mark.parametrize("taken", ["mario", BRAVO_NAME, "Bravo"])
+def test_set_hero_nickname_refuses_taken(
+    clean_library: services.Library, taken: str
+) -> None:
+    with pytest.raises(NicknameError):
+        services.set_hero_nickname(DORI_NAME, taken)
+
+    assert services.hero_nicknames() == DEFAULT_HERO_NICKNAMES
+
+
+def test_remove_prefilled_nickname_stays_removed(
+    library: services.Library,
+) -> None:
+    services.remove_hero_nickname("Arakni, Marionette")
+
+    assert services.hero_nicknames() == DEFAULT_HERO_NICKNAMES.without(
+        "Arakni, Marionette"
+    )
+    rows = services.nicknames_view().rows
+    assert [row.nickname for row in rows] == ["Slippy", "Huntsman"]
 
 
 def test_export_pdf_prints_stat_tags(
@@ -2169,7 +2297,7 @@ def test_export_with_a_gone_hero_matchup(
         "banned in Classic Constructed, don't print."
     )
     services.export_pdf(clean_deck, PdfSettings.defaults())
-    assert printed == [DORI_NAME]
+    assert printed == ["Dorinthea"]
 
 
 # --- Card data updates (#80) --------------------------------------------------

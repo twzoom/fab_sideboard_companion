@@ -24,6 +24,7 @@ from fab_sideboard_companion.ui.screens import (
     importing,
     matchup,
     matchup_import,
+    nicknames,
     pdf_export,
     review,
     sidebar,
@@ -135,6 +136,8 @@ def _draw_page() -> None:
             _draw_matchup()
         case Page.PDF_EXPORT:
             _draw_pdf_export()
+        case Page.HERO_NICKNAMES:
+            nicknames.draw()
         case Page.HOME:
             deck.draw_home()
 

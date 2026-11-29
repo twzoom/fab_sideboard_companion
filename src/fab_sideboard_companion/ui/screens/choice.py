@@ -43,7 +43,14 @@ def _format_pick(parsed: ParsedSummary, *, enabled: bool = True) -> Format | Non
         format_func=services.format_name,
         placeholder="Choose a format",
         disabled=not enabled,
+        key=state.CHOICE_FORMAT,
     )
+
+
+def _init(key: str, value: object) -> None:
+    """Preselect a widget once (never ``index=``: the state holds the pick)."""
+    if key not in st.session_state:
+        st.session_state[key] = value
 
 
 def _no_legal_format_warning(parsed: ParsedSummary) -> None:
@@ -134,12 +141,15 @@ def _draw_options(choice: DeckChoice, parsed: ParsedSummary) -> None:
     ids = [option.target.deck_id for option in options]
     names = {option.target.deck_id: services.option_label(option) for option in options}
     pre = choice.preselected
-    pre_index = ids.index(pre.deck_id) if pre is not None else None
+    pre_id = pre.deck_id if pre is not None and pre.deck_id in ids else None
+    _init(state.CHOICE_ANSWER, None if pre_id is None else _SYNC)
+    _init(state.CHOICE_DECK, pre_id)
     answer = st.radio(
         "Where should this export go?",
         [_NEW, _SYNC],
         captions=[new_caption, ""],
-        index=1 if pre_index is not None else None,
+        index=None,
+        key=state.CHOICE_ANSWER,
     )
     new_format = None
     if parsed.format is None:
@@ -154,10 +164,11 @@ def _draw_options(choice: DeckChoice, parsed: ParsedSummary) -> None:
     picked = st.selectbox(
         box_label,
         ids,
-        index=pre_index,
+        index=None,
         format_func=lambda deck_id: names.get(deck_id, ""),
         placeholder="Choose a deck",
         disabled=answer != _SYNC,
+        key=state.CHOICE_DECK,
     )
     count = f"{len(ids)} saved deck{'s' if len(ids) != 1 else ''} match."
     if parsed.stated_format is None:
@@ -167,7 +178,7 @@ def _draw_options(choice: DeckChoice, parsed: ParsedSummary) -> None:
         )
     elif choice.reason is ChoiceReason.LINK_MATCH:
         count = f"Preselected: the most recently modified deck with this link. {count}"
-    elif pre_index is not None:
+    elif pre_id is not None:
         count = f"Preselected: the open deck. {count}"
     st.caption(count)
     incomplete = (

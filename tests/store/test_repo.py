@@ -20,6 +20,10 @@ from fab_sideboard_companion.domain.enums import (
     PitchDisplay,
     TurnOrder,
 )
+from fab_sideboard_companion.domain.hero_names import (
+    DEFAULT_HERO_NICKNAMES,
+    HeroNicknames,
+)
 from fab_sideboard_companion.domain.pitch_warning import (
     ColorWarning,
     PitchWarningSettings,
@@ -54,6 +58,7 @@ from fab_sideboard_companion.store.repo import (
     get_card_data_applied,
     get_card_update_summary,
     get_deck,
+    get_hero_nicknames,
     get_pdf_layout,
     get_pitch_display,
     get_pitch_warning,
@@ -70,6 +75,7 @@ from fab_sideboard_companion.store.repo import (
     set_card_update_summary,
     set_fabrary_name,
     set_hero,
+    set_hero_nicknames,
     set_link,
     set_loadout_choice,
     set_pdf_layout,
@@ -894,6 +900,45 @@ def test_pitch_warning_unreadable_reads_default(
 def test_set_pitch_warning_type_checked(session: Session) -> None:
     with pytest.raises(TypeError, match="PitchWarningSettings"):
         set_pitch_warning(session, cast("PitchWarningSettings", "off"))
+    assert session.exec(select(AppSetting)).all() == []
+
+
+def test_hero_nicknames_default(session: Session) -> None:
+    assert get_hero_nicknames(session) == DEFAULT_HERO_NICKNAMES
+
+
+def test_hero_nicknames_round_trip(session: Session) -> None:
+    changed = HeroNicknames({"Kano": "Wiz"})
+    for nicknames in (changed, HeroNicknames({}), DEFAULT_HERO_NICKNAMES):
+        set_hero_nicknames(session, nicknames)
+        session.commit()
+        assert get_hero_nicknames(session) == nicknames
+    row = session.exec(select(AppSetting)).one()
+    assert row.name == "hero_nicknames"
+
+
+def test_hero_nicknames_removed_default_stays_removed(session: Session) -> None:
+    removed = get_hero_nicknames(session).without("Arakni, Marionette")
+    set_hero_nicknames(session, removed)
+    session.commit()
+    stored = get_hero_nicknames(session)
+    assert stored.nickname("Arakni, Marionette") is None
+    assert stored.nickname("Arakni, Huntsman") == "Huntsman"
+
+
+@pytest.mark.parametrize("value", ["junk", '{"nicknames": {"Kano": ""}}'])
+def test_unreadable_hero_nicknames_read_as_default(
+    session: Session, caplog: pytest.LogCaptureFixture, value: str
+) -> None:
+    session.add(AppSetting(name="hero_nicknames", value=value))
+    session.flush()
+    assert get_hero_nicknames(session) == DEFAULT_HERO_NICKNAMES
+    assert "Unreadable hero nicknames setting" in caplog.text
+
+
+def test_set_hero_nicknames_type_checked(session: Session) -> None:
+    with pytest.raises(TypeError, match="HeroNicknames"):
+        set_hero_nicknames(session, cast("HeroNicknames", {}))
     assert session.exec(select(AppSetting)).all() == []
 
 

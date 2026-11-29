@@ -112,10 +112,10 @@ the new one always among them (older `.bak` files of that database are deleted w
 is skipped and logged; nothing is deleted after a failure).
 
 App-wide settings live in the same file (`appsetting` table, `store.repo`): the pitch display, text or colored dots
-(`get_pitch_display` / `set_pitch_display`), whether the PDF prints NEEDS ATTENTION (`get_print_needs_attention` /
-`set_print_needs_attention`) and unreleased heroes are listed (`get_show_unreleased` / `set_show_unreleased`), both
-on by default, the pitch warning (`get_pitch_warning` / `set_pitch_warning`, `domain.pitch_warning`) and the PDF
-layout (`get_`/`set_`/`delete_pdf_layout`, JSON text from `PdfSettings.layout_json`).
+(`get_`/`set_pitch_display`), whether the PDF prints NEEDS ATTENTION (`get_`/`set_print_needs_attention`) and
+unreleased heroes are listed (`get_`/`set_show_unreleased`), both on by default, the pitch warning
+(`get_`/`set_pitch_warning`, `domain.pitch_warning`), hero nicknames (`get_`/`set_hero_nicknames`,
+`domain.hero_names`) and the PDF layout (`get_`/`set_`/`delete_pdf_layout`, text from `PdfSettings.layout_json`).
 
 A deck's sideboard plan is read and written through `store.plans` (same conventions as `store.repo`), as domain
 values: `load_tags`/`save_tags` (`DeckTags`: role tags, core lock, rankings, opponent tags), `load_stat_tags`/

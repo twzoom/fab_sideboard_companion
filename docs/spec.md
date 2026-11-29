@@ -129,6 +129,21 @@ either list never print on the PDF.
   version until the sync review is done.
 * Deleting a matchup is always an explicit action; the tool never deletes one on its own.
 
+### Hero names
+
+An opponent hero is labeled by its nickname, else its short name, else its full name; stored data keeps hero identity
+by full card name. The short name is the moniker (the part before the comma), or the first word of a comma-less name
+(Dorinthea, Dash, Kassai, Gravy); Data Doll MKII and Dr. Mortimer keep the whole name, and Professor Teklovossen is
+Teklovossen. It is ambiguous, so the full name shows, when another released hero legal in the deck's format shares it
+(unreleased heroes don't count against released ones, with no exception: an unreleased "Kassai" and a released
+"Kassai, ..." may both read "Kassai" until the release date; for an unreleased hero all others count) or when it is
+another hero's nickname. A hero not legal in the format, banned or gone from the card data is never shortened.
+
+Nicknames are app-wide: any hero can get one, and it can be changed or removed. It is refused when it equals
+(case-insensitive) another hero's nickname, full name or short name. Prefilled: "Arakni, Marionette" = Mario,
+"Arakni, Huntsman" = Huntsman, "Arakni, 5L!p3d 7hRu 7h3 cR4X" = Slippy. The spelling "Arakni, 5L!p3d 7hRu 73h cR4X"
+is a card-data mistake for the same card: both count as one hero.
+
 ## Deck import \& sync
 
 Decks come in through Fabrary's exports, not its API (see Fabrary integration). The **card list txt** carries the deck

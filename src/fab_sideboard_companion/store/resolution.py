@@ -1,8 +1,8 @@
 """Resolve a stored deck's matchups: load from the store, run the engine, read only.
 
 ``load_inputs`` loads a deck's ``DeckInputs`` (newest version, tags, rules,
-matchups and stacking pair acknowledgments); ``engine.deck_resolution``
-resolves them. ``resolve_matchup`` and ``resolve_all`` do both and return each
+matchups, stacking pair acknowledgments and the app-wide pitch warning
+settings); ``engine.deck_resolution`` resolves them. ``resolve_matchup`` and ``resolve_all`` do both and return each
 matchup's ``MatchupResult``. ``not_started`` lists the heroes legal in the
 deck's format that have no matchup yet.
 
@@ -132,6 +132,7 @@ def load_inputs(
         ),
         pair_acks=plans.load_pair_acks(session, deck),
         left_out=repo.left_out_flags(stored.left_out, cards.version),
+        pitch_warning=repo.get_pitch_warning(session),
     )
 
 

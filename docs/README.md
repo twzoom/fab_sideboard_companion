@@ -79,10 +79,9 @@ back, and `pdf.settings.load_layout` (same arguments) gives the defaults for `No
 `page_count`, `font_pt`) on the fewest pages the minimum font size reaches, at the largest size that reaches it. Below
 it: `render_sheets` (one font size, same arguments plus `font_pt=`), `long_matchups` (the matchups longer than a
 column, which may split), `render_html(..., font_pt=, long=)` and `render_pdf(html)` (bytes and page count). Everything
-that lays out needs Pango; `render_html` does not.
-`pdf.render.load_weasyprint()` loads WeasyPrint and raises `OSError` when Pango can't be loaded. The app's export
-goes through `ui.services` (`export_view`, `export_pdf`, the `pdf_settings` services, `stats_view` and
-`add_stat_tag`/`remove_stat_tag`/`move_stat_tag`; view model `ui/export_views.py`).
+that lays out needs Pango; `render_html` does not. `pdf.render.load_weasyprint()` loads WeasyPrint and raises `OSError`
+when Pango can't be loaded. The app's export goes through `ui.services` (`export_view`, `export_pdf`, the `pdf_settings`
+services, `stats_view`, `add_stat_tag`/`remove_stat_tag`/`move_stat_tag`; view model `ui/export_views.py`).
 
 To check the layout by eye, render a made-up sideboard plan for a fixture deck, with pitch as words and as dots (needs
 the card data):
@@ -115,7 +114,8 @@ is skipped and logged; nothing is deleted after a failure).
 App-wide settings live in the same file (`appsetting` table, `store.repo`): the pitch display, text or colored dots
 (`get_pitch_display` / `set_pitch_display`), whether the PDF prints NEEDS ATTENTION (`get_print_needs_attention` /
 `set_print_needs_attention`) and unreleased heroes are listed (`get_show_unreleased` / `set_show_unreleased`), both
-on by default, and the PDF layout (`get_`/`set_`/`delete_pdf_layout`, JSON text from `PdfSettings.layout_json`).
+on by default, the pitch warning (`get_pitch_warning` / `set_pitch_warning`, `domain.pitch_warning`) and the PDF
+layout (`get_`/`set_`/`delete_pdf_layout`, JSON text from `PdfSettings.layout_json`).
 
 A deck's sideboard plan is read and written through `store.plans` (same conventions as `store.repo`), as domain
 values: `load_tags`/`save_tags` (`DeckTags`: role tags, core lock, rankings, opponent tags), `load_stat_tags`/
@@ -165,13 +165,13 @@ General actions touching a protected item are skipped with an Info `resolve.prot
 of a core card is skipped with a `resolve.core_cut_skipped` Warning. `resolve_traced` also returns an `AppliedRule`
 (touched cards and tags) per applied rule; `engine.stacking.stacking_flags(applied)` gives one `resolve.stacking` Warning
 per pair of rules touching the same card or tag (fingerprint: the two rule ids; `StackingFlag` carries the `RulePair`).
-`engine.validate`: `validate_matchup(config, default, ValidationInputs(decklist, cards, fmt, today))` adds step 5's
-flags (`matchup.*` codes: match-deck size, over the decklist, pitch-curve change; plus the deck-level copy, legality
-and unreleased checks and the loadout checks), replacing the start configuration's empty-slot warnings; `resolve`
-does not call it yet. `hero_legality_reason(card, fmt)` says why an opponent hero is not legal or banned (else None);
-`hero_legality_flag` makes it a `matchup.hero_not_legal` Error.
-`engine.matchup`: `resolve_matchup(start, inputs, fmt=, today=)` runs steps 1 to 5 (resolve, validate, stacking and
-hero legality flags) and returns a `ResolvedMatchup`. `open_flags(resolved, matchup, pair_acks)`
+`engine.validate`: `validate_matchup(config, default, ValidationInputs(decklist, cards, fmt, today, pitch_warning))`
+adds step 5's flags (`matchup.*` codes: match-deck size, over the decklist, an enabled color's count changed by its
+threshold; plus the deck-level copy, legality, unreleased and loadout checks), replacing the start configuration's
+empty-slot warnings; `resolve` does not call it. `hero_legality_reason(card, fmt)` says why an opponent hero is not
+legal or banned (else None); `hero_legality_flag` makes it a `matchup.hero_not_legal` Error.
+`engine.matchup`: `resolve_matchup(start, inputs, fmt=, today=, pitch_warning=)` runs steps 1 to 5 (resolve, validate,
+stacking and hero legality flags) and returns a `ResolvedMatchup`. `open_flags(resolved, matchup, pair_acks)`
 applies acknowledgments (fingerprints; the fat-deck marker for the over-60 warning; the deck's `RulePair` set for
 stacking only) and `matchup_status(...)` gives `MatchupStatus.READY` (no open flag; the note never matters) or
 `NEEDS_ATTENTION`.

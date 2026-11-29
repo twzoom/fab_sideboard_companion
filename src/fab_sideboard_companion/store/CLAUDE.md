@@ -60,6 +60,9 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `PITCH_DISPLAY_SETTING`; `get_print_needs_attention`/`set_print_needs_attention`, name `pdf_needs_attention`,
   `true`/`false`, default on; `get_show_unreleased`/`set_show_unreleased`, name `show_unreleased_heroes`,
   `true`/`false`, default on); an unknown stored value is logged and read as the default (display-only settings).
+  `get_pitch_warning`/`set_pitch_warning` (name `pitch_warning`; JSON owned by `domain/pitch_warning.py`): an
+  unreadable value is logged and read as the default although it affects matchup statuses, because the defaults are the
+  safe, documented behavior and the app must keep working.
   `get_pdf_layout`/`set_pdf_layout`/`delete_pdf_layout` (name `pdf_layout`; migration `0010` deleted the older
   per-version layouts): the JSON is opaque text here, owned and validated by `pdf/settings.py` (`store` never imports
   `pdf`). `get_`/`set_card_data_applied` (name `card_data_applied`) and

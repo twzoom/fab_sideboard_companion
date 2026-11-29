@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.enums import FlagLevel, MatchupStatus
 from fab_sideboard_companion.domain.flags import Flag, FlagSet
+from fab_sideboard_companion.domain.pitch_warning import DEFAULT_PITCH_WARNING
 from fab_sideboard_companion.engine.resolve import resolve_traced
 from fab_sideboard_companion.engine.stacking import STACKING, stacking_flags
 from fab_sideboard_companion.engine.validate import (
@@ -47,6 +48,7 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.domain.enums import Format
     from fab_sideboard_companion.domain.matchup import Matchup
+    from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
     from fab_sideboard_companion.domain.rules import RulePair
     from fab_sideboard_companion.engine.config import Configuration
     from fab_sideboard_companion.engine.resolve import ResolveInputs
@@ -84,19 +86,25 @@ class ResolvedMatchup:
 
 
 def resolve_matchup(
-    start: Configuration, inputs: ResolveInputs, *, fmt: Format, today: dt.date
+    start: Configuration,
+    inputs: ResolveInputs,
+    *,
+    fmt: Format,
+    today: dt.date,
+    pitch_warning: PitchWarningSettings = DEFAULT_PITCH_WARNING,
 ) -> ResolvedMatchup:
     """Resolve, validate and attach the stacking flags (steps 1 to 5).
 
-    ``start`` is the default configuration (also the pitch curve's "before").
-    ``today`` is the system date; tests pass a fixed one.
+    ``start`` is the default configuration (also the pitch counts' "before").
+    ``today`` is the system date; tests pass a fixed one. ``pitch_warning``
+    are the app-wide pitch warning settings.
 
     Raises:
         UnknownCardError: a card or the opponent hero is not in ``inputs.cards``.
 
     """
     traced = resolve_traced(start, inputs)
-    checks = ValidationInputs(inputs.decklist, inputs.cards, fmt, today)
+    checks = ValidationInputs(inputs.decklist, inputs.cards, fmt, today, pitch_warning)
     validated = validate_matchup(traced.config, start, checks)
     stacking = stacking_flags(traced.applied)
     config = validated.with_flags(found.flag for found in stacking)

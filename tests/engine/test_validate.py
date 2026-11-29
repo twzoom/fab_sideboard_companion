@@ -11,6 +11,11 @@ from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.domain.flags import Flag, FlagLevel, FlagSet
+from fab_sideboard_companion.domain.pitch_warning import (
+    DEFAULT_PITCH_WARNING,
+    ColorWarning,
+    PitchWarningSettings,
+)
 from fab_sideboard_companion.engine.config import Configuration
 from fab_sideboard_companion.engine.validate import (
     MATCH_DECK_NOT_EXACT,
@@ -20,6 +25,7 @@ from fab_sideboard_companion.engine.validate import (
     MATCHUP_HERO_NOT_LEGAL,
     OVER_DECKLIST,
     PITCH_SHIFT,
+    PITCH_SUBJECT,
     ValidationInputs,
     hero_legality_flag,
     match_deck_size_flags,
@@ -107,11 +113,11 @@ CASES: dict[str, tuple[Build, Codes]] = {
     "clean": (config, []),
     "too_small": (
         lambda d: config(d - Counter({RED_A: 1})),
-        [(MATCH_DECK_TOO_SMALL, ERROR), SHIFT],
+        [(MATCH_DECK_TOO_SMALL, ERROR)],
     ),
     "over_60": (
         lambda d: config(d + Counter({OUTSIDER: 1})),
-        [(MATCH_DECK_OVER, WARNING), OVER, SHIFT],
+        [(MATCH_DECK_OVER, WARNING), OVER],
     ),
     "copy_limit": (
         lambda d: config(swap(d, RED_B, RED_A)),
@@ -265,40 +271,131 @@ def _curve(
     return {p: n for p, n in curve.items() if n}
 
 
-def test_pitch_shift_warning() -> None:
-    before = _curve(red=20, yellow=20, blue=20)
-    assert pitch_shift_flag(before, dict(before)) is None
-    # A same-pitch swap leaves the curve alone.
-    assert pitch_curve({RED_A: 2, RED_B: 1}) == pitch_curve({RED_A: 1, RED_B: 2})
-    # Red for blue.
-    shifted = pitch_shift_flag(before, _curve(red=21, yellow=20, blue=19))
-    assert shifted is not None
-    assert shifted.level is FlagLevel.WARNING
-    assert shifted.code == PITCH_SHIFT
-    # A white (pitchless) card for a red one.
-    white = _curve(red=20, yellow=20, blue=19, white=1)
-    assert pitch_shift_flag(white, _curve(red=21, yellow=20, blue=19)) is not None
-    # The same shares at another size.
-    assert pitch_shift_flag(before, _curve(red=40, yellow=40, blue=40)) is None
-    # The fingerprint follows the after curve, not the message.
-    other = pitch_shift_flag(before, _curve(red=22, yellow=20, blue=18))
-    assert other is not None
-    assert other.fingerprint != shifted.fingerprint
-    again = pitch_shift_flag(before, _curve(red=21, yellow=20, blue=19))
-    assert again is not None
-    assert again.fingerprint == shifted.fingerprint
-    # An empty curve has nothing to compare.
-    assert pitch_shift_flag(before, {}) is None
-    assert pitch_shift_flag({}, before) is None
-    # Purple is its own group.
-    with_purple = _curve(red=20, yellow=20, blue=19)
-    with_purple[Pitch.PURPLE] = 1
-    purple = pitch_shift_flag(before, with_purple)
-    assert purple is not None
-    assert pitch_shift_flag(with_purple, dict(with_purple)) is None
+BASE = _curve(red=20, yellow=20, blue=20)
+OFF = ColorWarning(enabled=False, threshold=1)
+ON = ColorWarning(enabled=True, threshold=1)
+RED_AND_BLUE = PitchWarningSettings(red=ON)
+
+
+def _shift(
+    after: dict[Pitch, int],
+    settings: PitchWarningSettings = DEFAULT_PITCH_WARNING,
+    before: dict[Pitch, int] = BASE,
+) -> Flag:
+    found = pitch_shift_flag(before, after, settings)
+    assert found is not None
+    return found
+
+
+def test_pitch_curve() -> None:
+    assert pitch_curve({RED_A: 2, RED_B: 1}) == {Pitch.RED: 3}
     assert pitch_curve({CardKey("Soul", Pitch.PURPLE): 2}) == {Pitch.PURPLE: 2}
-    # Shares under half a percent apart still show in the message.
-    close = pitch_shift_flag(_curve(red=1000, blue=999), _curve(red=999, blue=1000))
-    assert close is not None
-    assert "red 1000" in close.message
-    assert "red 999" in close.message
+
+
+def test_pitch_warning_default_blue_only() -> None:
+    settings = PitchWarningSettings()
+    assert pitch_shift_flag(BASE, dict(BASE), settings) is None
+    red_for_yellow = _curve(red=21, yellow=19, blue=20)
+    assert pitch_shift_flag(BASE, red_for_yellow, settings) is None
+    fewer = _shift(_curve(red=20, yellow=20, blue=19))
+    assert (fewer.code, fewer.level) == (PITCH_SHIFT, WARNING)
+    assert fewer.subject == PITCH_SUBJECT
+    assert fewer.message == "Pitch counts changed: blue 20 before, 19 now"
+    # A color with no cards left counts as 0.
+    assert "blue 20 before, 0 now" in _shift(_curve(red=20, yellow=20)).message
+
+
+def test_pitch_warning_threshold() -> None:
+    settings = PitchWarningSettings(blue=ColorWarning(enabled=True, threshold=3))
+    assert pitch_shift_flag(BASE, _curve(blue=22), settings) is None
+    assert pitch_shift_flag(BASE, _curve(blue=18), settings) is None
+    assert pitch_shift_flag(BASE, _curve(blue=23), settings) is not None
+    assert pitch_shift_flag(BASE, _curve(blue=17), settings) is not None
+
+
+def test_pitch_warning_global_off() -> None:
+    settings = PitchWarningSettings(enabled=False, red=ON, yellow=ON)
+    assert pitch_shift_flag(BASE, _curve(red=1), settings) is None
+
+
+def test_pitch_warning_white_and_purple_never_warn() -> None:
+    settings = PitchWarningSettings(red=ON, yellow=ON)
+    after = {**BASE, Pitch.WHITE: 5, Pitch.PURPLE: 1}
+    assert pitch_shift_flag(BASE, after, settings) is None
+    assert pitch_shift_flag(after, BASE, settings) is None
+
+
+def test_pitch_warning_combined() -> None:
+    flag = _shift(_curve(red=23, yellow=20, blue=17), RED_AND_BLUE)
+    assert flag.message == (
+        "Pitch counts changed: red 20 before, 23 now; blue 20 before, 17 now"
+    )
+    expected = Flag.create(
+        WARNING,
+        PITCH_SHIFT,
+        "",
+        PITCH_SUBJECT,
+        condition={"before": {1: 20, 3: 20}, "after": {1: 23, 3: 17}},
+    )
+    assert flag.fingerprint == expected.fingerprint
+
+
+def test_pitch_warning_condition_only_triggering_colors() -> None:
+    flag = _shift(_curve(red=20, yellow=20, blue=18))
+    expected = Flag.create(
+        WARNING,
+        PITCH_SHIFT,
+        "",
+        PITCH_SUBJECT,
+        condition={"before": {3: 20}, "after": {3: 18}},
+    )
+    assert flag.fingerprint == expected.fingerprint
+    # Disabled colors change.
+    others = _shift(_curve(red=25, yellow=13, blue=18))
+    assert others.fingerprint == flag.fingerprint
+    # An enabled color changes below its threshold.
+    quiet_red = PitchWarningSettings(red=ColorWarning(enabled=True, threshold=3))
+    below = _shift(_curve(red=22, yellow=20, blue=18), quiet_red)
+    assert below.fingerprint == flag.fingerprint
+    # Another threshold, the same triggering colors.
+    higher = PitchWarningSettings(blue=ColorWarning(enabled=True, threshold=2))
+    again = _shift(_curve(red=20, yellow=20, blue=18), higher)
+    assert again.fingerprint == flag.fingerprint
+
+
+@pytest.mark.parametrize(
+    ("pitch", "name", "threshold"),
+    [(Pitch.RED, "red", 2), (Pitch.YELLOW, "yellow", 3), (Pitch.BLUE, "blue", 4)],
+)
+def test_pitch_warning_per_color(pitch: Pitch, name: str, threshold: int) -> None:
+    only = ColorWarning(enabled=True, threshold=threshold)
+    settings = PitchWarningSettings(
+        red=only if pitch is Pitch.RED else OFF,
+        yellow=only if pitch is Pitch.YELLOW else OFF,
+        blue=only if pitch is Pitch.BLUE else OFF,
+    )
+    flag = _shift({**BASE, pitch: 20 + threshold}, settings)
+    assert flag.message == (
+        f"Pitch counts changed: {name} 20 before, {20 + threshold} now"
+    )
+    below = {**BASE, pitch: 20 + threshold - 1}
+    assert pitch_shift_flag(BASE, below, settings) is None
+    for other in (Pitch.RED, Pitch.YELLOW, Pitch.BLUE):
+        if other is not pitch:
+            assert pitch_shift_flag(BASE, {**BASE, other: 30}, settings) is None
+
+
+def test_pitch_warning_blue_disabled_is_quiet() -> None:
+    settings = PitchWarningSettings(blue=OFF)
+    assert pitch_shift_flag(BASE, _curve(red=1, yellow=2, blue=3), settings) is None
+
+
+def test_pitch_warning_combined_fingerprint() -> None:
+    after = _curve(red=23, yellow=20, blue=17)
+    flag = _shift(after, RED_AND_BLUE)
+    other_after = _shift({**after, Pitch.BLUE: 16}, RED_AND_BLUE)
+    assert other_after.fingerprint != flag.fingerprint
+    other_before = _shift(after, RED_AND_BLUE, before={**BASE, Pitch.RED: 19})
+    assert other_before.fingerprint != flag.fingerprint
+    one_color = _shift(after, PitchWarningSettings(red=ON, blue=OFF))
+    assert one_color.fingerprint != flag.fingerprint

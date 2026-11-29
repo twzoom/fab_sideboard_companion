@@ -20,6 +20,10 @@ from fab_sideboard_companion.domain.enums import (
     PitchDisplay,
     TurnOrder,
 )
+from fab_sideboard_companion.domain.pitch_warning import (
+    ColorWarning,
+    PitchWarningSettings,
+)
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import (
     dispose_engines,
@@ -52,6 +56,7 @@ from fab_sideboard_companion.store.repo import (
     get_deck,
     get_pdf_layout,
     get_pitch_display,
+    get_pitch_warning,
     get_print_needs_attention,
     get_show_unreleased,
     latest_version,
@@ -70,6 +75,7 @@ from fab_sideboard_companion.store.repo import (
     set_pdf_layout,
     set_pdf_split_mode,
     set_pitch_display,
+    set_pitch_warning,
     set_print_needs_attention,
     set_show_unreleased,
     set_turn_order_default,
@@ -854,6 +860,41 @@ def test_print_needs_attention_unknown_value_reads_on(
     session.flush()
     assert get_print_needs_attention(session) is True
     assert "maybe" in caplog.text
+
+
+def test_pitch_warning_default(session: Session) -> None:
+    assert get_pitch_warning(session) == PitchWarningSettings()
+
+
+def test_pitch_warning_round_trip(session: Session) -> None:
+    changed = PitchWarningSettings(
+        enabled=False,
+        red=ColorWarning(enabled=True, threshold=2),
+        yellow=ColorWarning(enabled=False, threshold=3),
+        blue=ColorWarning(enabled=True, threshold=4),
+    )
+    for settings in (changed, PitchWarningSettings()):
+        set_pitch_warning(session, settings)
+        session.commit()
+        assert get_pitch_warning(session) == settings
+    row = session.exec(select(AppSetting)).one()
+    assert row.name == "pitch_warning"
+
+
+@pytest.mark.parametrize("value", ["junk", '{"enabled": true}'])
+def test_pitch_warning_unreadable_reads_default(
+    session: Session, caplog: pytest.LogCaptureFixture, value: str
+) -> None:
+    session.add(AppSetting(name="pitch_warning", value=value))
+    session.flush()
+    assert get_pitch_warning(session) == PitchWarningSettings()
+    assert "Unreadable pitch warning setting" in caplog.text
+
+
+def test_set_pitch_warning_type_checked(session: Session) -> None:
+    with pytest.raises(TypeError, match="PitchWarningSettings"):
+        set_pitch_warning(session, cast("PitchWarningSettings", "off"))
+    assert session.exec(select(AppSetting)).all() == []
 
 
 def test_show_unreleased_defaults_on(session: Session) -> None:

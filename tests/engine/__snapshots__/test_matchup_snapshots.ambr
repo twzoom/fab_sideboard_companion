@@ -18,7 +18,7 @@
         'warning',
         'matchup.pitch_shift',
         'pitch curve',
-        'Pitch curve changed: red 24 (40.0%), yellow 18 (30.0%), blue 18 (30.0%) before, red 22 (37.9%), yellow 17 (29.3%), blue 19 (32.8%) now',
+        'Pitch counts changed: blue 18 before, 19 now',
       ),
       tuple(
         'warning',
@@ -157,7 +157,7 @@
         'warning',
         'matchup.pitch_shift',
         'pitch curve',
-        'Pitch curve changed: red 24 (40.0%), yellow 18 (30.0%), blue 18 (30.0%) before, red 23 (39.0%), yellow 17 (28.8%), blue 19 (32.2%) now',
+        'Pitch counts changed: blue 18 before, 19 now',
       ),
       tuple(
         'warning',

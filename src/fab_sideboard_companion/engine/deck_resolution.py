@@ -34,6 +34,7 @@ from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.enums import FlagLevel
 from fab_sideboard_companion.domain.flags import Flag, FlagSet
 from fab_sideboard_companion.domain.loadout import NeedsChoice, derive_default
+from fab_sideboard_companion.domain.pitch_warning import DEFAULT_PITCH_WARNING
 from fab_sideboard_companion.engine import matchup as engine_matchup
 from fab_sideboard_companion.engine.config import Configuration, default_config
 from fab_sideboard_companion.engine.resolve import ResolveInputs
@@ -48,6 +49,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import Format, MatchupStatus
     from fab_sideboard_companion.domain.matchup import Matchup
+    from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
     from fab_sideboard_companion.domain.rules import Rule, RulePair
     from fab_sideboard_companion.domain.tags import DeckTags
 
@@ -85,6 +87,8 @@ class DeckInputs:
     pair_acks: frozenset[RulePair]
     left_out: tuple[Flag, ...] = ()
     """The Errors of the cards the decklist leaves out."""
+    pitch_warning: PitchWarningSettings = DEFAULT_PITCH_WARNING
+    """The app-wide pitch warning settings."""
 
     def __post_init__(self) -> None:
         """Freeze the rules and matchups."""
@@ -188,6 +192,7 @@ def _resolve(prepared: _Prepared, matchup: Matchup, today: dt.date) -> MatchupRe
             ResolveInputs(inputs.decklist, cards, prepared.tags, inputs.rules, matchup),
             fmt=inputs.format,
             today=today,
+            pitch_warning=inputs.pitch_warning,
         )
         resolved = engine_matchup.ResolvedMatchup(
             found.config.with_flags(inputs.left_out), found.stacking

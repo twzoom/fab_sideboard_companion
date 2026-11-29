@@ -1,7 +1,8 @@
 """Deck repository: create, find, list and delete decks, add and load versions.
 
 Also the app-wide settings (``get_pitch_display`` / ``set_pitch_display``,
-``get_print_needs_attention`` / ``set_print_needs_attention`` and
+``get_print_needs_attention`` / ``set_print_needs_attention``,
+``get_pitch_warning`` / ``set_pitch_warning`` and
 ``get_pdf_layout`` / ``set_pdf_layout`` / ``delete_pdf_layout``).
 
 Every function takes the ``Session`` first and never commits: the caller owns
@@ -33,6 +34,10 @@ from fab_sideboard_companion.domain.deck_id import is_deck_id
 from fab_sideboard_companion.domain.decklist import DeckZone, zone_problem
 from fab_sideboard_companion.domain.enums import FlagLevel, Pitch, PitchDisplay
 from fab_sideboard_companion.domain.flags import Flag
+from fab_sideboard_companion.domain.pitch_warning import (
+    DEFAULT_PITCH_WARNING,
+    PitchWarningSettings,
+)
 from fab_sideboard_companion.store._session import (
     check_session,
     flushed_id,
@@ -76,6 +81,9 @@ CARD_UPDATE_SUMMARY_SETTING = "card_update_summary"
 
 PDF_LAYOUT_SETTING = "pdf_layout"
 """``AppSetting.name`` of the saved PDF layout."""
+
+PITCH_WARNING_SETTING = "pitch_warning"
+"""``AppSetting.name`` of the pitch warning settings (JSON)."""
 
 CARD_NOT_IN_DATA = "deck.card_not_in_data"
 """Error code: a stored card is missing from the card data."""
@@ -703,6 +711,37 @@ def set_print_needs_attention(session: Session, *, on: bool) -> None:
         msg = f"on must be a bool, got {on!r}"
         raise TypeError(msg)
     _set_setting(session, PRINT_NEEDS_ATTENTION_SETTING, "true" if on else "false")
+
+
+def get_pitch_warning(session: Session) -> PitchWarningSettings:
+    """Return the pitch warning settings; the defaults until others are saved.
+
+    An unreadable stored value is logged and read as the default. Unlike the
+    display-only settings this one changes matchup statuses; falling back is
+    still intended: the defaults are the safe, documented behavior and the app
+    must keep working.
+    """
+    stored = _setting(session, PITCH_WARNING_SETTING)
+    if stored is None:
+        return DEFAULT_PITCH_WARNING
+    try:
+        return PitchWarningSettings.from_json(stored)
+    except ValueError:
+        _LOG.warning("Unreadable pitch warning setting %r, using defaults", stored)
+        return DEFAULT_PITCH_WARNING
+
+
+def set_pitch_warning(session: Session, settings: PitchWarningSettings) -> None:
+    """Store the pitch warning settings (app-wide); flush, never commit.
+
+    Raises:
+        TypeError: ``settings`` is not a ``PitchWarningSettings``.
+
+    """
+    if not isinstance(settings, PitchWarningSettings):
+        msg = f"settings must be PitchWarningSettings, got {settings!r}"
+        raise TypeError(msg)
+    _set_setting(session, PITCH_WARNING_SETTING, settings.to_json())
 
 
 def get_show_unreleased(session: Session) -> bool:

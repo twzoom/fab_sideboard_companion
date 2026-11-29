@@ -272,6 +272,7 @@ def _statistics(deck_id: int, view: export_views.StatsView) -> None:
 def _generate(deck_id: int, settings: PdfSettings) -> None:
     """Make the PDF and keep it; an error is shown and nothing is kept."""
     st.session_state.pop(state.PDF_RESULT, None)
+    pitch_warning = services.pitch_warning()
     with st.spinner("Laying out the PDF…"):
         try:
             result = services.export_pdf(deck_id, settings)
@@ -282,11 +283,16 @@ def _generate(deck_id: int, settings: PdfSettings) -> None:
         except ValueError as error:
             st.error(plain(str(error)))
             return
-    state.put(state.PDF_RESULT, state.GeneratedPdf(result, deck_id, settings))
+    made = state.GeneratedPdf(result, deck_id, settings, pitch_warning)
+    state.put(state.PDF_RESULT, made)
 
 
 def _download(deck_id: int, settings: PdfSettings, stat_tags: tuple[str, ...]) -> None:
-    """Offer the made PDF while it fits the deck, settings and statistic list."""
+    """Offer the made PDF while it fits what it was made from.
+
+    That is the deck, the settings, the statistic list and the pitch warning
+    settings.
+    """
     made = state.generated_pdf()
     if made is None:
         return
@@ -294,6 +300,7 @@ def _download(deck_id: int, settings: PdfSettings, stat_tags: tuple[str, ...]) -
         made.deck_id != deck_id
         or made.settings != settings
         or made.result.stat_tags != stat_tags
+        or made.pitch_warning != services.pitch_warning()
     ):
         st.info(export_views.STALE_MESSAGE)
         return

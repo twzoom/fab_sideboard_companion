@@ -201,7 +201,10 @@ def _skip_reason(hero: CardKey, fmt: Format, cards: CardDatabase) -> str | None:
 def left_out(
     results: Iterable[MatchupResult], *, fmt: Format, cards: CardDatabase
 ) -> tuple[LeftOut, ...]:
-    """Return the matchups ``build_sheets`` leaves out, sorted like the sheets."""
+    """Return the matchups ``build_sheets`` leaves out.
+
+    They are sorted by full hero name (ignoring case).
+    """
     found: list[LeftOut] = []
     for result in results:
         hero = result.matchup.hero

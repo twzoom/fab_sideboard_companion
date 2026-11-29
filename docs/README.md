@@ -22,8 +22,8 @@ tests use it when it is there and skip without it (`FAB_REQUIRE_CARD_DATA=1` mak
 no card data: fabtcg.com refuses GitHub's runners (403), so the real-data tests run only locally (owner, 2026-11-17).
 
 The same run builds legality: it reads Legend Story Studios' card legality policy and special use promos pages on
-fabtcg.com (with a browser User-Agent: the site refuses plain clients) and the vault's products list (about 67
-pages, one per second, for release dates), and saves the parsed lists as `legality.json` next to the CSV (covered by
+fabtcg.com (with a browser User-Agent: the site refuses plain clients) and the vault's products list (release dates:
+all of about 68 pages at first, then only changes, cached in `data/cards/products.json`; `--full-products`), and saves the parsed lists as `legality.json` next to the CSV (covered by
 `SHA256SUMS`). `cards/legality.py` applies the rules: CC is every card except young heroes, Living Legend heroes and
 their signature weapons and special use promos; SAGE needs a common, rare, basic or token printing and young heroes;
 LL all but young heroes and promos; bans and benched heroes make cards "legal but banned"; LL also restricts (1 copy).

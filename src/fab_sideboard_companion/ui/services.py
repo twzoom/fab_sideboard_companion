@@ -42,7 +42,7 @@ from fab_sideboard_companion.changes import (
 from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckListError
-from fab_sideboard_companion.domain.hero_names import HeroNamer
+from fab_sideboard_companion.domain.hero_names import HeroNamer, canonical_hero
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import Rule, RulePair, new_rule_id
 from fab_sideboard_companion.domain.tag_stats import add_stat, move_stat, remove_stat
@@ -74,6 +74,7 @@ from fab_sideboard_companion.ui import (
     card_update_views,
     export_views,
     matchup_views,
+    nickname_views,
     rule_views,
     tag_views,
     views,
@@ -386,6 +387,42 @@ def hero_nicknames() -> HeroNicknames:
     """Return the app-wide hero nicknames (stored in the database)."""
     with _session() as session:
         return repo.get_hero_nicknames(session)
+
+
+def _hero_names() -> set[str]:
+    """Return the canonical names of every hero of the card data."""
+    return {
+        canonical_hero(card.key.name)
+        for card in _cards()
+        if card.is_hero and not card.is_back_face
+    }
+
+
+def nicknames_view() -> nickname_views.NicknamesView:
+    """Return the "Hero nicknames" page's rows and hero options."""
+    return nickname_views.nicknames_view(hero_nicknames(), _hero_names())
+
+
+def set_hero_nickname(hero: str, nickname: str) -> None:
+    """Add or replace a hero's nickname.
+
+    Raises:
+        NicknameError: the nickname is refused (``HeroNicknames.with_nickname``).
+
+    """
+    heroes = _hero_names()
+    with _session() as session:
+        changed = repo.get_hero_nicknames(session).with_nickname(hero, nickname, heroes)
+        repo.set_hero_nicknames(session, changed)
+        session.commit()
+
+
+def remove_hero_nickname(hero: str) -> None:
+    """Remove a hero's nickname (it may have none)."""
+    with _session() as session:
+        changed = repo.get_hero_nicknames(session).without(hero)
+        repo.set_hero_nicknames(session, changed)
+        session.commit()
 
 
 def show_unreleased() -> bool:

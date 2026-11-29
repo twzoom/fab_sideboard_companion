@@ -165,6 +165,14 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
 - Pitch warning settings (#93): `services.pitch_warning/set_pitch_warning`, sidebar "Settings" expander, keys
   `pitch_warn_on`, `pitch_warn_<red|yellow|blue>` and `pitch_warn_<color>_threshold` (collapsed label; disabled while
   the global switch is off). Each run rewrites them from the stored settings; any change saves all seven at once.
+- Hero nicknames (#96, `screens/nicknames.py`, pure `nickname_views.py`): `Page.HERO_NICKNAMES`, opened by the sidebar's
+  `nickname_open` (`state.open_nicknames` keeps the page for "Back" in `state.NICKNAME_RETURN`), with or without a deck.
+  Services `nicknames_view/set_hero_nickname/remove_hero_nickname` (options and refusal checks use the canonical names
+  of every card-data hero). Keys start with `nick_` (`nick_back`, `nick_add_form`, `nick_add_hero`, `nick_add_name`,
+  `nick_add`, `nick_edit_<hero>`, `nick_remove_<hero>`); `state.drop_nickname_page()` pops them from "Back", `open_deck`
+  and `drop_flow`. Each run rewrites the edit fields from the stored list; a refusal (`state.NICKNAME_ERROR`) shows
+  once. Streamlit forgets widgets a run doesn't draw: `state.keep_import_widgets()` keeps the pasted export text and
+  the matchup import's hero picks while the page is open (a dropped file is lost).
 - PDF export model (#23, `services.py` + pure `export_views.py`): `print_needs_attention/set_print_needs_attention`,
   `pdf_settings/save_pdf_settings/reset_pdf_settings` (one saved layout; pitch display and NEEDS ATTENTION are app
   settings, never part of it), `export_view` (counts or `message`; `None` for an unreadable decklist) and `export_pdf`

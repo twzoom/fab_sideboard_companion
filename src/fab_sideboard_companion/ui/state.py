@@ -43,6 +43,8 @@ class Page(StrEnum):
     """The page of one matchup of the open deck (#20)."""
     PDF_EXPORT = "pdf_export"
     """The PDF export page of the open deck (#23)."""
+    HERO_NICKNAMES = "hero_nicknames"
+    """The app-wide "Hero nicknames" page (#96)."""
 
 
 class Flash(StrEnum):
@@ -125,6 +127,12 @@ PDF_ERROR = "pdf_error"
 """A refused export setting's message, shown once."""
 PDF_STATS_ERROR = "pdf_stats_error"
 """A refused statistic list change's message, shown once."""
+NICKNAME_PAGE_PREFIX = "nick_"
+"""Prefix of the nicknames page's widget and state keys (dropped with the page)."""
+NICKNAME_ERROR = "nick_error"
+"""A refused nickname's message, shown once."""
+NICKNAME_RETURN = "nick_return"
+"""The ``Page`` that "Back" on the nicknames page returns to."""
 OPP_RENAMING = "opp_renaming"
 """The opponent tag whose rename form is open, ``None`` for none."""
 OPP_RENAME_ERROR = "opp_rename_error"
@@ -246,6 +254,7 @@ def open_deck(deck_id: int | None) -> None:
     drop_rule_editor()
     drop_matchup_page()
     drop_pdf_page()
+    drop_nickname_page()
     for key in [k for k in st.session_state if str(k).startswith(_TAG_PREFIXES)]:
         st.session_state.pop(key, None)
     go(Page.HOME)
@@ -316,6 +325,41 @@ def open_export() -> None:
     go(Page.PDF_EXPORT)
 
 
+def drop_nickname_page() -> None:
+    """Forget the nicknames page: every ``nick_`` key."""
+    for key in [k for k in st.session_state if str(k).startswith(NICKNAME_PAGE_PREFIX)]:
+        st.session_state.pop(key, None)
+
+
+def open_nicknames() -> None:
+    """Show the nicknames page, remembering the page "Back" returns to."""
+    current = page()
+    if current is not Page.HERO_NICKNAMES:
+        drop_nickname_page()
+        put(NICKNAME_RETURN, current)
+    go(Page.HERO_NICKNAMES)
+
+
+def close_nicknames() -> None:
+    """Leave the nicknames page for the one it was opened from."""
+    target = Page(str(get(NICKNAME_RETURN, Page.HOME)))
+    drop_nickname_page()
+    go(target)
+
+
+def keep_import_widgets() -> None:
+    """Keep the import flows' typed values while their page is not drawn.
+
+    Streamlit forgets the state of a widget a run doesn't draw; writing a value
+    back keeps it. These are the pasted card list txt and the matchup import's
+    hero picks, which are stored nowhere else.
+    """
+    heroes = f"{MATCHUP_WIDGET_PREFIX}heroes_"
+    for key in list(st.session_state):
+        if str(key) == IMPORT_TEXT or str(key).startswith(heroes):
+            st.session_state[key] = st.session_state[key]
+
+
 def generated_pdf() -> GeneratedPdf | None:
     """Return the PDF made on this visit of the export page."""
     return _typed(PDF_RESULT, GeneratedPdf)
@@ -341,6 +385,7 @@ def drop_flow() -> None:
     drop_rule_editor()
     drop_matchup_page()
     drop_pdf_page()
+    drop_nickname_page()
 
 
 def matchup_offer(deck_id: int) -> ParsedExports | None:

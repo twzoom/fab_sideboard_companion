@@ -47,6 +47,7 @@ from fab_sideboard_companion.domain.enums import (
 from fab_sideboard_companion.domain.hero_names import (
     DEFAULT_HERO_NICKNAMES,
     HeroNicknames,
+    NicknameError,
 )
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.pitch_warning import (
@@ -1985,6 +1986,39 @@ def test_export_pdf_prints_labels(
 
 def test_hero_nicknames_default(library: services.Library) -> None:
     assert services.hero_nicknames() == DEFAULT_HERO_NICKNAMES
+
+
+def test_set_hero_nickname_saves(clean_library: services.Library) -> None:
+    services.set_hero_nickname(BRAVO_NAME, " Showman ")
+
+    assert services.hero_nicknames().nickname(BRAVO_NAME) == "Showman"
+    view = services.nicknames_view()
+    row = next(row for row in view.rows if row.hero == BRAVO_NAME)
+    assert (row.nickname, row.in_card_data) == ("Showman", True)
+    assert BRAVO_NAME not in view.options
+    assert DORI_NAME in view.options
+
+
+@pytest.mark.parametrize("taken", ["mario", BRAVO_NAME, "Bravo"])
+def test_set_hero_nickname_refuses_taken(
+    clean_library: services.Library, taken: str
+) -> None:
+    with pytest.raises(NicknameError):
+        services.set_hero_nickname(DORI_NAME, taken)
+
+    assert services.hero_nicknames() == DEFAULT_HERO_NICKNAMES
+
+
+def test_remove_prefilled_nickname_stays_removed(
+    library: services.Library,
+) -> None:
+    services.remove_hero_nickname("Arakni, Marionette")
+
+    assert services.hero_nicknames() == DEFAULT_HERO_NICKNAMES.without(
+        "Arakni, Marionette"
+    )
+    rows = services.nicknames_view().rows
+    assert [row.nickname for row in rows] == ["Slippy", "Huntsman"]
 
 
 def test_export_pdf_prints_stat_tags(

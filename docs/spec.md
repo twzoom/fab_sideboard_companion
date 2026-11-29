@@ -142,7 +142,8 @@ Teklovossen. It is ambiguous, so the full name shows, when another released hero
 "Kassai, ..." may both read "Kassai" until the release date; for an unreleased hero all others count) or when it is
 another hero's nickname. A hero not legal in the format, banned or gone from the card data is never shortened.
 
-Nicknames are app-wide: any hero can get one, and it can be changed or removed. It is refused when it equals
+Nicknames are app-wide: any hero can get one, and it can be changed or removed, on the "Hero nicknames" page (opened
+from the sidebar's Settings, with or without an open deck; every change saves at once). It is refused when it equals
 (case-insensitive) another hero's nickname, full name or short name. Prefilled: "Arakni, Marionette" = Mario,
 "Arakni, Huntsman" = Huntsman, "Arakni, 5L!p3d 7hRu 7h3 cR4X" = Slippy. The spelling "Arakni, 5L!p3d 7hRu 73h cR4X"
 is a card-data mistake for the same card: both count as one hero.

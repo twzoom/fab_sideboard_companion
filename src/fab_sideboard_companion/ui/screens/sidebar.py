@@ -207,3 +207,4 @@ def _settings() -> None:
             help="Unreleased heroes get their own list on each deck's Matchups tab.",
         )
         _pitch_warning(pitch_warning)
+        st.button("Hero nicknames", key="nickname_open", on_click=state.open_nicknames)

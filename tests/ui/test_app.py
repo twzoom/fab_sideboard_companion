@@ -2905,6 +2905,17 @@ def test_matchup_list_note_is_not_markdown_block(
     assert shown in markdown_values(app)
 
 
+def test_matchup_list_no_changes_is_a_literal_dash(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    services.set_note(deck_id, BRAVO_NAME, "Race")
+    app = open_page(deck_id)
+    click_key(app, "mu_back")
+    assert r"\-" in markdown_values(app)
+
+
 def test_leaving_matchup_page_drops_error_and_dialog_flags(
     clean_app: None, clean_db: CardDatabase
 ) -> None:

@@ -37,7 +37,7 @@ def run(slot: DeltaGenerator) -> None:
         case FetchStatus.FAILED:
             state.flash(Flash.ERROR, outcome.message)
         case FetchStatus.UP_TO_DATE:
-            state.flash(Flash.INFO, outcome.message)
+            state.flash(Flash.FADING, plain(outcome.message))
         case FetchStatus.UPDATED | FetchStatus.NOT_APPLIED:
             state.put(state.CARD_UPDATED, outcome.version)
     state.drop_card_update_run()
@@ -45,10 +45,19 @@ def run(slot: DeltaGenerator) -> None:
 
 
 def announce() -> None:
-    """Name the new version after an update that left no summary to show."""
+    """Toast an update that newly flagged no deck, once; waits for a running one.
+
+    Its summary is removed. After an update that left no summary at all, the toast
+    names the new version.
+    """
+    if state.card_update_run() is not None:
+        return
     version = state.take_card_updated()
-    if version is not None and services.pending_card_update() is None:
-        state.flash(Flash.INFO, card_update_views.updated_message(version))
+    quiet = services.take_quiet_card_update()
+    if quiet is not None:
+        state.flash(Flash.FADING, quiet)
+    elif version is not None and services.pending_card_update() is None:
+        state.flash(Flash.FADING, card_update_views.updated_message(version))
 
 
 def _bullets(lines: CappedList) -> None:

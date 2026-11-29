@@ -9,13 +9,18 @@ Run it with ``uv run python scripts/fetch_cards.py``. One run fetches:
   a browser User-Agent (fabtcg.com answers 403 to plain clients; owner
   decision 2026-11-15);
 * the vault's products list (release dates), page by page, one request per
-  second, with a plain client User-Agent.
+  second, with a plain client User-Agent. With the products cache of an earlier
+  run (``data/cards/products.json``) only the pages of the products changed
+  since are fetched and merged into it; without a usable cache, whenever that
+  shortcut can't be trusted (a notice says why) and with ``--full-products``
+  the whole list is fetched. A product the current version dates as released
+  never turns unreleased or undated.
 
 It writes ``data/cards/<version>/public_card_data.csv`` (as downloaded),
 ``legality.json`` (the parsed lists and the release dates of the products the
 CSV names, never the HTML) and a local ``SHA256SUMS`` covering both, and
-records the version in
-``data/cards/VERSION``. The URLs always serve the latest data, so nothing is
+records the version in ``data/cards/VERSION``, then writes the products cache
+(not part of a version). The URLs always serve the latest data, so nothing is
 pinned: the version is ``vault-YYYY-MM-DD-<first 8 hex of the SHA-256 of
 SHA256SUMS>`` (download date, content). Data identical to a version already on
 disk keeps that version; earlier version folders are kept. Everything
@@ -38,6 +43,8 @@ import datetime as dt
 import hashlib
 import sys
 import time
+from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
@@ -55,12 +62,14 @@ from fab_sideboard_companion.cards.database import (
     card_data_version,
     check_card_data,
     hash_file_content,
+    installed_version,
 )
 from fab_sideboard_companion.cards.legality import (
     LegalityData,
     LegalityError,
     OverrideError,
     dump_legality_data,
+    load_legality_data,
 )
 from fab_sideboard_companion.cards.overrides import load_default_overrides
 from fab_sideboard_companion.cards.policy import (
@@ -70,9 +79,14 @@ from fab_sideboard_companion.cards.policy import (
     parse_policy,
 )
 from fab_sideboard_companion.cards.products import (
+    CHANGED_URL,
     PRODUCTS_URL,
     Product,
+    ProductCache,
     ProductsError,
+    dump_product_cache,
+    merge_products,
+    parse_product_cache,
     parse_products_page,
     release_dates,
     unlisted_products,
@@ -89,7 +103,7 @@ from fab_sideboard_companion.store.db import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Mapping
 
     from fab_sideboard_companion.cards.overrides import LegalityOverrides
     from fab_sideboard_companion.cards.schema import RawCard
@@ -118,6 +132,12 @@ PRODUCT_PAGE_DELAY = 1.0
 MAX_PRODUCT_PAGES = 300
 """Stop following ``next`` links after this many pages."""
 
+PRODUCTS_CACHE_FILE = "products.json"
+"""The products cache in ``data/cards/``: an input to the next fetch only."""
+
+CACHE_OVERLAP = dt.timedelta(days=1)
+"""How far behind the cache's newest change the changed products are read."""
+
 RETRIES = 3
 """Extra attempts after a timeout, a connection error, 429 or a 5xx answer."""
 
@@ -135,6 +155,31 @@ _NOT_APPLIED = 3
 
 class FetchError(Exception):
     """A download failed or is not usable card data."""
+
+
+class FullFetchNeededError(Exception):
+    """The changed products can't be trusted: fetch the whole list instead."""
+
+
+@dataclass(frozen=True)
+class KnownDates:
+    """The day of the fetch and the release dates of the version in use."""
+
+    today: dt.date
+    earlier: Mapping[str, dt.date | None]
+
+
+@dataclass(frozen=True)
+class FetchOptions:
+    """What a run may be told besides where and how to download.
+
+    ``overrides`` defaults to the local override file, read before any
+    download; ``full_products`` ignores the products cache and fetches the
+    whole list.
+    """
+
+    overrides: LegalityOverrides | None = None
+    full_products: bool = False
 
 
 def headers_for(url: str) -> dict[str, str]:
@@ -256,34 +301,185 @@ def read_cards(content: bytes) -> list[RawCard]:
         raise FetchError(msg) from error
 
 
+def _notice(message: str) -> None:
+    sys.stderr.write(f"fetch_cards: notice: {' '.join(message.split())}\n")
+
+
+def _changed_page(get: Callable[[str], bytes], url: str) -> bytes:
+    try:
+        return get(url)
+    except FetchError as error:
+        cause = error.__cause__
+        if isinstance(cause, httpx.HTTPStatusError) and not _retryable(cause):
+            raise FullFetchNeededError(str(error)) from error
+        raise
+
+
+def _check_newest_first(products: list[Product]) -> None:
+    for newer, older in pairwise(products):
+        if older.updated_at > newer.updated_at:
+            msg = "the products list is not ordered by last change"
+            raise FullFetchNeededError(msg)
+
+
+def fetch_changed_products(
+    get: Callable[[str], bytes],
+    cached: ProductCache,
+    sleep: Callable[[float], None] = time.sleep,
+) -> tuple[Product, ...]:
+    """Return the cached products list brought up to date.
+
+    Reads ``CHANGED_URL`` (newest change first), following each page's
+    ``next`` link ``PRODUCT_PAGE_DELAY`` seconds apart, up to the first page
+    holding a product changed more than ``CACHE_OVERLAP`` before the cache's
+    newest change (or the last page), and merges what it read into the cache.
+
+    Raises:
+        FetchError: if a page is malformed or can't be downloaded.
+        FullFetchNeededError: if the result can't be trusted: an empty cache,
+            a refused request, pages not newest first, a link that leads
+            elsewhere or back, too many pages, or a merged total that is not
+            the stated count.
+
+    """
+    if not cached.products:
+        msg = "the products cache is empty"
+        raise FullFetchNeededError(msg)
+    cutoff = max(product.updated_at for product in cached.products) - CACHE_OVERLAP
+    fetched: list[Product] = []
+    url: str | None = CHANGED_URL
+    seen: set[str] = set()
+    count = 0
+    while url is not None:
+        if len(seen) >= MAX_PRODUCT_PAGES:
+            msg = f"the changed products have more than {MAX_PRODUCT_PAGES} pages"
+            raise FullFetchNeededError(msg)
+        if not url.startswith(PRODUCTS_URL) or url in seen:
+            msg = f"the changed products link to an unexpected page: {url}"
+            raise FullFetchNeededError(msg)
+        if seen:
+            sleep(PRODUCT_PAGE_DELAY)
+        seen.add(url)
+        try:
+            page = parse_products_page(_changed_page(get, url), url)
+        except ProductsError as error:
+            raise FetchError(str(error)) from error
+        fetched.extend(page.results)
+        _check_newest_first(fetched)
+        count = page.count
+        url = page.next
+        if any(product.updated_at < cutoff for product in page.results):
+            break
+    merged = merge_products(cached.products, fetched)
+    if len(merged) != count:
+        msg = f"the products list says {count} products but the cache has {len(merged)}"
+        raise FullFetchNeededError(msg)
+    return merged
+
+
+def _read_product_cache(path: Path) -> ProductCache:
+    try:
+        return parse_product_cache(path.read_bytes())
+    except FileNotFoundError as error:
+        msg = "there is no products cache yet"
+        raise FullFetchNeededError(msg) from error
+    except (OSError, ProductsError) as error:
+        msg = f"the products cache {path} can't be used: {error}"
+        raise FullFetchNeededError(msg) from error
+
+
+def _products_and_dates(
+    get: Callable[[str], bytes],
+    wanted: set[str],
+    cache: Path | None,
+    sleep: Callable[[float], None],
+) -> tuple[tuple[Product, ...], dict[str, dt.date | None]]:
+    """Return the products list and the release dates of the ``wanted`` names.
+
+    From the ``cache`` file and the changes since, else (or when ``cache`` is
+    ``None``) from the whole list.
+    """
+    if cache is not None:
+        requested = False
+        try:
+            cached = _read_product_cache(cache)
+            requested = True
+            listed = fetch_changed_products(get, cached, sleep)
+            return listed, release_dates(listed, wanted)
+        except (FullFetchNeededError, ProductsError) as error:
+            _notice(f"downloading the whole products list: {error}")
+            if requested:
+                sleep(PRODUCT_PAGE_DELAY)
+    listed = tuple(fetch_products(get, sleep))
+    return listed, release_dates(listed, wanted)
+
+
+def _earlier_release_dates(cards_dir: Path) -> dict[str, dt.date | None]:
+    """Return the release dates of the version in use; empty if unreadable."""
+    try:
+        folder = cards_dir / installed_version(cards_dir)
+        return load_legality_data(folder / LEGALITY_FILE).release_dates
+    except CardDataError, LegalityError, OSError, UnicodeDecodeError:
+        return {}
+
+
 def build_legality(
     get: Callable[[str], bytes],
     products: Iterable[str],
+    known: KnownDates,
     sleep: Callable[[float], None] = time.sleep,
-) -> LegalityData:
+    cache: Path | None = None,
+) -> tuple[LegalityData, tuple[Product, ...]]:
     """Download and parse the policy pages and the products list.
 
     Only the release dates of ``products`` (those the card data names) are
-    kept, so an unrelated new product leaves ``legality.json`` unchanged.
+    kept, so an unrelated new product leaves ``legality.json`` unchanged. A
+    product ``known.earlier`` dates on or before ``known.today`` keeps that date
+    when the list now gives none or one after today (a notice names it).
+    ``cache`` is the products cache file to start from (``None``: fetch the
+    whole list).
+
+    Returns:
+        The legality data and the whole products list (for the next cache).
 
     Raises:
         FetchError: if a download fails or a page or list can't be read.
 
     """
+    wanted = set(products)
     try:
         policy = parse_policy(
             _text(get(POLICY_URL), POLICY_URL), _text(get(PROMOS_URL), PROMOS_URL)
         )
-        listed = fetch_products(get, sleep)
-        wanted = set(products)
-        dates = release_dates(listed, wanted)
+        listed, dates = _products_and_dates(get, wanted, cache, sleep)
     except (PolicyPageError, ProductsError) as error:
         raise FetchError(str(error)) from error
-    return LegalityData(
+    kept: dict[str, dt.date] = {}
+    for name, date in dates.items():
+        old = known.earlier.get(name)
+        if (
+            old is not None
+            and old <= known.today
+            and (date is None or date > known.today)
+        ):
+            kept[name] = old
+    unlisted = unlisted_products(listed, wanted)
+    if kept:
+        message = (
+            f"kept the earlier release date of {len(kept)} released products that "
+            "the vault's products list now shows as unreleased or undated: "
+            f"{', '.join(kept)}"
+        )
+        gone = [name for name in unlisted if name in kept]
+        if gone:
+            message += f" (the list no longer names: {', '.join(gone)})"
+        _notice(message)
+    legality = LegalityData(
         policy=policy,
-        release_dates=dates,
-        unlisted_products=unlisted_products(listed, wanted),
+        release_dates=dates | kept,
+        unlisted_products=tuple(name for name in unlisted if name not in kept),
     )
+    return legality, listed
 
 
 def read_overrides() -> LegalityOverrides:
@@ -334,20 +530,30 @@ def fetch(
     get: Callable[[str], bytes] = download,
     today: dt.date | None = None,
     sleep: Callable[[float], None] = time.sleep,
-    overrides: LegalityOverrides | None = None,
+    options: FetchOptions | None = None,
 ) -> tuple[str, int]:
     """Download, check and install the card data; return its version and size.
 
     The size is the number of cards in the database. ``today`` defaults to
-    the local date; ``sleep`` waits between products pages; ``overrides``
-    defaults to the local override file, read before any download.
+    the local date; ``sleep`` waits between products pages. The products cache
+    is written only when everything else succeeded.
     """
+    options = options or FetchOptions()
+    overrides = options.overrides
     if overrides is None:
         overrides = read_overrides()
+    today = today or dt.datetime.now().astimezone().date()
+    cache = cards_dir / PRODUCTS_CACHE_FILE
     content = get(URL)
     raws = read_cards(content)
     names = {product for raw in raws for product in raw.product_names}
-    legality = build_legality(get, names, sleep)
+    legality, listed = build_legality(
+        get,
+        names,
+        KnownDates(today, _earlier_release_dates(cards_dir)),
+        sleep,
+        None if options.full_products else cache,
+    )
     database = verify(raws, legality, overrides)
     if legality.unlisted_products:
         sys.stderr.write(
@@ -361,9 +567,7 @@ def fetch(
     digest = hashlib.sha256(sums).hexdigest()
     version = _existing_version(cards_dir, digest)
     if version is None:
-        version = card_data_version(
-            today or dt.datetime.now().astimezone().date(), digest
-        )
+        version = card_data_version(today, digest)
         folder = cards_dir / version
         for name, data in files.items():
             _write_atomic(folder / name, data)
@@ -373,6 +577,13 @@ def fetch(
     except CardDataError as error:
         raise FetchError(str(error)) from error
     _write_atomic(cards_dir / VERSION_FILE, f"{version}\n".encode())
+    try:
+        _write_atomic(cache, dump_product_cache(ProductCache(products=listed)))
+    except OSError as error:
+        _notice(
+            f"the products cache {cache} could not be written, so the next update "
+            f"may take longer: {error}"
+        )
     return version, len(database)
 
 
@@ -428,6 +639,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--no-apply", action="store_true", help="only download, leave the decks"
     )
+    parser.add_argument(
+        "--full-products",
+        action="store_true",
+        help="download the whole products list (release dates), ignoring the cache",
+    )
     return parser
 
 
@@ -436,7 +652,9 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         overrides = read_overrides()
-        version, count = fetch(overrides=overrides)
+        version, count = fetch(
+            options=FetchOptions(overrides, full_products=args.full_products)
+        )
     except (FetchError, OSError) as error:
         sys.stderr.write(f"fetch_cards: {error}\n")
         return 1

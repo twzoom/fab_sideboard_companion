@@ -2326,6 +2326,43 @@ def test_apply_card_data_moves_decks(
     assert services.pending_card_update() is None
 
 
+def test_quiet_card_update_is_taken_once(
+    card_versions: Callable[..., CardDatabase], text_export: Callable[..., str]
+) -> None:
+    _import_deck(text_export())
+    assert services.take_quiet_card_update() is None
+    card_versions("sample-2")
+    services.apply_card_data()
+    assert services.take_quiet_card_update() == (
+        "**Card data updated**  \nnow sample-2  \nNo deck newly flagged."
+    )
+    assert services.pending_card_update() is None
+    assert services.take_quiet_card_update() is None
+
+
+def test_flagged_card_update_is_kept(
+    card_versions: Callable[..., CardDatabase], text_export: Callable[..., str]
+) -> None:
+    _import_deck(text_export())
+    card_versions("sample-2", banned=(SINK,))
+    services.apply_card_data()
+    assert services.take_quiet_card_update() is None
+    assert services.pending_card_update() is not None
+
+
+def test_deleted_flagged_deck_lets_it_fade(
+    card_versions: Callable[..., CardDatabase], text_export: Callable[..., str]
+) -> None:
+    deck_id = _import_deck(text_export())
+    card_versions("sample-2", banned=(SINK,))
+    services.apply_card_data()
+    services.delete_deck(deck_id)
+    message = services.take_quiet_card_update()
+    assert message is not None
+    assert message.endswith(" changes, no deck flagged.")
+    assert services.pending_card_update() is None
+
+
 def test_apply_card_data_after_versions_a_b_a(
     card_versions: Callable[..., CardDatabase], text_export: Callable[..., str]
 ) -> None:

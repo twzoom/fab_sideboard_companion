@@ -10,7 +10,8 @@ override file (see "Legality overrides" below).
 ## Fetching
 
 ```sh
-uv run python scripts/fetch_cards.py   # --db PATH (another deck library), --no-apply (only download)
+uv run python scripts/fetch_cards.py   # --db PATH (another deck library), --no-apply (only download),
+                                       # --full-products (the whole products list, ignoring the cache)
 ```
 
 One run downloads (all of it untrusted data that is only parsed, never executed):
@@ -18,7 +19,8 @@ One run downloads (all of it untrusted data that is only parsed, never executed)
 - the CSV (about 34 MB) with a plain client User-Agent;
 - the card legality policy and special use promos pages on fabtcg.com with a browser User-Agent (fabtcg.com
   answers 403 to plain clients; owner decision 2026-11-15);
-- the vault's products list, about 67 JSON pages, one request per second, with a plain client User-Agent.
+- the vault's products list (see "Products cache" below), one request per second, with a plain client User-Agent:
+  the whole list is about 68 JSON pages, an update with a cache usually one or a few.
 
 Timeouts, connection errors, 429 and 5xx answers are retried three times with a doubling backoff; anything
 else fails the fetch (`FetchError`, exit status 1). The script parses the pages and the products list into
@@ -28,7 +30,36 @@ else fails the fetch (`FetchError`, exit status 1). The script parses the pages 
 - `data/cards/<version>/legality.json`, the parsed lists and release dates (never the HTML);
 - `data/cards/<version>/SHA256SUMS`, `<sha256>  <file>` for both files (`sha256sum` format, `DATA_FILES`
   order);
-- `data/cards/VERSION`, the version in use.
+- `data/cards/VERSION`, the version in use;
+- `data/cards/products.json`, the products cache (below).
+
+**Products cache** (#97): `data/cards/products.json` (gitignored, as is its temporary file `products.json.tmp`)
+holds the whole products list (`cards.products.ProductCache`: per product `id`, `updated_at`, `product_name`,
+`printed_language`, `release_date`). It is only an input to the next fetch: in no version folder, not in
+`SHA256SUMS`, never read by `CardDatabase.load`. It is written after everything else succeeded, also when the card
+data keeps its version, so a failed fetch leaves the old cache; if writing it fails, a notice is printed and the
+fetch still succeeds.
+
+- With a cache, the script reads the list newest change first (`CHANGED_URL`, `?ordering=-updated_at`) up to the
+  first page holding a product changed more than a day (`CACHE_OVERLAP`) before the cache's newest `updated_at`
+  (or the last page) and merges what it read into the cache by `id`. The release dates are built from the merged
+  list as from a full one.
+- **Full download** instead (a `fetch_cards: notice:` line says why): no cache, or an unreadable, invalid or empty
+  one; pages not ordered by `updated_at`; more than `MAX_PRODUCT_PAGES` pages; a `next` link off the list or
+  repeated; an HTTP answer that isn't retried (e.g. the API refusing `ordering`); two release dates for one product
+  in the merged list; a merged total other than the stated count (a deleted or missed product). `--full-products`
+  forces it (no notice; the app's button never passes it). A malformed page fails the fetch in either mode, as do
+  timeouts, 429 and 5xx answers after the retries.
+- **Assumption and accepted risk** (owner): the vault moves a product's `updated_at` whenever its `release_date` or
+  `product_name` changes (not provable from outside; the count check catches additions the ordering missed). A date
+  changed without it may stay stale until something else triggers a full download. There is no periodic full
+  download and no re-check of unreleased products.
+- **Released dates stay:** a product the version in use (`legality.json`) dates on or before today keeps that date
+  when the new list gives it none or one after today, with a notice naming it; if the list no longer names it, it is
+  also left out of `unlisted_products`. Without a readable earlier `legality.json` there is nothing to keep.
+- **Why not the coming-soon page:** `https://fabtcg.com/coming-soon/` (probed 2026-11-29) lists only the next few
+  products, under marketing names that are not the vault's `product_name`s, and nothing released, so it is not used.
+  The API ignores `search`, `product_name` and `page_size`, so products can't be asked for by name.
 
 **Version:** `vault-YYYY-MM-DD-<first 8 hex of the SHA-256 of SHA256SUMS>` (local download date, content of
 both files, so a new ban alone makes a new version). The URLs always serve the latest data, so nothing is
@@ -223,8 +254,8 @@ decisions 2026-11-15) from three sources; the committed vault snapshot and its h
 - `cards/policy.py`: the special use promos page (`PROMOS_URL`): the list after the paragraph "The following
   special use promos are not legal ...".
 - `cards/products.py`: the vault's products list (`PRODUCTS_URL`, JSON, ten per page, each page naming the
-  `next`): `product_name` and `release_date`, all print languages (the CSV's English printings name a few
-  non-English products). Only the products the CSV's English printings name are kept (`release_dates(products,
+  `next`; each product needs `id` and a timezone-aware `updated_at`): `product_name` and `release_date`, all
+  print languages (the CSV's English printings name a few non-English products). Only the products the CSV's English printings name are kept (`release_dates(products,
   wanted)`), so a new unrelated product doesn't change `legality.json` or the version. A kept name the list
   gives no date for, or doesn't list at all, is stored as `null`; the ones it doesn't list at all are also
   recorded in `unlisted_products` and printed by the fetch as a notice (owner decision 2026-11-17: "unknown date +

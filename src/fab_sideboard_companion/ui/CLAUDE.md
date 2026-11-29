@@ -31,9 +31,13 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   `screens/card_update.run` (after the page, spinner in a slot above it) calls `services.update_card_data`, which runs
   `scripts/fetch_cards.py --db <app db>` through the seam `services.run_fetch` (`ui/fetch_runner.py`; tests never
   fetch), keeps the outcome on the run object (a click meanwhile must not fetch twice) and reruns. Failures flash
-  `Flash.ERROR`, "up to date" `Flash.INFO`; updated and exit 3 flash only when no summary is pending. The summary box
-  (`ui/card_update_views.py`, pure) is on every page until `card_update_dismiss`; `card_update_open_<deck id>` opens
-  a deck through `state.switch_deck`, as the sidebar pick does. Both `st.empty` slots in `app.main` are always made,
+  `Flash.ERROR`, "up to date" `Flash.FADING` (a `state.FADE_SECONDS` toast; the message is already escaped Markdown).
+  `screens/card_update.announce` (skipped while a run is pending) calls `services.take_quiet_card_update`, which
+  deletes a pending summary without flagged decks and returns its toast (`card_update_views.fading_message`, three
+  short lines: Streamlit clamps a toast to three); after updated or exit 3 with no summary at all it toasts the version.
+  The summary box (`ui/card_update_views.py`, pure; `pending_card_update` only reads) is on every page until
+  `card_update_dismiss`; `card_update_open_<deck id>` opens a deck through `state.switch_deck`, as the sidebar pick
+  does. Both `st.empty` slots in `app.main` are always made,
   so the page keeps its place. The `card_versions` fixture switches sample card data versions.
 - Default loadout section (#62, `screens/loadout.py`): slot rows (Hands is one row) with "To sideboard", Sideboard
   equipment with "Wear" or a reason, and "Leave empty" on unanswered pending groups. It is the only equipment control

@@ -22,8 +22,8 @@ tests use it when it is there and skip without it (`FAB_REQUIRE_CARD_DATA=1` mak
 no card data: fabtcg.com refuses GitHub's runners (403), so the real-data tests run only locally (owner, 2026-11-17).
 
 The same run builds legality: it reads Legend Story Studios' card legality policy and special use promos pages on
-fabtcg.com (with a browser User-Agent: the site refuses plain clients) and the vault's products list (about 67
-pages, one per second, for release dates), and saves the parsed lists as `legality.json` next to the CSV (covered by
+fabtcg.com (with a browser User-Agent: the site refuses plain clients) and the vault's products list (release dates:
+all of about 68 pages at first, then only changes, cached in `data/cards/products.json`; `--full-products`), and saves the parsed lists as `legality.json` next to the CSV (covered by
 `SHA256SUMS`). `cards/legality.py` applies the rules: CC is every card except young heroes, Living Legend heroes and
 their signature weapons and special use promos; SAGE needs a common, rare, basic or token printing and young heroes;
 LL all but young heroes and promos; bans and benched heroes make cards "legal but banned"; LL also restricts (1 copy).
@@ -103,7 +103,7 @@ picks "new deck" or a deck with the same hero), then `sync_stage.stage_sync` (a 
 `FormatNeededError`), then `sync_confirm.confirm_sync` (caller's transaction). `store.repo.delete_deck` deletes a
 deck with everything stored for it; deck ids are never reused (a migration recreating the table keeps its sequence).
 New card data goes through `changes.card_update`: `apply_card_data(session, cards, load_old=..., today=...)` moves
-every deck, `pending_summary`/`dismiss_summary` hold the summary until dismissed, `summary_lines` is its text.
+every deck, `pending_summary`/`dismiss_summary` hold it (the app drops an unflagged one), `summary_lines` is its text.
 
 If an upgrade fails, the backup is restored and the app reports an error naming the backup file; a database written
 by a newer app version is refused untouched, and so is a file that holds the app's tables but was not created by its

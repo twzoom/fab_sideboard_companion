@@ -54,6 +54,12 @@ class Flash(StrEnum):
     INFO = "info"
     TOAST = "toast"
     ERROR = "error"
+    FADING = "fading"
+    """A toast shown for ``FADE_SECONDS``; its message is escaped Markdown."""
+
+
+FADE_SECONDS = 10
+"""How long a ``Flash.FADING`` toast stays (owner, #97)."""
 
 
 @dataclass(slots=True)

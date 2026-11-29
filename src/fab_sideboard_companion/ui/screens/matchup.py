@@ -113,13 +113,11 @@ def _close_delete() -> None:
     st.session_state.pop(state.MATCHUP_DELETE, None)
 
 
-def _delete(deck_id: int, hero: str) -> None:
-    try:
-        name = services.delete_matchup(deck_id, hero)
-    except MatchupNotFoundError, DeckNotFoundError:
-        name = hero
+def _delete(deck_id: int, hero: str, shown: str) -> None:
+    with suppress(MatchupNotFoundError, DeckNotFoundError):
+        services.delete_matchup(deck_id, hero)
     _back()
-    state.flash(Flash.TOAST, f"Deleted the matchup against {name}.")
+    state.flash(Flash.TOAST, f"Deleted the matchup against {shown}.")
 
 
 # --- Settings ------------------------------------------------------------------------
@@ -296,7 +294,7 @@ def _impact_text(hero_rules: int, pairs: int) -> str:
     return text
 
 
-def _delete_dialog(deck_id: int, hero: str) -> None:
+def _delete_dialog(deck_id: int, hero: str, shown: str) -> None:
     def body() -> None:
         try:
             impact = services.matchup_delete_impact(deck_id, hero)
@@ -305,18 +303,18 @@ def _delete_dialog(deck_id: int, hero: str) -> None:
             st.rerun()
         text = _impact_text(impact.hero_rules, impact.pairs)
         target = "Unreleased" if impact.unreleased else "Not started"
-        st.write(f"{text} {plain(hero)} goes back to {target}. This can't be undone.")
+        st.write(f"{text} {plain(shown)} goes back to {target}. This can't be undone.")
         delete_col, cancel_col, _ = st.columns([1, 1, 1])
         dialog_button(
             delete_col,
             "Delete matchup",
-            partial(_delete, deck_id, hero),
+            partial(_delete, deck_id, hero, shown),
             key="mu_del_confirm",
             primary=True,
         )
         dialog_button(cancel_col, "Cancel", _close_delete, key="mu_del_cancel")
 
-    title = f"Delete the matchup against {label(hero)}?"
+    title = f"Delete the matchup against {label(shown)}?"
     st.dialog(title, on_dismiss=_close_delete)(body)()
 
 
@@ -430,7 +428,7 @@ def _rule_row(
     )
 
 
-def _rules_section(deck_id: int, hero: str) -> None:
+def _rules_section(deck_id: int, hero: str, shown: str) -> None:
     editor = state.rule_editor()
     if editor is not None and editor.hero is not None:
         rules.draw_editor(deck_id, editor)
@@ -440,7 +438,7 @@ def _rules_section(deck_id: int, hero: str) -> None:
     except MatchupNotFoundError, DeckNotFoundError:
         return
     title_col, new_col = st.columns([5, 1], vertical_alignment="center")
-    title_col.subheader(f"{label(hero)} rules ({len(view.hero_rules)})")
+    title_col.subheader(f"{label(shown)} rules ({len(view.hero_rules)})")
     new_col.button(
         "New hero rule",
         type="primary",
@@ -453,7 +451,7 @@ def _rules_section(deck_id: int, hero: str) -> None:
     for index, row in enumerate(view.hero_rules):
         _rule_row(deck_id, hero, row, index=index, last=len(view.hero_rules) - 1)
     st.subheader(
-        f"General rules for {label(hero)} ({len(view.general)} of {view.general_total})"
+        f"General rules for {label(shown)} ({len(view.general)} of {view.general_total})"
     )
     st.caption(
         "Edit general rules on the deck's Rules tab. Switching one off here only affects this matchup."
@@ -467,6 +465,13 @@ def _rules_section(deck_id: int, hero: str) -> None:
 
 
 # --- Page ----------------------------------------------------------------------------
+
+
+def _title(view: mv.MatchupPageView) -> None:
+    """Draw the title and, under a shortened or nicknamed hero, the full name."""
+    st.title(label(view.title))
+    if view.full_name is not None:
+        st.caption(label(view.full_name))
 
 
 def draw(deck_id: int, hero: str) -> None:
@@ -483,7 +488,7 @@ def draw(deck_id: int, hero: str) -> None:
     if view is None:
         st.error("This matchup can't be shown: the decklist can't be read.")
         return
-    st.title(label(view.title))
+    _title(view)
     if view.status is not None:
         st.markdown(status_badge(view.status))
     if view.reasons:
@@ -496,7 +501,7 @@ def draw(deck_id: int, hero: str) -> None:
         _result(view.result)
     if view.flags is not None:
         _flags(deck_id, hero, view.flags)
-    _rules_section(deck_id, hero)
+    _rules_section(deck_id, hero, view.label)
     st.button("Delete matchup…", key="mu_delete", on_click=_ask_delete)
     if state.get(state.MATCHUP_DELETE):
-        _delete_dialog(deck_id, hero)
+        _delete_dialog(deck_id, hero, view.label)

@@ -2567,13 +2567,9 @@ def test_matchups_tab_lists_matchups_and_not_started(
     assert "1 ready · 1 need attention" in captions
     assert "1 unacknowledged warning" in captions
     assert "Notes" in captions
-    rows = [m.value for m in app.tabs[3].markdown if BRAVO_NAME in m.value]
-    assert any(":green-badge[Ready]" in row for row in rows)
-    assert any(
-        ":orange-badge[Needs attention]" in m.value
-        for m in app.tabs[3].markdown
-        if GRAVY_NAME in m.value
-    )
+    rows = [m.value for m in app.tabs[3].markdown]
+    assert "**Bravo** :green-badge[Ready]" in rows
+    assert "**Gravy Bones** :orange-badge[Needs attention]" in rows
     assert f"mlist_open_{BRAVO_NAME}" in {b.key for b in app.main.button}
     not_started = services.matchups_tab(deck_id)
     assert not_started is not None
@@ -2662,6 +2658,61 @@ def test_delete_unreleased_matchup_dialog_text(
     assert any(f"goes back to {target}." in m.value for m in app.markdown)
 
 
+def save_nickname(hero: str, nickname: str) -> None:
+    """Store one nickname as the only one in the app's database."""
+    with get_session(get_engine(services.db_path())) as session:
+        repo.set_hero_nicknames(session, HeroNicknames({hero: nickname}))
+        session.commit()
+
+
+def test_matchups_tab_shows_nickname(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    nickname = "**Show** :fire:"
+    save_nickname(BRAVO_NAME, nickname)
+    shown = markup.label(nickname)
+    app = open_deck(deck_id)
+    assert f"**{shown}** :green-badge[Ready]" in markdown_values(app)
+    click_key(app, f"mlist_open_{BRAVO_NAME}")
+    assert app.session_state[state.OPEN_MATCHUP] == BRAVO_NAME
+    assert [t.value for t in app.title] == [markup.label(f"Gravy vs. {nickname}")]
+    assert markup.label(BRAVO_NAME) in [c.value for c in app.caption]
+    headings = [s.value for s in app.subheader]
+    assert f"{shown} rules (0)" in headings
+    assert f"General rules for {shown} (0 of 0)" in headings
+
+
+def test_not_started_filter_by_full_name(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    app = open_deck(saved_clean_deck(clean_db))
+    app.text_input(key="mlist_filter").set_value("ironsong").run()
+    assert not app.exception, app.exception
+    created = [
+        b.key for b in app.main.button if (b.key or "").startswith("mlist_create_")
+    ]
+    assert created == [f"mlist_create_{DORI_NAME}"]
+    assert "Dorinthea" in [m.value for m in app.tabs[3].markdown]
+
+
+def test_delete_dialog_and_toast_use_label(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    save_nickname(BRAVO_NAME, "Showman")
+    app = click_key(open_page(deck_id), "mu_delete")
+    assert any(
+        "Showman goes back to Not started." in value for value in markdown_values(app)
+    )
+    next(b for b in app.button if b.key == "mu_del_confirm").click().run()
+    assert not app.exception, app.exception
+    assert [t.value for t in app.toast] == ["Deleted the matchup against Showman."]
+    tab = services.matchups_tab(deck_id)
+    assert tab is not None
+    assert BRAVO_NAME in tab.not_started_names
+
+
 def test_sage_matchups_tab_lists_matchups_and_not_started(
     sage_app: None, sage_db: CardDatabase
 ) -> None:
@@ -2696,7 +2747,7 @@ def test_create_matchup_opens_its_page(clean_app: None, clean_db: CardDatabase) 
     click_key(app, f"mlist_create_{DORI_NAME}")
     assert app.session_state[state.PAGE] == state.Page.MATCHUP
     assert app.session_state[state.OPEN_MATCHUP] == DORI_NAME
-    assert [t.value for t in app.title] == [f"Gravy vs. {DORI_NAME}"]
+    assert [t.value for t in app.title] == ["Gravy vs. Dorinthea"]
     view = services.matchups_tab(deck_id)
     assert view is not None
     assert [row.hero for row in view.rows] == [DORI_NAME]
@@ -2710,7 +2761,7 @@ def test_open_matchup_and_back(clean_app: None, clean_db: CardDatabase) -> None:
     services.create_matchup(deck_id, BRAVO_NAME)
     app = open_deck(deck_id)
     click_key(app, f"mlist_open_{BRAVO_NAME}")
-    assert [t.value for t in app.title] == [f"Gravy vs. {BRAVO_NAME}"]
+    assert [t.value for t in app.title] == ["Gravy vs. Bravo"]
     assert ":green-badge[Ready]" in [m.value for m in app.markdown]
     click_key(app, "mu_back")
     assert state.OPEN_MATCHUP not in app.session_state
@@ -2970,7 +3021,7 @@ def test_matchup_from_needs_attention_to_ready(
     assert ":green-badge[Ready]" in markdown_values(app)
     assert not any("Not Ready yet" in m.value for m in app.markdown)
     click_key(app, "mu_back")
-    assert f"**{BRAVO_NAME}** :green-badge[Ready]" in markdown_values(app)
+    assert "**Bravo** :green-badge[Ready]" in markdown_values(app)
 
 
 def test_delete_matchup_confirmed(clean_app: None, clean_db: CardDatabase) -> None:
@@ -2985,7 +3036,7 @@ def test_delete_matchup_confirmed(clean_app: None, clean_db: CardDatabase) -> No
     assert [t.value for t in app.title] == ["Gravy"]
     tab = services.matchups_tab(deck_id)
     assert tab is not None
-    assert BRAVO_NAME in tab.not_started
+    assert BRAVO_NAME in tab.not_started_names
     with get_session(get_engine(services.db_path())) as session:
         rules = plans.list_rules(session, repo.get_deck(session, deck_id))
     assert not [r for r in rules if r.hero is not None]
@@ -3036,7 +3087,7 @@ def test_matchup_delete_confirm_reruns_app(
     assert state.MATCHUP_DELETE not in app.session_state
     tab = services.matchups_tab(deck_id)
     assert tab is not None
-    assert BRAVO_NAME in tab.not_started
+    assert BRAVO_NAME in tab.not_started_names
 
 
 def test_matchup_note_escaped(clean_app: None, clean_db: CardDatabase) -> None:
@@ -3828,8 +3879,8 @@ def test_pitch_warning_setting_changes_status(
     deck_id = matchup_with_swap(clean_db, *pitch_swap())
     fingerprint = page_view(deck_id).flags.open[0].fingerprint  # type: ignore[union-attr]
     app = open_deck(deck_id)
-    needs_attention = f"**{BRAVO_NAME}** :orange-badge[Needs attention]"
-    ready = f"**{BRAVO_NAME}** :green-badge[Ready]"
+    needs_attention = "**Bravo** :orange-badge[Needs attention]"
+    ready = "**Bravo** :green-badge[Ready]"
     assert needs_attention in markdown_values(app)
     pitch_warn_toggle(app).set_value(False).run()
     assert not app.exception, app.exception

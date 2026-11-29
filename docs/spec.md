@@ -128,6 +128,9 @@ either list never print on the PDF.
 * A pending sync is shown on the deck, not as a matchup status: matchups keep resolving against the last approved deck
   version until the sync review is done.
 * Deleting a matchup is always an explicit action; the tool never deletes one on its own.
+* The matchup list, Not started, Unreleased and the matchup page name heroes as under "Hero names" and sort by that
+  label (Unreleased by release date first). The page shows the full name under its title when the label differs.
+  Filtering the heroes also finds them by full name.
 
 ### Hero names
 

@@ -1230,14 +1230,20 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
             return matchup_views.MatchupsTabView(message=matchup_views.CHOICE_MESSAGE)
         except DeckListError, UnknownCardError, repo.NoDeckVersionError:
             return None
+        namer = _hero_namer(session, deck.format, cards)
         rows = tuple(
             sorted(
-                (matchup_views.list_row(result, default) for result in results),
-                key=lambda row: row.hero,
+                (
+                    matchup_views.list_row(
+                        result, default, namer.label(result.matchup.hero.name)
+                    )
+                    for result in results
+                ),
+                key=lambda row: namer.sort_key(row.hero),
             )
         )
         released, unreleased = matchup_views.split_by_release(
-            not_started(session, deck_id, cards), today()
+            not_started(session, deck_id, cards), today(), namer
         )
         if not repo.get_show_unreleased(session):
             unreleased = ()
@@ -1259,16 +1265,22 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
     key = CardKey(hero)
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        title = f"{deck.name} vs. {hero}"
         if plans.get_matchup(session, deck, key) is None:
             msg = f"Deck {deck_id} has no matchup against {hero!r}"
             raise plans.MatchupNotFoundError(msg)
+        shown = _hero_namer(session, deck.format, cards).label(hero)
+        title = f"{deck.name} vs. {shown}"
+        full_name = hero if shown != hero else None
         default = deck.turn_order_default
         try:
             result = resolve_matchup(session, deck_id, key, cards, today=today())
         except LoadoutChoiceNeededError:
             return matchup_views.MatchupPageView(
-                title, hero, message=matchup_views.CHOICE_MESSAGE
+                title,
+                hero,
+                shown,
+                full_name,
+                message=matchup_views.CHOICE_MESSAGE,
             )
         except DeckListError, UnknownCardError, repo.NoDeckVersionError:
             return None
@@ -1278,6 +1290,8 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
     return matchup_views.MatchupPageView(
         title=title,
         hero=hero,
+        label=shown,
+        full_name=full_name,
         status=result.status,
         reasons=matchup_views.status_reasons(result),
         turn_order=matchup.turn_order,

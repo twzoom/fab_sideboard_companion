@@ -32,7 +32,7 @@ def _row(row: matchup_views.MatchupRowView) -> None:
         hero_col, turn_col, changes_col, note_col, open_col = st.columns(
             [3, 2, 2, 3, 1.5], vertical_alignment="center"
         )
-        hero_col.markdown(f"**{label(row.hero)}** {status_badge(row.status)}")
+        hero_col.markdown(f"**{label(row.label)}** {status_badge(row.status)}")
         if row.reasons:
             hero_col.caption(label(", ".join(row.reasons)))
         turn_col.caption("Turn order")
@@ -46,7 +46,7 @@ def _row(row: matchup_views.MatchupRowView) -> None:
             st.rerun()
 
 
-def _not_started(deck_id: int, heroes: tuple[str, ...]) -> None:
+def _not_started(deck_id: int, heroes: tuple[matchup_views.HeroEntry, ...]) -> None:
     with st.expander(f"Not started ({len(heroes)})", expanded=False):
         if not heroes:
             st.caption("Every released hero has a matchup.")
@@ -55,11 +55,11 @@ def _not_started(deck_id: int, heroes: tuple[str, ...]) -> None:
         shown = matchup_views.filter_heroes(heroes, text)
         if not shown:
             st.caption("No hero matches the filter.")
-        for hero in shown:
+        for entry in shown:
             name_col, button_col = st.columns([6, 1], vertical_alignment="center")
-            name_col.write(label(hero))
-            if button_col.button("Create", key=f"mlist_create_{hero}"):
-                _create(deck_id, hero)
+            name_col.write(label(entry.label))
+            if button_col.button("Create", key=f"mlist_create_{entry.hero}"):
+                _create(deck_id, entry.hero)
 
 
 def _unreleased(deck_id: int, heroes: tuple[matchup_views.UnreleasedHero, ...]) -> None:
@@ -68,7 +68,7 @@ def _unreleased(deck_id: int, heroes: tuple[matchup_views.UnreleasedHero, ...]) 
             name_col, date_col, button_col = st.columns(
                 [4, 2, 1], vertical_alignment="center"
             )
-            name_col.write(label(row.hero))
+            name_col.write(label(row.label))
             date_col.caption(row.date_text)
             if button_col.button("Create", key=f"mlist_create_{row.hero}"):
                 _create(deck_id, row.hero)

@@ -1,4 +1,4 @@
-"""Pure views of a card data update: the summary box and the button's outcome."""
+"""Pure views of a card data update: summary box, toasts and button outcome."""
 
 from dataclasses import dataclass
 from enum import StrEnum
@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.changes.card_update import NO_COMPARISON
 from fab_sideboard_companion.domain.enums import FlagLevel
+from fab_sideboard_companion.ui import markup
 from fab_sideboard_companion.ui.models import format_title
 
 if TYPE_CHECKING:
@@ -174,9 +175,50 @@ def summary_view(summary: CardUpdateSummary) -> CardUpdateView:
     )
 
 
+def _change_count(cards: CardChanges) -> int:
+    """Return the number of legality changes; cards gone are not counted."""
+    return len(cards.living_legends) + sum(
+        len(changes.banned)
+        + len(changes.unbanned)
+        + len(changes.legal)
+        + len(changes.not_legal)
+        for changes in cards.formats
+    )
+
+
+def _fading_counts(cards: CardChanges | None) -> str:
+    if cards is None:
+        return "Not compared, no deck newly flagged."
+    parts: list[str] = []
+    heroes = len(cards.new_heroes)
+    if heroes:
+        parts.append(f"{heroes} hero{'' if heroes == 1 else 'es'}")
+    changes = _change_count(cards)
+    if changes:
+        parts.append(_count(changes, "change"))
+    if not parts:
+        return "No deck newly flagged."
+    return ", ".join([*parts, "no deck flagged."])
+
+
+def fading_message(summary: CardUpdateSummary) -> str:
+    """Return the fading toast of an update that newly flagged no deck.
+
+    Three lines of Markdown, already escaped. Streamlit cuts a toast after three
+    lines, so each has to stay short (owner, #97).
+    """
+    return "  \n".join(
+        (
+            f"**{markup.plain(HEADING)}**",
+            markup.plain(f"now {summary.to_version}"),
+            markup.plain(_fading_counts(summary.cards)),
+        )
+    )
+
+
 def updated_message(version: str) -> str:
-    """Return the note of an update that left no summary."""
-    return f"The card data is now {version}."
+    """Return the note of an update that left no summary, as escaped Markdown."""
+    return markup.plain(f"The card data is now {version}.")
 
 
 def failure_reason(stderr: str) -> str | None:

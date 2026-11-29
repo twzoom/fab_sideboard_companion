@@ -4,8 +4,8 @@ Opens the deck library first: the database is upgraded once (an upgrade or
 version error blocks the app with no sidebar), then the downloaded card data is
 loaded (missing data blocks it too) and applied to every deck (a failure blocks
 it too). Then it reads the pitch setting for this run, draws the sidebar, the
-card data update's summary and the current screen. Screens reach the library
-only through ``ui/services.py``.
+card data update's summary (a toast instead when no deck is newly flagged) and
+the current screen. Screens reach the library only through ``ui/services.py``.
 """
 
 import contextlib
@@ -90,6 +90,8 @@ def _flashes() -> None:
     for kind, message in state.take_flashes():
         if kind is Flash.TOAST:
             st.toast(plain(message))
+        elif kind is Flash.FADING:
+            st.toast(message, duration=state.FADE_SECONDS)
         elif kind is Flash.SUCCESS:
             st.success(plain(message))
         elif kind is Flash.ERROR:

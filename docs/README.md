@@ -103,7 +103,7 @@ picks "new deck" or a deck with the same hero), then `sync_stage.stage_sync` (a 
 `FormatNeededError`), then `sync_confirm.confirm_sync` (caller's transaction). `store.repo.delete_deck` deletes a
 deck with everything stored for it; deck ids are never reused (a migration recreating the table keeps its sequence).
 New card data goes through `changes.card_update`: `apply_card_data(session, cards, load_old=..., today=...)` moves
-every deck, `pending_summary`/`dismiss_summary` hold the summary until dismissed, `summary_lines` is its text.
+every deck, `pending_summary`/`dismiss_summary` hold it (the app drops an unflagged one), `summary_lines` is its text.
 
 If an upgrade fails, the backup is restored and the app reports an error naming the backup file; a database written
 by a newer app version is refused untouched, and so is a file that holds the app's tables but was not created by its

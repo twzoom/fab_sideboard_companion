@@ -472,7 +472,9 @@ Meta shifts reach the tool through card-database updates, which apply to every d
 * A short summary follows: new heroes, newly banned, unbanned, newly legal and no longer legal cards per format, new
   Living Legends, the number of new cards, cards gone from the data, and the newly flagged decks (a deck-check error
   or warning the deck didn't have before, or a matchup that was Ready and no longer is); the other decks are named in
-  one line. A second update before you dismiss it merges into the same summary.
+  one line. A second update before you dismiss it merges into the same summary. With a newly flagged deck (also one
+  from an earlier, undismissed update) the summary stays until you dismiss it; with none, the app shows a short
+  message once, which fades after 10 seconds, and removes the summary.
 
 | Trigger                                            | What the tool does                                                                                                                                                                                                                                                                                   |
 |----------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|

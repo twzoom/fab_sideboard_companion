@@ -2,7 +2,8 @@
 
 ``apply_card_data`` moves every deck to the installed card data at once (no
 review, owner decision on #80) and stores a pending ``CardUpdateSummary`` as an
-app setting, which stays until ``dismiss_summary``. ``pending_summary`` reads
+app setting, which stays until ``dismiss_summary`` (the app calls it for a
+summary without flagged decks once it has shown it). ``pending_summary`` reads
 it, ``summary_lines`` renders it as plain text. Same conventions as
 ``store/repo.py``: the ``Session`` comes first; writes flush, never commit.
 """

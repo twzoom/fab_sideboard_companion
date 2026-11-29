@@ -4218,6 +4218,15 @@ def card_data_infos(app: AppTest) -> list[str]:
     return [i.value for i in app.info if "card data" in i.value]
 
 
+def toasts(app: AppTest) -> list[tuple[str, int]]:
+    """Return each toast's body and duration in seconds."""
+    return [(t.value, t.proto.duration) for t in app.toast]
+
+
+QUIET_TOAST = "**Card data updated**  \nnow sample-2  \nNo deck newly flagged."
+"""The toast of an update to the unchanged "sample-2" cards."""
+
+
 def locked() -> NoReturn:
     msg = "database is locked"
     raise OSError(msg)
@@ -4258,14 +4267,60 @@ def test_summary_box_dismiss(
     card_versions: Callable[..., CardDatabase], text_export: Callable[..., str]
 ) -> None:
     saved_deck(text_export())
-    card_versions("sample-2")
+    card_versions("sample-2", banned=(SINK_RED,))
     app = start()
     assert box_shown(app)
-    assert "Test deck: nothing new." in captions(app)
     app.main.button(key=state.CARD_UPDATE_DISMISS).click().run()
     assert not app.exception, app.exception
     assert not box_shown(app)
     assert not box_shown(start())  # every session
+
+
+def test_card_update_without_flags_toasts_and_is_gone(
+    card_versions: Callable[..., CardDatabase], text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    assert not start().toast
+    card_versions("sample-2")
+    app = start()
+    assert versions_of(deck_id) == "sample-2"
+    assert toasts(app) == [(QUIET_TOAST, 10)]
+    assert not box_shown(app)
+    again = start()
+    assert not again.toast
+    assert not box_shown(again)
+
+
+def test_card_update_with_flags_keeps_the_box_until_dismissed(
+    card_versions: Callable[..., CardDatabase], text_export: Callable[..., str]
+) -> None:
+    saved_deck(text_export())
+    start()
+    card_versions("sample-2", banned=(SINK_RED,))
+    app = start()
+    assert box_shown(app)
+    assert not app.toast
+    app = start()
+    assert box_shown(app)  # still there after a restart
+    assert not app.toast
+    app.main.button(key=state.CARD_UPDATE_DISMISS).click().run()
+    assert not app.exception, app.exception
+    assert not box_shown(app)
+    assert not app.toast
+
+
+def test_earlier_flagged_update_keeps_the_merged_box(
+    card_versions: Callable[..., CardDatabase], text_export: Callable[..., str]
+) -> None:
+    saved_deck(text_export())
+    card_versions("sample-2", banned=(SINK_RED,))
+    assert box_shown(start())
+    card_versions("sample-3", banned=(SINK_RED,))
+    app = start()
+    assert box_shown(app)
+    assert not app.toast
+    assert any(c.startswith("sample-1 → sample-3") for c in captions(app))
+    assert "#### Newly flagged decks" in [m.value for m in app.markdown]
 
 
 def test_summary_box_opens_a_flagged_deck(
@@ -4303,7 +4358,11 @@ def test_update_button_success(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     deck_id = saved_deck(text_export())
-    calls = fake_fetch(monkeypatch, 0, install=lambda: card_versions("sample-2"))
+    calls = fake_fetch(
+        monkeypatch,
+        0,
+        install=lambda: card_versions("sample-2", banned=(SINK_RED,)),
+    )
     app = update_button(start())
     assert len(calls) == 1
     assert "Card data sample-2" in captions(app)
@@ -4314,16 +4373,39 @@ def test_update_button_success(
     assert not app.sidebar.button(key=state.CARD_UPDATE).disabled
 
 
-def test_update_without_a_summary_names_the_version(
+def test_updated_without_summary_toasts(
     card_versions: Callable[..., CardDatabase], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     app = start()
     fake_fetch(monkeypatch, 0, install=lambda: card_versions("sample-2"))
-    monkeypatch.setattr(services, "pending_card_update", lambda: None)
+    monkeypatch.setattr(services, "apply_card_data", lambda: None)
     app = update_button(app)
-    assert "The card data is now sample-2." in [
-        i.value.replace("\\", "") for i in app.info
-    ]
+    assert toasts(app) == [("The card data is now sample-2.", 10)]
+    assert card_data_infos(app) == []
+
+
+@pytest.mark.parametrize("preset", [False, True])
+def test_button_update_toasts_once(
+    card_versions: Callable[..., CardDatabase],
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    preset: bool,
+) -> None:
+    """``preset``: a click during the fetch left the finished run to pick up."""
+    app = start()
+    fake_fetch(monkeypatch, 0, install=lambda: card_versions("sample-2"))
+    if preset:
+        card_versions("sample-2")
+        app.session_state[state.CARD_UPDATE_RUN] = state.CardUpdateRun(
+            FetchOutcome(FetchStatus.UPDATED, "sample-2")
+        )
+        app.run()
+        assert not app.exception, app.exception
+    else:
+        app = update_button(app)
+    assert toasts(app) == [(QUIET_TOAST, 10)]
+    assert not box_shown(app)
+    assert not app.run().toast
 
 
 def test_update_button_is_disabled_while_running(
@@ -4355,7 +4437,7 @@ def test_a_finished_fetch_is_not_run_again(
     app.run()
     assert not app.exception, app.exception
     assert not calls
-    assert "Up to date" in [i.value for i in app.info]
+    assert toasts(app) == [("Up to date", 10)]
     assert state.CARD_UPDATE_RUN not in app.session_state
 
 
@@ -4379,13 +4461,14 @@ def test_update_button_failure_keeps_decks(
     assert expected not in [e.value for e in app.run().error]  # shown once
 
 
-def test_update_button_up_to_date_is_info(
+def test_up_to_date_toasts(
     card_versions: Callable[..., CardDatabase], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fake_fetch(monkeypatch, 0)
     app = update_button(start())
     expected = markup.plain("The card data is already up to date (sample-1).")
-    assert expected in [i.value for i in app.info]
+    assert toasts(app) == [(expected, 10)]
+    assert card_data_infos(app) == []
     assert expected not in [e.value for e in app.error]
 
 
@@ -4400,7 +4483,7 @@ def test_update_button_exit_3_then_rerun(
         monkeypatch,
         3,
         "fetch_cards: the decks were not updated\n",
-        install=lambda: card_versions("sample-2"),
+        install=lambda: card_versions("sample-2", banned=(SINK_RED,)),
     )
     app = update_button(app)
     assert versions_of(deck_id) == "sample-2"

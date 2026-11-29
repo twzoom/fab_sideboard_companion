@@ -117,6 +117,67 @@ def test_empty_summary() -> None:
     assert uncompared.notes == (NO_COMPARISON,)
 
 
+def fading(cards: CardChanges | None, version: str = "v2") -> list[str]:
+    """Return the lines of the fading toast of an update to ``version``."""
+    found = summary(cards).model_copy(update={"to_version": version})
+    return card_update_views.fading_message(found).split("  \n")
+
+
+def heroes(number: int) -> tuple[NewHero, ...]:
+    return tuple(
+        NewHero(key=CardKey(f"Hero {n}"), formats=(Format.CC,)) for n in range(number)
+    )
+
+
+def test_fading_message_is_three_lines() -> None:
+    cards = CardChanges(
+        new_heroes=heroes(2),
+        formats=(
+            FormatChanges(
+                format=Format.CC, banned=(SINK,), unbanned=(SINK,), legal=(SINK,)
+            ),
+            FormatChanges(format=Format.SAGE, not_legal=(SINK,)),
+        ),
+        living_legends=(CardKey("Bravo, Showstopper"),),
+        gone=(CardKey("Old Card", Pitch.YELLOW),),
+    )
+    found = summary(cards).model_copy(
+        update={"to_version": "vault-2026-11-29-ab12cd34"}
+    )
+    assert card_update_views.fading_message(found) == (
+        "**Card data updated**  \n"
+        "now vault-2026-11-29-ab12cd34  \n"
+        "2 heroes, 5 changes, no deck flagged."
+    )
+
+
+def test_fading_message_counts_changes() -> None:
+    one = (FormatChanges(format=Format.CC, banned=(SINK,)),)
+    two = (FormatChanges(format=Format.CC, banned=(SINK,), legal=(SINK,)),)
+    assert fading(CardChanges(new_heroes=heroes(1), formats=one))[2] == (
+        "1 hero, 1 change, no deck flagged."
+    )
+    assert fading(CardChanges(formats=two))[2] == "2 changes, no deck flagged."
+    assert fading(CardChanges(new_heroes=heroes(1)))[2] == "1 hero, no deck flagged."
+    assert fading(CardChanges(formats=one))[2] == "1 change, no deck flagged."
+    nothing = CardChanges(new_cards=3, gone=(SINK,))
+    assert fading(nothing)[2] == "No deck newly flagged."
+
+
+def test_fading_message_escapes_markdown() -> None:
+    lines = fading(CardChanges(), version="v_2<*>")
+    assert lines[1] == "now v\\_2&lt;\\*&gt;"
+    assert card_update_views.updated_message("v_2") == "The card data is now v\\_2."
+
+
+def test_fading_message_without_comparison() -> None:
+    assert fading(None) == [
+        "**Card data updated**",
+        "now v2",
+        "Not compared, no deck newly flagged.",
+    ]
+
+
 def test_failure_reason_skips_notices() -> None:
     stderr = "fetch_cards: notice: some products\n"
     assert card_update_views.failure_reason(stderr) is None

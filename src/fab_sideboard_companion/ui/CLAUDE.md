@@ -82,7 +82,8 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   show as typed). Both put a word joiner (U+2060) after a colon that opens a Streamlit code (`:fire:`,
   `:material/home:`, `:red[`): the emoji/icon plugins run on parsed text, so neither `\:` nor `&#58;` stops
   them. Other colons (paths, times, URLs) stay untouched, so copied text has no hidden character.
-  `selectbox` options and `st.data_editor` cells are plain text: no escaping, and no HTML.
+  `selectbox` options and `st.data_editor` cells are plain text: no escaping, and no HTML. User text that starts
+  its own Markdown block (the list's "Notes" column) uses `markup.line_label` ("-" alone would draw a bullet).
 - Pitch dots: the setting (`PitchDisplay`, DB table `appsetting` via `services.pitch_display`) is read once per
   run into `state.PITCH_DISPLAY`; `state.dots_on()` reads that, never the DB. Dots only in card listings
   (decklist, review changes, loadout lines, split editor); messages (errors, warnings, deck checks, import

@@ -580,6 +580,25 @@ def test_delete_guard_ignores_early_clicks(
     assert services.list_decks() == []
 
 
+def click_dialog(app: AppTest, key: str, rerun_spy: list[str]) -> None:
+    """Click the dialog button ``key``: it must rerun the whole app."""
+    button = next(b for b in app.button if b.key == key)
+    rerun_spy.clear()
+    button.click().run()
+    assert not app.exception, app.exception
+    assert "app" in rerun_spy
+
+
+def test_deck_delete_cancel_reruns_app(
+    sample_app: None, text_export: Callable[..., str], rerun_spy: list[str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    app = click(open_deck(deck_id), "Delete deck")
+    click_dialog(app, "delete_cancel", rerun_spy)
+    assert app.session_state[state.DELETE_OPENED_AT] is None
+    assert [d.deck_id for d in services.list_decks()] == [deck_id]
+
+
 def test_open_deck_deleted_elsewhere(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
@@ -2369,6 +2388,54 @@ def test_delete_rule_dialog(sample_app: None, text_export: Callable[..., str]) -
     assert [r.rule_id for r in services.rules_tab(deck_id)] == [second]
 
 
+def test_rule_delete_cancel_reruns_app(
+    sample_app: None, text_export: Callable[..., str], rerun_spy: list[str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    first = draft_rule(deck_id, "First")
+    second = draft_rule(deck_id, "Second", "fast")
+    app = click_key(open_deck(deck_id), f"rule_del_{first}")
+    click_dialog(app, "rule_del_cancel", rerun_spy)
+    assert state.RULE_DELETE not in app.session_state
+    assert [r.rule_id for r in services.rules_tab(deck_id)] == [first, second]
+
+
+def test_rule_delete_confirm_reruns_app(
+    sample_app: None, text_export: Callable[..., str], rerun_spy: list[str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    first = draft_rule(deck_id, "First")
+    second = draft_rule(deck_id, "Second", "fast")
+    app = click_key(open_deck(deck_id), f"rule_del_{first}")
+    click_dialog(app, "rule_del_confirm", rerun_spy)
+    assert state.RULE_DELETE not in app.session_state
+    assert [r.rule_id for r in services.rules_tab(deck_id)] == [second]
+
+
+def test_rule_delete_dialog_rule_gone(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    text_export: Callable[..., str],
+    rerun_spy: list[str],
+) -> None:
+    """A rule deleted while its dialog opens: the dialog closes, no traceback."""
+    deck_id = saved_deck(text_export())
+    rule = draft_rule(deck_id, "First")
+
+    def gone(_deck_id: int, _rule_id: str) -> None:
+        msg = "gone"
+        raise plans.RuleNotFoundError(msg)
+
+    app = open_deck(deck_id)
+    monkeypatch.setattr(services, "rule_delete_impact", gone)
+    button = by_key(app, f"rule_del_{rule}")
+    rerun_spy.clear()
+    button.click().run()
+    assert not app.exception, app.exception
+    assert state.RULE_DELETE not in app.session_state
+    assert "app" in rerun_spy
+
+
 def test_save_rule_shows_messages(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
@@ -2949,6 +3016,28 @@ def test_delete_matchup_dialog_dismissed(
     assert "mu_del_confirm" not in {b.key for b in app.button}
 
 
+def test_matchup_delete_cancel_reruns_app(
+    clean_app: None, clean_db: CardDatabase, rerun_spy: list[str]
+) -> None:
+    deck_id = matchup_with_swap(clean_db, *pitch_swap())
+    app = click_key(open_page(deck_id), "mu_delete")
+    click_dialog(app, "mu_del_cancel", rerun_spy)
+    assert state.MATCHUP_DELETE not in app.session_state
+    assert page_view(deck_id)
+
+
+def test_matchup_delete_confirm_reruns_app(
+    clean_app: None, clean_db: CardDatabase, rerun_spy: list[str]
+) -> None:
+    deck_id = matchup_with_swap(clean_db, *pitch_swap())
+    app = click_key(open_page(deck_id), "mu_delete")
+    click_dialog(app, "mu_del_confirm", rerun_spy)
+    assert state.MATCHUP_DELETE not in app.session_state
+    tab = services.matchups_tab(deck_id)
+    assert tab is not None
+    assert BRAVO_NAME in tab.not_started
+
+
 def test_matchup_note_escaped(clean_app: None, clean_db: CardDatabase) -> None:
     deck_id = saved_clean_deck(clean_db)
     services.create_matchup(deck_id, BRAVO_NAME)
@@ -3158,6 +3247,30 @@ def test_delete_hero_rule_dialog_dismissed(
     assert state.RULE_DELETE not in app.session_state
     assert "mu_rule_del_confirm" not in {b.key for b in app.button}
     assert hero_rule_ids(deck_id) == [rule]
+
+
+def test_hero_rule_delete_cancel_reruns_app(
+    clean_app: None, clean_db: CardDatabase, rerun_spy: list[str]
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    rule = add_hero_rule(deck_id, "Mine", *pitch_swap())
+    app = click_key(open_page(deck_id), f"mu_rule_del_{rule}")
+    click_dialog(app, "mu_rule_del_cancel", rerun_spy)
+    assert state.RULE_DELETE not in app.session_state
+    assert hero_rule_ids(deck_id) == [rule]
+
+
+def test_hero_rule_delete_confirm_reruns_app(
+    clean_app: None, clean_db: CardDatabase, rerun_spy: list[str]
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    rule = add_hero_rule(deck_id, "Mine", *pitch_swap())
+    app = click_key(open_page(deck_id), f"mu_rule_del_{rule}")
+    click_dialog(app, "mu_rule_del_confirm", rerun_spy)
+    assert state.RULE_DELETE not in app.session_state
+    assert hero_rule_ids(deck_id) == []
 
 
 def test_rules_tab_ignores_open_hero_editor(

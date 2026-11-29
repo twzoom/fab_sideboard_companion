@@ -30,7 +30,7 @@ def _create(deck_id: int, hero: str) -> None:
 def _row(row: matchup_views.MatchupRowView) -> None:
     with st.container(border=True):
         hero_col, turn_col, changes_col, note_col, open_col = st.columns(
-            [3, 2, 2, 4, 1], vertical_alignment="center"
+            [3, 2, 2, 3, 1.5], vertical_alignment="center"
         )
         hero_col.markdown(f"**{label(row.hero)}** {status_badge(row.status)}")
         if row.reasons:

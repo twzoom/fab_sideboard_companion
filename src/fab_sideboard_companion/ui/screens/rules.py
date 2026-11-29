@@ -2,6 +2,7 @@
 
 from contextlib import suppress
 from dataclasses import replace
+from functools import partial
 from typing import TYPE_CHECKING, cast
 
 import streamlit as st
@@ -14,7 +15,7 @@ from fab_sideboard_companion.store.plans import RuleNotFoundError
 from fab_sideboard_companion.store.repo import DeckNotFoundError, NoDeckVersionError
 from fab_sideboard_companion.ui import rule_views as rv
 from fab_sideboard_companion.ui import services, state
-from fab_sideboard_companion.ui.screens.common import label, lines
+from fab_sideboard_companion.ui.screens.common import dialog_button, label, lines
 from fab_sideboard_companion.ui.state import Flash
 
 if TYPE_CHECKING:
@@ -207,17 +208,21 @@ def _delete(deck_id: int, rule_id: str) -> None:
 
 def _delete_dialog(deck_id: int, row: rv.RuleRowView) -> None:
     def body() -> None:
-        impact = services.rule_delete_impact(deck_id, row.rule_id)
+        try:
+            impact = services.rule_delete_impact(deck_id, row.rule_id)
+        except RuleNotFoundError, DeckNotFoundError:
+            _cancel_delete()
+            st.rerun()
         st.write(rv.impact_text(impact.matchups, impact.pairs))
         delete_col, cancel_col, _ = st.columns([1, 1, 1])
-        delete_col.button(
+        dialog_button(
+            delete_col,
             "Delete rule",
-            type="primary",
+            partial(_delete, deck_id, row.rule_id),
             key="rule_del_confirm",
-            on_click=_delete,
-            args=(deck_id, row.rule_id),
+            primary=True,
         )
-        cancel_col.button("Cancel", key="rule_del_cancel", on_click=_cancel_delete)
+        dialog_button(cancel_col, "Cancel", _cancel_delete, key="rule_del_cancel")
 
     st.dialog(f'Delete "{label(row.title)}"?', on_dismiss=_cancel_delete)(body)()
 

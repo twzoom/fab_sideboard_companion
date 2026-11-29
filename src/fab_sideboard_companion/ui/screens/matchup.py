@@ -7,6 +7,7 @@ and ``state.drop_matchup_page()`` pops them when the page closes.
 """
 
 from contextlib import suppress
+from functools import partial
 from typing import TYPE_CHECKING
 
 import streamlit as st
@@ -21,6 +22,7 @@ from fab_sideboard_companion.ui.screens import rules
 from fab_sideboard_companion.ui.screens.common import (
     alert,
     card_md,
+    dialog_button,
     label,
     message_md,
     plain,
@@ -305,14 +307,14 @@ def _delete_dialog(deck_id: int, hero: str) -> None:
         target = "Unreleased" if impact.unreleased else "Not started"
         st.write(f"{text} {plain(hero)} goes back to {target}. This can't be undone.")
         delete_col, cancel_col, _ = st.columns([1, 1, 1])
-        delete_col.button(
+        dialog_button(
+            delete_col,
             "Delete matchup",
-            type="primary",
+            partial(_delete, deck_id, hero),
             key="mu_del_confirm",
-            on_click=_delete,
-            args=(deck_id, hero),
+            primary=True,
         )
-        cancel_col.button("Cancel", key="mu_del_cancel", on_click=_close_delete)
+        dialog_button(cancel_col, "Cancel", _close_delete, key="mu_del_cancel")
 
     title = f"Delete the matchup against {label(hero)}?"
     st.dialog(title, on_dismiss=_close_delete)(body)()
@@ -355,15 +357,15 @@ def _rule_delete_dialog(deck_id: int, row: mv.MatchupRuleRow) -> None:
             st.rerun()
         st.write(rule_views.hero_impact_text(impact.pairs))
         delete_col, cancel_col, _ = st.columns([1, 1, 1])
-        delete_col.button(
+        dialog_button(
+            delete_col,
             "Delete rule",
-            type="primary",
+            partial(_delete_rule, deck_id, row.rule_id),
             key="mu_rule_del_confirm",
-            on_click=_delete_rule,
-            args=(deck_id, row.rule_id),
+            primary=True,
         )
-        cancel_col.button(
-            "Cancel", key="mu_rule_del_cancel", on_click=_cancel_delete_rule
+        dialog_button(
+            cancel_col, "Cancel", _cancel_delete_rule, key="mu_rule_del_cancel"
         )
 
     st.dialog(f'Delete "{label(row.title)}"?', on_dismiss=_cancel_delete_rule)(body)()

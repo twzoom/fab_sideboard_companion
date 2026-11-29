@@ -13,7 +13,9 @@ from fab_sideboard_companion.domain.enums import MatchupStatus
 from fab_sideboard_companion.ui import markup, state
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
+
+    from streamlit.delta_generator import DeltaGenerator
 
     from fab_sideboard_companion.domain.cards import CardKey
 
@@ -73,6 +75,24 @@ def names(keys: Iterable[CardKey]) -> str:
 def names_text(keys: Iterable[CardKey]) -> str:
     """Return card keys as an escaped list with pitch words (for messages)."""
     return ", ".join(plain(str(key)) for key in keys)
+
+
+def dialog_button(
+    column: DeltaGenerator,
+    label: str,
+    action: Callable[[], object],
+    *,
+    key: str,
+    primary: bool = False,
+) -> None:
+    """Draw a button that ends an ``st.dialog``: run ``action``, rerun the app.
+
+    A click inside a dialog reruns only the dialog (it is a fragment), which
+    would draw it again, so closing it takes an app-scoped rerun.
+    """
+    if column.button(label, key=key, type="primary" if primary else "secondary"):
+        action()
+        st.rerun()
 
 
 def alert(kind: str, body: str) -> None:

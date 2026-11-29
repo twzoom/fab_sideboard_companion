@@ -38,6 +38,7 @@ from fab_sideboard_companion.domain.enums import (
     TurnOrder,
 )
 from fab_sideboard_companion.domain.flags import Flag, FlagLevel
+from fab_sideboard_companion.domain.hero_names import HeroNicknames
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.pitch_warning import (
     ColorWarning,
@@ -3852,6 +3853,22 @@ def test_export_stale_after_pitch_warning_change(
     assert [i.value for i in app.main.info] == [export_views.STALE_MESSAGE]
     assert downloads(app) == 0
     assert not app.main.success
+
+
+def test_made_pdf_hidden_after_nickname_change(
+    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
+) -> None:
+    fake_pdf(monkeypatch)
+    app = open_export(export_deck(clean_db))
+    click_key(app, "pdf_generate")
+    assert downloads(app) == 1
+    with get_session(get_engine(services.db_path())) as session:
+        repo.set_hero_nicknames(session, HeroNicknames({BRAVO_NAME: "Showman"}))
+        session.commit()
+    app.run()
+    assert not app.exception, app.exception
+    assert [i.value for i in app.main.info] == [export_views.STALE_MESSAGE]
+    assert downloads(app) == 0
 
 
 @pytest.mark.slow

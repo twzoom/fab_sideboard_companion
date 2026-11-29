@@ -44,6 +44,10 @@ from fab_sideboard_companion.domain.enums import (
     PitchDisplay,
     TurnOrder,
 )
+from fab_sideboard_companion.domain.hero_names import (
+    DEFAULT_HERO_NICKNAMES,
+    HeroNicknames,
+)
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.pitch_warning import (
     ColorWarning,
@@ -1880,9 +1884,8 @@ def test_export_pdf_passes_sheets_settings_and_footer(
     monkeypatch.setattr(services, "today", lambda: dt.date(2026, 11, 25))
     settings = services.pdf_settings()
     result = services.export_pdf(clean_deck, settings)
-    hero = clean_decklist(clean_library.cards).hero.name
-    info = PrintInfo("Gravy", hero, dt.date(2026, 11, 25))
-    assert calls == [([BRAVO_NAME], settings, info)]
+    info = PrintInfo("Gravy", "Gravy Bones", dt.date(2026, 11, 25))
+    assert calls == [(["Bravo"], settings, info)]
     assert settings.needs_attention is False
     assert result == export_views.ExportResult(
         pdf=b"%PDF fake",
@@ -1891,6 +1894,37 @@ def test_export_pdf_passes_sheets_settings_and_footer(
         file_name="Gravy - matchup notes.pdf",
         summary="PDF ready: 2 pages, text at 9 pt (base size).",
     )
+
+
+def test_export_pdf_prints_labels(
+    monkeypatch: pytest.MonkeyPatch,
+    clean_library: services.Library,
+    clean_deck: int,
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    services.create_matchup(clean_deck, DORI_NAME)
+    own = clean_decklist(clean_library.cards).hero.name
+    with get_session(clean_library.engine) as session:
+        repo.set_hero_nicknames(
+            session, HeroNicknames({BRAVO_NAME: "Showman", own: "Captain"})
+        )
+        session.commit()
+    calls: list[tuple[list[str], str]] = []
+
+    def fake_fit(
+        sheets: tuple[MatchupSheet, ...], _settings: PdfSettings, info: PrintInfo
+    ) -> FittedPdf:
+        calls.append(([sheet.hero for sheet in sheets], info.hero))
+        return FittedPdf(b"%PDF fake", 1, 10)
+
+    monkeypatch.setattr(services, "load_weasyprint", lambda: None)
+    monkeypatch.setattr(services, "fit_pdf", fake_fit)
+    services.export_pdf(clean_deck, services.pdf_settings())
+    assert calls == [(["Dorinthea", "Showman"], "Captain")]
+
+
+def test_hero_nicknames_default(library: services.Library) -> None:
+    assert services.hero_nicknames() == DEFAULT_HERO_NICKNAMES
 
 
 def test_export_pdf_prints_stat_tags(
@@ -2169,7 +2203,7 @@ def test_export_with_a_gone_hero_matchup(
         "banned in Classic Constructed, don't print."
     )
     services.export_pdf(clean_deck, PdfSettings.defaults())
-    assert printed == [DORI_NAME]
+    assert printed == ["Dorinthea"]
 
 
 # --- Card data updates (#80) --------------------------------------------------

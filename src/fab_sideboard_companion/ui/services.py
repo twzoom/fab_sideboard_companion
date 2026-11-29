@@ -42,6 +42,7 @@ from fab_sideboard_companion.changes import (
 from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckListError
+from fab_sideboard_companion.domain.hero_names import HeroNamer
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import Rule, RulePair, new_rule_id
 from fab_sideboard_companion.domain.tag_stats import add_stat, move_stat, remove_stat
@@ -115,6 +116,7 @@ if TYPE_CHECKING:
         TurnOrder,
     )
     from fab_sideboard_companion.domain.flags import Flag
+    from fab_sideboard_companion.domain.hero_names import HeroNicknames
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
     from fab_sideboard_companion.domain.tags import DeckTags
@@ -378,6 +380,12 @@ def set_pitch_warning(settings: PitchWarningSettings) -> None:
     with _session() as session:
         repo.set_pitch_warning(session, settings)
         session.commit()
+
+
+def hero_nicknames() -> HeroNicknames:
+    """Return the app-wide hero nicknames (stored in the database)."""
+    with _session() as session:
+        return repo.get_hero_nicknames(session)
 
 
 def show_unreleased() -> bool:
@@ -1297,6 +1305,11 @@ class _Printed(NamedTuple):
     """The matchups the sheets leave out, with the reason."""
 
 
+def _hero_namer(session: Session, fmt: Format, cards: CardDatabase) -> HeroNamer:
+    """Return today's labels for the heroes of ``fmt``, with the stored nicknames."""
+    return HeroNamer(cards.heroes(fmt), repo.get_hero_nicknames(session), today())
+
+
 def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | None:
     """Return what prints now, resolved fresh.
 
@@ -1312,6 +1325,7 @@ def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | No
             deck_default=deck.turn_order_default,
             cards=cards,
             stat_tags=stat_tags,
+            names=_hero_namer(session, deck.format, cards),
         )
         skipped = left_out(results, fmt=deck.format, cards=cards)
         return _Printed(sheets, stat_tags=stat_tags, left_out=skipped)
@@ -1362,7 +1376,8 @@ def export_pdf(deck_id: int, settings: PdfSettings) -> export_views.ExportResult
     cards = _cards()
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        info = PrintInfo(deck.name, deck.hero_name, today())
+        namer = _hero_namer(session, deck.format, cards)
+        info = PrintInfo(deck.name, namer.label(deck.hero_name), today())
         found = _printed(session, deck, cards)
     if found is None:
         raise ValueError(export_views.UNREADABLE_MESSAGE)

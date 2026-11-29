@@ -175,6 +175,14 @@ def test_html_escapes_names_and_notes() -> None:
         assert html.count(escaped) == 5
 
 
+def test_html_prints_hero_labels() -> None:
+    one = replace(BLANK, hero='Big "B" & Co')
+    info = replace(INFO, hero="Mario <3")
+    html = render_html([one], DEFAULTS, info)
+    assert "Big &#34;B&#34; &amp; Co" in _body(html)
+    assert "Mario &lt;3" in html
+
+
 def test_hidden_fields_left_out() -> None:
     settings = DEFAULTS.model_copy(
         update={"fields": frozenset(), "needs_attention": False, "footer": False}

@@ -1,6 +1,7 @@
 """What one matchup block of the PDF prints (``MatchupSheet``), no rendering.
 
-``build_sheets`` turns resolved matchups into sheets sorted by hero. Matchups
+``build_sheets`` turns resolved matchups into sheets sorted by the printed hero
+name (a ``HeroNamer``'s label, else the full name). Matchups
 against a hero that is not legal (or banned) in the deck's format, or is gone
 from the card data, are left out; ``left_out`` lists them with the reason.
 Changes are the difference to the start configuration: card lines from the match
@@ -11,8 +12,8 @@ deck that have a tag, or the loadout's total of arcane barrier or spellvoid.
 """
 
 from collections import Counter
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, TypedDict, Unpack
 
 from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.enums import MatchupStatus
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.enums import Format, TurnOrder
+    from fab_sideboard_companion.domain.hero_names import HeroNamer
     from fab_sideboard_companion.engine.deck_resolution import MatchupResult
 
 
@@ -65,6 +67,8 @@ class TagStat:
 @dataclass(frozen=True, slots=True)
 class MatchupSheet:
     """What one matchup block prints; the line tuples are sorted by card key.
+
+    ``hero`` is the opponent hero's printed name (see ``build_sheets``).
 
     ``deck_size`` is the match deck's size when it is printed, else ``None``:
     in CC for fat-deck matchups (marked so, or over 60 cards), in SAGE only
@@ -207,16 +211,29 @@ def left_out(
     return tuple(sorted(found, key=lambda entry: _hero_order(entry.hero)))
 
 
+class SheetOptions(TypedDict, total=False):
+    """The optional keywords of ``build_sheets``.
+
+    ``stat_tags`` is the deck's statistic list (default none); ``names`` labels
+    the opponent heroes (default None: full names).
+    """
+
+    stat_tags: Sequence[str]
+    names: HeroNamer | None
+
+
 def build_sheets(
     results: Iterable[MatchupResult],
     *,
     fmt: Format,
     deck_default: TurnOrder,
     cards: CardDatabase,
-    stat_tags: Sequence[str] = (),
+    **options: Unpack[SheetOptions],
 ) -> tuple[MatchupSheet, ...]:
-    """Return the sheets of ``results``, sorted by hero name (ignoring case).
+    """Return the sheets of ``results``, sorted by printed hero name.
 
+    A sheet's ``hero`` is the label ``names`` gives the opponent hero, without
+    ``names`` its full name; the order ignores case.
     A matchup whose hero is not legal in ``fmt`` (or is banned, or is not in
     ``cards``) is left out (see ``left_out``).
     ``stat_tags`` is the deck's statistic list; each sheet gets one ``TagStat``
@@ -227,9 +244,18 @@ def build_sheets(
             match-deck or equipped card, is missing from ``cards``.
 
     """
-    sheets = (
-        _sheet(result, fmt, deck_default, cards, stat_tags)
-        for result in results
-        if _skip_reason(result.matchup.hero, fmt, cards) is None
+    stat_tags = options.get("stat_tags", ())
+    names = options.get("names")
+    order = _hero_order if names is None else names.sort_key
+    label = str if names is None else names.label
+    printed = sorted(
+        (r for r in results if _skip_reason(r.matchup.hero, fmt, cards) is None),
+        key=lambda r: order(r.matchup.hero.name),
     )
-    return tuple(sorted(sheets, key=lambda s: _hero_order(s.hero)))
+    return tuple(
+        replace(
+            _sheet(result, fmt, deck_default, cards, stat_tags),
+            hero=label(result.matchup.hero.name),
+        )
+        for result in printed
+    )

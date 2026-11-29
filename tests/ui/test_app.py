@@ -2695,6 +2695,15 @@ def test_not_started_filter_by_full_name(
     assert "Dorinthea" in [m.value for m in app.tabs[3].markdown]
 
 
+def test_not_started_nickname_is_no_list(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    save_nickname(BRAVO_NAME, "- Tank")
+    app = open_deck(deck_id)
+    assert markup.line_label("- Tank") in [m.value for m in app.tabs[3].markdown]
+
+
 def test_delete_dialog_and_toast_use_label(
     clean_app: None, clean_db: CardDatabase
 ) -> None:

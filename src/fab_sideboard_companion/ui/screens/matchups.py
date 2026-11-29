@@ -57,7 +57,7 @@ def _not_started(deck_id: int, heroes: tuple[matchup_views.HeroEntry, ...]) -> N
             st.caption("No hero matches the filter.")
         for entry in shown:
             name_col, button_col = st.columns([6, 1], vertical_alignment="center")
-            name_col.write(label(entry.label))
+            name_col.write(line_label(entry.label))
             if button_col.button("Create", key=f"mlist_create_{entry.hero}"):
                 _create(deck_id, entry.hero)
 
@@ -68,7 +68,7 @@ def _unreleased(deck_id: int, heroes: tuple[matchup_views.UnreleasedHero, ...]) 
             name_col, date_col, button_col = st.columns(
                 [4, 2, 1], vertical_alignment="center"
             )
-            name_col.write(label(row.label))
+            name_col.write(line_label(row.label))
             date_col.caption(row.date_text)
             if button_col.button("Create", key=f"mlist_create_{row.hero}"):
                 _create(deck_id, row.hero)

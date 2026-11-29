@@ -4,6 +4,7 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
+import streamlit as st
 
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
@@ -32,6 +33,7 @@ from tests.factories import (
 if TYPE_CHECKING:
     from collections.abc import Callable
     from types import SimpleNamespace
+    from typing import Literal
 
     from sqlalchemy import Engine
     from sqlmodel import Session
@@ -50,6 +52,24 @@ def _app_argv(
     ``atexit`` handler is registered (``throwaway_state``).
     """
     monkeypatch.setattr(sys, "argv", ["app.py"])
+
+
+@pytest.fixture
+def rerun_spy(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Record the ``scope`` of every ``st.rerun`` call; return the list.
+
+    AppTest always runs the whole script, so a dialog that only reruns itself in
+    the browser looks closed there: tests check that an app rerun was asked for.
+    """
+    scopes: list[str] = []
+    rerun = st.rerun
+
+    def spy(*, scope: Literal["app", "fragment"] = "app") -> None:
+        scopes.append(scope)
+        rerun(scope=scope)
+
+    monkeypatch.setattr(st, "rerun", spy)
+    return scopes
 
 
 @pytest.fixture(scope="session")

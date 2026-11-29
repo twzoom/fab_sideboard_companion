@@ -92,6 +92,11 @@ def test_html_snapshot(snapshot: SnapshotAssertion) -> None:
     assert render_html(SHEETS, DEFAULTS, INFO) == snapshot
 
 
+def test_html_snapshot_dots(snapshot: SnapshotAssertion) -> None:
+    settings = DEFAULTS.model_copy(update={"pitch_display": PitchDisplay.DOTS})
+    assert render_html(SHEETS, settings, INFO) == snapshot
+
+
 def test_change_line_order() -> None:
     html = _html(CHANGES)
     assert [(sign, name) for _, sign, name in _lines(html)] == [

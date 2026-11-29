@@ -58,6 +58,7 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   App settings (migration `0003`): table `appsetting` (`name` PK, `value` string), app-wide, no deck id.
   Read/write only through typed repo pairs (`get_pitch_display`/`set_pitch_display`, name constant
   `PITCH_DISPLAY_SETTING`; `get_print_needs_attention`/`set_print_needs_attention`, name `pdf_needs_attention`,
+  `true`/`false`, default on; `get_show_unreleased`/`set_show_unreleased`, name `show_unreleased_heroes`,
   `true`/`false`, default on); an unknown stored value is logged and read as the default (display-only settings).
   `get_pitch_warning`/`set_pitch_warning` (name `pitch_warning`; JSON owned by `domain/pitch_warning.py`): an
   unreadable value is logged and read as the default although it affects matchup statuses, because the defaults are the

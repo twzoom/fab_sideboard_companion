@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -77,6 +77,7 @@ from fab_sideboard_companion.ui.screens import importing, loadout
 from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
 from tests.factories import (
     FILLERS,
+    FUTURE_HERO,
     SAMPLE_HERO,
     SIDE_FILLERS,
     SPARE_HEAD,
@@ -2518,6 +2519,79 @@ def test_matchups_tab_lists_matchups_and_not_started(
         b.key for b in app.main.button if (b.key or "").startswith("mlist_create_")
     ]
     assert created == [f"mlist_create_{DORI_NAME}"]
+
+
+@pytest.fixture
+def unreleased_app(
+    monkeypatch: pytest.MonkeyPatch, unreleased_db: CardDatabase
+) -> None:
+    """Run the app with ``unreleased_db`` before any of its heroes is released."""
+    use_cards(monkeypatch, unreleased_db)
+    monkeypatch.setattr(services, "today", lambda: date(2026, 12, 1))
+
+
+def expander_labels(app: AppTest) -> list[str]:
+    return [e.label for e in app.tabs[3].expander]
+
+
+def test_unreleased_list_shown(
+    unreleased_app: None, unreleased_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(unreleased_db)
+    app = open_deck(deck_id)
+    tab = services.matchups_tab(deck_id)
+    assert tab is not None
+    labels = expander_labels(app)
+    assert labels == [f"Not started ({len(tab.not_started)})", "Unreleased (3)"]
+    unreleased = app.tabs[3].expander[1]
+    assert unreleased.proto.expanded is False
+    assert [c.value for c in unreleased.caption] == [
+        "Releases 2026-12-15",
+        "Releases 2027-01-01",
+        "Release date unknown",
+    ]
+    click_key(app, f"mlist_create_{FUTURE_HERO.name}")
+    assert app.session_state[state.PAGE] == state.Page.MATCHUP
+    assert app.session_state[state.OPEN_MATCHUP] == FUTURE_HERO.name
+
+
+def test_unreleased_toggle_hides_list(
+    unreleased_app: None, unreleased_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(unreleased_db)
+    services.create_matchup(deck_id, FUTURE_HERO.name)
+    app = open_deck(deck_id)
+    not_started = expander_labels(app)[0]
+    toggle = app.sidebar.toggle(key="unreleased_toggle")
+    assert toggle.label == "Show unreleased heroes"
+    assert toggle.value is True
+    assert "Unreleased (2)" in expander_labels(app)
+    toggle.set_value(False).run()
+    assert not app.exception, app.exception
+    assert expander_labels(app) == [not_started]
+    again = open_deck(deck_id)
+    assert again.sidebar.toggle(key="unreleased_toggle").value is False
+    assert expander_labels(again) == [not_started]
+    assert f"mlist_open_{FUTURE_HERO.name}" in {b.key for b in again.main.button}
+
+
+def test_no_empty_unreleased_list(clean_app: None, clean_db: CardDatabase) -> None:
+    app = open_deck(saved_clean_deck(clean_db))
+    assert not [x for x in expander_labels(app) if x.startswith("Unreleased")]
+
+
+@pytest.mark.parametrize(
+    ("hero", "target"),
+    [(FUTURE_HERO.name, "Unreleased"), (BRAVO_NAME, "Not started")],
+)
+def test_delete_unreleased_matchup_dialog_text(
+    unreleased_app: None, unreleased_db: CardDatabase, hero: str, target: str
+) -> None:
+    deck_id = saved_clean_deck(unreleased_db)
+    services.create_matchup(deck_id, hero)
+    app = click_key(open_deck(deck_id), f"mlist_open_{hero}")
+    click_key(app, "mu_delete")
+    assert any(f"goes back to {target}." in m.value for m in app.markdown)
 
 
 def test_sage_matchups_tab_lists_matchups_and_not_started(

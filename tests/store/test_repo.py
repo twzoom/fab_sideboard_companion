@@ -58,6 +58,7 @@ from fab_sideboard_companion.store.repo import (
     get_pitch_display,
     get_pitch_warning,
     get_print_needs_attention,
+    get_show_unreleased,
     latest_version,
     latest_version_id,
     left_out_flags,
@@ -76,6 +77,7 @@ from fab_sideboard_companion.store.repo import (
     set_pitch_display,
     set_pitch_warning,
     set_print_needs_attention,
+    set_show_unreleased,
     set_turn_order_default,
     update_deck,
 )
@@ -893,6 +895,34 @@ def test_set_pitch_warning_type_checked(session: Session) -> None:
     with pytest.raises(TypeError, match="PitchWarningSettings"):
         set_pitch_warning(session, cast("PitchWarningSettings", "off"))
     assert session.exec(select(AppSetting)).all() == []
+
+
+def test_show_unreleased_defaults_on(session: Session) -> None:
+    assert get_show_unreleased(session) is True
+
+
+def test_show_unreleased_round_trip(session: Session) -> None:
+    for on in (False, True):
+        set_show_unreleased(session, on=on)
+        session.commit()
+        assert get_show_unreleased(session) is on
+    row = session.exec(select(AppSetting)).one()
+    assert (row.name, row.value) == ("show_unreleased_heroes", "true")
+
+
+def test_show_unreleased_unknown_value_reads_on(
+    session: Session, caplog: pytest.LogCaptureFixture
+) -> None:
+    session.add(AppSetting(name="show_unreleased_heroes", value="maybe"))
+    session.flush()
+    assert get_show_unreleased(session) is True
+    assert "maybe" in caplog.text
+
+
+def test_set_show_unreleased_type_checked(session: Session) -> None:
+    with pytest.raises(TypeError, match="bool"):
+        set_show_unreleased(session, on=cast("bool", "false"))
+    assert get_show_unreleased(session) is True
 
 
 def test_set_turn_order_default_saves_and_touches(

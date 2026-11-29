@@ -11,6 +11,7 @@ are classified only through ``ResolvedMatchup.stacking`` and their pair: a
 stacking fingerprint in ``acknowledged_fingerprints`` silences nothing.
 """
 
+import datetime as dt
 from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -156,6 +157,39 @@ def filter_heroes(names: Iterable[str], text: str) -> tuple[str, ...]:
     return tuple(name for name in names if needle in name.casefold())
 
 
+@dataclass(frozen=True)
+class UnreleasedHero:
+    """A row of the Unreleased list: a hero not released yet, without a matchup."""
+
+    hero: str
+    release_date: dt.date | None
+
+    @property
+    def date_text(self) -> str:
+        """Return when the hero is released, as the list shows it."""
+        if self.release_date is None:
+            return "Release date unknown"
+        return f"Releases {self.release_date.isoformat()}"
+
+
+def split_by_release(
+    heroes: Iterable[Card], today: dt.date
+) -> tuple[tuple[str, ...], tuple[UnreleasedHero, ...]]:
+    """Return the released hero names, by name, and the unreleased heroes.
+
+    Unreleased heroes are ordered by release date (unknown last), then name.
+    """
+    released: list[str] = []
+    unreleased: list[UnreleasedHero] = []
+    for card in heroes:
+        if card.released_by(today):
+            released.append(card.key.name)
+        else:
+            unreleased.append(UnreleasedHero(card.key.name, card.release_date))
+    unreleased.sort(key=lambda row: (row.release_date or dt.date.max, row.hero))
+    return tuple(sorted(released)), tuple(unreleased)
+
+
 # --- Status and the list row --------------------------------------------------
 
 
@@ -235,6 +269,7 @@ class MatchupsTabView:
 
     rows: tuple[MatchupRowView, ...] = ()
     not_started: tuple[str, ...] = ()
+    unreleased: tuple[UnreleasedHero, ...] = ()
     message: str | None = None
 
     @property

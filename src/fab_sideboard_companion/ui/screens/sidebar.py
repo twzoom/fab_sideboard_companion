@@ -19,6 +19,7 @@ PITCH_CHOICES = {
 """The app-wide pitch display setting's options."""
 
 ATTENTION_TOGGLE = "needs_attention_toggle"
+UNRELEASED_TOGGLE = "unreleased_toggle"
 
 PITCH_WARN_ON = "pitch_warn_on"
 _PITCH_WARN_COLORS = tuple(
@@ -116,6 +117,10 @@ def _keep_attention() -> None:
     services.set_print_needs_attention(on=bool(state.get(ATTENTION_TOGGLE)))
 
 
+def _keep_unreleased() -> None:
+    services.set_show_unreleased(on=bool(state.get(UNRELEASED_TOGGLE)))
+
+
 def _picked_color(toggle_key: str, threshold_key: str) -> ColorWarning:
     threshold = state.get(threshold_key)
     return ColorWarning(
@@ -174,6 +179,7 @@ def _settings() -> None:
     """Draw the app settings (saved in the deck library, for every session)."""
     state.put(PITCH_RADIO, state.get(state.PITCH_DISPLAY) or PitchDisplay.TEXT)
     state.put(ATTENTION_TOGGLE, services.print_needs_attention())
+    state.put(UNRELEASED_TOGGLE, services.show_unreleased())
     pitch_warning = services.pitch_warning()
     state.put(PITCH_WARN_ON, pitch_warning.enabled)
     for _, toggle_key, threshold_key, pitch in _PITCH_WARN_COLORS:
@@ -193,5 +199,11 @@ def _settings() -> None:
             "Print NEEDS ATTENTION on the PDF",
             key=ATTENTION_TOGGLE,
             on_change=_keep_attention,
+        )
+        st.toggle(
+            "Show unreleased heroes",
+            key=UNRELEASED_TOGGLE,
+            on_change=_keep_unreleased,
+            help="Unreleased heroes get their own list on each deck's Matchups tab.",
         )
         _pitch_warning(pitch_warning)

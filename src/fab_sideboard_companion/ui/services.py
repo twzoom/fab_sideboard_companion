@@ -380,6 +380,19 @@ def set_pitch_warning(settings: PitchWarningSettings) -> None:
         session.commit()
 
 
+def show_unreleased() -> bool:
+    """Return whether the Matchups tab lists unreleased heroes (app-wide, stored)."""
+    with _session() as session:
+        return repo.get_show_unreleased(session)
+
+
+def set_show_unreleased(*, on: bool) -> None:
+    """Save whether the Matchups tab lists unreleased heroes."""
+    with _session() as session:
+        repo.set_show_unreleased(session, on=on)
+        session.commit()
+
+
 def _pdf_settings(session: Session) -> PdfSettings:
     return load_layout(
         repo.get_pdf_layout(session),
@@ -978,6 +991,8 @@ class MatchupDeleteImpact:
     """Rules scoped to the hero; they are deleted with the matchup."""
     pairs: int
     """Acknowledged stacking pairs that name one of those rules."""
+    unreleased: bool = False
+    """The hero is not released yet: it goes back to Unreleased, not Not started."""
 
 
 def set_turn_order_default(deck_id: int, order: TurnOrder) -> None:
@@ -1144,6 +1159,8 @@ def _hero_rule_ids(session: Session, deck: Deck, key: CardKey) -> set[str]:
 def matchup_delete_impact(deck_id: int, hero: str) -> MatchupDeleteImpact:
     """Return how many hero rules and acknowledged pairs go with the matchup.
 
+    ``unreleased`` is ``False`` for a hero gone from the card data.
+
     Raises:
         MatchupNotFoundError: the deck has no matchup against ``hero``.
 
@@ -1158,7 +1175,9 @@ def matchup_delete_impact(deck_id: int, hero: str) -> MatchupDeleteImpact:
         pairs = [
             p for p in plans.load_pair_acks(session, deck) if {p.first, p.second} & ids
         ]
-    return MatchupDeleteImpact(len(ids), len(pairs))
+    cards = _cards()
+    unreleased = key in cards and not cards.get(key).released_by(today())
+    return MatchupDeleteImpact(len(ids), len(pairs), unreleased)
 
 
 def delete_matchup(deck_id: int, hero: str) -> str:
@@ -1180,7 +1199,10 @@ def delete_matchup(deck_id: int, hero: str) -> str:
 
 
 def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
-    """Return the Matchups tab: rows by hero, counts and the Not started heroes.
+    """Return the Matchups tab: rows, counts and the heroes without a matchup.
+
+    Those are split into ``not_started`` (released by ``today()``) and
+    ``unreleased``, which is empty when ``show_unreleased`` is off.
 
     A default loadout that needs a choice gives a view with a ``message`` and
     no rows. ``None`` when the decklist can't be read
@@ -1206,8 +1228,12 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
                 key=lambda row: row.hero,
             )
         )
-        heroes = sorted(card.key.name for card in not_started(session, deck_id, cards))
-    return matchup_views.MatchupsTabView(rows, tuple(heroes))
+        released, unreleased = matchup_views.split_by_release(
+            not_started(session, deck_id, cards), today()
+        )
+        if not repo.get_show_unreleased(session):
+            unreleased = ()
+    return matchup_views.MatchupsTabView(rows, released, unreleased)
 
 
 def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | None:

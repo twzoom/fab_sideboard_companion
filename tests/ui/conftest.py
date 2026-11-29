@@ -22,7 +22,12 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_engine
 from fab_sideboard_companion.ui import services
-from tests.factories import clean_card_db, clean_decklist, sage_card_db
+from tests.factories import (
+    clean_card_db,
+    clean_decklist,
+    sage_card_db,
+    unreleased_hero_db,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -196,6 +201,22 @@ def clean_library(
 ) -> services.Library:
     """Point the services at the in-memory database and ``clean_db``."""
     found = services.Library(engine, clean_db)
+    monkeypatch.setattr(services, "library", lambda: found)
+    return found
+
+
+@pytest.fixture
+def unreleased_db(clean_db: CardDatabase) -> CardDatabase:
+    """Return ``clean_db`` plus three unreleased heroes."""
+    return unreleased_hero_db(clean_db)
+
+
+@pytest.fixture
+def unreleased_library(
+    monkeypatch: pytest.MonkeyPatch, engine: Engine, unreleased_db: CardDatabase
+) -> services.Library:
+    """Point the services at the in-memory database and ``unreleased_db``."""
+    found = services.Library(engine, unreleased_db)
     monkeypatch.setattr(services, "library", lambda: found)
     return found
 

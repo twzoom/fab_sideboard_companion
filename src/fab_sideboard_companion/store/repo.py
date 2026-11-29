@@ -71,8 +71,8 @@ CARD_DATA_APPLIED_SETTING = "card_data_applied"
 CARD_UPDATE_SUMMARY_SETTING = "card_update_summary"
 """App setting: the card update summary not yet dismissed (JSON)."""
 
-PDF_LAYOUT_SETTINGS = {"full": "pdf_layout_full", "compact": "pdf_layout_compact"}
-"""``AppSetting.name`` of each saved PDF layout, by PDF version value."""
+PDF_LAYOUT_SETTING = "pdf_layout"
+"""``AppSetting.name`` of the saved PDF layout."""
 
 CARD_NOT_IN_DATA = "deck.card_not_in_data"
 """Error code: a stored card is missing from the card data."""
@@ -702,44 +702,22 @@ def set_print_needs_attention(session: Session, *, on: bool) -> None:
     _set_setting(session, PRINT_NEEDS_ATTENTION_SETTING, "true" if on else "false")
 
 
-def _pdf_layout_name(version: str) -> str:
-    name = PDF_LAYOUT_SETTINGS.get(version)
-    if name is None:
-        msg = f"unknown PDF version {version!r}"
-        raise ValueError(msg)
-    return name
-
-
-def get_pdf_layout(session: Session, version: str) -> str | None:
-    """Return the saved layout of a PDF version, ``None`` when none is saved.
+def get_pdf_layout(session: Session) -> str | None:
+    """Return the saved PDF layout, ``None`` when none is saved.
 
     The text is opaque here (``pdf.settings`` owns its format).
-
-    Raises:
-        ValueError: ``version`` is not ``"full"`` or ``"compact"``.
-
     """
-    return _setting(session, _pdf_layout_name(version))
+    return _setting(session, PDF_LAYOUT_SETTING)
 
 
-def set_pdf_layout(session: Session, version: str, layout: str) -> None:
-    """Save the layout of a PDF version (app-wide); flush, never commit.
-
-    Raises:
-        ValueError: ``version`` is not ``"full"`` or ``"compact"``.
-
-    """
-    _set_setting(session, _pdf_layout_name(version), layout)
+def set_pdf_layout(session: Session, layout: str) -> None:
+    """Save the PDF layout (app-wide); flush, never commit."""
+    _set_setting(session, PDF_LAYOUT_SETTING, layout)
 
 
-def delete_pdf_layout(session: Session, version: str) -> None:
-    """Forget the saved layout of a PDF version, if any; flush, never commit.
-
-    Raises:
-        ValueError: ``version`` is not ``"full"`` or ``"compact"``.
-
-    """
-    _delete_setting(session, _pdf_layout_name(version))
+def delete_pdf_layout(session: Session) -> None:
+    """Forget the saved PDF layout, if any; flush, never commit."""
+    _delete_setting(session, PDF_LAYOUT_SETTING)
 
 
 def get_card_data_applied(session: Session) -> str | None:

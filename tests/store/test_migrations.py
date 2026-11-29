@@ -978,6 +978,27 @@ def test_0009_downgrade_copies_the_note_to_both(tmp_path: Path) -> None:
     db.dispose_engines()
 
 
+def test_0010_drops_the_per_version_layouts(tmp_path: Path) -> None:
+    target = tmp_path / "layouts.db"
+    config = db.alembic_config(target)
+    command.upgrade(config, "0009")
+    with closing(sqlite3.connect(target)) as connection:
+        connection.executemany(
+            "INSERT INTO appsetting (name, value) VALUES (?, ?)",
+            [
+                ("pdf_layout_full", "{}"),
+                ("pdf_layout_compact", "{}"),
+                ("pitch_display", "dots"),
+            ],
+        )
+        connection.commit()
+    command.upgrade(config, "0010")
+    assert _rows(target, "SELECT name, value FROM appsetting") == [
+        ("pitch_display", "dots")
+    ]
+    db.dispose_engines()
+
+
 _NEW_LL_DECK = _NEW_DECK_AT_HEAD.replace("'CC'", "'LL'")
 
 

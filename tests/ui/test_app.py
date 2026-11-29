@@ -50,8 +50,6 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
 from fab_sideboard_companion.pdf.render import FittedPdf
 from fab_sideboard_companion.pdf.settings import (
     PageSize,
-    PdfSettings,
-    PdfVersion,
     SheetField,
 )
 from fab_sideboard_companion.store import plans, repo, resolution
@@ -3181,13 +3179,12 @@ def test_export_page_shows_count_and_app_settings(
         "Pitch: words · NEEDS ATTENTION marker: on. Change these under Settings "
         "in the sidebar." in captions
     )
-    assert app.radio(key="pdf_version").value is PdfVersion.FULL
     assert app.radio(key="pdf_page_size").options == ["Letter", "A4"]
     assert app.toggle(key="pdf_footer").value is True
     assert [e.label for e in app.main.expander] == ["Layout"]
-    assert app.number_input(key="pdf_base_font").value == 10.0
-    assert app.number_input(key="pdf_min_font").value == 7.0
-    assert app.number_input(key="pdf_columns").value == 2
+    assert app.number_input(key="pdf_base_font").value == 9.0
+    assert app.number_input(key="pdf_min_font").value == 6.0
+    assert app.number_input(key="pdf_columns").value == 3
     assert app.number_input(key="pdf_margin").value == 10.0
     assert [c.label for c in app.main.checkbox] == list(
         export_views.FIELD_LABELS.values()
@@ -3196,33 +3193,36 @@ def test_export_page_shows_count_and_app_settings(
     assert downloads(app) == 0
 
 
-def test_export_setting_change_saved_per_version(
-    clean_app: None, clean_db: CardDatabase
-) -> None:
+def test_export_page_has_one_layout(clean_app: None, clean_db: CardDatabase) -> None:
     app = open_export(export_deck(clean_db))
+    assert "Version" not in [r.label for r in app.radio]
+    assert app.number_input(key="pdf_columns").value == 3
+    app.number_input(key="pdf_columns").set_value(2).run()
+    app.run()
+    assert not app.exception, app.exception
+    assert app.number_input(key="pdf_columns").value == 2
+    click_key(app, "pdf_reset")
+    assert app.number_input(key="pdf_columns").value == 3
+
+
+def test_export_setting_change_saved(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = export_deck(clean_db)
+    app = open_export(deck_id)
     app.number_input(key="pdf_columns").set_value(4).run()
     app.number_input(key="pdf_margin").set_value(2.5).run()
     app.radio(key="pdf_page_size").set_value(PageSize.A4).run()
     app.toggle(key="pdf_footer").set_value(False).run()
     app.checkbox(key="pdf_field_note").uncheck().run()
-    app.radio(key="pdf_version").set_value(PdfVersion.COMPACT).run()
-    assert not app.exception, app.exception
-    assert app.number_input(key="pdf_columns").value == 3
-    assert app.checkbox(key="pdf_field_note").value is True
-    app.radio(key="pdf_version").set_value(PdfVersion.FULL).run()
-    app.run()
+    app = open_export(deck_id)
     assert not app.exception, app.exception
     assert app.number_input(key="pdf_columns").value == 4
     assert app.number_input(key="pdf_margin").value == 2.5
     assert app.radio(key="pdf_page_size").value is PageSize.A4
     assert app.toggle(key="pdf_footer").value is False
     assert app.checkbox(key="pdf_field_note").value is False
-    saved = services.pdf_settings(PdfVersion.FULL)
+    saved = services.pdf_settings()
     assert saved.columns == 4
     assert saved.fields == frozenset(SheetField) - {SheetField.NOTE}
-    assert services.pdf_settings(PdfVersion.COMPACT) == PdfSettings.defaults(
-        PdfVersion.COMPACT
-    )
 
 
 def test_export_refused_change_shows_error_and_keeps_saved(
@@ -3235,9 +3235,9 @@ def test_export_refused_change_shows_error_and_keeps_saved(
     assert "must not be larger than the base font size" in error.value
     assert "This change was not saved" in error.value
     assert app.session_state["pdf_layout"]
-    assert app.number_input(key="pdf_min_font").value == 7.0
-    assert services.pdf_settings(PdfVersion.FULL).min_font_pt == 7
-    app.number_input(key="pdf_columns").set_value(3).run()
+    assert app.number_input(key="pdf_min_font").value == 6.0
+    assert services.pdf_settings().min_font_pt == 6
+    app.number_input(key="pdf_columns").set_value(2).run()
     assert not app.error
     assert app.session_state["pdf_layout"]
 
@@ -3246,8 +3246,8 @@ def test_export_reset_to_defaults(clean_app: None, clean_db: CardDatabase) -> No
     app = open_export(export_deck(clean_db))
     app.number_input(key="pdf_columns").set_value(4).run()
     click_key(app, "pdf_reset")
-    assert app.number_input(key="pdf_columns").value == 2
-    assert services.pdf_settings(PdfVersion.FULL).columns == 2
+    assert app.number_input(key="pdf_columns").value == 3
+    assert services.pdf_settings().columns == 3
 
 
 def test_export_back_to_deck_drops_page_state(
@@ -3255,15 +3255,13 @@ def test_export_back_to_deck_drops_page_state(
 ) -> None:
     fake_pdf(monkeypatch)
     app = open_export(export_deck(clean_db))
-    app.radio(key="pdf_version").set_value(PdfVersion.COMPACT).run()
     click_key(app, "pdf_generate")
     assert state.PDF_RESULT in app.session_state
     click_key(app, "pdf_back")
     assert [t.value for t in app.title] == ["Gravy"]
     assert state.PDF_RESULT not in app.session_state
-    assert "pdf_version" not in app.session_state
+    assert "pdf_columns" not in app.session_state
     click_key(app, "mlist_export")
-    assert app.radio(key="pdf_version").value is PdfVersion.FULL
     assert downloads(app) == 0
 
 
@@ -3275,13 +3273,12 @@ def test_export_generate_shows_summary_and_download(
     click_key(app, "pdf_generate")
     assert [s.value for s in app.main.success] == [
         markup.plain(
-            "Full notes PDF ready: 2 pages, text at 8.75 pt "
-            "(base 10 pt; shrunk to save a page)."
+            "PDF ready: 2 pages, text at 8.75 pt (base 9 pt; shrunk to save a page)."
         )
     ]
     (button,) = app.get("download_button")
     assert button.proto.label == "Download PDF"
-    assert "Gravy - full notes.pdf" in [c.value for c in app.main.caption]
+    assert "Gravy - matchup notes.pdf" in [c.value for c in app.main.caption]
     app.run()
     assert downloads(app) == 1
 
@@ -3299,7 +3296,7 @@ def test_export_result_stale_after_setting_change(
     assert not app.main.success
     app.sidebar.toggle(key="needs_attention_toggle").set_value(True).run()
     assert downloads(app) == 1
-    app.number_input(key="pdf_columns").set_value(3).run()
+    app.number_input(key="pdf_columns").set_value(2).run()
     assert [i.value for i in app.main.info] == [export_views.STALE_MESSAGE]
     assert downloads(app) == 0
 
@@ -3404,7 +3401,7 @@ def test_sage_export_page_shows_form(sage_app: None, sage_db: CardDatabase) -> N
     services.create_matchup(deck_id, KANO_NAME)
     app = open_export(deck_id)
     assert [t.value for t in app.title] == ["Young · Export PDF"]
-    assert app.radio(key="pdf_version").value is PdfVersion.FULL
+    assert app.number_input(key="pdf_columns").value == 3
     assert not by_key(app, "pdf_generate").disabled
     assert not [m for m in app.main.markdown if "Left off" in m.value]
 
@@ -3493,7 +3490,7 @@ def test_export_page_nothing_prints_disables_generate(
     app = open_export(deck_id)
     assert [i.value for i in app.main.info] == [export_views.NOTHING_TO_PRINT]
     assert by_key(app, "pdf_generate").disabled
-    assert app.radio(key="pdf_version").value is PdfVersion.FULL
+    assert app.number_input(key="pdf_columns").value == 3
 
 
 def test_export_page_without_open_deck_falls_back(
@@ -3523,20 +3520,15 @@ def test_needs_attention_switch_saved(clean_app: None, clean_db: CardDatabase) -
 
 @pytest.mark.slow
 def test_export_real_pdf_download(clean_app: None, clean_db: CardDatabase) -> None:
-    """Real rendering of both versions (needs Pango)."""
+    """Real rendering (needs Pango)."""
     app = open_export(export_deck(clean_db))
-    for version, name in (
-        (PdfVersion.FULL, "Gravy - full notes.pdf"),
-        (PdfVersion.COMPACT, "Gravy - compact sheet.pdf"),
-    ):
-        app.radio(key="pdf_version").set_value(version).run()
-        by_key(app, "pdf_generate").click().run(timeout=180)
-        assert not app.exception, app.exception
-        assert not app.error
-        assert downloads(app) == 1
-        made = app.session_state[state.PDF_RESULT]
-        assert made.result.pdf.startswith(b"%PDF")
-        assert made.result.file_name == name
+    by_key(app, "pdf_generate").click().run(timeout=180)
+    assert not app.exception, app.exception
+    assert not app.error
+    assert downloads(app) == 1
+    made = app.session_state[state.PDF_RESULT]
+    assert made.result.pdf.startswith(b"%PDF")
+    assert made.result.file_name == "Gravy - matchup notes.pdf"
 
 
 def test_open_matchup_of_a_gone_hero(

@@ -486,16 +486,10 @@ against a hero not legal or banned in the deck's format are left out, and nothin
   changes says "No changes".
 * The note, as typed.
 
-**Two versions**
+**Layout.** The PDF prints each matchup's note. The defaults are 3 columns, 9 pt base and 6 pt minimum font size.
+Matchups flow in columns, as many per page as fit.
 
-|          | Full notes                                            | Compact                       |
-|----------|-------------------------------------------------------|-------------------------------|
-| Notes    | Full note (the short note when the full one is empty) | Short note only               |
-| Defaults | 2 columns, 10 pt, minimum 7 pt                        | 3 columns, 9 pt, minimum 6 pt |
-
-In both, matchups flow in columns, as many per page as fit.
-
-* **Shrink-to-fit.** Each version aims for the fewest pages: the text shrinks from the base size toward the minimum
+* **Shrink-to-fit.** The PDF aims for the fewest pages: the text shrinks from the base size toward the minimum
   whenever that saves a page, and never goes below the minimum. There is no page limit, and text is never cut off.
 * **Keeping matchups together.** A matchup moves whole to the next column or page. Only one longer than a whole column
   splits: it fills the rest of the current column and continues in the next.
@@ -507,7 +501,7 @@ Adjustable settings: base font size, minimum font size, column count, margins, p
 which fields appear, pitch display, the NEEDS ATTENTION marker and the footer.
 
 **Match deck statistics.** Each deck has one list of tags to print statistics for, in your own order, used by every
-matchup and both versions.
+matchup.
 
 * Any tag of the deck can be picked: inferred, your own or `core`. With a list, every matchup prints it as one wrapping
   line, entries joined with " · ", directly above its note (last when it has none), whether or not the note is printed.
@@ -525,12 +519,11 @@ matchup and both versions.
   (`defense:none` as "no defense"); type, class, talent and keyword tags as the value with spaces for hyphens
   ("attack", "go again", "ward X"), except "Demi-Hero" and "off-hand". `core` and your own tags print as typed.
 
-**Export from the app.** "Export PDF" on the Matchups tab opens an export page: the version, page size and footer, with
-font sizes, columns, margins and the printed fields under "Layout". Settings are saved per version, with "Reset to
-defaults". "Match deck statistics" picks the deck's statistic tags and their order (saved at once, for both versions;
-"Reset to defaults" leaves them). Pitch display and "Print NEEDS ATTENTION on the PDF" are app settings (in the
-sidebar's Settings), not part of a version. Export is download only: after "Generate PDF" the page shows the page count
-and font size used, then a download button.
+**Export from the app.** "Export PDF" on the Matchups tab opens an export page: page size and footer, with font sizes,
+columns (1-4), margins and the printed fields under "Layout". Settings are saved, with "Reset to defaults". "Match deck
+statistics" picks the deck's statistic tags and their order (saved at once; "Reset to defaults" leaves them). Pitch
+display and "Print NEEDS ATTENTION on the PDF" are app settings (in the sidebar's Settings), not part of the layout.
+Export is download only: after "Generate PDF" the page shows the page count and font size used, then a download button.
 
 ## Tech stack \& architecture
 
@@ -583,8 +576,8 @@ whose output has to stay correct.
 **Optional**
 
 * `typos` as a prek hook, for spelling mistakes in code and notes templates.
-* A small script (`scripts/render_sample_pdfs.py`) that renders sample PDFs of both versions from a fixture deck, for
-  eyeballing layout changes.
+* A small script (`scripts/render_sample_pdfs.py`) that renders sample PDFs, with pitch as words and as dots, from a
+  fixture deck, for eyeballing layout changes.
 
 ## Fabrary integration
 

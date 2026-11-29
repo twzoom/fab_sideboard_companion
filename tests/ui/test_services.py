@@ -60,7 +60,7 @@ from fab_sideboard_companion.formats.validate import (
 )
 from fab_sideboard_companion.importers import ImportFailedError, ParsedExports
 from fab_sideboard_companion.pdf.render import FittedPdf, PrintInfo
-from fab_sideboard_companion.pdf.settings import PdfSettings, PdfVersion
+from fab_sideboard_companion.pdf.settings import PdfSettings
 from fab_sideboard_companion.pdf.sheet import LeftOut
 from fab_sideboard_companion.store import db as store_db
 from fab_sideboard_companion.store import plans, repo, throwaway_db
@@ -1557,45 +1557,33 @@ def test_print_needs_attention_round_trip(library: services.Library) -> None:
     assert services.print_needs_attention() is True
 
 
-@pytest.mark.parametrize("version", list(PdfVersion))
-def test_pdf_settings_default_per_version(
-    library: services.Library, version: PdfVersion
-) -> None:
-    assert services.pdf_settings(version) == PdfSettings.defaults(version)
+def test_pdf_settings_default(library: services.Library) -> None:
+    assert services.pdf_settings() == PdfSettings.defaults()
 
 
-def test_pdf_settings_saved_per_version(library: services.Library) -> None:
-    full = export_views.change_setting(
-        services.pdf_settings(PdfVersion.FULL), "columns", 1
-    )
-    services.save_pdf_settings(full)
-    assert services.pdf_settings(PdfVersion.FULL) == full
-    compact = services.pdf_settings(PdfVersion.COMPACT)
-    assert compact == PdfSettings.defaults(PdfVersion.COMPACT)
+def test_pdf_settings_saved(library: services.Library) -> None:
+    changed = export_views.change_setting(services.pdf_settings(), "columns", 1)
+    services.save_pdf_settings(changed)
+    assert services.pdf_settings() == changed
 
 
 def test_pdf_settings_follow_app_settings(library: services.Library) -> None:
-    services.save_pdf_settings(services.pdf_settings(PdfVersion.FULL))
+    services.save_pdf_settings(services.pdf_settings())
     services.set_pitch_display(PitchDisplay.DOTS)
     services.set_print_needs_attention(on=False)
-    for version in PdfVersion:
-        found = services.pdf_settings(version)
-        assert found.pitch_display is PitchDisplay.DOTS
-        assert found.needs_attention is False
+    found = services.pdf_settings()
+    assert found.pitch_display is PitchDisplay.DOTS
+    assert found.needs_attention is False
 
 
-def test_reset_pdf_settings_only_that_version(library: services.Library) -> None:
-    for version in PdfVersion:
-        changed = export_views.change_setting(
-            services.pdf_settings(version), "columns", 1
-        )
-        services.save_pdf_settings(changed)
+def test_reset_pdf_settings(library: services.Library) -> None:
+    changed = export_views.change_setting(services.pdf_settings(), "columns", 1)
+    services.save_pdf_settings(changed)
     services.set_print_needs_attention(on=False)
-    reset = services.reset_pdf_settings(PdfVersion.FULL)
-    assert reset.columns == PdfSettings.defaults(PdfVersion.FULL).columns
+    reset = services.reset_pdf_settings()
+    assert reset.columns == PdfSettings.defaults().columns
     assert reset.needs_attention is False
-    assert services.pdf_settings(PdfVersion.FULL) == reset
-    assert services.pdf_settings(PdfVersion.COMPACT).columns == 1
+    assert services.pdf_settings() == reset
 
 
 def _illegal_in_cc(
@@ -1654,7 +1642,7 @@ def test_sage_export_view_counts(
 
     monkeypatch.setattr(services, "load_weasyprint", lambda: None)
     monkeypatch.setattr(services, "fit_pdf", fit)
-    services.export_pdf(deck_id, PdfSettings.defaults(PdfVersion.FULL))
+    services.export_pdf(deck_id, PdfSettings.defaults())
     assert [[sheet.hero for sheet in sheets] for sheets in printed] == [[KANO_NAME]]
 
 
@@ -1703,7 +1691,7 @@ def test_export_view_choice_message(
     view = services.export_view(deck_id)
     assert view == export_views.ExportView("Crowded", message=message)
     with pytest.raises(ValueError, match=message):
-        services.export_pdf(deck_id, PdfSettings.defaults(PdfVersion.FULL))
+        services.export_pdf(deck_id, PdfSettings.defaults())
 
 
 def test_export_view_unreadable_decklist(
@@ -1721,7 +1709,7 @@ def test_export_view_unreadable_decklist(
     )
     assert services.export_view(deck_id) is None
     with pytest.raises(ValueError, match="the decklist can't be read"):
-        services.export_pdf(deck_id, PdfSettings.defaults(PdfVersion.FULL))
+        services.export_pdf(deck_id, PdfSettings.defaults())
 
 
 def test_export_view_of_a_deleted_deck(library: services.Library) -> None:
@@ -1730,28 +1718,16 @@ def test_export_view_of_a_deleted_deck(library: services.Library) -> None:
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize(
-    ("version", "name"),
-    [
-        (PdfVersion.FULL, "Gravy - full notes.pdf"),
-        (PdfVersion.COMPACT, "Gravy - compact sheet.pdf"),
-    ],
-)
-def test_export_pdf_both_versions(
-    clean_library: services.Library,
-    clean_deck: int,
-    version: PdfVersion,
-    name: str,
-) -> None:
+def test_export_pdf_renders(clean_library: services.Library, clean_deck: int) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
     services.set_note(clean_deck, BRAVO_NAME, "Block early.")
-    settings = services.pdf_settings(version)
+    settings = services.pdf_settings()
     result = services.export_pdf(clean_deck, settings)
     assert result.pdf.startswith(b"%PDF")
     assert result.page_count >= 1
     assert settings.min_font_pt <= result.font_pt <= settings.base_font_pt
-    assert result.file_name == name
-    assert result.summary.startswith(export_views.VERSION_LABELS[version])
+    assert result.file_name == "Gravy - matchup notes.pdf"
+    assert result.summary.startswith("PDF ready: ")
 
 
 def test_export_pdf_passes_sheets_settings_and_footer(
@@ -1769,12 +1745,12 @@ def test_export_pdf_passes_sheets_settings_and_footer(
         sheets: tuple[MatchupSheet, ...], settings: PdfSettings, info: PrintInfo
     ) -> FittedPdf:
         calls.append(([sheet.hero for sheet in sheets], settings, info))
-        return FittedPdf(b"%PDF fake", 2, 10)
+        return FittedPdf(b"%PDF fake", 2, 9)
 
     monkeypatch.setattr(services, "load_weasyprint", lambda: None)
     monkeypatch.setattr(services, "fit_pdf", fake_fit)
     monkeypatch.setattr(services, "today", lambda: dt.date(2026, 11, 25))
-    settings = services.pdf_settings(PdfVersion.FULL)
+    settings = services.pdf_settings()
     result = services.export_pdf(clean_deck, settings)
     hero = clean_decklist(clean_library.cards).hero.name
     info = PrintInfo("Gravy", hero, dt.date(2026, 11, 25))
@@ -1783,9 +1759,9 @@ def test_export_pdf_passes_sheets_settings_and_footer(
     assert result == export_views.ExportResult(
         pdf=b"%PDF fake",
         page_count=2,
-        font_pt=10,
-        file_name="Gravy - full notes.pdf",
-        summary="Full notes PDF ready: 2 pages, text at 10 pt (base size).",
+        font_pt=9,
+        file_name="Gravy - matchup notes.pdf",
+        summary="PDF ready: 2 pages, text at 9 pt (base size).",
     )
 
 
@@ -1807,7 +1783,7 @@ def test_export_pdf_prints_stat_tags(
 
     monkeypatch.setattr(services, "load_weasyprint", lambda: None)
     monkeypatch.setattr(services, "fit_pdf", fake_fit)
-    result = services.export_pdf(clean_deck, services.pdf_settings(PdfVersion.FULL))
+    result = services.export_pdf(clean_deck, services.pdf_settings())
     assert result.stat_tags == ("type:action", "kw:arcane-barrier")
     ((sheet,),) = printed
     assert [(s.tag, s.count, s.percent) for s in sheet.stats] == [
@@ -1872,7 +1848,7 @@ def test_export_pdf_nothing_to_print(
     library: services.Library, matchup_deck: int
 ) -> None:
     with pytest.raises(ValueError, match="No matchups to print yet"):
-        services.export_pdf(matchup_deck, PdfSettings.defaults(PdfVersion.FULL))
+        services.export_pdf(matchup_deck, PdfSettings.defaults())
 
 
 def test_export_pdf_without_pango_raises_readable_error(
@@ -1887,7 +1863,7 @@ def test_export_pdf_without_pango_raises_readable_error(
     services.create_matchup(matchup_deck, BRAVO_NAME)
     monkeypatch.setattr(services, "load_weasyprint", missing)
     with pytest.raises(services.PdfUnavailableError) as raised:
-        services.export_pdf(matchup_deck, PdfSettings.defaults(PdfVersion.FULL))
+        services.export_pdf(matchup_deck, PdfSettings.defaults())
     assert str(raised.value) == services.PDF_UNAVAILABLE_MESSAGE
     assert isinstance(raised.value.__cause__, OSError)
 
@@ -1906,7 +1882,7 @@ def test_export_pdf_other_oserror_not_wrapped(
     monkeypatch.setattr(services, "load_weasyprint", lambda: None)
     monkeypatch.setattr(services, "fit_pdf", failing)
     with pytest.raises(OSError, match="no font") as raised:
-        services.export_pdf(matchup_deck, PdfSettings.defaults(PdfVersion.FULL))
+        services.export_pdf(matchup_deck, PdfSettings.defaults())
     assert raised.value is error
 
 
@@ -2064,7 +2040,7 @@ def test_export_with_a_gone_hero_matchup(
         "Matchups against a hero who is not in the card data, or not legal or "
         "banned in Classic Constructed, don't print."
     )
-    services.export_pdf(clean_deck, PdfSettings.defaults(PdfVersion.FULL))
+    services.export_pdf(clean_deck, PdfSettings.defaults())
     assert printed == [DORI_NAME]
 
 

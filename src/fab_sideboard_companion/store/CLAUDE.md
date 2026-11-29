@@ -59,9 +59,9 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   Read/write only through typed repo pairs (`get_pitch_display`/`set_pitch_display`, name constant
   `PITCH_DISPLAY_SETTING`; `get_print_needs_attention`/`set_print_needs_attention`, name `pdf_needs_attention`,
   `true`/`false`, default on); an unknown stored value is logged and read as the default (display-only settings).
-  `get_pdf_layout`/`set_pdf_layout`/`delete_pdf_layout` take the PDF version `full`/`compact` (names
-  `pdf_layout_full`/`pdf_layout_compact`): the JSON is opaque text here, owned and validated by `pdf/settings.py`
-  (`store` never imports `pdf`). `get_`/`set_card_data_applied` (name `card_data_applied`) and
+  `get_pdf_layout`/`set_pdf_layout`/`delete_pdf_layout` (name `pdf_layout`; migration `0010` deleted the older
+  per-version layouts): the JSON is opaque text here, owned and validated by `pdf/settings.py` (`store` never imports
+  `pdf`). `get_`/`set_card_data_applied` (name `card_data_applied`) and
   `get_`/`set_`/`delete_card_update_summary` (name `card_update_summary`): opaque JSON here, owned and validated by
   `changes/card_update.py`.
 - Sideboard plans (migration `0004`, repo `store/plans.py`, same session/flush rules as `repo.py`, shared checks in

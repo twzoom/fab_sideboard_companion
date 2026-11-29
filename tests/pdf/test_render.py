@@ -11,7 +11,6 @@ from fab_sideboard_companion.pdf.render import render_html
 from fab_sideboard_companion.pdf.settings import (
     PageSize,
     PdfSettings,
-    PdfVersion,
     SheetField,
 )
 from fab_sideboard_companion.pdf.sheet import MatchupSheet, SheetLine, TagStat
@@ -31,7 +30,7 @@ from tests.pdf.sheets import (
 if TYPE_CHECKING:
     from syrupy.assertion import SnapshotAssertion
 
-FULL = PdfSettings.defaults(PdfVersion.FULL)
+DEFAULTS = PdfSettings.defaults()
 MINUS = "\N{MINUS SIGN}"
 SHEETS = (
     replace(
@@ -73,7 +72,7 @@ _LINE = re.compile(
 )
 
 
-def _html(*sheets: MatchupSheet, settings: PdfSettings = FULL) -> str:
+def _html(*sheets: MatchupSheet, settings: PdfSettings = DEFAULTS) -> str:
     return render_html(sheets, settings, INFO)
 
 
@@ -89,15 +88,8 @@ def _lines(html: str) -> list[tuple[str, str, str]]:
     ]
 
 
-def test_full_html_snapshot(snapshot: SnapshotAssertion) -> None:
-    assert render_html(SHEETS, FULL, INFO) == snapshot
-
-
-def test_compact_html_snapshot(snapshot: SnapshotAssertion) -> None:
-    settings = PdfSettings.defaults(PdfVersion.COMPACT).model_copy(
-        update={"pitch_display": PitchDisplay.DOTS}
-    )
-    assert render_html(SHEETS, settings, INFO) == snapshot
+def test_html_snapshot(snapshot: SnapshotAssertion) -> None:
+    assert render_html(SHEETS, DEFAULTS, INFO) == snapshot
 
 
 def test_change_line_order() -> None:
@@ -155,7 +147,7 @@ def test_needs_attention_switch() -> None:
     marker = '<span class="attention">NEEDS ATTENTION</span>'
     needs = replace(BLANK, needs_attention=True)
     assert marker in _html(needs)
-    off = FULL.model_copy(update={"needs_attention": False})
+    off = DEFAULTS.model_copy(update={"needs_attention": False})
     assert "NEEDS ATTENTION" not in _html(needs, settings=off)
     assert marker not in _html(BLANK)
 
@@ -171,7 +163,7 @@ def test_html_escapes_names_and_notes() -> None:
     )
     info = replace(INFO, deck_name=text, hero=text)
     for display in PitchDisplay:
-        settings = FULL.model_copy(update={"pitch_display": display})
+        settings = DEFAULTS.model_copy(update={"pitch_display": display})
         html = render_html([one], settings, info)
         assert "<b>" not in html
         # Deck name, footer hero, hero heading, card name and note.
@@ -179,7 +171,7 @@ def test_html_escapes_names_and_notes() -> None:
 
 
 def test_hidden_fields_left_out() -> None:
-    settings = FULL.model_copy(
+    settings = DEFAULTS.model_copy(
         update={"fields": frozenset(), "needs_attention": False, "footer": False}
     )
     body = _body(render_html(SHEETS, settings, INFO))
@@ -188,13 +180,15 @@ def test_hidden_fields_left_out() -> None:
 
 
 def test_hidden_card_or_equipment_lines() -> None:
-    cards = FULL.model_copy(update={"fields": frozenset({SheetField.CARDS})})
+    cards = DEFAULTS.model_copy(update={"fields": frozenset({SheetField.CARDS})})
     html = _html(CHANGES, settings=cards)
     assert [name for *_, name in _lines(html)] == [
         "Remembrance (blue)",
         "Sink Below (red)",
     ]
-    equipment = FULL.model_copy(update={"fields": frozenset({SheetField.EQUIPMENT})})
+    equipment = DEFAULTS.model_copy(
+        update={"fields": frozenset({SheetField.EQUIPMENT})}
+    )
     assert len(_lines(_html(CHANGES, settings=equipment))) == 3
 
 
@@ -207,7 +201,7 @@ def test_hidden_card_or_equipment_lines() -> None:
     ],
 )
 def test_meta_line_joins_visible_parts(fields: set[SheetField], expected: str) -> None:
-    settings = FULL.model_copy(update={"fields": frozenset(fields)})
+    settings = DEFAULTS.model_copy(update={"fields": frozenset(fields)})
     one = replace(BLANK, turn_order=TurnOrder.SECOND, deck_size=62)
     assert f'<div class="meta">{expected}</div>' in _html(one, settings=settings)
 
@@ -217,7 +211,7 @@ def test_footer_switch() -> None:
     assert '<div class="footer">Test Deck · Test Hero</div>' in on
     assert "@bottom-left" in on
     assert "Printed 2026-11-25" in on
-    off = _html(BLANK, settings=FULL.model_copy(update={"footer": False}))
+    off = _html(BLANK, settings=DEFAULTS.model_copy(update={"footer": False}))
     assert 'class="footer"' not in off
     assert "@bottom-" not in off
     assert "Test Deck" not in off
@@ -225,7 +219,7 @@ def test_footer_switch() -> None:
 
 def test_long_class_only_on_given_indexes() -> None:
     sheets = [BLANK, BLANK, BLANK]
-    html = render_html(sheets, FULL, INFO, long={1})
+    html = render_html(sheets, DEFAULTS, INFO, long={1})
     assert re.findall(r"<article [^>]*>", html) == [
         '<article class="matchup" id="m0">',
         '<article class="matchup long" id="m1">',
@@ -235,15 +229,15 @@ def test_long_class_only_on_given_indexes() -> None:
 
 
 def test_font_pt_overrides_base() -> None:
-    assert "font-size: 10.0pt; color: #111" in _html(BLANK)
-    html = render_html([BLANK], FULL, INFO, font_pt=7.25)
+    assert "font-size: 9.0pt; color: #111" in _html(BLANK)
+    html = render_html([BLANK], DEFAULTS, INFO, font_pt=7.25)
     assert "font-size: 7.25pt; color: #111" in html
-    assert "10.0pt" not in html
+    assert "9.0pt" not in html
 
 
 @pytest.mark.parametrize("page_size", list(PageSize))
 def test_page_size_css(page_size: PageSize) -> None:
-    settings = FULL.model_copy(update={"page_size": page_size})
+    settings = DEFAULTS.model_copy(update={"page_size": page_size})
     assert f"size: {page_size.value};" in _html(BLANK, settings=settings)
 
 
@@ -267,10 +261,9 @@ _BRAVO_BODY = """
 """The body of the snapshots' Bravo sheet as rendered before statistics."""
 
 
-@pytest.mark.parametrize("version", list(PdfVersion))
-def test_stats_line_above_note(version: PdfVersion) -> None:
+def test_stats_line_above_note() -> None:
     one = replace(CHANGES, stats=STATS, note="Race.")
-    body = _body(_html(one, settings=PdfSettings.defaults(version)))
+    body = _body(_html(one))
     assert (
         body.index("Sink Below")
         < body.index(STATS_LINE)
@@ -279,11 +272,9 @@ def test_stats_line_above_note(version: PdfVersion) -> None:
     assert body.count('class="stats"') == 1
 
 
-@pytest.mark.parametrize("version", list(PdfVersion))
-def test_whitespace_only_note_prints_nothing(version: PdfVersion) -> None:
-    settings = PdfSettings.defaults(version)
+def test_whitespace_only_note_prints_nothing() -> None:
     blank = replace(BLANK, note=" \n\t ")
-    assert 'class="note"' not in _body(_html(blank, settings=settings))
+    assert 'class="note"' not in _body(_html(blank))
 
 
 def test_stats_line_without_note() -> None:
@@ -291,7 +282,7 @@ def test_stats_line_without_note() -> None:
     assert body.index("No changes") < body.index(STATS_LINE)
     assert 'class="note"' not in body
     # It prints whatever fields are chosen.
-    settings = FULL.model_copy(update={"fields": frozenset()})
+    settings = DEFAULTS.model_copy(update={"fields": frozenset()})
     assert STATS_LINE in _html(replace(BLANK, stats=STATS), settings=settings)
 
 

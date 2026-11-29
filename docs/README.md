@@ -71,11 +71,10 @@ Running it and writing its step files: `docs/ui_check.md`.
 (`load_stat_tags`) fills `MatchupSheet.stats` with one `TagStat` per tag: match-deck copies and percent, or for arcane
 barrier and spellvoid the equipped loadout's total (`domain.loadout_totals.loadout_total`). Matchups against a hero
 not legal or banned in `fmt`, or gone from the card data, get no sheet; `left_out(results, fmt=, cards=)` lists them
-as `LeftOut(hero, reason)`. `pdf.settings.PdfSettings.defaults(version)` gives the settings of the full-notes or
-compact version (page size, columns, margins, font sizes, fields, pitch display, marker, footer).
-`PdfSettings.layout_json()` is the saved form of a layout (all but version, pitch display and marker);
-`PdfSettings.from_layout_json(text, version=, pitch_display=, needs_attention=)` reads it back, and
-`pdf.settings.load_layout` (same arguments) gives the version's defaults for `None` or invalid text.
+as `LeftOut(hero, reason)`. `pdf.settings.PdfSettings.defaults()` gives the default settings (page size, columns,
+margins, font sizes, fields, pitch display, marker, footer). `PdfSettings.layout_json()` is the saved form of a layout
+(all but pitch display and marker); `PdfSettings.from_layout_json(text, pitch_display=, needs_attention=)` reads it
+back, and `pdf.settings.load_layout` (same arguments) gives the defaults for `None` or invalid text.
 `pdf.render.fit_pdf(sheets, settings, PrintInfo(deck_name, hero, printed))` is the print step: a `FittedPdf` (`pdf`,
 `page_count`, `font_pt`) on the fewest pages the minimum font size reaches, at the largest size that reaches it. Below
 it: `render_sheets` (one font size, same arguments plus `font_pt=`), `long_matchups` (the matchups longer than a
@@ -85,10 +84,11 @@ that lays out needs Pango; `render_html` does not.
 goes through `ui.services` (`export_view`, `export_pdf`, the `pdf_settings` services, `stats_view` and
 `add_stat_tag`/`remove_stat_tag`/`move_stat_tag`; view model `ui/export_views.py`).
 
-To check the layout by eye, render both versions of a made-up sideboard plan for a fixture deck (needs the card data):
+To check the layout by eye, render a made-up sideboard plan for a fixture deck, with pitch as words and as dots (needs
+the card data):
 
 ```sh
-uv run --extra pdf python scripts/render_sample_pdfs.py   # out/full.pdf, out/compact.pdf; --out PATH
+uv run --extra pdf python scripts/render_sample_pdfs.py   # out/words.pdf, out/dots.pdf; --out PATH
 ```
 
 ## Database
@@ -114,7 +114,7 @@ is skipped and logged; nothing is deleted after a failure).
 
 App-wide settings live in the same file (`appsetting` table, `store.repo`): the pitch display, text or colored dots
 (`get_pitch_display` / `set_pitch_display`), whether the PDF prints NEEDS ATTENTION
-(`get_print_needs_attention` / `set_print_needs_attention`, on by default) and the saved PDF layout of each version
+(`get_print_needs_attention` / `set_print_needs_attention`, on by default) and the saved PDF layout
 (`get_pdf_layout` / `set_pdf_layout` / `delete_pdf_layout`, JSON text from `PdfSettings.layout_json`).
 
 A deck's sideboard plan is read and written through `store.plans` (same conventions as `store.repo`), as domain

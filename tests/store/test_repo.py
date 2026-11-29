@@ -808,48 +808,26 @@ def test_pitch_display_must_be_the_enum(session: Session) -> None:
 
 
 def test_pdf_layout_starts_unset(session: Session) -> None:
-    assert get_pdf_layout(session, "full") is None
-    assert get_pdf_layout(session, "compact") is None
+    assert get_pdf_layout(session) is None
 
 
 def test_pdf_layout_set_get_and_overwrite(session: Session) -> None:
-    set_pdf_layout(session, "full", '{"columns": 2}')
+    set_pdf_layout(session, '{"columns": 2}')
     session.commit()
-    assert get_pdf_layout(session, "full") == '{"columns": 2}'
-    set_pdf_layout(session, "full", "any text")
+    assert get_pdf_layout(session) == '{"columns": 2}'
+    set_pdf_layout(session, "any text")
     session.commit()
-    assert get_pdf_layout(session, "full") == "any text"
-    assert len(session.exec(select(AppSetting)).all()) == 1
-
-
-def test_pdf_layouts_are_per_version(session: Session) -> None:
-    set_pdf_layout(session, "full", "a")
-    set_pdf_layout(session, "compact", "b")
-    assert get_pdf_layout(session, "full") == "a"
-    assert get_pdf_layout(session, "compact") == "b"
-    names = {row.name for row in session.exec(select(AppSetting))}
-    assert names == {"pdf_layout_full", "pdf_layout_compact"}
+    assert get_pdf_layout(session) == "any text"
+    (row,) = session.exec(select(AppSetting)).all()
+    assert row.name == "pdf_layout"
 
 
 def test_delete_pdf_layout(session: Session) -> None:
-    delete_pdf_layout(session, "full")
-    set_pdf_layout(session, "full", "a")
-    set_pdf_layout(session, "compact", "b")
-    delete_pdf_layout(session, "full")
+    delete_pdf_layout(session)
+    set_pdf_layout(session, "a")
+    delete_pdf_layout(session)
     session.commit()
-    assert get_pdf_layout(session, "full") is None
-    assert get_pdf_layout(session, "compact") == "b"
-
-
-@pytest.mark.parametrize("version", ["", "FULL", "short"])
-def test_pdf_layout_unknown_version_refused(session: Session, version: str) -> None:
-    with pytest.raises(ValueError, match="unknown PDF version"):
-        get_pdf_layout(session, version)
-    with pytest.raises(ValueError, match="unknown PDF version"):
-        set_pdf_layout(session, version, "a")
-    with pytest.raises(ValueError, match="unknown PDF version"):
-        delete_pdf_layout(session, version)
-    assert not session.exec(select(AppSetting)).all()
+    assert get_pdf_layout(session) is None
 
 
 def test_print_needs_attention_defaults_on(session: Session) -> None:

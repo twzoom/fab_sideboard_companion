@@ -88,6 +88,10 @@ def test_main_renders_both_pitch_displays(
         # A prefilled nickname, the script's own one and a short name.
         for label in ("Slippy", custom.split()[0], "Betsy"):
             assert label in text
+        # No full name where a label belongs: two headings and the footer's hero.
         assert "Showstopper" not in text
+        assert "Skin in the Game" not in text
+        assert "Zyggy" in text
+        assert "Zyggy Starlight" not in text
     # The sample deck lives in its own temporary database.
     assert not Path(os.environ["FAB_SIDEBOARD_DB"]).exists()

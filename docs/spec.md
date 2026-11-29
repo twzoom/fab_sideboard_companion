@@ -104,7 +104,11 @@ decklist every time. Nothing stored points at a specific deck version, so nothin
 ## Matchup lifecycle
 
 A matchup exists only once it is created: by the Fabrary import, by hand, or by accepting a new-hero suggestion. Legal
-heroes without a matchup appear in a **Not started** list in the UI and never on the PDF.
+released heroes without a matchup appear in a **Not started** list in the UI. Unreleased heroes without a matchup
+(release date in the future or unknown) are in a separate, collapsed **Unreleased** list with their release dates, from
+which matchups can be created too; a hero moves to Not started on its release date. The app setting "Show unreleased
+heroes" (sidebar Settings, app-wide, default on) hides that list and does not affect existing matchups. Heroes in
+either list never print on the PDF.
 
 | Status          | Meaning                                                                                                   | On the PDF                                                                              |
 |-----------------|-----------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
@@ -113,7 +117,7 @@ heroes without a matchup appear in a **Not started** list in the UI and never on
 | Archived        | Hero not legal in the deck's format                                                                       | Never printed. Restored automatically, with a notice, when the hero becomes legal again |
 
 * **New-hero suggestion:** when a card-database update makes new heroes legal, the tool offers to create their matchups
-  in one click. Heroes you skip stay in Not started.
+  in one click. Heroes you skip stay in Not started, or in Unreleased until their release date.
 * Until automatic archiving (M5), a matchup against a hero not legal or banned in the deck's format is Needs
   attention with that error and is left off the PDF.
 * A deck card missing from the card data (or no longer fitting its zone) is left out of the decklist and is an Error on
@@ -446,7 +450,7 @@ Meta shifts reach the tool through card-database updates, which apply to every d
 
 | Trigger                                            | What the tool does                                                                                                                                                                                                                                                                                   |
 |----------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| New set released                                   | A new-hero suggestion offers to create matchups for the new heroes in one click; skipped heroes stay in Not started. Once a matchup exists, class/talent rules apply immediately and tag rules apply as soon as you tag the hero. New sideboard cards can be suggested for matchups via tag matches. |
+| New set released                                   | A new-hero suggestion offers to create matchups for the new heroes in one click; skipped heroes stay in Not started, or in Unreleased until their release date. Once a matchup exists, class/talent rules apply immediately and tag rules apply as soon as you tag the hero. New sideboard cards can be suggested for matchups via tag matches. |
 | Card banned                                        | Flagged in your decklist and in every rule naming it, with tag-matched replacements suggested. Bans are per format.                                                                                                                                                                                  |
 | CC: hero hits Living Legend, or is banned outright | Matchup archived, not deleted. Restored automatically, with a notice, if the hero becomes legal again.                                                                                                                                                                                               |
 | SAGE: hero sits out a season                       | Matchup archived for that season and restored automatically, with a notice, when the hero returns. In Silver Age, community votes and a development pick remove some heroes for one season ([StarCityGames](https://articles.starcitygames.com/?p=189903)).                                          |

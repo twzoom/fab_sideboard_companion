@@ -48,10 +48,12 @@ from tests.factories import (
     cc_legal_heroes,
     clean_card_db,
     clean_decklist,
+    make_card,
 )
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.domain.cards import Card
 
 HERO = CardKey("Aurora, Shooting Star")
 RULE_ID = "00000000-0000-4000-8000-0000000000b1"
@@ -344,3 +346,46 @@ def test_filter_heroes_case_insensitive() -> None:
     assert mv.filter_heroes(names, " bo ") == ("Bolfar",)
     assert mv.filter_heroes(names, "") == tuple(names)
     assert mv.filter_heroes(names, "zzz") == ()
+
+
+def _hero(name: str, release_date: dt.date | None) -> Card:
+    return make_card(
+        name, Pitch.WHITE, types=frozenset({"hero"}), release_date=release_date
+    )
+
+
+def test_split_by_release() -> None:
+    later = TODAY + dt.timedelta(days=30)
+    soon = TODAY + dt.timedelta(days=5)
+    heroes = [
+        _hero("Zed", TODAY - dt.timedelta(days=100)),
+        _hero("Undated B", None),
+        _hero("Later", later),
+        _hero("Soon B", soon),
+        _hero("Abe", TODAY - dt.timedelta(days=1)),
+        _hero("Undated A", None),
+        _hero("Soon A", soon),
+    ]
+    released, unreleased = mv.split_by_release(heroes, TODAY)
+    assert released == ("Abe", "Zed")
+    assert unreleased == (
+        mv.UnreleasedHero("Soon A", soon),
+        mv.UnreleasedHero("Soon B", soon),
+        mv.UnreleasedHero("Later", later),
+        mv.UnreleasedHero("Undated A", None),
+        mv.UnreleasedHero("Undated B", None),
+    )
+
+
+def test_split_by_release_on_release_day() -> None:
+    tomorrow = TODAY + dt.timedelta(days=1)
+    heroes = [_hero("Today", TODAY), _hero("Tomorrow", tomorrow)]
+    released, unreleased = mv.split_by_release(heroes, TODAY)
+    assert released == ("Today",)
+    assert unreleased == (mv.UnreleasedHero("Tomorrow", tomorrow),)
+
+
+def test_unreleased_date_text() -> None:
+    dated = mv.UnreleasedHero("Dated", dt.date(2027, 1, 1))
+    assert dated.date_text == "Releases 2027-01-01"
+    assert mv.UnreleasedHero("Undated", None).date_text == "Release date unknown"

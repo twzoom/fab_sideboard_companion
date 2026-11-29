@@ -15,6 +15,7 @@ PITCH_CHOICES = {
 """The app-wide pitch display setting's options."""
 
 ATTENTION_TOGGLE = "needs_attention_toggle"
+UNRELEASED_TOGGLE = "unreleased_toggle"
 
 _LIST_HEIGHT = 320
 _ROWS_BEFORE_SCROLL = 5
@@ -100,10 +101,15 @@ def _keep_attention() -> None:
     services.set_print_needs_attention(on=bool(state.get(ATTENTION_TOGGLE)))
 
 
+def _keep_unreleased() -> None:
+    services.set_show_unreleased(on=bool(state.get(UNRELEASED_TOGGLE)))
+
+
 def _settings() -> None:
     """Draw the app settings (saved in the deck library, for every session)."""
     state.put(PITCH_RADIO, state.get(state.PITCH_DISPLAY) or PitchDisplay.TEXT)
     state.put(ATTENTION_TOGGLE, services.print_needs_attention())
+    state.put(UNRELEASED_TOGGLE, services.show_unreleased())
     with st.expander("Settings"):
         st.radio(
             "Pitch",
@@ -116,4 +122,10 @@ def _settings() -> None:
             "Print NEEDS ATTENTION on the PDF",
             key=ATTENTION_TOGGLE,
             on_change=_keep_attention,
+        )
+        st.toggle(
+            "Show unreleased heroes",
+            key=UNRELEASED_TOGGLE,
+            on_change=_keep_unreleased,
+            help="Unreleased heroes get their own list on each deck's Matchups tab.",
         )

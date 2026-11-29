@@ -65,6 +65,9 @@ PITCH_DISPLAY_SETTING = "pitch_display"
 PRINT_NEEDS_ATTENTION_SETTING = "pdf_needs_attention"
 """``AppSetting.name`` of the PDF's NEEDS ATTENTION switch (``true``/``false``)."""
 
+SHOW_UNRELEASED_SETTING = "show_unreleased_heroes"
+"""``AppSetting.name`` of the Unreleased list's switch (``true``/``false``)."""
+
 CARD_DATA_APPLIED_SETTING = "card_data_applied"
 """App setting: the card data version every deck was last moved to."""
 
@@ -700,6 +703,34 @@ def set_print_needs_attention(session: Session, *, on: bool) -> None:
         msg = f"on must be a bool, got {on!r}"
         raise TypeError(msg)
     _set_setting(session, PRINT_NEEDS_ATTENTION_SETTING, "true" if on else "false")
+
+
+def get_show_unreleased(session: Session) -> bool:
+    """Return whether unreleased heroes are listed; ``True`` until turned off.
+
+    An unknown stored value is logged and read as ``True``: it is a display
+    choice only.
+    """
+    stored = _setting(session, SHOW_UNRELEASED_SETTING)
+    if stored is None or stored == "true":
+        return True
+    if stored == "false":
+        return False
+    _LOG.warning("Unknown unreleased heroes setting %r, using on", stored)
+    return True
+
+
+def set_show_unreleased(session: Session, *, on: bool) -> None:
+    """Store whether unreleased heroes are listed (app-wide); flush, never commit.
+
+    Raises:
+        TypeError: ``on`` is not a ``bool``.
+
+    """
+    if not isinstance(on, bool):
+        msg = f"on must be a bool, got {on!r}"
+        raise TypeError(msg)
+    _set_setting(session, SHOW_UNRELEASED_SETTING, "true" if on else "false")
 
 
 def get_pdf_layout(session: Session) -> str | None:

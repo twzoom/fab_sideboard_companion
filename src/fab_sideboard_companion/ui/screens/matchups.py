@@ -1,4 +1,7 @@
-"""The deck page's Matchups tab (#20): the matchup list and the Not started heroes.
+"""The deck page's Matchups tab (#20): the matchup list and the heroes without one.
+
+Those are in the "Not started" list (released heroes) and the "Unreleased" list
+(drawn only when the view has unreleased heroes).
 
 Keys: ``mlist_export``, ``mlist_open_<hero>``, ``mlist_create_<hero>``,
 ``mlist_filter``.
@@ -46,7 +49,7 @@ def _row(row: matchup_views.MatchupRowView) -> None:
 def _not_started(deck_id: int, heroes: tuple[str, ...]) -> None:
     with st.expander(f"Not started ({len(heroes)})", expanded=False):
         if not heroes:
-            st.caption("Every hero has a matchup.")
+            st.caption("Every released hero has a matchup.")
             return
         text = st.text_input("Filter heroes", key=FILTER_KEY)
         shown = matchup_views.filter_heroes(heroes, text)
@@ -57,6 +60,18 @@ def _not_started(deck_id: int, heroes: tuple[str, ...]) -> None:
             name_col.write(label(hero))
             if button_col.button("Create", key=f"mlist_create_{hero}"):
                 _create(deck_id, hero)
+
+
+def _unreleased(deck_id: int, heroes: tuple[matchup_views.UnreleasedHero, ...]) -> None:
+    with st.expander(f"Unreleased ({len(heroes)})", expanded=False):
+        for row in heroes:
+            name_col, date_col, button_col = st.columns(
+                [4, 2, 1], vertical_alignment="center"
+            )
+            name_col.write(label(row.hero))
+            date_col.caption(row.date_text)
+            if button_col.button("Create", key=f"mlist_create_{row.hero}"):
+                _create(deck_id, row.hero)
 
 
 def draw(deck_id: int) -> None:
@@ -86,3 +101,5 @@ def draw(deck_id: int) -> None:
     for row in view.rows:
         _row(row)
     _not_started(deck_id, view.not_started)
+    if view.unreleased:
+        _unreleased(deck_id, view.unreleased)

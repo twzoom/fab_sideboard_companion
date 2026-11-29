@@ -79,8 +79,13 @@ from fab_sideboard_companion.ui.models import ChoiceNeeded, DroppedFile, Loadout
 from fab_sideboard_companion.ui.options import UsageError
 from tests.factories import (
     FILLERS,
+    FUTURE_DATE,
+    FUTURE_HERO,
     SIDE_FILLERS,
+    SOON_DATE,
+    SOON_HERO,
     SPARE_HEAD,
+    UNDATED_HERO,
     clean_decklist,
     sage_decklist,
 )
@@ -1332,6 +1337,116 @@ def test_matchups_tab_lists_matchups_and_not_started(
     assert DORI_NAME not in view.not_started
     assert list(view.not_started) == sorted(view.not_started)
     assert len(view.not_started) >= 1
+
+
+BEFORE_RELEASES = dt.date(2026, 12, 1)
+
+
+def _clean_deck_in(library: services.Library) -> int:
+    with get_session(library.engine) as session:
+        deck = repo.create_deck(
+            session,
+            name="Gravy",
+            deck_format=Format.CC,
+            decklist=clean_decklist(library.cards),
+            card_db_version=library.cards.version or "sample-1",
+        )
+        session.commit()
+        assert deck.id is not None
+        return deck.id
+
+
+def _on(monkeypatch: pytest.MonkeyPatch, day: dt.date) -> None:
+    monkeypatch.setattr(services, "today", lambda: day)
+
+
+def _tab(deck_id: int) -> matchup_views.MatchupsTabView:
+    view = services.matchups_tab(deck_id)
+    assert view is not None
+    return view
+
+
+def test_show_unreleased_round_trip(library: services.Library) -> None:
+    assert services.show_unreleased() is True
+    services.set_show_unreleased(on=False)
+    assert services.show_unreleased() is False
+
+
+def test_matchups_tab_splits_unreleased(
+    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.Library
+) -> None:
+    _on(monkeypatch, BEFORE_RELEASES)
+    view = _tab(_clean_deck_in(unreleased_library))
+    assert view.unreleased == (
+        matchup_views.UnreleasedHero(SOON_HERO.name, SOON_DATE),
+        matchup_views.UnreleasedHero(FUTURE_HERO.name, FUTURE_DATE),
+        matchup_views.UnreleasedHero(UNDATED_HERO.name, None),
+    )
+    legal = {card.key.name for card in unreleased_library.cards.heroes(Format.CC)}
+    new = {SOON_HERO.name, FUTURE_HERO.name, UNDATED_HERO.name}
+    assert list(view.not_started) == sorted(legal - new)
+
+
+def test_hero_moves_to_not_started_on_release_day(
+    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.Library
+) -> None:
+    deck_id = _clean_deck_in(unreleased_library)
+    _on(monkeypatch, SOON_DATE - dt.timedelta(days=1))
+    before = _tab(deck_id)
+    assert SOON_HERO.name not in before.not_started
+    assert SOON_HERO.name in {row.hero for row in before.unreleased}
+    _on(monkeypatch, SOON_DATE)
+    released = _tab(deck_id)
+    assert SOON_HERO.name in released.not_started
+    assert SOON_HERO.name not in {row.hero for row in released.unreleased}
+
+
+def test_matchups_tab_hides_unreleased(
+    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.Library
+) -> None:
+    _on(monkeypatch, BEFORE_RELEASES)
+    deck_id = _clean_deck_in(unreleased_library)
+    shown = _tab(deck_id)
+    services.set_show_unreleased(on=False)
+    hidden = _tab(deck_id)
+    assert hidden.unreleased == ()
+    assert hidden.not_started == shown.not_started
+
+
+def test_create_matchup_for_unreleased_hero(
+    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.Library
+) -> None:
+    _on(monkeypatch, BEFORE_RELEASES)
+    deck_id = _clean_deck_in(unreleased_library)
+    services.create_matchup(deck_id, FUTURE_HERO.name)
+    services.set_show_unreleased(on=False)
+    services.create_matchup(deck_id, UNDATED_HERO.name)
+    hidden = _tab(deck_id)
+    services.set_show_unreleased(on=True)
+    shown = _tab(deck_id)
+    created = [FUTURE_HERO.name, UNDATED_HERO.name]
+    assert [row.hero for row in shown.rows] == created
+    assert hidden.rows == shown.rows
+    listed = {*shown.not_started, *(row.hero for row in shown.unreleased)}
+    assert not listed & set(created)
+    assert not set(hidden.not_started) & set(created)
+
+
+def test_no_unreleased_list_without_unreleased_heroes(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    assert _tab(clean_deck).unreleased == ()
+
+
+def test_matchup_delete_impact_unreleased(
+    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.Library
+) -> None:
+    _on(monkeypatch, BEFORE_RELEASES)
+    deck_id = _clean_deck_in(unreleased_library)
+    services.create_matchup(deck_id, FUTURE_HERO.name)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    assert services.matchup_delete_impact(deck_id, FUTURE_HERO.name).unreleased is True
+    assert services.matchup_delete_impact(deck_id, BRAVO_NAME).unreleased is False
 
 
 def test_matchups_tab_loadout_choice_needed(

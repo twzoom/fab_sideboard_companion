@@ -302,9 +302,8 @@ def _delete_dialog(deck_id: int, hero: str) -> None:
             _close_delete()
             st.rerun()
         text = _impact_text(impact.hero_rules, impact.pairs)
-        st.write(
-            f"{text} {plain(hero)} goes back to Not started. This can't be undone."
-        )
+        target = "Unreleased" if impact.unreleased else "Not started"
+        st.write(f"{text} {plain(hero)} goes back to {target}. This can't be undone.")
         delete_col, cancel_col, _ = st.columns([1, 1, 1])
         delete_col.button(
             "Delete matchup",

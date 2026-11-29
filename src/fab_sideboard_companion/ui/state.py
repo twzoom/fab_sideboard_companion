@@ -186,6 +186,14 @@ MATCHUP_CONFIRM_ERROR = "matchup_confirm_error"
 MATCHUP_UPLOAD_VERSION = "matchup_upload_version"
 MATCHUP_WIDGET_PREFIX = "mi_"
 
+CHOICE_ANSWER = "choice_answer"
+"""The target page's radio (new deck or sync)."""
+CHOICE_DECK = "choice_deck"
+"""The target page's deck selectbox."""
+CHOICE_FORMAT = "choice_format"
+"""The target page's "Format" selectbox."""
+_CHOICE_WIDGETS = (CHOICE_ANSWER, CHOICE_DECK, CHOICE_FORMAT)
+
 _MATCHUP_KEYS = (
     MATCHUP_STAGE,
     MATCHUP_PARSED,
@@ -212,6 +220,7 @@ _FLOW_KEYS = (
     SPLIT_CHOICE,
     FORMAT_STEP,
     FORMAT_CHOICE,
+    *_CHOICE_WIDGETS,
 )
 
 
@@ -351,13 +360,20 @@ def keep_import_widgets() -> None:
     """Keep the import flows' typed values while their page is not drawn.
 
     Streamlit forgets the state of a widget a run doesn't draw; writing a value
-    back keeps it. These are the pasted card list txt and the matchup import's
-    hero picks, which are stored nowhere else.
+    back keeps it. These are the pasted card list txt, the target page's picks and
+    the matchup import's hero picks, which are stored nowhere else.
     """
     heroes = f"{MATCHUP_WIDGET_PREFIX}heroes_"
+    kept = (IMPORT_TEXT, *_CHOICE_WIDGETS)
     for key in list(st.session_state):
-        if str(key) == IMPORT_TEXT or str(key).startswith(heroes):
+        if str(key) in kept or str(key).startswith(heroes):
             st.session_state[key] = st.session_state[key]
+
+
+def drop_choice_widgets() -> None:
+    """Forget the target page's picks: it starts from the preselection again."""
+    for key in _CHOICE_WIDGETS:
+        st.session_state.pop(key, None)
 
 
 def generated_pdf() -> GeneratedPdf | None:

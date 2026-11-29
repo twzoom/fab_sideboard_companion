@@ -2867,6 +2867,47 @@ def test_nickname_back_keeps_pasted_text(
     assert app.text_area(key=state.IMPORT_TEXT).value == "Name: kept"
 
 
+def test_nickname_back_keeps_target_page_picks(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    older = saved_deck(text_export(name="Older"))
+    newer = saved_deck(text_export(name="Newer").split("\nSee the full")[0])
+    _share_link(older, 1)
+    _share_link(newer, 5)
+    app = paste(import_page(), text_export(name="Fabrary version"))
+    app.main.selectbox[0].set_value(older).run()
+    open_nickname_page(app)
+    app.run()
+    click_key(app, "nick_back")
+    assert app.main.radio[0].value == "Sync into an existing deck"
+    assert app.main.selectbox[0].value == older
+    app.main.radio[0].set_value("Create a new deck").run()
+    open_nickname_page(app)
+    app.run()
+    click_key(app, "nick_back")
+    assert app.main.radio[0].value == "Create a new deck"
+    # A new read starts from the preselection again.
+    app = click(app, "Cancel")
+    next(
+        b for b in app.sidebar.button if b.label == "Import or sync a deck"
+    ).click().run()
+    app = paste(app, text_export(name="Fabrary version"))
+    assert app.main.radio[0].value == "Sync into an existing deck"
+    assert app.main.selectbox[0].value == newer
+
+
+def test_nickname_back_keeps_picked_format(
+    sample_app: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pdf_only(monkeypatch)
+    app = pick_format(paste(start(), "pdf"), Format.LL)
+    open_nickname_page(app)
+    app.run()
+    click_key(app, "nick_back")
+    assert format_box(app).value is Format.LL
+    assert not button(app, "Create a new deck").disabled
+
+
 def test_nickname_back_keeps_matchup_import_picks(
     sample_app: None,
     monkeypatch: pytest.MonkeyPatch,

@@ -73,9 +73,10 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   page, never in the review (which only says "(you chose it)", from `StagedSync.format_options`). Nothing saved:
   `flow.pick` sets `state.FORMAT_STEP` instead of staging, and `choice.draw` shows the new-deck-only page while there is
   no `state.CHOICE`. With deck options the "Format" selectbox sits between the radio and the deck picker, enabled only
-  for a new deck. `flow.stage(target, fmt)` keeps the pick in `state.FORMAT_CHOICE` (re-stages reuse it; the widget has
-  no key, its state ends with the page); a `FormatNeededError` goes back through `pick()`. Both are flow keys. An
-  empty `ParsedSummary.legal_formats` (never the options' length) selects the "not legal in any format" warning.
+  for a new deck. `flow.stage(target, fmt)` keeps the pick in `state.FORMAT_CHOICE` (re-stages reuse it);
+  a `FormatNeededError` goes back through `pick()`. Both are flow keys, as are the page's widget keys
+  (`choice_answer`, `choice_deck`, `choice_format`; preselection written to session state once; `flow.pick` drops them,
+  the nicknames page keeps them). An empty `ParsedSummary.legal_formats` (never the options' length) selects the "not legal in any format" warning.
 - Escaping: anything rendered with `unsafe_allow_html=True` (and every alert) goes through `markup.plain`
   (HTML-escape, then backslash-escape Markdown) BEFORE pitch words become dot spans (`pitch_md`). Widget labels,
   radio options, titles and captions (no HTML there) use `markup.label` (Markdown escape only; an entity would
@@ -171,8 +172,8 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   of every card-data hero). Keys start with `nick_` (`nick_back`, `nick_add_form`, `nick_add_hero`, `nick_add_name`,
   `nick_add`, `nick_edit_<hero>`, `nick_remove_<hero>`); `state.drop_nickname_page()` pops them from "Back", `open_deck`
   and `drop_flow`. Each run rewrites the edit fields from the stored list; a refusal (`state.NICKNAME_ERROR`) shows
-  once. Streamlit forgets widgets a run doesn't draw: `state.keep_import_widgets()` keeps the pasted export text and
-  the matchup import's hero picks while the page is open (a dropped file is lost).
+  once. Streamlit forgets widgets a run doesn't draw: `state.keep_import_widgets()` keeps the pasted export text,
+  the target page's picks and the matchup import's hero picks while the page is open (a dropped file is lost).
 - PDF export model (#23, `services.py` + pure `export_views.py`): `print_needs_attention/set_print_needs_attention`,
   `pdf_settings/save_pdf_settings/reset_pdf_settings` (one saved layout; pitch display and NEEDS ATTENTION are app
   settings, never part of it), `export_view` (counts or `message`; `None` for an unreadable decklist) and `export_pdf`

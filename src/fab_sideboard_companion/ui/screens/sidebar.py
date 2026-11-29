@@ -2,7 +2,11 @@
 
 import streamlit as st
 
-from fab_sideboard_companion.domain.enums import PitchDisplay
+from fab_sideboard_companion.domain.enums import Pitch, PitchDisplay
+from fab_sideboard_companion.domain.pitch_warning import (
+    ColorWarning,
+    PitchWarningSettings,
+)
 from fab_sideboard_companion.ui import services, state
 from fab_sideboard_companion.ui.screens.common import label
 from fab_sideboard_companion.ui.state import Flash, Page
@@ -15,6 +19,18 @@ PITCH_CHOICES = {
 """The app-wide pitch display setting's options."""
 
 ATTENTION_TOGGLE = "needs_attention_toggle"
+
+PITCH_WARN_ON = "pitch_warn_on"
+_PITCH_WARN_COLORS = tuple(
+    (
+        pitch.name.title(),
+        f"pitch_warn_{pitch.name.lower()}",
+        f"pitch_warn_{pitch.name.lower()}_threshold",
+        pitch,
+    )
+    for pitch in (Pitch.RED, Pitch.YELLOW, Pitch.BLUE)
+)
+"""Label, switch key, threshold key and pitch of each color's row."""
 
 _LIST_HEIGHT = 320
 _ROWS_BEFORE_SCROLL = 5
@@ -100,10 +116,71 @@ def _keep_attention() -> None:
     services.set_print_needs_attention(on=bool(state.get(ATTENTION_TOGGLE)))
 
 
+def _picked_color(toggle_key: str, threshold_key: str) -> ColorWarning:
+    threshold = state.get(threshold_key)
+    return ColorWarning(
+        enabled=bool(state.get(toggle_key)),
+        # 0 is refused: anything but an int is not a threshold.
+        threshold=threshold if isinstance(threshold, int) else 0,
+    )
+
+
+def _keep_pitch_warning() -> None:
+    """Save the seven pitch warning widgets; a refused value saves nothing."""
+    try:
+        red, yellow, blue = (
+            _picked_color(toggle_key, threshold_key)
+            for _, toggle_key, threshold_key, _ in _PITCH_WARN_COLORS
+        )
+    except ValueError:
+        return  # The next run rewrites the widgets from the stored settings.
+    services.set_pitch_warning(
+        PitchWarningSettings(bool(state.get(PITCH_WARN_ON)), red, yellow, blue)
+    )
+
+
+def _pitch_warning(settings: PitchWarningSettings) -> None:
+    """Draw the pitch warning controls (their state is already written)."""
+    st.caption("**Pitch warning**")
+    st.toggle(
+        "Warn when pitch counts change",
+        key=PITCH_WARN_ON,
+        on_change=_keep_pitch_warning,
+    )
+    for name, toggle_key, threshold_key, _ in _PITCH_WARN_COLORS:
+        switch, threshold = st.columns([3, 2], vertical_alignment="center")
+        switch.toggle(
+            name,
+            key=toggle_key,
+            on_change=_keep_pitch_warning,
+            disabled=not settings.enabled,
+        )
+        threshold.number_input(
+            "Threshold (cards)",
+            min_value=1,
+            step=1,
+            key=threshold_key,
+            on_change=_keep_pitch_warning,
+            disabled=not settings.enabled,
+            label_visibility="collapsed",
+        )
+    st.caption(
+        "An enabled color warns when its match-deck count differs from the default "
+        "configuration by at least the threshold. Applies to every deck."
+    )
+
+
 def _settings() -> None:
     """Draw the app settings (saved in the deck library, for every session)."""
     state.put(PITCH_RADIO, state.get(state.PITCH_DISPLAY) or PitchDisplay.TEXT)
     state.put(ATTENTION_TOGGLE, services.print_needs_attention())
+    pitch_warning = services.pitch_warning()
+    state.put(PITCH_WARN_ON, pitch_warning.enabled)
+    for _, toggle_key, threshold_key, pitch in _PITCH_WARN_COLORS:
+        color = pitch_warning.for_pitch(pitch)
+        if color is not None:
+            state.put(toggle_key, color.enabled)
+            state.put(threshold_key, color.threshold)
     with st.expander("Settings"):
         st.radio(
             "Pitch",
@@ -117,3 +194,4 @@ def _settings() -> None:
             key=ATTENTION_TOGGLE,
             on_change=_keep_attention,
         )
+        _pitch_warning(pitch_warning)

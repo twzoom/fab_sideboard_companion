@@ -116,6 +116,7 @@ if TYPE_CHECKING:
     )
     from fab_sideboard_companion.domain.flags import Flag
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
     from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.importers import ParsedExports
     from fab_sideboard_companion.pdf.settings import PdfSettings
@@ -363,6 +364,19 @@ def set_print_needs_attention(*, on: bool) -> None:
     """Save whether the PDF prints NEEDS ATTENTION."""
     with _session() as session:
         repo.set_print_needs_attention(session, on=on)
+        session.commit()
+
+
+def pitch_warning() -> PitchWarningSettings:
+    """Return the app-wide pitch warning settings (stored in the database)."""
+    with _session() as session:
+        return repo.get_pitch_warning(session)
+
+
+def set_pitch_warning(settings: PitchWarningSettings) -> None:
+    """Save the app-wide pitch warning settings."""
+    with _session() as session:
+        repo.set_pitch_warning(session, settings)
         session.commit()
 
 

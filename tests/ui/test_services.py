@@ -45,6 +45,10 @@ from fab_sideboard_companion.domain.enums import (
     TurnOrder,
 )
 from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.pitch_warning import (
+    ColorWarning,
+    PitchWarningSettings,
+)
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
     AddCut,
@@ -1555,6 +1559,15 @@ def test_print_needs_attention_round_trip(library: services.Library) -> None:
     assert services.print_needs_attention() is False
     services.set_print_needs_attention(on=True)
     assert services.print_needs_attention() is True
+
+
+def test_pitch_warning_round_trip(library: services.Library) -> None:
+    assert services.pitch_warning() == PitchWarningSettings()
+    saved = PitchWarningSettings(
+        enabled=False, red=ColorWarning(enabled=True, threshold=3)
+    )
+    services.set_pitch_warning(saved)
+    assert services.pitch_warning() == saved
 
 
 def test_pdf_settings_default(library: services.Library) -> None:

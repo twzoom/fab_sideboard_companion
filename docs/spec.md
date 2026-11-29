@@ -244,7 +244,7 @@ loadout lines, split editor); errors, warnings, deck checks, import problems and
 **Pitch warning (app setting).** A global switch (default on), and for red, yellow and blue each a switch and a
 threshold in cards (at least 1). By default only blue is on and every threshold is 1. White (pitchless) and purple have
 no setting and never raise the warning. The settings are app-wide, saved in the deck library file, and apply to every
-deck and matchup at once.
+deck and matchup at once. They are changed in the sidebar's Settings and save at once.
 
 **Other import sources.** The official fabtcg.com decklists come in v2.
 

@@ -21,6 +21,7 @@ from fab_sideboard_companion.ui.rule_views import EditorState
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
     from fab_sideboard_companion.pdf.settings import PdfSettings
     from fab_sideboard_companion.ui.card_update_views import FetchOutcome
     from fab_sideboard_companion.ui.export_views import ExportResult
@@ -66,6 +67,7 @@ class GeneratedPdf:
     result: ExportResult
     deck_id: int
     settings: PdfSettings
+    pitch_warning: PitchWarningSettings
 
 
 PAGE = "page"

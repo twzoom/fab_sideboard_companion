@@ -39,6 +39,10 @@ from fab_sideboard_companion.domain.enums import (
 )
 from fab_sideboard_companion.domain.flags import Flag, FlagLevel
 from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.pitch_warning import (
+    ColorWarning,
+    PitchWarningSettings,
+)
 from fab_sideboard_companion.domain.rules import GENERAL, AddCut, Condition, Rule
 from fab_sideboard_companion.importers import ParsedExports
 from fab_sideboard_companion.importers.fabrary.pdf import (
@@ -89,8 +93,10 @@ if TYPE_CHECKING:
     from streamlit.testing.v1.element_tree import (
         Button,
         Multiselect,
+        NumberInput,
         Selectbox,
         TextInput,
+        Toggle,
     )
 
 APP = Path(services.__file__).parent / "app.py"
@@ -3549,6 +3555,116 @@ def test_needs_attention_switch_saved(clean_app: None, clean_db: CardDatabase) -
     again = open_export(deck_id)
     assert again.sidebar.toggle(key="needs_attention_toggle").value is False
     assert any("NEEDS ATTENTION marker: off" in c.value for c in again.main.caption)
+
+
+PITCH_WARN_COLOR_KEYS = ("red", "yellow", "blue")
+
+
+def pitch_warn_toggle(app: AppTest, color: str = "on") -> Toggle:
+    return app.sidebar.toggle(key=f"pitch_warn_{color}")
+
+
+def pitch_warn_threshold(app: AppTest, color: str) -> NumberInput:
+    return app.sidebar.number_input(key=f"pitch_warn_{color}_threshold")
+
+
+def test_pitch_warning_settings_defaults(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    app = open_deck(saved_clean_deck(clean_db))
+    assert pitch_warn_toggle(app).label == "Warn when pitch counts change"
+    assert pitch_warn_toggle(app).value is True
+    toggles = [pitch_warn_toggle(app, c) for c in PITCH_WARN_COLOR_KEYS]
+    assert [t.label for t in toggles] == ["Red", "Yellow", "Blue"]
+    assert [t.value for t in toggles] == [False, False, True]
+    thresholds = [pitch_warn_threshold(app, c) for c in PITCH_WARN_COLOR_KEYS]
+    assert [t.label for t in thresholds] == ["Threshold (cards)"] * 3
+    assert [t.value for t in thresholds] == [1, 1, 1]
+
+
+def test_pitch_warning_settings_saved(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    app = open_deck(deck_id)
+    pitch_warn_toggle(app, "red").set_value(True).run()
+    pitch_warn_threshold(app, "red").set_value(2).run()
+    pitch_warn_threshold(app, "yellow").set_value(3).run()
+    pitch_warn_threshold(app, "blue").set_value(4).run()
+    pitch_warn_toggle(app).set_value(False).run()
+    assert not app.exception, app.exception
+    assert services.pitch_warning() == PitchWarningSettings(
+        enabled=False,
+        red=ColorWarning(enabled=True, threshold=2),
+        yellow=ColorWarning(enabled=False, threshold=3),
+        blue=ColorWarning(enabled=True, threshold=4),
+    )
+    again = open_deck(deck_id)
+    assert pitch_warn_toggle(again).value is False
+    assert [pitch_warn_toggle(again, c).value for c in PITCH_WARN_COLOR_KEYS] == [
+        True,
+        False,
+        True,
+    ]
+    assert [pitch_warn_threshold(again, c).value for c in PITCH_WARN_COLOR_KEYS] == [
+        2,
+        3,
+        4,
+    ]
+
+
+def test_pitch_warning_colors_disabled_when_off(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    app = open_deck(saved_clean_deck(clean_db))
+
+    def disabled() -> list[bool]:
+        return [
+            widget.disabled
+            for color in PITCH_WARN_COLOR_KEYS
+            for widget in (
+                pitch_warn_toggle(app, color),
+                pitch_warn_threshold(app, color),
+            )
+        ]
+
+    assert disabled() == [False] * 6
+    pitch_warn_toggle(app).set_value(False).run()
+    assert not app.exception, app.exception
+    assert disabled() == [True] * 6
+    assert not pitch_warn_toggle(app).disabled
+    assert services.pitch_warning() == PitchWarningSettings(enabled=False)
+
+
+def test_pitch_warning_setting_changes_status(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = matchup_with_swap(clean_db, *pitch_swap())
+    fingerprint = page_view(deck_id).flags.open[0].fingerprint  # type: ignore[union-attr]
+    app = open_deck(deck_id)
+    needs_attention = f"**{BRAVO_NAME}** :orange-badge[Needs attention]"
+    ready = f"**{BRAVO_NAME}** :green-badge[Ready]"
+    assert needs_attention in markdown_values(app)
+    pitch_warn_toggle(app).set_value(False).run()
+    assert not app.exception, app.exception
+    assert ready in markdown_values(app)
+    pitch_warn_toggle(app).set_value(True).run()
+    assert needs_attention in markdown_values(app)
+    click_key(app, f"mlist_open_{BRAVO_NAME}")
+    click_key(app, f"mu_ack_{fingerprint}")
+    assert ":green-badge[Ready]" in markdown_values(app)
+
+
+def test_export_stale_after_pitch_warning_change(
+    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
+) -> None:
+    fake_pdf(monkeypatch)
+    app = open_export(export_deck(clean_db))
+    click_key(app, "pdf_generate")
+    assert downloads(app) == 1
+    pitch_warn_threshold(app, "blue").set_value(2).run()
+    assert not app.exception, app.exception
+    assert [i.value for i in app.main.info] == [export_views.STALE_MESSAGE]
+    assert downloads(app) == 0
+    assert not app.main.success
 
 
 @pytest.mark.slow

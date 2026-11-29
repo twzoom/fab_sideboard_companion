@@ -19,12 +19,7 @@ from fab_sideboard_companion.domain.tag_stats import (
     is_total_stat,
     stat_label,
 )
-from fab_sideboard_companion.pdf.settings import (
-    PageSize,
-    PdfSettings,
-    PdfVersion,
-    SheetField,
-)
+from fab_sideboard_companion.pdf.settings import PageSize, PdfSettings, SheetField
 from fab_sideboard_companion.pdf.sheet import NOT_IN_CARD_DATA
 from fab_sideboard_companion.ui import tag_views
 from fab_sideboard_companion.ui.models import format_title
@@ -36,13 +31,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.pdf.render import FittedPdf
     from fab_sideboard_companion.pdf.sheet import LeftOut
 
-VERSION_LABELS = {PdfVersion.FULL: "Full notes", PdfVersion.COMPACT: "Compact sheet"}
-"""Each version's name on the page, in the summary and in the file name."""
-VERSION_CAPTIONS = {
-    PdfVersion.FULL: "Full note (short note when empty)",
-    PdfVersion.COMPACT: "Short notes only",
-}
-"""What each version prints, under its name on the page."""
 PAGE_SIZE_LABELS = {PageSize.LETTER: "Letter", PageSize.A4: "A4"}
 FIELD_LABELS = {
     SheetField.TURN_ORDER: "Turn order",
@@ -133,25 +121,25 @@ class StatsView:
     options: tuple[StatOption, ...]
 
 
-def file_name(deck_name: str, version: PdfVersion) -> str:
-    """Return the PDF's file name, "<deck name> - full notes.pdf" or alike.
+def file_name(deck_name: str) -> str:
+    """Return the PDF's file name, "<deck name> - matchup notes.pdf".
 
     Characters Windows refuses become "-" and surrounding spaces and dots are
     stripped; a name with nothing left is "deck".
     """
     name = _FORBIDDEN.sub("-", deck_name).strip(" .") or _FALLBACK_NAME
-    return f"{name} - {VERSION_LABELS[version].lower()}.pdf"
+    return f"{name} - matchup notes.pdf"
 
 
 def summary(fitted: FittedPdf, settings: PdfSettings) -> str:
-    """Return what was made: the version, its page count and the font size used."""
+    """Return what was made: the page count and the font size used."""
     pages = "1 page" if fitted.page_count == 1 else f"{fitted.page_count} pages"
     base = settings.base_font_pt
     if fitted.font_pt < base:
         size = f"{fitted.font_pt:g} pt (base {base:g} pt; shrunk to save a page)"
     else:
         size = f"{base:g} pt (base size)"
-    return f"{VERSION_LABELS[settings.version]} PDF ready: {pages}, text at {size}."
+    return f"PDF ready: {pages}, text at {size}."
 
 
 def count_text(view: ExportView) -> str:

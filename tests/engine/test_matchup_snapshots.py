@@ -132,7 +132,7 @@ def resolved_matchups(
     start = Configuration(decklist.main, CLEAN_LOADOUT)
     out: dict[str, tuple[dict[str, object], MatchupStatus]] = {}
     for hero in HEROES:
-        matchup = Matchup(hero=hero, short_note="Plan")
+        matchup = Matchup(hero=hero, note="Plan")
         inputs = ResolveInputs(decklist, db, tags, tuple(_rules()), matchup)
         resolved = resolve_matchup(start, inputs, fmt=Format.CC, today=TODAY)
         status = matchup_status(resolved, matchup, ())

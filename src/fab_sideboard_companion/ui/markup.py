@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import CardKey
 
 _MARKDOWN = re.compile(r"([\\`*_\[\]<>#|~$])")
+_BLOCK_START = re.compile(r"^(\d{1,9}(?=[.)])|(?=[-+]))([-+.)])")
 _PITCH_TEXT = re.compile(r" \((red|yellow|blue|purple)\)")
 _CODE_COLON = re.compile(r":(?=[\w+\\-]+(?::|\\?\[)|material/)")
 """A colon that opens a Streamlit code: ``:fire:``, ``:smile_cat:`` (its ``_``
@@ -70,6 +71,15 @@ def label(text: str) -> str:
     so an entity would show as typed. Colons as in ``plain``.
     """
     return _no_codes(_MARKDOWN.sub(r"\\\1", text))
+
+
+def line_label(text: str) -> str:
+    """Return one line of ``text`` shown as typed where it starts a Markdown block.
+
+    ``label``, plus a backslash that keeps a leading "-", "+", "1." or "1)"
+    from becoming a list or a rule (``label`` already covers "#" and ">").
+    """
+    return _BLOCK_START.sub(r"\1\\\2", label(text))
 
 
 def _no_codes(text: str) -> str:

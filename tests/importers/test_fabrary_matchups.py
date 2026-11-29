@@ -535,12 +535,12 @@ def test_fat_deck_marked(
     assert draft.matchup(OPPONENT).fat_deck is fat
 
 
-def test_note_goes_to_full_note(draft_db: CardDatabase) -> None:
+def test_note_goes_to_the_note(draft_db: CardDatabase) -> None:
     note = "Keep Sink Below for the second turn. Mulligan aggressively."
     draft = draft_matchup(fabrary_matchup(note=note), draft_deck(draft_db, {}))
     assert isinstance(draft, MatchupDraft)
     assert draft.matchup(OPPONENT) == Matchup(
-        hero=OPPONENT, full_note=note, fabrary_name="Kano"
+        hero=OPPONENT, note=note, fabrary_name="Kano"
     )
 
 

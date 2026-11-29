@@ -118,7 +118,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.importers import ParsedExports
-    from fab_sideboard_companion.pdf.settings import PdfSettings, PdfVersion
+    from fab_sideboard_companion.pdf.settings import PdfSettings
     from fab_sideboard_companion.pdf.sheet import LeftOut, MatchupSheet
     from fab_sideboard_companion.store.models import Deck
     from fab_sideboard_companion.ui.models import (
@@ -366,43 +366,42 @@ def set_print_needs_attention(*, on: bool) -> None:
         session.commit()
 
 
-def _pdf_settings(session: Session, version: PdfVersion) -> PdfSettings:
+def _pdf_settings(session: Session) -> PdfSettings:
     return load_layout(
-        repo.get_pdf_layout(session, version.value),
-        version=version,
+        repo.get_pdf_layout(session),
         pitch_display=repo.get_pitch_display(session),
         needs_attention=repo.get_print_needs_attention(session),
     )
 
 
-def pdf_settings(version: PdfVersion) -> PdfSettings:
-    """Return the PDF settings of ``version``.
+def pdf_settings() -> PdfSettings:
+    """Return the PDF settings.
 
     The saved layout (the defaults when none is saved or it is invalid), with
     the app's pitch display and NEEDS ATTENTION switch.
     """
     with _session() as session:
-        return _pdf_settings(session, version)
+        return _pdf_settings(session)
 
 
 def save_pdf_settings(settings: PdfSettings) -> None:
-    """Save the layout of ``settings`` for its version.
+    """Save the layout of ``settings``.
 
     The pitch display and NEEDS ATTENTION values are app settings: not saved.
     """
     with _session() as session:
-        repo.set_pdf_layout(session, settings.version.value, settings.layout_json())
+        repo.set_pdf_layout(session, settings.layout_json())
         session.commit()
 
 
-def reset_pdf_settings(version: PdfVersion) -> PdfSettings:
-    """Forget the saved layout of ``version``; return its defaults.
+def reset_pdf_settings() -> PdfSettings:
+    """Forget the saved layout; return the defaults.
 
     They carry the app's pitch display and NEEDS ATTENTION switch.
     """
     with _session() as session:
-        repo.delete_pdf_layout(session, version.value)
-        settings = _pdf_settings(session, version)
+        repo.delete_pdf_layout(session)
+        settings = _pdf_settings(session)
         session.commit()
     return settings
 
@@ -1020,24 +1019,14 @@ def set_matchup_turn_order(deck_id: int, hero: str, order: TurnOrder | None) -> 
     _edit_matchup(deck_id, hero, turn_order=order)
 
 
-def set_short_note(deck_id: int, hero: str, text: str) -> None:
-    """Save the short note exactly as typed.
+def set_note(deck_id: int, hero: str, text: str) -> None:
+    """Save the note exactly as typed.
 
     Raises:
         MatchupNotFoundError: the deck has no matchup against ``hero``.
 
     """
-    _edit_matchup(deck_id, hero, short_note=text)
-
-
-def set_full_note(deck_id: int, hero: str, text: str) -> None:
-    """Save the full note exactly as typed.
-
-    Raises:
-        MatchupNotFoundError: the deck has no matchup against ``hero``.
-
-    """
-    _edit_matchup(deck_id, hero, full_note=text)
+    _edit_matchup(deck_id, hero, note=text)
 
 
 def set_fat_deck(deck_id: int, hero: str, *, fat: bool) -> None:
@@ -1245,8 +1234,7 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
         reasons=matchup_views.status_reasons(result),
         turn_order=matchup.turn_order,
         deck_turn_default=default,
-        short_note=matchup.short_note,
-        full_note=matchup.full_note,
+        note=matchup.note,
         fat_deck=matchup.fat_deck,
         fat_deck_option=fat_deck_option,
         fabrary_name=matchup.fabrary_name,
@@ -1352,7 +1340,7 @@ def export_pdf(deck_id: int, settings: PdfSettings) -> export_views.ExportResult
         pdf=fitted.pdf,
         page_count=fitted.page_count,
         font_pt=fitted.font_pt,
-        file_name=export_views.file_name(info.deck_name, settings.version),
+        file_name=export_views.file_name(info.deck_name),
         summary=export_views.summary(fitted, settings),
         stat_tags=found.stat_tags,
     )

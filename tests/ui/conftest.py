@@ -220,7 +220,7 @@ def sage_library(
 def clean_deck(session: Session, clean_db: CardDatabase) -> int:
     """Save the legal CC deck of ``factories.clean_decklist``; return its id.
 
-    Its default configuration has no flags: a matchup with a short note is Ready.
+    Its default configuration has no flags: a matchup without rules is Ready.
     """
     deck = repo.create_deck(
         session,

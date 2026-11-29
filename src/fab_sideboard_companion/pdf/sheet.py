@@ -23,7 +23,6 @@ from fab_sideboard_companion.domain.tags import KEYWORD
 from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.engine.validate import hero_legality_reason
 from fab_sideboard_companion.formats.rules import rules_for
-from fab_sideboard_companion.pdf.settings import PdfVersion
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -78,22 +77,10 @@ class MatchupSheet:
     cards_out: tuple[SheetLine, ...]
     equipment_in: tuple[SheetLine, ...]
     equipment_out: tuple[SheetLine, ...]
-    short_note: str
-    full_note: str
+    note: str
     deck_size: int | None
     needs_attention: bool
     stats: tuple[TagStat, ...] = ()
-
-    def note(self, version: PdfVersion) -> str:
-        """Return the note ``version`` prints; ``""`` when there is none.
-
-        The full version prints the full note, or the short note when the full
-        one is blank; the compact version prints the short note. A
-        whitespace-only note counts as empty.
-        """
-        if version is PdfVersion.FULL and self.full_note.strip():
-            return self.full_note
-        return self.short_note if self.short_note.strip() else ""
 
     @property
     def has_changes(self) -> bool:
@@ -170,8 +157,7 @@ def _sheet(
         cards_out=_lines(deck_before - deck_now, cards),
         equipment_in=_lines(items_now - items_before, cards),
         equipment_out=_lines(items_before - items_now, cards),
-        short_note=matchup.short_note,
-        full_note=matchup.full_note,
+        note=matchup.note,
         deck_size=_shown_size(config.match_deck_count, fmt, fat_deck=matchup.fat_deck),
         needs_attention=result.status is MatchupStatus.NEEDS_ATTENTION,
         stats=_stats(result, stat_tags, cards),

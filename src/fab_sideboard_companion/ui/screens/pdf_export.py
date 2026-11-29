@@ -1,11 +1,11 @@
-"""The PDF export page (#23): version, layout, statistics, generate, download.
+"""The PDF export page (#23): layout, statistics, generate, download.
 
 Widget keys start with ``pdf_`` (``state.PDF_PAGE_PREFIX``). Every setting saves
 at once through an ``on_change`` callback; each run rewrites the widgets' state
-from the saved settings of the shown version (never ``value=``), so a refused
-value resets by itself. The made PDF lives in session state only, and
-``state.drop_pdf_page()`` pops it with the page. The match deck statistics list
-(#72) belongs to the deck, not to a version; its changes save at once too.
+from the saved settings (never ``value=``), so a refused value resets by itself.
+The made PDF lives in session state only, and ``state.drop_pdf_page()`` pops it
+with the page. The match deck statistics list (#72) belongs to the deck, not to
+the layout; its changes save at once too.
 """
 
 from typing import TYPE_CHECKING
@@ -19,7 +19,6 @@ from fab_sideboard_companion.pdf.settings import (
     MIN_FONT_PT,
     PageSize,
     PdfSettings,
-    PdfVersion,
     SheetField,
 )
 from fab_sideboard_companion.store.repo import DeckNotFoundError
@@ -29,7 +28,6 @@ from fab_sideboard_companion.ui.screens.common import label, plain
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-VERSION_KEY = "pdf_version"
 LAYOUT_KEY = "pdf_layout"
 STAT_ADD_KEY = "pdf_stat_add"
 _STAT_WIDTHS = (1, 12, 4)
@@ -37,7 +35,7 @@ _STATS_CAPTION = (
     "Printed in every matchup, right above its note: how many match-deck cards "
     "have the tag, and their share of that match deck. Arcane barrier and "
     "spellvoid print the total of the matchup's equipped loadout instead. Saved "
-    "for this deck, both versions."
+    "for this deck."
 )
 _SETTING_KEYS = {
     "page_size": "pdf_page_size",
@@ -62,29 +60,27 @@ def _back() -> None:
 # --- Callbacks -----------------------------------------------------------------------
 
 
-def _change(version: PdfVersion, name: str, value: object) -> None:
+def _change(name: str, value: object) -> None:
     """Save one changed setting; a refused one shows a one-time error."""
     try:
-        changed = export_views.change_setting(
-            services.pdf_settings(version), name, value
-        )
+        changed = export_views.change_setting(services.pdf_settings(), name, value)
     except ValueError as error:
         state.put(state.PDF_ERROR, str(error))
         return
     services.save_pdf_settings(changed)
 
 
-def _save(version: PdfVersion, name: str) -> None:
-    _change(version, name, st.session_state[_SETTING_KEYS[name]])
+def _save(name: str) -> None:
+    _change(name, st.session_state[_SETTING_KEYS[name]])
 
 
-def _save_fields(version: PdfVersion) -> None:
+def _save_fields() -> None:
     fields = frozenset(f for f in SheetField if st.session_state[_field_key(f)])
-    _change(version, "fields", fields)
+    _change("fields", fields)
 
 
-def _reset(version: PdfVersion) -> None:
-    services.reset_pdf_settings(version)
+def _reset() -> None:
+    services.reset_pdf_settings()
 
 
 # --- Form ----------------------------------------------------------------------------
@@ -106,7 +102,7 @@ def _load(settings: PdfSettings) -> None:
         st.session_state[_field_key(field)] = field in settings.fields
 
 
-def _font_input(version: PdfVersion, name: str, title: str) -> None:
+def _font_input(name: str, title: str) -> None:
     st.number_input(
         title,
         min_value=float(MIN_FONT_PT),
@@ -115,11 +111,11 @@ def _font_input(version: PdfVersion, name: str, title: str) -> None:
         format="%.1f",
         key=_SETTING_KEYS[name],
         on_change=_save,
-        args=(version, name),
+        args=(name,),
     )
 
 
-def _layout(version: PdfVersion) -> None:
+def _layout() -> None:
     error = st.session_state.pop(state.PDF_ERROR, None)
     if error is not None:
         st.session_state[LAYOUT_KEY] = True
@@ -127,9 +123,9 @@ def _layout(version: PdfVersion) -> None:
     with st.expander("Layout", key=LAYOUT_KEY, on_change="rerun"):
         base, minimum, columns, margin = st.columns(4)
         with base:
-            _font_input(version, "base_font_pt", "Base font size (pt)")
+            _font_input("base_font_pt", "Base font size (pt)")
         with minimum:
-            _font_input(version, "min_font_pt", "Minimum font size (pt)")
+            _font_input("min_font_pt", "Minimum font size (pt)")
         columns.number_input(
             "Columns",
             min_value=1,
@@ -137,7 +133,7 @@ def _layout(version: PdfVersion) -> None:
             step=1,
             key=_SETTING_KEYS["columns"],
             on_change=_save,
-            args=(version, "columns"),
+            args=("columns",),
         )
         margin.number_input(
             "Margins (mm)",
@@ -147,7 +143,7 @@ def _layout(version: PdfVersion) -> None:
             format="%g",
             key=_SETTING_KEYS["margin_mm"],
             on_change=_save,
-            args=(version, "margin_mm"),
+            args=("margin_mm",),
         )
         st.markdown("Print")
         with st.container(horizontal=True):
@@ -156,23 +152,14 @@ def _layout(version: PdfVersion) -> None:
                     export_views.FIELD_LABELS[field],
                     key=_field_key(field),
                     on_change=_save_fields,
-                    args=(version,),
                 )
         if error is not None:
             st.error(plain(str(error)))
 
 
 def _form() -> PdfSettings:
-    """Draw the settings form; return the shown version's saved settings."""
-    version = st.radio(
-        "Version",
-        list(PdfVersion),
-        format_func=export_views.VERSION_LABELS.__getitem__,
-        captions=[export_views.VERSION_CAPTIONS[v] for v in PdfVersion],
-        horizontal=True,
-        key=VERSION_KEY,
-    )
-    settings = services.pdf_settings(version)
+    """Draw the settings form; return the saved settings."""
+    settings = services.pdf_settings()
     _load(settings)
     st.radio(
         "Page size",
@@ -181,15 +168,15 @@ def _form() -> PdfSettings:
         horizontal=True,
         key=_SETTING_KEYS["page_size"],
         on_change=_save,
-        args=(version, "page_size"),
+        args=("page_size",),
     )
     st.toggle(
         "Footer: deck name, hero, print date and page numbers",
         key=_SETTING_KEYS["footer"],
         on_change=_save,
-        args=(version, "footer"),
+        args=("footer",),
     )
-    _layout(version)
+    _layout()
     st.caption(export_views.app_settings_text(settings))
     return settings
 
@@ -364,12 +351,7 @@ def draw(deck_id: int) -> None:
         generate = st.button(
             "Generate PDF", type="primary", key="pdf_generate", disabled=nothing
         )
-        st.button(
-            "Reset to defaults",
-            key="pdf_reset",
-            on_click=_reset,
-            args=(settings.version,),
-        )
+        st.button("Reset to defaults", key="pdf_reset", on_click=_reset)
     if generate:
         _generate(deck_id, settings)
     picked = () if stats is None else tuple(row.tag for row in stats.rows)

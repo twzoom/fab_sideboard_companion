@@ -10,7 +10,6 @@ from fab_sideboard_companion.domain.enums import PitchDisplay
 from fab_sideboard_companion.pdf.settings import (
     PageSize,
     PdfSettings,
-    PdfVersion,
     SheetField,
     load_layout,
 )
@@ -18,7 +17,6 @@ from fab_sideboard_companion.pdf.settings import (
 
 def settings(**changes: object) -> PdfSettings:
     fields: dict[str, object] = {
-        "version": PdfVersion.FULL,
         "base_font_pt": 10,
         "min_font_pt": 7,
         "columns": 2,
@@ -54,17 +52,10 @@ def test_settings_accepts_limits_and_is_frozen() -> None:
         high.columns = 2
 
 
-@pytest.mark.parametrize(
-    ("version", "base", "minimum", "columns"),
-    [(PdfVersion.FULL, 10, 7, 2), (PdfVersion.COMPACT, 9, 6, 3)],
-)
-def test_settings_defaults_per_version(
-    version: PdfVersion, base: int, minimum: int, columns: int
-) -> None:
-    found = PdfSettings.defaults(version)
-    assert found.version is version
-    assert (found.base_font_pt, found.min_font_pt) == (base, minimum)
-    assert (found.columns, found.margin_mm) == (columns, 10)
+def test_defaults() -> None:
+    found = PdfSettings.defaults()
+    assert (found.base_font_pt, found.min_font_pt) == (9, 6)
+    assert (found.columns, found.margin_mm) == (3, 10)
     assert found.page_size is PageSize.LETTER
     assert found.fields == frozenset(SheetField)
     assert found.pitch_display is PitchDisplay.TEXT
@@ -74,7 +65,6 @@ def test_settings_defaults_per_version(
 
 def changed_settings() -> PdfSettings:
     return settings(
-        version=PdfVersion.COMPACT,
         base_font_pt=8.5,
         min_font_pt=5,
         columns=4,
@@ -89,18 +79,13 @@ def changed_settings() -> PdfSettings:
 
 @pytest.mark.parametrize(
     "original",
-    [
-        PdfSettings.defaults(PdfVersion.FULL),
-        PdfSettings.defaults(PdfVersion.COMPACT),
-        changed_settings(),
-    ],
-    ids=["full", "compact", "changed"],
+    [PdfSettings.defaults(), changed_settings()],
+    ids=["defaults", "changed"],
 )
 def test_layout_json_round_trip(original: PdfSettings) -> None:
     text = original.layout_json()
     found = PdfSettings.from_layout_json(
         text,
-        version=original.version,
         pitch_display=original.pitch_display,
         needs_attention=original.needs_attention,
     )
@@ -122,19 +107,18 @@ def test_layout_json_leaves_out_page_and_app_values() -> None:
 
 
 def layout_text(**changes: object) -> str:
-    saved = json.loads(PdfSettings.defaults(PdfVersion.FULL).layout_json())
+    saved = json.loads(PdfSettings.defaults().layout_json())
     return json.dumps(saved | changes)
 
 
 INVALID_LAYOUTS = {
     "unknown key": layout_text(extra=1),
-    "min above base": layout_text(min_font_pt=11),
+    "min above base": layout_text(min_font_pt=10),
     "bad page size": layout_text(page_size="legal"),
     "missing keys": "{}",
     "not JSON": "not json",
     "array": "[1]",
     "string": '"x"',
-    "version key": layout_text(version="compact"),
     "pitch display key": layout_text(pitch_display="dots"),
     "marker key": layout_text(needs_attention=False),
 }
@@ -145,22 +129,18 @@ def test_from_layout_json_rejects_invalid(text: str) -> None:
     with pytest.raises(ValidationError):
         PdfSettings.from_layout_json(
             text,
-            version=PdfVersion.FULL,
             pitch_display=PitchDisplay.TEXT,
             needs_attention=True,
         )
 
 
-@pytest.mark.parametrize("version", PdfVersion)
-def test_load_layout_none_gives_defaults(version: PdfVersion) -> None:
+def test_load_layout_none_gives_defaults() -> None:
     found = load_layout(
         None,
-        version=version,
         pitch_display=PitchDisplay.DOTS,
         needs_attention=False,
     )
-    assert found.version is version
-    assert found.layout_json() == PdfSettings.defaults(version).layout_json()
+    assert found.layout_json() == PdfSettings.defaults().layout_json()
     assert found.pitch_display is PitchDisplay.DOTS
     assert not found.needs_attention
 
@@ -169,7 +149,6 @@ def test_load_layout_reads_saved_text() -> None:
     saved = changed_settings()
     found = load_layout(
         saved.layout_json(),
-        version=PdfVersion.COMPACT,
         pitch_display=PitchDisplay.DOTS,
         needs_attention=False,
     )
@@ -182,9 +161,8 @@ def test_load_layout_invalid_logs_and_gives_defaults(
     with caplog.at_level(logging.WARNING):
         found = load_layout(
             "[1]",
-            version=PdfVersion.COMPACT,
             pitch_display=PitchDisplay.TEXT,
             needs_attention=True,
         )
-    assert found == PdfSettings.defaults(PdfVersion.COMPACT)
-    assert "compact PDF layout" in caplog.text
+    assert found == PdfSettings.defaults()
+    assert "Invalid saved PDF layout" in caplog.text

@@ -48,7 +48,7 @@ def test_missing_card_data_names_the_fetch_script(
 
 
 @pytest.mark.slow
-def test_main_renders_both_versions(
+def test_main_renders_both_pitch_displays(
     pinned_card_db: CardDatabase,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Path,
@@ -60,7 +60,7 @@ def test_main_renders_both_versions(
     assert render_sample_pdfs.main(["--out", str(tmp_path)]) == 0
     report = capsys.readouterr().out
     heroes = pinned_card_db.heroes(Format.CC)[: len(render_sample_pdfs.PLANS)]
-    for name in ("full.pdf", "compact.pdf"):
+    for name in ("words.pdf", "dots.pdf"):
         assert name in report
         data = (tmp_path / name).read_bytes()
         with pdfplumber.open(io.BytesIO(data)) as document:

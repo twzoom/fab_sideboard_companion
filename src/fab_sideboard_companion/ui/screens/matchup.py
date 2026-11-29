@@ -77,14 +77,9 @@ def _save_fat(deck_id: int, hero: str) -> None:
     _write(lambda: services.set_fat_deck(deck_id, hero, fat=fat))
 
 
-def _save_short(deck_id: int, hero: str) -> None:
-    text = str(st.session_state["mu_short"])
-    _write(lambda: services.set_short_note(deck_id, hero, text))
-
-
-def _save_full(deck_id: int, hero: str) -> None:
-    text = str(st.session_state["mu_full"])
-    _write(lambda: services.set_full_note(deck_id, hero, text))
+def _save_note(deck_id: int, hero: str) -> None:
+    text = str(st.session_state["mu_note"])
+    _write(lambda: services.set_note(deck_id, hero, text))
 
 
 def _mark_fat(deck_id: int, hero: str) -> None:
@@ -131,8 +126,7 @@ def _delete(deck_id: int, hero: str) -> None:
 def _settings(deck_id: int, view: mv.MatchupPageView) -> None:
     hero = view.hero
     _init("mu_turn", mv.turn_choice(view.turn_order))
-    _init("mu_short", view.short_note)
-    _init("mu_full", view.full_note)
+    _init("mu_note", view.note)
     default = view.deck_turn_default.value.capitalize()
     labels = {**_TURN_LABELS, mv.CHOICE_DEFAULT: f"Deck default ({default})"}
     st.radio(
@@ -153,17 +147,12 @@ def _settings(deck_id: int, view: mv.MatchupPageView) -> None:
             args=(deck_id, hero),
             help="Acknowledges the over-60 warning; the PDF prints the card count.",
         )
-    st.text_input(
-        "Short note (compact PDF)",
-        key="mu_short",
-        on_change=_save_short,
-        args=(deck_id, hero),
-    )
     st.text_area(
-        "Full note (one-page PDF)",
-        key="mu_full",
-        on_change=_save_full,
+        "Notes",
+        key="mu_note",
+        on_change=_save_note,
         args=(deck_id, hero),
+        help="Printed on the PDF as typed. Optional.",
     )
     if view.fabrary_name:
         st.caption(f'Imported from Fabrary as "{label(view.fabrary_name)}".')

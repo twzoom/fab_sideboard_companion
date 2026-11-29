@@ -10,10 +10,9 @@ every invalid value raises ``pydantic.ValidationError``; change one with
 ``replace``, never ``model_copy(update=...)``. There is no JSON form (#17
 stores tables).
 
-Notes are kept exactly as typed (owner decision 2026-11-17): no trimming, no
-length limit, line breaks kept. Only an empty short note counts as missing
-(``has_short_note``); a whitespace-only one is present. Control characters
-are not refused (also "as typed").
+The one note is optional and kept exactly as typed (owner decision
+2026-11-17): no trimming, no length limit, line breaks kept. Control
+characters are not refused (also "as typed").
 
 Notes for later tasks: the model does not check that ``disabled_rule_ids``
 name existing rules; #17 must drop a deleted rule from every matchup's set.
@@ -84,19 +83,13 @@ class Matchup(BaseModel):
     hero: HeroKey
     disabled_rule_ids: RuleIdSet = frozenset()
     turn_order: TurnOrder | None = None
-    short_note: str = ""
-    full_note: str = ""
+    note: str = ""
     fat_deck: bool = False
     acknowledged_fingerprints: Annotated[
         frozenset[str], PlainValidator(_fingerprints)
     ] = frozenset()
     fabrary_name: str | None = None
     import_warnings: tuple[str, ...] = ()
-
-    @property
-    def has_short_note(self) -> bool:
-        """Whether the short note is present: anything but ``""``."""
-        return self.short_note != ""
 
     def effective_turn_order(self, deck_default: TurnOrder) -> TurnOrder:
         """Return the matchup's own turn order if set, else ``deck_default``."""

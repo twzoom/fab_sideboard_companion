@@ -8,6 +8,7 @@ import streamlit as st
 
 from fab_sideboard_companion.domain.enums import MatchupStatus
 from fab_sideboard_companion.ui import matchup_views, services, state
+from fab_sideboard_companion.ui.markup import line_label
 from fab_sideboard_companion.ui.screens.common import label, plain, status_badge
 
 FILTER_KEY = state.MATCHUP_FILTER
@@ -34,9 +35,9 @@ def _row(row: matchup_views.MatchupRowView) -> None:
         turn_col.caption("Turn order")
         turn_col.write(label(row.turn_order))
         changes_col.caption("Changes")
-        changes_col.write(label(row.changes))
-        note_col.caption("Short note")
-        note_col.write(label(row.short_note))
+        changes_col.write(line_label(row.changes))
+        note_col.caption("Notes")
+        note_col.write(line_label(row.note))
         if open_col.button("Open", key=f"mlist_open_{row.hero}"):
             state.open_matchup(row.hero)
             st.rerun()

@@ -1,4 +1,4 @@
-"""The PDF layout settings (``PdfSettings``) of the two sheet versions."""
+"""The PDF layout settings (``PdfSettings``) of the matchup sheet."""
 
 import logging
 from enum import StrEnum
@@ -15,15 +15,6 @@ MAX_COLUMNS = 4
 MAX_MARGIN_MM = 30
 
 _LOG = logging.getLogger(__name__)
-
-
-class PdfVersion(StrEnum):
-    """Which notes the sheet prints."""
-
-    FULL = "full"
-    """Each matchup's full note (its short note when the full one is empty)."""
-    COMPACT = "compact"
-    """Short notes only."""
 
 
 class PageSize(StrEnum):
@@ -72,15 +63,13 @@ class PdfSettings(BaseModel):
     ``margin_mm`` is the page margin in millimeters. ``min_font_pt`` is how
     small the text may get and is never above ``base_font_pt``.
     ``needs_attention`` prints the marker on matchups that need attention.
-    ``defaults(version)`` gives the standard settings of a version.
-    ``layout_json`` and ``from_layout_json`` are the saved form of a version's
-    layout: every field but ``version``, ``pitch_display`` and
-    ``needs_attention``, which come from the caller.
+    ``defaults()`` gives the standard settings. ``layout_json`` and
+    ``from_layout_json`` are the saved form of the layout: every field but
+    ``pitch_display`` and ``needs_attention``, which come from the caller.
     """
 
     model_config = MODEL_CONFIG
 
-    version: PdfVersion
     base_font_pt: _FontSize
     min_font_pt: _FontSize
     columns: Annotated[int, Field(ge=1, le=MAX_COLUMNS)]
@@ -102,16 +91,9 @@ class PdfSettings(BaseModel):
         return self
 
     @classmethod
-    def defaults(cls, version: PdfVersion) -> Self:
-        """Return the default settings of ``version``."""
-        base, minimum, columns = (10, 7, 2) if version is PdfVersion.FULL else (9, 6, 3)
-        return cls(
-            version=version,
-            base_font_pt=base,
-            min_font_pt=minimum,
-            columns=columns,
-            margin_mm=10,
-        )
+    def defaults(cls) -> Self:
+        """Return the default settings."""
+        return cls(base_font_pt=9, min_font_pt=6, columns=3, margin_mm=10)
 
     def layout_json(self) -> str:
         """Return the saved layout fields as JSON (``fields`` sorted)."""
@@ -123,7 +105,6 @@ class PdfSettings(BaseModel):
         cls,
         text: str,
         *,
-        version: PdfVersion,
         pitch_display: PitchDisplay,
         needs_attention: bool,
     ) -> Self:
@@ -136,7 +117,6 @@ class PdfSettings(BaseModel):
         """
         layout = _Layout.model_validate_json(text)
         others = {
-            "version": version,
             "pitch_display": pitch_display,
             "needs_attention": needs_attention,
         }
@@ -146,11 +126,10 @@ class PdfSettings(BaseModel):
 def load_layout(
     text: str | None,
     *,
-    version: PdfVersion,
     pitch_display: PitchDisplay,
     needs_attention: bool,
 ) -> PdfSettings:
-    """Return the settings of a saved layout, or the defaults of ``version``.
+    """Return the settings of a saved layout, or the defaults.
 
     ``None`` (nothing saved) gives the defaults. So does text that
     ``from_layout_json`` refuses (edited by hand, or written by a newer app),
@@ -161,13 +140,10 @@ def load_layout(
         try:
             return PdfSettings.from_layout_json(
                 text,
-                version=version,
                 pitch_display=pitch_display,
                 needs_attention=needs_attention,
             )
         except ValueError as error:
-            _LOG.warning(
-                "Invalid saved %s PDF layout, using the defaults: %s", version, error
-            )
+            _LOG.warning("Invalid saved PDF layout, using the defaults: %s", error)
     others = {"pitch_display": pitch_display, "needs_attention": needs_attention}
-    return PdfSettings.model_validate(dict(PdfSettings.defaults(version)) | others)
+    return PdfSettings.model_validate(dict(PdfSettings.defaults()) | others)

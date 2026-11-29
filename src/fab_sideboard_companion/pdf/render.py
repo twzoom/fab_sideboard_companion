@@ -159,7 +159,7 @@ def _block(sheet: MatchupSheet, settings: PdfSettings) -> _Block:
     if SheetField.DECK_SIZE in fields and sheet.deck_size is not None:
         meta.append(f"Deck {sheet.deck_size}")
     changes_shown = bool(fields & {SheetField.CARDS, SheetField.EQUIPMENT})
-    note = sheet.note(settings.version) if SheetField.NOTE in fields else ""
+    note = sheet.note if SheetField.NOTE in fields and sheet.note.strip() else ""
     return _Block(
         hero=sheet.hero,
         attention=sheet.needs_attention and settings.needs_attention,

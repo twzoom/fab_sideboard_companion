@@ -145,8 +145,7 @@ def full_matchup() -> Matchup:
         hero=KANO,
         disabled_rule_ids=frozenset({RULE_A}),
         turn_order=TurnOrder.FIRST,
-        short_note="  Race him.\nNo blocks  ",
-        full_note="\nLine one\r\nLine two\t ",
+        note="  Race him.\nNo blocks  ",
         fat_deck=True,
         acknowledged_fingerprints=frozenset({PRINT_1}),
         fabrary_name="Kano 2nd",
@@ -346,6 +345,15 @@ def test_save_tags_rejects_empty_ranking(
     assert load_tags(session, deck) == full_tags()
 
 
+def test_matchup_note_round_trips(session: Session, card_db: CardDatabase) -> None:
+    deck = new_deck(session, card_db, "Dash")
+    matchup = Matchup(hero=KANO, note="  Race him.\n\n No blocks\r\n\t")
+    create_matchup(session, deck, matchup)
+    session.commit()
+    session.expire_all()
+    assert get_matchup(session, deck, KANO) == matchup
+
+
 def test_save_matchup_replaces_sets(session: Session, card_db: CardDatabase) -> None:
     deck = saved_plan(session, card_db)
     session.commit()
@@ -356,7 +364,7 @@ def test_save_matchup_replaces_sets(session: Session, card_db: CardDatabase) -> 
         disabled_rule_ids=frozenset({RULE_B}),
         acknowledged_fingerprints=frozenset({PRINT_1, PRINT_2}),
         turn_order=None,
-        short_note="",
+        note="",
         fat_deck=False,
         fabrary_name=None,
         import_warnings=("only one",),
@@ -458,7 +466,7 @@ def _w_bravo_matchup(session: Session, deck: Deck) -> None:
 
 
 def _w_save_matchup(session: Session, deck: Deck) -> None:
-    save_matchup(session, deck, Matchup(hero=KANO, short_note="new"))
+    save_matchup(session, deck, Matchup(hero=KANO, note="new"))
 
 
 @pytest.mark.parametrize(

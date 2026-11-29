@@ -322,8 +322,7 @@ class MatchupRow(SQLModel, table=True):
         default=None,
         sa_column=_enum_column(TurnOrder, "turn_order", nullable=True),
     )
-    short_note: str = Field(default="", sa_column=sa.Column(sa.Text, nullable=False))
-    full_note: str = Field(default="", sa_column=sa.Column(sa.Text, nullable=False))
+    note: str = Field(default="", sa_column=sa.Column(sa.Text, nullable=False))
     fat_deck: bool = False
     fabrary_name: str | None = None
 

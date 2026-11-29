@@ -97,7 +97,7 @@ decklist every time. Nothing stored points at a specific deck version, so nothin
 | Card tag               | Inferred tags and your role tags, including the `core` lock. Every tag keeps a ranked list of its cards                                                                                                                                                                                   | Per deck. New cards join the bottom of a ranking (several at once in alphabetical order)                                                                                                                                                                                                                                                                       |
 | Opponent hero          | Hero and legality per format (from the card database), plus your tags (e.g. "arcane-heavy", "always goes first")                                                                                                                                                                          | Tags are per deck: which traits matter depends on the deck you're playing, and they change over time                                                                                                                                                                                                                                                           |
 | Rule                   | Optional short name, condition, actions, scope (general or one hero), priority within its scope, per-matchup on/off                                                                                                                                                                       | Per deck. Lists and flags show the name when set, else a summary of the actions                                                                                                                                                                                                                                                                                |
-| Matchup                | One opponent hero for one deck: its rules, turn order, short note, full note, fat-deck marker, acknowledged warnings (stacking ones per deck), status                                                                                                                                     | Exists only once created (see Matchup lifecycle)                                                                                                                                                                                                                                                                                                               |
+| Matchup                | One opponent hero for one deck: its rules, turn order, notes, fat-deck marker, acknowledged warnings (stacking ones per deck), status                                                                                                                                                     | Exists only once created (see Matchup lifecycle)                                                                                                                                                                                                                                                                                                               |
 | Resolved configuration | The computed match deck and loadout for one matchup, plus flags                                                                                                                                                                                                                           | Regenerated on demand, never the source of truth                                                                                                                                                                                                                                                                                                               |
 | Change log             | Every approved sync: what changed and which matchups were affected                                                                                                                                                                                                                        | Per deck                                                                                                                                                                                                                                                                                                                                                       |
 
@@ -108,8 +108,8 @@ heroes without a matchup appear in a **Not started** list in the UI and never on
 
 | Status          | Meaning                                                                                                   | On the PDF                                                                              |
 |-----------------|-----------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
-| Ready           | No errors, no unacknowledged warnings, short note present                                                 | Printed                                                                                 |
-| Needs attention | Errors (a card or the hero gone from the card data is one), unacknowledged warnings, or no short note yet | Printed with a NEEDS ATTENTION marker (an option, on by default)                        |
+| Ready           | No errors, no unacknowledged warnings                                                                     | Printed                                                                                 |
+| Needs attention | Errors (a card or the hero gone from the card data is one) or unacknowledged warnings                     | Printed with a NEEDS ATTENTION marker (an option, on by default)                        |
 | Archived        | Hero not legal in the deck's format                                                                       | Never printed. Restored automatically, with a notice, when the hero becomes legal again |
 
 * **New-hero suggestion:** when a card-database update makes new heroes legal, the tool offers to create their matchups
@@ -187,10 +187,9 @@ only way in, for new decks and syncs alike (see Import target).
   to you: pick one or more heroes for it (each gets its own matchup with the same rules), or skip it. Two Fabrary
   matchups landing on one hero (e.g. "Cindra First" and "Cindra 2nd") are both shown, and you pick which plan the hero
   gets.
-* Notes go into the full-note field.
+* Notes go into the matchup's notes.
 * Turn order comes from Fabrary: "Go first" and "Go second" set the matchup's turn order; "No preference" leaves it
-  unset, so the deck default applies. The short note starts empty, so the matchup shows as Needs attention until you add
-  one.
+  unset, so the deck default applies.
 * A matchup bigger than 60 cards is imported as a fat-deck matchup.
 * A later decklist registration pdf must be for the deck's hero, or the import stops. A matchup that no longer fits
   the deck (a card no longer in the decklist, more copies cut than main has, more added than the sideboard has) is
@@ -487,16 +486,10 @@ against a hero not legal or banned in the deck's format are left out, and nothin
   changes says "No changes".
 * The note, as typed.
 
-**Two versions**
+**Layout.** The PDF prints each matchup's note. The defaults are 3 columns, 9 pt base and 6 pt minimum font size.
+Matchups flow in columns, as many per page as fit.
 
-|          | Full notes                                            | Compact                       |
-|----------|-------------------------------------------------------|-------------------------------|
-| Notes    | Full note (the short note when the full one is empty) | Short note only               |
-| Defaults | 2 columns, 10 pt, minimum 7 pt                        | 3 columns, 9 pt, minimum 6 pt |
-
-In both, matchups flow in columns, as many per page as fit.
-
-* **Shrink-to-fit.** Each version aims for the fewest pages: the text shrinks from the base size toward the minimum
+* **Shrink-to-fit.** The PDF aims for the fewest pages: the text shrinks from the base size toward the minimum
   whenever that saves a page, and never goes below the minimum. There is no page limit, and text is never cut off.
 * **Keeping matchups together.** A matchup moves whole to the next column or page. Only one longer than a whole column
   splits: it fills the rest of the current column and continues in the next.
@@ -508,7 +501,7 @@ Adjustable settings: base font size, minimum font size, column count, margins, p
 which fields appear, pitch display, the NEEDS ATTENTION marker and the footer.
 
 **Match deck statistics.** Each deck has one list of tags to print statistics for, in your own order, used by every
-matchup and both versions.
+matchup.
 
 * Any tag of the deck can be picked: inferred, your own or `core`. With a list, every matchup prints it as one wrapping
   line, entries joined with " · ", directly above its note (last when it has none), whether or not the note is printed.
@@ -526,12 +519,11 @@ matchup and both versions.
   (`defense:none` as "no defense"); type, class, talent and keyword tags as the value with spaces for hyphens
   ("attack", "go again", "ward X"), except "Demi-Hero" and "off-hand". `core` and your own tags print as typed.
 
-**Export from the app.** "Export PDF" on the Matchups tab opens an export page: the version, page size and footer, with
-font sizes, columns, margins and the printed fields under "Layout". Settings are saved per version, with "Reset to
-defaults". "Match deck statistics" picks the deck's statistic tags and their order (saved at once, for both versions;
-"Reset to defaults" leaves them). Pitch display and "Print NEEDS ATTENTION on the PDF" are app settings (in the
-sidebar's Settings), not part of a version. Export is download only: after "Generate PDF" the page shows the page count
-and font size used, then a download button.
+**Export from the app.** "Export PDF" on the Matchups tab opens an export page: page size and footer, with font sizes,
+columns (1-4), margins and the printed fields under "Layout". Settings are saved, with "Reset to defaults". "Match deck
+statistics" picks the deck's statistic tags and their order (saved at once; "Reset to defaults" leaves them). Pitch
+display and "Print NEEDS ATTENTION on the PDF" are app settings (in the sidebar's Settings), not part of the layout.
+Export is download only: after "Generate PDF" the page shows the page count and font size used, then a download button.
 
 ## Tech stack \& architecture
 
@@ -584,8 +576,8 @@ whose output has to stay correct.
 **Optional**
 
 * `typos` as a prek hook, for spelling mistakes in code and notes templates.
-* A small script (`scripts/render_sample_pdfs.py`) that renders sample PDFs of both versions from a fixture deck, for
-  eyeballing layout changes.
+* A small script (`scripts/render_sample_pdfs.py`) that renders sample PDFs, with pitch as words and as dots, from a
+  fixture deck, for eyeballing layout changes.
 
 ## Fabrary integration
 

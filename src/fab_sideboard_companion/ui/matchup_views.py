@@ -51,6 +51,8 @@ KIND_INFO = "info"
 CHOICE_MESSAGE = "Pick the default loadout on the Deck tab first."
 
 CHOICE_DEFAULT = "default"
+NOTE_PREVIEW_LENGTH = 80
+"""The most characters of a note the Matchups tab shows."""
 _PITCH_LABELS = {
     Pitch.RED: "Red",
     Pitch.YELLOW: "Yellow",
@@ -168,9 +170,24 @@ def status_reasons(result: MatchupResult) -> tuple[str, ...]:
         reasons.append(
             views.plural(warnings, "unacknowledged warning", "unacknowledged warnings")
         )
-    if not result.matchup.has_short_note:
-        reasons.append("no short note")
     return tuple(reasons)
+
+
+def note_preview(note: str) -> str:
+    """Return the note's first non-blank line for the list, "-" for a blank note.
+
+    A line over ``NOTE_PREVIEW_LENGTH`` characters is cut at its last space up
+    to there (else right there); " …" marks a cut or more text.
+    """
+    lines = note.strip().splitlines()
+    if not lines:
+        return "-"
+    first = lines[0].rstrip()
+    if len(first) > NOTE_PREVIEW_LENGTH:
+        space = first.rfind(" ", 0, NOTE_PREVIEW_LENGTH + 1)
+        cut = first[:space].rstrip() if space > 0 else first[:NOTE_PREVIEW_LENGTH]
+        return f"{cut} …"
+    return f"{first} …" if len(lines) > 1 else first
 
 
 @dataclass(frozen=True)
@@ -182,7 +199,8 @@ class MatchupRowView:
     reasons: tuple[str, ...]
     turn_order: str
     changes: str
-    short_note: str
+    note: str
+    """The note's preview (``note_preview``)."""
 
 
 def list_row(result: MatchupResult, deck_default: TurnOrder) -> MatchupRowView:
@@ -207,7 +225,7 @@ def list_row(result: MatchupResult, deck_default: TurnOrder) -> MatchupRowView:
         reasons=status_reasons(result),
         turn_order=turn_text(matchup.turn_order, deck_default),
         changes=" · ".join(parts) or "-",
-        short_note=matchup.short_note or "-",
+        note=note_preview(matchup.note),
     )
 
 
@@ -370,8 +388,7 @@ class MatchupPageView:
     reasons: tuple[str, ...] = ()
     turn_order: TurnOrder | None = None
     deck_turn_default: TurnOrder = TurnOrder.FIRST
-    short_note: str = ""
-    full_note: str = ""
+    note: str = ""
     fat_deck: bool = False
     fat_deck_option: bool = False
     """Whether the format has fat-deck matchups (CC only)."""

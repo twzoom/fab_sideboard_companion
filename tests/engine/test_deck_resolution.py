@@ -87,7 +87,7 @@ def deck_inputs(
 
 
 def test_resolve_deck_without_session(cards: CardDatabase) -> None:
-    matchup = Matchup(hero=AURORA, short_note="Keep")
+    matchup = Matchup(hero=AURORA, note="Keep")
     (result,) = resolve_deck(deck_inputs(cards, matchup), cards, today=TODAY)
     assert result.matchup == matchup
     assert result.resolved.config.match_deck[OUT] == 2

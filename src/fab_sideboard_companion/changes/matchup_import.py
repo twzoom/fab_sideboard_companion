@@ -14,8 +14,8 @@ Rules (spec "One-time matchup import from Fabrary", owner decisions):
   name, and names reaching the same hero, is a ``HeroQuestion``. Questions
   and answers are keyed by the matchup's index in the PDF.
 * Each matchup becomes one hero-specific rule (``draft_matchup``) plus the
-  matchup's turn order, full note and fat-deck mark; the short note stays
-  empty, so imported matchups are Needs attention. Several heroes picked for
+  matchup's turn order, note and fat-deck mark; imported matchups are Ready
+  unless a flag is open (e.g. an import warning). Several heroes picked for
   one matchup get copies of its rule with new rule ids. Every matchup stores
   its Fabrary name (``Matchup.fabrary_name``, owner decision 8).
 * A matchup that no longer fits the deck imports as far as possible; each

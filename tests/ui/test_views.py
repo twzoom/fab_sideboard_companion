@@ -914,7 +914,8 @@ def test_skipped_line_and_imported_message(
     session.commit()
     message = views.imported_message(result)
     assert message.startswith("Imported 1 matchup from Fabrary.")
-    assert "Needs attention" in message
+    assert "Needs attention" not in message
+    assert "note" not in message
     assert message.endswith("Skipped: Aggro.")
     rerun = staged_import(
         session, db, matchup_deck, matchup_pdf(matchup_block("Bravo", *SWAP))

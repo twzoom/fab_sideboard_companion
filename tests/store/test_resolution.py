@@ -165,8 +165,8 @@ def stored_deck(session: Session, cards: CardDatabase) -> Deck:
     save_tags(session, deck, stored_tags())
     for rule in (swap_rule(GENERAL_1, 0), swap_rule(GENERAL_2, 1), bravo_rule()):
         save_rule(session, deck, rule)
-    create_matchup(session, deck, Matchup(hero=AURORA, short_note=NOTE))
-    create_matchup(session, deck, Matchup(hero=BRAVO, short_note=NOTE))
+    create_matchup(session, deck, Matchup(hero=AURORA, note=NOTE))
+    create_matchup(session, deck, Matchup(hero=BRAVO, note=NOTE))
     acknowledge_pair(session, deck, RulePair.of(GENERAL_1, GENERAL_2))
     return deck
 
@@ -211,8 +211,8 @@ def test_resolve_all_from_db(tmp_path: Path, cards: CardDatabase) -> None:
         results = resolve_all(session, saved_id, cards, today=TODAY)
     dispose_engines()
     aurora, bravo = results
-    assert aurora == direct(cards, Matchup(hero=AURORA, short_note=NOTE))
-    assert bravo == direct(cards, Matchup(hero=BRAVO, short_note=NOTE))
+    assert aurora == direct(cards, Matchup(hero=AURORA, note=NOTE))
+    assert bravo == direct(cards, Matchup(hero=BRAVO, note=NOTE))
     assert aurora.status is MatchupStatus.READY
     assert aurora.open_flags == ()
     assert STACKING in {f.code for f in aurora.resolved.config.flags}
@@ -279,9 +279,7 @@ def test_disabled_rule_not_applied_from_db(
     session: Session, cards: CardDatabase
 ) -> None:
     deck = stored_deck(session, cards)
-    disabled = Matchup(
-        hero=AURORA, short_note=NOTE, disabled_rule_ids=frozenset({GENERAL_1})
-    )
+    disabled = Matchup(hero=AURORA, note=NOTE, disabled_rule_ids=frozenset({GENERAL_1}))
     save_matchup(session, deck, disabled)
     result = resolve_matchup(session, deck_id(deck), AURORA, cards, today=TODAY)
     assert result.matchup == disabled
@@ -303,7 +301,7 @@ def test_pair_ack_quiets_stacking_from_db(
     save_tags(session, deck, stored_tags())
     save_rule(session, deck, swap_rule(GENERAL_1, 0))
     save_rule(session, deck, swap_rule(GENERAL_2, 1))
-    create_matchup(session, deck, Matchup(hero=AURORA, short_note=NOTE))
+    create_matchup(session, deck, Matchup(hero=AURORA, note=NOTE))
     before = resolve_matchup(session, deck_id(deck), AURORA, cards, today=TODAY)
     assert [f.code for f in before.open_flags] == [STACKING]
     assert before.status is MatchupStatus.NEEDS_ATTENTION
@@ -541,7 +539,7 @@ def test_new_general_tag_rule_resolves(
         card_db_version="v1",
     )
     save_tags(session, deck, stored_tags())
-    create_matchup(session, deck, Matchup(hero=AURORA, short_note=NOTE))
+    create_matchup(session, deck, Matchup(hero=AURORA, note=NOTE))
     rule = Rule(
         id=GENERAL_1,
         scope=GENERAL,
@@ -685,7 +683,7 @@ def test_rule_naming_a_left_out_card_resolves(
         priority=0,
     )
     save_rule(session, deck, rule)
-    create_matchup(session, deck, Matchup(hero=AURORA, short_note=NOTE))
+    create_matchup(session, deck, Matchup(hero=AURORA, note=NOTE))
     gone = fewer(cards, RED_A, SPARE_HEAD, LOADOUT_BLADE_A)
     (result,) = resolve_all(session, deck_id(deck), gone, today=TODAY)
     codes = [f.code for f in result.resolved.config.flags]

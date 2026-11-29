@@ -59,15 +59,16 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   Read/write only through typed repo pairs (`get_pitch_display`/`set_pitch_display`, name constant
   `PITCH_DISPLAY_SETTING`; `get_print_needs_attention`/`set_print_needs_attention`, name `pdf_needs_attention`,
   `true`/`false`, default on); an unknown stored value is logged and read as the default (display-only settings).
-  `get_pdf_layout`/`set_pdf_layout`/`delete_pdf_layout` take the PDF version `full`/`compact` (names
-  `pdf_layout_full`/`pdf_layout_compact`): the JSON is opaque text here, owned and validated by `pdf/settings.py`
-  (`store` never imports `pdf`). `get_`/`set_card_data_applied` (name `card_data_applied`) and
+  `get_pdf_layout`/`set_pdf_layout`/`delete_pdf_layout` (name `pdf_layout`; migration `0010` deleted the older
+  per-version layouts): the JSON is opaque text here, owned and validated by `pdf/settings.py` (`store` never imports
+  `pdf`). `get_`/`set_card_data_applied` (name `card_data_applied`) and
   `get_`/`set_`/`delete_card_update_summary` (name `card_update_summary`): opaque JSON here, owned and validated by
   `changes/card_update.py`.
 - Sideboard plans (migration `0004`, repo `store/plans.py`, same session/flush rules as `repo.py`, shared checks in
   `store/_session.py`): tables `roletagrow`, `corecardrow`, `rankingrow` (one row per ranked card, `position` from 0),
   `opponenttagrow` (hero name only: heroes are pitchless), `rulerow`, `matchuprow` (unique per deck + hero, nullable
-  `turn_order`, notes as typed), `disabledrulerow` and `ackfingerprintrow` (per matchup), `pairackrow` (per deck,
+  `turn_order`, one `note` as typed: migration `0009` combines the former short and full note, and its downgrade
+  copies it into both), `disabledrulerow` and `ackfingerprintrow` (per matchup), `pairackrow` (per deck,
   CHECK `first_rule_id < second_rule_id`). Every one cascades from `deck` (directly or via `matchuprow`);
   disabled-rule and pair rows also cascade from `rulerow`, so `delete_rule` needs foreign keys on. `rulerow.rule_json`
   is TEXT holding `Rule.to_json()` (not `sa.JSON`, so it stays the stable form); `rulerow.id` is derived from it

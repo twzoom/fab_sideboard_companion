@@ -105,7 +105,7 @@ class _StoredNicknames(BaseModel):
     nicknames: dict[str, str]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class HeroNicknames:
     """The app-wide nicknames: ``by_hero`` maps a canonical full name to one.
 
@@ -131,7 +131,11 @@ class HeroNicknames:
                 raise NicknameError(msg)
             by_hero[hero] = text
             taken.add(text.casefold())
-        object.__setattr__(self, "by_hero", by_hero)
+        object.__setattr__(self, "by_hero", MappingProxyType(by_hero))
+
+    def __hash__(self) -> int:
+        """Hash the nicknames (the read-only map itself is unhashable)."""
+        return hash(tuple(sorted(self.by_hero.items())))
 
     def nickname(self, hero: str) -> str | None:
         """Return the hero's nickname, None when it has none."""

@@ -1,6 +1,7 @@
 """Tests for hero short names, nicknames and labels."""
 
 import datetime as dt
+from collections.abc import MutableMapping
 from typing import TYPE_CHECKING
 
 import pytest
@@ -81,6 +82,16 @@ def test_defaults() -> None:
     assert DEFAULT_HERO_NICKNAMES.nickname("Arakni, Huntsman") == "Huntsman"
     assert DEFAULT_HERO_NICKNAMES.nickname(SLIPPY_ALIAS) == "Slippy"
     assert DEFAULT_HERO_NICKNAMES.nickname("Kano") is None
+
+
+def test_by_hero_is_read_only_and_hashable() -> None:
+    source = {"Kano": "Wizard", "Bravo": "Show"}
+    nicknames = HeroNicknames(source)
+    source["Kano"] = "Changed"
+    assert not isinstance(nicknames.by_hero, MutableMapping)
+    assert nicknames.nickname("Kano") == "Wizard"
+    reordered = HeroNicknames({"Bravo": "Show", "Kano": "Wizard"})
+    assert hash(nicknames) == hash(reordered)
 
 
 def test_with_nickname_adds_and_replaces() -> None:

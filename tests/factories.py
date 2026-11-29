@@ -215,6 +215,30 @@ def clean_card_db(base: CardDatabase) -> CardDatabase:
     return CardDatabase(cards, version=base.version)
 
 
+FUTURE_HERO = CardKey("Future Hero")
+UNDATED_HERO = CardKey("Undated Hero")
+SOON_HERO = CardKey("Soon Hero")
+"""Unreleased heroes: released on ``FUTURE_DATE``, never, and ``SOON_DATE``."""
+SOON_DATE = dt.date(2026, 12, 15)
+
+
+def unreleased_hero_db(base: CardDatabase) -> CardDatabase:
+    """Return ``base`` plus the CC-legal ``FUTURE_``, ``UNDATED_`` and ``SOON_HERO``."""
+    releases = {FUTURE_HERO: FUTURE_DATE, UNDATED_HERO: None, SOON_HERO: SOON_DATE}
+    extra = {
+        key: make_card(
+            key.name,
+            Pitch.WHITE,
+            types=frozenset({"hero"}),
+            legality={Format.CC: True},
+            release_date=release_date,
+        )
+        for key, release_date in releases.items()
+    }
+    cards = {card.key: card for card in base} | extra
+    return CardDatabase(cards, version=base.version)
+
+
 def clean_decklist(db: CardDatabase) -> DeckList:
     """Return a legal CC decklist (``db`` from ``clean_card_db``).
 

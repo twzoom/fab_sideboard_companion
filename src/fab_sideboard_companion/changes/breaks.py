@@ -71,7 +71,10 @@ from fab_sideboard_companion.engine.config import (
     Configuration,
     default_config,
 )
-from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
+from fab_sideboard_companion.engine.deck_resolution import (
+    LoadoutChoiceNeededError,
+    sync_tags,
+)
 from fab_sideboard_companion.engine.loadout_actions import (
     apply_hands_change,
     apply_modular_change,
@@ -307,11 +310,15 @@ class _Pools:
     def applies(self, rule: Rule, targets: Collection[CardKey]) -> bool:
         """Whether ``rule`` gets every copy of ``targets`` it asks for.
 
-        Its actions run on the new default configuration. Deck actions are cut
-        down to ``targets``, and a hands change to the items the decklist holds.
+        Its actions run on the new default configuration. Named deck actions are
+        cut down to ``targets``, and a hands change to the items the decklist
+        holds; tag swaps run as they are.
         """
         decklist = self.new.decklist
-        ctx = ActionContext(decklist, self.cards, self.new.tags, "fix", rule.id)
+        tags = sync_tags(self.new.tags, decklist, self.cards)
+        ctx = ActionContext(
+            decklist, self.cards, tags, "fix", rule.id, protected_cuts=tags.core
+        )
         config = default_config(decklist, self.derived)
         pool = decklist.default_loadout + decklist.side_equipment
         for action in rule.actions:
@@ -365,10 +372,8 @@ def _probe(
                 }
             )
             return HandsChange(items=tuple(held.elements()))
-        case ZoneChange() | ModularChange():
+        case ZoneChange() | ModularChange() | TagSwap():
             return action
-        case TagSwap():
-            return None
         case _:
             assert_never(action)
 

@@ -82,8 +82,15 @@ KEYWORD = CardKey("Xx Keyword", Pitch.BLUE)
 PITCHED = CardKey("Ww Same Pitch", Pitch.RED)
 TYPED = CardKey("Vv Same Type", Pitch.BLUE)
 CLASS_ONLY = CardKey("Aa Class Only", Pitch.BLUE)
+NUMBERED = CardKey("Bb Numbered", Pitch.BLUE)
+TWO_KEYWORDS = CardKey("Uu Two Keywords", Pitch.BLUE)
 _DECK_CARDS = {
-    BROKEN: {"types": {"instant", "wizard"}, "keywords": {"go-again"}},
+    BROKEN: {
+        "types": {"instant", "wizard"},
+        "keywords": {"go-again", "dominate", "ward-1"},
+    },
+    NUMBERED: {"keywords": {"ward-1"}},
+    TWO_KEYWORDS: {"keywords": {"go-again", "dominate"}},
     BOTH_ROLES: {},
     ONE_ROLE: {},
     KEYWORD: {"keywords": {"go-again"}},
@@ -385,6 +392,9 @@ def tagged(
         pytest.param((ONE_ROLE, BOTH_ROLES), (BOTH_ROLES, ONE_ROLE), id="roles"),
         pytest.param((KEYWORD, ONE_ROLE), (ONE_ROLE, KEYWORD), id="role-first"),
         pytest.param((PITCHED, KEYWORD), (KEYWORD, PITCHED), id="keyword"),
+        pytest.param(
+            (NUMBERED, TWO_KEYWORDS), (TWO_KEYWORDS, NUMBERED), id="numbered-once"
+        ),
         pytest.param((TYPED, PITCHED), (PITCHED, TYPED), id="pitch"),
         pytest.param((CLASS_ONLY, TYPED), (TYPED, CLASS_ONLY), id="type"),
         pytest.param(
@@ -758,3 +768,13 @@ def test_illegal_card_fixes(
     (item,) = run(old, new, cards).breaks
     assert (item.card, item.kind) == (gone, BreakKind.ILLEGAL)
     assert [f.card for f in item.fixes] == [*offered, None]
+
+
+def test_fix_check_runs_the_rule_tag_swaps(cards: CardDatabase) -> None:
+    """The tag swap takes a copy first, so the best candidate can't apply."""
+    takes = TagSwap(cut_tag="pitch:1", add_tag="a", count=1)
+    both = one(takes, swap(ins={S0: 2}))
+    old, new = states(cards, {(SIDE, S0): -2}, both, before={(SIDE, PITCHED): 2})
+    old, new = tagged(old, new, (S0, "a"), (S1, "a"))
+    (item,) = run(old, new, cards).breaks
+    assert [f.card for f in item.fixes] == [PITCHED, None]

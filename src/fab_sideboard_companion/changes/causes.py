@@ -92,7 +92,7 @@ DEFAULT_CHOICES: Mapping[CauseKind, Choice] = {
 _KIND_ORDER: dict[CauseKind, int] = {kind: i for i, kind in enumerate(CauseKind)}
 _ZONE_ORDER: dict[DeckZone, int] = {zone: i for i, zone in enumerate(DeckZone)}
 
-type _Choice = frozenset[tuple[CardKey, int]] | None
+type FrozenLoadoutChoice = frozenset[tuple[CardKey, int]] | None
 
 
 def allowed_choices(kind: CauseKind) -> tuple[Choice, ...]:
@@ -115,8 +115,8 @@ class ZoneDelta:
 class LoadoutChoiceChange:
     """The saved default loadout choice before and after (``None``: none saved)."""
 
-    before: _Choice
-    after: _Choice
+    before: FrozenLoadoutChoice
+    after: FrozenLoadoutChoice
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,7 +185,7 @@ class ReviewAnalysis:
         return bool(self.reviewed)
 
 
-def _frozen_choice(choice: Mapping[CardKey, int] | None) -> _Choice:
+def _frozen_choice(choice: Mapping[CardKey, int] | None) -> FrozenLoadoutChoice:
     return None if choice is None else frozenset(choice.items())
 
 
@@ -379,12 +379,7 @@ class _Review:
     def resolve(self, state: DeckInputs, indexes: list[int]) -> list[MatchupResult]:
         """Resolve the reviewed matchups ``indexes`` in the partial ``state``."""
         matchups = tuple(self.reviewed[i].before.matchup for i in indexes)
-        state = replace(
-            state,
-            matchups=matchups,
-            format=self.new.format,
-            left_out=self.new.left_out,
-        )
+        state = replace(state, matchups=matchups, format=self.new.format)
         return resolve_deck(state, self.cards, today=self.today)
 
 

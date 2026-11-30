@@ -334,6 +334,26 @@ def test_classify_restricted_cards(
     assert [c.kind for c in classify(old, new, cards)] == kinds
 
 
+def test_restriction_counts_every_color(cards: CardDatabase) -> None:
+    """One copy of each color is over the limit of one per name."""
+    red, blue = CardKey("Twin", Pitch.RED), CardKey("Twin", Pitch.BLUE)
+    extra = [
+        make_card(
+            k.name,
+            k.pitch,
+            types=frozenset({"action"}),
+            restricted={Format.CC: True},
+        )
+        for k in (red, blue)
+    ]
+    cards = CardDatabase(
+        {card.key: card for card in (*cards, *extra)}, version=cards.version
+    )
+    both = {(MAIN, red): 1, (MAIN, blue): 1}
+    old, new = states(cards, {(MAIN, red): -1}, before=both)
+    assert [c.kind for c in classify(old, new, cards)] == [CauseKind.ILLEGAL]
+
+
 def test_defaults_match_spec() -> None:
     both = (Choice.FOLLOW, Choice.PRESERVE)
     table = {
@@ -468,6 +488,59 @@ def test_unattributed_matchup_goes_under_every_cause(
     assert len(analysis.causes) == 3
     for effect in analysis.causes:
         assert effect.matchups == analysis.reviewed
+
+
+@pytest.mark.parametrize(
+    ("combined", "listed"),
+    [
+        pytest.param((SECOND, THIRD), {SECOND, THIRD}, id="removal"),
+        pytest.param(
+            (OUTSIDER, SECOND, THIRD), {OUTSIDER, SECOND, THIRD}, id="every-cause"
+        ),
+    ],
+)
+def test_attribution_is_per_matchup(
+    cards: CardDatabase,
+    monkeypatch: pytest.MonkeyPatch,
+    combined: tuple[CardKey, ...],
+    listed: set[CardKey],
+) -> None:
+    """Aurora changes with one cause alone, Dorinthea only with two of ``combined``.
+
+    Aurora also differs when the second card is taken out of the new state,
+    which must not list it there.
+    """
+
+    def stub(
+        inputs: DeckInputs, database: CardDatabase, *, today: dt.date
+    ) -> list[MatchupResult]:
+        side = set(inputs.decklist.side_cards)
+        results = []
+        for r in resolve_deck(inputs, database, today=today):
+            count = 0
+            if r.matchup.hero == AURORA and OUTSIDER in side:
+                count = 1 + (SECOND in side)
+            elif r.matchup.hero == DORINTHEA and len(side & set(combined)) > 1:
+                count = 1
+            changed_to = r
+            if count:
+                config = r.resolved.config.with_match_deck({F0: count})
+                changed_to = replace(r, resolved=ResolvedMatchup(config, ()))
+            results.append(changed_to)
+        return results
+
+    monkeypatch.setattr(causes_module, "resolve_deck", stub)
+    old, new = states(cards, THREE_ADDS)
+    analysis = analyze(old, new, cards, today=TODAY)
+    mapped = {
+        e.cause.key: {c.before.matchup.hero: c for c in e.matchups}
+        for e in analysis.causes
+    }
+    assert {key for key, found in mapped.items() if AURORA in found} == {OUTSIDER}
+    assert {key for key, found in mapped.items() if DORINTHEA in found} == listed
+    alone = mapped[OUTSIDER][AURORA]
+    assert alone.before == analysis.reviewed[0].before
+    assert deck_of(alone.after) == {F0: 1}
 
 
 def test_loadout_bundle_never_needs_a_new_choice(cards: CardDatabase) -> None:

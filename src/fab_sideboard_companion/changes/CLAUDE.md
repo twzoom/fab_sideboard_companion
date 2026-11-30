@@ -1,6 +1,6 @@
 # Changes: rules and gotchas
 
-Loaded when working in `changes/` (decklist diff, sync service, card update). Also read it before changing
+Loaded when working in `changes/` (decklist diff, sync causes, sync service, card update). Also read it before changing
 `tests/changes/`.
 
 - Diff (`changes/diff.py`): needs no card data, so it imports nothing from `store` (`DeckZone` lives in
@@ -10,6 +10,12 @@ Loaded when working in `changes/` (decklist diff, sync service, card update). Al
   cross-pair changes appear only when the old version is rebuilt with its OLD card data: after a card-DB update
   `latest_version` raises on a stored card that no longer fits and `load_latest` leaves it out, so don't expect them.
   `human_summary()` is `()` when nothing changed; the UI shows its own "No changes".
+- Causes (`changes/causes.py`, #26): pure, for the M5 review. Every state it resolves (and every #28 target) uses
+  the stored tags synced to the OLD decklist: stored rankings may be stale, and syncing them to a new or partial
+  decklist sorts joining cards among old ones. `ReviewAnalysis.tags` is what applying a review must save. Partial
+  states take the new format. Equipment: all `default_loadout` changes and the choice are one `LOADOUT` cause, so
+  no partial state needs a new loadout choice; don't split it. A rule that breaks without changing deck or
+  loadout is not in `reviewed`.
 - Sync (`changes/sync_target.py`, `sync_stage.py`, `sync_confirm.py`; imports run only confirm → stage → target):
   parse → `pick_target` → `stage_sync` (saves nothing) → `confirm_sync(session,
   database, staged, ...)` (one caller-owned transaction, never commits). Keep `SyncTarget`/`DeckChoice`/`StagedSync`

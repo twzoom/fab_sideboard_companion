@@ -102,14 +102,14 @@ Imports and syncs go through `changes`: `sync_target.pick_target` (the deck hold
 picks "new deck" or a deck with the same hero), then `sync_stage.stage_sync` (a review, nothing saved; `fmt=` answers a
 `FormatNeededError`), then `sync_confirm.confirm_sync` (caller's transaction). `store.repo.delete_deck` deletes a
 deck with everything stored for it; deck ids are never reused (a migration recreating the table keeps its sequence).
+`changes.causes.analyze` (not yet used by the sync) maps a sync's causes to the matchups it changes.
 New card data goes through `changes.card_update`: `apply_card_data(session, cards, load_old=..., today=...)` moves
 every deck, `pending_summary`/`dismiss_summary` hold it (the app drops an unflagged one), `summary_lines` is its text.
 
 If an upgrade fails, the backup is restored and the app reports an error naming the backup file; a database written
 by a newer app version is refused untouched, and so is a file that holds the app's tables but was not created by its
 migrations (no schema version; no backup is made). After a successful upgrade only the 5 newest backups are kept,
-the new one always among them (older `.bak` files of that database are deleted where possible; a file that is in use
-is skipped and logged; nothing is deleted after a failure).
+the new one always among them (older ones are deleted where possible, else logged; none after a failure).
 
 App-wide settings live in the same file (`appsetting` table, `store.repo`): the pitch display, text or colored dots
 (`get_`/`set_pitch_display`), whether the PDF prints NEEDS ATTENTION (`get_`/`set_print_needs_attention`) and

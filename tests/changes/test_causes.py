@@ -62,6 +62,7 @@ from tests.factories import (
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from fab_sideboard_companion.domain.rules import Action
     from fab_sideboard_companion.engine.deck_resolution import MatchupResult
 
 TODAY = dt.date(2026, 11, 20)
@@ -121,7 +122,7 @@ def changed(deck: DeckList, cards: CardDatabase, deltas: Deltas) -> DeckList:
     )
 
 
-def rule(n: int, tag: str, *actions: ConcreteSwap | TagSwap) -> Rule:
+def rule(n: int, tag: str, *actions: Action) -> Rule:
     """Return a general rule for opponents tagged ``tag``."""
     return Rule(
         id=f"00000000-0000-4000-8000-{n:012d}",

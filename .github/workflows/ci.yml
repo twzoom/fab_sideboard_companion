@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # Branch pushes run once, through their PR; main runs on every merge.
   push:
+    branches: [main]
   pull_request:
 
 permissions:

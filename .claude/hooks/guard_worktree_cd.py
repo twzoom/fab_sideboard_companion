@@ -8,8 +8,8 @@ Windows cannot delete a folder a shell sits in, so a main-session shell parked i
 - any command run while the payload `cwd` is already inside a worktree, unless it first
   moves out (its first segment is a directory change to a place outside every worktree).
 
-Subagents (payload `agent_id` set, `agent_type` not `orchestrator`) are never blocked: their
-shell cwd resets after every call. Best-effort like `enforce_uv.py`: paths are resolved
+Subagents (payload `agent_id` set) are never blocked: their shell cwd resets after every
+call. Best-effort like `enforce_uv.py`: paths are resolved
 lexically against the payload `cwd` (no filesystem access), segments are split on shell
 separators without honoring quotes, so quoted paths with spaces or parentheses are not
 handled (the repo path has none), and variables or scripts evade it.
@@ -141,11 +141,7 @@ def main() -> int:
     # Explicit UTF-8: sys.stdin/stderr use the locale (cp1252 on Windows).
     data = json.loads(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
     agent_id = data.get("agent_id")
-    if (
-        isinstance(agent_id, str)
-        and agent_id
-        and data.get("agent_type") != "orchestrator"
-    ):
+    if isinstance(agent_id, str) and agent_id:
         return 0
     command = (data.get("tool_input") or {}).get("command", "")
     if not command:

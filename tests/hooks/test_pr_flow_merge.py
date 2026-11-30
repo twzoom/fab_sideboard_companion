@@ -1,6 +1,5 @@
 """Tests for the merge, cleanup and sweep commands of the scripted PR flow."""
 
-import itertools
 import json
 import subprocess
 from typing import TYPE_CHECKING
@@ -199,14 +198,15 @@ def test_merge_without_ui_change_needs_no_record(
     assert fake.ran("gh pr merge 12 --squash")
 
 
-def test_merge_refuses_failed_checks(
+def test_merge_does_not_wait_for_ci(
     fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
     fake.on("gh pr checks", out="lint fail\n", rc=1)
-    code, message = run_cmd("merge", "7")
-    assert code == 1
-    assert message == "CI checks failed: lint fail"
-    assert not fake.ran("gh pr merge")
+    fake.then("gh pr list", (0, pr_json(), ""), (0, pr_json("MERGED"), ""))
+    code, _message = run_cmd("merge", "7")
+    assert code == 0
+    assert not fake.ran("gh pr checks")
+    assert fake.ran("gh pr merge 12 --squash")
 
 
 def test_merge_refuses_not_main_base(
@@ -229,18 +229,6 @@ def test_merge_refuses_stale_base(
     assert not fake.ran("gh pr merge")
 
 
-def test_merge_waits_for_late_checks(
-    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
-) -> None:
-    late = (1, "", "no checks reported on the 'issue/7-thing' branch")
-    fake.then("gh pr checks", late, late, (0, "", ""))
-    fake.then("gh pr list", (0, pr_json(), ""), (0, pr_json("MERGED"), ""))
-    code, _message = run_cmd("merge", "7")
-    assert code == 0
-    assert sum("gh pr checks" in call for call in fake.calls) == 3
-    assert fake.ran("gh pr merge 12 --squash")
-
-
 def test_merge_squashes_then_cleans_up(
     root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
@@ -250,7 +238,11 @@ def test_merge_squashes_then_cleans_up(
     assert message.startswith("#7: merged PR #12; #7: cleaned up")
     order = [
         next(i for i, call in enumerate(fake.calls) if text in call)
-        for text in ("gh pr checks", "gh pr merge 12 --squash", "worktree remove")
+        for text in (
+            "merge-base --is-ancestor",
+            "gh pr merge 12 --squash",
+            "worktree remove",
+        )
     ]
     assert order == sorted(order)
     assert not list((root / ".claude" / "plans").glob("7-*.md"))
@@ -364,6 +356,55 @@ def test_sweep_nothing_to_clean(
     assert not fake.ran("branch -D")
 
 
+def _ci_run(status: str, conclusion: str) -> str:
+    return json.dumps(
+        [
+            {
+                "status": status,
+                "conclusion": conclusion,
+                "displayTitle": "#7: thing",
+                "url": "https://github.com/example/repo/actions/runs/1",
+            }
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "conclusion", "line"),
+    [
+        ("completed", "success", "main CI: passed"),
+        (
+            "completed",
+            "failure",
+            "main CI: failure (#7: thing) https://github.com/example/repo/actions/runs/1",
+        ),
+        ("in_progress", "", "main CI: in_progress (#7: thing)"),
+    ],
+)
+def test_sweep_reports_main_ci(
+    fake: Fake,
+    run_cmd: Callable[..., tuple[int, str]],
+    status: str,
+    conclusion: str,
+    line: str,
+) -> None:
+    fake.on("gh run list --branch main", out=_ci_run(status, conclusion))
+    code, message = run_cmd("sweep")
+    assert code == 0
+    assert message.splitlines() == ["nothing to clean", line]
+
+
+@pytest.mark.parametrize(
+    ("rc", "out"), [(1, ""), (0, "not json"), (0, "[]"), (0, '{"a": 1}')]
+)
+def test_sweep_omits_unusable_ci_answer(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]], rc: int, out: str
+) -> None:
+    fake.on("gh run list --branch main", out=out, rc=rc)
+    code, message = run_cmd("sweep")
+    assert (code, message) == (0, "nothing to clean")
+
+
 def test_sweep_reports_skipped_issue(
     fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
@@ -390,20 +431,6 @@ def test_merge_reports_cleanup_failure_after_merge(
     assert code == 0
     assert message.startswith("#7: merged PR #12; cleanup skipped: cleanup failed:")
     assert fake.ran("gh pr merge")
-
-
-def test_merge_gives_up_when_no_checks_appear(
-    fake: Fake,
-    run_cmd: Callable[..., tuple[int, str]],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    ticks = itertools.count(0, 1000)
-    monkeypatch.setattr(pr_flow.time, "monotonic", lambda: float(next(ticks)))
-    fake.on("gh pr checks", rc=1, err="no checks reported on the 'x' branch")
-    code, message = run_cmd("merge", "7")
-    assert code == 1
-    assert message.startswith("CI checks failed: no checks reported")
-    assert not fake.ran("gh pr merge")
 
 
 def test_merge_base_git_error_is_not_a_stale_base(

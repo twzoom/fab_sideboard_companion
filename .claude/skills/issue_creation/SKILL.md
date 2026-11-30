@@ -7,8 +7,8 @@ description: Create a GitHub issue for a bug or a feature from the templates bes
 2. Fill it in from the conversation. Ask the owner only for what's missing or ambiguous
    (AskUserQuestion), "Decisions needed" included, all in one round; list there only what the owner defers. Keep it
    short; drop unused optional sections.
-3. Pick the merge label. Default `merge:auto`: the PR merges once the local full suite and CI pass; this includes
-   small UI and printed-layout changes, which an agent checks before merging (`/pr-creation`). Use `merge:manual`
+3. Pick the merge label. Default `merge:auto`: the PR merges once the local full suite passes; this includes
+   small UI and printed-layout changes, which the session checks before merging (`/pr-creation`). Use `merge:manual`
    only for larger UI additions (e.g. a new screen), art, live sites, real PDF exports, workflow changes, other
    things tests and an agent can't verify, or when the owner asks for it; say why in the issue. UI mockups are still
    approved by the owner before UI or template code.

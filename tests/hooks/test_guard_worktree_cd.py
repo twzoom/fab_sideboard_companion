@@ -96,13 +96,8 @@ def _payload(**extra: object) -> str:
 
 
 def test_subagent_not_blocked(set_stdin: Callable[[str], None]) -> None:
-    set_stdin(_payload(agent_id="abc", agent_type="coder"))
+    set_stdin(_payload(agent_id="abc", agent_type="reviewer"))
     assert guard.main() == 0
-
-
-def test_orchestrator_blocked_with_agent_id(set_stdin: Callable[[str], None]) -> None:
-    set_stdin(_payload(agent_id="abc", agent_type="orchestrator"))
-    assert guard.main() == 2
 
 
 def test_main_blocks_with_message(

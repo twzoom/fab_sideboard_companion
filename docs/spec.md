@@ -396,13 +396,22 @@ with fixes.
 
 **Breaks: rules that no longer resolve**
 
-| Deck change                | What breaks                                  | Fixes offered (up to three, ranked)                          |
-|----------------------------|----------------------------------------------|--------------------------------------------------------------|
-| Card cut from the decklist | Rules naming it                              | A sideboard card with matching tags and pitch; drop the rule |
-| Copy count reduced         | Swaps asking for more copies than exist      | Clamp to what exists; fill the gap with a tag match          |
-| Card banned in the format  | The card is illegal in the deck and in rules | A tag-matched replacement; drop the rule                     |
+A rule breaks when a card it names is cut from the decklist, is not legal or banned in the deck's format, or the rule
+asks for more copies than the decklist holds in all zones together (a move between zones is no break; tag swaps name
+no card). The review lists only the rules this sync newly breaks: a rule already broken before it is not listed, even
+when it gets worse. A broken rule alone never opens a review; its matchups keep their error flags.
 
-Fixes are ranked by closeness: same tags first, then same pitch, then same card type.
+| Deck change                       | What breaks                                  | Fixes offered, in this order                     |
+|-----------------------------------|----------------------------------------------|--------------------------------------------------|
+| Card cut from the decklist        | Rules naming it                              | Two best replacements; drop the rule             |
+| Copy count reduced                | Rules asking for more copies than exist      | Clamp; fill the gap with the best card; drop     |
+| Card illegal or banned (the sync) | The card is illegal in the deck and in rules | Two best replacements; drop the rule             |
+
+* **Clamp** asks only for the copies left. Both sides of a swap shrink together; when the other side has several
+  different cards, only the short card is lowered.
+* **Replacements** rank by shared role tags, then shared card keywords, then same pitch (white included), then same
+  card type. A card brought in is replaced from the sideboard, a card cut from the main deck (never a `core` card); a
+  hands change may take any equipment of the decklist. A replacement holds every copy it takes over.
 
 **Follow or Preserve**
 
@@ -427,8 +436,9 @@ restricted card that was over its limit; removed main-deck equipment stays in "D
 A matchup no cause changes on its own (applied to the old state) is listed under each cause it needs (taking that
 cause out of the new state changes it), and if there is none, under every cause.
 
-**When Preserve isn't offered.** If keeping a matchup's old result would need a card that has been cut from the
-decklist, banned or made illegal, only Follow is offered and the matchup goes to the breaks table above.
+**When Preserve isn't offered.** If a matchup's old result needs a card the new decklist can't give (cut, too few
+copies left, banned or made illegal), that card's causes are Follow only for that matchup. Its other causes can still
+be Preserved. Rules naming the card show in the breaks table when the sync newly breaks them.
 
 **How Preserve works**
 

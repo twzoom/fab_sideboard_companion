@@ -1,6 +1,6 @@
 # Changes: rules and gotchas
 
-Loaded when working in `changes/` (decklist diff, sync causes, sync service, card update). Also read it before changing
+Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync service, card update). Also read it before changing
 `tests/changes/`.
 
 - Diff (`changes/diff.py`): needs no card data, so it imports nothing from `store` (`DeckZone` lives in
@@ -16,6 +16,11 @@ Loaded when working in `changes/` (decklist diff, sync causes, sync service, car
   states take the new format. Equipment: all `default_loadout` changes and the choice are one `LOADOUT` cause, so
   no partial state needs a new loadout choice; don't split it. A rule that breaks without changing deck or
   loadout is not in `reviewed`.
+- Breaks (`changes/breaks.py`, #27): pure, run on `analyze`'s inputs and result. Listed per (rule, card) only when
+  `old` had no problem (owner). Each fix rewrites the original rule for one card: apply one, then rerun `analyze` and
+  `find_breaks` with the new rule in both states before another fix of that rule. `follow_only` is per matchup and
+  cause (ask `choices_for`, not `Cause.choices`); #28 must also handle a format change leaving Preserve offered for a
+  result over a restricted limit.
 - Sync (`changes/sync_target.py`, `sync_stage.py`, `sync_confirm.py`; imports run only confirm → stage → target):
   parse → `pick_target` → `stage_sync` (saves nothing) → `confirm_sync(session,
   database, staged, ...)` (one caller-owned transaction, never commits). Keep `SyncTarget`/`DeckChoice`/`StagedSync`

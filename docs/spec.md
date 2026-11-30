@@ -389,7 +389,8 @@ Every action is checked before it's applied, so nothing is ever undone later in 
 Every sync is staged and reviewed **by outcome** (card-database updates are not: they apply at once, see Meta
 shifts). The tool resolves every matchup twice, against the last approved state and against the new one, and every
 matchup whose resolved deck or loadout would change goes into the **review**, whatever caused it: a moved card, a
-sideboard change, a ranking change that shifts a tag pick, or a rule that can now apply fully. Until you finish the
+sideboard change, a ranking change that shifts a tag pick, or a rule that can now apply fully (flags alone never put
+a matchup there). Until you finish the
 review, matchups and the PDF keep using the last approved state, and the deck shows "review pending". Breaks get flags
 with fixes.
 
@@ -413,11 +414,18 @@ matchup's before and after. For each cause you choose, for all its matchups at o
 
 | Cause                                                                                              | Default choice |
 |----------------------------------------------------------------------------------------------------|----------------|
-| Copies moved main → side or side → main, including partial moves (3 main becoming 2 main + 1 side) | Preserve       |
+| Deck cards moved main → side or side → main, including partial moves (3 main → 2 main + 1 side)    | Preserve       |
 | Card added to or cut from the main deck, or a main-deck count changed                              | Follow         |
-| Default loadout changed                                                                            | Follow         |
+| Default loadout changed: any main-deck equipment change or move, or another saved loadout choice   | Follow         |
 | Sideboard or ranking change that shifts a tag pick                                                 | Preserve       |
-| Card banned or made illegal (in a sync)                                                            | Follow only    |
+| Card banned, made illegal or restricted over its limit, removed by the sync                        | Follow only    |
+
+A sideboard equipment change outside "Default loadout changed" is a sideboard change. **Removed** (the last row) means
+the sync cuts, reduces or moves out of main a card not legal or banned in the deck's new format, or reduces a
+restricted card that was over its limit; removed main-deck equipment stays in "Default loadout changed".
+
+A matchup no cause changes on its own (applied to the old state) is listed under each cause it needs (taking that
+cause out of the new state changes it), and if there is none, under every cause.
 
 **When Preserve isn't offered.** If keeping a matchup's old result would need a card that has been cut from the
 decklist, banned or made illegal, only Follow is offered and the matchup goes to the breaks table above.

@@ -323,7 +323,8 @@ def _delete_dialog(deck_id: int, hero: str, shown: str) -> None:
 
 def _toggle_rule(deck_id: int, hero: str, rule_id: str) -> None:
     on = bool(st.session_state[f"mu_rule_on_{rule_id}"])
-    _write(lambda: services.set_rule_enabled(deck_id, hero, rule_id, enabled=on))
+    with suppress(RuleNotFoundError):  # deleted elsewhere: the row goes away
+        _write(lambda: services.set_rule_enabled(deck_id, hero, rule_id, enabled=on))
 
 
 def _move_hero_rule(deck_id: int, hero: str, rule_id: str, step: int) -> None:

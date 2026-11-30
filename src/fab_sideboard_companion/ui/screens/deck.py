@@ -1,6 +1,7 @@
 """The deck view (board 7) and the home page's empty states (board 2)."""
 
 import time
+from contextlib import suppress
 from typing import TYPE_CHECKING
 
 import streamlit as st
@@ -163,7 +164,9 @@ def _title(view: DeckView) -> bool:
 def _set_split_mode(deck_id: int, key: str) -> None:
     mode = state.get(key)
     if isinstance(mode, PdfSplitMode):
-        services.set_pdf_split_mode(deck_id, mode)
+        # A deck deleted elsewhere: the next draw notices and leaves it.
+        with suppress(DeckNotFoundError):
+            services.set_pdf_split_mode(deck_id, mode)
 
 
 MATCHUP_UPLOAD_CAPTION = (
@@ -245,7 +248,8 @@ _TURN_TITLES = {TurnOrder.FIRST: "Go first", TurnOrder.SECOND: "Go second"}
 def _set_turn_default(deck_id: int, key: str) -> None:
     order = state.get(key)
     if isinstance(order, TurnOrder):
-        services.set_turn_order_default(deck_id, order)
+        with suppress(DeckNotFoundError):
+            services.set_turn_order_default(deck_id, order)
 
 
 def _settings(deck_id: int, name: str, mode: PdfSplitMode, turn: TurnOrder) -> None:

@@ -6,17 +6,17 @@ tournament-ready matchup notes as a PDF. `docs/spec.md` is the product spec.
 
 ## Workflow
 
-Work is tracked in GitHub issues, one worktree and PR per issue. `claude --agent orchestrator` starts a
-session as the `orchestrator` agent (`.claude/agents/`), which drives the skills in `.claude/skills/`; plain `claude`
-is a default session without the queue. Task plans, questions and
-reviews live in `.claude/plans/` (local only).
+Work is tracked in GitHub issues, one worktree, PR and session per issue (`/clear` in between). The main session
+plans, codes and ships the issue (`/issue-work`); fresh `reviewer` subagents (`.claude/agents/`) review its plan
+(larger issues only) and its branch. Plans and reviews live in `.claude/plans/`, UI mockups in `.claude/mockups/`
+(both local only). `.claude/scripts/usage.py` reports past sessions' token use.
 Milestones M2–M6 group the open issues; issues without a milestone are unscheduled ideas.
-Each issue is labeled `merge:auto` (squash-merged by `.claude/scripts/pr_flow.py ship` once the local full suite and
-CI pass) or `merge:manual` (the owner reviews and merges). For `merge:auto` UI or PDF changes, an agent checks them
-against the approved mockup and records it with `pr_flow.py checked` (`ship` merges them only with a record for the
-PR's head), else they are relabeled `merge:manual` (`/pr-creation`, no-mockup cases too; the screenshots come from
-`pr_flow.py check`, `docs/ui_check.md`). Per issue, the orchestrator runs an `issue-planner`, then an `issue-runner`,
-from a queue the owner sets (`.claude/queue.json`, local only), and asks before each issue.
+Each issue is labeled `merge:auto` (squash-merged by `.claude/scripts/pr_flow.py ship` once the local full suite
+passes; it doesn't wait for CI, and `pr_flow.py sweep` reports main's CI) or `merge:manual` (the owner reviews and
+merges). For `merge:auto` UI or PDF changes, the session checks them against the approved mockup and records it with
+`pr_flow.py checked` (`ship` merges them only with a record for the PR's head), else they are relabeled
+`merge:manual` (`/pr-creation`, no-mockup cases too; the screenshots come from `pr_flow.py check`,
+`docs/ui_check.md`).
 
 ## Stack
 

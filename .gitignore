@@ -272,10 +272,8 @@ Thumbs.db
 # Scratch folders of tests/hooks (left behind by a hard kill)
 /tmp_hook_*/
 
-# Issue worktrees and task plans of the orchestrator workflow (local only)
+# Issue worktrees, plans, reviews, review apps and UI mockups of the issue workflow (local only)
 /.claude/worktrees/
 /.claude/plans/
 /.claude/apps/
-
-# Session queue of the orchestrator workflow (local only)
-/.claude/queue.json
+/.claude/mockups/

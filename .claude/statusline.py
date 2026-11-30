@@ -19,7 +19,7 @@ import json
 import subprocess
 import sys
 import time
-from pathlib import Path, PurePath
+from pathlib import PurePath
 
 RESET = "\033[0m"
 CYAN = "38;2;0;247;255"
@@ -173,23 +173,6 @@ def workspace_line(data: object) -> str | None:
     return line + sgr("2", " ~ ") + sgr("1;2", f" {branch.strip()} ") + f" {mark} "
 
 
-def queue_text(data: object) -> str | None:
-    """List the queued issues (`queue #31 #32`) from the payload project's `.claude/queue.json`."""
-    project = get(data, "workspace", "project_dir")
-    if not isinstance(project, str) or not project:
-        return None
-    path = Path(project) / ".claude" / "queue.json"
-    try:
-        queue = json.loads(path.read_text(encoding="utf-8"))
-    except OSError, ValueError:
-        return None
-    issues = queue.get("issues") if isinstance(queue, dict) else None
-    if not isinstance(issues, list):
-        return None
-    numbers = [n for n in issues if isinstance(n, int) and not isinstance(n, bool)]
-    return "queue " + " ".join(f"#{n}" for n in numbers) if numbers else None
-
-
 def render(data: object, now: float) -> str:
     """Build the status line (one line per available gauge) from the Claude Code payload."""
     lines = [
@@ -199,11 +182,7 @@ def render(data: object, now: float) -> str:
         limit_line(data, "seven_day", "7d", SAGE, now),
         workspace_line(data),
     ]
-    shown = [line for line in lines if line]
-    queue = queue_text(data)
-    if queue and shown:
-        shown[-1] += sgr("2", " ~ ") + sgr(f"1;{GOLD}", f" {queue} ")
-    return "\n".join(shown)
+    return "\n".join(line for line in lines if line)
 
 
 def main() -> None:

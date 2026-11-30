@@ -13,8 +13,11 @@ starts the review app for `merge:manual`. `ship` and `merge` merge a PR that nee
 `checked` record for its head: it is needed for changes to the UI, PDF, theme or icon files, and, once `--visible`
 was passed, for every later head. `ship` stopping for that check says so and exits 3.
 
-`test`, `merge` and `ship` can run past the Bash tool's 10-minute limit, so the orchestrator runs them in the
-background.
+`merge` does not wait for CI (no check is required to merge; the local full suite covers more than CI, which
+can't fetch the card data). `sweep` reports the latest CI run on `main` instead, so a CI-only failure is seen
+at the next session start.
+
+`test`, `merge` and `ship` can run past the Bash tool's 10-minute limit, so run them in the background.
 """
 
 import argparse
@@ -51,8 +54,6 @@ SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 SHA_PREFIX = re.compile(r"[0-9a-f]{7,40}")
 SCREENSHOT = re.compile(r"\d{2,}-[a-z0-9_-]+\.png")  # not error.png
 SCREENSHOT_SCRIPT = Path("scripts", "ui_screenshots.py")
-NO_CHECKS_WAIT = 120  # seconds to wait for CI to report its first check
-NO_CHECKS_POLL = 10
 APP_START_WAIT = 90  # seconds for the review app to accept connections
 APP_START_POLL = 1
 
@@ -376,22 +377,6 @@ def cmd_relabel(root: Path, number: int) -> str:
     return f"#{number}: issue and PR #{pr['number']} relabeled merge:manual"
 
 
-def checks_pass(root: Path, pr_number: int) -> None:
-    """Wait for CI; retry while no checks are reported yet, then fail on a red check."""
-    deadline = time.monotonic() + NO_CHECKS_WAIT
-    while True:
-        result = run_raw(
-            ["gh", "pr", "checks", str(pr_number), "--watch", "--fail-fast"], cwd=root
-        )
-        if result.returncode == 0:
-            return
-        text = f"{result.stdout}\n{result.stderr}"
-        if "no checks reported" not in text or time.monotonic() > deadline:
-            lines = text.strip().splitlines()
-            fail("CI checks", lines[-1] if lines else f"exit {result.returncode}")
-        time.sleep(NO_CHECKS_POLL)
-
-
 def mark_visible(wt: Path) -> None:
     """Require the UI check for this worktree from now on, whatever its head."""
     record_path(wt, UI_VISIBLE).write_text("", encoding="utf-8")
@@ -449,7 +434,6 @@ def cmd_merge(root: Path, number: int, *, visible: bool = False) -> str:
             "run check/checked, then ship again"
         )
         raise NeedsUiCheckError(message)
-    checks_pass(root, num)
     run(
         "gh pr merge",
         ["gh", "pr", "merge", str(num), "--squash", "--match-head-commit", head],
@@ -727,8 +711,34 @@ def issue_numbers(root: Path) -> list[int]:
     return sorted(numbers)
 
 
+def main_ci_line(root: Path) -> str | None:
+    """Describe the latest CI run on `main`, or None when gh gives no usable answer."""
+    result = run_raw(
+        [
+            *("gh", "run", "list", "--branch", "main", "--limit", "1"),
+            *("--json", "status,conclusion,displayTitle,url"),
+        ],
+        cwd=root,
+    )
+    try:
+        runs = json.loads(result.stdout) if result.returncode == 0 else None
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(runs, list) or not runs or not isinstance(runs[0], dict):
+        return None
+    latest = runs[0]
+    if latest.get("status") != "completed":
+        return f"main CI: {latest.get('status')} ({latest.get('displayTitle')})"
+    if latest.get("conclusion") == "success":
+        return "main CI: passed"
+    return (
+        f"main CI: {latest.get('conclusion')} ({latest.get('displayTitle')}) "
+        f"{latest.get('url')}"
+    )
+
+
 def cmd_sweep(root: Path) -> str:
-    """Clean up every issue whose PR is merged; one line per issue."""
+    """Clean up every issue whose PR is merged (one line per issue); then main's CI result."""
     lines = []
     for number in issue_numbers(root):
         branches = issue_branches(root, number)
@@ -745,7 +755,12 @@ def cmd_sweep(root: Path) -> str:
             lines.append(cmd_cleanup(root, number))
         except FlowError as error:
             lines.append(f"#{number}: skipped, {error}")
-    return "\n".join(lines) or "nothing to clean"
+    if not lines:
+        lines.append("nothing to clean")
+    ci = main_ci_line(root)
+    if ci:
+        lines.append(ci)
+    return "\n".join(lines)
 
 
 def emit(stream: TextIO, text: str) -> None:

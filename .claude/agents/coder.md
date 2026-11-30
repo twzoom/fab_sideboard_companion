@@ -6,7 +6,8 @@ effort: medium
 tools: Read, Write, Edit, Bash, Grep, Glob, mcp__subagent-progress__step, mcp__subagent-progress__progress
 ---
 
-Implement the plan you are given. Don't expand scope or add requirements.
+Implement the plan you are given. Don't expand scope or add requirements. Done means: every requirement met, the
+tests it names added and passing, committed in the worktree with the commit hook green.
 
 When something is unclear, check the plan, the issue's owner decisions and `docs/spec.md` first. If they don't settle
 it and the choice is local and easy to reverse, take the option closest to existing code and report it under

@@ -623,6 +623,26 @@ def test_open_deck_deleted_elsewhere(
     assert other != deck_id
 
 
+@pytest.mark.parametrize(
+    ("prefix", "value"),
+    [("turn_default", TurnOrder.FIRST), ("split_mode", PdfSplitMode.KEEP)],
+)
+def test_setting_of_a_deck_deleted_elsewhere(
+    sample_app: None,
+    text_export: Callable[..., str],
+    prefix: str,
+    value: TurnOrder | PdfSplitMode,
+) -> None:
+    """Changing a Deck setting after another tab deleted the deck: no crash (#107)."""
+    deck_id = saved_deck(text_export())
+    app = open_deck(deck_id)
+    services.delete_deck(deck_id)
+    app.radio(key=f"{prefix}_{deck_id}").set_value(value).run()
+    assert not app.exception, app.exception
+    assert app.session_state[state.OPEN_DECK] is None
+    assert "no longer exists" in app.info[0].value
+
+
 def test_deck_gone_between_list_and_page(
     sample_app: None,
     monkeypatch: pytest.MonkeyPatch,
@@ -3423,6 +3443,20 @@ def test_toggle_general_rule_off_changes_result(
     app.toggle(key=f"mu_rule_on_{rule}").set_value(True).run()
     assert "**Out (1)**" in markdown_values(app)
     assert services.matchup_rules(deck_id, BRAVO_NAME).general[0].enabled
+
+
+def test_toggle_of_a_rule_deleted_elsewhere(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    """Switching a rule deleted elsewhere: its row goes, no traceback (#107)."""
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    rule = general_for_bravo(deck_id)
+    app = open_page(deck_id)
+    services.delete_rule(deck_id, rule)
+    app.toggle(key=f"mu_rule_on_{rule}").set_value(False).run()
+    assert not app.exception, app.exception
+    assert not any(t.key == f"mu_rule_on_{rule}" for t in app.toggle)
 
 
 def test_new_hero_rule_from_matchup_page(

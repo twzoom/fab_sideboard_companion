@@ -656,3 +656,105 @@ def test_rerun_keeps_other_break(cards: CardDatabase) -> None:
     assert isinstance(action, ConcreteSwap)
     assert fixed.card in action.in_counts
     assert_valid(new, cards, item.fixes[0])
+
+
+@pytest.mark.parametrize(
+    ("actions", "before", "deltas"),
+    [
+        pytest.param(
+            (swap(outs={F0: 3}, ins={S0: 2}),),
+            {},
+            {(MAIN, F0): -2, (SIDE, F0): 1},
+            id="cut-copies-in-sideboard",
+        ),
+        pytest.param(
+            (swap(ins={S0: 2}),),
+            {},
+            {(SIDE, S0): -2, (MAIN, S0): 1},
+            id="add-copies-in-main",
+        ),
+        pytest.param(
+            (ModularChange(item=MOD_A, wear=False, count=2),),
+            {**TWO_FREE_ZONES, (GEAR, MOD_A): 2},
+            {(GEAR, MOD_A): -2, (SIDE_GEAR, MOD_A): 1},
+            id="remove-unworn",
+        ),
+        pytest.param(
+            (ModularChange(item=MOD_A, wear=True, count=1),),
+            {(SIDE_GEAR, MOD_A): 1, (SIDE_GEAR, MOD_B): 1},
+            {(SIDE_GEAR, MOD_A): -1},
+            id="wear-without-a-free-zone",
+        ),
+    ],
+)
+def test_fixes_that_would_not_apply_are_left_out(
+    cards: CardDatabase,
+    actions: tuple[Action, ...],
+    before: Deltas,
+    deltas: Deltas,
+) -> None:
+    _, _, (item,) = broken(cards, deltas, one(*actions), before=before)
+    assert [f.kind for f in item.fixes] == [FixKind.DROP]
+
+
+def test_other_broken_card_does_not_disqualify_a_fix(cards: CardDatabase) -> None:
+    both = one(HandsChange(items=(LOADOUT_BLADE_A, LOADOUT_BLADE_B)))
+    deltas = {(GEAR, LOADOUT_BLADE_A): -1, (GEAR, LOADOUT_BLADE_B): -1}
+    before = {(SIDE_GEAR, SIDE_BLADE): 1}
+    _, _, breaks = broken(cards, deltas, both, before=before)
+    assert [[f.card for f in b.fixes] for b in breaks] == [[SIDE_BLADE, None]] * 2
+
+
+def test_hands_item_missing_from_the_card_data(cards: CardDatabase) -> None:
+    hands = one(HandsChange(items=(LOADOUT_BLADE_B, CardKey("Not In Data"))))
+    before = {(SIDE_GEAR, SIDE_BLADE): 1}
+    deltas = {(GEAR, LOADOUT_BLADE_B): -1}
+    _, _, (item,) = broken(cards, deltas, hands, before=before)
+    assert SIDE_BLADE in [f.card for f in item.fixes]
+
+
+@pytest.mark.parametrize(
+    ("action", "gone", "offered"),
+    [
+        pytest.param(swap(ins={S0: 1}), S0, (UNDATED, S1), id="swap"),
+        pytest.param(AddCut(key=S0, delta=1), S0, (UNDATED,), id="add-cut"),
+        pytest.param(
+            ZoneChange(zone=EquipZone.HEAD, item=SPARE_HEAD),
+            SPARE_HEAD,
+            (FUTURE_HEAD,),
+            id="zone",
+        ),
+        pytest.param(
+            HandsChange(items=(SIDE_BLADE,)),
+            SIDE_BLADE,
+            (LOADOUT_BLADE_A,),
+            id="hands",
+        ),
+        pytest.param(
+            ModularChange(item=MOD_A, wear=True, count=1),
+            MOD_A,
+            (MOD_B,),
+            id="modular",
+        ),
+    ],
+)
+def test_illegal_card_fixes(
+    cards: CardDatabase,
+    action: Action,
+    gone: CardKey,
+    offered: tuple[CardKey, ...],
+) -> None:
+    """A format change leaves only ``offered`` legal among the candidates."""
+    for key in offered:
+        cards = changed_cards(cards, key, legality={Format.CC: True, Format.LL: True})
+    before = {
+        (SIDE_GEAR, SIDE_BLADE): 1,
+        (SIDE_GEAR, MOD_A): 1,
+        (SIDE_GEAR, MOD_B): 1,
+        **TWO_FREE_ZONES,
+    }
+    old, new = states(cards, {}, one(action), before=before)
+    new = replace(new, format=Format.LL)
+    (item,) = run(old, new, cards).breaks
+    assert (item.card, item.kind) == (gone, BreakKind.ILLEGAL)
+    assert [f.card for f in item.fixes] == [*offered, None]

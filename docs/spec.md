@@ -405,13 +405,15 @@ when it gets worse. A broken rule alone never opens a review; its matchups keep 
 |-----------------------------------|----------------------------------------------|--------------------------------------------------|
 | Card cut from the decklist        | Rules naming it                              | Two best replacements; drop the rule             |
 | Copy count reduced                | Rules asking for more copies than exist      | Clamp; fill the gap with the best card; drop     |
-| Card illegal or banned (the sync) | The card is illegal in the deck and in rules | Two best replacements; drop the rule             |
+| Card illegal in a new format      | The card is illegal in the deck and in rules | Two best replacements; drop the rule             |
 
 * **Clamp** asks only for the copies left. Both sides of a swap shrink together; when the other side has several
   different cards, only the short card is lowered.
 * **Replacements** rank by shared role tags, then shared card keywords, then same pitch (white included), then same
   card type. A card brought in is replaced from the sideboard, a card cut from the main deck (never a `core` card); a
   hands change may take any equipment of the decklist. A replacement holds every copy it takes over.
+  Zone and wear changes take sideboard equipment or the default loadout's spares, removals a worn modular item.
+* A fix that would still not apply is left out (e.g. a clamp when the copies left sit in the other zone).
 
 **Follow or Preserve**
 

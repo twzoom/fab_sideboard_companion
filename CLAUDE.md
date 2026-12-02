@@ -141,6 +141,14 @@ merges). For `merge:auto` UI or PDF changes, the session checks them against the
 - Hero text that changes deckbuilding or slots lives in small tables (`domain/hero_restrictions.py`,
   `domain/hero_slots.py`; loadout totals: `domain/loadout_totals.py`) with a slow test checking the phrase in the
   downloaded card data. Crouching Tiger is Ephemeral: use Goldfin Harpoon as the pitchless deck card in tests.
-- **Claude hooks / status line:** read `.claude/hooks/CLAUDE.md` before changing `.claude/hooks/`,
-  `.claude/statusline.py` or `tests/hooks/`.
+- **Claude hooks / status line** (`.claude/hooks/*.py`, `.claude/statusline.py`, `.claude/scripts/`; tests in
+  `tests/hooks/`): stdlib only, run via `uv run --no-project`; no `python3` (Store stub) or `jq`. Set `cwd` to
+  `CLAUDE_PROJECT_DIR` (it may be unset for the status line: fall back to `git rev-parse --show-toplevel`). Read and
+  write UTF-8 explicitly (`encoding="utf-8"`, `sys.stderr.buffer`): the Windows locale is cp1252. Payload fields may
+  be missing. No Stop hook: pyrefly runs at commit (prek) in the right worktree.
+  `guard_worktree_cd.py` blocks `cd` into a worktree in the main session (subagents, payload `agent_id`, exempt).
+  `ruff_after_edit.py` ruff-fixes and formats every edited project file (leftover errors come back as feedback), but
+  neither fixes nor reports the whole-file rules F401, F821 and F841 (the next planned edit usually resolves them; an
+  import added before its use stays; a `# noqa: F401` would show as RUF100). `scripts/check.py` and prek still fail
+  on them.
 - The user's DB is never touched by tests: an autouse fixture points `FAB_SIDEBOARD_DB` at a tmp file.

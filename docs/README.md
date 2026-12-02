@@ -64,6 +64,19 @@ about 300 MB in the main checkout's git-ignored `.tools/ms-playwright/`, which w
 (`PLAYWRIGHT_BROWSERS_PATH`, when set, names another folder). CI installs only the Python package, no browser.
 Running it and writing its step files: `docs/ui_check.md`.
 
+## Updating tools and dependencies (owner)
+
+```sh
+uv run python scripts/update.py   # --bump-requires-python, --skip-self
+```
+
+Updates `uv` itself (a warning only if a package manager owns it), the uv-managed Pythons, pins `.python-version` to
+the newest stable CPython installed, runs `uv lock --upgrade`, raises each plain `>=` constraint in `pyproject.toml`
+(dependencies, extras, groups) to the locked version and syncs with `--all-extras`. Exact `==` pins, ranges with an
+upper bound and the project's own extras are left alone, so move those by hand. `--bump-requires-python` also sets
+`requires-python` to the pinned version (`ruff` `target-version` and `pyrefly` `python-version` stay). It never
+commits: review `git diff`, run the full suite, then commit.
+
 ## Matchup sheets (`pdf/`)
 
 `pdf.sheet.build_sheets(results, fmt=, deck_default=, cards=, stat_tags=(), names=None)` turns `engine.deck_resolution`

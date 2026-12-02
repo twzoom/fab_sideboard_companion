@@ -17,7 +17,7 @@ assert _spec.loader is not None
 ruff_after_edit = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ruff_after_edit)
 
-DIRTY = "import os\nx   =  1\n"
+DIRTY = "x   =  1\n"
 
 
 def run_hook(file_path: str, cwd: Path = ROOT) -> subprocess.CompletedProcess[bytes]:
@@ -47,6 +47,49 @@ def test_file_inside_project_is_linted(project_tmp: Path) -> None:
     assert result.returncode == 2
     assert b"INP001" in result.stderr
     assert source.read_text(encoding="utf-8") == "x = 1\n"
+
+
+def test_unused_import_survives_the_edit(project_tmp: Path) -> None:
+    source = project_tmp / "__init__.py"
+    text = '"""Doc."""\n\nimport os\n'
+    source.write_text(text, encoding="utf-8")
+    result = run_hook(str(source))
+    assert (result.returncode, result.stderr) == (0, b"")
+    assert source.read_text(encoding="utf-8") == text
+
+
+def test_undefined_name_and_unused_variable_are_not_reported(
+    project_tmp: Path,
+) -> None:
+    source = project_tmp / "__init__.py"
+    source.write_text(
+        '"""Doc."""\n\n\ndef f() -> int:\n    """Doc."""\n    unused = 1\n    return missing\n',
+        encoding="utf-8",
+    )
+    result = run_hook(str(source))
+    assert (result.returncode, result.stderr) == (0, b"")
+
+
+def test_other_rules_are_still_reported(project_tmp: Path) -> None:
+    source = project_tmp / "__init__.py"
+    source.write_text('"""Doc."""\n\nprint(1)\n', encoding="utf-8")
+    result = run_hook(str(source))
+    assert result.returncode == 2
+    assert b"T201" in result.stderr
+
+
+def test_plain_ruff_still_flags_whole_file_rules(project_tmp: Path) -> None:
+    source = project_tmp / "__init__.py"
+    source.write_text(
+        '"""Doc."""\n\nimport os\n\n\ndef f() -> int:\n    """Doc."""\n    unused = 1\n    return missing\n',
+        encoding="utf-8",
+    )
+    result = ruff_after_edit.run_ruff(
+        "check", "--output-format", "concise", str(source)
+    )
+    # The gates (check.py, prek) run ruff without the hook's --ignore.
+    for code in ("F401", "F821", "F841"):
+        assert code in result.stdout
 
 
 @pytest.mark.skipif(

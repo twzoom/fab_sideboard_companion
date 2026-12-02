@@ -29,7 +29,10 @@ from sqlmodel import Field, SQLModel
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
 from fab_sideboard_companion.domain.enums import (
+    Choice,
+    FixKind,
     Format,
+    LogKind,
     PdfSplitMode,
     Pitch,
     TurnOrder,
@@ -309,6 +312,7 @@ class MatchupRow(SQLModel, table=True):
     """One matchup: an opponent hero (pitchless, so its name) of a deck.
 
     ``turn_order`` is None while unset. Notes are stored exactly as typed.
+    ``archived`` is stored only (its meaning is for #33, migration ``0011``).
     ``fabrary_name`` is the Fabrary matchup name it was imported from (None for
     a matchup made by hand; migration ``0006``).
     """
@@ -325,6 +329,7 @@ class MatchupRow(SQLModel, table=True):
     note: str = Field(default="", sa_column=sa.Column(sa.Text, nullable=False))
     fat_deck: bool = False
     fabrary_name: str | None = None
+    archived: bool = False
 
 
 class DisabledRuleRow(SQLModel, table=True):
@@ -420,3 +425,82 @@ def decode_choice(stored: list[list[Any]] | None) -> Counter[CardKey] | None:
     if stored is None:
         return None
     return Counter({CardKey(n, Pitch(p)): c for n, p, c in stored})
+
+
+class PendingReviewRow(SQLModel, table=True):
+    """A deck's pending sync review: the staged sync as JSON (``0011``).
+
+    One per deck. ``stage_json`` is opaque here, owned and validated by
+    ``changes/review.py``. Nothing in it is the approved state.
+    """
+
+    __table_args__ = (sa.UniqueConstraint("deck_id", name="deck"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    deck_id: int = Field(sa_column=_deck_id_column())
+    at: datetime = Field(
+        default_factory=_utc_now, sa_column=sa.Column(UtcDateTime, nullable=False)
+    )
+    stage_json: str = Field(sa_column=sa.Column(sa.Text, nullable=False))
+
+
+class PendingChoiceRow(SQLModel, table=True):
+    """The choice for one cause in one matchup of a pending review (``0011``).
+
+    ``cause_ref`` is the cause's stable text (``changes/review.py``). No row
+    means the cause's default.
+    """
+
+    __table_args__ = (
+        sa.UniqueConstraint("deck_id", "hero_name", "cause_ref", name="key"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    deck_id: int = Field(sa_column=_deck_id_column())
+    hero_name: str
+    cause_ref: str
+    choice: Choice = Field(sa_column=_enum_column(Choice, "choice"))
+
+
+class PendingFixRow(SQLModel, table=True):
+    """The fix chosen for one broken (rule, card) of a pending review (``0011``).
+
+    ``rule_id`` is plain text, not a foreign key: a rule edited or deleted
+    since the stage leaves the row unmatched, and it is then ignored.
+    ``replacement_*`` is the card of a ``REPLACE`` or ``FILL``.
+    """
+
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "deck_id", "rule_id", "card_name", "card_pitch", name="key"
+        ),
+        sa.CheckConstraint(f"card_pitch {_PITCH_BOUNDS}", name="card_pitch"),
+        sa.CheckConstraint(
+            f"replacement_pitch IS NULL OR replacement_pitch {_PITCH_BOUNDS}",
+            name="replacement_pitch",
+        ),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    deck_id: int = Field(sa_column=_deck_id_column())
+    rule_id: str
+    card_name: str
+    card_pitch: int
+    fix: FixKind = Field(sa_column=_enum_column(FixKind, "fix"))
+    replacement_name: str | None = None
+    replacement_pitch: int | None = None
+
+
+class ChangeLogRow(SQLModel, table=True):
+    """One change-log entry of a deck (``0011``): a sync or a card data update.
+
+    ``summary_json`` is opaque here, owned by ``changes/change_log.py``.
+    """
+
+    id: int | None = Field(default=None, primary_key=True)
+    deck_id: int = Field(sa_column=_deck_id_column(index=True))
+    at: datetime = Field(
+        default_factory=_utc_now, sa_column=sa.Column(UtcDateTime, nullable=False)
+    )
+    kind: LogKind = Field(sa_column=_enum_column(LogKind, "kind"))
+    summary_json: str = Field(sa_column=sa.Column(sa.Text, nullable=False))

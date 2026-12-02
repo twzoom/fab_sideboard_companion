@@ -150,6 +150,7 @@ def full_matchup() -> Matchup:
         acknowledged_fingerprints=frozenset({PRINT_1}),
         fabrary_name="Kano 2nd",
         import_warnings=("-2x Zeta: left out", "+1x Alpha: adds 0"),  # order kept
+        archived=True,
     )
 
 

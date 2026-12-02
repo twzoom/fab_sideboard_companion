@@ -284,6 +284,11 @@ def test_migration_constraint_names_do_not_use_the_live_convention(
         "ck_pairackrow_pair_order",
         "ck_importwarningrow_position",
         "ck_stattagrow_position",
+        "ck_changelogrow_kind",
+        "ck_pendingchoicerow_choice",
+        "ck_pendingfixrow_fix",
+        "ck_pendingfixrow_card_pitch",
+        "ck_pendingfixrow_replacement_pitch",
     }
 
 
@@ -309,6 +314,10 @@ def test_head_schema_equals_create_all(tmp_path: Path) -> None:
         "roletagrow",
         "rulerow",
         "stattagrow",
+        "changelogrow",
+        "pendingchoicerow",
+        "pendingfixrow",
+        "pendingreviewrow",
     }
     assert expected["deck"]["autoincrement"]
     assert _schema(db.get_engine(migrated)) == expected
@@ -1048,3 +1057,46 @@ def test_0008_downgrade_refuses_living_legend_decks(tmp_path: Path) -> None:
             connection.execute(_NEW_LL_DECK)
         # The deleted LL deck's id (2) stays used.
         assert connection.execute(_NEW_DECK_AT_HEAD).lastrowid == 3
+
+
+def test_0011_adds_the_review_tables_and_the_archive_flag(tmp_path: Path) -> None:
+    """0011: matchups and their child rows stay, none is archived; downgrade drops all."""
+    target = tmp_path / "review.db"
+    _matchups_at_0008(target)
+    config = db.alembic_config(target)
+    command.upgrade(config, "0010")
+    before = _rows(target, "SELECT id, deck_id, hero_name, note FROM matchuprow")
+    command.upgrade(config, "0011")
+    assert (
+        _rows(target, "SELECT id, deck_id, hero_name, note FROM matchuprow") == before
+    )
+    assert {
+        archived for (archived,) in _rows(target, "SELECT archived FROM matchuprow")
+    } == {0}
+    assert [_count(target, table) for table in _CHILD_TABLES] == [1, 1, 1]
+    for table in (
+        "pendingreviewrow",
+        "pendingchoicerow",
+        "pendingfixrow",
+        "changelogrow",
+    ):
+        assert _count(target, table) == 0
+    with (
+        closing(sqlite3.connect(target)) as connection,
+        pytest.raises(sqlite3.IntegrityError),  # no default is left behind
+    ):
+        connection.execute(
+            "INSERT INTO matchuprow (deck_id, hero_name, note, fat_deck)"
+            " VALUES (1, 'New', '', 0)"
+        )
+    assert _autogen_diff(db.get_engine(target)) == []
+    db.dispose_engines()
+    command.downgrade(config, "0010")
+    assert "archived" not in _columns(target, "matchuprow")
+    assert "pendingreviewrow" not in _tables(target)
+    assert "changelogrow" not in _tables(target)
+    assert (
+        _rows(target, "SELECT id, deck_id, hero_name, note FROM matchuprow") == before
+    )
+    assert [_count(target, table) for table in _CHILD_TABLES] == [1, 1, 1]
+    db.dispose_engines()

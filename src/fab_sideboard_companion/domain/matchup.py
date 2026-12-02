@@ -76,6 +76,8 @@ class Matchup(BaseModel):
     for a matchup made by hand); a re-run of the import skips that name.
     ``import_warnings`` are the lines the import had to change (each becomes
     a WARNING flag, ``engine.matchup``); never cleared automatically.
+    ``archived`` is stored only; what sets and reads it is the automatic
+    archiving (#33).
     """
 
     model_config = MODEL_CONFIG
@@ -90,6 +92,7 @@ class Matchup(BaseModel):
     ] = frozenset()
     fabrary_name: str | None = None
     import_warnings: tuple[str, ...] = ()
+    archived: bool = False
 
     def effective_turn_order(self, deck_default: TurnOrder) -> TurnOrder:
         """Return the matchup's own turn order if set, else ``deck_default``."""

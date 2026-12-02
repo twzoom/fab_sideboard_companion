@@ -95,3 +95,26 @@ class PitchDisplay(StrEnum):
     """The color in words after the name: "Sink Below (red)"."""
     DOTS = "dots"
     """Colored dots after the name: 1 red, 2 yellow, 3 blue, 4 purple."""
+
+
+class Choice(StrEnum):
+    """What a sync review does with a cause."""
+
+    FOLLOW = "follow"
+    PRESERVE = "preserve"
+
+
+class FixKind(StrEnum):
+    """What a fix does to a broken rule."""
+
+    REPLACE = "replace"
+    CLAMP = "clamp"
+    FILL = "fill"
+    DROP = "drop"
+
+
+class LogKind(StrEnum):
+    """What a change-log entry records."""
+
+    SYNC = "sync"
+    CARD_DATA = "card_data"

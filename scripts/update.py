@@ -7,10 +7,12 @@ installed stable CPython, optionally raise `requires-python` to it, `uv lock
 --upgrade`, raise every plain `>=` constraint in `pyproject.toml` (main, extras and
 dependency groups) to the locked version, then `uv sync --upgrade --all-extras`.
 Exact `==` pins, ranges with an upper bound and the project's own extras are left
-alone. It works on the checkout that holds this file, changes files and never commits.
+alone. Under a uv-managed Python it re-runs itself under another one (uv cannot
+replace the Python it runs on Windows). It works on the checkout that holds this file, changes files and never commits.
 """
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -18,6 +20,8 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# Set on the re-launch so that it never repeats.
+RELAUNCHED = "FAB_UPDATE_RELAUNCHED"
 # Stable CPython only: the "-" after the patch rules out "3.15.0a1" and "+freethreaded".
 CPYTHON = re.compile(r"cpython-(\d+)\.(\d+)\.(\d+)-")
 REQUIRES_PYTHON = re.compile(r'(requires-python\s*=\s*["\']>=)\d+\.\d+(?:\.\d+)?')
@@ -121,6 +125,41 @@ def update_python(*, bump_requires: bool) -> None:
         say("  The ruff target-version and pyrefly python-version stay as they are.")
 
 
+def relaunch_outside_uv_python(argv: list[str]) -> int | None:
+    """Re-run this script under a Python that uv does not manage, if needed.
+
+    On Windows uv cannot replace the Python that is running it ("Access is
+    denied"), and the project's `.venv` (so the IDE run configuration) uses a
+    uv-managed one. Return the exit code of the re-run, or None to carry on here.
+    """
+    if os.environ.get(RELAUNCHED):
+        return None
+    managed = subprocess.run(
+        ["uv", "python", "dir"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    if not Path(sys.base_prefix).resolve().is_relative_to(Path(managed).resolve()):
+        return None
+    found = subprocess.run(
+        ["uv", "python", "find", "--no-managed-python"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    host = found.stdout.strip()
+    if found.returncode != 0 or not host:
+        sys.stderr.write(
+            "update: uv cannot replace the Python that runs this script and no"
+            " Python outside uv's folder was found: install one or run this with"
+            " another interpreter.\n"
+        )
+        return 1
+    say(f"Re-running under {host} (uv cannot replace the Python running it).\n")
+    command = ["uv", "run", "--no-project", "--no-sync", "--python", host]
+    command += [str(Path(__file__).resolve()), *argv]
+    env = {**os.environ, RELAUNCHED: "1"}
+    return subprocess.run(command, env=env, check=False).returncode
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the update steps; return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -134,6 +173,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     try:
+        relaunched = relaunch_outside_uv_python(sys.argv[1:] if argv is None else argv)
+        if relaunched is not None:
+            return relaunched
         if not args.skip_self:
             say("1. Updating uv...")
             # Fails when uv comes from winget/scoop/brew or an IDE holds the binary.

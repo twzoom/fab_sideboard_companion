@@ -1,7 +1,13 @@
 """Tests for the update script's pure helpers (uv is never run)."""
 
 import importlib.util
+import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import pytest
+
 
 SCRIPT = Path(__file__).parents[2] / "scripts" / "update.py"
 _spec = importlib.util.spec_from_file_location("update", SCRIPT)
@@ -82,3 +88,54 @@ def test_raise_floors_edits_text_in_place(tmp_path: Path) -> None:
         '[project]\nname = "p"\ndependencies = [\n    "httpx>=0.30.0",  # keep\n'
         '    "idna==3.0",\n]\n[dependency-groups]\ndev = ["ruff>=0.18.0"]\n'
     )
+
+
+class _Run:
+    """A stand-in for subprocess.run that answers the uv queries and records calls."""
+
+    def __init__(self, managed: str, host: str = "C:/host/python.exe") -> None:
+        self.managed = managed
+        self.host = host
+        self.calls: list[list[str]] = []
+
+    def __call__(self, command: list[str], **_: object) -> object:
+        self.calls.append(command)
+        out = {"dir": self.managed, "find": self.host}.get(command[2], "")
+        code = 1 if command[2] == "find" and not self.host else 0
+        return subprocess.CompletedProcess(command, code, stdout=out)
+
+
+def test_relaunch_when_running_inside_uv_python(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(update.RELAUNCHED, raising=False)
+    monkeypatch.setattr(update.sys, "base_prefix", str(Path.cwd() / "uvpy" / "3.15"))
+    run = _Run(str(Path.cwd() / "uvpy"))
+    monkeypatch.setattr(update.subprocess, "run", run)
+    assert update.relaunch_outside_uv_python(["--skip-self"]) == 0
+    command = run.calls[-1]
+    flags = ["uv", "run", "--no-project", "--no-sync", "--python", "C:/host/python.exe"]
+    assert command[:6] == flags
+    assert command[6] == str(SCRIPT.resolve())
+    assert command[7:] == ["--skip-self"]
+
+
+def test_no_relaunch_outside_uv_python_or_when_already_relaunched(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(update.RELAUNCHED, raising=False)
+    monkeypatch.setattr(update.sys, "base_prefix", str(Path.cwd() / "elsewhere"))
+    monkeypatch.setattr(update.subprocess, "run", _Run(str(Path.cwd() / "uvpy")))
+    assert update.relaunch_outside_uv_python([]) is None
+    monkeypatch.setattr(update.sys, "base_prefix", str(Path.cwd() / "uvpy" / "3.15"))
+    monkeypatch.setenv(update.RELAUNCHED, "1")
+    assert update.relaunch_outside_uv_python([]) is None
+
+
+def test_relaunch_fails_without_a_python_outside_uv(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(update.RELAUNCHED, raising=False)
+    monkeypatch.setattr(update.sys, "base_prefix", str(Path.cwd() / "uvpy" / "3.15"))
+    monkeypatch.setattr(update.subprocess, "run", _Run(str(Path.cwd() / "uvpy"), ""))
+    assert update.relaunch_outside_uv_python([]) == 1

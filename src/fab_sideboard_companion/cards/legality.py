@@ -94,7 +94,7 @@ KNOWN_RARITIES = SAGE_RARITIES | frozenset(
         "fabled",
     }
 )
-"""Every reviewed rarity (2026-11-15); a new one is SAGE legal until reviewed."""
+"""Every reviewed rarity (2026-11-15); a new one is not SAGE legal until reviewed."""
 
 PAGE_NAME_ALIASES: dict[str, str] = {
     "Briar, Warden of Thorn": "Briar, Warden of Thorns",
@@ -605,10 +605,7 @@ def decide(
             or card_id in excluded
         )
         sage_legal = (
-            (
-                not fact.rarities.isdisjoint(SAGE_RARITIES)
-                or not fact.rarities <= KNOWN_RARITIES
-            )
+            not fact.rarities.isdisjoint(SAGE_RARITIES)
             and (fact.young or not fact.hero)
             and card_id not in excluded
         )

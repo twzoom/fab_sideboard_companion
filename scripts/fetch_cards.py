@@ -557,9 +557,9 @@ def fetch(
     """Download, check and install the card data; return what was installed.
 
     The size is the number of cards in the database; ``unreviewed`` the terms
-    the owner has not reviewed yet, also written in full to ``REPORT_FILE``. ``today`` defaults to
-    the local date; ``sleep`` waits between products pages. The products cache
-    is written only when everything else succeeded.
+    the owner has not reviewed yet, also written in full to ``REPORT_FILE``.
+    ``today`` defaults to the local date; ``sleep`` waits between products
+    pages. The products cache is written only when everything else succeeded.
     """
     options = options or FetchOptions()
     overrides = options.overrides

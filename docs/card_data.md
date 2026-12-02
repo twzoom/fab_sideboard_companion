@@ -325,7 +325,7 @@ Such an earlier version can't be loaded for a card update summary either, so tha
 - **Pooling:** the vault lists `Olé` (blue) under two ids; card ids with the same name + pitch pool their
   rarities and products, so they get one status.
 - **Back faces** take their fronts' status (`legality.combine`, the most permissive per format).
-- `KNOWN_RARITIES` lists every reviewed rarity; a rarity outside it is SAGE legal until the owner reviews it
+- `KNOWN_RARITIES` lists every reviewed rarity; a rarity outside it is not SAGE legal until the owner reviews it
   (see "Unreviewed terms").
 
 **Matching names:** a name on the pages matches a card name exactly, else loosely (`cards.names.loose_name`:
@@ -424,8 +424,8 @@ living_legend = true      # optional: true | false
 
 A new bold term, type word or rarity never stops the data from loading or fails a test (owner decision
 2026-12-01). Until the owner reviews it, it gets an optimistic default: a bold term is a keyword (a `Legendary`
-prefix still splits off), a type word gives a `type:` tag, a rarity is SAGE legal. `cards/review.py` collects them
-with the cards they appear on; `fetch_cards.py` prints the list (five cards per term) after each fetch and writes
+prefix still splits off), a type word gives a `type:` tag. A new rarity is the exception: it stays not SAGE
+legal until reviewed. `cards/review.py` collects them with the cards they appear on; `fetch_cards.py` prints the list (five cards per term) after each fetch and writes
 all cards to `data/cards/unreviewed_terms.txt`, removed when nothing is unreviewed. The slow tests warn with the
 same list (`tests/factories.warn_unreviewed`). To review: add a bold term to `KEYWORDS` or `NON_KEYWORDS`, a type
 word to `TYPE_TAG_WORDS` or `DROPPED_TYPE_WORDS` (`engine/tags.py`), a rarity to `KNOWN_RARITIES` (and

@@ -2,7 +2,7 @@
 
 A new bold term, type word or rarity does not stop the data from loading or a
 test run: it gets an optimistic default (a bold term is a keyword, a type word
-a ``type:`` tag, a rarity SAGE legal) and ``scripts/fetch_cards.py`` lists it
+a ``type:`` tag; a rarity stays not SAGE legal) and ``scripts/fetch_cards.py`` lists it
 with the cards it appears on. The owner reviews the list and adds each term to
 the code vocabularies (``cards/keywords.py``, ``engine/tags.py``,
 ``cards/legality.py``).
@@ -86,6 +86,6 @@ def format_report(terms: UnreviewedTerms, limit: int | None = None) -> str:
     sections = [
         _section("Unreviewed bold terms (counted as keywords)", terms.keywords, limit),
         _section("Unreviewed type words (given type tags)", terms.type_words, limit),
-        _section("Unreviewed rarities (SAGE legal)", terms.rarities, limit),
+        _section("Unreviewed rarities (not SAGE legal)", terms.rarities, limit),
     ]
     return "\n".join(section for section in sections if section)

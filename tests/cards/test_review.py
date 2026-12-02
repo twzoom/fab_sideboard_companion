@@ -26,7 +26,7 @@ def test_unknown_terms_classified_and_listed(tmp_path: Path) -> None:
     tags = inferred_tags(card)
     assert "kw:frobnicate" in tags
     assert "type:zorkword" in tags
-    assert card.legality[Format.SAGE]
+    assert not card.legality[Format.SAGE]
     terms = find_unreviewed(load_raw_cards(path), database)
     assert terms.keywords == {"frobnicate": (CARD,)}
     assert terms.type_words == {"zorkword": (CARD,)}

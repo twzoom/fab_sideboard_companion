@@ -1136,6 +1136,24 @@ def test_main_prints_the_report(
     assert f"frobnicate: {NEW_TERMS_CARD}" in out
 
 
+def test_main_prints_the_report_when_the_apply_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db_file = _library(tmp_path, monkeypatch)
+    get = FakeGet(csv=_new_terms_csv(tmp_path))
+    _replace_fetch(monkeypatch, tmp_path / "cards", get, dt.date(2026, 12, 1))
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        msg = "locked"
+        raise OSError(msg)
+
+    monkeypatch.setattr(fetch_cards, "apply_card_data", fail)
+    assert fetch_cards.main(["--db", str(db_file)]) == 3
+    assert f"frobnicate: {NEW_TERMS_CARD}" in capsys.readouterr().out
+
+
 def test_main_prints_nothing_when_all_is_reviewed(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

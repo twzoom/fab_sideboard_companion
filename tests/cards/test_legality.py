@@ -203,12 +203,12 @@ def test_super_rare_with_a_rare_printing_is_sage_legal() -> None:
     assert decide([fact], _data())["x"].sage == "legal"
 
 
-def test_new_rarity_is_sage_legal_until_reviewed() -> None:
+def test_new_rarity_is_not_sage_legal_until_reviewed() -> None:
     result = decide(
         [_fact("New Rarity", rarity="zzz-rarity"), _fact("Promo", rarity="promo")],
         _data(),
     )
-    assert result["New Rarity-0"].sage == "legal"
+    assert result["New Rarity-0"].sage == "not legal"
     assert result["Promo-0"].sage == "not legal"
 
 
@@ -556,7 +556,7 @@ def test_policy_lists_are_strict() -> None:
 
 @pytest.mark.slow
 def test_rarities_are_known(downloaded_raw_cards: tuple[RawCard, ...]) -> None:
-    """A new rarity warns here: decide with the owner whether it is SAGE legal."""
+    """A new rarity warns here: decide with the owner whether it is SAGE legal (``SAGE_RARITIES``)."""
     unknown: dict[str, tuple[str, ...]] = {}
     for raw in downloaded_raw_cards:
         for rarity in raw.rarities - KNOWN_RARITIES:

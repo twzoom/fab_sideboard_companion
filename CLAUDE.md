@@ -62,9 +62,10 @@ after the local full suite; UI/PDF changes also need a `pr_flow.py checked` reco
   data fails the import. Target pick and sync: `changes/CLAUDE.md`.
 - **Card data** comes only from the vault CSV via `scripts/fetch_cards.py`; never edit it by hand. Legality
   corrections go in the gitignored `data/legality_overrides.toml` (`docs/card_data.md`). New bold terms, type words
-  and rarities get optimistic defaults and are listed by the fetch (`docs/card_data.md`). Real-data slow tests check invariants, never exact counts, and use
-  the session fixtures in `tests/conftest.py` (`tests/factories.no_card_data()` when the download is missing). CI
-  can't fetch the card data (403), so those tests run only locally. Pinned files are `-text` in `.gitattributes`.
+  and rarities get optimistic defaults and are listed by the fetch (`docs/card_data.md`). Real-data slow tests check
+  invariants, never exact counts, and use the session fixtures in `tests/conftest.py`
+  (`tests/factories.no_card_data()` when the download is missing). CI can't fetch the card data (403), so those tests
+  run only locally. Pinned files are `-text` in `.gitattributes`.
 - **PDF:** render with `pdf.render.render_sheets` (two passes): only `long_matchups` may split across columns.
 - **Claude hooks / status line** (`.claude/hooks/`, `.claude/statusline.py`, `.claude/scripts/`; tests in
   `tests/hooks/`): stdlib only, run via `uv run --no-project`; no `python3` or `jq`. Set `cwd` to

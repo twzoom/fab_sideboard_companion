@@ -4,7 +4,7 @@ description: Work one GitHub issue from its owner decisions to a merged or open 
 ---
 
 One session per issue: plan, code, fix review findings and ship it here; `/clear` after it is merged or open for
-review. Run every command from the main checkout (`C:\dev\fab_sideboard_companion`) and never `cd` into the
+review. Run every command from the main checkout (the repo root) and never `cd` into the
 worktree (Windows then can't delete it): use `git -C <wt>`, `uv --directory <wt>`, and absolute paths under `<wt>`
 for Read, Edit and Write. `pr_flow` is `uv run --no-project .claude/scripts/pr_flow.py`; `<wt>` is
 `.claude/worktrees/<n>`. Session start: `pr_flow sweep` (cleans up merged issues, reports main's CI) and report it.
@@ -25,8 +25,8 @@ for Read, Edit and Write. `pr_flow` is `uv run --no-project .claude/scripts/pr_f
    issue builds on an unmerged PR, ask the owner first (see Stacked PR in `/pr-creation`). A worktree that exists:
    continue from its commits.
 4. **Code.** Follow `CLAUDE.md`'s mandatory steps and the subsystem `CLAUDE.md`s. Test while coding with
-   `uv --directory <wt> run python scripts/check.py` (foreground, `timeout` 600000). Commit in logical steps
-   (message in a scratchpad file, `git -C <wt> commit -F <file>`, the attribution trailer); never `--no-verify`,
+   `uv --directory <wt> run python scripts/check.py` (foreground, `timeout` 600000). Commit in logical steps (message in
+   a scratchpad file, `git -C <wt> commit -F <file>`, the attribution trailer); never `--no-verify`,
    never push by hand.
 5. **Code review.** A fresh `reviewer` with the issue number, `<wt>`, the plan path (if any) and the base
    `origin/main`; it writes `.claude/plans/<n>-review.md`. Fix BLOCKING and MINOR findings (NITs optional) in one
@@ -37,8 +37,8 @@ for Read, Edit and Write. `pr_flow` is `uv run --no-project .claude/scripts/pr_f
 ## Rules
 
 - Product and rules questions go to the owner; small wording and test choices you may decide, and say so.
-- Give the reviewer paths and the issue number, never pasted content. One reviewer per review; it starts fresh
-  (cheaper than resuming one with an old context).
+- Give the reviewer paths and the issue number, never pasted content. One reviewer per review; it starts fresh (cheaper
+  than resuming one with an old context).
 - Keep the context small: batch independent reads, read files and `docs/spec.md` by section, run tests with
   `-q --tb=short`, save long output to a scratchpad file. If the context grows long mid-issue, write a short
   `.claude/plans/<n>-handoff.md` (done, next, open points) and tell the owner to `/clear`.

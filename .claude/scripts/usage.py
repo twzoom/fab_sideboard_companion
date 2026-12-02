@@ -17,7 +17,11 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-PROJECT_DIR = Path.home() / ".claude" / "projects" / "C--dev-fab-sideboard-companion"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+# Claude Code names a project's folder after its path, every non-alphanumeric character turned into "-".
+PROJECT_DIR = (
+    Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(REPO_ROOT))
+)
 ISSUE = re.compile(
     r"plans[\\/](\d+)-|worktrees[\\/](\d+)|#(\d+)|issue[ /-]*(\d+)", re.IGNORECASE
 )

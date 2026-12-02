@@ -31,7 +31,7 @@ index, so reordering a rule's actions keeps an acknowledgment.
 """
 
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, assert_never
 
 from fab_sideboard_companion.domain.cards import CardKey
@@ -180,8 +180,8 @@ class AppliedRule:
     label: str
     cards: frozenset[CardKey]
     tags: frozenset[str]
-    before: Configuration
-    after: Configuration
+    before: Configuration = field(compare=False)
+    after: Configuration = field(compare=False)
 
 
 @dataclass(frozen=True, slots=True)

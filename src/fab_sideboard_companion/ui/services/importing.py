@@ -23,6 +23,7 @@ from fab_sideboard_companion.ui.services.core import (
     _session,
     today,
 )
+from fab_sideboard_companion.ui.services.decks import option_label
 lazy from fab_sideboard_companion.domain.cards import CardKey
 lazy from fab_sideboard_companion.domain.decklist import DeckList
 
@@ -98,17 +99,30 @@ def pick_target(
         return sync_target.pick_target(session, parsed, open_deck_id)
 
 
+def copy_sources(parsed: ParsedExports) -> tuple[tuple[int, str], ...]:
+    """Return ``(deck id, label)`` of the decks a new deck can copy its plan from."""
+    with _session() as session:
+        options = sync_target.copy_sources(session, parsed)
+    return tuple(
+        (option.target.deck_id, option_label(option))
+        for option in options
+        if option.target.deck_id is not None
+    )
+
+
 def stage_sync(
     parsed: ParsedExports,
     target: SyncTarget,
     split_mode: PdfSplitMode | None = None,
     *,
     fmt: Format | None = None,
+    copy_from: int | None = None,
 ) -> StagedSync:
     """Stage the sync for the review; nothing is saved (``stage_sync``).
 
     ``split_mode`` is the review's PDF split mode choice (saved on confirm);
-    ``fmt`` is the user's pick where a new deck's format is open.
+    ``fmt`` is the user's pick where a new deck's format is open; ``copy_from``
+    the saved deck a new deck copies its plan from.
 
     Raises:
         ImportFailedError: building the deck failed.
@@ -119,7 +133,13 @@ def stage_sync(
     """
     with _session() as session:
         return sync_stage.stage_sync(
-            session, _cards(), parsed, target, split_mode=split_mode, fmt=fmt
+            session,
+            _cards(),
+            parsed,
+            target,
+            split_mode=split_mode,
+            fmt=fmt,
+            copy_from=copy_from,
         )
 
 

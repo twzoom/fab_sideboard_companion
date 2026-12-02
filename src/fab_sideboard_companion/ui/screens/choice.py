@@ -129,6 +129,30 @@ def draw() -> None:
     _draw_options(choice, parsed)
 
 
+def _copy_pick(*, enabled: bool) -> int | None:
+    """Draw the "Copy plan from" picker of a new deck; return the picked deck."""
+    exports = state.parsed()
+    sources = {} if exports is None else dict(services.copy_sources(exports))
+    if not sources:
+        return None
+    picked = st.selectbox(
+        "Copy plan from",
+        list(sources),
+        index=None,
+        format_func=lambda deck_id: label(sources.get(deck_id, "")),
+        placeholder="No deck: start empty",
+        disabled=not enabled,
+        key=state.CHOICE_COPY,
+    )
+    if enabled and picked is not None:
+        st.caption(
+            "Copies tags, rules, matchups, opponent tags and statistic tags. Not the "
+            "decklist, names or link. Rules naming cards the new deck lacks show "
+            "Errors until you fix them: nothing is deleted."
+        )
+    return picked if enabled else None
+
+
 def _draw_options(choice: DeckChoice, parsed: ParsedSummary) -> None:
     options = choice.deck_options
     suffix = (
@@ -156,6 +180,7 @@ def _draw_options(choice: DeckChoice, parsed: ParsedSummary) -> None:
         new_format = _format_pick(parsed, enabled=answer == _NEW)
         if not parsed.legal_formats:
             _no_legal_format_warning(parsed)
+    copy_from = _copy_pick(enabled=answer == _NEW)
     if parsed.stated_format is None:
         box_label = f"Deck with {label(parsed.hero)} (any format)"
     else:
@@ -189,7 +214,7 @@ def _draw_options(choice: DeckChoice, parsed: ParsedSummary) -> None:
     go_col, cancel_col, _ = st.columns([1, 1, 4])
     if go_col.button("Continue", type="primary", disabled=incomplete):
         if answer == _NEW:
-            flow.stage(NEW_DECK, new_format)
+            flow.stage(NEW_DECK, new_format, copy_from)
         else:
             flow.stage(next(o.target for o in options if o.target.deck_id == picked))
         st.rerun()

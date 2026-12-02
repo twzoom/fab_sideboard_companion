@@ -55,6 +55,8 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
   `previous` lacks; `deck_changes()` lists each as dropped (never "No changes") and `confirm_sync` adds a version even
   when the final list equals `previous` (the stored rows differ), which clears their Errors. `stage_sync` refuses only
   an unreadable hero.
+- Fork (#35): `stage_sync(copy_from=)` (new deck, same hero) sets `StagedSync.copy_*`; `_check_current` checks the source
+  before the first write, `confirm_sync` runs `copy_plan` after `create_deck`; `sync_target.copy_sources` lists sources.
 - Deck ids are AUTOINCREMENT (never reused while migrations keep the sequence, store/CLAUDE.md;
   `delete_deck` exists): `newest_deck_id` reads `sqlite_sequence`, the
   highest id ever given, so a deck created and deleted between a new-deck stage and its confirm still makes the

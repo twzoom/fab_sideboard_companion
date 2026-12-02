@@ -51,9 +51,11 @@ from fab_sideboard_companion.domain.loadout import (
 from fab_sideboard_companion.importers import build_deck
 from fab_sideboard_companion.importers.fabrary.deck import (
     FORMAT_TITLES,
+    FormatChoice,
     SplitNoteKind,
 )
 from fab_sideboard_companion.store.models import decode_choice
+from fab_sideboard_companion.store.plan_copy import count_plan
 from fab_sideboard_companion.store.repo import (
     DeckNotFoundError,
     NoDeckVersionError,
@@ -72,8 +74,9 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.enums import Format
     from fab_sideboard_companion.importers import ParsedExports
-    from fab_sideboard_companion.importers.fabrary.deck import FormatChoice, SplitNote
+    from fab_sideboard_companion.importers.fabrary.deck import SplitNote
     from fab_sideboard_companion.store.models import Deck
+    from fab_sideboard_companion.store.plan_copy import PlanCopy
     from fab_sideboard_companion.store.repo import LeftOutCard, StoredDeckList
 
 KEPT_SPLIT_NOTES = frozenset(
@@ -200,6 +203,9 @@ class StagedSync:
     stored cards ``previous`` lacks because the card data can't read them: the
     sync drops them. ``format_options`` are the formats the user chose
     ``format`` from (a new deck whose format was open), else ``()``.
+    ``copy_from`` is the saved deck a new deck copies its plan from
+    (``copy_source_name`` its name, ``copy_counts`` what it holds when staged;
+    ``confirm_sync`` copies what is stored then), else ``None``.
     """
 
     target: SyncTarget
@@ -220,6 +226,9 @@ class StagedSync:
     newest_deck_id: int | None
     left_out: tuple[LeftOutCard, ...] = ()
     format_options: tuple[Format, ...] = ()
+    copy_from: int | None = None
+    copy_source_name: str | None = None
+    copy_counts: PlanCopy | None = None
 
     @property
     def is_new(self) -> bool:
@@ -389,6 +398,14 @@ class _StageOptions:
     allow_hero_change: bool = False
     split_mode: PdfSplitMode | None = None
     fmt: Format | None = None
+    copy_from: int | None = None
+
+
+class StageChoice(FormatChoice, total=False):
+    """The optional keywords of ``stage_sync``: ``fmt`` and ``copy_from``."""
+
+    copy_from: int | None
+    """The saved deck a new deck copies its plan from."""
 
 
 def stage_sync(
@@ -398,7 +415,7 @@ def stage_sync(
     target: SyncTarget,
     *,
     split_mode: PdfSplitMode | None = None,
-    **choice: Unpack[FormatChoice],
+    **choice: Unpack[StageChoice],
 ) -> StagedSync:
     """Stage a sync of ``parsed`` into ``target``; save nothing.
 
@@ -418,6 +435,9 @@ def stage_sync(
     that is open, ``fmt`` is the user's pick from ``parsed.format_options``.
     ``fmt`` is ignored when no choice is open.
 
+    ``copy_from`` (a new deck only) is a saved deck with the export's hero whose
+    plan the new deck copies on confirm (``store.plan_copy``).
+
     A sync never changes a deck's hero: an existing ``target`` with another
     hero than the export's is refused (``stage_hero_change`` is the hidden
     engine support for a hero swap, plan "Future"; ``pick_target`` never
@@ -426,15 +446,18 @@ def stage_sync(
     Raises:
         ImportFailed: building the deck failed (only ``previous``-related
             problems are left after ``parse_exports``).
-        StaleSyncError: the target deck no longer exists.
+        StaleSyncError: the target deck or the ``copy_from`` deck no longer exists.
         FormatNeededError: a new deck's format is open and ``fmt`` is not given.
-        SyncError: ``fmt`` is not one of the open choices; the target deck has
+        SyncError: ``fmt`` is not one of the open choices; ``copy_from`` is given
+            for an existing deck or names a deck of another hero; the target deck has
             another hero; the last approved version is missing, or its hero no longer fits the card data (other cards that
             don't are left out, see ``StagedSync.left_out``).
         ValueError: ``database`` has no ``version``.
 
     """
-    options = _StageOptions(split_mode=split_mode, fmt=choice.get("fmt"))
+    options = _StageOptions(
+        split_mode=split_mode, fmt=choice.get("fmt"), copy_from=choice.get("copy_from")
+    )
     return _stage(session, database, parsed, target, options)
 
 
@@ -494,6 +517,7 @@ def _stage(
             raise SyncError(msg)
         stored = previous_of(session, deck, database)
         previous, left_out = stored.decklist, stored.left_out
+    source = _copy_source(session, parsed, before, options.copy_from)
     staged_mode: PdfSplitMode | None = None
     if parsed.pdf is not None:
         if split_mode is not None:
@@ -552,7 +576,32 @@ def _stage(
         newest_deck_id=newest_deck_id(session),
         left_out=left_out,
         format_options=parsed.format_options if open_choice else (),
+        copy_from=None if source is None else options.copy_from,
+        copy_source_name=None if source is None else source.name,
+        copy_counts=None if source is None else count_plan(session, source),
     )
+
+
+def _copy_source(
+    session: Session,
+    parsed: ParsedExports,
+    before: DeckState | None,
+    copy_from: int | None,
+) -> Deck | None:
+    """Return the deck to copy a plan from (``None`` without ``copy_from``)."""
+    if copy_from is None:
+        return None
+    if before is not None:
+        msg = "Only a new deck can copy a plan from another deck"
+        raise SyncError(msg)
+    source = load_deck(session, copy_from, "deck to copy from")
+    if source.hero_key != parsed.hero_key:
+        msg = (
+            f"{source.name} is a {source.hero_key} deck, but the export's hero is "
+            f"{parsed.hero_key}: a plan copies only between decks of one hero"
+        )
+        raise SyncError(msg)
+    return source
 
 
 def previous_of(session: Session, deck: Deck, database: CardDatabase) -> StoredDeckList:

@@ -182,6 +182,8 @@ FORMAT_STEP = "format_step"
 """Set when the target page asks only for a new deck's format (nothing to sync into)."""
 FORMAT_CHOICE = "format_choice"
 """The ``Format`` picked on the target page for a new deck whose format is open."""
+COPY_CHOICE = "copy_choice"
+"""The id of the saved deck the new deck copies its plan from (kept for re-stages)."""
 
 MATCHUP_OFFER = "matchup_offer"
 """``(deck_id, ParsedExports)``: the new deck's PDF matchups offered for import."""
@@ -206,7 +208,9 @@ CHOICE_DECK = "choice_deck"
 """The target page's deck selectbox."""
 CHOICE_FORMAT = "choice_format"
 """The target page's "Format" selectbox."""
-_CHOICE_WIDGETS = (CHOICE_ANSWER, CHOICE_DECK, CHOICE_FORMAT)
+CHOICE_COPY = "choice_copy"
+"""The target page's "Copy plan from" selectbox."""
+_CHOICE_WIDGETS = (CHOICE_ANSWER, CHOICE_DECK, CHOICE_FORMAT, CHOICE_COPY)
 
 _MATCHUP_KEYS = (
     MATCHUP_STAGE,
@@ -234,6 +238,7 @@ _FLOW_KEYS = (
     SPLIT_CHOICE,
     FORMAT_STEP,
     FORMAT_CHOICE,
+    COPY_CHOICE,
     *_CHOICE_WIDGETS,
 )
 
@@ -553,6 +558,11 @@ def format_step() -> bool:
 def format_choice() -> Format | None:
     """Return the picked format of the new deck, or ``None``."""
     return _typed(FORMAT_CHOICE, Format)
+
+
+def copy_choice() -> int | None:
+    """Return the deck the new deck copies its plan from, or ``None``."""
+    return _typed(COPY_CHOICE, int)
 
 
 def text(key: str) -> str | None:

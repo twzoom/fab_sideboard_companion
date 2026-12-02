@@ -73,14 +73,18 @@ def pick() -> None:
     stage(target)
 
 
-def stage(target: SyncTarget, fmt: Format | None = None) -> None:
+def stage(
+    target: SyncTarget, fmt: Format | None = None, copy_from: int | None = None
+) -> None:
     """Stage the parsed exports into ``target`` (forgetting a chosen split mode).
 
-    ``fmt`` is the format picked for a new deck whose format is open; it is
-    kept for later stages of the same target.
+    ``fmt`` is the format picked for a new deck whose format is open;
+    ``copy_from`` the saved deck a new deck copies its plan from (a sync never
+    copies). Both are kept for later stages of the same target.
     """
     state.put(state.SPLIT_CHOICE, None)
     state.put(state.FORMAT_CHOICE, fmt)
+    state.put(state.COPY_CHOICE, copy_from if target == NEW_DECK else None)
     _stage(target)
 
 
@@ -108,7 +112,11 @@ def _stage(target: SyncTarget) -> None:
         state.put(key, None)
     try:
         staged = services.stage_sync(
-            parsed, target, state.split_choice(), fmt=state.format_choice()
+            parsed,
+            target,
+            state.split_choice(),
+            fmt=state.format_choice(),
+            copy_from=state.copy_choice(),
         )
     except FormatNeededError:
         state.put(state.STAGED, None)

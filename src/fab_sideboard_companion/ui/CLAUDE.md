@@ -81,6 +81,8 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   a `FormatNeededError` goes back through `pick()`. Both are flow keys, as are the page's widget keys
   (`choice_answer`, `choice_deck`, `choice_format`; preselection written to session state once; `flow.pick` drops them,
   the nicknames page keeps them). An empty `ParsedSummary.legal_formats` (never the options' length) selects the "not legal in any format" warning.
+- Fork (#35): `choice_copy` (radio page only, disabled for a sync) and flow key `COPY_CHOICE` (kept by re-stages, cleared
+  for a non-new target) feed `stage_sync(copy_from=)`; the review's lines come from `StagedSync.copy_counts`.
 - Escaping: anything rendered with `unsafe_allow_html=True` (and every alert) goes through `markup.plain`
   (HTML-escape, then backslash-escape Markdown) BEFORE pitch words become dot spans (`pitch_md`). Widget labels,
   radio options, titles and captions (no HTML there) use `markup.label` (Markdown escape only; an entity would

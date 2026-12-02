@@ -250,7 +250,14 @@ only way in, for new decks and syncs alike (see Import target).
 decks keep theirs: several decks may share a link. A sync updates the deck's Fabrary name from a card list txt and
 never changes its own name (a new deck's own name starts as the Fabrary name).
 
-A new deck starts empty, but the tool offers to copy tags, rules and matchups from a deck you've used before.
+A new deck starts empty, but when you choose "Create a new deck" on the target page, a "Copy plan from" list offers
+every saved deck with the export's hero, in any format (most recently modified first; default: none). The copy is
+written when you create the deck, and copies tags (role, core, rankings, opponent), the statistic tags, general and
+hero rules with their order (new ids), matchups (note, turn order, fat-deck flag, switched-off rules; the archived flag
+only between decks of one format), acknowledged rule pairs and the turn-order default. It does not copy the decklist,
+names, link, loadout choice, import warnings, matchup Fabrary names or warning acknowledgments (some name rule ids), so
+those warnings show again. Rules naming cards the new deck lacks are kept and show Errors; nothing is deleted. A decklist
+registration pdf's matchups imported afterwards fill only the heroes the copy lacks.
 
 **Deck page (owner decisions).** The deck page shows three display counts under the Fabrary link, each with its
 breakdown as a caption: **Decklist** (the total, no "of at most N"); **Main Cards** = main-deck cards plus main-deck

@@ -4,15 +4,16 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion.cards.review import find_unreviewed
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.tags import PREFIXES
 from fab_sideboard_companion.engine.tags import (
-    TYPE_TAG_WORDS,
+    DROPPED_TYPE_WORDS,
     inferred_tags,
     is_play_keyword,
 )
-from tests.factories import make_card
+from tests.factories import make_card, warn_unreviewed
 
 if TYPE_CHECKING:
     from syrupy.assertion import SnapshotAssertion
@@ -99,6 +100,12 @@ def test_weapon_kind_and_hands_are_dropped() -> None:
     )
     tags = {t for t in inferred_tags(card) if t.startswith("type:")}
     assert tags == {"type:weapon"}
+
+
+def test_unreviewed_type_word_gives_a_tag() -> None:
+    card = make_card(types=frozenset({"action", "zorkword", "sword"}))
+    tags = {t for t in inferred_tags(card) if t.startswith("type:")}
+    assert tags == {"type:action", "type:zorkword"}
 
 
 def test_equipment_slot_is_kept() -> None:
@@ -198,33 +205,16 @@ def test_real_keywords_with_supertype_words_are_kept(slug: str) -> None:
     assert is_play_keyword(slug)
 
 
-KNOWN_DROPPED_TYPES = frozenset(
-    {
-        "1h", "2h", "affliction", "angel", "ash", "axe", "base", "book", "bow",
-        "brush", "cannon", "chi", "claw", "club", "cog", "construct", "dagger",
-        "demon", "dragon", "event", "fiddle", "figment", "flail", "gem",
-        "generic", "gun", "hammer", "hero", "high-seas", "invocation", "log",
-        "lute", "macro", "mercenary", "omens-of-the-third-age", "orb", "pistol",
-        "pit-fighter", "placeholder-card", "polearm", "rock",
-        "rosetta", "scepter", "scroll", "scythe", "shuriken", "song", "staff",
-        "sword", "token", "trap", "wrench", "young", "arrow", "evo",
-        # new in the vault data (2026-11-15): weapon kind, subtypes, set name
-        "shears", "zombie", "disease", "outbreak",
-    }
-)  # fmt: skip
-"""Type words of the pinned data that give no type tag (owner decision)."""
-
-
 @pytest.mark.slow
 def test_pinned_type_words_are_all_decided(pinned_card_db: CardDatabase) -> None:
-    """A new type word in a card-data update fails here until it is decided."""
+    """A new type word in a card-data update warns here until it is decided."""
     seen: set[str] = set()
     for card in pinned_card_db:
         seen |= card.types - card.classes - card.talents - card.named_heroes
-    stale = KNOWN_DROPPED_TYPES - seen
+    stale = DROPPED_TYPE_WORDS - seen
     assert not stale, f"not a plain type word in the data any more: {sorted(stale)}"
-    unknown = seen - TYPE_TAG_WORDS - KNOWN_DROPPED_TYPES
-    assert not unknown, f"decide these type words (tag or drop): {sorted(unknown)}"
+    terms = find_unreviewed((), pinned_card_db)
+    warn_unreviewed(terms)
 
 
 @pytest.mark.slow

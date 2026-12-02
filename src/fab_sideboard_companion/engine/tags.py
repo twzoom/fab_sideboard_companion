@@ -93,9 +93,34 @@ kinds (sword, bow), hand use (1h, 2h), other subtypes, ``generic``, ``young``,
 ``hero``, ``token``, set names and non-deck words (``macro``, ``event``). The one
 addition is a hero moniker the type line names (``Card.named_heroes``, e.g.
 ``type:scurv``). Classes and talents give ``class:`` / ``talent:`` tags instead.
-A new type word in the card data is dropped until the owner adds it here (a slow
-test fails on unknown words).
+A type word in neither this set nor ``DROPPED_TYPE_WORDS`` is unreviewed: it gives
+a tag until the owner decides it (owner decision 2026-12-01); ``cards/review.py``
+lists it after a fetch.
 """
+
+DROPPED_TYPE_WORDS = frozenset(
+    {
+        "1h", "2h", "affliction", "angel", "ash", "axe", "base", "book", "bow",
+        "brush", "cannon", "chi", "claw", "club", "cog", "construct", "dagger",
+        "demon", "dragon", "event", "fiddle", "figment", "flail", "gem",
+        "generic", "gun", "hammer", "hero", "high-seas", "invocation", "log",
+        "lute", "macro", "mercenary", "omens-of-the-third-age", "orb", "pistol",
+        "pit-fighter", "placeholder-card", "polearm", "rock",
+        "rosetta", "scepter", "scroll", "scythe", "shuriken", "song", "staff",
+        "sword", "token", "trap", "wrench", "young", "arrow", "evo",
+        "shears", "zombie", "disease", "outbreak",
+    }
+)  # fmt: skip
+"""Type words of the card data that give no type tag (owner decision)."""
+
+
+def unreviewed_type_words(card: Card) -> frozenset[str]:
+    """Return the card's type words the owner has not decided yet.
+
+    Classes, talents and hero monikers have their own tags.
+    """
+    plain = card.types - card.classes - card.talents - card.named_heroes
+    return plain - TYPE_TAG_WORDS - DROPPED_TYPE_WORDS
 
 
 def tag(prefix: str, value: str | int) -> str:
@@ -150,7 +175,8 @@ def inferred_tags(card: Card) -> frozenset[str]:
     * ``pitch:N``: ``pitch:0`` for pitchless (white) cards, up to ``pitch:4``.
     * ``cost:N`` and ``power:N``: only when the card has a number.
     * ``defense:N``, or ``defense:none`` for no, zero or variable defense.
-    * ``type:<slug>`` for the words in ``TYPE_TAG_WORDS`` and for hero monikers
+    * ``type:<slug>`` for the words in ``TYPE_TAG_WORDS``, unreviewed words
+      (``unreviewed_type_words``) and for hero monikers
       the type line names; ``class:<slug>`` and ``talent:<slug>`` from the
       card's classes and talents (both sides of a hybrid; none for generic).
     * ``kw:<slug>`` for play keywords (``is_play_keyword``); a numbered keyword
@@ -165,7 +191,10 @@ def inferred_tags(card: Card) -> frozenset[str]:
         tags.add(tag(DEFENSE, NO_DEFENSE))
     else:
         tags.add(tag(DEFENSE, card.defense))
-    tags.update(tag(TYPE, slug) for slug in card.types & TYPE_TAG_WORDS)
+    tags.update(
+        tag(TYPE, slug)
+        for slug in (card.types & TYPE_TAG_WORDS) | unreviewed_type_words(card)
+    )
     tags.update(tag(TYPE, slug) for slug in card.named_heroes)
     tags.update(tag(CLASS, slug) for slug in card.classes)
     tags.update(tag(TALENT, slug) for slug in card.talents)

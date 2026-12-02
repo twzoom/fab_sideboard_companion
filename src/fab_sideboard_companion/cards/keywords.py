@@ -17,8 +17,9 @@ Compounds split: ``Legendary Viserai Specialization`` gives ``legendary`` and
 and ``watery-grave`` (``COMPOUND_KEYWORDS``). Ability labels (``Action``, ``Once per Turn
 Instant``, ...), the ``Attack`` effect, inflected forms (``boosted``) and type
 words are not keywords: they are listed in ``NON_KEYWORDS`` after review. A
-bold term in neither list is dropped; a slow test fails on it so the owner
-decides (``tests/cards/test_keywords.py``).
+bold term in neither list is an unreviewed keyword (owner decision 2026-12-01):
+it counts until the owner decides, and ``cards/review.py`` lists it after a
+fetch.
 """
 
 import re
@@ -137,24 +138,29 @@ def is_keyword(slug: str) -> bool:
 def split_term(slug: str) -> list[str]:
     """Split a compound term: ``legendary-viserai-specialization`` -> both parts.
 
-    A ``Legendary`` prefix in front of another keyword splits off; the terms in
-    ``COMPOUND_KEYWORDS`` give their keywords.
+    A ``Legendary`` prefix in front of another keyword splits off, also in front
+    of an unreviewed term (so ``Card.legendary`` holds before the owner decides
+    it); the terms in ``COMPOUND_KEYWORDS`` give their keywords.
     """
     if slug in COMPOUND_KEYWORDS:
         return list(COMPOUND_KEYWORDS[slug])
     rest = slug.removeprefix(_LEGENDARY_PREFIX)
-    if rest != slug and is_keyword(rest):
+    if rest != slug and rest and rest not in NON_KEYWORDS:
         return ["legendary", rest]
     return [slug]
 
 
 def parse_keywords(text: str) -> frozenset[str]:
-    """Return every known keyword among the bold terms of ``text``."""
+    """Return the keywords among the bold terms of ``text``.
+
+    Known keywords and unreviewed terms (``unknown_terms``) count; only the
+    reviewed ``NON_KEYWORDS`` do not.
+    """
     return frozenset(
         part
         for term in bold_terms(text)
         for part in split_term(term)
-        if is_keyword(part)
+        if part not in NON_KEYWORDS
     )
 
 

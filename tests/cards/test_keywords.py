@@ -15,7 +15,9 @@ from fab_sideboard_companion.cards.keywords import (
     parse_keywords,
     unknown_terms,
 )
+from fab_sideboard_companion.cards.review import UnreviewedTerms
 from fab_sideboard_companion.domain.cards import to_slug
+from tests.factories import warn_unreviewed
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.schema import RawCard
@@ -103,12 +105,18 @@ def test_compounds_split() -> None:
         "legendary",
         "watery-grave",
     }
-    assert parse_keywords("**Legendary Nonsense**") == set()
+    assert parse_keywords("**Legendary Nonsense**") == {"legendary", "nonsense"}
+
+
+def test_unreviewed_terms_count_as_keywords() -> None:
+    assert parse_keywords("**Frobnicate** a card. **Action** **Boosted**") == {
+        "frobnicate"
+    }
 
 
 def test_unknown_terms() -> None:
     text = "**Go again**{br}**Action** -- **Frobnicate** a card. **Legendary Zap**"
-    assert unknown_terms(text) == {"frobnicate", "legendary-zap"}
+    assert unknown_terms(text) == {"frobnicate", "zap"}
 
 
 def test_vocabulary_is_consistent() -> None:
@@ -126,7 +134,7 @@ def test_vocabulary_is_consistent() -> None:
 def test_real_bold_terms_are_all_decided(
     downloaded_raw_cards: tuple[RawCard, ...],
 ) -> None:
-    """A new bold term in the card data fails here until the owner decides it.
+    """A new bold term in the card data warns here until the owner decides it.
 
     Decide it as a keyword (``KEYWORDS``) or not (``NON_KEYWORDS``).
     """
@@ -137,4 +145,4 @@ def test_real_bold_terms_are_all_decided(
                 continue
             for term in unknown_terms(face.textbox):
                 unknown.setdefault(term, face.name)
-    assert not unknown, f"decide these bold terms (keyword or not): {unknown}"
+    warn_unreviewed(UnreviewedTerms(keywords={k: (v,) for k, v in unknown.items()}))

@@ -220,7 +220,12 @@ def split_by_release(
 
 
 def status_reasons(result: MatchupResult) -> tuple[str, ...]:
-    """Return why a matchup needs attention, only the non-zero parts, in order."""
+    """Return why a matchup needs attention, only the non-zero parts, in order.
+
+    An archived matchup needs none (its hero-legality Error is why it is archived).
+    """
+    if result.status is MatchupStatus.ARCHIVED:
+        return ()
     errors = sum(f.level is FlagLevel.ERROR for f in result.open_flags)
     warnings = sum(f.level is FlagLevel.WARNING for f in result.open_flags)
     reasons: list[str] = []
@@ -294,13 +299,30 @@ def list_row(
 
 
 @dataclass(frozen=True)
+class ArchivedRow:
+    """A row of the Archived list (#33): ``reason`` is computed live."""
+
+    hero: str
+    label: str
+    reason: str
+
+
+@dataclass(frozen=True)
 class MatchupsTabView:
-    """Everything the Matchups tab shows; ``message`` replaces the list."""
+    """Everything the Matchups tab shows; ``message`` replaces the list.
+
+    ``suggested`` are the new heroes offered (#33); ``archive_notices`` and
+    ``restore_notices`` are display lines until dismissed.
+    """
 
     rows: tuple[MatchupRowView, ...] = ()
     not_started: tuple[HeroEntry, ...] = ()
     unreleased: tuple[UnreleasedHero, ...] = ()
     message: str | None = None
+    suggested: tuple[HeroEntry, ...] = ()
+    archived: tuple[ArchivedRow, ...] = ()
+    archive_notices: tuple[str, ...] = ()
+    restore_notices: tuple[str, ...] = ()
 
     @property
     def not_started_names(self) -> tuple[str, ...]:
@@ -309,8 +331,8 @@ class MatchupsTabView:
 
     @property
     def counts(self) -> Mapping[MatchupStatus, int]:
-        """Return the number of rows per status (every status present)."""
-        counts = dict.fromkeys(MatchupStatus, 0)
+        """Return the number of rows per listed status (never Archived)."""
+        counts = dict.fromkeys((MatchupStatus.READY, MatchupStatus.NEEDS_ATTENTION), 0)
         for row in self.rows:
             counts[row.status] += 1
         return counts
@@ -459,6 +481,8 @@ class MatchupPageView:
     full_name: str | None = None
     """The caption under the title; ``None`` when the label is the full name."""
     status: MatchupStatus | None = None
+    archived_reason: str | None = None
+    """Why the matchup is archived (live), ``None`` when it is not."""
     reasons: tuple[str, ...] = ()
     turn_order: TurnOrder | None = None
     deck_turn_default: TurnOrder = TurnOrder.FIRST

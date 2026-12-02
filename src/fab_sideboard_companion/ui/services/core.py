@@ -238,11 +238,12 @@ def pending_card_update() -> card_update_views.CardUpdateView | None:
 def take_quiet_card_update() -> str | None:
     """Forget a pending summary without newly flagged decks; return its toast.
 
-    ``None`` when there is no summary or it names a flagged deck (it stays).
+    ``None`` when there is no summary or it names a flagged deck or an archived
+    or restored matchup (it stays).
     """
     with _session() as session:
         summary = card_update.pending_summary(session)
-        if summary is None or summary.flagged:
+        if summary is None or summary.flagged or summary.has_lifecycle:
             return None
         card_update.dismiss_summary(session)
         session.commit()

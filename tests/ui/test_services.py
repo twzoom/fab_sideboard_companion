@@ -23,6 +23,7 @@ from fab_sideboard_companion.cards.database import (
     card_data_version,
     hash_file_content,
 )
+from fab_sideboard_companion.changes.card_update import CardUpdateSummary, MovedDeck
 from fab_sideboard_companion.changes.matchup_import import MatchupImportError
 from fab_sideboard_companion.changes.sync_stage import (
     FormatNeededError,
@@ -39,6 +40,7 @@ from fab_sideboard_companion.domain.enums import (
     FlagLevel,
     Format,
     MatchupStatus,
+    NoticeKind,
     PdfSplitMode,
     Pitch,
     PitchDisplay,
@@ -2534,3 +2536,81 @@ def test_card_database_applies_overrides(overridden_data: str) -> None:
 
 def test_old_card_data_applies_overrides(overridden_data: str) -> None:
     assert services.load_old_card_data(overridden_data).get(SINK).banned[Format.CC]
+
+
+def test_archived_rows_not_counted(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    services.create_matchup(clean_deck, DORI_NAME)
+    key = CardKey(BRAVO_NAME)
+    with get_session(clean_library.engine) as session:
+        deck = repo.get_deck(session, clean_deck)
+        plans.set_archived(session, deck, key, archived=True)
+        plans.add_notices(session, deck, NoticeKind.ARCHIVED, [key])
+        plans.add_notices(session, deck, NoticeKind.SUGGESTED, [CardKey("Nobody")])
+        session.commit()
+    view = services.matchups_tab(clean_deck)
+    assert view is not None
+    assert [row.hero for row in view.rows] == [DORI_NAME]
+    assert sum(view.counts.values()) == 1
+    assert [row.hero for row in view.archived] == [BRAVO_NAME]
+    assert view.archived[0].reason == "archived"  # no live reason: legal here
+    assert view.suggested == ()  # a suggestion for a hero that isn't open drops
+    services.dismiss_matchup_notices(clean_deck)
+    after = services.matchups_tab(clean_deck)
+    assert after is not None
+    assert after.archive_notices == ()
+
+
+def test_archived_page_names_why_and_needs_no_attention(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    with get_session(clean_library.engine) as session:
+        deck = repo.get_deck(session, clean_deck)
+        plans.set_archived(session, deck, CardKey(BRAVO_NAME), archived=True)
+        session.commit()
+    page = services.matchup_page(clean_deck, BRAVO_NAME)
+    assert page is not None
+    assert page.status is MatchupStatus.ARCHIVED
+    assert page.archived_reason == "archived"
+    assert page.reasons == ()
+    services.create_matchup(clean_deck, DORI_NAME)
+    live = services.matchup_page(clean_deck, DORI_NAME)
+    assert live is not None
+    assert live.archived_reason is None
+
+
+def test_archive_notice_keeps_the_summary_from_fading(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    summary = CardUpdateSummary(
+        from_version="v1",
+        to_version="v2",
+        cards=None,
+        moved=(clean_deck,),
+        unflagged_decks=(MovedDeck(deck_id=clean_deck, name="D", archived=("X",)),),
+    )
+    with get_session(clean_library.engine) as session:
+        repo.set_card_update_summary(session, summary.model_dump_json())
+        session.commit()
+    assert services.take_quiet_card_update() is None
+    assert services.pending_card_update() is not None
+
+
+def test_create_selected_clears_the_suggestion_but_one_create_does_not(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    with get_session(clean_library.engine) as session:
+        deck = repo.get_deck(session, clean_deck)
+        plans.add_notices(session, deck, NoticeKind.SUGGESTED, [CardKey(DORI_NAME)])
+        session.commit()
+    services.create_matchup(clean_deck, BRAVO_NAME)  # an unrelated single create
+    view = services.matchups_tab(clean_deck)
+    assert view is not None
+    assert [entry.hero for entry in view.suggested] == [DORI_NAME]
+    assert services.create_selected(clean_deck, [BRAVO_NAME]) == []  # has one already
+    after = services.matchups_tab(clean_deck)
+    assert after is not None
+    assert after.suggested == ()  # Create selected clears the whole suggestion

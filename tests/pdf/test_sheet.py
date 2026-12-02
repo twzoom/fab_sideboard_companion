@@ -399,3 +399,22 @@ def test_gone_hero_is_left_out(cards: CardDatabase) -> None:
     assert left_out(results, fmt=Format.CC, cards=legal) == (
         LeftOut("Gone Hero", NOT_IN_CARD_DATA),
     )
+
+
+def test_archived_not_printed() -> None:
+    hero = make_card("Archived Hero", Pitch.WHITE, types=frozenset({"hero"}))
+    db = CardDatabase({hero.key: hero})
+    found = [
+        result(Matchup(hero=hero.key, archived=True), status=MatchupStatus.ARCHIVED)
+    ]
+    options = {"fmt": Format.CC, "deck_default": TurnOrder.FIRST, "cards": db}
+    assert build_sheets(found, **options) == ()
+    assert left_out(found, fmt=Format.CC, cards=db) == ()
+
+
+def test_restored_matchup_prints_again() -> None:
+    hero = make_card("Back Again", Pitch.WHITE, types=frozenset({"hero"}))
+    db = CardDatabase({hero.key: hero})
+    found = [result(Matchup(hero=hero.key))]
+    options = {"fmt": Format.CC, "deck_default": TurnOrder.FIRST, "cards": db}
+    assert [s.hero for s in build_sheets(found, **options)] == ["Back Again"]

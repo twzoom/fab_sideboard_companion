@@ -6,9 +6,10 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion.cards.database import (
     UnknownCardError,
 )
+from fab_sideboard_companion.changes import matchup_lifecycle
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckListError
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.enums import NoticeKind
 from fab_sideboard_companion.domain.rules import RulePair
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.formats.rules import rules_for
@@ -21,6 +22,7 @@ from fab_sideboard_companion.store.resolution import (
 from fab_sideboard_companion.ui import (
     matchup_views,
 )
+from fab_sideboard_companion.ui.models import format_title
 from fab_sideboard_companion.ui.services.core import _cards, _session, today
 from fab_sideboard_companion.ui.services.importing import deck_format
 from fab_sideboard_companion.ui.services.pdf_export import _hero_namer
@@ -31,9 +33,13 @@ if TYPE_CHECKING:
 
     from sqlmodel import Session
 
+    from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.domain.cards import Card
     from fab_sideboard_companion.domain.enums import (
         TurnOrder,
     )
+    from fab_sideboard_companion.domain.hero_names import HeroNamer
+    from fab_sideboard_companion.engine.deck_resolution import MatchupResult
     from fab_sideboard_companion.store.models import Deck
 
 
@@ -103,11 +109,47 @@ def create_matchup(deck_id: int, hero: str) -> None:
     """
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        key = CardKey(hero)
-        if key not in {c.key for c in not_started(session, deck_id, _cards())}:
+        made = matchup_lifecycle.create_matchups(
+            session, deck, [CardKey(hero)], _cards()
+        )
+        if not made:
             msg = f"{hero} is not a hero that can get a new matchup in this deck"
             raise ValueError(msg)
-        plans.create_matchup(session, deck, Matchup(hero=key))
+        session.commit()
+
+
+def create_selected(deck_id: int, heroes: list[str]) -> list[str]:
+    """Create empty matchups for the chosen new heroes; return those created.
+
+    A hero that got a matchup since is skipped. Clears the deck's suggestion.
+
+    Raises:
+        ValueError: a hero is not legal in the deck's format.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        made = matchup_lifecycle.create_matchups(
+            session, deck, [CardKey(name) for name in heroes], _cards()
+        )
+        matchup_lifecycle.skip_suggestion(session, deck)
+        session.commit()
+    return [key.name for key in made]
+
+
+def skip_suggestion(deck_id: int) -> None:
+    """Forget the deck's new-hero suggestion (the heroes stay Not started)."""
+    with _session() as session:
+        matchup_lifecycle.skip_suggestion(session, repo.get_deck(session, deck_id))
+        session.commit()
+
+
+def dismiss_matchup_notices(deck_id: int) -> None:
+    """Forget the deck's archived and restored notices."""
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        plans.delete_notices(session, deck, (NoticeKind.ARCHIVED, NoticeKind.RESTORED))
         session.commit()
 
 
@@ -315,16 +357,82 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
                         result, default, namer.label(result.matchup.hero.name)
                     )
                     for result in results
+                    if not result.matchup.archived
                 ),
                 key=lambda row: namer.sort_key(row.hero),
             )
         )
+        open_heroes = not_started(session, deck_id, cards)
         released, unreleased = matchup_views.split_by_release(
-            not_started(session, deck_id, cards), today(), namer
+            open_heroes, today(), namer
         )
         if not repo.get_show_unreleased(session):
             unreleased = ()
-    return matchup_views.MatchupsTabView(rows, released, unreleased)
+        suggested = _suggested(session, deck, open_heroes, namer)
+        archived = _archived_rows(results, deck, cards, namer)
+        archive_notices, restore_notices = _notices(
+            session, deck, results, archived, namer
+        )
+    return matchup_views.MatchupsTabView(
+        rows,
+        released,
+        unreleased,
+        suggested=suggested,
+        archived=archived,
+        archive_notices=archive_notices,
+        restore_notices=restore_notices,
+    )
+
+
+def _suggested(
+    session: Session, deck: Deck, open_heroes: list[Card], namer: HeroNamer
+) -> tuple[matchup_views.HeroEntry, ...]:
+    """Return the suggested heroes still open and released (stale ones drop)."""
+    noticed = set(plans.list_notices(session, deck, NoticeKind.SUGGESTED))
+    released, _ = matchup_views.split_by_release(
+        (card for card in open_heroes if card.key in noticed), today(), namer
+    )
+    return released
+
+
+def _archived_rows(
+    results: list[MatchupResult], deck: Deck, cards: CardDatabase, namer: HeroNamer
+) -> tuple[matchup_views.ArchivedRow, ...]:
+    rows = [
+        matchup_views.ArchivedRow(
+            result.matchup.hero.name,
+            namer.label(result.matchup.hero.name),
+            matchup_lifecycle.archive_reason(cards, result.matchup.hero, deck)
+            or "archived",
+        )
+        for result in results
+        if result.matchup.archived
+    ]
+    return tuple(sorted(rows, key=lambda row: namer.sort_key(row.hero)))
+
+
+def _notices(
+    session: Session,
+    deck: Deck,
+    results: list[MatchupResult],
+    archived: tuple[matchup_views.ArchivedRow, ...],
+    namer: HeroNamer,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Return the archived and restored notice lines that still hold."""
+    reasons = {row.hero: row.reason for row in archived}
+    live = {r.matchup.hero.name for r in results if not r.matchup.archived}
+    gone = [
+        f"{namer.label(key.name)}: {reasons[key.name]}"
+        for key in plans.list_notices(session, deck, NoticeKind.ARCHIVED)
+        if key.name in reasons
+    ]
+    back = [
+        f"{namer.label(key.name)} is legal in {format_title(deck.format)} again; "
+        "its matchup is back."
+        for key in plans.list_notices(session, deck, NoticeKind.RESTORED)
+        if key.name in live
+    ]
+    return tuple(gone), tuple(back)
 
 
 def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | None:
@@ -362,6 +470,11 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
         except DeckListError, UnknownCardError, repo.NoDeckVersionError:
             return None
         pair_acks = plans.load_pair_acks(session, deck)
+        archived_reason = (
+            matchup_lifecycle.archive_reason(cards, key, deck) or "archived"
+            if result.matchup.archived
+            else None
+        )
         fat_deck_option = rules_for(deck.format).allows_fat_deck
     matchup = result.matchup
     return matchup_views.MatchupPageView(
@@ -370,6 +483,7 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
         label=shown,
         full_name=full_name,
         status=result.status,
+        archived_reason=archived_reason,
         reasons=matchup_views.status_reasons(result),
         turn_order=matchup.turn_order,
         deck_turn_default=default,

@@ -17,6 +17,11 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from fab_sideboard_companion.cards.database import CardDataError, UnknownCardError
 from fab_sideboard_companion.cards.legality import LegalityError
 from fab_sideboard_companion.changes.change_log import CardDataEntry, add_entry
+from fab_sideboard_companion.changes.matchup_lifecycle import (
+    Lifecycle,
+    suggest_new_heroes,
+    sync_archive,
+)
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.enums import FlagLevel, Format, MatchupStatus
@@ -106,6 +111,8 @@ class FlaggedDeck(_Stored):
     """Errors first."""
     not_ready: tuple[str, ...] = ()
     reason: str | None = None
+    archived: tuple[str, ...] = ()
+    restored: tuple[str, ...] = ()
 
 
 class MovedDeck(_Stored):
@@ -113,6 +120,10 @@ class MovedDeck(_Stored):
 
     deck_id: int
     name: str
+    archived: tuple[str, ...] = ()
+    """Heroes whose matchup the update archived (#33)."""
+    restored: tuple[str, ...] = ()
+    """Heroes whose matchup the update restored (#33)."""
 
 
 class CardUpdateSummary(_Stored):
@@ -137,7 +148,21 @@ class CardUpdateSummary(_Stored):
     @property
     def unflagged(self) -> tuple[str, ...]:
         """The names of the moved decks with nothing new, sorted."""
-        return tuple(sorted(deck.name for deck in self.unflagged_decks))
+        return tuple(
+            sorted(
+                deck.name
+                for deck in self.unflagged_decks
+                if not (deck.archived or deck.restored)
+            )
+        )
+
+    @property
+    def has_lifecycle(self) -> bool:
+        """Whether any deck had a matchup archived or restored (never quiet)."""
+        return any(
+            deck.archived or deck.restored
+            for deck in (*self.flagged, *self.unflagged_decks)
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -241,7 +266,11 @@ def _deck_state(
 
 
 def _newly_flagged(
-    deck_id: int, name: str, old: _DeckState | None, new: _DeckState
+    deck_id: int,
+    name: str,
+    old: _DeckState | None,
+    new: _DeckState,
+    lifecycle: Lifecycle,
 ) -> FlaggedDeck | None:
     """Return what ``new`` has that ``old`` (None: unknown) did not, if anything."""
     had = set() if old is None else {flag.fingerprint for flag in old.checks}
@@ -251,26 +280,61 @@ def _newly_flagged(
         if flag.level is not FlagLevel.INFO and flag.fingerprint not in had
     )
     ready = () if old is None else old.ready
-    not_ready = tuple(hero.name for hero in ready if hero not in new.ready)
+    gone = set(lifecycle.archived)
+    not_ready = tuple(
+        hero.name for hero in ready if hero not in new.ready and hero not in gone
+    )
     new_reason = old is None or old.reason is None
     reason = new.reason if new_reason else None
     if not flags and not not_ready and reason is None:
         return None
     return FlaggedDeck(
-        deck_id=deck_id, name=name, flags=flags, not_ready=not_ready, reason=reason
+        deck_id=deck_id,
+        name=name,
+        flags=flags,
+        not_ready=not_ready,
+        reason=reason,
+        archived=_names(lifecycle.archived),
+        restored=_names(lifecycle.restored),
     )
+
+
+def _names(keys: tuple[CardKey, ...]) -> tuple[str, ...]:
+    return tuple(key.name for key in keys)
+
+
+def _cancel(
+    earlier: tuple[tuple[str, ...], tuple[str, ...]],
+    later: tuple[tuple[str, ...], tuple[str, ...]],
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Merge (archived, restored) of two updates: opposite moves cancel out."""
+    archived = (set(earlier[0]) | set(later[0])) - set(later[1]) - set(earlier[1])
+    restored = (set(earlier[1]) | set(later[1])) - set(later[0]) - set(earlier[0])
+    return tuple(sorted(archived)), tuple(sorted(restored))
 
 
 def _combine(earlier: FlaggedDeck, later: FlaggedDeck) -> FlaggedDeck:
     """Return ``later`` with everything ``earlier`` listed too (owner, #80)."""
     flags = dict.fromkeys((*later.flags, *earlier.flags))
+    archived, restored = _cancel(
+        (earlier.archived, earlier.restored), (later.archived, later.restored)
+    )
     return later.model_copy(
         update={
+            "archived": archived,
+            "restored": restored,
             "flags": tuple(sorted(flags, key=lambda f: f.level is not FlagLevel.ERROR)),
             "not_ready": tuple(sorted({*earlier.not_ready, *later.not_ready})),
             "reason": later.reason or earlier.reason,
         }
     )
+
+
+def _cancelled(earlier: MovedDeck, later: MovedDeck) -> MovedDeck:
+    archived, restored = _cancel(
+        (earlier.archived, earlier.restored), (later.archived, later.restored)
+    )
+    return later.model_copy(update={"archived": archived, "restored": restored})
 
 
 def _merge(earlier: CardUpdateSummary, later: CardUpdateSummary) -> CardUpdateSummary:
@@ -280,7 +344,9 @@ def _merge(earlier: CardUpdateSummary, later: CardUpdateSummary) -> CardUpdateSu
         newer = flagged.get(deck.deck_id)
         flagged[deck.deck_id] = deck if newer is None else _combine(deck, newer)
     unflagged = {deck.deck_id: deck for deck in earlier.unflagged_decks}
-    unflagged |= {deck.deck_id: deck for deck in later.unflagged_decks}
+    for deck in later.unflagged_decks:
+        before = unflagged.get(deck.deck_id)
+        unflagged[deck.deck_id] = deck if before is None else _cancelled(before, deck)
     return later.model_copy(
         update={
             "from_version": earlier.from_version,
@@ -322,40 +388,62 @@ def _old_loader(
     return old_data
 
 
+@dataclass(frozen=True, slots=True)
+class _Update:
+    """The card data being applied and what it is compared with."""
+
+    new: CardDatabase
+    old_data: Callable[[str], CardDatabase | None]
+    today: dt.date
+    new_heroes: frozenset[CardKey]
+
+
 def _move_decks(
-    session: Session,
-    decks: list[Deck],
-    new: CardDatabase,
-    old_data: Callable[[str], CardDatabase | None],
-    today: dt.date,
+    session: Session, decks: list[Deck], update: _Update
 ) -> tuple[tuple[FlaggedDeck, ...], tuple[MovedDeck, ...]]:
-    """Move ``decks`` to ``new``; return those with something new and the rest."""
+    """Move ``decks`` to the update's data; return those with something new."""
+    new, old_data, today = update.new, update.old_data, update.today
+    new_heroes = update.new_heroes
     flagged: list[FlaggedDeck] = []
     unflagged: list[MovedDeck] = []
     for deck in decks:
         deck_id = _deck_id(deck)
         old = old_data(deck.card_db_version)
         before = None if old is None else _deck_state(session, deck, old, today)
-        after = _deck_state(session, deck, new, today)
         from_version = deck.card_db_version
+        lifecycle = sync_archive(session, deck, new)
+        suggest_new_heroes(session, deck, new_heroes, new, today)
+        after = _deck_state(session, deck, new, today)
         repo.set_card_db_version(session, deck, new.version or "")
-        found = _newly_flagged(deck_id, deck.name, before, after)
+        found = _newly_flagged(deck_id, deck.name, before, after, lifecycle)
         add_entry(
             session,
             deck,
             CardDataEntry(
                 from_version=from_version,
                 to_version=new.version or "",
-                lines=()
-                if found is None
-                else (
-                    _deck_line(found).strip(),
-                    *(flag.message for flag in found.flags),
+                lines=(
+                    *(
+                        ()
+                        if found is None
+                        else (
+                            _deck_line(found).strip(),
+                            *(flag.message for flag in found.flags),
+                        )
+                    ),
+                    *_lifecycle_lines(lifecycle),
                 ),
             ),
         )
         if found is None:
-            unflagged.append(MovedDeck(deck_id=deck_id, name=deck.name))
+            unflagged.append(
+                MovedDeck(
+                    deck_id=deck_id,
+                    name=deck.name,
+                    archived=_names(lifecycle.archived),
+                    restored=_names(lifecycle.restored),
+                )
+            )
         else:
             flagged.append(found)
     return tuple(flagged), tuple(unflagged)
@@ -398,8 +486,15 @@ def apply_card_data(
 
     old_data = _old_loader(new, load_old)
     moved = tuple(sorted(_deck_id(deck) for deck in decks))
-    flagged, unflagged = _move_decks(session, decks, new, old_data, today)
     compared = old_data(previous)
+    heroes = (
+        frozenset()
+        if compared is None
+        else frozenset(hero.key for hero in card_changes(compared, new).new_heroes)
+    )
+    flagged, unflagged = _move_decks(
+        session, decks, _Update(new, old_data, today, heroes)
+    )
     summary = CardUpdateSummary(
         from_version=previous,
         to_version=version,
@@ -478,6 +573,22 @@ def _card_lines(cards: CardChanges) -> list[str]:
     return lines
 
 
+def _lifecycle_lines(lifecycle: Lifecycle) -> tuple[str, ...]:
+    return lifecycle_lines(_names(lifecycle.archived), _names(lifecycle.restored))
+
+
+def lifecycle_lines(
+    archived: tuple[str, ...], restored: tuple[str, ...]
+) -> tuple[str, ...]:
+    """Return the archive and restore lines of one deck (empty when none)."""
+    lines: list[str] = []
+    if archived:
+        lines.append(f"Archived (no longer legal): {'; '.join(archived)}")
+    if restored:
+        lines.append(f"Restored (legal again): {'; '.join(restored)}")
+    return tuple(lines)
+
+
 def _deck_line(deck: FlaggedDeck) -> str:
     parts: list[str] = []
     for level in (FlagLevel.ERROR, FlagLevel.WARNING):
@@ -512,6 +623,11 @@ def summary_lines(summary: CardUpdateSummary) -> list[str]:
     if summary.flagged:
         body.append("Newly flagged decks:")
         body.extend(_deck_line(deck) for deck in summary.flagged)
+    for deck in (*summary.flagged, *summary.unflagged_decks):
+        body.extend(
+            f"  {deck.name}: {line}"
+            for line in lifecycle_lines(deck.archived, deck.restored)
+        )
     if summary.unflagged:
         body.append(f"{', '.join(summary.unflagged)}: nothing new.")
     return [header, *(body or ["Nothing else changed."])]
@@ -529,6 +645,7 @@ __all__ = [
     "apply_card_data",
     "card_changes",
     "dismiss_summary",
+    "lifecycle_lines",
     "pending_summary",
     "summary_lines",
 ]

@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Format, Pitch, TurnOrder
+from fab_sideboard_companion.domain.enums import Format, NoticeKind, Pitch, TurnOrder
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
@@ -47,12 +47,15 @@ from fab_sideboard_companion.store.plans import (
     MatchupNotFoundError,
     RuleNotFoundError,
     acknowledge_pair,
+    add_notices,
     add_rule_last,
     create_matchup,
     delete_matchup,
+    delete_notices,
     delete_rule,
     get_matchup,
     list_matchups,
+    list_notices,
     list_rules,
     load_pair_acks,
     load_stat_tags,
@@ -64,6 +67,7 @@ from fab_sideboard_companion.store.plans import (
     save_rule,
     save_stat_tags,
     save_tags,
+    set_archived,
     withdraw_pair,
 )
 from fab_sideboard_companion.store.repo import create_deck, delete_deck, get_deck
@@ -792,3 +796,38 @@ def test_rename_role_tag_renames_stat_entry(
     rename_role_tag(session, deck, " finisher ", " closer ")
     session.commit()
     assert load_stat_tags(session, deck) == ("core", "closer", "pitch:1")
+
+
+def test_archive_and_notices_keep_modified_at(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db, "Dash")
+    create_matchup(session, deck, Matchup(hero=KANO))
+    stamp = deck.modified_at
+    set_archived(session, deck, KANO, archived=True)
+    add_notices(session, deck, NoticeKind.ARCHIVED, [KANO])
+    add_notices(session, deck, NoticeKind.ARCHIVED, [KANO])  # idempotent
+    add_notices(session, deck, NoticeKind.SUGGESTED, [BRAVO])
+    assert deck.modified_at == stamp
+    matchup = get_matchup(session, deck, KANO)
+    assert matchup is not None
+    assert matchup.archived
+    assert list_notices(session, deck, NoticeKind.ARCHIVED) == [KANO]
+    assert list_notices(session, deck) == sorted([KANO, BRAVO])
+    delete_notices(session, deck, [NoticeKind.SUGGESTED])
+    assert list_notices(session, deck) == [KANO]
+    with pytest.raises(MatchupNotFoundError):
+        set_archived(session, deck, BRAVO, archived=True)
+
+
+def test_matchup_writers_drop_their_heroes_notices(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db, "Dash")
+    add_notices(session, deck, NoticeKind.SUGGESTED, [KANO, BRAVO])
+    create_matchup(session, deck, Matchup(hero=KANO))
+    assert list_notices(session, deck, NoticeKind.SUGGESTED) == [BRAVO]
+    add_notices(session, deck, NoticeKind.RESTORED, [KANO])
+    delete_matchup(session, deck, KANO)
+    assert list_notices(session, deck, NoticeKind.RESTORED) == []
+    assert list_notices(session, deck, NoticeKind.SUGGESTED) == [BRAVO]

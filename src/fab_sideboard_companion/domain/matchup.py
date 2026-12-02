@@ -3,9 +3,8 @@
 A ``Matchup`` holds stored intent only (spec "Core concepts & data model",
 "Matchup lifecycle"); the resolved configuration is computed, and so is the
 status (``engine.matchup.matchup_status``: Ready / Needs attention; Archived,
-the hero not legal in the deck's format, comes with M5; until then that hero is
-an error flag). The deck is not a field: the store links a
-matchup to its deck (#17). It is a frozen, strict pydantic model like ``Rule``:
+the hero not legal in the deck's format, is set from ``archived``). The deck is
+not a field: the store links a matchup to its deck (#17). It is a frozen, strict pydantic model like ``Rule``:
 every invalid value raises ``pydantic.ValidationError``; change one with
 ``replace``, never ``model_copy(update=...)``. There is no JSON form (#17
 stores tables).
@@ -76,8 +75,8 @@ class Matchup(BaseModel):
     for a matchup made by hand); a re-run of the import skips that name.
     ``import_warnings`` are the lines the import had to change (each becomes
     a WARNING flag, ``engine.matchup``); never cleared automatically.
-    ``archived`` is stored only; what sets and reads it is the automatic
-    archiving (#33).
+    ``archived`` is set and cleared by the card data update
+    (``changes.matchup_lifecycle``); an archived matchup is never printed.
     """
 
     model_config = MODEL_CONFIG

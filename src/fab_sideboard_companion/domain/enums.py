@@ -73,10 +73,12 @@ class TurnOrder(StrEnum):
 
 
 class MatchupStatus(StrEnum):
-    """The computed status of a matchup (Archived arrives with M5)."""
+    """The computed status of a matchup."""
 
     READY = "ready"
     NEEDS_ATTENTION = "needs_attention"
+    ARCHIVED = "archived"
+    """Set from ``Matchup.archived`` (hero left the format); never printed."""
 
 
 class PdfSplitMode(StrEnum):
@@ -118,3 +120,14 @@ class LogKind(StrEnum):
 
     SYNC = "sync"
     CARD_DATA = "card_data"
+
+
+class NoticeKind(StrEnum):
+    """What a deck's matchup notice says (#33)."""
+
+    SUGGESTED = "suggested"
+    """A new hero the deck could get a matchup against."""
+    ARCHIVED = "archived"
+    """The matchup was archived by a card data update."""
+    RESTORED = "restored"
+    """The matchup was restored by a card data update."""

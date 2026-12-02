@@ -145,3 +145,13 @@ def test_left_out_flags_on_every_result(cards: CardDatabase) -> None:
     results = resolve_deck(inputs, cards, today=TODAY)
     assert [r.matchup for r in results] == list(matchups)
     assert all(LEFT_OUT in tuple(r.resolved.config.flags) for r in results)
+
+
+def test_archived_status(cards: CardDatabase) -> None:
+    live = Matchup(hero=AURORA)
+    kept = live.replace(archived=True)
+    found = resolve_deck(deck_inputs(cards, kept), cards, today=TODAY)
+    assert [r.status for r in found] == [MatchupStatus.ARCHIVED]
+    (normal,) = resolve_deck(deck_inputs(cards, live), cards, today=TODAY)
+    assert normal.status is not MatchupStatus.ARCHIVED
+    assert found[0].resolved == normal.resolved

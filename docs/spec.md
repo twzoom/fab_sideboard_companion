@@ -118,8 +118,14 @@ either list never print on the PDF.
 
 * **New-hero suggestion:** when a card-database update makes new heroes legal, the tool offers to create their matchups
   in one click. Heroes you skip stay in Not started, or in Unreleased until their release date.
-* Until automatic archiving (M5), a matchup against a hero not legal or banned in the deck's format is Needs
-  attention with that error and is left off the PDF.
+* A card data update archives the matchups whose hero is no longer legal or is banned in the deck's format and restores
+  archived ones whose hero is legal again (#33): the deck's Matchups tab shows a dismissible notice and the update
+  summary lists them; an Archived (n) list holds them (Open; delete from the matchup page). Their rules stay and a
+  sync review leaves them alone. A matchup that becomes illegal any other way (import, deck format change) is Needs
+  attention with that error and is left off the PDF until the next card data update; a matchup archived when its
+  hero was illegal stays archived after a deck format change until then.
+* The new-hero suggestion is per deck: a banner on the Matchups tab lists the released new heroes legal in the deck's
+  format (all ticked) with "Create selected" and "Skip"; it stays until used or skipped.
 * A deck card missing from the card data (or no longer fitting its zone) is left out of the decklist and is an Error on
   the deck and on every matchup of the deck; it returns by itself if the card data has it again. A matchup whose
   opponent hero is missing from the card data has that Error, resolves no changes, is Needs attention and is left off
@@ -674,7 +680,7 @@ review arrives in M5.
 | M1 Foundations     | Pinned card database, Fabrary deck import from the card list txt, the decklist registration pdf or both (main/sideboard inferred from the decklist registration pdf), deck store with migrations, CC decklist validation                                          | Decks load and validate                                                   |
 | M2 Matchups        | All rule types, tags and rankings, core lock, resolution, flags with acknowledge, turn order, statuses, one-time Fabrary matchup import (decklist registration pdf) as concrete swaps                                                                             | Plans can be built and checked in the UI                                  |
 | M3 PDF             | Full-notes and compact versions, shrink-to-fit                                                                                                                                                                                                                    | First tournament use                                                      |
-| M4 Silver Age      | SAGE and Living Legend format rules, copy limits and legality checks (an illegal hero's matchup is flagged)                                                                                                                                                       | SAGE and LL decks supported; archiving and season sit-outs arrive with M5 |
+| M4 Silver Age      | SAGE and Living Legend format rules, copy limits and legality checks (an illegal hero's matchup is flagged)                                                                                                                                                       | SAGE and LL decks supported; archiving and season sit-outs arrived with M5 (#33) |
 | M5 Change handling | Outcome-based review for syncs with Follow and Preserve, breaks and fixes, new-hero suggestions, automatic archiving for Living Legend, bans and SAGE season sit-outs, forked decks                                                                               | Deck edits and meta shifts are cheap                                      |
 | M6 Suggestions     | Rule suggestions from patterns (including after import), turn-order suggestions                                                                                                                                                                                   | Plans get smarter over time                                               |
 | v2                 | Meta data from fablazing to suggest opponent tags and sideboard inclusions; fabtcg.com import                                                                                                                                                                     |                                                                           |

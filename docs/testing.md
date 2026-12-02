@@ -34,12 +34,12 @@ uv run python scripts/check.py --full           # the whole project and the full
 | Option       | Effect                                                                                        |
 |--------------|-----------------------------------------------------------------------------------------------|
 | `--base REF` | Changed files are those since the merge base with `REF` (default `origin/main`).              |
-| `--no-fix`   | Only report: `ruff check` and `ruff format --check`, so no file is changed (for reviewers).   |
+| `--no-fix`   | With `--full`: `ruff check` and `ruff format --check`, so no file is changed (for reviewers). |
 | `--full`     | Ruff and typos on everything, pyrefly, the full suite in parallel with card data required.    |
 
-Changed files are the committed, staged, unstaged and untracked ones. The steps are ruff (only F401, F821 and F841, nothing
-fixed; `--full` runs all of ruff on the project, with fixes and format), pyrefly, typos and pytest on the selected test files, slow tests included (in parallel above 5 files). All
-steps run even after one fails. Each prints one summary line, plus the tool's output when it failed; the exit code
+Changed files are the committed, staged, unstaged and untracked ones. The steps are ruff (only F401, F821 and F841,
+nothing fixed; `--full` runs all of ruff on the project, with fixes and format), pyrefly, typos and pytest on the
+selected test files, slow tests included (in parallel above 5 files). All steps run even after one fails. Each prints one summary line, plus the tool's output when it failed; the exit code
 is 1 if a step failed (2 if git failed).
 
 Selected tests:
@@ -69,7 +69,7 @@ no symlinks on this system), card data installed, `FAB_REQUIRE_CARD_DATA=1`. Tim
 | `-n auto`, 5 runs in a row   | 12      | 123 to 146 s  |
 
 - **Worker count:** `-n auto` (12 here); no fixed count was measurably faster.
-- **Conflicts found:** none (8 green parallel runs): every test has its own `tmp_path` and `project_tmp` names are unique.
+- **Conflicts found:** none (8 green parallel runs): each test has its own `tmp_path`; `project_tmp` names are unique.
 - **Decision:** adopted: about a third of the serial time.
 
 The slowest tests are the PDF rendering ones (`tests/pdf/`); each takes longer when all workers are busy.

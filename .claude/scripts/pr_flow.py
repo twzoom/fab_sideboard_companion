@@ -720,7 +720,8 @@ def merged_ci_lines(root: Path) -> list[str]:
     """Report the CI result of the PRs merged since the last sweep; none when gh fails.
 
     The cutoff is kept in `SWEEP_STATE`; a PR whose run has not finished stays in the
-    window, so the next sweep reports it again.
+    window, so the next sweep reports it again, and so every PR merged after it (a
+    finished result may repeat until the older run completes).
     """
     state = root / SWEEP_STATE
     now = datetime.now(UTC).strftime(TIMESTAMP)
@@ -783,7 +784,7 @@ def _pr_ci_line(root: Path, pr: dict[str, Any]) -> str:
 
 
 def cmd_sweep(root: Path) -> str:
-    """Clean up every issue whose PR is merged (one line per issue); then the CI of PRs merged since the last sweep."""
+    """Clean up every issue whose PR is merged (one line per issue); then report their CI."""
     lines = []
     for number in issue_numbers(root):
         branches = issue_branches(root, number)

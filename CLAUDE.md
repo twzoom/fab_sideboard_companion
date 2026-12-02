@@ -10,7 +10,7 @@ One GitHub issue, worktree, PR and session per issue (`/clear` in between): `/is
 Fresh `reviewer` subagents review plans and branches; plans, reviews and mockups live in `.claude/plans/` and
 `.claude/mockups/` (local only). Issues are labeled `merge:auto` (`pr_flow.py ship` squash-merges
 after the local full suite; UI/PDF changes also need a `pr_flow.py checked` record, else relabeled) or `merge:manual`
-(the owner merges). `pr_flow.py sweep` reports main's CI.
+(the owner merges). `pr_flow.py sweep` reports the CI of PRs merged since the last sweep.
 
 ## Rules
 

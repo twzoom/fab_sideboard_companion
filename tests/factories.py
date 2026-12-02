@@ -1,9 +1,11 @@
 """Shared test factories and card data helpers."""
 
+import csv
 import datetime as dt
 import hashlib
 import json
 import os
+import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
@@ -17,6 +19,7 @@ from fab_sideboard_companion.cards.database import (
     card_data_version,
     hash_file_content,
 )
+from fab_sideboard_companion.cards.review import UnreviewedTerms, format_report
 from fab_sideboard_companion.cards.schema import load_raw_cards
 from fab_sideboard_companion.domain.cards import Card, CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
@@ -71,6 +74,44 @@ SAMPLE_CARDS_CSV = Path(__file__).parent / "fixtures" / "cards_sample.csv"
 
 REQUIRE_CARD_DATA = "FAB_REQUIRE_CARD_DATA"
 """Set to ``1`` to fail, not skip, tests that need the downloaded data (local)."""
+
+
+NEW_TERMS_CARD = "A Drop in the Ocean"
+"""The sample card that ``csv_with_new_terms`` gives new terms."""
+
+
+def csv_with_new_terms(path: Path) -> Path:
+    """Copy the sample CSV, giving one card a new type word, bold term and rarity."""
+    with SAMPLE_CARDS_CSV.open(encoding="utf-8", newline="") as source:
+        reader = csv.DictReader(source)
+        fields = reader.fieldnames or []
+        rows = list(reader)
+    for row in rows:
+        if row["face_1_name"] == NEW_TERMS_CARD:
+            row["rarity"] = "zzz-rarity"
+            for column in ("face_1_true_typebox", "face_1_typebox"):
+                row[column] += " Zorkword"
+            for column in ("face_1_true_textbox", "face_1_rules_text"):
+                row[column] += "{br}**Frobnicate** a card."
+    with path.open("w", encoding="utf-8", newline="") as target:
+        writer = csv.DictWriter(target, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+    return path
+
+
+def warn_unreviewed(terms: UnreviewedTerms) -> None:
+    """Warn about the terms the owner has not reviewed yet; silent when none.
+
+    A local run on new card data shows the warning, it does not fail
+    (``cards/review.py``).
+    """
+    if terms:
+        warnings.warn(
+            "unreviewed card-data terms:\n" + format_report(terms, limit=5),
+            UserWarning,
+            stacklevel=2,
+        )
 
 
 def no_card_data() -> NoReturn:

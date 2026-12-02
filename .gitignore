@@ -230,6 +230,7 @@ data/cards/VERSION
 # The products cache of scripts/fetch_cards.py and its temporary file
 /data/cards/products.json
 /data/cards/products.json.tmp
+/data/cards/unreviewed_terms.txt
 # Hand-edited legality overrides (local only; docs/card_data.md)
 /data/legality_overrides.toml
 # PyCharm: keep shared project files, ignore per-user state

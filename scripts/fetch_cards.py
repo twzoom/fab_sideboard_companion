@@ -31,6 +31,10 @@ The local legality override file (``cards/overrides.py``) is read before any
 download and applied whenever the data is loaded: a malformed file, or one that
 doesn't fit the new data, fails the fetch.
 
+Bold terms, type words and rarities the owner has not reviewed yet (``cards/review.py``)
+load with optimistic defaults; they are printed after the fetch (five cards per term)
+and written in full to ``data/cards/unreviewed_terms.txt``.
+
 After a successful fetch the data is applied to every deck of the deck library
 (``--db PATH``, else the app's database; ``--no-apply`` skips it) and the update
 summary is printed. Exit status: 0, 1 when the fetch failed (nothing changed),
@@ -46,7 +50,7 @@ import time
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 from urllib.parse import urlsplit
 
 import httpx
@@ -90,6 +94,12 @@ from fab_sideboard_companion.cards.products import (
     parse_products_page,
     release_dates,
     unlisted_products,
+)
+from fab_sideboard_companion.cards.review import (
+    TERMINAL_CARD_LIMIT,
+    UnreviewedTerms,
+    find_unreviewed,
+    format_report,
 )
 from fab_sideboard_companion.cards.schema import parse_raw_cards
 from fab_sideboard_companion.changes.card_update import apply_card_data, summary_lines
@@ -167,6 +177,18 @@ class KnownDates:
 
     today: dt.date
     earlier: Mapping[str, dt.date | None]
+
+
+REPORT_FILE = "unreviewed_terms.txt"
+"""The report of unreviewed terms in the cards folder (replaced by each fetch)."""
+
+
+class FetchResult(NamedTuple):
+    """What ``fetch`` installed: the version, its card count and unreviewed terms."""
+
+    version: str
+    count: int
+    unreviewed: UnreviewedTerms
 
 
 @dataclass(frozen=True)
@@ -531,12 +553,13 @@ def fetch(
     today: dt.date | None = None,
     sleep: Callable[[float], None] = time.sleep,
     options: FetchOptions | None = None,
-) -> tuple[str, int]:
-    """Download, check and install the card data; return its version and size.
+) -> FetchResult:
+    """Download, check and install the card data; return what was installed.
 
-    The size is the number of cards in the database. ``today`` defaults to
-    the local date; ``sleep`` waits between products pages. The products cache
-    is written only when everything else succeeded.
+    The size is the number of cards in the database; ``unreviewed`` the terms
+    the owner has not reviewed yet, also written in full to ``REPORT_FILE``.
+    ``today`` defaults to the local date; ``sleep`` waits between products
+    pages. The products cache is written only when everything else succeeded.
     """
     options = options or FetchOptions()
     overrides = options.overrides
@@ -584,7 +607,32 @@ def fetch(
             f"the products cache {cache} could not be written, so the next update "
             f"may take longer: {error}"
         )
-    return version, len(database)
+    unreviewed = find_unreviewed(raws, database)
+    _write_report(cards_dir / REPORT_FILE, unreviewed)
+    return FetchResult(version, len(database), unreviewed)
+
+
+def _write_report(path: Path, unreviewed: UnreviewedTerms) -> None:
+    """Replace the report file, or remove it when nothing is unreviewed."""
+    try:
+        if unreviewed:
+            _write_atomic(path, format_report(unreviewed).encode())
+        else:
+            path.unlink(missing_ok=True)
+    except OSError as error:
+        _notice(f"the report of unreviewed terms {path} could not be updated: {error}")
+
+
+def print_report(unreviewed: UnreviewedTerms) -> None:
+    """Print the unreviewed terms (capped), saying where the full list is."""
+    if not unreviewed:
+        return
+    sys.stdout.write(
+        "\nTerms of this card data you have not reviewed yet (they get the "
+        "optimistic defaults; add each to the code vocabularies, see "
+        f"docs/card_data.md; the full list is {CARDS_DIR / REPORT_FILE}):\n"
+        + format_report(unreviewed, TERMINAL_CARD_LIMIT)
+    )
 
 
 def apply_to_library(
@@ -652,7 +700,7 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         overrides = read_overrides()
-        version, count = fetch(
+        version, count, unreviewed = fetch(
             options=FetchOptions(overrides, full_products=args.full_products)
         )
     except (FetchError, OSError) as error:
@@ -660,9 +708,12 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     sys.stdout.write(f"{version}: {count} cards in {CARDS_DIR / version}\n")
     if args.no_apply:
+        print_report(unreviewed)
         return 0
     db_path = resolve_db_path(args.db)
-    return apply_to_library(version, CARDS_DIR, db_path, overrides)
+    status = apply_to_library(version, CARDS_DIR, db_path, overrides)
+    print_report(unreviewed)
+    return status
 
 
 if __name__ == "__main__":

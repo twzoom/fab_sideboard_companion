@@ -94,7 +94,7 @@ KNOWN_RARITIES = SAGE_RARITIES | frozenset(
         "fabled",
     }
 )
-"""Every rarity of the card data (2026-11-15); a slow test checks for new ones."""
+"""Every reviewed rarity (2026-11-15); a new one is not SAGE legal until reviewed."""
 
 PAGE_NAME_ALIASES: dict[str, str] = {
     "Briar, Warden of Thorn": "Briar, Warden of Thorns",

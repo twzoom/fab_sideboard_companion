@@ -71,8 +71,8 @@ MULTI_WORD_TYPES = (
 )
 """Type-line phrases that are one type word (``attack-reaction``).
 
-A new phrase shows up as unknown single type words in the slow type-word test
-(``tests/engine/test_inferred_tags.py``).
+A new phrase shows up as unreviewed single type words in the fetch report
+(``cards/review.py``).
 """
 
 PLACEHOLDER_PREFIX = "Placeholder "

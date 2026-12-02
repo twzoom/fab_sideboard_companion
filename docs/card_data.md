@@ -31,7 +31,8 @@ else fails the fetch (`FetchError`, exit status 1). The script parses the pages 
 - `data/cards/<version>/SHA256SUMS`, `<sha256>  <file>` for both files (`sha256sum` format, `DATA_FILES`
   order);
 - `data/cards/VERSION`, the version in use;
-- `data/cards/products.json`, the products cache (below).
+- `data/cards/products.json`, the products cache (below);
+- `data/cards/unreviewed_terms.txt`, the unreviewed terms (below); gitignored, replaced by each fetch.
 
 **Products cache** (#97): `data/cards/products.json` (gitignored, as is its temporary file `products.json.tmp`)
 holds the whole products list (`cards.products.ProductCache`: per product `id`, `updated_at`, `product_name`,
@@ -74,9 +75,8 @@ covered by the hand-made fixtures. Locally, `FAB_REQUIRE_CARD_DATA=1` makes the 
 skipping when the data is missing (use it for the full-suite run before a task's final commit). There is no
 degraded mode (owner decision 2026-11-15): when a page can't be fetched or read, or a name on it matches no
 card, the fetch fails and the data already on disk is kept and still loads.
-Slow tests on the real data check invariants, never exact counts; a new LSS release that brings an unknown
-type word, bold term or rarity turns them red on purpose when the owner fetches and runs the suite locally
-(decide with the owner). Tests use the fixtures
+Slow tests on the real data check invariants, never exact counts. A new LSS release that brings an unreviewed
+type word, bold term or rarity only makes them warn (see "Unreviewed terms" below). Tests use the fixtures
 `tests/fixtures/cards_sample.csv` (real English rows of about 70 cards) and
 `tests/fixtures/legality_sample.json` (hand-made lists for those cards, in `dump_legality_data`'s exact
 layout); both are `-text`.
@@ -172,7 +172,7 @@ also a keyword the card gives to other cards (`target attack gets **go again**`)
 - Markup quirks: spaces inside the markers (`**Blood Debt **`), an empty pair (`****`), a bold run starting
   with a space (`.** Go again**`). Terms are slugged after trimming.
 
-A slow test fails on any bold term in neither list (the owner decides). Compared with community v8.2.0
+A bold term in neither list is unreviewed (see "Unreviewed terms"). Compared with community v8.2.0
 the keyword sets differ on about 590 cards, mostly granted keywords (`go again` on 282 cards).
 
 ### Card kinds
@@ -325,8 +325,8 @@ Such an earlier version can't be loaded for a card update summary either, so tha
 - **Pooling:** the vault lists `Olé` (blue) under two ids; card ids with the same name + pitch pool their
   rarities and products, so they get one status.
 - **Back faces** take their fronts' status (`legality.combine`, the most permissive per format).
-- `KNOWN_RARITIES` lists every rarity of the card data; a slow test fails on a new one (the owner decides if
-  it is SAGE legal).
+- `KNOWN_RARITIES` lists every reviewed rarity; a rarity outside it is not SAGE legal until the owner reviews it
+  (see "Unreviewed terms").
 
 **Matching names:** a name on the pages matches a card name exactly, else loosely (`cards.names.loose_name`:
 case, accents, quotes, hyphens) when exactly one card name matches. `PAGE_NAME_ALIASES` fixes page typos:
@@ -419,3 +419,15 @@ living_legend = true      # optional: true | false
   card changes and counts every current flag of those decks as new.
 - In code only the app and the fetch script load it (`cards.overrides.load_default_overrides()`);
   `CardDatabase` loaders and `legality.decide` apply the `overrides` they are given.
+
+## Unreviewed terms (#32)
+
+A new bold term, type word or rarity never stops the data from loading or fails a test (owner decision
+2026-12-01). Until the owner reviews it, it gets an optimistic default: a bold term is a keyword (a `Legendary`
+prefix still splits off), a type word gives a `type:` tag. A new rarity is the exception: it stays not SAGE
+legal until reviewed. `cards/review.py` collects them with the cards they appear on; `fetch_cards.py` prints the list (five cards per term) after each fetch and writes
+all cards to `data/cards/unreviewed_terms.txt`, removed when nothing is unreviewed. The slow tests warn with the
+same list (`tests/factories.warn_unreviewed`). To review: add a bold term to `KEYWORDS` or `NON_KEYWORDS`, a type
+word to `TYPE_TAG_WORDS` or `DROPPED_TYPE_WORDS` (`engine/tags.py`), a rarity to `KNOWN_RARITIES` (and
+`SAGE_RARITIES` if it counts), and commit; other users get it with the next version. A multi-word type phrase
+(`MULTI_WORD_TYPES`) shows up as its single words.

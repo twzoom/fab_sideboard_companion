@@ -5,7 +5,7 @@ version error blocks the app with no sidebar), then the downloaded card data is
 loaded (missing data blocks it too) and applied to every deck (a failure blocks
 it too). Then it reads the pitch setting for this run, draws the sidebar, the
 card data update's summary (a toast instead when no deck is newly flagged) and
-the current screen. Screens reach the library only through ``ui/services.py``.
+the current screen. Screens reach the library only through ``ui/services/``.
 """
 
 import contextlib
@@ -19,6 +19,7 @@ from fab_sideboard_companion.ui import services, state
 from fab_sideboard_companion.ui.options import UsageError
 from fab_sideboard_companion.ui.screens import (
     card_update,
+    change_review,
     choice,
     deck,
     importing,
@@ -123,6 +124,17 @@ def _draw_pdf_export() -> None:
     pdf_export.draw(deck_id)
 
 
+def _draw_change_review() -> None:
+    """Draw the open deck's pending review; without a deck show the home page."""
+    deck_id = state.open_deck_id()
+    if deck_id is None:
+        state.drop_change_review_page()
+        state.go(Page.HOME)
+        deck.draw_home()
+        return
+    change_review.draw(deck_id)
+
+
 def _draw_page() -> None:
     """Draw the current screen in the main area."""
     match state.page():
@@ -138,6 +150,8 @@ def _draw_page() -> None:
             _draw_matchup()
         case Page.PDF_EXPORT:
             _draw_pdf_export()
+        case Page.CHANGE_REVIEW:
+            _draw_change_review()
         case Page.HERO_NICKNAMES:
             nicknames.draw()
         case Page.HOME:

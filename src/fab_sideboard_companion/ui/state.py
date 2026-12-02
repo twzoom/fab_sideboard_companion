@@ -43,6 +43,8 @@ class Page(StrEnum):
     """The page of one matchup of the open deck (#20)."""
     PDF_EXPORT = "pdf_export"
     """The PDF export page of the open deck (#23)."""
+    CHANGE_REVIEW = "change_review"
+    """The pending change review of the open deck (#30)."""
     HERO_NICKNAMES = "hero_nicknames"
     """The app-wide "Hero nicknames" page (#96)."""
 
@@ -133,6 +135,12 @@ PDF_ERROR = "pdf_error"
 """A refused export setting's message, shown once."""
 PDF_STATS_ERROR = "pdf_stats_error"
 """A refused statistic list change's message, shown once."""
+CHANGE_REVIEW_PREFIX = "cr_"
+"""Prefix of the change review's widget and state keys (dropped with the page)."""
+CHANGE_REVIEW_ERROR = "cr_error"
+"""A refused review action's message, shown once."""
+CHANGE_REVIEW_DISCARD = "cr_discarding"
+"""Set while the discard confirmation is shown."""
 NICKNAME_PAGE_PREFIX = "nick_"
 """Prefix of the nicknames page's widget and state keys (dropped with the page)."""
 NICKNAME_ERROR = "nick_error"
@@ -269,6 +277,7 @@ def open_deck(deck_id: int | None) -> None:
     drop_rule_editor()
     drop_matchup_page()
     drop_pdf_page()
+    drop_change_review_page()
     drop_nickname_page()
     for key in [k for k in st.session_state if str(k).startswith(_TAG_PREFIXES)]:
         st.session_state.pop(key, None)
@@ -324,6 +333,7 @@ def open_matchup(hero: str) -> None:
     """Show the page of the matchup against ``hero`` (a fresh page state)."""
     drop_matchup_page()
     drop_pdf_page()
+    drop_change_review_page()
     put(OPEN_MATCHUP, hero)
     go(Page.MATCHUP)
 
@@ -337,7 +347,20 @@ def drop_pdf_page() -> None:
 def open_export() -> None:
     """Show the PDF export page of the open deck (a fresh page state)."""
     drop_pdf_page()
+    drop_change_review_page()
     go(Page.PDF_EXPORT)
+
+
+def drop_change_review_page() -> None:
+    """Forget the change review page: every ``cr_`` key."""
+    for key in [k for k in st.session_state if str(k).startswith(CHANGE_REVIEW_PREFIX)]:
+        st.session_state.pop(key, None)
+
+
+def open_change_review() -> None:
+    """Show the pending change review of the open deck (a fresh page state)."""
+    drop_change_review_page()
+    go(Page.CHANGE_REVIEW)
 
 
 def drop_nickname_page() -> None:
@@ -407,6 +430,7 @@ def drop_flow() -> None:
     drop_rule_editor()
     drop_matchup_page()
     drop_pdf_page()
+    drop_change_review_page()
     drop_nickname_page()
 
 

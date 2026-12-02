@@ -170,11 +170,45 @@ def confirm(
         message = (
             f"Synced {result.deck_name}: no new version: the decklist is unchanged."
         )
+    if result.pending:
+        message = (
+            f"Saved for review: {result.deck_name} keeps its last approved state "
+            "until you apply the review."
+        )
     state.flash(Flash.SUCCESS, message)
     state.drop_flow()
     state.open_deck(result.deck_id)
     if result.is_new and parsed is not None and parsed.pdf and parsed.pdf.matchups:
         state.put(state.MATCHUP_OFFER, (result.deck_id, parsed))
+
+
+# --- Change review (#30) -------------------------------------------------------
+
+
+def apply_change_review(deck_id: int) -> None:
+    """Approve the deck's pending review and open the deck with a message."""
+    state.put(state.CHANGE_REVIEW_ERROR, None)
+    try:
+        result = services.apply_review(deck_id)
+    except SyncError as error:  # incl. ReviewIncompleteError, StaleSyncError
+        state.put(state.CHANGE_REVIEW_ERROR, str(error))
+        return
+    suffix = "a new version was saved" if result.version_added else "no new version"
+    state.flash(Flash.SUCCESS, f"Applied the review of {result.deck_name}: {suffix}.")
+    state.drop_change_review_page()
+    state.open_deck(deck_id)
+
+
+def discard_change_review(deck_id: int) -> None:
+    """Drop the deck's pending review and open the deck."""
+    try:
+        services.discard_review(deck_id)
+    except SyncError as error:
+        state.put(state.CHANGE_REVIEW_ERROR, str(error))
+        return
+    state.flash(Flash.INFO, "Review discarded: the deck stays as it was.")
+    state.drop_change_review_page()
+    state.open_deck(deck_id)
 
 
 def cancel() -> None:

@@ -1,4 +1,4 @@
-"""Plain data the screens draw: views built by ``ui/services.py``.
+"""Plain data the screens draw: views built by ``ui/services/``.
 
 The library's own types are used wherever they exist (``ParsedExports``,
 ``DeckChoice``, ``StagedSync``, ``DeckList``, ``NeedsChoice``, ``Flag``); the
@@ -89,11 +89,17 @@ class DeckSummary:
     modified_at: datetime
     modified: str
     """``modified_at`` as the picker shows it (``views.format_modified``)."""
+    review_pending: bool = False
+    """The deck has a staged sync waiting for its review (#30)."""
 
     @property
     def caption(self) -> str:
         """Return "Hero · Format" and, on a second line, "modified <time>"."""
-        return f"{self.hero} · {format_title(self.format)}  \nmodified {self.modified}"
+        pending = "  \n:orange-badge[review pending]" if self.review_pending else ""
+        return (
+            f"{self.hero} · {format_title(self.format)}  \nmodified {self.modified}"
+            f"{pending}"
+        )
 
 
 @dataclass(frozen=True)
@@ -281,6 +287,8 @@ class DeckView:
     equipment: EquipmentView | None = None
     problem: str | None = None
     """Set when the last version can't be read with the current card data."""
+    review_pending: bool = False
+    """A staged sync waits for its review (#30); a second sync is refused at confirm."""
 
 
 @dataclass(frozen=True)
@@ -315,6 +323,8 @@ class Confirmed:
     deck_name: str
     is_new: bool
     version_added: bool
+    pending: bool = False
+    """The sync was stored as a pending review, nothing of the deck changed."""
 
 
 # --- Matchup import (#18) -------------------------------------------------------

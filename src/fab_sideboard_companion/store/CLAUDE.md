@@ -91,9 +91,12 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
 - Pending review and change log (migration `0011`, `store/pending.py`): `pendingreviewrow` (one per deck, `stage_json`
   owned by `changes/review.py`), `pendingchoicerow` (hero + `cause_ref`), `pendingfixrow` (`rule_id` is plain text, no
   FK: a rule gone since the stage leaves the row unmatched), `changelogrow` (`summary_json` owned by
-  `changes/change_log.py`), `matchuprow.archived` (stored only until #33). `Choice`/`FixKind`/`LogKind` live in
+  `changes/change_log.py`), `matchuprow.archived` (#33). `Choice`/`FixKind`/`LogKind` live in
   `domain/enums.py`. None of these writers stamps `Deck.modified_at` (an exception like `set_card_db_version`); the
   clock is `repo.now()` (tests patch `repo._now`).
+- Matchup notices (migration `0012`, #33): `matchupnoticerow` (deck + `NoticeKind` suggested|archived|restored + hero
+  name, unique). `plans.add_notices/list_notices/delete_notices` and `plans.set_archived` do not stamp `modified_at`;
+  `create_matchup` drops the hero's suggestion, `delete_matchup` all its notices.
 - Cards the card data can't read: `repo.load_latest` leaves a stored card that is missing or no longer fits its zone
   out of the in-memory `DeckList` (`left_out`; an Error each, `left_out_flags`) and never changes the rows, so it
   returns with card data that has it. Use it (and `StoredDeckList.loadout_choice` for the saved choice) wherever a

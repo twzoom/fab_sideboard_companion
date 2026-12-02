@@ -5,8 +5,8 @@
 An opponent hero that is not legal or is banned in the format is an error
 (``engine.validate.MATCHUP_HERO_NOT_LEGAL``).
 ``open_flags`` applies the acknowledgments and ``matchup_status`` turns the
-open flags into Ready or Needs attention (Archived arrives with automatic
-archiving in M5).
+open flags into Ready or Needs attention (Archived comes from
+``Matchup.archived``, set in ``engine.deck_resolution``).
 
 Acknowledgments:
 

@@ -208,7 +208,13 @@ from fab_sideboard_companion.ui.services.matchups import (
     create_matchup as create_matchup,
 )
 from fab_sideboard_companion.ui.services.matchups import (
+    create_selected as create_selected,
+)
+from fab_sideboard_companion.ui.services.matchups import (
     delete_matchup as delete_matchup,
+)
+from fab_sideboard_companion.ui.services.matchups import (
+    dismiss_matchup_notices as dismiss_matchup_notices,
 )
 from fab_sideboard_companion.ui.services.matchups import (
     matchup_delete_impact as matchup_delete_impact,
@@ -236,6 +242,9 @@ from fab_sideboard_companion.ui.services.matchups import (
 )
 from fab_sideboard_companion.ui.services.matchups import (
     set_turn_order_default as set_turn_order_default,
+)
+from fab_sideboard_companion.ui.services.matchups import (
+    skip_suggestion as skip_suggestion,
 )
 from fab_sideboard_companion.ui.services.matchups import (
     withdraw_acknowledgment as withdraw_acknowledgment,

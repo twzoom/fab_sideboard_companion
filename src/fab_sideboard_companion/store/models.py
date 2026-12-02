@@ -313,7 +313,7 @@ class MatchupRow(SQLModel, table=True):
     """One matchup: an opponent hero (pitchless, so its name) of a deck.
 
     ``turn_order`` is None while unset. Notes are stored exactly as typed.
-    ``archived`` is stored only (its meaning is for #33, migration ``0011``).
+    ``archived`` is set by the card data update (#33, migration ``0011``).
     ``fabrary_name`` is the Fabrary matchup name it was imported from (None for
     a matchup made by hand; migration ``0006``).
     """

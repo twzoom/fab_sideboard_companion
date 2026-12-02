@@ -115,3 +115,9 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
   into the pending summary (oldest `from_version`, union of decks; a deck flagged by both gets all new flags,
   errors first, without duplicates, all "no longer Ready" heroes and the newer reason, else the earlier one); `pending_summary` drops deleted decks from its
   lists, not from `deck_count`. The summary is stored JSON: a changed model reads old values as none.
+- Lifecycle (`changes/matchup_lifecycle.py`, #33): `apply_card_data` runs per deck, after its `before` state and
+  before the move: `sync_archive` (archive/restore + `matchupnoticerow` notices; needs only card data), then
+  `suggest_new_heroes` (released new heroes from the comparison; none when the old data won't load), then `after`.
+  `not_ready` ignores heroes archived by this update. `MovedDeck`/`FlaggedDeck` carry `archived`/`restored`; a deck
+  with either keeps the summary (`has_lifecycle`; never quiet), and an archive then restore cancels in a merge.
+  The sync review drops archived matchups from the old inputs (`review._inputs`).

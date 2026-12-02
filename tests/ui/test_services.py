@@ -39,6 +39,7 @@ from fab_sideboard_companion.domain.enums import (
     FlagLevel,
     Format,
     MatchupStatus,
+    NoticeKind,
     PdfSplitMode,
     Pitch,
     PitchDisplay,
@@ -2534,3 +2535,28 @@ def test_card_database_applies_overrides(overridden_data: str) -> None:
 
 def test_old_card_data_applies_overrides(overridden_data: str) -> None:
     assert services.load_old_card_data(overridden_data).get(SINK).banned[Format.CC]
+
+
+def test_archived_rows_not_counted(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    services.create_matchup(clean_deck, DORI_NAME)
+    key = CardKey(BRAVO_NAME)
+    with get_session(clean_library.engine) as session:
+        deck = repo.get_deck(session, clean_deck)
+        plans.set_archived(session, deck, key, archived=True)
+        plans.add_notices(session, deck, NoticeKind.ARCHIVED, [key])
+        plans.add_notices(session, deck, NoticeKind.SUGGESTED, [CardKey("Nobody")])
+        session.commit()
+    view = services.matchups_tab(clean_deck)
+    assert view is not None
+    assert [row.hero for row in view.rows] == [DORI_NAME]
+    assert sum(view.counts.values()) == 1
+    assert [row.hero for row in view.archived] == [BRAVO_NAME]
+    assert view.archived[0].reason == "archived"  # no live reason: legal here
+    assert view.suggested == ()  # a suggestion for a hero that isn't open drops
+    services.dismiss_matchup_notices(clean_deck)
+    after = services.matchups_tab(clean_deck)
+    assert after is not None
+    assert after.archive_notices == ()

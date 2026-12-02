@@ -27,6 +27,66 @@ def _create(deck_id: int, hero: str) -> None:
     st.rerun()
 
 
+def _suggestion(deck_id: int, heroes: tuple[matchup_views.HeroEntry, ...]) -> None:
+    with st.container(border=True):
+        st.markdown("**New heroes**")
+        st.caption("The last card data update added heroes. Create their matchups?")
+        picked = [
+            entry.hero
+            for entry in heroes
+            if st.checkbox(
+                label(entry.label), value=True, key=f"mlist_suggest_{entry.hero}"
+            )
+        ]
+        create_col, skip_col, _ = st.columns([2, 1, 5])
+        if create_col.button(
+            f"Create selected ({len(picked)})",
+            key="mlist_suggest_create",
+            type="primary",
+            disabled=not picked,
+        ):
+            try:
+                services.create_selected(deck_id, picked)
+            except ValueError as error:
+                st.error(plain(str(error)))
+                return
+            st.rerun()
+        if skip_col.button("Skip", key="mlist_suggest_skip"):
+            services.skip_suggestion(deck_id)
+            st.rerun()
+
+
+def _bullets(lines: tuple[str, ...]) -> str:
+    return "\n".join(f"- {line_label(line)}" for line in lines)
+
+
+def _notices(deck_id: int, view: matchup_views.MatchupsTabView) -> None:
+    if not (view.archive_notices or view.restore_notices):
+        return
+    with st.container(border=True):
+        if view.archive_notices:
+            st.markdown("**Archived by the card data update**")
+            st.markdown(_bullets(view.archive_notices))
+        if view.restore_notices:
+            st.markdown("**Restored**")
+            st.markdown(_bullets(view.restore_notices))
+        if st.button("Dismiss", key="mlist_notice_dismiss"):
+            services.dismiss_matchup_notices(deck_id)
+            st.rerun()
+
+
+def _archived(rows: tuple[matchup_views.ArchivedRow, ...]) -> None:
+    with st.expander(f"Archived ({len(rows)})", expanded=False):
+        if not rows:
+            st.caption("No matchup is archived.")
+        for row in rows:
+            name_col, open_col = st.columns([7, 1], vertical_alignment="center")
+            name_col.markdown(f"**{label(row.label)}** {label(row.reason)}")
+            if open_col.button("Open", key=f"mlist_archived_open_{row.hero}"):
+                state.open_matchup(row.hero)
+                st.rerun()
+
+
 def _row(row: matchup_views.MatchupRowView) -> None:
     with st.container(border=True):
         hero_col, turn_col, changes_col, note_col, open_col = st.columns(
@@ -100,6 +160,11 @@ def draw(deck_id: int) -> None:
         st.caption("No matchups yet. Create one below.")
     for row in view.rows:
         _row(row)
+    _notices(deck_id, view)
+    if view.suggested:
+        _suggestion(deck_id, view.suggested)
     _not_started(deck_id, view.not_started)
     if view.unreleased:
         _unreleased(deck_id, view.unreleased)
+    if view.archived:
+        _archived(view.archived)

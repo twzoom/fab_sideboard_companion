@@ -294,13 +294,30 @@ def list_row(
 
 
 @dataclass(frozen=True)
+class ArchivedRow:
+    """A row of the Archived list (#33): ``reason`` is computed live."""
+
+    hero: str
+    label: str
+    reason: str
+
+
+@dataclass(frozen=True)
 class MatchupsTabView:
-    """Everything the Matchups tab shows; ``message`` replaces the list."""
+    """Everything the Matchups tab shows; ``message`` replaces the list.
+
+    ``suggested`` are the new heroes offered (#33); ``archive_notices`` and
+    ``restore_notices`` are display lines until dismissed.
+    """
 
     rows: tuple[MatchupRowView, ...] = ()
     not_started: tuple[HeroEntry, ...] = ()
     unreleased: tuple[UnreleasedHero, ...] = ()
     message: str | None = None
+    suggested: tuple[HeroEntry, ...] = ()
+    archived: tuple[ArchivedRow, ...] = ()
+    archive_notices: tuple[str, ...] = ()
+    restore_notices: tuple[str, ...] = ()
 
     @property
     def not_started_names(self) -> tuple[str, ...]:

@@ -32,6 +32,7 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import (
     Format,
+    NoticeKind,
     PdfSplitMode,
     Pitch,
     PitchDisplay,
@@ -4561,3 +4562,27 @@ def test_deck_with_a_missing_card_is_usable(
     app.button(key=f"mlist_open_{BRAVO_NAME}").click().run()
     assert not app.exception, app.exception
     assert any("not in the card data sample-2" in e.value for e in app.error)
+
+
+def test_suggestion_banner_creates_selected_heroes(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    with get_session(get_engine(resolve_db_path())) as session:
+        deck = repo.get_deck(session, deck_id)
+        plans.add_notices(
+            session,
+            deck,
+            NoticeKind.SUGGESTED,
+            [CardKey(DORI_NAME), CardKey(GRAVY_NAME)],
+        )
+        session.commit()
+    app = open_deck(deck_id)
+    assert "mlist_suggest_create" in {b.key for b in app.main.button}
+    app.checkbox(key=f"mlist_suggest_{GRAVY_NAME}").set_value(False).run()
+    click_key(app, "mlist_suggest_create")
+    view = services.matchups_tab(deck_id)
+    assert view is not None
+    assert [row.hero for row in view.rows] == [DORI_NAME]
+    assert view.suggested == ()
+    assert GRAVY_NAME in view.not_started_names  # unticked: still Not started

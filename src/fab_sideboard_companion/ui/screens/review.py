@@ -315,6 +315,30 @@ def _draw_no_changes(staged: StagedSync, decklist: DeckList, worn: WornState) ->
     st.caption("Done records the card data version and returns to the deck.")
 
 
+def _turn_order(staged: StagedSync) -> str:
+    counts = staged.copy_counts
+    if counts is None:
+        return _TURN_ORDER
+    return (
+        f"**Turn order default:** {counts.turn_order.value.capitalize()} "
+        ":gray[copied; each matchup can set its own later]"
+    )
+
+
+def _copied(staged: StagedSync) -> None:
+    """Say which deck's plan the new deck copies (nothing is saved yet)."""
+    counts = staged.copy_counts
+    if counts is None:
+        return
+    st.info(
+        f"Plan copied from {plain(staged.copy_source_name or '')} when you create the "
+        f"deck: {counts.role_tags} role tags, {counts.rules} rules, "
+        f"{counts.matchups} matchups, {counts.opponent_tags} opponent tags. Matchups "
+        "from the PDF fill only the heroes the copy lacks. Some warnings about rules "
+        "must be acknowledged again."
+    )
+
+
 def _draw_new(staged: StagedSync) -> None:
     st.title("Review the new deck")
     st.caption(f"{_sources(staged)} · nothing is saved until you create the deck")
@@ -338,11 +362,12 @@ def _draw_new(staged: StagedSync) -> None:
                 f"**Name:** {plain(staged.name)} :gray[{_name_source()}]",
                 f"**Hero:** {plain(str(staged.decklist.hero))}",
                 f"**Format:** {services.format_name(staged.format)}{chosen}",
-                _TURN_ORDER,
+                _turn_order(staged),
                 f"**Fabrary link:** {shown_link}",
             )
         )
     )
+    _copied(staged)
     _import_log(staged, decklist)
     loadout.draw_review(decklist, worn, answer)
     if not _inferred(staged):

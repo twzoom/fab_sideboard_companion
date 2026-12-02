@@ -827,7 +827,7 @@ def test_choice_preselects_link_match(
     app = paste(import_page(), text_export(name="Fabrary version"))
     assert [t.value for t in app.title] == ["Where should this export go?"]
     assert "2 saved decks have this export's Fabrary link" in app.info[0].value
-    box = app.main.selectbox[0]
+    box = app.main.selectbox(key=state.CHOICE_DECK)
     assert box.value == newer
     now = datetime.now(UTC)  # local time zone: the shown time depends on it
     when = [
@@ -1320,6 +1320,7 @@ def test_pdf_only_format_with_saved_decks(
     assert order == [
         "Where should this export go?",
         "Format",
+        "Copy plan from",
         "Deck with Dorinthea Ironsong (any format)",
     ]
     captions = list(app.main.radio[0].proto.captions)
@@ -2900,12 +2901,12 @@ def test_nickname_back_keeps_target_page_picks(
     _share_link(older, 1)
     _share_link(newer, 5)
     app = paste(import_page(), text_export(name="Fabrary version"))
-    app.main.selectbox[0].set_value(older).run()
+    app.main.selectbox(key=state.CHOICE_DECK).set_value(older).run()
     open_nickname_page(app)
     app.run()
     click_key(app, "nick_back")
     assert app.main.radio[0].value == "Sync into an existing deck"
-    assert app.main.selectbox[0].value == older
+    assert app.main.selectbox(key=state.CHOICE_DECK).value == older
     app.main.radio[0].set_value("Create a new deck").run()
     open_nickname_page(app)
     app.run()
@@ -2918,7 +2919,7 @@ def test_nickname_back_keeps_target_page_picks(
     ).click().run()
     app = paste(app, text_export(name="Fabrary version"))
     assert app.main.radio[0].value == "Sync into an existing deck"
-    assert app.main.selectbox[0].value == newer
+    assert app.main.selectbox(key=state.CHOICE_DECK).value == newer
 
 
 def test_nickname_back_keeps_picked_format(
@@ -4610,3 +4611,114 @@ def test_archived_list_open_delete_and_notice_dismiss(
     assert "mlist_notice_dismiss" not in {b.key for b in app.main.button}
     click_key(app, f"mlist_archived_open_{BRAVO_NAME}")
     assert "Archived: archived." in [m.value for m in app.main.markdown]
+
+
+# --- Forked decks (#35) -------------------------------------------------------------
+
+
+def fork_source(text_export: Callable[..., str]) -> int:
+    """Save a deck with a role tag and a matchup; return its id."""
+    deck_id = saved_deck(text_export(name="Source").split("\nSee the full")[0])
+    services.set_role_tags(deck_id, SINK_RED, ["slow"])
+    services.create_matchup(deck_id, GRAVY_NAME)
+    return deck_id
+
+
+def fork_page(text_export: Callable[..., str]) -> AppTest:
+    """Paste an export without a link: the target page lists the saved decks."""
+    export = text_export(name="Fork").split("\nSee the full")[0]
+    return paste(import_page(), export)
+
+
+def copy_box(app: AppTest) -> Selectbox:
+    return app.main.selectbox(key=state.CHOICE_COPY)
+
+
+def stored_plan(name: str) -> tuple[frozenset[tuple[CardKey, str]], list[CardKey]]:
+    """Return the role tags and matchup heroes stored for the deck ``name``."""
+    with get_session(get_engine(resolve_db_path())) as session:
+        deck = next(d for d in repo.list_decks(session) if d.name == name)
+        tags = plans.load_tags(session, deck)
+        heroes = [m.hero for m in plans.list_matchups(session, deck)]
+    return tags.role, heroes
+
+
+def start_fork(app: AppTest, source: int | None) -> AppTest:
+    """Choose "Create a new deck" (with ``source`` to copy) and continue."""
+    app.main.radio[0].set_value("Create a new deck").run()
+    if source is not None:
+        copy_box(app).set_value(source).run()
+    return click(app, "Continue")
+
+
+def test_fork_picker_lists_same_hero_decks_and_copies(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    source = fork_source(text_export)
+    app = fork_page(text_export)
+    box = copy_box(app)
+    assert box.label == "Copy plan from"
+    assert box.disabled  # no radio answer yet
+    assert box.value is None
+    app.main.radio[0].set_value("Create a new deck").run()
+    box = copy_box(app)
+    assert not box.disabled
+    assert len(box.options) == 1
+    assert box.options[0].startswith("Source (Classic Constructed)")
+    app = start_fork(app, source)
+    assert [t.value for t in app.title] == ["Review the new deck"]
+    assert any(
+        "Plan copied from Source" in i.value and "1 matchups" in i.value
+        for i in app.info
+    )
+    app = click(answer_loadout(app, "Create deck"), "Create deck")
+    roles, heroes = stored_plan("Fork")
+    assert roles == {(SINK_RED, "slow")}
+    assert heroes == [CardKey(GRAVY_NAME)]
+
+
+def test_fork_without_a_pick_copies_nothing(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    fork_source(text_export)
+    app = start_fork(fork_page(text_export), None)
+    assert not any("Plan copied" in i.value for i in app.info)
+    click(answer_loadout(app, "Create deck"), "Create deck")
+    assert stored_plan("Fork") == (frozenset(), [])
+
+
+def test_fork_pick_survives_a_restage_and_cancel_forgets_it(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    source = fork_source(text_export)
+    app = start_fork(fork_page(text_export), source)
+    assert app.session_state[state.COPY_CHOICE] == source
+    saved_deck(text_export(name="Late").split("\nSee the full")[0])  # makes it stale
+    app = click(answer_loadout(app, "Create deck"), "Create deck")
+    app = click(app, "Stage again")
+    assert any("Plan copied from Source" in i.value for i in app.info)
+    assert app.session_state[state.COPY_CHOICE] == source
+    app = click(app, "Cancel")
+    assert state.COPY_CHOICE not in app.session_state
+
+
+def test_picker_is_disabled_and_ignored_for_a_sync(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    source = fork_source(text_export)
+    app = fork_page(text_export)
+    app.main.radio[0].set_value("Create a new deck").run()
+    copy_box(app).set_value(source).run()
+    app.main.radio[0].set_value("Sync into an existing deck").run()
+    assert copy_box(app).disabled
+    app.main.selectbox(key=state.CHOICE_DECK).set_value(source).run()
+    app = click(app, "Continue")
+    assert app.session_state[state.COPY_CHOICE] is None
+    assert not any("Plan copied" in i.value for i in app.info)
+
+
+def test_no_picker_without_a_same_hero_deck(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = paste(import_page(), text_export(name="First"))
+    assert state.CHOICE_COPY not in {s.key for s in app.main.selectbox}

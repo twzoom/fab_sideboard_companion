@@ -169,6 +169,9 @@ from fab_sideboard_companion.ui.services.importing import (
     confirm_sync as confirm_sync,
 )
 from fab_sideboard_companion.ui.services.importing import (
+    copy_sources as copy_sources,
+)
+from fab_sideboard_companion.ui.services.importing import (
     deck_format as deck_format,
 )
 from fab_sideboard_companion.ui.services.importing import (

@@ -88,6 +88,7 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `0007`: `stattagrow` (a deck's statistic tags, `position` from 0, `load_stat_tags`/`save_stat_tags`); `save_tags`
   prunes role entries no longer in use (inferred and `core` stay), so `rename_role_tag` loads the list before it and
   saves the renamed one after.
+- Plan copy (`store/plan_copy.py`, #35): `copy_plan(session, source, target)` into an empty same-hero deck gives every rule a new id (ids are global; matchups' disabled rules and pair acks follow) and copies no fingerprint acks (a fingerprint can hold a rule id), import warnings or matchup `fabrary_name`; `archived` only between equal formats.
 - Pending review and change log (migration `0011`, `store/pending.py`): `pendingreviewrow` (one per deck, `stage_json`
   owned by `changes/review.py`), `pendingchoicerow` (hero + `cause_ref`), `pendingfixrow` (`rule_id` is plain text, no
   FK: a rule gone since the stage leaves the row unmatched), `changelogrow` (`summary_json` owned by

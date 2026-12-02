@@ -102,7 +102,7 @@ Imports and syncs go through `changes`: `sync_target.pick_target` (the deck hold
 picks "new deck" or a deck with the same hero), then `sync_stage.stage_sync` (a review, nothing saved; `fmt=` answers a
 `FormatNeededError`), then `sync_confirm.confirm_sync` (caller's transaction). `store.repo.delete_deck` deletes a
 deck with everything stored for it; deck ids are never reused (a migration recreating the table keeps its sequence).
-`changes.causes.analyze`, `.breaks.find_breaks`, `.preserve.preserve` (not yet used by the sync): causes, breaks, Preserve.
+`changes.review.submit_sync` saves a sync at once or as a pending review (`open_review`, `review_apply.apply_review`; the app applies at once until #30).
 New card data goes through `changes.card_update`: `apply_card_data(session, cards, load_old=..., today=...)` moves
 every deck, `pending_summary`/`dismiss_summary` hold it (the app drops an unflagged one), `summary_lines` is its text.
 

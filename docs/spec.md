@@ -194,7 +194,9 @@ only way in, for new decks and syncs alike (see Import target).
    decklist then becomes a new deck version. Matchups are never re-imported: a re-dropped PDF's matchups serve only the
    split inference. Moving a card between main and sideboard can also be done in the tool.
 3. **Change log.** Each approved sync records what changed (cards added, cut, moved between main and side, count
-   changes) and which matchups were affected.
+   changes), which matchups were affected with the choice taken for each cause, the fixes applied and the breaks left
+   open. A card-database update (applied at once) adds an entry to every deck it moves. A pending review is stored per
+   deck and survives restarts; a card-database update re-stages it against the new card data.
 
 **One-time matchup import from Fabrary (decklist registration pdf)**
 

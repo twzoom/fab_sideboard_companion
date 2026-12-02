@@ -43,6 +43,7 @@ def test_ruff_hook_reports_non_cp1252_output(project_tmp: Path) -> None:
     )
     assert b"Traceback" not in result.stderr
     assert result.returncode == 2
+    # The non-cp1252 text comes from the path in ruff's message.
     assert "nōṣ.py" in result.stderr.decode("utf-8")
 
 

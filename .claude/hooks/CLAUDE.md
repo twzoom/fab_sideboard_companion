@@ -9,7 +9,7 @@ Loaded when working in `.claude/hooks/`. Also read it before changing `.claude/s
   ruff-fix and format every edited project file (leftover lint errors come back as feedback). `ruff_after_edit.py`
   is a draft-time formatter: it neither auto-fixes nor reports the whole-file rules F401 (unused import), F821
   (undefined name) and F841 (unused variable), since the next planned edit usually resolves them; an import added
-  before its use stays. `scripts/check.py` and prek still fail on them. No Stop hook:
+  before its use stays (a `# noqa: F401` would show as RUF100 there; noqa is forbidden anyway). `scripts/check.py` and prek still fail on them. No Stop hook:
   pyrefly runs at commit (prek) in the right worktree.
   `guard_worktree_cd.py` blocks `cd` into a worktree in the main session (subagents, payload `agent_id`, exempt).
 - `.claude/scripts/` (`pr_flow.py`, `usage.py`) follow the same rules; their tests are in `tests/hooks/` too.

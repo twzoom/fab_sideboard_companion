@@ -78,8 +78,7 @@ def test_other_rules_are_still_reported(project_tmp: Path) -> None:
     assert b"T201" in result.stderr
 
 
-@pytest.mark.parametrize("code", ["F401", "F821", "F841"])
-def test_gates_still_flag_whole_file_rules(project_tmp: Path, code: str) -> None:
+def test_plain_ruff_still_flags_whole_file_rules(project_tmp: Path) -> None:
     source = project_tmp / "__init__.py"
     source.write_text(
         '"""Doc."""\n\nimport os\n\n\ndef f() -> int:\n    """Doc."""\n    unused = 1\n    return missing\n',
@@ -88,7 +87,9 @@ def test_gates_still_flag_whole_file_rules(project_tmp: Path, code: str) -> None
     result = ruff_after_edit.run_ruff(
         "check", "--output-format", "concise", str(source)
     )
-    assert code in result.stdout
+    # The gates (check.py, prek) run ruff without the hook's --ignore.
+    for code in ("F401", "F821", "F841"):
+        assert code in result.stdout
 
 
 @pytest.mark.skipif(

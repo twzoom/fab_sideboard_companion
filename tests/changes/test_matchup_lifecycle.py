@@ -1,0 +1,179 @@
+"""Tests for archiving, restoring and suggesting matchups after a card update (#33)."""
+
+import datetime as dt
+from typing import TYPE_CHECKING
+
+import pytest
+
+from fab_sideboard_companion.cards.database import CardDatabase, CardDataMissingError
+from fab_sideboard_companion.changes.card_update import (
+    apply_card_data,
+    pending_summary,
+    summary_lines,
+)
+from fab_sideboard_companion.changes.matchup_lifecycle import (
+    create_matchups,
+    skip_suggestion,
+)
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import (
+    Format,
+    MatchupStatus,
+    NoticeKind,
+    Pitch,
+)
+from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.store import plans, repo, resolution
+from tests.factories import (
+    cc_legal_heroes,
+    clean_decklist,
+    make_card,
+    sage_card_db,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
+
+    from sqlmodel import Session
+
+    from fab_sideboard_companion.domain.cards import Card
+    from fab_sideboard_companion.store.models import Deck
+
+TODAY = dt.date(2026, 11, 20)
+AURORA = CardKey("Aurora, Shooting Star")
+NEW_A = CardKey("Newcomer A")
+NEW_B = CardKey("Newcomer B")
+FUTURE = CardKey("Future Hero")
+
+
+def hero(key: CardKey, **fields: object) -> Card:
+    return make_card(key.name, Pitch.WHITE, types=frozenset({"hero"}), **fields)
+
+
+def versioned(
+    db: CardDatabase,
+    version: str,
+    *,
+    aurora: Mapping[str, object] | None = None,
+    add: Iterable[Card] = (),
+) -> CardDatabase:
+    cards = {card.key: card for card in db}
+    if aurora is not None:
+        cards[AURORA] = cards[AURORA].model_copy(update=aurora)
+    cards |= {card.key: card for card in add}
+    return CardDatabase(cards, version=version)
+
+
+@pytest.fixture
+def v1(card_db: CardDatabase) -> CardDatabase:
+    return versioned(cc_legal_heroes(sage_card_db(card_db), AURORA.name), "v1")
+
+
+def apply(session: Session, new: CardDatabase, *known: CardDatabase) -> None:
+    versions = {db.version: db for db in known}
+
+    def load_old(version: str) -> CardDatabase:
+        if version not in versions:
+            raise CardDataMissingError(version)
+        return versions[version]
+
+    apply_card_data(session, new, load_old=load_old, today=TODAY)
+
+
+def saved(session: Session, cards: CardDatabase, *heroes: CardKey) -> Deck:
+    deck = repo.create_deck(
+        session,
+        name="Dash",
+        deck_format=Format.CC,
+        decklist=clean_decklist(cards),
+        card_db_version="v1",
+    )
+    for key in heroes:
+        plans.create_matchup(session, deck, Matchup(hero=key, note="Keep"))
+    session.commit()
+    return deck
+
+
+def test_create_selected_new_heroes(session: Session, v1: CardDatabase) -> None:
+    deck = saved(session, v1)
+    v2 = versioned(
+        v1,
+        "v2",
+        add=(
+            hero(NEW_A),
+            hero(NEW_B),
+            hero(FUTURE, release_date=None),
+        ),
+    )
+    apply(session, v2, v1)
+    suggested = plans.list_notices(session, deck, NoticeKind.SUGGESTED)
+    assert suggested == [NEW_A, NEW_B]  # the unreleased hero is not offered
+    created = create_matchups(session, deck, [NEW_A], v2)
+    assert created == (NEW_A,)
+    assert [m.hero for m in plans.list_matchups(session, deck)] == [NEW_A]
+    assert plans.list_notices(session, deck, NoticeKind.SUGGESTED) == []
+    open_heroes = {c.key for c in resolution.not_started(session, deck_id(deck), v2)}
+    assert NEW_B in open_heroes  # skipped: still Not started
+    assert create_matchups(session, deck, [NEW_A], v2) == ()  # got one since
+    with pytest.raises(ValueError, match="not a hero legal"):
+        create_matchups(session, deck, [CardKey("Nobody")], v2)
+
+
+def test_skip_clears_only_that_deck(session: Session, v1: CardDatabase) -> None:
+    first = saved(session, v1)
+    second = saved(session, v1)
+    apply(session, versioned(v1, "v2", add=(hero(NEW_A),)), v1)
+    apply(session, versioned(v1, "v2", add=(hero(NEW_A),)), v1)  # idempotent
+    skip_suggestion(session, first)
+    assert plans.list_notices(session, first) == []
+    assert plans.list_notices(session, second) == [NEW_A]
+
+
+def test_archive_then_restore_with_notice(session: Session, v1: CardDatabase) -> None:
+    deck = saved(session, v1, AURORA)
+    stamp = deck.modified_at
+    legend: dict[str, object] = {"legality": {Format.CC: False}, "living_legend": True}
+    v2 = versioned(v1, "v2", aurora=legend)
+    apply(session, v2, v1)
+    matchup = plans.get_matchup(session, deck, AURORA)
+    assert matchup is not None
+    assert matchup.archived
+    assert matchup.note == "Keep"  # never deleted
+    assert plans.list_notices(session, deck, NoticeKind.ARCHIVED) == [AURORA]
+    assert deck.modified_at == stamp
+    result = resolution.resolve_matchup(session, deck_id(deck), AURORA, v2, today=TODAY)
+    assert result.status is MatchupStatus.ARCHIVED
+    summary = pending_summary(session)
+    assert summary is not None
+    assert summary.has_lifecycle
+    assert any(
+        "Archived" in line and AURORA.name in line for line in summary_lines(summary)
+    )
+
+    apply(session, versioned(v1, "v3"), v1, v2)  # legal again
+    matchup = plans.get_matchup(session, deck, AURORA)
+    assert matchup is not None
+    assert not matchup.archived
+    assert plans.list_notices(session, deck, NoticeKind.ARCHIVED) == []
+    assert plans.list_notices(session, deck, NoticeKind.RESTORED) == [AURORA]
+    merged = pending_summary(session)
+    assert merged is not None
+    assert not any(d.archived for d in (*merged.flagged, *merged.unflagged_decks))
+
+
+def test_banned_hero_archives_without_not_ready(
+    session: Session, v1: CardDatabase
+) -> None:
+    deck = saved(session, v1, AURORA)
+    apply(session, versioned(v1, "v2", aurora={"banned": {Format.CC: True}}), v1)
+    matchup = plans.get_matchup(session, deck, AURORA)
+    assert matchup is not None
+    assert matchup.archived
+    summary = pending_summary(session)
+    assert summary is not None
+    assert all(not d.not_ready for d in summary.flagged)
+
+
+def deck_id(deck: Deck) -> int:
+    assert deck.id is not None
+    return deck.id

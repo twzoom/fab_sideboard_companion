@@ -89,6 +89,7 @@ def draw_summary() -> None:
         for title, lines in (
             ("New heroes", view.new_heroes),
             ("Bans and legality changes", view.changes),
+            ("Matchups archived or restored", view.lifecycle),
         ):
             if lines:
                 st.markdown(f"#### {title}")

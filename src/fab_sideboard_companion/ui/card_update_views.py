@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.changes.card_update import NO_COMPARISON
+from fab_sideboard_companion.changes.card_update import NO_COMPARISON, lifecycle_lines
 from fab_sideboard_companion.domain.enums import FlagLevel
 from fab_sideboard_companion.ui import markup
 from fab_sideboard_companion.ui.models import format_title
@@ -71,6 +71,8 @@ class CardUpdateView:
     flagged: tuple[FlaggedDeckView, ...]
     unflagged: str | None
     notes: tuple[str, ...]
+    lifecycle: CappedList = CappedList()
+    """Per deck, what was archived or restored (#33)."""
 
 
 class FetchStatus(StrEnum):
@@ -159,10 +161,15 @@ def summary_view(summary: CardUpdateSummary) -> CardUpdateView:
     unflagged = (
         f"{', '.join(summary.unflagged)}: nothing new." if summary.unflagged else None
     )
+    lifecycle = [
+        f"{deck.name}: {line}"
+        for deck in (*summary.flagged, *summary.unflagged_decks)
+        for line in lifecycle_lines(deck.archived, deck.restored)
+    ]
     notes: tuple[str, ...] = ()
     if cards is None:
         notes = (NO_COMPARISON,)
-    elif not (heroes or changes or summary.flagged or unflagged):
+    elif not (heroes or changes or summary.flagged or unflagged or lifecycle):
         notes = (NOTHING_ELSE,)
     return CardUpdateView(
         heading=HEADING,
@@ -172,6 +179,7 @@ def summary_view(summary: CardUpdateSummary) -> CardUpdateView:
         flagged=tuple(_deck_view(deck) for deck in summary.flagged),
         unflagged=unflagged,
         notes=notes,
+        lifecycle=_capped(lifecycle),
     )
 
 

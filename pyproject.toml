@@ -23,7 +23,7 @@ pdf = [
 ]
 ui = [
     "fab-sideboard-companion[pdf]",
-    "streamlit>=1.67.0",
+    "streamlit>=1.68.0",
 ]
 
 [build-system]
@@ -38,17 +38,17 @@ extra-build-variables = { pyyaml = { PYYAML_FORCE_LIBYAML = "0" } }
 
 [dependency-groups]
 dev = [
-    "hypothesis>=6.170.17",
-    "playwright>=1.65.2",
-    "prek>=0.5.11",
-    "pyrefly>=1.5.0",
+    "hypothesis>=6.170.27",
+    "playwright>=1.65.3",
+    "prek>=0.6.0",
+    "pyrefly>=1.5.1",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-recording>=0.15.0",
     "pytest-xdist>=3.8.0",
     "ruff>=0.17.6",
-    "syrupy>=7.0.2",
-    "typos>=1.52.2",
+    "syrupy>=7.0.3",
+    "typos>=1.53.0",
 ]
 
 # Ruff Linter

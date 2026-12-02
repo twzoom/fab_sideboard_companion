@@ -88,6 +88,12 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `0007`: `stattagrow` (a deck's statistic tags, `position` from 0, `load_stat_tags`/`save_stat_tags`); `save_tags`
   prunes role entries no longer in use (inferred and `core` stay), so `rename_role_tag` loads the list before it and
   saves the renamed one after.
+- Pending review and change log (migration `0011`, `store/pending.py`): `pendingreviewrow` (one per deck, `stage_json`
+  owned by `changes/review.py`), `pendingchoicerow` (hero + `cause_ref`), `pendingfixrow` (`rule_id` is plain text, no
+  FK: a rule gone since the stage leaves the row unmatched), `changelogrow` (`summary_json` owned by
+  `changes/change_log.py`), `matchuprow.archived` (stored only until #33). `Choice`/`FixKind`/`LogKind` live in
+  `domain/enums.py`. None of these writers stamps `Deck.modified_at` (an exception like `set_card_db_version`); the
+  clock is `repo.now()` (tests patch `repo._now`).
 - Cards the card data can't read: `repo.load_latest` leaves a stored card that is missing or no longer fits its zone
   out of the in-memory `DeckList` (`left_out`; an Error each, `left_out_flags`) and never changes the rows, so it
   returns with card data that has it. Use it (and `StoredDeckList.loadout_choice` for the saved choice) wherever a

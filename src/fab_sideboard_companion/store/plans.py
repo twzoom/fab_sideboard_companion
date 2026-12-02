@@ -449,6 +449,7 @@ def _write_matchup(
     row.note = matchup.note
     row.fat_deck = matchup.fat_deck
     row.fabrary_name = matchup.fabrary_name
+    row.archived = matchup.archived
     session.add(row)
     session.flush()
     matchup_id = flushed_id(row)
@@ -531,6 +532,7 @@ def _load_matchup(session: Session, row: MatchupRow) -> Matchup:
         fat_deck=row.fat_deck,
         acknowledged_fingerprints=frozenset(prints),
         fabrary_name=row.fabrary_name,
+        archived=row.archived,
         import_warnings=tuple(warnings),
     )
 

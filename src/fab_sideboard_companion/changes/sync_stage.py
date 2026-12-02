@@ -492,7 +492,7 @@ def _stage(
                 "as a new deck."
             )
             raise SyncError(msg)
-        stored = _previous(session, deck, database)
+        stored = previous_of(session, deck, database)
         previous, left_out = stored.decklist, stored.left_out
     staged_mode: PdfSplitMode | None = None
     if parsed.pdf is not None:
@@ -555,7 +555,8 @@ def _stage(
     )
 
 
-def _previous(session: Session, deck: Deck, database: CardDatabase) -> StoredDeckList:
+def previous_of(session: Session, deck: Deck, database: CardDatabase) -> StoredDeckList:
+    """Return the deck's last approved decklist; ``SyncError`` when it no longer fits."""
     try:
         return load_latest(session, deck, database)
     except (DeckListError, UnknownCardError) as error:

@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from fab_sideboard_companion.cards.database import CardDataError, UnknownCardError
 from fab_sideboard_companion.cards.legality import LegalityError
+from fab_sideboard_companion.changes.change_log import CardDataEntry, add_entry
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.enums import FlagLevel, Format, MatchupStatus
@@ -336,8 +337,23 @@ def _move_decks(
         old = old_data(deck.card_db_version)
         before = None if old is None else _deck_state(session, deck, old, today)
         after = _deck_state(session, deck, new, today)
+        from_version = deck.card_db_version
         repo.set_card_db_version(session, deck, new.version or "")
         found = _newly_flagged(deck_id, deck.name, before, after)
+        add_entry(
+            session,
+            deck,
+            CardDataEntry(
+                from_version=from_version,
+                to_version=new.version or "",
+                lines=()
+                if found is None
+                else (
+                    _deck_line(found).strip(),
+                    *(flag.message for flag in found.flags),
+                ),
+            ),
+        )
         if found is None:
             unflagged.append(MovedDeck(deck_id=deck_id, name=deck.name))
         else:

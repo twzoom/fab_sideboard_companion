@@ -180,6 +180,27 @@ def _check_loadout(
         raise SyncError(msg)
 
 
+def validate_sync(
+    session: Session,
+    database: CardDatabase,
+    staged: StagedSync,
+    *,
+    decklist: DeckList | None = None,
+    loadout_choice: LoadoutChoice | None = None,
+) -> DeckList:
+    """Run every check of ``confirm_sync``, write nothing, return the final decklist.
+
+    Raises what ``confirm_sync`` raises before its first write.
+    """
+    _check_current(session, database, staged)
+    final = staged.decklist
+    if decklist is not None:
+        _check_correction(staged.decklist, decklist)
+        final = decklist
+    _check_loadout(database, staged, final, loadout_choice)
+    return final
+
+
 def confirm_sync(
     session: Session,
     database: CardDatabase,
@@ -213,12 +234,9 @@ def confirm_sync(
             no choice is given where one is needed.
 
     """
-    _check_current(session, database, staged)
-    final = staged.decklist
-    if decklist is not None:
-        _check_correction(staged.decklist, decklist)
-        final = decklist
-    _check_loadout(database, staged, final, loadout_choice)
+    final = validate_sync(
+        session, database, staged, decklist=decklist, loadout_choice=loadout_choice
+    )
     version_added = True
     if staged.before is None:
         deck = create_deck(

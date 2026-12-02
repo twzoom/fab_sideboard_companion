@@ -117,6 +117,11 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+def now() -> datetime:
+    """Return the deck clock for the other store modules (tests patch ``_now``)."""
+    return _now()
+
+
 def touch_deck(deck: Deck) -> None:
     """Stamp ``deck.modified_at`` (every writer of a deck calls this, plans too)."""
     deck.modified_at = _now()

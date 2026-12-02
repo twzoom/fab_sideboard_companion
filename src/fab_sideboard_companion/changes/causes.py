@@ -41,6 +41,7 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
+from fab_sideboard_companion.domain.enums import Choice
 from fab_sideboard_companion.engine.deck_resolution import resolve_deck, sync_tags
 from fab_sideboard_companion.formats.validate import legality_flags, restricted_flags
 
@@ -69,13 +70,6 @@ class CauseKind(StrEnum):
     COUNT_CHANGED = "count_changed"
     SIDEBOARD = "sideboard"
     ILLEGAL = "illegal"
-
-
-class Choice(StrEnum):
-    """What a review does with a cause."""
-
-    FOLLOW = "follow"
-    PRESERVE = "preserve"
 
 
 DEFAULT_CHOICES: Mapping[CauseKind, Choice] = {

@@ -42,7 +42,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, assert_never
 
-from fab_sideboard_companion.changes.causes import Choice
+from fab_sideboard_companion.domain.enums import Choice, FixKind
 from fab_sideboard_companion.domain.loadout import (
     Loadout,
     NeedsChoice,
@@ -107,15 +107,6 @@ class BreakKind(StrEnum):
     CUT = "cut"
     ILLEGAL = "illegal"
     SHORT = "short"
-
-
-class FixKind(StrEnum):
-    """What a fix does to the broken rule."""
-
-    REPLACE = "replace"
-    CLAMP = "clamp"
-    FILL = "fill"
-    DROP = "drop"
 
 
 @dataclass(frozen=True, slots=True)

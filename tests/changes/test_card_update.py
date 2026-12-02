@@ -20,6 +20,7 @@ from fab_sideboard_companion.changes.card_update import (
     pending_summary,
     summary_lines,
 )
+from fab_sideboard_companion.changes.change_log import CardDataEntry, read_log
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import EquipZone, FlagLevel, Format, Pitch
 from fab_sideboard_companion.domain.matchup import Matchup
@@ -635,3 +636,20 @@ def test_summary_lines_without_changes() -> None:
     header, note = summary_lines(unknown)
     assert header.endswith("applied to 1 deck")
     assert "could not be loaded" in note
+
+
+def test_log_entry_per_moved_deck(
+    session: Session, old: CardDatabase, banned: CardDatabase
+) -> None:
+    dash, kano = two_decks(session, old)
+    apply(session, banned, old)
+    (dash_entry,) = read_log(session, dash)
+    assert isinstance(dash_entry.entry, CardDataEntry)
+    assert (dash_entry.entry.from_version, dash_entry.entry.to_version) == ("v1", "v2")
+    assert "new error" in dash_entry.entry.lines[0]  # the flagged deck's line
+    assert any(str(BANNED) in line for line in dash_entry.entry.lines[1:])  # the flag
+    (kano_entry,) = read_log(session, kano)
+    assert isinstance(kano_entry.entry, CardDataEntry)
+    assert kano_entry.entry.lines == ()
+    apply(session, banned, old)  # nothing to move: no second entry
+    assert len(read_log(session, dash)) == 1

@@ -29,6 +29,7 @@ from fab_sideboard_companion.domain.loadout import (
     NeedsChoice,
     derive_default,
 )
+from fab_sideboard_companion.store.plan_copy import copy_plan
 from fab_sideboard_companion.store.repo import (
     add_version,
     create_deck,
@@ -100,6 +101,17 @@ def _check_current(
                 "confirmed already?); stage it again"
             )
             raise StaleSyncError(msg)
+        _check_copy_source(session, staged)
+
+
+def _check_copy_source(session: Session, staged: StagedSync) -> None:
+    """Raise ``StaleSyncError`` when the deck a new deck copies from is gone or changed hero."""
+    if staged.copy_from is None:
+        return
+    source = load_deck(session, staged.copy_from, "deck to copy from")
+    if source.hero_key != staged.decklist.hero:
+        msg = f"{source.name} has another hero than the staged deck now; stage it again"
+        raise StaleSyncError(msg)
 
 
 def _pair_totals(deck: DeckList) -> dict[str, Counter[CardKey]]:
@@ -229,6 +241,8 @@ def confirm_sync(
             hero, link, loadout choice, PDF split mode or card data version;
             for a new deck, a newer deck was saved
             (e.g. this stage was confirmed already).
+            for a new deck that copies a plan, the source deck is gone or has
+            another hero now.
         SyncError: the correction changes more than the split; the loadout
             choice is empty, not part of the main equipment or does not fit;
             no choice is given where one is needed.
@@ -248,6 +262,8 @@ def confirm_sync(
         )
         if staged.fabrary_name is not None:
             set_fabrary_name(session, deck, staged.fabrary_name)
+        if staged.copy_from is not None:
+            copy_plan(session, get_deck(session, staged.copy_from), deck)
     else:
         deck = get_deck(session, staged.before.deck_id)
         if staged.hero_change is not None:

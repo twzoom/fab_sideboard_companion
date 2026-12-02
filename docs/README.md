@@ -149,6 +149,9 @@ also resolve, with the card data of the deck's `card_db_version`. A loadout that
 that have no matchup; `current_tags` returns the stored tags with rankings synced to a decklist. Stored cards the
 card data can't read are left out (`store.repo.load_latest`) and flagged (`deck_checks` for the deck's own flags).
 
+A card data update archives and restores matchups, and suggests new heroes, in `changes.matchup_lifecycle`
+(`sync_archive`, `suggest_new_heroes`, `create_matchups`); the hints live in `matchupnoticerow` (`plans.add_notices`).
+
 The one-time matchup import goes through `changes.matchup_import`: `stage_matchup_import(session, cards, deck_id,
 parsed)` (a decklist registration pdf of the deck's hero; saves nothing) maps each Fabrary matchup to a hero and
 drafts its hero-specific rule (`importers.fabrary.matchups.draft_matchup`), returning `ready` matchups,

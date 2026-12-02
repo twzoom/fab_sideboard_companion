@@ -10,7 +10,6 @@ from fab_sideboard_companion.changes import matchup_lifecycle
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.enums import NoticeKind
-from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import RulePair
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.formats.rules import rules_for
@@ -23,6 +22,7 @@ from fab_sideboard_companion.store.resolution import (
 from fab_sideboard_companion.ui import (
     matchup_views,
 )
+from fab_sideboard_companion.ui.models import format_title
 from fab_sideboard_companion.ui.services.core import _cards, _session, today
 from fab_sideboard_companion.ui.services.importing import deck_format
 from fab_sideboard_companion.ui.services.pdf_export import _hero_namer
@@ -109,11 +109,12 @@ def create_matchup(deck_id: int, hero: str) -> None:
     """
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        key = CardKey(hero)
-        if key not in {c.key for c in not_started(session, deck_id, _cards())}:
+        made = matchup_lifecycle.create_matchups(
+            session, deck, [CardKey(hero)], _cards()
+        )
+        if not made:
             msg = f"{hero} is not a hero that can get a new matchup in this deck"
             raise ValueError(msg)
-        plans.create_matchup(session, deck, Matchup(hero=key))
         session.commit()
 
 
@@ -425,7 +426,7 @@ def _notices(
         if key.name in reasons
     ]
     back = [
-        f"{namer.label(key.name)} is legal in {deck.format.value} again; "
+        f"{namer.label(key.name)} is legal in {format_title(deck.format)} again; "
         "its matchup is back."
         for key in plans.list_notices(session, deck, NoticeKind.RESTORED)
         if key.name in live
@@ -468,6 +469,11 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
         except DeckListError, UnknownCardError, repo.NoDeckVersionError:
             return None
         pair_acks = plans.load_pair_acks(session, deck)
+        archived_reason = (
+            matchup_lifecycle.archive_reason(cards, key, deck) or "archived"
+            if result.matchup.archived
+            else None
+        )
         fat_deck_option = rules_for(deck.format).allows_fat_deck
     matchup = result.matchup
     return matchup_views.MatchupPageView(
@@ -476,6 +482,7 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
         label=shown,
         full_name=full_name,
         status=result.status,
+        archived_reason=archived_reason,
         reasons=matchup_views.status_reasons(result),
         turn_order=matchup.turn_order,
         deck_turn_default=default,

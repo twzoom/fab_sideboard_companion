@@ -2631,7 +2631,11 @@ def test_unreleased_list_shown(
     tab = services.matchups_tab(deck_id)
     assert tab is not None
     labels = expander_labels(app)
-    assert labels == [f"Not started ({len(tab.not_started)})", "Unreleased (3)"]
+    assert labels == [
+        f"Not started ({len(tab.not_started)})",
+        "Unreleased (3)",
+        "Archived (0)",
+    ]
     unreleased = app.tabs[3].expander[1]
     assert unreleased.proto.expanded is False
     assert [c.value for c in unreleased.caption] == [
@@ -2657,10 +2661,10 @@ def test_unreleased_toggle_hides_list(
     assert "Unreleased (2)" in expander_labels(app)
     toggle.set_value(False).run()
     assert not app.exception, app.exception
-    assert expander_labels(app) == [not_started]
+    assert expander_labels(app) == [not_started, "Archived (0)"]
     again = open_deck(deck_id)
     assert again.sidebar.toggle(key="unreleased_toggle").value is False
-    assert expander_labels(again) == [not_started]
+    assert expander_labels(again) == [not_started, "Archived (0)"]
     assert f"mlist_open_{FUTURE_HERO.name}" in {b.key for b in again.main.button}
 
 
@@ -4586,3 +4590,23 @@ def test_suggestion_banner_creates_selected_heroes(
     assert [row.hero for row in view.rows] == [DORI_NAME]
     assert view.suggested == ()
     assert GRAVY_NAME in view.not_started_names  # unticked: still Not started
+
+
+def test_archived_list_open_delete_and_notice_dismiss(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    key = CardKey(BRAVO_NAME)
+    with get_session(get_engine(resolve_db_path())) as session:
+        deck = repo.get_deck(session, deck_id)
+        plans.set_archived(session, deck, key, archived=True)
+        plans.add_notices(session, deck, NoticeKind.ARCHIVED, [key])
+        session.commit()
+    app = open_deck(deck_id)
+    assert "mlist_notice_dismiss" in {b.key for b in app.main.button}
+    assert any("Archived (1)" in e.label for e in app.tabs[3].expander)
+    click_key(app, "mlist_notice_dismiss")
+    assert "mlist_notice_dismiss" not in {b.key for b in app.main.button}
+    click_key(app, f"mlist_archived_open_{BRAVO_NAME}")
+    assert "Archived: archived." in [m.value for m in app.main.markdown]

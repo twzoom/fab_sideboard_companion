@@ -220,7 +220,12 @@ def split_by_release(
 
 
 def status_reasons(result: MatchupResult) -> tuple[str, ...]:
-    """Return why a matchup needs attention, only the non-zero parts, in order."""
+    """Return why a matchup needs attention, only the non-zero parts, in order.
+
+    An archived matchup needs none (its hero-legality Error is why it is archived).
+    """
+    if result.status is MatchupStatus.ARCHIVED:
+        return ()
     errors = sum(f.level is FlagLevel.ERROR for f in result.open_flags)
     warnings = sum(f.level is FlagLevel.WARNING for f in result.open_flags)
     reasons: list[str] = []
@@ -476,6 +481,8 @@ class MatchupPageView:
     full_name: str | None = None
     """The caption under the title; ``None`` when the label is the full name."""
     status: MatchupStatus | None = None
+    archived_reason: str | None = None
+    """Why the matchup is archived (live), ``None`` when it is not."""
     reasons: tuple[str, ...] = ()
     turn_order: TurnOrder | None = None
     deck_turn_default: TurnOrder = TurnOrder.FIRST

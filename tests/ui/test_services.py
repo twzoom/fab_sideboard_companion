@@ -23,6 +23,7 @@ from fab_sideboard_companion.cards.database import (
     card_data_version,
     hash_file_content,
 )
+from fab_sideboard_companion.changes.card_update import CardUpdateSummary, MovedDeck
 from fab_sideboard_companion.changes.matchup_import import MatchupImportError
 from fab_sideboard_companion.changes.sync_stage import (
     FormatNeededError,
@@ -2560,3 +2561,39 @@ def test_archived_rows_not_counted(
     after = services.matchups_tab(clean_deck)
     assert after is not None
     assert after.archive_notices == ()
+
+
+def test_archived_page_names_why_and_needs_no_attention(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    with get_session(clean_library.engine) as session:
+        deck = repo.get_deck(session, clean_deck)
+        plans.set_archived(session, deck, CardKey(BRAVO_NAME), archived=True)
+        session.commit()
+    page = services.matchup_page(clean_deck, BRAVO_NAME)
+    assert page is not None
+    assert page.status is MatchupStatus.ARCHIVED
+    assert page.archived_reason == "archived"
+    assert page.reasons == ()
+    services.create_matchup(clean_deck, DORI_NAME)
+    live = services.matchup_page(clean_deck, DORI_NAME)
+    assert live is not None
+    assert live.archived_reason is None
+
+
+def test_archive_notice_keeps_the_summary_from_fading(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    summary = CardUpdateSummary(
+        from_version="v1",
+        to_version="v2",
+        cards=None,
+        moved=(clean_deck,),
+        unflagged_decks=(MovedDeck(deck_id=clean_deck, name="D", archived=("X",)),),
+    )
+    with get_session(clean_library.engine) as session:
+        repo.set_card_update_summary(session, summary.model_dump_json())
+        session.commit()
+    assert services.take_quiet_card_update() is None
+    assert services.pending_card_update() is not None

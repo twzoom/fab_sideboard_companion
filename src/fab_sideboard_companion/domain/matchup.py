@@ -3,8 +3,8 @@
 A ``Matchup`` holds stored intent only (spec "Core concepts & data model",
 "Matchup lifecycle"); the resolved configuration is computed, and so is the
 status (``engine.matchup.matchup_status``: Ready / Needs attention; Archived,
-the hero not legal in the deck's format, is set from ``archived``). The deck is not a field: the store links a
-matchup to its deck (#17). It is a frozen, strict pydantic model like ``Rule``:
+the hero not legal in the deck's format, is set from ``archived``). The deck is
+not a field: the store links a matchup to its deck (#17). It is a frozen, strict pydantic model like ``Rule``:
 every invalid value raises ``pydantic.ValidationError``; change one with
 ``replace``, never ``model_copy(update=...)``. There is no JSON form (#17
 stores tables).

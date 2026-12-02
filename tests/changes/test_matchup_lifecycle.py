@@ -7,6 +7,9 @@ import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase, CardDataMissingError
 from fab_sideboard_companion.changes.card_update import (
+    CardUpdateSummary,
+    FlaggedDeck,
+    _combine,
     apply_card_data,
     pending_summary,
     summary_lines,
@@ -177,3 +180,47 @@ def test_banned_hero_archives_without_not_ready(
 def deck_id(deck: Deck) -> int:
     assert deck.id is not None
     return deck.id
+
+
+def test_sage_benched_hero_archives_and_second_run_is_quiet(
+    session: Session, v1: CardDatabase
+) -> None:
+    deck = saved(session, v1, AURORA)
+    benched = versioned(v1, "v2", aurora={"banned": {Format.CC: True}})
+    apply(session, benched, v1)
+    notice = plans.list_notices(session, deck, NoticeKind.ARCHIVED)
+    apply(session, benched, v1)  # nothing to move: no second archive, no new notice
+    assert plans.list_notices(session, deck, NoticeKind.ARCHIVED) == notice == [AURORA]
+    summary = pending_summary(session)
+    assert summary is not None
+    assert sum(AURORA.name in d.archived for d in summary.unflagged_decks) == 1
+
+
+def test_archive_only_summary_is_never_quiet(
+    session: Session, v1: CardDatabase
+) -> None:
+    saved(session, v1, AURORA)
+    apply(session, versioned(v1, "v2", aurora={"banned": {Format.CC: True}}), v1)
+    summary = pending_summary(session)
+    assert summary is not None
+    assert summary.flagged == ()  # Ready before, archived now: not "no longer Ready"
+    assert summary.has_lifecycle
+
+
+def test_old_summary_json_without_lifecycle_reads() -> None:
+    old = (
+        '{"from_version":"v1","to_version":"v2","cards":null,"moved":[1],'
+        '"flagged":[{"deck_id":1,"name":"D","flags":[],"not_ready":[],"reason":null}],'
+        '"unflagged_decks":[{"deck_id":2,"name":"E"}]}'
+    )
+    summary = CardUpdateSummary.model_validate_json(old)
+    assert not summary.has_lifecycle
+    assert summary.flagged[0].archived == ()
+
+
+def test_merge_cancels_archive_then_restore_for_flagged_decks() -> None:
+    earlier = FlaggedDeck(deck_id=1, name="D", archived=("Hero",))
+    later = FlaggedDeck(deck_id=1, name="D", restored=("Hero",))
+    merged = _combine(earlier, later)
+    assert merged.archived == ()
+    assert merged.restored == ()

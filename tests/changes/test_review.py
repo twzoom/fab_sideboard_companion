@@ -541,3 +541,15 @@ def test_a_chosen_fix_rewrites_or_drops_the_rule(
     else:
         assert kept == [fix.rule]
         assert kept != [broken_rule()]
+
+
+def test_archived_skipped(session: Session, db: CardDatabase) -> None:
+    deck_id = saved_deck(session, db)
+    deck = repo.get_deck(session, deck_id)
+    plans.set_archived(session, deck, OPPONENT, archived=True)
+    session.commit()
+    staged = stage(session, db, deck_id, DECK_CARDS)
+    outcome = submit_sync(session, db, staged, moved_split(db), today=TODAY)
+    assert isinstance(outcome, Applied)  # nothing to review: the matchup is archived
+    (matchup,) = plans.list_matchups(session, repo.get_deck(session, deck_id))
+    assert matchup.archived

@@ -75,16 +75,27 @@ def _notices(deck_id: int, view: matchup_views.MatchupsTabView) -> None:
             st.rerun()
 
 
+def _delete_archived(hero: str) -> None:
+    """Open the matchup page with its delete dialog (the confirmation) showing."""
+    state.open_matchup(hero)
+    st.session_state[state.MATCHUP_DELETE] = True
+    st.rerun()
+
+
 def _archived(rows: tuple[matchup_views.ArchivedRow, ...]) -> None:
     with st.expander(f"Archived ({len(rows)})", expanded=False):
         if not rows:
             st.caption("No matchup is archived.")
         for row in rows:
-            name_col, open_col = st.columns([7, 1], vertical_alignment="center")
+            name_col, open_col, delete_col = st.columns(
+                [6, 1, 1], vertical_alignment="center"
+            )
             name_col.markdown(f"**{label(row.label)}** {label(row.reason)}")
             if open_col.button("Open", key=f"mlist_archived_open_{row.hero}"):
                 state.open_matchup(row.hero)
                 st.rerun()
+            if delete_col.button("Delete", key=f"mlist_archived_delete_{row.hero}"):
+                _delete_archived(row.hero)
 
 
 def _row(row: matchup_views.MatchupRowView) -> None:
@@ -156,15 +167,14 @@ def draw(deck_id: int) -> None:
         on_click=state.open_export,
     )
     st.caption(f"{ready} ready · {attention} need attention")
+    _notices(deck_id, view)
     if not view.rows:
         st.caption("No matchups yet. Create one below.")
     for row in view.rows:
         _row(row)
-    _notices(deck_id, view)
     if view.suggested:
         _suggestion(deck_id, view.suggested)
     _not_started(deck_id, view.not_started)
     if view.unreleased:
         _unreleased(deck_id, view.unreleased)
-    if view.archived:
-        _archived(view.archived)
+    _archived(view.archived)

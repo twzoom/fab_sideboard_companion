@@ -475,6 +475,14 @@ def _title(view: mv.MatchupPageView) -> None:
         st.caption(label(view.full_name))
 
 
+def _status_notes(view: mv.MatchupPageView) -> None:
+    """Draw why the matchup is archived, or why it is not Ready yet."""
+    if view.archived_reason is not None:
+        st.write(f"Archived: {plain(view.archived_reason)}.")
+    if view.reasons:
+        st.write(f"Not Ready yet: {plain(', '.join(view.reasons))} (see Flags).")
+
+
 def draw(deck_id: int, hero: str) -> None:
     """Draw the matchup page; a matchup or deck that is gone goes back to the deck."""
     try:
@@ -492,8 +500,7 @@ def draw(deck_id: int, hero: str) -> None:
     _title(view)
     if view.status is not None:
         st.markdown(status_badge(view.status))
-    if view.reasons:
-        st.write(f"Not Ready yet: {plain(', '.join(view.reasons))} (see Flags).")
+    _status_notes(view)
     if view.message is not None:
         st.info(plain(view.message))
         return

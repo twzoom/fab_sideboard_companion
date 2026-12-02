@@ -122,7 +122,8 @@ either list never print on the PDF.
   archived ones whose hero is legal again (#33): the deck's Matchups tab shows a dismissible notice and the update
   summary lists them; an Archived (n) list holds them (Open; delete from the matchup page). Their rules stay and a
   sync review leaves them alone. A matchup that becomes illegal any other way (import, deck format change) is Needs
-  attention with that error and is left off the PDF until the next card data update.
+  attention with that error and is left off the PDF until the next card data update; a matchup archived when its
+  hero was illegal stays archived after a deck format change until then.
 * The new-hero suggestion is per deck: a banner on the Matchups tab lists the released new heroes legal in the deck's
   format (all ticked) with "Create selected" and "Skip"; it stays until used or skipped.
 * A deck card missing from the card data (or no longer fitting its zone) is left out of the decklist and is an Error on

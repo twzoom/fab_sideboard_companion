@@ -37,13 +37,13 @@ def run_hook(
 
 def test_ruff_hook_reports_non_cp1252_output(project_tmp: Path) -> None:
     source = project_tmp / "nōṣ.py"
-    source.write_text("print(undefined_ōṣ)\n", encoding="utf-8")
+    source.write_text("print('ōṣ')\n", encoding="utf-8")
     result = run_hook(
         HOOKS / "ruff_after_edit.py", {"tool_input": {"file_path": str(source)}}
     )
     assert b"Traceback" not in result.stderr
     assert result.returncode == 2
-    assert "undefined_ōṣ" in result.stderr.decode("utf-8")
+    assert "nōṣ.py" in result.stderr.decode("utf-8")
 
 
 def test_ruff_hook_accepts_clean_file(project_tmp: Path) -> None:

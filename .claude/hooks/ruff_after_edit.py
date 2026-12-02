@@ -1,4 +1,9 @@
-"""PostToolUse hook: ruff-fix and format an edited Python file, report leftover errors."""
+"""PostToolUse hook: ruff-fix and format an edited Python file, report leftover errors.
+
+A draft-time formatter: rules that need the rest of the file (unused import, undefined
+name, unused variable) are neither auto-fixed nor reported after a single edit, as the next
+planned edit usually resolves them. `scripts/check.py` and prek still enforce them.
+"""
 
 import json
 import os
@@ -8,6 +13,9 @@ from pathlib import Path
 
 # Run uv in the project root: outside it, `uv run ruff` cannot find ruff.
 PROJECT_DIR = os.environ.get("CLAUDE_PROJECT_DIR") or str(Path(__file__).parents[2])
+
+# Whole-file rules: F401 unused import, F821 undefined name, F841 unused variable.
+WHOLE_FILE_RULES = "F401,F821,F841"
 
 
 def run_ruff(*args: str) -> subprocess.CompletedProcess[str]:
@@ -50,9 +58,19 @@ def main() -> int:
         return 0
     # Ruff runs in PROJECT_DIR, so a path relative to the session cwd must be made absolute.
     file_path = file_path.resolve()
-    run_ruff("check", "--fix", "--quiet", str(file_path))
+    # F401 stays unfixed so an import added before its use survives the edit.
+    run_ruff(
+        "check", "--fix", "--unfixable", WHOLE_FILE_RULES, "--quiet", str(file_path)
+    )
     run_ruff("format", "--quiet", str(file_path))
-    result = run_ruff("check", "--output-format", "concise", str(file_path))
+    result = run_ruff(
+        "check",
+        "--ignore",
+        WHOLE_FILE_RULES,
+        "--output-format",
+        "concise",
+        str(file_path),
+    )
     # Exit 2 feeds stderr back to Claude so it fixes what --fix could not.
     if result.returncode != 0:
         sys.stderr.buffer.write((result.stdout + result.stderr).encode("utf-8"))

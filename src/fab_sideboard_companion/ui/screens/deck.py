@@ -220,6 +220,20 @@ def _matchup_upload(deck_id: int) -> None:
     st.rerun()
 
 
+def _review_banner(*, pending: bool) -> None:
+    """Draw the pending change review's banner (#30)."""
+    if not pending:
+        return
+    with st.container(border=True):
+        st.markdown(
+            "**Review pending.** A sync is waiting for your review. Matchups and "
+            "the PDF still show the last approved state."
+        )
+        if st.button("Review changes", key="cr_open", type="primary"):
+            state.open_change_review()
+            st.rerun()
+
+
 def _offer(deck_id: int) -> None:
     """Draw the matchup import offer after a first import (Board A)."""
     parsed = state.matchup_offer(deck_id)
@@ -332,6 +346,7 @@ def draw_deck(deck_id: int) -> None:
         f"default: {view.turn_order} · card data {label(view.card_db_version)} · "
         f"last modified {label(view.modified)}"
     )
+    _review_banner(pending=view.review_pending)
     _offer(view.deck_id)
     deck_tab, tags_tab, rules_tab, matchups_tab = st.tabs(
         ["Deck", "Tags", "Rules", "Matchups"]

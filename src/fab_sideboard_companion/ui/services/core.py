@@ -1,0 +1,422 @@
+"""Services: startup, card data updates and settings (the shared base).
+
+The package docstring (``services/__init__.py``) describes the whole door.
+"""
+
+import datetime as dt
+import subprocess
+import sys
+import threading
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import streamlit as st
+
+from fab_sideboard_companion.cards.database import (
+    CardDatabase,
+    CardDataError,
+    CardDataMissingError,
+    installed_version,
+)
+from fab_sideboard_companion.cards.legality import LegalityError
+from fab_sideboard_companion.cards.overrides import load_default_overrides
+from fab_sideboard_companion.changes import (
+    card_update,
+)
+from fab_sideboard_companion.domain.hero_names import canonical_hero
+from fab_sideboard_companion.pdf.settings import load_layout
+from fab_sideboard_companion.store import repo, throwaway_db
+from fab_sideboard_companion.store.db import (
+    get_engine,
+    get_session,
+    resolve_db_path,
+    upgrade_database,
+)
+from fab_sideboard_companion.ui import (
+    card_update_views,
+    nickname_views,
+)
+from fab_sideboard_companion.ui.fetch_runner import (
+    FETCH_SCRIPT,
+    FETCH_TIMEOUT,
+    run_fetch,
+)
+from fab_sideboard_companion.ui.options import AppOptions, parse_args
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from sqlalchemy import Engine
+    from sqlmodel import Session
+
+    from fab_sideboard_companion.domain.enums import (
+        PitchDisplay,
+    )
+    from fab_sideboard_companion.domain.hero_names import HeroNicknames
+    from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
+    from fab_sideboard_companion.pdf.settings import PdfSettings
+
+
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024
+"""The import box's limit for a dropped file (owner decision: 2 MB)."""
+
+CARD_DATA_ERRORS = (CardDataMissingError, CardDataError, LegalityError)
+"""Why the card data can't be loaded (the app stops on these)."""
+
+PDF_UNAVAILABLE_MESSAGE = (
+    "The PDF can't be made: WeasyPrint couldn't load its Pango libraries. On "
+    "Windows run `uv run scripts/setup_pango.py` once, then restart the app."
+)
+
+
+class PdfUnavailableError(RuntimeError):
+    """WeasyPrint can't load its Pango libraries (``PDF_UNAVAILABLE_MESSAGE``)."""
+
+
+@dataclass(frozen=True)
+class Library:
+    """The open deck library: the database engine and the card database."""
+
+    engine: Engine
+    cards: CardDatabase
+
+
+# --- Startup ------------------------------------------------------------------
+
+TEST_DB_PREFIX = throwaway_db.PREFIX
+
+
+def app_options() -> AppOptions:
+    """Return the app's options from ``sys.argv`` (Streamlit's script args).
+
+    Raises:
+        UsageError: an unknown argument (the app shows it and stops).
+
+    """
+    return parse_args(sys.argv[1:])
+
+
+def test_db_path() -> Path | None:
+    """Return the test database file when the app runs with ``--test-db``.
+
+    Made once per process (``store.throwaway_db``: its state survives
+    Streamlit re-importing the app's modules after a source change).
+
+    Raises:
+        OSError: the temp folder can't be written.
+
+    """
+    return throwaway_db.database_file() if app_options().test_db else None
+
+
+def db_path() -> Path:
+    """Return the deck library file this app uses.
+
+    ``--test-db`` beats ``FAB_SIDEBOARD_DB`` and the default: its file is
+    passed as the path argument of ``store.db.resolve_db_path``, which ranks
+    argument > env var > default (the one place that decides).
+    """
+    return resolve_db_path(test_db_path())
+
+
+@st.cache_resource(show_spinner=False)
+def _upgraded(path: str) -> Path | None:
+    return upgrade_database(path)
+
+
+class _Announced:
+    """The backups this process has announced (a toast once per process)."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.paths: set[str] = set()
+
+
+@st.cache_resource(show_spinner=False)
+def _announced() -> _Announced:
+    return _Announced()
+
+
+@st.cache_resource(show_spinner="Loading the card data...", max_entries=1)
+def _card_database(version: str) -> CardDatabase:
+    return CardDatabase.load(version, overrides=load_default_overrides())
+
+
+def open_library() -> Path | None:
+    """Bring the deck library to the newest schema, once per file and process.
+
+    Returns the backup file when this upgrade kept one (for a one-time
+    toast), else ``None``. A failure is not cached: the next run tries again.
+
+    Raises:
+        DatabaseUpgradeError: the upgrade failed (backup restored) or the
+            file has the app's tables but no version.
+        DatabaseTooNewError: the file was written by a newer app.
+
+    """
+    return _upgraded(str(db_path()))
+
+
+def upgrade_notice() -> Path | None:
+    """Return the backup of this process's upgrade the first time only.
+
+    ``open_library``'s result is cached for the process, so every browser
+    session (a refresh, a new tab) would see it: this hands it over once.
+    """
+    backup = open_library()
+    if backup is None:
+        return None
+    announced = _announced()
+    with announced.lock:
+        if str(backup) in announced.paths:
+            return None
+        announced.paths.add(str(backup))
+    return backup
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
+def library() -> Library:
+    """Return the engine of the deck library and the card database.
+
+    Raises:
+        CardDataMissingError, CardDataError, LegalityError: the card
+            data is missing or does not match its hash file, or the legality
+            override file is malformed or doesn't fit it (``CARD_DATA_ERRORS``).
+
+    """
+    return Library(get_engine(db_path()), _card_database(installed_version()))
+
+
+def _session() -> Session:
+    return get_session(library().engine)
+
+
+def _cards() -> CardDatabase:
+    return library().cards
+
+
+def card_data_version() -> str:
+    """Return the card data's version (``CardDatabase.version``)."""
+    return _cards().version or ""
+
+
+# --- Card data updates (#80) --------------------------------------------------
+
+
+def load_old_card_data(version: str) -> CardDatabase:
+    """Load an earlier card data version, to compare with (not cached)."""
+    return CardDatabase.load(version, overrides=load_default_overrides())
+
+
+def decks_need_card_data() -> bool:
+    """Return whether a saved deck is not on the installed card data."""
+    version = card_data_version()
+    with _session() as session:
+        return any(d.card_db_version != version for d in repo.list_decks(session))
+
+
+def apply_card_data() -> None:
+    """Move every deck to the installed card data (``changes.card_update``)."""
+    cards = _cards()
+    with _session() as session:
+        card_update.apply_card_data(
+            session, cards, load_old=load_old_card_data, today=today()
+        )
+        session.commit()
+
+
+def pending_card_update() -> card_update_views.CardUpdateView | None:
+    """Return the summary box of the update not yet dismissed, if any."""
+    with _session() as session:
+        summary = card_update.pending_summary(session)
+    return None if summary is None else card_update_views.summary_view(summary)
+
+
+def take_quiet_card_update() -> str | None:
+    """Forget a pending summary without newly flagged decks; return its toast.
+
+    ``None`` when there is no summary or it names a flagged deck (it stays).
+    """
+    with _session() as session:
+        summary = card_update.pending_summary(session)
+        if summary is None or summary.flagged:
+            return None
+        card_update.dismiss_summary(session)
+        session.commit()
+    return card_update_views.fading_message(summary)
+
+
+def dismiss_card_update() -> None:
+    """Forget the pending update summary, for every session."""
+    with _session() as session:
+        card_update.dismiss_summary(session)
+        session.commit()
+
+
+def update_card_data() -> card_update_views.FetchOutcome:
+    """Run the fetch script for this app's deck library and say how it went."""
+    before = installed_version()
+    command = [sys.executable, str(FETCH_SCRIPT), "--db", str(db_path())]
+    try:
+        done = run_fetch(command)
+    except subprocess.TimeoutExpired:
+        reason = f"the download did not finish within {FETCH_TIMEOUT // 60} minutes"
+    except OSError as error:
+        reason = f"the fetch script could not be started: {error}"
+    else:
+        return card_update_views.fetch_outcome(
+            done.returncode, done.stderr, before=before, after=installed_version()
+        )
+    return card_update_views.failed(reason, before=before, after=installed_version())
+
+
+# --- Settings -----------------------------------------------------------------
+
+
+def pitch_display() -> PitchDisplay:
+    """Return the app-wide pitch display setting (stored in the database)."""
+    with _session() as session:
+        return repo.get_pitch_display(session)
+
+
+def set_pitch_display(display: PitchDisplay) -> None:
+    """Save the app-wide pitch display setting."""
+    with _session() as session:
+        repo.set_pitch_display(session, display)
+        session.commit()
+
+
+def print_needs_attention() -> bool:
+    """Return whether the PDF prints NEEDS ATTENTION (app-wide, stored)."""
+    with _session() as session:
+        return repo.get_print_needs_attention(session)
+
+
+def set_print_needs_attention(*, on: bool) -> None:
+    """Save whether the PDF prints NEEDS ATTENTION."""
+    with _session() as session:
+        repo.set_print_needs_attention(session, on=on)
+        session.commit()
+
+
+def pitch_warning() -> PitchWarningSettings:
+    """Return the app-wide pitch warning settings (stored in the database)."""
+    with _session() as session:
+        return repo.get_pitch_warning(session)
+
+
+def set_pitch_warning(settings: PitchWarningSettings) -> None:
+    """Save the app-wide pitch warning settings."""
+    with _session() as session:
+        repo.set_pitch_warning(session, settings)
+        session.commit()
+
+
+def hero_nicknames() -> HeroNicknames:
+    """Return the app-wide hero nicknames (stored in the database)."""
+    with _session() as session:
+        return repo.get_hero_nicknames(session)
+
+
+def _hero_names() -> set[str]:
+    """Return the canonical names of every hero of the card data."""
+    return {
+        canonical_hero(card.key.name)
+        for card in _cards()
+        if card.is_hero and not card.is_back_face
+    }
+
+
+def nicknames_view() -> nickname_views.NicknamesView:
+    """Return the "Hero nicknames" page's rows and hero options."""
+    return nickname_views.nicknames_view(hero_nicknames(), _hero_names())
+
+
+def set_hero_nickname(hero: str, nickname: str) -> None:
+    """Add or replace a hero's nickname.
+
+    Raises:
+        NicknameError: the nickname is refused (``HeroNicknames.with_nickname``).
+
+    """
+    heroes = _hero_names()
+    with _session() as session:
+        changed = repo.get_hero_nicknames(session).with_nickname(hero, nickname, heroes)
+        repo.set_hero_nicknames(session, changed)
+        session.commit()
+
+
+def remove_hero_nickname(hero: str) -> None:
+    """Remove a hero's nickname (it may have none)."""
+    with _session() as session:
+        changed = repo.get_hero_nicknames(session).without(hero)
+        repo.set_hero_nicknames(session, changed)
+        session.commit()
+
+
+def show_unreleased() -> bool:
+    """Return whether the Matchups tab lists unreleased heroes (app-wide, stored)."""
+    with _session() as session:
+        return repo.get_show_unreleased(session)
+
+
+def set_show_unreleased(*, on: bool) -> None:
+    """Save whether the Matchups tab lists unreleased heroes."""
+    with _session() as session:
+        repo.set_show_unreleased(session, on=on)
+        session.commit()
+
+
+def _pdf_settings(session: Session) -> PdfSettings:
+    return load_layout(
+        repo.get_pdf_layout(session),
+        pitch_display=repo.get_pitch_display(session),
+        needs_attention=repo.get_print_needs_attention(session),
+    )
+
+
+def pdf_settings() -> PdfSettings:
+    """Return the PDF settings.
+
+    The saved layout (the defaults when none is saved or it is invalid), with
+    the app's pitch display and NEEDS ATTENTION switch.
+    """
+    with _session() as session:
+        return _pdf_settings(session)
+
+
+def save_pdf_settings(settings: PdfSettings) -> None:
+    """Save the layout of ``settings``.
+
+    The pitch display and NEEDS ATTENTION values are app settings: not saved.
+    """
+    with _session() as session:
+        repo.set_pdf_layout(session, settings.layout_json())
+        session.commit()
+
+
+def reset_pdf_settings() -> PdfSettings:
+    """Forget the saved layout; return the defaults.
+
+    They carry the app's pitch display and NEEDS ATTENTION switch.
+    """
+    with _session() as session:
+        repo.delete_pdf_layout(session)
+        settings = _pdf_settings(session)
+        session.commit()
+    return settings
+
+
+def _id(deck_id: int | None) -> int:
+    if deck_id is None:
+        msg = "A saved deck has no id"
+        raise ValueError(msg)
+    return deck_id
+
+
+def today() -> dt.date:
+    """Return the local system date (unreleased-card warnings compare with it)."""
+    return dt.datetime.now().astimezone().date()

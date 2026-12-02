@@ -1,4 +1,4 @@
-"""Tests for the screens' door to the library (``ui/services.py``)."""
+"""Tests for the screens' door to the library (``ui/services/``)."""
 
 import dataclasses
 import datetime as dt

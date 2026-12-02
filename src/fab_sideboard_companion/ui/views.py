@@ -1,6 +1,6 @@
 """Views of library data for the screens (pure: no Streamlit, no database).
 
-``ui/services.py`` calls these with the card database it holds; they turn a
+``ui/services/`` calls these with the card database it holds; they turn a
 ``DeckList``, a derived loadout or parsed exports into the plain data of
 ``ui/models.py``: the deck counts and their captions, the decklist by zone
 with icons, the default loadout's lines, the loadout picker's live check and

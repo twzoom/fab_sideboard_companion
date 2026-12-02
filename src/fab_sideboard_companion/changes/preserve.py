@@ -264,7 +264,9 @@ def _preserve_matchup(
         differing = frozenset(
             rule_id
             for rule_id in mine.keys() | goal_results.keys()
-            if rule_id not in own and mine.get(rule_id) != goal_results.get(rule_id)
+            if rule_id not in own
+            and rule_id not in disabled
+            and mine.get(rule_id) != goal_results.get(rule_id)
         )
         if number > 1 and not differing:
             why = "no rule is left to switch off"

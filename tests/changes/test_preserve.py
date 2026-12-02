@@ -16,7 +16,12 @@ from fab_sideboard_companion.changes.preserve import (
 )
 from fab_sideboard_companion.domain.enums import EquipZone, Format
 from fab_sideboard_companion.domain.matchup import Matchup
-from fab_sideboard_companion.domain.rules import AddCut, TagSwap, ZoneChange
+from fab_sideboard_companion.domain.rules import (
+    AddCut,
+    HandsChange,
+    TagSwap,
+    ZoneChange,
+)
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.actions import NOT_FULLY_APPLIED
 from fab_sideboard_companion.engine.deck_resolution import (
@@ -41,6 +46,8 @@ from tests.changes.test_causes import (
     swap,
 )
 from tests.factories import (
+    LOADOUT_BLADE_A,
+    LOADOUT_BLADE_B,
     LOADOUT_HEAD,
     OUTSIDER,
     SPARE_HEAD,
@@ -264,7 +271,7 @@ def test_choices(cards: CardDatabase) -> None:
         preserve(inputs, {(cut, DORINTHEA): Choice.FOLLOW})
 
 
-def test_new_id_and_priorities(cards: CardDatabase) -> None:
+def test_new_id_makes_the_frozen_rule_ids(cards: CardDatabase) -> None:
     inputs = setup(cards, MOVE_F0)
     counter = iter(range(1, 100))
 
@@ -284,3 +291,49 @@ def test_restricted_target_is_reached(cards: CardDatabase) -> None:
     for result in preserve(inputs, {}):
         assert result.reached
         assert result.target.match_deck[F0] == 3
+
+
+def test_unreachable_target_stops_without_repeating_rules(
+    cards: CardDatabase,
+) -> None:
+    tags = DeckTags(core=frozenset({F0})).add_opponent_tag(AURORA, "aggro")
+    brings = rule(4, "aggro", swap((F1,), (OUTSIDER,)))
+    deltas = {(SIDE, F0): -1, (MAIN, F0): 1, (MAIN, F1): -3, (SIDE, F1): 3}
+    inputs = setup(
+        cards, deltas, brings, before={(MAIN, F0): -1, (SIDE, F0): 1}, tags=tags
+    )
+    result = by_hero(preserve(inputs, {}))[AURORA]
+    assert not result.reached
+    assert result.error is not None
+    assert result.error.code == NO_PROGRESS
+    assert "too many passes" not in result.error.message
+    assert len(result.rules) == 1
+    assert result.disabled == frozenset({brings.id})
+
+
+def test_frozen_rule_can_change_other_rules_results(cards: CardDatabase) -> None:
+    # The swap's result is the same in both states, until the frozen add of F0
+    # protects F0 from it: the loop needs a second pass.
+    cuts = rule(2, "aggro", swap((F0,), (S0,)))
+    inputs = setup(cards, MOVE_F0, cuts)
+    result = by_hero(preserve(inputs, {}))[AURORA]
+    assert_reached(inputs, result)
+    assert result.disabled == frozenset({cuts.id})
+    assert [r.priority for r in result.rules] == [0, 1]
+
+
+def test_hands_are_frozen(cards: CardDatabase) -> None:
+    deltas = {(GEAR, LOADOUT_BLADE_B): -1, (SIDE_GEAR, LOADOUT_BLADE_B): 1}
+    inputs = setup(cards, deltas)
+    loadout = cause_of(inputs, CauseKind.LOADOUT)
+    choices = {
+        (loadout, c.before.matchup.hero): Choice.PRESERVE
+        for c in inputs.analysis.reviewed
+    }
+    for result in preserve(inputs, choices):
+        assert_reached(inputs, result)
+        assert result.target.loadout.hands == (LOADOUT_BLADE_A, LOADOUT_BLADE_B)
+        (frozen,) = result.rules
+        assert frozen.actions == (
+            HandsChange(items=(LOADOUT_BLADE_A, LOADOUT_BLADE_B)),
+        )

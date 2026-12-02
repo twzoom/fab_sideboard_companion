@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion.changes.change_log import add_entry
 from fab_sideboard_companion.changes.review import (
     Applied,
+    Compared,
     open_review,
     sync_entry,
 )
@@ -88,8 +89,11 @@ def apply_review(
     plans.save_tags(session, deck, review.analysis.tags)
     _write_rules(session, deck, review)
     _write_matchups(session, deck, review)
+    compared = Compared(
+        review.analysis, review.report, review.fixes, review, review.loadout_choice
+    )
     entry = sync_entry(
-        review.staged, review.analysis, review.report, review.fixes, review
+        review.staged, review.staged.decklist, database, compared, review.loadout_choice
     )
     add_entry(session, deck, entry)
     pending.delete_pending(session, deck)

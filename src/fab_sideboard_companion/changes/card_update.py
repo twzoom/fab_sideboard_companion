@@ -346,7 +346,12 @@ def _move_decks(
             CardDataEntry(
                 from_version=from_version,
                 to_version=new.version or "",
-                lines=() if found is None else (_deck_line(found).strip(),),
+                lines=()
+                if found is None
+                else (
+                    _deck_line(found).strip(),
+                    *(flag.message for flag in found.flags),
+                ),
             ),
         )
         if found is None:

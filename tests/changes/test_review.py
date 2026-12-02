@@ -21,8 +21,11 @@ from fab_sideboard_companion.changes.review import (
     Applied,
     NoPendingReviewError,
     Pending,
+    PendingStage,
     PendingUnreadableError,
+    Review,
     ReviewPendingError,
+    apply_now,
     cause_ref,
     choose,
     choose_fix,
@@ -47,6 +50,7 @@ from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import GENERAL, AddCut, Condition, Rule
 from fab_sideboard_companion.store import pending, plans, repo, resolution
+from fab_sideboard_companion.store.pending import StoredFix
 from tests.changes.test_sync import (
     BLOOD,
     DECK_CARDS,
@@ -62,6 +66,7 @@ from tests.changes.test_sync import (
 )
 
 if TYPE_CHECKING:
+    from fab_sideboard_companion.changes.causes import Cause
     from fab_sideboard_companion.changes.sync_stage import StagedSync
     from fab_sideboard_companion.engine.deck_resolution import MatchupResult
 
@@ -135,10 +140,12 @@ def test_matchups_use_last_approved_while_pending(
 ) -> None:
     deck_id = saved_deck(session, db)
     before = match_deck(session, db, deck_id)
+    everyone = resolution.resolve_all(session, deck_id, db, today=TODAY)
     versions = repo.latest_version_id(session, repo.get_deck(session, deck_id))
     submit_moved(session, db, deck_id)
     after = match_deck(session, db, deck_id)
     assert after.resolved.config == before.resolved.config
+    assert resolution.resolve_all(session, deck_id, db, today=TODAY) == everyone
     deck = repo.get_deck(session, deck_id)
     assert repo.latest_version_id(session, deck) == versions
     assert pending.load_pending(session, deck) is not None
@@ -166,7 +173,6 @@ def test_review_shows_the_causes_and_survives_a_new_session(
     assert review.choice_of(effect.cause, OPPONENT) is Choice.PRESERVE
     (result,) = review.preserved
     assert result.reached
-    assert cause_ref(effect.cause) == cause_ref(effect.cause)
 
 
 def test_apply_writes_version_and_log(session: Session, db: CardDatabase) -> None:
@@ -384,3 +390,154 @@ def test_unreadable_log_rows_are_skipped(session: Session, db: CardDatabase) -> 
         session, deck, CardDataEntry(from_version=None, to_version="v2", lines=("x",))
     )
     assert [e.entry.kind for e in read_log(session, deck)] == ["card_data"]
+
+
+def _only_cause(review: Review) -> Cause:
+    (effect,) = [e for e in review.analysis.causes if e.matchups]
+    return effect.cause
+
+
+def test_cause_ref_is_stable_across_opens(session: Session, db: CardDatabase) -> None:
+    deck_id = saved_deck(session, db)
+    submit_moved(session, db, deck_id)
+    first = cause_ref(_only_cause(open_review(session, db, deck_id, today=TODAY)))
+    with Session(session.get_bind()) as other:
+        second = cause_ref(_only_cause(open_review(other, db, deck_id, today=TODAY)))
+    assert first == second
+    assert first.startswith("moved|Sink Below (red)|")  # a change here orphans choices
+
+
+def test_stored_choices_reload(session: Session, db: CardDatabase) -> None:
+    deck_id = saved_deck(session, db)
+    submit_moved(session, db, deck_id)
+    review = open_review(session, db, deck_id, today=TODAY)
+    cause = _only_cause(review)
+    choose(session, review, cause, OPPONENT, Choice.FOLLOW)
+    session.commit()
+    again = open_review(session, db, deck_id, today=TODAY)
+    assert again.choices == {(cause, OPPONENT): Choice.FOLLOW}
+    assert again.choice_of(cause, OPPONENT) is Choice.FOLLOW
+
+
+def test_choices_survive_a_restage_and_gone_ones_are_ignored(
+    session: Session, db: CardDatabase
+) -> None:
+    deck_id = saved_deck(session, db)
+    submit_moved(session, db, deck_id)
+    review = open_review(session, db, deck_id, today=TODAY)
+    choose(session, review, _only_cause(review), OPPONENT, Choice.FOLLOW)
+    deck = repo.get_deck(session, deck_id)
+    pending.set_choice(session, deck, CardKey("Nobody"), "moved|gone", Choice.FOLLOW)
+    pending.set_fix(session, deck, StoredFix("no-such-rule", SINK, FixKind.DROP))
+    newer = CardDatabase({card.key: card for card in db}, version="sample-2")
+    repo.set_card_db_version(session, deck, "sample-2")
+    again = open_review(session, newer, deck_id, today=TODAY)
+    assert list(again.choices.values()) == [Choice.FOLLOW]
+    assert again.fixes == ()
+
+
+def test_a_card_the_new_data_lacks_makes_the_review_unreadable(
+    session: Session, db: CardDatabase
+) -> None:
+    deck_id = saved_deck(session, db)
+    submit_moved(session, db, deck_id)
+    smaller = CardDatabase(
+        {card.key: card for card in db if card.key != SINK}, version="sample-3"
+    )
+    repo.set_card_db_version(session, repo.get_deck(session, deck_id), "sample-3")
+    with pytest.raises(PendingUnreadableError):
+        open_review(session, smaller, deck_id, today=TODAY)
+    discard_pending(session, deck_id)
+    assert pending.load_pending(session, repo.get_deck(session, deck_id)) is None
+
+
+def test_the_stage_holds_only_deck_data(session: Session, db: CardDatabase) -> None:
+    """No field could carry a registration pdf's page 1 (name, GEM ID, pronouns)."""
+    assert set(PendingStage.model_fields) == {
+        "before", "name", "fabrary_name", "format", "hero", "cards", "split_mode",
+        "pdf_has_matchups", "deck_link", "card_db_version", "warnings", "split_notes",
+        "loadout_choice",
+    }  # fmt: skip
+    deck_id = saved_deck(session, db)
+    submit_moved(session, db, deck_id)
+    stored = pending.load_pending(session, repo.get_deck(session, deck_id)) or ""
+    assert PendingStage.model_validate_json(stored).warnings == ()
+
+
+def test_apply_is_one_transaction(
+    session: Session, db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deck_id = saved_deck(session, db)
+    submit_moved(session, db, deck_id)
+    deck = repo.get_deck(session, deck_id)
+    version = repo.latest_version_id(session, deck)
+
+    def boom(*_args: object) -> None:
+        raise RuntimeError
+
+    monkeypatch.setattr(review_apply, "add_entry", boom)
+    with pytest.raises(RuntimeError):
+        apply_review(session, db, deck_id, today=TODAY)
+    session.rollback()
+    deck = repo.get_deck(session, deck_id)
+    assert repo.latest_version_id(session, deck) == version
+    assert pending.load_pending(session, deck) is not None
+    assert plans.list_rules(session, deck) == ()
+
+
+def test_a_corrected_split_is_what_the_log_records(
+    session: Session, db: CardDatabase
+) -> None:
+    deck_id = saved_deck(session, db, matchup=False)
+    staged = stage(session, db, deck_id, DECK_CARDS)
+    outcome = submit_sync(session, db, staged, moved_split(db), today=TODAY)
+    assert isinstance(outcome, Applied)
+    (entry,) = read_log(session, repo.get_deck(session, deck_id))
+    assert any("moved" in line for line in entry.entry.changes)  # type: ignore[union-attr]
+
+
+def test_no_write_path_skips_a_pending_review(
+    session: Session, db: CardDatabase
+) -> None:
+    deck_id = saved_deck(session, db)
+    submit_moved(session, db, deck_id)
+    other = stage(session, db, deck_id, DECK_CARDS)
+    with pytest.raises(ReviewPendingError):
+        apply_now(session, db, other, today=TODAY)
+    parsed = text_parsed(db, hero=GRAVY.name, fmt="Silver Age")
+    hero = stage_hero_change(session, db, parsed, SyncTarget(deck_id))
+    with pytest.raises(ReviewPendingError):
+        submit_sync(session, db, hero, today=TODAY)
+
+
+@pytest.mark.parametrize("kind", [FixKind.REPLACE, FixKind.DROP])
+def test_a_chosen_fix_rewrites_or_drops_the_rule(
+    session: Session, db: CardDatabase, kind: FixKind
+) -> None:
+    deck_id = saved_deck(session, db)
+    deck = repo.get_deck(session, deck_id)
+    plans.save_rule(session, deck, broken_rule())
+    session.commit()
+    outcome = submit_sync(
+        session,
+        db,
+        stage(session, db, deck_id, LESS_BLOOD),
+        moved_split(db, blood=0),
+        today=TODAY,
+    )
+    assert isinstance(outcome, Pending)
+    review = open_review(session, db, deck_id, today=TODAY)
+    (found,) = [b for b in review.offered if b.rule.id == RULE_ID]
+    fix = next((f for f in found.fixes if f.kind is kind), None)
+    if fix is None:
+        pytest.skip(f"no {kind.value} offered in this deck")
+    choose_fix(session, review, RULE_ID, found.card, fix)
+    again = open_review(session, db, deck_id, today=TODAY)
+    assert not again.preserved or all(r.error is None for r in again.preserved)
+    apply_review(session, db, deck_id, today=TODAY)
+    kept = [r for r in plans.list_rules(session, deck) if r.id == RULE_ID]
+    if kind is FixKind.DROP:
+        assert kept == []
+    else:
+        assert kept == [fix.rule]
+        assert kept != [broken_rule()]

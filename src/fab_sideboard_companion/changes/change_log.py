@@ -48,8 +48,6 @@ class MatchupEntry(_Stored):
 
     hero: CardKey
     causes: tuple[CauseEntry, ...]
-    preserve_error: bool = False
-    """The matchup's Preserve ended in an error (it can't be applied then)."""
 
 
 class FixEntry(_Stored):

@@ -647,6 +647,7 @@ def test_log_entry_per_moved_deck(
     assert isinstance(dash_entry.entry, CardDataEntry)
     assert (dash_entry.entry.from_version, dash_entry.entry.to_version) == ("v1", "v2")
     assert "new error" in dash_entry.entry.lines[0]  # the flagged deck's line
+    assert any(str(BANNED) in line for line in dash_entry.entry.lines[1:])  # the flag
     (kano_entry,) = read_log(session, kano)
     assert isinstance(kano_entry.entry, CardDataEntry)
     assert kano_entry.entry.lines == ()

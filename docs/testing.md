@@ -6,8 +6,19 @@
 FAB_REQUIRE_CARD_DATA=1 uv run pytest -m "slow or not slow" -n auto
 ```
 
-It runs in parallel with pytest-xdist, and `.claude/scripts/pr_flow.py test` runs it the same way. The pre-commit
-fast tests (`prek.toml`) and CI (`.github/workflows/ci.yml`, a 2-core runner) stay serial.
+It runs in parallel with pytest-xdist, and `.claude/scripts/pr_flow.py test` runs it the same way. CI
+(`.github/workflows/ci.yml`, a 2-core runner, once per PR) runs it serially. The commit hook (`prek.toml`) runs no
+tests.
+
+## Layers
+
+Each stage runs tests once; ruff has one job per layer:
+
+- **Edit hook:** fixes and formats the edited file, reports the errors. No tests.
+- **`check.py`:** F401, F821 and F841 only (the rules the edit hook skips), plus the changed files' tests.
+- **Commit (prek):** ruff on the staged files, pyrefly, typos: the gate for every commit. No tests.
+- **Before the push:** `check.py --full` (all of ruff, the full suite), once per issue.
+- **CI:** once per PR, the clean-room gate; not on `main`, where `pr_flow.py sweep` reports the PR runs instead.
 
 It fits the Bash tool's 10-minute limit, as `pr_flow.py test` runs it: 2 to 2.5 minutes on the machine below.
 
@@ -23,12 +34,12 @@ uv run python scripts/check.py --full           # the whole project and the full
 | Option       | Effect                                                                                        |
 |--------------|-----------------------------------------------------------------------------------------------|
 | `--base REF` | Changed files are those since the merge base with `REF` (default `origin/main`).              |
-| `--no-fix`   | Only report: `ruff check` and `ruff format --check`, so no file is changed (for reviewers).   |
+| `--no-fix`   | With `--full`: `ruff check` and `ruff format --check`, so no file is changed (for reviewers). |
 | `--full`     | Ruff and typos on everything, pyrefly, the full suite in parallel with card data required.    |
 
-Changed files are the committed, staged, unstaged and untracked ones. The steps are ruff (check with fixes, then
-format), pyrefly, typos and pytest on the selected test files, slow tests included (in parallel above 5 files). All
-steps run even after one fails. Each prints one summary line, plus the tool's output when it failed; the exit code
+Changed files are the committed, staged, unstaged and untracked ones. The steps are ruff (only F401, F821 and F841,
+nothing fixed; `--full` runs all of ruff on the project, with fixes and format), pyrefly, typos and pytest on the
+selected test files, slow tests included (in parallel above 5 files). All steps run even after one fails. Each prints one summary line, plus the tool's output when it failed; the exit code
 is 1 if a step failed (2 if git failed).
 
 Selected tests:
@@ -42,8 +53,7 @@ Selected tests:
 The tests line names the changed source files (Python, templates, migrations) that selected no test (`no tests for:
 ...`): pick tests for those by hand. This is not a failure.
 
-A `--full` run took 134 s on the machine below (2026-11-28, 3281 tests), within the 10-minute limit, so it is not
-split.
+A `--full` run took 134 s on the machine below (2026-11-28, 3281 tests): not split.
 
 ## pytest-xdist trial (issue #85, 2026-11-28)
 
@@ -59,10 +69,7 @@ no symlinks on this system), card data installed, `FAB_REQUIRE_CARD_DATA=1`. Tim
 | `-n auto`, 5 runs in a row   | 12      | 123 to 146 s  |
 
 - **Worker count:** `-n auto` (12 here); no fixed count was measurably faster.
-- **Consecutive green parallel runs:** 5 with `-n auto`, after 3 earlier green parallel runs.
-- **Conflicts found:** none, so no test or fixture changed. Each test has its own `tmp_path` (database, legality
-  overrides), session fixtures are built once per worker, the temp folders inside the repo (`project_tmp`) have unique
-  names, and no failure came from ports, the browser or PDF rendering.
-- **Decision:** adopted. Every parallel run passed and the suite takes about a third of the serial time.
+- **Conflicts found:** none (8 green parallel runs): each test has its own `tmp_path`; `project_tmp` names are unique.
+- **Decision:** adopted: about a third of the serial time.
 
 The slowest tests are the PDF rendering ones (`tests/pdf/`); each takes longer when all workers are busy.

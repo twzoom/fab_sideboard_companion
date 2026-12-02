@@ -32,11 +32,3 @@ name = "typos"
 entry = "uv run typos --force-exclude"
 language = "system"
 types = ["text"]
-
-[[repos.hooks]]
-id = "pytest-fast"
-name = "pytest (fast)"
-entry = "uv run pytest -m \"not slow\" -x -q"
-language = "system"
-types = ["python"]
-pass_filenames = false

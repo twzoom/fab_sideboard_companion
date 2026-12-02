@@ -1,4 +1,6 @@
-"""Check a worktree: ruff, pyrefly, typos and the tests for the changed files.
+"""Check a worktree: unused-name ruff rules, pyrefly, typos and the changed files' tests.
+
+`--full` runs all of ruff (fix, then format) on the whole project instead.
 
     uv run python scripts/check.py [--base REF] [--no-fix] [--full]
 
@@ -27,6 +29,8 @@ PACKAGE_DIR = ("src", PACKAGE)
 PARALLEL_ABOVE = 5
 # Lines of pytest output shown when it has no failures or errors section.
 TAIL_LINES = 40
+# The ruff rules `.claude/hooks/ruff_after_edit.py` skips: an edit often resolves them.
+WHOLE_FILE_RULES = "F401,F821,F841"
 # Color codes and terminal hyperlinks (a forced-color shell makes the tools use them).
 ANSI = re.compile(r"\x1b(?:\[[0-9;]*m|\]8;;[^\x1b\x07]*(?:\x1b\\|\x07))")
 # typos skips hidden folders such as `.claude/` unless told otherwise.
@@ -226,6 +230,15 @@ def ruff_step(
     return Step("ruff", not failed, summary, output)
 
 
+def whole_file_ruff_step(root: Path, files: list[str], *, run: Run) -> Step:
+    """Run only the ruff rules the edit hook neither fixes nor reports; fix nothing."""
+    command = ["uv", "run", "ruff", "check", "--no-fix", "--select", WHOLE_FILE_RULES]
+    result = run(root, [*command, *files], {})
+    if result.code == 0:
+        return Step("ruff", ok=True, summary="ok")
+    return Step("ruff", ok=False, summary="failed", output=result.output)
+
+
 def pyrefly_step(root: Path, *, run: Run) -> Step:
     """Type check the project."""
     result = run(root, ["uv", "run", "pyrefly", "check"], {})
@@ -302,13 +315,16 @@ def full_steps(root: Path, *, fix: bool, git: Git, run: Run) -> Iterable[Step]:
 
 
 def changed_steps(
-    root: Path, changed: list[ChangedFile], *, fix: bool, run: Run
+    root: Path, changed: list[ChangedFile], *, run: Run
 ) -> Iterable[Step]:
-    """Check the changed files and run their tests."""
+    """Check the changed files and run their tests.
+
+    Ruff has other jobs here: the edit hook formats and fixes, the commit hook and CI enforce.
+    """
     present = [x.path for x in changed if not x.deleted]
     python = [path for path in present if path.endswith(".py")]
     if python:
-        yield ruff_step(root, python, python, fix=fix, run=run)
+        yield whole_file_ruff_step(root, python, run=run)
     else:
         yield Step("ruff", ok=True, summary="no Python files")
     yield pyrefly_step(root, run=run)
@@ -358,7 +374,7 @@ def main(
             if not changed:
                 _write(f"no changed files since {args.base}\ncheck: ok")
                 return 0
-            steps = changed_steps(root, changed, fix=fix, run=run)
+            steps = changed_steps(root, changed, run=run)
         failed: list[str] = []
         for step in steps:
             _write(f"{step.name}: {step.summary}")

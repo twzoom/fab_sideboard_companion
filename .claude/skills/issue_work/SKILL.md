@@ -7,7 +7,7 @@ One session per issue: plan, code, fix review findings and ship it here; `/clear
 review. Run every command from the main checkout (the repo root) and never `cd` into the
 worktree (Windows then can't delete it): use `git -C <wt>`, `uv --directory <wt>`, and absolute paths under `<wt>`
 for Read, Edit and Write. `pr_flow` is `uv run --no-project .claude/scripts/pr_flow.py`; `<wt>` is
-`.claude/worktrees/<n>`. Session start: `pr_flow sweep` (cleans up merged issues, reports main's CI) and report it.
+`.claude/worktrees/<n>`. Session start: `pr_flow sweep` (cleans up merged issues, reports the CI of PRs merged since the last sweep) and report it.
 
 ## Steps
 

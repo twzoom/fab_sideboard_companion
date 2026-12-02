@@ -12,7 +12,7 @@ the background: they can take over 10 minutes.
 2. **Agent check**, `merge:auto` only, when due (below), before `ship`.
 3. `pr_flow ship <n> --body <file> [--visible]`: runs the full suite on the clean worktree (unless recorded for the
    head), pushes, opens the PR against `main` (or reuses the open one) with the issue's merge label, then merges a
-   `merge:auto` PR or starts the review app for `merge:manual`. It does not wait for CI: `sweep` reports main's CI
+   `merge:auto` PR or starts the review app for `merge:manual`. It does not wait for CI: `sweep` reports the PR's CI
    at the next session start, and a red run gets its own fix. Run `ship` again to push later fixes. Outcomes:
    - Merged: `ship` squash-merged and cleaned up (worktree, branches, `.claude/plans/<n>*.md`).
    - `merge:manual`: the PR is open; it prints the review link `http://localhost:<port>` (fresh test database). The app

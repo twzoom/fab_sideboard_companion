@@ -316,20 +316,13 @@ def test_check_all_ok_prints_summary_only(
     ]
 
 
-def test_check_counts_fixed_files_and_names_untested_ones(
+def test_check_names_untested_files(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     changed = [f"{SRC}/ui/screens/x.py"]
     _tree(tmp_path, {changed[0]: "x=1\n"})
-
-    def run(root: Path, command: list[str], env: dict[str, str]) -> tuple[int, str]:
-        if command[2:4] == ["ruff", "format"]:
-            (root / changed[0]).write_text("x = 1\n", encoding="utf-8")
-        return check.Result(0, "")
-
-    assert check.main([], git=_git(tmp_path, {"staged": changed}), run=run) == 0
+    assert check.main([], git=_git(tmp_path, {"staged": changed}), run=Tools()) == 0
     out = capsys.readouterr().out
-    assert "ruff: ok, 1 file fixed" in out
     assert "tests: no tests selected; no tests for: ui/screens/x.py" in out
 
 
@@ -364,7 +357,6 @@ def test_check_runs_all_steps_after_a_failure(
     assert check.main([], git=_changed_module(tmp_path), run=tools) == 1
     assert [command[2] for command in tools.commands] == [
         "ruff",
-        "ruff",
         "pyrefly",
         "typos",
         "pytest",
@@ -376,13 +368,15 @@ def test_check_runs_all_steps_after_a_failure(
     assert out.endswith("check: failed (ruff, pyrefly, typos)\n")
 
 
-def test_check_no_fix_writes_nothing(tmp_path: Path) -> None:
+@pytest.mark.parametrize("flags", [[], ["--no-fix"]])
+def test_check_changed_mode_runs_only_whole_file_rules_and_writes_nothing(
+    tmp_path: Path, flags: list[str]
+) -> None:
     tools = Tools()
-    assert check.main(["--no-fix"], git=_changed_module(tmp_path), run=tools) == 0
+    assert check.main(flags, git=_changed_module(tmp_path), run=tools) == 0
     module = f"{SRC}/domain/cards.py"
     assert [x[2:] for x in tools.commands if x[2] == "ruff"] == [
-        ["ruff", "check", module],
-        ["ruff", "format", "--check", module],
+        ["ruff", "check", "--no-fix", "--select", "F401,F821,F841", module],
     ]
 
 

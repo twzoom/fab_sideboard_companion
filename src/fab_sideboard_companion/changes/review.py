@@ -448,7 +448,9 @@ def _inputs(
     if before is None:
         msg = "A new deck has no old state"
         raise ValueError(msg)
-    old = load_inputs(session, before.deck_id, database)
+    stored = load_inputs(session, before.deck_id, database)
+    # Archived matchups (#33) are nobody's: not reviewed, not rewritten.
+    old = replace(stored, matchups=tuple(m for m in stored.matchups if not m.archived))
     chosen = loadout_choice if loadout_choice is not None else staged.kept_choice
     new = replace(
         old,

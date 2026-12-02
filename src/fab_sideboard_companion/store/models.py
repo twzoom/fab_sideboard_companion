@@ -33,6 +33,7 @@ from fab_sideboard_companion.domain.enums import (
     FixKind,
     Format,
     LogKind,
+    NoticeKind,
     PdfSplitMode,
     Pitch,
     TurnOrder,
@@ -504,3 +505,19 @@ class ChangeLogRow(SQLModel, table=True):
     )
     kind: LogKind = Field(sa_column=_enum_column(LogKind, "kind"))
     summary_json: str = Field(sa_column=sa.Column(sa.Text, nullable=False))
+
+
+class MatchupNoticeRow(SQLModel, table=True):
+    """A hint on a deck's Matchups tab until acted on or dismissed (``0012``).
+
+    ``suggested``: a new hero the deck could get a matchup against;
+    ``archived`` / ``restored``: what a card data update did to the matchup
+    against ``hero_name``. Hints only: nothing is resolved or approved here.
+    """
+
+    __table_args__ = (sa.UniqueConstraint("deck_id", "kind", "hero_name", name="key"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    deck_id: int = Field(sa_column=_deck_id_column())
+    kind: NoticeKind = Field(sa_column=_enum_column(NoticeKind, "kind"))
+    hero_name: str

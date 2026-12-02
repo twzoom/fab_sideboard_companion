@@ -283,6 +283,7 @@ def test_migration_constraint_names_do_not_use_the_live_convention(
         "ck_matchuprow_turn_order",
         "ck_pairackrow_pair_order",
         "ck_importwarningrow_position",
+        "ck_matchupnoticerow_kind",
         "ck_stattagrow_position",
         "ck_changelogrow_kind",
         "ck_pendingchoicerow_choice",
@@ -307,6 +308,7 @@ def test_head_schema_equals_create_all(tmp_path: Path) -> None:
         "deckversioncard",
         "disabledrulerow",
         "importwarningrow",
+        "matchupnoticerow",
         "matchuprow",
         "opponenttagrow",
         "pairackrow",
@@ -1089,7 +1091,8 @@ def test_0011_adds_the_review_tables_and_the_archive_flag(tmp_path: Path) -> Non
             "INSERT INTO matchuprow (deck_id, hero_name, note, fat_deck)"
             " VALUES (1, 'New', '', 0)"
         )
-    assert _autogen_diff(db.get_engine(target)) == []
+    later = [d for d in _autogen_diff(db.get_engine(target)) if d[0] != "add_table"]
+    assert later == []  # only the later table (0012) is missing
     db.dispose_engines()
     command.downgrade(config, "0010")
     assert "archived" not in _columns(target, "matchuprow")

@@ -207,6 +207,8 @@ def left_out(
     """
     found: list[LeftOut] = []
     for result in results:
+        if result.matchup.archived:
+            continue
         hero = result.matchup.hero
         reason = _skip_reason(hero, fmt, cards)
         if reason is not None:
@@ -237,6 +239,7 @@ def build_sheets(
 
     A sheet's ``hero`` is the label ``names`` gives the opponent hero, without
     ``names`` its full name; the order ignores case.
+    An archived matchup is never printed and not listed in ``left_out``.
     A matchup whose hero is not legal in ``fmt`` (or is banned, or is not in
     ``cards``) is left out (see ``left_out``).
     ``stat_tags`` is the deck's statistic list; each sheet gets one ``TagStat``
@@ -252,7 +255,12 @@ def build_sheets(
     order = _hero_order if names is None else names.sort_key
     label = str if names is None else names.label
     printed = sorted(
-        (r for r in results if _skip_reason(r.matchup.hero, fmt, cards) is None),
+        (
+            r
+            for r in results
+            if not r.matchup.archived
+            and _skip_reason(r.matchup.hero, fmt, cards) is None
+        ),
         key=lambda r: order(r.matchup.hero.name),
     )
     return tuple(

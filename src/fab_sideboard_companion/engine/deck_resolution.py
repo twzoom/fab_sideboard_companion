@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.cards.database import UnknownCardError
-from fab_sideboard_companion.domain.enums import FlagLevel
+from fab_sideboard_companion.domain.enums import FlagLevel, MatchupStatus
 from fab_sideboard_companion.domain.flags import Flag, FlagSet
 from fab_sideboard_companion.domain.loadout import NeedsChoice, derive_default
 from fab_sideboard_companion.domain.pitch_warning import DEFAULT_PITCH_WARNING
@@ -47,7 +47,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
-    from fab_sideboard_companion.domain.enums import Format, MatchupStatus
+    from fab_sideboard_companion.domain.enums import Format
     from fab_sideboard_companion.domain.matchup import Matchup
     from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
     from fab_sideboard_companion.domain.rules import Rule, RulePair
@@ -201,7 +201,11 @@ def _resolve(prepared: _Prepared, matchup: Matchup, today: dt.date) -> MatchupRe
         matchup=matchup,
         resolved=resolved,
         open_flags=engine_matchup.open_flags(resolved, matchup, inputs.pair_acks),
-        status=engine_matchup.matchup_status(resolved, matchup, inputs.pair_acks),
+        status=(
+            MatchupStatus.ARCHIVED
+            if matchup.archived
+            else engine_matchup.matchup_status(resolved, matchup, inputs.pair_acks)
+        ),
         start=prepared.start,
         tags=prepared.tags,
     )

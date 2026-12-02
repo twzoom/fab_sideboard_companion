@@ -315,6 +315,7 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
                         result, default, namer.label(result.matchup.hero.name)
                     )
                     for result in results
+                    if not result.matchup.archived
                 ),
                 key=lambda row: namer.sort_key(row.hero),
             )

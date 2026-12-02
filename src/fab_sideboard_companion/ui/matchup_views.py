@@ -309,8 +309,8 @@ class MatchupsTabView:
 
     @property
     def counts(self) -> Mapping[MatchupStatus, int]:
-        """Return the number of rows per status (every status present)."""
-        counts = dict.fromkeys(MatchupStatus, 0)
+        """Return the number of rows per listed status (never Archived)."""
+        counts = dict.fromkeys((MatchupStatus.READY, MatchupStatus.NEEDS_ATTENTION), 0)
         for row in self.rows:
             counts[row.status] += 1
         return counts

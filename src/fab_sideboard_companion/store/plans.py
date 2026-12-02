@@ -17,7 +17,8 @@ Sets are replaced with a bulk ``DELETE`` before the new rows are added: the
 unit of work inserts before it deletes, so a delete and re-add of the same
 unique row in one flush would fail.
 
-Every writer stamps the deck's ``modified_at`` (``repo.touch_deck``).
+Every writer stamps the deck's ``modified_at`` (``repo.touch_deck``), except
+``set_archived`` and the notice writers (#33).
 """
 
 from typing import TYPE_CHECKING
@@ -26,7 +27,7 @@ from sqlalchemy import and_, delete
 from sqlmodel import col, select
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.domain.enums import NoticeKind, Pitch
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import (
     MAX_PRIORITY,
@@ -60,6 +61,7 @@ from fab_sideboard_companion.store.models import (
     CoreCardRow,
     DisabledRuleRow,
     ImportWarningRow,
+    MatchupNoticeRow,
     MatchupRow,
     OpponentTagRow,
     PairAckRow,
@@ -71,7 +73,7 @@ from fab_sideboard_companion.store.models import (
 from fab_sideboard_companion.store.repo import touch_deck
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
 
     from sqlalchemy import ColumnElement
     from sqlmodel import Session
@@ -488,6 +490,7 @@ def create_matchup(session: Session, deck: Deck, matchup: Matchup) -> None:
     row = MatchupRow(deck_id=deck_id, hero_name=matchup.hero.name)
     touch_deck(deck)
     _write_matchup(session, row, matchup, replace_sets=False)
+    delete_notices(session, deck, (NoticeKind.SUGGESTED,), matchup.hero)
 
 
 def save_matchup(session: Session, deck: Deck, matchup: Matchup) -> None:
@@ -583,6 +586,80 @@ def delete_matchup(session: Session, deck: Deck, hero: CardKey) -> None:
         raise MatchupNotFoundError(msg)
     touch_deck(deck)
     session.delete(row)
+    session.flush()
+    delete_notices(session, deck, tuple(NoticeKind), hero)
+
+
+def set_archived(
+    session: Session, deck: Deck, hero: CardKey, *, archived: bool
+) -> None:
+    """Set the matchup's archived flag; flush.
+
+    Unlike the other writers it does not stamp ``modified_at`` (a card data
+    update archives and restores; ``repo.set_card_db_version`` is the same).
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet.
+        MatchupNotFoundError: the deck has no matchup for that hero.
+
+    """
+    deck_id = _deck_id(session, deck)
+    row = _matchup_row(session, deck_id, hero)
+    if row is None:
+        msg = f"Deck {deck_id} has no matchup against {hero.name!r}"
+        raise MatchupNotFoundError(msg)
+    row.archived = archived
+    session.add(row)
+    session.flush()
+
+
+# --- Matchup notices (#33) ----------------------------------------------------
+
+
+def add_notices(
+    session: Session, deck: Deck, kind: NoticeKind, heroes: Iterable[CardKey]
+) -> None:
+    """Add a notice per hero (one already there is kept); flush, no ``modified_at``.
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet.
+
+    """
+    deck_id = _deck_id(session, deck)
+    have = {n.name for n in list_notices(session, deck, kind)}
+    session.add_all(
+        MatchupNoticeRow(deck_id=deck_id, kind=kind, hero_name=name)
+        for name in sorted({hero.name for hero in heroes} - have)
+    )
+    session.flush()
+
+
+def list_notices(
+    session: Session, deck: Deck, kind: NoticeKind | None = None
+) -> list[CardKey]:
+    """Return the heroes of the deck's notices (of ``kind``, else all), sorted."""
+    query = select(MatchupNoticeRow.hero_name).where(
+        MatchupNoticeRow.deck_id == _deck_id(session, deck)
+    )
+    if kind is not None:
+        query = query.where(MatchupNoticeRow.kind == kind)
+    return sorted({CardKey(name) for name in session.exec(query).all()})
+
+
+def delete_notices(
+    session: Session,
+    deck: Deck,
+    kinds: Iterable[NoticeKind],
+    hero: CardKey | None = None,
+) -> None:
+    """Delete the deck's notices of ``kinds`` (of ``hero`` only, if given); flush."""
+    query = delete(MatchupNoticeRow).where(
+        col(MatchupNoticeRow.deck_id) == _deck_id(session, deck),
+        col(MatchupNoticeRow.kind).in_(list(kinds)),
+    )
+    if hero is not None:
+        query = query.where(col(MatchupNoticeRow.hero_name) == hero.name)
+    session.exec(query)
     session.flush()
 
 

@@ -29,6 +29,7 @@ label = markup.label
 _STATUS_BADGES = {
     MatchupStatus.READY: ":green-badge[Ready]",
     MatchupStatus.NEEDS_ATTENTION: ":orange-badge[Needs attention]",
+    MatchupStatus.ARCHIVED: ":gray-badge[Archived]",
 }
 
 

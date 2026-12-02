@@ -43,11 +43,6 @@ class PlanCopy:
     matchups: int
     turn_order: TurnOrder
 
-    @property
-    def total(self) -> int:
-        """Return the number of copied items."""
-        return self.role_tags + self.opponent_tags + self.rules + self.matchups
-
 
 def _is_empty(session: Session, deck: Deck) -> bool:
     tags = plans.load_tags(session, deck)

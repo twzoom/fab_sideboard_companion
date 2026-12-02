@@ -121,7 +121,7 @@ def test_copy_plan_copies_the_plan_with_new_rule_ids(
     session.commit()
 
     assert (copied.role_tags, copied.opponent_tags) == (1, 2)
-    assert (copied.rules, copied.matchups, copied.total) == (4, 2, 9)
+    assert (copied.rules, copied.matchups) == (4, 2)
     assert plans.load_tags(session, target) == plans.load_tags(session, source)
     assert plans.load_stat_tags(session, target) == ("finisher", "core")
     assert target.turn_order_default is TurnOrder.FIRST

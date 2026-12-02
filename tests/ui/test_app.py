@@ -4668,7 +4668,7 @@ def test_fork_picker_lists_same_hero_decks_and_copies(
     app = start_fork(app, source)
     assert [t.value for t in app.title] == ["Review the new deck"]
     assert any(
-        "Plan copied from Source" in i.value and "1 matchups" in i.value
+        "Plan copied from Source" in i.value and "matchups: 1" in i.value
         for i in app.info
     )
     app = click(answer_loadout(app, "Create deck"), "Create deck")
@@ -4722,3 +4722,26 @@ def test_no_picker_without_a_same_hero_deck(
 ) -> None:
     app = paste(import_page(), text_export(name="First"))
     assert state.CHOICE_COPY not in {s.key for s in app.main.selectbox}
+
+
+def test_fork_from_another_format_survives_a_split_mode_restage(
+    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ll_text = text_export(name="Source").replace("Classic Constructed", "Living Legend")
+    unlinked = ll_text.split("\nSee the full")[0]
+    source = saved_deck(unlinked)
+    services.create_matchup(source, GRAVY_NAME)
+    pdf_only(monkeypatch)
+    app = paste(import_page(), "pdf")
+    app.main.radio[0].set_value("Create a new deck").run()
+    pick_format(app, Format.CC)
+    box = copy_box(app)
+    assert box.options[0].startswith("Source (Living Legend)")  # any format is listed
+    box.set_value(source).run()
+    app = click(app, "Continue")
+    assert any("Plan copied from Source" in i.value for i in app.info)
+    app = pick_split_mode(app, PdfSplitMode.KEEP)  # re-stages the same target
+    assert app.session_state[state.COPY_CHOICE] == source
+    assert any("Plan copied from Source" in i.value for i in app.info)
+    click(answer_loadout(app, "Create deck"), "Create deck")
+    assert stored_plan("Dorinthea Ironsong")[1] == [CardKey(GRAVY_NAME)]

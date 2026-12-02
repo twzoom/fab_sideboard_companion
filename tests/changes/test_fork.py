@@ -6,6 +6,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.changes.matchup_import import (
+    confirm_matchup_import,
+    stage_matchup_import,
+)
 from fab_sideboard_companion.changes.review import Applied, submit_sync
 from fab_sideboard_companion.changes.sync_confirm import confirm_sync
 from fab_sideboard_companion.changes.sync_stage import (
@@ -28,6 +32,15 @@ from fab_sideboard_companion.domain.rules import (
 )
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.importers import ParsedExports, parse_exports
+from fab_sideboard_companion.importers.fabrary.pdf import (
+    ChangeAction,
+    FabraryMatchup,
+    FabraryPdfExport,
+    MatchupChange,
+    PdfCardLine,
+    PdfTurnOrder,
+    SheetColumn,
+)
 from fab_sideboard_companion.store import plans, repo
 
 if TYPE_CHECKING:
@@ -44,10 +57,20 @@ BLOOD = CardKey("Blood on Her Hands", Pitch.YELLOW)
 HALA = CardKey("Hala Goldenhelm")
 TALISHAR = CardKey("Talishar, the Lost Prince")
 KANO = CardKey("Kano")
+BRAVO = CardKey("Bravo, Star of the Show")
 LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+SOURCE_LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAW"
 RULE_GENERAL = "01968a2e-4c1d-7a3b-9f00-0123456789aa"
 RULE_HERO = "01968a2e-4c1d-7a3b-9f00-0123456789ab"
 PRINT = "a" * 64
+SHEET = [
+    (1, "Talishar, the Lost Prince", SheetColumn.EQUIPMENT),
+    (3, "Sink Below", SheetColumn.WHITE_OR_RED),
+    (1, "Hala Goldenhelm", SheetColumn.WHITE_OR_RED),
+    (2, "Glistening Steelblade", SheetColumn.YELLOW),
+    (2, "Blood on Her Hands", SheetColumn.YELLOW),
+]
+"""The saved deck as PDF sheet lines."""
 EXPORT = f"""Name: Fork
 Hero: Dorinthea Ironsong
 Format: Classic Constructed
@@ -89,7 +112,7 @@ def make_source(session: Session, db: CardDatabase, hero: CardKey = DORINTHEA) -
         ),
         card_db_version="v0",
     )
-    repo.set_link(session, deck, LINK)
+    repo.set_link(session, deck, SOURCE_LINK)
     plans.save_tags(
         session,
         deck,
@@ -182,9 +205,9 @@ def test_fork_copies_state(session: Session, db: CardDatabase) -> None:
     assert plans.load_pair_acks(session, new) == {
         RulePair.of(by_old[RULE_GENERAL], by_old[RULE_HERO])
     }
-    # Nothing but the plan: the fork has its own name and link, and the source stays.
+    # Nothing but the plan: the fork has its own name, the export's link and no source link.
     assert new.name == "Fork"
-    assert new.fabrary_link == LINK
+    assert new.fabrary_link == LINK != source.fabrary_link
     assert plans.get_matchup(session, source, KANO) is not None
     assert plans.load_pair_acks(session, source) == {
         RulePair.of(RULE_GENERAL, RULE_HERO)
@@ -197,6 +220,9 @@ def test_fork_keeps_a_plan_that_does_not_fit(
     """The hero rule names a card the new deck lacks: copied anyway, never dropped."""
     source = make_source(session, db)
     new = fork(session, db, source.id or 0)
+    assert len(plans.list_rules(session, new)) == len(plans.list_rules(session, source))
+    assert len(plans.list_matchups(session, new)) == 1
+    assert plans.load_tags(session, new) == plans.load_tags(session, source)
     hero_rules = [r for r in plans.list_rules(session, new) if r.hero == KANO]
     assert [r.actions for r in hero_rules] == [(AddCut(key=KEY_NOT_IN_DECK, delta=-1),)]
 
@@ -259,3 +285,53 @@ def test_fork_with_a_source_that_changed_hero_is_stale(
     with pytest.raises(StaleSyncError, match="another hero"):
         confirm_sync(session, db, staged)
     assert [d.name for d in repo.list_decks(session)] == ["Source"]
+
+
+def test_matchup_import_after_a_copy_fills_only_new_heroes(
+    session: Session, db: CardDatabase
+) -> None:
+    source = make_source(session, db)
+    new = fork(session, db, source.id or 0)
+    swap = (
+        MatchupChange(key=BLOOD, count=1, action=ChangeAction.REMOVE),
+        MatchupChange(key=SINK, count=1, action=ChangeAction.ADD),
+    )
+
+    def pdf_block(name: str) -> FabraryMatchup:
+        return FabraryMatchup(
+            name=name,
+            turn_order=PdfTurnOrder.SECOND,
+            deck_size=7,
+            changes=swap,
+            note="From the PDF",
+        )
+
+    pdf = FabraryPdfExport(
+        hero=DORINTHEA.name,
+        lines=tuple(
+            PdfCardLine(name=name, count=count, column=column, page=1, line=number)
+            for number, (count, name, column) in enumerate(SHEET, start=1)
+        ),
+        matchups=(pdf_block("Kano"), pdf_block(BRAVO.name)),
+    )
+    parsed_pdf = ParsedExports(
+        text=None,
+        pdf=pdf,
+        hero=DORINTHEA.name,
+        deck_link=None,
+        hero_key=DORINTHEA,
+        format=None,
+        format_options=(Format.CC, Format.LL),
+    )
+    staged = stage_matchup_import(session, db, new.id or 0, parsed_pdf)
+    assert [r.hero for r in staged.ready] == [BRAVO]
+    assert KANO not in staged.offered  # the copy already has that matchup
+    assert len(staged.hero_questions) == 1  # "Kano" is not a hero name: asked
+    result = confirm_matchup_import(
+        session, db, staged, hero_answers={0: []}, loadout_answers={}
+    )
+    session.commit()
+    assert result.created == (BRAVO,)
+    kano = plans.get_matchup(session, new, KANO)
+    assert kano is not None
+    assert kano.note == "Race him."

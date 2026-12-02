@@ -332,8 +332,8 @@ def _copied(staged: StagedSync) -> None:
         return
     st.info(
         f"Plan copied from {plain(staged.copy_source_name or '')} when you create the "
-        f"deck: {counts.role_tags} role tags, {counts.rules} rules, "
-        f"{counts.matchups} matchups, {counts.opponent_tags} opponent tags. Matchups "
+        f"deck. Role tags: {counts.role_tags}, rules: {counts.rules}, "
+        f"matchups: {counts.matchups}, opponent tags: {counts.opponent_tags}. Matchups "
         "from the PDF fill only the heroes the copy lacks. Some warnings about rules "
         "must be acknowledged again."
     )

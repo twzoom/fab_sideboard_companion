@@ -93,6 +93,17 @@ def resolve_for(
     return resolved, matchup
 
 
+def test_resolved_matchup_keeps_applied_rules_out_of_equality(
+    card_db: CardDatabase,
+) -> None:
+    swap = rule(ConcreteSwap.of({RED_A: 1}, {BLUE_SIDE: 1}), rule_id=RULE_ID)
+    resolved, _ = resolve_for(card_db, [swap])
+    assert [a.rule_id for a in resolved.applied] == [RULE_ID]
+    bare = ResolvedMatchup(resolved.config, resolved.stacking)
+    assert bare.applied == ()
+    assert bare == resolved
+
+
 def test_ack_holds_until_condition_changes(card_db: CardDatabase) -> None:
     swap = rule(
         ConcreteSwap.of({RED_A: 1}, {BLUE_SIDE: 1}),

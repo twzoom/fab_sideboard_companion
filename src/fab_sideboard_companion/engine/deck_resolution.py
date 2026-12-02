@@ -195,7 +195,7 @@ def _resolve(prepared: _Prepared, matchup: Matchup, today: dt.date) -> MatchupRe
             pitch_warning=inputs.pitch_warning,
         )
         resolved = engine_matchup.ResolvedMatchup(
-            found.config.with_flags(inputs.left_out), found.stacking
+            found.config.with_flags(inputs.left_out), found.stacking, found.applied
         )
     return MatchupResult(
         matchup=matchup,

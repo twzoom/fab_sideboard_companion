@@ -133,6 +133,7 @@ def create_selected(deck_id: int, heroes: list[str]) -> list[str]:
         made = matchup_lifecycle.create_matchups(
             session, deck, [CardKey(name) for name in heroes], _cards()
         )
+        matchup_lifecycle.skip_suggestion(session, deck)
         session.commit()
     return [key.name for key in made]
 

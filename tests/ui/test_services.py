@@ -2597,3 +2597,20 @@ def test_archive_notice_keeps_the_summary_from_fading(
         session.commit()
     assert services.take_quiet_card_update() is None
     assert services.pending_card_update() is not None
+
+
+def test_create_selected_clears_the_suggestion_but_one_create_does_not(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    with get_session(clean_library.engine) as session:
+        deck = repo.get_deck(session, clean_deck)
+        plans.add_notices(session, deck, NoticeKind.SUGGESTED, [CardKey(DORI_NAME)])
+        session.commit()
+    services.create_matchup(clean_deck, BRAVO_NAME)  # an unrelated single create
+    view = services.matchups_tab(clean_deck)
+    assert view is not None
+    assert [entry.hero for entry in view.suggested] == [DORI_NAME]
+    assert services.create_selected(clean_deck, [BRAVO_NAME]) == []  # has one already
+    after = services.matchups_tab(clean_deck)
+    assert after is not None
+    assert after.suggested == ()  # Create selected clears the whole suggestion

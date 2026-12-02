@@ -94,7 +94,10 @@ def suggest_new_heroes(
 def create_matchups(
     session: Session, deck: Deck, heroes: Iterable[CardKey], cards: CardDatabase
 ) -> tuple[CardKey, ...]:
-    """Create an empty matchup per hero and clear the deck's suggestion; flush.
+    """Create an empty matchup per hero; flush.
+
+    Each created hero's own suggestion goes with it; the rest of the deck's
+    suggestion stays until ``skip_suggestion``.
 
     Unreleased heroes are allowed (the Unreleased list creates them too). A
     hero that got a matchup since is skipped.
@@ -113,7 +116,6 @@ def create_matchups(
     created = tuple(key for key in wanted if key in open_keys)
     for key in created:
         plans.create_matchup(session, deck, Matchup(hero=key))
-    skip_suggestion(session, deck)
     return created
 
 

@@ -114,7 +114,8 @@ def test_create_selected_new_heroes(session: Session, v1: CardDatabase) -> None:
     created = create_matchups(session, deck, [NEW_A], v2)
     assert created == (NEW_A,)
     assert [m.hero for m in plans.list_matchups(session, deck)] == [NEW_A]
-    assert plans.list_notices(session, deck, NoticeKind.SUGGESTED) == []
+    # Only the created hero's suggestion goes; the rest stays until skipped.
+    assert plans.list_notices(session, deck, NoticeKind.SUGGESTED) == [NEW_B]
     open_heroes = {c.key for c in resolution.not_started(session, deck_id(deck), v2)}
     assert NEW_B in open_heroes  # skipped: still Not started
     assert create_matchups(session, deck, [NEW_A], v2) == ()  # got one since

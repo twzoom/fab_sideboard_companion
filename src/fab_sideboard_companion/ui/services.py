@@ -35,7 +35,7 @@ from fab_sideboard_companion.cards.overrides import load_default_overrides
 from fab_sideboard_companion.changes import (
     card_update,
     matchup_import,
-    sync_confirm,
+    review,
     sync_stage,
     sync_target,
 )
@@ -1607,8 +1607,10 @@ def confirm_sync(
     decklist: DeckList | None = None,
     loadout_choice: LoadoutChoice | None = None,
 ) -> Confirmed:
-    """Save the staged sync (``confirm_sync``, then commit).
+    """Save the staged sync at once (``apply_now``, then commit).
 
+    Until the review screen exists (#30) every sync is applied with all causes
+    followed, and logged; no pending review is made.
     ``decklist`` is the split editor's correction (``None``: unchanged);
     ``loadout_choice`` the picker's answer (``None``: keep the saved one).
 
@@ -1618,12 +1620,12 @@ def confirm_sync(
 
     """
     with _session() as session:
-        result = sync_confirm.confirm_sync(
+        result = review.apply_now(
             session,
             _cards(),
             staged,
-            decklist=decklist,
-            loadout_choice=loadout_choice,
+            review.Answers(decklist, loadout_choice),
+            today=today(),
         )
         name = repo.get_deck(session, result.deck_id).name
         session.commit()

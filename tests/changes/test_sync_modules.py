@@ -7,7 +7,14 @@ from pathlib import Path
 from fab_sideboard_companion import changes
 
 _PACKAGE = changes.__name__
-_ORDER = ("sync_target", "sync_stage", "sync_confirm")
+_ORDER = (
+    "sync_target",
+    "sync_stage",
+    "sync_confirm",
+    "change_log",
+    "review",
+    "review_apply",
+)
 """Each module may import only the ones before it."""
 
 

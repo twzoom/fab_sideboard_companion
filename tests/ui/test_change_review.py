@@ -1,5 +1,6 @@
 """Tests for the change review (#30): view, services and the screen."""
 
+import dataclasses
 from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -7,13 +8,16 @@ from typing import TYPE_CHECKING
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from fab_sideboard_companion.changes import review
+from fab_sideboard_companion.changes.review import ReviewPendingError
 from fab_sideboard_companion.changes.sync_stage import SyncError
 from fab_sideboard_companion.changes.sync_target import NEW_DECK, SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Choice, FixKind, Pitch
+from fab_sideboard_companion.domain.enums import Choice, FixKind, FlagLevel, Pitch
+from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.domain.rules import AddCut, HeroScope, Rule
-from fab_sideboard_companion.store import plans, repo
+from fab_sideboard_companion.store import pending, plans, repo
 from fab_sideboard_companion.store.db import get_engine
 from fab_sideboard_companion.ui import services, state
 from fab_sideboard_companion.ui.review_views import CauseView, MatchupRow, ReviewView
@@ -23,6 +27,11 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.changes.preserve import (
+        Choices,
+        PreserveInputs,
+        PreserveResult,
+    )
 
 APP = Path(services.__file__).parent.parent / "app.py"
 SINK = CardKey("Sink Below", Pitch.RED)
@@ -204,7 +213,7 @@ def test_change_review_flow(pending_deck: int) -> None:
     assert radio.value == "preserve"
     radio.set_value("follow").run()
     assert not app.exception, app.exception
-    assert services.review_view(pending_deck).causes[0].rows[0].chosen is Choice.FOLLOW  # type: ignore[union-attr]
+    assert _view(pending_deck).causes[0].rows[0].chosen is Choice.FOLLOW
     app = _click(app, "cr_apply")
     assert app.success[0].value.startswith("Applied the review of")
     assert not services.deck_view(pending_deck).review_pending
@@ -353,3 +362,54 @@ def test_preserving_a_move_keeps_the_matchup_result(
     assert printed() == before  # pending: the last approved state
     services.apply_review(deck_id)
     assert printed() == before  # Preserve (the default for a move) keeps it
+
+
+# --- Errors on the screen ------------------------------------------------------------
+
+
+def test_an_unreadable_review_offers_only_discard(pending_deck: int) -> None:
+    with _session() as session:
+        pending.replace_stage(session, repo.get_deck(session, pending_deck), "{")
+        session.commit()
+    assert _view(pending_deck).problem is not None
+    app = _click(_open(pending_deck), "cr_open")
+    assert app.error
+    assert not [b for b in app.button if b.key == "cr_apply"]
+    app = _click(app, "cr_discard_yes")
+    assert not services.deck_view(pending_deck).review_pending
+
+
+def test_a_preserve_error_disables_apply(
+    pending_deck: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = review.preserve
+
+    def failing(inputs: PreserveInputs, choices: Choices) -> tuple[PreserveResult, ...]:
+        flag = Flag(FlagLevel.ERROR, "x", "stuck here", "s", "fp")
+        return tuple(
+            dataclasses.replace(result, reached=False, error=flag)
+            for result in real(inputs, choices)
+        )
+
+    monkeypatch.setattr(review, "preserve", failing)
+    view = _view(pending_deck)
+    assert not view.can_apply
+    (row,) = _moved_cause(view).rows
+    assert row.error == "stuck here"
+    app = _click(_open(pending_deck), "cr_open")
+    assert app.button(key="cr_apply").disabled
+    assert any("stuck here" in e.value for e in app.error)
+    with pytest.raises(SyncError, match="Preserve could not keep"):
+        services.apply_review(pending_deck)
+    services.choose_all(pending_deck, _moved_cause(view).ref, Choice.FOLLOW)
+    assert _view(pending_deck).can_apply
+
+
+def test_the_second_sync_into_a_pending_deck_names_the_review(
+    pending_deck: int, db: CardDatabase, text_export: Callable[..., str]
+) -> None:
+    staged = services.stage_sync(
+        services.parse_inputs(text_export(), None), SyncTarget(pending_deck)
+    )
+    with pytest.raises(ReviewPendingError, match="apply or discard"):
+        services.confirm_sync(staged, _moved(staged.decklist, db))

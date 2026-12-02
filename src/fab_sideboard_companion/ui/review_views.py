@@ -8,6 +8,7 @@ plain data ``screens/change_review.py`` draws. Choices are the review's own
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.changes.breaks import BreakKind
 from fab_sideboard_companion.changes.causes import CauseKind
 from fab_sideboard_companion.changes.review import cause_ref
 from fab_sideboard_companion.domain.decklist import DeckZone
@@ -140,17 +141,14 @@ def _list(counts: Counter[CardKey]) -> str:
 
 def cause_title(cause: Cause) -> str:
     """Return the cause's heading: its kind and the cards and zones it changes."""
-    parts = [
-        f"{d.key} {d.delta:+d} {_ZONE_TEXT[d.zone]}"
-        for d in cause.deltas
-        if cause.kind is not CauseKind.MOVED or d.zone is DeckZone.MAIN
-    ]
     if cause.kind is CauseKind.MOVED:
         parts = [
             f"{d.key} x{abs(d.delta)} {'to sideboard' if d.delta < 0 else 'to main'}"
             for d in cause.deltas
             if d.zone is DeckZone.MAIN
         ]
+    else:
+        parts = [f"{d.key} {d.delta:+d} {_ZONE_TEXT[d.zone]}" for d in cause.deltas]
     if cause.loadout_choice is not None:
         parts.append("saved loadout choice changed")
     detail = ", ".join(parts)
@@ -211,12 +209,12 @@ def _option(fix: Fix) -> FixOption:
 
 
 def _break_text(found: RuleBreak) -> str:
-    match found.kind.value:
-        case "cut":
+    match found.kind:
+        case BreakKind.CUT:
             why = "was cut from the decklist"
-        case "illegal":
+        case BreakKind.ILLEGAL:
             why = "is not legal in the deck's format"
-        case _:
+        case BreakKind.SHORT:
             why = f"has {found.available} copies left, the rule asks for {found.asked}"
     return f"{rule_label(found.rule)}: {found.card} {why}"
 

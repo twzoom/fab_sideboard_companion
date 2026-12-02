@@ -153,8 +153,8 @@ def _draw_cause(deck_id: int, cause: CauseView) -> None:
 
 def _footer(view: ReviewView) -> None:
     st.caption(
-        f"{view.matchups} matchups change when applied: {view.following} follow, "
-        f"{view.preserving} preserve"
+        f"{view.matchups} matchups change when applied: {view.preserving} keep "
+        f"their old deck (at least one cause preserved), the rest follow"
     )
     apply_col, discard_col, _ = st.columns([1, 1, 4])
     if apply_col.button(
@@ -213,7 +213,7 @@ def draw(deck_id: int) -> None:
         "Nothing is saved to the deck until you apply. Matchups and the PDF keep the last approved state."
     )
     if view.changes:
-        st.markdown(markup.bullets(markup.label(c) for c in view.changes))
+        st.markdown(markup.bullets(view.changes))
     if view.breaks:
         st.subheader(f"Rules this sync breaks ({len(view.breaks)})")
         for found in view.breaks:

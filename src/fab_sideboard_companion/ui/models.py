@@ -286,9 +286,9 @@ class DeckView:
     loadout: LoadoutView | ChoiceNeeded | None = None
     equipment: EquipmentView | None = None
     problem: str | None = None
-    review_pending: bool = False
-    """A staged sync waits for its review (#30): sync is refused meanwhile."""
     """Set when the last version can't be read with the current card data."""
+    review_pending: bool = False
+    """A staged sync waits for its review (#30); a second sync is refused at confirm."""
 
 
 @dataclass(frozen=True)

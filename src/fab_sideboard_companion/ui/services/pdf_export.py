@@ -1,0 +1,217 @@
+"""Services: PDF export."""
+
+from typing import TYPE_CHECKING, NamedTuple
+
+from fab_sideboard_companion.cards.database import (
+    CardDatabase,
+    UnknownCardError,
+)
+from fab_sideboard_companion.domain.decklist import DeckListError
+from fab_sideboard_companion.domain.hero_names import HeroNamer
+from fab_sideboard_companion.domain.tag_stats import add_stat, move_stat, remove_stat
+from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
+from fab_sideboard_companion.pdf.render import PrintInfo, fit_pdf, load_weasyprint
+from fab_sideboard_companion.pdf.sheet import build_sheets, left_out
+from fab_sideboard_companion.store import plans, repo
+from fab_sideboard_companion.store.resolution import (
+    resolve_all,
+)
+from fab_sideboard_companion.ui import (
+    export_views,
+    matchup_views,
+)
+from fab_sideboard_companion.ui.services.core import (
+    PDF_UNAVAILABLE_MESSAGE,
+    PdfUnavailableError,
+    _cards,
+    _id,
+    _session,
+    today,
+)
+from fab_sideboard_companion.ui.services.tags import _synced
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from sqlmodel import Session
+
+    from fab_sideboard_companion.domain.enums import (
+        Format,
+    )
+    from fab_sideboard_companion.pdf.settings import PdfSettings
+    from fab_sideboard_companion.pdf.sheet import LeftOut, MatchupSheet
+    from fab_sideboard_companion.store.models import Deck
+
+
+# --- PDF export ---------------------------------------------------------------
+
+
+class _Printed(NamedTuple):
+    """The sheets that print, or the ``message`` why the deck can't be printed."""
+
+    sheets: tuple[MatchupSheet, ...] = ()
+    message: str | None = None
+    stat_tags: tuple[str, ...] = ()
+    """The statistic list the sheets were built from."""
+    left_out: tuple[LeftOut, ...] = ()
+    """The matchups the sheets leave out, with the reason."""
+
+
+def _hero_namer(session: Session, fmt: Format, cards: CardDatabase) -> HeroNamer:
+    """Return today's labels for the heroes of ``fmt``, with the stored nicknames."""
+    return HeroNamer(cards.heroes(fmt), repo.get_hero_nicknames(session), today())
+
+
+def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | None:
+    """Return what prints now, resolved fresh.
+
+    A ``message`` for a default loadout that needs a choice; ``None`` when the
+    decklist can't be read.
+    """
+    try:
+        results = resolve_all(session, _id(deck.id), cards, today=today())
+        stat_tags = plans.load_stat_tags(session, deck)
+        sheets = build_sheets(
+            results,
+            fmt=deck.format,
+            deck_default=deck.turn_order_default,
+            cards=cards,
+            stat_tags=stat_tags,
+            names=_hero_namer(session, deck.format, cards),
+        )
+        skipped = left_out(results, fmt=deck.format, cards=cards)
+        return _Printed(sheets, stat_tags=stat_tags, left_out=skipped)
+    except LoadoutChoiceNeededError:
+        return _Printed(message=matchup_views.CHOICE_MESSAGE)
+    except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+        return None
+
+
+def export_view(deck_id: int) -> export_views.ExportView | None:
+    """Return the export page's view: what would print and what is left off.
+
+    A default loadout that needs a choice gives a view with a ``message``.
+    ``None`` when the decklist can't be read (like ``matchups_tab``).
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        name, fmt = deck.name, deck.format
+        found = _printed(session, deck, cards)
+    if found is None:
+        return None
+    attention = sum(sheet.needs_attention for sheet in found.sheets)
+    return export_views.ExportView(
+        name,
+        len(found.sheets),
+        attention,
+        found.message,
+        left_out=found.left_out,
+        format=fmt,
+    )
+
+
+def export_pdf(deck_id: int, settings: PdfSettings) -> export_views.ExportResult:
+    """Resolve the deck's matchups afresh and return their fitted PDF.
+
+    Raises:
+        ValueError: nothing prints, or the deck can't be printed now (the
+            message is meant for the user).
+        PdfUnavailableError: WeasyPrint can't load its Pango libraries.
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        namer = _hero_namer(session, deck.format, cards)
+        info = PrintInfo(deck.name, namer.label(deck.hero_name), today())
+        found = _printed(session, deck, cards)
+    if found is None:
+        raise ValueError(export_views.UNREADABLE_MESSAGE)
+    if found.message is not None:
+        raise ValueError(found.message)
+    if not found.sheets:
+        raise ValueError(export_views.NOTHING_TO_PRINT)
+    # Only the library load is guarded: other OSErrors are not about Pango.
+    try:
+        load_weasyprint()
+    except OSError as error:
+        raise PdfUnavailableError(PDF_UNAVAILABLE_MESSAGE) from error
+    fitted = fit_pdf(found.sheets, settings, info)
+    return export_views.ExportResult(
+        pdf=fitted.pdf,
+        page_count=fitted.page_count,
+        font_pt=fitted.font_pt,
+        file_name=export_views.file_name(info.deck_name),
+        summary=export_views.summary(fitted, settings),
+        stat_tags=found.stat_tags,
+    )
+
+
+def stats_view(deck_id: int) -> export_views.StatsView | None:
+    """Return the export page's statistics section.
+
+    ``None`` when the decklist can't be read.
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        try:
+            tags = _synced(session, deck, cards)
+        except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+            return None
+        picked = plans.load_stat_tags(session, deck)
+    return export_views.stats_view(picked, tags)
+
+
+def _edit_stats(
+    deck_id: int, change: Callable[[tuple[str, ...]], tuple[str, ...]]
+) -> None:
+    """Apply one change to the stored statistic list and save at once."""
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        changed = change(plans.load_stat_tags(session, deck))
+        plans.save_stat_tags(session, deck, changed)
+        session.commit()
+
+
+def add_stat_tag(deck_id: int, tag: str) -> None:
+    """Add ``tag`` at the bottom of the deck's statistic list; saved at once.
+
+    Raises:
+        ValueError: ``tag`` is already listed, blank, not offered or a role tag
+            not in use; nothing is written.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    _edit_stats(deck_id, lambda tags: add_stat(tags, tag))
+
+
+def remove_stat_tag(deck_id: int, tag: str) -> None:
+    """Take ``tag`` off the statistic list (no-op if absent); saved at once.
+
+    Raises:
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    _edit_stats(deck_id, lambda tags: remove_stat(tags, tag))
+
+
+def move_stat_tag(deck_id: int, tag: str, index: int) -> None:
+    """Move ``tag`` to ``index`` of the statistic list; saved at once.
+
+    Raises:
+        ValueError, IndexError: ``tag`` is not listed or ``index`` is outside it.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    _edit_stats(deck_id, lambda tags: move_stat(tags, tag, index))

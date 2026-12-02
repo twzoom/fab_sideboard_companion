@@ -1,7 +1,7 @@
 """The Fabrary matchup import screen (#18, Board C) and its error box (Board B).
 
 Drawing only: the stage, the picks and the Import state come from
-``ui/flow.py``, ``ui/services.py`` and ``ui/views.py``.
+``ui/flow.py``, ``ui/services/`` and ``ui/views.py``.
 """
 
 from typing import TYPE_CHECKING

@@ -5,7 +5,7 @@ version error blocks the app with no sidebar), then the downloaded card data is
 loaded (missing data blocks it too) and applied to every deck (a failure blocks
 it too). Then it reads the pitch setting for this run, draws the sidebar, the
 card data update's summary (a toast instead when no deck is newly flagged) and
-the current screen. Screens reach the library only through ``ui/services.py``.
+the current screen. Screens reach the library only through ``ui/services/``.
 """
 
 import contextlib

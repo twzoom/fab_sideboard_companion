@@ -1,0 +1,231 @@
+"""Services: deck and matchup import."""
+
+from typing import TYPE_CHECKING
+
+from fab_sideboard_companion.changes import (
+    matchup_import,
+    review,
+    sync_stage,
+    sync_target,
+)
+from fab_sideboard_companion.importers import ImportFailedError
+from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
+from fab_sideboard_companion.store import repo
+from fab_sideboard_companion.ui import (
+    views,
+)
+from fab_sideboard_companion.ui.models import (
+    Confirmed,
+)
+from fab_sideboard_companion.ui.services.core import (
+    MAX_UPLOAD_BYTES,
+    _cards,
+    _session,
+    today,
+)
+lazy from fab_sideboard_companion.domain.cards import CardKey
+lazy from fab_sideboard_companion.domain.decklist import DeckList
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from fab_sideboard_companion.changes.matchup_import import (
+        MatchupImportResult,
+        StagedMatchupImport,
+    )
+    from fab_sideboard_companion.changes.sync_stage import StagedSync
+    from fab_sideboard_companion.changes.sync_target import (
+        DeckChoice,
+        SyncTarget,
+    )
+    from fab_sideboard_companion.domain.enums import (
+        Format,
+        PdfSplitMode,
+    )
+    from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.importers import ParsedExports
+    from fab_sideboard_companion.ui.models import (
+        DroppedFile,
+        MatchupImportView,
+        ParsedSummary,
+    )
+
+
+# --- Import -------------------------------------------------------------------
+
+
+def too_big(dropped: DroppedFile) -> str | None:
+    """Return the 2 MB message for a dropped file over the limit, else ``None``."""
+    if dropped.size <= MAX_UPLOAD_BYTES:
+        return None
+    size = f"{dropped.size / (1024 * 1024):.1f} MB"
+    return (
+        f"{dropped.name} is {size}; a dropped file can be at most 2 MB. Drop the "
+        "decklist registration pdf from Fabrary, or remove this file to import the card list txt "
+        "alone."
+    )
+
+
+def parse_inputs(text: str | None, dropped: DroppedFile | None) -> ParsedExports:
+    """Read the pasted text and/or the dropped file (``parse_inputs``).
+
+    Inputs are told apart by content (a PDF starts with ``%PDF-``), so a
+    dropped ``.txt`` is the card list txt. A file over 2 MB is refused unread.
+
+    Raises:
+        ImportFailedError: with ``reason`` and ``problems``.
+
+    """
+    inputs: list[str | bytes] = [] if text is None else [text]
+    if dropped is not None:
+        message = too_big(dropped)
+        if message is not None:
+            raise ImportFailedError(message)
+        inputs.append(dropped.data)
+    return parse_export_inputs(_cards(), *inputs)
+
+
+def parsed_summary(parsed: ParsedExports) -> ParsedSummary:
+    """Return what the exports say (sources, name, hero, format, link)."""
+    return views.parsed_summary(parsed, _cards())
+
+
+def pick_target(
+    parsed: ParsedExports, open_deck_id: int | None
+) -> SyncTarget | DeckChoice:
+    """Return where the export goes, or the user's choice (``pick_target``)."""
+    with _session() as session:
+        return sync_target.pick_target(session, parsed, open_deck_id)
+
+
+def stage_sync(
+    parsed: ParsedExports,
+    target: SyncTarget,
+    split_mode: PdfSplitMode | None = None,
+    *,
+    fmt: Format | None = None,
+) -> StagedSync:
+    """Stage the sync for the review; nothing is saved (``stage_sync``).
+
+    ``split_mode`` is the review's PDF split mode choice (saved on confirm);
+    ``fmt`` is the user's pick where a new deck's format is open.
+
+    Raises:
+        ImportFailedError: building the deck failed.
+        StaleSyncError: the target deck no longer exists.
+        FormatNeededError: a new deck's format is open and ``fmt`` is not given.
+        SyncError: another hero, or the last version no longer fits the card data.
+
+    """
+    with _session() as session:
+        return sync_stage.stage_sync(
+            session, _cards(), parsed, target, split_mode=split_mode, fmt=fmt
+        )
+
+
+def confirm_sync(
+    staged: StagedSync,
+    decklist: DeckList | None = None,
+    loadout_choice: LoadoutChoice | None = None,
+) -> Confirmed:
+    """Save the staged sync at once (``apply_now``, then commit).
+
+    Until the review screen exists (#30) every sync is applied with all causes
+    followed, and logged; no pending review is made.
+    ``decklist`` is the split editor's correction (``None``: unchanged);
+    ``loadout_choice`` the picker's answer (``None``: keep the saved one).
+
+    Raises:
+        StaleSyncError: the deck or the store moved since the stage.
+        SyncError: a bad correction or a missing loadout choice.
+
+    """
+    with _session() as session:
+        result = review.apply_now(
+            session,
+            _cards(),
+            staged,
+            review.Answers(decklist, loadout_choice),
+            today=today(),
+        )
+        name = repo.get_deck(session, result.deck_id).name
+        session.commit()
+    return Confirmed(result.deck_id, name, staged.is_new, result.version_added)
+
+
+# --- Matchup import (#18) -------------------------------------------------------
+
+
+def deck_name(deck_id: int) -> str:
+    """Return the deck's own name.
+
+    Raises:
+        DeckNotFoundError: no such deck.
+
+    """
+    with _session() as session:
+        return repo.get_deck(session, deck_id).name
+
+
+def stage_matchup_import(deck_id: int, parsed: ParsedExports) -> StagedMatchupImport:
+    """Stage importing the PDF's matchups into the deck (``stage_matchup_import``).
+
+    Raises:
+        MatchupImportError: no PDF, another hero, a line that can't be used,
+            a missing deck.
+        LoadoutChoiceNeededError: the deck's default loadout needs a choice.
+
+    """
+    with _session() as session:
+        return matchup_import.stage_matchup_import(session, _cards(), deck_id, parsed)
+
+
+def confirm_matchup_import(
+    staged: StagedMatchupImport,
+    hero_answers: Mapping[int, Sequence[CardKey]],
+    loadout_answers: Mapping[int, LoadoutChoice],
+) -> MatchupImportResult:
+    """Write the staged matchups and rules (``confirm_matchup_import``, then commit).
+
+    Raises:
+        StaleMatchupImportError: the deck or the card data moved since the stage.
+        MatchupImportError: an answer the service refuses.
+
+    """
+    with _session() as session:
+        result = matchup_import.confirm_matchup_import(
+            session,
+            _cards(),
+            staged,
+            hero_answers=hero_answers,
+            loadout_answers=loadout_answers,
+        )
+        session.commit()
+    return result
+
+
+def matchup_import_view(
+    staged: StagedMatchupImport,
+    hero_picks: Mapping[int, Sequence[CardKey]],
+    loadout_picks: Mapping[int, Mapping[str, CardKey]],
+) -> MatchupImportView:
+    """Return the import screen's state (``views.matchup_import_view``).
+
+    Raises:
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    with _session() as session:
+        hero = repo.get_deck(session, staged.deck_id).hero_key
+    return views.matchup_import_view(staged, hero_picks, loadout_picks, _cards(), hero)
+
+
+def deck_format(deck_id: int) -> Format:
+    """Return the deck's format.
+
+    Raises:
+        DeckNotFoundError: no such deck.
+
+    """
+    with _session() as session:
+        return repo.get_deck(session, deck_id).format

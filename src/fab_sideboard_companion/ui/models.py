@@ -1,4 +1,4 @@
-"""Plain data the screens draw: views built by ``ui/services.py``.
+"""Plain data the screens draw: views built by ``ui/services/``.
 
 The library's own types are used wherever they exist (``ParsedExports``,
 ``DeckChoice``, ``StagedSync``, ``DeckList``, ``NeedsChoice``, ``Flag``); the

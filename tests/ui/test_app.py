@@ -104,7 +104,7 @@ if TYPE_CHECKING:
         Toggle,
     )
 
-APP = Path(services.__file__).parent / "app.py"
+APP = Path(services.__file__).parent.parent / "app.py"
 FABRARY = Path(__file__).parents[1] / "fixtures" / "fabrary"
 TIMEOUT = 60
 SINK_RED = CardKey("Sink Below", Pitch.RED)

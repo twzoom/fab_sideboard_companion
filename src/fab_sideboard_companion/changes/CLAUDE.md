@@ -19,8 +19,17 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
 - Breaks (`changes/breaks.py`, #27): pure, run on `analyze`'s inputs and result. Listed per (rule, card) only when
   `old` had no problem (owner). Each fix rewrites the original rule for one card: apply one, then rerun `analyze` and
   `find_breaks` with the new rule in both states before another fix of that rule. `follow_only` is per matchup and
-  cause (ask `choices_for`, not `Cause.choices`); #28 must also handle a format change leaving Preserve offered for a
-  result over a restricted limit.
+  cause (ask `choices_for`, not `Cause.choices`). A format change can leave Preserve offered for a result over a
+  restricted limit: the target holds those copies and keeps the restriction Errors (`test_restricted_target_is_reached`).
+- Preserve (`changes/preserve.py`, #28): pure; `preserve(PreserveInputs, choices)` returns a `PreserveResult` per
+  reviewed matchup with a preserved cause: `disabled` (rule ids newly off; #29 unions them into
+  `Matchup.disabled_rule_ids`), `rules` (new hero rules to save, ids from `new_id`), `target`, `reached`, `error`
+  (`preserve.no_progress`, the matchup stays in the review). Every resolution uses the tags synced to the OLD decklist.
+  Pass 1 always freezes the residual; the error needs a later pass that switches off nothing new (or nothing to freeze).
+  Rules are compared by the deck/loadout change they made (`AppliedRule.before/after`, `ResolvedMatchup.applied`).
+  Loadout differences freeze as zone/hands/modular actions (not add/cut). A frozen rule can raise stacking Warnings
+  (the matchup needs attention until acknowledged); #29/#30 should show them. Choosing Preserve where `choices_for`
+  doesn't offer it, or for a cause that doesn't list the matchup, raises `ValueError`.
 - Sync (`changes/sync_target.py`, `sync_stage.py`, `sync_confirm.py`; imports run only confirm → stage → target):
   parse → `pick_target` → `stage_sync` (saves nothing) → `confirm_sync(session,
   database, staged, ...)` (one caller-owned transaction, never commits). Keep `SyncTarget`/`DeckChoice`/`StagedSync`

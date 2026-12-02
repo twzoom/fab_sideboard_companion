@@ -27,7 +27,7 @@ WARNING ``matchup.import_adjusted`` (subject ``"import"``, condition the
 line), acknowledged one by one like any warning.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.enums import FlagLevel, MatchupStatus
@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
     from fab_sideboard_companion.domain.rules import RulePair
     from fab_sideboard_companion.engine.config import Configuration
-    from fab_sideboard_companion.engine.resolve import ResolveInputs
+    from fab_sideboard_companion.engine.resolve import AppliedRule, ResolveInputs
     from fab_sideboard_companion.engine.stacking import StackingFlag
 
 
@@ -83,6 +83,9 @@ class ResolvedMatchup:
 
     config: Configuration
     stacking: tuple[StackingFlag, ...]
+    applied: tuple[AppliedRule, ...] = field(default=(), compare=False)
+    """The rules that ran, in order (empty for a hero missing from the card
+    data); not part of equality, which is config and stacking."""
 
 
 def resolve_matchup(
@@ -112,7 +115,7 @@ def resolve_matchup(
     hero_flag = hero_legality_flag(inputs.cards.get(inputs.matchup.hero), fmt)
     if hero_flag is not None:
         config = config.with_flags([hero_flag])
-    return ResolvedMatchup(config, stacking)
+    return ResolvedMatchup(config, stacking, traced.applied)
 
 
 def open_flags(

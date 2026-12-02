@@ -31,7 +31,7 @@ index, so reordering a rule's actions keeps an acknowledgment.
 """
 
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, assert_never
 
 from fab_sideboard_companion.domain.cards import CardKey
@@ -172,13 +172,16 @@ class AppliedRule:
     ``cards``: the cards its applied actions name plus every card whose
     match-deck count or loadout presence they changed. ``tags``: the cut and
     add tags of its applied tag swaps, exactly as typed. Zones and the hands
-    are not touched items.
+    are not touched items. ``before`` and ``after`` are the configuration
+    around the rule's actions (what the rule did is their difference).
     """
 
     rule_id: str
     label: str
     cards: frozenset[CardKey]
     tags: frozenset[str]
+    before: Configuration = field(compare=False)
+    after: Configuration = field(compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,6 +229,7 @@ def _apply_rule(
     level, code = skip
     cards: set[CardKey] = set()
     tags: set[str] = set()
+    first = config
     ran = False
     for action in rule.actions:
         step = _step(action)
@@ -247,7 +251,10 @@ def _apply_rule(
         config = config.with_flags([flag])
     if not ran:
         return config, None
-    return config, AppliedRule(rule.id, label, frozenset(cards), frozenset(tags))
+    record = AppliedRule(
+        rule.id, label, frozenset(cards), frozenset(tags), first, config
+    )
+    return config, record
 
 
 def resolve_traced(start: Configuration, inputs: ResolveInputs) -> TracedResolution:

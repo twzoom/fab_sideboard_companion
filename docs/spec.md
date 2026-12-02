@@ -448,10 +448,11 @@ be Preserved. Rules naming the card show in the breaks table when the sync newly
    applied.
 2. Every rule in that matchup whose result differs from the target is switched off there and replaced by concrete rules
    that reproduce the target result. For a tag rule, that means its picks in the target.
-3. Any remaining difference from the new default is frozen as add and cut rules.
+3. Any remaining difference from the new default is frozen as add and cut rules (loadout differences as zone, hands
+   and modular rules), in one new hero rule that runs last.
 4. The tool re-resolves and compares, repeating steps 2 and 3 for rules that still differ. The loop stops when the deck
-   matches the target, or when a pass switches off no new rule. In the second case the matchup gets an error and stays
-   in the review.
+   matches the target, or when a pass after the first switches off no new rule (or has nothing to freeze). In the second
+   case the matchup gets an error and stays in the review.
 
 So Preserve's promise, that the causes you preserved don't change the deck, is enforced by the tool on every review, not
 just checked in tests. Freezing writes concrete rules, which is a deliberate compromise on "store intent"; afterwards,

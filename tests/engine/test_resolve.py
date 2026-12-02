@@ -292,6 +292,19 @@ def test_resolve_traced_records_applied_rules(card_db: CardDatabase) -> None:
     assert by_id[hero.id].cards == frozenset({SINK})
 
 
+def test_applied_rules_hold_the_configuration_around_them(
+    card_db: CardDatabase,
+) -> None:
+    first = rule(AddCut(key=FLARE, delta=-1), priority=0)
+    second = rule(AddCut(key=LIGHTNING, delta=-1), priority=1)
+    traced = run_traced(card_db, [second, first])
+    one, two = traced.applied
+    assert one.before.match_deck[FLARE] == one.after.match_deck[FLARE] + 1
+    assert one.before.match_deck[LIGHTNING] == one.after.match_deck[LIGHTNING]
+    assert two.before == one.after
+    assert two.after == traced.config
+
+
 def test_resolve_traced_skipped_rules_are_not_applied(card_db: CardDatabase) -> None:
     hero = rule(AddCut(key=FLARE, delta=-1), hero=AURORA)
     skipped = rule(AddCut(key=FLARE, delta=-1))

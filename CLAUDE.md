@@ -61,8 +61,8 @@ after the local full suite; UI/PDF changes also need a `pr_flow.py checked` reco
   asked for; `Deck.fabrary_name` is separate from `name`, which a sync never changes. A card missing from the card
   data fails the import. Target pick and sync: `changes/CLAUDE.md`.
 - **Card data** comes only from the vault CSV via `scripts/fetch_cards.py`; never edit it by hand. Legality
-  corrections go in the gitignored `data/legality_overrides.toml` (`docs/card_data.md`). A new bold keyword term or
-  type word fails a slow test: the owner decides. Real-data slow tests check invariants, never exact counts, and use
+  corrections go in the gitignored `data/legality_overrides.toml` (`docs/card_data.md`). New bold terms, type words
+  and rarities get optimistic defaults and are listed by the fetch (`docs/card_data.md`). Real-data slow tests check invariants, never exact counts, and use
   the session fixtures in `tests/conftest.py` (`tests/factories.no_card_data()` when the download is missing). CI
   can't fetch the card data (403), so those tests run only locally. Pinned files are `-text` in `.gitattributes`.
 - **PDF:** render with `pdf.render.render_sheets` (two passes): only `long_matchups` may split across columns.

@@ -1,6 +1,5 @@
 """Tests for the unreviewed terms of the card data (``cards/review.py``)."""
 
-import csv
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.cards.database import CardDatabase
@@ -13,35 +12,15 @@ from fab_sideboard_companion.cards.schema import load_raw_cards
 from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.engine.tags import inferred_tags
 from tests.conftest import SAMPLE_CARDS, SAMPLE_LEGALITY
+from tests.factories import NEW_TERMS_CARD as CARD
+from tests.factories import csv_with_new_terms
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-CARD = "A Drop in the Ocean"
-
-
-def _csv_with_new_terms(path: Path) -> Path:
-    """Copy the sample CSV, giving one card a new type word, bold term and rarity."""
-    with SAMPLE_CARDS.open(encoding="utf-8", newline="") as source:
-        reader = csv.DictReader(source)
-        fields = reader.fieldnames or []
-        rows = list(reader)
-    for row in rows:
-        if row["face_1_name"] == CARD:
-            row["rarity"] = "zzz-rarity"
-            for column in ("face_1_true_typebox", "face_1_typebox"):
-                row[column] += " Zorkword"
-            for column in ("face_1_true_textbox", "face_1_rules_text"):
-                row[column] += "{br}**Frobnicate** a card."
-    with path.open("w", encoding="utf-8", newline="") as target:
-        writer = csv.DictWriter(target, fieldnames=fields)
-        writer.writeheader()
-        writer.writerows(rows)
-    return path
-
 
 def test_unknown_terms_classified_and_listed(tmp_path: Path) -> None:
-    path = _csv_with_new_terms(tmp_path / "cards.csv")
+    path = csv_with_new_terms(tmp_path / "cards.csv")
     database = CardDatabase.from_path(path, SAMPLE_LEGALITY)
     card = next(card for card in database if card.key.name == CARD)
     tags = inferred_tags(card)

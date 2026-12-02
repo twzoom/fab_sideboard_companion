@@ -146,3 +146,66 @@ def test_disabled_and_archived_swaps_are_ignored() -> None:
 
 def test_empty_deck() -> None:
     assert suggest_rules([], [], DeckTags(), {}) == ()
+
+
+def test_tagged_hero_without_matchup_is_not_counted() -> None:
+    rules = [_hero_rule(h, {IN: 1}, {}) for h in (H1, H2)]
+    tags = _tags(arcane_heavy=[H1, H2, H3])
+    found = suggest_rules(rules, _matchups(H1, H2), tags, CARD_TAGS)
+    assert [s.tag for s in found if isinstance(s, SharedOpponentTag)] == [
+        "arcane-heavy"
+    ]
+
+
+def test_card_tag_pattern_needs_a_shared_add_tag() -> None:
+    plain = {IN: frozenset({"a"}), IN2: frozenset({"b"}), OUT1: frozenset({"slow"})}
+    rules = [_hero_rule(H1, {IN: 1}, {OUT1: 1}), _hero_rule(H2, {IN2: 1}, {OUT1: 1})]
+    found = suggest_rules(rules, _matchups(H1, H2), _tags(aggro=[H1, H2]), plain)
+    assert not [s for s in found if isinstance(s, SharedCardTag)]
+
+
+def test_counts_are_the_smallest_across_heroes_and_summed_per_hero() -> None:
+    rules = [
+        _hero_rule(H1, {IN: 1}, {OUT1: 1}),
+        _hero_rule(H1, {IN: 2}, {OUT2: 2}),
+        _hero_rule(H2, {IN: 2}, {OUT1: 1}),
+    ]
+    found = suggest_rules(rules, _matchups(H1, H2), _tags(aggro=[H1, H2]), CARD_TAGS)
+    card = next(s for s in found if isinstance(s, SharedOpponentTag))
+    assert card.action == ConcreteSwap.of(ins={IN: 2})
+    swap = next(s for s in found if isinstance(s, SharedCardTag))
+    assert swap.action.count == 1
+
+
+def test_existing_tag_swap_suppresses_card_tag_suggestion() -> None:
+    general = Rule(
+        id="00000000-0000-4000-8000-999999999998",
+        scope=GENERAL,
+        condition=Condition(opponent_tags=frozenset({"aggro"})),
+        actions=(TagSwap(cut_tag="slow", add_tag="anti-aggro", count=1),),
+        priority=0,
+    )
+    rules = [general, *(_hero_rule(h, {IN: 1}, {OUT1: 1}) for h in (H1, H2))]
+    found = suggest_rules(rules, _matchups(H1, H2), _tags(aggro=[H1, H2]), CARD_TAGS)
+    assert not [s for s in found if isinstance(s, SharedCardTag)]
+
+
+def test_other_tags_general_rule_does_not_suppress() -> None:
+    general = Rule(
+        id="00000000-0000-4000-8000-999999999997",
+        scope=GENERAL,
+        condition=Condition(opponent_tags=frozenset({"slow"})),
+        actions=(ConcreteSwap.of(ins={IN: 1}),),
+        priority=0,
+    )
+    rules = [general, *(_hero_rule(h, {IN: 1}, {}) for h in (H1, H2))]
+    found = suggest_rules(rules, _matchups(H1, H2), _tags(aggro=[H1, H2]), CARD_TAGS)
+    assert [s.tag for s in found if isinstance(s, SharedOpponentTag)] == ["aggro"]
+
+
+def test_result_order_is_fixed() -> None:
+    rules = [_hero_rule(h, {IN: 1, IN2: 1}, {OUT1: 1}) for h in (H1, H2)]
+    found = suggest_rules(rules, _matchups(H1, H2), _tags(aggro=[H1, H2]), CARD_TAGS)
+    kinds = [type(s) for s in found]
+    assert kinds == [SharedOpponentTag, SharedOpponentTag, SharedCardTag]
+    assert [s.card for s in found if isinstance(s, SharedOpponentTag)] == [IN, IN2]

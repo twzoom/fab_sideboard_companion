@@ -13,8 +13,10 @@ the cards they cut. Three patterns (owner decisions, issue #37):
 * ``SharedCardTag``: every hero tagged ``T`` (at least ``MIN_TAG_HEROES``) cuts
   a card tagged ``C`` and brings in a card tagged ``A``. Proposes a tag swap
   ``C`` -> ``A`` for ``T``, counting the smallest number of cut/added cards any
-  of those heroes has. ``C`` is never ``core``; of several ``A`` the largest
-  count wins (then the name).
+  of those heroes has. ``TagSwap`` has one count for both sides, so the count
+  is also capped by the fewest ``A`` cards any of them adds. ``C`` is never
+  ``core``; of several ``A`` the largest count wins (then the name). Not
+  offered when a general rule for ``T`` already has that tag swap.
 * ``MissingTag``: at least ``MIN_UNTAGGED_HEROES`` heroes bring a card in and no
   one opponent tag is on all of them. The tag name is left to the user.
 
@@ -90,9 +92,9 @@ class _Swaps:
 
 
 def _hero_swaps(
-    rules: Iterable[Rule], matchups: Iterable[Matchup]
+    rules: Iterable[Rule], matchups: list[Matchup]
 ) -> dict[CardKey, _Swaps]:
-    """Per hero of a live matchup: the cards its enabled concrete swaps move."""
+    """Per hero of a live (not archived) matchup: what its enabled concrete swaps move."""
     swaps: dict[CardKey, _Swaps] = {}
     for matchup in matchups:
         if not matchup.archived:
@@ -157,7 +159,19 @@ def _shared_opponent_tag(
     return found
 
 
+def _general_tag_swaps(rules: Iterable[Rule], tag: str) -> list[TagSwap]:
+    """Tag swaps of the general rules for opponent tag ``tag``."""
+    return [
+        action
+        for rule in rules
+        if rule.condition is not None and tag in rule.condition.opponent_tags
+        for action in rule.actions
+        if isinstance(action, TagSwap)
+    ]
+
+
 def _shared_card_tag(
+    rules: list[Rule],
     tag: str,
     heroes: tuple[CardKey, ...],
     swaps: Mapping[CardKey, _Swaps],
@@ -165,6 +179,7 @@ def _shared_card_tag(
 ) -> list[Suggestion]:
     cut_tags = set.intersection(*(_tags_of(swaps[h].outs, card_tags) for h in heroes))
     add_tags = set.intersection(*(_tags_of(swaps[h].ins, card_tags) for h in heroes))
+    existing = _general_tag_swaps(rules, tag)
     found: list[Suggestion] = []
     for cut_tag in sorted(t for t in cut_tags if t.casefold() != CORE):
         cuts = min(_count_tagged(swaps[h].outs, cut_tag, card_tags) for h in heroes)
@@ -177,6 +192,11 @@ def _shared_card_tag(
                 best = (count, add_tag)
         if best is not None:
             count, add_tag = best
+            if any(
+                s.cut_tag == cut_tag and s.add_tag == add_tag and s.count >= count
+                for s in existing
+            ):
+                continue
             found.append(
                 SharedCardTag(
                     tag=tag,
@@ -228,5 +248,5 @@ def suggest_rules(
         if len(heroes) < MIN_TAG_HEROES:
             continue
         shared_tag += _shared_opponent_tag(rule_list, tag, heroes, swaps)
-        shared_card += _shared_card_tag(tag, heroes, swaps, card_tags)
+        shared_card += _shared_card_tag(rule_list, tag, heroes, swaps, card_tags)
     return (*shared_tag, *shared_card, *_missing_tags(swaps, tags))

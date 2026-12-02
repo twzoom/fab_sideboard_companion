@@ -2,23 +2,35 @@
 
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.changes import review, review_apply
 from fab_sideboard_companion.changes.diff import diff
+from fab_sideboard_companion.changes.sync_stage import SyncError
 from fab_sideboard_companion.domain.decklist import DeckList
+from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
+from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.ui import (
+    review_views,
     views,
 )
 from fab_sideboard_companion.ui.models import (
+    Confirmed,
     format_title,
 )
-from fab_sideboard_companion.ui.services.core import _cards
+from fab_sideboard_companion.ui.services.core import _cards, _session, today
+from fab_sideboard_companion.ui.services.pdf_export import _hero_namer
 lazy from fab_sideboard_companion.domain.cards import CardKey
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from sqlmodel import Session
+
+    from fab_sideboard_companion.changes.causes import Cause
     from fab_sideboard_companion.changes.diff import DecklistDiff
     from fab_sideboard_companion.changes.sync_stage import StagedSync
     from fab_sideboard_companion.domain.enums import (
+        Choice,
+        FixKind,
         Format,
     )
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
@@ -32,6 +44,7 @@ if TYPE_CHECKING:
         SplitRow,
         WornState,
     )
+    from fab_sideboard_companion.ui.review_views import ReviewView
 
 
 # --- Review -------------------------------------------------------------------
@@ -128,3 +141,122 @@ def equipment_view(decklist: DeckList, state: WornState) -> EquipmentView:
 def unanswered(state: WornState) -> tuple[ConflictView, ...]:
     """Return the pending groups still to answer (``views.unanswered``)."""
     return views.unanswered(state)
+
+
+# --- Change review (#30) --------------------------------------------------------
+
+
+def _open(session: Session, deck_id: int) -> review.Review:
+    return review.open_review(session, _cards(), deck_id, today=today())
+
+
+def review_view(deck_id: int) -> ReviewView | None:
+    """Return the deck's pending review for the screen; ``None`` without one.
+
+    A review that can't be shown (stale, unreadable, a loadout needing a
+    choice) gives a view with ``problem``: the only way out is Discard.
+    """
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        name = deck.name
+        try:
+            found = _open(session, deck_id)
+        except review.NoPendingReviewError:
+            return None
+        except (SyncError, LoadoutChoiceNeededError) as error:
+            session.rollback()
+            return review_views.problem_view(deck_id, name, str(error))
+        namer = _hero_namer(session, deck.format, _cards())
+        view = review_views.build(found, name, namer.label)
+        session.commit()  # open_review may have re-staged after a card data update
+    return view
+
+
+def choose_matchup(deck_id: int, ref: str, hero: CardKey, choice: Choice) -> None:
+    """Save ``choice`` of the cause ``ref`` in ``hero``'s matchup.
+
+    Raises:
+        ValueError: no such cause, matchup or choice.
+        SyncError: the review is stale or gone.
+
+    """
+    with _session() as session:
+        found = _open(session, deck_id)
+        review.choose(session, found, _cause(found, ref), hero, choice)
+        session.commit()
+
+
+def choose_all(deck_id: int, ref: str, choice: Choice) -> None:
+    """Save ``choice`` of the cause ``ref`` in every matchup that offers it."""
+    with _session() as session:
+        found = _open(session, deck_id)
+        cause = _cause(found, ref)
+        for effect in found.analysis.causes:
+            if effect.cause != cause:
+                continue
+            for change in effect.matchups:
+                hero = change.before.matchup.hero
+                if choice in found.report.choices_for(cause, hero):
+                    review.choose(session, found, cause, hero, choice)
+        session.commit()
+
+
+def choose_fix(
+    deck_id: int,
+    rule_id: str,
+    card: CardKey,
+    kind: FixKind | None,
+    replacement: CardKey | None = None,
+) -> None:
+    """Save the fix of ``kind`` (and ``replacement``) for the break; ``None`` clears it."""
+    with _session() as session:
+        found = _open(session, deck_id)
+        fix = None
+        if kind is not None:
+            fix = next(
+                (
+                    f
+                    for broken in (*found.offered, *found.report.breaks)
+                    if broken.rule.id == rule_id and broken.card == card
+                    for f in broken.fixes
+                    if f.kind is kind and f.card == replacement
+                ),
+                None,
+            )
+            if fix is None:
+                msg = f"No break of rule {rule_id} on {card} offers {kind.value}"
+                raise ValueError(msg)
+        review.choose_fix(session, found, rule_id, card, fix)
+        session.commit()
+
+
+def apply_review(deck_id: int) -> Confirmed:
+    """Approve the pending review and commit.
+
+    Raises:
+        ReviewIncompleteError: a Preserve ended in an error.
+        SyncError: the review is stale, unreadable or gone.
+
+    """
+    with _session() as session:
+        applied = review_apply.apply_review(session, _cards(), deck_id, today=today())
+        name = repo.get_deck(session, deck_id).name
+        session.commit()
+    return Confirmed(
+        deck_id, name, is_new=False, version_added=applied.result.version_added
+    )
+
+
+def discard_review(deck_id: int) -> None:
+    """Drop the deck's pending review and commit."""
+    with _session() as session:
+        review.discard_pending(session, deck_id)
+        session.commit()
+
+
+def _cause(found: review.Review, ref: str) -> Cause:
+    for effect in found.analysis.causes:
+        if review.cause_ref(effect.cause) == ref:
+            return effect.cause
+    msg = f"The review has no cause {ref}"
+    raise ValueError(msg)

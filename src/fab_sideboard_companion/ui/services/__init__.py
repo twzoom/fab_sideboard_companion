@@ -268,6 +268,18 @@ from fab_sideboard_companion.ui.services.pdf_export import (
     stats_view as stats_view,
 )
 from fab_sideboard_companion.ui.services.review_flow import (
+    apply_review as apply_review,
+)
+from fab_sideboard_companion.ui.services.review_flow import (
+    choose_all as choose_all,
+)
+from fab_sideboard_companion.ui.services.review_flow import (
+    choose_fix as choose_fix,
+)
+from fab_sideboard_companion.ui.services.review_flow import (
+    choose_matchup as choose_matchup,
+)
+from fab_sideboard_companion.ui.services.review_flow import (
     count_line as count_line,
 )
 from fab_sideboard_companion.ui.services.review_flow import (
@@ -275,6 +287,9 @@ from fab_sideboard_companion.ui.services.review_flow import (
 )
 from fab_sideboard_companion.ui.services.review_flow import (
     describe_loadout as describe_loadout,
+)
+from fab_sideboard_companion.ui.services.review_flow import (
+    discard_review as discard_review,
 )
 from fab_sideboard_companion.ui.services.review_flow import (
     equipment_view as equipment_view,
@@ -299,6 +314,9 @@ from fab_sideboard_companion.ui.services.review_flow import (
 )
 from fab_sideboard_companion.ui.services.review_flow import (
     review_diff as review_diff,
+)
+from fab_sideboard_companion.ui.services.review_flow import (
+    review_view as review_view,
 )
 from fab_sideboard_companion.ui.services.review_flow import (
     split_counts as split_counts,

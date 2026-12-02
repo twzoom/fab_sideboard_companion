@@ -39,8 +39,8 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
   is ignored), then stored choices that no longer match (cause gone, Preserve not offered) are ignored, then `preserve`.
   `Review.preserved` errors block `apply_review` (`ReviewIncompleteError`). A card-data update leaves the row; the next
   open re-stages it (`PendingUnreadableError` when cards no longer fit: `discard_pending`); any other deck change is
-  `StaleSyncError`. `cause_ref` is a stored choice's key: changing its text orphans stored choices. `ui` calls `apply_now`
-  until #30. `confirm_sync` stays the write step (`validate_sync` runs its checks).
+  `StaleSyncError`. `cause_ref` is a stored choice's key: changing its text orphans stored choices. `ui` calls `submit_sync` (#30)
+  `confirm_sync` stays the write step (`validate_sync` runs its checks).
 - Sync (`changes/sync_target.py`, `sync_stage.py`, `sync_confirm.py`; imports run only confirm → stage → target):
   parse → `pick_target` → `stage_sync` (saves nothing) → `confirm_sync(session,
   database, staged, ...)` (one caller-owned transaction, never commits). Keep `SyncTarget`/`DeckChoice`/`StagedSync`

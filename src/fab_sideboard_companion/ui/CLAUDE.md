@@ -194,3 +194,10 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   gone item.
 - Dialogs (#102): a click inside `st.dialog` reruns only the dialog (a fragment; AppTest runs the whole script and hides this), so every button that ends a dialog uses `common.dialog_button`; test it with `rerun_spy`.
 - Matchup rules section (#20): hero rules (`mu_rule_new`, `mu_rule_on_<id>` toggles saved at once and rewritten from the stored matchup each run, `mu_rule_up_/down_/edit_/del_<id>`) then the matching general rules (toggle only; edited on the Rules tab). A hero editor replaces the section; `drop_matchup_page` also drops it and `RULE_DELETE`. Delete dialog: `mu_rule_del_confirm/cancel`, text `hero_impact_text`.
+- Change review (#30, `review_views.py` pure, `services/review_flow.py`, `screens/change_review.py`): `services.confirm_sync` calls
+  `submit_sync`; a sync that changes a matchup is stored (`Confirmed.pending`) and the deck page shows a "Review pending"
+  banner (`DeckView.review_pending`, `cr_open` opens `Page.CHANGE_REVIEW`) and the sidebar a badge. Every service call
+  re-opens the review (`open_review`); choices, fixes and the log are the library's. Keys start with `cr_`
+  (`state.CHANGE_REVIEW_PREFIX`, dropped by `drop_change_review_page`); radios are rewritten from the view each run.
+  A fix is identified by (kind, replacement card), never an index; the table lists `Review.offered`. A Preserve error
+  is per hero and disables `cr_apply`. A stale or unreadable review shows only Discard (`cr_discard` asks first).

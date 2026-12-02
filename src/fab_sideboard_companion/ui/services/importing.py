@@ -128,26 +128,35 @@ def confirm_sync(
     decklist: DeckList | None = None,
     loadout_choice: LoadoutChoice | None = None,
 ) -> Confirmed:
-    """Save the staged sync at once (``apply_now``, then commit).
+    """Save the staged sync (``submit_sync``, then commit).
 
-    Until the review screen exists (#30) every sync is applied with all causes
-    followed, and logged; no pending review is made.
+    A sync that changes no matchup (and a new deck) is written at once; any
+    other is stored as a pending review (``Confirmed.pending``) and nothing of
+    the deck changes until it is applied (#30).
     ``decklist`` is the split editor's correction (``None``: unchanged);
     ``loadout_choice`` the picker's answer (``None``: keep the saved one).
 
     Raises:
         StaleSyncError: the deck or the store moved since the stage.
+        ReviewPendingError: the deck already has a pending review.
         SyncError: a bad correction or a missing loadout choice.
 
     """
     with _session() as session:
-        result = review.apply_now(
+        outcome = review.submit_sync(
             session,
             _cards(),
             staged,
             review.Answers(decklist, loadout_choice),
             today=today(),
         )
+        if isinstance(outcome, review.Pending):
+            name = repo.get_deck(session, outcome.deck_id).name
+            session.commit()
+            return Confirmed(
+                outcome.deck_id, name, is_new=False, version_added=False, pending=True
+            )
+        result = outcome.result
         name = repo.get_deck(session, result.deck_id).name
         session.commit()
     return Confirmed(result.deck_id, name, staged.is_new, result.version_added)

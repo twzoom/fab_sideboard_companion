@@ -8,7 +8,7 @@ from fab_sideboard_companion.cards.database import (
     UnknownCardError,
 )
 from fab_sideboard_companion.domain.decklist import DeckListError
-from fab_sideboard_companion.store import repo
+from fab_sideboard_companion.store import pending, repo
 from fab_sideboard_companion.store.models import decode_choice
 from fab_sideboard_companion.store.resolution import (
     deck_checks,
@@ -54,6 +54,7 @@ def list_decks() -> list[DeckSummary]:
                 deck.format,
                 deck.modified_at,
                 views.format_modified(deck.modified_at, now=_now()),
+                pending.load_pending(session, deck) is not None,
             )
             for deck in repo.list_decks(session)
         ]
@@ -85,6 +86,7 @@ def deck_view(deck_id: int) -> DeckView:
             turn_order=deck.turn_order_default.value,
             card_db_version=deck.card_db_version,
             split_mode=deck.pdf_split_mode,
+            review_pending=pending.load_pending(session, deck) is not None,
         )
         try:
             stored = repo.load_latest(session, deck, cards)

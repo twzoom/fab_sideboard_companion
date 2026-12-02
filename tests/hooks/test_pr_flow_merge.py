@@ -356,53 +356,104 @@ def test_sweep_nothing_to_clean(
     assert not fake.ran("branch -D")
 
 
-def _ci_run(status: str, conclusion: str) -> str:
+MERGED_LIST = "gh pr list --state merged"
+MERGED_PRS = json.dumps(
+    [
+        {
+            "number": 12,
+            "title": "#7: thing",
+            "headRefName": BRANCH,
+            "mergedAt": "2026-12-01T10:00:00Z",
+        },
+        {
+            "number": 13,
+            "title": "#8: other",
+            "headRefName": OTHER_BRANCH,
+            "mergedAt": "2026-12-01T11:00:00Z",
+        },
+    ]
+)
+
+
+def _ci_run(status: str, conclusion: str = "") -> str:
     return json.dumps(
         [
             {
                 "status": status,
                 "conclusion": conclusion,
-                "displayTitle": "#7: thing",
                 "url": "https://github.com/example/repo/actions/runs/1",
             }
         ]
     )
 
 
-@pytest.mark.parametrize(
-    ("status", "conclusion", "line"),
-    [
-        ("completed", "success", "main CI: passed"),
-        (
-            "completed",
-            "failure",
-            "main CI: failure (#7: thing) https://github.com/example/repo/actions/runs/1",
-        ),
-        ("in_progress", "", "main CI: in_progress (#7: thing)"),
-    ],
-)
-def test_sweep_reports_main_ci(
-    fake: Fake,
-    run_cmd: Callable[..., tuple[int, str]],
-    status: str,
-    conclusion: str,
-    line: str,
+def test_sweep_reports_ci_of_merged_prs(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
-    fake.on("gh run list --branch main", out=_ci_run(status, conclusion))
+    fake.on(MERGED_LIST, out=MERGED_PRS)
+    fake.on(f"gh run list --branch {BRANCH}", out=_ci_run("completed", "success"))
+    fake.on(f"gh run list --branch {OTHER_BRANCH}", out=_ci_run("completed", "failure"))
     code, message = run_cmd("sweep")
     assert code == 0
-    assert message.splitlines() == ["nothing to clean", line]
+    assert message.splitlines()[1:] == [
+        "PR #12 (#7: thing): CI passed",
+        "PR #13 (#8: other): CI failure https://github.com/example/repo/actions/runs/1",
+    ]
+    assert not fake.ran("--branch main")
+
+
+def test_sweep_reports_missing_run(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on(MERGED_LIST, out=MERGED_PRS)
+    fake.on("gh run list --branch", out="[]")
+    _code, message = run_cmd("sweep")
+    assert message.splitlines()[1] == "PR #12 (#7: thing): CI run not found"
+
+
+def test_sweep_advances_the_cutoff_and_uses_it_next_time(
+    root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on(MERGED_LIST, out=MERGED_PRS)
+    fake.on("gh run list --branch", out=_ci_run("completed", "success"))
+    run_cmd("sweep")
+    cutoff = (root / ".claude" / "plans" / "sweep-state.txt").read_text("utf-8")
+    assert cutoff.endswith("Z")
+    assert cutoff > "2026-12-02"
+    run_cmd("sweep")
+    listings = [call for call in fake.calls if MERGED_LIST in call]
+    assert f"merged:>={cutoff}" in listings[-1]
+
+
+def test_sweep_keeps_unfinished_runs_in_the_window(
+    root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on(MERGED_LIST, out=MERGED_PRS)
+    fake.on(f"gh run list --branch {BRANCH}", out=_ci_run("completed", "success"))
+    fake.on(f"gh run list --branch {OTHER_BRANCH}", out=_ci_run("in_progress"))
+    _code, message = run_cmd("sweep")
+    assert message.splitlines()[-1] == "PR #13 (#8: other): CI in progress"
+    state = root / ".claude" / "plans" / "sweep-state.txt"
+    assert state.read_text("utf-8") == "2026-12-01T11:00:00Z"
 
 
 @pytest.mark.parametrize(
     ("rc", "out"), [(1, ""), (0, "not json"), (0, "[]"), (0, '{"a": 1}')]
 )
-def test_sweep_omits_unusable_ci_answer(
+def test_sweep_omits_unusable_merged_list(
     fake: Fake, run_cmd: Callable[..., tuple[int, str]], rc: int, out: str
 ) -> None:
-    fake.on("gh run list --branch main", out=out, rc=rc)
+    fake.on(MERGED_LIST, out=out, rc=rc)
     code, message = run_cmd("sweep")
     assert (code, message) == (0, "nothing to clean")
+
+
+def test_sweep_keeps_the_cutoff_when_gh_fails(
+    root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on(MERGED_LIST, rc=1, err="boom")
+    run_cmd("sweep")
+    assert not (root / ".claude" / "plans" / "sweep-state.txt").exists()
 
 
 def test_sweep_reports_skipped_issue(

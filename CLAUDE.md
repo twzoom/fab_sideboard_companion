@@ -14,11 +14,11 @@ after the local full suite; UI/PDF changes also need a `pr_flow.py checked` reco
 
 ## Rules
 
-- **Python changes:** a Claude hook ruff-fixes and formats each edited file; prek (commit) runs ruff, pyrefly, typos
-  and the fast tests. Never `--no-verify`; no `# noqa` or `# pyrefly: ignore` unless the owner prescribes it. While
-  coding run `uv run python scripts/check.py` (`docs/testing.md`); once per issue, before the push, the full suite
-  with card data (`pr_flow.py ship` / `test` or `scripts/check.py --full`). New behavior gets tests, bug fixes
-  regression tests. Keep docs and `CLAUDE.md` files under 75 lines.
+- **Python changes:** tests run once per stage, ruff has one job per layer (`docs/testing.md`): a Claude hook ruff-fixes
+  and formats each edit; prek (commit) enforces ruff, pyrefly, typos, no tests; CI runs per PR. Never `--no-verify`;
+  no `# noqa` or `# pyrefly: ignore` unless the owner prescribes it. While coding run `uv run python scripts/check.py`;
+  once per issue, before the push, the full suite with card data (`pr_flow.py ship` / `test` or `check.py --full`).
+  New behavior gets tests, bug fixes regression tests. Keep docs and `CLAUDE.md` files under 75 lines.
 - **uv only:** never pip or bare python/pytest/ruff/pyrefly/prek; `.claude/hooks/enforce_uv.py` blocks any shell
   segment starting with one, even in quotes or heredocs. So a commit message line starting with "pytest" is blocked:
   write the message to a file and use `git commit -F <file>`.

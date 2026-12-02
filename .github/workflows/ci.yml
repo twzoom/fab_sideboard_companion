@@ -1,9 +1,9 @@
 name: CI
 
 on:
-  # Branch pushes run once, through their PR; main runs on every merge.
-  push:
-    branches: [main]
+  # Once per PR, the clean-room gate. Not on `main`: a squash-merge adds no code the
+  # PR run did not test (`pr_flow.py merge` refuses a PR without `origin/main`), and
+  # `pr_flow.py sweep` reports a red PR run after the merge.
   pull_request:
 
 permissions:
@@ -39,9 +39,9 @@ jobs:
       - name: Show Python version
         run: uv run python -VV
 
-      - name: Hooks (ruff, pyrefly, typos, fast tests)
+      - name: Hooks (ruff, pyrefly, typos)
         run: uv run prek run --all-files
 
-      # Every test, slow ones included; the real-data ones skip (see above).
+      # The only test run: every test, slow ones included; the real-data ones skip (see above).
       - name: Full test suite with coverage
         run: uv run pytest --cov

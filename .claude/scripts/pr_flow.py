@@ -14,8 +14,8 @@ starts the review app for `merge:manual`. `ship` and `merge` merge a PR that nee
 was passed, for every later head. `ship` stopping for that check says so and exits 3.
 
 `merge` does not wait for CI (no check is required to merge; the local full suite covers more than CI, which
-can't fetch the card data). `sweep` reports the latest CI run on `main` instead, so a CI-only failure is seen
-at the next session start.
+can't fetch the card data). CI runs on the PR only, not on `main`. `sweep` reports the CI result of the PRs merged since
+the last sweep (and any run still in progress), so a red run on a merged PR is seen at the next session start.
 
 `test`, `merge` and `ship` can run past the Bash tool's 10-minute limit, so run them in the background.
 """
@@ -31,6 +31,7 @@ import socket
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn, TextIO
 
@@ -49,6 +50,10 @@ UI_FILES = ("src/fab_sideboard_companion/domain/icons.py",)
 NEEDS_CHECK_EXIT = 3  # not 1 (failure) or 2 (usage errors)
 PR_HEAD_WAIT = 30  # seconds for GitHub to show a pushed commit on the PR
 PR_HEAD_POLL = 2
+SWEEP_STATE = ".claude/plans/sweep-state.txt"  # when `sweep` last looked (local only)
+TIMESTAMP = "%Y-%m-%dT%H:%M:%SZ"
+FIRST_SWEEP_DAYS = 7  # how far back the first sweep looks for merged PRs
+CI_RUNNING = "CI in progress"
 MERGE_LABELS = ("merge:auto", "merge:manual")
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 SHA_PREFIX = re.compile(r"[0-9a-f]{7,40}")
@@ -711,34 +716,74 @@ def issue_numbers(root: Path) -> list[int]:
     return sorted(numbers)
 
 
-def main_ci_line(root: Path) -> str | None:
-    """Describe the latest CI run on `main`, or None when gh gives no usable answer."""
+def merged_ci_lines(root: Path) -> list[str]:
+    """Report the CI result of the PRs merged since the last sweep; none when gh fails.
+
+    The cutoff is kept in `SWEEP_STATE`; a PR whose run has not finished stays in the
+    window, so the next sweep reports it again.
+    """
+    state = root / SWEEP_STATE
+    now = datetime.now(UTC).strftime(TIMESTAMP)
+    if state.is_file():
+        since = state.read_text(encoding="utf-8").strip()
+    else:
+        first = datetime.now(UTC) - timedelta(days=FIRST_SWEEP_DAYS)
+        since = first.strftime(TIMESTAMP)
     result = run_raw(
         [
-            *("gh", "run", "list", "--branch", "main", "--limit", "1"),
-            *("--json", "status,conclusion,displayTitle,url"),
+            *("gh", "pr", "list", "--state", "merged", "--base", "main"),
+            *("--search", f"merged:>={since}", "--limit", "50"),
+            *("--json", "number,title,headRefName,mergedAt"),
+        ],
+        cwd=root,
+    )
+    try:
+        merged = json.loads(result.stdout) if result.returncode == 0 else None
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(merged, list):
+        return []
+    lines: list[str] = []
+    unfinished: list[str] = []
+    for pr in merged:
+        if not isinstance(pr, dict) or not pr.get("headRefName"):
+            continue
+        line = _pr_ci_line(root, pr)
+        lines.append(line)
+        if line.endswith(CI_RUNNING):
+            unfinished.append(str(pr.get("mergedAt", "")))
+    cutoff = min([x for x in unfinished if x], default=now)
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(cutoff, encoding="utf-8")
+    return lines
+
+
+def _pr_ci_line(root: Path, pr: dict[str, Any]) -> str:
+    """Describe the latest CI run of a merged PR's branch."""
+    label = f"PR #{pr.get('number')} ({pr.get('title')})"
+    result = run_raw(
+        [
+            *("gh", "run", "list", "--branch", str(pr["headRefName"])),
+            *("--limit", "1", "--json", "status,conclusion,url"),
         ],
         cwd=root,
     )
     try:
         runs = json.loads(result.stdout) if result.returncode == 0 else None
     except json.JSONDecodeError:
-        return None
+        runs = None
     if not isinstance(runs, list) or not runs or not isinstance(runs[0], dict):
-        return None
+        return f"{label}: CI run not found"
     latest = runs[0]
     if latest.get("status") != "completed":
-        return f"main CI: {latest.get('status')} ({latest.get('displayTitle')})"
+        return f"{label}: {CI_RUNNING}"
     if latest.get("conclusion") == "success":
-        return "main CI: passed"
-    return (
-        f"main CI: {latest.get('conclusion')} ({latest.get('displayTitle')}) "
-        f"{latest.get('url')}"
-    )
+        return f"{label}: CI passed"
+    return f"{label}: CI {latest.get('conclusion')} {latest.get('url')}"
 
 
 def cmd_sweep(root: Path) -> str:
-    """Clean up every issue whose PR is merged (one line per issue); then main's CI result."""
+    """Clean up every issue whose PR is merged (one line per issue); then the CI of PRs merged since the last sweep."""
     lines = []
     for number in issue_numbers(root):
         branches = issue_branches(root, number)
@@ -757,9 +802,7 @@ def cmd_sweep(root: Path) -> str:
             lines.append(f"#{number}: skipped, {error}")
     if not lines:
         lines.append("nothing to clean")
-    ci = main_ci_line(root)
-    if ci:
-        lines.append(ci)
+    lines.extend(merged_ci_lines(root))
     return "\n".join(lines)
 
 

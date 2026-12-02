@@ -166,7 +166,7 @@ python-version = "3.15"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config", "--record-mode=none"]
-markers = ["slow: property-based tests and PDF rendering (skipped by the pre-commit hook)"]
+markers = ["slow: property-based tests and PDF rendering (run by check.py and CI, not by the git hooks)"]
 
 # Coverage
 

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
-from fab_sideboard_companion.domain.enums import FlagLevel, PlanKind
+from fab_sideboard_companion.domain.enums import FlagLevel, MatchupStatus, PlanKind
 from fab_sideboard_companion.domain.matchup import MAX_VARIANT_NAME_LENGTH
 from fab_sideboard_companion.store.plans import MatchupNotFoundError, RuleNotFoundError
 from fab_sideboard_companion.store.repo import DeckNotFoundError
@@ -565,6 +565,7 @@ def _plan_buttons(view: mv.MatchupPageView) -> None:
             key="mu_variant",
             on_click=state.open_variant,
             args=(view.plan.hero.name,),
+            disabled=view.status is MatchupStatus.ARCHIVED,
         )
 
 

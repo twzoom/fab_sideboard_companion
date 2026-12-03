@@ -197,7 +197,11 @@ def _entry(entry: sv.EntryView) -> None:
         badge = "" if entry.in_pattern else " :gray-badge[not in the pattern]"
         name.markdown(f"**{label(entry.label)}**{badge}")
         if entry.default_keep:
-            name.caption("Its copies differ from the rule's count.")
+            name.caption(
+                "Its copies differ from the rule's count."
+                if entry.in_pattern
+                else "This plan doesn't have the whole swap, so it starts on keep."
+            )
         choice.radio(
             f"Choice for {label(entry.label)}",
             list(_CHOICES),

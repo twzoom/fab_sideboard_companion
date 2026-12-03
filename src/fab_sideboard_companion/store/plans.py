@@ -718,6 +718,7 @@ def delete_matchup(session: Session, deck: Deck, key: PlanKey) -> None:
     if not _hero_rows(session, deck_id, key.hero):
         delete_notices(session, deck, tuple(NoticeKind), key.hero)
     new_cards.delete_dismissals(session, deck, key)
+    pending.delete_choices(session, deck, key)
 
 
 def set_archived(

@@ -5207,12 +5207,11 @@ def test_add_and_rename_a_variant(
     assert app.session_state[state.OPEN_MATCHUP] == renamed
     assert app.error
     app = click_key(app, "mu_delete")
-    assert any("used by no other plan" not in m.value for m in app.markdown)
+    assert not any("used by no other plan" in m.value for m in app.markdown)
     click_dialog(app, "mu_del_confirm", rerun_spy)
-    assert [r.plan for r in services.matchups_tab(deck_id).rows] == [  # type: ignore[union-attr]
-        pk(BRAVO_NAME),
-        FIRST_BRAVO,
-    ]
+    tab = services.matchups_tab(deck_id)
+    assert tab is not None
+    assert [r.plan for r in tab.rows] == [pk(BRAVO_NAME), FIRST_BRAVO]
 
 
 def test_variant_from_the_not_started_list(
@@ -5240,6 +5239,8 @@ def test_archived_plans_of_one_hero_are_listed(
         f"mlist_archived_open_{BRAVO_NAME}",
         f"mlist_archived_open_{FIRST_BRAVO}",
     } <= keys
+    app = click_key(app, f"mlist_archived_open_{BRAVO_NAME}")
+    assert by_key(app, "mu_variant").disabled
 
 
 def test_import_plan_pick_survives_the_nicknames_page(
@@ -5340,3 +5341,28 @@ def test_sync_review_draws_two_plans_of_one_hero(
     assert "Third" in shown
     app = click_key(app, "cr_apply")
     assert app.session_state[state.PAGE] == state.Page.HOME
+
+
+def test_delete_dialog_counts_the_plans_own_rules(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = variant_deck(clean_db)
+    draft = swap_draft(*pitch_swap())
+    assert services.save_rule(deck_id, draft, None, plan=FIRST_BRAVO) == ()
+    app = click_key(open_deck(deck_id), f"mlist_open_{FIRST_BRAVO}")
+    app = click_key(app, "mu_delete")
+    expected = "1 hero rule used by no other plan is deleted too."
+    assert any(expected in m.value for m in app.markdown), [
+        m.value for m in app.markdown
+    ]
+
+
+def test_sibling_plan_caption_in_suggestion_preview(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id, _ = suggesting_deck(clean_db)
+    services.create_variant(deck_id, FIRST_BRAVO, [])
+    app = click_key(open_deck(deck_id), f"sg_preview_{tag_row(deck_id)}")
+    captions = [c.value for c in app.caption]
+    assert "This plan doesn't have the whole swap, so it starts on keep." in captions
+    assert app.radio(key=f"sg_keep_{FIRST_BRAVO}").value == "keep"

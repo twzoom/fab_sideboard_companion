@@ -196,7 +196,9 @@ def test_split_shared_rule(session: Session, db: CardDatabase, deck_id: int) -> 
     cut2, in2 = FILLERS[1], SIDE_FILLERS[1]
     both = ConcreteSwap.of(outs={CUT: 1, cut2: 1}, ins={IN: 1, in2: 1})
     shared = hero_rule(1, BRAVO, both)
-    extra = hero_rule(5, BRAVO, ConcreteSwap.of(outs={FILLERS[2]: 1}, ins={in2: 1}))
+    extra = hero_rule(
+        5, BRAVO, ConcreteSwap.of(outs={FILLERS[2]: 1}, ins={IN: 1, in2: 1})
+    )
     plans.save_rule(session, deck, shared)
     plans.save_rule(session, deck, extra)
     plans.create_matchup(session, deck, Matchup(hero=BRAVO, kind=PlanKind.FIRST))
@@ -207,6 +209,7 @@ def test_split_shared_rule(session: Session, db: CardDatabase, deck_id: int) -> 
     for result in resolve_all(session, deck_id, db, today=TODAY):
         if result.matchup.hero == BRAVO:
             prints = frozenset(f.fingerprint for f in result.open_flags)
+            assert "resolve.core_cut_skipped" in {f.code for f in result.open_flags}
             plans.save_matchup(
                 session,
                 deck,
@@ -237,7 +240,33 @@ def test_split_shared_rule(session: Session, db: CardDatabase, deck_id: int) -> 
         for r in plans.list_hero_rules(session, deck, BRAVO)
         if r.id not in {shared.id, extra.id}
     ]
-    assert len(copies) == 1
-    assert stored[plain].is_enabled(copies[0])
-    assert not stored[first].is_enabled(copies[0])
-    assert RulePair.of(copies[0].id, extra.id) in plans.load_pair_acks(session, deck)
+    assert len(copies) == 2
+    assert all(stored[plain].is_enabled(c) for c in copies)
+    assert not any(stored[first].is_enabled(c) for c in copies)
+    acks = plans.load_pair_acks(session, deck)
+    assert RulePair.of(copies[0].id, copies[1].id) in acks
+    assert "resolve.stacking" not in {f.code for f in after[plain].open_flags}
+
+
+def test_kept_sibling_gets_the_rule_switched_off(
+    session: Session, db: CardDatabase, deck_id: int
+) -> None:
+    deck = repo.get_deck(session, deck_id)
+    off = frozenset({hero_rule(1, BRAVO, ConcreteSwap.of(ins={CUT: 1})).id})
+    plans.create_matchup(
+        session,
+        deck,
+        Matchup(hero=BRAVO, kind=PlanKind.FIRST, disabled_rule_ids=off),
+    )
+    session.commit()
+    seen = shown(session, db, deck_id)
+    first = PlanKey(BRAVO, PlanKind.FIRST)
+    (entry,) = (e for e in seen.entries if e.plan == first)
+    assert (entry.in_pattern, entry.default_keep) == (False, True)
+    apply_suggestion(
+        session, deck_id, db, Decision(seen, frozenset({first})), today=TODAY
+    )
+    session.commit()
+    stored = {m.key: m for m in plans.list_matchups(session, deck)}
+    assert NEW_ID in stored[first].disabled_rule_ids
+    assert NEW_ID not in stored[PlanKey(BRAVO)].disabled_rule_ids

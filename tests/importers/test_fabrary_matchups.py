@@ -639,6 +639,7 @@ def test_deck1_matchups_drafted(
         ("Dorinthea 2nd", PlanKind.SECOND, ""),
         ("Dorinthea \N{EN DASH} Go Second", PlanKind.SECOND, ""),
         ("Dorinthea [fatigue build]", PlanKind.CUSTOM, "fatigue build"),
+        ("Dorinthea (a) (b)", PlanKind.CUSTOM, "(a) (b)"),
         ("Dorinthea " + "y" * 60, PlanKind.CUSTOM, "y" * 40),
     ],
 )

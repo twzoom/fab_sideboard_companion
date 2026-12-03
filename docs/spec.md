@@ -146,7 +146,7 @@ characters, unique per hero ignoring case, not the name of another kind; renamab
 A going first or going second plan says what to do when you end up there; it has no turn-order choice of its own.
 
 * A new plan is added from the matchup page, or from Not started and Unreleased. It starts from the hero's rules you
-  tick (those in use are ticked); a rule is shared, never copied.
+  tick (all are ticked at first); a rule is shared, never copied.
 * A new hero rule made on a plan's page is on in that plan only; switch it on from another plan's page to share it.
   Editing or deleting a shared rule affects every plan that has it on, and the page says which.
 * Deleting a plan also deletes the hero rules that are on in none of the remaining plans; deleting the last one

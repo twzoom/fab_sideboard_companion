@@ -168,8 +168,10 @@ def _unbracketed(text: str) -> str:
     """Return ``text`` without the separators and brackets around it."""
     text = text.strip(_SEPARATORS)
     for opening, closing in ("()", "[]"):
-        if text.startswith(opening) and text.endswith(closing):
-            return text[1:-1].strip(_SEPARATORS)
+        inner = text[1:-1]
+        pair = text.startswith(opening) and text.endswith(closing)
+        if pair and opening not in inner and closing not in inner:
+            return inner.strip(_SEPARATORS)
     return text
 
 

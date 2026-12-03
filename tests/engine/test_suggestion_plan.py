@@ -1,12 +1,13 @@
 """Tests for planning and previewing a rule suggestion (#38)."""
 
+import dataclasses
 import datetime as dt
 from typing import TYPE_CHECKING
 
 import pytest
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import FlagLevel, Format
+from fab_sideboard_companion.domain.enums import FlagLevel, Format, PlanKind
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
@@ -287,3 +288,43 @@ def test_blank_or_builtin_tag_name_refused(db: CardDatabase, name: str | None) -
     suggestion = only(deck_suggestions(deck, db), MissingTag)
     with pytest.raises(ValueError, match=r"blank|built-in"):
         plan_suggestion(deck, suggestion, db, rule_id=NEW_ID, tag_name=name)
+
+
+def test_sibling_without_the_swap_starts_on_keep(db: CardDatabase) -> None:
+    deck = missing_case(db)
+    sibling = Matchup(
+        hero=BRAVO, kind=PlanKind.FIRST, disabled_rule_ids=frozenset({rule_id(1)})
+    )
+    deck = dataclasses.replace(deck, matchups=(*deck.matchups, sibling))
+    suggestion = only(deck_suggestions(deck, db), MissingTag)
+    plan = plan_suggestion(deck, suggestion, db, rule_id=NEW_ID, tag_name="wide")
+    assert plan.rewrite_of(sibling.key) is None
+    entries = {e.plan: e for e in preview(deck, plan, db, today=TODAY).entries}
+    found = entries[sibling.key]
+    assert (found.in_pattern, found.default_keep) == (False, True)
+    _, kept = matchup_with(deck, plan, sibling, db, keep=True)
+    assert NEW_ID in kept.disabled_rule_ids
+
+
+def test_sibling_with_half_a_tag_swap_is_not_rewritten(db: CardDatabase) -> None:
+    cut_only = hero_rule(7, BRAVO, AddCut(key=CUT, delta=-1))
+    rules = [hero_rule(n, h, swap()) for n, h in enumerate((BRAVO, DORI), 1)]
+    off = frozenset({cut_only.id})
+    sibling = Matchup(
+        hero=BRAVO, kind=PlanKind.FIRST, disabled_rule_ids=frozenset({rule_id(1)})
+    )
+    tags = tagged("arc", BRAVO, DORI).add_role_tag(CUT, "slow").add_role_tag(IN, "anti")
+    deck = inputs(db, [*rules, cut_only], tags, (BRAVO, DORI))
+    plain, dori = deck.matchups
+    plain = plain.replace(disabled_rule_ids=off)
+    deck = dataclasses.replace(deck, matchups=(plain, dori, sibling))
+    suggestion = next(
+        s
+        for s in deck_suggestions(deck, db)
+        if isinstance(s, SharedCardTag) and (s.cut_tag, s.add_tag) == ("slow", "anti")
+    )
+    plan = plan_suggestion(deck, suggestion, db, rule_id=NEW_ID)
+    assert plan.rewrite_of(sibling.key) is None
+    entries = {e.plan: e for e in preview(deck, plan, db, today=TODAY).entries}
+    found = entries[sibling.key]
+    assert (found.in_pattern, found.default_keep) == (False, True)

@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import (
+    Choice,
     Format,
     NoticeKind,
     Pitch,
@@ -27,7 +28,7 @@ from fab_sideboard_companion.domain.rules import (
     TagSwap,
 )
 from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
-from fab_sideboard_companion.store import repo
+from fab_sideboard_companion.store import pending, repo
 from fab_sideboard_companion.store.db import (
     dispose_engines,
     get_engine,
@@ -927,3 +928,19 @@ def test_rename_variant(session: Session, card_db: CardDatabase) -> None:
     create_matchup(session, deck, kano_plan())
     with pytest.raises(ValueError, match="custom"):
         rename_variant(session, deck, PlanKey(KANO), "x")
+
+
+def test_deleted_variant_leaves_no_pending_choice(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    old, taken = (PlanKey(KANO, PlanKind.CUSTOM, name) for name in ("A", "B"))
+    for key in (old, taken):
+        create_matchup(session, deck, kano_plan(key.kind, key.name))
+    pending.save_pending(session, deck, "{}")
+    pending.set_choice(session, deck, old, "cause", Choice.PRESERVE)
+    pending.set_choice(session, deck, taken, "cause", Choice.FOLLOW)
+    delete_matchup(session, deck, taken)
+    assert pending.load_choices(session, deck) == {(old, "cause"): Choice.PRESERVE}
+    new = rename_variant(session, deck, old, "B")
+    assert pending.load_choices(session, deck) == {(new, "cause"): Choice.PRESERVE}

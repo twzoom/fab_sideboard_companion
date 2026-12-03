@@ -294,7 +294,7 @@ def _skip_imported_names(
     skipped: list[SkippedMatchup] = []
     rest: list[int] = []
     for index, matchup in enumerate(matchups):
-        heroes = sources.get(matchup.name.strip())
+        heroes = list(dict.fromkeys(sources.get(matchup.name.strip(), ())))
         if heroes:
             skipped.append(
                 SkippedMatchup(

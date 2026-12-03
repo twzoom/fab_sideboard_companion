@@ -788,3 +788,17 @@ def test_variant_slots(session: Session, db: CardDatabase) -> None:
         confirm_matchup_import(
             session, db, staged, hero_answers=taken, loadout_answers={}
         )
+
+
+def test_rerun_names_a_hero_with_two_plans_once(
+    session: Session, db: CardDatabase
+) -> None:
+    deck_id = make_deck(session, db)
+    deck = repo.get_deck(session, deck_id)
+    for kind in (PlanKind.FIRST, PlanKind.SECOND):
+        plans.create_matchup(
+            session, deck, Matchup(hero=BRAVO, kind=kind, fabrary_name="Aggro")
+        )
+    session.commit()
+    (skipped,) = stage(session, db, deck_id, block("Aggro", *SWAP)).skipped
+    assert skipped.heroes == (BRAVO,)

@@ -11,6 +11,7 @@ the change-log entry, and deletes the pending review with its choices.
 
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.changes import new_cards
 from fab_sideboard_companion.changes.change_log import add_entry
 from fab_sideboard_companion.changes.review import (
     Applied,
@@ -89,6 +90,9 @@ def apply_review(
     plans.save_tags(session, deck, review.analysis.tags)
     _write_rules(session, deck, review)
     _write_matchups(session, deck, review)
+    new_cards.record(
+        session, database, review.staged, review.staged.decklist, today=today
+    )
     compared = Compared(
         review.analysis, review.report, review.fixes, review, review.loadout_choice
     )

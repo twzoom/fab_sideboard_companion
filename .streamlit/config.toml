@@ -9,8 +9,9 @@ primaryColor = "#C4213A"
 primaryColor = "#C4213A"
 
 [server]
-# The import box refuses files over 2 MB in code (never parsed); this cap stays a
-# little higher so the browser refuses huge files outright.
+# The app refuses files over 2 MB in code (never parsed); this cap on Streamlit's
+# uploaders (Deck settings' matchup PDF) stays a little higher so the browser
+# refuses huge files outright.
 maxUploadSize = 5
 
 [browser]

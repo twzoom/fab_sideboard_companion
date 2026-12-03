@@ -183,7 +183,9 @@ state. The Fabrary link is optional metadata: it is stored whenever a card list 
 deck can be deleted from its page after a confirmation; its versions and everything else stored for it go with it, and
 its id is never reused.
 
-**One import box** takes a card list txt, a decklist registration pdf, or both; the tool tells them apart by content. It is the app's
+**One "Import Deck" page** has one box for a card list txt (a file or pasted text), a decklist registration pdf, or
+both; the tool tells them apart by content. Drop a file on the box, choose one, or paste with Ctrl+V; the box holds at
+most one of each (a second replaces the first), at most 2 MB each, and "Import" reads them. It is the app's
 only way in, for new decks and syncs alike (see Import target).
 
 * **Decklist registration pdf only:** a new deck whose hero is legal in exactly one format, ignoring bans, takes that
@@ -205,7 +207,7 @@ only way in, for new decks and syncs alike (see Import target).
    matchup sizes cross-check the result) and shows the split for you to confirm or correct. Without a PDF everything
    starts in main. Then it offers the one-time matchup import (see below). Declining isn't final: the import stays
    available in deck settings (with a PDF), and a later run only fills heroes that don't have a matchup yet.
-2. **Later syncs.** Re-paste the card list txt or drop a new decklist registration pdf into the import box and stage it. The sync goes to
+2. **Later syncs.** Re-paste the card list txt or drop a new decklist registration pdf on the Import Deck page and import it. The sync goes to
    the deck with the same Fabrary link; otherwise you choose (see Import target). After a card list txt, the last approved
    main/sideboard split carries over; new cards and changed counts are placed in the sync review (added copies go to
    main; removed copies come out of the sideboard first, then main). After a decklist registration pdf, the deck's **PDF split mode**
@@ -251,7 +253,7 @@ only way in, for new decks and syncs alike (see Import target).
 * Rule suggestions run after the import, so repeated patterns can become general rules. When there are any, the deck
   page says so and offers to review them; imported plans stay as concrete swaps until you apply one.
 
-**Import target (forked or copied decks).** The import box decides where an import goes; the open deck never does.
+**Import target (forked or copied decks).** The Import Deck page decides where an import goes; the open deck never does.
 
 * Exactly one saved deck with the export's hero holds the export's Fabrary link: the import syncs that deck, without
   asking. Several decks may share a link (versions of one Fabrary deck): with two or more such decks you choose, they

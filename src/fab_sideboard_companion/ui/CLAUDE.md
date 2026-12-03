@@ -103,8 +103,14 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   never read), `gatherUsageStats = false`.
 - Display counts (`views.deck_counts`): Main Cards = main + main-deck equipment (spares included), Sideboard
   Cards = side cards + side equipment + Demi-Heroes; display only, the format checks are unchanged.
+- Import Deck page (#126, `screens/importing.py`, `screens/drop_box.py`, pure `import_box.py`): the box is an inline
+  `components.v2` component (drop, "Choose file", Ctrl+V; no assets, no network) that sends untrusted plain data; its
+  script never draws a name. `import_box.received` checks it and keeps one `ImportItem` per `InputKind` (a new kind,
+  #44, is added in `importers` and labeled there; `screens/` stays). `state.IMPORT_ITEMS` / `IMPORT_BOX_ERROR` are not
+  flow keys; `state.drop_import_box()` runs from `open_deck`, `flow.cancel` and the sidebar's button. AppTest can't
+  drive the component: seed `IMPORT_ITEMS`, or patch `drop_box.mount` / `drop_box.added`. Check the script in a browser.
 - AppTest (`tests/ui/test_app.py`): runs the script in this process, so `monkeypatch` on module attributes
-  works (e.g. `importing.dropped`, since AppTest can't drive `st.file_uploader`). Dialog buttons are found in
+  works (e.g. `deck.settings_dropped`, since AppTest can't drive `st.file_uploader`). Dialog buttons are found in
   `app.button`, not `app.main.button`. The delete guard reads `state.DELETE_OPENED_AT`: set it in the past to
   click "Delete permanently". Tests that load the downloaded card data are `slow` (they take the `pinned_card_db`
   fixture to skip without it); the `sample_app` fixture runs the app fast on the tmp DB with the sample cards
@@ -178,8 +184,8 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   of every card-data hero). Keys start with `nick_` (`nick_back`, `nick_add_form`, `nick_add_hero`, `nick_add_name`,
   `nick_add`, `nick_edit_<hero>`, `nick_remove_<hero>`); `state.drop_nickname_page()` pops them from "Back", `open_deck`
   and `drop_flow`. Each run rewrites the edit fields from the stored list; a refusal (`state.NICKNAME_ERROR`) shows
-  once. Streamlit forgets widgets a run doesn't draw: `state.keep_import_widgets()` keeps the pasted export text,
-  the target page's picks and the matchup import's hero picks while the page is open (a dropped file is lost).
+  once. Streamlit forgets widgets a run doesn't draw: `state.keep_import_widgets()` keeps the target page's picks
+  and the matchup import's hero picks while the page is open.
 - PDF export model (#23, `services/pdf_export.py` + pure `export_views.py`): `print_needs_attention/set_print_needs_attention`,
   `pdf_settings/save_pdf_settings/reset_pdf_settings` (one saved layout; pitch display and NEEDS ATTENTION are app
   settings, never part of it), `export_view` (counts or `message`; `None` for an unreadable decklist) and `export_pdf`

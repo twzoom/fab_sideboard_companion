@@ -38,7 +38,7 @@ def format_title(deck_format: Format) -> str:
 
 @dataclass(frozen=True)
 class DroppedFile:
-    """A file given to the import box: its name, size and bytes.
+    """A file given to an uploader: its name, size and bytes.
 
     A file over the 2 MB limit is never read: its ``data`` is empty.
     """
@@ -50,7 +50,7 @@ class DroppedFile:
 
 @dataclass(frozen=True)
 class ParsedSummary:
-    """What "Read exports" found, for the target choice."""
+    """What an import read, for the target choice."""
 
     sources: str
     """One of "card list txt and decklist registration pdf", "card list txt" or

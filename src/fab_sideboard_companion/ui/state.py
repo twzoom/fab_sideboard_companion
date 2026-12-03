@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.pdf.settings import PdfSettings
     from fab_sideboard_companion.ui.card_update_views import FetchOutcome
     from fab_sideboard_companion.ui.export_views import ExportResult
+    from fab_sideboard_companion.ui.import_box import ImportItem
     from fab_sideboard_companion.ui.models import Counts
 
 
@@ -103,10 +104,13 @@ PAGE = "page"
 OPEN_DECK = "open_deck"
 DECK_RADIO = "deck_radio"
 """The sidebar radio's widget key: synced from ``OPEN_DECK`` before it is drawn."""
-IMPORT_TEXT = "import_text"
-IMPORT_UPLOAD = "import_upload"
-"""Prefix of the uploader's key; ``UPLOAD_VERSION`` is appended (to clear it)."""
-UPLOAD_VERSION = "upload_version"
+IMPORT_ITEMS = "import_items"
+"""What the Import Deck page's box holds (``import_box.ImportItem``).
+
+Not a flow key: it outlives a failed import and the way back from the review.
+"""
+IMPORT_BOX_ERROR = "import_box_error"
+"""The messages of what the box refused last."""
 IMPORT_ERROR = "import_error"
 PARSED = "parsed"
 CHOICE = "choice"
@@ -307,6 +311,24 @@ def go(target: Page) -> None:
     put(PAGE, target)
 
 
+def import_items() -> tuple[ImportItem, ...]:
+    """Return what the Import Deck page's box holds."""
+    value = get(IMPORT_ITEMS)
+    return cast("tuple[ImportItem, ...]", value) if isinstance(value, tuple) else ()
+
+
+def import_problems() -> tuple[str, ...]:
+    """Return the messages of what the box refused last."""
+    value = get(IMPORT_BOX_ERROR)
+    return cast("tuple[str, ...]", value) if isinstance(value, tuple) else ()
+
+
+def drop_import_box() -> None:
+    """Empty the Import Deck page's box (it holds the exports as given)."""
+    st.session_state.pop(IMPORT_ITEMS, None)
+    st.session_state.pop(IMPORT_BOX_ERROR, None)
+
+
 def open_deck_id() -> int | None:
     """Return the open deck's id, or ``None``."""
     return _typed(OPEN_DECK, int)
@@ -316,6 +338,7 @@ def open_deck(deck_id: int | None) -> None:
     """Open ``deck_id`` (``None``: no deck open) and show it."""
     put(OPEN_DECK, deck_id)
     put(RENAMING, None)
+    drop_import_box()
     for key in _TAG_KEYS:
         st.session_state.pop(key, None)
     drop_rule_editor()
@@ -456,11 +479,11 @@ def keep_import_widgets() -> None:
     """Keep the import flows' typed values while their page is not drawn.
 
     Streamlit forgets the state of a widget a run doesn't draw; writing a value
-    back keeps it. These are the pasted card list txt, the target page's picks and
-    the matchup import's hero and plan picks, which are stored nowhere else.
+    back keeps it. These are the target page's picks and the matchup import's hero
+    and plan picks, which are stored nowhere else.
     """
     picked = tuple(f"{MATCHUP_WIDGET_PREFIX}{name}_" for name in _IMPORT_PICKS)
-    kept = (IMPORT_TEXT, *_CHOICE_WIDGETS)
+    kept = _CHOICE_WIDGETS
     for key in list(st.session_state):
         if str(key) in kept or str(key).startswith(picked):
             st.session_state[key] = st.session_state[key]

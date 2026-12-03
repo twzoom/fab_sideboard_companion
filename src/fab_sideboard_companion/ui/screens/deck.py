@@ -394,7 +394,7 @@ def draw_home() -> None:
         draw_deck(deck_id)
         return
     if not services.list_decks():
-        importing.draw(first_import=True)
+        importing.draw()
         return
     st.subheader("No deck open")
     st.info(

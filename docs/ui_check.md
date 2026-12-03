@@ -75,10 +75,10 @@ inside `tests/fixtures/fabrary/`.
 
 ### import_fixture
 
-Starts on the import box: the home page while no deck is saved (a fresh test database), or the "Import or sync a
-deck" page; anywhere else it fails with "open the import box first". It pastes the `text` fixture into "Card list
-txt" and/or uploads the `pdf` fixture, clicks "Read exports", chooses a new deck if asked, wears a candidate in each
-pending loadout group (never "Leave empty"), clicks "Create deck" and waits for the deck page.
+Starts on the "Import Deck" page: the home page while no deck is saved (a fresh test database), or after the
+sidebar's "Import Deck"; anywhere else it fails with "open the import box first". It gives the `text` and/or `pdf`
+fixture to the drop box, clicks "Import", chooses a new deck if asked, wears a candidate in each pending loadout group
+(never "Leave empty"), clicks "Create deck" and waits for the deck page.
 
 When the app asks for the new deck's format (a `pdf` alone whose hero fits several formats, or none), the step picks
 the option `format` names (for example `"Living Legend"`); a format dropdown without the field fails the step.
@@ -103,8 +103,9 @@ collapsed expanders don't count); where several match, `wait_for`, `fill`, `uplo
 - `"exact": false` (only `button`, `tab`, `text`) matches a part of the name, ignoring case; the default is the whole
   name.
 - Streamlit writes a key into the page with every character outside `a-z`, `A-Z`, `0-9`, `_` and `-` as `-`; give the
-  key as the code does. A prefix also matches inside another key: `import_` finds the text field `import_text`, so
-  the uploader needs `import_upload`.
+  key as the code does. A prefix also matches inside another key: `import_` finds the box `import_box` and the
+  button `import_run`.
+- `upload` with `key` `import_box` gives the drop box a file; it fails with the box's message if the box refuses it.
 - Click a checkbox or toggle by `label`: a `key` click may hit its container and not toggle it.
 
 ## Failures

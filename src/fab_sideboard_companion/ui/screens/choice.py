@@ -96,7 +96,7 @@ def draw() -> None:
         st.rerun()
     parsed = services.parsed_summary(exports)
     if choice is not None and choice.hero_mismatch is not None:
-        st.title("Import or sync a deck")
+        st.title("Import Deck")
         st.error(plain(choice.message))
         st.caption(
             f"The new deck takes the link; {plain(choice.hero_mismatch.deck.name)} "

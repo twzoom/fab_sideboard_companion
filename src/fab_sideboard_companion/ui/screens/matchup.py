@@ -47,7 +47,12 @@ _LEVEL_KINDS = {
 }
 _PAIR_CAPTION = "Quiet in every matchup where these two rules overlap."
 _RULE_COLUMNS = [1, 0.5, 4, 3.2]
-_TURN_LABELS = {mv.CHOICE_DEFAULT: "", "first": "Go first", "second": "Go second"}
+_TURN_LABELS = {
+    mv.CHOICE_DEFAULT: "",
+    "first": "Go first",
+    "second": "Go second",
+    "no_preference": "No preference",
+}
 
 
 def _back() -> None:

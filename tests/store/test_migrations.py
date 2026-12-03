@@ -1145,3 +1145,59 @@ def test_variants_downgrade_refused_while_one_exists(tmp_path: Path) -> None:
         command.downgrade(config, "0013")
     assert "kind" in _columns(target, "matchuprow")
     db.dispose_engines()
+
+
+def _turn_orders_at_0014(path: Path) -> None:
+    """Make a 0014 file with turn-order choices, child rows and used-up deck ids."""
+    _matchups_at_0008(path)
+    command.upgrade(db.alembic_config(path), "0014")
+    with closing(sqlite3.connect(path)) as connection:
+        connection.execute("UPDATE matchuprow SET turn_order = 'first' WHERE id = 1")
+        connection.execute("UPDATE matchuprow SET turn_order = 'second' WHERE id = 2")
+        connection.execute("UPDATE sqlite_sequence SET seq = 40 WHERE name = 'deck'")
+        connection.commit()
+
+
+_TURNS = (
+    "SELECT id, turn_order FROM matchuprow ORDER BY id",
+    "SELECT id, turn_order_default FROM deck ORDER BY id",
+    "SELECT seq FROM sqlite_sequence WHERE name = 'deck'",
+)
+
+
+def test_no_preference_upgrade_keeps_data(tmp_path: Path) -> None:
+    target = tmp_path / "turns.db"
+    _turn_orders_at_0014(target)
+    before = [_rows(target, query) for query in _TURNS]
+    config = db.alembic_config(target)
+    command.upgrade(config, "0015")
+    assert [_rows(target, query) for query in _TURNS] == before
+    assert [_count(target, table) for table in _CHILD_TABLES] == [1, 1, 1]
+    db.dispose_engines()
+    command.downgrade(config, "0014")
+    assert [_rows(target, query) for query in _TURNS] == before
+    assert [_count(target, table) for table in _CHILD_TABLES] == [1, 1, 1]
+    db.dispose_engines()
+
+
+@pytest.mark.parametrize(
+    "update",
+    [
+        "UPDATE matchuprow SET turn_order = 'no_preference' WHERE id = 1",
+        "UPDATE deck SET turn_order_default = 'no_preference' WHERE id = 1",
+    ],
+)
+def test_no_preference_downgrade_refused_while_used(
+    tmp_path: Path, update: str
+) -> None:
+    target = tmp_path / "turns_down.db"
+    _turn_orders_at_0014(target)
+    config = db.alembic_config(target)
+    command.upgrade(config, "0015")
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute(update)
+        connection.commit()
+    with pytest.raises(RuntimeError, match="No preference"):
+        command.downgrade(config, "0014")
+    assert db.current_revision(target) == "0015"
+    db.dispose_engines()

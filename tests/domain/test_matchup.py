@@ -44,7 +44,7 @@ def _id(n: int) -> str:
 
 
 @pytest.mark.parametrize("default", list(TurnOrder))
-@pytest.mark.parametrize("own", [None, TurnOrder.FIRST, TurnOrder.SECOND])
+@pytest.mark.parametrize("own", [None, *TurnOrder])
 def test_effective_turn_order_falls_back_to_deck_default(
     own: TurnOrder | None, default: TurnOrder
 ) -> None:
@@ -245,3 +245,11 @@ def test_builtin_preference(kind: PlanKind) -> None:
     assert built_in.effective_turn_order(first, second, None) is second
     assert built_in.effective_turn_order(second, None, None) is second
     assert custom.effective_turn_order(first, None, second) is first
+
+
+def test_no_preference_is_a_choice_that_variants_inherit() -> None:
+    none, first = TurnOrder.NO_PREFERENCE, TurnOrder.FIRST
+    own = Matchup(hero=KANO, turn_order=none)
+    assert own.effective_turn_order(first, first) is none
+    variant = Matchup(hero=KANO, kind=PlanKind.SECOND)
+    assert variant.effective_turn_order(first, first, none) is none

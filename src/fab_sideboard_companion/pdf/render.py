@@ -48,7 +48,11 @@ _FIT_STEP_PT = 0.25
 _PAGE_SIZES_MM = {PageSize.LETTER: (215.9, 279.4), PageSize.A4: (210, 297)}
 _TEMPLATE = "sheet.html.j2"
 _MINUS = "\N{MINUS SIGN}"
-_TURN_ORDERS = {TurnOrder.FIRST: "First", TurnOrder.SECOND: "Second"}
+_TURN_ORDERS = {
+    TurnOrder.FIRST: "Go First",
+    TurnOrder.SECOND: "Go Second",
+    TurnOrder.NO_PREFERENCE: "No Preference",
+}
 _ICON = Markup(
     '<svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" '
     'stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">'
@@ -156,7 +160,7 @@ def _block(sheet: MatchupSheet, settings: PdfSettings) -> _Block:
     meta: list[str] = []
     if SheetField.TURN_ORDER in fields:
         order = _TURN_ORDERS[sheet.turn_order]
-        meta.append(f"Prefer {order.lower()}" if sheet.preference else order)
+        meta.append(f"Prefer: {order}" if sheet.preference else order)
     if SheetField.DECK_SIZE in fields and sheet.deck_size is not None:
         meta.append(f"Deck {sheet.deck_size}")
     changes_shown = bool(fields & {SheetField.CARDS, SheetField.EQUIPMENT})

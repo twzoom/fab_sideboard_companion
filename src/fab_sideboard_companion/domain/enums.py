@@ -66,10 +66,11 @@ class FlagLevel(StrEnum):
 
 
 class TurnOrder(StrEnum):
-    """Whether to go first or second in a matchup."""
+    """Whether to go first or second in a matchup, or either."""
 
     FIRST = "first"
     SECOND = "second"
+    NO_PREFERENCE = "no_preference"
 
 
 class PlanKind(StrEnum):

@@ -209,14 +209,29 @@ def test_hidden_card_or_equipment_lines() -> None:
     ("fields", "expected"),
     [
         ({SheetField.DECK_SIZE}, "Deck 62"),
-        ({SheetField.TURN_ORDER, SheetField.DECK_SIZE}, "Second · Deck 62"),
-        ({SheetField.TURN_ORDER}, "Second"),
+        ({SheetField.TURN_ORDER, SheetField.DECK_SIZE}, "Go Second · Deck 62"),
+        ({SheetField.TURN_ORDER}, "Go Second"),
     ],
 )
 def test_meta_line_joins_visible_parts(fields: set[SheetField], expected: str) -> None:
     settings = DEFAULTS.model_copy(update={"fields": frozenset(fields)})
     one = replace(BLANK, turn_order=TurnOrder.SECOND, deck_size=62)
     assert f'<div class="meta">{expected}</div>' in _html(one, settings=settings)
+
+
+@pytest.mark.parametrize(
+    ("order", "words"),
+    [
+        (TurnOrder.FIRST, "Go First"),
+        (TurnOrder.SECOND, "Go Second"),
+        (TurnOrder.NO_PREFERENCE, "No Preference"),
+    ],
+)
+def test_turn_order_wording(order: TurnOrder, words: str) -> None:
+    one = replace(BLANK, turn_order=order)
+    assert f'<div class="meta">{words}</div>' in _html(one)
+    variant = replace(one, preference=True)
+    assert f'<div class="meta">Prefer: {words}</div>' in _html(variant)
 
 
 def test_footer_switch() -> None:
@@ -264,7 +279,7 @@ _BRAVO_BODY = """
 <main class="sheet">
 <article class="matchup" id="m0">
 <h2>Bravo</h2>
-<div class="meta">First</div>
+<div class="meta">Go First</div>
 <div class="none">No changes</div>
 <div class="note">Never block with fewer than two.</div>
 </article>

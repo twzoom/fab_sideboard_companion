@@ -336,6 +336,13 @@ def test_turn_order_mismatch_warning() -> None:
     assert swapped.fingerprint != flag.fingerprint
 
 
+@pytest.mark.parametrize("tag", [GO_FIRST, GO_SECOND])
+def test_no_preference_never_differs_from_the_tag(tag: str) -> None:
+    tags = DeckTags().add_opponent_tag(AURORA, tag)
+    matchup = Matchup(hero=AURORA, turn_order=TurnOrder.NO_PREFERENCE)
+    assert not turn_order_flags(matchup, tags)
+
+
 def test_turn_order_mismatch_is_attached_by_resolution(card_db: CardDatabase) -> None:
     db = cc_legal_heroes(clean_card_db(card_db), AURORA.name, KANO.name)
     decklist = clean_decklist(db)

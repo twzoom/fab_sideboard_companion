@@ -269,7 +269,7 @@ def test_stacking_fingerprint_ack_stays_open() -> None:
 
 
 def test_turn_choice_round_trip() -> None:
-    for order in (None, TurnOrder.FIRST, TurnOrder.SECOND):
+    for order in (None, *TurnOrder):
         assert mv.turn_order_from_choice(mv.turn_choice(order)) is order
     assert [mv.turn_choice(o) for o in (None, TurnOrder.FIRST)] == ["default", "first"]
 
@@ -444,3 +444,12 @@ def test_unreleased_date_text() -> None:
     assert dated.date_text == "Releases 2027-01-01"
     undated = mv.UnreleasedHero("Undated", "Undated", None)
     assert undated.date_text == "Release date unknown"
+
+
+def test_no_preference_wording() -> None:
+    none, first = TurnOrder.NO_PREFERENCE, TurnOrder.FIRST
+    assert mv.turn_text(none, first) == "No preference"
+    assert mv.turn_text(None, none) == "No preference (default)"
+    assert mv.turn_text(None, first) == "First (default)"
+    assert mv.automatic_label(none, None) == "Automatic: No preference (deck default)"
+    assert mv.automatic_label(none, first) == "Automatic: Go first (opponent tag)"

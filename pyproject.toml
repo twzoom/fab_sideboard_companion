@@ -38,7 +38,6 @@ extra-build-variables = { pyyaml = { PYYAML_FORCE_LIBYAML = "0" } }
 
 [dependency-groups]
 dev = [
-    "fonttools>=4.69.1",
     "hypothesis>=6.170.27",
     "playwright>=1.65.3",
     "prek>=0.6.0",

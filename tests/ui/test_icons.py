@@ -4,13 +4,12 @@ import re
 from typing import TYPE_CHECKING
 
 import pytest
-from fontTools.pens.boundsPen import BoundsPen
-from fontTools.svgLib.path import parse_path
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.icons import ART_DIR
 from fab_sideboard_companion.ui.icons import (
+    CREDIT,
     EQUIPMENT_ICONS,
     ICONS,
     UNKNOWN,
@@ -26,13 +25,10 @@ if TYPE_CHECKING:
 
 
 ART_FILE = re.compile(
-    r'<svg xmlns="http://www\.w3\.org/2000/svg" viewBox="0 0 16 16" fill="none" '
-    r'stroke="currentColor"\s+stroke-width="1\.3" stroke-linecap="round" '
-    r'stroke-linejoin="round">'
-    # A relative first move would shift once the paths are joined.
-    r'(?:\s*<path d="M[^"<>]*"/>)+\s*</svg>\s*'
+    r'<svg xmlns="http://www\.w3\.org/2000/svg" viewBox="0 0 512 512">'
+    r'<path fill="#000" d="([^"<>]+)"/></svg>\s*'
 )
-"""The template of an art file: one color, one stroke, ``<path d>`` only."""
+"""The template of a game-icons.net file: one filled path, nothing else."""
 
 
 @pytest.mark.parametrize(
@@ -75,11 +71,10 @@ def test_weapon_subtypes_leave_out_hands_and_classes(card_db: CardDatabase) -> N
     }
 
 
-def test_svg_is_line_art_in_the_text_color() -> None:
+def test_svg_is_filled_in_the_text_color() -> None:
     found = svg("bow")
-    assert found.startswith("<svg")
-    assert 'stroke="currentColor"' in found
-    assert 'fill="none"' in found
+    assert found.startswith('<svg width="24" height="24" viewBox="0 0 512 512"')
+    assert 'fill="currentColor"' in found
     assert ICONS["bow"] in found
 
 
@@ -105,27 +100,28 @@ def test_icon_sets() -> None:
 
 
 def test_one_art_file_per_icon() -> None:
-    assert {file.stem for file in ART_DIR.iterdir()} == set(ICONS)
-    assert {file.suffix for file in ART_DIR.iterdir()} == {".svg"}
+    assert {file.stem for file in ART_DIR.glob("*.svg")} == set(ICONS)
+    assert {file.name for file in ART_DIR.iterdir() if file.suffix != ".svg"} == {
+        "ATTRIBUTION.md",
+        "LICENSE.txt",
+    }
 
 
 @pytest.mark.parametrize("name", sorted(ICONS))
-def test_art_file_is_plain_line_art(name: str) -> None:
-    """Paths only, nothing the renderers would drop (they read just ``d``)."""
-    text = (ART_DIR / f"{name}.svg").read_text(encoding="utf-8")
-    assert ART_FILE.fullmatch(text)
-    assert ICONS[name] == " ".join(re.findall(r'd="([^"]*)"', text))
+def test_art_file_is_one_filled_path(name: str) -> None:
+    """The renderers read just ``d``: anything else in a file would be dropped."""
+    found = ART_FILE.fullmatch((ART_DIR / f"{name}.svg").read_text(encoding="utf-8"))
+    assert found
+    assert ICONS[name] == found[1]
 
 
-@pytest.mark.parametrize("name", sorted(ICONS))
-def test_art_stays_on_the_canvas(name: str) -> None:
-    """Half the stroke is 0.65; the owner allows an invisible 0.05 beyond it."""
-    pen = BoundsPen(None)
-    parse_path(ICONS[name], pen)
-    assert pen.bounds is not None
-    left, top, right, bottom = pen.bounds
-    assert min(left, top) >= 0.6
-    assert max(right, bottom) <= 15.4
+def test_every_icon_and_artist_is_credited() -> None:
+    attribution = (ART_DIR / "ATTRIBUTION.md").read_text(encoding="utf-8")
+    rows = re.findall(r"^\| (\S+)\.svg \| .* \| (\S+) \|$", attribution, re.MULTILINE)
+    assert {name for name, _ in rows} == set(ICONS)
+    credit = CREDIT.lower().replace(" ", "-")
+    assert [artist for _, artist in rows if artist not in credit] == []
+    assert "creativecommons.org/licenses/by/3.0" in CREDIT
 
 
 @pytest.mark.slow

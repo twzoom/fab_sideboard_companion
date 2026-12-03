@@ -290,7 +290,7 @@ only: the format checks (match deck sizes) are unchanged. Deck checks are inform
 is M2); the section, and each of its Errors / Warnings / Info groups, is hidden when it has nothing to say. The default
 loadout sits under the header and Deck settings, lists the hands first ("(2H)" for a two-handed weapon), and each
 equipment card and weapon, there and in the
-decklist, gets a small black-and-white line icon taken from its card data: one per equipment type (head, chest, arms,
+decklist, gets a small one-color icon (game-icons.net, credited in the sidebar) taken from its card data: one per equipment type (head, chest, arms,
 legs, off-hand, quiver, perched companion, zone-less Modular, empty hands, unknown) and one per weapon subtype.
 
 **Pitch display (app setting).** Pitch shows as text ("Sink Below (red)", the default) or as colored dots after the
@@ -606,7 +606,7 @@ against a hero not legal or banned in the deck's format are left out, and nothin
 * The changes, one per line, each starting with + or − (no "In" / "Out" labels): added equipment and weapons, added
   cards, a small separator (only when there are both added and removed lines), removed equipment and weapons, removed
   cards. Every line shows its count. Equipment and weapons show their icon after the name (and pitch); deck equipment
-  is listed with the cards, with its icon. A matchup without changes says "No changes". The separator spans 75% of the
+  is listed with the cards, with its icon. Icons are as large as the text, never under 11 pt. A matchup without changes says "No changes". The separator spans 75% of the
   column.
 * The note, as typed.
 

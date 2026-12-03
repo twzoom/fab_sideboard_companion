@@ -216,3 +216,11 @@ when one was made); an upgrade error, a database from a newer app or missing car
 file), its decklist registration pdf, or both, 2 MB each at most. The deck page shows the decklist, deck checks, the default
 loadout, the PDF split mode and "Delete deck" (tab "Deck"), a "Tags" tab: role tags, the core lock and rankings with move buttons and tag rename (every edit saves at once), and a "Rules" tab: the general rules list (new, reorder, edit, delete) with the six action forms, and a "Matchups" tab whose "Export PDF" opens the export page (version and layout settings,
 generate, then download the PDF). Code layout and gotchas: `src/fab_sideboard_companion/ui/CLAUDE.md`.
+
+## Credits
+
+The equipment and weapon icons come from [game-icons.net](https://game-icons.net) under
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), not this project's MIT license. Icons made by Lorc,
+Delapouite, Sbed, Zajkonur, Skoll and John Colburn. The files in `src/fab_sideboard_companion/domain/icon_art/` are
+unchanged but renamed (`ATTRIBUTION.md` there names each original and its artist, `LICENSE.txt` the license); the app
+and the PDF draw them in the text color. The app's sidebar shows the same credit.

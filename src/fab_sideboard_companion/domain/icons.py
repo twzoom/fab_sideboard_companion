@@ -1,12 +1,14 @@
-"""Line-art icons for equipment and weapons, picked from card data.
+"""Icons for equipment and weapons, picked from card data.
 
 One icon per equipment zone (head, chest, arms, legs), per hand item that is
 not a weapon (off-hand, quiver, perched companion), for zone-less Modular
 equipment, per weapon subtype in the card data (25 subtypes), an
-empty-hands icon and a fallback. The art is the owner's, one SVG file each in
-``icon_art/`` (a test checks the format); only the path data is read, and the
-app and the PDF draw it with ``currentColor``, so it follows Streamlit's light
-and dark text color. Nothing is fetched at runtime and no game art is used.
+empty-hands icon and a fallback. The art is from game-icons.net (CC BY 3.0),
+one unchanged SVG file each in ``icon_art/`` beside its ``ATTRIBUTION.md`` and
+``LICENSE.txt``; only the path data is read, and the app and the PDF fill it
+with ``currentColor``, so it follows Streamlit's light and dark text color.
+``CREDIT`` is the attribution the app shows. Nothing is fetched at runtime and
+no game art is used.
 
 ``icon_for(card)`` derives the icon from the real ``Card`` (weapon subtype,
 ``is_perched``, ``hand_use``, ``equip_zone``, Modular); ``slot_label(card)``
@@ -24,9 +26,18 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import Card
 
 ART_DIR = Path(__file__).with_name("icon_art")
-"""One ``<name>.svg`` per icon: 16x16 line art, ``<path d="...">`` only."""
+"""One ``<name>.svg`` per icon: one filled path on a 512x512 canvas."""
 
-_PATH_DATA = re.compile(r'<path\s+d="([^"]+)"')
+VIEW_BOX = "0 0 512 512"
+
+CREDIT = (
+    "Icons by Lorc, Delapouite, Sbed, Zajkonur, Skoll and John Colburn from "
+    "[game-icons.net](https://game-icons.net), "
+    "[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), recolored."
+)
+"""The icons' attribution as Markdown (their license asks for it)."""
+
+_PATH_DATA = re.compile(r' d="([^"]+)"')
 
 
 def _load(*names: str) -> dict[str, str]:
@@ -84,13 +95,12 @@ WEAPON_ICONS: dict[str, str] = _load(
 ICONS = EQUIPMENT_ICONS | WEAPON_ICONS
 
 
-def svg(name: str, *, size: int = 18) -> str:
+def svg(name: str, *, size: int = 24) -> str:
     """Return the icon as an inline SVG (the fallback for an unknown name)."""
     path = ICONS.get(name, ICONS[UNKNOWN])
     return (
-        f'<svg width="{size}" height="{size}" viewBox="0 0 16 16" fill="none" '
-        'stroke="currentColor" stroke-width="1.3" stroke-linecap="round" '
-        'stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px" '
+        f'<svg width="{size}" height="{size}" viewBox="{VIEW_BOX}" '
+        'fill="currentColor" style="vertical-align:-6px;margin-right:6px" '
         f'role="img" aria-label="{name}"><title>{name}</title>'
         f'<path d="{path}"/></svg>'
     )

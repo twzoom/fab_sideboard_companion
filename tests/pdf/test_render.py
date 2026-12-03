@@ -128,6 +128,14 @@ def test_separator_only_with_both_sides(one_side: MatchupSheet) -> None:
     assert '<hr class="sep">' not in html
 
 
+@pytest.mark.parametrize(("font_pt", "icon_pt"), [(6, 11), (9, 11), (14, 14)])
+def test_icon_size_follows_the_text_down_to_a_minimum(
+    font_pt: int, icon_pt: int
+) -> None:
+    html = render_html([BLANK], DEFAULTS, INFO, font_pt=font_pt)
+    assert f".icon {{ width: {icon_pt}pt; height: {icon_pt}pt;" in html
+
+
 def test_icons_follow_equipment_labels() -> None:
     plain = _html(replace(BLANK, cards_in=(SheetLine(1, RED, ""),)))
     assert "<svg" not in plain

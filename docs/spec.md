@@ -289,9 +289,9 @@ Sideboard = Decklist. The sync review and the split editor show the same labels 
 only: the format checks (match deck sizes) are unchanged. Deck checks are information only until matchups (acknowledging
 is M2); the section, and each of its Errors / Warnings / Info groups, is hidden when it has nothing to say. The default
 loadout sits under the header and Deck settings, lists the hands first ("(2H)" for a two-handed weapon), and each
-equipment card and weapon, there and in the
-decklist, gets a small black-and-white line icon taken from its card data: one per equipment type (head, chest, arms,
-legs, off-hand, quiver, perched companion, zone-less Modular, empty hands, unknown) and one per weapon subtype.
+equipment card and weapon, there and in the decklist, gets a small one-color icon (game-icons.net, credited in the
+sidebar) taken from its card data: one per equipment type (head, chest, arms, legs, off-hand, quiver, perched
+companion, zone-less Modular, empty hands, unknown) and one per weapon subtype.
 
 **Pitch display (app setting).** Pitch shows as text ("Sink Below (red)", the default) or as colored dots after the
 name, like Fabrary: 1 red, 2 yellow, 3 blue, 4 purple (pitchless cards: none), in #d01007, #fff000, #1887b9 and #be95be
@@ -606,8 +606,8 @@ against a hero not legal or banned in the deck's format are left out, and nothin
 * The changes, one per line, each starting with + or − (no "In" / "Out" labels): added equipment and weapons, added
   cards, a small separator (only when there are both added and removed lines), removed equipment and weapons, removed
   cards. Every line shows its count. Equipment and weapons show their icon after the name (and pitch); deck equipment
-  is listed with the cards, with its icon. A matchup without changes says "No changes". The separator spans 75% of the
-  column.
+  is listed with the cards, with its icon. Icons are as large as the text, never under 11 pt. A matchup without changes
+  says "No changes". The separator spans 75% of the column.
 * The note, as typed.
 
 **Layout.** The PDF prints each matchup's note. The defaults are 3 columns, 9 pt base and 6 pt minimum font size.

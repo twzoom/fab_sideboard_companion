@@ -5,6 +5,7 @@ the screens and views import them from here.
 """
 
 from fab_sideboard_companion.domain.icons import (
+    CREDIT,
     EQUIPMENT_ICONS,
     HANDS,
     ICONS,
@@ -18,6 +19,7 @@ from fab_sideboard_companion.domain.icons import (
 )
 
 __all__ = [
+    "CREDIT",
     "EQUIPMENT_ICONS",
     "HANDS",
     "ICONS",

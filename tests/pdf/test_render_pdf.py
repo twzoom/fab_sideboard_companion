@@ -413,12 +413,27 @@ def test_equipment_and_card_names_align() -> None:
     assert equipment.x0 == pytest.approx(card.x0, abs=TOLERANCE)
 
 
+_ICON_INK = "#00ff00"
+
+
+def _painted(html: str) -> bytes:
+    """Render ``html`` with its icon filled in ``_ICON_INK``, to find it again."""
+    painted = html.replace('fill="currentColor"', f'fill="{_ICON_INK}"')
+    assert painted != html
+    return render_pdf(painted)[0]
+
+
 def _icon_is_beside_its_tail(data: bytes, display: PitchDisplay) -> bool:
     """Whether the one icon on the page shares a line with the label's end."""
     with pdfplumber.open(io.BytesIO(data)) as document:
         page = document.pages[0]
-        # The icon is only stroked, the pitch dot only filled.
-        icon = [c for c in page.curves if c["stroke"] and not c["fill"]]
+        # ``_painted`` gave the icon a color of its own.
+        ink = pytest.approx(_rgb(_ICON_INK), abs=0.01)
+        icon = [
+            c
+            for c in page.curves
+            if c["fill"] and tuple(c["non_stroking_color"]) == ink
+        ]
         assert icon
         middle = (min(c["top"] for c in icon) + max(c["bottom"] for c in icon)) / 2
         if display is PitchDisplay.DOTS:
@@ -446,10 +461,10 @@ def test_icon_never_wraps_alone(display: PitchDisplay) -> None:
         key = replace(RED, name=f"{'pressure ' * 4}{'i' * extra} end")
         sheet = replace(BLANK, cards_in=(SheetLine(1, key, "chest"),))
         html = render_html([sheet], settings, INFO)
-        assert _icon_is_beside_its_tail(render_pdf(html)[0], display), extra
+        assert _icon_is_beside_its_tail(_painted(html), display), extra
         loose = html.replace(".tail { display: inline-block; text-indent: 0; }", "")
         assert loose != html
-        unguarded += not _icon_is_beside_its_tail(render_pdf(loose)[0], display)
+        unguarded += not _icon_is_beside_its_tail(_painted(loose), display)
     # The control: without the rule the sweep does catch a lone icon.
     assert unguarded
 

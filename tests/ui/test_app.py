@@ -70,6 +70,7 @@ from fab_sideboard_companion.store import new_cards, plans, repo, resolution
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
 from fab_sideboard_companion.ui import (
     export_views,
+    icons,
     markup,
     matchup_views,
     rule_views,
@@ -719,6 +720,11 @@ def drive_box(monkeypatch: pytest.MonkeyPatch, *sent: object) -> None:
 
     monkeypatch.setattr(drop_box, "mount", mount)
     monkeypatch.setattr(drop_box, "added", lambda: next(payloads))
+
+
+def test_sidebar_credits_the_icons(sample_app: None) -> None:
+    app = start()
+    assert icons.CREDIT in [c.value for c in app.sidebar.caption]
 
 
 def test_drop_box_callback(sample_app: None, monkeypatch: pytest.MonkeyPatch) -> None:

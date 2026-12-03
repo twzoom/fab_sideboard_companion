@@ -23,7 +23,7 @@ from jinja2 import Environment, PackageLoader, StrictUndefined
 from markupsafe import Markup
 
 from fab_sideboard_companion.domain.enums import DOT_COLORS, PitchDisplay, TurnOrder
-from fab_sideboard_companion.domain.icons import ICONS, UNKNOWN
+from fab_sideboard_companion.domain.icons import ICONS, UNKNOWN, VIEW_BOX
 from fab_sideboard_companion.domain.loadout_totals import Amount
 from fab_sideboard_companion.pdf.native import configure_weasyprint
 from fab_sideboard_companion.pdf.settings import PageSize, SheetField
@@ -42,6 +42,8 @@ FOOTER_MARGIN_MM = 8
 """The smallest bottom page margin that holds the footer."""
 COLUMN_GAP_PX = 14
 """The space between two columns, in CSS pixels."""
+ICON_MIN_PT = 11
+"""Icons are as large as the body text, but never smaller than this."""
 _MM_PER_PX = 25.4 / 96
 _FIT_STEP_PT = 0.25
 """The grid of the font sizes ``fit_pdf`` tries between base and minimum."""
@@ -54,9 +56,7 @@ _TURN_ORDERS = {
     TurnOrder.NO_PREFERENCE: "No Preference",
 }
 _ICON = Markup(
-    '<svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" '
-    'stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">'
-    '<path d="{}"/></svg>'
+    '<svg class="icon" viewBox="{}" fill="currentColor"><path d="{}"/></svg>'
 )
 _DOT = Markup('<span class="dot pitch-{}"></span>')
 
@@ -133,7 +133,7 @@ def _line(sign: str, line: SheetLine, display: PitchDisplay) -> _Line:
     if not line.icon:
         # ``Markup`` dots stay unescaped; the name is escaped here.
         return _Line(f"{sign}{line.count}", Markup("{}{}").format(head, tail), "", None)
-    icon = _ICON.format(ICONS.get(line.icon, ICONS[UNKNOWN]))
+    icon = _ICON.format(VIEW_BOX, ICONS.get(line.icon, ICONS[UNKNOWN]))
     return _Line(f"{sign}{line.count}", head, tail, icon)
 
 
@@ -209,11 +209,13 @@ def _context(
 ) -> dict[str, object]:
     """Return what the template renders, for the real page and for the probe."""
     column_width, column_height = _column_size_mm(settings)
+    body_pt = settings.base_font_pt if font_pt is None else font_pt
     return {
         "settings": settings,
         "info": info,
         "blocks": [_block(sheet, settings) for sheet in sheets],
-        "font_pt": settings.base_font_pt if font_pt is None else font_pt,
+        "font_pt": body_pt,
+        "icon_pt": max(body_pt, ICON_MIN_PT),
         "bottom_margin_mm": _bottom_margin_mm(settings),
         "column_gap_px": COLUMN_GAP_PX,
         "column_width_mm": column_width,

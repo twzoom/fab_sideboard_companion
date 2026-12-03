@@ -7,7 +7,7 @@ from fab_sideboard_companion.domain.pitch_warning import (
     ColorWarning,
     PitchWarningSettings,
 )
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import icons, services, state
 from fab_sideboard_companion.ui.screens.common import label
 from fab_sideboard_companion.ui.state import Flash, Page
 
@@ -103,6 +103,7 @@ def draw() -> None:
             disabled=state.card_update_run() is not None,
         )
         _settings()
+        st.caption(icons.CREDIT)
 
 
 def _keep_pitch() -> None:

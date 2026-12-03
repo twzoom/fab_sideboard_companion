@@ -41,11 +41,11 @@ _PATH_DATA = re.compile(r' d="([^"]+)"')
 
 
 def _load(*names: str) -> dict[str, str]:
-    """Read each icon's file and join its paths into one path."""
+    """Read each icon's path data from its file."""
     found = {}
     for name in names:
         text = (ART_DIR / f"{name}.svg").read_text(encoding="utf-8")
-        found[name] = " ".join(_PATH_DATA.findall(text))
+        found[name] = "".join(_PATH_DATA.findall(text))
     return found
 
 

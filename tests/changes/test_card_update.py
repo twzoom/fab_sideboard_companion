@@ -22,7 +22,13 @@ from fab_sideboard_companion.changes.card_update import (
 )
 from fab_sideboard_companion.changes.change_log import CardDataEntry, read_log
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import EquipZone, FlagLevel, Format, Pitch
+from fab_sideboard_companion.domain.enums import (
+    EquipZone,
+    FlagLevel,
+    Format,
+    Pitch,
+    PlanKind,
+)
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.engine import deck_resolution
 from fab_sideboard_companion.store import repo
@@ -653,3 +659,14 @@ def test_log_entry_per_moved_deck(
     assert kano_entry.entry.lines == ()
     apply(session, banned, old)  # nothing to move: no second entry
     assert len(read_log(session, dash)) == 1
+
+
+def test_not_ready_plan(
+    session: Session, old: CardDatabase, banned: CardDatabase
+) -> None:
+    dash, _ = two_decks(session, old)
+    create_matchup(session, dash, Matchup(hero=AURORA, kind=PlanKind.FIRST))
+    summary = apply(session, banned, old)
+    assert summary is not None
+    (flagged,) = summary.flagged
+    assert flagged.not_ready == (AURORA.name, f"{AURORA.name} — Going first")

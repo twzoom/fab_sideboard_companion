@@ -16,6 +16,8 @@ from fab_sideboard_companion.domain.enums import (
     Format,
     MatchupStatus,
     Pitch,
+    PlanKind,
+    TurnOrder,
 )
 from fab_sideboard_companion.domain.loadout import DerivedLoadout, derive_default
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
@@ -744,3 +746,20 @@ def test_matchup_of_a_hero_gone_from_the_card_data(
     assert (
         resolve_matchup(session, saved_id, PlanKey(BRAVO), gone, today=TODAY) == bravo
     )
+
+
+def test_one_builtin_plan_reads_plain_choice(
+    session: Session, cards: CardDatabase
+) -> None:
+    deck = stored_deck(session, cards)
+    save_matchup(session, deck, Matchup(hero=AURORA, turn_order=TurnOrder.SECOND))
+    create_matchup(session, deck, Matchup(hero=AURORA, kind=PlanKind.FIRST))
+    first = PlanKey(AURORA, PlanKind.FIRST)
+    one = resolve_matchup(session, deck_id(deck), first, cards, today=TODAY)
+    assert one.plain_turn_order is TurnOrder.SECOND
+    (listed,) = (
+        r
+        for r in resolve_all(session, deck_id(deck), cards, today=TODAY)
+        if r.matchup.key == first
+    )
+    assert listed == one

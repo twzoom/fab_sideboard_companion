@@ -47,6 +47,7 @@ from fab_sideboard_companion.domain.enums import (
     PdfSplitMode,
     Pitch,
     PitchDisplay,
+    PlanKind,
     TurnOrder,
 )
 from fab_sideboard_companion.domain.hero_names import (
@@ -2629,3 +2630,30 @@ def test_create_selected_clears_the_suggestion_but_one_create_does_not(
     after = services.matchups_tab(clean_deck)
     assert after is not None
     assert after.suggested == ()  # Create selected clears the whole suggestion
+
+
+def test_delete_variant_keeps_shared_rules(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    plain, first = pk(BRAVO_NAME), PlanKey(CardKey(BRAVO_NAME), PlanKind.FIRST)
+    assert services.save_rule(clean_deck, _hero_draft("Shared"), None, plan=plain) == ()
+    (shared,) = _hero_ids(clean_deck, plain)
+    services.create_variant(clean_deck, first, [shared])
+    assert services.save_rule(clean_deck, _hero_draft("Own"), None, plan=first) == ()
+    rows = services.matchup_rules(clean_deck, first).hero_rules
+    assert [(r.title, r.enabled, r.shared) for r in rows] == [
+        ("Shared", True, "Also on in: Matchup"),
+        ("Own", True, ""),
+    ]
+    off = services.matchup_rules(clean_deck, plain).hero_rules[1]
+    assert (off.enabled, off.shared) == (False, "On in: Going first")
+    assert services.rule_delete_impact(clean_deck, shared).on_in == (plain, first)
+    impact = services.matchup_delete_impact(clean_deck, first)
+    assert (impact.hero_rules, impact.last) == (1, False)
+    services.delete_matchup(clean_deck, first)
+    assert _hero_ids(clean_deck, plain) == [shared]
+
+
+def _hero_ids(deck_id: int, plan: PlanKey) -> list[str]:
+    return [r.rule_id for r in services.matchup_rules(deck_id, plan).hero_rules]

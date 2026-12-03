@@ -11,7 +11,13 @@ from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain import hero_slots
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
+from fab_sideboard_companion.domain.enums import (
+    EquipZone,
+    Format,
+    HandUse,
+    Pitch,
+    PlanKind,
+)
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
@@ -441,3 +447,34 @@ def test_spare_equipment_is_in_the_sideboard(db: CardDatabase) -> None:
     )
 
     assert found.reasons[0].action == ZoneChange(zone=EquipZone.HEAD, item=SPARE_HEAD)
+
+
+PLAIN_BRAVO = Matchup(hero=BRAVO)
+FIRST_BRAVO = Matchup(hero=BRAVO, kind=PlanKind.FIRST)
+
+
+def test_plans_are_matched_and_dismissed_one_by_one(db: CardDatabase) -> None:
+    both = (PLAIN_BRAVO, FIRST_BRAVO)
+    rules = [rule(1, tag_swap())]
+    found = matches(db, NEW, rules, ranked(), matchups=both)
+    assert [m.plan for m in found] == [PLAIN_BRAVO.key, FIRST_BRAVO.key]
+    (left,) = matches(
+        db, NEW, rules, ranked(), dismissed=(PLAIN_BRAVO.key,), matchups=both
+    )
+    assert left.plan == FIRST_BRAVO.key
+
+
+def test_plans_rule_off_here_and_on_elsewhere_does_not_suppress(
+    db: CardDatabase,
+) -> None:
+    own = Rule(
+        id="00000000-0000-4000-8000-000000000077",
+        scope=HeroScope(hero=BRAVO),
+        actions=(ConcreteSwap.of(ins={NEW: 1}),),
+        priority=0,
+    )
+    plain = PLAIN_BRAVO.replace(disabled_rule_ids=frozenset({own.id}))
+    found = matches(
+        db, NEW, [rule(1, tag_swap()), own], ranked(), matchups=(plain, FIRST_BRAVO)
+    )
+    assert [m.plan for m in found] == [plain.key]

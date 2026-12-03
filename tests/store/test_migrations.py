@@ -1110,3 +1110,38 @@ def test_0011_adds_the_review_tables_and_the_archive_flag(tmp_path: Path) -> Non
     )
     assert [_count(target, table) for table in _CHILD_TABLES] == [1, 1, 1]
     db.dispose_engines()
+
+
+def test_variants_upgrade_keeps_matchups_and_child_rows(tmp_path: Path) -> None:
+    target = tmp_path / "variants.db"
+    _matchups_at_0008(target)
+    config = db.alembic_config(target)
+    command.upgrade(config, "0013")
+    query = "SELECT id, deck_id, hero_name, note FROM matchuprow ORDER BY id"
+    before = _rows(target, query)
+    command.upgrade(config, "0014")
+    assert _rows(target, query) == before
+    assert set(_rows(target, "SELECT kind, variant_name FROM matchuprow")) == {
+        ("plain", "")
+    }
+    assert [_count(target, table) for table in _CHILD_TABLES] == [1, 1, 1]
+    db.dispose_engines()
+    command.downgrade(config, "0013")
+    assert _rows(target, query) == before
+    assert "kind" not in _columns(target, "matchuprow")
+    assert [_count(target, table) for table in _CHILD_TABLES] == [1, 1, 1]
+    db.dispose_engines()
+
+
+def test_variants_downgrade_refused_while_one_exists(tmp_path: Path) -> None:
+    target = tmp_path / "variants_down.db"
+    _matchups_at_0008(target)
+    config = db.alembic_config(target)
+    command.upgrade(config, "0014")
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute("UPDATE matchuprow SET kind = 'first' WHERE id = 1")
+        connection.commit()
+    with pytest.raises(RuntimeError, match="variants"):
+        command.downgrade(config, "0013")
+    assert "kind" in _columns(target, "matchuprow")
+    db.dispose_engines()

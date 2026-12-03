@@ -128,3 +128,6 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
   `analysis.causes`, whose attribution is not "did this card change a matchup". Left-out cards are not new.
   The sideboard is `engine.new_cards.sideboard`: an export without a split stores every arena card as `default_loadout`,
   and what the saved choice leaves unworn (spares) is sideboard equipment.
+- Plans (#41): what is per matchup is keyed by `PlanKey` (`Matchup.key`): review choices `(Cause, PlanKey)`,
+  breaks' `plans`, Preserve results, new-card dismissals, suggestion `Decision.keep`. Hero tags, legality, archiving
+  and notices stay per hero. Old change log entries without `kind` are plain matchups.

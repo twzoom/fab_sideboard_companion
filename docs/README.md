@@ -139,24 +139,24 @@ values: `load_tags`/`save_tags` (`DeckTags`: role tags, core lock, rankings, opp
 `delete_rule`/`list_rules` (`Rule`, by priority), `add_rule_last`/`reorder_rules` (new rules go last; reorder
 rewrites `Rule.priority` of a whole scope), `rename_role_tag`/`rename_opponent_tag` (tags, rankings and rules in one
 transaction), `create_matchup`/`save_matchup`/`get_matchup`/`list_matchups`/
-`delete_matchup` (`Matchup`, one per opponent hero) and `load_pair_acks`/`acknowledge_pair`/`withdraw_pair`
+`delete_matchup` (`Matchup`, one per plan: `Matchup.key` is a `PlanKey` of hero, kind and variant name) and `load_pair_acks`/`acknowledge_pair`/`withdraw_pair`
 (acknowledged stacking `RulePair`s). Deleting a rule drops it from every matchup's disabled set and every pair.
 `engine.deck_resolution` resolves in-memory `DeckInputs` (`resolve_deck`, `resolve_deck_matchup`; no session) into
 `MatchupResult`s (configuration, open flags, status, synced tags). `store.resolution` (read only) loads them with
-`load_inputs` (any card data); `resolve_matchup(session, deck_id, hero, cards, today=...)` and `resolve_all` (by hero)
+`load_inputs` (any card data); `resolve_matchup(session, deck_id, plan, cards, today=...)` and `resolve_all` (by plan)
 also resolve, with the card data of the deck's `card_db_version`. A loadout that needs a choice raises
 `LoadoutChoiceNeededError`. `not_started(session, deck_id, cards)` lists the heroes legal in the deck's format
 that have no matchup; `current_tags` returns the stored tags with rankings synced to a decklist. Stored cards the
 card data can't read are left out (`store.repo.load_latest`) and flagged (`deck_checks` for the deck's own flags).
 
 A card data update archives and restores matchups, and suggests new heroes, in `changes.matchup_lifecycle`
-(`sync_archive`, `suggest_new_heroes`, `create_matchups`); the hints live in `matchupnoticerow` (`plans.add_notices`).
+(`sync_archive`, `suggest_new_heroes`, `create_matchups`, `create_variant`); the hints live in `matchupnoticerow` (`plans.add_notices`).
 
 The one-time matchup import goes through `changes.matchup_import`: `stage_matchup_import(session, cards, deck_id,
 parsed)` (a decklist registration pdf of the deck's hero; saves nothing) maps each Fabrary matchup to a hero and
 drafts its hero-specific rule (`importers.fabrary.matchups.draft_matchup`), returning `ready` matchups,
-`hero_questions` (pick one or more heroes, or skip), `loadout_questions` and `skipped` ones (heroes that already have
-a matchup), all keyed by the matchup's PDF index. `confirm_matchup_import(session, cards, staged, hero_answers=...,
+`hero_questions` (`HeroAnswer`: one or more heroes and a plan, or skip), `loadout_questions` and `skipped` ones (heroes
+that already have a plain matchup), all keyed by the matchup's PDF index. `confirm_matchup_import(session, cards, staged, hero_answers=...,
 loadout_answers=...)` writes the matchups and rules in the caller's transaction; errors are `MatchupImportError`
 (`.problems`), a moved deck or card data `StaleMatchupImportError`. Lines that no longer fit the deck import as far
 as possible with warnings (`Matchup.import_warnings`, shown as WARNING flags); every imported matchup keeps its

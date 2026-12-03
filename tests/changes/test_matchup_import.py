@@ -32,6 +32,7 @@ from fab_sideboard_companion.domain.enums import (
     Format,
     MatchupStatus,
     Pitch,
+    PlanKind,
     TurnOrder,
 )
 from fab_sideboard_companion.domain.loadout import NeedsChoice
@@ -720,3 +721,70 @@ def test_import_into_a_deck_with_a_left_out_card(
     staged = stage(session, db, deck_id, block("Bravo", *SWAP))
     confirm_matchup_import(session, db, staged, hero_answers={}, loadout_answers={})
     assert BRAVO in deck_matchups(session, deck_id)
+
+
+def as_suggested(staged: StagedMatchupImport) -> dict[int, HeroAnswer]:
+    return {
+        q.index: HeroAnswer(q.preselected, q.kind, q.variant_name)
+        for q in staged.hero_questions
+    }
+
+
+def test_first_and_second_become_variants(session: Session, db: CardDatabase) -> None:
+    deck_id = make_deck(session, db)
+    staged = stage(
+        session,
+        db,
+        deck_id,
+        block("Bravo First", *SWAP, turn_order=PdfTurnOrder.FIRST),
+        block("Bravo 2nd", *SWAP, turn_order=PdfTurnOrder.SECOND),
+    )
+    result = confirm_matchup_import(
+        session, db, staged, hero_answers=as_suggested(staged), loadout_answers={}
+    )
+    first = PlanKey(BRAVO, PlanKind.FIRST)
+    second = PlanKey(BRAVO, PlanKind.SECOND)
+    assert result.created == (first, second)
+    deck = repo.get_deck(session, deck_id)
+    stored = plans.list_matchups(session, deck)
+    assert [(m.key, m.turn_order) for m in stored] == [(first, None), (second, None)]
+    rules = plans.list_hero_rules(session, deck, BRAVO)
+    assert len(rules) == 2
+    for matchup in stored:
+        assert sum(matchup.is_enabled(r) for r in rules) == 1
+
+
+def test_variant_slots(session: Session, db: CardDatabase) -> None:
+    deck_id = make_deck(session, db)
+    deck = repo.get_deck(session, deck_id)
+    plans.create_matchup(session, deck, Matchup(hero=BRAVO))
+    session.commit()
+    staged = stage(
+        session,
+        db,
+        deck_id,
+        block("Bravo fatigue", *SWAP),
+        block("Bravo Fatigue!", *SWAP),
+    )
+    assert PlanKey(BRAVO) in staged.taken
+    same = {
+        0: HeroAnswer((BRAVO,), PlanKind.CUSTOM, "Slow"),
+        1: HeroAnswer((BRAVO,), PlanKind.CUSTOM, "SLOW"),
+    }
+    plain = {0: HeroAnswer((BRAVO,)), 1: HeroAnswer()}
+    for answers in (same, plain):
+        with pytest.raises(MatchupImportError):
+            confirm_matchup_import(
+                session, db, staged, hero_answers=answers, loadout_answers={}
+            )
+    assert [m.key for m in plans.list_matchups(session, deck)] == [PlanKey(BRAVO)]
+    # A picked slot taken since the stage is refused, like a picked hero.
+    plans.create_matchup(
+        session, deck, Matchup(hero=BRAVO, kind=PlanKind.CUSTOM, variant_name="slow")
+    )
+    session.commit()
+    taken = {0: HeroAnswer((BRAVO,), PlanKind.CUSTOM, "Slow"), 1: HeroAnswer()}
+    with pytest.raises(MatchupImportError, match="already has a matchup"):
+        confirm_matchup_import(
+            session, db, staged, hero_answers=taken, loadout_answers={}
+        )

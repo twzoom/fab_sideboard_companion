@@ -45,7 +45,7 @@ from fab_sideboard_companion.changes.sync_stage import (
 from fab_sideboard_companion.changes.sync_target import SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Choice, FlagLevel, LogKind
+from fab_sideboard_companion.domain.enums import Choice, FlagLevel, LogKind, PlanKind
 from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import GENERAL, AddCut, Condition, Rule
@@ -557,3 +557,72 @@ def test_archived_skipped(session: Session, db: CardDatabase) -> None:
     assert isinstance(outcome, Applied)  # nothing to review: the matchup is archived
     (matchup,) = plans.list_matchups(session, repo.get_deck(session, deck_id))
     assert matchup.archived
+
+
+PLAIN = PlanKey(OPPONENT)
+FIRST = PlanKey(OPPONENT, PlanKind.FIRST)
+THIRD = PlanKey(OPPONENT, PlanKind.CUSTOM, "Third")
+
+
+def three_plans(session: Session, db: CardDatabase) -> int:
+    deck_id = saved_deck(session, db)
+    deck = repo.get_deck(session, deck_id)
+    for plan in (FIRST, THIRD):
+        plans.create_matchup(
+            session,
+            deck,
+            Matchup(hero=OPPONENT, kind=plan.kind, variant_name=plan.name),
+        )
+    session.commit()
+    return deck_id
+
+
+def plan_decks(
+    session: Session, db: CardDatabase, deck_id: int
+) -> dict[PlanKey, object]:
+    return {
+        r.matchup.key: r.resolved.config.match_deck
+        for r in resolution.resolve_all(session, deck_id, db, today=TODAY)
+    }
+
+
+def test_preserve_two_plans_of_one_hero(session: Session, db: CardDatabase) -> None:
+    deck_id = three_plans(session, db)
+    before = plan_decks(session, db, deck_id)
+    submit_moved(session, db, deck_id)
+    review = open_review(session, db, deck_id, today=TODAY)
+    for effect in review.analysis.causes:
+        for change in effect.matchups:
+            plan = change.before.matchup.key
+            wanted = Choice.FOLLOW if plan == THIRD else Choice.PRESERVE
+            if wanted in review.report.choices_for(effect.cause, plan):
+                choose(session, review, effect.cause, plan, wanted)
+    apply_review(session, db, deck_id, today=TODAY)
+    after = plan_decks(session, db, deck_id)
+    assert after[PLAIN] == before[PLAIN]
+    assert after[FIRST] == before[FIRST]
+    assert after[THIRD] != before[THIRD]
+    deck = repo.get_deck(session, deck_id)
+    stored = {m.key: m for m in plans.list_matchups(session, deck)}
+    rules = plans.list_hero_rules(session, deck, OPPONENT)
+    assert rules
+    # Each preserved rule is on for exactly one plan, none for the third.
+    for rule in rules:
+        assert sum(m.is_enabled(rule) for m in stored.values()) == 1
+        assert not stored[THIRD].is_enabled(rule)
+
+
+def test_choice_per_plan(session: Session, db: CardDatabase) -> None:
+    deck_id = three_plans(session, db)
+    submit_moved(session, db, deck_id)
+    review = open_review(session, db, deck_id, today=TODAY)
+    effect = next(e for e in review.analysis.causes if e.matchups)
+    other = next(
+        c
+        for c in review.report.choices_for(effect.cause, PLAIN)
+        if c is not effect.cause.default_choice
+    )
+    choose(session, review, effect.cause, PLAIN, other)
+    again = open_review(session, db, deck_id, today=TODAY)
+    assert again.choice_of(effect.cause, PLAIN) is other
+    assert again.choice_of(effect.cause, FIRST) is effect.cause.default_choice

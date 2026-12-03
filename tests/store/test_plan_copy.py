@@ -6,7 +6,7 @@ import pytest
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Format, Pitch, TurnOrder
+from fab_sideboard_companion.domain.enums import Format, Pitch, PlanKind, TurnOrder
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
@@ -211,3 +211,29 @@ def test_copy_plan_refuses_another_hero(
     )
     with pytest.raises(ValueError, match="one hero"):
         copy_plan(session, source, other_hero)
+
+
+def test_copy_variants(session: Session, card_db: CardDatabase) -> None:
+    source = source_deck(session, card_db)
+    plans.create_matchup(
+        session,
+        source,
+        Matchup(
+            hero=KANO,
+            kind=PlanKind.CUSTOM,
+            variant_name="Fatigue",
+            disabled_rule_ids=frozenset({RULE_IDS[0]}),
+        ),
+    )
+    target = make_deck(session, card_db, "Fork")
+    copy_plan(session, source, target)
+    assert [m.key for m in plans.list_matchups(session, target)] == [
+        m.key for m in plans.list_matchups(session, source)
+    ]
+    copied = plans.get_matchup(
+        session, target, PlanKey(KANO, PlanKind.CUSTOM, "Fatigue")
+    )
+    assert copied is not None
+    (off,) = copied.disabled_rule_ids
+    assert off in {r.id for r in plans.list_rules(session, target)}
+    assert off != RULE_IDS[0]

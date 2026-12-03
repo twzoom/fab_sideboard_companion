@@ -16,6 +16,7 @@ from fab_sideboard_companion.changes.card_update import (
 )
 from fab_sideboard_companion.changes.matchup_lifecycle import (
     create_matchups,
+    create_variant,
     skip_suggestion,
 )
 from fab_sideboard_companion.domain.cards import CardKey
@@ -24,6 +25,7 @@ from fab_sideboard_companion.domain.enums import (
     MatchupStatus,
     NoticeKind,
     Pitch,
+    PlanKind,
 )
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.store import plans, repo, resolution
@@ -227,3 +229,31 @@ def test_merge_cancels_archive_then_restore_for_flagged_decks() -> None:
     merged = _combine(earlier, later)
     assert merged.archived == ()
     assert merged.restored == ()
+
+
+def test_archive_all_plans(session: Session, v1: CardDatabase) -> None:
+    deck = saved(session, v1, AURORA)
+    plans.create_matchup(session, deck, Matchup(hero=AURORA, kind=PlanKind.FIRST))
+    session.commit()
+    banned = versioned(v1, "v2", aurora={"banned": {Format.CC: True}})
+    apply(session, banned, v1)
+    assert [m.archived for m in plans.list_matchups(session, deck)] == [True, True]
+    # A new live plan beside archived ones: the next update makes all agree.
+    plans.create_matchup(session, deck, Matchup(hero=AURORA, kind=PlanKind.SECOND))
+    session.commit()
+    back = versioned(v1, "v3")
+    apply(session, back, v1, banned)
+    assert [m.archived for m in plans.list_matchups(session, deck)] == [False] * 3
+
+
+def test_hero_with_only_variants_is_started(session: Session, v1: CardDatabase) -> None:
+    deck = saved(session, v1)
+    create_variant(session, deck, PlanKey(AURORA, PlanKind.FIRST), (), v1)
+    session.commit()
+    assert deck.id is not None
+    assert AURORA not in {c.key for c in resolution.not_started(session, deck.id, v1)}
+    assert create_matchups(session, deck, [AURORA], v1) == ()
+    with pytest.raises(ValueError, match="legal"):
+        create_variant(session, deck, PlanKey(NEW_A), (), v1)
+    with pytest.raises(ValueError, match="Not rules"):
+        create_variant(session, deck, PlanKey(AURORA), ("nope",), v1)

@@ -8,7 +8,13 @@ from sqlmodel import Session, select
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Format, NoticeKind, Pitch, TurnOrder
+from fab_sideboard_companion.domain.enums import (
+    Format,
+    NoticeKind,
+    Pitch,
+    PlanKind,
+    TurnOrder,
+)
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
@@ -47,6 +53,7 @@ from fab_sideboard_companion.store.plans import (
     MatchupNotFoundError,
     RuleNotFoundError,
     acknowledge_pair,
+    add_hero_rule,
     add_notices,
     add_rule_last,
     create_matchup,
@@ -62,7 +69,9 @@ from fab_sideboard_companion.store.plans import (
     load_tags,
     rename_opponent_tag,
     rename_role_tag,
+    rename_variant,
     reorder_rules,
+    rules_deleted_with,
     save_matchup,
     save_rule,
     save_stat_tags,
@@ -832,3 +841,89 @@ def test_matchup_writers_drop_their_heroes_notices(
     delete_matchup(session, deck, PlanKey(KANO))
     assert list_notices(session, deck, NoticeKind.RESTORED) == []
     assert list_notices(session, deck, NoticeKind.SUGGESTED) == [BRAVO]
+
+
+FIRST_KANO = PlanKey(KANO, PlanKind.FIRST)
+
+
+def kano_plan(kind: PlanKind = PlanKind.PLAIN, name: str = "") -> Matchup:
+    return Matchup(hero=KANO, kind=kind, variant_name=name)
+
+
+def test_variants_without_plain(session: Session, card_db: CardDatabase) -> None:
+    deck = new_deck(session, card_db)
+    create_matchup(session, deck, kano_plan(PlanKind.CUSTOM, "Fatigue"))
+    create_matchup(session, deck, kano_plan(PlanKind.FIRST))
+    assert [m.key for m in list_matchups(session, deck)] == [
+        FIRST_KANO,
+        PlanKey(KANO, PlanKind.CUSTOM, "Fatigue"),
+    ]
+    assert get_matchup(session, deck, PlanKey(KANO)) is None
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ((PlanKind.FIRST, ""), (PlanKind.FIRST, "")),
+        ((PlanKind.CUSTOM, "Fatigue"), (PlanKind.CUSTOM, "FATIGUE")),
+    ],
+)
+def test_variant_names_unique(
+    session: Session,
+    card_db: CardDatabase,
+    first: tuple[PlanKind, str],
+    second: tuple[PlanKind, str],
+) -> None:
+    deck = new_deck(session, card_db)
+    create_matchup(session, deck, kano_plan(*first))
+    with pytest.raises(DuplicateMatchupError):
+        create_matchup(session, deck, kano_plan(*second))
+
+
+def test_add_hero_rule_only_here(session: Session, card_db: CardDatabase) -> None:
+    deck = new_deck(session, card_db)
+    create_matchup(session, deck, kano_plan())
+    create_matchup(session, deck, kano_plan(PlanKind.FIRST))
+    saved = add_hero_rule(session, deck, hero_rule(), FIRST_KANO)
+    plain, first = list_matchups(session, deck)
+    assert not plain.is_enabled(saved)
+    assert first.is_enabled(saved)
+
+
+def test_delete_plan_keeps_shared_rules(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    for rule_id, priority in ((RULE_B, 0), (RULE_C, 1), (RULE_D, 2)):
+        save_rule(session, deck, hero_rule(rule_id, priority))
+    create_matchup(
+        session,
+        deck,
+        kano_plan().replace(disabled_rule_ids=frozenset({RULE_C, RULE_D})),
+    )
+    create_matchup(
+        session,
+        deck,
+        kano_plan(PlanKind.FIRST).replace(disabled_rule_ids=frozenset({RULE_D})),
+    )
+    gone = rules_deleted_with(session, deck, FIRST_KANO)
+    assert {r.id for r in gone} == {RULE_C, RULE_D}  # D was on nowhere
+    delete_matchup(session, deck, FIRST_KANO)
+    assert [r.id for r in list_rules(session, deck)] == [RULE_B]
+    delete_matchup(session, deck, PlanKey(KANO))
+    assert list_rules(session, deck) == ()
+
+
+def test_rename_variant(session: Session, card_db: CardDatabase) -> None:
+    deck = new_deck(session, card_db)
+    create_matchup(session, deck, kano_plan(PlanKind.CUSTOM, "Old"))
+    create_matchup(session, deck, kano_plan(PlanKind.CUSTOM, "Taken"))
+    old = PlanKey(KANO, PlanKind.CUSTOM, "Old")
+    with pytest.raises(DuplicateMatchupError):
+        rename_variant(session, deck, old, "taken")
+    new = rename_variant(session, deck, old, "  OLD ")
+    assert new.name == "OLD"
+    assert get_matchup(session, deck, new) is not None
+    create_matchup(session, deck, kano_plan())
+    with pytest.raises(ValueError, match="custom"):
+        rename_variant(session, deck, PlanKey(KANO), "x")

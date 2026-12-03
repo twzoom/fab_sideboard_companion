@@ -205,7 +205,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   is per hero and disables `cr_apply`. A stale or unreadable review shows only Discard (`cr_discard` asks first).
 - Rule suggestions (#38, #39, `suggestion_views.py` pure, `services/suggestions.py`, `screens/suggestions.py`): the
   Rules tab's expander `draw_section`, the matchup page's info flags (`matchup_rows`/`draw_flags`, keys `mu_sg_`,
-  hidden while a hero rule is edited; `OpenSuggestion.hero` makes the preview return there), the post-import box (`state.SUGGESTION_OFFER`, set by `flow.confirm_matchups`) and
+  hidden while a hero rule is edited; `OpenSuggestion.plan` makes the preview return there), the post-import box (`state.SUGGESTION_OFFER`, set by `flow.confirm_matchups`) and
   `Page.SUGGESTION`. Keys start with `sg_` (`state.drop_suggestion_page`). The new rule's id is fixed in
   `state.OpenSuggestion`, and Apply sends the preview drawn last (`SUGGESTION_SHOWN`), so a changed deck is stale.
   Dismissals are session state per deck, keyed by the whole suggestion value. The deck page's tabs are keyed
@@ -214,3 +214,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   `engine/new_cards.py`): matchups are computed on read, nothing but the card and dismissals is stored. Box on the
   Matchups tab (`nc_` keys), info flags on the matchup page (`mu_nc_`, hidden while a hero rule is edited). "Add rule"
   calls `state.open_matchup` first, then `rules.open_editor(..., start=)` (opening the page drops a hero editor).
+- Plans (#41): `state.OPEN_MATCHUP`, `EditorState.plan` and the matchup services take a `PlanKey`; `str(plan)` is the
+  bare hero name for a plain matchup, so widget keys carry `str(plan)`. Use `view.hero` for hero facts, `view.plan`
+  for the matchup. The "new plan" dialog is `screens/variants.py` (`var_` keys, `state.open_variant`; draw it before
+  any early return of its page). The import's plan pick is `mi_plan_<stage>_<index>`, a custom name `mi_name_`.

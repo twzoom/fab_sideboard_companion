@@ -143,3 +143,8 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
 - New sideboard cards (migration `0013`, `store/new_cards.py`, #130): `newcardrow` (deck + card) and
   `newcarddismissalrow` (card + hero name, cascades from the card row). Hints like notices: no `modified_at` stamp,
   not copied by a fork; `plans.delete_matchup` drops the hero's dismissals.
+- Plans (#41, migration `0014`): `matchuprow`, `pendingchoicerow` and `newcarddismissalrow` are unique per deck + hero +
+  `kind` + `variant_name` (custom names compare ignoring case: `PlanKey.slot`, checked in `plans`, not by the DB);
+  the downgrade refuses while variants exist. Rules stay hero-scoped: `add_hero_rule` switches a new one off in the
+  other plans, and `delete_matchup(key)` also deletes the hero rules on in no remaining plan (`rules_deleted_with`);
+  `set_archived` and notices stay per hero.

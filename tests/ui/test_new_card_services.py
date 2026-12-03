@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import PlanKind
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import HandsChange, HeroScope, Rule
 from fab_sideboard_companion.domain.tags import DeckTags
@@ -84,3 +85,21 @@ def test_a_deleted_matchup_or_deck(deck_id: int) -> None:
     services.delete_deck(deck_id)
     with pytest.raises(DeckNotFoundError):
         services.dismiss_new_card(deck_id, NEW)
+
+
+def test_new_cards_one_plan(deck_id: int, session: Session) -> None:
+    deck = repo.get_deck(session, deck_id)
+    hero = CardKey(HEROES[0])
+    plans.create_matchup(session, deck, Matchup(hero=hero, kind=PlanKind.FIRST))
+    session.commit()
+    first = PlanKey(hero, PlanKind.FIRST)
+
+    def found(plan: PlanKey | None = None) -> list[PlanKey]:
+        views = services.new_card_suggestions(deck_id, plan)
+        return [m.plan for card in views for m in card.matchups]
+
+    everything = found()
+    assert {pk(HEROES[0]), first} <= set(everything)
+    assert found(first) == [first]
+    services.dismiss_new_card_for_matchup(deck_id, NEW, first)
+    assert found() == [p for p in everything if p != first]

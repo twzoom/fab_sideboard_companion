@@ -96,6 +96,7 @@ def _rename(deck_id: int, plan: PlanKey) -> None:
         st.session_state["mu_variant_name"] = plan.name
         return
     st.session_state["mu_variant_name"] = new.name
+    state.drop_rule_editor()  # it holds the old name
     state.put(state.OPEN_MATCHUP, new)
 
 
@@ -594,10 +595,10 @@ def draw(deck_id: int, plan: PlanKey) -> None:
     if view.status is not None:
         st.markdown(status_badge(view.status))
     _status_notes(view)
+    variants.draw_dialog(deck_id)
     if view.message is not None:
         st.info(plain(view.message))
         return
-    variants.draw_dialog(deck_id)
     _settings(deck_id, view)
     if view.result is not None:
         _result(view.result)

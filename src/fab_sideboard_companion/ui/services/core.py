@@ -57,9 +57,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.pdf.settings import PdfSettings
 
 
-MAX_UPLOAD_BYTES = 2 * 1024 * 1024
-"""The import box's limit for a dropped file (owner decision: 2 MB)."""
-
 CARD_DATA_ERRORS = (CardDataMissingError, CardDataError, LegalityError)
 """Why the card data can't be loaded (the app stops on these)."""
 

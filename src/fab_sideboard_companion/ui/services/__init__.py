@@ -17,11 +17,11 @@ errors in ``CARD_DATA_ERRORS``; the PDF export adds ``PdfUnavailableError``.
 import sys
 import types
 
-from fab_sideboard_companion.ui.services.core import (
-    CARD_DATA_ERRORS as CARD_DATA_ERRORS,
+from fab_sideboard_companion.ui.import_box import (
+    MAX_UPLOAD_BYTES as MAX_UPLOAD_BYTES,
 )
 from fab_sideboard_companion.ui.services.core import (
-    MAX_UPLOAD_BYTES as MAX_UPLOAD_BYTES,
+    CARD_DATA_ERRORS as CARD_DATA_ERRORS,
 )
 from fab_sideboard_companion.ui.services.core import (
     PDF_UNAVAILABLE_MESSAGE as PDF_UNAVAILABLE_MESSAGE,
@@ -182,6 +182,9 @@ from fab_sideboard_companion.ui.services.importing import (
 )
 from fab_sideboard_companion.ui.services.importing import (
     parse_inputs as parse_inputs,
+)
+from fab_sideboard_companion.ui.services.importing import (
+    parse_items as parse_items,
 )
 from fab_sideboard_companion.ui.services.importing import (
     parsed_summary as parsed_summary,

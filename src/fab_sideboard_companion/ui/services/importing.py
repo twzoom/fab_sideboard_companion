@@ -15,11 +15,11 @@ from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.ui import (
     views,
 )
+from fab_sideboard_companion.ui.import_box import too_big
 from fab_sideboard_companion.ui.models import (
     Confirmed,
 )
 from fab_sideboard_companion.ui.services.core import (
-    MAX_UPLOAD_BYTES,
     _cards,
     _session,
     today,
@@ -29,7 +29,7 @@ lazy from fab_sideboard_companion.domain.cards import CardKey
 lazy from fab_sideboard_companion.domain.decklist import DeckList
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
     from fab_sideboard_companion.changes.matchup_import import (
         HeroAnswer,
@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     )
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.importers import ParsedExports
+    from fab_sideboard_companion.ui.import_box import ImportItem
     from fab_sideboard_companion.ui.models import (
         DroppedFile,
         MatchupImportView,
@@ -55,18 +56,6 @@ if TYPE_CHECKING:
 
 
 # --- Import -------------------------------------------------------------------
-
-
-def too_big(dropped: DroppedFile) -> str | None:
-    """Return the 2 MB message for a dropped file over the limit, else ``None``."""
-    if dropped.size <= MAX_UPLOAD_BYTES:
-        return None
-    size = f"{dropped.size / (1024 * 1024):.1f} MB"
-    return (
-        f"{dropped.name} is {size}; a dropped file can be at most 2 MB. Drop the "
-        "decklist registration pdf from Fabrary, or remove this file to import the card list txt "
-        "alone."
-    )
 
 
 def parse_inputs(text: str | None, dropped: DroppedFile | None) -> ParsedExports:
@@ -86,6 +75,16 @@ def parse_inputs(text: str | None, dropped: DroppedFile | None) -> ParsedExports
             raise ImportFailedError(message)
         inputs.append(dropped.data)
     return parse_export_inputs(_cards(), *inputs)
+
+
+def parse_items(items: Sequence[ImportItem]) -> ParsedExports:
+    """Read what the Import Deck page's box holds (``parse_inputs``).
+
+    Raises:
+        ImportFailedError: with ``reason`` and ``problems``.
+
+    """
+    return parse_export_inputs(_cards(), *(item.data for item in items))
 
 
 def parsed_summary(parsed: ParsedExports) -> ParsedSummary:

@@ -171,10 +171,11 @@ def _footer(view: ReviewView) -> None:
         st.rerun()
 
 
-def _draw_discard(deck_id: int) -> None:
+def draw_discard(deck_id: int) -> None:
+    """Ask before the pending change of ``deck_id`` is dropped."""
     st.warning(
-        "Discard this review? The sync is dropped: the deck, matchups and rules "
-        "stay as they are. Sync again to stage it anew."
+        "Discard this review? The pending change is dropped: the deck, matchups and "
+        "rules stay as they are. Import or edit again to redo it."
     )
     yes_col, keep_col, _ = st.columns([1, 1, 4])
     if yes_col.button("Yes, discard", key="cr_discard_yes"):
@@ -207,7 +208,7 @@ def draw(deck_id: int) -> None:
         alert("error", plain(error))
     if view.problem is not None:
         alert("error", plain(view.problem))
-        _draw_discard(deck_id)
+        draw_discard(deck_id)
         return
     st.caption(
         "Nothing is saved to the deck until you apply. Matchups and the PDF keep the last approved state."
@@ -222,6 +223,6 @@ def draw(deck_id: int) -> None:
     for cause in view.causes:
         _draw_cause(deck_id, cause)
     if state.text(state.CHANGE_REVIEW_DISCARD) is not None:
-        _draw_discard(deck_id)
+        draw_discard(deck_id)
     else:
         _footer(view)

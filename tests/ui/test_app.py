@@ -28,6 +28,7 @@ from fab_sideboard_companion.changes.matchup_import import (
     MatchupImportError,
     StaleMatchupImportError,
 )
+from fab_sideboard_companion.changes.sync_stage import SyncError
 from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
@@ -347,10 +348,7 @@ def test_text_import_with_loadout_pick_resync_and_delete(
     pinned_card_db: CardDatabase,
 ) -> None:
     app = read_text(start(), "cindra_overflow.txt")
-    assert [t.value for t in app.title] == ["Review the new deck"]
-    create = next(b for b in app.main.button if b.label == "Create deck")
-    assert create.disabled  # the loadout pick is not answered yet
-    app = click(answer_loadout(app, "Create deck"), "Create deck")
+    # A new deck is created at once; its open loadout pick waits on the deck page.
     assert [s.value for s in app.success] == ["Created Finalizing Deck."]
     assert [t.value for t in app.title] == ["Finalizing Deck"]
     assert [(m.label, m.value) for m in app.metric] == [
@@ -359,6 +357,10 @@ def test_text_import_with_loadout_pick_resync_and_delete(
         ("Sideboard Cards", "0"),
     ]
     assert "Default loadout" in [s.value for s in app.subheader]
+    app = click_key(app, "deck_edit")
+    assert by_key(app, "deck_edit_save").disabled  # the pick is not answered yet
+    app = click_key(answer_loadout(app), "deck_edit_save")
+    assert app.success[0].value.startswith("Saved Finalizing Deck")
     # Re-sync the same export: the link matches, nothing changed.
     app.sidebar.button[0].click().run()
     app = read_text(app, "cindra_overflow.txt")
@@ -391,25 +393,24 @@ def test_text_and_pdf_import(pinned_card_db: CardDatabase) -> None:
     text = (FABRARY / "deck1.txt").read_text(encoding="utf-8")
     app = fill_box(start(), pasted(text), dropped_pdf("deck1.pdf", data))
     app = click(app, "Import")
-    assert [t.value for t in app.title] == ["Review the new deck"]
-    assert "Split: inferred from Fabrary's matchups" in [
-        m.value.strip("*") for m in app.markdown
-    ]
-    # Zyggy's main-deck equipment overflows the head and the hands: answer.
-    app = click(answer_loadout(app, "Create deck"), "Create deck")
     assert [s.value for s in app.success] == ["Created Current."]
+    assert any(
+        "Split: inferred from Fabrary's matchups" in m.value for m in app.markdown
+    )
+    # Zyggy's main-deck equipment overflows the head and the hands: answer.
+    app = pick_loadout(app)
     metrics = {m.label: int(m.value) for m in app.metric}
     assert metrics["Sideboard Cards"] > 0
     assert metrics["Main Cards"] + metrics["Sideboard Cards"] == metrics["Decklist"]
 
 
-def answer_loadout(app: AppTest, button: str) -> AppTest:
-    """Answer the Default loadout section until ``button`` is enabled.
+def answer_loadout(app: AppTest) -> AppTest:
+    """Answer the editor's Default loadout section until "Save" is enabled.
 
     Leaves a pending group empty, else wears a side item (one click at a time).
     """
     for _ in range(20):
-        if not next(b for b in app.main.button if b.label == button).disabled:
+        if not by_key(app, "deck_edit_save").disabled:
             break
         buttons = [b for b in app.main.button if b.label == "Leave empty"]
         buttons = buttons or [b for b in app.main.button if b.label == "Wear"]
@@ -418,12 +419,17 @@ def answer_loadout(app: AppTest, button: str) -> AppTest:
     return app
 
 
+def pick_loadout(app: AppTest) -> AppTest:
+    """Answer the open deck's loadout pick through "Edit deck" and save."""
+    app = answer_loadout(click_key(app, "deck_edit"))
+    return click_key(app, "deck_edit_save")
+
+
 def create_cindra() -> AppTest:
-    """Start the app and create the Cindra deck from its card list txt."""
+    """Start the app, create the Cindra deck from its txt and pick its loadout."""
     app = read_text(start(), "cindra_overflow.txt")
-    app = click(answer_loadout(app, "Create deck"), "Create deck")
     assert [s.value for s in app.success] == ["Created Finalizing Deck."]
-    return app
+    return pick_loadout(app)
 
 
 @pytest.mark.slow
@@ -451,10 +457,8 @@ def test_link_held_by_another_hero_offers_only_a_new_deck(
     assert "A sync can't change a deck's hero" in app.error[0].value
     assert [b.label for b in app.main.button] == ["Import as a new deck", "Cancel"]
     app = click(app, "Import as a new deck")
-    assert [t.value for t in app.title] == ["Review the new deck"]
-    app = click(answer_loadout(app, "Create deck"), "Create deck")
     assert app.success[0].value.startswith("Created Latvia National Championship")
-    assert [i.value for i in app.info] == ["No general rules yet."]
+    assert "No general rules yet." in [i.value for i in app.info]
     assert len(app.sidebar.radio(key=state.DECK_RADIO).options) == 2
 
 
@@ -475,13 +479,13 @@ def test_pdf_only_choice_then_stale_stage_again(
     app = click(app, "Continue")
     assert [t.value for t in app.title] == ["Review the sync into Finalizing Deck"]
     # The deck changes under the stage: confirming it is stale.
-    services.set_pdf_split_mode(int(str(app.session_state[deck_id])), PdfSplitMode.KEEP)
-    app = click(answer_loadout(app, "Confirm sync"), "Confirm sync")
+    services.set_pdf_split_mode(
+        int(str(app.session_state[deck_id])), PdfSplitMode.INFER
+    )
+    app = click(app, "Confirm sync")
     assert "changed since this sync was staged" in app.error[0].value
     app = click(app, "Stage again")
-    # Staged again with the kept split: the PDF matches the saved deck.
-    assert app.success[0].value.startswith("No changes.")
-    app = click(app, "Done")
+    app = click(app, "Done" if app.success else "Confirm sync")
     assert app.success[0].value.startswith("Synced Finalizing Deck")
 
 
@@ -519,17 +523,16 @@ def open_deck(deck_id: int) -> AppTest:
     return app
 
 
-def test_leave_empty_hands_enables_create(
+def test_leave_empty_hands_enables_save(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     """Owner decision: a group can be left empty (here: no weapon at all)."""
     arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Teklo Base Head"
-    app = paste(start(), text_export(arena=arena))
-    create = next(b for b in app.main.button if b.label == "Create deck")
-    assert create.disabled
+    app = click_key(paste(start(), text_export(arena=arena)), "deck_edit")
+    assert by_key(app, "deck_edit_save").disabled
     app = click(app, "Leave empty")
-    app = click(app, "Create deck")
-    assert app.success[0].value == "Created Test deck."
+    app = click_key(app, "deck_edit_save")
+    assert app.success[0].value.startswith("Saved Test deck")
     hands = next(m.value for m in app.markdown if m.value.startswith("**Hands"))
     assert hands == "**Hands**"
     assert any(":gray[empty]" in m.value for m in app.markdown)
@@ -689,26 +692,15 @@ def test_deck_gone_between_list_and_page(
     assert [s.value for s in app.subheader] == ["No deck open"]
 
 
-def test_your_edit_tag_ends_with_the_flow(
+def test_cancel_forgets_the_edit(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
-    app = paste(start(), text_export())
-    assert [t.value for t in app.title] == ["Review the new deck"]
-    app.session_state[state.SIDE_EDITS] = {SINK_RED: 1}
-    app.run()
-    edited = next(m.value for m in app.markdown if "Sink Below (red): added" in m.value)
-    assert "Sink Below (red): added, 3 copies: 2 in main, 1 in sideboard" in edited
-    assert ":orange-badge[your edit]" in edited
-    assert any(
-        c.value.startswith("Main Cards: 8 (7 deck cards + 1 equipment)")
-        for c in app.main.caption
-    )
-    app = click(app, "Cancel")
-    app.sidebar.button[0].click().run()
-    app = paste(app, text_export())
-    assert [t.value for t in app.title] == ["Review the new deck"]
-    assert not app.error
-    assert not any("your edit" in m.value for m in app.markdown)
+    app = edit_new_deck(text_export())
+    app = click_key(app, sink(app, "side"))
+    app = click_key(app, "deck_edit_cancel")
+    assert state.SIDE_EDITS not in app.session_state
+    app = click_key(app, "deck_edit")
+    assert any(m.value == "#### Main 8 · Sideboard 0" for m in app.markdown)
 
 
 def drive_box(monkeypatch: pytest.MonkeyPatch, *sent: object) -> None:
@@ -746,7 +738,7 @@ def test_import_page_lists_and_removes_items(sample_app: None) -> None:
     assert [t.value for t in app.title] == ["Import Deck"]
     assert [b.label for b in app.main.button] == ["Import"]
     assert app.button(key="import_run").disabled
-    assert "Nothing is saved until you confirm the review." in [
+    assert "A new deck is created at once; a sync saves nothing until you confirm." in [
         c.value for c in app.caption
     ]
     item = ImportItem(InputKind.PDF, "**a** :red[x].pdf", 2048, b"%PDF-")
@@ -788,7 +780,7 @@ def test_box_is_emptied_by_leaving_the_import(
         else:
             app = click(app, "Import")
             app.main.radio[0].set_value("Create a new deck").run()
-            app = click(click(app, "Continue"), "Create deck")
+            app = click(app, "Continue")
         assert state.IMPORT_ITEMS not in app.session_state, leave
 
 
@@ -812,7 +804,7 @@ def test_test_db_mode(
     assert banner.startswith(f"**{TEST_DB_BANNER}**")
     assert test_file.name in banner
     assert [t.value for t in app.title] == ["Import Deck"]
-    app = click(paste(app, text_export()), "Create deck")
+    app = paste(app, text_export())
     assert app.success[0].value == "Created Test deck."
     # Reruns and a new session (another tab) of this process share the file.
     app.run()
@@ -979,29 +971,33 @@ def keys(app: AppTest, label: str) -> list[str]:
     return [b.key for b in app.main.button if b.label == label and b.key]
 
 
-def lantern_in_sideboard(app: AppTest) -> AppTest:
-    """Move the Arcane Lantern to the sideboard equipment (the split edit)."""
-    staged = app.session_state[state.STAGED]
+def edit_new_deck(text: str) -> AppTest:
+    """Import ``text`` as a new deck and open "Edit deck"."""
+    return click_key(paste(start(), text), "deck_edit")
+
+
+def lantern_in_sideboard(text: str) -> AppTest:
+    """Save a deck with the Arcane Lantern in the sideboard; open "Edit deck"."""
+    services.open_library()
+    staged = services.stage_sync(services.parse_inputs(text, None), NEW_DECK)
     moved = views.with_side(staged.decklist, services.library().cards, 1, {LANTERN: 1})
-    app.session_state[state.STAGED] = dataclasses.replace(staged, decklist=moved)
-    return app.run()
+    deck_id = services.confirm_sync(staged, decklist=moved).deck_id
+    return click_key(open_deck(deck_id), "deck_edit")
 
 
-def test_review_loadout_after_deck_section(
+def test_edit_shows_loadout_then_split(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
-    app = paste(start(), text_export())
-    assert [s.value for s in app.subheader] == [
-        "Deck",
-        "Default loadout",
-        "Main and sideboard",
-    ]
+    app = edit_new_deck(text_export())
+    shown = subheaders(app)
+    assert shown.index("Default loadout") < shown.index("Main and sideboard")
+    assert by_key(app, "deck_edit_save").disabled  # nothing changed yet
 
 
-def test_review_wear_and_take_off(
+def test_edit_wear_and_take_off(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
-    app = lantern_in_sideboard(paste(start(), text_export(arena=FIT_ARENA)))
+    app = lantern_in_sideboard(text_export(arena=FIT_ARENA))
     assert keys(app, "Wear") == ["wear_Arcane Lantern_0"]
     app = click_key(app, "wear_Arcane Lantern_0")
     assert keys(app, "Wear") == []
@@ -1012,9 +1008,11 @@ def test_review_wear_and_take_off(
     app = click_key(app, "take_off_Hands_Arcane Lantern_0")
     assert keys(app, "Wear") == ["wear_Arcane Lantern_0"]
     app = click_key(app, "wear_Arcane Lantern_0")
-    app = click(app, "Create deck")
+    app = click_key(app, "deck_edit_save")
+    assert app.success[0].value == "Saved Test deck: a new version."
     deck_id = int(str(app.session_state[state.OPEN_DECK]))
     saved = services.deck_view(deck_id)
+    assert saved.split_mode is PdfSplitMode.KEEP
     assert saved.equipment is not None
     assert [i.key for i in saved.equipment.rows[0].items] == [LANTERN, PARRY]
     assert saved.equipment.sideboard == ()
@@ -1031,31 +1029,32 @@ def click_key(app: AppTest, key: str) -> AppTest:
     return app
 
 
-def test_review_overflow_blocks_until_answered(
+def test_edit_overflow_blocks_until_answered(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Teklo Base Head"
-    app = paste(start(), text_export(arena=arena))
+    app = edit_new_deck(text_export(arena=arena))
     assert by_key(app, "leave_empty_Hands").label == "Leave empty"
-    assert next(b for b in app.main.button if b.label == "Create deck").disabled
-    assert any("Pick hands to continue." in c.value for c in app.caption)
+    assert by_key(app, "deck_edit_save").disabled
+    assert any("Pick hands to save." in c.value for c in app.caption)
     app = click_key(app, "leave_empty_Hands")
-    assert not next(b for b in app.main.button if b.label == "Create deck").disabled
+    assert not by_key(app, "deck_edit_save").disabled
     # Wearing a candidate answers it too, and clears "Leave empty".
     app = click_key(app, "wear_Talishar, the Lost Prince_0")
     assert keys(app, "Leave empty") == []
-    assert not next(b for b in app.main.button if b.label == "Create deck").disabled
+    assert not by_key(app, "deck_edit_save").disabled
 
 
-def test_review_nothing_worn_blocks(
+def test_edit_nothing_worn_blocks(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
-    app = paste(start(), text_export(arena="1x Talishar, the Lost Prince"))
+    app = edit_new_deck(text_export(arena="1x Talishar, the Lost Prince"))
     app = click_key(app, "take_off_Hands_Talishar, the Lost Prince_0")
-    assert next(b for b in app.main.button if b.label == "Create deck").disabled
+    assert by_key(app, "deck_edit_save").disabled
     assert views.NOTHING_EQUIPPED in [e.value for e in app.error]
     app = click_key(app, "wear_Talishar, the Lost Prince_0")
-    assert not next(b for b in app.main.button if b.label == "Create deck").disabled
+    assert views.NOTHING_EQUIPPED not in [e.value for e in app.error]
+    assert by_key(app, "deck_edit_save").disabled  # back to the saved loadout
 
 
 def sink(app: AppTest, action: str) -> str:
@@ -1066,7 +1065,7 @@ def sink(app: AppTest, action: str) -> str:
 def test_split_move_buttons_move_one_copy(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
-    app = paste(start(), text_export())
+    app = edit_new_deck(text_export())
     assert any(m.value == "#### Main 8 · Sideboard 0" for m in app.markdown)
     assert by_key(app, sink(app, "main")).disabled
     app = click_key(app, sink(app, "side"))
@@ -1082,7 +1081,7 @@ def test_split_move_buttons_move_one_copy(
 def test_split_row_reset_restores_default(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
-    app = paste(start(), text_export())
+    app = edit_new_deck(text_export())
     app = click_key(app, sink(app, "side"))
     app = click_key(app, sink(app, "side"))
     app = click_key(app, sink(app, "reset"))
@@ -1094,7 +1093,7 @@ def test_split_row_reset_restores_default(
 def test_split_reset_shown_only_when_row_differs(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
-    app = paste(start(), text_export())
+    app = edit_new_deck(text_export())
     assert not [b for b in app.main.button if (b.key or "").startswith("split_reset_")]
     app = click_key(app, sink(app, "side"))
     assert [
@@ -1106,8 +1105,7 @@ def test_split_reset_shown_only_when_row_differs(
 def test_split_has_no_equipment_tab(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
-    app = paste(start(), text_export(arena="1x Talishar, the Lost Prince"))
-    assert not app.tabs
+    app = edit_new_deck(text_export(arena="1x Talishar, the Lost Prince"))
     assert not [
         b
         for b in app.main.button
@@ -1118,7 +1116,7 @@ def test_split_has_no_equipment_tab(
 def test_split_move_keeps_loadout_and_reset_all_drops_it(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
-    app = paste(start(), text_export(arena="1x Talishar, the Lost Prince"))
+    app = edit_new_deck(text_export(arena="1x Talishar, the Lost Prince"))
     assert state.WORN not in app.session_state
     app.session_state[state.WORN] = WornState({TALISHAR: 1})
     app = click_key(app, sink(app, "side"))
@@ -1128,7 +1126,7 @@ def test_split_move_keeps_loadout_and_reset_all_drops_it(
     assert app.session_state[state.SIDE_EDITS] == {}
 
 
-def test_no_changes_review_loadout_read_only(
+def test_no_changes_review_has_no_loadout(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     text = text_export(arena=FIT_ARENA)
@@ -1136,9 +1134,7 @@ def test_no_changes_review_loadout_read_only(
     app.sidebar.button[0].click().run()
     app = paste(app, text)
     assert app.success[0].value.startswith("No changes.")
-    assert "Default loadout" in [s.value for s in app.subheader]
-    labels = {b.label for b in app.main.button}
-    assert not labels & {"Wear", "To sideboard", "Leave empty"}
+    assert "Default loadout" not in subheaders(app)
     app = click(app, "Done")
     assert app.success[0].value.startswith("Synced Test deck: no new version")
 
@@ -1174,7 +1170,7 @@ def test_pick_row_has_inline_candidate_buttons(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Arcane Lantern"
-    app = paste(start(), text_export(arena=arena))
+    app = edit_new_deck(text_export(arena=arena))
     assert any(m.value == ":orange[Pick one]" for m in app.markdown)
     assert sorted(
         b.label for b in app.main.button if (b.key or "").startswith("pick_")
@@ -1184,17 +1180,17 @@ def test_pick_row_has_inline_candidate_buttons(
         "Talishar, the Lost Prince",
     ]
     assert keys(app, "Leave empty") == ["leave_empty_Hands"]
-    assert next(b for b in app.main.button if b.label == "Create deck").disabled
+    assert by_key(app, "deck_edit_save").disabled
     app = click_key(app, "pick_Hands_Parry Blade")
     assert keys(app, "Leave empty") == []
-    assert not next(b for b in app.main.button if b.label == "Create deck").disabled
+    assert not by_key(app, "deck_edit_save").disabled
     assert "take_off_Hands_Parry Blade_0" in keys(app, "To sideboard")
 
 
 def test_taken_off_row_offers_candidates(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
-    app = paste(start(), text_export(arena="1x Talishar, the Lost Prince"))
+    app = edit_new_deck(text_export(arena="1x Talishar, the Lost Prince"))
     app = click_key(app, "take_off_Hands_Talishar, the Lost Prince_0")
     # The emptied row offers the taken-off item; no "Leave empty" (nothing blocks).
     assert keys(app, "Talishar, the Lost Prince") == [
@@ -1204,7 +1200,7 @@ def test_taken_off_row_offers_candidates(
     assert keys(app, "Wear") == ["wear_Talishar, the Lost Prince_0"]
     app = click_key(app, "pick_Hands_Talishar, the Lost Prince")
     assert keys(app, "To sideboard") == ["take_off_Hands_Talishar, the Lost Prince_0"]
-    assert not next(b for b in app.main.button if b.label == "Create deck").disabled
+    assert by_key(app, "deck_edit_save").disabled  # back to the saved loadout
 
 
 def test_pending_modular_group_is_listed_and_answerable(
@@ -1218,24 +1214,24 @@ def test_pending_modular_group_is_listed_and_answerable(
     text = text_export(arena=arena).replace(
         "Hero: Dorinthea Ironsong", "Hero: Dash, Inventor Extraordinaire"
     )
-    app = paste(start(), text)
+    app = edit_new_deck(text)
     assert keys(app, "Leave empty") == ["leave_empty_modular"]
-    assert next(b for b in app.main.button if b.label == "Create deck").disabled
-    assert any("Pick modular equipment to continue." in c.value for c in app.caption)
+    assert by_key(app, "deck_edit_save").disabled
+    assert any("Pick modular equipment to save." in c.value for c in app.caption)
     app = click_key(app, "leave_empty_modular")
     # Answered, but nothing is worn yet (the contested zone items wait too).
     assert keys(app, "Leave empty") == []
     assert views.NOTHING_EQUIPPED in [e.value for e in app.error]
-    assert next(b for b in app.main.button if b.label == "Create deck").disabled
+    assert by_key(app, "deck_edit_save").disabled
     app = click_key(app, "wear_Teklo Base Head_0")
-    assert not next(b for b in app.main.button if b.label == "Create deck").disabled
+    assert not by_key(app, "deck_edit_save").disabled
 
 
 def test_left_empty_row_keeps_status_and_candidates(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Teklo Base Head"
-    app = paste(start(), text_export(arena=arena))
+    app = edit_new_deck(text_export(arena=arena))
     app = click_key(app, "leave_empty_Hands")
     assert any(":gray[left empty]" in m.value for m in app.markdown)
     assert keys(app, "Leave empty") == []
@@ -1304,7 +1300,7 @@ def pick_format(app: AppTest, deck_format: Format) -> AppTest:
 
 
 def new_deck_as_cc(app: AppTest) -> AppTest:
-    """Pick CC on the format step and go on to the review."""
+    """Pick CC on the format step and create the deck."""
     return click(pick_format(app, Format.CC), "Create a new deck")
 
 
@@ -1372,30 +1368,8 @@ def test_pdf_only_new_deck_asks_for_the_format(pinned_card_db: CardDatabase) -> 
     assert not app.warning
     assert button(app, "Create a new deck").disabled
     app = click(pick_format(app, Format.LL), "Create a new deck")
-    assert [t.value for t in app.title] == ["Review the new deck"]
-    assert "**Format:** Living Legend (you chose it)" in format_line(app)
-    assert not [b for b in app.selectbox if b.label == "Format"]
-    app = click(answer_loadout(app, "Create deck"), "Create deck")
     assert any("Living Legend" in c.value for c in app.main.caption)
     assert [deck.format for deck in services.list_decks()] == [Format.LL]
-
-
-def test_restage_keeps_the_picked_format(
-    sample_app: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    pdf_only(monkeypatch)
-    app = pick_format(paste(start(), "pdf"), Format.LL)
-    app = click(app, "Create a new deck")
-    app = pick_split_mode(app, PdfSplitMode.KEEP)
-    assert app.session_state[state.STAGED].format is Format.LL
-    # A lost pick leads back to the target page.
-    app.session_state[state.FORMAT_CHOICE] = None
-    app = pick_split_mode(app, PdfSplitMode.INFER)
-    assert [t.value for t in app.title] == ["Where should this export go?"]
-    assert button(app, "Create a new deck").disabled
-    app = click(app, "Cancel")
-    assert state.FORMAT_STEP not in app.session_state
-    assert state.FORMAT_CHOICE not in app.session_state
 
 
 def test_pdf_only_format_with_saved_decks(
@@ -1427,8 +1401,7 @@ def test_pdf_only_format_with_saved_decks(
     assert not format_box(app).disabled
     assert button(app, "Continue").disabled
     app = click(pick_format(app, Format.LL), "Continue")
-    assert [t.value for t in app.title] == ["Review the new deck"]
-    assert "**Format:** Living Legend (you chose it)" in format_line(app)
+    assert Format.LL in [deck.format for deck in services.list_decks()]
 
 
 def test_pdf_only_format_with_other_hero_decks(
@@ -1486,7 +1459,6 @@ def test_pdf_only_hero_legal_nowhere_lists_every_format(
     assert not any("states no format, and" in c.value for c in app.caption)
     assert button(app, go).disabled
     app = click(pick_format(app, Format.LL), go)
-    app = click(app, "Create deck")
     assert any(f"{hero.name} is not legal in LL" in e.value for e in app.error)
 
 
@@ -1505,90 +1477,87 @@ def test_pdf_only_sync_does_not_ask(
     assert (staged.format, staged.format_options) == (Format.CC, ())
 
 
-def test_review_hides_split_when_inferred(
-    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+def split_review(
+    monkeypatch: pytest.MonkeyPatch, text: str, block: Callable[..., FabraryMatchup]
+) -> tuple[AppTest, int]:
+    """Sync a pdf whose matchups split a saved deck differently from its own split."""
+    deck_id = saved_deck(text)
+    app = open_deck(deck_id)
+    read_pdf(monkeypatch, pdf_with(block("Bravo", *SWAP)))
+    app.sidebar.button[0].click().run()
+    app = click(paste(app, "pdf"), "Continue")
+    assert [t.value for t in app.title] == ["Review the sync into Test deck"]
+    return app, deck_id
+
+
+def test_split_is_asked_when_it_differs(
+    sample_app: None,
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+    matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
-    app = new_pdf_review(monkeypatch)
-    assert subheaders(app)[:2] == ["Deck", "Default loadout"]
-    assert "Main and sideboard" not in subheaders(app)
-    assert app.radio(key=SPLIT_RADIO).value is PdfSplitMode.INFER
-    assert any(m.value.startswith("**Split:") for m in app.markdown)
-    assert not [b for b in app.main.button if (b.key or "").startswith("split_")]
-
-
-def test_sync_review_hides_split_when_inferred(
-    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    sync, _ = sync_pdf_review(monkeypatch, text_export())
-    assert "Main and sideboard" not in subheaders(sync)
-
-
-def test_review_shows_split_when_keep(
-    sample_app: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    app = pick_split_mode(new_pdf_review(monkeypatch), PdfSplitMode.KEEP)
+    """The saved split gives no changes here, but Fabrary's would: still asked."""
+    app, deck_id = split_review(monkeypatch, text_export(), matchup_block)
+    assert not app.success  # not the "No changes" page
     assert app.radio(key=SPLIT_RADIO).value is PdfSplitMode.KEEP
-    assert "Main and sideboard" in subheaders(app)
-    assert [b for b in app.main.button if (b.key or "").startswith("split_side_")]
-
-
-def test_review_shows_split_without_pdf(
-    sample_app: None, text_export: Callable[..., str]
-) -> None:
-    app = paste(start(), text_export())
-    assert "Main and sideboard" in subheaders(app)
-    radio = app.radio(key=SPLIT_RADIO)
-    assert radio.disabled
-    assert radio.value is PdfSplitMode.INFER
+    assert "Main and sideboard split" in subheaders(app)
+    assert not {"Default loadout", "Main and sideboard"} & set(subheaders(app))
+    assert not app.tabs
+    assert not [b for b in app.main.button if (b.key or "").startswith("split_")]
     assert any(
-        c.value == "Only decklist registration pdf imports use this."
-        for c in app.caption
+        m.value.startswith("**Differences between the two") for m in app.markdown
     )
+    assert any("Fabrary" in m.value and "saved" in m.value for m in app.markdown)
+    app = pick_split_mode(app, PdfSplitMode.INFER)
+    assert services.deck_view(deck_id).split_mode is PdfSplitMode.KEEP  # not yet
+    app = click(app, "Confirm sync")
+    saved = services.deck_view(deck_id)
+    assert saved.split_mode is PdfSplitMode.INFER
+    metrics = {m.label: m.value for m in saved.metrics}
+    assert metrics["Sideboard Cards"] > 0
 
 
-def test_review_split_mode_radio_restages(
-    sample_app: None, monkeypatch: pytest.MonkeyPatch
+def test_split_cancel_keeps_the_saved_mode(
+    sample_app: None,
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+    matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
-    app = new_pdf_review(monkeypatch)
-    staged = app.session_state[state.STAGED]
-    assert staged.split_mode is PdfSplitMode.INFER
-    app = pick_split_mode(app, PdfSplitMode.KEEP)
-    assert app.session_state[state.STAGED].split_mode is PdfSplitMode.KEEP
-    assert app.session_state[state.SPLIT_CHOICE] is PdfSplitMode.KEEP
-    # A stale re-stage keeps the choice.
-    flow_staged = app.session_state[state.STAGED]
-    assert flow_staged.is_new
-
-
-def test_review_split_mode_saved_only_on_confirm(
-    sample_app: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    app = pick_split_mode(new_pdf_review(monkeypatch), PdfSplitMode.KEEP)
-    assert services.list_decks() == []
-    app = click(answer_loadout(app, "Create deck"), "Create deck")
-    deck_id = int(str(app.session_state[state.OPEN_DECK]))
+    app, deck_id = split_review(monkeypatch, text_export(), matchup_block)
+    app = click(pick_split_mode(app, PdfSplitMode.INFER), "Cancel")
     assert services.deck_view(deck_id).split_mode is PdfSplitMode.KEEP
-
-
-def test_review_cancel_keeps_split_mode(
-    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    app, deck_id = sync_pdf_review(monkeypatch, text_export())
-    app = pick_split_mode(app, PdfSplitMode.KEEP)
-    assert any(
-        "PDF split mode changed to Keep my saved split" in m.value for m in app.markdown
-    )
-    app = click(app, "Cancel")
-    assert services.deck_view(deck_id).split_mode is PdfSplitMode.INFER
     assert state.SPLIT_CHOICE not in app.session_state
 
 
-def test_review_import_log_in_deck_section(
+def test_split_is_not_asked_without_matchups(
     sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    app = new_pdf_review(monkeypatch)
+    sync, _ = sync_pdf_review(monkeypatch, text_export())
+    assert "Main and sideboard split" not in subheaders(sync)
+    assert not [r for r in sync.radio if r.key == SPLIT_RADIO]
+
+
+def test_about_this_import(sample_app: None, text_export: Callable[..., str]) -> None:
+    app = paste(start(), text_export())
+    assert [s.value for s in app.success] == ["Created Test deck."]
+    assert [t.value for t in app.title] == ["Test deck"]
+    shown = " ".join(m.value for m in app.markdown)
+    assert "**About this import**" in shown
+    assert 'Use "Edit deck" to mark the sideboard.' in shown
     assert any(e.label.startswith("Import log") for e in app.expander)
-    assert "Decklist" not in subheaders(app)
+    app = click_key(app, "ai_dismiss")
+    assert state.IMPORT_NOTES not in app.session_state
+    assert "ai_dismiss" not in {b.key for b in app.main.button}
+
+
+def test_about_this_import_goes_with_another_deck(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    other = saved_deck(text_export(name="Other").split("\nSee the full")[0])
+    app = start_fork(fork_page(text_export), None)
+    assert state.IMPORT_NOTES in app.session_state
+    app.sidebar.radio(key=state.DECK_RADIO).set_value(other).run()
+    assert state.IMPORT_NOTES not in app.session_state
 
 
 def test_sync_review_import_log(
@@ -1621,52 +1590,49 @@ def test_sync_review_no_matchups_caption(
         (2, name, col) if name == "Sink Below" else (n, name, col)
         for n, name, col in PDF_SHEET
     ]
-    sync, _ = sync_pdf_review(monkeypatch, text_export(), fewer)
+    deck_id = saved_deck(text_export())
+    services.set_pdf_split_mode(deck_id, PdfSplitMode.INFER)
+    app = open_deck(deck_id)
+    pdf_only(monkeypatch, fewer)
+    app.sidebar.button[0].click().run()
+    app = click(paste(app, "pdf"), "Continue")
     assert any(
         c.value.startswith("The PDF has no matchups, so your saved split is kept.")
-        for c in sync.caption
+        for c in app.caption
     )
 
 
 def test_stage_again_keeps_the_chosen_split_mode(
-    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+    sample_app: None,
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+    matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
-    app, deck_id = sync_pdf_review(monkeypatch, text_export())
-    app = pick_split_mode(app, PdfSplitMode.KEEP)
+    app, deck_id = split_review(monkeypatch, text_export(), matchup_block)
+    app = pick_split_mode(app, PdfSplitMode.INFER)
     with get_session(get_engine(services.db_path())) as session:
         repo.set_loadout_choice(session, repo.get_deck(session, deck_id), {TALISHAR: 1})
         session.commit()
-    app = click(answer_loadout(app, "Confirm sync"), "Confirm sync")
+    app = click(app, "Confirm sync")
     assert "changed since this sync was staged" in app.error[0].value
     app = click(app, "Stage again")
-    assert app.session_state[state.SPLIT_CHOICE] is PdfSplitMode.KEEP
-    assert app.session_state[state.STAGED].split_mode is PdfSplitMode.KEEP
-
-
-def test_new_import_clears_the_chosen_split_mode(
-    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    app = pick_split_mode(new_pdf_review(monkeypatch), PdfSplitMode.KEEP)
-    assert app.session_state[state.SPLIT_CHOICE] is PdfSplitMode.KEEP
-    app = click(app, "Cancel")
-    app = new_deck_as_cc(paste(import_page(), text_export()))
-    assert app.session_state[state.SPLIT_CHOICE] is None
-    assert app.radio(key=SPLIT_RADIO).value is PdfSplitMode.INFER
+    assert app.session_state[state.SPLIT_CHOICE] is PdfSplitMode.INFER
+    assert app.session_state[state.STAGED].split_mode is PdfSplitMode.INFER
 
 
 def test_choice_screen_staging_clears_the_chosen_split_mode(
-    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+    sample_app: None,
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+    matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
-    app, _ = sync_pdf_review(monkeypatch, text_export())
-    app = pick_split_mode(app, PdfSplitMode.KEEP)
-    app.session_state[state.SPLIT_CHOICE] = PdfSplitMode.KEEP
-    app = click(app, "Cancel")
-    app.session_state[state.SPLIT_CHOICE] = PdfSplitMode.KEEP  # a leftover
+    app, _ = split_review(monkeypatch, text_export(), matchup_block)
+    app = click(pick_split_mode(app, PdfSplitMode.INFER), "Cancel")
+    app.session_state[state.SPLIT_CHOICE] = PdfSplitMode.INFER  # a leftover
     app.sidebar.button[0].click().run()
-    app = paste(app, "pdf")
-    app = click(app, "Continue")
+    app = click(paste(app, "pdf"), "Continue")
     assert app.session_state[state.SPLIT_CHOICE] is None
-    assert app.session_state[state.STAGED].split_mode is PdfSplitMode.INFER
+    assert app.session_state[state.STAGED].split_mode is PdfSplitMode.KEEP
 
 
 def test_deck_settings_under_title(
@@ -1792,7 +1758,7 @@ def test_offer_after_first_import(
     matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
     read_pdf(monkeypatch, pdf_with(matchup_block("Bravo", *SWAP)))
-    app = click(new_deck_as_cc(paste(start(), "pdf")), "Create deck")
+    app = new_deck_as_cc(paste(start(), "pdf"))
     assert offer_buttons(app) == ["Import matchups…"]
     assert any("Import the PDF's 1 Fabrary matchups?" in m.value for m in app.markdown)
     app = click(app, "Not now")
@@ -1803,7 +1769,7 @@ def test_no_offer_without_matchups(
     sample_app: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     read_pdf(monkeypatch, pdf_with())
-    app = click(new_deck_as_cc(paste(start(), "pdf")), "Create deck")
+    app = new_deck_as_cc(paste(start(), "pdf"))
     assert offer_buttons(app) == []
 
 
@@ -1827,7 +1793,7 @@ def test_offer_goes_when_a_new_import_starts(
     matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
     read_pdf(monkeypatch, pdf_with(matchup_block("Bravo", *SWAP)))
-    app = click(new_deck_as_cc(paste(start(), "pdf")), "Create deck")
+    app = new_deck_as_cc(paste(start(), "pdf"))
     assert state.MATCHUP_OFFER in app.session_state
     app.sidebar.button[0].click().run()
     assert state.MATCHUP_OFFER not in app.session_state
@@ -1839,7 +1805,7 @@ def test_offer_opens_the_import_screen(
     matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
     read_pdf(monkeypatch, pdf_with(matchup_block("Bravo", *SWAP)))
-    app = click(new_deck_as_cc(paste(start(), "pdf")), "Create deck")
+    app = new_deck_as_cc(paste(start(), "pdf"))
     app = click(app, "Import matchups…")
     assert next(t.value for t in app.title).startswith("Import Fabrary matchups")
 
@@ -4765,12 +4731,10 @@ def test_fork_picker_lists_same_hero_decks_and_copies(
     assert len(box.options) == 1
     assert box.options[0].startswith("Source (Classic Constructed)")
     app = start_fork(app, source)
-    assert [t.value for t in app.title] == ["Review the new deck"]
     assert any(
         "Plan copied from Source" in i.value and "matchups: 1" in i.value
         for i in app.info
     )
-    app = click(answer_loadout(app, "Create deck"), "Create deck")
     roles, heroes = stored_plan("Fork")
     assert roles == {(SINK_RED, "slow")}
     assert heroes == [CardKey(GRAVY_NAME)]
@@ -4782,23 +4746,7 @@ def test_fork_without_a_pick_copies_nothing(
     fork_source(text_export)
     app = start_fork(fork_page(text_export), None)
     assert not any("Plan copied" in i.value for i in app.info)
-    click(answer_loadout(app, "Create deck"), "Create deck")
     assert stored_plan("Fork") == (frozenset(), [])
-
-
-def test_fork_pick_survives_a_restage_and_cancel_forgets_it(
-    sample_app: None, text_export: Callable[..., str]
-) -> None:
-    source = fork_source(text_export)
-    app = start_fork(fork_page(text_export), source)
-    assert app.session_state[state.COPY_CHOICE] == source
-    saved_deck(text_export(name="Late").split("\nSee the full")[0])  # makes it stale
-    app = click(answer_loadout(app, "Create deck"), "Create deck")
-    app = click(app, "Stage again")
-    assert any("Plan copied from Source" in i.value for i in app.info)
-    assert app.session_state[state.COPY_CHOICE] == source
-    app = click(app, "Cancel")
-    assert state.COPY_CHOICE not in app.session_state
 
 
 def test_picker_is_disabled_and_ignored_for_a_sync(
@@ -4823,7 +4771,7 @@ def test_no_picker_without_a_same_hero_deck(
     assert state.CHOICE_COPY not in {s.key for s in app.main.selectbox}
 
 
-def test_fork_from_another_format_survives_a_split_mode_restage(
+def test_fork_from_another_format(
     sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ll_text = text_export(name="Source").replace("Classic Constructed", "Living Legend")
@@ -4839,10 +4787,6 @@ def test_fork_from_another_format_survives_a_split_mode_restage(
     box.set_value(source).run()
     app = click(app, "Continue")
     assert any("Plan copied from Source" in i.value for i in app.info)
-    app = pick_split_mode(app, PdfSplitMode.KEEP)  # re-stages the same target
-    assert app.session_state[state.COPY_CHOICE] == source
-    assert any("Plan copied from Source" in i.value for i in app.info)
-    click(answer_loadout(app, "Create deck"), "Create deck")
     assert stored_plan("Dorinthea Ironsong")[1] == [CardKey(GRAVY_NAME)]
 
 
@@ -5472,10 +5416,123 @@ def test_variant_pages_word_no_preference(
     )
 
 
-def test_fork_review_words_a_copied_no_preference(
+def test_fork_keeps_a_copied_no_preference(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     source = fork_source(text_export)
     services.set_turn_order_default(source, TurnOrder.NO_PREFERENCE)
-    app = start_fork(fork_page(text_export), source)
-    assert any("**Turn order default:** No preference" in m.value for m in app.markdown)
+    start_fork(fork_page(text_export), source)
+    with get_session(get_engine(resolve_db_path())) as session:
+        deck = next(d for d in repo.list_decks(session) if d.name == "Fork")
+        assert deck.turn_order_default is TurnOrder.NO_PREFERENCE
+
+
+# --- Deck page edits and open loadout picks (#127) ----------------------------------
+
+OVERFLOW_ARENA = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Teklo Base Head"
+
+
+def pending_pick_app(text_export: Callable[..., str]) -> tuple[AppTest, int]:
+    """Sync an export that leaves the hands open into a saved deck and confirm."""
+    deck_id = saved_deck(text_export(arena=FIT_ARENA))
+    app = open_deck(deck_id)
+    app.sidebar.button[0].click().run()
+    app = paste(app, text_export(arena=OVERFLOW_ARENA))
+    assert "Default loadout" not in subheaders(app)
+    app = click(app, "Confirm sync")
+    assert app.success[0].value.startswith("Saved for review: pick Test deck's")
+    return app, deck_id
+
+
+def test_open_slot_waits_on_the_deck_tab(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app, deck_id = pending_pick_app(text_export)
+    keys_ = {b.key for b in app.main.button}
+    assert "cr_open" not in keys_
+    assert by_key(app, "deck_edit").disabled
+    assert by_key(app, "cr_pick_save").disabled
+    assert keys(app, "Wear") == []
+    app = click_key(app, "pick_hands_Parry Blade")
+    app = click_key(app, "cr_pick_save")
+    assert app.success[0].value == "Loadout picked: Test deck is up to date."
+    assert not services.deck_view(deck_id).review_pending
+    assert not by_key(app, "deck_edit").disabled
+
+
+def test_discarded_pick_leaves_no_state(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app, deck_id = pending_pick_app(text_export)
+    app = click_key(app, "pick_hands_Parry Blade")
+    app = click_key(app, "cr_pick_discard")
+    app = click_key(app, "cr_discard_yes")
+    assert not services.deck_view(deck_id).review_pending
+    assert state.WORN not in app.session_state
+    app = click_key(app, "deck_edit")
+    assert "take_off_Hands_Arcane Lantern_0" in keys(app, "To sideboard")
+
+
+def test_stale_pending_pick_leads_to_the_review_page(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app, deck_id = pending_pick_app(text_export)
+    with get_session(get_engine(services.db_path())) as session:
+        repo.set_loadout_choice(session, repo.get_deck(session, deck_id), {PARRY: 1})
+        session.commit()
+    app.run()
+    assert not app.exception, app.exception
+    assert "cr_pick_save" not in {b.key for b in app.main.button}
+    assert "cr_open" in {b.key for b in app.main.button}
+
+
+def test_matchup_offer_waits_for_the_pick(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    parsed = pdf_with(matchup_block("Bravo", *SWAP))
+    assert parsed.pdf is not None
+    arena = PdfCardLine(
+        name="Parry Blade", count=1, column=SheetColumn.EQUIPMENT, page=1, line=99
+    )
+    pdf = parsed.pdf.model_copy(update={"lines": (*parsed.pdf.lines, arena)})
+    more = PdfCardLine(
+        name="Teklo Base Head", count=1, column=SheetColumn.EQUIPMENT, page=1, line=98
+    )
+    pdf = pdf.model_copy(update={"lines": (*pdf.lines, more)})
+    read_pdf(monkeypatch, dataclasses.replace(parsed, pdf=pdf))
+    app = new_deck_as_cc(paste(start(), "pdf"))
+    assert by_key(app, "mi_offer_import").disabled
+    app = pick_loadout(app)
+    assert not by_key(app, "mi_offer_import").disabled
+
+
+def test_edit_is_stale_when_the_deck_changed(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = edit_new_deck(text_export())
+    app = click_key(app, sink(app, "side"))
+    deck_id = int(str(app.session_state[state.OPEN_DECK]))
+    with get_session(get_engine(services.db_path())) as session:
+        repo.set_loadout_choice(session, repo.get_deck(session, deck_id), {TALISHAR: 1})
+        session.commit()
+    app = click_key(app, "deck_edit_save")
+    assert app.error
+    app = click_key(app, "deck_edit_cancel")
+    assert state.DECK_EDIT not in app.session_state
+
+
+def test_new_deck_failure_page(
+    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_args: object) -> None:
+        msg = "the disk is full"
+        raise SyncError(msg)
+
+    monkeypatch.setattr(services, "confirm_sync", refuse)
+    app = paste(start(), text_export())
+    assert [t.value for t in app.title] == ["Can't create the deck"]
+    assert [e.value for e in app.error] == ["the disk is full"]
+    app = click(app, "Back to Import Deck")
+    assert [t.value for t in app.title] == ["Import Deck"]

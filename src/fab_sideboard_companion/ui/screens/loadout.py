@@ -1,8 +1,8 @@
 """The Default loadout section (boards B to D): slot rows, sideboard equipment.
 
-The review draws it with buttons (wear, to sideboard, leave empty) over the
-worn state in ``state.WORN``; the saved deck page and the "No changes" review
-draw the same rows without buttons.
+The deck page's editor draws it with buttons (wear, to sideboard, leave empty)
+over the worn state in ``state.WORN``; the deck page otherwise draws the same
+rows without buttons. A pending sync's open pick shows only the open groups.
 """
 
 from typing import TYPE_CHECKING
@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.ui.models import (
+        ConflictView,
         EquipmentView,
         LoadoutAnswer,
         LoadoutView,
@@ -41,7 +42,7 @@ _ROW_WIDTHS = [4, 1, 2]
 
 
 def current_worn(base: DeckList, kept_choice: LoadoutChoice | None) -> WornState:
-    """Return the review's worn state: the edited one, or the split's own."""
+    """Return the edit's worn state: the edited one, or the split's own."""
     return state.worn() or services.initial_worn(base, kept_choice)
 
 
@@ -192,8 +193,38 @@ def _section(
     _side_entries(view, worn, decklist)
 
 
-def draw_review(decklist: DeckList, worn: WornState, answer: LoadoutAnswer) -> None:
-    """Draw the editable section of the review (``decklist`` is the final one)."""
+def _picked(group: ConflictView, worn: WornState, decklist: DeckList) -> None:
+    """Draw one pending group of an open pick."""
+    st.markdown(f"**{group.title}**")
+    unanswered = group.subject in {g.subject for g in services.unanswered(worn)}
+    if unanswered or group.subject == "modular":
+        _pick(
+            group.subject,
+            group.candidates,
+            worn,
+            decklist,
+            subject=group.subject if unanswered else None,
+        )
+    if not unanswered:
+        keys = [key for key in group.candidates if worn.worn.get(key)]
+        text = ", ".join(card_md(key) for key in keys) or "left empty"
+        st.markdown(f"Picked: {text}", unsafe_allow_html=True)
+
+
+def draw_pick(decklist: DeckList, worn: WornState) -> None:
+    """Draw only the pending groups of ``worn``: candidates and "Leave empty".
+
+    No card moves: the candidates are main-deck equipment.
+    """
+    for group in worn.pending:
+        with st.container(border=True):
+            _picked(group, worn, decklist)
+    if len(services.unanswered(worn)) < len(worn.pending):
+        st.button("Reset picks", type="tertiary", on_click=state.drop_worn)
+
+
+def draw_edit(decklist: DeckList, worn: WornState, answer: LoadoutAnswer) -> None:
+    """Draw the editable section (``decklist`` is the final one)."""
     st.subheader("Default loadout")
     st.caption(
         f"What {plain(str(decklist.hero))} wears with no sideboarding. Every "
@@ -202,12 +233,6 @@ def draw_review(decklist: DeckList, worn: WornState, answer: LoadoutAnswer) -> N
     _section(services.equipment_view(decklist, worn), worn, decklist)
     for problem in answer.problems.values():
         st.error(plain(problem))
-
-
-def draw_read_only(decklist: DeckList, worn: WornState) -> None:
-    """Draw the section without buttons ("No changes" review)."""
-    st.subheader("Default loadout")
-    _section(services.equipment_view(decklist, worn), None, None)
 
 
 def draw_saved(
@@ -229,5 +254,9 @@ def draw_saved(
             f"The main-deck equipment doesn't fit {plain(hero)}'s slots {reason}. "
             f"These can't be equipped together:\n\n{conflicts}",
         )
-        st.caption("The next sync's review asks for a new pick.")
+        slots = " and ".join(c.title.lower() for c in loadout.conflicts)
+        st.caption(
+            f'Pick your {plain(slots)} equipment with "Edit deck": matchups and the '
+            "PDF need it."
+        )
     _section(equipment, None, None)

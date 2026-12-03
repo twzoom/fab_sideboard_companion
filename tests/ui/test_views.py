@@ -13,6 +13,7 @@ from fab_sideboard_companion.cards.overrides import (
     LegalityOverride,
     LegalityOverrides,
 )
+from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.changes.matchup_import import (
     HeroAnswer,
     confirm_matchup_import,
@@ -233,6 +234,34 @@ def overflowing(db: CardDatabase) -> tuple[DeckList, ChoiceNeeded]:
     needed = views.describe_loadout(decklist, db, None)
     assert isinstance(needed, ChoiceNeeded)
     return decklist, needed
+
+
+# --- Split differences (#127) -----------------------------------------------------
+
+
+def test_split_differences_list_only_cards_placed_apart(db: CardDatabase) -> None:
+    saved = deck(db, main={SINK: 3, BLOOD: 2}, default_loadout={TALISHAR: 1})
+    other = deck(
+        db,
+        main={SINK: 2, BLOOD: 2},
+        side_cards={SINK: 1},
+        default_loadout={TALISHAR: 1},
+    )
+    assert views.split_differences(saved, other) == (
+        f"{SINK}: saved 3 main, 0 side · Fabrary 2 main, 1 side",
+    )
+    assert views.split_differences(saved, saved) == ()
+
+
+def test_option_caption(db: CardDatabase) -> None:
+    approved = deck(db, main={SINK: 3})
+    assert (
+        views.option_caption(diff(approved, approved)) == "No changes to the decklist"
+    )
+    changed = deck(db, main={SINK: 2, BLOOD: 1}, side_cards={SINK: 1})
+    assert views.option_caption(diff(approved, changed)) == (
+        "Decklist: 1 added, 1 moved"
+    )
 
 
 # --- Split editor ----------------------------------------------------------------

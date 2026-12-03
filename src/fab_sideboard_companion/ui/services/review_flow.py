@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.changes import review, review_apply
+from fab_sideboard_companion.changes import deck_edit, review, review_apply
 from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.changes.sync_stage import SyncError
 from fab_sideboard_companion.domain.decklist import DeckList
@@ -17,6 +17,7 @@ from fab_sideboard_companion.ui.models import (
     format_title,
 )
 from fab_sideboard_companion.ui.services.core import _cards, _session, today
+from fab_sideboard_companion.ui.services.importing import confirm_sync
 from fab_sideboard_companion.ui.services.pdf_export import _hero_namer
 lazy from fab_sideboard_companion.domain.cards import CardKey
 
@@ -39,6 +40,7 @@ if TYPE_CHECKING:
         ChoiceNeeded,
         ConflictView,
         EquipmentView,
+        ImportNotes,
         LoadoutAnswer,
         LoadoutView,
         Metric,
@@ -65,9 +67,76 @@ def export_diff(decklist: DeckList) -> DecklistDiff:
     return diff(DeckList(decklist.hero, _cards()), decklist)
 
 
-def is_unchanged(staged: StagedSync, decklist: DeckList) -> bool:
-    """Return whether the review has nothing to show: "No changes"."""
-    return staged.is_empty and decklist == staged.decklist
+def split_differences(saved: DeckList, fabrary: DeckList) -> tuple[str, ...]:
+    """Return the cards two splits place differently (``views.split_differences``)."""
+    return views.split_differences(saved, fabrary)
+
+
+def option_caption(staged: StagedSync, decklist: DeckList) -> str:
+    """Return what a split option changes (``views.option_caption``)."""
+    return views.option_caption(review_diff(staged, decklist))
+
+
+def import_notes(deck_id: int, staged: StagedSync) -> ImportNotes:
+    """Return the "About this import" box of a new deck (``views.import_notes``)."""
+    log = export_diff(staged.decklist).human_summary()
+    return views.import_notes(deck_id, staged, log)
+
+
+# --- Deck page edits and open loadout picks (#127) ------------------------------
+
+
+def stage_edit(deck_id: int) -> StagedSync:
+    """Stage an edit of the saved deck; nothing is saved (``deck_edit.stage_edit``).
+
+    Raises:
+        SyncError: no such deck, or its hero no longer fits the card data.
+
+    """
+    with _session() as session:
+        return deck_edit.stage_edit(session, _cards(), deck_id)
+
+
+def save_edit(
+    staged: StagedSync, decklist: DeckList, choice: LoadoutChoice | None
+) -> Confirmed:
+    """Save an edit like a sync (``confirm_sync``).
+
+    Raises:
+        StaleSyncError, ReviewPendingError, SyncError: see ``confirm_sync``.
+
+    """
+    corrected = None if decklist == staged.decklist else decklist
+    return confirm_sync(deck_edit.edited(staged, decklist), corrected, choice)
+
+
+def pending_pick(deck_id: int) -> StagedSync | None:
+    """Return the pending stage waiting for a loadout pick, if any.
+
+    A stale or unreadable stage gives ``None``: the review page shows why.
+    """
+    with _session() as session:
+        try:
+            return review.pending_pick(session, _cards(), deck_id)
+        except SyncError, LoadoutChoiceNeededError:
+            return None
+
+
+def answer_pick(deck_id: int, choice: LoadoutChoice) -> Confirmed:
+    """Answer the open pick and submit the pending sync again; commit.
+
+    Raises:
+        SyncError: no pick is open, the choice is illegal, or the stage is stale.
+
+    """
+    with _session() as session:
+        outcome = review.answer_pick(session, _cards(), deck_id, choice, today=today())
+        name = repo.get_deck(session, deck_id).name
+        session.commit()
+    if isinstance(outcome, review.Pending):
+        return Confirmed(deck_id, name, is_new=False, version_added=False, pending=True)
+    added = outcome.result.version_added
+    return Confirmed(deck_id, name, is_new=False, version_added=added)
 
 
 def deck_counts(decklist: DeckList) -> tuple[Metric, Metric, Metric]:
@@ -162,8 +231,8 @@ def review_view(deck_id: int) -> ReviewView | None:
         name = deck.name
         try:
             found = _open(session, deck_id)
-        except review.NoPendingReviewError:
-            return None
+        except review.NoPendingReviewError, review.LoadoutPickNeededError:
+            return None  # an open pick is answered on the deck page
         except (SyncError, LoadoutChoiceNeededError) as error:
             session.rollback()
             return review_views.problem_view(deck_id, name, str(error))

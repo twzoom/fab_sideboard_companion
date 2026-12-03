@@ -255,6 +255,15 @@ from fab_sideboard_companion.ui.services.matchups import (
 from fab_sideboard_companion.ui.services.matchups import (
     withdraw_pair as withdraw_pair,
 )
+from fab_sideboard_companion.ui.services.new_cards import (
+    dismiss_new_card as dismiss_new_card,
+)
+from fab_sideboard_companion.ui.services.new_cards import (
+    dismiss_new_card_for_matchup as dismiss_new_card_for_matchup,
+)
+from fab_sideboard_companion.ui.services.new_cards import (
+    new_card_suggestions as new_card_suggestions,
+)
 from fab_sideboard_companion.ui.services.pdf_export import (
     add_stat_tag as add_stat_tag,
 )
@@ -418,6 +427,7 @@ _SUBMODULES = (
     "tags",
     "rules",
     "suggestions",
+    "new_cards",
     "matchups",
     "pdf_export",
     "importing",

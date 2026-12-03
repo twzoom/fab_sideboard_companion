@@ -1,0 +1,71 @@
+"""Pure view builders of the new sideboard card suggestions (#130); no Streamlit.
+
+``reason`` texts are plain: the screen escapes them (``markup.label`` in
+captions, ``markup.plain`` in alerts).
+"""
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from fab_sideboard_companion.domain.rules import ConcreteSwap
+from fab_sideboard_companion.engine.matching import rule_label
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.hero_names import HeroNamer
+    from fab_sideboard_companion.domain.rules import Action
+    from fab_sideboard_companion.engine.new_cards import HeroMatch, Reason
+
+
+@dataclass(frozen=True)
+class MatchupSuggestion:
+    """A matchup suggested for a card; ``action`` prefills its new hero rule."""
+
+    hero: str
+    label: str
+    reasons: tuple[str, ...]
+    action: Action
+
+
+@dataclass(frozen=True)
+class NewCardView:
+    """A new sideboard card and the matchups suggested for it, by hero label."""
+
+    key: CardKey
+    matchups: tuple[MatchupSuggestion, ...]
+
+
+def reason_text(reason: Reason) -> str:
+    """Return why the reason's rule could use the card."""
+    name = f'"{rule_label(reason.rule)}"'
+    tags = ", ".join(reason.tags)
+    if reason.twin is None:
+        return f"{name} adds cards tagged {tags}"
+    verb = "brings in" if isinstance(reason.action, ConcreteSwap) else "equips"
+    return f"{name} {verb} {reason.twin}, also tagged {tags}"
+
+
+def card_view(
+    key: CardKey, matches: Iterable[HeroMatch], namer: HeroNamer
+) -> NewCardView:
+    """Return the view of one card's matches, sorted by hero label."""
+    found = sorted(matches, key=lambda match: namer.sort_key(match.hero.name))
+    return NewCardView(
+        key,
+        tuple(
+            MatchupSuggestion(
+                match.hero.name,
+                namer.label(match.hero.name),
+                tuple(reason_text(r) for r in match.reasons),
+                match.reasons[0].action,
+            )
+            for match in found
+        ),
+    )
+
+
+def flag_text(key: CardKey, suggestion: MatchupSuggestion) -> str:
+    """Return the matchup page's info flag for ``key`` (plain text)."""
+    return f"New sideboard card {key}: {'; '.join(suggestion.reasons)}."

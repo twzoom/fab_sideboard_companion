@@ -1,0 +1,100 @@
+"""New sideboard card suggestions (#130): Matchups tab box and matchup page flags.
+
+Keys: ``nc_dismiss_<card>``, ``nc_add_<card>_<hero>``, on the matchup page
+``mu_nc_add_<card>`` and ``mu_nc_dismiss_<card>``.
+"""
+
+from contextlib import suppress
+from typing import TYPE_CHECKING
+
+import streamlit as st
+
+from fab_sideboard_companion.store.repo import DeckNotFoundError
+from fab_sideboard_companion.ui import new_card_views as nv
+from fab_sideboard_companion.ui import rule_views, services, state
+from fab_sideboard_companion.ui.screens import rules
+from fab_sideboard_companion.ui.screens.common import alert, card_md, label, plain
+
+if TYPE_CHECKING:
+    from fab_sideboard_companion.domain.cards import CardKey
+
+
+def _add(deck_id: int, suggestion: nv.MatchupSuggestion) -> None:
+    """Open the matchup with a new hero rule started from the suggestion."""
+    state.open_matchup(suggestion.hero)
+    start = rule_views.draft_from_actions((suggestion.action,))
+    rules.open_editor(deck_id, None, suggestion.hero, start=start)
+
+
+def _dismiss(deck_id: int, key: CardKey) -> None:
+    with suppress(DeckNotFoundError):  # deleted elsewhere: the page leaves it
+        services.dismiss_new_card(deck_id, key)
+
+
+def _dismiss_here(deck_id: int, key: CardKey, hero: str) -> None:
+    with suppress(DeckNotFoundError):
+        services.dismiss_new_card_for_matchup(deck_id, key, hero)
+
+
+def draw_box(deck_id: int) -> None:
+    """Draw the Matchups tab's "New sideboard cards (n)" box; nothing without any."""
+    found = services.new_card_suggestions(deck_id)
+    if not found:
+        return
+    with st.container(border=True):
+        st.markdown(f"**New sideboard cards ({len(found)})**")
+        for card in found:
+            with st.container(border=True):
+                name, dismiss = st.columns([6, 1], vertical_alignment="center")
+                name.markdown(f"**{card_md(card.key)}**", unsafe_allow_html=True)
+                dismiss.button(
+                    "Dismiss",
+                    key=f"nc_dismiss_{card.key}",
+                    on_click=_dismiss,
+                    args=(deck_id, card.key),
+                )
+                for suggestion in card.matchups:
+                    text, add = st.columns([6, 1], vertical_alignment="center")
+                    text.write(label(suggestion.label))
+                    for reason in suggestion.reasons:
+                        text.caption(label(reason))
+                    add.button(
+                        "Add rule",
+                        key=f"nc_add_{card.key}_{suggestion.hero}",
+                        type="primary",
+                        on_click=_add,
+                        args=(deck_id, suggestion),
+                    )
+
+
+def matchup_cards(deck_id: int, hero: str) -> tuple[nv.NewCardView, ...]:
+    """Return the new cards the matchup page of ``hero`` shows as info flags.
+
+    None while a hero rule is edited there: "Add rule" would drop the draft.
+    """
+    editor = state.rule_editor()
+    if editor is not None and editor.hero is not None:
+        return ()
+    return services.new_card_suggestions(deck_id, hero)
+
+
+def draw_flags(deck_id: int, hero: str, found: tuple[nv.NewCardView, ...]) -> None:
+    """Draw a matchup's new cards as info flags with "Add rule" and "Dismiss"."""
+    for card in found:
+        (suggestion,) = card.matchups
+        text, add, dismiss = st.columns([6, 1, 1], vertical_alignment="center")
+        with text:
+            alert("info", plain(nv.flag_text(card.key, suggestion)))
+        add.button(
+            "Add rule",
+            key=f"mu_nc_add_{card.key}",
+            type="primary",
+            on_click=_add,
+            args=(deck_id, suggestion),
+        )
+        dismiss.button(
+            "Dismiss",
+            key=f"mu_nc_dismiss_{card.key}",
+            on_click=_dismiss_here,
+            args=(deck_id, card.key, hero),
+        )

@@ -18,7 +18,7 @@ from fab_sideboard_companion.store.repo import DeckNotFoundError
 from fab_sideboard_companion.ui import matchup_views as mv
 from fab_sideboard_companion.ui import rule_views, services, state
 from fab_sideboard_companion.ui.icons import svg
-from fab_sideboard_companion.ui.screens import rules, suggestions
+from fab_sideboard_companion.ui.screens import new_cards, rules, suggestions
 from fab_sideboard_companion.ui.screens.common import (
     alert,
     card_md,
@@ -269,11 +269,13 @@ def _acknowledged(deck_id: int, hero: str, flag: mv.FlagView) -> None:
 
 def _flags(deck_id: int, hero: str, flags: mv.FlagsView) -> None:
     suggested = suggestions.matchup_rows(deck_id, hero)
-    if not (flags.open or flags.infos or flags.acknowledged or suggested):
+    added = new_cards.matchup_cards(deck_id, hero)
+    if not (flags.open or flags.infos or flags.acknowledged or suggested or added):
         return
     st.subheader("Flags")
     for flag in (*flags.open, *flags.infos):
         _open_flag(deck_id, hero, flag)
+    new_cards.draw_flags(deck_id, hero, added)
     suggestions.draw_flags(deck_id, hero, suggested)
     if flags.acknowledged:
         with st.expander(f"Acknowledged ({len(flags.acknowledged)})"):

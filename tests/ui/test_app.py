@@ -64,7 +64,7 @@ from fab_sideboard_companion.pdf.settings import (
     PageSize,
     SheetField,
 )
-from fab_sideboard_companion.store import plans, repo, resolution
+from fab_sideboard_companion.store import new_cards, plans, repo, resolution
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
 from fab_sideboard_companion.ui import (
     export_views,
@@ -5058,3 +5058,79 @@ def test_suggestion_choice_follows_a_new_default(
     surplus[0] = True
     app.run()
     assert app.radio(key=f"sg_keep_{DORI_NAME}").value == "keep"
+
+
+# --- New sideboard card suggestions (#130) -------------------------------------------
+
+
+def new_card_deck(clean_db: CardDatabase) -> int:
+    """Save two matchups bringing in the twin of the new card ``SIDE_FILLERS[0]``."""
+    deck_id = saved_clean_deck(clean_db)
+    new, twin = SIDE_FILLERS[0], SIDE_FILLERS[1]
+    services.set_role_tags(deck_id, new, ["wall"])
+    services.set_role_tags(deck_id, twin, ["wall"])
+    for hero in (BRAVO_NAME, DORI_NAME):
+        services.create_matchup(deck_id, hero)
+        draft = swap_draft([FILLERS[0]], [twin])
+        assert services.save_rule(deck_id, draft, None, hero=hero) == ()
+    with get_session(get_engine(services.db_path())) as session:
+        new_cards.add_new_cards(session, repo.get_deck(session, deck_id), [new])
+        session.commit()
+    return deck_id
+
+
+def suggested_heroes(deck_id: int) -> list[str]:
+    found = services.new_card_suggestions(deck_id)
+    return sorted(m.hero for card in found for m in card.matchups)
+
+
+def new_card_keys(app: AppTest) -> set[str]:
+    keys = (b.key or "" for b in app.main.button)
+    return {key for key in keys if key.startswith(("nc_", "mu_nc_"))}
+
+
+def test_new_card_box_and_dismiss(clean_app: None, clean_db: CardDatabase) -> None:
+    deck_id = new_card_deck(clean_db)
+    new = SIDE_FILLERS[0]
+    app = open_deck(deck_id)
+    assert "**New sideboard cards (1)**" in [m.value for m in app.markdown]
+    assert f"nc_add_{new}_{BRAVO_NAME}" in new_card_keys(app)
+    app = click_key(app, f"nc_dismiss_{new}")
+    assert new_card_keys(app) == set()
+    assert suggested_heroes(deck_id) == []
+
+
+def test_new_card_flag_dismisses_one_matchup(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = new_card_deck(clean_db)
+    new = SIDE_FILLERS[0]
+    app = open_page(deck_id)
+    assert any("New sideboard card" in i.value for i in app.info)
+    app = click_key(app, f"mu_nc_dismiss_{new}")
+    assert not any("New sideboard card" in i.value for i in app.info)
+    assert suggested_heroes(deck_id) == [DORI_NAME]
+
+
+@pytest.mark.parametrize("button", ["Save rule", "Cancel"])
+def test_new_card_add_rule(
+    clean_app: None, clean_db: CardDatabase, button: str
+) -> None:
+    deck_id = new_card_deck(clean_db)
+    new = SIDE_FILLERS[0]
+    app = click_key(open_deck(deck_id), f"nc_add_{new}_{BRAVO_NAME}")
+    assert app.session_state[state.OPEN_MATCHUP] == BRAVO_NAME
+    editor = app.session_state[state.RULE_EDITOR]
+    (action,) = editor.draft.actions
+    assert [(row.key, row.count) for row in action.ins] == [(new, 1)]
+    assert action.outs == ()
+    # No flag while the hero rule is edited.
+    assert f"mu_nc_add_{new}" not in new_card_keys(app)
+    assert len(services.matchup_rules(deck_id, BRAVO_NAME).hero_rules) == 1
+    app = click(app, button)
+    saved = button == "Save rule"
+    assert len(services.matchup_rules(deck_id, BRAVO_NAME).hero_rules) == 1 + saved
+    assert (f"mu_nc_add_{new}" in new_card_keys(app)) is not saved
+    assert suggested_heroes(deck_id) == sorted(
+        [DORI_NAME] if saved else [BRAVO_NAME, DORI_NAME]
+    )

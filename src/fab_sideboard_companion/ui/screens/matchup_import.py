@@ -22,6 +22,8 @@ from fab_sideboard_companion.ui.screens.common import (
 )
 
 if TYPE_CHECKING:
+    from streamlit.delta_generator import DeltaGenerator
+
     from fab_sideboard_companion.changes.matchup_import import (
         HeroQuestion,
         StagedMatchupImport,
@@ -31,8 +33,8 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.ui.models import MatchupImportView, MatchupLine
 
 _PICK_INTRO = (
-    "These names are no single plain matchup. Pick one or more heroes (each gets "
-    "its own matchup with the same swaps) and the plan, or leave empty to skip."
+    "Pick one or more heroes for each name (each gets its own matchup with the "
+    "same swaps) and the plan it fills, or leave the heroes empty to skip it."
 )
 
 
@@ -74,22 +76,23 @@ def _hero_questions(staged: StagedMatchupImport, view: MatchupImportView) -> Non
             st.markdown(_line_md(line), unsafe_allow_html=True)
             if question.draft is not None and question.draft.warnings:
                 st.caption("with changes: " + label("; ".join(question.draft.warnings)))
-            st.multiselect(
+            hero_col, plan_col, name_col = st.columns([3, 2, 2])
+            hero_col.multiselect(
                 "Heroes",
                 options=list(staged.offered),
                 format_func=lambda key: label(key.name),
                 key=state.matchup_key("heroes", question.index),
                 placeholder="Choose heroes (empty: skip)",
-                label_visibility="collapsed",
             )
-            _plan_pick(question)
+            _plan_pick(question, plan_col, name_col)
             warning = view.warnings.get(question.index)
             if warning is not None:
                 st.warning(plain(warning))
 
 
-def _plan_pick(question: HeroQuestion) -> None:
-    plan_col, name_col = st.columns(2)
+def _plan_pick(
+    question: HeroQuestion, plan_col: DeltaGenerator, name_col: DeltaGenerator
+) -> None:
     kind = plan_col.selectbox(
         "Plan",
         list(PlanKind),

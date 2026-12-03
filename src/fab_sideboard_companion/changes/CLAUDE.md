@@ -37,6 +37,10 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
   rebuilt by `open_review`). Choices, fixes and the log are opaque to `store`. `open_review` recomputes everything: stored
   fixes run through `with_fixes` (fix, rerun `analyze` + `find_breaks` on both states, next; a fix with no matching break
   is ignored), then stored choices that no longer match (cause gone, Preserve not offered) are ignored, then `preserve`.
+  Open loadout picks (#127): a sync or edit whose new state needs a loadout choice (the old one doesn't) is stored
+  pending unanalyzed; `open_review` raises `LoadoutPickNeededError` (`LoadoutChoiceNeededError` stays the stored deck's),
+  `pending_pick` / `answer_pick` handle it. `changes/deck_edit.py`: `stage_edit` + `edited` (a moved card sets KEEP)
+  feed `submit_sync`.
   `Review.preserved` errors block `apply_review` (`ReviewIncompleteError`). A card-data update leaves the row; the next
   open re-stages it (`PendingUnreadableError` when cards no longer fit: `discard_pending`); any other deck change is
   `StaleSyncError`. `cause_ref` is a stored choice's key: changing its text orphans stored choices. `ui` calls `submit_sync` (#30).
@@ -75,14 +79,12 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
 - Split mode: a decklist registration pdf sync of an existing deck passes
   `keep_split=KEEP or (INFER and the decklist registration pdf has no matchups)` to `build_deck` (owner 2026-11-17;
   `split_mode` stays INFER, `split_label` says "kept from your saved split (the decklist registration pdf has no
-  matchups)"); a new deck infers (no matchups: everything in main) unless the review chose KEEP (`keep_split` stays False: it
-  builds like INFER and starts from the inferred split, `repo.set_pdf_split_mode` right after `create_deck`).
-  `stage_sync(..., split_mode=)` is that review choice: it replaces the stored mode for a stage with a PDF (ignored
-  without), `before.pdf_split_mode` stays the stored one for the stale check, `confirm_sync` saves it, and
-  `split_mode_change` / `deck_changes()` list the change for an existing deck. `StagedSync.split_mode` (None without a
-  PDF), `.pdf_has_matchups` and `.split_label` feed the review. KEEP gives only carry-over notes (dropped like a card
-  list txt sync's): no `UNUSED_SIDEBOARD`/`SIZE_MISMATCH` (owner decision 2026-11-13). The stale check compares
-  `pdf_split_mode` only for a stage with a PDF (`split_mode` set).
+  matchups)"). `StagedSync.other_split` (`SplitOption`) is the other mode's decklist, set only when it differs: the
+  review asks only then (#127). A new deck always infers (`split_mode=` ignored) and `confirm_sync` saves KEEP, with or
+  without a PDF. For an existing deck `stage_sync(..., split_mode=)` is the review's choice (ignored without a PDF),
+  `before.pdf_split_mode` stays the stored one for the stale check, `confirm_sync` saves it, and `split_mode_change` /
+  `deck_changes()` list the change. KEEP gives only carry-over notes (no `UNUSED_SIDEBOARD`/`SIZE_MISMATCH`, owner
+  decision 2026-11-13). The stale check compares `pdf_split_mode` only for a stage with a PDF (`split_mode` set).
 - `StagedSync.link_warning`: the review's WARNING when an existing deck's own link is replaced (owner
   2026-11-13); `deck_changes()` still lists the plain change line. The link rule moves nothing off other decks:
   `LinkChange` has no `taken_from` and no note.
@@ -95,7 +97,7 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
 - Sync rules: the review drops the importer's `NEW_CARD`/`COUNT_CHANGED` split notes (the diff repeats them).
   A registration-pdf-only sync never changes the Fabrary name or format; a hero change clears the stored loadout choice; a final decklist equal to
   the last approved one adds no version. A loadout choice must make `derive_default` equip exactly the chosen
-  items (non-empty, nothing dropped or ignored), and a `NeedsChoice` without a choice is refused.
+  items (non-empty, nothing dropped or ignored); a `NeedsChoice` without a choice is saved as open (#127).
 - Matchup import (`changes/matchup_import.py`): `stage_matchup_import` (saves nothing; plain data with the deck id)
   -> answers keyed by PDF index -> `confirm_matchup_import` (every check before the first write, never commits).
   Re-running never overwrites a matchup: a PDF matchup whose stripped name equals a stored

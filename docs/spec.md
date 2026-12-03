@@ -72,14 +72,14 @@ matchup's configuration is chosen from the main deck plus the sideboard.
 
 **Where the default loadout comes from.** Equipment and weapons in the main deck form the default loadout; those in the
 sideboard are sideboard equipment, and so are main-deck equipment and weapons that aren't in the default loadout, such
-as spare copies. The Default loadout section of the sync review is the only equipment control: the hands are one
-"Hands" row (a two-handed weapon, or up to two one-handed items, plus a quiver beside a bow), every equipment card and
-weapon of the deck is listed, and you move items between the slot rows and "Sideboard equipment" ("Wear" when it
-fits, otherwise the reason). Wearing a sideboard item moves one copy to the main deck; an item that stays in main but
-is taken off remains there as a spare. If the main deck holds more than the slots allow, the contested groups start
-empty and each must be worn or left empty (for the hands: no weapon or off-hand) before you can confirm, as long as
-something stays equipped. The worn set is stored as the deck's default-loadout choice when it differs from what the
-main equipment gives by itself.
+as spare copies. "Edit deck" on the deck page is the only equipment control: the hands are one "Hands" row (a
+two-handed weapon, or up to two one-handed items, plus a quiver beside a bow), every equipment card and weapon of the
+deck is listed, and you move items between the slot rows and "Sideboard equipment" ("Wear" when it fits, otherwise the
+reason). Wearing a sideboard item moves one copy to the main deck; an item that stays in main but is taken off remains
+there as a spare. If the main deck holds more than the slots allow, the contested groups start empty and each must be
+worn or left empty (for the hands: no weapon or off-hand), as long as something stays equipped. An open pick never
+holds up an import or a sync (see Deck import & sync). The worn set is stored as the deck's default-loadout choice
+when it differs from what the main equipment gives by itself.
 
 **Main-deck size is free.** Players build mains under 60 (add when siding), at exactly 60 (swap) or over 60 (trim when
 siding), so the main deck itself is never size-checked; only resolved matchup decks are.
@@ -91,7 +91,7 @@ decklist every time. Nothing stored points at a specific deck version, so nothin
 
 | Entity                 | What it holds                                                                                                                                                                                                                                                                             | Scope and notes                                                                                                                                                                                                                                                                                                                                                |
 |------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Deck                   | Its own id (its identity), name, one format, your hero, optional Fabrary link, Fabrary name (separate from your own name), last-modified time (any saved change; moving to new card data is not one), turn-order default, default-loadout choice (when the main deck holds more equipment than the slots allow), PDF split mode (infer the split again or keep it; default infer), current card-database version, match-deck statistic tags in your order | The Fabrary link is metadata: stored whenever a card list txt carries it, never asked for, not unique (several decks may share one, e.g. versions of one Fabrary deck); a sync can find the deck by it. The hero never changes on a sync. A new deck can copy state from an existing deck (for forks and copies), the statistic tags included. Deleting a deck (always confirmed) removes everything stored for it; its id is never given to another deck |
+| Deck                   | Its own id (its identity), name, one format, your hero, optional Fabrary link, Fabrary name (separate from your own name), last-modified time (any saved change; moving to new card data is not one), turn-order default, default-loadout choice (when the main deck holds more equipment than the slots allow), PDF split mode (which split a sync from a PDF preselects: Fabrary's, inferred, or your saved one; a new deck keeps yours), current card-database version, match-deck statistic tags in your order | The Fabrary link is metadata: stored whenever a card list txt carries it, never asked for, not unique (several decks may share one, e.g. versions of one Fabrary deck); a sync can find the deck by it. The hero never changes on a sync. A new deck can copy state from an existing deck (for forks and copies), the statistic tags included. Deleting a deck (always confirmed) removes everything stored for it; its id is never given to another deck |
 | Deck version           | The decklist by zone (main-deck cards, default loadout, sideboard cards, sideboard equipment and weapons, Demi-Heroes) with counts, import time                                                                                                                                           | One per approved sync                                                                                                                                                                                                                                                                                                                                          |
 | Card                   | Identified by name and pitch, or by name alone for cards without pitch; cost, power, defense, types, keywords, class/talent, Legendary, equipment zone or hand use, legality per format                                                                                                   | From the pinned card database, never edited by hand                                                                                                                                                                                                                                                                                                            |
 | Card tag               | Inferred tags and your role tags, including the `core` lock. Every tag keeps a ranked list of its cards                                                                                                                                                                                   | Per deck. New cards join the bottom of a ranking (several at once in alphabetical order)                                                                                                                                                                                                                                                                       |
@@ -200,25 +200,34 @@ only way in, for new decks and syncs alike (see Import target).
 * **Card list txt and decklist registration pdf together:** their decklists must agree. If they differ, the import stops and asks for new exports.
 * **Unknown cards:** a card missing from the pinned card database (for example from a set the pinned data doesn't have
   yet) fails the import with a clear message naming it. A card of a saved deck that leaves the card data later does
-  not block the deck: it shows as an Error (see Matchup lifecycle), and the next sync drops it, listed in its review.
+  not block the deck: it shows as an Error (see Matchup lifecycle), and the next sync or edit drops it, listing it first.
 
-1. **First import of a deck.** Give the card list txt, the decklist registration pdf, or both. With a PDF, the tool infers main vs
-   sideboard from its matchups (a card a matchup adds was in the sideboard; one that is only cut was in main; the
-   matchup sizes cross-check the result) and shows the split for you to confirm or correct. Without a PDF everything
-   starts in main. Then it offers the one-time matchup import (see below). Declining isn't final: the import stays
-   available in deck settings (with a PDF), and a later run only fills heroes that don't have a matchup yet.
-2. **Later syncs.** Re-paste the card list txt or drop a new decklist registration pdf on the Import Deck page and import it. The sync goes to
-   the deck with the same Fabrary link; otherwise you choose (see Import target). After a card list txt, the last approved
-   main/sideboard split carries over; new cards and changed counts are placed in the sync review (added copies go to
-   main; removed copies come out of the sideboard first, then main). After a decklist registration pdf, the deck's **PDF split mode**
-   decides: *infer* (the default) infers the split again from the PDF's matchups and proposes the differences as staged
-   changes for you to confirm (a PDF with no matchup pages keeps the last approved split, like *keep*, and the review
-   says why); *keep* keeps the last approved split exactly as a card list txt does, and the PDF's
-   matchups are only checked, not used for the split. You set the mode on the deck page; the review says which one was
-   used. A new deck infers, unless you choose *keep* in the review (it then starts from the inferred split). Changing the mode in a review applies right away there and is saved when you finish the review. Nothing changes until you finish the sync review (see Change handling); the approved
-   decklist then becomes a new deck version. Matchups are never re-imported: a re-dropped PDF's matchups serve only the
-   split inference. Moving a card between main and sideboard can also be done in the tool.
-3. **Change log.** Each approved sync records what changed (cards added, cut, moved between main and side, count
+1. **First import of a deck.** Give the card list txt, the decklist registration pdf, or both. The deck is created at
+   once, without a review, and opens on its Deck tab with a dismissible "About this import" box (the split line, split
+   notes, import warnings, what a copied plan brought, the import log). With a PDF, the tool infers main vs sideboard
+   from its matchups (a card a matchup adds was in the sideboard; one that is only cut was in main; the matchup sizes
+   cross-check the result). Without a PDF everything starts in main. A new deck's PDF split mode is *keep*. Then it
+   offers the one-time matchup import (see below). Declining isn't final: the import stays available in deck settings
+   (with a PDF), and a later run only fills heroes that don't have a matchup yet. A new deck whose default loadout
+   needs a pick is saved without it; you pick on the Deck tab, and matchups (the import offer too) wait for that.
+2. **Later syncs.** Re-paste the card list txt or drop a new decklist registration pdf on the Import Deck page and
+   import it. The sync goes to the deck with the same Fabrary link; otherwise you choose (see Import target). It has a
+   one-page review: deck fact changes, the split choice when needed, decklist changes, things to check, the import
+   log, Confirm and Cancel; no loadout and no card editor. After a card list txt, the last approved main/sideboard
+   split carries over; new cards and changed counts are placed (added copies go to main; removed copies come out of
+   the sideboard first, then main). After a decklist registration pdf the review asks **only when your saved split and
+   Fabrary's split (inferred from the matchups) give different decklists**: it lists just the cards placed differently
+   and each option's changes, with your last pick (the deck's **PDF split mode**) preselected; Confirm saves the pick.
+   It also asks when the preselected split changes nothing but the other would. A PDF with no matchup pages keeps your
+   saved split, and the review says so. Nothing is saved until you confirm (see Change handling); the approved
+   decklist then becomes a new deck version. A sync that leaves a default-loadout slot open is not held up: it is
+   stored as "Review pending" until you pick on the Deck tab. Matchups are never re-imported: a re-dropped PDF's
+   matchups serve only the split inference.
+3. **Editing a saved deck.** "Edit deck" on the Deck tab changes the default loadout and moves cards between main and
+   sideboard. Save works like a sync (a new version; matchups that change are reviewed first); moving a card sets the
+   PDF split mode to *keep*. Cards that left the card data are listed and dropped by Save. It is disabled while a
+   review is pending.
+4. **Change log.** Each approved sync records what changed (cards added, cut, moved between main and side, count
    changes), which matchups were affected with the choice taken for each cause, the fixes applied and the breaks left
    open. A card-database update (applied at once) adds an entry to every deck it moves. A pending review is stored per
    deck and survives restarts; a card-database update re-stages it against the new card data.
@@ -285,10 +294,10 @@ breakdown as a caption: **Decklist** (the total, no "of at most N"); **Main Card
 equipment and weapons, including spare copies the slots can't hold ("60 deck cards + 6 equipment"); **Sideboard
 Cards** = sideboard deck cards plus sideboard equipment and weapons plus Demi-Heroes, which always count on the
 sideboard side ("6 deck cards + 7 equipment cards + 1 Demi-Hero", the Demi-Hero part only when there are any). Main +
-Sideboard = Decklist. The sync review and the split editor show the same labels and captions. These are display counts
+Sideboard = Decklist. The split editor shows the same labels and captions. These are display counts
 only: the format checks (match deck sizes) are unchanged. Deck checks are information only until matchups (acknowledging
 is M2); the section, and each of its Errors / Warnings / Info groups, is hidden when it has nothing to say. The default
-loadout sits under the header and Deck settings, lists the hands first ("(2H)" for a two-handed weapon), and each
+loadout sits under the header, Deck settings and "Edit deck", lists the hands first ("(2H)" for a two-handed weapon), and each
 equipment card and weapon, there and in the decklist, gets a small one-color icon (game-icons.net, credited in the
 sidebar) taken from its card data: one per equipment type (head, chest, arms, legs, off-hand, quiver, perched
 companion, zone-less Modular, empty hands, unknown) and one per weapon subtype.
@@ -496,6 +505,11 @@ be Preserved. Rules naming the card show in the breaks table when the sync newly
 So Preserve's promise, that the causes you preserved don't change the deck, is enforced by the tool on every review, not
 just checked in tests. Freezing writes concrete rules, which is a deliberate compromise on "store intent"; afterwards,
 the suggestion engine offers to fold frozen rules back into tag rules where a pattern fits.
+
+**Open loadout picks.** When a sync or an edit leaves a default-loadout slot open (and the saved deck needed no pick),
+it is stored as pending without a review. The Deck tab offers the open slots' candidates and "Leave empty" (no card
+moves); after the pick, matchups that change go to Follow or Preserve, otherwise it applies at once. A saved deck that
+already needs a pick has nothing to compare against, so a sync of it applies at once.
 
 **Additions**
 
@@ -764,7 +778,7 @@ review arrives in M5.
 * \[ ] Which data does fablazing expose, and on what terms?
 * \[x] Does Fabrary's deck data mark which equipment and weapons are in the main deck (the default loadout)?
   The API has main and sideboard counts per card but no separate loadout marker (a main deck may hold two heads).
-  The exports merge main and sideboard, so the split is inferred from the PDF's matchups and confirmed by you;
+  The exports merge main and sideboard, so the split is inferred from the PDF's matchups and editable by you;
   an over-full main loadout goes through the default-loadout choice.
 
 ## Sources

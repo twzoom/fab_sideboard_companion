@@ -1,11 +1,15 @@
 """Tests for the equipment and weapon icons (``ui/icons.py``)."""
 
+import re
 from typing import TYPE_CHECKING
 
 import pytest
+from fontTools.pens.boundsPen import BoundsPen
+from fontTools.svgLib.path import parse_path
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.domain.icons import ART_DIR
 from fab_sideboard_companion.ui.icons import (
     EQUIPMENT_ICONS,
     ICONS,
@@ -19,6 +23,16 @@ from fab_sideboard_companion.ui.icons import (
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
+
+
+ART_FILE = re.compile(
+    r'<svg xmlns="http://www\.w3\.org/2000/svg" viewBox="0 0 16 16" fill="none" '
+    r'stroke="currentColor"\s+stroke-width="1\.3" stroke-linecap="round" '
+    r'stroke-linejoin="round">'
+    # A relative first move would shift once the paths are joined.
+    r'(?:\s*<path d="M[^"<>]*"/>)+\s*</svg>\s*'
+)
+"""The template of an art file: one color, one stroke, ``<path d>`` only."""
 
 
 @pytest.mark.parametrize(
@@ -88,6 +102,30 @@ def test_icon_sets() -> None:
         UNKNOWN,
     }
     assert len(WEAPON_ICONS) == 25
+
+
+def test_one_art_file_per_icon() -> None:
+    assert {file.stem for file in ART_DIR.iterdir()} == set(ICONS)
+    assert {file.suffix for file in ART_DIR.iterdir()} == {".svg"}
+
+
+@pytest.mark.parametrize("name", sorted(ICONS))
+def test_art_file_is_plain_line_art(name: str) -> None:
+    """Paths only, nothing the renderers would drop (they read just ``d``)."""
+    text = (ART_DIR / f"{name}.svg").read_text(encoding="utf-8")
+    assert ART_FILE.fullmatch(text)
+    assert ICONS[name] == " ".join(re.findall(r'd="([^"]*)"', text))
+
+
+@pytest.mark.parametrize("name", sorted(ICONS))
+def test_art_stays_on_the_canvas(name: str) -> None:
+    """Half the stroke is 0.65; the owner allows an invisible 0.05 beyond it."""
+    pen = BoundsPen(None)
+    parse_path(ICONS[name], pen)
+    assert pen.bounds is not None
+    left, top, right, bottom = pen.bounds
+    assert min(left, top) >= 0.6
+    assert max(right, bottom) <= 15.4
 
 
 @pytest.mark.slow

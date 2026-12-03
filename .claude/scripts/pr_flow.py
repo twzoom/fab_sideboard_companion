@@ -44,6 +44,7 @@ UI_VISIBLE = "fab-ui-check-visible"  # marker: `--visible` was passed once
 UI_PREFIXES = (
     "src/fab_sideboard_companion/ui/",
     "src/fab_sideboard_companion/pdf/",
+    "src/fab_sideboard_companion/domain/icon_art/",
     ".streamlit/",
 )
 UI_FILES = ("src/fab_sideboard_companion/domain/icons.py",)

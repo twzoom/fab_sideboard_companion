@@ -80,6 +80,7 @@ def call_index(fake: Fake, text: str) -> int:
         "src/fab_sideboard_companion/pdf/templates/a.html",
         ".streamlit/config.toml",
         "src/fab_sideboard_companion/domain/icons.py",
+        "src/fab_sideboard_companion/domain/icon_art/axe.svg",
     ],
 )
 def test_check_needed_for_ui_paths(root: Path, fake: Fake, path: str) -> None:

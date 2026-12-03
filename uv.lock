@@ -370,6 +370,7 @@ ui = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "fonttools" },
     { name = "hypothesis" },
     { name = "playwright" },
     { name = "prek" },
@@ -402,6 +403,7 @@ provides-extras = ["pdf", "ui"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "fonttools", specifier = ">=4.69.1" },
     { name = "hypothesis", specifier = ">=6.170.27" },
     { name = "playwright", specifier = ">=1.65.3" },
     { name = "prek", specifier = ">=0.6.0" },

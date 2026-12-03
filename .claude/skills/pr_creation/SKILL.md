@@ -30,7 +30,7 @@ the background: they can take over 10 minutes.
 ## Agent check
 
 Due when the branch changes anything under `src/fab_sideboard_companion/{ui,pdf}/` or `.streamlit/`, or
-`src/fab_sideboard_companion/domain/icons.py` (`ship` checks these paths itself), or when the issue's purpose is a
+`src/fab_sideboard_companion/domain/icons.py`, `domain/icon_art/` (`ship` checks these paths itself), or when the issue's purpose is a
 visible UI or printed change, whatever the paths: then pass `--visible` to `ship`. It is sticky for the worktree: every
 later head needs the check too.
 

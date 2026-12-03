@@ -500,8 +500,9 @@ them into its rules, and the other heroes with that tag get the new rule. Before
 matchup whose deck or loadout would change or that would get a new error or warning, with the Out and In lines, the
 match-deck size and the new flags. For each, you choose: accept the change, or keep the matchup as it is by switching
 the new rule (and any newly reached tag rule) off there. A hero with more copies swapped than the rule covers starts
-on keep. A hero where another of its rules (or the core lock) would still protect a swapped card keeps its rules and gets the new rule switched
-off. Nothing is saved before you apply, and a preview that no longer matches the deck is refused.
+on keep. A hero where another of its rules (or the core lock) would still protect a swapped card keeps its rules and
+gets the new rule switched off. Nothing is saved before you apply, and a preview that no longer matches the deck is
+refused.
 
 You can dismiss a suggestion for the current session; it also comes back when its pattern changes.
 

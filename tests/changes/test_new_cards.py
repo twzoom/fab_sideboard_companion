@@ -22,13 +22,14 @@ from fab_sideboard_companion.changes.sync_stage import stage_hero_change, stage_
 from fab_sideboard_companion.changes.sync_target import SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Choice, Pitch
+from fab_sideboard_companion.domain.enums import Choice, EquipZone, Pitch
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import (
     AddCut,
     HeroScope,
     Rule,
     TagSwap,
+    ZoneChange,
 )
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
@@ -58,6 +59,7 @@ TODAY = date(2026, 12, 3)
 OPPONENT = CardKey(GRAVY.name)
 FLARE = CardKey("Aether Flare", Pitch.RED)
 LIGHTNING = CardKey("Ball Lightning", Pitch.RED)
+HEAD = CardKey("Teklo Base Head")
 RULE_ID = "01968a2e-4c1d-7a3b-9f00-0123456789aa"
 
 
@@ -282,5 +284,42 @@ def test_hero_change_clears(session: Session, db: CardDatabase) -> None:
     staged = stage_hero_change(session, db, parsed, SyncTarget(deck_id))
 
     submit_sync(session, db, staged, today=TODAY)
+
+    assert recorded(session, deck_id) == []
+
+
+def sync_head(session: Session, db: CardDatabase, deck_id: int) -> Applied | Pending:
+    """Sync the test deck with ``HEAD`` added as sideboard equipment."""
+    arena = chr(10).join((f"1x {TALISHAR}", f"1x {HEAD}"))
+    staged = stage_sync(session, db, text_parsed(db, arena=arena), SyncTarget(deck_id))
+    final = DeckList(
+        DORINTHEA,
+        db,
+        main={SINK: 3, STEELBLADE: 2, HALA: 1, BLOOD: 2},
+        default_loadout={TALISHAR: 1},
+        side_equipment={HEAD: 1},
+    )
+    outcome = submit_sync(session, db, staged, Answers(decklist=final), today=TODAY)
+    session.commit()
+    return outcome
+
+
+def test_new_equipment_recorded(session: Session, db: CardDatabase) -> None:
+    deck_id = saved_deck(session, db)
+
+    assert isinstance(sync_head(session, db, deck_id), Applied)
+
+    assert recorded(session, deck_id) == [HEAD]
+
+
+def test_worn_equipment_not_recorded(session: Session, db: CardDatabase) -> None:
+    deck_id = saved_deck(session, db)
+    save_rule(session, deck_id, ZoneChange(zone=EquipZone.HEAD, item=HEAD))
+    assert isinstance(sync_head(session, db, deck_id), Pending)
+    review = open_review(session, db, deck_id, today=TODAY)
+    (effect,) = [e for e in review.analysis.causes if e.matchups]
+    choose(session, review, effect.cause, OPPONENT, Choice.FOLLOW)
+
+    apply_review(session, db, deck_id, today=TODAY)
 
     assert recorded(session, deck_id) == []

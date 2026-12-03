@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, TypedDict, Unpack
 import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.domain import hero_slots
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
@@ -28,12 +29,14 @@ from fab_sideboard_companion.engine.deck_resolution import DeckInputs, resolve_d
 from fab_sideboard_companion.engine.new_cards import new_card_matches
 from tests.factories import (
     FILLERS,
+    FUTURE,
     LOADOUT_BLADE_A,
     LOADOUT_BLADE_B,
     LOADOUT_CHEST,
     LOADOUT_HEAD,
     SIDE_FILLERS,
     SPARE_HEAD,
+    UNDATED,
     cc_legal_heroes,
     clean_card_db,
     clean_decklist,
@@ -192,10 +195,16 @@ def test_tag_swap_count(db: CardDatabase) -> None:
     tags = ranked()
 
     (one,) = matches(db, NEW, [rule(1, tag_swap(1))], tags)
-    capped = matches(db, NEW, [rule(1, AddCut(key=OTHER, delta=1))], tags)
+    # NEW joins below three other sideboard copies, so a swap of three never
+    # picks it; it has two sideboard copies itself.
+    others = roles((OTHER, "wall"), (FUTURE, "wall"), (UNDATED, "wall"), (CUT, "slow"))
+    others = others.sync_rankings({key: frozenset() for key in decklist(db).card_keys})
+    (capped,) = matches(
+        db, NEW, [rule(1, tag_swap(3))], others.add_role_tag(NEW, "wall")
+    )
 
     assert one.reasons[0].action == ConcreteSwap.of(ins={NEW: 1})
-    assert capped[0].reasons[0].action == ConcreteSwap.of(ins={NEW: 1})
+    assert capped.reasons[0].action == ConcreteSwap.of(ins={NEW: 2})
 
 
 @pytest.mark.parametrize(
@@ -358,3 +367,49 @@ def test_equipment_modular(db: CardDatabase) -> None:
 
     (reason,) = found.reasons
     assert reason.action == ModularChange(item=PLATE, wear=True, count=1)
+
+
+@pytest.mark.parametrize("second", [CardKey("Gone Blade"), LOADOUT_CHEST, SPARE_BLADE])
+def test_hands_the_decklist_cannot_supply(db: CardDatabase, second: CardKey) -> None:
+    # A card gone from the data, one that is no weapon, and the new item itself
+    # (one copy): the replaced setup is out, the new item alone remains.
+    tags = roles((SPARE_BLADE, "wall"), (LOADOUT_BLADE_A, "wall"))
+    hands = HandsChange(items=(LOADOUT_BLADE_A, second))
+    # The hero's own hands rule keeps the general one from wearing anything.
+    own = rule(2, HandsChange(items=(LOADOUT_BLADE_B,)), hero=BRAVO)
+
+    (found,) = matches(
+        db, SPARE_BLADE, [rule(1, hands), own], tags, decklist=decklist(db, blade=1)
+    )
+
+    assert found.reasons[0].action == HandsChange(items=(SPARE_BLADE,))
+
+
+def test_hands_nothing_fits(db: CardDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    full = decklist(db, blade=1)
+    monkeypatch.setattr(
+        hero_slots,
+        "HERO_SLOT_EXCEPTIONS",
+        {full.hero.name: hero_slots.SlotRules(weapons_allowed=False)},
+    )
+    # No weapon in the default loadout, which this hero could not hold either.
+    unarmed = DeckList(
+        full.hero,
+        db,
+        main=full.main,
+        side_cards=full.side_cards,
+        side_equipment=full.side_equipment,
+    )
+    tags = roles((SPARE_BLADE, "wall"), (LOADOUT_BLADE_A, "wall"))
+    hands = HandsChange(items=(LOADOUT_BLADE_A,))
+
+    assert matches(db, SPARE_BLADE, [rule(1, hands)], tags, decklist=unarmed) == ()
+
+
+def test_a_loadout_holding_the_item_is_not_suggested(db: CardDatabase) -> None:
+    # General rules: the hero-rule exclusion does not mask the held check.
+    tags = roles((SPARE_HEAD, "wall"), (LOADOUT_HEAD, "wall"))
+    worn = ZoneChange(zone=EquipZone.HEAD, item=SPARE_HEAD)
+    twin = ZoneChange(zone=EquipZone.HEAD, item=LOADOUT_HEAD)
+
+    assert matches(db, SPARE_HEAD, [rule(1, twin), rule(2, worn)], tags) == ()

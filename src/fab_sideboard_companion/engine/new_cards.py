@@ -18,6 +18,7 @@ dismissed for it, its deck or loadout already holds the card, or one of its hero
 rules (switched off or not) names the card.
 """
 
+from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
@@ -79,6 +80,8 @@ class _NewCard:
     copies: int
     equipment: bool
     hero: CardKey
+    equipment_pool: Counter[CardKey]
+    """Every equipment copy of the decklist."""
     tags: DeckTags
     cards: CardDatabase
 
@@ -121,11 +124,18 @@ def _deck_reason(rule: Rule, action: Action, new: _NewCard) -> Reason | None:
 
 
 def _hands(action: HandsChange, twin: CardKey, new: _NewCard) -> HandsChange | None:
-    """Return ``action`` with one ``twin`` replaced, else the new item alone."""
+    """Return ``action`` with one ``twin`` replaced, else the new item alone.
+
+    Only a setup the decklist can supply counts (the rule may name a card that
+    left it, or the new item once already), and that the hero can hold.
+    """
     items = list(action.items)
     items[items.index(twin)] = new.key
     for hands in (tuple(items), (new.key,)):
-        if not validate(Loadout(hands=hands), new.cards, new.hero):
+        # Supply first: ``validate`` raises on a card gone from the card data.
+        if Counter(hands) <= new.equipment_pool and not validate(
+            Loadout(hands=hands), new.cards, new.hero
+        ):
             return HandsChange(items=hands)
     return None
 
@@ -214,6 +224,7 @@ def new_card_matches(
     copies = deck_copies or decklist.side_equipment[key]
     if not copies:
         return ()
+    pool = decklist.default_loadout + decklist.side_equipment
     matches = []
     for result in results:
         matchup = result.matchup
@@ -226,7 +237,9 @@ def new_card_matches(
             or any(_names(rule, key) for rule in matchup.hero_rules(inputs.rules))
         ):
             continue
-        new = _NewCard(key, copies, not deck_copies, decklist.hero, result.tags, cards)
+        new = _NewCard(
+            key, copies, not deck_copies, decklist.hero, pool, result.tags, cards
+        )
         general, own = applicable_rules(inputs.rules, matchup, result.tags, cards)
         reasons = tuple(
             reason

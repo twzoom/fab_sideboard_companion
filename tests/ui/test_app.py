@@ -5134,3 +5134,16 @@ def test_new_card_add_rule(
     assert suggested_heroes(deck_id) == sorted(
         [DORI_NAME] if saved else [BRAVO_NAME, DORI_NAME]
     )
+
+
+@pytest.mark.parametrize("page", ["deck", "matchup"])
+def test_new_card_dismiss_after_the_deck_is_deleted(
+    clean_app: None, clean_db: CardDatabase, page: str
+) -> None:
+    deck_id = new_card_deck(clean_db)
+    new = SIDE_FILLERS[0]
+    on_page = page == "matchup"
+    app = open_page(deck_id) if on_page else open_deck(deck_id)
+    services.delete_deck(deck_id)
+    key = f"mu_nc_dismiss_{new}" if on_page else f"nc_dismiss_{new}"
+    click_key(app, key)  # asserts there is no exception

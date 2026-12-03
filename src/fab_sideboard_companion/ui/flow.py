@@ -24,6 +24,8 @@ from fab_sideboard_companion.ui import services, state, views
 from fab_sideboard_companion.ui.state import Flash, Page
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from fab_sideboard_companion.changes.matchup_import import StagedMatchupImport
     from fab_sideboard_companion.changes.sync_stage import StagedSync
     from fab_sideboard_companion.changes.sync_target import SyncTarget
@@ -31,6 +33,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import Format, PdfSplitMode
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.ui.import_box import ImportItem
     from fab_sideboard_companion.ui.models import DroppedFile, MatchupImportView
 
 
@@ -39,11 +42,11 @@ def _failed(error: ImportFailedError) -> None:
     state.go(Page.IMPORT)
 
 
-def read_exports(text: str | None, dropped: DroppedFile | None) -> None:
-    """Parse the inputs, then pick the target: a choice, or straight to the review."""
+def read_exports(items: Sequence[ImportItem]) -> None:
+    """Parse what the box holds, then pick the target: a choice, or the review."""
     state.drop_matchup_offer()
     try:
-        parsed = services.parse_inputs(text, dropped)
+        parsed = services.parse_items(items)
     except ImportFailedError as error:
         _failed(error)
         return
@@ -222,8 +225,9 @@ def discard_change_review(deck_id: int) -> None:
 
 
 def cancel() -> None:
-    """Drop the parsed exports and the stage; back to the open deck or the list."""
+    """Drop the parsed exports, the box and the stage; back to the open deck."""
     state.drop_flow()
+    state.drop_import_box()
     state.go(Page.HOME)
 
 

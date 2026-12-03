@@ -204,7 +204,7 @@ def _stale(message: str) -> None:
 def _stage_failed(message: str) -> None:
     st.title("Review the sync")
     st.error(plain(message))
-    if st.button("Back to the import box"):
+    if st.button("Back to Import Deck"):
         state.go(Page.IMPORT)
         st.rerun()
 

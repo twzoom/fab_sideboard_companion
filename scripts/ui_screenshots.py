@@ -82,6 +82,8 @@ UPLOADER = '[data-testid="stFileUploader"]'
 FILE_NAME = '[data-testid="stFileChipName"]'
 UPLOAD_SPINNER = '[data-testid="stFileChipIconSpinner"]'
 ERROR_ALERT = '[data-testid="stAlertContentError"]'
+DROP_BOX = ".drop-box"
+"""The zone of the Import Deck page's drop box (``ui/screens/drop_box.py``)."""
 DROPDOWN_OPTION = '[role="listbox"] [role="option"]'
 """The entries of an open selectbox or multiselect (only those scrolled to)."""
 OPTION_SCRIPT = """elements => elements.map(element => [
@@ -267,9 +269,9 @@ class ImportFixtureStep(_Step):
 
     do: Literal["import_fixture"]
     text: str | None = Field(default=None, min_length=1)
-    """The fixture whose content goes into the card list text field."""
+    """The card list txt fixture given to the drop box."""
     pdf: str | None = Field(default=None, min_length=1)
-    """The fixture given to the uploader."""
+    """The registration pdf fixture given to the drop box."""
     format: str | None = Field(default=None, min_length=1)
     """The option to pick when the app asks for the new deck's format."""
 
@@ -555,7 +557,7 @@ class Driver(Protocol):
         ...
 
     def upload(self, target: Target, path: Path) -> None:
-        """Give the uploader ``path`` and wait until it shows the file."""
+        """Give an uploader or the drop box ``path``; wait until it shows it."""
         ...
 
     def wait_for(self, target: Target, timeout: float) -> None:
@@ -699,14 +701,33 @@ class PlaywrightDriver:
         field.blur()
 
     def upload(self, target: Target, path: Path) -> None:
-        """Give the uploader ``path`` and wait until it shows the file."""
+        """Give an uploader or the drop box ``path``; wait until it shows it."""
         with driver_errors(str(target)):
+            matched = self._matches(target, "upload").first
+            matched.wait_for(state="visible")
+            if matched.locator(DROP_BOX).count():
+                self._give_box(matched, path)
+                return
             self._element(target, "upload").set_input_files(path)
             # A long name is shown shortened; the title holds it whole.
             titled = self._page.get_by_title(path.name, exact=True)
             shown = self._page.locator(FILE_NAME).and_(titled)
             shown.filter(visible=True).first.wait_for(state="visible")
             self._page.locator(UPLOAD_SPINNER).first.wait_for(state="hidden")
+
+    def _give_box(self, box: Locator, path: Path) -> None:
+        """Give the drop box ``path``; fail with its message if it refuses it.
+
+        The box lists no files itself: the app shows an item named after the
+        file, or an error naming it.
+        """
+        box.locator(INNER_CONTROLS["upload"]).set_input_files(path)
+        item = self._page.get_by_text(path.name, exact=True)
+        refused = self._page.locator(ERROR_ALERT).filter(has_text=path.name)
+        item.or_(refused).filter(visible=True).first.wait_for(state="visible")
+        shown = refused.filter(visible=True)
+        if shown.count():
+            raise DriverError("\n".join(shown.all_inner_texts()))
 
     def wait_for(self, target: Target, timeout: float) -> None:
         """Wait until the target is visible."""
@@ -902,25 +923,16 @@ def _import_fixture(
     step: ImportFixtureStep, driver: Driver, url: str, timeout: float
 ) -> None:
     """Create a deck from the step's fixtures, starting on the import box."""
-    read = Target("button", "Read exports")
-    if not driver.is_visible(read):
+    box = Target("key", "import_box")
+    run = Target("key", "import_run")
+    if not driver.is_visible(run):
         raise DriverError(NO_IMPORT_BOX)
-    if step.text is not None:
-        path = fixture_path(SCRIPT_DIR.parent, step.text)
-        try:
-            content = path.read_text(encoding="utf-8-sig")
-        except UnicodeDecodeError as error:
-            msg = f"the text fixture {step.text!r} is not text: {error}"
-            raise UsageError(msg) from error
-        driver.fill(Target("label", "Card list txt"), content)
+    for name in step.fixtures():
+        driver.upload(box, fixture_path(SCRIPT_DIR.parent, name))
         _settle(driver, url, timeout)
-    if step.pdf is not None:
-        path = fixture_path(SCRIPT_DIR.parent, step.pdf)
-        driver.upload(Target("key_prefix", "import_upload"), path)
-        _settle(driver, url, timeout)
-    if not driver.is_enabled(read):
-        raise _alert_failure(driver, "'Read exports' is disabled")
-    _press(driver, url, timeout, read)
+    if not driver.is_enabled(run):
+        raise _alert_failure(driver, "'Import' is disabled")
+    _press(driver, url, timeout, run)
     create = Target("button", "Create deck")
     if not driver.is_visible(create):
         _take_new_deck(driver, url, timeout, step.format)

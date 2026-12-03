@@ -41,8 +41,7 @@ def _start_import() -> None:
     state.drop_flow()
     state.drop_matchup_offer()
     state.drop_matchup_import()
-    state.put(state.IMPORT_TEXT, "")
-    state.put(state.UPLOAD_VERSION, int(str(state.get(state.UPLOAD_VERSION, 0))) + 1)
+    state.drop_import_box()
     state.go(Page.IMPORT)
 
 
@@ -54,7 +53,7 @@ def _open_picked() -> None:
 def _open_deck_gone() -> None:
     """Forget the open deck, deleted elsewhere (another tab), and the flow.
 
-    The page stays (the import box keeps its text); a dropped choice or review
+    The page stays (the Import Deck box keeps its items); a dropped choice or review
     falls back to the home page.
     """
     state.drop_flow()
@@ -69,7 +68,7 @@ def draw() -> None:
     with st.sidebar:
         st.markdown("### FaB Sideboard Companion")
         st.button(
-            "Import or sync a deck",
+            "Import Deck",
             type="primary",
             width="stretch",
             on_click=_start_import,

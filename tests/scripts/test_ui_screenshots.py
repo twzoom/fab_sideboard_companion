@@ -822,6 +822,26 @@ class FakeSpinner:
         self.waited.append(state)
 
 
+class FakeUploader:
+    """A matched uploader: no drop box inside."""
+
+    @property
+    def first(self) -> FakeUploader:
+        """Return the only match."""
+        return self
+
+    def wait_for(self, *, state: str) -> None:
+        """Be visible."""
+
+    def locator(self, selector: str) -> FakeUploader:
+        """Look inside."""
+        return self
+
+    def count(self) -> int:
+        """Find no drop box."""
+        return 0
+
+
 class FakeUploadPage(FakePage):
     """A page showing the chips of uploaded files."""
 
@@ -858,6 +878,7 @@ class FakeUploadPage(FakePage):
 def upload(monkeypatch: pytest.MonkeyPatch, page: FakeUploadPage, path: Path) -> None:
     driver = ui_screenshots.PlaywrightDriver(cast("Any", page), 1)
     monkeypatch.setattr(driver, "_element", lambda *_args: page)
+    monkeypatch.setattr(driver, "_matches", lambda *_args: FakeUploader())
     driver.upload(target("label", "Drop"), path)
 
 
@@ -877,6 +898,102 @@ def test_upload_ignores_a_chip_of_another_file(
     page = FakeUploadPage(("old_deck1.pdf", "old_deck1.pdf"))
     with pytest.raises(ui_screenshots.DriverError, match="Timeout"):
         upload(monkeypatch, page, Path("deck1.pdf"))
+
+
+class FakeNames:
+    """The visible texts a drop box page shows, matched as a locator does."""
+
+    def __init__(self, texts: list[str]) -> None:
+        """Match ``texts``."""
+        self.texts = texts
+
+    def or_(self, other: FakeNames) -> FakeNames:
+        """Match either."""
+        return FakeNames([*self.texts, *other.texts])
+
+    def filter(self, *, visible: bool = True, has_text: str | None = None) -> FakeNames:
+        """Keep the texts holding ``has_text``; every text is visible."""
+        if has_text is None:
+            return self
+        return FakeNames([text for text in self.texts if has_text in text])
+
+    @property
+    def first(self) -> FakeNames:
+        """Wait on the matches themselves."""
+        return self
+
+    def wait_for(self, *, state: str) -> None:
+        """Time out when nothing matches."""
+        if not self.texts:
+            msg = "Timeout 1000ms exceeded."
+            raise ui_screenshots.PlaywrightError(msg)
+
+    def count(self) -> int:
+        """Count the matches."""
+        return len(self.texts)
+
+    def all_inner_texts(self) -> list[str]:
+        """Return the matches."""
+        return self.texts
+
+
+class FakeBoxPage(FakePage):
+    """A page with the drop box: it names items, or alerts about a file."""
+
+    def __init__(self, items: list[str], alerts: list[str]) -> None:
+        """Show ``items`` and ``alerts`` after a file is given."""
+        super().__init__()
+        self.items = items
+        self.alerts = alerts
+        self.given: list[Path] = []
+
+    def locator(self, selector: str) -> FakeBoxPage | FakeNames:
+        """Return the alerts, or itself as the box and its parts."""
+        if selector == ui_screenshots.ERROR_ALERT:
+            return FakeNames(self.alerts)
+        return self
+
+    def get_by_text(self, text: str, *, exact: bool = False) -> FakeNames:
+        """Return the items named ``text``."""
+        return FakeNames([item for item in self.items if item == text])
+
+    def count(self) -> int:
+        """Say the box has its zone."""
+        return 1
+
+    def wait_for(self, *, state: str) -> None:
+        """Be visible."""
+
+    @property
+    def first(self) -> FakeBoxPage:
+        """Return the only box."""
+        return self
+
+    def set_input_files(self, path: Path) -> None:
+        """Record the file given to the box."""
+        self.given.append(path)
+
+
+def give_box(monkeypatch: pytest.MonkeyPatch, page: FakeBoxPage, path: Path) -> None:
+    driver = ui_screenshots.PlaywrightDriver(cast("Any", page), 1)
+    monkeypatch.setattr(driver, "_matches", lambda *_args: page)
+    driver.upload(target("key", "import_box"), path)
+
+
+def test_upload_to_the_drop_box_waits_for_the_item(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = FakeBoxPage(["deck1.pdf"], [])
+    give_box(monkeypatch, page, Path("deck1.pdf"))
+    assert page.given == [Path("deck1.pdf")]
+
+
+def test_upload_to_the_drop_box_fails_with_its_refusal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = FakeBoxPage([], ["deck1.pdf is empty."])
+    with pytest.raises(ui_screenshots.DriverError, match="is empty"):
+        give_box(monkeypatch, page, Path("deck1.pdf"))
 
 
 def settle(monkeypatch: pytest.MonkeyPatch, page: FakePage) -> None:
@@ -1070,13 +1187,15 @@ class ImportDriver(FakeDriver):
 
     def _shown(self) -> set[tuple[str, str]]:
         buttons = {
-            "import": ["Read exports"],
+            "import": [],
             "create_button": ["Create a new deck"],
             "import_button": ["Import as a new deck"],
             "radio": ["Continue"],
             "review": ["Create deck"],
         }
         shown = {("button", name) for name in buttons.get(self.screen, [])}
+        if self.screen == "import":
+            shown.add(("key", "import_run"))
         if self.screen == "radio":
             shown.add(("text", "Create a new deck"))
         if self.dropdown and self.screen in ("create_button", "radio"):
@@ -1097,7 +1216,7 @@ class ImportDriver(FakeDriver):
         value = cast("Any", target).value
         if value == "Create deck" and self.pending:
             return False
-        if value == "Read exports" and self.read_disabled:
+        if value == "import_run" and self.read_disabled:
             return False
         return self.is_visible(target)
 
@@ -1111,7 +1230,7 @@ class ImportDriver(FakeDriver):
         """Move on as the app would."""
         super().click(target, nth)
         match cast("Any", target).value:
-            case "Read exports":
+            case "import_run":
                 self.screen = self.after_read
                 self.alert = "" if self.create_fails else self.review_alert
             case "Create a new deck" if self.screen == "radio":
@@ -1164,6 +1283,10 @@ def clicked(name: str, nth: int = 0) -> tuple[str, object, int]:
     return ("click", target("button", name), nth)
 
 
+def imported() -> tuple[str, object, int]:
+    return ("click", target("key", "import_run"), 0)
+
+
 def picked(row: str, nth: int) -> tuple[str, object, int]:
     return ("click", target("key_prefix", f"pick_{row}_"), nth)
 
@@ -1172,13 +1295,9 @@ def test_import_fixture_sequence(import_fixtures: Path, tmp_path: Path) -> None:
     driver = ImportDriver(pending={"Head": [True, True], "modular": [True]})
     run(driver, tmp_path, {**IMPORT, "pdf": "deck1.pdf"})
     assert driver.actions() == [
-        ("fill", target("label", "Card list txt"), "line one\nline two\n"),
-        (
-            "upload",
-            target("key_prefix", "import_upload"),
-            import_fixtures / "deck1.pdf",
-        ),
-        clicked("Read exports"),
+        ("upload", target("key", "import_box"), import_fixtures / "deck1.txt"),
+        ("upload", target("key", "import_box"), import_fixtures / "deck1.pdf"),
+        imported(),
         picked("Head", 0),
         picked("modular", 0),
         clicked("Create deck"),
@@ -1320,7 +1439,7 @@ def test_import_fixture_fails_on_the_way(
 
 
 @pytest.mark.parametrize("alert", ["", "The file is too big."])
-def test_import_fixture_read_exports_disabled(
+def test_import_fixture_import_disabled(
     import_fixtures: Path, tmp_path: Path, alert: str
 ) -> None:
     driver = ImportDriver()
@@ -1328,9 +1447,9 @@ def test_import_fixture_read_exports_disabled(
     driver.alert = alert
     with pytest.raises(ui_screenshots.RunError) as error:
         run(driver, tmp_path, IMPORT)
-    message = alert or "'Read exports' is disabled"
+    message = alert or "'Import' is disabled"
     assert str(error.value) == f"step 1 (import_fixture): {message}"
-    assert clicked("Read exports") not in driver.actions()
+    assert imported() not in driver.actions()
 
 
 @pytest.mark.parametrize(
@@ -1346,18 +1465,6 @@ def test_import_fixture_no_deck_page(
         run(driver, tmp_path, IMPORT)
     assert str(error.value) == f"step 1 (import_fixture): {message}"
     assert driver.actions()[-1] == clicked("Create deck")
-
-
-def test_import_fixture_text_fixture_must_be_text(
-    import_fixtures: Path, tmp_path: Path
-) -> None:
-    driver = ImportDriver()
-    with pytest.raises(ui_screenshots.RunError) as error:
-        run(driver, tmp_path, {"do": "import_fixture", "text": "binary.pdf"})
-    assert str(error.value).startswith(
-        "step 1 (import_fixture): the text fixture 'binary.pdf' is not text:"
-    )
-    assert driver.actions() == []
 
 
 def test_import_fixture_fails_outside_import_box(

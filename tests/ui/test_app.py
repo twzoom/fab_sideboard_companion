@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from fab_sideboard_companion.cards import database, overrides
@@ -53,7 +54,7 @@ from fab_sideboard_companion.domain.pitch_warning import (
 from fab_sideboard_companion.domain.rules import GENERAL, AddCut, Condition, Rule
 from fab_sideboard_companion.domain.tags import GO_FIRST
 from fab_sideboard_companion.engine.suggestions import SharedOpponentTag
-from fab_sideboard_companion.importers import ParsedExports
+from fab_sideboard_companion.importers import InputKind, ParsedExports
 from fab_sideboard_companion.importers.fabrary.pdf import (
     FabraryMatchup,
     FabraryPdfExport,
@@ -80,9 +81,11 @@ from fab_sideboard_companion.ui.card_update_views import (
     FetchOutcome,
     FetchStatus,
 )
+from fab_sideboard_companion.ui.import_box import ImportItem
+from fab_sideboard_companion.ui.markup import label, line_label
 from fab_sideboard_companion.ui.models import DroppedFile, WornState
 from fab_sideboard_companion.ui.screens import deck as deck_screen
-from fab_sideboard_companion.ui.screens import importing, loadout
+from fab_sideboard_companion.ui.screens import drop_box, loadout
 from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
 from tests.changes.test_review import submit_moved, three_plans
 from tests.factories import (
@@ -142,14 +145,31 @@ def click(app: AppTest, label: str) -> AppTest:
 
 
 def read_text(app: AppTest, name: str) -> AppTest:
-    """Paste a fixture card list txt into the import box and read it."""
+    """Paste a fixture card list txt into the Import Deck box and import it."""
     return paste_text(app, (FABRARY / name).read_text(encoding="utf-8"))
 
 
+def pasted(text: str) -> ImportItem:
+    """Return the box's item for a pasted card list txt."""
+    return ImportItem(InputKind.TEXT, None, len(text.encode()), text)
+
+
+def dropped_pdf(name: str, data: bytes) -> ImportItem:
+    """Return the box's item for a dropped registration pdf."""
+    return ImportItem(InputKind.PDF, name, len(data), data)
+
+
+def fill_box(app: AppTest, *items: ImportItem) -> AppTest:
+    """Put items in the Import Deck box (AppTest can't drive the component)."""
+    app.session_state[state.IMPORT_ITEMS] = items
+    app.run()
+    assert not app.exception, app.exception
+    return app
+
+
 def paste_text(app: AppTest, text: str) -> AppTest:
-    """Paste a card list txt into the import box and read it."""
-    app.text_area(key=state.IMPORT_TEXT).input(text).run()
-    return click(app, "Read exports")
+    """Paste a card list txt into the Import Deck box and import it."""
+    return click(fill_box(app, pasted(text)), "Import")
 
 
 # --- Startup errors (no card data needed) -----------------------------------------
@@ -311,9 +331,9 @@ def test_unwritable_temp_folder_shows_a_test_db_error(
 @pytest.mark.slow
 def test_starts_on_an_empty_database(pinned_card_db: CardDatabase) -> None:
     app = start()
-    assert [s.value for s in app.subheader] == ["Import your first deck"]
+    assert [t.value for t in app.title] == ["Import Deck"]
     assert [b.label for b in app.sidebar.button] == [
-        "Import or sync a deck",
+        "Import Deck",
         "Update card data",
         "Hero nicknames",
     ]
@@ -360,19 +380,16 @@ def test_text_import_with_loadout_pick_resync_and_delete(
     confirm.click().run()
     assert not app.exception, app.exception
     assert app.success[0].value == "Deleted Finalizing Deck."
-    assert [s.value for s in app.subheader] == ["Import your first deck"]
+    assert [t.value for t in app.title] == ["Import Deck"]
 
 
 @pytest.mark.slow
-def test_text_and_pdf_import(
-    pinned_card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """AppTest can't drop a file: the uploader's reader is replaced."""
+def test_text_and_pdf_import(pinned_card_db: CardDatabase) -> None:
+    """Both exports in the box (AppTest can't drive the component)."""
     data = (FABRARY / "deck1.pdf").read_bytes()
-    monkeypatch.setattr(
-        importing, "dropped", lambda: DroppedFile("deck1.pdf", len(data), data)
-    )
-    app = read_text(start(), "deck1.txt")
+    text = (FABRARY / "deck1.txt").read_text(encoding="utf-8")
+    app = fill_box(start(), pasted(text), dropped_pdf("deck1.pdf", data))
+    app = click(app, "Import")
     assert [t.value for t in app.title] == ["Review the new deck"]
     assert "Split: inferred from Fabrary's matchups" in [
         m.value.strip("*") for m in app.markdown
@@ -420,7 +437,7 @@ def test_import_failure_lists_the_problems(pinned_card_db: CardDatabase) -> None
     assert body.startswith("**The card list txt can't be imported:**")
     assert "line 6: unknown card: Boneseer Skullcrown" in body
     assert [e.label for e in app.main.expander] == ["Show all 9 problems"]
-    assert [t.value for t in app.title] == ["Import or sync a deck"]
+    assert [t.value for t in app.title] == ["Import Deck"]
 
 
 @pytest.mark.slow
@@ -449,11 +466,8 @@ def test_pdf_only_choice_then_stale_stage_again(
     app = create_cindra()
     deck_id = state.OPEN_DECK
     data = (FABRARY / "cindra_overflow.pdf").read_bytes()
-    monkeypatch.setattr(
-        importing, "dropped", lambda: DroppedFile("c.pdf", len(data), data)
-    )
     app.sidebar.button[0].click().run()
-    app = click(app, "Read exports")
+    app = click(fill_box(app, dropped_pdf("c.pdf", data)), "Import")
     assert [t.value for t in app.title] == ["Where should this export go?"]
     where = app.main.radio[0]
     assert where.value == "Sync into an existing deck"  # the open deck preselects
@@ -484,9 +498,8 @@ def sample_app(monkeypatch: pytest.MonkeyPatch, db: CardDatabase) -> None:
 
 
 def paste(app: AppTest, text: str) -> AppTest:
-    """Paste ``text`` into the import box and read it."""
-    app.text_area(key=state.IMPORT_TEXT).input(text).run()
-    return click(app, "Read exports")
+    """Paste ``text`` into the Import Deck box and import it."""
+    return paste_text(app, text)
 
 
 def saved_deck(text: str) -> int:
@@ -697,16 +710,77 @@ def test_your_edit_tag_ends_with_the_flow(
     assert not any("your edit" in m.value for m in app.markdown)
 
 
-def test_two_megabyte_drop_is_refused_in_the_box(
-    sample_app: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    big = DroppedFile("scan.pdf", 3 * 1024 * 1024, b"")
-    monkeypatch.setattr(importing, "dropped", lambda: big)
+def drive_box(monkeypatch: pytest.MonkeyPatch, *sent: object) -> None:
+    """Replace the drop box: each click on "Send" delivers the next payload."""
+    payloads = iter(sent)
+
+    def mount(*, filled: bool, on_added: Callable[[], None]) -> None:
+        st.button("Send", key="fake_box", on_click=on_added, help=str(filled))
+
+    monkeypatch.setattr(drop_box, "mount", mount)
+    monkeypatch.setattr(drop_box, "added", lambda: next(payloads))
+
+
+def test_drop_box_callback(sample_app: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    big = {"name": "scan.pdf", "size": 3 * 1024 * 1024, "data": None}
+    drive_box(monkeypatch, [big], [{"text": "Name: x", "size": 7}])
     app = start()
-    assert "scan.pdf is 3.0 MB" in app.error[0].value
-    assert "at most 2 MB" in app.error[0].value
-    read = next(b for b in app.main.button if b.label == "Read exports")
-    assert read.disabled
+    assert app.button(key="import_run").disabled
+    app.button(key="fake_box").click().run()
+    assert app.error[0].value.startswith("scan.pdf is 3.0 MB")
+    assert app.button(key="import_run").disabled
+    app.button(key="fake_box").click().run()
+    assert not app.error
+    assert not app.button(key="import_run").disabled
+    assert app.session_state[state.IMPORT_ITEMS] == (pasted("Name: x"),)
+
+
+def test_import_page_lists_and_removes_items(sample_app: None) -> None:
+    app = start()
+    assert [t.value for t in app.title] == ["Import Deck"]
+    assert [b.label for b in app.main.button] == ["Import"]
+    assert app.button(key="import_run").disabled
+    assert "Nothing is saved until you confirm the review." in [
+        c.value for c in app.caption
+    ]
+    item = ImportItem(InputKind.PDF, "**a** :red[x].pdf", 2048, b"%PDF-")
+    app = fill_box(app, pasted("- Name: x\nmore"), item)
+    shown = [m.value for m in app.main.markdown]
+    assert "**Pasted text** · 2 lines" in shown
+    assert f"**{label('**a** :red[x].pdf')}** · PDF · 2 KB" in shown
+    assert line_label("- Name: x") in [c.value for c in app.caption]
+    app = click_key(app, "import_remove_text")
+    assert app.session_state[state.IMPORT_ITEMS] == (item,)
+
+
+def test_box_survives_a_failed_first_import(sample_app: None) -> None:
+    app = paste(start(), "not a card list")
+    assert app.error
+    assert [i.data for i in app.session_state[state.IMPORT_ITEMS]] == [
+        "not a card list"
+    ]
+    # Still the first run: no deck to go back to.
+    assert [b.label for b in app.main.button if b.label == "Cancel"] == []
+
+
+def test_box_is_emptied_by_leaving_the_import(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    unlinked = text_export(name="Other").split("\nSee the full")[0]
+    for leave in ("Cancel", "sidebar", "open", "confirm"):
+        app = fill_box(import_page(), pasted(unlinked))
+        if leave == "Cancel":
+            app = click(app, "Cancel")
+        elif leave == "sidebar":
+            app.sidebar.button[0].click().run()
+        elif leave == "open":
+            app.sidebar.radio(key=state.DECK_RADIO).set_value(deck_id).run()
+        else:
+            app = click(app, "Import")
+            app.main.radio[0].set_value("Create a new deck").run()
+            app = click(click(app, "Continue"), "Create deck")
+        assert state.IMPORT_ITEMS not in app.session_state, leave
 
 
 def test_test_db_mode(
@@ -728,7 +802,7 @@ def test_test_db_mode(
     banner = app.warning[0].value
     assert banner.startswith(f"**{TEST_DB_BANNER}**")
     assert test_file.name in banner
-    assert [s.value for s in app.subheader] == ["Import your first deck"]
+    assert [t.value for t in app.title] == ["Import Deck"]
     app = click(paste(app, text_export()), "Create deck")
     assert app.success[0].value == "Created Test deck."
     # Reruns and a new session (another tab) of this process share the file.
@@ -1188,7 +1262,7 @@ def pdf_only(
     hero: str = "Dorinthea Ironsong",
     options: tuple[Format, ...] = (Format.CC, Format.LL),
 ) -> None:
-    """Make the next "Read exports" read a decklist registration pdf of the sample deck."""
+    """Make the next "Import" read a decklist registration pdf of the sample deck."""
     lines = tuple(
         PdfCardLine(name=name, count=count, column=column, page=1, line=number)
         for number, (count, name, column) in enumerate(sheet or PDF_SHEET, start=1)
@@ -1202,7 +1276,7 @@ def pdf_only(
         format=None,
         format_options=options,
     )
-    monkeypatch.setattr(services, "parse_inputs", lambda _text, _file: parsed)
+    monkeypatch.setattr(services, "parse_items", lambda _items: parsed)
 
 
 def new_pdf_review(monkeypatch: pytest.MonkeyPatch) -> AppTest:
@@ -1275,14 +1349,9 @@ def format_line(app: AppTest) -> str:
 
 
 @pytest.mark.slow
-def test_pdf_only_new_deck_asks_for_the_format(
-    pinned_card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_pdf_only_new_deck_asks_for_the_format(pinned_card_db: CardDatabase) -> None:
     data = (FABRARY / "deck1.pdf").read_bytes()
-    monkeypatch.setattr(
-        importing, "dropped", lambda: DroppedFile("deck1.pdf", len(data), data)
-    )
-    app = click(import_page(), "Read exports")
+    app = click(fill_box(import_page(), dropped_pdf("deck1.pdf", data)), "Import")
     assert [t.value for t in app.title] == ["Where should this export go?"]
     assert "**Format:** choose below" in format_line(app)
     assert [i.value for i in app.info] == [NO_SAVED_DECK.format("Zyggy Starlight")]
@@ -1641,6 +1710,7 @@ def pdf_with(*matchups: FabraryMatchup, spares: bool = False) -> ParsedExports:
 
 def read_pdf(monkeypatch: pytest.MonkeyPatch, parsed: ParsedExports) -> None:
     """Make the import read ``parsed`` as the dropped decklist registration pdf."""
+    monkeypatch.setattr(services, "parse_items", lambda _items: parsed)
     monkeypatch.setattr(services, "parse_inputs", lambda _text, _file: parsed)
 
 
@@ -2897,13 +2967,12 @@ def test_nickname_back_returns_to_matchup_page(
 def test_nickname_back_keeps_pasted_text(
     clean_app: None, clean_db: CardDatabase
 ) -> None:
-    app = import_page()
-    app.text_area(key=state.IMPORT_TEXT).input("Name: kept").run()
+    app = fill_box(import_page(), pasted("Name: kept"))
     open_nickname_page(app)
     app.run()
     click_key(app, "nick_back")
     assert app.session_state[state.PAGE] == state.Page.IMPORT
-    assert app.text_area(key=state.IMPORT_TEXT).value == "Name: kept"
+    assert app.session_state[state.IMPORT_ITEMS] == (pasted("Name: kept"),)
 
 
 def test_nickname_back_keeps_target_page_picks(
@@ -2927,9 +2996,7 @@ def test_nickname_back_keeps_target_page_picks(
     assert app.main.radio[0].value == "Create a new deck"
     # A new read starts from the preselection again.
     app = click(app, "Cancel")
-    next(
-        b for b in app.sidebar.button if b.label == "Import or sync a deck"
-    ).click().run()
+    next(b for b in app.sidebar.button if b.label == "Import Deck").click().run()
     app = paste(app, text_export(name="Fabrary version"))
     assert app.main.radio[0].value == "Sync into an existing deck"
     assert app.main.selectbox(key=state.CHOICE_DECK).value == newer

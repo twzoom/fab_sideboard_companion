@@ -24,14 +24,14 @@ impersonating the website.
   Card list txt carries it, never asked for, not unique: several decks may share a link (versions of one
   Fabrary deck). The card list txt's name is stored as the deck's Fabrary name; the deck's own name starts as it
   and a sync never changes the own name.
-- One import box takes a card list txt, a decklist registration pdf, or both, told apart by content. Either export alone is enough.
+- One box (the "Import Deck" page) takes a card list txt, a decklist registration pdf, or both, told apart by content. Either export alone is enough.
   Decklist registration pdf only: the deck name defaults to the hero's name. A sync keeps the deck's format. A new
   deck takes the one format the hero is legal in, ignoring bans (`hero_formats`; a SAGE-banned hero maps to SAGE, a
   Living Legend to LL); a hero legal in several formats (CC and LL) or in none leaves the format open, and the user
   picks it from `format_options` (the legal ones, else every format). The "white or red" column and cut names are
   resolved with card data (see below).
 - Card list txt and decklist registration pdf together whose decklists differ (`compare_decklists`): the import stops and asks for new exports.
-- Import target (the import box is the only entry point; the open deck never decides): exactly one saved deck
+- Import target (the Import Deck page is the only entry point; the open deck never decides): exactly one saved deck
   with the export's hero holding the export's link is synced without asking; with two or more, the user chooses
   among them (most recently modified first and preselected). A link held only by decks with another hero (a sync
   never changes the hero): the only answer offered is a new deck, which takes the link; nothing saved: a new deck;

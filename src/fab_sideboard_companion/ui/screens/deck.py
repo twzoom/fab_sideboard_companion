@@ -423,6 +423,8 @@ def draw_deck(deck_id: int) -> None:
         f"default: {turn} · card data {label(view.card_db_version)} · "
         f"last modified {label(view.modified)}"
     )
+    if view.review_pending and state.deck_edit() is not None:
+        state.drop_deck_edit()  # a change arrived under the open editor
     pick = services.pending_pick(view.deck_id) if view.review_pending else None
     _review_banner(pending=view.review_pending, pick=pick is not None)
     _import_notes(view.deck_id)

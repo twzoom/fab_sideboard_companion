@@ -10,6 +10,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+from collections import Counter
 from contextlib import closing
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -29,7 +30,7 @@ from fab_sideboard_companion.changes.matchup_import import (
     StaleMatchupImportError,
 )
 from fab_sideboard_companion.changes.sync_stage import SyncError
-from fab_sideboard_companion.changes.sync_target import NEW_DECK
+from fab_sideboard_companion.changes.sync_target import NEW_DECK, SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import (
@@ -69,6 +70,7 @@ from fab_sideboard_companion.pdf.settings import (
 )
 from fab_sideboard_companion.store import new_cards, plans, repo, resolution
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
+from fab_sideboard_companion.store.models import decode_choice
 from fab_sideboard_companion.ui import (
     export_views,
     icons,
@@ -485,7 +487,7 @@ def test_pdf_only_choice_then_stale_stage_again(
     app = click(app, "Confirm sync")
     assert "changed since this sync was staged" in app.error[0].value
     app = click(app, "Stage again")
-    app = click(app, "Done" if app.success else "Confirm sync")
+    app = click(app, "Confirm sync")
     assert app.success[0].value.startswith("Synced Finalizing Deck")
 
 
@@ -1583,15 +1585,19 @@ def test_no_changes_review_import_log_not_empty(
     assert any("Sink Below" in m.value for m in log.markdown)
 
 
+@pytest.mark.parametrize("mode", list(PdfSplitMode))
 def test_sync_review_no_matchups_caption(
-    sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+    sample_app: None,
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+    mode: PdfSplitMode,
 ) -> None:
     fewer = [
         (2, name, col) if name == "Sink Below" else (n, name, col)
         for n, name, col in PDF_SHEET
     ]
     deck_id = saved_deck(text_export())
-    services.set_pdf_split_mode(deck_id, PdfSplitMode.INFER)
+    services.set_pdf_split_mode(deck_id, mode)
     app = open_deck(deck_id)
     pdf_only(monkeypatch, fewer)
     app.sidebar.button[0].click().run()
@@ -5536,3 +5542,98 @@ def test_new_deck_failure_page(
     assert [e.value for e in app.error] == ["the disk is full"]
     app = click(app, "Back to Import Deck")
     assert [t.value for t in app.title] == ["Import Deck"]
+
+
+def test_pick_takes_a_second_item_of_the_group(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export())
+    app = open_deck(deck_id)
+    app.sidebar.button[0].click().run()
+    arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Arcane Lantern"
+    app = click(paste(app, text_export(arena=arena)), "Confirm sync")
+    app = click_key(app, "pick_hands_Parry Blade")
+    assert keys(app, "Arcane Lantern") == ["pick_hands_Arcane Lantern"]
+    app = click_key(app, "pick_hands_Arcane Lantern")
+    assert "pick_hands_Parry Blade" not in {b.key for b in app.main.button}
+    click_key(app, "cr_pick_save")
+    assert stored_choice(deck_id) == Counter({PARRY: 1, LANTERN: 1})
+
+
+def stored_choice(deck_id: int) -> Counter[CardKey] | None:
+    """Return the deck's stored default-loadout choice."""
+    with get_session(get_engine(services.db_path())) as session:
+        return decode_choice(repo.get_deck(session, deck_id).default_loadout_choice)
+
+
+CHOSEN_ARENA = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Arcane Lantern"
+
+
+@pytest.mark.parametrize(
+    ("arena", "expected"),
+    [
+        (CHOSEN_ARENA, {PARRY: 1, LANTERN: 1}),
+        ("1x Talishar, the Lost Prince\n1x Arcane Lantern", {LANTERN: 1}),
+    ],
+)
+def test_sync_confirm_saves_the_worn_set(
+    sample_app: None,
+    text_export: Callable[..., str],
+    arena: str,
+    expected: dict[CardKey, int],
+) -> None:
+    """The stored choice follows what the synced deck wears."""
+    services.open_library()
+    parsed = services.parse_inputs(text_export(arena=CHOSEN_ARENA), None)
+    staged = services.stage_sync(parsed, NEW_DECK)
+    deck_id = services.confirm_sync(staged, None, {PARRY: 1, LANTERN: 1}).deck_id
+    app = open_deck(deck_id)
+    app.sidebar.button[0].click().run()
+    app = paste(app, text_export(name="Renamed", arena=arena))
+    click(app, "Confirm sync")
+    assert stored_choice(deck_id) == Counter(expected)
+
+
+def test_edit_lists_and_drops_left_out_cards(
+    sample_app: None,
+    db: CardDatabase,
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    deck_id = saved_deck(text_export(arena=FIT_ARENA))
+    fewer = CardDatabase({c.key: c for c in db if c.key != LANTERN}, version=db.version)
+    monkeypatch.setattr(
+        services,
+        "library",
+        lambda: services.Library(get_engine(services.db_path()), fewer),
+    )
+    app = click_key(open_deck(deck_id), "deck_edit")
+    assert any("will be dropped on save" in w.value for w in app.warning)
+    app = click_key(app, "deck_edit_save")
+    assert app.success[0].value == "Saved Test deck: a new version."
+    assert not any("will be dropped" in w.value for w in app.warning)
+
+
+def test_a_pending_change_closes_an_open_editor(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    deck_id = saved_deck(text_export(arena=FIT_ARENA))
+    app = click_key(open_deck(deck_id), "deck_edit")
+    parsed = services.parse_inputs(text_export(arena=OVERFLOW_ARENA), None)
+    services.confirm_sync(services.stage_sync(parsed, SyncTarget(deck_id)))
+    app.run()
+    assert not app.exception, app.exception
+    assert state.DECK_EDIT not in app.session_state
+    assert "deck_edit_save" not in {b.key for b in app.main.button}
+    assert "cr_pick_save" in {b.key for b in app.main.button}
+
+
+def test_about_this_import_stays_after_the_matchup_import(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    read_pdf(monkeypatch, pdf_with(matchup_block("Bravo", *SWAP)))
+    app = new_deck_as_cc(paste(start(), "pdf"))
+    app = click(click(app, "Import matchups…"), "Import 1 matchup")
+    assert "ai_dismiss" in {b.key for b in app.main.button}

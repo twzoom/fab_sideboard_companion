@@ -26,14 +26,20 @@ from fab_sideboard_companion.changes.sync_stage import (
 )
 from fab_sideboard_companion.changes.sync_target import SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import PdfSplitMode
+from fab_sideboard_companion.domain.decklist import DeckList
+from fab_sideboard_companion.domain.enums import HandUse, PdfSplitMode
 from fab_sideboard_companion.domain.loadout import NeedsChoice
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.store import pending, plans, repo
 from fab_sideboard_companion.store.models import decode_choice
 from tests.changes.test_sync import (
+    BLOOD,
+    DORINTHEA,
     GRAVY,
+    HALA,
     PARRY,
+    SINK,
+    STEELBLADE,
     TALISHAR,
     TWO_WEAPONS,
     VERSION,
@@ -45,6 +51,7 @@ if TYPE_CHECKING:
     from sqlmodel import Session
 
 TODAY = date(2026, 12, 1)
+LANTERN = CardKey("Arcane Lantern")
 
 
 @pytest.fixture(scope="module")
@@ -188,3 +195,47 @@ def test_a_pick_keeps_the_stage_split_mode(session: Session, db: CardDatabase) -
     submit_open(session, db, deck_id)
     answer_pick(session, db, deck_id, {PARRY: 1}, today=TODAY)
     assert repo.get_deck(session, deck_id).pdf_split_mode is PdfSplitMode.INFER
+
+
+def with_hands(db: CardDatabase, key: CardKey, use: HandUse) -> CardDatabase:
+    """Return card data "newer" in which ``key`` uses the hands as ``use``."""
+    cards = {card.key: card for card in db}
+    cards[key] = cards[key].model_copy(update={"hand_use": use})
+    return CardDatabase(cards, version="newer")
+
+
+def test_a_pick_while_the_stored_deck_needs_one_too(
+    session: Session, db: CardDatabase
+) -> None:
+    """Only reachable after a card data update: the pick applies at once."""
+    fits = DeckList(
+        DORINTHEA,
+        db,
+        main={SINK: 3, STEELBLADE: 2, BLOOD: 2, HALA: 1},
+        default_loadout={PARRY: 1, LANTERN: 1},
+    )
+    deck_id = make_deck(session, db, "Deck", decklist=fits)
+    repo.update_deck(session, repo.get_deck(session, deck_id), card_db_version=VERSION)
+    plans.create_matchup(
+        session, repo.get_deck(session, deck_id), Matchup(hero=CardKey(GRAVY.name))
+    )
+    submit_open(session, db, deck_id)
+    newer = with_hands(db, PARRY, HandUse.TWO_HANDED)
+    repo.set_card_db_version(session, repo.get_deck(session, deck_id), "newer")
+    session.commit()
+    assert pending_pick(session, newer, deck_id) is not None
+    outcome = answer_pick(session, newer, deck_id, {PARRY: 1}, today=TODAY)
+    assert isinstance(outcome, Applied)
+
+
+def test_new_card_data_can_remove_the_need_for_a_pick(
+    session: Session, db: CardDatabase
+) -> None:
+    deck_id = saved_deck(session, db, matchup=True)
+    submit_open(session, db, deck_id)
+    newer = with_hands(db, TALISHAR, HandUse.ONE_HANDED)
+    repo.set_card_db_version(session, repo.get_deck(session, deck_id), "newer")
+    session.commit()
+    assert pending_pick(session, newer, deck_id) is None
+    review = open_review(session, newer, deck_id, today=TODAY)
+    assert review.loadout_choice is None

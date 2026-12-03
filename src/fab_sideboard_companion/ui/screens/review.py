@@ -51,7 +51,7 @@ def _split(staged: StagedSync) -> None:
     other = staged.other_split
     mode = staged.split_mode
     if other is None or mode is None:
-        if mode is PdfSplitMode.INFER and not staged.pdf_has_matchups:
+        if mode is not None and not staged.pdf_has_matchups:
             st.caption("The PDF has no matchups, so your saved split is kept.")
         return
     splits: dict[PdfSplitMode, DeckList] = {

@@ -144,7 +144,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
 - Matchup import (#18, `screens/matchup_import.py`, `flow.*_matchups`, `views.matchup_import_view`): page
   `Page.MATCHUP_IMPORT`, reached from the offer box ("Import matchups…", `mi_offer_import`, "Not now"
   `mi_offer_dismiss`) or Deck settings' PDF uploader (`deck.settings_dropped()` is the test seam; key `mi_upload_*`).
-  The offer (`state.MATCHUP_OFFER` = deck id + `ParsedExports`) is set by `flow.confirm` AFTER `drop_flow`/`open_deck`,
+  The offer (`state.MATCHUP_OFFER` = deck id + `ParsedExports`) is set by `flow._confirmed` AFTER `drop_flow`/`open_deck`,
   only for a new deck whose PDF has matchups; "Not now", opening another deck, a new import, `read_exports` and delete
   drop it. The offer and the stage (`MATCHUP_STAGE`, picks, `mi_*` widgets) are NOT `_FLOW_KEYS`: they must outlive
   `drop_flow`; `state.drop_matchup_import()` pops them and every `mi_*` key. Widget keys carry the stage counter

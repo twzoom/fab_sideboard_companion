@@ -91,6 +91,18 @@ def _pick_label(key: CardKey, keys: Sequence[CardKey]) -> str:
     return label(str(key) if same else key.name)
 
 
+def _wear_buttons(
+    prefix: str, keys: Sequence[CardKey], worn: WornState, decklist: DeckList
+) -> None:
+    for key in keys:
+        st.button(
+            _pick_label(key, keys),
+            key=f"pick_{prefix}_{key}",
+            on_click=_wear,
+            args=(worn, key, decklist),
+        )
+
+
 def _pick(
     prefix: str,
     keys: Sequence[CardKey],
@@ -99,7 +111,7 @@ def _pick(
     *,
     subject: str | None,
 ) -> None:
-    """Draw ``Pick one`` and a wear button per candidate, then "Leave empty".
+    """Draw ``Pick one``, a wear button per candidate, then "Leave empty".
 
     Read-only views (``worn`` is ``None``) show the candidates as text.
     ``subject`` is what "Leave empty" answers (``None``: no such button).
@@ -111,13 +123,7 @@ def _pick(
     with st.container(horizontal=True, vertical_alignment="center"):
         # Orange only while the group blocks Confirm (it has a "Leave empty").
         st.markdown(f":orange[{text}]" if subject is not None else text)
-        for key in keys:
-            st.button(
-                _pick_label(key, keys),
-                key=f"pick_{prefix}_{key}",
-                on_click=_wear,
-                args=(worn, key, decklist),
-            )
+        _wear_buttons(prefix, keys, worn, decklist)
         if subject is not None:
             st.button(
                 LEAVE_EMPTY,
@@ -193,22 +199,36 @@ def _section(
     _side_entries(view, worn, decklist)
 
 
+def _wearable(
+    group: ConflictView, worn: WornState, decklist: DeckList
+) -> list[CardKey]:
+    """Return the candidates with a main-deck copy that still fits the slots."""
+    found: list[CardKey] = []
+    for key in group.candidates:
+        if worn.worn.get(key, 0) >= group.copies[key]:
+            continue  # another copy would be a card move from the sideboard
+        try:
+            services.wear(worn, key, decklist)
+        except ValueError:
+            continue
+        found.append(key)
+    return found
+
+
 def _picked(group: ConflictView, worn: WornState, decklist: DeckList) -> None:
-    """Draw one pending group of an open pick."""
+    """Draw one pending group of an open pick; more items may fit after the first."""
     st.markdown(f"**{group.title}**")
-    unanswered = group.subject in {g.subject for g in services.unanswered(worn)}
-    if unanswered or group.subject == "modular":
-        _pick(
-            group.subject,
-            group.candidates,
-            worn,
-            decklist,
-            subject=group.subject if unanswered else None,
-        )
-    if not unanswered:
-        keys = [key for key in group.candidates if worn.worn.get(key)]
-        text = ", ".join(card_md(key) for key in keys) or "left empty"
-        st.markdown(f"Picked: {text}", unsafe_allow_html=True)
+    if group.subject in {g.subject for g in services.unanswered(worn)}:
+        _pick(group.subject, group.candidates, worn, decklist, subject=group.subject)
+        return
+    keys = [key for key in group.candidates if worn.worn.get(key)]
+    text = ", ".join(card_md(key) for key in keys) or "left empty"
+    st.markdown(f"Picked: {text}", unsafe_allow_html=True)
+    more = _wearable(group, worn, decklist)
+    if keys and more:
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.markdown("Also wear")
+            _wear_buttons(group.subject, more, worn, decklist)
 
 
 def draw_pick(decklist: DeckList, worn: WornState) -> None:

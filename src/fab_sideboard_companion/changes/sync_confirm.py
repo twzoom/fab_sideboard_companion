@@ -2,8 +2,8 @@
 
 ``confirm_sync`` writes in the caller's transaction and never commits; it
 refuses a stage that no longer matches the deck or the card data
-(``StaleSyncError``: re-stage), a bad correction and a missing or illegal
-loadout choice (``SyncError``). Drop the stage after a confirm: a second
+(``StaleSyncError``: re-stage), a bad correction and an illegal loadout choice
+(``SyncError``). A default loadout that needs a pick may be left open. Drop the stage after a confirm: a second
 confirm of it is stale or a harmless no-op.
 
 Rules (spec "Deck import & sync", owner decisions 2026-11-13):
@@ -24,11 +24,8 @@ from fab_sideboard_companion.changes.sync_stage import (
     load_deck,
 )
 from fab_sideboard_companion.changes.sync_target import deck_id_of
-from fab_sideboard_companion.domain.loadout import (
-    DerivedLoadout,
-    NeedsChoice,
-    derive_default,
-)
+from fab_sideboard_companion.domain.enums import PdfSplitMode
+from fab_sideboard_companion.domain.loadout import DerivedLoadout, derive_default
 from fab_sideboard_companion.store.plan_copy import copy_plan
 from fab_sideboard_companion.store.repo import (
     add_version,
@@ -171,27 +168,6 @@ def _check_choice(
         raise SyncError(msg)
 
 
-def _check_loadout(
-    database: CardDatabase,
-    staged: StagedSync,
-    final: DeckList,
-    choice: LoadoutChoice | None,
-) -> None:
-    """Raise ``SyncError`` for an illegal choice, or none where one is needed."""
-    if choice is not None:
-        _check_choice(database, final, choice)
-        return
-    result = derive_default(
-        final.default_loadout, database, final.hero, staged.kept_choice
-    )
-    if isinstance(result, NeedsChoice):
-        msg = (
-            "The main-deck equipment overflows the hero's slots: pick a default "
-            "loadout (loadout_choice)"
-        )
-        raise SyncError(msg)
-
-
 def validate_sync(
     session: Session,
     database: CardDatabase,
@@ -209,7 +185,8 @@ def validate_sync(
     if decklist is not None:
         _check_correction(staged.decklist, decklist)
         final = decklist
-    _check_loadout(database, staged, final, loadout_choice)
+    if loadout_choice is not None:
+        _check_choice(database, final, loadout_choice)
     return final
 
 
@@ -231,9 +208,10 @@ def confirm_sync(
     as ``staged.decklist``, only moved between main and sideboard (deck
     cards, or equipment). ``loadout_choice`` is stored as the deck's default
     loadout choice when given; without one the stored choice stays, except
-    that a hero change clears it. A choice is required when the final main
-    equipment needs one (``NeedsChoice`` with ``staged.kept_choice``). Every
-    check runs before the first write. On any error the caller rolls back.
+    that a hero change clears it. A main equipment that needs a pick may stay
+    open (``submit_sync`` holds such a sync back for review). A new deck's PDF
+    split mode is saved as ``KEEP``. Every check runs before the first write.
+    On any error the caller rolls back.
 
     Raises:
         StaleSyncError: ``database`` is another card data version; the deck
@@ -244,8 +222,7 @@ def confirm_sync(
             for a new deck that copies a plan, the source deck is gone or has
             another hero now.
         SyncError: the correction changes more than the split; the loadout
-            choice is empty, not part of the main equipment or does not fit;
-            no choice is given where one is needed.
+            choice is empty, not part of the main equipment or does not fit.
 
     """
     final = validate_sync(
@@ -264,6 +241,7 @@ def confirm_sync(
             set_fabrary_name(session, deck, staged.fabrary_name)
         if staged.copy_from is not None:
             copy_plan(session, get_deck(session, staged.copy_from), deck)
+        set_pdf_split_mode(session, deck, PdfSplitMode.KEEP)
     else:
         deck = get_deck(session, staged.before.deck_id)
         if staged.hero_change is not None:

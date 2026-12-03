@@ -5461,7 +5461,9 @@ def test_variant_pages_word_no_preference(
     assert any(
         "against Bravo: no preference (deck default)" in i.value for i in app.info
     )
-    assert any("When going first" in c.value for c in app.caption)
+    assert any(
+        "When going first · preferred: no preference" in c.value for c in app.caption
+    )
 
 
 def test_fork_review_words_a_copied_no_preference(

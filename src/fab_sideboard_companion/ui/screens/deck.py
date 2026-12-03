@@ -347,9 +347,10 @@ def draw_deck(deck_id: int) -> None:
         state.open_deck(None)
         st.rerun()
     _title(view)
+    turn = order_words(TurnOrder(view.turn_order))
     st.caption(
         f"{label(view.hero)} · {services.format_name(view.format)} · turn order "
-        f"default: {order_words(TurnOrder(view.turn_order))} · card data {label(view.card_db_version)} · "
+        f"default: {turn} · card data {label(view.card_db_version)} · "
         f"last modified {label(view.modified)}"
     )
     _review_banner(pending=view.review_pending)

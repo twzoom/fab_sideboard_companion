@@ -447,7 +447,7 @@ def test_icon_never_wraps_alone(display: PitchDisplay) -> None:
         sheet = replace(BLANK, cards_in=(SheetLine(1, key, "chest"),))
         html = render_html([sheet], settings, INFO)
         assert _icon_is_beside_its_tail(render_pdf(html)[0], display), extra
-        loose = html.replace(".tail { white-space: nowrap; }", "")
+        loose = html.replace(".tail { display: inline-block; text-indent: 0; }", "")
         assert loose != html
         unguarded += not _icon_is_beside_its_tail(render_pdf(loose)[0], display)
     # The control: without the rule the sweep does catch a lone icon.
@@ -470,3 +470,13 @@ def test_separator_spans_three_quarters_of_the_column() -> None:
     assert any(
         width == pytest.approx(0.75 * (right - left), abs=TOLERANCE) for width in widths
     ), widths
+
+
+@pytest.mark.parametrize("size", [14, 18, 24])
+def test_wide_icon_label_stays_in_its_column(size: int) -> None:
+    settings = PINNED.model_copy(
+        update={"columns": 4, "base_font_pt": size, "min_font_pt": size}
+    )
+    key = replace(ROBE, name="Robe of Resourcefulness")
+    sheet = replace(BLANK, equipment_in=(SheetLine(1, key, "chest"),))
+    assert_words_inside(_render([sheet], settings), settings)

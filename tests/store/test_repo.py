@@ -970,18 +970,22 @@ def test_set_show_unreleased_type_checked(session: Session) -> None:
     assert get_show_unreleased(session) is True
 
 
+@pytest.mark.parametrize("order", [TurnOrder.FIRST, TurnOrder.NO_PREFERENCE])
 def test_set_turn_order_default_saves_and_touches(
-    session: Session, card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+    session: Session,
+    card_db: CardDatabase,
+    monkeypatch: pytest.MonkeyPatch,
+    order: TurnOrder,
 ) -> None:
     deck = new_deck(session, card_db)
     later = datetime(2030, 1, 1, tzinfo=UTC)
     monkeypatch.setattr(repo, "_now", lambda: later)
-    set_turn_order_default(session, deck, TurnOrder.FIRST)
+    set_turn_order_default(session, deck, order)
     saved_id = deck_id(deck)
     session.commit()
     session.expunge_all()
     loaded = get_deck(session, saved_id)
-    assert loaded.turn_order_default is TurnOrder.FIRST
+    assert loaded.turn_order_default is order
     assert loaded.modified_at == later
 
 

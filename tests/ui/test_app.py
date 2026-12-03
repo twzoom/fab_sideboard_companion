@@ -3110,13 +3110,18 @@ def test_turn_order_default_radio_saves(
     services.create_matchup(deck_id, BRAVO_NAME)
     app = open_deck(deck_id)
     radio = app.radio(key=f"turn_default_{deck_id}")
-    assert radio.options == ["Go first", "Go second"]
+    assert radio.options == ["Go first", "Go second", "No preference"]
     assert radio.value is TurnOrder.SECOND
     radio.set_value(TurnOrder.FIRST).run()
     assert not app.exception, app.exception
     assert services.deck_view(deck_id).turn_order == "first"
     assert any("turn order default: first" in c.value for c in app.caption)
     assert any("First (default)" in w.value for w in app.tabs[3].markdown)
+    app.radio(key=f"turn_default_{deck_id}").set_value(TurnOrder.NO_PREFERENCE).run()
+    assert not app.exception, app.exception
+    assert services.deck_view(deck_id).turn_order == "no_preference"
+    assert any("turn order default: no preference" in c.value for c in app.caption)
+    assert any("No preference (default)" in w.value for w in app.tabs[3].markdown)
 
 
 def test_matchup_page_state_dropped_on_switch(
@@ -4865,6 +4870,11 @@ def test_matchup_turn_labels(sample_app: None, text_export: Callable[..., str]) 
     assert "Automatic: Go first (opponent tag)" in app.radio(key="mu_turn").options
     app.radio(key="mu_turn").set_value("second").run()
     assert any("tagged" in w.value for w in app.warning)
+    app.radio(key="mu_turn").set_value("no_preference").run()
+    assert not app.exception, app.exception
+    assert "No preference" in app.radio(key="mu_turn").options
+    assert not any("tagged" in w.value for w in app.warning)
+    assert any("No preference" in c.value for c in app.caption)
 
 
 # --- Rule suggestions (#38) -------------------------------------------------------------
@@ -5436,3 +5446,30 @@ def test_sibling_plan_caption_in_suggestion_preview(
     captions = [c.value for c in app.caption]
     assert "This plan doesn't have the whole swap, so it starts on keep." in captions
     assert app.radio(key=f"sg_keep_{FIRST_BRAVO}").value == "keep"
+
+
+def test_variant_pages_word_no_preference(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = variant_deck(clean_db)
+    services.set_turn_order_default(deck_id, TurnOrder.NO_PREFERENCE)
+    app = open_deck(deck_id)
+    assert any(
+        "Preferred: no preference" in m.value for m in [*app.markdown, *app.caption]
+    )
+    app = click_key(app, f"mlist_open_{FIRST_BRAVO}")
+    assert any(
+        "against Bravo: no preference (deck default)" in i.value for i in app.info
+    )
+    assert any(
+        "When going first · preferred: no preference" in c.value for c in app.caption
+    )
+
+
+def test_fork_review_words_a_copied_no_preference(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    source = fork_source(text_export)
+    services.set_turn_order_default(source, TurnOrder.NO_PREFERENCE)
+    app = start_fork(fork_page(text_export), source)
+    assert any("**Turn order default:** No preference" in m.value for m in app.markdown)

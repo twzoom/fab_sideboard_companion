@@ -32,7 +32,7 @@ EXPECTED_VALUES: dict[type[Enum], list[str | int]] = {
     EquipZone: ["head", "chest", "arms", "legs"],
     HandUse: ["one_handed", "two_handed", "off_hand", "quiver"],
     FlagLevel: ["error", "warning", "info"],
-    TurnOrder: ["first", "second"],
+    TurnOrder: ["first", "second", "no_preference"],
     PdfSplitMode: ["infer", "keep"],
 }
 

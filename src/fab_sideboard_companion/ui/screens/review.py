@@ -7,6 +7,7 @@ import streamlit as st
 from fab_sideboard_companion.changes.sync_stage import SPLIT_MODE_TITLES
 from fab_sideboard_companion.domain.enums import PdfSplitMode
 from fab_sideboard_companion.ui import flow, services, state
+from fab_sideboard_companion.ui.matchup_views import order_words
 from fab_sideboard_companion.ui.screens import loadout, split_editor
 from fab_sideboard_companion.ui.screens.common import (
     alert,
@@ -320,7 +321,7 @@ def _turn_order(staged: StagedSync) -> str:
     if counts is None:
         return _TURN_ORDER
     return (
-        f"**Turn order default:** {counts.turn_order.value.capitalize()} "
+        f"**Turn order default:** {order_words(counts.turn_order).capitalize()} "
         ":gray[copied; each matchup can set its own later]"
     )
 

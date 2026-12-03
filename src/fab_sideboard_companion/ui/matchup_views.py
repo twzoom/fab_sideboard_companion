@@ -70,7 +70,7 @@ _PITCH_ORDER = (Pitch.RED, Pitch.YELLOW, Pitch.BLUE, Pitch.PURPLE, Pitch.WHITE)
 
 
 def turn_choice(order: TurnOrder | None) -> str:
-    """Return the radio option of a stored turn order: default, first, second."""
+    """Return the radio option of a stored turn order, or "default" when unset."""
     return CHOICE_DEFAULT if order is None else order.value
 
 
@@ -79,29 +79,41 @@ def turn_order_from_choice(choice: str) -> TurnOrder | None:
     return None if choice == CHOICE_DEFAULT else TurnOrder(choice)
 
 
+def order_words(order: TurnOrder) -> str:
+    """Return "first", "second" or "no preference"."""
+    return order.value.replace("_", " ")
+
+
+def _go(order: TurnOrder) -> str:
+    """Return "Go first", "Go second" or "No preference"."""
+    if order is TurnOrder.NO_PREFERENCE:
+        return order_words(order).capitalize()
+    return f"Go {order_words(order)}"
+
+
 def turn_text(
     order: TurnOrder | None,
     deck_default: TurnOrder | None,
     tag_order: TurnOrder | None = None,
 ) -> str:
-    """Return "First" / "Second", or "First (tag)" / "(default)" when unset.
+    """Return "First" / "Second" / "No preference"; "(tag)" / "(default)" when unset.
 
     Without a ``deck_default`` an unset order with no tag reads "Deck default".
     """
     if order is not None:
-        return order.value.capitalize()
+        return order_words(order).capitalize()
     if tag_order is not None:
-        return f"{tag_order.value.capitalize()} (tag)"
+        return f"{order_words(tag_order).capitalize()} (tag)"
     if deck_default is None:
         return "Deck default"
-    return f"{deck_default.value.capitalize()} (default)"
+    return f"{order_words(deck_default).capitalize()} (default)"
 
 
 def automatic_label(deck_default: TurnOrder, tag_order: TurnOrder | None) -> str:
     """Return the radio label of the unset choice, naming what applies."""
     if tag_order is not None:
-        return f"Automatic: Go {tag_order.value} (opponent tag)"
-    return f"Automatic: Go {deck_default.value} (deck default)"
+        return f"Automatic: {_go(tag_order)} (opponent tag)"
+    return f"Automatic: {_go(deck_default)} (deck default)"
 
 
 _BUILT_IN_TURNS = {
@@ -167,7 +179,7 @@ def preference_text(result: MatchupResult, deck_default: TurnOrder, label: str) 
     when = result.matchup.kind.value
     return (
         f"Use this plan when you go {when}. Preferred turn order against {label}: "
-        f"{order.value} ({source})."
+        f"{order_words(order)} ({source})."
     )
 
 
@@ -176,7 +188,7 @@ def turn_columns(result: MatchupResult, deck_default: TurnOrder) -> tuple[str, s
     matchup = result.matchup
     if matchup.key.built_in:
         order, _ = preference(result, deck_default)
-        return _BUILT_IN_TURNS[matchup.kind], f"Preferred: {order.value}"
+        return _BUILT_IN_TURNS[matchup.kind], f"Preferred: {order_words(order)}"
     tagged = result.tags.turn_order(matchup.hero)
     return turn_text(matchup.turn_order, deck_default, tagged), ""
 

@@ -11,6 +11,7 @@ from fab_sideboard_companion.domain.enums import FlagLevel, PdfSplitMode, TurnOr
 from fab_sideboard_companion.store.repo import DeckNotFoundError
 from fab_sideboard_companion.ui import flow, services, state
 from fab_sideboard_companion.ui.icons import svg
+from fab_sideboard_companion.ui.matchup_views import order_words
 from fab_sideboard_companion.ui.models import DroppedFile
 from fab_sideboard_companion.ui.screens import (
     importing,
@@ -257,7 +258,11 @@ def _offer(deck_id: int) -> None:
         )
 
 
-_TURN_TITLES = {TurnOrder.FIRST: "Go first", TurnOrder.SECOND: "Go second"}
+_TURN_TITLES = {
+    TurnOrder.FIRST: "Go first",
+    TurnOrder.SECOND: "Go second",
+    TurnOrder.NO_PREFERENCE: "No preference",
+}
 
 
 def _set_turn_default(deck_id: int, key: str) -> None:
@@ -342,9 +347,10 @@ def draw_deck(deck_id: int) -> None:
         state.open_deck(None)
         st.rerun()
     _title(view)
+    turn = order_words(TurnOrder(view.turn_order))
     st.caption(
         f"{label(view.hero)} · {services.format_name(view.format)} · turn order "
-        f"default: {view.turn_order} · card data {label(view.card_db_version)} · "
+        f"default: {turn} · card data {label(view.card_db_version)} · "
         f"last modified {label(view.modified)}"
     )
     _review_banner(pending=view.review_pending)

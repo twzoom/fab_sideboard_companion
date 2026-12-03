@@ -32,8 +32,8 @@ LAYOUT_KEY = "pdf_layout"
 STAT_ADD_KEY = "pdf_stat_add"
 _STAT_WIDTHS = (1, 12, 4)
 _STATS_CAPTION = (
-    "Printed in every matchup, right above its note: how many match-deck cards "
-    "have the tag, and their share of that match deck. Arcane barrier and "
+    "Printed in every matchup, right below the turn order: how many match-deck "
+    "cards have the tag, and their share of that match deck. Arcane barrier and "
     "spellvoid print the total of the matchup's equipped loadout instead. Saved "
     "for this deck."
 )

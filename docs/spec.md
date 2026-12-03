@@ -12,7 +12,7 @@ takes minutes to absorb, not an evening of fixing broken plans.
 
 * Classic Constructed first, then Silver Age (SAGE) and Living Legend (LL); other constructed formats later. Draft and
   sealed are out.
-* Per-matchup card swaps, turn-order choice (go first or second), and free-form notes.
+* Per-matchup card swaps, turn-order choice (go first, go second or no preference), and free-form notes.
 * Import from Fabrary's exports: the card list txt, the decklist registration pdf, or both. Either one carries the decklist; the PDF also
   carries the existing Fabrary matchups for a one-time import.
 * A single user for now; sharing is a possible later step.
@@ -398,7 +398,7 @@ Every action is checked before it's applied, so nothing is ever undone later in 
 | Level   | Examples                                                                                                                                                                                                                                              | Effect                                                                                                  |
 |---------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
 | Error   | Match deck under 60 in CC or LL or not 40 in SAGE; over a copy limit; more than 1 copy of a restricted card; illegal or banned card; loadout over its slots; a rule that can't fully apply; an opponent hero not legal or banned in the deck's format | Blocks Ready until fixed                                                                                |
-| Warning | Over 60 in CC or LL; rules stacking on one card or tag; a turn-order choice that differs from the opponent's tag; a skipped cut of a core card; an enabled color's count changed by at least its threshold                                            | Blocks Ready until fixed or acknowledged. An acknowledgment holds until the condition behind it changes |
+| Warning | Over 60 in CC or LL; rules stacking on one card or tag; going first or second against the opponent's tag; a skipped cut of a core card; an enabled color's count changed by at least its threshold                                            | Blocks Ready until fixed or acknowledged. An acknowledgment holds until the condition behind it changes |
 | Info    | Suggestions (rules, new sideboard cards); a general rule action skipped in this matchup                                                                                                                                                               | Never blocks                                                                                            |
 
 * Marking a matchup as fat deck (CC and LL) is how you acknowledge the over-60 warning; fat-deck matchups print their
@@ -579,13 +579,14 @@ promos the pages don't name. A small hand-maintained override file, local to you
 
 ## Turn order
 
-Every matchup has a fixed choice: go first or go second.
+Every matchup has a turn order: go first, go second or no preference.
 
 * A deck-level default (e.g. "prefer second") applies to any matchup that has no choice of its own and whose
   opponent has no turn-order tag.
 * The opponent's "Go first" or "Go second" tag overrides the deck default.
-* A per-matchup choice always wins. When it differs from the opponent's tag, the matchup gets a Warning, which you can
-  acknowledge; it comes back when the choice or the tag changes.
+* A per-matchup choice always wins. Going first or second against the opponent's tag gives the matchup a Warning, which
+  you can acknowledge; it comes back when the choice or the tag changes. "No preference" never warns.
+* "No preference" can be the deck default or a matchup's choice. There is no "No preference" opponent tag.
 * A going first or going second plan has no choice of its own. It shows which order you prefer against the hero: the
   plain matchup's choice, else the opponent's tag, else the deck default.
 
@@ -599,14 +600,14 @@ against a hero not legal or banned in the deck's format are left out, and nothin
 
 * Opponent hero's name per "Hero names" as the heading, matchups sorted alphabetically by it, a hero's plans after one another and named as in the lists. A Needs attention
   matchup has a NEEDS ATTENTION marker after the name (an option, on by default).
-* Turn order (First / Second; on a going first or going second plan the preferred one, as "Prefer first"), and the
-  match-deck size for fat-deck matchups (Silver Age: only when the match deck
-  isn't 40).
+* Turn order (Go First / Go Second / No Preference; on a going first or going second plan the preferred one, as
+  "Prefer: Go First"), and the match-deck size for fat-deck matchups (Silver Age: only when the match deck isn't 40).
+* The match deck statistics, when the deck has any (see below).
 * The changes, one per line, each starting with + or − (no "In" / "Out" labels): added equipment and weapons, added
   cards, a small separator (only when there are both added and removed lines), removed equipment and weapons, removed
-  cards. Cards always show their count; equipment and weapons only for two or more copies. Equipment and weapons show
-  their icon before the name; deck equipment is listed with the cards, with a count and its icon. A matchup without
-  changes says "No changes".
+  cards. Every line shows its count. Equipment and weapons show their icon after the name (and pitch); deck equipment
+  is listed with the cards, with its icon. A matchup without changes says "No changes". The separator spans 75% of the
+  column.
 * The note, as typed.
 
 **Layout.** The PDF prints each matchup's note. The defaults are 3 columns, 9 pt base and 6 pt minimum font size.
@@ -627,7 +628,7 @@ which fields appear, pitch display, the NEEDS ATTENTION marker and the footer.
 matchup.
 
 * Any tag of the deck can be picked: inferred, your own or `core`. With a list, every matchup prints it as one wrapping
-  line, entries joined with " · ", directly above its note (last when it has none), whether or not the note is printed.
+  line, entries joined with " · ", directly below its turn-order line (below the heading when that line is hidden).
   With an empty list nothing is added.
 * A tag prints the number of copies in that matchup's match deck that have it (deck cards only) and their share of that
   match deck's size, rounded to the nearest whole percent, halves up: "go again: 18 (30%)".

@@ -25,7 +25,7 @@ Acknowledgments:
 A matchup whose own turn order differs from the one its opponent's built-in tag
 sets (``DeckTags.turn_order``) gets the WARNING ``matchup.turn_order_mismatch``;
 its condition holds both values, so an acknowledgment returns when either
-changes.
+changes. "No preference" never warns.
 
 Each line the Fabrary import had to change (``Matchup.import_warnings``) is a
 WARNING ``matchup.import_adjusted`` (subject ``"import"``, condition the
@@ -35,7 +35,7 @@ line), acknowledged one by one like any warning.
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.domain.enums import FlagLevel, MatchupStatus
+from fab_sideboard_companion.domain.enums import FlagLevel, MatchupStatus, TurnOrder
 from fab_sideboard_companion.domain.flags import Flag, FlagSet
 from fab_sideboard_companion.domain.pitch_warning import DEFAULT_PITCH_WARNING
 from fab_sideboard_companion.engine.resolve import resolve_traced
@@ -82,10 +82,10 @@ def import_flags(matchup: Matchup) -> FlagSet:
 
 
 def turn_order_flags(matchup: Matchup, tags: DeckTags) -> FlagSet:
-    """Return the WARNING for a turn order that differs from the opponent's tag."""
+    """Return the WARNING for going first or second against the opponent's tag."""
     tagged = tags.turn_order(matchup.hero)
     chosen = matchup.turn_order
-    if chosen is None or tagged is None or chosen is tagged:
+    if chosen is None or tagged is None or chosen in (tagged, TurnOrder.NO_PREFERENCE):
         return FlagSet()
     return FlagSet(
         [

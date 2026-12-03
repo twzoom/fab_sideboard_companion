@@ -1,10 +1,12 @@
 """Rule suggestions: patterns in the hero-specific swaps (spec "Rule suggestions").
 
-``suggest_rules`` looks across a deck's hero-specific concrete swaps and returns
-frozen suggestion values; it stores and applies nothing (preview and apply are
-#38). Only enabled concrete swaps of non-archived matchups are looked at. A
-hero's ``ins`` are the cards its swaps bring in (counts summed), its ``outs``
-the cards they cut. Three patterns (owner decisions, issue #37):
+``suggest_rules`` looks across a deck's hero-specific concrete swaps and
+add/cuts and returns frozen suggestion values; it stores and applies nothing
+(preview: ``engine.suggestion_plan``, apply: ``changes.suggestion_apply``). Only
+enabled rules of non-archived matchups are looked at. Per hero and card the
+copies brought in and cut are netted over those actions: its ``ins`` are the
+cards with more in than out, its ``outs`` the opposite (``hero_swaps``).
+Three patterns (owner decisions, issues #37 and #38):
 
 * ``SharedOpponentTag``: a card is brought in against EVERY hero tagged ``T``
   that has a matchup, with at least ``MIN_TAG_HEROES`` such heroes. Proposes a
@@ -29,6 +31,7 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.rules import (
     MAX_COUNT,
+    AddCut,
     ConcreteSwap,
     Condition,
     HeroScope,
@@ -85,32 +88,36 @@ class MissingTag:
 type Suggestion = SharedOpponentTag | SharedCardTag | MissingTag
 
 
-@dataclass
-class _Swaps:
+@dataclass(frozen=True)
+class Swaps:
+    """What one hero's rules net bring in and cut, per card."""
+
     ins: Counter[CardKey]
     outs: Counter[CardKey]
 
 
-def _hero_swaps(
-    rules: Iterable[Rule], matchups: list[Matchup]
-) -> dict[CardKey, _Swaps]:
-    """Per hero of a live (not archived) matchup: what its enabled concrete swaps move."""
-    swaps: dict[CardKey, _Swaps] = {}
-    for matchup in matchups:
-        if not matchup.archived:
-            swaps[matchup.hero] = _Swaps(Counter(), Counter())
-    disabled = {m.hero: m.disabled_rule_ids for m in matchups}
+def hero_swaps(
+    rules: Iterable[Rule], matchups: Iterable[Matchup]
+) -> dict[CardKey, Swaps]:
+    """Per hero of a live (not archived) matchup: what its enabled rules net move."""
+    found = list(matchups)
+    deltas: dict[CardKey, Counter[CardKey]] = {
+        m.hero: Counter() for m in found if not m.archived
+    }
+    disabled = {m.hero: m.disabled_rule_ids for m in found}
     for rule in rules:
         if not isinstance(rule.scope, HeroScope):
             continue
         hero = rule.scope.hero
-        if hero not in swaps or rule.id in disabled[hero]:
+        if hero not in deltas or rule.id in disabled[hero]:
             continue
         for action in rule.actions:
             if isinstance(action, ConcreteSwap):
-                swaps[hero].ins.update(action.in_counts)
-                swaps[hero].outs.update(action.out_counts)
-    return swaps
+                deltas[hero].update(action.in_counts)
+                deltas[hero].subtract(action.out_counts)
+            elif isinstance(action, AddCut):
+                deltas[hero][action.key] += action.delta
+    return {hero: Swaps(+delta, -delta) for hero, delta in deltas.items()}
 
 
 def _count_tagged(
@@ -141,7 +148,7 @@ def _shared_opponent_tag(
     rules: list[Rule],
     tag: str,
     heroes: tuple[CardKey, ...],
-    swaps: Mapping[CardKey, _Swaps],
+    swaps: Mapping[CardKey, Swaps],
 ) -> list[Suggestion]:
     shared = set.intersection(*(set(swaps[h].ins) for h in heroes))
     found: list[Suggestion] = []
@@ -174,7 +181,7 @@ def _shared_card_tag(
     rules: list[Rule],
     tag: str,
     heroes: tuple[CardKey, ...],
-    swaps: Mapping[CardKey, _Swaps],
+    swaps: Mapping[CardKey, Swaps],
     card_tags: Mapping[CardKey, frozenset[str]],
 ) -> list[Suggestion]:
     cut_tags = set.intersection(*(_tags_of(swaps[h].outs, card_tags) for h in heroes))
@@ -212,7 +219,7 @@ def _shared_card_tag(
     return found
 
 
-def _missing_tags(swaps: Mapping[CardKey, _Swaps], tags: DeckTags) -> list[Suggestion]:
+def _missing_tags(swaps: Mapping[CardKey, Swaps], tags: DeckTags) -> list[Suggestion]:
     bringers: dict[CardKey, list[CardKey]] = {}
     for hero in sorted(swaps):
         for card in swaps[hero].ins:
@@ -240,7 +247,7 @@ def suggest_rules(
     """
     rule_list = list(rules)
     matchup_list = list(matchups)
-    swaps = _hero_swaps(rule_list, matchup_list)
+    swaps = hero_swaps(rule_list, matchup_list)
     shared_tag: list[Suggestion] = []
     shared_card: list[Suggestion] = []
     for tag in sorted(tags.opponent_tag_names):

@@ -521,3 +521,35 @@ class MatchupNoticeRow(SQLModel, table=True):
     deck_id: int = Field(sa_column=_deck_id_column())
     kind: NoticeKind = Field(sa_column=_enum_column(NoticeKind, "kind"))
     hero_name: str
+
+
+class NewCardRow(SQLModel, table=True):
+    """A sideboard card a sync added that no matchup held (``0013``).
+
+    Matchups with matching rules are computed on read; nothing about them is
+    stored but the dismissals (``NewCardDismissalRow``).
+    """
+
+    __table_args__ = (
+        sa.UniqueConstraint("deck_id", "name", "pitch", name="key"),
+        sa.CheckConstraint(f"pitch {_PITCH_BOUNDS}", name="pitch"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    deck_id: int = Field(sa_column=_deck_id_column())
+    name: str
+    pitch: int
+
+
+class NewCardDismissalRow(SQLModel, table=True):
+    """A new card dismissed for the matchup against ``hero_name`` (``0013``)."""
+
+    __table_args__ = (sa.UniqueConstraint("new_card_id", "hero_name", name="key"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    new_card_id: int = Field(
+        sa_column=sa.Column(
+            sa.ForeignKey("newcardrow.id", ondelete="CASCADE"), nullable=False
+        )
+    )
+    hero_name: str

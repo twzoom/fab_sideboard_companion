@@ -107,5 +107,19 @@ def test_labels() -> None:
     assert import_box.preview(one) == "Name: x"
 
 
+def test_refused_lone_surrogates_are_replaced() -> None:
+    entries = [
+        {"text": "Name: x\ud800", "size": 10},
+        {**file("a.pdf", PDF), "name": "a\udfff.pdf"},
+    ]
+    text, pdf = import_box.received((), entries).items
+    assert str(text.data).encode() == b"Name: x?"
+    assert pdf.name == "a?.pdf"
+
+
+def test_every_kind_has_a_place_and_a_label() -> None:
+    assert set(import_box._ORDER) == set(InputKind) == set(import_box._KIND_NAMES)
+
+
 def test_item_data_is_not_printed() -> None:
     assert "sheet" not in repr(held()[1])

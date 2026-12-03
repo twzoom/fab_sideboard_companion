@@ -53,6 +53,11 @@ class _RefusedError(ValueError):
     """An input the box doesn't take; the message says why."""
 
 
+def _encodable(text: str) -> str:
+    """Replace lone surrogate halves: they can't be encoded, so nor drawn."""
+    return text.encode("utf-8", errors="replace").decode("utf-8")
+
+
 def _megabytes(size: int) -> str:
     return f"{size / (1024 * 1024):.1f} MB"
 
@@ -102,8 +107,8 @@ def _file(entry: Mapping[str, object], name: str, size: int) -> ImportItem:
 def _paste(entry: Mapping[str, object], size: int) -> ImportItem | None:
     text = entry.get("text")
     if isinstance(text, str):
-        # A lone surrogate half can't be encoded; it is replaced, not fatal.
-        size = len(text.encode("utf-8", errors="replace"))
+        text = _encodable(text)
+        size = len(text.encode())
     if size > MAX_UPLOAD_BYTES:
         msg = (
             f"The pasted text is {_megabytes(size)}; it can be at most 2 MB, so it "
@@ -131,7 +136,7 @@ def _item(entry: object) -> ImportItem | None:
         return None
     name = values.get("name")
     if isinstance(name, str):
-        return _file(values, name, size)
+        return _file(values, _encodable(name), size)
     if "text" in values:
         return _paste(values, size)
     return None

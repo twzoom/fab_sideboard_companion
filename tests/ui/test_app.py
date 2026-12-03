@@ -744,13 +744,16 @@ def test_import_page_lists_and_removes_items(sample_app: None) -> None:
         c.value for c in app.caption
     ]
     item = ImportItem(InputKind.PDF, "**a** :red[x].pdf", 2048, b"%PDF-")
+    app.session_state[state.IMPORT_BOX_ERROR] = ("old refusal",)
     app = fill_box(app, pasted("- Name: x\nmore"), item)
+    assert [e.value for e in app.error] == ["old refusal"]
     shown = [m.value for m in app.main.markdown]
     assert "**Pasted text** · 2 lines" in shown
     assert f"**{label('**a** :red[x].pdf')}** · PDF · 2 KB" in shown
     assert line_label("- Name: x") in [c.value for c in app.caption]
     app = click_key(app, "import_remove_text")
     assert app.session_state[state.IMPORT_ITEMS] == (item,)
+    assert not app.error
 
 
 def test_box_survives_a_failed_first_import(sample_app: None) -> None:

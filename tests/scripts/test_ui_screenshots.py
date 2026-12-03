@@ -179,9 +179,9 @@ def test_install_empty_browsers_path_counts_as_unset(
 APP = "http://localhost:8501"
 EVERY_KIND = [
     {"do": "goto"},
-    {"do": "click", "button": "Read exports", "nth": 1},
-    {"do": "fill", "label": "Card list txt", "value": "text"},
-    {"do": "upload", "key_prefix": "import_upload", "fixture": "deck1.txt"},
+    {"do": "click", "button": "Import", "nth": 1},
+    {"do": "fill", "label": "Format", "value": "text"},
+    {"do": "upload", "key_prefix": "import_box", "fixture": "deck1.txt"},
     {"do": "wait_for", "text": "Not started", "exact": False, "timeout": 5},
     {"do": "screenshot", "name": "first"},
     {"do": "click", "tab": "Matchups"},
@@ -304,7 +304,7 @@ def test_steps_parse_every_kind() -> None:
     assert [step.do for step in steps] == [step["do"] for step in EVERY_KIND]
     assert steps[0].path == "/"
     assert steps[1].nth == 1
-    assert steps[1].target == target("button", "Read exports")
+    assert steps[1].target == target("button", "Import")
     assert steps[4].target == target("text", "Not started", exact=False)
     assert steps[4].timeout == 5
     assert steps[5].targets() == []
@@ -1063,8 +1063,8 @@ def test_run_steps_in_order(checkout: Path, tmp_path: Path) -> None:
         "screenshot",
     ]
     assert driver.calls[0] == ("goto", f"{APP}/")
-    assert ("click", target("button", "Read exports"), 1) in driver.calls
-    assert ("fill", target("label", "Card list txt"), "text") in driver.calls
+    assert ("click", target("button", "Import"), 1) in driver.calls
+    assert ("fill", target("label", "Format"), "text") in driver.calls
     uploaded = next(call for call in driver.calls if call[0] == "upload")
     assert uploaded[2] == (fixtures / "deck1.txt").resolve()
     waited = next(call for call in driver.calls if call[0] == "wait_for")

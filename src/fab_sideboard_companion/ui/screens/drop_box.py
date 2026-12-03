@@ -111,7 +111,9 @@ export default function (component) {
   };
   const paste = (event) => {
     const target = event.composedPath()[0];
-    const typing = "input, textarea, [contenteditable]:not([contenteditable=false])";
+    // A focused switch, radio or checkbox takes no text: pasting still works.
+    const typing = "textarea, [contenteditable]:not([contenteditable=false]), " +
+      "input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=button])";
     if (target instanceof Element && target.closest(typing)) return;
     const clipboard = event.clipboardData;
     if (!clipboard) return;

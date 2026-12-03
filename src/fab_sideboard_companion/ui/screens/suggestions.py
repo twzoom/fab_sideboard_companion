@@ -28,6 +28,7 @@ _KEEP = "keep"
 _CHOICES = {_ACCEPT: "Accept the change", _KEEP: "Keep as it is"}
 _TAG_KEY = "sg_tag"
 _LOADOUT_MESSAGE = "Pick the default loadout on the Deck tab first."
+_GONE_MESSAGE = "This suggestion no longer applies."
 _RENAMED_MESSAGE = "The tag name changed: check the preview, then apply again."
 
 
@@ -173,9 +174,25 @@ def _entry(entry: sv.EntryView) -> None:
             _side("With the rule", entry.after)
 
 
+def _missing_head(deck_id: int, suggestion: MissingTag) -> bool:
+    """Draw heading and heroes above the tag name box; ``False``: it is gone."""
+    heading = services.suggestion_heading(deck_id, suggestion)
+    if heading is None:
+        st.info(_GONE_MESSAGE)
+        return False
+    st.subheader(heading)
+    for row in services.suggestions(deck_id):
+        if row.suggestion == suggestion:
+            st.caption(row.heroes)
+    return True
+
+
 def _body(deck_id: int, opened: state.OpenSuggestion) -> None:
     tag_name = None
+    missing = isinstance(opened.suggestion, MissingTag)
     if isinstance(opened.suggestion, MissingTag):
+        if not _missing_head(deck_id, opened.suggestion):
+            return
         st.text_input("Tag name", key=_TAG_KEY)
         tag_name = (state.text(_TAG_KEY) or "").strip()
         if not tag_name:
@@ -192,11 +209,12 @@ def _body(deck_id: int, opened: state.OpenSuggestion) -> None:
         st.warning(plain(str(error)))
         return
     if view is None:
-        st.info("This suggestion no longer applies.")
+        st.info(_GONE_MESSAGE)
         return
     state.put(state.SUGGESTION_SHOWN, view.preview)
     state.put(state.SUGGESTION_NAME, tag_name)
-    st.subheader(view.title)
+    if not missing:
+        st.subheader(view.title)
     st.caption(view.caption)
     if view.blocked:
         st.caption(view.blocked)

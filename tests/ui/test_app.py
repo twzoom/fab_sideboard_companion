@@ -4953,6 +4953,7 @@ def test_missing_tag_preview_applies_the_shown_name(
     deck_id = untagged_deck(clean_db)
     app = click_key(open_deck(deck_id), "sg_preview_0")
     assert "sg_apply" not in {b.key for b in app.main.button}
+    assert app.subheader[0].value.startswith("Tag 3 heroes together, then:")
     app.text_input(key="sg_tag").set_value(GO_FIRST).run()
     assert any("built-in" in w.value for w in app.warning)
     assert "sg_apply" not in {b.key for b in app.main.button}

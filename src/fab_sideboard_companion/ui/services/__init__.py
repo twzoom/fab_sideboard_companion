@@ -382,6 +382,9 @@ from fab_sideboard_companion.ui.services.suggestions import (
     preview_suggestion as preview_suggestion,
 )
 from fab_sideboard_companion.ui.services.suggestions import (
+    suggestion_heading as suggestion_heading,
+)
+from fab_sideboard_companion.ui.services.suggestions import (
     suggestions as suggestions,
 )
 from fab_sideboard_companion.ui.services.tags import (

@@ -22,7 +22,11 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.enums import TurnOrder
     from fab_sideboard_companion.domain.flags import FlagLevel
     from fab_sideboard_companion.domain.hero_names import HeroNamer
-    from fab_sideboard_companion.engine.suggestion_plan import Preview, PreviewEntry
+    from fab_sideboard_companion.engine.suggestion_plan import (
+        Preview,
+        PreviewEntry,
+        SuggestionPlan,
+    )
     from fab_sideboard_companion.engine.suggestions import Suggestion
 
 
@@ -111,8 +115,8 @@ def suggestion_rows(
     )
 
 
-def _title(preview: Preview) -> str:
-    plan = preview.plan
+def plan_title(plan: SuggestionPlan) -> str:
+    """Return the preview page's heading (a missing tag's names no tag)."""
     rule = plan.rule
     condition = rule.condition
     tags = ", ".join(sorted(condition.opponent_tags)) if condition else ""
@@ -159,7 +163,7 @@ def preview_view(
         key=lambda e: namer.sort_key(e.hero),
     )
     changing = len(entries)
-    caption = f"{changing} matchup{'' if changing == 1 else 's'} to decide"
+    caption = f"{changing} matchup{' changes' if changing == 1 else 's change'}"
     if preview.unchanged:
         count = len(preview.unchanged)
         moves = "moves its" if count == 1 else "move their"
@@ -173,4 +177,6 @@ def preview_view(
             "Keep their rules, with the new rule off (another rule protects a "
             f"card it would swap): {_names(preview.blocked, namer)}"
         )
-    return PreviewView(preview, _title(preview), caption, tuple(entries), blocked)
+    return PreviewView(
+        preview, plan_title(preview.plan), caption, tuple(entries), blocked
+    )

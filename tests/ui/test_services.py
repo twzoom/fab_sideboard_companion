@@ -799,22 +799,23 @@ def test_opponent_tag_writers_round_trip(
 ) -> None:
     deck_id = import_new(text_export())
     assert services.add_opponent_tag(deck_id, " aggro ", [KAYO_NAME, DORI_NAME]) == (
-        "aggro"
+        "aggro",
+        (),
     )
     view = services.tags_view(deck_id)
     assert view is not None
-    assert [(t.tag, t.heroes) for t in view.opponent.tags] == [
+    assert [(t.tag, t.heroes) for t in view.opponent.tags if not t.builtin] == [
         ("aggro", (DORI_NAME, KAYO_NAME))
     ]
     assert HERO.name in view.opponent.hero_options
     services.set_opponent_heroes(deck_id, "aggro", [KAYO_NAME])
     view = services.tags_view(deck_id)
     assert view is not None
-    assert view.opponent.tags[0].heroes == (KAYO_NAME,)
+    assert view.opponent.tags[-1].heroes == (KAYO_NAME,)
     services.set_opponent_heroes(deck_id, "aggro", [])  # the last hero: tag gone
     view = services.tags_view(deck_id)
     assert view is not None
-    assert view.opponent.tags == ()
+    assert all(t.builtin for t in view.opponent.tags)
 
 
 def test_add_opponent_tag_refuses_no_hero_or_blank(
@@ -827,7 +828,7 @@ def test_add_opponent_tag_refuses_no_hero_or_blank(
         services.add_opponent_tag(deck_id, "  ", [KAYO_NAME])
     view = services.tags_view(deck_id)
     assert view is not None
-    assert view.opponent.tags == ()
+    assert all(t.builtin for t in view.opponent.tags)
 
 
 def test_rename_opponent_tag_and_refusal(
@@ -845,7 +846,7 @@ def test_rename_opponent_tag_and_refusal(
     assert services.rename_opponent_tag(deck_id, "aggro", " fast ") == "fast"
     view = services.tags_view(deck_id)
     assert view is not None
-    assert [t.tag for t in view.opponent.tags] == ["fast", "slow"]
+    assert [t.tag for t in view.opponent.tags if not t.builtin] == ["fast", "slow"]
 
 
 # --- General rules (#19) ------------------------------------------------------------
@@ -980,7 +981,7 @@ def test_editor_options_service(
     services.save_rule(deck_id, tag_rule_draft("A"), None)
     (row,) = services.rules_tab(deck_id)
     options = services.editor_options(deck_id, row.rule_id)
-    assert options.opponent_tags == ("aggro",)
+    assert options.opponent_tags == ("aggro", "Go first", "Go second")
     assert SINK in {o.key for o in options.cut_cards}
     assert "core" not in options.cut_tags
     assert row.matches.endswith("with a matchup")

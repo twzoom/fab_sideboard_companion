@@ -5,6 +5,7 @@ from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
+    AddCut,
     ConcreteSwap,
     Condition,
     HeroScope,
@@ -209,3 +210,21 @@ def test_result_order_is_fixed() -> None:
     kinds = [type(s) for s in found]
     assert kinds == [SharedOpponentTag, SharedOpponentTag, SharedCardTag]
     assert [s.card for s in found if isinstance(s, SharedOpponentTag)] == [IN, IN2]
+
+
+def test_add_cut_counts_as_swap() -> None:
+    def add_cut(hero: CardKey, *deltas: tuple[CardKey, int]) -> Rule:
+        return Rule(
+            id=f"00000000-0000-4000-8000-{next(_ids):012d}",
+            scope=HeroScope(hero=hero),
+            actions=tuple(AddCut(key=k, delta=d) for k, d in deltas),
+            priority=0,
+        )
+
+    rules = [add_cut(h, (IN, 2), (OUT1, -1)) for h in (H1, H2)]
+    # A card added and cut again nets to nothing.
+    rules += [add_cut(h, (IN2, 1), (IN2, -1)) for h in (H1, H2)]
+    tags = _tags(arcane_heavy=[H1, H2])
+    found = suggest_rules(rules, _matchups(H1, H2), tags, CARD_TAGS)
+    assert [s.card for s in found if isinstance(s, SharedOpponentTag)] == [IN]
+    assert [s.cut_tag for s in found if isinstance(s, SharedCardTag)] == ["slow"]

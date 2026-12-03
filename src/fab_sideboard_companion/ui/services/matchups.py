@@ -487,6 +487,7 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
         reasons=matchup_views.status_reasons(result),
         turn_order=matchup.turn_order,
         deck_turn_default=default,
+        tag_turn_order=result.tags.turn_order(key),
         note=matchup.note,
         fat_deck=matchup.fat_deck,
         fat_deck_option=fat_deck_option,

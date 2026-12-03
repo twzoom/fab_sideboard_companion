@@ -95,7 +95,7 @@ decklist every time. Nothing stored points at a specific deck version, so nothin
 | Deck version           | The decklist by zone (main-deck cards, default loadout, sideboard cards, sideboard equipment and weapons, Demi-Heroes) with counts, import time                                                                                                                                           | One per approved sync                                                                                                                                                                                                                                                                                                                                          |
 | Card                   | Identified by name and pitch, or by name alone for cards without pitch; cost, power, defense, types, keywords, class/talent, Legendary, equipment zone or hand use, legality per format                                                                                                   | From the pinned card database, never edited by hand                                                                                                                                                                                                                                                                                                            |
 | Card tag               | Inferred tags and your role tags, including the `core` lock. Every tag keeps a ranked list of its cards                                                                                                                                                                                   | Per deck. New cards join the bottom of a ranking (several at once in alphabetical order)                                                                                                                                                                                                                                                                       |
-| Opponent hero          | Hero and legality per format (from the card database), plus your tags (e.g. "arcane-heavy", "always goes first")                                                                                                                                                                          | Tags are per deck: which traits matter depends on the deck you're playing, and they change over time                                                                                                                                                                                                                                                           |
+| Opponent hero          | Hero and legality per format (from the card database), plus your tags (e.g. "arcane-heavy", "Go first")                                                                                                                                                                                   | Tags are per deck: which traits matter depends on the deck you're playing, and they change over time                                                                                                                                                                                                                                                           |
 | Rule                   | Optional short name, condition, actions, scope (general or one hero), priority within its scope, per-matchup on/off                                                                                                                                                                       | Per deck. Lists and flags show the name when set, else a summary of the actions                                                                                                                                                                                                                                                                                |
 | Matchup                | One opponent hero for one deck: its rules, turn order, notes, fat-deck marker, acknowledged warnings (stacking ones per deck), status                                                                                                                                                     | Exists only once created (see Matchup lifecycle)                                                                                                                                                                                                                                                                                                               |
 | Resolved configuration | The computed match deck and loadout for one matchup, plus flags                                                                                                                                                                                                                           | Regenerated on demand, never the source of truth                                                                                                                                                                                                                                                                                                               |
@@ -220,7 +220,7 @@ only way in, for new decks and syncs alike (see Import target).
   gets.
 * Notes go into the matchup's notes.
 * Turn order comes from Fabrary: "Go first" and "Go second" set the matchup's turn order; "No preference" leaves it
-  unset, so the deck default applies.
+  unset, so the opponent's turn-order tag or the deck default applies.
 * A matchup bigger than 60 cards is imported as a fat-deck matchup.
 * A later decklist registration pdf must be for the deck's hero, or the import stops. A matchup that no longer fits
   the deck (a card no longer in the decklist, more copies cut than main has, more added than the sideboard has) is
@@ -229,8 +229,8 @@ only way in, for new decks and syncs alike (see Import target).
 * Each imported matchup remembers the Fabrary name it came from. Running the import again skips every Fabrary
   matchup whose name was imported before (also names you resolved by hand) and every hero that already has a
   matchup; it never overwrites a matchup.
-* Once rule suggestions exist (M6), they run after import so repeated patterns can become general rules. Until then,
-  imported plans stay as concrete swaps.
+* Rule suggestions run after the import, so repeated patterns can become general rules. When there are any, the deck
+  page says so and offers to review them; imported plans stay as concrete swaps until you apply one.
 
 **Import target (forked or copied decks).** The import box decides where an import goes; the open deck never does.
 
@@ -296,8 +296,11 @@ strategic ones are yours.
 | Inferred  | Your cards      | Card database, automatically | Pitch (`pitch:0` for white), cost, power, card type, defense value, keywords like arcane barrier or go again, class/talent. Cost and power tags only when the card has a number. `defense:none` covers no defense, variable (`*`) defense and defense 0 (owner decision), never also `defense:0`. Type tags only for card types (action, attack, instant, aura, item, equipment, weapon, resource, block, mentor, ally, Demi-Hero, landmark, companion, ...) and equipment slots (head, chest, arms, legs, off-hand, quiver), plus a hero moniker the type line names (`type:scurv`, `type:arakni`, `type:puffin` for Polly Cranka); weapon kinds, hands, generic and other subtypes give none. A numbered keyword gets both forms (`kw:ward` and `kw:ward-x`, `kw:arcane-barrier` and `kw:arcane-barrier-1`). Specialization, Essence (and its split leftovers on Essence cards) and Legendary entries and card-type words in the keyword list give no keyword tag |
 | Role      | Your cards      | You                          | "disruption", "anti-aggro", "slow", "good vs. \[hero tag]"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Core lock | Your cards      | You                          | `core`: never cut by a tag pick. A general rule's cut is skipped with an info flag; a hero-specific cut is skipped with a warning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| Opponent  | Opponent heroes | You (v1)                     | "arcane-heavy", "aggro", "go-wide", "always goes first"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Opponent  | Opponent heroes | You (v1)                     | "arcane-heavy", "aggro", "go-wide"; built in: "Go first", "Go second"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
+* Two opponent tags are built in, "Go first" and "Go second": always offered, on no hero until you add them. A hero
+  has at most one (adding one removes the other) and they set your turn order against it (see Turn order). They can't
+  be renamed; only these exact spellings are the built-ins.
 * Opponent tags let one general rule cover many heroes. A new hero is covered by class/talent rules from day one, and by
   tag rules as soon as you tag it.
 * Everything you set is per deck: role tags, the `core` lock and opponent-hero tags. A forked deck can copy them, and
@@ -374,8 +377,8 @@ Every action is checked before it's applied, so nothing is ever undone later in 
 | Level   | Examples                                                                                                                                                                                                                                              | Effect                                                                                                  |
 |---------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
 | Error   | Match deck under 60 in CC or LL or not 40 in SAGE; over a copy limit; more than 1 copy of a restricted card; illegal or banned card; loadout over its slots; a rule that can't fully apply; an opponent hero not legal or banned in the deck's format | Blocks Ready until fixed                                                                                |
-| Warning | Over 60 in CC or LL; rules stacking on one card or tag; a skipped cut of a core card; an enabled color's count changed by at least its threshold                                                                                                      | Blocks Ready until fixed or acknowledged. An acknowledgment holds until the condition behind it changes |
-| Info    | Suggestions (rules, turn order, new sideboard cards); a general rule action skipped in this matchup                                                                                                                                                   | Never blocks                                                                                            |
+| Warning | Over 60 in CC or LL; rules stacking on one card or tag; a turn-order choice that differs from the opponent's tag; a skipped cut of a core card; an enabled color's count changed by at least its threshold                                            | Blocks Ready until fixed or acknowledged. An acknowledgment holds until the condition behind it changes |
+| Info    | Suggestions (rules, new sideboard cards); a general rule action skipped in this matchup                                                                                                                                                               | Never blocks                                                                                            |
 
 * Marking a matchup as fat deck (CC and LL) is how you acknowledge the over-60 warning; fat-deck matchups print their
   card count (a Silver Age matchup, which has no fat-deck path, prints its size only when its match deck isn't 40).
@@ -480,18 +483,28 @@ existing rules.
 
 ## Rule suggestions from observed patterns
 
-The tool looks across your hero-specific swaps for repeated patterns and offers to turn them into general rules, so
-imported or hand-made plans gradually become reusable.
+The tool looks across your hero-specific swaps (concrete swaps and add/cut actions, netted per card and hero) for
+repeated patterns and offers to turn them into general rules, so imported or hand-made plans gradually become
+reusable.
 
 * **Shared opponent tag:** "You bring in Card X against all 4 heroes tagged arcane-heavy. Make it a general rule for
   arcane-heavy?"
 * **Shared card tag:** "Every aggro matchup cuts 2 cards tagged slow. Replace those 5 concrete swaps with one tag rule?"
 * **Suggest a missing tag:** "Card X is brought in against Heroes A, B and C, which share no tag. Tag them together?"
 
-A suggestion can change matchups that weren't part of the pattern. A new arcane-heavy rule also reaches arcane-heavy
-heroes you never brought Card X in against, and a new tag pulls its heroes into existing tag rules. Before applying, the
-tool previews every matchup whose resolved deck would change. For each, you choose: accept the change, or keep the
-matchup as it is by switching the new rule off there.
+An accepted rule goes last in the general order, carries the smallest count of the pattern and replaces the
+hero-specific swaps it was built from; a hero rule left empty is deleted.
+
+A suggestion can change matchups that weren't part of the pattern: tagging heroes with a tag you already use pulls
+them into its rules, and the other heroes with that tag get the new rule. Before applying, the tool previews every
+matchup whose deck or loadout would change or that would get a new error or warning, with the Out and In lines, the
+match-deck size and the new flags. For each, you choose: accept the change, or keep the matchup as it is by switching
+the new rule (and any newly reached tag rule) off there. A hero with more copies swapped than the rule covers starts
+on keep. A hero where another of its rules (or the core lock) would still protect a swapped card keeps its rules and
+gets the new rule switched off. Nothing is saved before you apply, and a preview that no longer matches the deck is
+refused.
+
+You can dismiss a suggestion for the current session; it also comes back when its pattern changes.
 
 ## Meta shifts
 
@@ -530,10 +543,11 @@ promos the pages don't name. A small hand-maintained override file, local to you
 
 Every matchup has a fixed choice: go first or go second.
 
-* A deck-level default (e.g. "prefer second") applies to any matchup you haven't set.
-* A per-matchup override always wins.
-* The tool suggests an override when an opponent is tagged "always goes first" and your default is second, or the
-  reverse. You accept or dismiss it.
+* A deck-level default (e.g. "prefer second") applies to any matchup that has no choice of its own and whose
+  opponent has no turn-order tag.
+* The opponent's "Go first" or "Go second" tag overrides the deck default.
+* A per-matchup choice always wins. When it differs from the opponent's tag, the matchup gets a Warning, which you can
+  acknowledge; it comes back when the choice or the tag changes.
 
 ## PDF output
 

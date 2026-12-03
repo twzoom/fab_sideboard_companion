@@ -29,6 +29,7 @@ from fab_sideboard_companion.ui.screens import (
     pdf_export,
     review,
     sidebar,
+    suggestions,
 )
 from fab_sideboard_companion.ui.screens.common import plain
 from fab_sideboard_companion.ui.screens.startup import (
@@ -42,6 +43,7 @@ from fab_sideboard_companion.ui.screens.startup import (
 from fab_sideboard_companion.ui.state import Flash, Page
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 APPLYING_TEXT = "Applying the card data to your decks..."
@@ -135,27 +137,34 @@ def _draw_change_review() -> None:
     change_review.draw(deck_id)
 
 
+def _draw_suggestion() -> None:
+    """Draw the suggestion preview; without a deck show the home page."""
+    deck_id = state.open_deck_id()
+    if deck_id is None:
+        state.drop_suggestion_page()
+        state.go(Page.HOME)
+        deck.draw_home()
+        return
+    suggestions.draw(deck_id)
+
+
+_PAGES: dict[Page, Callable[[], None]] = {
+    Page.IMPORT: importing.draw,
+    Page.CHOICE: choice.draw,
+    Page.REVIEW: review.draw,
+    Page.MATCHUP_IMPORT: matchup_import.draw,
+    Page.MATCHUP: _draw_matchup,
+    Page.PDF_EXPORT: _draw_pdf_export,
+    Page.CHANGE_REVIEW: _draw_change_review,
+    Page.HERO_NICKNAMES: nicknames.draw,
+    Page.SUGGESTION: _draw_suggestion,
+    Page.HOME: deck.draw_home,
+}
+
+
 def _draw_page() -> None:
     """Draw the current screen in the main area."""
-    match state.page():
-        case Page.IMPORT:
-            importing.draw()
-        case Page.CHOICE:
-            choice.draw()
-        case Page.REVIEW:
-            review.draw()
-        case Page.MATCHUP_IMPORT:
-            matchup_import.draw()
-        case Page.MATCHUP:
-            _draw_matchup()
-        case Page.PDF_EXPORT:
-            _draw_pdf_export()
-        case Page.CHANGE_REVIEW:
-            _draw_change_review()
-        case Page.HERO_NICKNAMES:
-            nicknames.draw()
-        case Page.HOME:
-            deck.draw_home()
+    _PAGES[state.page()]()
 
 
 def main() -> None:

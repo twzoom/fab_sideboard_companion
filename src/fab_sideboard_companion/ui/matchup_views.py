@@ -78,16 +78,29 @@ def turn_order_from_choice(choice: str) -> TurnOrder | None:
     return None if choice == CHOICE_DEFAULT else TurnOrder(choice)
 
 
-def turn_text(order: TurnOrder | None, deck_default: TurnOrder | None) -> str:
-    """Return "First" / "Second", or "First (default)" when ``order`` is unset.
+def turn_text(
+    order: TurnOrder | None,
+    deck_default: TurnOrder | None,
+    tag_order: TurnOrder | None = None,
+) -> str:
+    """Return "First" / "Second", or "First (tag)" / "(default)" when unset.
 
-    Without a ``deck_default`` an unset order reads "Deck default".
+    Without a ``deck_default`` an unset order with no tag reads "Deck default".
     """
     if order is not None:
         return order.value.capitalize()
+    if tag_order is not None:
+        return f"{tag_order.value.capitalize()} (tag)"
     if deck_default is None:
         return "Deck default"
     return f"{deck_default.value.capitalize()} (default)"
+
+
+def automatic_label(deck_default: TurnOrder, tag_order: TurnOrder | None) -> str:
+    """Return the radio label of the unset choice, naming what applies."""
+    if tag_order is not None:
+        return f"Automatic: Go {tag_order.value} (opponent tag)"
+    return f"Automatic: Go {deck_default.value} (deck default)"
 
 
 # --- Changes ------------------------------------------------------------------
@@ -292,7 +305,9 @@ def list_row(
         label=label,
         status=result.status,
         reasons=status_reasons(result),
-        turn_order=turn_text(matchup.turn_order, deck_default),
+        turn_order=turn_text(
+            matchup.turn_order, deck_default, result.tags.turn_order(matchup.hero)
+        ),
         changes=" · ".join(parts) or "-",
         note=note_preview(matchup.note),
     )
@@ -380,7 +395,11 @@ def result_view(
         ins=_counted(ins),
         loadout=_loadout_rows(result, cards),
         match_deck_count=match_deck.total(),
-        turn_order=turn_text(result.matchup.turn_order, deck_default),
+        turn_order=turn_text(
+            result.matchup.turn_order,
+            deck_default,
+            result.tags.turn_order(result.matchup.hero),
+        ),
         full_deck=_full_deck(match_deck),
     )
 
@@ -470,8 +489,8 @@ def flag_views(result: MatchupResult, pair_acks: Collection[RulePair]) -> FlagsV
 class MatchupPageView:
     """Everything the matchup page shows; ``message`` replaces ``result``/``flags``.
 
-    ``turn_order`` is the matchup's own value (``None``: the deck default
-    ``deck_turn_default`` applies); the other stored fields feed the settings.
+    ``turn_order`` is the matchup's own value (``None``: ``tag_turn_order``, else
+    ``deck_turn_default``, applies); the other stored fields feed the settings.
     ``hero`` is the full name, ``label`` what the page shows for it.
     """
 
@@ -486,6 +505,8 @@ class MatchupPageView:
     reasons: tuple[str, ...] = ()
     turn_order: TurnOrder | None = None
     deck_turn_default: TurnOrder = TurnOrder.FIRST
+    tag_turn_order: TurnOrder | None = None
+    """What the opponent's built-in turn-order tag sets (``None``: no tag)."""
     note: str = ""
     fat_deck: bool = False
     fat_deck_option: bool = False

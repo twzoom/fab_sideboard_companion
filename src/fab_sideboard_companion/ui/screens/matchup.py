@@ -127,8 +127,12 @@ def _settings(deck_id: int, view: mv.MatchupPageView) -> None:
     hero = view.hero
     _init("mu_turn", mv.turn_choice(view.turn_order))
     _init("mu_note", view.note)
-    default = view.deck_turn_default.value.capitalize()
-    labels = {**_TURN_LABELS, mv.CHOICE_DEFAULT: f"Deck default ({default})"}
+    labels = {
+        **_TURN_LABELS,
+        mv.CHOICE_DEFAULT: mv.automatic_label(
+            view.deck_turn_default, view.tag_turn_order
+        ),
+    }
     st.radio(
         "Turn order",
         list(labels),

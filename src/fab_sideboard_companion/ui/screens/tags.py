@@ -221,7 +221,13 @@ def _opp_heroes_key(tag: str) -> str:
 def _opp_heroes_changed(deck_id: int, tag: str) -> None:
     heroes = st.session_state.get(_opp_heroes_key(tag))
     if isinstance(heroes, list):
-        _attempt(lambda: services.set_opponent_heroes(deck_id, tag, heroes))
+        _attempt(lambda: _toast(services.set_opponent_heroes(deck_id, tag, heroes)))
+
+
+def _toast(moves: tuple[str, ...]) -> None:
+    """Say which heroes moved between the turn-order tags."""
+    if moves:
+        state.flash(Flash.TOAST, label(" ".join(moves)))
 
 
 def _opp_open_rename(tag: str) -> None:
@@ -252,9 +258,10 @@ def _opp_add(deck_id: int) -> None:
     name = state.text("opp_new_name") or ""
     heroes = st.session_state.get("opp_new_heroes")
     try:
-        services.add_opponent_tag(
+        _, moves = services.add_opponent_tag(
             deck_id, name, heroes if isinstance(heroes, list) else []
         )
+        _toast(moves)
     except (ValueError, TypeError) as error:
         state.put(state.OPP_NEW_ERROR, str(error))
         return
@@ -281,8 +288,9 @@ def _opp_rename_form(deck_id: int, tag: str) -> None:
 def _opponent_tags(deck_id: int, section: tag_views.OpponentSection) -> None:
     st.subheader("Opponent tags")
     st.caption(
-        "A general rule can match heroes by these tags. A tag lives while at least "
-        "one hero has it; remove its last hero and it goes away."
+        'A general rule can match heroes by these tags. "Go first" and "Go '
+        'second" also set your turn order against those heroes. Your own tags live '
+        "while at least one hero has them; remove the last hero and a tag goes away."
     )
     for item in section.tags:
         st.session_state[_opp_heroes_key(item.tag)] = list(item.heroes)
@@ -291,7 +299,9 @@ def _opponent_tags(deck_id: int, section: tag_views.OpponentSection) -> None:
             title, used, rename = st.columns([4, 3, 1.5], vertical_alignment="center")
             title.markdown(f"**{label(item.tag)}**")
             used.caption(item.used_text)
-            if state.get(state.OPP_RENAMING) == item.tag:
+            if item.builtin:
+                pass
+            elif state.get(state.OPP_RENAMING) == item.tag:
                 _opp_rename_form(deck_id, item.tag)
             else:
                 rename.button(

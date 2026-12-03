@@ -27,6 +27,7 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.domain.loadout import Loadout
+from fab_sideboard_companion.domain.tags import GO_SECOND, DeckTags
 from fab_sideboard_companion.importers import parse_exports
 from fab_sideboard_companion.importers.fabrary.pdf import (
     FabraryPdfExport,
@@ -959,3 +960,21 @@ def test_ready_row_carries_the_import_warnings(
     rows = views.ready_rows(staged)
     assert [bool(row.warnings) for row in rows] == [True, False]
     assert "left out" in rows[0].warnings[0]
+
+
+def test_import_review_shows_tag_turn_order(
+    session: Session,
+    db: CardDatabase,
+    matchup_deck: int,
+    matchup_pdf: Callable[..., ParsedExports],
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    hero = CardKey("Gravy Bones, Shipwrecked Looter")
+    staged = staged_import(
+        session, db, matchup_deck, matchup_pdf(matchup_block("Gravy Bones", *SWAP))
+    )
+    tags = DeckTags().add_opponent_tag(hero, GO_SECOND)
+    (row,) = views.ready_rows(staged, tags)
+    assert row.turn_order == "second (tag)"
+    (plain_row,) = views.ready_rows(staged)
+    assert plain_row.turn_order == "deck default"

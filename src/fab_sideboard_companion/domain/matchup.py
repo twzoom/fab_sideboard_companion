@@ -68,7 +68,7 @@ class Matchup(BaseModel):
 
     ``hero`` is pitchless (``Pitch.WHITE``). ``disabled_rule_ids`` switch off
     any rule (general or hero-specific) in this matchup. ``turn_order`` is
-    ``None`` while unset (the deck default applies). ``acknowledged_fingerprints``
+    ``None`` while unset (the opponent tag, else the deck default, applies). ``acknowledged_fingerprints``
     are the fingerprints of warnings acknowledged in this matchup
     (``flags.fingerprint_of``: 64 lowercase hex characters).
     ``fabrary_name`` is the Fabrary matchup name it was imported from (``None``
@@ -93,9 +93,11 @@ class Matchup(BaseModel):
     import_warnings: tuple[str, ...] = ()
     archived: bool = False
 
-    def effective_turn_order(self, deck_default: TurnOrder) -> TurnOrder:
-        """Return the matchup's own turn order if set, else ``deck_default``."""
-        return self.turn_order if self.turn_order is not None else deck_default
+    def effective_turn_order(
+        self, deck_default: TurnOrder, tag_order: TurnOrder | None = None
+    ) -> TurnOrder:
+        """Return the own turn order, else the opponent tag's, else the default."""
+        return self.turn_order or tag_order or deck_default
 
     def is_enabled(self, rule: Rule) -> bool:
         """Whether ``rule`` is not switched off in this matchup."""

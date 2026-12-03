@@ -133,10 +133,18 @@ def test_opponent_section_order_options_and_used_by(db: CardDatabase) -> None:
     section = tag_views.opponent_section(
         tags, ["Legal Hero", "Kayo, Armed and Dangerous"], [rule]
     )
-    assert [t.tag for t in section.tags] == ["aggro", "alpha", "Zeta"]
-    aggro = section.tags[0]
+    assert [t.tag for t in section.tags] == [
+        "Go first",
+        "Go second",
+        "aggro",
+        "alpha",
+        "Zeta",
+    ]
+    assert section.tags[0].used_text == "sets turn order · not used by a rule"
+    own = section.tags[2:]
+    aggro = own[0]
     assert aggro.heroes == ("Bolfar, Bear Hands", "Kayo, Armed and Dangerous")
-    assert [t.used_text for t in section.tags] == [
+    assert [t.used_text for t in own] == [
         "used by 1 rule",
         "not used by a rule",
         "used by 1 rule",

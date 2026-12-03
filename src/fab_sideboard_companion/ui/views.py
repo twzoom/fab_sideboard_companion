@@ -76,6 +76,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import Card, CardKey
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.domain.rules import Action
+    from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.importers import ParsedExports
     from fab_sideboard_companion.importers.fabrary.matchups import (
         LoadoutQuestion,
@@ -715,20 +716,28 @@ def changes_summary(draft: MatchupDraft | None) -> str:
     )
 
 
-def ready_rows(staged: StagedMatchupImport) -> tuple[ReadyRow, ...]:
-    """Return the Ready table: the matchups that map to one hero by themselves."""
+def ready_rows(
+    staged: StagedMatchupImport, tags: DeckTags | None = None
+) -> tuple[ReadyRow, ...]:
+    """Return the Ready table: the matchups that map to one hero by themselves.
+
+    Without a Fabrary preference the turn order reads "second (tag)" when the
+    hero has a built-in turn-order tag in ``tags``, else "deck default".
+    """
     rows = []
     for item in staged.ready:
         draft = item.draft
         source = staged.matchups[item.index]
         turn = None if draft is None else draft.turn_order
         fat = draft is not None and draft.fat_deck
+        tagged = None if tags is None else tags.turn_order(item.hero)
+        unset = "deck default" if tagged is None else f"{tagged.value} (tag)"
         rows.append(
             ReadyRow(
                 index=item.index,
                 matchup=item.name,
                 hero=item.hero.name,
-                turn_order="deck default" if turn is None else turn.value,
+                turn_order=unset if turn is None else turn.value,
                 cards=_cards_text(source.deck_size, fat=fat),
                 changes=changes_summary(draft),
                 warnings=() if draft is None else draft.warnings,

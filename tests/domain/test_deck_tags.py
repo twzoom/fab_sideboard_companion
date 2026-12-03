@@ -9,9 +9,11 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.domain.enums import Pitch, TurnOrder
 from fab_sideboard_companion.domain.tags import (
     CORE,
+    GO_FIRST,
+    GO_SECOND,
     PREFIXES,
     DeckTags,
     TagRanking,
@@ -466,3 +468,25 @@ def test_rename_opponent_tag_refuses_taken_and_unknown() -> None:
     ):
         with pytest.raises(ValueError, match=why):
             deck.rename_opponent_tag(old, new)
+
+
+def test_turn_order_tags_exclusive() -> None:
+    hero = CardKey("Kano")
+    tags = DeckTags().add_opponent_tag(hero, GO_FIRST)
+    assert tags.turn_order(hero) is TurnOrder.FIRST
+    tags = tags.add_opponent_tag(hero, "aggro").add_opponent_tag(hero, GO_SECOND)
+    assert tags.opponent_tags(hero) == {"aggro", GO_SECOND}
+    assert tags.turn_order(hero) is TurnOrder.SECOND
+    # Stored data holding both sets nothing; another spelling is an ordinary tag.
+    both = DeckTags(opponent=frozenset({(hero, GO_FIRST), (hero, GO_SECOND)}))
+    assert both.turn_order(hero) is None
+    assert DeckTags().add_opponent_tag(hero, "go first").turn_order(hero) is None
+
+
+def test_builtin_turn_tags_not_renamed() -> None:
+    hero = CardKey("Kano")
+    tags = DeckTags().add_opponent_tag(hero, GO_FIRST).add_opponent_tag(hero, "x")
+    with pytest.raises(ValueError, match="built-in"):
+        tags.rename_opponent_tag(GO_FIRST, "y")
+    with pytest.raises(ValueError, match="built-in"):
+        tags.rename_opponent_tag("x", GO_SECOND)

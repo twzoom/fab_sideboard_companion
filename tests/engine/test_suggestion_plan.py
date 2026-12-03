@@ -1,0 +1,286 @@
+"""Tests for planning and previewing a rule suggestion (#38)."""
+
+import datetime as dt
+from typing import TYPE_CHECKING
+
+import pytest
+
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import FlagLevel, Format
+from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.rules import (
+    GENERAL,
+    AddCut,
+    ConcreteSwap,
+    Condition,
+    HeroScope,
+    Rule,
+    TagSwap,
+)
+from fab_sideboard_companion.domain.tags import GO_FIRST, DeckTags
+from fab_sideboard_companion.engine.deck_resolution import (
+    DeckInputs,
+    resolve_deck_matchup,
+)
+from fab_sideboard_companion.engine.suggestion_plan import (
+    deck_suggestions,
+    matchup_with,
+    plan_suggestion,
+    preview,
+)
+from fab_sideboard_companion.engine.suggestions import (
+    MissingTag,
+    SharedCardTag,
+    SharedOpponentTag,
+)
+from tests.factories import (
+    FILLERS,
+    SIDE_FILLERS,
+    cc_legal_heroes,
+    clean_card_db,
+    clean_decklist,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.engine.suggestions import Suggestion
+
+TODAY = dt.date(2026, 12, 2)
+BRAVO = CardKey("Bravo, Star of the Show")
+DORI = CardKey("Dorinthea Ironsong")
+GRAVY = CardKey("Gravy Bones, Shipwrecked Looter")
+KAYO = CardKey("Kayo, Armed and Dangerous")
+HEROES = (BRAVO, DORI, GRAVY, KAYO)
+CUT, CUT2 = FILLERS[0], FILLERS[1]
+IN, IN2 = SIDE_FILLERS[0], SIDE_FILLERS[1]
+NEW_ID = "00000000-0000-4000-8000-00000000ffff"
+
+
+@pytest.fixture
+def db(card_db: CardDatabase) -> CardDatabase:
+    return cc_legal_heroes(clean_card_db(card_db), *(h.name for h in HEROES))
+
+
+def rule_id(number: int) -> str:
+    return f"00000000-0000-4000-8000-{number:012d}"
+
+
+def hero_rule(number: int, hero: CardKey, *actions: object) -> Rule:
+    return Rule(
+        id=rule_id(number),
+        scope=HeroScope(hero=hero),
+        actions=actions,
+        priority=number,
+    )
+
+
+def swap(count: int = 1) -> ConcreteSwap:
+    return ConcreteSwap.of(outs={CUT: count}, ins={IN: count})
+
+
+def general(number: int, tag: str, *actions: object) -> Rule:
+    return Rule(
+        id=rule_id(number),
+        scope=GENERAL,
+        condition=Condition(opponent_tags=frozenset({tag})),
+        actions=actions,
+        priority=0,
+    )
+
+
+def inputs(
+    db: CardDatabase,
+    rules: Iterable[Rule],
+    tags: DeckTags | None = None,
+    heroes: Iterable[CardKey] = HEROES,
+) -> DeckInputs:
+    return DeckInputs(
+        deck_id=1,
+        name="Test",
+        format=Format.CC,
+        decklist=clean_decklist(db),
+        loadout_choice=None,
+        tags=tags or DeckTags(),
+        rules=tuple(rules),
+        matchups=tuple(Matchup(hero=h) for h in heroes),
+        pair_acks=frozenset(),
+    )
+
+
+def tagged(tag: str, *heroes: CardKey) -> DeckTags:
+    tags = DeckTags()
+    for hero in heroes:
+        tags = tags.add_opponent_tag(hero, tag)
+    return tags
+
+
+def only[S](found: Iterable[Suggestion], kind: type[S]) -> S:
+    (one,) = (s for s in found if isinstance(s, kind))
+    return one
+
+
+def missing_case(db: CardDatabase) -> DeckInputs:
+    """Three heroes bring ``IN``; ``KAYO`` is "wide", which adds ``IN2``."""
+    rules = [hero_rule(n, h, swap()) for n, h in enumerate((BRAVO, DORI, GRAVY), 1)]
+    rules.append(general(9, "wide", AddCut(key=IN2, delta=1)))
+    return inputs(db, rules, tagged("wide", KAYO))
+
+
+def test_preview_includes_untouched_matchups(db: CardDatabase) -> None:
+    deck = missing_case(db)
+    suggestion = only(deck_suggestions(deck, db), MissingTag)
+    plan = plan_suggestion(deck, suggestion, db, rule_id=NEW_ID, tag_name="wide")
+    found = preview(deck, plan, db, today=TODAY)
+    entries = {e.hero: e for e in found.entries}
+    outside = entries[KAYO]  # not in the pattern, reached by the new rule
+    assert not outside.in_pattern
+    assert outside.after.resolved.config.match_deck[IN] == 1
+    # A pattern hero is reached by the old rule of the existing tag.
+    assert entries[BRAVO].in_pattern
+    assert entries[BRAVO].after.resolved.config.match_deck[IN2] == 1
+    assert not entries[BRAVO].default_keep
+
+
+def test_reject_disables_rule_there(db: CardDatabase) -> None:
+    deck = missing_case(db)
+    suggestion = only(deck_suggestions(deck, db), MissingTag)
+    plan = plan_suggestion(deck, suggestion, db, rule_id=NEW_ID, tag_name="new")
+    for matchup in deck.matchups:
+        before = resolve_deck_matchup(deck, matchup, db, today=TODAY)
+        new_deck, kept = matchup_with(deck, plan, matchup, db, keep=True)
+        assert NEW_ID in kept.disabled_rule_ids
+        assert new_deck.rules == (*deck.rules, plan.rule)
+        after = resolve_deck_matchup(new_deck, kept, db, today=TODAY)
+        assert after.resolved.config == before.resolved.config
+
+
+def test_keep_disables_newly_matching_rules(db: CardDatabase) -> None:
+    deck = missing_case(db)
+    suggestion = only(deck_suggestions(deck, db), MissingTag)
+    plan = plan_suggestion(deck, suggestion, db, rule_id=NEW_ID, tag_name="wide")
+    bravo, kayo = (m for m in deck.matchups if m.hero in {BRAVO, KAYO})
+    _, kept = matchup_with(deck, plan, bravo, db, keep=True)
+    assert kept.disabled_rule_ids == {NEW_ID, rule_id(9)}
+    _, other = matchup_with(deck, plan, kayo, db, keep=True)
+    assert other.disabled_rule_ids == {NEW_ID}  # it already had the old rule
+
+
+def test_accept_replaces_covered_swaps(db: CardDatabase) -> None:
+    rules = [
+        hero_rule(1, BRAVO, swap()),
+        hero_rule(2, DORI, AddCut(key=IN, delta=1)),
+        hero_rule(3, DORI, AddCut(key=CUT, delta=-1)),
+    ]
+    deck = inputs(db, rules, tagged("arc", BRAVO, DORI), (BRAVO, DORI))
+    suggestion = only(deck_suggestions(deck, db), SharedOpponentTag)
+    plan = plan_suggestion(deck, suggestion, db, rule_id=NEW_ID)
+    bravo, dori = plan.rewrites
+    assert bravo.changed == (
+        rules[0].replace(actions=(ConcreteSwap.of(outs={CUT: 1}),)),
+    )
+    assert bravo.deleted == ()
+    assert dori.changed == ()
+    assert dori.deleted == (rule_id(2),)
+    found = preview(deck, plan, db, today=TODAY)
+    assert found.entries == ()
+    assert found.unchanged == (BRAVO, DORI)
+
+
+def test_surplus_hero_defaults_to_keep(db: CardDatabase) -> None:
+    rules = [
+        hero_rule(1, BRAVO, swap()),
+        hero_rule(2, DORI, swap(2)),
+    ]
+    deck = inputs(db, rules, tagged("arc", BRAVO, DORI), (BRAVO, DORI))
+    suggestion = only(deck_suggestions(deck, db), SharedOpponentTag)
+    plan = plan_suggestion(deck, suggestion, db, rule_id=NEW_ID)
+    (entry,) = preview(deck, plan, db, today=TODAY).entries
+    assert entry.hero == DORI
+    assert entry.default_keep
+    assert entry.after.resolved.config.match_deck_count == 59
+    assert any(f.level is FlagLevel.ERROR for f in entry.after.open_flags)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        AddCut(key=IN, delta=-1),
+        TagSwap(cut_tag="x", add_tag="y", count=1),
+    ],
+    ids=["leftover add/cut", "hero tag swap"],
+)
+def test_hero_still_protecting_card_is_not_rewritten(
+    db: CardDatabase, extra: object
+) -> None:
+    rules = [
+        hero_rule(1, BRAVO, ConcreteSwap.of(ins={IN: 2})),
+        hero_rule(2, DORI, ConcreteSwap.of(ins={IN: 2})),
+        hero_rule(3, DORI, extra),
+    ]
+    tags = tagged("arc", BRAVO, DORI).add_role_tag(IN, "y").add_role_tag(CUT2, "x")
+    deck = inputs(db, rules, tags, (BRAVO, DORI))
+    suggestion = only(deck_suggestions(deck, db), SharedOpponentTag)
+    plan = plan_suggestion(deck, suggestion, db, rule_id=NEW_ID)
+    found = preview(deck, plan, db, today=TODAY)
+    assert found.blocked == (DORI,)
+    assert DORI not in {e.hero for e in found.entries}
+    rewrite = plan.rewrites[1]
+    assert (rewrite.changed, rewrite.deleted) == ((), ())
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        (TagSwap(cut_tag="x", add_tag="anti", count=1),),
+        (TagSwap(cut_tag="slow", add_tag="other", count=1),),
+        (AddCut(key=IN, delta=1), AddCut(key=IN, delta=-1)),
+    ],
+    ids=["add side protected", "cut side protected", "leftover add/cut"],
+)
+def test_tag_rule_never_rewrites_a_protecting_hero(
+    db: CardDatabase, extra: tuple[object, ...]
+) -> None:
+    rules = [hero_rule(n, h, swap()) for n, h in enumerate((BRAVO, DORI), 1)]
+    rules.extend(hero_rule(n, DORI, a) for n, a in enumerate(extra, 3))
+    tags = (
+        tagged("arc", BRAVO, DORI)
+        .add_role_tag(CUT, "slow")
+        .add_role_tag(IN, "anti")
+        .add_role_tag(CUT2, "x")
+        .add_role_tag(IN2, "other")
+    )
+    deck = inputs(db, rules, tags, (BRAVO, DORI))
+    suggestion = next(
+        s
+        for s in deck_suggestions(deck, db)
+        if isinstance(s, SharedCardTag) and (s.cut_tag, s.add_tag) == ("slow", "anti")
+    )
+    plan = plan_suggestion(deck, suggestion, db, rule_id=NEW_ID)
+    found = preview(deck, plan, db, today=TODAY)
+    assert found.blocked == (DORI,)
+    rewrite = plan.rewrites[1]
+    assert (rewrite.changed, rewrite.deleted) == ((), ())
+
+
+def test_shared_card_tag_replaces_swaps(db: CardDatabase) -> None:
+    rules = [hero_rule(n, h, swap()) for n, h in enumerate((BRAVO, DORI), 1)]
+    tags = tagged("arc", BRAVO, DORI).add_role_tag(CUT, "slow").add_role_tag(IN, "anti")
+    deck = inputs(db, rules, tags, (BRAVO, DORI))
+    suggestion = next(
+        s
+        for s in deck_suggestions(deck, db)
+        if isinstance(s, SharedCardTag) and (s.cut_tag, s.add_tag) == ("slow", "anti")
+    )
+    plan = plan_suggestion(deck, suggestion, db, rule_id=NEW_ID)
+    assert [r.deleted for r in plan.rewrites] == [(rule_id(1),), (rule_id(2),)]
+    assert preview(deck, plan, db, today=TODAY).unchanged == (BRAVO, DORI)
+
+
+@pytest.mark.parametrize("name", [None, "  ", GO_FIRST])
+def test_blank_or_builtin_tag_name_refused(db: CardDatabase, name: str | None) -> None:
+    deck = missing_case(db)
+    suggestion = only(deck_suggestions(deck, db), MissingTag)
+    with pytest.raises(ValueError, match=r"blank|built-in"):
+        plan_suggestion(deck, suggestion, db, rule_id=NEW_ID, tag_name=name)

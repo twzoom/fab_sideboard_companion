@@ -17,7 +17,7 @@ from fab_sideboard_companion.domain.hero_names import HeroNamer, HeroNicknames
 from fab_sideboard_companion.domain.icons import icon_for
 from fab_sideboard_companion.domain.loadout import Loadout
 from fab_sideboard_companion.domain.matchup import Matchup
-from fab_sideboard_companion.domain.tags import CORE, DeckTags
+from fab_sideboard_companion.domain.tags import CORE, GO_FIRST, DeckTags
 from fab_sideboard_companion.engine.config import Configuration
 from fab_sideboard_companion.engine.deck_resolution import MatchupResult
 from fab_sideboard_companion.engine.matchup import ResolvedMatchup
@@ -418,3 +418,11 @@ def test_restored_matchup_prints_again() -> None:
     found = [result(Matchup(hero=hero.key))]
     options = {"fmt": Format.CC, "deck_default": TurnOrder.FIRST, "cards": db}
     assert [s.hero for s in build_sheets(found, **options)] == ["Back Again"]
+
+
+def test_turn_order_from_tag(cards: CardDatabase) -> None:
+    tags = DeckTags().add_opponent_tag(HERO, GO_FIRST)
+    tagged = sheet(result(tags=tags), cards, TurnOrder.SECOND)
+    assert tagged.turn_order is TurnOrder.FIRST
+    own = result(Matchup(hero=HERO, turn_order=TurnOrder.SECOND), tags=tags)
+    assert sheet(own, cards, TurnOrder.FIRST).turn_order is TurnOrder.SECOND

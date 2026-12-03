@@ -4,7 +4,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
 `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py`.
 
 - Layout: `app.py` (entry: upgrade DB, load and apply card data, read the pitch setting, sidebar, current screen),
-  `services/` (package: `core` startup, card data, settings, session helpers; `decks`, `tags`, `rules`, `matchups`, `pdf_export`, `importing`, `review_flow`; `__init__` re-exports every name, and sets on it reach the submodule that defines the name, so tests patch `services.X`; the ONLY door screens call for library data; one session per call, writers commit),
+  `services/` (package: `core` startup, card data, settings, session helpers; `decks`, `tags`, `rules`, `suggestions`, `matchups`, `pdf_export`, `importing`, `review_flow`; `__init__` re-exports every name, and sets on it reach the submodule that defines the name, so tests patch `services.X`; the ONLY door screens call for library data; one session per call, writers commit),
   `views.py` (pure view builders, no Streamlit: counts/captions, zones, loadout lines, worn state, equipment list, split editor),
   `markup.py` (escaping + pitch dots, no Streamlit), `icons.py` (re-exports `domain/icons.py`, the SVG icons from card data that the PDF shares), `models.py` (view
   dataclasses), `state.py` (session-state keys and accessors), `flow.py` (import flow steps, catches the library's
@@ -203,3 +203,9 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   (`state.CHANGE_REVIEW_PREFIX`, dropped by `drop_change_review_page`); radios are rewritten from the view each run.
   A fix is identified by (kind, replacement card), never an index; the table lists `Review.offered`. A Preserve error
   is per hero and disables `cr_apply`. A stale or unreadable review shows only Discard (`cr_discard` asks first).
+- Rule suggestions (#38, `suggestion_views.py` pure, `services/suggestions.py`, `screens/suggestions.py`): the Rules
+  tab's expander `draw_section`, the post-import box (`state.SUGGESTION_OFFER`, set by `flow.confirm_matchups`) and
+  `Page.SUGGESTION`. Keys start with `sg_` (`state.drop_suggestion_page`). The new rule's id is fixed in
+  `state.OpenSuggestion`, and Apply sends the preview drawn last (`SUGGESTION_SHOWN`), so a changed deck is stale.
+  Dismissals are session state per deck, keyed by the whole suggestion value. The deck page's tabs are keyed
+  (`state.DECK_TABS`, `on_change="rerun"`) so a callback can open the Rules tab.

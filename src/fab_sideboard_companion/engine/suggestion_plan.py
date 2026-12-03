@@ -14,9 +14,10 @@ and the ins of ``add_tag`` cards. All of them leave the hero's enabled concrete
 swaps and add/cuts; an emptied action is dropped, a rule without actions
 deleted. Disabled rules stay.
 
-**Never rewritten** (``blocked``): a pattern hero in which the new rule would
-still be skipped, because a remaining hero rule protects a card it brings in. It
-keeps its rules and gets the new rule switched off. A hero missing from the
+**Never rewritten** (``blocked``): a pattern hero in which the new rule could not
+redo a covered swap, because a remaining hero rule (or, for a cut, the ``core``
+lock) protects a covered card. It keeps its rules and gets the new rule switched
+off. A hero missing from the
 card data keeps its rules and is left out.
 
 **Keeping** a matchup as it is leaves its rules and switches off the new rule,
@@ -241,12 +242,9 @@ def _rewrite(
         if new != old:
             changed.append(new)
         remaining.append(new)
-    protected = protected_set(remaining, tags).adds
-    action = rule.actions[0]
-    blocked = isinstance(action, ConcreteSwap) and bool(
-        protected & action.in_counts.keys()
-    )
-    surplus = _is_surplus(_as_new(action), outs, ins)
+    protected = protected_set(remaining, tags)
+    blocked = bool(protected.cuts & outs.keys() or protected.adds & ins.keys())
+    surplus = _is_surplus(_as_new(rule.actions[0]), outs, ins)
     if blocked:
         return HeroRewrite(matchup.hero, surplus=surplus, blocked=True)
     return HeroRewrite(matchup.hero, tuple(changed), tuple(deleted), surplus)

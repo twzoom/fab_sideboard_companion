@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import streamlit as st
 
 from fab_sideboard_companion.changes.suggestion_apply import StaleSuggestionError
+from fab_sideboard_companion.domain.flags import FlagLevel
 from fab_sideboard_companion.domain.rules import new_rule_id
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.engine.suggestions import MissingTag
@@ -27,6 +28,7 @@ _KEEP = "keep"
 _CHOICES = {_ACCEPT: "Accept the change", _KEEP: "Keep as it is"}
 _TAG_KEY = "sg_tag"
 _LOADOUT_MESSAGE = "Pick the default loadout on the Deck tab first."
+_RENAMED_MESSAGE = "The tag name changed: check the preview, then apply again."
 
 
 def _open_rows(deck_id: int) -> list[sv.SuggestionRow]:
@@ -104,6 +106,11 @@ def _apply(deck_id: int) -> None:
     shown = state.shown_preview()
     if shown is None:
         return
+    typed = (state.text(_TAG_KEY) or "").strip()
+    if shown.plan.tag_name is not None and typed != state.text(state.SUGGESTION_NAME):
+        # The name changed with this click: the preview drawn last is not it.
+        state.put(state.SUGGESTION_ERROR, _RENAMED_MESSAGE)
+        return
     keep = frozenset(
         e.hero
         for e in shown.entries
@@ -134,14 +141,17 @@ def _side(title: str, side: sv.SideView) -> None:
             key = row.line.key
             lines.append(f"Loadout: {':gray[empty]' if key is None else card_md(key)}")
     st.markdown("  \n".join(lines) or ":gray[no changes]", unsafe_allow_html=True)
-    for message in side.new_flags:
-        alert("warning", plain(message))
+    for level, message in side.new_flags:
+        alert("error" if level is FlagLevel.ERROR else "warning", plain(message))
 
 
 def _entry(entry: sv.EntryView) -> None:
     key = f"sg_keep_{entry.hero}"
-    if key not in st.session_state:
+    seen = f"sg_default_{entry.hero}"
+    if key not in st.session_state or state.get(seen) != entry.default_keep:
+        # A changed preview starts over from its own default.
         st.session_state[key] = _KEEP if entry.default_keep else _ACCEPT
+        state.put(seen, entry.default_keep)
     with st.container(border=True):
         name, choice = st.columns([3, 3], vertical_alignment="center")
         badge = "" if entry.in_pattern else " :gray-badge[not in the pattern]"
@@ -185,6 +195,7 @@ def _body(deck_id: int, opened: state.OpenSuggestion) -> None:
         st.info("This suggestion no longer applies.")
         return
     state.put(state.SUGGESTION_SHOWN, view.preview)
+    state.put(state.SUGGESTION_NAME, tag_name)
     st.subheader(view.title)
     st.caption(view.caption)
     if view.blocked:

@@ -14,6 +14,7 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import (
+    AddCut,
     ConcreteSwap,
     HeroScope,
     Rule,
@@ -155,6 +156,28 @@ def test_kept_matchup_has_rule_switched_off(
         matchup = plans.get_matchup(session, deck, hero)
         assert matchup is not None
         assert NEW_ID in matchup.disabled_rule_ids
+
+
+def test_blocked_hero_keeps_rules_with_new_one_off(
+    session: Session, db: CardDatabase, deck_id: int
+) -> None:
+    deck = repo.get_deck(session, deck_id)
+    for number, delta in ((4, 1), (5, -1)):
+        plans.save_rule(
+            session, deck, hero_rule(number, DORI, AddCut(key=IN, delta=delta))
+        )
+    session.commit()
+    seen = shown(session, db, deck_id)
+    assert seen.blocked == (DORI,)
+    before = decks(session, db, deck_id)
+    own = [r for r in plans.list_rules(session, deck) if r.hero == DORI]
+    apply_suggestion(session, deck_id, db, Decision(seen), today=TODAY)
+    session.commit()
+    assert [r for r in plans.list_rules(session, deck) if r.hero == DORI] == own
+    matchup = plans.get_matchup(session, deck, DORI)
+    assert matchup is not None
+    assert NEW_ID in matchup.disabled_rule_ids
+    assert decks(session, db, deck_id)[DORI] == before[DORI]
 
 
 def test_keep_outside_preview_refused(

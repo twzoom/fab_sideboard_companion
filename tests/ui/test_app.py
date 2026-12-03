@@ -49,6 +49,7 @@ from fab_sideboard_companion.domain.pitch_warning import (
     PitchWarningSettings,
 )
 from fab_sideboard_companion.domain.rules import GENERAL, AddCut, Condition, Rule
+from fab_sideboard_companion.domain.tags import GO_FIRST
 from fab_sideboard_companion.engine.suggestions import SharedOpponentTag
 from fab_sideboard_companion.importers import ParsedExports
 from fab_sideboard_companion.importers.fabrary.pdf import (
@@ -105,6 +106,9 @@ if TYPE_CHECKING:
         TextInput,
         Toggle,
     )
+
+    from fab_sideboard_companion.engine.suggestions import Suggestion
+    from fab_sideboard_companion.ui import suggestion_views
 
 APP = Path(services.__file__).parent.parent / "app.py"
 FABRARY = Path(__file__).parents[1] / "fixtures" / "fabrary"
@@ -4848,6 +4852,7 @@ def test_suggestion_preview_apply(
     assert radio.value == "keep"  # two copies there, the rule has one
     radio.set_value(choice).run()
     assert services.rules_tab(deck_id) == []  # nothing saved before Apply
+    assert any("59" in e.value for e in app.error)  # a new Error, not a warning
     app = click_key(app, "sg_apply")
     assert app.session_state[state.PAGE] == state.Page.HOME
     assert len(services.rules_tab(deck_id)) == 1
@@ -4931,3 +4936,59 @@ def test_suggestions_offered_after_matchup_import(
     assert not any("found in your matchups" in m.value for m in app.markdown)
     opened = next(e for e in app.expander if e.label.startswith("Suggestions"))
     assert opened.proto.expanded is (button == "sg_offer_review")
+
+
+def untagged_deck(clean_db: CardDatabase) -> int:
+    """Save three matchups bringing in the same card, with no shared tag."""
+    deck_id = saved_clean_deck(clean_db)
+    for hero in (BRAVO_NAME, DORI_NAME, GRAVY_NAME):
+        services.create_matchup(deck_id, hero)
+        assert services.save_rule(deck_id, bring_in(1), None, hero=hero) == ()
+    return deck_id
+
+
+def test_missing_tag_preview_applies_the_shown_name(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = untagged_deck(clean_db)
+    app = click_key(open_deck(deck_id), "sg_preview_0")
+    assert "sg_apply" not in {b.key for b in app.main.button}
+    app.text_input(key="sg_tag").set_value(GO_FIRST).run()
+    assert any("built-in" in w.value for w in app.warning)
+    assert "sg_apply" not in {b.key for b in app.main.button}
+    app.text_input(key="sg_tag").set_value("wide").run()
+    assert app.subheader[0].value.startswith("Tag 3 heroes together, then:")
+    app.text_input(key="sg_tag").set_value("narrow")
+    app = click_key(app, "sg_apply")  # the name changed with the click
+    assert services.rules_tab(deck_id) == []
+    assert any("tag name changed" in w.value for w in app.warning)
+    app = click_key(app, "sg_apply")
+    assert len(services.rules_tab(deck_id)) == 1
+    view = services.tags_view(deck_id)
+    assert view is not None
+    assert [t.tag for t in view.opponent.tags if not t.builtin] == ["narrow"]
+
+
+def test_suggestion_choice_follows_a_new_default(
+    clean_app: None, clean_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deck_id, row = suggesting_deck(clean_db)
+    real = services.preview_suggestion
+    surplus = [False]
+
+    def shown(
+        deck: int, suggestion: Suggestion, rule: str, name: str | None
+    ) -> suggestion_views.PreviewView:
+        view = real(deck, suggestion, rule, name)
+        assert view is not None
+        entries = tuple(
+            dataclasses.replace(e, default_keep=surplus[0]) for e in view.entries
+        )
+        return dataclasses.replace(view, entries=entries)
+
+    monkeypatch.setattr(services, "preview_suggestion", shown)
+    app = click_key(open_deck(deck_id), f"sg_preview_{row}")
+    assert app.radio(key=f"sg_keep_{DORI_NAME}").value == "accept"
+    surplus[0] = True
+    app.run()
+    assert app.radio(key=f"sg_keep_{DORI_NAME}").value == "keep"

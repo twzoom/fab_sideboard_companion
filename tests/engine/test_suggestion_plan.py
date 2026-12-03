@@ -230,6 +230,40 @@ def test_hero_still_protecting_card_is_not_rewritten(
     assert (rewrite.changed, rewrite.deleted) == ((), ())
 
 
+@pytest.mark.parametrize(
+    "extra",
+    [
+        (TagSwap(cut_tag="x", add_tag="anti", count=1),),
+        (TagSwap(cut_tag="slow", add_tag="other", count=1),),
+        (AddCut(key=IN, delta=1), AddCut(key=IN, delta=-1)),
+    ],
+    ids=["add side protected", "cut side protected", "leftover add/cut"],
+)
+def test_tag_rule_never_rewrites_a_protecting_hero(
+    db: CardDatabase, extra: tuple[object, ...]
+) -> None:
+    rules = [hero_rule(n, h, swap()) for n, h in enumerate((BRAVO, DORI), 1)]
+    rules.extend(hero_rule(n, DORI, a) for n, a in enumerate(extra, 3))
+    tags = (
+        tagged("arc", BRAVO, DORI)
+        .add_role_tag(CUT, "slow")
+        .add_role_tag(IN, "anti")
+        .add_role_tag(CUT2, "x")
+        .add_role_tag(IN2, "other")
+    )
+    deck = inputs(db, rules, tags, (BRAVO, DORI))
+    suggestion = next(
+        s
+        for s in deck_suggestions(deck, db)
+        if isinstance(s, SharedCardTag) and (s.cut_tag, s.add_tag) == ("slow", "anti")
+    )
+    plan = plan_suggestion(deck, suggestion, db, rule_id=NEW_ID)
+    found = preview(deck, plan, db, today=TODAY)
+    assert found.blocked == (DORI,)
+    rewrite = plan.rewrites[1]
+    assert (rewrite.changed, rewrite.deleted) == ((), ())
+
+
 def test_shared_card_tag_replaces_swaps(db: CardDatabase) -> None:
     rules = [hero_rule(n, h, swap()) for n, h in enumerate((BRAVO, DORI), 1)]
     tags = tagged("arc", BRAVO, DORI).add_role_tag(CUT, "slow").add_role_tag(IN, "anti")

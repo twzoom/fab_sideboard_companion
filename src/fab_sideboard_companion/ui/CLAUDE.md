@@ -4,7 +4,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
 `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py`.
 
 - Layout: `app.py` (entry: upgrade DB, load and apply card data, read the pitch setting, sidebar, current screen),
-  `services/` (package: `core` startup, card data, settings, session helpers; `decks`, `tags`, `rules`, `matchups`, `pdf_export`, `importing`, `review_flow`; `__init__` re-exports every name, and sets on it reach the submodule that defines the name, so tests patch `services.X`; the ONLY door screens call for library data; one session per call, writers commit),
+  `services/` (package: `core` startup, card data, settings, session helpers; `decks`, `tags`, `rules`, `suggestions`, `matchups`, `pdf_export`, `importing`, `review_flow`; `__init__` re-exports every name, and sets on it reach the submodule that defines the name, so tests patch `services.X`; the ONLY door screens call for library data; one session per call, writers commit),
   `views.py` (pure view builders, no Streamlit: counts/captions, zones, loadout lines, worn state, equipment list, split editor),
   `markup.py` (escaping + pitch dots, no Streamlit), `icons.py` (re-exports `domain/icons.py`, the SVG icons from card data that the PDF shares), `models.py` (view
   dataclasses), `state.py` (session-state keys and accessors), `flow.py` (import flow steps, catches the library's

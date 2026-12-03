@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.enums import TurnOrder
+    from fab_sideboard_companion.domain.flags import FlagLevel
     from fab_sideboard_companion.domain.hero_names import HeroNamer
     from fab_sideboard_companion.engine.suggestion_plan import Preview, PreviewEntry
     from fab_sideboard_companion.engine.suggestions import Suggestion
@@ -39,8 +40,8 @@ class SideView:
     """One side ("Now" or "With the rule") of a previewed matchup."""
 
     result: matchup_views.ResultView
-    new_flags: tuple[str, ...] = ()
-    """Messages of the open flags this side gains."""
+    new_flags: tuple[tuple[FlagLevel, str], ...] = ()
+    """Level and message of the open flags this side gains."""
 
 
 @dataclass(frozen=True)
@@ -121,7 +122,7 @@ def _title(preview: Preview) -> str:
         what = f"-{action.count} {action.cut_tag}, +{action.count} {action.add_tag}"
     if isinstance(plan.suggestion, MissingTag):
         count = len(plan.suggestion.heroes)
-        return label(f"Tag {count} heroes {tags}, then: {what}")
+        return label(f"Tag {count} heroes together, then: {what}")
     return label(f"New general rule: vs {tags}, {what}")
 
 
@@ -141,7 +142,9 @@ def _entry(
         after=SideView(
             matchup_views.result_view(entry.after, cards, deck_default),
             tuple(
-                f.message for f in entry.after.open_flags if f.fingerprint not in seen
+                (f.level, f.message)
+                for f in entry.after.open_flags
+                if f.fingerprint not in seen
             ),
         ),
     )
@@ -167,7 +170,7 @@ def preview_view(
     blocked = ""
     if preview.blocked:
         blocked = (
-            "Keep their rules, with the new rule off (another of their rules "
-            f"protects a card it brings in): {_names(preview.blocked, namer)}"
+            "Keep their rules, with the new rule off (another rule protects a "
+            f"card it would swap): {_names(preview.blocked, namer)}"
         )
     return PreviewView(preview, _title(preview), caption, tuple(entries), blocked)

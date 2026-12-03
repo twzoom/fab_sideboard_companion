@@ -489,8 +489,8 @@ def flag_views(result: MatchupResult, pair_acks: Collection[RulePair]) -> FlagsV
 class MatchupPageView:
     """Everything the matchup page shows; ``message`` replaces ``result``/``flags``.
 
-    ``turn_order`` is the matchup's own value (``None``: the deck default
-    ``deck_turn_default`` applies); the other stored fields feed the settings.
+    ``turn_order`` is the matchup's own value (``None``: ``tag_turn_order``, else
+    ``deck_turn_default``, applies); the other stored fields feed the settings.
     ``hero`` is the full name, ``label`` what the page shows for it.
     """
 

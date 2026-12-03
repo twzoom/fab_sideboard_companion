@@ -24,6 +24,8 @@ if TYPE_CHECKING:
 
 PACKAGE = "fab_sideboard_companion"
 PACKAGE_DIR = ("src", PACKAGE)
+# The icon art is data of `domain/icons.py`; its tests live with the app's.
+ICON_ART = Path("src", PACKAGE, "domain", "icon_art")
 # A selection of more test files than this runs in parallel: for a few files,
 # starting pytest-xdist's workers costs more than it saves.
 PARALLEL_ABOVE = 5
@@ -115,6 +117,8 @@ def changed_files(root: Path, base: str, git: Git) -> list[ChangedFile]:
 
 def _mapped_tests(root: Path, path: Path) -> list[Path]:
     """Find the test files named after a changed source file."""
+    if path.parent == ICON_ART:
+        return list((root / "tests" / "ui").glob("test_icons.py"))
     if path.suffix != ".py":
         return []
     if path.parts[:2] == PACKAGE_DIR:

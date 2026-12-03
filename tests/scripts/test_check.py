@@ -175,6 +175,13 @@ def test_select_deleted_module_still_selects_tests(tmp_path: Path) -> None:
     ]
 
 
+def test_select_icon_art_runs_the_icon_tests(tmp_path: Path) -> None:
+    """A deleted art file too: the selection only looks at its path."""
+    _tree(tmp_path, {"tests/ui/test_icons.py": ""})
+    art = f"{SRC}/domain/icon_art/axe.svg"
+    assert _selected(tmp_path, art) == ["tests/ui/test_icons.py"]
+
+
 def test_select_reports_files_without_tests(tmp_path: Path) -> None:
     _tree(tmp_path, {"tests/domain/test_cards.py": ""})
     untested = [

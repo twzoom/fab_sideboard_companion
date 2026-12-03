@@ -48,7 +48,7 @@ Selected tests:
   its package)
 - `scripts/<x>.py`: `tests/scripts/test_<x>*.py`; `.claude/**/<x>.py`: `tests/hooks/test_<x>*.py`
 - changed test files, and test files importing a changed module or test helper
-- a changed `conftest.py`: the test files in its folder and below
+- a changed `conftest.py`: the test files in its folder and below; `domain/icon_art/*`: `tests/ui/test_icons.py`
 
 The tests line names the changed source files (Python, templates, migrations) that selected no test (`no tests for:
 ...`): pick tests for those by hand. This is not a failure.

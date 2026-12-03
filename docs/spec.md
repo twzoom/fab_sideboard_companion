@@ -229,8 +229,8 @@ only way in, for new decks and syncs alike (see Import target).
 * Each imported matchup remembers the Fabrary name it came from. Running the import again skips every Fabrary
   matchup whose name was imported before (also names you resolved by hand) and every hero that already has a
   matchup; it never overwrites a matchup.
-* Once rule suggestions exist (M6), they run after import so repeated patterns can become general rules. Until then,
-  imported plans stay as concrete swaps.
+* Rule suggestions run after the import, so repeated patterns can become general rules. When there are any, the deck
+  page says so and offers to review them; imported plans stay as concrete swaps until you apply one.
 
 **Import target (forked or copied decks).** The import box decides where an import goes; the open deck never does.
 
@@ -483,18 +483,27 @@ existing rules.
 
 ## Rule suggestions from observed patterns
 
-The tool looks across your hero-specific swaps for repeated patterns and offers to turn them into general rules, so
-imported or hand-made plans gradually become reusable.
+The tool looks across your hero-specific swaps (concrete swaps and add/cut actions, netted per card and hero) for
+repeated patterns and offers to turn them into general rules, so imported or hand-made plans gradually become
+reusable.
 
 * **Shared opponent tag:** "You bring in Card X against all 4 heroes tagged arcane-heavy. Make it a general rule for
   arcane-heavy?"
 * **Shared card tag:** "Every aggro matchup cuts 2 cards tagged slow. Replace those 5 concrete swaps with one tag rule?"
 * **Suggest a missing tag:** "Card X is brought in against Heroes A, B and C, which share no tag. Tag them together?"
 
-A suggestion can change matchups that weren't part of the pattern. A new arcane-heavy rule also reaches arcane-heavy
-heroes you never brought Card X in against, and a new tag pulls its heroes into existing tag rules. Before applying, the
-tool previews every matchup whose resolved deck would change. For each, you choose: accept the change, or keep the
-matchup as it is by switching the new rule off there.
+An accepted rule goes last in the general order, carries the smallest count of the pattern and replaces the
+hero-specific swaps it was built from; a hero rule left empty is deleted.
+
+A suggestion can change matchups that weren't part of the pattern: tagging heroes with a tag you already use pulls
+them into its rules, and the other heroes with that tag get the new rule. Before applying, the tool previews every
+matchup whose deck or loadout would change or that would get a new error or warning, with the Out and In lines, the
+match-deck size and the new flags. For each, you choose: accept the change, or keep the matchup as it is by switching
+the new rule (and any newly reached tag rule) off there. A hero with more copies swapped than the rule covers starts
+on keep. A hero where another of its rules would still protect the card keeps its rules and gets the new rule switched
+off. Nothing is saved before you apply, and a preview that no longer matches the deck is refused.
+
+You can dismiss a suggestion for the current session; it also comes back when its pattern changes.
 
 ## Meta shifts
 

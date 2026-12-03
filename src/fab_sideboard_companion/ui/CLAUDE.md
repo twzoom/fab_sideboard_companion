@@ -203,3 +203,9 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   (`state.CHANGE_REVIEW_PREFIX`, dropped by `drop_change_review_page`); radios are rewritten from the view each run.
   A fix is identified by (kind, replacement card), never an index; the table lists `Review.offered`. A Preserve error
   is per hero and disables `cr_apply`. A stale or unreadable review shows only Discard (`cr_discard` asks first).
+- Rule suggestions (#38, `suggestion_views.py` pure, `services/suggestions.py`, `screens/suggestions.py`): the Rules
+  tab's expander `draw_section`, the post-import box (`state.SUGGESTION_OFFER`, set by `flow.confirm_matchups`) and
+  `Page.SUGGESTION`. Keys start with `sg_` (`state.drop_suggestion_page`). The new rule's id is fixed in
+  `state.OpenSuggestion`, and Apply sends the preview drawn last (`SUGGESTION_SHOWN`), so a changed deck is stale.
+  Dismissals are session state per deck, keyed by the whole suggestion value. The deck page's tabs are keyed
+  (`state.DECK_TABS`, `on_change="rerun"`) so a callback can open the Rules tab.

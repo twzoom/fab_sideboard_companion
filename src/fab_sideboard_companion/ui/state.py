@@ -7,7 +7,7 @@ so callbacks can set them before the widgets are drawn.
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import streamlit as st
 
@@ -23,6 +23,8 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.hero_names import HeroNicknames
     from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
+    from fab_sideboard_companion.engine.suggestion_plan import Preview
+    from fab_sideboard_companion.engine.suggestions import Suggestion
     from fab_sideboard_companion.pdf.settings import PdfSettings
     from fab_sideboard_companion.ui.card_update_views import FetchOutcome
     from fab_sideboard_companion.ui.export_views import ExportResult
@@ -47,6 +49,8 @@ class Page(StrEnum):
     """The pending change review of the open deck (#30)."""
     HERO_NICKNAMES = "hero_nicknames"
     """The app-wide "Hero nicknames" page (#96)."""
+    SUGGESTION = "suggestion"
+    """The preview of one rule suggestion of the open deck (#38)."""
 
 
 class Flash(StrEnum):
@@ -62,6 +66,14 @@ class Flash(StrEnum):
 
 FADE_SECONDS = 10
 """How long a ``Flash.FADING`` toast stays (owner, #97)."""
+
+
+@dataclass(frozen=True, slots=True)
+class OpenSuggestion:
+    """The suggestion on the preview page, with the new rule's id."""
+
+    suggestion: Suggestion
+    rule_id: str
 
 
 @dataclass(slots=True)
@@ -138,6 +150,22 @@ PDF_STATS_ERROR = "pdf_stats_error"
 CHANGE_REVIEW_PREFIX = "cr_"
 """Prefix of the change review's widget and state keys (dropped with the page)."""
 CHANGE_REVIEW_ERROR = "cr_error"
+SUGGESTION_PREFIX = "sg_"
+"""Prefix of the suggestion preview's widget and state keys (dropped with it)."""
+SUGGESTION_OPENED = "sg_opened"
+"""The previewed suggestion (``OpenSuggestion``)."""
+SUGGESTION_SHOWN = "sg_shown"
+"""The preview drawn last (what Apply sends)."""
+SUGGESTION_ERROR = "sg_error"
+"""A refused apply's message, shown once."""
+SUGGESTIONS_DISMISSED = "dismissed_suggestions"
+"""Dismissed suggestions per deck id, for this session only (owner, #38)."""
+SUGGESTION_OFFER = "suggestion_offer"
+"""The id of the deck whose "rule suggestions found" box shows."""
+SUGGESTIONS_EXPANDED = "suggestions_expanded"
+"""Set by "Review suggestions": the Rules tab's list starts open."""
+DECK_TABS = "deck_tabs"
+"""The deck page's tabs widget key (set to open a tab)."""
 """A refused review action's message, shown once."""
 CHANGE_REVIEW_DISCARD = "cr_discarding"
 """Set while the discard confirmation is shown."""
@@ -284,6 +312,9 @@ def open_deck(deck_id: int | None) -> None:
     drop_pdf_page()
     drop_change_review_page()
     drop_nickname_page()
+    drop_suggestion_page()
+    st.session_state.pop(SUGGESTION_OFFER, None)
+    st.session_state.pop(SUGGESTIONS_EXPANDED, None)
     for key in [k for k in st.session_state if str(k).startswith(_TAG_PREFIXES)]:
         st.session_state.pop(key, None)
     go(Page.HOME)
@@ -437,6 +468,51 @@ def drop_flow() -> None:
     drop_pdf_page()
     drop_change_review_page()
     drop_nickname_page()
+    drop_suggestion_page()
+
+
+def drop_suggestion_page() -> None:
+    """Forget the suggestion preview: every ``sg_`` key."""
+    for key in [k for k in st.session_state if str(k).startswith(SUGGESTION_PREFIX)]:
+        st.session_state.pop(key, None)
+
+
+def open_suggestion(suggestion: Suggestion, rule_id: str) -> None:
+    """Show the preview page of ``suggestion`` (a fresh page state)."""
+    drop_suggestion_page()
+    put(SUGGESTION_OPENED, OpenSuggestion(suggestion, rule_id))
+    go(Page.SUGGESTION)
+
+
+def opened_suggestion() -> OpenSuggestion | None:
+    """Return the previewed suggestion."""
+    return _typed(SUGGESTION_OPENED, OpenSuggestion)
+
+
+def shown_preview() -> Preview | None:
+    """Return the preview drawn last."""
+    found = get(SUGGESTION_SHOWN)
+    return found if found is None else cast("Preview", found)
+
+
+def dismissed_suggestions(deck_id: int) -> frozenset[Suggestion]:
+    """Return the deck's suggestions dismissed in this session."""
+    found = _typed(SUGGESTIONS_DISMISSED, dict) or {}
+    return frozenset(found.get(deck_id, ()))
+
+
+def dismiss_suggestion(deck_id: int, suggestion: Suggestion) -> None:
+    """Hide ``suggestion`` for this session (a changed pattern shows again)."""
+    found = dict(_typed(SUGGESTIONS_DISMISSED, dict) or {})
+    found[deck_id] = dismissed_suggestions(deck_id) | {suggestion}
+    put(SUGGESTIONS_DISMISSED, found)
+
+
+def review_suggestions() -> None:
+    """Open the Rules tab with its suggestions expanded; drop the offer."""
+    st.session_state.pop(SUGGESTION_OFFER, None)
+    st.session_state[SUGGESTIONS_EXPANDED] = True
+    st.session_state[DECK_TABS] = "Rules"
 
 
 def matchup_offer(deck_id: int) -> ParsedExports | None:

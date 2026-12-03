@@ -1,0 +1,216 @@
+"""Rule suggestions (#38): the Rules tab's list, the offer box, the preview page.
+
+Keys: ``sg_preview_<n>``, ``sg_dismiss_<n>``, ``sg_offer_review``,
+``sg_offer_dismiss``, and on the preview page ``sg_back``, ``sg_tag``,
+``sg_keep_<hero>``, ``sg_apply``, ``sg_cancel``.
+"""
+
+from typing import TYPE_CHECKING
+
+import streamlit as st
+
+from fab_sideboard_companion.changes.suggestion_apply import StaleSuggestionError
+from fab_sideboard_companion.domain.rules import new_rule_id
+from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
+from fab_sideboard_companion.engine.suggestions import MissingTag
+from fab_sideboard_companion.store.repo import DeckNotFoundError
+from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import suggestion_views as sv
+from fab_sideboard_companion.ui.screens.common import alert, card_md, label, plain
+from fab_sideboard_companion.ui.state import Flash
+
+if TYPE_CHECKING:
+    from fab_sideboard_companion.engine.suggestions import Suggestion
+
+_ACCEPT = "accept"
+_KEEP = "keep"
+_CHOICES = {_ACCEPT: "Accept the change", _KEEP: "Keep as it is"}
+_TAG_KEY = "sg_tag"
+_LOADOUT_MESSAGE = "Pick the default loadout on the Deck tab first."
+
+
+def _open_rows(deck_id: int) -> list[sv.SuggestionRow]:
+    dismissed = state.dismissed_suggestions(deck_id)
+    return [r for r in services.suggestions(deck_id) if r.suggestion not in dismissed]
+
+
+def _preview(suggestion: Suggestion) -> None:
+    state.open_suggestion(suggestion, new_rule_id())
+
+
+def draw_section(deck_id: int) -> None:
+    """Draw the Rules tab's "Suggestions (n)" list; nothing without any."""
+    editor = state.rule_editor()
+    if editor is not None and editor.hero is None:
+        return
+    rows = _open_rows(deck_id)
+    if not rows:
+        return
+    expanded = state.get(state.SUGGESTIONS_EXPANDED) is True
+    with st.expander(f"Suggestions ({len(rows)})", expanded=expanded):
+        for index, row in enumerate(rows):
+            with st.container(border=True):
+                text, preview, dismiss = st.columns(
+                    [6, 1, 1], vertical_alignment="center"
+                )
+                text.markdown(row.text)
+                text.caption(row.heroes)
+                preview.button(
+                    "Preview",
+                    key=f"sg_preview_{index}",
+                    type="primary",
+                    on_click=_preview,
+                    args=(row.suggestion,),
+                )
+                dismiss.button(
+                    "Dismiss",
+                    key=f"sg_dismiss_{index}",
+                    on_click=state.dismiss_suggestion,
+                    args=(deck_id, row.suggestion),
+                )
+
+
+def _drop_offer() -> None:
+    st.session_state.pop(state.SUGGESTION_OFFER, None)
+
+
+def draw_offer(deck_id: int) -> None:
+    """Draw the "rule suggestions found" box after a matchup import."""
+    if state.get(state.SUGGESTION_OFFER) != deck_id:
+        return
+    count = len(_open_rows(deck_id))
+    if not count:
+        return
+    with st.container(border=True):
+        plural = "" if count == 1 else "s"
+        st.markdown(f"**{count} rule suggestion{plural} found in your matchups.**")
+        review, later, _ = st.columns([2, 1, 5])
+        review.button(
+            "Review suggestions",
+            key="sg_offer_review",
+            type="primary",
+            on_click=state.review_suggestions,
+        )
+        later.button("Not now", key="sg_offer_dismiss", on_click=_drop_offer)
+
+
+def _back() -> None:
+    state.drop_suggestion_page()
+    state.go(state.Page.HOME)
+    st.session_state[state.DECK_TABS] = "Rules"
+
+
+def _apply(deck_id: int) -> None:
+    shown = state.shown_preview()
+    if shown is None:
+        return
+    keep = frozenset(
+        e.hero
+        for e in shown.entries
+        if st.session_state.get(f"sg_keep_{e.hero.name}") == _KEEP
+    )
+    try:
+        services.apply_suggestion(deck_id, shown, keep)
+    except (StaleSuggestionError, LoadoutChoiceNeededError) as error:
+        state.put(state.SUGGESTION_ERROR, str(error))
+        return
+    except DeckNotFoundError:
+        return
+    state.flash(Flash.TOAST, "Rule added.")
+    _back()
+
+
+def _side(title: str, side: sv.SideView) -> None:
+    result = side.result
+    st.markdown(f"**{title}**")
+    st.caption(f"Match deck {result.match_deck_count}")
+    lines = []
+    for word, found in (("Out", result.outs), ("In", result.ins)):
+        if found:
+            cards = ", ".join(f"{n}x {card_md(key)}" for n, key in found)
+            lines.append(f"{word}: {cards}")
+    for row in result.loadout:
+        if row.changed:
+            key = row.line.key
+            lines.append(f"Loadout: {':gray[empty]' if key is None else card_md(key)}")
+    st.markdown("  \n".join(lines) or ":gray[no changes]", unsafe_allow_html=True)
+    for message in side.new_flags:
+        alert("warning", plain(message))
+
+
+def _entry(entry: sv.EntryView) -> None:
+    key = f"sg_keep_{entry.hero}"
+    if key not in st.session_state:
+        st.session_state[key] = _KEEP if entry.default_keep else _ACCEPT
+    with st.container(border=True):
+        name, choice = st.columns([3, 3], vertical_alignment="center")
+        badge = "" if entry.in_pattern else " :gray-badge[not in the pattern]"
+        name.markdown(f"**{label(entry.label)}**{badge}")
+        if entry.default_keep:
+            name.caption("Its copies differ from the rule's count.")
+        choice.radio(
+            f"Choice for {label(entry.label)}",
+            list(_CHOICES),
+            format_func=_CHOICES.__getitem__,
+            horizontal=True,
+            key=key,
+            label_visibility="collapsed",
+        )
+        now, after = st.columns(2)
+        with now:
+            _side("Now", entry.now)
+        with after:
+            _side("With the rule", entry.after)
+
+
+def _body(deck_id: int, opened: state.OpenSuggestion) -> None:
+    tag_name = None
+    if isinstance(opened.suggestion, MissingTag):
+        st.text_input("Tag name", key=_TAG_KEY)
+        tag_name = (state.text(_TAG_KEY) or "").strip()
+        if not tag_name:
+            st.caption("Enter a tag name to see the preview.")
+            return
+    try:
+        view = services.preview_suggestion(
+            deck_id, opened.suggestion, opened.rule_id, tag_name
+        )
+    except LoadoutChoiceNeededError:
+        st.info(_LOADOUT_MESSAGE)
+        return
+    except ValueError as error:
+        st.warning(plain(str(error)))
+        return
+    if view is None:
+        st.info("This suggestion no longer applies.")
+        return
+    state.put(state.SUGGESTION_SHOWN, view.preview)
+    st.subheader(view.title)
+    st.caption(view.caption)
+    if view.blocked:
+        st.caption(view.blocked)
+    for entry in view.entries:
+        _entry(entry)
+    apply_col, cancel_col, _ = st.columns([1, 1, 6])
+    apply_col.button(
+        "Apply rule", key="sg_apply", type="primary", on_click=_apply, args=(deck_id,)
+    )
+    cancel_col.button("Cancel", key="sg_cancel", on_click=_back)
+
+
+def draw(deck_id: int) -> None:
+    """Draw the preview page of the opened suggestion."""
+    st.button("Back to deck", key="sg_back", on_click=_back)
+    opened = state.opened_suggestion()
+    if opened is None:
+        st.info("No suggestion is open.")
+        return
+    error = state.text(state.SUGGESTION_ERROR)
+    if error:
+        st.warning(plain(error))
+        state.put(state.SUGGESTION_ERROR, None)
+    try:
+        _body(deck_id, opened)
+    except DeckNotFoundError:
+        _back()
+        st.rerun()

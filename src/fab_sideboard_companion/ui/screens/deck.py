@@ -18,6 +18,7 @@ from fab_sideboard_companion.ui.screens import (
     matchup_import,
     matchups,
     rules,
+    suggestions,
     tags,
 )
 from fab_sideboard_companion.ui.screens.common import (
@@ -348,8 +349,9 @@ def draw_deck(deck_id: int) -> None:
     )
     _review_banner(pending=view.review_pending)
     _offer(view.deck_id)
+    suggestions.draw_offer(view.deck_id)
     deck_tab, tags_tab, rules_tab, matchups_tab = st.tabs(
-        ["Deck", "Tags", "Rules", "Matchups"]
+        ["Deck", "Tags", "Rules", "Matchups"], key=state.DECK_TABS, on_change="rerun"
     )
     with deck_tab:
         _settings(view.deck_id, view.name, view.split_mode, TurnOrder(view.turn_order))
@@ -377,6 +379,7 @@ def draw_deck(deck_id: int) -> None:
     with tags_tab:
         tags.draw(view.deck_id)
     with rules_tab:
+        suggestions.draw_section(view.deck_id)
         rules.draw(view.deck_id)
     with matchups_tab:
         matchups.draw(view.deck_id)

@@ -375,6 +375,15 @@ from fab_sideboard_companion.ui.services.rules import (
 from fab_sideboard_companion.ui.services.rules import (
     save_rule as save_rule,
 )
+from fab_sideboard_companion.ui.services.suggestions import (
+    apply_suggestion as apply_suggestion,
+)
+from fab_sideboard_companion.ui.services.suggestions import (
+    preview_suggestion as preview_suggestion,
+)
+from fab_sideboard_companion.ui.services.suggestions import (
+    suggestions as suggestions,
+)
 from fab_sideboard_companion.ui.services.tags import (
     add_opponent_tag as add_opponent_tag,
 )
@@ -405,6 +414,7 @@ _SUBMODULES = (
     "decks",
     "tags",
     "rules",
+    "suggestions",
     "matchups",
     "pdf_export",
     "importing",

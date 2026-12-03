@@ -49,6 +49,7 @@ from fab_sideboard_companion.domain.pitch_warning import (
     PitchWarningSettings,
 )
 from fab_sideboard_companion.domain.rules import GENERAL, AddCut, Condition, Rule
+from fab_sideboard_companion.engine.suggestions import SharedOpponentTag
 from fab_sideboard_companion.importers import ParsedExports
 from fab_sideboard_companion.importers.fabrary.pdf import (
     FabraryMatchup,
@@ -4777,3 +4778,156 @@ def test_matchup_turn_labels(sample_app: None, text_export: Callable[..., str]) 
     assert "Automatic: Go first (opponent tag)" in app.radio(key="mu_turn").options
     app.radio(key="mu_turn").set_value("second").run()
     assert any("tagged" in w.value for w in app.warning)
+
+
+# --- Rule suggestions (#38) -------------------------------------------------------------
+
+
+def bring_in(count: int) -> rule_views.RuleDraft:
+    """Return a hero draft swapping ``count`` copies of a filler for a side filler."""
+    action = rule_views.ConcreteSwapDraft(
+        1,
+        outs=(rule_views.SwapRow(10, FILLERS[0], count),),
+        ins=(rule_views.SwapRow(20, SIDE_FILLERS[1], count),),
+    )
+    return rule_views.RuleDraft(actions=(action,), next_uid=2)
+
+
+def suggesting_deck(
+    clean_db: CardDatabase, decklist: DeckList | None = None
+) -> tuple[int, int]:
+    """Save Bravo (one copy swapped) and Dorinthea (two), both tagged "aggro".
+
+    Return the deck id and the list position of the opponent tag suggestion.
+    """
+    deck_id = saved_clean_deck(clean_db)
+    if decklist is not None:
+        with get_session(get_engine(services.db_path())) as session:
+            deck = repo.create_deck(
+                session,
+                name="Heads",
+                deck_format=Format.CC,
+                decklist=decklist,
+                card_db_version="sample-1",
+            )
+            session.commit()
+            assert deck.id is not None
+            deck_id = deck.id
+    for hero, count in ((BRAVO_NAME, 1), (DORI_NAME, 2)):
+        services.create_matchup(deck_id, hero)
+        assert services.save_rule(deck_id, bring_in(count), None, hero=hero) == ()
+    services.add_opponent_tag(deck_id, "aggro", [BRAVO_NAME, DORI_NAME])
+    return deck_id, tag_row(deck_id)
+
+
+def tag_row(deck_id: int) -> int:
+    """Return the list position of the shared opponent tag suggestion."""
+    return next(
+        index
+        for index, row in enumerate(services.suggestions(deck_id))
+        if isinstance(row.suggestion, SharedOpponentTag)
+    )
+
+
+def suggestion_count(app: AppTest) -> str:
+    """Return the label of the Rules tab's suggestions list ("" without one)."""
+    found = [e.label for e in app.expander if e.label.startswith("Suggestions")]
+    return found[0] if found else ""
+
+
+@pytest.mark.parametrize("choice", ["keep", "accept"])
+def test_suggestion_preview_apply(
+    clean_app: None, clean_db: CardDatabase, choice: str
+) -> None:
+    deck_id, row = suggesting_deck(clean_db)
+    app = click_key(open_deck(deck_id), f"sg_preview_{row}")
+    assert app.session_state[state.PAGE] == state.Page.SUGGESTION
+    assert app.subheader[0].value.startswith("New general rule: vs aggro")
+    assert "1 moves its swaps into the rule" in app.caption[0].value
+    radio = app.radio(key=f"sg_keep_{DORI_NAME}")
+    assert radio.value == "keep"  # two copies there, the rule has one
+    radio.set_value(choice).run()
+    assert services.rules_tab(deck_id) == []  # nothing saved before Apply
+    app = click_key(app, "sg_apply")
+    assert app.session_state[state.PAGE] == state.Page.HOME
+    assert len(services.rules_tab(deck_id)) == 1
+    dori = services.matchup_page(deck_id, DORI_NAME)
+    assert dori is not None
+    assert dori.result is not None
+    assert dori.result.match_deck_count == (60 if choice == "keep" else 59)
+
+
+def test_suggestion_cancel_writes_nothing(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id, row = suggesting_deck(clean_db)
+    before = services.matchup_page(deck_id, DORI_NAME)
+    app = click_key(open_deck(deck_id), f"sg_preview_{row}")
+    app = click_key(app, "sg_cancel")
+    assert app.session_state[state.PAGE] == state.Page.HOME
+    assert services.rules_tab(deck_id) == []
+    assert services.matchup_page(deck_id, DORI_NAME) == before
+
+
+def test_suggestion_dismiss_until_pattern_changes(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id, row = suggesting_deck(clean_db)
+    total = len(services.suggestions(deck_id))
+    app = open_deck(deck_id)
+    assert suggestion_count(app) == f"Suggestions ({total})"
+    app = click_key(app, f"sg_dismiss_{row}")
+    assert suggestion_count(app) == (f"Suggestions ({total - 1})" if total > 1 else "")
+    section = services.matchup_rules(deck_id, BRAVO_NAME)
+    assert section is not None
+    [rule] = [r.rule_id for r in section.hero_rules]
+    assert services.save_rule(deck_id, bring_in(2), rule, hero=BRAVO_NAME) == ()
+    app.run()
+    assert (
+        suggestion_count(app) == f"Suggestions ({len(services.suggestions(deck_id))})"
+    )
+
+
+def test_suggestion_needs_loadout_choice(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    base = clean_decklist(clean_db)
+    two_heads = DeckList(
+        SAMPLE_HERO,
+        clean_db,
+        main=dict(base.main),
+        side_cards=dict(base.side_cards),
+        default_loadout={**base.default_loadout, SPARE_HEAD: 1},
+    )
+    deck_id, row = suggesting_deck(clean_db, two_heads)
+    app = click_key(open_deck(deck_id), f"sg_preview_{row}")
+    assert any("Pick the default loadout" in i.value for i in app.info)
+    assert "sg_apply" not in {b.key for b in app.main.button}
+
+
+@pytest.mark.parametrize("button", ["sg_offer_review", "sg_offer_dismiss"])
+def test_suggestions_offered_after_matchup_import(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    matchup_block: Callable[..., FabraryMatchup],
+    button: str,
+) -> None:
+    deck_id = sideboard_deck(db)
+    services.create_matchup(deck_id, DORI_NAME)
+    action = rule_views.ConcreteSwapDraft(
+        1,
+        outs=(rule_views.SwapRow(10, BLOOD_YELLOW, 1),),
+        ins=(rule_views.SwapRow(20, SINK_RED, 1),),
+    )
+    draft = rule_views.RuleDraft(actions=(action,), next_uid=2)
+    assert services.save_rule(deck_id, draft, None, hero=DORI_NAME) == ()
+    services.add_opponent_tag(deck_id, "aggro", [BRAVO_NAME, DORI_NAME])
+    assert services.suggestions(deck_id) == ()  # one matchup is no pattern
+    app = import_screen(open_deck(deck_id), monkeypatch, matchup_block("Bravo", *SWAP))
+    app = click(app, "Import 1 matchup")
+    assert any("found in your matchups" in m.value for m in app.markdown)
+    app = click_key(app, button)
+    assert not any("found in your matchups" in m.value for m in app.markdown)
+    opened = next(e for e in app.expander if e.label.startswith("Suggestions"))
+    assert opened.proto.expanded is (button == "sg_offer_review")

@@ -308,6 +308,8 @@ def confirm_matchups(staged: StagedMatchupImport, view: MatchupImportView) -> No
     state.flash(Flash.INFO, views.imported_message(result))
     state.drop_matchup_import()
     state.open_deck(staged.deck_id)
+    if services.suggestions(staged.deck_id):
+        state.put(state.SUGGESTION_OFFER, staged.deck_id)
 
 
 def stage_matchups_again() -> None:

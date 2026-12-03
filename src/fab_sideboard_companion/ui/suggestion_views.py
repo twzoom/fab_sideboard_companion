@@ -1,0 +1,173 @@
+"""Pure view builders of the rule suggestions (#38); no Streamlit.
+
+Texts are Markdown with card, tag and hero names escaped (``markup.label``).
+"""
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, assert_never
+
+from fab_sideboard_companion.domain.rules import TagSwap
+from fab_sideboard_companion.engine.matching import rule_label
+from fab_sideboard_companion.engine.suggestions import (
+    MissingTag,
+    SharedCardTag,
+    SharedOpponentTag,
+)
+from fab_sideboard_companion.ui import matchup_views
+from fab_sideboard_companion.ui.markup import label
+
+if TYPE_CHECKING:
+    from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.enums import TurnOrder
+    from fab_sideboard_companion.domain.hero_names import HeroNamer
+    from fab_sideboard_companion.engine.suggestion_plan import Preview, PreviewEntry
+    from fab_sideboard_companion.engine.suggestions import Suggestion
+
+
+@dataclass(frozen=True)
+class SuggestionRow:
+    """One suggestion of the list; ``heroes`` is the line of its hero labels."""
+
+    suggestion: Suggestion
+    text: str
+    heroes: str
+
+
+@dataclass(frozen=True)
+class SideView:
+    """One side ("Now" or "With the rule") of a previewed matchup."""
+
+    result: matchup_views.ResultView
+    new_flags: tuple[str, ...] = ()
+    """Messages of the open flags this side gains."""
+
+
+@dataclass(frozen=True)
+class EntryView:
+    """A matchup of the preview page."""
+
+    hero: str
+    label: str
+    in_pattern: bool
+    default_keep: bool
+    now: SideView
+    after: SideView
+
+
+@dataclass(frozen=True)
+class PreviewView:
+    """The preview page: ``preview`` is what Apply sends back."""
+
+    preview: Preview
+    title: str
+    caption: str
+    entries: tuple[EntryView, ...]
+    blocked: str
+    """A line naming the pattern heroes that keep their rules ("": none)."""
+
+
+def _names(heroes: tuple[CardKey, ...], namer: HeroNamer) -> str:
+    labels = (namer.label(hero.name) for hero in heroes)
+    return ", ".join(label(name) for name in sorted(labels, key=str.casefold))
+
+
+def suggestion_text(suggestion: Suggestion) -> str:
+    """Return what the suggestion offers."""
+    match suggestion:
+        case SharedOpponentTag():
+            return (
+                f"You bring in **{label(str(suggestion.card))}** against all "
+                f"{len(suggestion.heroes)} heroes tagged "
+                f"**{label(suggestion.tag)}**. Make it a general rule?"
+            )
+        case SharedCardTag():
+            count = suggestion.action.count
+            return (
+                f"Every **{label(suggestion.tag)}** matchup cuts "
+                f"**{label(suggestion.cut_tag)}** and adds "
+                f"**{label(suggestion.add_tag)}**. Replace those swaps with one tag "
+                f"rule (-{count} {label(suggestion.cut_tag)}, "
+                f"+{count} {label(suggestion.add_tag)})?"
+            )
+        case MissingTag():
+            return (
+                f"**{label(str(suggestion.card))}** is brought in against "
+                f"{len(suggestion.heroes)} heroes that share no tag. Tag them "
+                "together?"
+            )
+        case _:
+            assert_never(suggestion)
+
+
+def suggestion_rows(
+    suggestions: tuple[Suggestion, ...], namer: HeroNamer
+) -> tuple[SuggestionRow, ...]:
+    """Return the suggestions as list rows."""
+    return tuple(
+        SuggestionRow(s, suggestion_text(s), _names(s.heroes, namer))
+        for s in suggestions
+    )
+
+
+def _title(preview: Preview) -> str:
+    plan = preview.plan
+    rule = plan.rule
+    condition = rule.condition
+    tags = ", ".join(sorted(condition.opponent_tags)) if condition else ""
+    action = rule.actions[0]
+    what = rule_label(rule)
+    if isinstance(action, TagSwap):
+        what = f"-{action.count} {action.cut_tag}, +{action.count} {action.add_tag}"
+    if isinstance(plan.suggestion, MissingTag):
+        count = len(plan.suggestion.heroes)
+        return label(f"Tag {count} heroes {tags}, then: {what}")
+    return label(f"New general rule: vs {tags}, {what}")
+
+
+def _entry(
+    entry: PreviewEntry,
+    cards: CardDatabase,
+    deck_default: TurnOrder,
+    namer: HeroNamer,
+) -> EntryView:
+    seen = {f.fingerprint for f in entry.before.open_flags}
+    return EntryView(
+        hero=entry.hero.name,
+        label=namer.label(entry.hero.name),
+        in_pattern=entry.in_pattern,
+        default_keep=entry.default_keep,
+        now=SideView(matchup_views.result_view(entry.before, cards, deck_default)),
+        after=SideView(
+            matchup_views.result_view(entry.after, cards, deck_default),
+            tuple(
+                f.message for f in entry.after.open_flags if f.fingerprint not in seen
+            ),
+        ),
+    )
+
+
+def preview_view(
+    preview: Preview, cards: CardDatabase, deck_default: TurnOrder, namer: HeroNamer
+) -> PreviewView:
+    """Return the preview page's view."""
+    entries = sorted(
+        (_entry(e, cards, deck_default, namer) for e in preview.entries),
+        key=lambda e: namer.sort_key(e.hero),
+    )
+    changing = len(entries)
+    caption = f"{changing} matchup{'' if changing == 1 else 's'} to decide"
+    if preview.unchanged:
+        count = len(preview.unchanged)
+        moves = "moves its" if count == 1 else "move their"
+        caption += (
+            f" · {count} {moves} swaps into the rule with no deck change "
+            f"({_names(preview.unchanged, namer)})"
+        )
+    blocked = ""
+    if preview.blocked:
+        blocked = (
+            "Keep their rules, with the new rule off (another of their rules "
+            f"protects a card it brings in): {_names(preview.blocked, namer)}"
+        )
+    return PreviewView(preview, _title(preview), caption, tuple(entries), blocked)

@@ -14,7 +14,7 @@ from fab_sideboard_companion.ui.services.core import _cards, _session, today
 from fab_sideboard_companion.ui.services.pdf_export import _hero_namer
 
 if TYPE_CHECKING:
-    from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.engine.suggestion_plan import Preview
     from fab_sideboard_companion.engine.suggestions import MissingTag, Suggestion
 
@@ -92,7 +92,7 @@ def preview_suggestion(
     return suggestion_views.preview_view(shown, cards, default, namer)
 
 
-def apply_suggestion(deck_id: int, shown: Preview, keep: frozenset[CardKey]) -> None:
+def apply_suggestion(deck_id: int, shown: Preview, keep: frozenset[PlanKey]) -> None:
     """Apply the previewed suggestion; ``keep`` are the matchups to keep as is.
 
     Raises:

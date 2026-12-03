@@ -24,7 +24,7 @@ from fab_sideboard_companion.changes.sync_target import SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Choice, EquipZone, Pitch
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     AddCut,
     HeroScope,
@@ -177,7 +177,7 @@ def test_the_saved_result_decides(
     assert isinstance(sync(session, db, deck_id, {FLARE: 1}), Pending)
     review = open_review(session, db, deck_id, today=TODAY)
     (effect,) = [e for e in review.analysis.causes if e.matchups]
-    choose(session, review, effect.cause, OPPONENT, choice)
+    choose(session, review, effect.cause, PlanKey(OPPONENT), choice)
 
     apply_review(session, db, deck_id, today=TODAY)
 
@@ -320,7 +320,7 @@ def test_worn_equipment_not_recorded(session: Session, db: CardDatabase) -> None
     assert isinstance(sync_head(session, db, deck_id), Pending)
     review = open_review(session, db, deck_id, today=TODAY)
     (effect,) = [e for e in review.analysis.causes if e.matchups]
-    choose(session, review, effect.cause, OPPONENT, Choice.FOLLOW)
+    choose(session, review, effect.cause, PlanKey(OPPONENT), Choice.FOLLOW)
 
     apply_review(session, db, deck_id, today=TODAY)
 

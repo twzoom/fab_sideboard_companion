@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.causes import Cause, MatchupChange
     from fab_sideboard_companion.changes.review import Review
     from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.matchup import PlanKey
 
 _ZONE_TEXT: dict[DeckZone, str] = {
     DeckZone.MAIN: "main",
@@ -75,7 +76,7 @@ class BreakView:
 class MatchupRow:
     """One matchup under a cause: before and after, offered and chosen."""
 
-    hero: CardKey
+    plan: PlanKey
     label: str
     change: str
     """What Follow does here: this cause's effect on the match deck and loadout."""
@@ -178,17 +179,17 @@ def _row(
     cause: Cause,
     change: MatchupChange,
     label_of: Callable[[str], str],
-    errors: dict[CardKey, str],
+    errors: dict[PlanKey, str],
 ) -> MatchupRow:
-    hero = change.before.matchup.hero
-    chosen = review.choice_of(cause, hero)
+    plan = change.before.matchup.key
+    chosen = review.choice_of(cause, plan)
     return MatchupRow(
-        hero=hero,
-        label=label_of(hero.name),
+        plan=plan,
+        label=plan.display(label_of(plan.hero.name)),
         change=_effect(change),
-        offered=review.report.choices_for(cause, hero),
+        offered=review.report.choices_for(cause, plan),
         chosen=chosen,
-        error=errors.get(hero) if chosen is Choice.PRESERVE else None,
+        error=errors.get(plan) if chosen is Choice.PRESERVE else None,
     )
 
 
@@ -247,14 +248,14 @@ def _break_view(
         text=_break_text(found),
         fixes=options,
         chosen=chosen,
-        heroes=tuple(label_of(hero.name) for hero in found.heroes),
+        heroes=tuple(plan.display(label_of(plan.hero.name)) for plan in found.plans),
     )
 
 
 def build(review: Review, name: str, label_of: Callable[[str], str]) -> ReviewView:
     """Return the review screen's data for ``review``."""
     errors = {
-        result.hero: result.error.message
+        result.plan: result.error.message
         for result in review.preserved
         if result.error is not None
     }
@@ -271,13 +272,14 @@ def build(review: Review, name: str, label_of: Callable[[str], str]) -> ReviewVi
         for effect in review.analysis.causes
         if effect.matchups
     )
-    final: dict[CardKey, Choice] = {}
+    final: dict[PlanKey, Choice] = {}
     for view in causes:
         for row in view.rows:
-            if final.get(row.hero) is not Choice.PRESERVE:
-                final[row.hero] = row.chosen
+            if final.get(row.plan) is not Choice.PRESERVE:
+                final[row.plan] = row.chosen
     blockers = tuple(
-        f"{label_of(hero.name)}: {message}" for hero, message in errors.items()
+        f"{plan.display(label_of(plan.hero.name))}: {message}"
+        for plan, message in errors.items()
     )
     return ReviewView(
         deck_id=review.deck_id,

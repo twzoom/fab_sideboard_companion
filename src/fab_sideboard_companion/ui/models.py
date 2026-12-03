@@ -374,13 +374,14 @@ class EquipmentPick:
 class MatchupImportView:
     """What the import screen shows and whether Import can run.
 
-    ``duplicates`` maps a question's index to the warning under it (a hero
-    picked for two names); ``blockers`` say why Import is disabled.
+    ``warnings`` maps a question's index to the warning under it (a plan picked
+    twice or already there, a bad custom name); ``blockers`` say why Import is
+    disabled.
     """
 
     caption: str
     ready: tuple[ReadyRow, ...]
-    duplicates: dict[int, str]
+    warnings: dict[int, str]
     picks: tuple[EquipmentPick, ...]
     import_count: int
     blockers: tuple[str, ...]

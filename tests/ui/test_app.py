@@ -44,7 +44,7 @@ from fab_sideboard_companion.domain.hero_names import (
     DEFAULT_HERO_NICKNAMES,
     HeroNicknames,
 )
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.pitch_warning import (
     ColorWarning,
     PitchWarningSettings,
@@ -116,6 +116,11 @@ FABRARY = Path(__file__).parents[1] / "fixtures" / "fabrary"
 TIMEOUT = 60
 SINK_RED = CardKey("Sink Below", Pitch.RED)
 STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
+
+
+def pk(hero: str) -> PlanKey:
+    """Return the plain matchup's key."""
+    return PlanKey(CardKey(hero))
 
 
 def start() -> AppTest:
@@ -2589,7 +2594,7 @@ def test_matchups_tab_lists_matchups_and_not_started(
     deck_id = saved_clean_deck(clean_db)
     services.create_matchup(deck_id, BRAVO_NAME)
     services.create_matchup(deck_id, GRAVY_NAME)
-    services.set_note(deck_id, BRAVO_NAME, "Keep the blades")
+    services.set_note(deck_id, pk(BRAVO_NAME), "Keep the blades")
     warn(deck_id, GRAVY_NAME)
     app = open_deck(deck_id)
     assert len(app.tabs) == 4
@@ -2652,7 +2657,7 @@ def test_unreleased_list_shown(
     ]
     click_key(app, f"mlist_create_{FUTURE_HERO.name}")
     assert app.session_state[state.PAGE] == state.Page.MATCHUP
-    assert app.session_state[state.OPEN_MATCHUP] == FUTURE_HERO.name
+    assert app.session_state[state.OPEN_MATCHUP] == pk(FUTURE_HERO.name)
 
 
 def test_unreleased_toggle_hides_list(
@@ -2710,7 +2715,7 @@ def test_matchups_tab_shows_nickname(clean_app: None, clean_db: CardDatabase) ->
     app = open_deck(deck_id)
     assert f"**{shown}** :green-badge[Ready]" in markdown_values(app)
     click_key(app, f"mlist_open_{BRAVO_NAME}")
-    assert app.session_state[state.OPEN_MATCHUP] == BRAVO_NAME
+    assert app.session_state[state.OPEN_MATCHUP] == pk(BRAVO_NAME)
     assert [t.value for t in app.title] == [markup.label(f"Gravy vs. {nickname}")]
     assert markup.label(BRAVO_NAME) in [c.value for c in app.caption]
     headings = [s.value for s in app.subheader]
@@ -2882,7 +2887,7 @@ def test_nickname_back_returns_to_matchup_page(
     open_nickname_page(app)
     click_key(app, "nick_back")
     assert app.session_state[state.PAGE] == state.Page.MATCHUP
-    assert app.session_state[state.OPEN_MATCHUP] == BRAVO_NAME
+    assert app.session_state[state.OPEN_MATCHUP] == pk(BRAVO_NAME)
     assert app.radio(key="mu_turn").value == "default"
     assert state.NICKNAME_RETURN not in app.session_state
 
@@ -2990,11 +2995,11 @@ def test_create_matchup_opens_its_page(clean_app: None, clean_db: CardDatabase) 
     app = open_deck(deck_id)
     click_key(app, f"mlist_create_{DORI_NAME}")
     assert app.session_state[state.PAGE] == state.Page.MATCHUP
-    assert app.session_state[state.OPEN_MATCHUP] == DORI_NAME
+    assert app.session_state[state.OPEN_MATCHUP] == pk(DORI_NAME)
     assert [t.value for t in app.title] == ["Gravy vs. Dorinthea"]
     view = services.matchups_tab(deck_id)
     assert view is not None
-    assert [row.hero for row in view.rows] == [DORI_NAME]
+    assert [row.plan.hero.name for row in view.rows] == [DORI_NAME]
     click_key(app, "mu_back")
     assert f"mlist_open_{DORI_NAME}" in {b.key for b in app.main.button}
     assert f"mlist_create_{DORI_NAME}" not in {b.key for b in app.main.button}
@@ -3019,7 +3024,7 @@ def test_matchup_page_gone_returns_to_deck(
     services.create_matchup(deck_id, BRAVO_NAME)
     app = open_deck(deck_id)
     click_key(app, f"mlist_open_{BRAVO_NAME}")
-    services.delete_matchup(deck_id, BRAVO_NAME)
+    services.delete_matchup(deck_id, pk(BRAVO_NAME))
     app.run()
     assert not app.exception, app.exception
     assert [t.value for t in app.title] == ["Gravy"]
@@ -3062,7 +3067,7 @@ def test_matchup_page_state_dropped_on_switch(
     app.session_state["mu_probe"] = 2
     app.sidebar.radio(key=state.DECK_RADIO).set_value(first).run()
     click_key(app, f"mlist_open_{BRAVO_NAME}")
-    assert app.session_state[state.OPEN_MATCHUP] == BRAVO_NAME
+    assert app.session_state[state.OPEN_MATCHUP] == pk(BRAVO_NAME)
 
 
 # --- Matchup page: settings, result, flags, delete (#20 plan 5) -----------------------
@@ -3081,7 +3086,7 @@ def swap_draft(outs: list[CardKey], ins: list[CardKey]) -> rule_views.RuleDraft:
 def warn(deck_id: int, hero: str) -> None:
     """Give the hero's clean-deck matchup one warning (a hero rule's swap)."""
     draft = swap_draft(*pitch_swap())
-    assert services.save_rule(deck_id, draft, None, hero=hero) == ()
+    assert services.save_rule(deck_id, draft, None, plan=pk(hero)) == ()
 
 
 def matchup_with_swap(
@@ -3091,7 +3096,8 @@ def matchup_with_swap(
     deck_id = saved_clean_deck(clean_db)
     services.create_matchup(deck_id, BRAVO_NAME)
     assert (
-        services.save_rule(deck_id, swap_draft(outs, ins), None, hero=BRAVO_NAME) == ()
+        services.save_rule(deck_id, swap_draft(outs, ins), None, plan=pk(BRAVO_NAME))
+        == ()
     )
     return deck_id
 
@@ -3104,7 +3110,7 @@ def open_page(deck_id: int) -> AppTest:
 
 def page_view(deck_id: int) -> matchup_views.MatchupPageView:
     """Return the stored state of the Bravo page."""
-    view = services.matchup_page(deck_id, BRAVO_NAME)
+    view = services.matchup_page(deck_id, pk(BRAVO_NAME))
     assert view is not None
     return view
 
@@ -3169,7 +3175,7 @@ def test_matchup_fabrary_name_caption_escaped(
     name = "Da**sh** <b>x</b> :fire:"
     with get_session(get_engine(services.db_path())) as session:
         deck = repo.get_deck(session, deck_id)
-        matchup = plans.get_matchup(session, deck, CardKey(BRAVO_NAME))
+        matchup = plans.get_matchup(session, deck, pk(BRAVO_NAME))
         assert matchup is not None
         plans.save_matchup(session, deck, matchup.replace(fabrary_name=name))
         session.commit()
@@ -3217,7 +3223,7 @@ def test_acknowledge_warning_and_withdraw(
 def test_acknowledge_stacking_pair(clean_app: None, clean_db: CardDatabase) -> None:
     deck_id = matchup_with_swap(clean_db, [FILLERS[0]], [SIDE_FILLERS[0]])
     again = swap_draft([FILLERS[0]], [SIDE_FILLERS[0]])
-    assert services.save_rule(deck_id, again, None, hero=BRAVO_NAME) == ()
+    assert services.save_rule(deck_id, again, None, plan=pk(BRAVO_NAME)) == ()
     flags = page_view(deck_id).flags
     assert flags is not None
     stacking = [f for f in flags.open if f.kind == matchup_views.KIND_STACKING]
@@ -3293,9 +3299,9 @@ def test_delete_matchup_cancelled(clean_app: None, clean_db: CardDatabase) -> No
     next(b for b in app.button if b.key == "mu_del_cancel").click().run()
     assert not app.exception, app.exception
     assert state.MATCHUP_DELETE not in app.session_state
-    assert app.session_state[state.OPEN_MATCHUP] == BRAVO_NAME
+    assert app.session_state[state.OPEN_MATCHUP] == pk(BRAVO_NAME)
     assert "mu_del_confirm" not in {b.key for b in app.button}
-    assert len(services.matchup_rules(deck_id, BRAVO_NAME).hero_rules) == 1
+    assert len(services.matchup_rules(deck_id, pk(BRAVO_NAME)).hero_rules) == 1
 
 
 def test_delete_matchup_dialog_dismissed(
@@ -3364,7 +3370,7 @@ def test_matchup_list_note_is_not_markdown_block(
 ) -> None:
     deck_id = saved_clean_deck(clean_db)
     services.create_matchup(deck_id, BRAVO_NAME)
-    services.set_note(deck_id, BRAVO_NAME, note)
+    services.set_note(deck_id, pk(BRAVO_NAME), note)
     app = open_page(deck_id)
     click_key(app, "mu_back")
     assert shown in markdown_values(app)
@@ -3375,7 +3381,7 @@ def test_matchup_list_no_changes_is_a_literal_dash(
 ) -> None:
     deck_id = saved_clean_deck(clean_db)
     services.create_matchup(deck_id, BRAVO_NAME)
-    services.set_note(deck_id, BRAVO_NAME, "Race")
+    services.set_note(deck_id, pk(BRAVO_NAME), "Race")
     app = open_page(deck_id)
     click_key(app, "mu_back")
     assert r"\-" in markdown_values(app)
@@ -3400,7 +3406,9 @@ def test_leaving_matchup_page_drops_error_and_dialog_flags(
 
 def hero_rule_ids(deck_id: int) -> list[str]:
     """Return the ids of Bravo's rules in order."""
-    return [r.rule_id for r in services.matchup_rules(deck_id, BRAVO_NAME).hero_rules]
+    return [
+        r.rule_id for r in services.matchup_rules(deck_id, pk(BRAVO_NAME)).hero_rules
+    ]
 
 
 def general_for_bravo(deck_id: int, name: str = "Cut a filler") -> str:
@@ -3417,7 +3425,7 @@ def add_hero_rule(
     draft = rule_views.RuleDraft(
         name=name, actions=draft.actions, next_uid=draft.next_uid
     )
-    assert services.save_rule(deck_id, draft, None, hero=BRAVO_NAME) == ()
+    assert services.save_rule(deck_id, draft, None, plan=pk(BRAVO_NAME)) == ()
     return hero_rule_ids(deck_id)[-1]
 
 
@@ -3451,10 +3459,10 @@ def test_toggle_general_rule_off_changes_result(
     app.toggle(key=f"mu_rule_on_{rule}").set_value(False).run()
     assert not app.exception, app.exception
     assert "**Out (1)**" not in markdown_values(app)
-    assert services.matchup_rules(deck_id, BRAVO_NAME).general[0].enabled is False
+    assert services.matchup_rules(deck_id, pk(BRAVO_NAME)).general[0].enabled is False
     app.toggle(key=f"mu_rule_on_{rule}").set_value(True).run()
     assert "**Out (1)**" in markdown_values(app)
-    assert services.matchup_rules(deck_id, BRAVO_NAME).general[0].enabled
+    assert services.matchup_rules(deck_id, pk(BRAVO_NAME)).general[0].enabled
 
 
 def test_toggle_of_a_rule_deleted_elsewhere(
@@ -3509,7 +3517,7 @@ def test_edit_hero_rule_keeps_order(clean_app: None, clean_db: CardDatabase) -> 
     assert rule_name(app).value == "First"
     rule_name(app).set_value("Renamed").run()
     press(app, "Save rule")
-    view = services.matchup_rules(deck_id, BRAVO_NAME)
+    view = services.matchup_rules(deck_id, pk(BRAVO_NAME))
     assert [r.rule_id for r in view.hero_rules] == [first, second]
     assert view.hero_rules[0].title == "Renamed"
 
@@ -3626,7 +3634,9 @@ def test_toggle_hero_rule_off_changes_result(
     app.toggle(key=f"mu_rule_on_{rule}").set_value(False).run()
     assert not app.exception, app.exception
     assert "**Out (1)**" not in markdown_values(app)
-    assert services.matchup_rules(deck_id, BRAVO_NAME).hero_rules[0].enabled is False
+    assert (
+        services.matchup_rules(deck_id, pk(BRAVO_NAME)).hero_rules[0].enabled is False
+    )
 
 
 # --- PDF export page (#23) -------------------------------------------------------------
@@ -4594,7 +4604,7 @@ def test_suggestion_banner_creates_selected_heroes(
     click_key(app, "mlist_suggest_create")
     view = services.matchups_tab(deck_id)
     assert view is not None
-    assert [row.hero for row in view.rows] == [DORI_NAME]
+    assert [row.plan.hero.name for row in view.rows] == [DORI_NAME]
     assert view.suggested == ()
     assert GRAVY_NAME in view.not_started_names  # unticked: still Not started
 
@@ -4820,7 +4830,7 @@ def suggesting_deck(
             deck_id = deck.id
     for hero, count in ((BRAVO_NAME, 1), (DORI_NAME, 2)):
         services.create_matchup(deck_id, hero)
-        assert services.save_rule(deck_id, bring_in(count), None, hero=hero) == ()
+        assert services.save_rule(deck_id, bring_in(count), None, plan=pk(hero)) == ()
     services.add_opponent_tag(deck_id, "aggro", [BRAVO_NAME, DORI_NAME])
     return deck_id, tag_row(deck_id)
 
@@ -4857,7 +4867,7 @@ def test_suggestion_preview_apply(
     app = click_key(app, "sg_apply")
     assert app.session_state[state.PAGE] == state.Page.HOME
     assert len(services.rules_tab(deck_id)) == 1
-    dori = services.matchup_page(deck_id, DORI_NAME)
+    dori = services.matchup_page(deck_id, pk(DORI_NAME))
     assert dori is not None
     assert dori.result is not None
     assert dori.result.match_deck_count == (60 if choice == "keep" else 59)
@@ -4867,12 +4877,12 @@ def test_suggestion_cancel_writes_nothing(
     clean_app: None, clean_db: CardDatabase
 ) -> None:
     deck_id, row = suggesting_deck(clean_db)
-    before = services.matchup_page(deck_id, DORI_NAME)
+    before = services.matchup_page(deck_id, pk(DORI_NAME))
     app = click_key(open_deck(deck_id), f"sg_preview_{row}")
     app = click_key(app, "sg_cancel")
     assert app.session_state[state.PAGE] == state.Page.HOME
     assert services.rules_tab(deck_id) == []
-    assert services.matchup_page(deck_id, DORI_NAME) == before
+    assert services.matchup_page(deck_id, pk(DORI_NAME)) == before
 
 
 def test_suggestion_dismiss_until_pattern_changes(
@@ -4884,10 +4894,10 @@ def test_suggestion_dismiss_until_pattern_changes(
     assert suggestion_count(app) == f"Suggestions ({total})"
     app = click_key(app, f"sg_dismiss_{row}")
     assert suggestion_count(app) == (f"Suggestions ({total - 1})" if total > 1 else "")
-    section = services.matchup_rules(deck_id, BRAVO_NAME)
+    section = services.matchup_rules(deck_id, pk(BRAVO_NAME))
     assert section is not None
     [rule] = [r.rule_id for r in section.hero_rules]
-    assert services.save_rule(deck_id, bring_in(2), rule, hero=BRAVO_NAME) == ()
+    assert services.save_rule(deck_id, bring_in(2), rule, plan=pk(BRAVO_NAME)) == ()
     app.run()
     assert (
         suggestion_count(app) == f"Suggestions ({len(services.suggestions(deck_id))})"
@@ -4927,7 +4937,7 @@ def test_suggestions_offered_after_matchup_import(
         ins=(rule_views.SwapRow(20, SINK_RED, 1),),
     )
     draft = rule_views.RuleDraft(actions=(action,), next_uid=2)
-    assert services.save_rule(deck_id, draft, None, hero=DORI_NAME) == ()
+    assert services.save_rule(deck_id, draft, None, plan=pk(DORI_NAME)) == ()
     services.add_opponent_tag(deck_id, "aggro", [BRAVO_NAME, DORI_NAME])
     assert services.suggestions(deck_id) == ()  # one matchup is no pattern
     app = import_screen(open_deck(deck_id), monkeypatch, matchup_block("Bravo", *SWAP))
@@ -4959,7 +4969,7 @@ def test_matchup_page_flags_only_its_suggestions(
     assert len(matchup_flags(app)) == len(services.suggestions(deck_id)) > 0
     assert any("heroes tagged **aggro**" in text for text in matchup_flags(app))
     assert any(s.value == "Flags" for s in app.subheader)
-    page = services.matchup_page(deck_id, BRAVO_NAME)
+    page = services.matchup_page(deck_id, pk(BRAVO_NAME))
     assert page is not None
     assert page.status is MatchupStatus.READY  # info only
     app = click_key(click_key(app, "mu_back"), f"mlist_open_{GRAVY_NAME}")
@@ -4999,7 +5009,7 @@ def test_matchup_suggestion_preview_returns_to_the_matchup(
     assert app.button(key="sg_back").label == "Back to matchup"
     app = click_key(app, button)
     assert app.session_state[state.PAGE] == state.Page.MATCHUP
-    assert app.session_state[state.OPEN_MATCHUP] == DORI_NAME
+    assert app.session_state[state.OPEN_MATCHUP] == pk(DORI_NAME)
     assert len(services.rules_tab(deck_id)) == (1 if button == "sg_apply" else 0)
 
 
@@ -5008,7 +5018,7 @@ def untagged_deck(clean_db: CardDatabase) -> int:
     deck_id = saved_clean_deck(clean_db)
     for hero in (BRAVO_NAME, DORI_NAME, GRAVY_NAME):
         services.create_matchup(deck_id, hero)
-        assert services.save_rule(deck_id, bring_in(1), None, hero=hero) == ()
+        assert services.save_rule(deck_id, bring_in(1), None, plan=pk(hero)) == ()
     return deck_id
 
 
@@ -5072,7 +5082,7 @@ def new_card_deck(clean_db: CardDatabase) -> int:
     for hero in (BRAVO_NAME, DORI_NAME):
         services.create_matchup(deck_id, hero)
         draft = swap_draft([FILLERS[0]], [twin])
-        assert services.save_rule(deck_id, draft, None, hero=hero) == ()
+        assert services.save_rule(deck_id, draft, None, plan=pk(hero)) == ()
     with get_session(get_engine(services.db_path())) as session:
         new_cards.add_new_cards(session, repo.get_deck(session, deck_id), [new])
         session.commit()
@@ -5081,7 +5091,7 @@ def new_card_deck(clean_db: CardDatabase) -> int:
 
 def suggested_heroes(deck_id: int) -> list[str]:
     found = services.new_card_suggestions(deck_id)
-    return sorted(m.hero for card in found for m in card.matchups)
+    return sorted(m.plan.hero.name for card in found for m in card.matchups)
 
 
 def new_card_keys(app: AppTest) -> set[str]:
@@ -5119,17 +5129,17 @@ def test_new_card_add_rule(
     deck_id = new_card_deck(clean_db)
     new = SIDE_FILLERS[0]
     app = click_key(open_deck(deck_id), f"nc_add_{new}_{BRAVO_NAME}")
-    assert app.session_state[state.OPEN_MATCHUP] == BRAVO_NAME
+    assert app.session_state[state.OPEN_MATCHUP] == pk(BRAVO_NAME)
     editor = app.session_state[state.RULE_EDITOR]
     (action,) = editor.draft.actions
     assert [(row.key, row.count) for row in action.ins] == [(new, 1)]
     assert action.outs == ()
     # No flag while the hero rule is edited.
     assert f"mu_nc_add_{new}" not in new_card_keys(app)
-    assert len(services.matchup_rules(deck_id, BRAVO_NAME).hero_rules) == 1
+    assert len(services.matchup_rules(deck_id, pk(BRAVO_NAME)).hero_rules) == 1
     app = click(app, button)
     saved = button == "Save rule"
-    assert len(services.matchup_rules(deck_id, BRAVO_NAME).hero_rules) == 1 + saved
+    assert len(services.matchup_rules(deck_id, pk(BRAVO_NAME)).hero_rules) == 1 + saved
     assert (f"mu_nc_add_{new}" in new_card_keys(app)) is not saved
     assert suggested_heroes(deck_id) == sorted(
         [DORI_NAME] if saved else [BRAVO_NAME, DORI_NAME]

@@ -15,6 +15,7 @@ from fab_sideboard_companion.changes.matchup_import import StagedMatchupImport
 from fab_sideboard_companion.changes.sync_stage import StagedSync
 from fab_sideboard_companion.changes.sync_target import DeckChoice, SyncTarget
 from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, PitchDisplay
+from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.importers import ParsedExports
 from fab_sideboard_companion.ui.models import WornState
 from fab_sideboard_companion.ui.rule_views import EditorState
@@ -72,12 +73,12 @@ FADE_SECONDS = 10
 class OpenSuggestion:
     """The suggestion on the preview page, with the new rule's id.
 
-    ``hero`` names the matchup page it was opened from (``None``: the Rules tab).
+    ``plan`` names the matchup page it was opened from (``None``: the Rules tab).
     """
 
     suggestion: Suggestion
     rule_id: str
-    hero: str | None = None
+    plan: PlanKey | None = None
 
 
 @dataclass(slots=True)
@@ -135,9 +136,13 @@ RULE_DELETE = "rule_delete"
 """The id of the rule whose delete dialog is open."""
 RULE_WIDGET_PREFIX = "redit_"
 OPEN_MATCHUP = "open_matchup"
-"""The hero (name) of the open matchup page."""
+"""The plan (``PlanKey``) of the open matchup page."""
 MATCHUP_PAGE_PREFIX = "mu_"
 MATCHUP_FILTER = "mlist_filter"
+_IMPORT_PICKS = ("heroes", "plan", "name")
+VARIANT_DIALOG = "variant_dialog"
+"""The hero name whose "new plan" dialog is open (Matchups tab or matchup page)."""
+VARIANT_WIDGET_PREFIX = "var_"
 MATCHUP_DELETE = "mu_delete_open"
 """Set while the matchup page's delete dialog is open (a ``mu_`` key)."""
 MATCHUP_ERROR_KEY = "mu_error"
@@ -355,14 +360,15 @@ def take_card_updated() -> str | None:
     return version if isinstance(version, str) else None
 
 
-def open_matchup_hero() -> str | None:
-    """Return the hero of the open matchup page, or ``None``."""
-    return _typed(OPEN_MATCHUP, str)
+def open_matchup_plan() -> PlanKey | None:
+    """Return the plan of the open matchup page, or ``None``."""
+    return _typed(OPEN_MATCHUP, PlanKey)
 
 
 def drop_matchup_page() -> None:
     """Forget the open matchup, its hero-rule editor and every ``mu_`` widget."""
     st.session_state.pop(OPEN_MATCHUP, None)
+    close_variant()
     editor = _typed(RULE_EDITOR, EditorState)
     if editor is not None and editor.hero is not None:
         drop_rule_editor()
@@ -371,12 +377,31 @@ def drop_matchup_page() -> None:
         st.session_state.pop(key, None)
 
 
-def open_matchup(hero: str) -> None:
-    """Show the page of the matchup against ``hero`` (a fresh page state)."""
+def open_variant(hero: str) -> None:
+    """Open the "new plan" dialog against ``hero`` (a fresh dialog state)."""
+    close_variant()
+    put(VARIANT_DIALOG, hero)
+
+
+def close_variant() -> None:
+    """Forget the "new plan" dialog: its hero and every ``var_`` widget."""
+    st.session_state.pop(VARIANT_DIALOG, None)
+    prefix = VARIANT_WIDGET_PREFIX
+    for key in [k for k in st.session_state if str(k).startswith(prefix)]:
+        st.session_state.pop(key, None)
+
+
+def variant_hero() -> str | None:
+    """Return the hero of the open "new plan" dialog."""
+    return _typed(VARIANT_DIALOG, str)
+
+
+def open_matchup(plan: PlanKey) -> None:
+    """Show the page of the matchup ``plan`` (a fresh page state)."""
     drop_matchup_page()
     drop_pdf_page()
     drop_change_review_page()
-    put(OPEN_MATCHUP, hero)
+    put(OPEN_MATCHUP, plan)
     go(Page.MATCHUP)
 
 
@@ -432,12 +457,12 @@ def keep_import_widgets() -> None:
 
     Streamlit forgets the state of a widget a run doesn't draw; writing a value
     back keeps it. These are the pasted card list txt, the target page's picks and
-    the matchup import's hero picks, which are stored nowhere else.
+    the matchup import's hero and plan picks, which are stored nowhere else.
     """
-    heroes = f"{MATCHUP_WIDGET_PREFIX}heroes_"
+    picked = tuple(f"{MATCHUP_WIDGET_PREFIX}{name}_" for name in _IMPORT_PICKS)
     kept = (IMPORT_TEXT, *_CHOICE_WIDGETS)
     for key in list(st.session_state):
-        if str(key) in kept or str(key).startswith(heroes):
+        if str(key) in kept or str(key).startswith(picked):
             st.session_state[key] = st.session_state[key]
 
 
@@ -484,11 +509,11 @@ def drop_suggestion_page() -> None:
 
 
 def open_suggestion(
-    suggestion: Suggestion, rule_id: str, hero: str | None = None
+    suggestion: Suggestion, rule_id: str, plan: PlanKey | None = None
 ) -> None:
     """Show the preview page of ``suggestion`` (a fresh page state)."""
     drop_suggestion_page()
-    put(SUGGESTION_OPENED, OpenSuggestion(suggestion, rule_id, hero))
+    put(SUGGESTION_OPENED, OpenSuggestion(suggestion, rule_id, plan))
     go(Page.SUGGESTION)
 
 

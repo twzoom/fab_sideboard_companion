@@ -3,7 +3,8 @@
 ``apply_suggestion`` takes the ``engine.suggestion_plan.Preview`` the user saw,
 rebuilds it from the stored deck and writes only when both are equal: the new
 tags, the general rule (last), the rewritten and deleted hero rules of the
-accepted matchups and the switched-off rules of the kept ones. It never deletes
+accepted matchups (copies of shared ones right after the original) and the
+switched-off rules of every matchup. It never deletes
 a matchup and never commits (same conventions as ``store/repo.py``).
 """
 
@@ -26,9 +27,10 @@ if TYPE_CHECKING:
     from sqlmodel import Session
 
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
+    from fab_sideboard_companion.domain.rules import Rule, RulePair
     from fab_sideboard_companion.engine.deck_resolution import DeckInputs
-    from fab_sideboard_companion.engine.suggestion_plan import Preview
+    from fab_sideboard_companion.engine.suggestion_plan import Preview, SuggestionPlan
     from fab_sideboard_companion.store.models import Deck
 
 
@@ -41,7 +43,7 @@ class Decision:
     """The preview the user saw and the listed matchups to keep as they are."""
 
     shown: Preview
-    keep: frozenset[CardKey] = frozenset()
+    keep: frozenset[PlanKey] = frozenset()
 
 
 def apply_suggestion(
@@ -67,7 +69,7 @@ def apply_suggestion(
 
     """
     shown = decision.shown
-    unknown = decision.keep - {entry.hero for entry in shown.entries}
+    unknown = decision.keep - {entry.plan for entry in shown.entries}
     if unknown:
         msg = f"Not in the preview: {sorted(str(k) for k in unknown)}"
         raise ValueError(msg)
@@ -111,17 +113,91 @@ def _write(
     if plan.tags != inputs.tags:
         plans.save_tags(session, deck, sync_tags(plan.tags, inputs.decklist, cards))
     plans.add_rule_last(session, deck, plan.rule)
-    rewrites = {r.hero: r for r in plan.rewrites}
-    deleted: list[str] = []
-    for matchup in inputs.matchups:
-        if matchup.archived:
-            continue
-        if matchup.hero in decision.keep:
-            _, kept = matchup_with(inputs, plan, matchup, cards, keep=True)
-            plans.save_matchup(session, deck, kept)
-        elif matchup.hero in rewrites:
-            for rule in rewrites[matchup.hero].changed:
-                plans.save_rule(session, deck, rule)
-            deleted.extend(rewrites[matchup.hero].deleted)
-    for rule_id in deleted:
+    accepted = [
+        rewrite
+        for m in inputs.matchups
+        if not m.archived
+        and m.key not in decision.keep
+        and (rewrite := plan.rewrite_of(m.key)) is not None
+    ]
+    for rewrite in accepted:
+        for rule in rewrite.changed:
+            plans.save_rule(session, deck, rule)
+    wanted = {new for rewrite in accepted for _, new in rewrite.moved}
+    copies = [(origin, copy) for origin, copy in plan.copies if copy.id in wanted]
+    for origin, copy in copies:
+        _add_copy(session, deck, origin, copy)
+    states = [(m, _state(inputs, cards, decision, copies, m)) for m in inputs.matchups]
+    doomed = {rule_id for rewrite in accepted for rule_id in rewrite.deleted}
+    moved = {old for rewrite in accepted for old, _ in rewrite.moved}
+    for rule_id in sorted(doomed | _unused(inputs, moved, states)):
         plans.delete_rule(session, deck, rule_id)
+    _save_states(session, deck, inputs, plan, states)
+
+
+def _state(
+    inputs: DeckInputs,
+    cards: CardDatabase,
+    decision: Decision,
+    copies: list[tuple[str, Rule]],
+    matchup: Matchup,
+) -> Matchup:
+    """Return ``matchup`` as the decision leaves it."""
+    if matchup.archived:
+        # Not changed by the suggestion, but a copy must stay off in it.
+        off = frozenset(c.id for _, c in copies if c.hero == matchup.hero)
+        return matchup.replace(disabled_rule_ids=matchup.disabled_rule_ids | off)
+    keep = matchup.key in decision.keep
+    plan = decision.shown.plan
+    return matchup_with(inputs, plan, matchup, cards, keep=keep)[1]
+
+
+def _unused(
+    inputs: DeckInputs, moved: set[str], states: list[tuple[Matchup, Matchup]]
+) -> set[str]:
+    """Return the shared rules moved away from that no matchup has on any more."""
+    heroes = {rule.id: rule.hero for rule in inputs.rules}
+    return {
+        rule_id
+        for rule_id in moved
+        if all(
+            rule_id in new.disabled_rule_ids
+            for _, new in states
+            if new.hero == heroes[rule_id]
+        )
+    }
+
+
+def _save_states(
+    session: Session,
+    deck: Deck,
+    inputs: DeckInputs,
+    plan: SuggestionPlan,
+    states: list[tuple[Matchup, Matchup]],
+) -> None:
+    """Save the extended pair acknowledgments and every changed matchup."""
+    left = {rule.id for rule in plans.list_rules(session, deck)}
+    for pair in sorted(plan.pair_acks - inputs.pair_acks, key=_ids):
+        if {pair.first, pair.second} <= left:
+            plans.acknowledge_pair(session, deck, pair)
+    for matchup, new in states:
+        disabled = new.disabled_rule_ids & left
+        if disabled != matchup.disabled_rule_ids & left:
+            plans.save_matchup(session, deck, new.replace(disabled_rule_ids=disabled))
+
+
+def _ids(pair: RulePair) -> tuple[str, str]:
+    return pair.first, pair.second
+
+
+def _add_copy(session: Session, deck: Deck, origin: str, copy: Rule) -> None:
+    """Save ``copy`` in the hero's order, right after the rule it copies."""
+    plans.save_rule(session, deck, copy)
+    hero = copy.hero
+    if hero is None:
+        return
+    order = [
+        r.id for r in plans.list_hero_rules(session, deck, hero) if r.id != copy.id
+    ]
+    order.insert(order.index(origin) + 1, copy.id)
+    plans.reorder_rules(session, deck, order)

@@ -91,6 +91,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.causes import Cause, ReviewAnalysis
     from fab_sideboard_companion.domain.cards import Card, CardKey
     from fab_sideboard_companion.domain.loadout import DerivedLoadout
+    from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.domain.rules import Action, Rule
     from fab_sideboard_companion.engine.deck_resolution import DeckInputs
 
@@ -127,7 +128,7 @@ class RuleBreak:
     """A card that ``rule`` can no longer use since the sync.
 
     ``asked`` is the copies the rule asks for, ``available`` the copies the new
-    decklist holds. ``heroes`` are the matchups the rule applies to and is
+    decklist holds. ``plans`` are the matchups the rule applies to and is
     enabled in, in the inputs' order (maybe none).
     """
 
@@ -136,7 +137,7 @@ class RuleBreak:
     kind: BreakKind
     asked: int
     available: int
-    heroes: tuple[CardKey, ...]
+    plans: tuple[PlanKey, ...]
     fixes: tuple[Fix, ...]
 
 
@@ -145,17 +146,17 @@ class BreakReport:
     """The breaks of a sync and the causes that are Follow only per matchup.
 
     ``breaks`` are in rule order, then by card. ``follow_only`` holds
-    ``(hero, cause)``: the matchup's old result needs the cause's card (more
+    ``(plan, cause)``: the matchup's old result needs the cause's card (more
     copies than the new decklist holds, or one now illegal), so Preserve isn't
     offered for that cause there.
     """
 
     breaks: tuple[RuleBreak, ...]
-    follow_only: frozenset[tuple[CardKey, Cause]]
+    follow_only: frozenset[tuple[PlanKey, Cause]]
 
-    def choices_for(self, cause: Cause, hero: CardKey) -> tuple[Choice, ...]:
-        """Return the choices ``cause`` offers for the matchup against ``hero``."""
-        if (hero, cause) in self.follow_only:
+    def choices_for(self, cause: Cause, plan: PlanKey) -> tuple[Choice, ...]:
+        """Return the choices ``cause`` offers for the matchup ``plan``."""
+        if (plan, cause) in self.follow_only:
             return (Choice.FOLLOW,)
         return cause.choices
 
@@ -549,15 +550,15 @@ def _short_fixes(rule: Rule, key: CardKey, available: int, pools: _Pools) -> lis
     return fixes
 
 
-def _heroes(rule: Rule, new: DeckInputs, cards: CardDatabase) -> tuple[CardKey, ...]:
-    heroes = []
+def _plans(rule: Rule, new: DeckInputs, cards: CardDatabase) -> tuple[PlanKey, ...]:
+    found = []
     for matchup in new.matchups:
         if matchup.hero not in cards:
             continue
         general, specific = applicable_rules(new.rules, matchup, new.tags, cards)
         if rule in general or rule in specific:
-            heroes.append(matchup.hero)
-    return tuple(heroes)
+            found.append(matchup.key)
+    return tuple(found)
 
 
 def _breaks(old: DeckInputs, new: DeckInputs, cards: CardDatabase) -> list[RuleBreak]:
@@ -576,9 +577,9 @@ def _breaks(old: DeckInputs, new: DeckInputs, cards: CardDatabase) -> list[RuleB
             else:
                 fixes = _replacements(rule, key, pools)
             fixes.append(Fix(FixKind.DROP, None))
-            heroes = _heroes(rule, new, cards)
+            plans = _plans(rule, new, cards)
             found.append(
-                RuleBreak(rule, key, kind, asked, available, heroes, tuple(fixes))
+                RuleBreak(rule, key, kind, asked, available, plans, tuple(fixes))
             )
     return found
 
@@ -597,18 +598,18 @@ def _missing(
 
 def _follow_only(
     new: DeckInputs, analysis: ReviewAnalysis, cards: CardDatabase
-) -> frozenset[tuple[CardKey, Cause]]:
-    missing: dict[CardKey, set[CardKey]] = {}
+) -> frozenset[tuple[PlanKey, Cause]]:
+    missing: dict[PlanKey, set[CardKey]] = {}
     for change in analysis.reviewed:
         config = change.before.resolved.config
         needed = config.match_deck + Counter(config.loadout.items)
-        missing[change.before.matchup.hero] = _missing(needed, new, cards)
+        missing[change.before.matchup.key] = _missing(needed, new, cards)
     return frozenset(
-        (change.before.matchup.hero, effect.cause)
+        (change.before.matchup.key, effect.cause)
         for effect in analysis.causes
         for change in effect.matchups
         if any(
-            delta.key in missing[change.before.matchup.hero]
+            delta.key in missing[change.before.matchup.key]
             for delta in effect.cause.deltas
         )
     )

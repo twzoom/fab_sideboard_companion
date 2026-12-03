@@ -13,7 +13,7 @@ stacking fingerprint in ``acknowledged_fingerprints`` silences nothing.
 
 import datetime as dt
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.enums import (
@@ -21,6 +21,7 @@ from fab_sideboard_companion.domain.enums import (
     FlagLevel,
     MatchupStatus,
     Pitch,
+    PlanKind,
     TurnOrder,
 )
 from fab_sideboard_companion.domain.loadout import assign_modular
@@ -39,7 +40,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.flags import Flag
     from fab_sideboard_companion.domain.hero_names import HeroNamer
     from fab_sideboard_companion.domain.loadout import Loadout
-    from fab_sideboard_companion.domain.matchup import Matchup
+    from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
     from fab_sideboard_companion.domain.rules import Rule, RulePair
     from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.engine.deck_resolution import MatchupResult
@@ -101,6 +102,83 @@ def automatic_label(deck_default: TurnOrder, tag_order: TurnOrder | None) -> str
     if tag_order is not None:
         return f"Automatic: Go {tag_order.value} (opponent tag)"
     return f"Automatic: Go {deck_default.value} (deck default)"
+
+
+_BUILT_IN_TURNS = {
+    PlanKind.FIRST: "When going first",
+    PlanKind.SECOND: "When going second",
+}
+
+
+def plan_title(plan: PlanKey) -> str:
+    """Return the plan's name among its hero's plans ("Matchup" for the plain one)."""
+    return plan.suffix or "Matchup"
+
+
+KIND_TITLES = {
+    PlanKind.PLAIN: "Matchup",
+    PlanKind.FIRST: "Going first",
+    PlanKind.SECOND: "Going second",
+    PlanKind.CUSTOM: "Custom",
+}
+"""The plan kinds as picks name them."""
+
+
+@dataclass(frozen=True)
+class VariantOptions:
+    """What the "new plan" dialog offers against a hero."""
+
+    label: str
+    kinds: tuple[PlanKind, ...]
+    """The kinds still free: custom always."""
+    rules: tuple[tuple[str, str], ...]
+    """The hero rules a new plan can use: id and title."""
+
+
+def variant_options(
+    hero_label: str, used: Iterable[Matchup], rules: Iterable[Rule]
+) -> VariantOptions:
+    """Return the dialog's choices; ``used`` and ``rules`` are the hero's."""
+    taken = {matchup.kind for matchup in used} - {PlanKind.CUSTOM}
+    return VariantOptions(
+        hero_label,
+        tuple(kind for kind in PlanKind if kind not in taken),
+        tuple((rule.id, rule_label(rule)) for rule in rules),
+    )
+
+
+def preference(result: MatchupResult, deck_default: TurnOrder) -> tuple[TurnOrder, str]:
+    """Return a built-in variant's preferred turn order and where it comes from."""
+    plain = result.plain_turn_order
+    tagged = result.tags.turn_order(result.matchup.hero)
+    order = result.matchup.effective_turn_order(deck_default, tagged, plain)
+    if plain is not None:
+        source = "plain matchup"
+    elif tagged is not None:
+        source = "opponent tag"
+    else:
+        source = "deck default"
+    return order, source
+
+
+def preference_text(result: MatchupResult, deck_default: TurnOrder, label: str) -> str:
+    """Return the info box of a built-in variant's page (plain text)."""
+    order, source = preference(result, deck_default)
+    when = result.matchup.kind.value
+    return (
+        f"Use this plan when you go {when}. Preferred turn order against {label}: "
+        f"{order.value} ({source})."
+    )
+
+
+def turn_columns(result: MatchupResult, deck_default: TurnOrder) -> tuple[str, str]:
+    """Return the turn order as shown, and a built-in variant's preference ("")."""
+    matchup = result.matchup
+    if matchup.key.built_in:
+        order, _ = preference(result, deck_default)
+        return _BUILT_IN_TURNS[matchup.kind], f"Preferred: {order.value}"
+    tagged = result.tags.turn_order(matchup.hero)
+    return turn_text(matchup.turn_order, deck_default, tagged), ""
 
 
 # --- Changes ------------------------------------------------------------------
@@ -270,9 +348,9 @@ def note_preview(note: str) -> str:
 
 @dataclass(frozen=True)
 class MatchupRowView:
-    """One row of the Matchups tab: ``label`` is shown for the full name ``hero``."""
+    """One row of the Matchups tab: ``label`` names the plan ``plan``."""
 
-    hero: str
+    plan: PlanKey
     label: str
     status: MatchupStatus
     reasons: tuple[str, ...]
@@ -280,12 +358,17 @@ class MatchupRowView:
     changes: str
     note: str
     """The note's preview (``note_preview``)."""
+    preferred: str = ""
+    """A built-in variant's preferred turn order, below ``turn_order``."""
 
 
 def list_row(
-    result: MatchupResult, deck_default: TurnOrder, label: str
+    result: MatchupResult, deck_default: TurnOrder, hero_label: str
 ) -> MatchupRowView:
-    """Return the list row: "-3 +3 · head" in Changes, "-" when nothing changed."""
+    """Return the list row: "-3 +3 · head" in Changes, "-" when nothing changed.
+
+    ``hero_label`` is what is shown for the opponent hero.
+    """
     ins, outs = _deck_changes(result)
     deck_part = " ".join(
         text
@@ -300,16 +383,16 @@ def list_row(
     )
     parts = [part for part in (deck_part, zones) if part]
     matchup = result.matchup
+    turn, preferred = turn_columns(result, deck_default)
     return MatchupRowView(
-        hero=matchup.hero.name,
-        label=label,
+        plan=matchup.key,
+        label=matchup.key.display(hero_label),
         status=result.status,
         reasons=status_reasons(result),
-        turn_order=turn_text(
-            matchup.turn_order, deck_default, result.tags.turn_order(matchup.hero)
-        ),
+        turn_order=turn,
         changes=" · ".join(parts) or "-",
         note=note_preview(matchup.note),
+        preferred=preferred,
     )
 
 
@@ -317,7 +400,7 @@ def list_row(
 class ArchivedRow:
     """A row of the Archived list (#33): ``reason`` is computed live."""
 
-    hero: str
+    plan: PlanKey
     label: str
     reason: str
 
@@ -390,16 +473,21 @@ def result_view(
     """Return Out / In against the start, the loadout rows and the full deck."""
     ins, outs = _deck_changes(result)
     match_deck = result.resolved.config.match_deck
+    if result.matchup.key.built_in and deck_default is not None:
+        turn, preferred = turn_columns(result, deck_default)
+        turn = f"{turn} · {preferred.lower()}"
+    else:
+        turn = turn_text(
+            result.matchup.turn_order,
+            deck_default,
+            result.tags.turn_order(result.matchup.hero),
+        )
     return ResultView(
         outs=_counted(outs),
         ins=_counted(ins),
         loadout=_loadout_rows(result, cards),
         match_deck_count=match_deck.total(),
-        turn_order=turn_text(
-            result.matchup.turn_order,
-            deck_default,
-            result.tags.turn_order(result.matchup.hero),
-        ),
+        turn_order=turn,
         full_deck=_full_deck(match_deck),
     )
 
@@ -491,11 +579,12 @@ class MatchupPageView:
 
     ``turn_order`` is the matchup's own value (``None``: ``tag_turn_order``, else
     ``deck_turn_default``, applies); the other stored fields feed the settings.
-    ``hero`` is the full name, ``label`` what the page shows for it.
+    ``plan`` is the plan shown, ``label`` what the page shows for its hero.
+    ``plans`` are all the hero's plans, in their order.
     """
 
     title: str
-    hero: str
+    plan: PlanKey
     label: str
     full_name: str | None = None
     """The caption under the title; ``None`` when the label is the full name."""
@@ -515,6 +604,19 @@ class MatchupPageView:
     result: ResultView | None = None
     flags: FlagsView | None = None
     message: str | None = None
+    plans: tuple[PlanKey, ...] = ()
+    preference: str = ""
+    """A built-in variant's info box (``preference_text``), else ""."""
+
+    @property
+    def hero(self) -> str:
+        """The opponent hero's full name."""
+        return self.plan.hero.name
+
+    @property
+    def shown(self) -> str:
+        """What the page calls this plan: the hero label and the variant's name."""
+        return self.plan.display(self.label)
 
 
 # --- The rules section ----------------------------------------------------------
@@ -532,6 +634,8 @@ class MatchupRuleRow:
     number: int | None = None
     """General rules: the 1-based place among all general rules of the deck."""
     condition: str = ""
+    shared: str = ""
+    """Hero rules: the other plans of the hero that have it on ("" for none)."""
 
 
 @dataclass(frozen=True)
@@ -542,6 +646,8 @@ class MatchupRulesView:
     general: tuple[MatchupRuleRow, ...] = ()
     general_total: int = 0
     """All general rules of the deck (for "2 of 3")."""
+    several: bool = False
+    """Whether the hero has plans to share its rules with, or only a variant."""
 
 
 def _rule_row(
@@ -558,23 +664,40 @@ def _rule_row(
     )
 
 
+def _shared(rule: Rule, matchup: Matchup, siblings: Iterable[Matchup]) -> str:
+    others = [m.key for m in siblings if m.key != matchup.key and m.is_enabled(rule)]
+    if not others:
+        return ""
+    lead = "Also on in" if matchup.is_enabled(rule) else "On in"
+    return f"{lead}: {rule_views.plan_names(sorted(others))}"
+
+
 def rule_rows(
-    matchup: Matchup, rules: Iterable[Rule], tags: DeckTags, hero_card: Card | None
+    matchup: Matchup,
+    rules: Iterable[Rule],
+    tags: DeckTags,
+    hero_card: Card | None,
+    siblings: Iterable[Matchup] = (),
 ) -> MatchupRulesView:
     """Return the rules section: the hero's rules and the matching general ones.
 
-    Without a ``hero_card`` (a hero gone from the card data) general rules are
-    matched by the hero's opponent tags only.
+    ``siblings`` are the hero's plans. Without a ``hero_card`` (a hero gone from
+    the card data) general rules are matched by the hero's opponent tags only.
     """
     all_rules = tuple(rules)
+    plans = tuple(siblings)
     hero_tags = tags.opponent_tags(matchup.hero)
     general = [r for r in sorted(all_rules, key=rule_order) if r.hero is None]
     return MatchupRulesView(
-        hero_rules=tuple(_rule_row(r, matchup) for r in matchup.hero_rules(all_rules)),
+        hero_rules=tuple(
+            replace(_rule_row(r, matchup), shared=_shared(r, matchup, plans))
+            for r in matchup.hero_rules(all_rules)
+        ),
         general=tuple(
             _rule_row(rule, matchup, number)
             for number, rule in enumerate(general, start=1)
             if applies(rule, matchup.hero, hero_tags, hero_card)
         ),
         general_total=len(general),
+        several=len(plans) > 1 or matchup.kind is not PlanKind.PLAIN,
     )

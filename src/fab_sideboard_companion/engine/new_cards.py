@@ -49,6 +49,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
     from fab_sideboard_companion.domain.rules import Action, Rule
     from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.engine.deck_resolution import (
@@ -72,10 +73,10 @@ class Reason:
 
 
 @dataclass(frozen=True)
-class HeroMatch:
+class PlanMatch:
     """A matchup suggested for the new card, with its reasons in rule order."""
 
-    hero: CardKey
+    plan: PlanKey
     reasons: tuple[Reason, ...]
 
 
@@ -226,17 +227,26 @@ def sideboard(
     return decklist.side_cards + decklist.side_equipment + Counter(spares)
 
 
+def _belongs_elsewhere(rule: Rule, matchup: Matchup, inputs: DeckInputs) -> bool:
+    """Whether the hero rule is off in ``matchup`` and on in another of its plans."""
+    return not matchup.is_enabled(rule) and any(
+        other.is_enabled(rule)
+        for other in inputs.hero_plans(matchup.hero)
+        if other.key != matchup.key
+    )
+
+
 def new_card_matches(
     inputs: DeckInputs,
     results: Sequence[MatchupResult],
     cards: CardDatabase,
     key: CardKey,
-    dismissed: Collection[CardKey] = (),
-) -> tuple[HeroMatch, ...]:
+    dismissed: Collection[PlanKey] = (),
+) -> tuple[PlanMatch, ...]:
     """Return the matchups of ``results`` to suggest for ``key``, in their order.
 
     ``results`` are resolved from ``inputs`` (their synced tags are used).
-    ``dismissed`` are heroes the card was dismissed for. A card that is not in
+    ``dismissed`` are the matchups the card was dismissed for. A card that is not in
     the sideboard matches nothing.
     """
     decklist = inputs.decklist
@@ -252,9 +262,13 @@ def new_card_matches(
         if (
             matchup.archived
             or hero not in cards
-            or hero in dismissed
+            or matchup.key in dismissed
             or _holds(result, key)
-            or any(_names(rule, key) for rule in matchup.hero_rules(inputs.rules))
+            or any(
+                _names(rule, key)
+                for rule in matchup.hero_rules(inputs.rules)
+                if not _belongs_elsewhere(rule, matchup, inputs)
+            )
         ):
             continue
         new = _NewCard(
@@ -267,5 +281,5 @@ def new_card_matches(
             if (reason := _rule_reason(rule, new)) is not None
         )
         if reasons:
-            matches.append(HeroMatch(hero, reasons))
+            matches.append(PlanMatch(matchup.key, reasons))
     return tuple(matches)

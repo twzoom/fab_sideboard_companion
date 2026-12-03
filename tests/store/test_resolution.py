@@ -18,7 +18,7 @@ from fab_sideboard_companion.domain.enums import (
     Pitch,
 )
 from fab_sideboard_companion.domain.loadout import DerivedLoadout, derive_default
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
@@ -240,12 +240,12 @@ def test_resolve_uses_stored_pitch_warning(
     create_matchup(session, second_deck, Matchup(hero=BRAVO))
     ids = (first, deck_id(second_deck))
     for saved_id in ids:
-        before = resolve_matchup(session, saved_id, BRAVO, cards, today=TODAY)
+        before = resolve_matchup(session, saved_id, PlanKey(BRAVO), cards, today=TODAY)
         assert [f.code for f in before.open_flags] == [PITCH_SHIFT]
     set_pitch_warning(session, PitchWarningSettings(enabled=False))
     for saved_id in ids:
         assert load_inputs(session, saved_id, cards).pitch_warning.enabled is False
-        after = resolve_matchup(session, saved_id, BRAVO, cards, today=TODAY)
+        after = resolve_matchup(session, saved_id, PlanKey(BRAVO), cards, today=TODAY)
         assert after.open_flags == ()
         assert after.status is MatchupStatus.READY
 
@@ -259,7 +259,8 @@ def test_result_carries_start_config(session: Session, cards: CardDatabase) -> N
     results = resolve_all(session, saved_id, cards, today=TODAY)
     assert [r.start for r in results] == [expected, expected]
     assert (
-        resolve_matchup(session, saved_id, AURORA, cards, today=TODAY).start == expected
+        resolve_matchup(session, saved_id, PlanKey(AURORA), cards, today=TODAY).start
+        == expected
     )
 
 
@@ -270,7 +271,7 @@ def test_result_carries_synced_tags(session: Session, cards: CardDatabase) -> No
     )
     results = resolve_all(session, saved_id, cards, today=TODAY)
     assert [r.tags for r in results] == [expected, expected]
-    one = resolve_matchup(session, saved_id, BRAVO, cards, today=TODAY)
+    one = resolve_matchup(session, saved_id, PlanKey(BRAVO), cards, today=TODAY)
     assert one.tags == expected
     assert expected.rankings
 
@@ -281,7 +282,7 @@ def test_resolve_matchup_one_hero(session: Session, cards: CardDatabase) -> None
         r.matchup.hero: r for r in resolve_all(session, saved_id, cards, today=TODAY)
     }
     for hero in (AURORA, BRAVO):
-        one = resolve_matchup(session, saved_id, hero, cards, today=TODAY)
+        one = resolve_matchup(session, saved_id, PlanKey(hero), cards, today=TODAY)
         assert one == by_hero[hero]
 
 
@@ -290,9 +291,9 @@ def test_resolve_matchup_unknown_hero_raises(
 ) -> None:
     saved_id = deck_id(stored_deck(session, cards))
     with pytest.raises(MatchupNotFoundError, match="Bolfar"):
-        resolve_matchup(session, saved_id, BOLFAR, cards, today=TODAY)
+        resolve_matchup(session, saved_id, PlanKey(BOLFAR), cards, today=TODAY)
     with pytest.raises(DeckNotFoundError):
-        resolve_matchup(session, saved_id + 1, AURORA, cards, today=TODAY)
+        resolve_matchup(session, saved_id + 1, PlanKey(AURORA), cards, today=TODAY)
     with pytest.raises(DeckNotFoundError):
         resolve_all(session, saved_id + 1, cards, today=TODAY)
 
@@ -301,7 +302,7 @@ def test_non_white_hero_raises(session: Session, cards: CardDatabase) -> None:
     saved_id = deck_id(stored_deck(session, cards))
     red_bravo = CardKey(BRAVO.name, Pitch.RED)
     with pytest.raises(ValueError, match="pitchless"):
-        resolve_matchup(session, saved_id, red_bravo, cards, today=TODAY)
+        resolve_matchup(session, saved_id, PlanKey(red_bravo), cards, today=TODAY)
 
 
 def test_disabled_rule_not_applied_from_db(
@@ -310,7 +311,9 @@ def test_disabled_rule_not_applied_from_db(
     deck = stored_deck(session, cards)
     disabled = Matchup(hero=AURORA, note=NOTE, disabled_rule_ids=frozenset({GENERAL_1}))
     save_matchup(session, deck, disabled)
-    result = resolve_matchup(session, deck_id(deck), AURORA, cards, today=TODAY)
+    result = resolve_matchup(
+        session, deck_id(deck), PlanKey(AURORA), cards, today=TODAY
+    )
     assert result.matchup == disabled
     assert result.resolved.config.match_deck[RED_A] == 2
     assert STACKING not in {f.code for f in result.resolved.config.flags}
@@ -331,11 +334,13 @@ def test_pair_ack_quiets_stacking_from_db(
     save_rule(session, deck, swap_rule(GENERAL_1, 0))
     save_rule(session, deck, swap_rule(GENERAL_2, 1))
     create_matchup(session, deck, Matchup(hero=AURORA, note=NOTE))
-    before = resolve_matchup(session, deck_id(deck), AURORA, cards, today=TODAY)
+    before = resolve_matchup(
+        session, deck_id(deck), PlanKey(AURORA), cards, today=TODAY
+    )
     assert [f.code for f in before.open_flags] == [STACKING]
     assert before.status is MatchupStatus.NEEDS_ATTENTION
     acknowledge_pair(session, deck, RulePair.of(GENERAL_2, GENERAL_1))
-    after = resolve_matchup(session, deck_id(deck), AURORA, cards, today=TODAY)
+    after = resolve_matchup(session, deck_id(deck), PlanKey(AURORA), cards, today=TODAY)
     assert after.open_flags == ()
     assert after.status is MatchupStatus.READY
 
@@ -437,7 +442,7 @@ def test_needs_loadout_choice_raises(session: Session, cards: CardDatabase) -> N
     with pytest.raises(LoadoutChoiceNeededError, match="Two heads"):
         resolve_all(session, deck_id(deck), cards, today=TODAY)
     with pytest.raises(LoadoutChoiceNeededError):
-        resolve_matchup(session, deck_id(deck), AURORA, cards, today=TODAY)
+        resolve_matchup(session, deck_id(deck), PlanKey(AURORA), cards, today=TODAY)
 
 
 def test_missing_matchup_raises_before_loading(
@@ -459,7 +464,7 @@ def test_missing_matchup_raises_before_loading(
         card_db_version="v1",
     )
     with pytest.raises(MatchupNotFoundError):
-        resolve_matchup(session, deck_id(deck), AURORA, cards, today=TODAY)
+        resolve_matchup(session, deck_id(deck), PlanKey(AURORA), cards, today=TODAY)
 
 
 def test_load_inputs_then_resolve_changed_rules(
@@ -506,7 +511,7 @@ def test_card_data_version_mismatch_raises(
     with pytest.raises(ValueError, match="v1, not v2"):
         resolve_all(session, saved_id, other, today=TODAY)
     with pytest.raises(ValueError, match="v1, not v2"):
-        resolve_matchup(session, saved_id, AURORA, other, today=TODAY)
+        resolve_matchup(session, saved_id, PlanKey(AURORA), other, today=TODAY)
     with pytest.raises(ValueError, match="v1, not v2"):
         not_started(session, saved_id, other)
     same = CardDatabase(by_key, version="v1")
@@ -517,7 +522,7 @@ def test_nothing_written(session: Session, cards: CardDatabase) -> None:
     saved_id = deck_id(stored_deck(session, cards))
     session.commit()
     resolve_all(session, saved_id, cards, today=TODAY)
-    resolve_matchup(session, saved_id, BRAVO, cards, today=TODAY)
+    resolve_matchup(session, saved_id, PlanKey(BRAVO), cards, today=TODAY)
     not_started(session, saved_id, cards)
     assert not session.new
     assert not session.dirty
@@ -605,7 +610,7 @@ def test_left_out_card_is_an_error_on_every_matchup(
     for result in results:
         assert CARD_NOT_IN_DATA in {f.code for f in result.open_flags}
         assert result.status is MatchupStatus.NEEDS_ATTENTION
-    one = resolve_matchup(session, saved_id, AURORA, gone, today=TODAY)
+    one = resolve_matchup(session, saved_id, PlanKey(AURORA), gone, today=TODAY)
     assert one == results[0]
     back = resolve_all(session, saved_id, cards, today=TODAY)
     assert back[0].status is MatchupStatus.READY
@@ -736,4 +741,6 @@ def test_matchup_of_a_hero_gone_from_the_card_data(
     assert bravo.resolved.stacking == ()
     assert bravo.resolved.config.match_deck == bravo.start.match_deck
     assert bravo.status is MatchupStatus.NEEDS_ATTENTION
-    assert resolve_matchup(session, saved_id, BRAVO, gone, today=TODAY) == bravo
+    assert (
+        resolve_matchup(session, saved_id, PlanKey(BRAVO), gone, today=TODAY) == bravo
+    )

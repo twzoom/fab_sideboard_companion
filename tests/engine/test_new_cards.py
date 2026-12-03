@@ -12,7 +12,7 @@ from fab_sideboard_companion.domain import hero_slots
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
     AddCut,
@@ -47,7 +47,7 @@ from tests.factories import (
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from fab_sideboard_companion.engine.new_cards import HeroMatch
+    from fab_sideboard_companion.engine.new_cards import PlanMatch
 
 TODAY = dt.date(2026, 12, 3)
 BRAVO = CardKey("Bravo, Star of the Show")
@@ -140,9 +140,9 @@ def matches(
     key: CardKey,
     rules: Iterable[Rule],
     tags: DeckTags,
-    dismissed: tuple[CardKey, ...] = (),
+    dismissed: tuple[PlanKey, ...] = (),
     **changes: Unpack[_Changes],
-) -> tuple[HeroMatch, ...]:
+) -> tuple[PlanMatch, ...]:
     """Match ``key`` in the sample deck; ``changes`` replace inputs fields."""
     inputs = DeckInputs(
         deck_id=1,
@@ -173,7 +173,7 @@ def ranked(add: str = "wall") -> DeckTags:
 def test_tag_swap_add_tag(db: CardDatabase) -> None:
     (found,) = matches(db, NEW, [rule(1, tag_swap())], ranked())
 
-    assert found.hero == BRAVO
+    assert found.plan.hero == BRAVO
     (reason,) = found.reasons
     assert reason.tags == ("wall",)
     assert reason.twin is None
@@ -275,7 +275,7 @@ def test_dismissed_and_held(db: CardDatabase) -> None:
     brings = rule(2, ConcreteSwap.of(outs={CUT: 1}, ins={NEW: 1}), tag="go")
     tags = tags.add_opponent_tag(DORI, "go")
 
-    assert matches(db, NEW, [general, brings], tags, dismissed=(BRAVO,)) == ()
+    assert matches(db, NEW, [general, brings], tags, dismissed=(PlanKey(BRAVO),)) == ()
 
 
 def test_a_card_outside_the_sideboard_matches_nothing(db: CardDatabase) -> None:
@@ -292,7 +292,7 @@ def test_gone_hero_skipped(db: CardDatabase) -> None:
         db, NEW, [rule(1, AddCut(key=TWIN, delta=1))], tags, matchups=matchups
     )
 
-    assert [m.hero for m in found] == [BRAVO]
+    assert [m.plan.hero for m in found] == [BRAVO]
 
 
 def test_equipment_zone(db: CardDatabase) -> None:

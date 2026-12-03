@@ -11,7 +11,7 @@ from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.enums import EquipZone
 from fab_sideboard_companion.domain.rules import MAX_COUNT, MAX_NAME_LENGTH
-from fab_sideboard_companion.store.plans import RuleNotFoundError
+from fab_sideboard_companion.store.plans import MatchupNotFoundError, RuleNotFoundError
 from fab_sideboard_companion.store.repo import DeckNotFoundError, NoDeckVersionError
 from fab_sideboard_companion.ui import rule_views as rv
 from fab_sideboard_companion.ui import services, state
@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
     from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.matchup import PlanKey
 
 _ROW_WIDTHS = [0.5, 4, 3, 3.2]
 _MISSING = object()
@@ -145,13 +146,14 @@ def _edit(change: Callable[[rv.RuleDraft], rv.RuleDraft]) -> None:
 def open_editor(
     deck_id: int,
     rule_id: str | None,
-    hero: str | None = None,
+    plan: PlanKey | None = None,
     *,
     start: rv.RuleDraft | None = None,
 ) -> None:
     """Open the editor on a new rule or on ``rule_id`` (a callback).
 
-    With ``hero`` it edits a rule of that hero's matchup (no "When" section).
+    With ``plan`` it edits a hero rule on that matchup's page (no "When"
+    section); a new one is on for ``plan`` only.
     A new rule starts as ``start``, else empty.
     """
     draft = start or rv.new_draft()
@@ -163,7 +165,7 @@ def open_editor(
     count = int(str(state.get(state.RULE_COUNTER, 0))) + 1
     state.drop_rule_editor()
     state.put(state.RULE_COUNTER, count)
-    state.put(state.RULE_EDITOR, rv.EditorState(rule_id, draft, count, hero=hero))
+    state.put(state.RULE_EDITOR, rv.EditorState(rule_id, draft, count, plan=plan))
 
 
 def close_editor() -> None:
@@ -177,8 +179,8 @@ def _save(deck_id: int) -> None:
         return
     draft = _current(editor)
     try:
-        messages = services.save_rule(deck_id, draft, editor.rule_id, hero=editor.hero)
-    except RuleNotFoundError, DeckNotFoundError:
+        messages = services.save_rule(deck_id, draft, editor.rule_id, plan=editor.plan)
+    except RuleNotFoundError, DeckNotFoundError, MatchupNotFoundError:
         state.drop_rule_editor()
         return
     if messages:
@@ -570,6 +572,7 @@ def draw_editor(deck_id: int, editor: rv.EditorState) -> None:
     _store(editor, draft, editor.errors)
     kind = "hero rule" if editor.hero is not None else "rule"
     st.subheader(f"New {kind}" if editor.rule_id is None else f"Edit {kind}")
+    _shared_note(deck_id, editor)
     name_key = _key(editor, "name")
     _init(name_key, draft.name)
     st.text_input(f"Name (optional, up to {MAX_NAME_LENGTH} characters)", key=name_key)
@@ -606,6 +609,19 @@ def draw_editor(deck_id: int, editor: rv.EditorState) -> None:
         args=(deck_id,),
     )
     cancel_col.button("Cancel", key=_key(editor, "cancel"), on_click=close_editor)
+
+
+def _shared_note(deck_id: int, editor: rv.EditorState) -> None:
+    """Say which plans an edit of a shared hero rule changes."""
+    if editor.plan is None or editor.rule_id is None:
+        return
+    try:
+        on_in = services.rule_delete_impact(deck_id, editor.rule_id).on_in
+    except RuleNotFoundError, DeckNotFoundError:
+        return
+    if on_in:
+        names = label(rv.plan_names(on_in))
+        st.caption(f"Changes apply to every plan that has it on: {names}.")
 
 
 def _add_action(kind_key: str) -> None:

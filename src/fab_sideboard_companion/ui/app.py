@@ -106,13 +106,13 @@ def _flashes() -> None:
 def _draw_matchup() -> None:
     """Draw the open matchup's page; without a deck or hero show the deck page."""
     deck_id = state.open_deck_id()
-    hero = state.open_matchup_hero()
-    if deck_id is None or hero is None:
+    plan = state.open_matchup_plan()
+    if deck_id is None or plan is None:
         state.drop_matchup_page()
         state.go(Page.HOME)
         deck.draw_home()
         return
-    matchup.draw(deck_id, hero)
+    matchup.draw(deck_id, plan)
 
 
 def _draw_pdf_export() -> None:

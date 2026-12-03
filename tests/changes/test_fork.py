@@ -7,6 +7,7 @@ import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.changes.matchup_import import (
+    HeroAnswer,
     confirm_matchup_import,
     stage_matchup_import,
 )
@@ -21,7 +22,7 @@ from fab_sideboard_companion.changes.sync_target import NEW_DECK, SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format, Pitch, TurnOrder
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
     AddCut,
@@ -196,7 +197,7 @@ def test_fork_copies_state(session: Session, db: CardDatabase) -> None:
         *old_rules
     ]
     by_old = {o.id: n.id for o, n in zip(old_rules, new_rules, strict=True)}
-    assert plans.get_matchup(session, new, KANO) == Matchup(
+    assert plans.get_matchup(session, new, PlanKey(KANO)) == Matchup(
         hero=KANO,
         disabled_rule_ids=frozenset({by_old[RULE_GENERAL]}),
         turn_order=TurnOrder.FIRST,
@@ -208,7 +209,7 @@ def test_fork_copies_state(session: Session, db: CardDatabase) -> None:
     # Nothing but the plan: the fork has its own name, the export's link and no source link.
     assert new.name == "Fork"
     assert new.fabrary_link == LINK != source.fabrary_link
-    assert plans.get_matchup(session, source, KANO) is not None
+    assert plans.get_matchup(session, source, PlanKey(KANO)) is not None
     assert plans.load_pair_acks(session, source) == {
         RulePair.of(RULE_GENERAL, RULE_HERO)
     }
@@ -328,10 +329,10 @@ def test_matchup_import_after_a_copy_fills_only_new_heroes(
     assert KANO not in staged.offered  # the copy already has that matchup
     assert len(staged.hero_questions) == 1  # "Kano" is not a hero name: asked
     result = confirm_matchup_import(
-        session, db, staged, hero_answers={0: []}, loadout_answers={}
+        session, db, staged, hero_answers={0: HeroAnswer()}, loadout_answers={}
     )
     session.commit()
-    assert result.created == (BRAVO,)
-    kano = plans.get_matchup(session, new, KANO)
+    assert result.created == (PlanKey(BRAVO),)
+    kano = plans.get_matchup(session, new, PlanKey(KANO))
     assert kano is not None
     assert kano.note == "Race him."

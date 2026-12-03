@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import EquipZone, Pitch
 from fab_sideboard_companion.domain.hero_names import HeroNamer, HeroNicknames
+from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.domain.rules import (
     AddCut,
     ConcreteSwap,
@@ -14,7 +15,7 @@ from fab_sideboard_companion.domain.rules import (
     TagSwap,
     ZoneChange,
 )
-from fab_sideboard_companion.engine.new_cards import HeroMatch, Reason
+from fab_sideboard_companion.engine.new_cards import PlanMatch, Reason
 from fab_sideboard_companion.ui import new_card_views, rule_views
 
 if TYPE_CHECKING:
@@ -56,8 +57,8 @@ def test_matchups_sorted_by_label_with_the_first_reason_prefilled() -> None:
     first = ConcreteSwap.of(ins={NEW: 2})
     second = ConcreteSwap.of(ins={NEW: 1})
     matches = [
-        HeroMatch(ZED, (reason(first), reason(second, name="Other"))),
-        HeroMatch(ABE, (reason(second),)),
+        PlanMatch(PlanKey(ZED), (reason(first), reason(second, name="Other"))),
+        PlanMatch(PlanKey(ABE), (reason(second),)),
     ]
 
     view = new_card_views.card_view(NEW, matches, namer)

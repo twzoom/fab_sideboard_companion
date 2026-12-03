@@ -8,8 +8,11 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion.domain.enums import PlanKind
+from fab_sideboard_companion.domain.matchup import MAX_VARIANT_NAME_LENGTH
 from fab_sideboard_companion.store.repo import DeckNotFoundError
 from fab_sideboard_companion.ui import flow, services, state, views
+from fab_sideboard_companion.ui.matchup_views import KIND_TITLES
 from fab_sideboard_companion.ui.screens.common import (
     alert,
     card_md,
@@ -19,14 +22,17 @@ from fab_sideboard_companion.ui.screens.common import (
 )
 
 if TYPE_CHECKING:
-    from fab_sideboard_companion.changes.matchup_import import StagedMatchupImport
+    from fab_sideboard_companion.changes.matchup_import import (
+        HeroQuestion,
+        StagedMatchupImport,
+    )
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.importers.fabrary.matchups import LoadoutQuestion
     from fab_sideboard_companion.ui.models import MatchupImportView, MatchupLine
 
 _PICK_INTRO = (
-    "These names are no single hero. Pick one or more heroes (each gets its own "
-    "matchup with the same swaps), or leave empty to skip."
+    "These names are no single plain matchup. Pick one or more heroes (each gets "
+    "its own matchup with the same swaps) and the plan, or leave empty to skip."
 )
 
 
@@ -76,9 +82,26 @@ def _hero_questions(staged: StagedMatchupImport, view: MatchupImportView) -> Non
                 placeholder="Choose heroes (empty: skip)",
                 label_visibility="collapsed",
             )
-            warning = view.duplicates.get(question.index)
+            _plan_pick(question)
+            warning = view.warnings.get(question.index)
             if warning is not None:
                 st.warning(plain(warning))
+
+
+def _plan_pick(question: HeroQuestion) -> None:
+    plan_col, name_col = st.columns(2)
+    kind = plan_col.selectbox(
+        "Plan",
+        list(PlanKind),
+        format_func=KIND_TITLES.__getitem__,
+        key=state.matchup_key("plan", question.index),
+    )
+    if kind is not PlanKind.CUSTOM:
+        return
+    key = state.matchup_key("name", question.index)
+    if key not in st.session_state:
+        st.session_state[key] = question.variant_name
+    name_col.text_input("Name", key=key, max_chars=MAX_VARIANT_NAME_LENGTH)
 
 
 def _pick_label(key: CardKey, keys: tuple[CardKey, ...]) -> str:

@@ -3,7 +3,7 @@
 Keys: ``sg_preview_<n>``, ``sg_dismiss_<n>``, ``sg_offer_review``,
 ``sg_offer_dismiss``, on the matchup page ``mu_sg_preview_<n>`` and
 ``mu_sg_dismiss_<n>``, and on the preview page ``sg_back``, ``sg_tag``,
-``sg_keep_<hero>``, ``sg_apply``, ``sg_cancel``.
+``sg_keep_<plan>``, ``sg_apply``, ``sg_cancel``.
 """
 
 from typing import TYPE_CHECKING
@@ -22,6 +22,7 @@ from fab_sideboard_companion.ui.screens.common import alert, card_md, label, pla
 from fab_sideboard_companion.ui.state import Flash
 
 if TYPE_CHECKING:
+    from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.engine.suggestions import Suggestion
 
 _ACCEPT = "accept"
@@ -38,8 +39,8 @@ def _open_rows(deck_id: int) -> list[sv.SuggestionRow]:
     return [r for r in services.suggestions(deck_id) if r.suggestion not in dismissed]
 
 
-def _preview(suggestion: Suggestion, hero: str | None = None) -> None:
-    state.open_suggestion(suggestion, new_rule_id(), hero)
+def _preview(suggestion: Suggestion, plan: PlanKey | None = None) -> None:
+    state.open_suggestion(suggestion, new_rule_id(), plan)
 
 
 def draw_section(deck_id: int) -> None:
@@ -74,18 +75,18 @@ def draw_section(deck_id: int) -> None:
                 )
 
 
-def matchup_rows(deck_id: int, hero: str) -> list[sv.SuggestionRow]:
-    """Return the suggestions the matchup page of ``hero`` shows as info flags.
+def matchup_rows(deck_id: int, plan: PlanKey) -> list[sv.SuggestionRow]:
+    """Return the suggestions the matchup page of ``plan`` shows as info flags.
 
     None while a hero rule is edited there: "Preview" would drop the draft.
     """
     editor = state.rule_editor()
     if editor is not None and editor.hero is not None:
         return []
-    return sv.rows_for_hero(_open_rows(deck_id), hero)
+    return sv.rows_for_hero(_open_rows(deck_id), plan.hero.name)
 
 
-def draw_flags(deck_id: int, hero: str, rows: list[sv.SuggestionRow]) -> None:
+def draw_flags(deck_id: int, plan: PlanKey, rows: list[sv.SuggestionRow]) -> None:
     """Draw a matchup's suggestions as info flags with "Preview" and "Dismiss"."""
     for index, row in enumerate(rows):
         text, preview, dismiss = st.columns([6, 1, 1], vertical_alignment="center")
@@ -96,7 +97,7 @@ def draw_flags(deck_id: int, hero: str, rows: list[sv.SuggestionRow]) -> None:
             key=f"mu_sg_preview_{index}",
             type="primary",
             on_click=_preview,
-            args=(row.suggestion, hero),
+            args=(row.suggestion, plan),
         )
         dismiss.button(
             "Dismiss",
@@ -134,8 +135,8 @@ def _back() -> None:
     """Return to the matchup the preview was opened from, else to the Rules tab."""
     opened = state.opened_suggestion()
     state.drop_suggestion_page()
-    if opened is not None and opened.hero is not None:
-        state.open_matchup(opened.hero)
+    if opened is not None and opened.plan is not None:
+        state.open_matchup(opened.plan)
         return
     state.go(state.Page.HOME)
     st.session_state[state.DECK_TABS] = "Rules"
@@ -151,9 +152,9 @@ def _apply(deck_id: int) -> None:
         state.put(state.SUGGESTION_ERROR, _RENAMED_MESSAGE)
         return
     keep = frozenset(
-        e.hero
+        e.plan
         for e in shown.entries
-        if st.session_state.get(f"sg_keep_{e.hero.name}") == _KEEP
+        if st.session_state.get(f"sg_keep_{e.plan}") == _KEEP
     )
     try:
         services.apply_suggestion(deck_id, shown, keep)
@@ -185,8 +186,8 @@ def _side(title: str, side: sv.SideView) -> None:
 
 
 def _entry(entry: sv.EntryView) -> None:
-    key = f"sg_keep_{entry.hero}"
-    seen = f"sg_default_{entry.hero}"
+    key = f"sg_keep_{entry.plan}"
+    seen = f"sg_default_{entry.plan}"
     if key not in st.session_state or state.get(seen) != entry.default_keep:
         # A changed preview starts over from its own default.
         st.session_state[key] = _KEEP if entry.default_keep else _ACCEPT
@@ -268,7 +269,7 @@ def _body(deck_id: int, opened: state.OpenSuggestion) -> None:
 def draw(deck_id: int) -> None:
     """Draw the preview page of the opened suggestion."""
     opened = state.opened_suggestion()
-    from_matchup = opened is not None and opened.hero is not None
+    from_matchup = opened is not None and opened.plan is not None
     back = "Back to matchup" if from_matchup else "Back to deck"
     st.button(back, key="sg_back", on_click=_back)
     if opened is None:

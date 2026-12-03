@@ -25,7 +25,7 @@ from fab_sideboard_companion.domain.enums import (
     NoticeKind,
     Pitch,
 )
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.store import plans, repo, resolution
 from tests.factories import (
     cc_legal_heroes,
@@ -139,13 +139,15 @@ def test_archive_then_restore_with_notice(session: Session, v1: CardDatabase) ->
     legend: dict[str, object] = {"legality": {Format.CC: False}, "living_legend": True}
     v2 = versioned(v1, "v2", aurora=legend)
     apply(session, v2, v1)
-    matchup = plans.get_matchup(session, deck, AURORA)
+    matchup = plans.get_matchup(session, deck, PlanKey(AURORA))
     assert matchup is not None
     assert matchup.archived
     assert matchup.note == "Keep"  # never deleted
     assert plans.list_notices(session, deck, NoticeKind.ARCHIVED) == [AURORA]
     assert deck.modified_at == stamp
-    result = resolution.resolve_matchup(session, deck_id(deck), AURORA, v2, today=TODAY)
+    result = resolution.resolve_matchup(
+        session, deck_id(deck), PlanKey(AURORA), v2, today=TODAY
+    )
     assert result.status is MatchupStatus.ARCHIVED
     summary = pending_summary(session)
     assert summary is not None
@@ -155,7 +157,7 @@ def test_archive_then_restore_with_notice(session: Session, v1: CardDatabase) ->
     )
 
     apply(session, versioned(v1, "v3"), v1, v2)  # legal again
-    matchup = plans.get_matchup(session, deck, AURORA)
+    matchup = plans.get_matchup(session, deck, PlanKey(AURORA))
     assert matchup is not None
     assert not matchup.archived
     assert plans.list_notices(session, deck, NoticeKind.ARCHIVED) == []
@@ -170,7 +172,7 @@ def test_banned_hero_archives_without_not_ready(
 ) -> None:
     deck = saved(session, v1, AURORA)
     apply(session, versioned(v1, "v2", aurora={"banned": {Format.CC: True}}), v1)
-    matchup = plans.get_matchup(session, deck, AURORA)
+    matchup = plans.get_matchup(session, deck, PlanKey(AURORA))
     assert matchup is not None
     assert matchup.archived
     summary = pending_summary(session)

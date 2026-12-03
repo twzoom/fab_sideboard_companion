@@ -35,12 +35,12 @@ if TYPE_CHECKING:
     from sqlmodel import Session
 
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.domain.cards import Card, CardKey
+    from fab_sideboard_companion.domain.cards import Card
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import Format
     from fab_sideboard_companion.domain.flags import Flag
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
-    from fab_sideboard_companion.domain.matchup import Matchup
+    from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
     from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.store.models import Deck
 
@@ -104,8 +104,9 @@ def load_inputs(
 ) -> deck_resolution.DeckInputs:
     """Load what resolving the deck's matchups reads, from the newest version.
 
-    ``matchups`` None loads every stored matchup, sorted by hero; a given tuple
-    is used as is and no stored matchup is read. ``cards`` may be another card
+    ``matchups`` None loads every stored matchup, sorted by plan; a given tuple
+    is resolved instead (``all_matchups`` holds the stored ones either way).
+    ``cards`` may be another card
     data version than the deck's ``card_db_version`` (nothing is checked); the
     inputs belong to it, so load once per version to compare card data.
 
@@ -117,6 +118,7 @@ def load_inputs(
     """
     deck = repo.get_deck(session, deck_id)
     stored = repo.load_latest(session, deck, cards)
+    every = tuple(plans.list_matchups(session, deck))
     return deck_resolution.DeckInputs(
         deck_id=deck_id,
         name=deck.name,
@@ -127,9 +129,8 @@ def load_inputs(
         ),
         tags=plans.load_tags(session, deck),
         rules=plans.list_rules(session, deck),
-        matchups=(
-            tuple(plans.list_matchups(session, deck)) if matchups is None else matchups
-        ),
+        matchups=every if matchups is None else matchups,
+        all_matchups=every,
         pair_acks=plans.load_pair_acks(session, deck),
         left_out=repo.left_out_flags(stored.left_out, cards.version),
         pitch_warning=repo.get_pitch_warning(session),
@@ -139,29 +140,29 @@ def load_inputs(
 def resolve_matchup(
     session: Session,
     deck_id: int,
-    hero: CardKey,
+    key: PlanKey,
     cards: CardDatabase,
     *,
     today: dt.date,
 ) -> deck_resolution.MatchupResult:
-    """Resolve the deck's matchup against ``hero`` (pitchless).
+    """Resolve the deck's matchup ``key`` (its hero pitchless).
 
     Raises:
-        ValueError: ``hero`` is not pitchless, or ``cards`` is another card
+        ValueError: the hero is not pitchless, or ``cards`` is another card
             data version than the deck's.
         DeckNotFoundError: no deck has ``deck_id``.
-        MatchupNotFoundError: the deck has no matchup against ``hero``.
+        MatchupNotFoundError: the deck has no matchup ``key``.
         LoadoutChoiceNeededError: the default loadout needs a choice.
         UnknownCardError: the deck's hero is missing from ``cards``.
 
     """
-    if hero.pitch is not Pitch.WHITE:
-        msg = f"Hero {hero} must be pitchless (Pitch.WHITE)"
+    if key.hero.pitch is not Pitch.WHITE:
+        msg = f"Hero {key.hero} must be pitchless (Pitch.WHITE)"
         raise ValueError(msg)
     deck = _load_deck(session, deck_id, cards)
-    matchup = plans.get_matchup(session, deck, hero)
+    matchup = plans.get_matchup(session, deck, key)
     if matchup is None:
-        msg = f"Deck {deck_id} ({deck.name!r}) has no matchup against {hero.name!r}"
+        msg = f"Deck {deck_id} ({deck.name!r}) has no matchup {str(key)!r}"
         raise plans.MatchupNotFoundError(msg)
     inputs = load_inputs(session, deck_id, cards, matchups=(matchup,))
     return deck_resolution.resolve_deck_matchup(inputs, matchup, cards, today=today)

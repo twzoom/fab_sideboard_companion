@@ -14,6 +14,7 @@ from fab_sideboard_companion.changes.matchup_import import (
     ALREADY_THERE,
     NAME_IMPORTED,
     SKIPPED_BY_USER,
+    HeroAnswer,
     MatchupImportError,
     StagedMatchupImport,
     StaleMatchupImportError,
@@ -34,7 +35,7 @@ from fab_sideboard_companion.domain.enums import (
     TurnOrder,
 )
 from fab_sideboard_companion.domain.loadout import NeedsChoice
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     ConcreteSwap,
     HandsChange,
@@ -204,10 +205,10 @@ def test_stage_and_confirm(session: Session, db: CardDatabase) -> None:
     assert staged.loadout_questions == ()
     assert set(staged.offered) == {BRAVO, DORINTHEA, GRAVY}
     result = confirm_matchup_import(
-        session, db, staged, hero_answers={1: []}, loadout_answers={}
+        session, db, staged, hero_answers={1: HeroAnswer()}, loadout_answers={}
     )
     session.commit()
-    assert result.created == (BRAVO, GRAVY)
+    assert result.created == (PlanKey(BRAVO), PlanKey(GRAVY))
     assert [(s.name, s.why) for s in result.skipped] == [("Aggro", SKIPPED_BY_USER)]
     matchups = deck_matchups(session, deck_id)
     assert matchups[BRAVO] == Matchup(
@@ -233,9 +234,20 @@ def test_several_heroes_copy_rules(session: Session, db: CardDatabase) -> None:
     deck_id = make_deck(session, db)
     staged = stage(session, db, deck_id, block("Aggro", *SWAP))
     result = confirm_matchup_import(
-        session, db, staged, hero_answers={0: [DORINTHEA, GRAVY]}, loadout_answers={}
+        session,
+        db,
+        staged,
+        hero_answers={
+            0: HeroAnswer(
+                (
+                    DORINTHEA,
+                    GRAVY,
+                )
+            )
+        },
+        loadout_answers={},
     )
-    assert result.created == (DORINTHEA, GRAVY)
+    assert result.created == (PlanKey(DORINTHEA), PlanKey(GRAVY))
     rules = deck_rules(session, deck_id)
     assert len({rule.id for rule in rules}) == 2
     assert {rule.scope for rule in rules} == {
@@ -250,7 +262,11 @@ def test_rerun_does_not_overwrite(session: Session, db: CardDatabase) -> None:
     deck_id = make_deck(session, db)
     staged = stage(session, db, deck_id)
     confirm_matchup_import(
-        session, db, staged, hero_answers={1: [DORINTHEA]}, loadout_answers={}
+        session,
+        db,
+        staged,
+        hero_answers={1: HeroAnswer((DORINTHEA,))},
+        loadout_answers={},
     )
     session.commit()
     deck = repo.get_deck(session, deck_id)
@@ -266,7 +282,7 @@ def test_rerun_does_not_overwrite(session: Session, db: CardDatabase) -> None:
         ((DORINTHEA,), NAME_IMPORTED),
         ((GRAVY,), NAME_IMPORTED),
     ]
-    assert DORINTHEA not in again.offered
+    assert PlanKey(DORINTHEA) in again.taken
     result = confirm_matchup_import(
         session, db, again, hero_answers={}, loadout_answers={}
     )
@@ -306,7 +322,7 @@ def test_matchups_import_into_cc_and_ll_decks(
         result = confirm_matchup_import(
             session, db, staged, hero_answers={}, loadout_answers={}
         )
-        assert result.created == (BRAVO,)
+        assert result.created == (PlanKey(BRAVO),)
         assert set(deck_matchups(session, deck_id)) == {BRAVO}
     assert used == [Format.CC, Format.LL]
 
@@ -340,7 +356,7 @@ def test_unanswered_question_refused(session: Session, db: CardDatabase) -> None
     staged = stage(session, db, deck_id)
     with pytest.raises(MatchupImportError) as info:
         confirm_matchup_import(
-            session, db, staged, hero_answers={7: []}, loadout_answers={}
+            session, db, staged, hero_answers={7: HeroAnswer()}, loadout_answers={}
         )
     assert info.value.problems == (
         "matchup 7 has no hero question",
@@ -354,7 +370,11 @@ def test_hero_picked_twice_refused(session: Session, db: CardDatabase) -> None:
     staged = stage(session, db, deck_id)
     with pytest.raises(MatchupImportError) as info:
         confirm_matchup_import(
-            session, db, staged, hero_answers={1: [BRAVO]}, loadout_answers={}
+            session,
+            db,
+            staged,
+            hero_answers={1: HeroAnswer((BRAVO,))},
+            loadout_answers={},
         )
     assert info.value.problems == (f"{BRAVO} is picked for more than one matchup",)
     with pytest.raises(MatchupImportError, match="not a hero legal"):
@@ -362,7 +382,7 @@ def test_hero_picked_twice_refused(session: Session, db: CardDatabase) -> None:
             session,
             db,
             staged,
-            hero_answers={1: [CardKey("Kano")]},
+            hero_answers={1: HeroAnswer((CardKey("Kano"),))},
             loadout_answers={},
         )
     assert deck_matchups(session, deck_id) == {}
@@ -387,12 +407,12 @@ def test_stale_stage_refused(session: Session, db: CardDatabase) -> None:
     session.commit()
     with pytest.raises(StaleMatchupImportError, match="stage it again"):
         confirm_matchup_import(
-            session, db, staged, hero_answers={1: []}, loadout_answers={}
+            session, db, staged, hero_answers={1: HeroAnswer()}, loadout_answers={}
         )
     other = CardDatabase({card.key: card for card in db}, version="sample-2")
     with pytest.raises(StaleMatchupImportError, match="staged with card data"):
         confirm_matchup_import(
-            session, other, staged, hero_answers={1: []}, loadout_answers={}
+            session, other, staged, hero_answers={1: HeroAnswer()}, loadout_answers={}
         )
 
 
@@ -405,7 +425,7 @@ def test_format_change_makes_the_stage_stale(
     session.commit()
     with pytest.raises(StaleMatchupImportError, match="or format"):
         confirm_matchup_import(
-            session, db, staged, hero_answers={1: []}, loadout_answers={}
+            session, db, staged, hero_answers={1: HeroAnswer()}, loadout_answers={}
         )
 
 
@@ -462,7 +482,11 @@ def test_rerun_after_a_sync_dropped_a_used_card(
     assert question.draft is not None
     assert question.draft.warnings == (warning,)  # the UI marks it "with changes"
     confirm_matchup_import(
-        session, db, again, hero_answers={2: [DORINTHEA]}, loadout_answers={}
+        session,
+        db,
+        again,
+        hero_answers={2: HeroAnswer((DORINTHEA,))},
+        loadout_answers={},
     )
     assert deck_matchups(session, deck_id)[DORINTHEA].import_warnings == (warning,)
 
@@ -475,7 +499,15 @@ def test_rerun_skips_hand_resolved_names(session: Session, db: CardDatabase) -> 
         session,
         db,
         staged,
-        hero_answers={0: [DORINTHEA, GRAVY], 1: []},
+        hero_answers={
+            0: HeroAnswer(
+                (
+                    DORINTHEA,
+                    GRAVY,
+                )
+            ),
+            1: HeroAnswer(),
+        },
         loadout_answers={},
     )
     session.commit()
@@ -523,9 +555,9 @@ def test_mapped_hero_taken_since_stage_skipped(
     plans.create_matchup(session, repo.get_deck(session, deck_id), Matchup(hero=GRAVY))
     session.commit()
     result = confirm_matchup_import(
-        session, db, staged, hero_answers={1: []}, loadout_answers={}
+        session, db, staged, hero_answers={1: HeroAnswer()}, loadout_answers={}
     )
-    assert result.created == (BRAVO,)
+    assert result.created == (PlanKey(BRAVO),)
     assert ((GRAVY,), ALREADY_THERE) in [(s.heroes, s.why) for s in result.skipped]
     assert deck_matchups(session, deck_id)[GRAVY] == Matchup(hero=GRAVY)
     assert [rule.hero for rule in deck_rules(session, deck_id)] == [BRAVO]
@@ -583,7 +615,7 @@ def test_import_from_pdf_fixture(
     used = {item.hero for item in staged.ready}
     stand_in = next(hero for hero in staged.offered if hero not in used)
     answers = {
-        q.index: [stand_in] if q.name == "Dash IO" else []
+        q.index: HeroAnswer((stand_in,) if q.name == "Dash IO" else ())
         for q in staged.hero_questions
     }
     result = confirm_matchup_import(
@@ -617,7 +649,7 @@ def test_import_from_pdf_fixture(
     hero_names = {item.hero: item.name for item in staged.ready}
     hero_names[stand_in] = "Dash IO"
     results = resolve_all(session, deck_id, db, today=TODAY)
-    assert {r.matchup.hero for r in results} == set(result.created)
+    assert {r.matchup.hero for r in results} == {plan.hero for plan in result.created}
     for found in results:
         name = hero_names[found.matchup.hero]
         source = by_name[name]
@@ -652,7 +684,7 @@ def test_sage_deck_import(session: Session, pinned_card_db: CardDatabase) -> Non
     deck_id = confirm_sync(session, db, staged_sync, loadout_choice=choice).deck_id
     session.commit()
     staged = stage_matchup_import(session, db, deck_id, parsed)
-    answers = {q.index: [] for q in staged.hero_questions}
+    answers = {q.index: HeroAnswer() for q in staged.hero_questions}
     loadout_answers = {}
     for asked in staged.loadout_questions:
         picks = Counter(asked.question.fixed)
@@ -664,7 +696,7 @@ def test_sage_deck_import(session: Session, pinned_card_db: CardDatabase) -> Non
     )
     session.commit()
     matchups = deck_matchups(session, deck_id)
-    assert set(matchups) == set(result.created)
+    assert set(matchups) == {plan.hero for plan in result.created}
     assert all(not matchup.fat_deck for matchup in matchups.values())
     assert parsed.pdf is not None
     notes = {matchup.name: matchup.note for matchup in parsed.pdf.matchups}

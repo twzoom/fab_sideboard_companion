@@ -1,4 +1,9 @@
-"""A matchup: one opponent hero for one deck, with its own settings.
+"""A matchup: one plan against one opponent hero for one deck.
+
+A hero can have several plans (#41): the plain matchup, the built-in "Going
+first" and "Going second" variants and custom variants with a typed name.
+``PlanKey`` (hero, kind, name) identifies one; anything about the opponent
+(rule scope, tags, legality) goes by the hero alone.
 
 A ``Matchup`` holds stored intent only (spec "Core concepts & data model",
 "Matchup lifecycle"); the resolved configuration is computed, and so is the
@@ -20,14 +25,17 @@ the format; ``engine.matchup``). Stacking acknowledgments are NOT here: they are
 per deck (``rules.RulePair``).
 """
 
+from dataclasses import dataclass
+from functools import total_ordering
 from typing import TYPE_CHECKING, Annotated, Self
 
 from pydantic import (
     BaseModel,
     PlainValidator,
+    model_validator,
 )
 
-from fab_sideboard_companion.domain.enums import TurnOrder
+from fab_sideboard_companion.domain.enums import PlanKind, TurnOrder
 from fab_sideboard_companion.domain.rules import (
     MODEL_CONFIG,
     HeroKey,
@@ -42,6 +50,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from pydantic import ValidationInfo
+
+    from fab_sideboard_companion.domain.cards import CardKey
 
 
 _HEX_DIGITS = frozenset("0123456789abcdef")
@@ -63,8 +73,94 @@ def _fingerprints(value: object, info: ValidationInfo) -> frozenset[str]:
     return prints
 
 
+MAX_VARIANT_NAME_LENGTH = 40
+
+_BUILT_IN_SUFFIXES = {PlanKind.FIRST: "Going first", PlanKind.SECOND: "Going second"}
+_RESERVED_NAMES = frozenset(
+    name.casefold() for name in ("Matchup", *_BUILT_IN_SUFFIXES.values())
+)
+_KIND_ORDER = {kind: position for position, kind in enumerate(PlanKind)}
+
+
+def variant_name_problem(name: str) -> str | None:
+    """Return why ``name`` can't name a custom variant, ``None`` when it can."""
+    if not name or name != name.strip():
+        return "A variant needs a name without leading or trailing spaces"
+    if len(name) > MAX_VARIANT_NAME_LENGTH:
+        return f"A variant name has at most {MAX_VARIANT_NAME_LENGTH} characters"
+    if name.casefold() in _RESERVED_NAMES:
+        return f"A custom variant can't be named {name!r}"
+    return None
+
+
+@total_ordering
+@dataclass(frozen=True)
+class PlanKey:
+    """Which plan of a deck: the opponent hero, the kind and a custom name.
+
+    Ordered by hero, then plain, going first, going second and the custom
+    variants by name (ignoring case).
+
+    Raises:
+        ValueError: a custom plan without a valid name, or a name on another
+            kind.
+
+    """
+
+    hero: CardKey
+    kind: PlanKind = PlanKind.PLAIN
+    name: str = ""
+
+    def __post_init__(self) -> None:
+        """Check that only a custom plan is named, and validly."""
+        if self.kind is PlanKind.CUSTOM:
+            problem = variant_name_problem(self.name)
+        elif self.name:
+            problem = f"Only a custom variant has a name, got {self.name!r}"
+        else:
+            problem = None
+        if problem is not None:
+            raise ValueError(problem)
+
+    def __lt__(self, other: object) -> bool:
+        """Order by hero, kind and name."""
+        if not isinstance(other, PlanKey):
+            return NotImplemented
+        return self._order() < other._order()
+
+    def _order(self) -> tuple[CardKey, int, str, str]:
+        return self.hero, _KIND_ORDER[self.kind], self.name.casefold(), self.name
+
+    @property
+    def slot(self) -> tuple[CardKey, PlanKind, str]:
+        """What a deck holds once: custom names are compared ignoring case."""
+        return self.hero, self.kind, self.name.casefold()
+
+    @property
+    def built_in(self) -> bool:
+        """Whether this is the going-first or going-second variant."""
+        return self.kind in _BUILT_IN_SUFFIXES
+
+    @property
+    def suffix(self) -> str:
+        """The variant's name as shown, "" for the plain matchup."""
+        return _BUILT_IN_SUFFIXES.get(self.kind, self.name)
+
+    def display(self, hero_label: str) -> str:
+        """Return ``hero_label``, followed by the variant's name for a variant."""
+        suffix = self.suffix
+        return f"{hero_label} — {suffix}" if suffix else hero_label
+
+    def __str__(self) -> str:
+        """Name the plan by the hero's full name."""
+        return self.display(str(self.hero))
+
+
 class Matchup(BaseModel):
-    """One opponent hero for one deck.
+    """One plan against one opponent hero for one deck.
+
+    ``kind`` and ``variant_name`` (custom only) tell the hero's plans apart
+    (``key``). A built-in variant has no turn order of its own.
 
     ``hero`` is pitchless (``Pitch.WHITE``). ``disabled_rule_ids`` switch off
     any rule (general or hero-specific) in this matchup. ``turn_order`` is
@@ -82,6 +178,8 @@ class Matchup(BaseModel):
     model_config = MODEL_CONFIG
 
     hero: HeroKey
+    kind: PlanKind = PlanKind.PLAIN
+    variant_name: str = ""
     disabled_rule_ids: RuleIdSet = frozenset()
     turn_order: TurnOrder | None = None
     note: str = ""
@@ -93,11 +191,31 @@ class Matchup(BaseModel):
     import_warnings: tuple[str, ...] = ()
     archived: bool = False
 
+    @model_validator(mode="after")
+    def _check_plan(self) -> Self:
+        if self.key.built_in and self.turn_order is not None:
+            msg = f"The {self.key.suffix!r} variant has no turn order of its own"
+            raise ValueError(msg)
+        return self
+
+    @property
+    def key(self) -> PlanKey:
+        """Which plan this is."""
+        return PlanKey(self.hero, self.kind, self.variant_name)
+
     def effective_turn_order(
-        self, deck_default: TurnOrder, tag_order: TurnOrder | None = None
+        self,
+        deck_default: TurnOrder,
+        tag_order: TurnOrder | None = None,
+        plain_order: TurnOrder | None = None,
     ) -> TurnOrder:
-        """Return the own turn order, else the opponent tag's, else the default."""
-        return self.turn_order or tag_order or deck_default
+        """Return the turn order to prefer in this matchup.
+
+        The own choice, else for a built-in variant the plain matchup's choice
+        (``plain_order``), else the opponent tag's, else the deck default.
+        """
+        inherited = plain_order if self.key.built_in else None
+        return self.turn_order or inherited or tag_order or deck_default
 
     def is_enabled(self, rule: Rule) -> bool:
         """Whether ``rule`` is not switched off in this matchup."""

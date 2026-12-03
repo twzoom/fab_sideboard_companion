@@ -8,6 +8,7 @@ from sqlmodel import Session, select
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Choice, FixKind, LogKind, Pitch
+from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.store import pending, repo
 from fab_sideboard_companion.store.db import (
     dispose_engines,
@@ -43,8 +44,8 @@ def test_pending_review_roundtrip(tmp_path: Path, card_db: CardDatabase) -> None
         saved_id = deck_id(new_deck(session, card_db))
         deck = repo.get_deck(session, saved_id)
         pending.save_pending(session, deck, '{"stage": 1}')
-        pending.set_choice(session, deck, KANO, REF, Choice.PRESERVE)
-        pending.set_choice(session, deck, BRAVO, REF, Choice.FOLLOW)
+        pending.set_choice(session, deck, PlanKey(KANO), REF, Choice.PRESERVE)
+        pending.set_choice(session, deck, PlanKey(BRAVO), REF, Choice.FOLLOW)
         pending.set_fix(session, deck, FIX)
         pending.set_fix(session, deck, StoredFix(RULE_A, BRAVO, FixKind.DROP))
         session.commit()
@@ -54,8 +55,8 @@ def test_pending_review_roundtrip(tmp_path: Path, card_db: CardDatabase) -> None
         deck = repo.get_deck(session, saved_id)
         assert pending.load_pending(session, deck) == '{"stage": 1}'
         assert pending.load_choices(session, deck) == {
-            (KANO, REF): Choice.PRESERVE,
-            (BRAVO, REF): Choice.FOLLOW,
+            (PlanKey(KANO), REF): Choice.PRESERVE,
+            (PlanKey(BRAVO), REF): Choice.FOLLOW,
         }
         assert pending.load_fixes(session, deck) == (
             FIX,
@@ -69,11 +70,11 @@ def test_choice_and_fix_are_replaced_in_place(
 ) -> None:
     deck = new_deck(session, card_db)
     pending.save_pending(session, deck, "{}")
-    pending.set_choice(session, deck, KANO, REF, Choice.PRESERVE)
-    pending.set_choice(session, deck, KANO, REF, Choice.FOLLOW)
+    pending.set_choice(session, deck, PlanKey(KANO), REF, Choice.PRESERVE)
+    pending.set_choice(session, deck, PlanKey(KANO), REF, Choice.FOLLOW)
     pending.set_fix(session, deck, FIX)
     pending.set_fix(session, deck, StoredFix(RULE_A, SINGULARITY, FixKind.DROP))
-    assert pending.load_choices(session, deck) == {(KANO, REF): Choice.FOLLOW}
+    assert pending.load_choices(session, deck) == {(PlanKey(KANO), REF): Choice.FOLLOW}
     assert pending.load_fixes(session, deck) == (
         StoredFix(RULE_A, SINGULARITY, FixKind.DROP),
     )
@@ -86,7 +87,7 @@ def test_save_pending_replaces_stage_choices_and_fixes(
 ) -> None:
     deck = new_deck(session, card_db)
     pending.save_pending(session, deck, "one")
-    pending.set_choice(session, deck, KANO, REF, Choice.PRESERVE)
+    pending.set_choice(session, deck, PlanKey(KANO), REF, Choice.PRESERVE)
     pending.set_fix(session, deck, FIX)
     pending.save_pending(session, deck, "two")
     assert pending.load_pending(session, deck) == "two"
@@ -99,17 +100,19 @@ def test_replace_stage_keeps_choices(session: Session, card_db: CardDatabase) ->
     with pytest.raises(LookupError, match="no pending review"):
         pending.replace_stage(session, deck, "x")
     pending.save_pending(session, deck, "one")
-    pending.set_choice(session, deck, KANO, REF, Choice.PRESERVE)
+    pending.set_choice(session, deck, PlanKey(KANO), REF, Choice.PRESERVE)
     pending.replace_stage(session, deck, "two")
     assert pending.load_pending(session, deck) == "two"
-    assert pending.load_choices(session, deck) == {(KANO, REF): Choice.PRESERVE}
+    assert pending.load_choices(session, deck) == {
+        (PlanKey(KANO), REF): Choice.PRESERVE
+    }
 
 
 def test_delete_pending_and_no_pending(session: Session, card_db: CardDatabase) -> None:
     deck = new_deck(session, card_db)
     assert pending.load_pending(session, deck) is None
     pending.save_pending(session, deck, "x")
-    pending.set_choice(session, deck, KANO, REF, Choice.FOLLOW)
+    pending.set_choice(session, deck, PlanKey(KANO), REF, Choice.FOLLOW)
     pending.delete_pending(session, deck)
     assert pending.load_pending(session, deck) is None
     assert pending.load_choices(session, deck) == {}
@@ -136,7 +139,7 @@ def test_log_is_newest_first_and_stamped(
 def test_everything_goes_with_the_deck(session: Session, card_db: CardDatabase) -> None:
     deck = new_deck(session, card_db)
     pending.save_pending(session, deck, "x")
-    pending.set_choice(session, deck, KANO, REF, Choice.FOLLOW)
+    pending.set_choice(session, deck, PlanKey(KANO), REF, Choice.FOLLOW)
     pending.set_fix(session, deck, FIX)
     pending.add_log_entry(session, deck, LogKind.SYNC, "{}")
     other = new_deck(session, card_db, name="Other")

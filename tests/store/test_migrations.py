@@ -245,7 +245,7 @@ def test_check_constraints_at_head_match_the_models(tmp_path: Path) -> None:
     for table in ("roletagrow", "corecardrow"):
         assert len(expected[table]) == 1  # pitch
     assert len(expected["rankingrow"]) == 2  # position, pitch
-    assert len(expected["matchuprow"]) == 1  # turn order
+    assert len(expected["matchuprow"]) == 2  # turn order, plan kind
     assert len(expected["pairackrow"]) == 1  # pair order
     assert len(expected["importwarningrow"]) == 1  # position
     assert len(expected["stattagrow"]) == 1  # position
@@ -291,6 +291,9 @@ def test_migration_constraint_names_do_not_use_the_live_convention(
         "ck_pendingfixrow_fix",
         "ck_pendingfixrow_card_pitch",
         "ck_pendingfixrow_replacement_pitch",
+        "ck_matchuprow_kind",
+        "ck_pendingchoicerow_kind",
+        "ck_newcarddismissalrow_kind",
     }
 
 
@@ -1094,8 +1097,9 @@ def test_0011_adds_the_review_tables_and_the_archive_flag(tmp_path: Path) -> Non
             "INSERT INTO matchuprow (deck_id, hero_name, note, fat_deck)"
             " VALUES (1, 'New', '', 0)"
         )
-    later = [d for d in _autogen_diff(db.get_engine(target)) if d[0] != "add_table"]
-    assert later == []  # only the later table (0012) is missing
+    later = {d[0] for d in _autogen_diff(db.get_engine(target))}
+    # Only what 0012 and 0014 add is missing.
+    assert later <= {"add_table", "add_column", "add_constraint", "remove_constraint"}
     db.dispose_engines()
     command.downgrade(config, "0010")
     assert "archived" not in _columns(target, "matchuprow")

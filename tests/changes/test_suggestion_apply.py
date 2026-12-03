@@ -12,7 +12,7 @@ from fab_sideboard_companion.changes.suggestion_apply import (
 )
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     AddCut,
     ConcreteSwap,
@@ -145,13 +145,13 @@ def test_kept_matchup_has_rule_switched_off(
     double_bravo(session, deck_id)
     deck = repo.get_deck(session, deck_id)
     seen = shown(session, db, deck_id)
-    kept = frozenset(e.hero for e in seen.entries)
-    assert kept == {BRAVO}
+    kept = frozenset(e.plan for e in seen.entries)
+    assert kept == {PlanKey(BRAVO)}
     before = decks(session, db, deck_id)
     apply_suggestion(session, deck_id, db, Decision(seen, kept), today=TODAY)
     session.commit()
     after = decks(session, db, deck_id)
-    assert {h: after[h] for h in kept} == {h: before[h] for h in kept}
+    assert {p: after[p.hero] for p in kept} == {p: before[p.hero] for p in kept}
     for hero in kept:
         matchup = plans.get_matchup(session, deck, hero)
         assert matchup is not None
@@ -168,13 +168,13 @@ def test_blocked_hero_keeps_rules_with_new_one_off(
         )
     session.commit()
     seen = shown(session, db, deck_id)
-    assert seen.blocked == (DORI,)
+    assert seen.blocked == (PlanKey(DORI),)
     before = decks(session, db, deck_id)
     own = [r for r in plans.list_rules(session, deck) if r.hero == DORI]
     apply_suggestion(session, deck_id, db, Decision(seen), today=TODAY)
     session.commit()
     assert [r for r in plans.list_rules(session, deck) if r.hero == DORI] == own
-    matchup = plans.get_matchup(session, deck, DORI)
+    matchup = plans.get_matchup(session, deck, PlanKey(DORI))
     assert matchup is not None
     assert NEW_ID in matchup.disabled_rule_ids
     assert decks(session, db, deck_id)[DORI] == before[DORI]
@@ -184,6 +184,6 @@ def test_keep_outside_preview_refused(
     session: Session, db: CardDatabase, deck_id: int
 ) -> None:
     seen = shown(session, db, deck_id)
-    decision = Decision(seen, frozenset({CardKey("Nobody")}))
+    decision = Decision(seen, frozenset({PlanKey(CardKey("Nobody"))}))
     with pytest.raises(ValueError, match="Not in the preview"):
         apply_suggestion(session, deck_id, db, decision, today=TODAY)

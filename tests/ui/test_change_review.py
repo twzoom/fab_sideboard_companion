@@ -16,6 +16,7 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Choice, FixKind, FlagLevel, Pitch
 from fab_sideboard_companion.domain.flags import Flag
+from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.domain.rules import AddCut, HeroScope, Rule
 from fab_sideboard_companion.store import pending, plans, repo
 from fab_sideboard_companion.store.db import get_engine
@@ -36,6 +37,11 @@ if TYPE_CHECKING:
 APP = Path(services.__file__).parent.parent / "app.py"
 SINK = CardKey("Sink Below", Pitch.RED)
 TIMEOUT = 60
+
+
+def pk(hero: str) -> PlanKey:
+    """Return the plain matchup's key."""
+    return PlanKey(CardKey(hero))
 
 
 @pytest.fixture
@@ -144,7 +150,7 @@ def test_review_choices_are_saved(pending_deck: int) -> None:
     services.choose_all(pending_deck, cause.ref, Choice.FOLLOW)
     row = _moved_cause(_view(pending_deck)).rows[0]
     assert row.chosen is Choice.FOLLOW
-    services.choose_matchup(pending_deck, cause.ref, row.hero, Choice.PRESERVE)
+    services.choose_matchup(pending_deck, cause.ref, row.plan, Choice.PRESERVE)
     assert _moved_cause(_view(pending_deck)).rows[0].chosen is Choice.PRESERVE
 
 
@@ -311,7 +317,7 @@ def _row(
     *, chosen: Choice, offered: tuple[Choice, ...], error: str | None
 ) -> MatchupRow:
     return MatchupRow(
-        hero=CardKey("Hero"),
+        plan=PlanKey(CardKey("Hero")),
         label="Hero",
         change="x",
         offered=offered,
@@ -349,7 +355,7 @@ def test_preserving_a_move_keeps_the_matchup_result(
     services.create_matchup(deck_id, hero)
 
     def printed() -> object:
-        page = services.matchup_page(deck_id, hero)
+        page = services.matchup_page(deck_id, pk(hero))
         assert page is not None
         assert page.result is not None
         return page.result.full_deck

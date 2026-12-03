@@ -15,15 +15,16 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.hero_names import HeroNamer
+    from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.domain.rules import Action
-    from fab_sideboard_companion.engine.new_cards import HeroMatch, Reason
+    from fab_sideboard_companion.engine.new_cards import PlanMatch, Reason
 
 
 @dataclass(frozen=True)
 class MatchupSuggestion:
     """A matchup suggested for a card; ``action`` prefills its new hero rule."""
 
-    hero: str
+    plan: PlanKey
     label: str
     reasons: tuple[str, ...]
     action: Action
@@ -31,7 +32,7 @@ class MatchupSuggestion:
 
 @dataclass(frozen=True)
 class NewCardView:
-    """A new sideboard card and the matchups suggested for it, by hero label."""
+    """A new sideboard card and the matchups suggested for it, by label and plan."""
 
     key: CardKey
     matchups: tuple[MatchupSuggestion, ...]
@@ -48,16 +49,18 @@ def reason_text(reason: Reason) -> str:
 
 
 def card_view(
-    key: CardKey, matches: Iterable[HeroMatch], namer: HeroNamer
+    key: CardKey, matches: Iterable[PlanMatch], namer: HeroNamer
 ) -> NewCardView:
-    """Return the view of one card's matches, sorted by hero label."""
-    found = sorted(matches, key=lambda match: namer.sort_key(match.hero.name))
+    """Return the view of one card's matches, sorted by hero label and plan."""
+    found = sorted(
+        matches, key=lambda match: (namer.sort_key(match.plan.hero.name), match.plan)
+    )
     return NewCardView(
         key,
         tuple(
             MatchupSuggestion(
-                match.hero.name,
-                namer.label(match.hero.name),
+                match.plan,
+                match.plan.display(namer.label(match.plan.hero.name)),
                 tuple(reason_text(r) for r in match.reasons),
                 match.reasons[0].action,
             )

@@ -20,12 +20,13 @@ from fab_sideboard_companion.store import plans
 
 if TYPE_CHECKING:
     import datetime as dt
-    from collections.abc import Iterable
+    from collections.abc import Collection, Iterable
 
     from sqlmodel import Session
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card, CardKey
+    from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.store.models import Deck
 
 
@@ -38,26 +39,33 @@ class Lifecycle:
 
 
 def sync_archive(session: Session, deck: Deck, cards: CardDatabase) -> Lifecycle:
-    """Archive and restore the deck's matchups to match ``cards``; flush."""
+    """Archive and restore the deck's matchups to match ``cards``; flush.
+
+    A hero's plans are archived and restored together; they change when any of
+    them differs from the hero's legality.
+    """
     archived: list[CardKey] = []
     restored: list[CardKey] = []
+    states: dict[CardKey, set[bool]] = {}
     for matchup in plans.list_matchups(session, deck):
+        states.setdefault(matchup.hero, set()).add(matchup.archived)
+    for hero, found in states.items():
         try:
-            card = cards.get(matchup.hero)
+            card = cards.get(hero)
         except UnknownCardError:
             continue
         illegal = hero_legality_reason(card, deck.format) is not None
-        if illegal == matchup.archived:
+        if found == {illegal}:
             continue
-        plans.set_archived(session, deck, matchup.hero, archived=illegal)
+        plans.set_archived(session, deck, hero, archived=illegal)
         now, gone = (
             (NoticeKind.ARCHIVED, NoticeKind.RESTORED)
             if illegal
             else (NoticeKind.RESTORED, NoticeKind.ARCHIVED)
         )
-        plans.delete_notices(session, deck, (gone,), matchup.hero)
-        plans.add_notices(session, deck, now, [matchup.hero])
-        (archived if illegal else restored).append(matchup.hero)
+        plans.delete_notices(session, deck, (gone,), hero)
+        plans.add_notices(session, deck, now, [hero])
+        (archived if illegal else restored).append(hero)
     return Lifecycle(tuple(archived), tuple(restored))
 
 
@@ -117,6 +125,44 @@ def create_matchups(
     for key in created:
         plans.create_matchup(session, deck, Matchup(hero=key))
     return created
+
+
+def create_variant(
+    session: Session,
+    deck: Deck,
+    key: PlanKey,
+    use_rules: Collection[str],
+    cards: CardDatabase,
+) -> None:
+    """Create the plan ``key``, using ``use_rules`` of the hero's rules; flush.
+
+    The rules are shared with the hero's other plans; the ones not named are
+    switched off in the new plan.
+
+    Raises:
+        ValueError: the hero is not legal in the deck's format or not a hero,
+            or ``use_rules`` names a rule that is not a rule against it.
+        plans.DuplicateMatchupError: the deck already has that plan.
+
+    """
+    if key.hero not in {card.key for card in cards.heroes(deck.format)}:
+        msg = f"{key.hero.name} is not a hero legal in this deck's format"
+        raise ValueError(msg)
+    own = {rule.id for rule in plans.list_hero_rules(session, deck, key.hero)}
+    unknown = sorted(set(use_rules) - own)
+    if unknown:
+        msg = f"Not rules against {key.hero.name}: {unknown}"
+        raise ValueError(msg)
+    plans.create_matchup(
+        session,
+        deck,
+        Matchup(
+            hero=key.hero,
+            kind=key.kind,
+            variant_name=key.name,
+            disabled_rule_ids=frozenset(own - set(use_rules)),
+        ),
+    )
 
 
 def skip_suggestion(session: Session, deck: Deck) -> None:

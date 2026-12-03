@@ -14,6 +14,7 @@ from fab_sideboard_companion.cards.overrides import (
     LegalityOverrides,
 )
 from fab_sideboard_companion.changes.matchup_import import (
+    HeroAnswer,
     confirm_matchup_import,
     stage_matchup_import,
 )
@@ -797,7 +798,7 @@ def test_matchup_import_view_counts_and_ready_rows(
             matchup_block("Gravy Bones", (+1, ANOTHOS)),
         ),
     )
-    view = views.matchup_import_view(staged, {1: []}, {}, db, HERO)
+    view = views.matchup_import_view(staged, {1: HeroAnswer()}, {}, db, HERO)
     assert view.caption == "3 Fabrary matchups: 2 ready · 1 need a hero"
     assert [(r.matchup, r.hero, r.turn_order) for r in view.ready] == [
         ("Bravo", "Bravo, Star of the Show", "first"),
@@ -807,7 +808,7 @@ def test_matchup_import_view_counts_and_ready_rows(
     assert view.import_count == 2
     assert view.can_import
     assert not view.nothing_new
-    picked = views.matchup_import_view(staged, {1: [HERO]}, {}, db, HERO)
+    picked = views.matchup_import_view(staged, {1: HeroAnswer((HERO,))}, {}, db, HERO)
     assert picked.import_count == 3
 
 
@@ -825,15 +826,21 @@ def test_duplicate_hero_blocks_import(
         matchup_pdf(matchup_block("Aggro", *SWAP), matchup_block("Fast", *SWAP)),
     )
     assert [q.index for q in staged.hero_questions] == [0, 1]
-    twice = views.matchup_import_view(staged, {0: [HERO], 1: [HERO]}, {}, db, HERO)
-    assert set(twice.duplicates) == {0, 1}
-    assert "Dorinthea" in twice.duplicates[0]
+    twice = views.matchup_import_view(
+        staged, {0: HeroAnswer((HERO,)), 1: HeroAnswer((HERO,))}, {}, db, HERO
+    )
+    assert set(twice.warnings) == {0, 1}
+    assert "Dorinthea" in twice.warnings[0]
     assert not twice.can_import
-    assert twice.blockers == ("A hero is picked for more than one name.",)
-    once = views.matchup_import_view(staged, {0: [HERO], 1: []}, {}, db, HERO)
-    assert once.duplicates == {}
+    assert twice.blockers == ("A plan is picked for more than one name.",)
+    once = views.matchup_import_view(
+        staged, {0: HeroAnswer((HERO,)), 1: HeroAnswer()}, {}, db, HERO
+    )
+    assert once.warnings == {}
     assert once.can_import
-    empty = views.matchup_import_view(staged, {0: [], 1: []}, {}, db, HERO)
+    empty = views.matchup_import_view(
+        staged, {0: HeroAnswer(), 1: HeroAnswer()}, {}, db, HERO
+    )
     assert empty.import_count == 0
     assert not empty.can_import
 
@@ -878,9 +885,9 @@ def test_equipment_question_of_a_skipped_name_does_not_block(
             matchup_block("Bravo", *SWAP),
         ),
     )
-    skipped = views.matchup_import_view(staged, {0: []}, {}, db, HERO)
+    skipped = views.matchup_import_view(staged, {0: HeroAnswer()}, {}, db, HERO)
     assert skipped.can_import
-    wanted = views.matchup_import_view(staged, {0: [HERO]}, {}, db, HERO)
+    wanted = views.matchup_import_view(staged, {0: HeroAnswer((HERO,))}, {}, db, HERO)
     assert not wanted.can_import
 
 
@@ -910,7 +917,7 @@ def test_skipped_line_and_imported_message(
         matchup_pdf(matchup_block("Bravo", *SWAP), matchup_block("Aggro", *SWAP)),
     )
     result = confirm_matchup_import(
-        session, db, staged, hero_answers={1: []}, loadout_answers={}
+        session, db, staged, hero_answers={1: HeroAnswer()}, loadout_answers={}
     )
     session.commit()
     message = views.imported_message(result)

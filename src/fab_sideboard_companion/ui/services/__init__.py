@@ -214,6 +214,9 @@ from fab_sideboard_companion.ui.services.matchups import (
     create_selected as create_selected,
 )
 from fab_sideboard_companion.ui.services.matchups import (
+    create_variant as create_variant,
+)
+from fab_sideboard_companion.ui.services.matchups import (
     delete_matchup as delete_matchup,
 )
 from fab_sideboard_companion.ui.services.matchups import (
@@ -232,6 +235,9 @@ from fab_sideboard_companion.ui.services.matchups import (
     matchups_tab as matchups_tab,
 )
 from fab_sideboard_companion.ui.services.matchups import (
+    rename_variant as rename_variant,
+)
+from fab_sideboard_companion.ui.services.matchups import (
     set_fat_deck as set_fat_deck,
 )
 from fab_sideboard_companion.ui.services.matchups import (
@@ -248,6 +254,9 @@ from fab_sideboard_companion.ui.services.matchups import (
 )
 from fab_sideboard_companion.ui.services.matchups import (
     skip_suggestion as skip_suggestion,
+)
+from fab_sideboard_companion.ui.services.matchups import (
+    variant_options as variant_options,
 )
 from fab_sideboard_companion.ui.services.matchups import (
     withdraw_acknowledgment as withdraw_acknowledgment,

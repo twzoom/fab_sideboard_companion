@@ -47,7 +47,7 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Choice, FlagLevel, LogKind
 from fab_sideboard_companion.domain.flags import Flag
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import GENERAL, AddCut, Condition, Rule
 from fab_sideboard_companion.store import pending, plans, repo, resolution
 from fab_sideboard_companion.store.pending import StoredFix
@@ -110,7 +110,9 @@ def moved_split(db: CardDatabase, *, blood: int = 2) -> Answers:
 
 
 def match_deck(session: Session, db: CardDatabase, deck_id: int) -> MatchupResult:
-    return resolution.resolve_matchup(session, deck_id, OPPONENT, db, today=TODAY)
+    return resolution.resolve_matchup(
+        session, deck_id, PlanKey(OPPONENT), db, today=TODAY
+    )
 
 
 def submit_moved(session: Session, db: CardDatabase, deck_id: int) -> Pending:
@@ -170,7 +172,7 @@ def test_review_shows_the_causes_and_survives_a_new_session(
     assert [m.after.matchup.hero for m in review.analysis.reviewed] == [OPPONENT]
     (effect,) = [e for e in review.analysis.causes if e.matchups]
     assert effect.cause.default_choice is Choice.PRESERVE
-    assert review.choice_of(effect.cause, OPPONENT) is Choice.PRESERVE
+    assert review.choice_of(effect.cause, PlanKey(OPPONENT)) is Choice.PRESERVE
     (result,) = review.preserved
     assert result.reached
 
@@ -200,7 +202,7 @@ def test_follow_changes_the_matchup(session: Session, db: CardDatabase) -> None:
     submit_moved(session, db, deck_id)
     review = open_review(session, db, deck_id, today=TODAY)
     (effect,) = [e for e in review.analysis.causes if e.matchups]
-    choose(session, review, effect.cause, OPPONENT, Choice.FOLLOW)
+    choose(session, review, effect.cause, PlanKey(OPPONENT), Choice.FOLLOW)
     apply_review(session, db, deck_id, today=TODAY)
     deck = repo.get_deck(session, deck_id)
     assert plans.list_rules(session, deck) == ()
@@ -215,7 +217,7 @@ def test_a_choice_the_review_does_not_offer_is_refused(
     review = open_review(session, db, deck_id, today=TODAY)
     (effect,) = [e for e in review.analysis.causes if e.matchups]
     with pytest.raises(ValueError, match="not offered"):
-        choose(session, review, effect.cause, CardKey("Nobody"), Choice.FOLLOW)
+        choose(session, review, effect.cause, PlanKey(CardKey("Nobody")), Choice.FOLLOW)
 
 
 def test_stale_review_is_refused_and_a_discard_clears_it(
@@ -309,7 +311,7 @@ def test_dropping_a_broken_rule_removes_it_and_its_disabled_entries(
     choose_fix(session, review, RULE_ID, found.card, drop)
     apply_review(session, db, deck_id, today=TODAY)
     assert plans.list_rules(session, deck) == ()
-    assert plans.get_matchup(session, deck, OPPONENT) == Matchup(hero=OPPONENT)
+    assert plans.get_matchup(session, deck, PlanKey(OPPONENT)) == Matchup(hero=OPPONENT)
     (applied_fix,) = read_log(session, deck)[0].entry.fixes  # type: ignore[union-attr]
     assert applied_fix.fix is FixKind.DROP
 
@@ -349,7 +351,7 @@ def test_fix_and_explicit_preserve_in_one_review(
     review = open_review(session, db, deck_id, today=TODAY)
     for effect in review.analysis.causes:
         for change in effect.matchups:
-            hero = change.before.matchup.hero
+            hero = change.before.matchup.key
             if Choice.PRESERVE in review.report.choices_for(effect.cause, hero):
                 choose(session, review, effect.cause, hero, Choice.PRESERVE)
     (found,) = [b for b in review.offered if b.rule.id == RULE_ID]
@@ -412,11 +414,11 @@ def test_stored_choices_reload(session: Session, db: CardDatabase) -> None:
     submit_moved(session, db, deck_id)
     review = open_review(session, db, deck_id, today=TODAY)
     cause = _only_cause(review)
-    choose(session, review, cause, OPPONENT, Choice.FOLLOW)
+    choose(session, review, cause, PlanKey(OPPONENT), Choice.FOLLOW)
     session.commit()
     again = open_review(session, db, deck_id, today=TODAY)
-    assert again.choices == {(cause, OPPONENT): Choice.FOLLOW}
-    assert again.choice_of(cause, OPPONENT) is Choice.FOLLOW
+    assert again.choices == {(cause, PlanKey(OPPONENT)): Choice.FOLLOW}
+    assert again.choice_of(cause, PlanKey(OPPONENT)) is Choice.FOLLOW
 
 
 def test_choices_survive_a_restage_and_gone_ones_are_ignored(
@@ -425,9 +427,11 @@ def test_choices_survive_a_restage_and_gone_ones_are_ignored(
     deck_id = saved_deck(session, db)
     submit_moved(session, db, deck_id)
     review = open_review(session, db, deck_id, today=TODAY)
-    choose(session, review, _only_cause(review), OPPONENT, Choice.FOLLOW)
+    choose(session, review, _only_cause(review), PlanKey(OPPONENT), Choice.FOLLOW)
     deck = repo.get_deck(session, deck_id)
-    pending.set_choice(session, deck, CardKey("Nobody"), "moved|gone", Choice.FOLLOW)
+    pending.set_choice(
+        session, deck, PlanKey(CardKey("Nobody")), "moved|gone", Choice.FOLLOW
+    )
     pending.set_fix(session, deck, StoredFix("no-such-rule", SINK, FixKind.DROP))
     newer = CardDatabase({card.key: card for card in db}, version="sample-2")
     repo.set_card_db_version(session, deck, "sample-2")

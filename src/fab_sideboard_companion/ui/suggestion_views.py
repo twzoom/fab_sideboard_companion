@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.enums import TurnOrder
     from fab_sideboard_companion.domain.flags import FlagLevel
     from fab_sideboard_companion.domain.hero_names import HeroNamer
+    from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.engine.suggestion_plan import (
         Preview,
         PreviewEntry,
@@ -52,7 +53,7 @@ class SideView:
 class EntryView:
     """A matchup of the preview page."""
 
-    hero: str
+    plan: PlanKey
     label: str
     in_pattern: bool
     default_keep: bool
@@ -75,6 +76,11 @@ class PreviewView:
 def _names(heroes: tuple[CardKey, ...], namer: HeroNamer) -> str:
     labels = (namer.label(hero.name) for hero in heroes)
     return ", ".join(label(name) for name in sorted(labels, key=str.casefold))
+
+
+def _plan_names(plans: tuple[PlanKey, ...], namer: HeroNamer) -> str:
+    ordered = sorted(plans, key=lambda p: (namer.sort_key(p.hero.name), p))
+    return ", ".join(label(p.display(namer.label(p.hero.name))) for p in ordered)
 
 
 def suggestion_text(suggestion: Suggestion) -> str:
@@ -148,8 +154,8 @@ def _entry(
 ) -> EntryView:
     seen = {f.fingerprint for f in entry.before.open_flags}
     return EntryView(
-        hero=entry.hero.name,
-        label=namer.label(entry.hero.name),
+        plan=entry.plan,
+        label=entry.plan.display(namer.label(entry.plan.hero.name)),
         in_pattern=entry.in_pattern,
         default_keep=entry.default_keep,
         now=SideView(matchup_views.result_view(entry.before, cards, deck_default)),
@@ -170,7 +176,7 @@ def preview_view(
     """Return the preview page's view."""
     entries = sorted(
         (_entry(e, cards, deck_default, namer) for e in preview.entries),
-        key=lambda e: namer.sort_key(e.hero),
+        key=lambda e: (namer.sort_key(e.plan.hero.name), e.plan),
     )
     changing = len(entries)
     caption = f"{changing} matchup{' changes' if changing == 1 else 's change'}"
@@ -179,13 +185,13 @@ def preview_view(
         moves = "moves its" if count == 1 else "move their"
         caption += (
             f" · {count} {moves} swaps into the rule with no deck change "
-            f"({_names(preview.unchanged, namer)})"
+            f"({_plan_names(preview.unchanged, namer)})"
         )
     blocked = ""
     if preview.blocked:
         blocked = (
             "Keep their rules, with the new rule off (another rule protects a "
-            f"card it would swap): {_names(preview.blocked, namer)}"
+            f"card it would swap): {_plan_names(preview.blocked, namer)}"
         )
     return PreviewView(
         preview, plan_title(preview.plan), caption, tuple(entries), blocked

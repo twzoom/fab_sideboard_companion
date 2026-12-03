@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.changes.matchup_import import SKIPPED_BY_USER
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
-from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse
+from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, PlanKind
 from fab_sideboard_companion.domain.loadout import (
     HANDS_SUBJECT,
     MODULAR_SUBJECT,
@@ -29,6 +29,7 @@ from fab_sideboard_companion.domain.loadout import (
     place,
     validate,
 )
+from fab_sideboard_companion.domain.matchup import PlanKey, variant_name_problem
 from fab_sideboard_companion.domain.rules import (
     ConcreteSwap,
     HandsChange,
@@ -63,11 +64,12 @@ from fab_sideboard_companion.ui.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Mapping
     from datetime import datetime, tzinfo
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.changes.matchup_import import (
+        HeroAnswer,
         MatchupImportResult,
         SkippedMatchup,
         StagedMatchupImport,
@@ -746,28 +748,72 @@ def ready_rows(
     return tuple(rows)
 
 
-def duplicate_heroes(
-    staged: StagedMatchupImport, hero_picks: Mapping[int, Sequence[CardKey]]
-) -> dict[int, str]:
-    """Return the warning for each hero question whose pick is used twice.
+def _picked_plans(
+    answers: Mapping[int, HeroAnswer],
+) -> list[tuple[int, PlanKey]]:
+    """Return the plans the answers fill, with the question's index.
 
-    Ready matchups count too: picking a Ready hero for a name is a duplicate.
+    An answer without a valid custom name fills none.
     """
-    uses: dict[CardKey, list[int]] = {}
-    for item in staged.ready:
-        uses.setdefault(item.hero, []).append(item.index)
-    for index, heroes in hero_picks.items():
-        for hero in dict.fromkeys(heroes):
-            uses.setdefault(hero, []).append(index)
+    found = []
+    for index, answer in answers.items():
+        custom = answer.name if answer.kind is PlanKind.CUSTOM else ""
+        if answer.kind is PlanKind.CUSTOM and variant_name_problem(custom):
+            continue
+        found.extend(
+            (index, PlanKey(hero, answer.kind, custom))
+            for hero in dict.fromkeys(answer.heroes)
+        )
+    return found
+
+
+def duplicate_picks(
+    staged: StagedMatchupImport, answers: Mapping[int, HeroAnswer]
+) -> dict[int, str]:
+    """Return the warning for each hero question whose plan is picked twice.
+
+    Ready matchups count too: picking a Ready hero's plain matchup is a
+    duplicate. Custom names are compared ignoring case.
+    """
+    ready = [(item.index, PlanKey(item.hero)) for item in staged.ready]
+    uses: dict[tuple[CardKey, PlanKind, str], list[int]] = {}
+    named: dict[tuple[CardKey, PlanKind, str], PlanKey] = {}
+    for index, plan in (*ready, *_picked_plans(answers)):
+        uses.setdefault(plan.slot, []).append(index)
+        named.setdefault(plan.slot, plan)
     warnings: dict[int, list[str]] = {}
-    for hero, indexes in uses.items():
+    for slot, indexes in uses.items():
         if len(indexes) < _TWICE:
             continue
-        message = f"{hero.name} is picked for {len(indexes)} names: keep it on one."
+        message = f"{named[slot]} is picked for {len(indexes)} names: keep it on one."
         for index in indexes:
-            if index in hero_picks:
+            if index in answers:
                 warnings.setdefault(index, []).append(message)
     return {index: " ".join(found) for index, found in sorted(warnings.items())}
+
+
+def taken_picks(
+    staged: StagedMatchupImport, answers: Mapping[int, HeroAnswer]
+) -> dict[int, str]:
+    """Return the warning for each hero question picking a plan the deck has."""
+    taken = {plan.slot for plan in staged.taken}
+    warnings: dict[int, list[str]] = {}
+    for index, plan in _picked_plans(answers):
+        if plan.slot in taken:
+            message = f"{plan} already exists: pick another plan."
+            warnings.setdefault(index, []).append(message)
+    return {index: " ".join(found) for index, found in sorted(warnings.items())}
+
+
+def name_problems(answers: Mapping[int, HeroAnswer]) -> dict[int, str]:
+    """Return what is wrong with the custom name of each answer that needs one."""
+    found = {}
+    for index, answer in sorted(answers.items()):
+        if answer.heroes and answer.kind is PlanKind.CUSTOM:
+            problem = variant_name_problem(answer.name)
+            if problem is not None:
+                found[index] = problem
+    return found
 
 
 def equipment_pick(
@@ -798,7 +844,7 @@ def equipment_pick(
 
 def matchup_import_view(
     staged: StagedMatchupImport,
-    hero_picks: Mapping[int, Sequence[CardKey]],
+    answers: Mapping[int, HeroAnswer],
     loadout_picks: Mapping[int, Mapping[str, CardKey]],
     cards: CardDatabase,
     hero: CardKey,
@@ -806,26 +852,35 @@ def matchup_import_view(
     """Return the import screen's state: caption, Ready rows, warnings, Import.
 
     Import waits for the equipment picks of matchups that will be imported
-    (Ready ones, or with a hero picked) and for no hero picked twice.
+    (Ready ones, or with a hero picked), a valid name for every custom plan, and
+    for no plan picked twice or already there.
     """
     questions = {item.index: item.question for item in staged.loadout_questions}
     wanted = {item.index for item in staged.ready}
-    wanted |= {index for index, heroes in hero_picks.items() if heroes}
+    wanted |= {index for index, answer in answers.items() if answer.heroes}
     picks = tuple(
         equipment_pick(
             index, questions[index], loadout_picks.get(index, {}), cards, hero
         )
         for index in sorted(questions)
     )
-    duplicates = duplicate_heroes(staged, hero_picks)
+    found = (
+        (duplicate_picks(staged, answers), "A plan is picked for more than one name."),
+        (taken_picks(staged, answers), "A picked plan already exists."),
+        (name_problems(answers), "A custom plan needs a valid name."),
+    )
+    warnings: dict[int, str] = {}
     blockers: list[str] = []
-    if duplicates:
-        blockers.append("A hero is picked for more than one name.")
+    for problems, blocker in found:
+        if problems:
+            blockers.append(blocker)
+        for index, message in problems.items():
+            warnings[index] = f"{warnings.get(index, '')} {message}".strip()
     for pick in picks:
         if pick.index in wanted and pick.choice is None:
             name = staged.matchups[pick.index].name
             blockers.append(pick.problem or f"Pick the equipment for {name}.")
-    count = len(staged.ready) + sum(len(set(heroes)) for heroes in hero_picks.values())
+    count = len(staged.ready) + sum(len(set(a.heroes)) for a in answers.values())
     parts = [f"{len(staged.ready)} ready"]
     if staged.hero_questions:
         parts.append(f"{len(staged.hero_questions)} need a hero")
@@ -839,7 +894,7 @@ def matchup_import_view(
     return MatchupImportView(
         caption=caption,
         ready=ready_rows(staged),
-        duplicates=duplicates,
+        warnings=dict(sorted(warnings.items())),
         picks=picks,
         import_count=count,
         blockers=tuple(blockers),

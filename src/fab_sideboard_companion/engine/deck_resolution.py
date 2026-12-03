@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.cards.database import UnknownCardError
-from fab_sideboard_companion.domain.enums import FlagLevel, MatchupStatus
+from fab_sideboard_companion.domain.enums import FlagLevel, MatchupStatus, PlanKind
 from fab_sideboard_companion.domain.flags import Flag, FlagSet
 from fab_sideboard_companion.domain.loadout import NeedsChoice, derive_default
 from fab_sideboard_companion.domain.pitch_warning import DEFAULT_PITCH_WARNING
@@ -47,7 +47,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
-    from fab_sideboard_companion.domain.enums import Format
+    from fab_sideboard_companion.domain.enums import Format, TurnOrder
     from fab_sideboard_companion.domain.matchup import Matchup
     from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
     from fab_sideboard_companion.domain.rules import Rule, RulePair
@@ -89,11 +89,30 @@ class DeckInputs:
     """The Errors of the cards the decklist leaves out."""
     pitch_warning: PitchWarningSettings = DEFAULT_PITCH_WARNING
     """The app-wide pitch warning settings."""
+    all_matchups: tuple[Matchup, ...] = ()
+    """Every stored matchup, also when ``matchups`` holds only some: a plan
+    reads its hero's other plans (``hero_plans``)."""
 
     def __post_init__(self) -> None:
         """Freeze the rules and matchups."""
         object.__setattr__(self, "rules", tuple(self.rules))
         object.__setattr__(self, "matchups", tuple(self.matchups))
+        object.__setattr__(self, "all_matchups", tuple(self.all_matchups))
+
+    def hero_plans(self, hero: CardKey) -> list[Matchup]:
+        """Return the deck's plans against ``hero``, sorted by plan.
+
+        ``matchups`` overrides ``all_matchups`` for the plans in both.
+        """
+        found = {
+            m.key: m for m in (*self.all_matchups, *self.matchups) if m.hero == hero
+        }
+        return [found[key] for key in sorted(found)]
+
+    def plain_turn_order(self, hero: CardKey) -> TurnOrder | None:
+        """Return the own turn order of the plain matchup against ``hero``."""
+        plain = (m for m in self.hero_plans(hero) if m.kind is PlanKind.PLAIN)
+        return next((m.turn_order for m in plain), None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +133,9 @@ class MatchupResult:
     tags: DeckTags
     """The deck's tags with synced rankings (``sync_tags``; the same value for
     every matchup of one call)."""
+    plain_turn_order: TurnOrder | None = None
+    """The turn order chosen in the hero's plain matchup, which the built-in
+    variants prefer (``Matchup.effective_turn_order``)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,6 +230,7 @@ def _resolve(prepared: _Prepared, matchup: Matchup, today: dt.date) -> MatchupRe
         ),
         start=prepared.start,
         tags=prepared.tags,
+        plain_turn_order=inputs.plain_turn_order(matchup.hero),
     )
 
 

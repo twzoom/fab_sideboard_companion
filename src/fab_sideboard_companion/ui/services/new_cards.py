@@ -1,7 +1,8 @@
 """Services: matchup suggestions for new sideboard cards (#130)."""
 
+from typing import TYPE_CHECKING
+
 from fab_sideboard_companion.cards.database import UnknownCardError
-from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.engine.deck_resolution import (
     LoadoutChoiceNeededError,
@@ -14,13 +15,17 @@ from fab_sideboard_companion.ui import new_card_views
 from fab_sideboard_companion.ui.services.core import _cards, _session, today
 from fab_sideboard_companion.ui.services.pdf_export import _hero_namer
 
+if TYPE_CHECKING:
+    from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.matchup import PlanKey
+
 
 def new_card_suggestions(
-    deck_id: int, hero: str | None = None
+    deck_id: int, plan: PlanKey | None = None
 ) -> tuple[new_card_views.NewCardView, ...]:
     """Return the new sideboard cards with the matchups suggested for them.
 
-    With ``hero`` only that matchup is resolved and listed. Cards without a
+    With ``plan`` only that matchup is resolved and listed. Cards without a
     matchup to suggest are left out; ``()`` also for a decklist that can't be
     read or a default loadout that needs a choice.
 
@@ -35,8 +40,8 @@ def new_card_suggestions(
         if not stored:
             return ()
         only = None
-        if hero is not None:
-            matchup = plans.get_matchup(session, deck, CardKey(hero))
+        if plan is not None:
+            matchup = plans.get_matchup(session, deck, plan)
             if matchup is None:
                 return ()
             only = (matchup,)
@@ -75,8 +80,8 @@ def dismiss_new_card(deck_id: int, key: CardKey) -> None:
         session.commit()
 
 
-def dismiss_new_card_for_matchup(deck_id: int, key: CardKey, hero: str) -> None:
-    """Stop suggesting the new card for the matchup against ``hero``.
+def dismiss_new_card_for_matchup(deck_id: int, key: CardKey, plan: PlanKey) -> None:
+    """Stop suggesting the new card for the matchup ``plan``.
 
     A card or matchup that is gone is ignored.
 
@@ -86,5 +91,5 @@ def dismiss_new_card_for_matchup(deck_id: int, key: CardKey, hero: str) -> None:
     """
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        new_cards.dismiss_for_hero(session, deck, key, CardKey(hero))
+        new_cards.dismiss_for_plan(session, deck, key, plan)
         session.commit()

@@ -27,8 +27,8 @@ from sqlalchemy import and_, delete
 from sqlmodel import col, select
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import NoticeKind, Pitch
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.enums import NoticeKind, Pitch, PlanKind
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     MAX_PRIORITY,
     Rule,
@@ -51,7 +51,7 @@ from fab_sideboard_companion.domain.tags import (
     opponent_tag_name,
     role_tag_name,
 )
-from fab_sideboard_companion.store import new_cards
+from fab_sideboard_companion.store import new_cards, pending
 from fab_sideboard_companion.store._session import (
     check_session,
     flushed_id,
@@ -87,11 +87,11 @@ class RuleNotFoundError(LookupError):
 
 
 class MatchupNotFoundError(LookupError):
-    """The deck has no matchup for the given hero."""
+    """The deck has no such matchup."""
 
 
 class DuplicateMatchupError(ValueError):
-    """The deck already has a matchup for that hero (one per hero)."""
+    """The deck already has that plan against the hero (custom names by case)."""
 
 
 def _deck_id(session: Session, deck: Deck) -> int:
@@ -431,11 +431,38 @@ def add_rule_last(session: Session, deck: Deck, rule: Rule) -> Rule:
 # --- Matchups -----------------------------------------------------------------
 
 
-def _matchup_row(session: Session, deck_id: int, hero: CardKey) -> MatchupRow | None:
+def _hero_rows(session: Session, deck_id: int, hero: CardKey) -> list[MatchupRow]:
     query = select(MatchupRow).where(
         MatchupRow.deck_id == deck_id, MatchupRow.hero_name == hero.name
     )
-    return session.exec(query).one_or_none()
+    return list(session.exec(query).all())
+
+
+def _row_key(row: MatchupRow) -> PlanKey:
+    return PlanKey(CardKey(row.hero_name), PlanKind(row.kind), row.variant_name)
+
+
+def _matchup_row(session: Session, deck_id: int, key: PlanKey) -> MatchupRow | None:
+    rows = _hero_rows(session, deck_id, key.hero)
+    return next((row for row in rows if _row_key(row) == key), None)
+
+
+def _found_row(session: Session, deck_id: int, key: PlanKey) -> MatchupRow:
+    row = _matchup_row(session, deck_id, key)
+    if row is None:
+        msg = f"Deck {deck_id} has no matchup {str(key)!r}"
+        raise MatchupNotFoundError(msg)
+    return row
+
+
+def _check_free(
+    session: Session, deck_id: int, key: PlanKey, own: MatchupRow | None = None
+) -> None:
+    """Refuse a plan the deck already has (custom names ignoring case)."""
+    for row in _hero_rows(session, deck_id, key.hero):
+        if row is not own and _row_key(row).slot == key.slot:
+            msg = f"Deck {deck_id} already has a matchup {str(_row_key(row))!r}"
+            raise DuplicateMatchupError(msg)
 
 
 def _check_disabled(session: Session, deck_id: int, matchup: Matchup) -> None:
@@ -480,34 +507,34 @@ def create_matchup(session: Session, deck: Deck, matchup: Matchup) -> None:
     Raises:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
             a disabled rule id is not a rule of the deck.
-        DuplicateMatchupError: the deck already has a matchup for that hero.
+        DuplicateMatchupError: the deck already has that plan.
 
     """
     deck_id = _deck_id(session, deck)
-    if _matchup_row(session, deck_id, matchup.hero) is not None:
-        msg = f"Deck {deck_id} already has a matchup against {matchup.hero.name!r}"
-        raise DuplicateMatchupError(msg)
+    _check_free(session, deck_id, matchup.key)
     _check_disabled(session, deck_id, matchup)
-    row = MatchupRow(deck_id=deck_id, hero_name=matchup.hero.name)
+    row = MatchupRow(
+        deck_id=deck_id,
+        hero_name=matchup.hero.name,
+        kind=matchup.kind,
+        variant_name=matchup.variant_name,
+    )
     touch_deck(deck)
     _write_matchup(session, row, matchup, replace_sets=False)
     delete_notices(session, deck, (NoticeKind.SUGGESTED,), matchup.hero)
 
 
 def save_matchup(session: Session, deck: Deck, matchup: Matchup) -> None:
-    """Replace the deck's stored matchup for ``matchup.hero`` with it; flush.
+    """Replace the deck's stored matchup for ``matchup.key`` with it; flush.
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
             a disabled rule id is not a rule of the deck.
-        MatchupNotFoundError: the deck has no matchup for that hero.
+        MatchupNotFoundError: the deck has no such matchup.
 
     """
     deck_id = _deck_id(session, deck)
-    row = _matchup_row(session, deck_id, matchup.hero)
-    if row is None:
-        msg = f"Deck {deck_id} has no matchup against {matchup.hero.name!r}"
-        raise MatchupNotFoundError(msg)
+    row = _found_row(session, deck_id, matchup.key)
     _check_disabled(session, deck_id, matchup)
     touch_deck(deck)
     _write_matchup(session, row, matchup, replace_sets=True)
@@ -530,6 +557,8 @@ def _load_matchup(session: Session, row: MatchupRow) -> Matchup:
     ).all()
     return Matchup(
         hero=CardKey(row.hero_name),
+        kind=PlanKind(row.kind),
+        variant_name=row.variant_name,
         disabled_rule_ids=frozenset(disabled),
         turn_order=row.turn_order,
         note=row.note,
@@ -541,20 +570,20 @@ def _load_matchup(session: Session, row: MatchupRow) -> Matchup:
     )
 
 
-def get_matchup(session: Session, deck: Deck, hero: CardKey) -> Matchup | None:
-    """Return the deck's matchup against ``hero``, None when it has none.
+def get_matchup(session: Session, deck: Deck, key: PlanKey) -> Matchup | None:
+    """Return the deck's matchup ``key``, None when it has none.
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or a
             stored value is invalid (``pydantic.ValidationError``).
 
     """
-    row = _matchup_row(session, _deck_id(session, deck), hero)
+    row = _matchup_row(session, _deck_id(session, deck), key)
     return None if row is None else _load_matchup(session, row)
 
 
 def list_matchups(session: Session, deck: Deck) -> list[Matchup]:
-    """Return the deck's matchups, sorted by hero.
+    """Return the deck's matchups, sorted by plan (``PlanKey``).
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or a
@@ -563,55 +592,155 @@ def list_matchups(session: Session, deck: Deck) -> list[Matchup]:
     """
     deck_id = _deck_id(session, deck)
     rows = session.exec(select(MatchupRow).where(MatchupRow.deck_id == deck_id))
-    return sorted((_load_matchup(session, row) for row in rows), key=_by_hero)
+    return sorted((_load_matchup(session, row) for row in rows), key=_by_plan)
 
 
-def _by_hero(matchup: Matchup) -> CardKey:
-    return matchup.hero
+def _by_plan(matchup: Matchup) -> PlanKey:
+    return matchup.key
 
 
-def delete_matchup(session: Session, deck: Deck, hero: CardKey) -> None:
-    """Delete the deck's matchup against ``hero`` with its sets; flush.
+def list_hero_rules(session: Session, deck: Deck, hero: CardKey) -> list[Rule]:
+    """Return the deck's rules scoped to ``hero``, in their order."""
+    return sorted(
+        (r for r in list_rules(session, deck) if r.hero == hero), key=rule_order
+    )
+
+
+def _disable(session: Session, row: MatchupRow, rule_ids: Iterable[str]) -> None:
+    matchup_id = flushed_id(row)
+    query = select(DisabledRuleRow.rule_id).where(
+        DisabledRuleRow.matchup_id == matchup_id
+    )
+    have = set(session.exec(query).all())
+    session.add_all(
+        DisabledRuleRow(matchup_id=matchup_id, rule_id=rule_id)
+        for rule_id in sorted(set(rule_ids) - have)
+    )
+    session.flush()
+
+
+def add_hero_rule(session: Session, deck: Deck, rule: Rule, key: PlanKey) -> Rule:
+    """Save the new hero rule ``rule`` for the plan ``key``; flush.
+
+    It goes last in the hero's order and is switched off in every other plan of
+    the hero (owner decision: a new rule is on for its plan only).
+
+    Returns:
+        The rule as saved.
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet, the
+            rule is not scoped to ``key.hero`` or can't be added
+            (``add_rule_last``).
+        MatchupNotFoundError: the deck has no matchup ``key``.
+
+    """
+    deck_id = _deck_id(session, deck)
+    _found_row(session, deck_id, key)
+    if rule.hero != key.hero:
+        msg = f"The rule is not a rule against {key.hero.name!r}"
+        raise ValueError(msg)
+    saved = add_rule_last(session, deck, rule)
+    for row in _hero_rows(session, deck_id, key.hero):
+        if _row_key(row) != key:
+            _disable(session, row, [saved.id])
+    return saved
+
+
+def rename_variant(session: Session, deck: Deck, key: PlanKey, name: str) -> PlanKey:
+    """Rename the custom variant ``key``; flush. Its stored choices follow.
+
+    Returns:
+        The new key.
+
+    Raises:
+        ValueError: ``key`` is not a custom variant, ``name`` can't name one, or
+            ``deck`` is not loaded in ``session`` or not saved yet.
+        MatchupNotFoundError: the deck has no matchup ``key``.
+        DuplicateMatchupError: the hero has a variant of that name.
+
+    """
+    deck_id = _deck_id(session, deck)
+    if key.kind is not PlanKind.CUSTOM:
+        msg = "Only a custom variant can be renamed"
+        raise ValueError(msg)
+    new = PlanKey(key.hero, key.kind, name.strip())
+    row = _found_row(session, deck_id, key)
+    if new == key:
+        return key
+    _check_free(session, deck_id, new, own=row)
+    touch_deck(deck)
+    row.variant_name = new.name
+    session.add(row)
+    new_cards.rename_dismissals(session, deck, key, new)
+    pending.rename_choices(session, deck, key, new)
+    session.flush()
+    return new
+
+
+def rules_deleted_with(session: Session, deck: Deck, key: PlanKey) -> list[Rule]:
+    """Return the hero rules that deleting the plan ``key`` takes along.
+
+    Every rule against the hero that no remaining plan of the hero has on; all
+    of them for the hero's last plan.
+    """
+    left = [
+        m for m in list_matchups(session, deck) if m.hero == key.hero and m.key != key
+    ]
+    return [
+        rule
+        for rule in list_hero_rules(session, deck, key.hero)
+        if not any(m.is_enabled(rule) for m in left)
+    ]
+
+
+def delete_matchup(session: Session, deck: Deck, key: PlanKey) -> None:
+    """Delete the deck's matchup ``key`` with its sets and rules; flush.
+
+    The hero rules of ``rules_deleted_with`` go too, and with the hero's last
+    plan its notices.
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
             the connection does not enforce foreign keys.
-        MatchupNotFoundError: the deck has no matchup for that hero.
+        MatchupNotFoundError: the deck has no matchup ``key``.
 
     """
     deck_id = _deck_id(session, deck)
     require_foreign_keys(session)
-    row = _matchup_row(session, deck_id, hero)
-    if row is None:
-        msg = f"Deck {deck_id} has no matchup against {hero.name!r}"
-        raise MatchupNotFoundError(msg)
+    row = _found_row(session, deck_id, key)
+    doomed = rules_deleted_with(session, deck, key)
     touch_deck(deck)
     session.delete(row)
     session.flush()
-    delete_notices(session, deck, tuple(NoticeKind), hero)
-    new_cards.delete_hero_dismissals(session, deck, hero)
+    for rule in doomed:
+        delete_rule(session, deck, rule.id)
+    if not _hero_rows(session, deck_id, key.hero):
+        delete_notices(session, deck, tuple(NoticeKind), key.hero)
+    new_cards.delete_dismissals(session, deck, key)
 
 
 def set_archived(
     session: Session, deck: Deck, hero: CardKey, *, archived: bool
 ) -> None:
-    """Set the matchup's archived flag; flush.
+    """Set the archived flag of every plan against ``hero``; flush.
 
     Unlike the other writers it does not stamp ``modified_at`` (a card data
     update archives and restores; ``repo.set_card_db_version`` is the same).
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet.
-        MatchupNotFoundError: the deck has no matchup for that hero.
+        MatchupNotFoundError: the deck has no matchup against ``hero``.
 
     """
     deck_id = _deck_id(session, deck)
-    row = _matchup_row(session, deck_id, hero)
-    if row is None:
+    rows = _hero_rows(session, deck_id, hero)
+    if not rows:
         msg = f"Deck {deck_id} has no matchup against {hero.name!r}"
         raise MatchupNotFoundError(msg)
-    row.archived = archived
-    session.add(row)
+    for row in rows:
+        row.archived = archived
+        session.add(row)
     session.flush()
 
 

@@ -29,9 +29,10 @@ lazy from fab_sideboard_companion.domain.cards import CardKey
 lazy from fab_sideboard_companion.domain.decklist import DeckList
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Mapping
 
     from fab_sideboard_companion.changes.matchup_import import (
+        HeroAnswer,
         MatchupImportResult,
         StagedMatchupImport,
     )
@@ -212,7 +213,7 @@ def stage_matchup_import(deck_id: int, parsed: ParsedExports) -> StagedMatchupIm
 
 def confirm_matchup_import(
     staged: StagedMatchupImport,
-    hero_answers: Mapping[int, Sequence[CardKey]],
+    hero_answers: Mapping[int, HeroAnswer],
     loadout_answers: Mapping[int, LoadoutChoice],
 ) -> MatchupImportResult:
     """Write the staged matchups and rules (``confirm_matchup_import``, then commit).
@@ -236,7 +237,7 @@ def confirm_matchup_import(
 
 def matchup_import_view(
     staged: StagedMatchupImport,
-    hero_picks: Mapping[int, Sequence[CardKey]],
+    hero_picks: Mapping[int, HeroAnswer],
     loadout_picks: Mapping[int, Mapping[str, CardKey]],
 ) -> MatchupImportView:
     """Return the import screen's state (``views.matchup_import_view``).

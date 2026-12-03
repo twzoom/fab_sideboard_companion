@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format, NoticeKind, Pitch, TurnOrder
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
     MAX_PRIORITY,
@@ -188,8 +188,8 @@ def test_matchup_roundtrip(tmp_path: Path, card_db: CardDatabase) -> None:
         assert tags == full_tags()
         assert tags.ranking("pitch:1").order == (SINGULARITY, BALL_LIGHTNING)
         assert list_rules(session, deck) == (general_rule(), hero_rule())
-        assert get_matchup(session, deck, KANO) == full_matchup()
-        assert get_matchup(session, deck, BRAVO) is None
+        assert get_matchup(session, deck, PlanKey(KANO)) == full_matchup()
+        assert get_matchup(session, deck, PlanKey(BRAVO)) is None
         assert list_matchups(session, deck) == [full_matchup()]
         assert load_pair_acks(session, deck) == {RulePair.of(RULE_A, RULE_B)}
     dispose_engines()
@@ -227,11 +227,11 @@ def test_delete_rule_drops_it_everywhere(
     delete_rule(session, deck, RULE_A)
     session.commit()
     assert [r.id for r in list_rules(session, deck)] == [RULE_B, RULE_C]
-    kano = get_matchup(session, deck, KANO)
+    kano = get_matchup(session, deck, PlanKey(KANO))
     assert kano is not None
     assert kano.disabled_rule_ids == frozenset()
     assert kano.acknowledged_fingerprints == {PRINT_1}
-    assert get_matchup(session, deck, BRAVO) == bravo.replace(
+    assert get_matchup(session, deck, PlanKey(BRAVO)) == bravo.replace(
         disabled_rule_ids=frozenset({RULE_C})
     )
     assert load_pair_acks(session, deck) == {RulePair.of(RULE_B, RULE_C)}
@@ -254,7 +254,7 @@ def test_duplicate_matchup_for_hero_raises(
     deck = saved_plan(session, card_db)
     with pytest.raises(DuplicateMatchupError, match="Kano"):
         create_matchup(session, deck, Matchup(hero=KANO))
-    assert get_matchup(session, deck, KANO) == full_matchup()
+    assert get_matchup(session, deck, PlanKey(KANO)) == full_matchup()
     other = new_deck(session, card_db, "Other")
     create_matchup(session, other, Matchup(hero=KANO))  # one per hero per deck
     assert list_matchups(session, other) == [Matchup(hero=KANO)]
@@ -271,7 +271,7 @@ def test_disabled_rule_of_another_deck_raises(
     create_matchup(session, other, Matchup(hero=BRAVO))
     with pytest.raises(ValueError, match="not rules of deck"):
         save_matchup(session, other, foreign)
-    assert get_matchup(session, other, BRAVO) == Matchup(hero=BRAVO)
+    assert get_matchup(session, other, PlanKey(BRAVO)) == Matchup(hero=BRAVO)
 
 
 def test_pair_with_rule_of_another_deck_raises(
@@ -313,7 +313,7 @@ def test_edit_rule_keeps_disabled_and_pairs(
     save_rule(session, deck, edited)
     session.commit()
     assert list_rules(session, deck) == (hero_rule(), edited)
-    assert get_matchup(session, deck, KANO) == full_matchup()
+    assert get_matchup(session, deck, PlanKey(KANO)) == full_matchup()
     assert load_pair_acks(session, deck) == {RulePair.of(RULE_A, RULE_B)}
 
 
@@ -356,14 +356,14 @@ def test_matchup_note_round_trips(session: Session, card_db: CardDatabase) -> No
     create_matchup(session, deck, matchup)
     session.commit()
     session.expire_all()
-    assert get_matchup(session, deck, KANO) == matchup
+    assert get_matchup(session, deck, PlanKey(KANO)) == matchup
 
 
 def test_save_matchup_replaces_sets(session: Session, card_db: CardDatabase) -> None:
     deck = saved_plan(session, card_db)
     session.commit()
     save_matchup(session, deck, full_matchup())  # the same sets again
-    assert get_matchup(session, deck, KANO) == full_matchup()
+    assert get_matchup(session, deck, PlanKey(KANO)) == full_matchup()
 
     changed = full_matchup().replace(
         disabled_rule_ids=frozenset({RULE_B}),
@@ -376,21 +376,22 @@ def test_save_matchup_replaces_sets(session: Session, card_db: CardDatabase) -> 
     )
     save_matchup(session, deck, changed)
     session.commit()
-    assert get_matchup(session, deck, KANO) == changed
+    assert get_matchup(session, deck, PlanKey(KANO)) == changed
     with pytest.raises(MatchupNotFoundError):
         save_matchup(session, deck, Matchup(hero=BRAVO))
 
 
 def test_delete_matchup(session: Session, card_db: CardDatabase) -> None:
     deck = saved_plan(session, card_db)
-    delete_matchup(session, deck, KANO)
+    delete_matchup(session, deck, PlanKey(KANO))
     assert list_matchups(session, deck) == []
     assert session.exec(select(DisabledRuleRow)).all() == []
     assert session.exec(select(AckFingerprintRow)).all() == []
     assert session.exec(select(ImportWarningRow)).all() == []
-    assert len(list_rules(session, deck)) == 2
+    # The hero's rules go with its last plan; the general one stays.
+    assert [r.hero for r in list_rules(session, deck)] == [None]
     with pytest.raises(MatchupNotFoundError):
-        delete_matchup(session, deck, KANO)
+        delete_matchup(session, deck, PlanKey(KANO))
 
 
 def test_pair_acks_are_idempotent_and_withdrawn(
@@ -482,7 +483,7 @@ def _w_save_matchup(session: Session, deck: Deck) -> None:
         lambda s, d: delete_rule(s, d, RULE_B),
         _w_bravo_matchup,
         _w_save_matchup,
-        lambda s, d: delete_matchup(s, d, KANO),
+        lambda s, d: delete_matchup(s, d, PlanKey(KANO)),
         lambda s, d: withdraw_pair(s, d, RulePair.of(RULE_B, RULE_A)),
     ],
     ids=[
@@ -809,7 +810,7 @@ def test_archive_and_notices_keep_modified_at(
     add_notices(session, deck, NoticeKind.ARCHIVED, [KANO])  # idempotent
     add_notices(session, deck, NoticeKind.SUGGESTED, [BRAVO])
     assert deck.modified_at == stamp
-    matchup = get_matchup(session, deck, KANO)
+    matchup = get_matchup(session, deck, PlanKey(KANO))
     assert matchup is not None
     assert matchup.archived
     assert list_notices(session, deck, NoticeKind.ARCHIVED) == [KANO]
@@ -828,6 +829,6 @@ def test_matchup_writers_drop_their_heroes_notices(
     create_matchup(session, deck, Matchup(hero=KANO))
     assert list_notices(session, deck, NoticeKind.SUGGESTED) == [BRAVO]
     add_notices(session, deck, NoticeKind.RESTORED, [KANO])
-    delete_matchup(session, deck, KANO)
+    delete_matchup(session, deck, PlanKey(KANO))
     assert list_notices(session, deck, NoticeKind.RESTORED) == []
     assert list_notices(session, deck, NoticeKind.SUGGESTED) == [BRAVO]

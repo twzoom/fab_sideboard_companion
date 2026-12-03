@@ -34,6 +34,7 @@ if TYPE_CHECKING:
         Format,
     )
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.ui.models import (
         ChoiceNeeded,
         ConflictView,
@@ -172,8 +173,8 @@ def review_view(deck_id: int) -> ReviewView | None:
     return view
 
 
-def choose_matchup(deck_id: int, ref: str, hero: CardKey, choice: Choice) -> None:
-    """Save ``choice`` of the cause ``ref`` in ``hero``'s matchup.
+def choose_matchup(deck_id: int, ref: str, plan: PlanKey, choice: Choice) -> None:
+    """Save ``choice`` of the cause ``ref`` in the matchup ``plan``.
 
     Raises:
         ValueError: no such cause, matchup or choice.
@@ -182,7 +183,7 @@ def choose_matchup(deck_id: int, ref: str, hero: CardKey, choice: Choice) -> Non
     """
     with _session() as session:
         found = _open(session, deck_id)
-        review.choose(session, found, _cause(found, ref), hero, choice)
+        review.choose(session, found, _cause(found, ref), plan, choice)
         session.commit()
 
 
@@ -195,9 +196,9 @@ def choose_all(deck_id: int, ref: str, choice: Choice) -> None:
             if effect.cause != cause:
                 continue
             for change in effect.matchups:
-                hero = change.before.matchup.hero
-                if choice in found.report.choices_for(cause, hero):
-                    review.choose(session, found, cause, hero, choice)
+                plan = change.before.matchup.key
+                if choice in found.report.choices_for(cause, plan):
+                    review.choose(session, found, cause, plan, choice)
         session.commit()
 
 

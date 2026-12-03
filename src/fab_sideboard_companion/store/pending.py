@@ -15,7 +15,14 @@ from sqlalchemy import delete
 from sqlmodel import col, select
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Choice, FixKind, LogKind, Pitch
+from fab_sideboard_companion.domain.enums import (
+    Choice,
+    FixKind,
+    LogKind,
+    Pitch,
+    PlanKind,
+)
+from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store._session import check_session, flushed_id
 from fab_sideboard_companion.store.models import (
@@ -106,34 +113,60 @@ def delete_pending(session: Session, deck: Deck) -> None:
     session.flush()
 
 
+def _choice_rows(
+    session: Session, deck_id: int, key: PlanKey
+) -> list[PendingChoiceRow]:
+    query = select(PendingChoiceRow).where(
+        PendingChoiceRow.deck_id == deck_id,
+        PendingChoiceRow.hero_name == key.hero.name,
+        PendingChoiceRow.kind == key.kind,
+        PendingChoiceRow.variant_name == key.name,
+    )
+    return list(session.exec(query).all())
+
+
 def set_choice(
-    session: Session, deck: Deck, hero: CardKey, cause_ref: str, choice: Choice
+    session: Session, deck: Deck, key: PlanKey, cause_ref: str, choice: Choice
 ) -> None:
     """Save the choice for one cause in one matchup; flush."""
     deck_id = _deck_id(session, deck)
-    row = session.exec(
-        select(PendingChoiceRow).where(
-            PendingChoiceRow.deck_id == deck_id,
-            PendingChoiceRow.hero_name == hero.name,
-            PendingChoiceRow.cause_ref == cause_ref,
-        )
-    ).first()
+    rows = _choice_rows(session, deck_id, key)
+    row = next((r for r in rows if r.cause_ref == cause_ref), None)
     if row is None:
         row = PendingChoiceRow(
-            deck_id=deck_id, hero_name=hero.name, cause_ref=cause_ref, choice=choice
+            deck_id=deck_id,
+            hero_name=key.hero.name,
+            kind=key.kind,
+            variant_name=key.name,
+            cause_ref=cause_ref,
+            choice=choice,
         )
     row.choice = choice
     session.add(row)
     session.flush()
 
 
-def load_choices(session: Session, deck: Deck) -> dict[tuple[CardKey, str], Choice]:
-    """Return the saved choices by (hero, cause ref)."""
+def rename_choices(session: Session, deck: Deck, key: PlanKey, new: PlanKey) -> None:
+    """Move the saved choices of a renamed variant to its new key; flush."""
+    for row in _choice_rows(session, _deck_id(session, deck), key):
+        row.variant_name = new.name
+        session.add(row)
+    session.flush()
+
+
+def load_choices(session: Session, deck: Deck) -> dict[tuple[PlanKey, str], Choice]:
+    """Return the saved choices by (plan, cause ref)."""
     deck_id = _deck_id(session, deck)
     rows = session.exec(
         select(PendingChoiceRow).where(PendingChoiceRow.deck_id == deck_id)
     ).all()
-    return {(CardKey(row.hero_name), row.cause_ref): Choice(row.choice) for row in rows}
+    return {
+        (
+            PlanKey(CardKey(row.hero_name), PlanKind(row.kind), row.variant_name),
+            row.cause_ref,
+        ): Choice(row.choice)
+        for row in rows
+    }
 
 
 def set_fix(session: Session, deck: Deck, fix: StoredFix) -> None:

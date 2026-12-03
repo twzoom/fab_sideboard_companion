@@ -15,7 +15,7 @@ from fab_sideboard_companion.changes.preserve import (
     preserve,
 )
 from fab_sideboard_companion.domain.enums import EquipZone, Format
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     AddCut,
     HandsChange,
@@ -102,13 +102,13 @@ def cause_of(inputs: PreserveInputs, kind: CauseKind) -> Cause:
 
 
 def by_hero(results: tuple[PreserveResult, ...]) -> dict[CardKey, PreserveResult]:
-    return {r.hero: r for r in results}
+    return {r.plan.hero: r for r in results}
 
 
 def applied(inputs: PreserveInputs, result: PreserveResult) -> MatchupResult:
     """Resolve the new state with the result's disabled and frozen rules."""
     base = sync_tags(inputs.old.tags, inputs.old.decklist, inputs.cards)
-    matchup = next(m for m in inputs.new.matchups if m.hero == result.hero)
+    matchup = next(m for m in inputs.new.matchups if m.key == result.plan)
     matchup = matchup.replace(
         disabled_rule_ids=matchup.disabled_rule_ids | result.disabled
     )
@@ -135,12 +135,12 @@ def slow_fast_tags() -> DeckTags:
 def test_moved_card_without_rules_is_frozen(cards: CardDatabase) -> None:
     inputs = setup(cards, MOVE_F0)
     results = preserve(inputs, {})
-    assert [r.hero for r in results] == [AURORA, DORINTHEA]
+    assert [r.plan.hero for r in results] == [AURORA, DORINTHEA]
     for result in results:
         assert_reached(inputs, result)
         assert result.disabled == frozenset()
         (frozen,) = result.rules
-        assert frozen.hero == result.hero
+        assert frozen.hero == result.plan.hero
         assert frozen.actions == (AddCut(key=F0, delta=1),)
         assert result.target.match_deck[F0] == 3
 
@@ -156,7 +156,7 @@ def test_target_mixes_follow_and_preserve(cards: CardDatabase) -> None:
         assert result.target.match_deck[F0] == 3
         assert result.target.match_deck[F1] == 4
     follow_all = {
-        (e.cause, c.before.matchup.hero): Choice.FOLLOW
+        (e.cause, c.before.matchup.key): Choice.FOLLOW
         for e in inputs.analysis.causes
         for c in e.matchups
     }
@@ -206,10 +206,10 @@ def test_reaches_target(cards: CardDatabase, deltas: Deltas) -> None:
     general = rule(1, "aggro", swap((F0,), (S0,)))
     inputs = setup(cards, deltas, general)
     every = {
-        (e.cause, c.before.matchup.hero): Choice.PRESERVE
+        (e.cause, c.before.matchup.key): Choice.PRESERVE
         for e in inputs.analysis.causes
         for c in e.matchups
-        if Choice.PRESERVE in inputs.report.choices_for(e.cause, c.before.matchup.hero)
+        if Choice.PRESERVE in inputs.report.choices_for(e.cause, c.before.matchup.key)
     }
     results = preserve(inputs, every)
     assert results
@@ -221,7 +221,7 @@ def test_loadout_cause_is_frozen_with_loadout_actions(cards: CardDatabase) -> No
     inputs = setup(cards, HEAD_SWAP)
     loadout = cause_of(inputs, CauseKind.LOADOUT)
     choices = {
-        (loadout, c.before.matchup.hero): Choice.PRESERVE
+        (loadout, c.before.matchup.key): Choice.PRESERVE
         for c in inputs.analysis.reviewed
     }
     results = preserve(inputs, choices)
@@ -245,7 +245,7 @@ def test_no_progress_errors(cards: CardDatabase) -> None:
     )
     moved = cause_of(inputs, CauseKind.MOVED)
     choices = {
-        (moved, c.before.matchup.hero): Choice.PRESERVE for c in _reviewed(inputs)
+        (moved, c.before.matchup.key): Choice.PRESERVE for c in _reviewed(inputs)
     }
     results = preserve(inputs, choices)
     assert results
@@ -266,9 +266,9 @@ def test_choices(cards: CardDatabase) -> None:
     # Preserve isn't offered: the old result needs the cut card.
     assert preserve(inputs, {}) == ()
     with pytest.raises(ValueError, match="not offered"):
-        preserve(inputs, {(cut, AURORA): Choice.PRESERVE})
+        preserve(inputs, {(cut, PlanKey(AURORA)): Choice.PRESERVE})
     with pytest.raises(ValueError, match="don't affect"):
-        preserve(inputs, {(cut, DORINTHEA): Choice.FOLLOW})
+        preserve(inputs, {(cut, PlanKey(DORINTHEA)): Choice.FOLLOW})
 
 
 def test_new_id_makes_the_frozen_rule_ids(cards: CardDatabase) -> None:
@@ -327,7 +327,7 @@ def test_hands_are_frozen(cards: CardDatabase) -> None:
     inputs = setup(cards, deltas)
     loadout = cause_of(inputs, CauseKind.LOADOUT)
     choices = {
-        (loadout, c.before.matchup.hero): Choice.PRESERVE
+        (loadout, c.before.matchup.key): Choice.PRESERVE
         for c in inputs.analysis.reviewed
     }
     for result in preserve(inputs, choices):

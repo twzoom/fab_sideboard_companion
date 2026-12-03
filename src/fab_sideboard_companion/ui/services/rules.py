@@ -3,6 +3,7 @@
 from typing import TYPE_CHECKING, NamedTuple
 
 from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import PlanKind
 from fab_sideboard_companion.domain.rules import Rule, new_rule_id
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.resolution import (
@@ -16,6 +17,7 @@ from fab_sideboard_companion.ui.services.core import _cards, _session
 if TYPE_CHECKING:
     from sqlmodel import Session
 
+    from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.store.models import Deck
 
 
@@ -29,6 +31,8 @@ class DeleteImpact(NamedTuple):
     """Heroes of the matchups where the rule is switched off."""
     pairs: int
     """Acknowledged stacking pairs that name the rule."""
+    on_in: tuple[PlanKey, ...] | None = None
+    """A hero rule of a hero with variants: the plans that have it on."""
 
 
 def _deck_rule(session: Session, deck: Deck, rule_id: str) -> Rule:
@@ -107,21 +111,23 @@ def save_rule(
     draft: rule_views.RuleDraft,
     rule_id: str | None,
     *,
-    hero: str | None = None,
+    plan: PlanKey | None = None,
 ) -> tuple[str, ...]:
     """Save the draft as a new rule (last) or as an edit of ``rule_id``.
 
-    Without ``hero`` it is a general rule, with one that hero's rule. A new
-    rule gets a fresh id and goes after every other rule of its scope; an edit
+    Without ``plan`` it is a general rule, with one a rule of its hero. A new
+    rule gets a fresh id, goes after every other rule of its scope and, as a
+    hero rule, is on in ``plan`` only; an edit
     keeps the id, scope and priority and must be in the same scope. Returns the
     messages that stopped it (empty on success); nothing is written then.
 
     Raises:
         RuleNotFoundError: ``rule_id`` is not a rule of the deck.
         DeckNotFoundError: no deck has ``deck_id``.
+        MatchupNotFoundError: a new rule and the deck has no matchup ``plan``.
 
     """
-    key = None if hero is None else CardKey(hero)
+    key = None if plan is None else plan.hero
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
         if rule_id is None:
@@ -130,7 +136,10 @@ def save_rule(
             )
             if isinstance(built, tuple):
                 return built
-            plans.add_rule_last(session, deck, built)
+            if plan is None:
+                plans.add_rule_last(session, deck, built)
+            else:
+                plans.add_hero_rule(session, deck, built, plan)
         else:
             old = _deck_rule(session, deck, rule_id)
             if old.hero != key:
@@ -188,18 +197,19 @@ def rule_delete_impact(deck_id: int, rule_id: str) -> DeleteImpact:
     """
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        _deck_rule(session, deck, rule_id)
-        off = [
-            m.hero.name
-            for m in plans.list_matchups(session, deck)
-            if rule_id in m.disabled_rule_ids
-        ]
+        rule = _deck_rule(session, deck, rule_id)
+        matchups = plans.list_matchups(session, deck)
+        off = [m.hero.name for m in matchups if rule_id in m.disabled_rule_ids]
         pairs = [
             p
             for p in plans.load_pair_acks(session, deck)
             if rule_id in {p.first, p.second}
         ]
-    return DeleteImpact(tuple(off), len(pairs))
+    siblings = [m for m in matchups if m.hero == rule.hero]
+    on_in = None
+    if len(siblings) > 1 or any(m.kind is not PlanKind.PLAIN for m in siblings):
+        on_in = tuple(m.key for m in siblings if m.is_enabled(rule))
+    return DeleteImpact(tuple(off), len(pairs), on_in)
 
 
 def delete_rule(deck_id: int, rule_id: str) -> None:

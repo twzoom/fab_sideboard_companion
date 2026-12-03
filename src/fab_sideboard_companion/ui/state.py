@@ -70,10 +70,14 @@ FADE_SECONDS = 10
 
 @dataclass(frozen=True, slots=True)
 class OpenSuggestion:
-    """The suggestion on the preview page, with the new rule's id."""
+    """The suggestion on the preview page, with the new rule's id.
+
+    ``hero`` names the matchup page it was opened from (``None``: the Rules tab).
+    """
 
     suggestion: Suggestion
     rule_id: str
+    hero: str | None = None
 
 
 @dataclass(slots=True)
@@ -479,10 +483,12 @@ def drop_suggestion_page() -> None:
         st.session_state.pop(key, None)
 
 
-def open_suggestion(suggestion: Suggestion, rule_id: str) -> None:
+def open_suggestion(
+    suggestion: Suggestion, rule_id: str, hero: str | None = None
+) -> None:
     """Show the preview page of ``suggestion`` (a fresh page state)."""
     drop_suggestion_page()
-    put(SUGGESTION_OPENED, OpenSuggestion(suggestion, rule_id))
+    put(SUGGESTION_OPENED, OpenSuggestion(suggestion, rule_id, hero))
     go(Page.SUGGESTION)
 
 

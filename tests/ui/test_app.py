@@ -32,6 +32,7 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import (
     Format,
+    MatchupStatus,
     NoticeKind,
     PdfSplitMode,
     Pitch,
@@ -4936,6 +4937,70 @@ def test_suggestions_offered_after_matchup_import(
     assert not any("found in your matchups" in m.value for m in app.markdown)
     opened = next(e for e in app.expander if e.label.startswith("Suggestions"))
     assert opened.proto.expanded is (button == "sg_offer_review")
+
+
+def matchup_flags(app: AppTest) -> list[str]:
+    """Return the texts of the matchup page's rule suggestion flags."""
+    return [i.value for i in app.info if i.value.startswith("Rule suggestion:")]
+
+
+def on_matchup(deck_id: int, hero: str) -> AppTest:
+    """Open the matchup page against ``hero``."""
+    return click_key(open_deck(deck_id), f"mlist_open_{hero}")
+
+
+def test_matchup_page_flags_only_its_suggestions(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id, _ = suggesting_deck(clean_db)
+    services.create_matchup(deck_id, GRAVY_NAME)  # in no pattern
+    services.set_pitch_warning(PitchWarningSettings(enabled=False))  # only suggestions
+    app = on_matchup(deck_id, BRAVO_NAME)
+    assert len(matchup_flags(app)) == len(services.suggestions(deck_id)) > 0
+    assert any("heroes tagged **aggro**" in text for text in matchup_flags(app))
+    assert any(s.value == "Flags" for s in app.subheader)
+    page = services.matchup_page(deck_id, BRAVO_NAME)
+    assert page is not None
+    assert page.status is MatchupStatus.READY  # info only
+    app = click_key(click_key(app, "mu_back"), f"mlist_open_{GRAVY_NAME}")
+    assert matchup_flags(app) == []
+
+
+def test_matchup_flags_hidden_while_editing_a_hero_rule(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id, _ = suggesting_deck(clean_db)
+    app = click_key(on_matchup(deck_id, BRAVO_NAME), "mu_rule_new")
+    assert matchup_flags(app) == []
+
+
+def test_matchup_suggestion_dismiss_hides_it_on_the_rules_tab(
+    clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id, _ = suggesting_deck(clean_db)
+    total = len(services.suggestions(deck_id))
+    app = click_key(on_matchup(deck_id, BRAVO_NAME), "mu_sg_dismiss_0")
+    assert len(matchup_flags(app)) == total - 1
+    app = click_key(app, "mu_back")
+    assert suggestion_count(app) == (f"Suggestions ({total - 1})" if total > 1 else "")
+
+
+@pytest.mark.parametrize("button", ["sg_back", "sg_cancel", "sg_apply"])
+def test_matchup_suggestion_preview_returns_to_the_matchup(
+    clean_app: None, clean_db: CardDatabase, button: str
+) -> None:
+    deck_id, _ = suggesting_deck(clean_db)
+    app = on_matchup(deck_id, DORI_NAME)
+    index = next(
+        i for i, text in enumerate(matchup_flags(app)) if "heroes tagged" in text
+    )
+    app = click_key(app, f"mu_sg_preview_{index}")
+    assert app.session_state[state.PAGE] == state.Page.SUGGESTION
+    assert app.button(key="sg_back").label == "Back to matchup"
+    app = click_key(app, button)
+    assert app.session_state[state.PAGE] == state.Page.MATCHUP
+    assert app.session_state[state.OPEN_MATCHUP] == DORI_NAME
+    assert len(services.rules_tab(deck_id)) == (1 if button == "sg_apply" else 0)
 
 
 def untagged_deck(clean_db: CardDatabase) -> int:

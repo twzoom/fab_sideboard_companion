@@ -1,7 +1,8 @@
-"""Rule suggestions (#38): the Rules tab's list, the offer box, the preview page.
+"""Rule suggestions (#38, #39): Rules tab list, matchup flags, offer box, preview.
 
 Keys: ``sg_preview_<n>``, ``sg_dismiss_<n>``, ``sg_offer_review``,
-``sg_offer_dismiss``, and on the preview page ``sg_back``, ``sg_tag``,
+``sg_offer_dismiss``, on the matchup page ``mu_sg_preview_<n>`` and
+``mu_sg_dismiss_<n>``, and on the preview page ``sg_back``, ``sg_tag``,
 ``sg_keep_<hero>``, ``sg_apply``, ``sg_cancel``.
 """
 
@@ -37,8 +38,8 @@ def _open_rows(deck_id: int) -> list[sv.SuggestionRow]:
     return [r for r in services.suggestions(deck_id) if r.suggestion not in dismissed]
 
 
-def _preview(suggestion: Suggestion) -> None:
-    state.open_suggestion(suggestion, new_rule_id())
+def _preview(suggestion: Suggestion, hero: str | None = None) -> None:
+    state.open_suggestion(suggestion, new_rule_id(), hero)
 
 
 def draw_section(deck_id: int) -> None:
@@ -73,6 +74,38 @@ def draw_section(deck_id: int) -> None:
                 )
 
 
+def matchup_rows(deck_id: int, hero: str) -> list[sv.SuggestionRow]:
+    """Return the suggestions the matchup page of ``hero`` shows as info flags.
+
+    None while a hero rule is edited there: "Preview" would drop the draft.
+    """
+    editor = state.rule_editor()
+    if editor is not None and editor.hero is not None:
+        return []
+    return sv.rows_for_hero(_open_rows(deck_id), hero)
+
+
+def draw_flags(deck_id: int, hero: str, rows: list[sv.SuggestionRow]) -> None:
+    """Draw a matchup's suggestions as info flags with "Preview" and "Dismiss"."""
+    for index, row in enumerate(rows):
+        text, preview, dismiss = st.columns([6, 1, 1], vertical_alignment="center")
+        with text:
+            alert("info", sv.flag_text(row))
+        preview.button(
+            "Preview",
+            key=f"mu_sg_preview_{index}",
+            type="primary",
+            on_click=_preview,
+            args=(row.suggestion, hero),
+        )
+        dismiss.button(
+            "Dismiss",
+            key=f"mu_sg_dismiss_{index}",
+            on_click=state.dismiss_suggestion,
+            args=(deck_id, row.suggestion),
+        )
+
+
 def _drop_offer() -> None:
     st.session_state.pop(state.SUGGESTION_OFFER, None)
 
@@ -98,7 +131,12 @@ def draw_offer(deck_id: int) -> None:
 
 
 def _back() -> None:
+    """Return to the matchup the preview was opened from, else to the Rules tab."""
+    opened = state.opened_suggestion()
     state.drop_suggestion_page()
+    if opened is not None and opened.hero is not None:
+        state.open_matchup(opened.hero)
+        return
     state.go(state.Page.HOME)
     st.session_state[state.DECK_TABS] = "Rules"
 
@@ -229,8 +267,10 @@ def _body(deck_id: int, opened: state.OpenSuggestion) -> None:
 
 def draw(deck_id: int) -> None:
     """Draw the preview page of the opened suggestion."""
-    st.button("Back to deck", key="sg_back", on_click=_back)
     opened = state.opened_suggestion()
+    from_matchup = opened is not None and opened.hero is not None
+    back = "Back to matchup" if from_matchup else "Back to deck"
+    st.button(back, key="sg_back", on_click=_back)
     if opened is None:
         st.info("No suggestion is open.")
         return

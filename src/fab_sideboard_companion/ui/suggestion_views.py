@@ -115,6 +115,16 @@ def suggestion_rows(
     )
 
 
+def rows_for_hero(rows: list[SuggestionRow], hero: str) -> list[SuggestionRow]:
+    """Return the rows whose pattern includes the hero named ``hero``."""
+    return [r for r in rows if any(key.name == hero for key in r.suggestion.heroes)]
+
+
+def flag_text(row: SuggestionRow) -> str:
+    """Return the text of a row shown as a matchup's info flag."""
+    return f"Rule suggestion: {row.text}  \n:gray[{row.heroes}]"
+
+
 def plan_title(plan: SuggestionPlan) -> str:
     """Return the preview page's heading (a missing tag's names no tag)."""
     rule = plan.rule

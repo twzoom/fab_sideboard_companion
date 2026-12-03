@@ -504,7 +504,9 @@ on keep. A hero where another of its rules (or the core lock) would still protec
 gets the new rule switched off. Nothing is saved before you apply, and a preview that no longer matches the deck is
 refused.
 
-You can dismiss a suggestion for the current session; it also comes back when its pattern changes.
+The deck's Rules tab lists all suggestions. A matchup page also shows, as Info flags, those whose pattern includes
+its opponent. You accept one by applying its preview. You can dismiss a suggestion for the current session; it also
+comes back when its pattern changes.
 
 ## Meta shifts
 

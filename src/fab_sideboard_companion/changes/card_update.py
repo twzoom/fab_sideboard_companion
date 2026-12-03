@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card
     from fab_sideboard_companion.domain.flags import Flag
+    from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.store.models import Deck
 
 _UNLOADABLE = (CardDataError, LegalityError, OSError)
@@ -101,7 +102,8 @@ class NewFlag(_Stored):
 class FlaggedDeck(_Stored):
     """A deck the update raised something new on.
 
-    ``not_ready`` names the heroes whose matchup was Ready and no longer is,
+    ``not_ready`` names the matchups (hero, then any variant) that were Ready and
+    no longer are,
     ``reason`` says why the deck can't be read or resolved any more.
     """
 
@@ -170,7 +172,7 @@ class _DeckState:
     """A deck as far as one card data version can read and resolve it."""
 
     checks: tuple[Flag, ...] = ()
-    ready: tuple[CardKey, ...] = ()
+    ready: tuple[PlanKey, ...] = ()
     reason: str | None = None
 
 
@@ -261,7 +263,7 @@ def _deck_state(
         results = deck_resolution.resolve_deck(inputs, cards, today=today)
     except deck_resolution.LoadoutChoiceNeededError:
         return _DeckState(checks, reason=_NEEDS_CHOICE)
-    ready = tuple(r.matchup.hero for r in results if r.status is MatchupStatus.READY)
+    ready = tuple(r.matchup.key for r in results if r.status is MatchupStatus.READY)
     return _DeckState(checks, ready)
 
 
@@ -282,7 +284,9 @@ def _newly_flagged(
     ready = () if old is None else old.ready
     gone = set(lifecycle.archived)
     not_ready = tuple(
-        hero.name for hero in ready if hero not in new.ready and hero not in gone
+        plan.display(plan.hero.name)
+        for plan in ready
+        if plan not in new.ready and plan.hero not in gone
     )
     new_reason = old is None or old.reason is None
     reason = new.reason if new_reason else None

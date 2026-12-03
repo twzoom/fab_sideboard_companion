@@ -68,7 +68,10 @@ class TagStat:
 class MatchupSheet:
     """What one matchup block prints; the line tuples are sorted by card key.
 
-    ``hero`` is the opponent hero's printed name (see ``build_sheets``).
+    ``hero`` is the block's heading: the opponent hero's printed name, followed
+    by the variant's name (see ``build_sheets``). ``preference`` marks a
+    built-in variant: its ``turn_order`` is the one to prefer, not the one it
+    is played in.
 
     ``deck_size`` is the match deck's size when it is printed, else ``None``:
     in CC for fat-deck matchups (marked so, or over 60 cards), in SAGE only
@@ -85,6 +88,7 @@ class MatchupSheet:
     deck_size: int | None
     needs_attention: bool
     stats: tuple[TagStat, ...] = ()
+    preference: bool = False
 
     @property
     def has_changes(self) -> bool:
@@ -157,8 +161,11 @@ def _sheet(
     return MatchupSheet(
         hero=matchup.hero.name,
         turn_order=matchup.effective_turn_order(
-            deck_default, result.tags.turn_order(matchup.hero)
+            deck_default,
+            result.tags.turn_order(matchup.hero),
+            result.plain_turn_order,
         ),
+        preference=matchup.key.built_in,
         cards_in=_lines(deck_now - deck_before, cards),
         cards_out=_lines(deck_before - deck_now, cards),
         equipment_in=_lines(items_now - items_before, cards),
@@ -203,18 +210,19 @@ def _skip_reason(hero: CardKey, fmt: Format, cards: CardDatabase) -> str | None:
 def left_out(
     results: Iterable[MatchupResult], *, fmt: Format, cards: CardDatabase
 ) -> tuple[LeftOut, ...]:
-    """Return the matchups ``build_sheets`` leaves out.
+    """Return what ``build_sheets`` leaves out, once per hero.
 
+    A matchup is left out for its hero, so a hero's plans share one entry.
     They are sorted by full hero name (ignoring case).
     """
-    found: list[LeftOut] = []
+    found: set[LeftOut] = set()
     for result in results:
         if result.matchup.archived:
             continue
         hero = result.matchup.hero
         reason = _skip_reason(hero, fmt, cards)
         if reason is not None:
-            found.append(LeftOut(hero.name, reason))
+            found.add(LeftOut(hero.name, reason))
     return tuple(sorted(found, key=lambda entry: _hero_order(entry.hero)))
 
 
@@ -237,10 +245,11 @@ def build_sheets(
     cards: CardDatabase,
     **options: Unpack[SheetOptions],
 ) -> tuple[MatchupSheet, ...]:
-    """Return the sheets of ``results``, sorted by printed hero name.
+    """Return the sheets of ``results``, sorted by printed hero name, then plan.
 
     A sheet's ``hero`` is the label ``names`` gives the opponent hero, without
-    ``names`` its full name; the order ignores case.
+    ``names`` its full name, followed by a variant's name; the order ignores
+    case and lists a hero's plans plain, going first, going second, custom.
     An archived matchup is never printed and not listed in ``left_out``.
     A matchup whose hero is not legal in ``fmt`` (or is banned, or is not in
     ``cards``) is left out (see ``left_out``).
@@ -263,12 +272,12 @@ def build_sheets(
             if not r.matchup.archived
             and _skip_reason(r.matchup.hero, fmt, cards) is None
         ),
-        key=lambda r: order(r.matchup.hero.name),
+        key=lambda r: (order(r.matchup.hero.name), r.matchup.key),
     )
     return tuple(
         replace(
             _sheet(result, fmt, deck_default, cards, stat_tags),
-            hero=label(result.matchup.hero.name),
+            hero=result.matchup.key.display(label(result.matchup.hero.name)),
         )
         for result in printed
     )

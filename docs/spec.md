@@ -96,8 +96,8 @@ decklist every time. Nothing stored points at a specific deck version, so nothin
 | Card                   | Identified by name and pitch, or by name alone for cards without pitch; cost, power, defense, types, keywords, class/talent, Legendary, equipment zone or hand use, legality per format                                                                                                   | From the pinned card database, never edited by hand                                                                                                                                                                                                                                                                                                            |
 | Card tag               | Inferred tags and your role tags, including the `core` lock. Every tag keeps a ranked list of its cards                                                                                                                                                                                   | Per deck. New cards join the bottom of a ranking (several at once in alphabetical order)                                                                                                                                                                                                                                                                       |
 | Opponent hero          | Hero and legality per format (from the card database), plus your tags (e.g. "arcane-heavy", "Go first")                                                                                                                                                                                   | Tags are per deck: which traits matter depends on the deck you're playing, and they change over time                                                                                                                                                                                                                                                           |
-| Rule                   | Optional short name, condition, actions, scope (general or one hero), priority within its scope, per-matchup on/off                                                                                                                                                                       | Per deck. Lists and flags show the name when set, else a summary of the actions                                                                                                                                                                                                                                                                                |
-| Matchup                | One opponent hero for one deck: its rules, turn order, notes, fat-deck marker, acknowledged warnings (stacking ones per deck), status                                                                                                                                                     | Exists only once created (see Matchup lifecycle)                                                                                                                                                                                                                                                                                                               |
+| Rule                   | Optional short name, condition, actions, scope (general or one hero), priority within its scope, per-matchup on/off                                                                                                                                                                       | Per deck. Lists and flags show the name when set, else a summary of the actions. A hero's rules are shared by its plans, each switching them on or off                                                                                                                                                                                                         |
+| Matchup                | One plan against one opponent hero for one deck: plan kind (plain, going first, going second or a named variant), its rules, turn order, notes, fat-deck marker, acknowledged warnings (stacking ones per deck), status                                                                   | Exists only once created (see Matchup lifecycle). A hero can have several (see Several plans per hero)                                                                                                                                                                                                                                                         |
 | Resolved configuration | The computed match deck and loadout for one matchup, plus flags                                                                                                                                                                                                                           | Regenerated on demand, never the source of truth                                                                                                                                                                                                                                                                                                               |
 | Change log             | Every approved sync: what changed and which matchups were affected                                                                                                                                                                                                                        | Per deck                                                                                                                                                                                                                                                                                                                                                       |
 
@@ -137,6 +137,23 @@ either list never print on the PDF.
 * The matchup list, Not started, Unreleased and the matchup page name heroes as under "Hero names" and sort by that
   label (Unreleased by release date first). The page shows the full name under its title when the label differs.
   Filtering the heroes also finds them by full name.
+
+### Several plans per hero
+
+A hero can have several plans, each a matchup of its own with its own rules switched on, notes, status and
+acknowledgments: the plain matchup, **Going first**, **Going second**, and custom variants you name (at most 40
+characters, unique per hero ignoring case, not the name of another kind; renamable). No plain matchup is required.
+A going first or going second plan says what to do when you end up there; it has no turn-order choice of its own.
+
+* A new plan is added from the matchup page, or from Not started and Unreleased. It starts from the hero's rules you
+  tick (all are ticked at first); a rule is shared, never copied.
+* A new hero rule made on a plan's page is on in that plan only; switch it on from another plan's page to share it.
+  Editing or deleting a shared rule affects every plan that has it on, and the page says which.
+* Deleting a plan also deletes the hero rules that are on in none of the remaining plans; deleting the last one
+  deletes all of the hero's rules. The dialog counts them first.
+* A hero with any plan is not in Not started. Archiving and restoring apply to all of a hero's plans.
+* Lists show one row per plan, named "Hero", "Hero — Going first", "Hero — Going second" or "Hero — name", in that
+  order. Sync review, new sideboard cards and suggestion previews work per plan.
 
 ### Hero names
 
@@ -215,20 +232,22 @@ only way in, for new decks and syncs alike (see Import target).
 * Fabrary matchup names are free text: a hero, a class, an archetype ("Aggro", "Fatigue") or a custom name. A name that
   is a hero's full name, or a moniker (the text before the comma) or first word ("Zyggy") only one hero legal in the
   format has, maps to that hero. Anything else is shown
-  to you: pick one or more heroes for it (each gets its own matchup with the same rules), or skip it. Two Fabrary
-  matchups landing on one hero (e.g. "Cindra First" and "Cindra 2nd") are both shown, and you pick which plan the hero
-  gets.
+  to you: pick one or more heroes and a plan for it (each hero gets that plan with the same rules), or skip it. Names
+  reaching one hero (e.g. "Cindra First" and "Cindra 2nd") are all shown. The plan is prefilled from the rest of the
+  name ("first", "2nd", "going first" and the like give the built-in plans, other words a custom variant) and can be
+  changed; two names can't take one plan.
 * Notes go into the matchup's notes.
 * Turn order comes from Fabrary: "Go first" and "Go second" set the matchup's turn order; "No preference" leaves it
-  unset, so the opponent's turn-order tag or the deck default applies.
+  unset, so the opponent's turn-order tag or the deck default applies. Going first and going second plans don't take
+  it.
 * A matchup bigger than 60 cards is imported as a fat-deck matchup.
 * A later decklist registration pdf must be for the deck's hero, or the import stops. A matchup that no longer fits
   the deck (a card no longer in the decklist, more copies cut than main has, more added than the sideboard has) is
   imported as far as possible: those lines are left out or reduced, and the matchup carries a Warning for each, to
   review and acknowledge.
 * Each imported matchup remembers the Fabrary name it came from. Running the import again skips every Fabrary
-  matchup whose name was imported before (also names you resolved by hand) and every hero that already has a
-  matchup; it never overwrites a matchup.
+  matchup whose name was imported before (also names you resolved by hand) and every hero name that maps to a hero
+  with a plain matchup; it never overwrites a matchup.
 * Rule suggestions run after the import, so repeated patterns can become general rules. When there are any, the deck
   page says so and offers to review them; imported plans stay as concrete swaps until you apply one.
 
@@ -253,7 +272,7 @@ never changes its own name (a new deck's own name starts as the Fabrary name).
 A new deck starts empty, but when you choose "Create a new deck" on the target page, a "Copy plan from" list offers
 every saved deck with the export's hero, in any format (most recently modified first; default: none). The copy is
 written when you create the deck, and copies tags (role, core, rankings, opponent), the statistic tags, general and
-hero rules with their order (new ids), matchups (note, turn order, fat-deck flag, switched-off rules; the archived flag
+hero rules with their order (new ids), matchups (every plan: note, turn order, fat-deck flag, switched-off rules; the archived flag
 only between decks of one format), acknowledged rule pairs and the turn-order default. It does not copy the decklist,
 names, link, loadout choice, import warnings, matchup Fabrary names or warning acknowledgments (some name rule ids), so
 those warnings show again. Rules naming cards the new deck lacks are kept and show Errors; nothing is deleted. A decklist
@@ -494,8 +513,8 @@ existing rules.
 
 ## Rule suggestions from observed patterns
 
-The tool looks across your hero-specific swaps (concrete swaps and add/cut actions, netted per card and hero) for
-repeated patterns and offers to turn them into general rules, so imported or hand-made plans gradually become
+The tool looks across your hero-specific swaps (concrete swaps and add/cut actions, netted per card and plan; a
+hero counts once however many of its plans show the swap) for repeated patterns and offers to turn them into general rules, so imported or hand-made plans gradually become
 reusable.
 
 * **Shared opponent tag:** "You bring in Card X against all 4 heroes tagged arcane-heavy. Make it a general rule for
@@ -514,6 +533,10 @@ the new rule (and any newly reached tag rule) off there. A hero with more copies
 on keep. A hero where another of its rules (or the core lock) would still protect a swapped card keeps its rules and
 gets the new rule switched off. Nothing is saved before you apply, and a preview that no longer matches the deck is
 refused.
+
+The preview lists every affected plan, each accepted or kept on its own; a plan of a pattern hero without the swap
+starts on keep. A hero rule that accepted and kept plans share stays as it is for the kept ones, and the accepted
+ones get a copy without the moved swaps.
 
 The deck's Rules tab lists all suggestions. A matchup page also shows, as Info flags, those whose pattern includes
 its opponent. You accept one by applying its preview. You can dismiss a suggestion for the current session; it also
@@ -561,6 +584,8 @@ Every matchup has a fixed choice: go first or go second.
 * The opponent's "Go first" or "Go second" tag overrides the deck default.
 * A per-matchup choice always wins. When it differs from the opponent's tag, the matchup gets a Warning, which you can
   acknowledge; it comes back when the choice or the tag changes.
+* A going first or going second plan has no choice of its own. It shows which order you prefer against the hero: the
+  plain matchup's choice, else the opponent's tag, else the deck default.
 
 ## PDF output
 
@@ -570,9 +595,10 @@ against a hero not legal or banned in the deck's format are left out, and nothin
 
 **Each matchup shows**, in this order
 
-* Opponent hero's name per "Hero names" as the heading, matchups sorted alphabetically by it. A Needs attention
+* Opponent hero's name per "Hero names" as the heading, matchups sorted alphabetically by it, a hero's plans after one another and named as in the lists. A Needs attention
   matchup has a NEEDS ATTENTION marker after the name (an option, on by default).
-* Turn order (First / Second), and the match-deck size for fat-deck matchups (Silver Age: only when the match deck
+* Turn order (First / Second; on a going first or going second plan the preferred one, as "Prefer first"), and the
+  match-deck size for fat-deck matchups (Silver Age: only when the match deck
   isn't 40).
 * The changes, one per line, each starting with + or − (no "In" / "Out" labels): added equipment and weapons, added
   cards, a small separator (only when there are both added and removed lines), removed equipment and weapons, removed
@@ -718,7 +744,7 @@ review arrives in M5.
 | M5 Change handling | Outcome-based review for syncs with Follow and Preserve, breaks and fixes, new-hero suggestions, automatic archiving for Living Legend, bans and SAGE season sit-outs, forked decks                                                                               | Deck edits and meta shifts are cheap                                      |
 | M6 Suggestions     | Rule suggestions from patterns (including after import), turn-order suggestions                                                                                                                                                                                   | Plans get smarter over time                                               |
 | v2                 | Meta data from fablazing to suggest opponent tags and sideboard inclusions; fabtcg.com import                                                                                                                                                                     |                                                                           |
-| Later              | Sharing with other players; a hosted web app (FastAPI or Django); live Fabrary sync and writing back to Fabrary if the developer agrees; separate plans per turn order, per opponent deck type and per opponent player; matchups that target a class or archetype |                                                                           |
+| Later              | Sharing with other players; a hosted web app (FastAPI or Django); live Fabrary sync and writing back to Fabrary if the developer agrees; matchups that target a class or archetype (#134) |                                                                           |
 
 ## Open questions
 

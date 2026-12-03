@@ -24,7 +24,10 @@ from fab_sideboard_companion.cards.database import (
     hash_file_content,
 )
 from fab_sideboard_companion.changes.card_update import CardUpdateSummary, MovedDeck
-from fab_sideboard_companion.changes.matchup_import import MatchupImportError
+from fab_sideboard_companion.changes.matchup_import import (
+    HeroAnswer,
+    MatchupImportError,
+)
 from fab_sideboard_companion.changes.sync_stage import (
     FormatNeededError,
     StaleSyncError,
@@ -44,6 +47,7 @@ from fab_sideboard_companion.domain.enums import (
     PdfSplitMode,
     Pitch,
     PitchDisplay,
+    PlanKind,
     TurnOrder,
 )
 from fab_sideboard_companion.domain.hero_names import (
@@ -51,7 +55,7 @@ from fab_sideboard_companion.domain.hero_names import (
     HeroNicknames,
     NicknameError,
 )
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.pitch_warning import (
     ColorWarning,
     PitchWarningSettings,
@@ -127,6 +131,11 @@ TALISHAR = CardKey("Talishar, the Lost Prince")
 PARRY = CardKey("Parry Blade")
 BALL = CardKey("Ball Breaker")
 FABRARY = Path(__file__).parents[1] / "fixtures" / "fabrary"
+
+
+def pk(hero: str) -> PlanKey:
+    """Return the plain matchup's key."""
+    return PlanKey(CardKey(hero))
 
 
 def _sage_deck(library: services.Library) -> int:
@@ -678,17 +687,17 @@ def test_matchup_import_through_the_services(
     assert services.deck_name(matchup_deck) == "Dori"
     assert services.deck_format(matchup_deck) is Format.CC
     staged = services.stage_matchup_import(matchup_deck, parsed)
-    view = services.matchup_import_view(staged, {1: []}, {})
+    view = services.matchup_import_view(staged, {1: HeroAnswer()}, {})
     assert view.import_count == 1
-    result = services.confirm_matchup_import(staged, {1: []}, {})
-    assert [key.name for key in result.created] == ["Bravo, Star of the Show"]
+    result = services.confirm_matchup_import(staged, {1: HeroAnswer()}, {})
+    assert [plan.hero.name for plan in result.created] == ["Bravo, Star of the Show"]
     with get_session(library.engine) as session:
         deck = repo.get_deck(session, matchup_deck)
         found = [m.fabrary_name for m in plans.list_matchups(session, deck)]
     assert found == ["Bravo"]
     again = services.stage_matchup_import(matchup_deck, parsed)
     assert [item.name for item in again.skipped] == ["Bravo"]
-    assert services.matchup_import_view(again, {1: []}, {}).import_count == 0
+    assert services.matchup_import_view(again, {1: HeroAnswer()}, {}).import_count == 0
 
 
 def test_matchup_import_of_another_hero_is_refused(
@@ -1057,7 +1066,7 @@ def _general_ids(deck_id: int, count: int) -> list[str]:
 def _matchup(library: services.Library, deck_id: int, hero: str) -> Matchup:
     with get_session(library.engine) as session:
         deck = repo.get_deck(session, deck_id)
-        found = plans.get_matchup(session, deck, CardKey(hero))
+        found = plans.get_matchup(session, deck, pk(hero))
     assert found is not None
     return found
 
@@ -1090,14 +1099,14 @@ def test_create_matchup_refuses_existing_or_illegal_hero(
 def test_sage_matchup_created_and_resolved(sage_library: services.Library) -> None:
     deck_id = _sage_deck(sage_library)
     services.create_matchup(deck_id, KANO_NAME)
-    services.set_note(deck_id, KANO_NAME, "Block early.")
+    services.set_note(deck_id, pk(KANO_NAME), "Block early.")
     tab = services.matchups_tab(deck_id)
     assert tab is not None
     assert tab.message is None
-    assert [row.hero for row in tab.rows] == [KANO_NAME]
+    assert [row.plan.hero.name for row in tab.rows] == [KANO_NAME]
     assert SCURV_NAME in tab.not_started_names
     assert KANO_NAME not in tab.not_started_names
-    page = services.matchup_page(deck_id, KANO_NAME)
+    page = services.matchup_page(deck_id, pk(KANO_NAME))
     assert page is not None
     assert page.message is None
     assert page.status is MatchupStatus.READY
@@ -1111,7 +1120,7 @@ def test_matchup_page_unknown_hero_on_sage_deck_raises(
 ) -> None:
     deck_id = _sage_deck(sage_library)
     with pytest.raises(plans.MatchupNotFoundError):
-        services.matchup_page(deck_id, KANO_NAME)
+        services.matchup_page(deck_id, pk(KANO_NAME))
 
 
 def test_matchup_page_sage_has_no_fat_deck_option(
@@ -1119,7 +1128,7 @@ def test_matchup_page_sage_has_no_fat_deck_option(
 ) -> None:
     deck_id = _sage_deck(sage_library)
     services.create_matchup(deck_id, KANO_NAME)
-    page = services.matchup_page(deck_id, KANO_NAME)
+    page = services.matchup_page(deck_id, pk(KANO_NAME))
     assert page is not None
     assert not page.fat_deck_option
 
@@ -1128,7 +1137,7 @@ def test_matchup_page_cc_has_fat_deck_option(
     clean_library: services.Library, clean_deck: int
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
-    page = services.matchup_page(clean_deck, BRAVO_NAME)
+    page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
     assert page is not None
     assert page.fat_deck_option
 
@@ -1148,10 +1157,10 @@ def test_living_legend_matchup_can_be_a_fat_deck(
         deck_id = deck.id
     assert deck_id is not None
     services.create_matchup(deck_id, BRAVO_NAME)
-    page = services.matchup_page(deck_id, BRAVO_NAME)
+    page = services.matchup_page(deck_id, pk(BRAVO_NAME))
     assert page is not None
     assert page.fat_deck_option
-    services.set_fat_deck(deck_id, BRAVO_NAME, fat=True)
+    services.set_fat_deck(deck_id, pk(BRAVO_NAME), fat=True)
     assert _matchup(clean_library, deck_id, BRAVO_NAME).fat_deck
 
 
@@ -1159,9 +1168,9 @@ def test_set_fat_deck_refused_for_sage(sage_library: services.Library) -> None:
     deck_id = _sage_deck(sage_library)
     services.create_matchup(deck_id, KANO_NAME)
     with pytest.raises(ValueError, match="Silver Age has no fat-deck matchups"):
-        services.set_fat_deck(deck_id, KANO_NAME, fat=True)
+        services.set_fat_deck(deck_id, pk(KANO_NAME), fat=True)
     assert not _matchup(sage_library, deck_id, KANO_NAME).fat_deck
-    services.set_fat_deck(deck_id, KANO_NAME, fat=False)
+    services.set_fat_deck(deck_id, pk(KANO_NAME), fat=False)
 
 
 def test_matchup_page_shows_illegal_hero_error(
@@ -1170,9 +1179,9 @@ def test_matchup_page_shows_illegal_hero_error(
     clean_deck: int,
 ) -> None:
     services.create_matchup(clean_deck, DORI_NAME)
-    services.set_note(clean_deck, DORI_NAME, "Block early.")
+    services.set_note(clean_deck, pk(DORI_NAME), "Block early.")
     _banned(monkeypatch, clean_library, DORI_NAME, Format.CC)
-    page = services.matchup_page(clean_deck, DORI_NAME)
+    page = services.matchup_page(clean_deck, pk(DORI_NAME))
     assert page is not None
     assert page.status is MatchupStatus.NEEDS_ATTENTION
     assert page.flags is not None
@@ -1188,27 +1197,27 @@ def test_matchup_settings_round_trip(
     library: services.Library, matchup_deck: int
 ) -> None:
     services.create_matchup(matchup_deck, BRAVO_NAME)
-    services.set_matchup_turn_order(matchup_deck, BRAVO_NAME, TurnOrder.FIRST)
-    services.set_note(matchup_deck, BRAVO_NAME, "note")
-    services.set_fat_deck(matchup_deck, BRAVO_NAME, fat=True)
+    services.set_matchup_turn_order(matchup_deck, pk(BRAVO_NAME), TurnOrder.FIRST)
+    services.set_note(matchup_deck, pk(BRAVO_NAME), "note")
+    services.set_fat_deck(matchup_deck, pk(BRAVO_NAME), fat=True)
     found = _matchup(library, matchup_deck, BRAVO_NAME)
     assert (found.turn_order, found.note, found.fat_deck) == (
         TurnOrder.FIRST,
         "note",
         True,
     )
-    services.set_matchup_turn_order(matchup_deck, BRAVO_NAME, None)
-    services.set_fat_deck(matchup_deck, BRAVO_NAME, fat=False)
+    services.set_matchup_turn_order(matchup_deck, pk(BRAVO_NAME), None)
+    services.set_fat_deck(matchup_deck, pk(BRAVO_NAME), fat=False)
     found = _matchup(library, matchup_deck, BRAVO_NAME)
     assert (found.turn_order, found.fat_deck) == (None, False)
     with pytest.raises(plans.MatchupNotFoundError):
-        services.set_note(matchup_deck, "Nobody", "x")
+        services.set_note(matchup_deck, pk("Nobody"), "x")
 
 
 def test_set_note_saves_as_typed(library: services.Library, matchup_deck: int) -> None:
     services.create_matchup(matchup_deck, BRAVO_NAME)
     text = "  line one\n\nline two \n"
-    services.set_note(matchup_deck, BRAVO_NAME, text)
+    services.set_note(matchup_deck, pk(BRAVO_NAME), text)
     assert _matchup(library, matchup_deck, BRAVO_NAME).note == text
 
 
@@ -1217,10 +1226,10 @@ def test_set_rule_enabled_toggles_disabled_set(
 ) -> None:
     (rule_id,) = _general_ids(matchup_deck, 1)
     services.create_matchup(matchup_deck, BRAVO_NAME)
-    services.set_rule_enabled(matchup_deck, BRAVO_NAME, rule_id, enabled=False)
+    services.set_rule_enabled(matchup_deck, pk(BRAVO_NAME), rule_id, enabled=False)
     disabled = _matchup(library, matchup_deck, BRAVO_NAME).disabled_rule_ids
     assert disabled == {rule_id}
-    services.set_rule_enabled(matchup_deck, BRAVO_NAME, rule_id, enabled=True)
+    services.set_rule_enabled(matchup_deck, pk(BRAVO_NAME), rule_id, enabled=True)
     disabled = _matchup(library, matchup_deck, BRAVO_NAME).disabled_rule_ids
     assert disabled == frozenset()
 
@@ -1230,7 +1239,9 @@ def test_set_rule_enabled_unknown_rule(
 ) -> None:
     services.create_matchup(matchup_deck, BRAVO_NAME)
     with pytest.raises(plans.RuleNotFoundError):
-        services.set_rule_enabled(matchup_deck, BRAVO_NAME, MISSING_RULE, enabled=False)
+        services.set_rule_enabled(
+            matchup_deck, pk(BRAVO_NAME), MISSING_RULE, enabled=False
+        )
 
 
 def test_acknowledge_and_withdraw_fingerprint(
@@ -1238,16 +1249,16 @@ def test_acknowledge_and_withdraw_fingerprint(
 ) -> None:
     services.create_matchup(matchup_deck, BRAVO_NAME)
     fingerprint = "a" * 64
-    services.acknowledge(matchup_deck, BRAVO_NAME, fingerprint)
-    services.acknowledge(matchup_deck, BRAVO_NAME, fingerprint)
+    services.acknowledge(matchup_deck, pk(BRAVO_NAME), fingerprint)
+    services.acknowledge(matchup_deck, pk(BRAVO_NAME), fingerprint)
     found = _matchup(library, matchup_deck, BRAVO_NAME)
     assert found.acknowledged_fingerprints == {fingerprint}
-    services.withdraw_acknowledgment(matchup_deck, BRAVO_NAME, fingerprint)
-    services.withdraw_acknowledgment(matchup_deck, BRAVO_NAME, fingerprint)
+    services.withdraw_acknowledgment(matchup_deck, pk(BRAVO_NAME), fingerprint)
+    services.withdraw_acknowledgment(matchup_deck, pk(BRAVO_NAME), fingerprint)
     found = _matchup(library, matchup_deck, BRAVO_NAME)
     assert found.acknowledged_fingerprints == frozenset()
     with pytest.raises(ValueError, match="ingerprint"):
-        services.acknowledge(matchup_deck, BRAVO_NAME, "nope")
+        services.acknowledge(matchup_deck, pk(BRAVO_NAME), "nope")
 
 
 def test_acknowledge_and_withdraw_pair(
@@ -1276,17 +1287,17 @@ def test_delete_matchup_removes_hero_rules(
         _hero_rule(OWN_HERO_RULE, HERO.name),
     )
     services.create_matchup(matchup_deck, BRAVO_NAME)
-    assert services.delete_matchup(matchup_deck, BRAVO_NAME) == BRAVO_NAME
+    services.delete_matchup(matchup_deck, pk(BRAVO_NAME))
     with get_session(library.engine) as session:
         deck = repo.get_deck(session, matchup_deck)
         assert {r.id for r in plans.list_rules(session, deck)} == {
             general,
             OWN_HERO_RULE,
         }
-        assert plans.get_matchup(session, deck, CardKey(BRAVO_NAME)) is None
+        assert plans.get_matchup(session, deck, pk(BRAVO_NAME)) is None
     services.create_matchup(matchup_deck, BRAVO_NAME)
     with pytest.raises(plans.MatchupNotFoundError):
-        services.delete_matchup(matchup_deck, "Nobody")
+        services.delete_matchup(matchup_deck, pk("Nobody"))
 
 
 def test_matchup_delete_impact_counts_hero_rules_and_pairs(
@@ -1304,11 +1315,11 @@ def test_matchup_delete_impact_counts_hero_rules_and_pairs(
     services.acknowledge_pair(matchup_deck, general, HERO_RULE_A)
     services.acknowledge_pair(matchup_deck, HERO_RULE_A, HERO_RULE_B)
     services.acknowledge_pair(matchup_deck, general, OWN_HERO_RULE)
-    assert services.matchup_delete_impact(matchup_deck, BRAVO_NAME) == (
+    assert services.matchup_delete_impact(matchup_deck, pk(BRAVO_NAME)) == (
         services.MatchupDeleteImpact(hero_rules=2, pairs=2)
     )
     with pytest.raises(plans.MatchupNotFoundError):
-        services.matchup_delete_impact(matchup_deck, "Nobody")
+        services.matchup_delete_impact(matchup_deck, pk("Nobody"))
 
 
 def test_matchup_writers_touch_deck(
@@ -1319,7 +1330,7 @@ def test_matchup_writers_touch_deck(
     services.create_matchup(matchup_deck, BRAVO_NAME)
     later = dt.datetime(2030, 1, 1, tzinfo=dt.UTC)
     monkeypatch.setattr(repo, "_now", lambda: later)
-    services.set_note(matchup_deck, BRAVO_NAME, "x")
+    services.set_note(matchup_deck, pk(BRAVO_NAME), "x")
     with get_session(library.engine) as session:
         assert repo.get_deck(session, matchup_deck).modified_at == later
 
@@ -1337,8 +1348,8 @@ def test_matchups_tab_lists_matchups_and_not_started(
     view = services.matchups_tab(clean_deck)
     assert view is not None
     assert view.message is None
-    assert [row.hero for row in view.rows] == [BRAVO_NAME, DORI_NAME]
-    by_hero = {row.hero: row for row in view.rows}
+    assert [row.plan.hero.name for row in view.rows] == [BRAVO_NAME, DORI_NAME]
+    by_hero = {row.plan.hero.name: row for row in view.rows}
     assert by_hero[BRAVO_NAME].status is MatchupStatus.READY
     assert by_hero[DORI_NAME].status is MatchupStatus.NEEDS_ATTENTION
     assert by_hero[DORI_NAME].reasons == ("1 unacknowledged warning",)
@@ -1385,7 +1396,7 @@ def test_matchups_tab_shows_labels(
     ]
     for hero in (BRAVO_NAME, DORI_NAME, "Dash, Inventor"):
         services.create_matchup(deck_id, hero)
-    assert [(row.hero, row.label) for row in _tab(deck_id).rows] == [
+    assert [(row.plan.hero.name, row.label) for row in _tab(deck_id).rows] == [
         ("Dash, Inventor", "Dash, Inventor"),
         (DORI_NAME, "Dorinthea"),
         (BRAVO_NAME, "Showman"),
@@ -1399,14 +1410,14 @@ def test_matchup_page_title_uses_label(
     with get_session(clean_library.engine) as session:
         repo.set_hero_nicknames(session, HeroNicknames({BRAVO_NAME: "Showman"}))
         session.commit()
-    page = services.matchup_page(clean_deck, BRAVO_NAME)
+    page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
     assert page is not None
     assert (page.title, page.hero) == ("Gravy vs. Showman", BRAVO_NAME)
     assert (page.label, page.full_name) == ("Showman", BRAVO_NAME)
     with get_session(clean_library.engine) as session:
         repo.set_hero_nicknames(session, HeroNicknames({BRAVO_NAME: BRAVO_NAME}))
         session.commit()
-    same = services.matchup_page(clean_deck, BRAVO_NAME)
+    same = services.matchup_page(clean_deck, pk(BRAVO_NAME))
     assert same is not None
     assert (same.label, same.full_name) == (BRAVO_NAME, None)
 
@@ -1497,7 +1508,7 @@ def test_create_matchup_for_unreleased_hero(
     services.set_show_unreleased(on=True)
     shown = _tab(deck_id)
     created = [FUTURE_HERO.name, UNDATED_HERO.name]
-    assert [row.hero for row in shown.rows] == created
+    assert [row.plan.hero.name for row in shown.rows] == created
     assert hidden.rows == shown.rows
     listed = {*shown.not_started_names, *(row.hero for row in shown.unreleased)}
     assert not listed & set(created)
@@ -1517,8 +1528,10 @@ def test_matchup_delete_impact_unreleased(
     deck_id = _clean_deck_in(unreleased_library)
     services.create_matchup(deck_id, FUTURE_HERO.name)
     services.create_matchup(deck_id, BRAVO_NAME)
-    assert services.matchup_delete_impact(deck_id, FUTURE_HERO.name).unreleased is True
-    assert services.matchup_delete_impact(deck_id, BRAVO_NAME).unreleased is False
+    assert (
+        services.matchup_delete_impact(deck_id, pk(FUTURE_HERO.name)).unreleased is True
+    )
+    assert services.matchup_delete_impact(deck_id, pk(BRAVO_NAME)).unreleased is False
 
 
 def test_matchups_tab_loadout_choice_needed(
@@ -1561,10 +1574,10 @@ def test_matchups_tab_no_deck_version(
 
 def test_matchup_page_view(clean_library: services.Library, clean_deck: int) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
-    services.set_note(clean_deck, BRAVO_NAME, "Keep the blades")
-    services.set_matchup_turn_order(clean_deck, BRAVO_NAME, TurnOrder.FIRST)
+    services.set_note(clean_deck, pk(BRAVO_NAME), "Keep the blades")
+    services.set_matchup_turn_order(clean_deck, pk(BRAVO_NAME), TurnOrder.FIRST)
     services.set_turn_order_default(clean_deck, TurnOrder.SECOND)
-    page = services.matchup_page(clean_deck, BRAVO_NAME)
+    page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
     assert page is not None
     assert page.title == "Gravy vs. Bravo"
     assert page.status is MatchupStatus.READY
@@ -1582,7 +1595,7 @@ def test_matchup_page_missing_matchup(
     clean_library: services.Library, clean_deck: int
 ) -> None:
     with pytest.raises(plans.MatchupNotFoundError):
-        services.matchup_page(clean_deck, BRAVO_NAME)
+        services.matchup_page(clean_deck, pk(BRAVO_NAME))
 
 
 # --- Hero rules on the matchup page (#20) -----------------------------------------
@@ -1603,16 +1616,16 @@ def _priorities(library: services.Library, deck_id: int) -> dict[str, int]:
 
 
 def _hero_rule_ids(deck_id: int, hero: str) -> list[str]:
-    return [r.rule_id for r in services.matchup_rules(deck_id, hero).hero_rules]
+    return [r.rule_id for r in services.matchup_rules(deck_id, pk(hero)).hero_rules]
 
 
 def test_matchup_rules(library: services.Library, matchup_deck: int) -> None:
     services.create_matchup(matchup_deck, BRAVO_NAME)
     general = _general_ids(matchup_deck, 2)
     services.add_opponent_tag(matchup_deck, "aggro", [BRAVO_NAME])
-    services.save_rule(matchup_deck, _hero_draft("Mine"), None, hero=BRAVO_NAME)
-    services.set_rule_enabled(matchup_deck, BRAVO_NAME, general[0], enabled=False)
-    view = services.matchup_rules(matchup_deck, BRAVO_NAME)
+    services.save_rule(matchup_deck, _hero_draft("Mine"), None, plan=pk(BRAVO_NAME))
+    services.set_rule_enabled(matchup_deck, pk(BRAVO_NAME), general[0], enabled=False)
+    view = services.matchup_rules(matchup_deck, pk(BRAVO_NAME))
     assert [r.title for r in view.hero_rules] == ["Mine"]
     assert [(r.rule_id, r.number, r.enabled) for r in view.general] == [
         (general[0], 1, False),
@@ -1620,7 +1633,7 @@ def test_matchup_rules(library: services.Library, matchup_deck: int) -> None:
     ]
     assert view.general_total == 2
     with pytest.raises(plans.MatchupNotFoundError):
-        services.matchup_rules(matchup_deck, KAYO_NAME)
+        services.matchup_rules(matchup_deck, pk(KAYO_NAME))
 
 
 def test_save_hero_rule_new_goes_last(
@@ -1628,21 +1641,21 @@ def test_save_hero_rule_new_goes_last(
 ) -> None:
     services.create_matchup(matchup_deck, BRAVO_NAME)
     assert (
-        services.save_rule(matchup_deck, _hero_draft("One"), None, hero=BRAVO_NAME)
+        services.save_rule(matchup_deck, _hero_draft("One"), None, plan=pk(BRAVO_NAME))
         == ()
     )
     assert (
-        services.save_rule(matchup_deck, _hero_draft("Two"), None, hero=BRAVO_NAME)
+        services.save_rule(matchup_deck, _hero_draft("Two"), None, plan=pk(BRAVO_NAME))
         == ()
     )
-    view = services.matchup_rules(matchup_deck, BRAVO_NAME)
+    view = services.matchup_rules(matchup_deck, pk(BRAVO_NAME))
     assert [r.title for r in view.hero_rules] == ["One", "Two"]
     stored = services.get_rule(matchup_deck, view.hero_rules[1].rule_id)
     assert stored.hero == CardKey(BRAVO_NAME)
     assert stored.condition is None
     assert stored.priority == 1
     assert services.save_rule(
-        matchup_deck, rule_views.new_draft(), None, hero=BRAVO_NAME
+        matchup_deck, rule_views.new_draft(), None, plan=pk(BRAVO_NAME)
     ) == ("Add at least one action.",)
     assert len(view.hero_rules) == 2
 
@@ -1651,12 +1664,12 @@ def test_save_hero_rule_edit_keeps_priority(
     library: services.Library, matchup_deck: int
 ) -> None:
     services.create_matchup(matchup_deck, BRAVO_NAME)
-    services.save_rule(matchup_deck, _hero_draft("A"), None, hero=BRAVO_NAME)
-    services.save_rule(matchup_deck, _hero_draft("B"), None, hero=BRAVO_NAME)
+    services.save_rule(matchup_deck, _hero_draft("A"), None, plan=pk(BRAVO_NAME))
+    services.save_rule(matchup_deck, _hero_draft("B"), None, plan=pk(BRAVO_NAME))
     first, second = _hero_rule_ids(matchup_deck, BRAVO_NAME)
     stored = services.get_rule(matchup_deck, first)
     edited = dataclasses.replace(rule_views.draft_from_rule(stored), name="A2")
-    assert services.save_rule(matchup_deck, edited, first, hero=BRAVO_NAME) == ()
+    assert services.save_rule(matchup_deck, edited, first, plan=pk(BRAVO_NAME)) == ()
     after = services.get_rule(matchup_deck, first)
     assert (after.id, after.priority, after.name, after.hero) == (
         stored.id,
@@ -1671,13 +1684,15 @@ def test_save_rule_refuses_other_scope(
     library: services.Library, matchup_deck: int
 ) -> None:
     services.create_matchup(matchup_deck, BRAVO_NAME)
-    services.save_rule(matchup_deck, _hero_draft("Mine"), None, hero=BRAVO_NAME)
+    services.save_rule(matchup_deck, _hero_draft("Mine"), None, plan=pk(BRAVO_NAME))
     (mine,) = _hero_rule_ids(matchup_deck, BRAVO_NAME)
     (general,) = _general_ids(matchup_deck, 1)
     draft = tag_rule_draft("x")
     other = "This rule belongs to another scope."
-    assert services.save_rule(matchup_deck, draft, mine, hero=KAYO_NAME) == (other,)
-    assert services.save_rule(matchup_deck, draft, general, hero=BRAVO_NAME) == (other,)
+    assert services.save_rule(matchup_deck, draft, mine, plan=pk(KAYO_NAME)) == (other,)
+    assert services.save_rule(matchup_deck, draft, general, plan=pk(BRAVO_NAME)) == (
+        other,
+    )
     assert services.save_rule(matchup_deck, draft, mine) == (
         "Hero-specific rules are edited on the matchup page.",
     )
@@ -1690,7 +1705,7 @@ def test_move_hero_rule_reorders_only_its_scope(
     services.create_matchup(matchup_deck, BRAVO_NAME)
     general = _general_ids(matchup_deck, 2)
     for name in ("A", "B", "C"):
-        services.save_rule(matchup_deck, _hero_draft(name), None, hero=BRAVO_NAME)
+        services.save_rule(matchup_deck, _hero_draft(name), None, plan=pk(BRAVO_NAME))
     _store(library, matchup_deck, _hero_rule(OWN_HERO_RULE, KAYO_NAME, priority=7))
     a, b, c = _hero_rule_ids(matchup_deck, BRAVO_NAME)
     before = _priorities(library, matchup_deck)
@@ -1711,7 +1726,7 @@ def test_hero_rule_changes_resolved_matchup(
     clean_library: services.Library, clean_deck: int
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
-    page = services.matchup_page(clean_deck, BRAVO_NAME)
+    page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
     assert page is not None
     assert page.result is not None
     assert (page.result.outs, page.result.ins) == ((), ())
@@ -1725,8 +1740,8 @@ def test_hero_rule_changes_resolved_matchup(
         ins=(rule_views.SwapRow(91, in_key, 1),),
     )
     draft = rule_views.replace_action(draft, filled)
-    assert services.save_rule(clean_deck, draft, None, hero=BRAVO_NAME) == ()
-    page = services.matchup_page(clean_deck, BRAVO_NAME)
+    assert services.save_rule(clean_deck, draft, None, plan=pk(BRAVO_NAME)) == ()
+    page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
     assert page is not None
     assert page.result is not None
     assert page.result.outs == ((1, out_key),)
@@ -1826,7 +1841,7 @@ def test_sage_export_view_counts(
 ) -> None:
     deck_id = _sage_deck(sage_library)
     services.create_matchup(deck_id, KANO_NAME)
-    services.set_note(deck_id, KANO_NAME, "Block early.")
+    services.set_note(deck_id, pk(KANO_NAME), "Block early.")
     assert services.export_view(deck_id) == export_views.ExportView(
         "Young", 1, format=Format.SAGE
     )
@@ -1916,7 +1931,7 @@ def test_export_view_of_a_deleted_deck(library: services.Library) -> None:
 @pytest.mark.slow
 def test_export_pdf_renders(clean_library: services.Library, clean_deck: int) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
-    services.set_note(clean_deck, BRAVO_NAME, "Block early.")
+    services.set_note(clean_deck, pk(BRAVO_NAME), "Block early.")
     settings = services.pdf_settings()
     result = services.export_pdf(clean_deck, settings)
     assert result.pdf.startswith(b"%PDF")
@@ -2200,7 +2215,7 @@ def test_tags_and_matchups_tabs_work_with_a_missing_card(
     assert tab is not None
     (row,) = tab.rows
     assert row.status is MatchupStatus.NEEDS_ATTENTION
-    page = services.matchup_page(clean_deck, BRAVO_NAME)
+    page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
     assert page is not None
     assert page.flags is not None
     assert any(str(gone) in flag.message for flag in page.flags.open)
@@ -2229,7 +2244,7 @@ def test_matchups_tab_with_a_hero_gone_from_the_card_data(
     assert dori.status is MatchupStatus.READY
     assert bravo.status is MatchupStatus.NEEDS_ATTENTION
     assert bravo.reasons == ("1 error",)
-    page = services.matchup_page(clean_deck, BRAVO_NAME)
+    page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
     assert page is not None
     assert page.flags is not None
     (flag,) = page.flags.open
@@ -2269,7 +2284,7 @@ def test_matchup_rules_of_a_hero_gone_from_the_card_data(
         plans.save_rule(session, deck, rule)
     session.commit()
     lose_cards(monkeypatch, clean_library, bravo)
-    view = services.matchup_rules(clean_deck, BRAVO_NAME)
+    view = services.matchup_rules(clean_deck, pk(BRAVO_NAME))
     assert [row.rule_id for row in view.hero_rules] == [ids[0]]
     assert [row.rule_id for row in view.general] == [ids[1]]
     assert view.general_total == 2
@@ -2553,9 +2568,9 @@ def test_archived_rows_not_counted(
         session.commit()
     view = services.matchups_tab(clean_deck)
     assert view is not None
-    assert [row.hero for row in view.rows] == [DORI_NAME]
+    assert [row.plan.hero.name for row in view.rows] == [DORI_NAME]
     assert sum(view.counts.values()) == 1
-    assert [row.hero for row in view.archived] == [BRAVO_NAME]
+    assert [row.plan.hero.name for row in view.archived] == [BRAVO_NAME]
     assert view.archived[0].reason == "archived"  # no live reason: legal here
     assert view.suggested == ()  # a suggestion for a hero that isn't open drops
     services.dismiss_matchup_notices(clean_deck)
@@ -2572,13 +2587,13 @@ def test_archived_page_names_why_and_needs_no_attention(
         deck = repo.get_deck(session, clean_deck)
         plans.set_archived(session, deck, CardKey(BRAVO_NAME), archived=True)
         session.commit()
-    page = services.matchup_page(clean_deck, BRAVO_NAME)
+    page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
     assert page is not None
     assert page.status is MatchupStatus.ARCHIVED
     assert page.archived_reason == "archived"
     assert page.reasons == ()
     services.create_matchup(clean_deck, DORI_NAME)
-    live = services.matchup_page(clean_deck, DORI_NAME)
+    live = services.matchup_page(clean_deck, pk(DORI_NAME))
     assert live is not None
     assert live.archived_reason is None
 
@@ -2615,3 +2630,30 @@ def test_create_selected_clears_the_suggestion_but_one_create_does_not(
     after = services.matchups_tab(clean_deck)
     assert after is not None
     assert after.suggested == ()  # Create selected clears the whole suggestion
+
+
+def test_delete_variant_keeps_shared_rules(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    plain, first = pk(BRAVO_NAME), PlanKey(CardKey(BRAVO_NAME), PlanKind.FIRST)
+    assert services.save_rule(clean_deck, _hero_draft("Shared"), None, plan=plain) == ()
+    (shared,) = _hero_ids(clean_deck, plain)
+    services.create_variant(clean_deck, first, [shared])
+    assert services.save_rule(clean_deck, _hero_draft("Own"), None, plan=first) == ()
+    rows = services.matchup_rules(clean_deck, first).hero_rules
+    assert [(r.title, r.enabled, r.shared) for r in rows] == [
+        ("Shared", True, "Also on in: Matchup"),
+        ("Own", True, ""),
+    ]
+    off = services.matchup_rules(clean_deck, plain).hero_rules[1]
+    assert (off.enabled, off.shared) == (False, "On in: Going first")
+    assert services.rule_delete_impact(clean_deck, shared).on_in == (plain, first)
+    impact = services.matchup_delete_impact(clean_deck, first)
+    assert (impact.hero_rules, impact.last) == (1, False)
+    services.delete_matchup(clean_deck, first)
+    assert _hero_ids(clean_deck, plain) == [shared]
+
+
+def _hero_ids(deck_id: int, plan: PlanKey) -> list[str]:
+    return [r.rule_id for r in services.matchup_rules(deck_id, plan).hero_rules]

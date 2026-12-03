@@ -22,10 +22,14 @@ Rules (spec "One-time matchup import from Fabrary", owner decisions):
   change is stored in ``Matchup.import_warnings`` and shows as a WARNING
   (owner decision 7). Only a hero mismatch, unknown cards and lines that are
   neither deck cards nor equipment stop the import.
-* Re-running only fills heroes without a matchup: a PDF matchup whose name a
-  stored matchup came from is skipped (naming its heroes), mapped names
-  whose hero has a matchup are skipped, and questions offer only heroes
-  without one.
+* Several plans per hero (#41): a mapped name is the hero's plain matchup, a
+  question is answered with heroes and the plan each gets (``HeroAnswer``,
+  prefilled by ``suggest_plan``). A built-in variant drops Fabrary's turn
+  order. An imported plan holds exactly its own rule: the hero's other rules
+  are off in it, and its rule is off in the hero's other plans.
+* Re-running only fills free plans: a PDF matchup whose name a stored matchup
+  came from is skipped (naming its heroes), mapped names whose hero has a
+  plain matchup are skipped, and no answer may take a plan that exists.
 
 The stage is plain immutable data holding the deck id; ``confirm`` refuses
 it when the deck's newest version, its loadout choice, its format or the
@@ -36,7 +40,9 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.domain.enums import PlanKind
 from fab_sideboard_companion.domain.loadout import NeedsChoice, derive_default
+from fab_sideboard_companion.domain.matchup import PlanKey, variant_name_problem
 from fab_sideboard_companion.domain.rules import new_rule_id
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.importers import ImportFailedError, build_deck
@@ -47,6 +53,7 @@ from fab_sideboard_companion.importers.fabrary.matchups import (
     MatchupDraft,
     draft_matchup,
     map_matchup_names,
+    suggest_plan,
 )
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.models import decode_choice
@@ -97,8 +104,9 @@ class ReadyMatchup:
 class HeroQuestion:
     """A matchup name that maps to no single hero: pick heroes, or skip it.
 
-    ``preselected`` holds the hero another matchup name reaches too (two
-    matchups on one hero), unless that hero already has a matchup. ``draft``
+    ``preselected`` holds the hero the name suggests (``suggest_plan``; also
+    the hero another name reaches too), unless the suggested plan against it
+    exists; ``kind`` and ``variant_name`` suggest the plan. ``draft``
     is the matchup's hero-agnostic draft (its ``warnings`` mark a matchup
     imported with changes); ``None`` while its loadout question is open.
     """
@@ -107,6 +115,21 @@ class HeroQuestion:
     name: str
     preselected: tuple[CardKey, ...] = ()
     draft: MatchupDraft | None = None
+    kind: PlanKind = PlanKind.PLAIN
+    variant_name: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class HeroAnswer:
+    """The heroes picked for a hero question and the plan each of them gets.
+
+    No heroes skips the matchup.
+    """
+
+    heroes: tuple[CardKey, ...] = ()
+    kind: PlanKind = PlanKind.PLAIN
+    name: str = ""
+    """A custom variant's name."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,8 +165,8 @@ class StagedMatchupImport:
 
     ``matchups`` are the PDF's resolved matchups (PDF order; indexes key
     everything else). ``offered`` are the heroes a hero question may be
-    answered with: legal in the deck's format and without a matchup. The
-    rest is the stale-check snapshot.
+    answered with (legal in the deck's format), ``taken`` the plans the deck
+    already has. The rest is the stale-check snapshot.
     """
 
     deck_id: int
@@ -157,15 +180,19 @@ class StagedMatchupImport:
     loadout_questions: tuple[MatchupLoadoutQuestion, ...]
     skipped: tuple[SkippedMatchup, ...]
     offered: tuple[CardKey, ...]
+    taken: tuple[PlanKey, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
 class MatchupImportResult:
-    """What a confirm wrote: the heroes given a matchup, and what was skipped."""
+    """What a confirm wrote: the matchups created, and what was skipped."""
 
-    created: tuple[CardKey, ...]
+    created: tuple[PlanKey, ...]
     skipped: tuple[SkippedMatchup, ...]
 
+
+type _Slot = tuple[CardKey, PlanKind, str]
+"""``PlanKey.slot``."""
 
 type _Snapshot = tuple[int, tuple[tuple[CardKey, int], ...] | None, Format]
 """The deck's newest version id, stored loadout choice and format."""
@@ -267,7 +294,7 @@ def _skip_imported_names(
     skipped: list[SkippedMatchup] = []
     rest: list[int] = []
     for index, matchup in enumerate(matchups):
-        heroes = sources.get(matchup.name.strip())
+        heroes = list(dict.fromkeys(sources.get(matchup.name.strip(), ())))
         if heroes:
             skipped.append(
                 SkippedMatchup(
@@ -310,16 +337,17 @@ def stage_matchup_import(
     except ImportFailedError as error:
         raise MatchupImportError(error.problems) from error
     stored = plans.list_matchups(session, loaded.deck)
-    taken = {matchup.hero for matchup in stored}
+    taken = {matchup.key.slot for matchup in stored}
     heroes = database.heroes(loaded.deck.format)
     skipped, open_indexes = _skip_imported_names(matchups, stored)
     mapping = map_matchup_names([matchups[i].name for i in open_indexes], heroes)
     mapped = [(open_indexes[j], key) for j, key in mapping.mapped]
     shared = {open_indexes[j]: key for j, key in mapping.shared}
+    present = {index for index, key in mapped if PlanKey(key).slot in taken}
     skipped += [
         SkippedMatchup(index, matchups[index].name, (key,), ALREADY_THERE)
         for index, key in mapped
-        if key in taken
+        if index in present
     ]
     done = {item.index for item in skipped}
     problems: list[str] = []
@@ -340,17 +368,26 @@ def stage_matchup_import(
             draft if isinstance(draft := drafts[index], MatchupDraft) else None,
         )
         for index, key in mapped
-        if key not in taken
+        if index not in present
     ]
-    questions = tuple(
-        HeroQuestion(
-            index,
-            matchups[index].name,
-            () if index not in shared or shared[index] in taken else (shared[index],),
-            draft if isinstance(draft := drafts[index], MatchupDraft) else None,
+    questions = []
+    for index in (open_indexes[j] for j in mapping.unmapped):
+        guess = suggest_plan(matchups[index].name, heroes)
+        hero = shared.get(index, guess.hero)
+        free = (
+            hero is not None and PlanKey(hero, guess.kind, guess.name).slot not in taken
         )
-        for index in (open_indexes[j] for j in mapping.unmapped)
-    )
+        draft = drafts[index]
+        questions.append(
+            HeroQuestion(
+                index,
+                matchups[index].name,
+                (hero,) if hero is not None and free else (),
+                draft if isinstance(draft, MatchupDraft) else None,
+                guess.kind,
+                guess.name,
+            )
+        )
     return StagedMatchupImport(
         deck_id=deck_id,
         version_id=snapshot[0],
@@ -359,14 +396,15 @@ def stage_matchup_import(
         card_db_version=database.version,
         matchups=matchups,
         ready=tuple(ready),
-        hero_questions=questions,
+        hero_questions=tuple(questions),
         loadout_questions=tuple(
             MatchupLoadoutQuestion(index, draft)
             for index, draft in sorted(drafts.items())
             if isinstance(draft, LoadoutQuestion)
         ),
         skipped=tuple(sorted(skipped, key=lambda item: item.index)),
-        offered=tuple(hero.key for hero in heroes if hero.key not in taken),
+        offered=tuple(hero.key for hero in heroes),
+        taken=tuple(matchup.key for matchup in stored),
     )
 
 
@@ -391,7 +429,7 @@ def _check_current(
 
 def _check_answered(
     staged: StagedMatchupImport,
-    answers: Mapping[int, Sequence[CardKey]],
+    answers: Mapping[int, HeroAnswer],
     problems: list[str],
 ) -> None:
     """Every hero question answered, and nothing else."""
@@ -407,52 +445,89 @@ def _check_answered(
     )
 
 
-def _check_picked(
-    name: str, picked: Sequence[CardKey], offered: set[CardKey], taken: set[CardKey]
-) -> list[str]:
-    return [
-        f"matchup {name!r}: {hero} already has a matchup"
-        if hero in taken
-        else f"matchup {name!r}: {hero} is not a hero legal in the deck's format"
-        for hero in picked
-        if hero in taken or hero not in offered
-    ]
-
-
-def _hero_targets(
-    staged: StagedMatchupImport,
-    answers: Mapping[int, Sequence[CardKey]],
-    taken: set[CardKey],
+def _picked(
+    name: str,
+    answer: HeroAnswer,
+    offered: set[CardKey],
+    taken: set[_Slot],
     problems: list[str],
-) -> tuple[dict[int, list[CardKey]], list[SkippedMatchup]]:
-    """Return the heroes each matchup goes to, and the matchups skipped."""
+) -> list[PlanKey]:
+    """Return the plans one answer fills; report what it may not."""
+    if answer.heroes and answer.kind is PlanKind.CUSTOM:
+        problem = variant_name_problem(answer.name)
+        if problem is not None:
+            problems.append(f"matchup {name!r}: {problem}")
+            return []
+    found = []
+    for hero in dict.fromkeys(answer.heroes):
+        custom = answer.name if answer.kind is PlanKind.CUSTOM else ""
+        plan = PlanKey(hero, answer.kind, custom)
+        if plan.slot in taken:
+            problems.append(f"matchup {name!r}: {plan} already has a matchup")
+        elif hero not in offered:
+            problems.append(
+                f"matchup {name!r}: {hero} is not a hero legal in the deck's format"
+            )
+        else:
+            found.append(plan)
+    return found
+
+
+def _plan_targets(
+    staged: StagedMatchupImport,
+    answers: Mapping[int, HeroAnswer],
+    taken: set[_Slot],
+    problems: list[str],
+) -> tuple[dict[int, list[PlanKey]], list[SkippedMatchup]]:
+    """Return the plans each matchup goes to, and the matchups skipped."""
     _check_answered(staged, answers, problems)
     offered = set(staged.offered)
-    targets: dict[int, list[CardKey]] = {}
+    targets: dict[int, list[PlanKey]] = {}
     skipped: list[SkippedMatchup] = []
     for item in staged.ready:
-        if item.hero in taken:  # a matchup was added since the stage
+        plan = PlanKey(item.hero)
+        if plan.slot in taken:  # a matchup was added since the stage
             skipped.append(
                 SkippedMatchup(item.index, item.name, (item.hero,), ALREADY_THERE)
             )
         else:
-            targets[item.index] = [item.hero]
+            targets[item.index] = [plan]
     for question in staged.hero_questions:
-        picked = list(dict.fromkeys(answers.get(question.index, ())))
-        if picked:
-            problems.extend(_check_picked(question.name, picked, offered, taken))
-            targets[question.index] = picked
+        answer = answers.get(question.index, HeroAnswer())
+        if answer.heroes:
+            targets[question.index] = _picked(
+                question.name, answer, offered, taken, problems
+            )
         else:
             skipped.append(
                 SkippedMatchup(question.index, question.name, (), SKIPPED_BY_USER)
             )
-    counts = Counter(hero for heroes in targets.values() for hero in heroes)
+    picked = [plan for found in targets.values() for plan in found]
+    counts = Counter(plan.slot for plan in picked)
+    twice = {plan.slot: plan for plan in picked if counts[plan.slot] > 1}
     problems.extend(
-        f"{hero} is picked for more than one matchup"
-        for hero, count in sorted(counts.items())
-        if count > 1
+        f"{plan} is picked for more than one matchup" for plan in sorted(twice.values())
     )
     return targets, skipped
+
+
+def _write(session: Session, deck: Deck, draft: MatchupDraft, plan: PlanKey) -> None:
+    """Create the imported plan with its rule, on in this plan only."""
+    others = plans.list_hero_rules(session, deck, plan.hero)
+    matchup = draft.matchup(plan.hero)
+    plans.create_matchup(
+        session,
+        deck,
+        matchup.replace(
+            kind=plan.kind,
+            variant_name=plan.name,
+            turn_order=None if plan.built_in else matchup.turn_order,
+            disabled_rule_ids=frozenset(rule.id for rule in others),
+        ),
+    )
+    rule = draft.rule(plan.hero, new_rule_id())
+    if rule is not None:
+        plans.add_hero_rule(session, deck, rule, plan)
 
 
 def confirm_matchup_import(
@@ -460,29 +535,29 @@ def confirm_matchup_import(
     database: CardDatabase,
     staged: StagedMatchupImport,
     *,
-    hero_answers: Mapping[int, Sequence[CardKey]],
+    hero_answers: Mapping[int, HeroAnswer],
     loadout_answers: Mapping[int, LoadoutChoice],
 ) -> MatchupImportResult:
     """Write the staged matchups and their rules; flush, never commit.
 
-    ``hero_answers`` answers every hero question by its index (an empty
-    sequence skips the matchup); ``loadout_answers`` answers the loadout
-    questions of the matchups being imported (the whole chosen loadout, see
-    ``draft_matchup``). A mapped hero that got a matchup since the stage is
-    skipped. Every check runs before the first write.
+    ``hero_answers`` answers every hero question by its index;
+    ``loadout_answers`` answers the loadout questions of the matchups being
+    imported (the whole chosen loadout, see ``draft_matchup``). A mapped hero
+    that got a plain matchup since the stage is skipped. Every check runs before
+    the first write.
 
     Raises:
         StaleMatchupImportError: the deck has a newer version or another
             loadout choice, or ``database`` is another card data version.
-        MatchupImportError: an unanswered or unknown question, a hero picked
-            twice, already holding a matchup or not legal, a loadout answer
-            that does not settle its question.
+        MatchupImportError: an unanswered or unknown question, a plan picked
+            twice or already there, a hero not legal, a variant name that can't
+            be used, a loadout answer that does not settle its question.
 
     """
     loaded = _check_current(session, database, staged)
-    taken = {matchup.hero for matchup in plans.list_matchups(session, loaded.deck)}
+    taken = {m.key.slot for m in plans.list_matchups(session, loaded.deck)}
     problems: list[str] = []
-    targets, skipped = _hero_targets(staged, hero_answers, taken, problems)
+    targets, skipped = _plan_targets(staged, hero_answers, taken, problems)
     asked = {item.index for item in staged.loadout_questions}
     problems.extend(
         f"matchup {index} has no loadout question"
@@ -496,17 +571,14 @@ def confirm_matchup_import(
     )
     if problems:
         raise MatchupImportError(problems)
-    created: list[CardKey] = []
+    created: list[PlanKey] = []
     for index in sorted(targets):
         draft = drafts[index]
         if not isinstance(draft, MatchupDraft):  # checked above
             continue
-        for hero in targets[index]:
-            rule = draft.rule(hero, new_rule_id())
-            if rule is not None:
-                plans.save_rule(session, loaded.deck, rule)
-            plans.create_matchup(session, loaded.deck, draft.matchup(hero))
-            created.append(hero)
+        for plan in targets[index]:
+            _write(session, loaded.deck, draft, plan)
+            created.append(plan)
     return MatchupImportResult(
         created=tuple(created),
         skipped=tuple(sorted((*staged.skipped, *skipped), key=lambda s: s.index)),

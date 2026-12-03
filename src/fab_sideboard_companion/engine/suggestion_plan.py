@@ -2,19 +2,27 @@
 
 ``plan_suggestion`` turns a suggestion of ``engine.suggestions`` into what
 accepting it would store: a new general rule (last in the general order), the
-deck tags (a ``MissingTag`` gets the tag name on its heroes) and, per hero of
-the pattern, the hero rules without the covered swaps (``HeroRewrite``).
+deck tags (a ``MissingTag`` gets the tag name on its heroes) and, per matchup of
+a pattern hero that has the swap, the hero rules without it (``PlanRewrite``).
 ``preview`` resolves every matchup that is not archived as it is now and as it
 would be with the suggestion accepted; ``matchup_with`` builds either choice for
 one matchup. Nothing is stored (``changes.suggestion_apply`` does that).
 
 **Covered swaps.** ``SharedOpponentTag`` and ``MissingTag`` cover the copies of
-their card the hero brings in; ``SharedCardTag`` the cuts of ``cut_tag`` cards
-and the ins of ``add_tag`` cards. All of them leave the hero's enabled concrete
+their card the matchup brings in; ``SharedCardTag`` the cuts of ``cut_tag`` cards
+and the ins of ``add_tag`` cards, in a matchup that has both. All of them leave
+the matchup's enabled concrete
 swaps and add/cuts; an emptied action is dropped, a rule without actions
 deleted. Disabled rules stay.
 
-**Never rewritten** (``blocked``): a pattern hero in which the new rule could not
+**Shared rules.** A rule on in one matchup only is rewritten in place. A rule
+on in several (a hero's plans) keeps its id and content; each rewritten version
+is a copy (``SuggestionPlan.copies``, ids derived from the new rule, the old one
+and the content), on only in the matchups that accept it. The preview resolves
+exactly what apply writes, so an acknowledgment lost with the old id shows as a
+new warning. Pair acknowledgments are extended to the copies.
+
+**Never rewritten** (``blocked``): a pattern matchup in which the new rule could not
 redo a covered swap, because a remaining hero rule (or, for a cut, the ``core``
 lock) protects a covered card. It keeps its rules and gets the new rule switched
 off. A hero missing from the
@@ -23,11 +31,13 @@ card data keeps its rules and is left out.
 **Keeping** a matchup as it is leaves its rules and switches off the new rule,
 and with it every general rule that applies to the hero only under the new tags.
 
-**Surplus** (``PreviewEntry.default_keep``, owner decision on #38): a pattern
-hero whose covered copies differ from the new rule's count is always listed and
-starts on keeping.
+**Default keep** (``PreviewEntry.default_keep``): a pattern matchup whose
+covered copies differ from the new rule's count (surplus, owner decision on #38)
+is always listed and starts on keeping, and so does a plan of a pattern hero
+without the swap (owner decision on #41).
 """
 
+import uuid
 from collections import Counter
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, assert_never
@@ -41,6 +51,7 @@ from fab_sideboard_companion.domain.rules import (
     ConcreteSwap,
     Condition,
     Rule,
+    RulePair,
     TagSwap,
 )
 from fab_sideboard_companion.domain.tags import TURN_ORDER_TAGS, opponent_tag_name
@@ -54,7 +65,9 @@ from fab_sideboard_companion.engine.suggestions import (
     SharedCardTag,
     SharedOpponentTag,
     Swaps,
-    hero_swaps,
+    hero_ins,
+    hero_plan_swaps,
+    plan_swaps,
     suggest_rules,
 )
 from fab_sideboard_companion.engine.tags import inferred_tags
@@ -65,7 +78,7 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import CardKey
-    from fab_sideboard_companion.domain.matchup import Matchup
+    from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
     from fab_sideboard_companion.domain.rules import Action
     from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.engine.deck_resolution import (
@@ -76,14 +89,17 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
-class HeroRewrite:
-    """What accepting does to one pattern hero's rules."""
+class PlanRewrite:
+    """What accepting does to one pattern matchup's rules."""
 
-    hero: CardKey
+    plan: PlanKey
     changed: tuple[Rule, ...] = ()
-    """Hero rules without the covered swaps."""
+    """Rules of this matchup only, without the covered swaps."""
     deleted: tuple[str, ...] = ()
-    """Ids of hero rules left without an action."""
+    """Ids of rules of this matchup only that are left without an action."""
+    moved: tuple[tuple[str, str | None], ...] = ()
+    """Shared rules switched off here, each with the copy switched on instead
+    (``None``: nothing of it is left)."""
     surplus: bool = False
     """The covered copies differ from the new rule's count."""
     blocked: bool = False
@@ -101,15 +117,24 @@ class SuggestionPlan:
     """The new general rule."""
     tags: DeckTags
     """The deck tags with the new opponent tags (as stored, rankings unsynced)."""
-    rewrites: tuple[HeroRewrite, ...]
-    """One per pattern hero in the card data, sorted by hero."""
+    rewrites: tuple[PlanRewrite, ...]
+    """One per matchup with the swap against a pattern hero in the card data,
+    sorted."""
+    copies: tuple[tuple[str, Rule], ...] = ()
+    """``(original id, copy)`` of the rewritten versions of shared rules."""
+    pair_acks: frozenset[RulePair] = frozenset()
+    """The deck's pair acknowledgments, extended to the copies."""
+
+    def rewrite_of(self, plan: PlanKey) -> PlanRewrite | None:
+        """Return the rewrite of the matchup ``plan``, if it has one."""
+        return next((r for r in self.rewrites if r.plan == plan), None)
 
 
 @dataclass(frozen=True)
 class PreviewEntry:
     """A matchup the suggestion would change, before and after accepting."""
 
-    hero: CardKey
+    plan: PlanKey
     in_pattern: bool
     before: MatchupResult
     after: MatchupResult
@@ -123,11 +148,11 @@ class Preview:
     plan: SuggestionPlan
     entries: tuple[PreviewEntry, ...]
     """Matchups whose deck or loadout would change or that would gain an open
-    flag, and every surplus one; sorted by hero."""
-    unchanged: tuple[CardKey, ...]
-    """Pattern heroes rewritten with no such change."""
-    blocked: tuple[CardKey, ...]
-    """Pattern heroes never rewritten."""
+    flag, and every surplus one; sorted."""
+    unchanged: tuple[PlanKey, ...]
+    """Pattern matchups rewritten with no such change."""
+    blocked: tuple[PlanKey, ...]
+    """Pattern matchups never rewritten."""
 
 
 def deck_card_tags(
@@ -152,14 +177,14 @@ def _covered(
     suggestion: Suggestion,
     swaps: Swaps,
     card_tags: Mapping[CardKey, frozenset[str]],
-) -> tuple[Counter[CardKey], Counter[CardKey]]:
-    """Return the hero's covered ``(outs, ins)``."""
+) -> tuple[Counter[CardKey], Counter[CardKey]] | None:
+    """Return the matchup's covered ``(outs, ins)``, ``None`` without the swap."""
     match suggestion:
         case SharedOpponentTag() | MissingTag():
             card = suggestion.card
-            return Counter(), Counter(
-                {card: swaps.ins[card]} if swaps.ins[card] else {}
-            )
+            if not swaps.ins[card]:
+                return None
+            return Counter(), Counter({card: swaps.ins[card]})
         case SharedCardTag():
             outs = Counter(
                 {
@@ -175,17 +200,18 @@ def _covered(
                     if suggestion.add_tag in card_tags.get(k, frozenset())
                 }
             )
-            return outs, ins
+            return (outs, ins) if outs and ins else None
         case _:
             assert_never(suggestion)
 
 
 def _new_action(
-    suggestion: Suggestion, swaps: Mapping[CardKey, Swaps]
+    suggestion: Suggestion, swaps: Mapping[PlanKey, Swaps]
 ) -> ConcreteSwap | TagSwap:
     if isinstance(suggestion, MissingTag):
         card = suggestion.card
-        count = min(swaps[hero].ins[card] for hero in suggestion.heroes)
+        heroes = hero_plan_swaps(swaps)
+        count = min(hero_ins(heroes[hero])[card] for hero in suggestion.heroes)
         return ConcreteSwap.of(ins={card: min(count, MAX_COUNT)})
     return suggestion.action
 
@@ -224,7 +250,7 @@ def _rewrite(
     rule: Rule,
     tags: DeckTags,
     covered: tuple[Counter[CardKey], Counter[CardKey]],
-) -> HeroRewrite:
+) -> PlanRewrite:
     outs, ins = covered
     changed: list[Rule] = []
     deleted: list[str] = []
@@ -246,8 +272,8 @@ def _rewrite(
     blocked = bool(protected.cuts & outs.keys() or protected.adds & ins.keys())
     surplus = _is_surplus(_as_new(rule.actions[0]), outs, ins)
     if blocked:
-        return HeroRewrite(matchup.hero, surplus=surplus, blocked=True)
-    return HeroRewrite(matchup.hero, tuple(changed), tuple(deleted), surplus)
+        return PlanRewrite(matchup.key, surplus=surplus, blocked=True)
+    return PlanRewrite(matchup.key, tuple(changed), tuple(deleted), surplus=surplus)
 
 
 def _as_new(action: Action) -> ConcreteSwap | TagSwap:
@@ -292,7 +318,7 @@ def plan_suggestion(
     if name is not None:
         for hero in suggestion.heroes:
             tags = tags.add_opponent_tag(hero, name)
-    swaps = hero_swaps(inputs.rules, inputs.matchups)
+    swaps = plan_swaps(inputs.rules, inputs.matchups)
     action = _new_action(suggestion, swaps)
     condition = (
         Condition(opponent_tags=frozenset({name or ""}))
@@ -309,19 +335,76 @@ def plan_suggestion(
     )
     card_tags = deck_card_tags(inputs, cards)
     synced = sync_tags(tags, inputs.decklist, cards)
-    matchups = {m.hero: m for m in inputs.matchups}
+    matchups = {m.key: m for m in inputs.matchups}
     rewrites = tuple(
-        _rewrite(
-            inputs,
-            matchups[hero],
-            rule,
-            synced,
-            _covered(suggestion, swaps[hero], card_tags),
-        )
-        for hero in sorted(suggestion.heroes)
-        if hero in cards
+        _rewrite(inputs, matchups[key], rule, synced, covered)
+        for key in sorted(swaps)
+        if key.hero in suggestion.heroes
+        and key.hero in cards
+        and (covered := _covered(suggestion, swaps[key], card_tags)) is not None
     )
-    return SuggestionPlan(suggestion, name, rule, tags, rewrites)
+    rewrites, copies = _split_shared(inputs, rule, rewrites)
+    return SuggestionPlan(
+        suggestion,
+        name,
+        rule,
+        tags,
+        rewrites,
+        copies,
+        _extended_acks(inputs.pair_acks, copies),
+    )
+
+
+def _copy_of(new: Rule, old: Rule) -> Rule:
+    """Return ``old``, a rewritten shared rule, under its derived copy id."""
+    seed = f"{new.id}|{old.replace(id=new.id).to_json()}"
+    return old.replace(id=str(uuid.uuid5(uuid.UUID(old.id), seed)))
+
+
+def _split_shared(
+    inputs: DeckInputs, new: Rule, rewrites: tuple[PlanRewrite, ...]
+) -> tuple[tuple[PlanRewrite, ...], tuple[tuple[str, Rule], ...]]:
+    """Turn the rewrites of rules on in several matchups into moves to copies."""
+    shared = {
+        rule.id
+        for rule in inputs.rules
+        if rule.hero is not None
+        and sum(m.is_enabled(rule) for m in inputs.hero_plans(rule.hero)) > 1
+    }
+    copies: dict[str, tuple[str, Rule]] = {}
+    split = []
+    for rewrite in rewrites:
+        moved: list[tuple[str, str | None]] = []
+        for rule in rewrite.changed:
+            if rule.id in shared:
+                copy = _copy_of(new, rule)
+                copies[copy.id] = (rule.id, copy)
+                moved.append((rule.id, copy.id))
+        moved += [(rule_id, None) for rule_id in rewrite.deleted if rule_id in shared]
+        split.append(
+            replace(
+                rewrite,
+                changed=tuple(r for r in rewrite.changed if r.id not in shared),
+                deleted=tuple(i for i in rewrite.deleted if i not in shared),
+                moved=tuple(sorted(moved, key=lambda pair: pair[0])),
+            )
+        )
+    return tuple(split), tuple(copies[key] for key in sorted(copies))
+
+
+def _extended_acks(
+    acks: frozenset[RulePair], copies: tuple[tuple[str, Rule], ...]
+) -> frozenset[RulePair]:
+    """Return ``acks`` plus the same pairs between the rules' copies."""
+    versions: dict[str, list[str]] = {}
+    for origin, copy in copies:
+        versions.setdefault(origin, [origin]).append(copy.id)
+    return acks | {
+        RulePair.of(first, second)
+        for pair in acks
+        for first in versions.get(pair.first, [pair.first])
+        for second in versions.get(pair.second, [pair.second])
+    }
 
 
 def _newly_matching(
@@ -353,19 +436,27 @@ def matchup_with(
 
     ``keep`` keeps the matchup as it is: the new rule (and every newly matching
     one) is switched off and its hero rules stay. Otherwise the hero rules are
-    rewritten (a blocked hero is always kept).
+    rewritten (a blocked matchup is always kept). Copies of shared rules are
+    off except the ones this matchup moves to.
     """
-    rewrite = next((r for r in plan.rewrites if r.hero == matchup.hero), None)
+    rewrite = plan.rewrite_of(matchup.key)
     rules = (*inputs.rules, plan.rule)
+    off = {copy.id for _, copy in plan.copies if copy.hero == matchup.hero}
     if keep or (rewrite is not None and rewrite.blocked):
-        off = {plan.rule.id} | _newly_matching(inputs, plan, matchup, cards)
-        matchup = matchup.replace(disabled_rule_ids=matchup.disabled_rule_ids | off)
+        off |= {plan.rule.id} | _newly_matching(inputs, plan, matchup, cards)
     elif rewrite is not None:
         changed = {r.id: r for r in rewrite.changed}
         rules = tuple(
             changed.get(r.id, r) for r in rules if r.id not in rewrite.deleted
         )
-    return replace(inputs, tags=plan.tags, rules=rules), matchup
+        off |= {old for old, _ in rewrite.moved}
+        off -= {new for _, new in rewrite.moved if new is not None}
+    matchup = matchup.replace(disabled_rule_ids=matchup.disabled_rule_ids | off)
+    rules = (*rules, *(copy for _, copy in plan.copies))
+    return (
+        replace(inputs, tags=plan.tags, rules=rules, pair_acks=plan.pair_acks),
+        matchup,
+    )
 
 
 def _differs(before: MatchupResult, after: MatchupResult) -> bool:
@@ -388,25 +479,32 @@ def preview(
         UnknownCardError: a decklist card is missing from ``cards``.
 
     """
-    rewrites = {r.hero: r for r in plan.rewrites}
+    heroes = {r.plan.hero for r in plan.rewrites}
     entries: list[PreviewEntry] = []
-    unchanged: list[CardKey] = []
-    blocked: list[CardKey] = []
-    for matchup in sorted(inputs.matchups, key=lambda m: m.hero):
+    unchanged: list[PlanKey] = []
+    blocked: list[PlanKey] = []
+    for matchup in sorted(inputs.matchups, key=lambda m: m.key):
         if matchup.archived:
             continue
-        rewrite = rewrites.get(matchup.hero)
+        rewrite = plan.rewrite_of(matchup.key)
         if rewrite is not None and rewrite.blocked:
-            blocked.append(matchup.hero)
+            blocked.append(matchup.key)
             continue
         before = resolve_deck_matchup(inputs, matchup, cards, today=today)
         new_inputs, new = matchup_with(inputs, plan, matchup, cards, keep=False)
         after = resolve_deck_matchup(new_inputs, new, cards, today=today)
         surplus = rewrite is not None and rewrite.surplus
         if surplus or _differs(before, after):
+            sibling = rewrite is None and matchup.hero in heroes
             entries.append(
-                PreviewEntry(matchup.hero, rewrite is not None, before, after, surplus)
+                PreviewEntry(
+                    matchup.key,
+                    rewrite is not None,
+                    before,
+                    after,
+                    surplus or sibling,
+                )
             )
         elif rewrite is not None:
-            unchanged.append(matchup.hero)
+            unchanged.append(matchup.key)
     return Preview(plan, tuple(entries), tuple(unchanged), tuple(blocked))

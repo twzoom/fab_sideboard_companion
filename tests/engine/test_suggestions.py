@@ -1,7 +1,7 @@
 """Tests for rule suggestions from observed patterns (#37)."""
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.domain.enums import Pitch, PlanKind
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
@@ -228,3 +228,31 @@ def test_add_cut_counts_as_swap() -> None:
     found = suggest_rules(rules, _matchups(H1, H2), tags, CARD_TAGS)
     assert [s.card for s in found if isinstance(s, SharedOpponentTag)] == [IN]
     assert [s.cut_tag for s in found if isinstance(s, SharedCardTag)] == ["slow"]
+
+
+def test_plans_count_hero_once() -> None:
+    rules = [_hero_rule(h, {IN: 2}, {OUT1: 1}) for h in (H1, H2, H3)]
+    tags = _tags(arcane_heavy=[H1, H2, H3])
+    first = Matchup(hero=H1, kind=PlanKind.FIRST)
+    one = suggest_rules(rules, [*_matchups(H1), first], tags, CARD_TAGS)
+    assert not [s for s in one if isinstance(s, SharedOpponentTag)]
+    found = suggest_rules(rules, [*_matchups(H1, H2, H3), first], tags, CARD_TAGS)
+    (shared,) = (s for s in found if isinstance(s, SharedOpponentTag))
+    assert shared.heroes == (H1, H2, H3)
+
+
+def test_card_tag_within_one_plan() -> None:
+    cut = _hero_rule(H1, {}, {OUT1: 1})
+    add = _hero_rule(H1, {IN: 1}, {})
+    others = [_hero_rule(h, {IN: 1}, {OUT1: 1}) for h in (H2, H3)]
+    tags = _tags(aggro=[H1, H2, H3])
+    split = [
+        Matchup(hero=H1, disabled_rule_ids=frozenset({add.id})),
+        Matchup(hero=H1, kind=PlanKind.FIRST, disabled_rule_ids=frozenset({cut.id})),
+        *_matchups(H2, H3),
+    ]
+    rules = [cut, add, *others]
+    found = suggest_rules(rules, split, tags, CARD_TAGS)
+    assert not [s for s in found if isinstance(s, SharedCardTag)]
+    whole = suggest_rules(rules, _matchups(H1, H2, H3), tags, CARD_TAGS)
+    assert [s.heroes for s in whole if isinstance(s, SharedCardTag)] == [(H1, H2, H3)]

@@ -8,7 +8,13 @@ import pytest
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import EquipZone, Format, Pitch, TurnOrder
+from fab_sideboard_companion.domain.enums import (
+    EquipZone,
+    Format,
+    Pitch,
+    PlanKind,
+    TurnOrder,
+)
 from fab_sideboard_companion.domain.loadout import DerivedLoadout, derive_default
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import (
@@ -32,6 +38,7 @@ from fab_sideboard_companion.importers.fabrary.matchups import (
     draft_matchup,
     map_matchup_names,
     rule_name,
+    suggest_plan,
 )
 from fab_sideboard_companion.importers.fabrary.pdf import (
     ChangeAction,
@@ -619,3 +626,33 @@ def test_deck1_matchups_drafted(
         ]
         expected = [ZoneChange(zone=EquipZone.LEGS, item=footsteps)]
         assert legs == (expected if name in {"Dash IO", "Vynnset"} else []), name
+
+
+@pytest.mark.parametrize(
+    ("name", "kind", "variant"),
+    [
+        ("Dorinthea", PlanKind.PLAIN, ""),
+        ("Dorinthea Ironsong - Matchup", PlanKind.PLAIN, ""),
+        ("Dorinthea First", PlanKind.FIRST, ""),
+        ("dorinthea (going 1st)", PlanKind.CUSTOM, "going 1st"),
+        ("Dorinthea: 1st", PlanKind.FIRST, ""),
+        ("Dorinthea 2nd", PlanKind.SECOND, ""),
+        ("Dorinthea \N{EN DASH} Go Second", PlanKind.SECOND, ""),
+        ("Dorinthea [fatigue build]", PlanKind.CUSTOM, "fatigue build"),
+        ("Dorinthea (a) (b)", PlanKind.CUSTOM, "(a) (b)"),
+        ("Dorinthea " + "y" * 60, PlanKind.CUSTOM, "y" * 40),
+    ],
+)
+def test_suggest_plan(name: str, kind: PlanKind, variant: str) -> None:
+    guess = suggest_plan(name, HEROES)
+    assert (guess.hero, guess.kind, guess.name) == (
+        key("Dorinthea Ironsong"),
+        kind,
+        variant,
+    )
+
+
+@pytest.mark.parametrize("name", ["Aggro", "Dorintheas", "Arakni first", ""])
+def test_suggest_plan_without_a_hero(name: str) -> None:
+    guess = suggest_plan(name, HEROES)
+    assert (guess.hero, guess.kind, guess.name) == (None, PlanKind.PLAIN, "")

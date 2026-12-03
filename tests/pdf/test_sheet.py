@@ -11,6 +11,7 @@ from fab_sideboard_companion.domain.enums import (
     Format,
     MatchupStatus,
     Pitch,
+    PlanKind,
     TurnOrder,
 )
 from fab_sideboard_companion.domain.hero_names import HeroNamer, HeroNicknames
@@ -426,3 +427,24 @@ def test_turn_order_from_tag(cards: CardDatabase) -> None:
     assert tagged.turn_order is TurnOrder.FIRST
     own = result(Matchup(hero=HERO, turn_order=TurnOrder.SECOND), tags=tags)
     assert sheet(own, cards, TurnOrder.FIRST).turn_order is TurnOrder.SECOND
+
+
+def test_variant_sheets(cards: CardDatabase) -> None:
+    found = [
+        result(Matchup(hero=HERO, kind=PlanKind.CUSTOM, variant_name="Fatigue")),
+        result(Matchup(hero=HERO, kind=PlanKind.FIRST)),
+        result(Matchup(hero=HERO)),
+    ]
+    sheets = build_sheets(
+        found, fmt=Format.CC, deck_default=TurnOrder.SECOND, cards=cards
+    )
+    assert [(s.hero, s.preference) for s in sheets] == [
+        (HERO.name, False),
+        (f"{HERO.name} — Going first", True),
+        (f"{HERO.name} — Fatigue", False),
+    ]
+    assert {s.turn_order for s in sheets} == {TurnOrder.SECOND}
+    gone = CardDatabase({})
+    assert left_out(found, fmt=Format.CC, cards=gone) == (
+        LeftOut(HERO.name, left_out(found[:1], fmt=Format.CC, cards=gone)[0].reason),
+    )

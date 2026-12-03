@@ -22,7 +22,7 @@ from fab_sideboard_companion.ui.screens.common import alert, label, plain
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.ui.review_views import (
         BreakView,
         CauseView,
@@ -44,9 +44,9 @@ def _saved(action: Callable[..., object], *args: object) -> None:
         state.put(state.CHANGE_REVIEW_ERROR, str(error))
 
 
-def _choose_row(deck_id: int, ref: str, hero: CardKey, key: str) -> None:
+def _choose_row(deck_id: int, ref: str, plan: PlanKey, key: str) -> None:
     chosen = Choice(st.session_state[key])
-    _saved(services.choose_matchup, deck_id, ref, hero, chosen)
+    _saved(services.choose_matchup, deck_id, ref, plan, chosen)
 
 
 def _choose_all(deck_id: int, ref: str, choice: Choice) -> None:
@@ -74,7 +74,7 @@ def _fix_key(found: BreakView) -> str:
 
 
 def _row_key(ref: str, row: MatchupRow) -> str:
-    return f"cr_m_{ref}_{row.hero}"
+    return f"cr_m_{ref}_{row.plan}"
 
 
 def _draw_break(deck_id: int, found: BreakView) -> None:
@@ -114,7 +114,7 @@ def _draw_row(deck_id: int, cause: CauseView, row: MatchupRow) -> None:
             label_visibility="collapsed",
             format_func=lambda value: CHOICE_TITLES[Choice(value)],
             on_change=_choose_row,
-            args=(deck_id, cause.ref, row.hero, key),
+            args=(deck_id, cause.ref, row.plan, key),
         )
         if row.follow_only:
             st.caption(

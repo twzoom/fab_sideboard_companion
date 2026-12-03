@@ -35,6 +35,7 @@ from fab_sideboard_companion.domain.rules import (
 from fab_sideboard_companion.domain.tags import CORE, TURN_ORDER_TAGS
 from fab_sideboard_companion.engine.matching import applies, rule_label
 from fab_sideboard_companion.ui import tag_views
+from fab_sideboard_companion.ui.markup import label
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Sequence
@@ -44,6 +45,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card, CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
+    from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.domain.rules import Action
     from fab_sideboard_companion.domain.tags import DeckTags
 
@@ -422,8 +424,13 @@ class EditorState:
     draft: RuleDraft
     counter: int
     errors: tuple[str, ...] = ()
-    hero: str | None = None
-    """The hero name of a hero-rule editor (matchup page); ``None`` on the Rules tab."""
+    plan: PlanKey | None = None
+    """The plan of a hero-rule editor (matchup page); ``None`` on the Rules tab."""
+
+    @property
+    def hero(self) -> str | None:
+        """The hero name of a hero-rule editor."""
+        return None if self.plan is None else self.plan.hero.name
 
 
 def impact_text(matchups: Sequence[str], pairs: int) -> str:
@@ -441,9 +448,24 @@ def impact_text(matchups: Sequence[str], pairs: int) -> str:
     return sentence + ". This can't be undone."
 
 
-def hero_impact_text(pairs: int) -> str:
-    """Return the delete dialog's sentence for a rule of one hero's matchup."""
-    sentence = "It is removed from this matchup"
+def plan_names(plans: Iterable[PlanKey]) -> str:
+    """Return the plans of one hero by variant name, "Matchup" for the plain one."""
+    return ", ".join(plan.suffix or "Matchup" for plan in plans)
+
+
+def hero_impact_text(pairs: int, on_in: Sequence[PlanKey] | None = None) -> str:
+    """Return the delete dialog's sentence for a rule of one hero's matchup.
+
+    ``on_in`` are the plans that have the rule on, ``None`` for a hero with a
+    single plain matchup.
+    """
+    if on_in is None:
+        sentence = "It is removed from this matchup"
+    elif on_in:
+        names = label(plan_names(on_in))
+        sentence = f"It is removed from every plan against the hero (on in: {names})"
+    else:
+        sentence = "It is removed from every plan against the hero (on in none)"
     if pairs:
         what = (
             "1 acknowledged stacking warning goes"

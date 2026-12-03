@@ -245,7 +245,7 @@ def test_check_constraints_at_head_match_the_models(tmp_path: Path) -> None:
     for table in ("roletagrow", "corecardrow"):
         assert len(expected[table]) == 1  # pitch
     assert len(expected["rankingrow"]) == 2  # position, pitch
-    assert len(expected["matchuprow"]) == 1  # turn order
+    assert len(expected["matchuprow"]) == 2  # turn order, plan kind
     assert len(expected["pairackrow"]) == 1  # pair order
     assert len(expected["importwarningrow"]) == 1  # position
     assert len(expected["stattagrow"]) == 1  # position
@@ -291,6 +291,9 @@ def test_migration_constraint_names_do_not_use_the_live_convention(
         "ck_pendingfixrow_fix",
         "ck_pendingfixrow_card_pitch",
         "ck_pendingfixrow_replacement_pitch",
+        "ck_matchuprow_kind",
+        "ck_pendingchoicerow_kind",
+        "ck_newcarddismissalrow_kind",
     }
 
 
@@ -1094,8 +1097,9 @@ def test_0011_adds_the_review_tables_and_the_archive_flag(tmp_path: Path) -> Non
             "INSERT INTO matchuprow (deck_id, hero_name, note, fat_deck)"
             " VALUES (1, 'New', '', 0)"
         )
-    later = [d for d in _autogen_diff(db.get_engine(target)) if d[0] != "add_table"]
-    assert later == []  # only the later table (0012) is missing
+    later = {d[0] for d in _autogen_diff(db.get_engine(target))}
+    # Only what 0012 and 0014 add is missing.
+    assert later <= {"add_table", "add_column", "add_constraint", "remove_constraint"}
     db.dispose_engines()
     command.downgrade(config, "0010")
     assert "archived" not in _columns(target, "matchuprow")
@@ -1105,4 +1109,39 @@ def test_0011_adds_the_review_tables_and_the_archive_flag(tmp_path: Path) -> Non
         _rows(target, "SELECT id, deck_id, hero_name, note FROM matchuprow") == before
     )
     assert [_count(target, table) for table in _CHILD_TABLES] == [1, 1, 1]
+    db.dispose_engines()
+
+
+def test_variants_upgrade_keeps_matchups_and_child_rows(tmp_path: Path) -> None:
+    target = tmp_path / "variants.db"
+    _matchups_at_0008(target)
+    config = db.alembic_config(target)
+    command.upgrade(config, "0013")
+    query = "SELECT id, deck_id, hero_name, note FROM matchuprow ORDER BY id"
+    before = _rows(target, query)
+    command.upgrade(config, "0014")
+    assert _rows(target, query) == before
+    assert set(_rows(target, "SELECT kind, variant_name FROM matchuprow")) == {
+        ("plain", "")
+    }
+    assert [_count(target, table) for table in _CHILD_TABLES] == [1, 1, 1]
+    db.dispose_engines()
+    command.downgrade(config, "0013")
+    assert _rows(target, query) == before
+    assert "kind" not in _columns(target, "matchuprow")
+    assert [_count(target, table) for table in _CHILD_TABLES] == [1, 1, 1]
+    db.dispose_engines()
+
+
+def test_variants_downgrade_refused_while_one_exists(tmp_path: Path) -> None:
+    target = tmp_path / "variants_down.db"
+    _matchups_at_0008(target)
+    config = db.alembic_config(target)
+    command.upgrade(config, "0014")
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute("UPDATE matchuprow SET kind = 'first' WHERE id = 1")
+        connection.commit()
+    with pytest.raises(RuntimeError, match="variants"):
+        command.downgrade(config, "0013")
+    assert "kind" in _columns(target, "matchuprow")
     db.dispose_engines()

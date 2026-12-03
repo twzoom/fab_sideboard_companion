@@ -7,7 +7,7 @@ from sqlmodel import select
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, Pitch
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.store import new_cards, plan_copy, plans, repo
 from fab_sideboard_companion.store.models import NewCardDismissalRow, NewCardRow
 from tests.factories import SIDE_FILLERS, SPARE_HEAD, clean_card_db, clean_decklist
@@ -53,24 +53,24 @@ def test_add_list_delete(session: Session, db: CardDatabase) -> None:
     assert [n.key for n in new_cards.list_new_cards(session, deck)] == [SPARE_HEAD]
 
 
-def test_dismiss_for_hero(session: Session, db: CardDatabase) -> None:
+def test_dismiss_for_plan(session: Session, db: CardDatabase) -> None:
     deck = make_deck(session, db)
     plans.create_matchup(session, deck, Matchup(hero=BRAVO))
     new_cards.add_new_cards(session, deck, [CARD])
 
-    new_cards.dismiss_for_hero(session, deck, CARD, BRAVO)
-    new_cards.dismiss_for_hero(session, deck, CARD, BRAVO)
+    new_cards.dismiss_for_plan(session, deck, CARD, PlanKey(BRAVO))
+    new_cards.dismiss_for_plan(session, deck, CARD, PlanKey(BRAVO))
 
     (found,) = new_cards.list_new_cards(session, deck)
-    assert found.dismissed == {BRAVO}
+    assert found.dismissed == {PlanKey(BRAVO)}
 
 
 def test_dismiss_without_matchup(session: Session, db: CardDatabase) -> None:
     deck = make_deck(session, db)
     new_cards.add_new_cards(session, deck, [CARD])
 
-    new_cards.dismiss_for_hero(session, deck, CARD, BRAVO)
-    new_cards.dismiss_for_hero(session, deck, SPARE_HEAD, BRAVO)
+    new_cards.dismiss_for_plan(session, deck, CARD, PlanKey(BRAVO))
+    new_cards.dismiss_for_plan(session, deck, SPARE_HEAD, PlanKey(BRAVO))
 
     assert new_cards.list_new_cards(session, deck) == [new_cards.NewCard(CARD)]
 
@@ -82,19 +82,19 @@ def test_deleting_a_matchup_forgets_its_dismissals(
     new_cards.add_new_cards(session, deck, [CARD])
     for hero in (BRAVO, DORI):
         plans.create_matchup(session, deck, Matchup(hero=hero))
-        new_cards.dismiss_for_hero(session, deck, CARD, hero)
+        new_cards.dismiss_for_plan(session, deck, CARD, PlanKey(hero))
 
-    plans.delete_matchup(session, deck, BRAVO)
+    plans.delete_matchup(session, deck, PlanKey(BRAVO))
 
     (found,) = new_cards.list_new_cards(session, deck)
-    assert found.dismissed == {DORI}
+    assert found.dismissed == {PlanKey(DORI)}
 
 
 def test_rows_cascade(session: Session, db: CardDatabase) -> None:
     deck = make_deck(session, db)
     plans.create_matchup(session, deck, Matchup(hero=BRAVO))
     new_cards.add_new_cards(session, deck, [CARD])
-    new_cards.dismiss_for_hero(session, deck, CARD, BRAVO)
+    new_cards.dismiss_for_plan(session, deck, CARD, PlanKey(BRAVO))
 
     repo.delete_deck(session, deck)
 

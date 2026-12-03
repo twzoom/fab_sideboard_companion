@@ -3,17 +3,26 @@
 Those are in the "Not started" list (released heroes) and the "Unreleased" list
 (drawn only when the view has unreleased heroes).
 
-Keys: ``mlist_export``, ``mlist_open_<hero>``, ``mlist_create_<hero>``,
-``mlist_filter``; the new sideboard card box is ``screens/new_cards.py``.
+Keys: ``mlist_export``, ``mlist_open_<plan>``, ``mlist_create_<hero>``,
+``mlist_variant_<hero>``, ``mlist_filter``; ``<plan>`` is ``str(PlanKey)``, the
+hero name for a plain matchup. The new sideboard card box is
+``screens/new_cards.py``, the "Variant…" dialog ``screens/variants.py``.
 """
+
+from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import MatchupStatus
+from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.ui import matchup_views, services, state
 from fab_sideboard_companion.ui.markup import line_label
-from fab_sideboard_companion.ui.screens import new_cards
+from fab_sideboard_companion.ui.screens import new_cards, variants
 from fab_sideboard_companion.ui.screens.common import label, plain, status_badge
+
+if TYPE_CHECKING:
+    from streamlit.delta_generator import DeltaGenerator
 
 FILTER_KEY = state.MATCHUP_FILTER
 
@@ -24,7 +33,7 @@ def _create(deck_id: int, hero: str) -> None:
     except ValueError as error:
         st.error(plain(str(error)))
         return
-    state.open_matchup(hero)
+    state.open_matchup(PlanKey(CardKey(hero)))
     st.rerun()
 
 
@@ -76,9 +85,9 @@ def _notices(deck_id: int, view: matchup_views.MatchupsTabView) -> None:
             st.rerun()
 
 
-def _delete_archived(hero: str) -> None:
+def _delete_archived(plan: PlanKey) -> None:
     """Open the matchup page with its delete dialog (the confirmation) showing."""
-    state.open_matchup(hero)
+    state.open_matchup(plan)
     st.session_state[state.MATCHUP_DELETE] = True
     st.rerun()
 
@@ -92,11 +101,11 @@ def _archived(rows: tuple[matchup_views.ArchivedRow, ...]) -> None:
                 [6, 1, 1], vertical_alignment="center"
             )
             name_col.markdown(f"**{label(row.label)}** {label(row.reason)}")
-            if open_col.button("Open", key=f"mlist_archived_open_{row.hero}"):
-                state.open_matchup(row.hero)
+            if open_col.button("Open", key=f"mlist_archived_open_{row.plan}"):
+                state.open_matchup(row.plan)
                 st.rerun()
-            if delete_col.button("Delete", key=f"mlist_archived_delete_{row.hero}"):
-                _delete_archived(row.hero)
+            if delete_col.button("Delete", key=f"mlist_archived_delete_{row.plan}"):
+                _delete_archived(row.plan)
 
 
 def _row(row: matchup_views.MatchupRowView) -> None:
@@ -109,13 +118,24 @@ def _row(row: matchup_views.MatchupRowView) -> None:
             hero_col.caption(label(", ".join(row.reasons)))
         turn_col.caption("Turn order")
         turn_col.write(label(row.turn_order))
+        if row.preferred:
+            turn_col.caption(label(row.preferred))
         changes_col.caption("Changes")
         changes_col.write(line_label(row.changes))
         note_col.caption("Notes")
         note_col.write(line_label(row.note))
-        if open_col.button("Open", key=f"mlist_open_{row.hero}"):
-            state.open_matchup(row.hero)
+        if open_col.button("Open", key=f"mlist_open_{row.plan}"):
+            state.open_matchup(row.plan)
             st.rerun()
+
+
+def _variant_button(column: DeltaGenerator, hero: str) -> None:
+    column.button(
+        "Variant…",
+        key=f"mlist_variant_{hero}",
+        on_click=state.open_variant,
+        args=(hero,),
+    )
 
 
 def _not_started(deck_id: int, heroes: tuple[matchup_views.HeroEntry, ...]) -> None:
@@ -128,22 +148,26 @@ def _not_started(deck_id: int, heroes: tuple[matchup_views.HeroEntry, ...]) -> N
         if not shown:
             st.caption("No hero matches the filter.")
         for entry in shown:
-            name_col, button_col = st.columns([6, 1], vertical_alignment="center")
+            name_col, button_col, more_col = st.columns(
+                [5, 1, 1], vertical_alignment="center"
+            )
             name_col.write(line_label(entry.label))
             if button_col.button("Create", key=f"mlist_create_{entry.hero}"):
                 _create(deck_id, entry.hero)
+            _variant_button(more_col, entry.hero)
 
 
 def _unreleased(deck_id: int, heroes: tuple[matchup_views.UnreleasedHero, ...]) -> None:
     with st.expander(f"Unreleased ({len(heroes)})", expanded=False):
         for row in heroes:
-            name_col, date_col, button_col = st.columns(
-                [4, 2, 1], vertical_alignment="center"
+            name_col, date_col, button_col, more_col = st.columns(
+                [3, 2, 1, 1], vertical_alignment="center"
             )
             name_col.write(line_label(row.label))
             date_col.caption(row.date_text)
             if button_col.button("Create", key=f"mlist_create_{row.hero}"):
                 _create(deck_id, row.hero)
+            _variant_button(more_col, row.hero)
 
 
 def draw(deck_id: int) -> None:
@@ -180,3 +204,4 @@ def draw(deck_id: int) -> None:
     if view.unreleased:
         _unreleased(deck_id, view.unreleased)
     _archived(view.archived)
+    variants.draw_dialog(deck_id)

@@ -56,7 +56,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.breaks import BreakReport
     from fab_sideboard_companion.changes.causes import Cause, ReviewAnalysis
     from fab_sideboard_companion.domain.cards import CardKey
-    from fab_sideboard_companion.domain.matchup import Matchup
+    from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
     from fab_sideboard_companion.domain.rules import Action
     from fab_sideboard_companion.engine.config import Configuration
     from fab_sideboard_companion.engine.deck_resolution import (
@@ -68,8 +68,8 @@ if TYPE_CHECKING:
 NO_PROGRESS = "preserve.no_progress"
 """Error code: Preserve could not reach its target."""
 
-type Choices = Mapping[tuple[Cause, CardKey], Choice]
-"""The review's choices by (cause, opponent hero); the default fills the rest."""
+type Choices = Mapping[tuple[Cause, PlanKey], Choice]
+"""The review's choices by (cause, matchup); the default fills the rest."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +83,7 @@ class PreserveResult:
     rules are those of the last pass.
     """
 
-    hero: CardKey
+    plan: PlanKey
     disabled: frozenset[str]
     rules: tuple[Rule, ...]
     target: Configuration
@@ -92,25 +92,25 @@ class PreserveResult:
 
 
 def _chosen(
-    cause: Cause, hero: CardKey, choices: Choices, report: BreakReport
+    cause: Cause, plan: PlanKey, choices: Choices, report: BreakReport
 ) -> Choice:
-    offered = report.choices_for(cause, hero)
-    choice = choices.get((cause, hero))
+    offered = report.choices_for(cause, plan)
+    choice = choices.get((cause, plan))
     if choice is None:
         choice = cause.default_choice
         return choice if choice in offered else Choice.FOLLOW
     if choice not in offered:
-        msg = f"{choice} is not offered for {cause.kind} against {hero}"
+        msg = f"{choice} is not offered for {cause.kind} against {plan}"
         raise ValueError(msg)
     return choice
 
 
 def _preserved(
     analysis: ReviewAnalysis, choices: Choices, report: BreakReport
-) -> dict[CardKey, list[Cause]]:
-    """Return the preserved causes per reviewed hero (only heroes with some)."""
+) -> dict[PlanKey, list[Cause]]:
+    """Return the preserved causes per reviewed matchup (only those with some)."""
     listed = {
-        (effect.cause, change.before.matchup.hero)
+        (effect.cause, change.before.matchup.key)
         for effect in analysis.causes
         for change in effect.matchups
     }
@@ -118,12 +118,12 @@ def _preserved(
     if unknown:
         msg = f"choices for causes that don't affect the matchup: {unknown[0][1]}"
         raise ValueError(msg)
-    found: dict[CardKey, list[Cause]] = {}
+    found: dict[PlanKey, list[Cause]] = {}
     for effect in analysis.causes:
         for change in effect.matchups:
-            hero = change.before.matchup.hero
-            if _chosen(effect.cause, hero, choices, report) is Choice.PRESERVE:
-                found.setdefault(hero, []).append(effect.cause)
+            plan = change.before.matchup.key
+            if _chosen(effect.cause, plan, choices, report) is Choice.PRESERVE:
+                found.setdefault(plan, []).append(effect.cause)
     return found
 
 
@@ -227,20 +227,21 @@ class _Run:
         return resolve_deck_matchup(state, matchup, self.cards, today=self.today)
 
 
-def _error(hero: CardKey, why: str) -> Flag:
+def _error(plan: PlanKey, why: str) -> Flag:
     return Flag.create(
         FlagLevel.ERROR,
         NO_PROGRESS,
-        f"Preserve could not keep the matchup against {hero.name} as it was: {why}",
-        str(hero),
-        condition={"hero": hero.name, "why": why},
+        f"Preserve could not keep the matchup against {plan.display(plan.hero.name)}"
+        f" as it was: {why}",
+        str(plan),
+        condition={"hero": plan.display(plan.hero.name), "why": why},
     )
 
 
 def _preserve_matchup(
     run: _Run, target: MatchupResult, new_id: Callable[[], str]
 ) -> PreserveResult:
-    hero = run.matchup.hero
+    plan = run.matchup.key
     goal = target.resolved.config
     goal_results = _results(target)
     base = tuple(run.new.rules)
@@ -252,7 +253,7 @@ def _preserve_matchup(
         found = run.resolve(rules, disabled)
         if _same(found.resolved.config, goal):
             return PreserveResult(
-                hero=hero,
+                plan=plan,
                 disabled=disabled,
                 rules=tuple(frozen),
                 target=goal,
@@ -277,16 +278,16 @@ def _preserve_matchup(
         if not actions:
             why = "nothing is left to freeze"
             break
-        frozen.append(_frozen_rule(actions, hero, rules, new_id))
+        frozen.append(_frozen_rule(actions, plan.hero, rules, new_id))
     else:
         why = "too many passes"
     return PreserveResult(
-        hero=hero,
+        plan=plan,
         disabled=disabled,
         rules=tuple(frozen),
         target=goal,
         reached=False,
-        error=_error(hero, why),
+        error=_error(plan, why),
     )
 
 
@@ -313,7 +314,7 @@ def preserve(
 ) -> tuple[PreserveResult, ...]:
     """Return the Preserve result of every reviewed matchup with a preserved cause.
 
-    ``choices`` maps (cause, opponent hero) to a choice; what is missing takes
+    ``choices`` maps (cause, matchup) to a choice; what is missing takes
     the cause's default, but Follow where Preserve isn't offered. The result
     follows the review's order; ``new_id`` makes the ids of the frozen rules.
 
@@ -331,7 +332,7 @@ def preserve(
     results: list[PreserveResult] = []
     for change in inputs.analysis.reviewed:
         matchup = change.before.matchup
-        causes = wanted.get(matchup.hero)
+        causes = wanted.get(matchup.key)
         if not causes:
             continue
         state = undo_causes(current, causes, cards)

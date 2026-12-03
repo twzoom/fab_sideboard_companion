@@ -19,7 +19,8 @@ from typing import TYPE_CHECKING, Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Choice, FixKind, LogKind
+from fab_sideboard_companion.domain.enums import Choice, FixKind, LogKind, PlanKind
+from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.store import pending
 
 if TYPE_CHECKING:
@@ -44,10 +45,17 @@ class CauseEntry(_Stored):
 
 
 class MatchupEntry(_Stored):
-    """One reviewed matchup: the hero and its causes."""
+    """One reviewed matchup (its hero and variant) and its causes."""
 
     hero: CardKey
+    kind: PlanKind = PlanKind.PLAIN
+    variant_name: str = ""
     causes: tuple[CauseEntry, ...]
+
+    @property
+    def plan(self) -> PlanKey:
+        """Which matchup this entry is about."""
+        return PlanKey(self.hero, self.kind, self.variant_name)
 
 
 class FixEntry(_Stored):

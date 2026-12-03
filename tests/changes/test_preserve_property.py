@@ -59,7 +59,7 @@ def test_preserve_reaches_target_or_errors(
     flips = iter(picks * 4)
     for effect in inputs.analysis.causes:
         for change in effect.matchups:
-            hero = change.before.matchup.hero
+            hero = change.before.matchup.key
             if Choice.PRESERVE in inputs.report.choices_for(effect.cause, hero):
                 choice = Choice.PRESERVE if next(flips) else Choice.FOLLOW
                 wanted[(effect.cause, hero)] = choice

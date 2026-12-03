@@ -7,9 +7,9 @@ import pytest
 from pydantic import ValidationError
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Pitch, TurnOrder
+from fab_sideboard_companion.domain.enums import Pitch, PlanKind, TurnOrder
 from fab_sideboard_companion.domain.flags import fingerprint_of
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
     AddCut,
@@ -194,3 +194,54 @@ def test_turn_order_precedence() -> None:
     assert unset.effective_turn_order(second, first) is first
     assert unset.effective_turn_order(second, None) is second
     assert own.effective_turn_order(first, first) is second
+
+
+@pytest.mark.parametrize(
+    ("kind", "name"),
+    [
+        (PlanKind.CUSTOM, ""),
+        (PlanKind.CUSTOM, " padded"),
+        (PlanKind.CUSTOM, "x" * 41),
+        (PlanKind.CUSTOM, "going FIRST"),
+        (PlanKind.CUSTOM, "Matchup"),
+        (PlanKind.FIRST, "named"),
+        (PlanKind.PLAIN, "named"),
+    ],
+)
+def test_plan_key_refuses_bad_names(kind: PlanKind, name: str) -> None:
+    with pytest.raises(ValueError, match=r"."):
+        PlanKey(CardKey("Kano"), kind, name)
+
+
+def test_plan_key_order_and_display() -> None:
+    hero = CardKey("Kano")
+    plans = [
+        PlanKey(hero, PlanKind.CUSTOM, "zeal"),
+        PlanKey(hero, PlanKind.SECOND),
+        PlanKey(hero, PlanKind.CUSTOM, "Aggro"),
+        PlanKey(hero),
+        PlanKey(hero, PlanKind.FIRST),
+    ]
+    assert [p.display("Kano") for p in sorted(plans)] == [
+        "Kano",
+        "Kano — Going first",
+        "Kano — Going second",
+        "Kano — Aggro",
+        "Kano — zeal",
+    ]
+    assert str(PlanKey(hero)) == "Kano"
+    assert PlanKey(hero, PlanKind.CUSTOM, "ZEAL").slot == plans[0].slot
+
+
+@pytest.mark.parametrize("kind", [PlanKind.FIRST, PlanKind.SECOND])
+def test_builtin_preference(kind: PlanKind) -> None:
+    hero = CardKey("Kano")
+    with pytest.raises(ValueError, match="turn order"):
+        Matchup(hero=hero, kind=kind, turn_order=TurnOrder.FIRST)
+    built_in = Matchup(hero=hero, kind=kind)
+    custom = Matchup(hero=hero, kind=PlanKind.CUSTOM, variant_name="x")
+    first, second = TurnOrder.FIRST, TurnOrder.SECOND
+    assert built_in.effective_turn_order(first, first, second) is second
+    assert built_in.effective_turn_order(first, second, None) is second
+    assert built_in.effective_turn_order(second, None, None) is second
+    assert custom.effective_turn_order(first, None, second) is first

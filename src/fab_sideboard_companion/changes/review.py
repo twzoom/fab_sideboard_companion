@@ -83,6 +83,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.preserve import PreserveResult
     from fab_sideboard_companion.changes.sync_confirm import SyncResult
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.domain.rules import Rule
     from fab_sideboard_companion.engine.deck_resolution import DeckInputs
     from fab_sideboard_companion.store.models import Deck
@@ -395,17 +396,17 @@ class Review:
     report: BreakReport
     offered: tuple[RuleBreak, ...]
     fixes: tuple[AppliedFix, ...]
-    choices: Mapping[tuple[Cause, CardKey], Choice]
+    choices: Mapping[tuple[Cause, PlanKey], Choice]
     preserved: tuple[PreserveResult, ...]
     cards: CardDatabase
     today: dt.date
 
-    def choice_of(self, cause: Cause, hero: CardKey) -> Choice:
-        """Return what the review does with ``cause`` in ``hero``'s matchup."""
-        chosen = self.choices.get((cause, hero))
+    def choice_of(self, cause: Cause, plan: PlanKey) -> Choice:
+        """Return what the review does with ``cause`` in the matchup ``plan``."""
+        chosen = self.choices.get((cause, plan))
         if chosen is not None:
             return chosen
-        offered = self.report.choices_for(cause, hero)
+        offered = self.report.choices_for(cause, plan)
         return (
             cause.default_choice if cause.default_choice in offered else Choice.FOLLOW
         )
@@ -466,16 +467,16 @@ def _inputs(
 def _valid_choices(
     analysis: ReviewAnalysis,
     report: BreakReport,
-    stored: Mapping[tuple[CardKey, str], Choice],
-) -> dict[tuple[Cause, CardKey], Choice]:
-    found: dict[tuple[Cause, CardKey], Choice] = {}
+    stored: Mapping[tuple[PlanKey, str], Choice],
+) -> dict[tuple[Cause, PlanKey], Choice]:
+    found: dict[tuple[Cause, PlanKey], Choice] = {}
     for effect in analysis.causes:
         ref = cause_ref(effect.cause)
         for change in effect.matchups:
-            hero = change.before.matchup.hero
-            chosen = stored.get((hero, ref))
-            if chosen is not None and chosen in report.choices_for(effect.cause, hero):
-                found[(effect.cause, hero)] = chosen
+            plan = change.before.matchup.key
+            chosen = stored.get((plan, ref))
+            if chosen is not None and chosen in report.choices_for(effect.cause, plan):
+                found[(effect.cause, plan)] = chosen
     return found
 
 
@@ -535,9 +536,9 @@ def open_review(
 
 
 def choose(
-    session: Session, review: Review, cause: Cause, hero: CardKey, choice: Choice
+    session: Session, review: Review, cause: Cause, plan: PlanKey, choice: Choice
 ) -> None:
-    """Save the choice for ``cause`` in ``hero``'s matchup; flush.
+    """Save the choice for ``cause`` in the matchup ``plan``; flush.
 
     Raises:
         ValueError: the cause doesn't list that matchup, or doesn't offer the choice.
@@ -545,14 +546,14 @@ def choose(
     """
     listed = any(
         effect.cause == cause
-        and any(c.before.matchup.hero == hero for c in effect.matchups)
+        and any(c.before.matchup.key == plan for c in effect.matchups)
         for effect in review.analysis.causes
     )
-    if not listed or choice not in review.report.choices_for(cause, hero):
-        msg = f"{choice.value} is not offered for {cause_ref(cause)} against {hero}"
+    if not listed or choice not in review.report.choices_for(cause, plan):
+        msg = f"{choice.value} is not offered for {cause_ref(cause)} against {plan}"
         raise ValueError(msg)
     deck = load_deck(session, review.deck_id, "deck")
-    pending.set_choice(session, deck, hero, cause_ref(cause), choice)
+    pending.set_choice(session, deck, plan, cause_ref(cause), choice)
 
 
 def choose_fix(
@@ -620,7 +621,7 @@ def sync_entry(
         and tuple(sorted(loadout_choice.items())) != staged.before.loadout_choice
     ):
         changes.append("Default loadout choice changed")
-    matchups: dict[CardKey, list[CauseEntry]] = {}
+    matchups: dict[PlanKey, list[CauseEntry]] = {}
     fixes: tuple[AppliedFix, ...] = ()
     breaks: tuple[RuleBreak, ...] = ()
     if compared is not None:
@@ -628,19 +629,20 @@ def sync_entry(
         review = compared.review
         for effect in compared.analysis.causes:
             for change in effect.matchups:
-                hero = change.before.matchup.hero
+                plan = change.before.matchup.key
                 chosen = (
                     Choice.FOLLOW
                     if review is None
-                    else review.choice_of(effect.cause, hero)
+                    else review.choice_of(effect.cause, plan)
                 )
-                matchups.setdefault(hero, []).append(
+                matchups.setdefault(plan, []).append(
                     CauseEntry(cause=cause_ref(effect.cause), choice=chosen)
                 )
     return SyncEntry(
         changes=tuple(changes),
         matchups=tuple(
-            MatchupEntry(hero=h, causes=tuple(c)) for h, c in matchups.items()
+            MatchupEntry(hero=p.hero, kind=p.kind, variant_name=p.name, causes=tuple(c))
+            for p, c in matchups.items()
         ),
         fixes=tuple(
             FixEntry(

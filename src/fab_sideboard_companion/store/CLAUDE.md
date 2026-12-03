@@ -72,7 +72,7 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `changes/card_update.py`.
 - Sideboard plans (migration `0004`, repo `store/plans.py`, same session/flush rules as `repo.py`, shared checks in
   `store/_session.py`): tables `roletagrow`, `corecardrow`, `rankingrow` (one row per ranked card, `position` from 0),
-  `opponenttagrow` (hero name only: heroes are pitchless), `rulerow`, `matchuprow` (unique per deck + hero, nullable
+  `opponenttagrow` (hero name only: heroes are pitchless), `rulerow`, `matchuprow` (unique per plan, see Plans below; nullable
   `turn_order`, one `note` as typed: migration `0009` combines the former short and full note, and its downgrade
   copies it into both), `disabledrulerow` and `ackfingerprintrow` (per matchup), `pairackrow` (per deck,
   CHECK `first_rule_id < second_rule_id`). Every one cascades from `deck` (directly or via `matchuprow`);
@@ -99,7 +99,7 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   clock is `repo.now()` (tests patch `repo._now`).
 - Matchup notices (migration `0012`, #33): `matchupnoticerow` (deck + `NoticeKind` suggested|archived|restored + hero
   name, unique). `plans.add_notices/list_notices/delete_notices` and `plans.set_archived` do not stamp `modified_at`;
-  `create_matchup` drops the hero's suggestion, `delete_matchup` all its notices.
+  `create_matchup` drops the hero's suggestion, `delete_matchup` all its notices with the hero's last plan.
 - Cards the card data can't read: `repo.load_latest` leaves a stored card that is missing or no longer fits its zone
   out of the in-memory `DeckList` (`left_out`; an Error each, `left_out_flags`) and never changes the rows, so it
   returns with card data that has it. Use it (and `StoredDeckList.loadout_choice` for the saved choice) wherever a
@@ -142,4 +142,9 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `0002`); model defaults stay Python-side.
 - New sideboard cards (migration `0013`, `store/new_cards.py`, #130): `newcardrow` (deck + card) and
   `newcarddismissalrow` (card + hero name, cascades from the card row). Hints like notices: no `modified_at` stamp,
-  not copied by a fork; `plans.delete_matchup` drops the hero's dismissals.
+  not copied by a fork; `plans.delete_matchup` drops the plan's dismissals.
+- Plans (#41, migration `0014`): `matchuprow`, `pendingchoicerow` and `newcarddismissalrow` are unique per deck + hero +
+  `kind` + `variant_name` (custom names compare ignoring case: `PlanKey.slot`, checked in `plans`, not by the DB);
+  the downgrade refuses while variants exist. Rules stay hero-scoped: `add_hero_rule` switches a new one off in the
+  other plans, and `delete_matchup(key)` also deletes the hero rules on in no remaining plan (`rules_deleted_with`);
+  `set_archived` and notices stay per hero.

@@ -126,7 +126,7 @@ def test_list_row_changes_and_default_turn_order(cards: CardDatabase) -> None:
     row = mv.list_row(result, TurnOrder.SECOND, "Aurora")
     assert row.changes == "-3 +2 · head"
     assert row.turn_order == "Second (default)"
-    assert (row.hero, row.note) == ("Aurora, Shooting Star", f"{NOTE} …")
+    assert (row.plan.hero.name, row.note) == ("Aurora, Shooting Star", f"{NOTE} …")
 
     plain = resolve(cards, Matchup(hero=HERO, turn_order=TurnOrder.FIRST))
     row = mv.list_row(plain, TurnOrder.SECOND, "Aurora")
@@ -136,7 +136,7 @@ def test_list_row_changes_and_default_turn_order(cards: CardDatabase) -> None:
 def test_list_row_label(cards: CardDatabase) -> None:
     result = resolve(cards, Matchup(hero=HERO))
     row = mv.list_row(result, TurnOrder.FIRST, "Sparky")
-    assert (row.hero, row.label) == (HERO.name, "Sparky")
+    assert (row.plan.hero.name, row.label) == (HERO.name, "Sparky")
 
 
 @pytest.mark.parametrize(

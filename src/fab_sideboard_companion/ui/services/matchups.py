@@ -29,7 +29,7 @@ from fab_sideboard_companion.ui.services.pdf_export import _hero_namer
 from fab_sideboard_companion.ui.services.rules import _deck_rule
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection
 
     from sqlmodel import Session
 
@@ -39,6 +39,7 @@ if TYPE_CHECKING:
         TurnOrder,
     )
     from fab_sideboard_companion.domain.hero_names import HeroNamer
+    from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
     from fab_sideboard_companion.engine.deck_resolution import MatchupResult
     from fab_sideboard_companion.store.models import Deck
 
@@ -46,32 +47,41 @@ if TYPE_CHECKING:
 # --- Matchups (#20) -----------------------------------------------------------
 
 
-def matchup_rules(deck_id: int, hero: str) -> matchup_views.MatchupRulesView:
-    """Return the matchup page's rules section for ``hero``.
+def _found(session: Session, deck: Deck, plan: PlanKey) -> Matchup:
+    matchup = plans.get_matchup(session, deck, plan)
+    if matchup is None:
+        msg = f"Deck {deck.id} has no matchup {plan}"
+        raise plans.MatchupNotFoundError(msg)
+    return matchup
 
-    A ``hero`` gone from the card data still lists its own rules; general rules
+
+def _hero_plans(session: Session, deck: Deck, hero: CardKey) -> list[Matchup]:
+    return [m for m in plans.list_matchups(session, deck) if m.hero == hero]
+
+
+def matchup_rules(deck_id: int, plan: PlanKey) -> matchup_views.MatchupRulesView:
+    """Return the matchup page's rules section for ``plan``.
+
+    A hero gone from the card data still lists its own rules; general rules
     are then matched by its opponent tags only.
 
     Raises:
         DeckNotFoundError: no deck has ``deck_id``.
-        MatchupNotFoundError: the deck has no matchup against ``hero``.
+        MatchupNotFoundError: the deck has no matchup ``plan``.
 
     """
     cards = _cards()
-    key = CardKey(hero)
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        matchup = plans.get_matchup(session, deck, key)
-        if matchup is None:
-            msg = f"Deck {deck_id} has no matchup against {hero!r}"
-            raise plans.MatchupNotFoundError(msg)
+        matchup = _found(session, deck, plan)
+        siblings = _hero_plans(session, deck, plan.hero)
         rules = plans.list_rules(session, deck)
         tags = plans.load_tags(session, deck)
     try:
-        hero_card = cards.get(key)
+        hero_card = cards.get(plan.hero)
     except UnknownCardError:
         hero_card = None
-    return matchup_views.rule_rows(matchup, rules, tags, hero_card)
+    return matchup_views.rule_rows(matchup, rules, tags, hero_card, siblings)
 
 
 @dataclass(frozen=True)
@@ -79,11 +89,13 @@ class MatchupDeleteImpact:
     """What deleting a matchup takes along besides the matchup itself."""
 
     hero_rules: int
-    """Rules scoped to the hero; they are deleted with the matchup."""
+    """Rules of the hero deleted with it: those no remaining plan has on."""
     pairs: int
     """Acknowledged stacking pairs that name one of those rules."""
     unreleased: bool = False
     """The hero is not released yet: it goes back to Unreleased, not Not started."""
+    last: bool = True
+    """It is the hero's only plan."""
 
 
 def set_turn_order_default(deck_id: int, order: TurnOrder) -> None:
@@ -138,6 +150,55 @@ def create_selected(deck_id: int, heroes: list[str]) -> list[str]:
     return [key.name for key in made]
 
 
+def variant_options(deck_id: int, hero: str) -> matchup_views.VariantOptions:
+    """Return what a new plan against ``hero`` can be.
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    cards = _cards()
+    key = CardKey(hero)
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        return matchup_views.variant_options(
+            _hero_namer(session, deck.format, cards).label(hero),
+            _hero_plans(session, deck, key),
+            plans.list_hero_rules(session, deck, key),
+        )
+
+
+def create_variant(deck_id: int, plan: PlanKey, use_rules: Collection[str]) -> None:
+    """Create the plan ``plan`` with ``use_rules`` of the hero's rules switched on.
+
+    Raises:
+        ValueError: the deck has that plan, the hero is not legal in its format
+            or a rule is not a rule against it.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        matchup_lifecycle.create_variant(session, deck, plan, use_rules, _cards())
+        session.commit()
+
+
+def rename_variant(deck_id: int, plan: PlanKey, name: str) -> PlanKey:
+    """Rename the custom variant ``plan``; return its new key.
+
+    Raises:
+        ValueError: ``name`` can't name a variant, or the hero has one of it.
+        DeckNotFoundError: the deck was deleted.
+        MatchupNotFoundError: the deck has no matchup ``plan``.
+
+    """
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        new = plans.rename_variant(session, deck, plan, name)
+        session.commit()
+    return new
+
+
 def skip_suggestion(deck_id: int) -> None:
     """Forget the deck's new-hero suggestion (the heroes stay Not started)."""
     with _session() as session:
@@ -153,56 +214,55 @@ def dismiss_matchup_notices(deck_id: int) -> None:
         session.commit()
 
 
-def _edit_matchup(deck_id: int, hero: str, **changes: object) -> None:
+def _edit_matchup(deck_id: int, plan: PlanKey, **changes: object) -> None:
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        key = CardKey(hero)
-        matchup = plans.get_matchup(session, deck, key)
-        if matchup is None:
-            msg = f"Deck {deck_id} has no matchup against {hero!r}"
-            raise plans.MatchupNotFoundError(msg)
+        matchup = _found(session, deck, plan)
         plans.save_matchup(session, deck, matchup.replace(**changes))
         session.commit()
 
 
-def set_matchup_turn_order(deck_id: int, hero: str, order: TurnOrder | None) -> None:
+def set_matchup_turn_order(
+    deck_id: int, plan: PlanKey, order: TurnOrder | None
+) -> None:
     """Save the matchup's turn order (``None``: the deck default applies).
 
     Raises:
-        MatchupNotFoundError: the deck has no matchup against ``hero``.
+        ValueError: a built-in variant, which has no turn order of its own.
+        MatchupNotFoundError: the deck has no matchup ``plan``.
 
     """
-    _edit_matchup(deck_id, hero, turn_order=order)
+    _edit_matchup(deck_id, plan, turn_order=order)
 
 
-def set_note(deck_id: int, hero: str, text: str) -> None:
+def set_note(deck_id: int, plan: PlanKey, text: str) -> None:
     """Save the note exactly as typed.
 
     Raises:
-        MatchupNotFoundError: the deck has no matchup against ``hero``.
+        MatchupNotFoundError: the deck has no matchup ``plan``.
 
     """
-    _edit_matchup(deck_id, hero, note=text)
+    _edit_matchup(deck_id, plan, note=text)
 
 
-def set_fat_deck(deck_id: int, hero: str, *, fat: bool) -> None:
+def set_fat_deck(deck_id: int, plan: PlanKey, *, fat: bool) -> None:
     """Save the fat-deck marker.
 
     Raises:
         ValueError: ``fat`` on a Silver Age deck.
         DeckNotFoundError: the deck was deleted.
-        MatchupNotFoundError: the deck has no matchup against ``hero``.
+        MatchupNotFoundError: the deck has no matchup ``plan``.
 
     """
     if fat and not rules_for(deck_format(deck_id)).allows_fat_deck:
         msg = "Silver Age has no fat-deck matchups."
         raise ValueError(msg)
-    _edit_matchup(deck_id, hero, fat_deck=fat)
+    _edit_matchup(deck_id, plan, fat_deck=fat)
 
 
 def _change_set(
     deck_id: int,
-    hero: str,
+    plan: PlanKey,
     field: str,
     change: Callable[[frozenset[str]], frozenset[str]],
     rule_id: str | None = None,
@@ -211,51 +271,50 @@ def _change_set(
         deck = repo.get_deck(session, deck_id)
         if rule_id is not None:
             _deck_rule(session, deck, rule_id)
-        matchup = plans.get_matchup(session, deck, CardKey(hero))
-        if matchup is None:
-            msg = f"Deck {deck_id} has no matchup against {hero!r}"
-            raise plans.MatchupNotFoundError(msg)
+        matchup = _found(session, deck, plan)
         current: frozenset[str] = getattr(matchup, field)
         plans.save_matchup(session, deck, matchup.replace(**{field: change(current)}))
         session.commit()
 
 
-def set_rule_enabled(deck_id: int, hero: str, rule_id: str, *, enabled: bool) -> None:
+def set_rule_enabled(
+    deck_id: int, plan: PlanKey, rule_id: str, *, enabled: bool
+) -> None:
     """Switch a rule on or off in the matchup.
 
     Raises:
         RuleNotFoundError: the deck has no such rule.
-        MatchupNotFoundError: the deck has no matchup against ``hero``.
+        MatchupNotFoundError: the deck has no matchup ``plan``.
 
     """
     _change_set(
         deck_id,
-        hero,
+        plan,
         "disabled_rule_ids",
         lambda s: s - {rule_id} if enabled else s | {rule_id},
         rule_id,
     )
 
 
-def acknowledge(deck_id: int, hero: str, fingerprint: str) -> None:
+def acknowledge(deck_id: int, plan: PlanKey, fingerprint: str) -> None:
     """Acknowledge the warning with ``fingerprint`` in the matchup (idempotent).
 
     Raises:
         ValueError: ``fingerprint`` is malformed.
-        MatchupNotFoundError: the deck has no matchup against ``hero``.
+        MatchupNotFoundError: the deck has no matchup ``plan``.
 
     """
-    _change_set(deck_id, hero, "acknowledged_fingerprints", lambda s: s | {fingerprint})
+    _change_set(deck_id, plan, "acknowledged_fingerprints", lambda s: s | {fingerprint})
 
 
-def withdraw_acknowledgment(deck_id: int, hero: str, fingerprint: str) -> None:
+def withdraw_acknowledgment(deck_id: int, plan: PlanKey, fingerprint: str) -> None:
     """Withdraw an acknowledgment from the matchup (idempotent).
 
     Raises:
-        MatchupNotFoundError: the deck has no matchup against ``hero``.
+        MatchupNotFoundError: the deck has no matchup ``plan``.
 
     """
-    _change_set(deck_id, hero, "acknowledged_fingerprints", lambda s: s - {fingerprint})
+    _change_set(deck_id, plan, "acknowledged_fingerprints", lambda s: s - {fingerprint})
 
 
 def acknowledge_pair(deck_id: int, first_rule_id: str, second_rule_id: str) -> None:
@@ -279,50 +338,38 @@ def withdraw_pair(deck_id: int, first_rule_id: str, second_rule_id: str) -> None
         session.commit()
 
 
-def _hero_rule_ids(session: Session, deck: Deck, key: CardKey) -> set[str]:
-    return {r.id for r in plans.list_rules(session, deck) if r.hero == key}
-
-
-def matchup_delete_impact(deck_id: int, hero: str) -> MatchupDeleteImpact:
+def matchup_delete_impact(deck_id: int, plan: PlanKey) -> MatchupDeleteImpact:
     """Return how many hero rules and acknowledged pairs go with the matchup.
 
     ``unreleased`` is ``False`` for a hero gone from the card data.
 
     Raises:
-        MatchupNotFoundError: the deck has no matchup against ``hero``.
+        MatchupNotFoundError: the deck has no matchup ``plan``.
 
     """
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        key = CardKey(hero)
-        if plans.get_matchup(session, deck, key) is None:
-            msg = f"Deck {deck_id} has no matchup against {hero!r}"
-            raise plans.MatchupNotFoundError(msg)
-        ids = _hero_rule_ids(session, deck, key)
+        _found(session, deck, plan)
+        ids = {r.id for r in plans.rules_deleted_with(session, deck, plan)}
         pairs = [
             p for p in plans.load_pair_acks(session, deck) if {p.first, p.second} & ids
         ]
+        last = len(_hero_plans(session, deck, plan.hero)) == 1
     cards = _cards()
-    unreleased = key in cards and not cards.get(key).released_by(today())
-    return MatchupDeleteImpact(len(ids), len(pairs), unreleased)
+    unreleased = plan.hero in cards and not cards.get(plan.hero).released_by(today())
+    return MatchupDeleteImpact(len(ids), len(pairs), unreleased, last)
 
 
-def delete_matchup(deck_id: int, hero: str) -> str:
-    """Delete the matchup and every rule scoped to ``hero``; return the hero name.
+def delete_matchup(deck_id: int, plan: PlanKey) -> None:
+    """Delete the matchup and the hero rules no remaining plan has on.
 
     Raises:
-        MatchupNotFoundError: the deck has no matchup against ``hero``.
+        MatchupNotFoundError: the deck has no matchup ``plan``.
 
     """
     with _session() as session:
-        deck = repo.get_deck(session, deck_id)
-        key = CardKey(hero)
-        ids = _hero_rule_ids(session, deck, key)
-        plans.delete_matchup(session, deck, key)
-        for rule_id in sorted(ids):
-            plans.delete_rule(session, deck, rule_id)
+        plans.delete_matchup(session, repo.get_deck(session, deck_id), plan)
         session.commit()
-    return key.name
 
 
 def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
@@ -359,7 +406,7 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
                     for result in results
                     if not result.matchup.archived
                 ),
-                key=lambda row: namer.sort_key(row.hero),
+                key=lambda row: (namer.sort_key(row.plan.hero.name), row.plan),
             )
         )
         open_heroes = not_started(session, deck_id, cards)
@@ -400,15 +447,17 @@ def _archived_rows(
 ) -> tuple[matchup_views.ArchivedRow, ...]:
     rows = [
         matchup_views.ArchivedRow(
-            result.matchup.hero.name,
-            namer.label(result.matchup.hero.name),
+            result.matchup.key,
+            result.matchup.key.display(namer.label(result.matchup.hero.name)),
             matchup_lifecycle.archive_reason(cards, result.matchup.hero, deck)
             or "archived",
         )
         for result in results
         if result.matchup.archived
     ]
-    return tuple(sorted(rows, key=lambda row: namer.sort_key(row.hero)))
+    return tuple(
+        sorted(rows, key=lambda row: (namer.sort_key(row.plan.hero.name), row.plan))
+    )
 
 
 def _notices(
@@ -419,7 +468,7 @@ def _notices(
     namer: HeroNamer,
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """Return the archived and restored notice lines that still hold."""
-    reasons = {row.hero: row.reason for row in archived}
+    reasons = {row.plan.hero.name: row.reason for row in archived}
     live = {r.matchup.hero.name for r in results if not r.matchup.archived}
     gone = [
         f"{namer.label(key.name)}: {reasons[key.name]}"
@@ -435,7 +484,7 @@ def _notices(
     return tuple(gone), tuple(back)
 
 
-def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | None:
+def matchup_page(deck_id: int, plan: PlanKey) -> matchup_views.MatchupPageView | None:
     """Return the matchup page's view, or ``None`` when it can't be resolved.
 
     A default loadout that needs a choice gives a view with a ``message``.
@@ -443,35 +492,35 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
 
     Raises:
         DeckNotFoundError: no deck has ``deck_id``.
-        MatchupNotFoundError: the deck has no matchup against ``hero``.
+        MatchupNotFoundError: the deck has no matchup ``plan``.
 
     """
     cards = _cards()
-    key = CardKey(hero)
+    hero = plan.hero.name
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        if plans.get_matchup(session, deck, key) is None:
-            msg = f"Deck {deck_id} has no matchup against {hero!r}"
-            raise plans.MatchupNotFoundError(msg)
+        _found(session, deck, plan)
+        siblings = tuple(m.key for m in _hero_plans(session, deck, plan.hero))
         shown = _hero_namer(session, deck.format, cards).label(hero)
-        title = f"{deck.name} vs. {shown}"
+        title = f"{deck.name} vs. {plan.display(shown)}"
         full_name = hero if shown != hero else None
         default = deck.turn_order_default
         try:
-            result = resolve_matchup(session, deck_id, key, cards, today=today())
+            result = resolve_matchup(session, deck_id, plan, cards, today=today())
         except LoadoutChoiceNeededError:
             return matchup_views.MatchupPageView(
                 title,
-                hero,
+                plan,
                 shown,
                 full_name,
                 message=matchup_views.CHOICE_MESSAGE,
+                plans=siblings,
             )
         except DeckListError, UnknownCardError, repo.NoDeckVersionError:
             return None
         pair_acks = plans.load_pair_acks(session, deck)
         archived_reason = (
-            matchup_lifecycle.archive_reason(cards, key, deck) or "archived"
+            matchup_lifecycle.archive_reason(cards, plan.hero, deck) or "archived"
             if result.matchup.archived
             else None
         )
@@ -479,7 +528,7 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
     matchup = result.matchup
     return matchup_views.MatchupPageView(
         title=title,
-        hero=hero,
+        plan=plan,
         label=shown,
         full_name=full_name,
         status=result.status,
@@ -487,11 +536,17 @@ def matchup_page(deck_id: int, hero: str) -> matchup_views.MatchupPageView | Non
         reasons=matchup_views.status_reasons(result),
         turn_order=matchup.turn_order,
         deck_turn_default=default,
-        tag_turn_order=result.tags.turn_order(key),
+        tag_turn_order=result.tags.turn_order(plan.hero),
         note=matchup.note,
         fat_deck=matchup.fat_deck,
         fat_deck_option=fat_deck_option,
         fabrary_name=matchup.fabrary_name,
         result=matchup_views.result_view(result, cards, default),
         flags=matchup_views.flag_views(result, pair_acks),
+        plans=siblings,
+        preference=(
+            matchup_views.preference_text(result, default, shown)
+            if plan.built_in
+            else ""
+        ),
     )

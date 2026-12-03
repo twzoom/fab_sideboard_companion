@@ -72,6 +72,18 @@ class TurnOrder(StrEnum):
     SECOND = "second"
 
 
+class PlanKind(StrEnum):
+    """Which plan against a hero a matchup is, in list order."""
+
+    PLAIN = "plain"
+    FIRST = "first"
+    """For when you are going first (a built-in variant)."""
+    SECOND = "second"
+    """For when you are going second (a built-in variant)."""
+    CUSTOM = "custom"
+    """A variant with a typed name (a deck type, a player, ...)."""
+
+
 class MatchupStatus(StrEnum):
     """The computed status of a matchup."""
 

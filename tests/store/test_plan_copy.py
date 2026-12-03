@@ -6,8 +6,8 @@ import pytest
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Format, Pitch, TurnOrder
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.enums import Format, Pitch, PlanKind, TurnOrder
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
     AddCut,
@@ -133,7 +133,7 @@ def test_copy_plan_copies_the_plan_with_new_rule_ids(
     assert [r.replace(id=o.id) for r, o in zip(new, old, strict=True)] == list(old)
     by_old = {o.id: n.id for o, n in zip(old, new, strict=True)}
 
-    kano = plans.get_matchup(session, target, KANO)
+    kano = plans.get_matchup(session, target, PlanKey(KANO))
     assert kano == Matchup(
         hero=KANO,
         disabled_rule_ids=frozenset({by_old[RULE_IDS[1]], by_old[RULE_IDS[2]]}),
@@ -142,7 +142,7 @@ def test_copy_plan_copies_the_plan_with_new_rule_ids(
         fat_deck=True,
         archived=True,
     )
-    assert plans.get_matchup(session, target, BRAVO) == Matchup(hero=BRAVO)
+    assert plans.get_matchup(session, target, PlanKey(BRAVO)) == Matchup(hero=BRAVO)
     assert plans.load_pair_acks(session, target) == {
         RulePair.of(by_old[RULE_IDS[1]], by_old[RULE_IDS[0]])
     }
@@ -179,8 +179,8 @@ def test_copy_plan_archived_only_between_equal_formats(
     other = make_deck(session, card_db, "LL fork", Format.LL)
     copy_plan(session, source, same)
     copy_plan(session, source, other)
-    kept = plans.get_matchup(session, same, KANO)
-    dropped = plans.get_matchup(session, other, KANO)
+    kept = plans.get_matchup(session, same, PlanKey(KANO))
+    dropped = plans.get_matchup(session, other, PlanKey(KANO))
     assert kept is not None
     assert kept.archived
     assert dropped is not None
@@ -211,3 +211,29 @@ def test_copy_plan_refuses_another_hero(
     )
     with pytest.raises(ValueError, match="one hero"):
         copy_plan(session, source, other_hero)
+
+
+def test_copy_variants(session: Session, card_db: CardDatabase) -> None:
+    source = source_deck(session, card_db)
+    plans.create_matchup(
+        session,
+        source,
+        Matchup(
+            hero=KANO,
+            kind=PlanKind.CUSTOM,
+            variant_name="Fatigue",
+            disabled_rule_ids=frozenset({RULE_IDS[0]}),
+        ),
+    )
+    target = make_deck(session, card_db, "Fork")
+    copy_plan(session, source, target)
+    assert [m.key for m in plans.list_matchups(session, target)] == [
+        m.key for m in plans.list_matchups(session, source)
+    ]
+    copied = plans.get_matchup(
+        session, target, PlanKey(KANO, PlanKind.CUSTOM, "Fatigue")
+    )
+    assert copied is not None
+    (off,) = copied.disabled_rule_ids
+    assert off in {r.id for r in plans.list_rules(session, target)}
+    assert off != RULE_IDS[0]

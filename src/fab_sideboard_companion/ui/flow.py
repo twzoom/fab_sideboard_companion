@@ -7,6 +7,7 @@ errors and leaves the next screen and its message in the session state.
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.changes.matchup_import import (
+    HeroAnswer,
     MatchupImportError,
     StaleMatchupImportError,
 )
@@ -16,6 +17,7 @@ from fab_sideboard_companion.changes.sync_stage import (
     SyncError,
 )
 from fab_sideboard_companion.changes.sync_target import NEW_DECK, DeckChoice
+from fab_sideboard_companion.domain.enums import PlanKind
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.importers import ImportFailedError, ParsedExports
 from fab_sideboard_companion.ui import services, state, views
@@ -236,7 +238,7 @@ def _matchup_failed(reason: str, problems: tuple[str, ...] = ()) -> None:
 def stage_matchups(deck_id: int, parsed: ParsedExports) -> None:
     """Stage the PDF's matchups for the deck and open the import screen.
 
-    The hero pickers' preselection is written to the session once here
+    The hero and plan pickers' preselection is written to the session once here
     (never as a widget default). A failure is shown in Deck settings.
     """
     state.put(state.MATCHUP_ERROR, None)
@@ -260,6 +262,7 @@ def stage_matchups(deck_id: int, parsed: ParsedExports) -> None:
             state.matchup_key("heroes", question.index),
             [key for key in question.preselected if key in staged.offered],
         )
+        state.put(state.matchup_key("plan", question.index), question.kind)
     state.go(Page.MATCHUP_IMPORT)
 
 
@@ -277,12 +280,19 @@ def read_matchup_pdf(deck_id: int, dropped: DroppedFile) -> None:
     stage_matchups(deck_id, parsed)
 
 
-def hero_picks(staged: StagedMatchupImport) -> dict[int, list[CardKey]]:
-    """Return the heroes picked per hero question (empty: skip)."""
-    picks: dict[int, list[CardKey]] = {}
+def hero_picks(staged: StagedMatchupImport) -> dict[int, HeroAnswer]:
+    """Return the heroes and plan picked per hero question (no heroes: skip)."""
+    picks: dict[int, HeroAnswer] = {}
     for question in staged.hero_questions:
         value = state.get(state.matchup_key("heroes", question.index))
-        picks[question.index] = list(value) if isinstance(value, list) else []
+        heroes = tuple(value) if isinstance(value, list) else ()
+        kind = state.get(state.matchup_key("plan", question.index))
+        kind = kind if isinstance(kind, PlanKind) else question.kind
+        name = ""
+        if kind is PlanKind.CUSTOM:
+            typed = state.get(state.matchup_key("name", question.index))
+            name = (question.variant_name if typed is None else str(typed)).strip()
+        picks[question.index] = HeroAnswer(heroes, kind, name)
     return picks
 
 

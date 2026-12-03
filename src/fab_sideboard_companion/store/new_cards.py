@@ -12,7 +12,8 @@ from sqlalchemy import delete
 from sqlmodel import col, select
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.domain.enums import Pitch, PlanKind
+from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.store._session import (
     check_session,
     flushed_id,
@@ -34,10 +35,10 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class NewCard:
-    """A stored new card and the heroes it was dismissed for."""
+    """A stored new card and the matchups it was dismissed for."""
 
     key: CardKey
-    dismissed: frozenset[CardKey] = frozenset()
+    dismissed: frozenset[PlanKey] = frozenset()
 
 
 def _deck_id(session: Session, deck: Deck) -> int:
@@ -50,17 +51,21 @@ def _rows(session: Session, deck_id: int) -> dict[CardKey, NewCardRow]:
     return {CardKey(row.name, Pitch(row.pitch)): row for row in rows}
 
 
+def _dismissed(row: NewCardDismissalRow) -> PlanKey:
+    return PlanKey(CardKey(row.hero_name), PlanKind(row.kind), row.variant_name)
+
+
 def list_new_cards(session: Session, deck: Deck) -> list[NewCard]:
     """Return the deck's new cards, sorted by key."""
     found = _rows(session, _deck_id(session, deck))
     cards = []
     for key in sorted(found):
-        heroes = session.exec(
-            select(NewCardDismissalRow.hero_name).where(
+        rows = session.exec(
+            select(NewCardDismissalRow).where(
                 NewCardDismissalRow.new_card_id == flushed_id(found[key])
             )
         ).all()
-        cards.append(NewCard(key, frozenset(CardKey(name) for name in heroes)))
+        cards.append(NewCard(key, frozenset(_dismissed(row) for row in rows)))
     return cards
 
 
@@ -90,8 +95,21 @@ def delete_new_cards(session: Session, deck: Deck, keys: Iterable[CardKey]) -> N
     session.flush()
 
 
-def dismiss_for_hero(session: Session, deck: Deck, key: CardKey, hero: CardKey) -> None:
-    """Dismiss the new card ``key`` for the matchup against ``hero``; flush.
+def _dismissals(
+    session: Session, deck_id: int, plan: PlanKey
+) -> list[NewCardDismissalRow]:
+    own = select(NewCardRow.id).where(NewCardRow.deck_id == deck_id)
+    query = select(NewCardDismissalRow).where(
+        col(NewCardDismissalRow.new_card_id).in_(own),
+        NewCardDismissalRow.hero_name == plan.hero.name,
+        NewCardDismissalRow.kind == plan.kind,
+        NewCardDismissalRow.variant_name == plan.name,
+    )
+    return list(session.exec(query).all())
+
+
+def dismiss_for_plan(session: Session, deck: Deck, key: CardKey, plan: PlanKey) -> None:
+    """Dismiss the new card ``key`` for the matchup ``plan``; flush.
 
     Does nothing without the card or without that matchup (both can be deleted
     in another tab), or when it is already dismissed.
@@ -100,31 +118,39 @@ def dismiss_for_hero(session: Session, deck: Deck, key: CardKey, hero: CardKey) 
     row = _rows(session, deck_id).get(key)
     matchup = session.exec(
         select(MatchupRow.id).where(
-            MatchupRow.deck_id == deck_id, MatchupRow.hero_name == hero.name
+            MatchupRow.deck_id == deck_id,
+            MatchupRow.hero_name == plan.hero.name,
+            MatchupRow.kind == plan.kind,
+            MatchupRow.variant_name == plan.name,
         )
     ).first()
     if row is None or matchup is None:
         return
     card_id = flushed_id(row)
-    done = session.exec(
-        select(NewCardDismissalRow.id).where(
-            NewCardDismissalRow.new_card_id == card_id,
-            NewCardDismissalRow.hero_name == hero.name,
+    if all(d.new_card_id != card_id for d in _dismissals(session, deck_id, plan)):
+        session.add(
+            NewCardDismissalRow(
+                new_card_id=card_id,
+                hero_name=plan.hero.name,
+                kind=plan.kind,
+                variant_name=plan.name,
+            )
         )
-    ).first()
-    if done is None:
-        session.add(NewCardDismissalRow(new_card_id=card_id, hero_name=hero.name))
         session.flush()
 
 
-def delete_hero_dismissals(session: Session, deck: Deck, hero: CardKey) -> None:
-    """Forget the deck's dismissals for ``hero`` (its matchup is deleted); flush."""
-    deck_id = _deck_id(session, deck)
-    own = select(NewCardRow.id).where(NewCardRow.deck_id == deck_id)
-    session.exec(
-        delete(NewCardDismissalRow).where(
-            col(NewCardDismissalRow.new_card_id).in_(own),
-            col(NewCardDismissalRow.hero_name) == hero.name,
-        )
-    )
+def rename_dismissals(
+    session: Session, deck: Deck, plan: PlanKey, new: PlanKey
+) -> None:
+    """Move the dismissals of a renamed variant to its new key; flush."""
+    for row in _dismissals(session, _deck_id(session, deck), plan):
+        row.variant_name = new.name
+        session.add(row)
+    session.flush()
+
+
+def delete_dismissals(session: Session, deck: Deck, plan: PlanKey) -> None:
+    """Forget the deck's dismissals for ``plan`` (its matchup is deleted); flush."""
+    for row in _dismissals(session, _deck_id(session, deck), plan):
+        session.delete(row)
     session.flush()

@@ -30,7 +30,6 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.changes.review import Review
-    from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.store.models import Deck
 
 
@@ -48,23 +47,25 @@ def _write_rules(session: Session, deck: Deck, review: Review) -> None:
             plans.save_rule(session, deck, rule)
     for result in review.preserved:
         for rule in result.rules:
-            plans.save_rule(session, deck, rule)
+            plans.add_hero_rule(session, deck, rule, result.plan)
 
 
 def _write_matchups(session: Session, deck: Deck, review: Review) -> None:
-    disabled: dict[CardKey, frozenset[str]] = {
-        result.hero: result.disabled for result in review.preserved
-    }
-    stored = {m.hero: m for m in plans.list_matchups(session, deck)}
-    for matchup in review.new.matchups:
-        wanted = matchup.model_copy(
-            update={
-                "disabled_rule_ids": matchup.disabled_rule_ids
-                | disabled.get(matchup.hero, frozenset())
-            }
-        )
-        if wanted != stored.get(matchup.hero):
-            plans.save_matchup(session, deck, wanted)
+    """Switch off in each preserved matchup what its Preserve switched off.
+
+    Added to the stored sets, which already hold what ``_write_rules`` switched
+    off (a frozen rule is on in its own matchup only).
+    """
+    disabled = {result.plan: result.disabled for result in review.preserved}
+    left = {rule.id for rule in plans.list_rules(session, deck)}
+    for matchup in plans.list_matchups(session, deck):
+        added = disabled.get(matchup.key, frozenset()) & left
+        if not added <= matchup.disabled_rule_ids:
+            plans.save_matchup(
+                session,
+                deck,
+                matchup.replace(disabled_rule_ids=matchup.disabled_rule_ids | added),
+            )
 
 
 def apply_review(
@@ -79,7 +80,11 @@ def apply_review(
 
     """
     review = open_review(session, database, deck_id, today=today)
-    stuck = [r.hero.name for r in review.preserved if r.error is not None]
+    stuck = [
+        r.plan.display(r.plan.hero.name)
+        for r in review.preserved
+        if r.error is not None
+    ]
     if stuck:
         msg = f"Preserve could not keep the result in: {', '.join(stuck)}"
         raise ReviewIncompleteError(msg)

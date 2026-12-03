@@ -36,6 +36,7 @@ from fab_sideboard_companion.domain.enums import (
     NoticeKind,
     PdfSplitMode,
     Pitch,
+    PlanKind,
     TurnOrder,
 )
 
@@ -310,7 +311,9 @@ class RuleRow(SQLModel, table=True):
 
 
 class MatchupRow(SQLModel, table=True):
-    """One matchup: an opponent hero (pitchless, so its name) of a deck.
+    """One matchup: a plan against an opponent hero (pitchless, so its name).
+
+    ``kind`` and ``variant_name`` tell a hero's plans apart (``0014``).
 
     ``turn_order`` is None while unset. Notes are stored exactly as typed.
     ``archived`` is set by the card data update (#33, migration ``0011``).
@@ -318,11 +321,19 @@ class MatchupRow(SQLModel, table=True):
     a matchup made by hand; migration ``0006``).
     """
 
-    __table_args__ = (sa.UniqueConstraint("deck_id", "hero_name", name="hero"),)
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "deck_id", "hero_name", "kind", "variant_name", name="plan"
+        ),
+    )
 
     id: int | None = Field(default=None, primary_key=True)
     deck_id: int = Field(sa_column=_deck_id_column())
     hero_name: str
+    kind: PlanKind = Field(
+        default=PlanKind.PLAIN, sa_column=_enum_column(PlanKind, "kind")
+    )
+    variant_name: str = ""
     turn_order: TurnOrder | None = Field(
         default=None,
         sa_column=_enum_column(TurnOrder, "turn_order", nullable=True),
@@ -453,12 +464,18 @@ class PendingChoiceRow(SQLModel, table=True):
     """
 
     __table_args__ = (
-        sa.UniqueConstraint("deck_id", "hero_name", "cause_ref", name="key"),
+        sa.UniqueConstraint(
+            "deck_id", "hero_name", "kind", "variant_name", "cause_ref", name="key"
+        ),
     )
 
     id: int | None = Field(default=None, primary_key=True)
     deck_id: int = Field(sa_column=_deck_id_column())
     hero_name: str
+    kind: PlanKind = Field(
+        default=PlanKind.PLAIN, sa_column=_enum_column(PlanKind, "kind")
+    )
+    variant_name: str = ""
     cause_ref: str
     choice: Choice = Field(sa_column=_enum_column(Choice, "choice"))
 
@@ -542,9 +559,13 @@ class NewCardRow(SQLModel, table=True):
 
 
 class NewCardDismissalRow(SQLModel, table=True):
-    """A new card dismissed for the matchup against ``hero_name`` (``0013``)."""
+    """A new card dismissed for one plan against ``hero_name`` (``0013``, ``0014``)."""
 
-    __table_args__ = (sa.UniqueConstraint("new_card_id", "hero_name", name="key"),)
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "new_card_id", "hero_name", "kind", "variant_name", name="key"
+        ),
+    )
 
     id: int | None = Field(default=None, primary_key=True)
     new_card_id: int = Field(
@@ -553,3 +574,7 @@ class NewCardDismissalRow(SQLModel, table=True):
         )
     )
     hero_name: str
+    kind: PlanKind = Field(
+        default=PlanKind.PLAIN, sa_column=_enum_column(PlanKind, "kind")
+    )
+    variant_name: str = ""

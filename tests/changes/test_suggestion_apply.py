@@ -1,5 +1,6 @@
 """Tests for applying a previewed rule suggestion to a stored deck (#38)."""
 
+import dataclasses
 import datetime as dt
 from typing import TYPE_CHECKING
 
@@ -11,13 +12,14 @@ from fab_sideboard_companion.changes.suggestion_apply import (
     apply_suggestion,
 )
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Format
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.enums import Format, PlanKind
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     AddCut,
     ConcreteSwap,
     HeroScope,
     Rule,
+    RulePair,
 )
 from fab_sideboard_companion.engine.suggestion_plan import (
     deck_suggestions,
@@ -145,13 +147,13 @@ def test_kept_matchup_has_rule_switched_off(
     double_bravo(session, deck_id)
     deck = repo.get_deck(session, deck_id)
     seen = shown(session, db, deck_id)
-    kept = frozenset(e.hero for e in seen.entries)
-    assert kept == {BRAVO}
+    kept = frozenset(e.plan for e in seen.entries)
+    assert kept == {PlanKey(BRAVO)}
     before = decks(session, db, deck_id)
     apply_suggestion(session, deck_id, db, Decision(seen, kept), today=TODAY)
     session.commit()
     after = decks(session, db, deck_id)
-    assert {h: after[h] for h in kept} == {h: before[h] for h in kept}
+    assert {p: after[p.hero] for p in kept} == {p: before[p.hero] for p in kept}
     for hero in kept:
         matchup = plans.get_matchup(session, deck, hero)
         assert matchup is not None
@@ -168,13 +170,13 @@ def test_blocked_hero_keeps_rules_with_new_one_off(
         )
     session.commit()
     seen = shown(session, db, deck_id)
-    assert seen.blocked == (DORI,)
+    assert seen.blocked == (PlanKey(DORI),)
     before = decks(session, db, deck_id)
     own = [r for r in plans.list_rules(session, deck) if r.hero == DORI]
     apply_suggestion(session, deck_id, db, Decision(seen), today=TODAY)
     session.commit()
     assert [r for r in plans.list_rules(session, deck) if r.hero == DORI] == own
-    matchup = plans.get_matchup(session, deck, DORI)
+    matchup = plans.get_matchup(session, deck, PlanKey(DORI))
     assert matchup is not None
     assert NEW_ID in matchup.disabled_rule_ids
     assert decks(session, db, deck_id)[DORI] == before[DORI]
@@ -184,6 +186,87 @@ def test_keep_outside_preview_refused(
     session: Session, db: CardDatabase, deck_id: int
 ) -> None:
     seen = shown(session, db, deck_id)
-    decision = Decision(seen, frozenset({CardKey("Nobody")}))
+    decision = Decision(seen, frozenset({PlanKey(CardKey("Nobody"))}))
     with pytest.raises(ValueError, match="Not in the preview"):
         apply_suggestion(session, deck_id, db, decision, today=TODAY)
+
+
+def test_split_shared_rule(session: Session, db: CardDatabase, deck_id: int) -> None:
+    deck = repo.get_deck(session, deck_id)
+    cut2, in2 = FILLERS[1], SIDE_FILLERS[1]
+    both = ConcreteSwap.of(outs={CUT: 1, cut2: 1}, ins={IN: 1, in2: 1})
+    shared = hero_rule(1, BRAVO, both)
+    extra = hero_rule(
+        5, BRAVO, ConcreteSwap.of(outs={FILLERS[2]: 1}, ins={IN: 1, in2: 1})
+    )
+    plans.save_rule(session, deck, shared)
+    plans.save_rule(session, deck, extra)
+    plans.create_matchup(session, deck, Matchup(hero=BRAVO, kind=PlanKind.FIRST))
+    plans.acknowledge_pair(session, deck, RulePair.of(shared.id, extra.id))
+    tags = plans.load_tags(session, deck)
+    plans.save_tags(session, deck, dataclasses.replace(tags, core=frozenset({CUT})))
+    plain, first = PlanKey(BRAVO), PlanKey(BRAVO, PlanKind.FIRST)
+    for result in resolve_all(session, deck_id, db, today=TODAY):
+        if result.matchup.hero == BRAVO:
+            prints = frozenset(f.fingerprint for f in result.open_flags)
+            assert "resolve.core_cut_skipped" in {f.code for f in result.open_flags}
+            plans.save_matchup(
+                session,
+                deck,
+                result.matchup.replace(acknowledged_fingerprints=prints),
+            )
+    session.commit()
+    seen = shown(session, db, deck_id)
+    planned = {e.plan: e for e in seen.entries}
+    keep = frozenset({first})
+    apply_suggestion(session, deck_id, db, Decision(seen, keep), today=TODAY)
+    session.commit()
+    after = {r.matchup.key: r for r in resolve_all(session, deck_id, db, today=TODAY)}
+    for plan, entry in planned.items():
+        expected = entry.before if plan in keep else entry.after
+        assert after[plan].resolved.config.match_deck == (
+            expected.resolved.config.match_deck
+        )
+        assert [f.message for f in after[plan].open_flags] == [
+            f.message for f in expected.open_flags
+        ]
+    rules = {r.id: r for r in plans.list_rules(session, deck)}
+    assert rules[shared.id] == shared.replace(priority=rules[shared.id].priority)
+    stored = {m.key: m for m in plans.list_matchups(session, deck)}
+    assert stored[first].is_enabled(rules[shared.id])
+    assert not stored[plain].is_enabled(rules[shared.id])
+    copies = [
+        r
+        for r in plans.list_hero_rules(session, deck, BRAVO)
+        if r.id not in {shared.id, extra.id}
+    ]
+    assert len(copies) == 2
+    assert all(stored[plain].is_enabled(c) for c in copies)
+    assert not any(stored[first].is_enabled(c) for c in copies)
+    acks = plans.load_pair_acks(session, deck)
+    assert RulePair.of(copies[0].id, copies[1].id) in acks
+    assert "resolve.stacking" not in {f.code for f in after[plain].open_flags}
+
+
+def test_kept_sibling_gets_the_rule_switched_off(
+    session: Session, db: CardDatabase, deck_id: int
+) -> None:
+    deck = repo.get_deck(session, deck_id)
+    off = frozenset({hero_rule(1, BRAVO, ConcreteSwap.of(ins={CUT: 1})).id})
+    plans.create_matchup(
+        session,
+        deck,
+        Matchup(hero=BRAVO, kind=PlanKind.FIRST, disabled_rule_ids=off),
+    )
+    session.commit()
+    seen = shown(session, db, deck_id)
+    first = PlanKey(BRAVO, PlanKind.FIRST)
+    (entry,) = (e for e in seen.entries if e.plan == first)
+    assert (entry.in_pattern, entry.default_keep) == (False, True)
+    apply_suggestion(
+        session, deck_id, db, Decision(seen, frozenset({first})), today=TODAY
+    )
+    session.commit()
+    stored = {m.key: m for m in plans.list_matchups(session, deck)}
+    assert NEW_ID in stored[first].disabled_rule_ids
+    assert NEW_ID not in stored[PlanKey(BRAVO)].disabled_rule_ids

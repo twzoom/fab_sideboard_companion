@@ -20,7 +20,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.cards.names import loose_name
-from fab_sideboard_companion.domain.enums import EquipZone, Format
+from fab_sideboard_companion.domain.enums import EquipZone, Format, PlanKind
 from fab_sideboard_companion.domain.loadout import (
     DerivedLoadout,
     LoadoutConflict,
@@ -29,7 +29,11 @@ from fab_sideboard_companion.domain.loadout import (
     derive_default,
     maximal_selections,
 )
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.matchup import (
+    MAX_VARIANT_NAME_LENGTH,
+    Matchup,
+    variant_name_problem,
+)
 from fab_sideboard_companion.domain.rules import (
     MAX_NAME_LENGTH,
     ConcreteSwap,
@@ -133,6 +137,72 @@ def map_matchup_names(names: Sequence[str], heroes: Sequence[Card]) -> HeroMappi
         if key is not None and reached[key] > 1
     )
     return HeroMapping(mapped=mapped, unmapped=unmapped, shared=shared)
+
+
+@dataclass(frozen=True, slots=True)
+class PlanGuess:
+    """What a matchup name suggests: a hero (``None``: none) and which plan."""
+
+    hero: CardKey | None = None
+    kind: PlanKind = PlanKind.PLAIN
+    name: str = ""
+    """A custom variant's name."""
+
+
+_PLAN_WORDS = {
+    "": PlanKind.PLAIN,
+    "matchup": PlanKind.PLAIN,
+    "first": PlanKind.FIRST,
+    "1st": PlanKind.FIRST,
+    "going first": PlanKind.FIRST,
+    "go first": PlanKind.FIRST,
+    "second": PlanKind.SECOND,
+    "2nd": PlanKind.SECOND,
+    "going second": PlanKind.SECOND,
+    "go second": PlanKind.SECOND,
+}
+_SEPARATORS = " -\N{EN DASH}\N{EM DASH}:,;/|."
+
+
+def _unbracketed(text: str) -> str:
+    """Return ``text`` without the separators and brackets around it."""
+    text = text.strip(_SEPARATORS)
+    for opening, closing in ("()", "[]"):
+        inner = text[1:-1]
+        pair = text.startswith(opening) and text.endswith(closing)
+        if pair and opening not in inner and closing not in inner:
+            return inner.strip(_SEPARATORS)
+    return text
+
+
+def suggest_plan(name: str, heroes: Sequence[Card]) -> PlanGuess:
+    """Guess the hero and plan of a matchup name such as "Cindra First".
+
+    The name must start with a full or short name (``short_names``) that only
+    one of ``heroes`` has, ending at a word boundary; the longest such start
+    counts. The rest picks the plan: nothing (or "matchup") the plain matchup,
+    "first"/"second" (also "1st", "going first", ...) a built-in variant, else
+    a custom variant named by it, cut to its longest allowed length.
+    """
+    by_name: defaultdict[str, set[CardKey]] = defaultdict(set)
+    for hero in heroes:
+        for known in {hero.key.name, *short_names(hero.key.name)}:
+            by_name[loose_name(known)].add(hero.key)
+    for end in range(len(name), 0, -1):
+        if end < len(name) and name[end].isalnum():
+            continue
+        key = _only(by_name.get(loose_name(name[:end])))
+        if key is None:
+            continue
+        rest = _unbracketed(name[end:])
+        kind = _PLAN_WORDS.get(" ".join(rest.split()).casefold())
+        if kind is not None:
+            return PlanGuess(key, kind)
+        custom = rest[:MAX_VARIANT_NAME_LENGTH].strip(_SEPARATORS)
+        if variant_name_problem(custom) is not None:
+            return PlanGuess(key)
+        return PlanGuess(key, PlanKind.CUSTOM, custom)
+    return PlanGuess()
 
 
 # --- One matchup to a rule draft -----------------------------------------------

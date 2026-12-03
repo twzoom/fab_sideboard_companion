@@ -11,8 +11,14 @@ from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain import hero_slots
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.enums import (
+    EquipZone,
+    Format,
+    HandUse,
+    Pitch,
+    PlanKind,
+)
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
     AddCut,
@@ -47,7 +53,7 @@ from tests.factories import (
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from fab_sideboard_companion.engine.new_cards import HeroMatch
+    from fab_sideboard_companion.engine.new_cards import PlanMatch
 
 TODAY = dt.date(2026, 12, 3)
 BRAVO = CardKey("Bravo, Star of the Show")
@@ -140,9 +146,9 @@ def matches(
     key: CardKey,
     rules: Iterable[Rule],
     tags: DeckTags,
-    dismissed: tuple[CardKey, ...] = (),
+    dismissed: tuple[PlanKey, ...] = (),
     **changes: Unpack[_Changes],
-) -> tuple[HeroMatch, ...]:
+) -> tuple[PlanMatch, ...]:
     """Match ``key`` in the sample deck; ``changes`` replace inputs fields."""
     inputs = DeckInputs(
         deck_id=1,
@@ -173,7 +179,7 @@ def ranked(add: str = "wall") -> DeckTags:
 def test_tag_swap_add_tag(db: CardDatabase) -> None:
     (found,) = matches(db, NEW, [rule(1, tag_swap())], ranked())
 
-    assert found.hero == BRAVO
+    assert found.plan.hero == BRAVO
     (reason,) = found.reasons
     assert reason.tags == ("wall",)
     assert reason.twin is None
@@ -275,7 +281,7 @@ def test_dismissed_and_held(db: CardDatabase) -> None:
     brings = rule(2, ConcreteSwap.of(outs={CUT: 1}, ins={NEW: 1}), tag="go")
     tags = tags.add_opponent_tag(DORI, "go")
 
-    assert matches(db, NEW, [general, brings], tags, dismissed=(BRAVO,)) == ()
+    assert matches(db, NEW, [general, brings], tags, dismissed=(PlanKey(BRAVO),)) == ()
 
 
 def test_a_card_outside_the_sideboard_matches_nothing(db: CardDatabase) -> None:
@@ -292,7 +298,7 @@ def test_gone_hero_skipped(db: CardDatabase) -> None:
         db, NEW, [rule(1, AddCut(key=TWIN, delta=1))], tags, matchups=matchups
     )
 
-    assert [m.hero for m in found] == [BRAVO]
+    assert [m.plan.hero for m in found] == [BRAVO]
 
 
 def test_equipment_zone(db: CardDatabase) -> None:
@@ -441,3 +447,34 @@ def test_spare_equipment_is_in_the_sideboard(db: CardDatabase) -> None:
     )
 
     assert found.reasons[0].action == ZoneChange(zone=EquipZone.HEAD, item=SPARE_HEAD)
+
+
+PLAIN_BRAVO = Matchup(hero=BRAVO)
+FIRST_BRAVO = Matchup(hero=BRAVO, kind=PlanKind.FIRST)
+
+
+def test_plans_are_matched_and_dismissed_one_by_one(db: CardDatabase) -> None:
+    both = (PLAIN_BRAVO, FIRST_BRAVO)
+    rules = [rule(1, tag_swap())]
+    found = matches(db, NEW, rules, ranked(), matchups=both)
+    assert [m.plan for m in found] == [PLAIN_BRAVO.key, FIRST_BRAVO.key]
+    (left,) = matches(
+        db, NEW, rules, ranked(), dismissed=(PLAIN_BRAVO.key,), matchups=both
+    )
+    assert left.plan == FIRST_BRAVO.key
+
+
+def test_plans_rule_off_here_and_on_elsewhere_does_not_suppress(
+    db: CardDatabase,
+) -> None:
+    own = Rule(
+        id="00000000-0000-4000-8000-000000000077",
+        scope=HeroScope(hero=BRAVO),
+        actions=(ConcreteSwap.of(ins={NEW: 1}),),
+        priority=0,
+    )
+    plain = PLAIN_BRAVO.replace(disabled_rule_ids=frozenset({own.id}))
+    found = matches(
+        db, NEW, [rule(1, tag_swap()), own], ranked(), matchups=(plain, FIRST_BRAVO)
+    )
+    assert [m.plan for m in found] == [plain.key]

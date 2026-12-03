@@ -16,7 +16,7 @@ from fab_sideboard_companion.changes.breaks import (
 from fab_sideboard_companion.changes.causes import CauseKind, Choice, analyze
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     AddCut,
     ConcreteSwap,
@@ -305,7 +305,10 @@ def test_break_heroes(cards: CardDatabase) -> None:
     )
     old = replace(old, tags=tags, matchups=matchups)
     new = replace(new, tags=tags, matchups=matchups)
-    assert [b.heroes for b in run(old, new, cards).breaks] == [(AURORA,), ()]
+    assert [tuple(p.hero for p in b.plans) for b in run(old, new, cards).breaks] == [
+        (AURORA,),
+        (),
+    ]
 
 
 def test_break_without_a_reviewed_matchup(cards: CardDatabase) -> None:
@@ -330,9 +333,12 @@ def test_preserve_not_offered_for_cut_card(cards: CardDatabase) -> None:
     report = find_breaks(old, new, analysis, cards)
     effects = {effect.cause.key: effect for effect in analysis.causes}
     cut, moved = effects[S0].cause, effects[F1].cause
-    assert report.follow_only == {(AURORA, cut)}  # Dorinthea never played S0
-    assert report.choices_for(cut, AURORA) == (Choice.FOLLOW,)
-    assert report.choices_for(moved, AURORA) == (Choice.FOLLOW, Choice.PRESERVE)
+    assert report.follow_only == {(PlanKey(AURORA), cut)}  # Dorinthea never played S0
+    assert report.choices_for(cut, PlanKey(AURORA)) == (Choice.FOLLOW,)
+    assert report.choices_for(moved, PlanKey(AURORA)) == (
+        Choice.FOLLOW,
+        Choice.PRESERVE,
+    )
 
 
 @pytest.mark.parametrize(
@@ -353,7 +359,10 @@ def test_preserve_not_offered_for_missing_copies(
     (effect,) = analysis.causes
     assert effect.cause.kind is kind
     assert key in {delta.key for delta in effect.cause.deltas}
-    assert report.follow_only == {(AURORA, effect.cause), (DORINTHEA, effect.cause)}
+    assert report.follow_only == {
+        (PlanKey(AURORA), effect.cause),
+        (PlanKey(DORINTHEA), effect.cause),
+    }
 
 
 def test_preserve_not_offered_for_illegal_card(cards: CardDatabase) -> None:
@@ -364,7 +373,7 @@ def test_preserve_not_offered_for_illegal_card(cards: CardDatabase) -> None:
     report = find_breaks(old, new, analysis, cards)
     (effect,) = analysis.causes
     assert effect.cause.kind is CauseKind.COUNT_CHANGED
-    assert report.choices_for(effect.cause, AURORA) == (Choice.FOLLOW,)
+    assert report.choices_for(effect.cause, PlanKey(AURORA)) == (Choice.FOLLOW,)
 
 
 def test_illegal_cause_stays_follow_only(cards: CardDatabase) -> None:
@@ -374,7 +383,7 @@ def test_illegal_cause_stays_follow_only(cards: CardDatabase) -> None:
     report = find_breaks(old, new, analysis, cards)
     (effect,) = analysis.causes
     assert effect.cause.kind is CauseKind.ILLEGAL
-    assert report.choices_for(effect.cause, AURORA) == (Choice.FOLLOW,)
+    assert report.choices_for(effect.cause, PlanKey(AURORA)) == (Choice.FOLLOW,)
 
 
 def tagged(

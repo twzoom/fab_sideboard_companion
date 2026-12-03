@@ -156,7 +156,9 @@ def _sheet(
     items_now = Counter(config.loadout.items)
     return MatchupSheet(
         hero=matchup.hero.name,
-        turn_order=matchup.effective_turn_order(deck_default),
+        turn_order=matchup.effective_turn_order(
+            deck_default, result.tags.turn_order(matchup.hero)
+        ),
         cards_in=_lines(deck_now - deck_before, cards),
         cards_out=_lines(deck_before - deck_now, cards),
         equipment_in=_lines(items_now - items_before, cards),

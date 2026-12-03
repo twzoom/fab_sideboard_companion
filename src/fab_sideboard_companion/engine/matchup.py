@@ -20,7 +20,12 @@ Acknowledgments:
   set (``pair_acks``), whatever the matchup; a stacking fingerprint in
   ``acknowledged_fingerprints`` does nothing. Pairs of rules that no longer
   exist are ignored (#17 cleans them up).
-* Info flags never block. The turn order is never read.
+* Info flags never block.
+
+A matchup whose own turn order differs from the one its opponent's built-in tag
+sets (``DeckTags.turn_order``) gets the WARNING ``matchup.turn_order_mismatch``;
+its condition holds both values, so an acknowledgment returns when either
+changes.
 
 Each line the Fabrary import had to change (``Matchup.import_warnings``) is a
 WARNING ``matchup.import_adjusted`` (subject ``"import"``, condition the
@@ -50,6 +55,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.matchup import Matchup
     from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
     from fab_sideboard_companion.domain.rules import RulePair
+    from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.engine.config import Configuration
     from fab_sideboard_companion.engine.resolve import AppliedRule, ResolveInputs
     from fab_sideboard_companion.engine.stacking import StackingFlag
@@ -57,6 +63,8 @@ if TYPE_CHECKING:
 
 IMPORT_ADJUSTED = "matchup.import_adjusted"
 IMPORT_SUBJECT = "import"
+TURN_ORDER_MISMATCH = "matchup.turn_order_mismatch"
+TURN_ORDER_SUBJECT = "turn order"
 
 
 def import_flags(matchup: Matchup) -> FlagSet:
@@ -70,6 +78,26 @@ def import_flags(matchup: Matchup) -> FlagSet:
             condition={"line": line},
         )
         for line in matchup.import_warnings
+    )
+
+
+def turn_order_flags(matchup: Matchup, tags: DeckTags) -> FlagSet:
+    """Return the WARNING for a turn order that differs from the opponent's tag."""
+    tagged = tags.turn_order(matchup.hero)
+    chosen = matchup.turn_order
+    if chosen is None or tagged is None or chosen is tagged:
+        return FlagSet()
+    return FlagSet(
+        [
+            Flag.create(
+                FlagLevel.WARNING,
+                TURN_ORDER_MISMATCH,
+                f"You chose to go {chosen.value}, but {matchup.hero.name} is tagged "
+                f'"Go {tagged.value}"',
+                TURN_ORDER_SUBJECT,
+                condition={"chosen": chosen.value, "tag": tagged.value},
+            )
+        ]
     )
 
 
@@ -112,6 +140,7 @@ def resolve_matchup(
     stacking = stacking_flags(traced.applied)
     config = validated.with_flags(found.flag for found in stacking)
     config = config.with_flags(import_flags(inputs.matchup))
+    config = config.with_flags(turn_order_flags(inputs.matchup, inputs.tags))
     hero_flag = hero_legality_flag(inputs.cards.get(inputs.matchup.hero), fmt)
     if hero_flag is not None:
         config = config.with_flags([hero_flag])

@@ -2204,7 +2204,7 @@ def test_add_opponent_tag_needs_a_hero(
     assert "Pick at least one hero." in [w.value for w in app.warning]
     view = services.tags_view(deck_id)
     assert view is not None
-    assert view.opponent.tags == ()
+    assert all(t.builtin for t in view.opponent.tags)
 
 
 def test_rename_opponent_tag_updates_rule_condition(
@@ -4745,3 +4745,35 @@ def test_fork_from_another_format_survives_a_split_mode_restage(
     assert any("Plan copied from Source" in i.value for i in app.info)
     click(answer_loadout(app, "Create deck"), "Create deck")
     assert stored_plan("Dorinthea Ironsong")[1] == [CardKey(GRAVY_NAME)]
+
+
+def test_builtin_turn_tags_listed(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = open_deck(saved_deck(text_export()))
+    keys = {m.key for m in app.multiselect}
+    assert {"opp_heroes_Go first", "opp_heroes_Go second"} <= keys
+    assert "opp_rnbtn_Go first" not in {b.key for b in app.button}
+    assert any("sets turn order" in c.value for c in app.caption)
+
+
+def test_turn_tag_move_toast(sample_app: None, text_export: Callable[..., str]) -> None:
+    deck_id = saved_deck(text_export())
+    app = open_deck(deck_id)
+    app.multiselect(key="opp_heroes_Go first").set_value([KAYO_NAME]).run()
+    app.multiselect(key="opp_heroes_Go second").set_value([KAYO_NAME]).run()
+    assert not app.exception, app.exception
+    assert any("moved from" in t.value for t in app.toast)
+    assert app.multiselect(key="opp_heroes_Go first").value == []
+
+
+def test_matchup_turn_labels(sample_app: None, text_export: Callable[..., str]) -> None:
+    deck_id = saved_deck(text_export())
+    services.create_matchup(deck_id, BRAVO_NAME)
+    services.add_opponent_tag(deck_id, "Go first", [BRAVO_NAME])
+    app = open_deck(deck_id)
+    assert any("First (tag)" in m.value for m in app.markdown)
+    app = click_key(app, f"mlist_open_{BRAVO_NAME}")
+    assert "Automatic: Go first (opponent tag)" in app.radio(key="mu_turn").options
+    app.radio(key="mu_turn").set_value("second").run()
+    assert any("tagged" in w.value for w in app.warning)

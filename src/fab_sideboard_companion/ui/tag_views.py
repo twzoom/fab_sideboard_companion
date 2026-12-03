@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.rules import TagSwap
-from fab_sideboard_companion.domain.tags import CORE, PREFIXES
+from fab_sideboard_companion.domain.tags import CORE, PREFIXES, TURN_ORDER_TAGS
 from fab_sideboard_companion.engine.matching import rule_label
 
 if TYPE_CHECKING:
@@ -205,13 +205,20 @@ class OpponentTag:
     tag: str
     heroes: tuple[str, ...]
     rules: int
+    builtin: bool = False
+    """A turn-order tag: always listed, never renamed."""
 
     @property
     def used_text(self) -> str:
-        """Return "used by N rules" (or "not used by a rule")."""
+        """Return "used by N rules" (or "not used by a rule").
+
+        A built-in tag's text starts with "sets turn order · ".
+        """
         if not self.rules:
-            return "not used by a rule"
-        return f"used by {self.rules} rule" + ("" if self.rules == 1 else "s")
+            used = "not used by a rule"
+        else:
+            used = f"used by {self.rules} rule" + ("" if self.rules == 1 else "s")
+        return f"sets turn order · {used}" if self.builtin else used
 
 
 @dataclass(frozen=True)
@@ -225,20 +232,27 @@ class OpponentSection:
 def opponent_section(
     tags: DeckTags, legal_heroes: Iterable[str], rules: Iterable[Rule]
 ) -> OpponentSection:
-    """Return the opponent tags (sorted case-insensitively) and the hero options.
+    """Return the opponent tags and the hero options.
 
-    Options are the format's legal heroes plus any hero already tagged, by name.
+    The built-in turn-order tags come first, with or without heroes, then the
+    others sorted case-insensitively. Options are the format's legal heroes plus any hero already tagged, by name.
     """
     rule_list = list(rules)
     found = []
-    for name in sorted(tags.opponent_tag_names, key=lambda n: (n.casefold(), n)):
+    own = sorted(
+        tags.opponent_tag_names - TURN_ORDER_TAGS.keys(),
+        key=lambda n: (n.casefold(), n),
+    )
+    for name in (*TURN_ORDER_TAGS, *own):
         heroes = sorted(h.name for h, n in tags.opponent if n == name)
         count = sum(
             1
             for rule in rule_list
             if rule.condition is not None and name in rule.condition.opponent_tags
         )
-        found.append(OpponentTag(name, tuple(heroes), count))
+        found.append(
+            OpponentTag(name, tuple(heroes), count, builtin=name in TURN_ORDER_TAGS)
+        )
     tagged = {h.name for h, _ in tags.opponent}
     options = sorted(set(legal_heroes) | tagged)
     return OpponentSection(tuple(found), tuple(options))

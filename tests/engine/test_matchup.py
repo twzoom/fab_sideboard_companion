@@ -26,15 +26,17 @@ from fab_sideboard_companion.domain.rules import (
     ConcreteSwap,
     RulePair,
 )
-from fab_sideboard_companion.domain.tags import DeckTags
+from fab_sideboard_companion.domain.tags import GO_FIRST, GO_SECOND, DeckTags
 from fab_sideboard_companion.engine.config import Configuration
 from fab_sideboard_companion.engine.matchup import (
     IMPORT_ADJUSTED,
     IMPORT_SUBJECT,
+    TURN_ORDER_MISMATCH,
     ResolvedMatchup,
     matchup_status,
     open_flags,
     resolve_matchup,
+    turn_order_flags,
 )
 from fab_sideboard_companion.engine.resolve import ResolveInputs
 from fab_sideboard_companion.engine.stacking import STACKING
@@ -317,3 +319,29 @@ def test_legal_hero_not_flagged(
     assert matchup_status(resolved, matchup, ()) is MatchupStatus.READY
     assert hero_legality_reason(db.get(hero), fmt) is None
     assert hero_legality_flag(db.get(hero), fmt) is None
+
+
+def test_turn_order_mismatch_warning() -> None:
+    tags = DeckTags().add_opponent_tag(AURORA, GO_FIRST)
+    matched = Matchup(hero=AURORA, turn_order=TurnOrder.FIRST)
+    assert not turn_order_flags(matched, tags)
+    assert not turn_order_flags(Matchup(hero=AURORA), tags)
+    differs = Matchup(hero=AURORA, turn_order=TurnOrder.SECOND)
+    (flag,) = turn_order_flags(differs, tags)
+    assert flag.level is FlagLevel.WARNING
+    assert flag.code == TURN_ORDER_MISMATCH
+    # The acknowledgment returns when the choice or the tag changes.
+    other = DeckTags().add_opponent_tag(AURORA, GO_SECOND)
+    (swapped,) = turn_order_flags(matched, other)
+    assert swapped.fingerprint != flag.fingerprint
+
+
+def test_turn_order_mismatch_is_attached_by_resolution(card_db: CardDatabase) -> None:
+    db = cc_legal_heroes(clean_card_db(card_db), AURORA.name, KANO.name)
+    decklist = clean_decklist(db)
+    matchup = Matchup(hero=AURORA, turn_order=TurnOrder.SECOND, note=NOTE)
+    tags = DeckTags().add_opponent_tag(AURORA, GO_FIRST)
+    start = Configuration(decklist.main, CLEAN_LOADOUT)
+    inputs = ResolveInputs(decklist, db, tags, (), matchup)
+    resolved = resolve_matchup(start, inputs, fmt=Format.CC, today=TODAY)
+    assert TURN_ORDER_MISMATCH in {f.code for f in resolved.config.flags}

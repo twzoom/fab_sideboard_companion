@@ -1,5 +1,6 @@
 """Services: deck and matchup import."""
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.changes import (
@@ -10,7 +11,7 @@ from fab_sideboard_companion.changes import (
 )
 from fab_sideboard_companion.importers import ImportFailedError
 from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
-from fab_sideboard_companion.store import repo
+from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.ui import (
     views,
 )
@@ -245,8 +246,11 @@ def matchup_import_view(
 
     """
     with _session() as session:
-        hero = repo.get_deck(session, staged.deck_id).hero_key
-    return views.matchup_import_view(staged, hero_picks, loadout_picks, _cards(), hero)
+        deck = repo.get_deck(session, staged.deck_id)
+        hero = deck.hero_key
+        tags = plans.load_tags(session, deck)
+    view = views.matchup_import_view(staged, hero_picks, loadout_picks, _cards(), hero)
+    return replace(view, ready=views.ready_rows(staged, tags))
 
 
 def deck_format(deck_id: int) -> Format:

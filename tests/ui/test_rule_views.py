@@ -220,7 +220,7 @@ def test_editor_options_sides_and_missing_cards(db: CardDatabase) -> None:
     assert [o.key for o in options.zone_items[EquipZone.CHEST]] == [CHEST]
     assert {o.key for o in options.hands_items} == {TALISHAR, PARRY, ANOTHOS}
     assert [o.key for o in options.modular_items] == [PLATING]
-    assert options.opponent_tags == ()
+    assert options.opponent_tags == ("Go first", "Go second")
     assert "wizard" in options.classes_talents
     # A stored rule naming cards the lists lack keeps them selectable.
     stored = make_rule(
@@ -238,7 +238,7 @@ def test_editor_options_sides_and_missing_cards(db: CardDatabase) -> None:
     head = {o.key: o.label for o in kept.zone_items[EquipZone.HEAD]}
     assert head[CHEST] == str(CHEST)
     assert "old-tag" in kept.tags
-    assert kept.opponent_tags == ("aggro",)
+    assert kept.opponent_tags == ("aggro", "Go first", "Go second")
 
 
 def test_cut_tag_options_exclude_core(db: CardDatabase) -> None:
@@ -312,7 +312,14 @@ def test_opponent_tag_options_sorted_case_insensitively(db: CardDatabase) -> Non
     tags = tags.add_opponent_tag(HERO, "gamma")
     stored = make_rule(AddCut(key=SINK, delta=1))  # condition: aggro
     options = rv.editor_options(dl, db, tags, stored)
-    assert options.opponent_tags == ("aggro", "Alpha", "beta", "gamma")
+    assert options.opponent_tags == (
+        "aggro",
+        "Alpha",
+        "beta",
+        "gamma",
+        "Go first",
+        "Go second",
+    )
 
 
 def test_pydantic_errors_become_readable_lines() -> None:

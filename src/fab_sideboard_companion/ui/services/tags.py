@@ -8,7 +8,11 @@ from fab_sideboard_companion.cards.database import (
 )
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckListError
-from fab_sideboard_companion.domain.tags import opponent_tag_name, role_tag_name
+from fab_sideboard_companion.domain.tags import (
+    TURN_ORDER_TAGS,
+    opponent_tag_name,
+    role_tag_name,
+)
 from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.resolution import (
@@ -125,18 +129,35 @@ def _hero_keys(names: Sequence[str]) -> set[CardKey]:
     return {CardKey(name) for name in names}
 
 
-def set_opponent_heroes(deck_id: int, tag: str, heroes: Sequence[str]) -> None:
+def _turn_moves(before: DeckTags, after: DeckTags, name: str) -> tuple[str, ...]:
+    """Return a line per hero that ``name`` took from the other turn-order tag."""
+    if name not in TURN_ORDER_TAGS:
+        return ()
+    lost = sorted(
+        (hero, old)
+        for hero, old in before.opponent - after.opponent
+        if old in TURN_ORDER_TAGS and old != name
+    )
+    return tuple(f'{hero.name} moved from "{old}" to "{name}".' for hero, old in lost)
+
+
+def set_opponent_heroes(
+    deck_id: int, tag: str, heroes: Sequence[str]
+) -> tuple[str, ...]:
     """Give opponent tag ``tag`` exactly the heroes ``heroes`` (names); saved at once.
 
-    Removing the last hero drops the tag.
+    Removing the last hero drops the tag. A built-in turn-order tag takes its
+    heroes from the other one; one message per such hero is returned.
 
     Raises:
         ValueError: ``tag`` is blank.
         DeckNotFoundError: the deck was deleted.
 
     """
+    moves: list[str] = []
 
     def change(tags: DeckTags) -> DeckTags:
+        before = tags
         name = opponent_tag_name(tag)
         wanted = _hero_keys(heroes)
         have = {h for h, n in tags.opponent if n == name}
@@ -144,13 +165,19 @@ def set_opponent_heroes(deck_id: int, tag: str, heroes: Sequence[str]) -> None:
             tags = tags.remove_opponent_tag(hero, name)
         for hero in sorted(wanted - have):
             tags = tags.add_opponent_tag(hero, name)
+        moves.extend(_turn_moves(before, tags, name))
         return tags
 
     _edit_tags(deck_id, change)
+    return tuple(moves)
 
 
-def add_opponent_tag(deck_id: int, name: str, heroes: Sequence[str]) -> str:
-    """Give each hero in ``heroes`` the opponent tag ``name``; return the stored name.
+def add_opponent_tag(
+    deck_id: int, name: str, heroes: Sequence[str]
+) -> tuple[str, tuple[str, ...]]:
+    """Give each hero in ``heroes`` the opponent tag ``name``.
+
+    Return the stored name and the turn-order moves (as ``set_opponent_heroes``).
 
     Raises:
         ValueError: ``name`` is blank or no hero is given ("Pick at least one hero.").
@@ -162,13 +189,17 @@ def add_opponent_tag(deck_id: int, name: str, heroes: Sequence[str]) -> str:
         msg = "Pick at least one hero."
         raise ValueError(msg)
 
+    moves: list[str] = []
+
     def change(tags: DeckTags) -> DeckTags:
+        before = tags
         for hero in sorted(_hero_keys(heroes)):
             tags = tags.add_opponent_tag(hero, stored)
+        moves.extend(_turn_moves(before, tags, stored))
         return tags
 
     _edit_tags(deck_id, change)
-    return stored
+    return stored, tuple(moves)
 
 
 def rename_opponent_tag(deck_id: int, old: str, new: str) -> str:

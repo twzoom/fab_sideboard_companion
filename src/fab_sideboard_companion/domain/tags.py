@@ -12,7 +12,7 @@ from functools import cached_property
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.domain.enums import Pitch, TurnOrder
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -31,6 +31,19 @@ PREFIXES = (PITCH, COST, POWER, DEFENSE, TYPE, CLASS, TALENT, KEYWORD)
 
 CORE = "core"
 """The lock tag. Never a role tag name, in any letter case."""
+
+GO_FIRST = "Go first"
+"""Built-in opponent tag: you go first against these heroes."""
+
+GO_SECOND = "Go second"
+"""Built-in opponent tag: you go second against these heroes."""
+
+TURN_ORDER_TAGS: dict[str, TurnOrder] = {
+    GO_FIRST: TurnOrder.FIRST,
+    GO_SECOND: TurnOrder.SECOND,
+}
+"""The built-in opponent tags, in display order. A hero has at most one of them
+(``DeckTags.add_opponent_tag``); only these exact names count."""
 
 _PAIR_LEN = 2
 """A role or opponent entry is a ``(CardKey, name)`` pair."""
@@ -327,10 +340,24 @@ class DeckTags:
         return frozenset(name for _, name in self.opponent)
 
     def add_opponent_tag(self, hero: CardKey, name: str) -> DeckTags:
-        """Return a copy with ``hero`` tagged ``name`` (see ``opponent_tag_name``)."""
+        """Return a copy with ``hero`` tagged ``name`` (see ``opponent_tag_name``).
+
+        Adding a built-in turn-order tag removes the other one from the hero.
+        """
         _check_hero(hero)
         pair = (hero, opponent_tag_name(name))
-        return replace(self, opponent=self.opponent | {pair})
+        kept = self.opponent
+        if pair[1] in TURN_ORDER_TAGS:
+            kept -= {(hero, other) for other in TURN_ORDER_TAGS}
+        return replace(self, opponent=kept | {pair})
+
+    def turn_order(self, hero: CardKey) -> TurnOrder | None:
+        """Return the turn order the hero's built-in tag sets.
+
+        ``None`` without one (or with both, which only stored data could hold).
+        """
+        found = [o for t, o in TURN_ORDER_TAGS.items() if (hero, t) in self.opponent]
+        return found[0] if len(found) == 1 else None
 
     def remove_opponent_tag(self, hero: CardKey, name: str) -> DeckTags:
         """Return a copy without that tag on ``hero`` (no-op if absent)."""
@@ -345,11 +372,15 @@ class DeckTags:
 
         Raises:
             ValueError: ``old`` is not an opponent tag in use, ``new`` is
-                already one, or either name is blank.
+                already one, either name is blank or a built-in turn-order tag.
 
         """
         old = opponent_tag_name(old)
         new = opponent_tag_name(new)
+        for name in (old, new):
+            if name in TURN_ORDER_TAGS and new != old:
+                msg = f"{name!r} is a built-in tag and can't be renamed or replaced"
+                raise ValueError(msg)
         if old not in self.opponent_tag_names:
             msg = f"{old!r} is not an opponent tag in use"
             raise ValueError(msg)

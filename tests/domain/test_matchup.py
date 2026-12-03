@@ -185,3 +185,12 @@ def test_hero_rules_keep_disabled_rules() -> None:
     matchup = Matchup(hero=KANO, disabled_rule_ids=frozenset({rule.id}))
     assert matchup.hero_rules([rule]) == [rule]
     assert not matchup.is_enabled(rule)
+
+
+def test_turn_order_precedence() -> None:
+    unset = Matchup(hero=KANO)
+    own = Matchup(hero=KANO, turn_order=TurnOrder.SECOND)
+    first, second = TurnOrder.FIRST, TurnOrder.SECOND
+    assert unset.effective_turn_order(second, first) is first
+    assert unset.effective_turn_order(second, None) is second
+    assert own.effective_turn_order(first, first) is second

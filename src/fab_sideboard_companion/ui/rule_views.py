@@ -32,7 +32,7 @@ from fab_sideboard_companion.domain.rules import (
     ZoneChange,
     rule_order,
 )
-from fab_sideboard_companion.domain.tags import CORE
+from fab_sideboard_companion.domain.tags import CORE, TURN_ORDER_TAGS
 from fab_sideboard_companion.engine.matching import applies, rule_label
 from fab_sideboard_companion.ui import tag_views
 
@@ -736,7 +736,7 @@ def editor_options(
     ranked = [option.tag for option in tag_views.ranking_options(tags)]
     extra = sorted((set(cut_named) | set(add_named)) - set(ranked))
     all_tags = [*ranked, *extra]
-    opponent_names = set(tags.opponent_tag_names)
+    opponent_names = set(tags.opponent_tag_names) | set(TURN_ORDER_TAGS)
     if rule is not None and rule.condition is not None:
         opponent_names |= rule.condition.opponent_tags
     return EditorOptions(

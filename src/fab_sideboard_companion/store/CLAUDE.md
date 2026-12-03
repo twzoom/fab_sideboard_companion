@@ -140,3 +140,6 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   every real revision, so a new real migration must carry such rows. A new NOT NULL column on an existing table:
   `server_default` in one batch recreate, dropped (`alter_column(..., server_default=None)`) in a second (see
   `0002`); model defaults stay Python-side.
+- New sideboard cards (migration `0013`, `store/new_cards.py`, #130): `newcardrow` (deck + card) and
+  `newcarddismissalrow` (card + hero name, cascades from the card row). Hints like notices: no `modified_at` stamp,
+  not copied by a fork; `plans.delete_matchup` drops the hero's dismissals.

@@ -142,12 +142,19 @@ def _edit(change: Callable[[rv.RuleDraft], rv.RuleDraft]) -> None:
 # --- Opening and closing -------------------------------------------------------------
 
 
-def open_editor(deck_id: int, rule_id: str | None, hero: str | None = None) -> None:
+def open_editor(
+    deck_id: int,
+    rule_id: str | None,
+    hero: str | None = None,
+    *,
+    start: rv.RuleDraft | None = None,
+) -> None:
     """Open the editor on a new rule or on ``rule_id`` (a callback).
 
     With ``hero`` it edits a rule of that hero's matchup (no "When" section).
+    A new rule starts as ``start``, else empty.
     """
-    draft = rv.new_draft()
+    draft = start or rv.new_draft()
     try:
         if rule_id is not None:
             draft = rv.draft_from_rule(services.get_rule(deck_id, rule_id))

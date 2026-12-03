@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from fab_sideboard_companion.cards.database import UnknownCardError
+from fab_sideboard_companion.changes import new_cards
 from fab_sideboard_companion.changes.breaks import Fix, find_breaks
 from fab_sideboard_companion.changes.causes import analyze
 from fab_sideboard_companion.changes.change_log import (
@@ -707,6 +708,7 @@ def apply_now(
     deck = load_deck(session, result.deck_id, "deck")
     if analysis is not None:
         plans.save_tags(session, deck, analysis.tags)
+    new_cards.record(session, database, staged, final, today=today)
     add_entry(
         session,
         deck,

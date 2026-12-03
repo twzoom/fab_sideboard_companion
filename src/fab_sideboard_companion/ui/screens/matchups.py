@@ -4,7 +4,7 @@ Those are in the "Not started" list (released heroes) and the "Unreleased" list
 (drawn only when the view has unreleased heroes).
 
 Keys: ``mlist_export``, ``mlist_open_<hero>``, ``mlist_create_<hero>``,
-``mlist_filter``.
+``mlist_filter``; the new sideboard card box is ``screens/new_cards.py``.
 """
 
 import streamlit as st
@@ -12,6 +12,7 @@ import streamlit as st
 from fab_sideboard_companion.domain.enums import MatchupStatus
 from fab_sideboard_companion.ui import matchup_views, services, state
 from fab_sideboard_companion.ui.markup import line_label
+from fab_sideboard_companion.ui.screens import new_cards
 from fab_sideboard_companion.ui.screens.common import label, plain, status_badge
 
 FILTER_KEY = state.MATCHUP_FILTER
@@ -168,6 +169,7 @@ def draw(deck_id: int) -> None:
     )
     st.caption(f"{ready} ready · {attention} need attention")
     _notices(deck_id, view)
+    new_cards.draw_box(deck_id)
     if not view.rows:
         st.caption("No matchups yet. Create one below.")
     for row in view.rows:

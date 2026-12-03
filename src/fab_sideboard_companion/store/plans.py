@@ -51,6 +51,7 @@ from fab_sideboard_companion.domain.tags import (
     opponent_tag_name,
     role_tag_name,
 )
+from fab_sideboard_companion.store import new_cards
 from fab_sideboard_companion.store._session import (
     check_session,
     flushed_id,
@@ -588,6 +589,7 @@ def delete_matchup(session: Session, deck: Deck, hero: CardKey) -> None:
     session.delete(row)
     session.flush()
     delete_notices(session, deck, tuple(NoticeKind), hero)
+    new_cards.delete_hero_dismissals(session, deck, hero)
 
 
 def set_archived(

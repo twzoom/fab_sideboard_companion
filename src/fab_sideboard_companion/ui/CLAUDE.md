@@ -4,7 +4,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
 `uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py`.
 
 - Layout: `app.py` (entry: upgrade DB, load and apply card data, read the pitch setting, sidebar, current screen),
-  `services/` (package: `core` startup, card data, settings, session helpers; `decks`, `tags`, `rules`, `suggestions`, `matchups`, `pdf_export`, `importing`, `review_flow`; `__init__` re-exports every name, and sets on it reach the submodule that defines the name, so tests patch `services.X`; the ONLY door screens call for library data; one session per call, writers commit),
+  `services/` (package: `core` startup, card data, settings, session helpers; `decks`, `tags`, `rules`, `suggestions`, `new_cards`, `matchups`, `pdf_export`, `importing`, `review_flow`; `__init__` re-exports every name, and sets on it reach the submodule that defines the name, so tests patch `services.X`; the ONLY door screens call for library data; one session per call, writers commit),
   `views.py` (pure view builders, no Streamlit: counts/captions, zones, loadout lines, worn state, equipment list, split editor),
   `markup.py` (escaping + pitch dots, no Streamlit), `icons.py` (re-exports `domain/icons.py`, the SVG icons from card data that the PDF shares), `models.py` (view
   dataclasses), `state.py` (session-state keys and accessors), `flow.py` (import flow steps, catches the library's
@@ -210,3 +210,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   `state.OpenSuggestion`, and Apply sends the preview drawn last (`SUGGESTION_SHOWN`), so a changed deck is stale.
   Dismissals are session state per deck, keyed by the whole suggestion value. The deck page's tabs are keyed
   (`state.DECK_TABS`, `on_change="rerun"`) so a callback can open the Rules tab.
+- New card suggestions (#130, `new_card_views.py` pure, `services/new_cards.py`, `screens/new_cards.py`; matching is
+  `engine/new_cards.py`): matchups are computed on read, nothing but the card and dismissals is stored. Box on the
+  Matchups tab (`nc_` keys), info flags on the matchup page (`mu_nc_`, hidden while a hero rule is edited). "Add rule"
+  calls `state.open_matchup` first, then `rules.open_editor(..., start=)` (opening the page drops a hero editor).

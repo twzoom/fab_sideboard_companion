@@ -296,6 +296,16 @@ def draft_from_rule(rule: Rule) -> RuleDraft:
     return replace(draft, actions=tuple(actions))
 
 
+def draft_from_actions(actions: Iterable[Action]) -> RuleDraft:
+    """Return the draft of a new rule that starts with ``actions``."""
+    draft = RuleDraft()
+    made = []
+    for action in actions:
+        draft, one = _action_draft(draft, action)
+        made.append(one)
+    return replace(draft, actions=tuple(made))
+
+
 def add_action(draft: RuleDraft, kind: str) -> RuleDraft:
     """Return the draft with an empty action of ``kind`` at the end."""
     uid = draft.next_uid

@@ -481,6 +481,17 @@ the suggestion engine offers to fold frozen rules back into tag rules where a pa
 A new sideboard card that changes no matchup skips the review; the tool only suggests matchups where its tags match
 existing rules.
 
+* **New** is a card that was in no zone of the deck before the sync and is in the sideboard after it, held by no
+  matchup in the saved result (also after a review; a card whose change was Preserved away counts).
+* **Matching:** an enabled rule applying to the matchup is a tag swap whose add tag the card has (role or inferred),
+  or brings in a named card sharing a role tag with it (inferred tags don't count there). For new equipment and
+  weapons: a loadout action naming an item that shares a role tag, where the new item can take its place.
+* **Where:** a box on the deck's Matchups tab (card, matchups, why) and an Info flag on those matchup pages. A
+  matchup whose deck already holds the card or whose hero rules name it is not suggested.
+* **Add rule** opens the matchup with a new hero rule prefilled (the card on the In side, or the loadout change);
+  nothing changes until you save it. **Dismiss** drops the card (in the box) or hides it for that matchup (on its
+  page). A suggestion also goes when the card leaves the sideboard.
+
 ## Rule suggestions from observed patterns
 
 The tool looks across your hero-specific swaps (concrete swaps and add/cut actions, netted per card and hero) for

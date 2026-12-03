@@ -30,6 +30,8 @@ from tests.pdf.sheets import (
 if TYPE_CHECKING:
     from syrupy.assertion import SnapshotAssertion
 
+    from fab_sideboard_companion.domain.cards import CardKey
+
 DEFAULTS = PdfSettings.defaults()
 MINUS = "\N{MINUS SIGN}"
 SHEETS = (
@@ -67,9 +69,7 @@ CHANGES = replace(
     equipment_out=(SheetLine(1, TUNIC, "chest"),),
     cards_out=(SheetLine(1, RED, ""),),
 )
-_LINE = re.compile(
-    r'<div class="(line(?: equip)?)"><span class="sign">([^<]*)</span>(.*?)</div>'
-)
+_LINE = re.compile(r'<div class="line"><span class="sign">([^<]*)</span>(.*?)</div>')
 
 
 def _html(*sheets: MatchupSheet, settings: PdfSettings = DEFAULTS) -> str:
@@ -80,11 +80,11 @@ def _body(html: str) -> str:
     return html.partition("<body>")[2]
 
 
-def _lines(html: str) -> list[tuple[str, str, str]]:
-    """Return class, sign and name (icon removed) of every change line."""
+def _lines(html: str) -> list[tuple[str, str]]:
+    """Return sign and name (icon and its wrapper removed) of every change line."""
     return [
-        (classes, sign, re.sub(r"<svg.*?</svg>", "", rest))
-        for classes, sign, rest in _LINE.findall(html)
+        (sign, re.sub(r'<svg.*?</svg>|<span class="tail">|</span>$', "", rest))
+        for sign, rest in _LINE.findall(html)
     ]
 
 
@@ -99,18 +99,18 @@ def test_html_snapshot_dots(snapshot: SnapshotAssertion) -> None:
 
 def test_change_line_order() -> None:
     html = _html(CHANGES)
-    assert [(sign, name) for _, sign, name in _lines(html)] == [
-        ("+", "Nullrune Robe"),
+    assert _lines(html) == [
+        ("+1", "Nullrune Robe"),
         ("+2", "Kunai of Retribution"),
         ("+3", "Remembrance (blue)"),
-        (MINUS, "Spring Tunic"),
+        (f"{MINUS}1", "Spring Tunic"),
         (f"{MINUS}1", "Sink Below (red)"),
     ]
     assert ord(MINUS) == 0x2212
     assert (
         html.index("Remembrance")
         < html.index('<hr class="sep">')
-        < html.index("Spring Tunic")
+        < html.index("Spring ")
     )
     assert html.count('<hr class="sep">') == 1
 
@@ -128,10 +128,10 @@ def test_separator_only_with_both_sides(one_side: MatchupSheet) -> None:
     assert '<hr class="sep">' not in html
 
 
-def test_icons_drawn_for_equipment_lines() -> None:
+def test_icons_follow_equipment_labels() -> None:
     plain = _html(replace(BLANK, cards_in=(SheetLine(1, RED, ""),)))
     assert "<svg" not in plain
-    assert "equip" not in _body(plain)
+    assert 'class="tail"' not in plain
     html = _html(
         replace(
             BLANK,
@@ -140,12 +140,46 @@ def test_icons_drawn_for_equipment_lines() -> None:
         )
     )
     assert html.count("<svg") == 2
-    assert _lines(html) == [
-        ("line equip", "+1", "Nullrune Robe"),
-        ("line equip", MINUS, "Spring Tunic"),
-    ]
-    for _, _, rest in _LINE.findall(html):
-        assert rest.startswith('<svg class="icon" viewBox="0 0 16 16"')
+    assert _lines(html) == [("+1", "Nullrune Robe"), (f"{MINUS}1", "Spring Tunic")]
+    assert 'Nullrune <span class="tail">Robe<svg class="icon"' in html
+    assert html.count("</svg></span></div>") == 2
+
+
+@pytest.mark.parametrize(
+    ("display", "start"),
+    [
+        (PitchDisplay.TEXT, 'Remembrance <span class="tail">(blue)<svg '),
+        (
+            PitchDisplay.DOTS,
+            'Remembrance <span class="tail">'
+            + '<span class="dot pitch-3"></span>' * 3
+            + "<svg ",
+        ),
+    ],
+)
+def test_icon_follows_pitch(display: PitchDisplay, start: str) -> None:
+    settings = DEFAULTS.model_copy(update={"pitch_display": display})
+    html = _html(
+        replace(BLANK, cards_in=(SheetLine(2, BLUE, "arms"),)), settings=settings
+    )
+    assert start in html
+
+
+@pytest.mark.parametrize("display", list(PitchDisplay))
+@pytest.mark.parametrize("pitched", [RED, ROBE])
+def test_equipment_names_escaped(display: PitchDisplay, pitched: CardKey) -> None:
+    key = replace(pitched, name="<b>A <i>&B</i>")
+    settings = DEFAULTS.model_copy(update={"pitch_display": display})
+    for icon in ("chest", ""):
+        body = _body(
+            _html(
+                replace(BLANK, cards_in=(SheetLine(1, key, icon),)), settings=settings
+            )
+        )
+        assert "<b>" not in body
+        assert "<i>" not in body
+        assert "&lt;b&gt;A " in body
+        assert "&lt;i&gt;&amp;B&lt;/i&gt;" in body
 
 
 def test_needs_attention_switch() -> None:
@@ -195,7 +229,7 @@ def test_hidden_fields_left_out() -> None:
 def test_hidden_card_or_equipment_lines() -> None:
     cards = DEFAULTS.model_copy(update={"fields": frozenset({SheetField.CARDS})})
     html = _html(CHANGES, settings=cards)
-    assert [name for *_, name in _lines(html)] == [
+    assert [name for _, name in _lines(html)] == [
         "Remembrance (blue)",
         "Sink Below (red)",
     ]
@@ -289,14 +323,12 @@ _BRAVO_BODY = """
 """The body of the snapshots' Bravo sheet as rendered before statistics."""
 
 
-def test_stats_line_above_note() -> None:
+def test_stats_line_below_turn_order() -> None:
     one = replace(CHANGES, stats=STATS, note="Race.")
     body = _body(_html(one))
-    assert (
-        body.index("Sink Below")
-        < body.index(STATS_LINE)
-        < body.index('<div class="note">Race.</div>')
-    )
+    meta = '<div class="meta">Go First</div>'
+    assert f'{meta}\n{STATS_LINE}\n<div class="line">' in body
+    assert body.index(STATS_LINE) < body.index('<div class="note">Race.</div>')
     assert body.count('class="stats"') == 1
 
 
@@ -307,11 +339,12 @@ def test_whitespace_only_note_prints_nothing() -> None:
 
 def test_stats_line_without_note() -> None:
     body = _body(_html(replace(BLANK, stats=STATS)))
-    assert body.index("No changes") < body.index(STATS_LINE)
+    assert body.index(STATS_LINE) < body.index("No changes")
     assert 'class="note"' not in body
-    # It prints whatever fields are chosen.
+    # It prints whatever fields are chosen: below the heading without a meta line.
     settings = DEFAULTS.model_copy(update={"fields": frozenset()})
-    assert STATS_LINE in _html(replace(BLANK, stats=STATS), settings=settings)
+    hidden = _html(replace(BLANK, stats=STATS), settings=settings)
+    assert f"<h2>Hero</h2>\n{STATS_LINE}" in hidden
 
 
 def test_stats_escaped() -> None:

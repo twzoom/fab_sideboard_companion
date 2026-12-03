@@ -601,14 +601,13 @@ against a hero not legal or banned in the deck's format are left out, and nothin
 * Opponent hero's name per "Hero names" as the heading, matchups sorted alphabetically by it, a hero's plans after one another and named as in the lists. A Needs attention
   matchup has a NEEDS ATTENTION marker after the name (an option, on by default).
 * Turn order (Go First / Go Second / No Preference; on a going first or going second plan the preferred one, as
-  "Prefer: Go First"), and the
-  match-deck size for fat-deck matchups (Silver Age: only when the match deck
-  isn't 40).
+  "Prefer: Go First"), and the match-deck size for fat-deck matchups (Silver Age: only when the match deck isn't 40).
+* The match deck statistics, when the deck has any (see below).
 * The changes, one per line, each starting with + or − (no "In" / "Out" labels): added equipment and weapons, added
   cards, a small separator (only when there are both added and removed lines), removed equipment and weapons, removed
-  cards. Cards always show their count; equipment and weapons only for two or more copies. Equipment and weapons show
-  their icon before the name; deck equipment is listed with the cards, with a count and its icon. A matchup without
-  changes says "No changes".
+  cards. Every line shows its count. Equipment and weapons show their icon after the name (and pitch); deck equipment
+  is listed with the cards, with its icon. A matchup without changes says "No changes". The separator spans 75% of the
+  column.
 * The note, as typed.
 
 **Layout.** The PDF prints each matchup's note. The defaults are 3 columns, 9 pt base and 6 pt minimum font size.
@@ -629,7 +628,7 @@ which fields appear, pitch display, the NEEDS ATTENTION marker and the footer.
 matchup.
 
 * Any tag of the deck can be picked: inferred, your own or `core`. With a list, every matchup prints it as one wrapping
-  line, entries joined with " · ", directly above its note (last when it has none), whether or not the note is printed.
+  line, entries joined with " · ", directly below its turn-order line (below the heading when that line is hidden).
   With an empty list nothing is added.
 * A tag prints the number of copies in that matchup's match deck that have it (deck cards only) and their share of that
   match deck's size, rounded to the nearest whole percent, halves up: "go again: 18 (30%)".

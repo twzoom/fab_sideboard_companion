@@ -89,9 +89,16 @@ class FittedPdf:
 
 @dataclass(frozen=True, slots=True)
 class _Line:
+    """One change line: ``head`` and ``tail`` make up the card's label.
+
+    With an icon, ``tail`` is the end of the label the icon never wraps away
+    from; without one the whole label is in ``head``.
+    """
+
     sign: str
+    head: str
+    tail: str
     icon: Markup | None
-    label: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,13 +113,28 @@ class _Block:
     note: str
 
 
-def _label(key: CardKey, display: PitchDisplay) -> str:
-    """Return the card's name with its pitch as words or as dots (``Markup``)."""
+def _label(key: CardKey, display: PitchDisplay) -> tuple[str, str]:
+    """Return the card's name with its pitch as words or dots, in two parts.
+
+    The second part is the dots (``Markup``), else the last word. Neither is
+    escaped: the template does that.
+    """
     # A white (pitchless) card has no pitch text and no dots.
     if display is PitchDisplay.TEXT or key.pitch not in DOT_COLORS:
-        return str(key)
+        head, space, tail = str(key).rpartition(" ")
+        return head + space, tail
     dots = Markup().join([_DOT.format(key.pitch.value)] * key.pitch.value)
-    return Markup("{} ").format(key.name) + dots
+    return f"{key.name} ", dots
+
+
+def _line(sign: str, line: SheetLine, display: PitchDisplay) -> _Line:
+    """Return the printed line of one change, signed and counted."""
+    head, tail = _label(line.key, display)
+    if not line.icon:
+        # ``Markup`` dots stay unescaped; the name is escaped here.
+        return _Line(f"{sign}{line.count}", Markup("{}{}").format(head, tail), "", None)
+    icon = _ICON.format(ICONS.get(line.icon, ICONS[UNKNOWN]))
+    return _Line(f"{sign}{line.count}", head, tail, icon)
 
 
 def _lines(
@@ -121,28 +143,13 @@ def _lines(
     cards: Iterable[SheetLine],
     settings: PdfSettings,
 ) -> tuple[_Line, ...]:
-    """Return one side's printed lines: equipment first, then cards.
-
-    Cards always show their count, equipment and weapons only from two copies.
-    """
-    shown: list[tuple[str, SheetLine]] = []
+    """Return one side's printed lines, each with its count: equipment first."""
+    shown: list[SheetLine] = []
     if SheetField.EQUIPMENT in settings.fields:
-        shown += [
-            (f"{sign}{line.count}" if line.count > 1 else sign, line)
-            for line in equipment
-        ]
+        shown += equipment
     if SheetField.CARDS in settings.fields:
-        shown += [(f"{sign}{line.count}", line) for line in cards]
-    return tuple(
-        _Line(
-            sign=text,
-            icon=_ICON.format(ICONS.get(line.icon, ICONS[UNKNOWN]))
-            if line.icon
-            else None,
-            label=_label(line.key, settings.pitch_display),
-        )
-        for text, line in shown
-    )
+        shown += cards
+    return tuple(_line(sign, line, settings.pitch_display) for line in shown)
 
 
 def _stats_text(stats: Iterable[TagStat]) -> str:

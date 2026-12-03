@@ -21,6 +21,7 @@ from fab_sideboard_companion.pdf.sheet import MatchupSheet, SheetLine, TagStat
 from tests.pdf.pdf_checks import (
     TOLERANCE,
     assert_words_inside,
+    column_ranges,
     content_bottom,
     position,
     printed_words,
@@ -222,17 +223,19 @@ def test_short_matchup_with_stats_moves_whole() -> None:
     assert columns == {0, 1}
 
 
-def test_long_matchup_keeps_stats_with_note() -> None:
-    long, words = tall("Longhero", "w", 80)
-    long = replace(long, stats=STATS)
+def test_long_matchup_keeps_stats_with_first_line() -> None:
+    long = replace(
+        tall("Longhero", "w", 80)[0], stats=STATS, cards_in=(SheetLine(1, BLUE, ""),)
+    )
     columns: set[int] = set()
     for count in range(38, 54):
         sheets = [tall("Filler", "f", count)[0], long]
         assert long_matchups(sheets, PINNED, INFO) == {1}, count
         data = render_sheets(sheets, PINNED, INFO)[0]
         assert_words_inside(data, PINNED)
-        place = _place(data, PINNED, "finisher:")
-        assert _place(data, PINNED, words[0]) == place, count
+        place = _place(data, PINNED, "Longhero")
+        assert _place(data, PINNED, "finisher:") == place, count
+        assert _place(data, PINNED, "Remembrance") == place, count
         columns.add(place[1])
     assert columns == {0, 1}
 
@@ -396,3 +399,74 @@ def test_card_count_clear_of_the_name() -> None:
         sign = next(word for word in words if word.text == count)
         name = next(word for word in words if word.text == first)
         assert name.x0 - sign.x1 >= 0.25 * sign.size, count
+
+
+def test_equipment_and_card_names_align() -> None:
+    sheet = replace(
+        BLANK,
+        equipment_in=(SheetLine(1, ROBE, "chest"),),
+        cards_in=(SheetLine(3, BLUE, ""),),
+    )
+    words = read_pages(_render([sheet]))[0].words
+    equipment = next(word for word in words if word.text == "Nullrune")
+    card = next(word for word in words if word.text == "Remembrance")
+    assert equipment.x0 == pytest.approx(card.x0, abs=TOLERANCE)
+
+
+def _icon_is_beside_its_tail(data: bytes, display: PitchDisplay) -> bool:
+    """Whether the one icon on the page shares a line with the label's end."""
+    with pdfplumber.open(io.BytesIO(data)) as document:
+        page = document.pages[0]
+        # The icon is only stroked, the pitch dot only filled.
+        icon = [c for c in page.curves if c["stroke"] and not c["fill"]]
+        assert icon
+        middle = (min(c["top"] for c in icon) + max(c["bottom"] for c in icon)) / 2
+        if display is PitchDisplay.DOTS:
+            color = _rgb(DOT_COLORS[Pitch.RED])
+            tail = next(
+                (shape["top"], shape["bottom"])
+                for shape in [*page.curves, *page.rects]
+                if shape["fill"]
+                and tuple(shape["non_stroking_color"]) == pytest.approx(color, abs=0.01)
+            )
+        else:
+            word = next(w for w in page.extract_words() if w["text"] == "(red)")
+            tail = (word["top"], word["bottom"])
+    # The icon sits on the baseline: allow it to reach past the dot.
+    reach = 4
+    return tail[0] - reach < middle < tail[1] + reach
+
+
+@pytest.mark.parametrize("display", list(PitchDisplay))
+def test_icon_never_wraps_alone(display: PitchDisplay) -> None:
+    settings = PINNED.model_copy(update={"pitch_display": display})
+    unguarded = 0
+    # Narrow letters move the end of the line past the edge in small steps.
+    for extra in range(1, 60):
+        key = replace(RED, name=f"{'pressure ' * 4}{'i' * extra} end")
+        sheet = replace(BLANK, cards_in=(SheetLine(1, key, "chest"),))
+        html = render_html([sheet], settings, INFO)
+        assert _icon_is_beside_its_tail(render_pdf(html)[0], display), extra
+        loose = html.replace(".tail { white-space: nowrap; }", "")
+        assert loose != html
+        unguarded += not _icon_is_beside_its_tail(render_pdf(loose)[0], display)
+    # The control: without the rule the sweep does catch a lone icon.
+    assert unguarded
+
+
+def test_separator_spans_three_quarters_of_the_column() -> None:
+    sheet = replace(
+        BLANK, cards_in=(SheetLine(1, BLUE, ""),), cards_out=(SheetLine(1, RED, ""),)
+    )
+    data = _render([sheet])
+    left, right = column_ranges(read_pages(data)[0], PINNED)[0]
+    with pdfplumber.open(io.BytesIO(data)) as document:
+        page = document.pages[0]
+        widths = [
+            shape["width"]
+            for shape in [*page.lines, *page.rects, *page.curves]
+            if shape["x0"] == pytest.approx(left, abs=TOLERANCE)
+        ]
+    assert any(
+        width == pytest.approx(0.75 * (right - left), abs=TOLERANCE) for width in widths
+    ), widths

@@ -78,8 +78,9 @@ inside `tests/fixtures/fabrary/`.
 
 Starts on the "Import Deck" page: the home page while no deck is saved (a fresh test database), or after the
 sidebar's "Import Deck"; anywhere else it fails with "open the import box first". It gives the `text` and/or `pdf`
-fixture to the drop box, clicks "Import", chooses a new deck if asked, wears a candidate in each pending loadout group
-(never "Leave empty"), clicks "Create deck" and waits for the deck page.
+fixture to the drop box, clicks "Import", chooses a new deck if asked and waits for the deck page. When the new deck
+needs a loadout pick, it clicks "Edit deck", wears a candidate in each pending group (never "Leave empty") and clicks
+"Save".
 
 When the app asks for the new deck's format (a `pdf` alone whose hero fits several formats, or none), the step picks
 the option `format` names (for example `"Living Legend"`); a format dropdown without the field fails the step.

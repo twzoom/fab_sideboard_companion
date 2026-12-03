@@ -115,7 +115,7 @@ older file is copied to `library.db.<UTC timestamp>.bak` next to it, then upgrad
 and `uv run alembic upgrade head` use the same location (point the env var at a temp file when experimenting).
 Code reads and writes decks and their versions through `store.repo` (functions take a session; the caller commits).
 Imports and syncs go through `changes`: `sync_target.pick_target` (the deck holding the export's link, else the user
-picks "new deck" or a deck with the same hero), then `sync_stage.stage_sync` (a stage, nothing saved; `changes.deck_edit` stages a deck page edit; `fmt=` answers a
+picks "new deck" or a deck with the same hero), then `sync_stage.stage_sync` (nothing saved; `changes.deck_edit` stages a deck page edit; `fmt=` answers a
 `FormatNeededError`), then `sync_confirm.confirm_sync` (caller's transaction). `store.repo.delete_deck` deletes a
 deck with everything stored for it; deck ids are never reused (a migration recreating the table keeps its sequence).
 `changes.review.submit_sync` saves a sync at once or as a pending review (`open_review`, `review_apply.apply_review`; the app's deck page shows a pending review and `ui/screens/change_review.py` is its screen).

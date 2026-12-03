@@ -1,6 +1,7 @@
 """Tests for recording the sideboard cards a sync adds (#130)."""
 
 import dataclasses
+from collections import Counter
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -60,6 +61,7 @@ OPPONENT = CardKey(GRAVY.name)
 FLARE = CardKey("Aether Flare", Pitch.RED)
 LIGHTNING = CardKey("Ball Lightning", Pitch.RED)
 HEAD = CardKey("Teklo Base Head")
+ANOTHOS = CardKey("Anothos")
 RULE_ID = "01968a2e-4c1d-7a3b-9f00-0123456789aa"
 
 
@@ -323,3 +325,23 @@ def test_worn_equipment_not_recorded(session: Session, db: CardDatabase) -> None
     apply_review(session, db, deck_id, today=TODAY)
 
     assert recorded(session, deck_id) == []
+
+
+def test_new_spare_equipment_recorded(session: Session, db: CardDatabase) -> None:
+    # Without a split every arena card is main equipment; the weapon the loadout
+    # choice leaves out is a new sideboard card.
+    deck_id = saved_deck(session, db)
+    arena = chr(10).join((f"1x {TALISHAR}", f"1x {ANOTHOS}"))
+    staged = stage_sync(session, db, text_parsed(db, arena=arena), SyncTarget(deck_id))
+    final = DeckList(
+        DORINTHEA,
+        db,
+        main={SINK: 3, STEELBLADE: 2, HALA: 1, BLOOD: 2},
+        default_loadout={TALISHAR: 1, ANOTHOS: 1},
+    )
+    answers = Answers(decklist=final, loadout_choice=Counter({TALISHAR: 1}))
+
+    outcome = submit_sync(session, db, staged, answers, today=TODAY)
+
+    assert isinstance(outcome, Applied)
+    assert recorded(session, deck_id) == [ANOTHOS]

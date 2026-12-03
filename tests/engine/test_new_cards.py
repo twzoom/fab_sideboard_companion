@@ -1,6 +1,7 @@
 """Tests for suggesting matchups for a new sideboard card (#130)."""
 
 import datetime as dt
+from collections import Counter
 from dataclasses import replace
 from typing import TYPE_CHECKING, TypedDict, Unpack
 
@@ -130,6 +131,7 @@ def decklist(db: CardDatabase, **side_equipment: int) -> DeckList:
 
 class _Changes(TypedDict, total=False):
     decklist: DeckList
+    loadout_choice: Counter[CardKey]
     matchups: tuple[Matchup, ...]
 
 
@@ -413,3 +415,29 @@ def test_a_loadout_holding_the_item_is_not_suggested(db: CardDatabase) -> None:
     twin = ZoneChange(zone=EquipZone.HEAD, item=LOADOUT_HEAD)
 
     assert matches(db, SPARE_HEAD, [rule(1, twin), rule(2, worn)], tags) == ()
+
+
+def test_spare_equipment_is_in_the_sideboard(db: CardDatabase) -> None:
+    # An export without a split lists every arena card as main equipment: what
+    # the saved choice leaves out is sideboard equipment all the same.
+    clean = clean_decklist(db)
+    spare = DeckList(
+        clean.hero,
+        db,
+        main=clean.main,
+        side_cards=clean.side_cards,
+        default_loadout=clean.default_loadout + Counter([SPARE_HEAD]),
+    )
+    tags = roles((SPARE_HEAD, "wall"), (LOADOUT_HEAD, "wall"))
+    twin = ZoneChange(zone=EquipZone.HEAD, item=LOADOUT_HEAD)
+
+    (found,) = matches(
+        db,
+        SPARE_HEAD,
+        [rule(1, twin)],
+        tags,
+        decklist=spare,
+        loadout_choice=clean.default_loadout,
+    )
+
+    assert found.reasons[0].action == ZoneChange(zone=EquipZone.HEAD, item=SPARE_HEAD)

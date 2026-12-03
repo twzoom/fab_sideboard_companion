@@ -126,3 +126,5 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
 - New sideboard cards (`changes/new_cards.py`, #130): `record` runs after every write of `apply_now` and `apply_review`
   and judges the SAVED result by resolving it (owner: a Preserved-away card counts); never read it off
   `analysis.causes`, whose attribution is not "did this card change a matchup". Left-out cards are not new.
+  The sideboard is `engine.new_cards.sideboard`: an export without a split stores every arena card as `default_loadout`,
+  and what the saved choice leaves unworn (spares) is sideboard equipment.

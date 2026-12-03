@@ -12,6 +12,9 @@ order) give at most one ``Reason`` each, from the rule's first matching action:
 * equipment or a weapon: a zone, hands or modular action naming an item that
   shares a role tag with it, where the new item can take that item's place.
 
+The sideboard is ``DeckList.side_cards`` and ``side_equipment`` plus the spares
+of the default loadout (arena equipment nobody wears, ``sideboard``).
+
 ``Reason.action`` is what a new hero rule would start from. A matchup is left
 out when it is archived, its hero is not in the card data, the card was
 dismissed for it, its deck or loadout already holds the card, or one of its hero
@@ -23,7 +26,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
 from fab_sideboard_companion.domain.loadout import (
+    DerivedLoadout,
     Loadout,
+    derive_default,
     is_zoneless_modular,
     validate,
 )
@@ -42,6 +47,8 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.decklist import DeckList
+    from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.domain.rules import Action, Rule
     from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.engine.deck_resolution import (
@@ -206,6 +213,19 @@ def _holds(result: MatchupResult, key: CardKey) -> bool:
     return config.match_deck[key] > 0 or key in config.loadout.items
 
 
+def sideboard(
+    decklist: DeckList, cards: CardDatabase, choice: LoadoutChoice | None
+) -> Counter[CardKey]:
+    """Return the sideboard of the unchanged deck, spare equipment included.
+
+    ``choice`` is the saved default loadout choice. Without the one it needs, no
+    equipment counts as spare.
+    """
+    derived = derive_default(decklist.default_loadout, cards, decklist.hero, choice)
+    spares = derived.spares if isinstance(derived, DerivedLoadout) else ()
+    return decklist.side_cards + decklist.side_equipment + Counter(spares)
+
+
 def new_card_matches(
     inputs: DeckInputs,
     results: Sequence[MatchupResult],
@@ -221,7 +241,7 @@ def new_card_matches(
     """
     decklist = inputs.decklist
     deck_copies = decklist.side_cards[key]
-    copies = deck_copies or decklist.side_equipment[key]
+    copies = sideboard(decklist, cards, inputs.loadout_choice)[key]
     if not copies:
         return ()
     pool = decklist.default_loadout + decklist.side_equipment

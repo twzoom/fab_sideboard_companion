@@ -1,7 +1,7 @@
 """Which sideboard cards a sync added without any matchup using them (#130).
 
 A card is new when it was in no zone of the deck before the sync and is in the
-sideboard after it. It is stored (``store/new_cards.py``) when no non-archived
+sideboard after it (``engine.new_cards.sideboard``: spare equipment counts). It is stored (``store/new_cards.py``) when no non-archived
 matchup holds it in the saved result: that is judged by resolving the deck after
 every write, so a card whose change a review Preserved away counts too. The
 sync's causes are not asked (their attribution is not "did this card change a
@@ -11,8 +11,9 @@ matchup"). Stored cards that left the sideboard are dropped.
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
+from fab_sideboard_companion.engine.new_cards import sideboard
 from fab_sideboard_companion.store import new_cards, repo
-from fab_sideboard_companion.store.resolution import resolve_all
+from fab_sideboard_companion.store.resolution import load_inputs, resolve_all
 
 if TYPE_CHECKING:
     import datetime as dt
@@ -25,18 +26,14 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.decklist import DeckList
 
 
-def _sideboard(decklist: DeckList) -> frozenset[CardKey]:
-    return frozenset(decklist.side_cards) | frozenset(decklist.side_equipment)
-
-
-def _added(staged: StagedSync, final: DeckList) -> frozenset[CardKey]:
-    """Return the sideboard cards of ``final`` that no zone held before."""
+def _added(staged: StagedSync, side: frozenset[CardKey]) -> frozenset[CardKey]:
+    """Return the cards of the new sideboard ``side`` that no zone held before."""
     old = staged.previous
     if old is None:
         return frozenset()
     # A left-out card is stored, only unreadable: it is not new when it returns.
     had = set(old.card_keys) | {card.key for card in staged.left_out}
-    return _sideboard(final) - had
+    return side - had
 
 
 def record(
@@ -60,8 +57,10 @@ def record(
     if staged.hero_change is not None:
         new_cards.delete_new_cards(session, deck, stored)
         return
-    new_cards.delete_new_cards(session, deck, stored - _sideboard(final))
-    added = _added(staged, final)
+    choice = load_inputs(session, staged.before.deck_id, database).loadout_choice
+    side = frozenset(sideboard(final, database, choice))
+    new_cards.delete_new_cards(session, deck, stored - side)
+    added = _added(staged, side)
     if not added:
         return
     try:

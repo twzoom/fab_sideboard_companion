@@ -3261,7 +3261,7 @@ def warn(deck_id: int, hero: str) -> None:
 def matchup_with_swap(
     clean_db: CardDatabase, outs: list[CardKey], ins: list[CardKey]
 ) -> int:
-    """Save the clean deck with a matchup against Bravo and one hero swap."""
+    """Save the clean deck with a matchup against Bravo and one swap in a hero rule."""
     deck_id = saved_clean_deck(clean_db)
     services.create_matchup(deck_id, BRAVO_NAME)
     assert (
@@ -3589,7 +3589,7 @@ def general_for_bravo(deck_id: int, name: str = "Cut a filler") -> str:
 def add_hero_rule(
     deck_id: int, name: str, outs: list[CardKey], ins: list[CardKey]
 ) -> str:
-    """Save a named hero swap for Bravo; return its id."""
+    """Save a named swap rule of Bravo; return its id."""
     draft = swap_draft(outs, ins)
     draft = rule_views.RuleDraft(
         name=name, actions=draft.actions, next_uid=draft.next_uid

@@ -2,8 +2,8 @@ name: CI
 
 on:
   # Once per PR, the clean-room gate. Not on `main`: a squash-merge adds no code the
-  # PR run did not test (`pr_flow.py merge` refuses a PR without `origin/main`), and
-  # `pr_flow.py sweep` reports a red PR run after the merge.
+  # PR run did not test (`pr-flow merge` refuses a PR without `origin/main`), and
+  # `pr-flow sweep` reports a red PR run after the merge.
   pull_request:
 
 permissions:
@@ -45,30 +45,3 @@ jobs:
       # The only test run: every test, slow ones included; the real-data ones skip (see above).
       - name: Full test suite with coverage
         run: uv run pytest --cov
-
-  # The issue workflow runs on the owner's Windows PC and work Mac: its tests run on both.
-  # They need neither the app nor its dependencies, only the dev tools.
-  hooks:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    env:
-      UV_PYTHON: "3.15.2"
-      UV_PYTHON_PREFERENCE: only-managed
-      # The ruff hook's own `uv run ruff` must not install the project.
-      UV_NO_SYNC: "1"
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: astral-sh/setup-uv@v10.3.3
-        with:
-          enable-cache: true
-
-      - name: Install the dev tools
-        run: uv sync --only-group dev --locked
-
-      # --confcutdir: `tests/conftest.py` imports the app.
-      - name: Hook and workflow script tests
-        run: uv run pytest tests/hooks --confcutdir=tests/hooks

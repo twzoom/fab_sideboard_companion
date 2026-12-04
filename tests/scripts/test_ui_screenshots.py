@@ -428,7 +428,7 @@ def test_url_missing_record(tmp_path: Path, content: str | None) -> None:
         apps = tmp_path / ".claude" / "apps"
         apps.mkdir(parents=True)
         (apps / "7.json").write_text(content, encoding="utf-8")
-    with pytest.raises(ui_screenshots.UsageError, match="pr_flow review 7"):
+    with pytest.raises(ui_screenshots.UsageError, match="pr-flow review 7"):
         ui_screenshots.url_from_record(tmp_path, 7)
 
 

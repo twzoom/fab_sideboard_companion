@@ -270,9 +270,6 @@ Thumbs.db
 *.swp
 ~$*
 
-# Scratch folders of tests/hooks (left behind by a hard kill)
-/tmp_hook_*/
-
 # Issue worktrees, plans, reviews, review apps and UI mockups of the issue workflow (local only)
 /.claude/worktrees/
 /.claude/plans/

@@ -6,30 +6,27 @@
 FAB_REQUIRE_CARD_DATA=1 uv run pytest -m "slow or not slow" -n auto
 ```
 
-It runs in parallel with pytest-xdist; `.claude/scripts/pr_flow.py test` runs it the same way (the env from `[test]` in
+It runs in parallel with pytest-xdist; `pr-flow test` runs it the same way (the env from `[test]` in
 `.claude/workflow.toml`, the workflow's per-project settings). CI (`.github/workflows/ci.yml`, once per PR) runs it
-serially on a 2-core runner, and `tests/hooks` again on Windows and macOS. The commit hook runs no tests.
+serially on a 2-core runner. The commit hook runs no tests.
 
 ## Layers
 
 Each stage runs tests once; ruff has one job per layer:
 
 - **Edit hook:** fixes and formats the edited file, reports the errors. No tests.
-- **`check.py`:** F401, F821 and F841 only (the rules the edit hook skips), plus the changed files' tests.
+- **`py-check`:** F401, F821 and F841 only (the rules the edit hook skips), plus the changed files' tests.
 - **Commit (prek):** ruff on the staged files, pyrefly, typos: the gate for every commit. No tests.
-- **Before the push:** `check.py --full` (all of ruff, the full suite), once per issue.
-- **CI:** once per PR, the clean-room gate; not on `main`, where `pr_flow.py sweep` reports the PR runs instead.
-
-It fits the Bash tool's 10-minute limit, as `pr_flow.py test` runs it: 2 to 2.5 minutes on the machine below.
+- **Before the push:** `py-check --full` (all of ruff, the full suite), once per issue.
+- **CI:** once per PR, the clean-room gate; not on `main`, where `pr-flow sweep` reports the PR runs instead.
 
 ## Check command
 
-`scripts/check.py` runs every check on a worktree (or the main checkout) in one call, from any folder inside it:
+`py-check`, a command of the `py-flow` plugin (on the `PATH` of Claude Code's shell tools, with `pr-flow`), runs every
+check on a worktree or the main checkout in one call:
 
-```sh
-uv run python scripts/check.py                  # the changed files
-uv run python scripts/check.py --full           # the whole project and the full suite
-```
+`py-check` checks the changed files of the current checkout, `-C <worktree>` those of another; `--full` the whole
+project.
 
 | Option       | Effect                                                                                        |
 |--------------|-----------------------------------------------------------------------------------------------|
@@ -39,21 +36,23 @@ uv run python scripts/check.py --full           # the whole project and the full
 
 Changed files are the committed, staged, unstaged and untracked ones. The steps are ruff (only F401, F821 and F841,
 nothing fixed; `--full` runs all of ruff on the project, with fixes and format), pyrefly, typos and pytest on the
-selected test files, slow tests included (in parallel above 5 files). All steps run even after one fails. Each prints one summary line, plus the tool's output when it failed; the exit code
-is 1 if a step failed (2 if git failed).
+selected test files, slow tests included (in parallel above 5 files). All steps run even after one fails. Each prints
+one summary line, plus the tool's output when it failed; the exit code is 1 if a step failed (2 if git or the settings
+failed).
 
 Selected tests:
 
 - `src/<[project].name>/<pkg>/<a>/<mod>.py`: `tests/<pkg>/test_<a>_<mod>*.py` (an `__init__.py` is named after its
   package)
-- `scripts/<x>.py`: `tests/scripts/test_<x>*.py`; `.claude/**/<x>.py`: `tests/hooks/test_<x>*.py`
+- `scripts/<x>.py`: `tests/scripts/test_<x>*.py`
 - changed test files, and test files importing a changed module or test helper
-- a changed `conftest.py`: the test files in its folder and below; plus `[check] tests` of `workflow.toml` (`workflow.md` too)
+- a changed `conftest.py`: the test files in its folder and below
+- the `[check] tests` of `workflow.toml` for the changed paths
 
 The tests line names the changed source files (Python, templates, migrations) that selected no test (`no tests for:
 ...`): pick tests for those by hand. This is not a failure.
 
-A `--full` run took 134 s on the machine below (2026-11-28, 3281 tests): not split.
+A `--full` run took 134 s on the machine below (2026-11-28, 3281 tests), within the Bash tool's 10-minute limit.
 
 ## pytest-xdist trial (issue #85, 2026-11-28)
 

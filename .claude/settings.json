@@ -1,43 +1,22 @@
 {
+  "extraKnownMarketplaces": {
+    "claude-mods": {
+      "source": {
+        "source": "github",
+        "repo": "twzoom/claude-mods"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "py-flow@claude-mods": true
+  },
   "permissions": {
     "allow": [
-      "Bash(uv run --no-project .claude/scripts/pr_flow.py *)",
+      "Bash(pr-flow *)",
+      "Bash(py-check *)",
+      "Bash(py-usage *)",
       "Bash(git push -u origin issue/*)",
       "Bash(gh pr create --base main --head issue/*)"
     ]
-  },
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "uv run --no-project \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/enforce_uv.py"
-          },
-          {
-            "type": "command",
-            "command": "uv run --no-project \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard_worktree_cd.py"
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Write|Edit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "uv run --no-project \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/ruff_after_edit.py"
-          }
-        ]
-      }
-    ]
-  },
-  "statusLine": {
-    "type": "command",
-    "command": "uv run --no-project \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}\"/.claude/statusline.py",
-    "refreshInterval": 30
-  },
-  "enabledPlugins": {}
+  }
 }

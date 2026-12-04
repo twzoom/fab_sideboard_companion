@@ -1,25 +1,18 @@
-"""Approve a pending review: write the version, the results and the log.
+"""Approve a pending review: write the version and the results.
 
 ``apply_review`` writes in the caller's transaction and never commits. Every
 check runs before the first write: the review opens (stale and unreadable stages
 raise there) and no matchup may end in a Preserve error (``ReviewIncompleteError``;
 the spec keeps such a matchup in the review). It then writes, in this order: the
 sync (``confirm_sync``: version, deck facts), the synced tags, the fixed and
-dropped rules, the new Preserve rules, the matchups whose disabled set changed,
-the change-log entry, and deletes the pending review with its choices.
+dropped rules, the new Preserve rules and the matchups whose disabled set changed,
+and deletes the pending review with its choices.
 """
 
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.changes import new_cards
-from fab_sideboard_companion.changes.change_log import add_entry
-from fab_sideboard_companion.changes.review import (
-    Answers,
-    Applied,
-    Compared,
-    open_review,
-    sync_entry,
-)
+from fab_sideboard_companion.changes.review import Applied, open_review
 from fab_sideboard_companion.changes.sync_confirm import (
     confirm_sync,
     save_modular_zones,
@@ -99,15 +92,5 @@ def apply_review(
     new_cards.record(
         session, database, review.staged, review.staged.decklist, today=today
     )
-    compared = Compared(
-        review.analysis, review.report, review.fixes, review, review.loadout_choice
-    )
-    answers = Answers(
-        loadout_choice=review.loadout_choice, modular_zones=review.modular_zones
-    )
-    entry = sync_entry(
-        review.staged, review.staged.decklist, database, compared, answers
-    )
-    add_entry(session, deck, entry)
     pending.delete_pending(session, deck)
     return Applied(result)

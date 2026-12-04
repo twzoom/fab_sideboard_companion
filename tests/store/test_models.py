@@ -90,11 +90,12 @@ def test_roundtrip_deck_version(session: Session, card_db: CardDatabase) -> None
     deck = make_deck(LINK)
     deck.default_loadout_choice = encode_choice(choice)
     deck.turn_order_default = TurnOrder.FIRST
+    stamp = datetime(2026, 11, 13, 9, 30, tzinfo=timezone(timedelta(hours=2)))
+    deck.modified_at = stamp
     session.add(deck)
     session.commit()
     assert deck.id is not None
-    stamp = datetime(2026, 11, 13, 9, 30, tzinfo=timezone(timedelta(hours=2)))
-    version = DeckVersion(deck_id=deck.id, imported_at=stamp)
+    version = DeckVersion(deck_id=deck.id)
     session.add(version)
     session.commit()
     assert version.id is not None
@@ -113,8 +114,9 @@ def test_roundtrip_deck_version(session: Session, card_db: CardDatabase) -> None
     assert loaded_deck.fabrary_link == LINK
     assert loaded_deck.hero_key == DASH
     assert decode_choice(loaded_deck.default_loadout_choice) == choice
-    assert loaded_version.imported_at == stamp
-    assert loaded_version.imported_at.utcoffset() == timedelta(0)
+    assert loaded_deck.modified_at == stamp
+    assert loaded_deck.modified_at.utcoffset() == timedelta(0)
+    assert loaded_version.deck_id == loaded_deck.id
     assert {row.zone for row in rows} == set(DeckZone)
     rebuilt = decklist_from_rows(loaded_deck.hero_key, rows, card_db)
     assert rebuilt == original
@@ -132,8 +134,6 @@ def test_pitch_white_is_stored_as_zero(session: Session, card_db: CardDatabase) 
     ).one()
     assert white.pitch == 0
     assert Pitch(white.pitch) is Pitch.WHITE
-    version = session.exec(select(DeckVersion)).one()
-    assert version.imported_at.tzinfo is UTC
 
 
 def test_deck_defaults_and_no_choice(session: Session) -> None:
@@ -197,11 +197,8 @@ def test_null_pitch_rejected(session: Session) -> None:
 
 def test_naive_timestamp_rejected(session: Session) -> None:
     deck = make_deck()
+    deck.modified_at = datetime.now(UTC).replace(tzinfo=None)
     session.add(deck)
-    session.commit()
-    assert deck.id is not None
-    naive = datetime.now(UTC).replace(tzinfo=None)
-    session.add(DeckVersion(deck_id=deck.id, imported_at=naive))
     with pytest.raises(StatementError, match="timezone-aware"):
         session.commit()
 

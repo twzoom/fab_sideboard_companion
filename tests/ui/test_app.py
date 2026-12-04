@@ -68,7 +68,13 @@ from fab_sideboard_companion.pdf.settings import (
     PageSize,
     SheetField,
 )
-from fab_sideboard_companion.store import new_cards, plans, repo, resolution
+from fab_sideboard_companion.store import (
+    new_cards,
+    plans,
+    repo,
+    resolution,
+    throwaway_db,
+)
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
 from fab_sideboard_companion.store.models import decode_choice
 from fab_sideboard_companion.ui import (
@@ -807,7 +813,7 @@ def test_test_db_mode(
     test_file = services.db_path()
     assert test_file != real
     assert test_file.parent.parent == tmp_path
-    assert test_file.parent.name.startswith(services.TEST_DB_PREFIX)
+    assert test_file.parent.name.startswith(throwaway_db.PREFIX)
     assert test_file.exists()
     assert not real.exists()
     banner = app.warning[0].value
@@ -1563,7 +1569,7 @@ def test_pdf_only_sync_does_not_ask(
     assert [t.value for t in app.title] == ["Review the sync into Test deck"]
     assert not [b for b in app.selectbox if b.label == "Format"]
     staged = app.session_state[state.STAGED]
-    assert (staged.format, staged.format_options) == (Format.CC, ())
+    assert staged.format is Format.CC
 
 
 def split_review(
@@ -2921,7 +2927,7 @@ def test_delete_dialog_and_toast_use_label(
     assert [t.value for t in app.toast] == ["Deleted the matchup against Showman."]
     tab = services.matchups_tab(deck_id)
     assert tab is not None
-    assert BRAVO_NAME in tab.not_started_names
+    assert BRAVO_NAME in [e.hero for e in tab.not_started]
 
 
 MARIO = "Arakni, Marionette"
@@ -3255,7 +3261,7 @@ def warn(deck_id: int, hero: str) -> None:
 def matchup_with_swap(
     clean_db: CardDatabase, outs: list[CardKey], ins: list[CardKey]
 ) -> int:
-    """Save the clean deck with a matchup against Bravo and one hero swap."""
+    """Save the clean deck with a matchup against Bravo and one swap in a hero rule."""
     deck_id = saved_clean_deck(clean_db)
     services.create_matchup(deck_id, BRAVO_NAME)
     assert (
@@ -3449,7 +3455,7 @@ def test_delete_matchup_confirmed(clean_app: None, clean_db: CardDatabase) -> No
     assert [t.value for t in app.title] == ["Gravy"]
     tab = services.matchups_tab(deck_id)
     assert tab is not None
-    assert BRAVO_NAME in tab.not_started_names
+    assert BRAVO_NAME in [e.hero for e in tab.not_started]
     with get_session(get_engine(services.db_path())) as session:
         rules = plans.list_rules(session, repo.get_deck(session, deck_id))
     assert not [r for r in rules if r.hero is not None]
@@ -3500,7 +3506,7 @@ def test_matchup_delete_confirm_reruns_app(
     assert state.MATCHUP_DELETE not in app.session_state
     tab = services.matchups_tab(deck_id)
     assert tab is not None
-    assert BRAVO_NAME in tab.not_started_names
+    assert BRAVO_NAME in [e.hero for e in tab.not_started]
 
 
 def test_matchup_note_escaped(clean_app: None, clean_db: CardDatabase) -> None:
@@ -3583,7 +3589,7 @@ def general_for_bravo(deck_id: int, name: str = "Cut a filler") -> str:
 def add_hero_rule(
     deck_id: int, name: str, outs: list[CardKey], ins: list[CardKey]
 ) -> str:
-    """Save a named hero swap for Bravo; return its id."""
+    """Save a named swap rule of Bravo; return its id."""
     draft = swap_draft(outs, ins)
     draft = rule_views.RuleDraft(
         name=name, actions=draft.actions, next_uid=draft.next_uid
@@ -4769,7 +4775,9 @@ def test_suggestion_banner_creates_selected_heroes(
     assert view is not None
     assert [row.plan.hero.name for row in view.rows] == [DORI_NAME]
     assert view.suggested == ()
-    assert GRAVY_NAME in view.not_started_names  # unticked: still Not started
+    assert GRAVY_NAME in [
+        e.hero for e in view.not_started
+    ]  # unticked: still Not started
 
 
 def test_archived_list_open_delete_and_notice_dismiss(

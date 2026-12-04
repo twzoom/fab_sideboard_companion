@@ -43,7 +43,6 @@ from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.formats.validate import card_pool_flags
 from fab_sideboard_companion.importers.fabrary.deck import hero_formats
 from fab_sideboard_companion.ui.icons import HANDS, ICONS, icon_for
-from fab_sideboard_companion.ui.markup import cap
 from fab_sideboard_companion.ui.models import (
     PAIRS,
     ChoiceNeeded,
@@ -54,7 +53,6 @@ from fab_sideboard_companion.ui.models import (
     ItemChip,
     LoadoutAnswer,
     LoadoutLine,
-    LoadoutView,
     MatchupImportView,
     MatchupLine,
     Metric,
@@ -281,42 +279,24 @@ def loadout_lines(loadout: Loadout, cards: CardDatabase) -> tuple[LoadoutLine, .
 
 
 def _conflict_view(
-    conflict_subject: str, candidates: tuple[CardKey, ...], message: str
+    conflict_subject: str, candidates: tuple[CardKey, ...]
 ) -> ConflictView:
     title = _CONFLICT_TITLES.get(conflict_subject, conflict_subject.capitalize())
-    return ConflictView(conflict_subject, title, message, dict(Counter(candidates)))
+    return ConflictView(conflict_subject, title, dict(Counter(candidates)))
 
 
-def choice_needed(needs: NeedsChoice, *, stale: bool) -> ChoiceNeeded:
-    """Return the picker's view of a ``NeedsChoice`` (flag messages joined)."""
-    conflicts = tuple(
-        _conflict_view(
-            option.subject,
-            option.candidates,
-            "; ".join(cap(flag.message) for flag in option.flags),
-        )
-        for option in needs.options
-    )
-    return ChoiceNeeded(needs.fixed, conflicts, needs.spares, stale=stale)
-
-
-def describe_loadout(
+def choice_needed(
     decklist: DeckList, cards: CardDatabase, choice: LoadoutChoice | None
-) -> LoadoutView | ChoiceNeeded:
-    """Return the default loadout of ``decklist`` with the saved ``choice``.
+) -> ChoiceNeeded | None:
+    """Return the pick the default loadout of ``decklist`` needs, else ``None``.
 
-    A ``ChoiceNeeded`` when the main equipment overflows and the choice (if
-    any) no longer applies (``stale``).
+    A pick is needed when the main equipment overflows and the saved ``choice``
+    (if any) no longer applies (``stale``).
     """
     derived = derive_default(decklist.default_loadout, cards, decklist.hero, choice)
     if isinstance(derived, NeedsChoice):
-        return choice_needed(derived, stale=choice is not None)
-    from_choice = choice is not None and isinstance(
-        derive_default(decklist.default_loadout, cards, decklist.hero), NeedsChoice
-    )
-    return LoadoutView(
-        loadout_lines(derived.loadout, cards), derived.spares, from_choice=from_choice
-    )
+        return ChoiceNeeded(stale=choice is not None)
+    return None
 
 
 # --- Split editor -------------------------------------------------------------
@@ -408,11 +388,7 @@ def initial_worn(
     )
     if isinstance(derived, NeedsChoice):
         pending = tuple(
-            _conflict_view(
-                option.subject,
-                option.candidates,
-                "; ".join(cap(flag.message) for flag in option.flags),
-            )
+            _conflict_view(option.subject, option.candidates)
             for option in derived.options
         )
         worn = dict(Counter(derived.fixed))
@@ -939,7 +915,6 @@ def ready_rows(
         unset = "deck default" if tagged is None else f"{tagged.value} (tag)"
         rows.append(
             ReadyRow(
-                index=item.index,
                 matchup=item.name,
                 hero=item.hero.name,
                 turn_order=unset if turn is None else turn.value,

@@ -1,4 +1,4 @@
-"""Matchup sheets to HTML and PDF (``fit_pdf``, ``render_sheets``).
+"""Matchup sheets to HTML and PDF (``fit_pdf``).
 
 ``templates/sheet.html.j2`` holds the layout and its CSS: the matchup blocks
 flow through the page's columns and each is kept together unless it is longer
@@ -307,35 +307,13 @@ def _layout_sheets(
     info: PrintInfo,
     font_pt: float | None,
 ) -> Document:
-    """Lay ``sheets`` out at ``font_pt`` in two passes (see ``render_sheets``)."""
+    """Lay ``sheets`` out at ``font_pt`` in two passes.
+
+    ``long_matchups`` finds the matchups longer than a column, then the pages
+    are laid out with only those allowed to split in place.
+    """
     long = long_matchups(sheets, settings, info, font_pt=font_pt)
     return _layout(render_html(sheets, settings, info, font_pt=font_pt, long=long))
-
-
-def render_pdf(html: str) -> tuple[bytes, int]:
-    """Return the PDF of ``html`` and its number of pages.
-
-    Needs the Pango libraries (see ``pdf/native.py``).
-    """
-    document = _layout(html)
-    return _write(document), len(document.pages)
-
-
-def render_sheets(
-    sheets: Sequence[MatchupSheet],
-    settings: PdfSettings,
-    info: PrintInfo,
-    *,
-    font_pt: float | None = None,
-) -> tuple[bytes, int]:
-    """Return the PDF of ``sheets`` and its number of pages, at one font size.
-
-    Two passes: ``long_matchups`` finds the matchups longer than a column, then
-    the pages are rendered with only those allowed to split in place. Needs the
-    Pango libraries.
-    """
-    document = _layout_sheets(sheets, settings, info, font_pt)
-    return _write(document), len(document.pages)
 
 
 def _font_sizes(settings: PdfSettings) -> list[float]:
@@ -363,7 +341,7 @@ def fit_pdf(
     The page count at ``settings.min_font_pt`` is the target; the text gets the
     largest size from ``settings.base_font_pt`` down that needs no more pages,
     so it shrinks only when that saves a page and never below the minimum.
-    Each size is laid out in two passes like ``render_sheets``. Needs the Pango
+    Each size is laid out in two passes (``_layout_sheets``). Needs the Pango
     libraries.
     """
     *larger, minimum = _font_sizes(settings)

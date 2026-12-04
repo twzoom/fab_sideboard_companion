@@ -13,8 +13,6 @@ from fab_sideboard_companion.pdf.render import (
     fit_pdf,
     long_matchups,
     render_html,
-    render_pdf,
-    render_sheets,
 )
 from fab_sideboard_companion.pdf.settings import PdfSettings
 from fab_sideboard_companion.pdf.sheet import TagStat
@@ -24,6 +22,8 @@ from tests.pdf.pdf_checks import (
     position,
     printed_words,
     read_pages,
+    render_pdf,
+    render_sheets,
     split_matchups,
 )
 from tests.pdf.sheets import INFO, mid_sized, tall
@@ -86,7 +86,7 @@ def test_stats_take_part_in_shrink_to_fit() -> None:
         pytest.fail("no pair of matchups fits one page")
     fit = fit_pdf(pair(count), PINNED, INFO)
     assert (fit.font_pt, fit.page_count) == (PINNED.base_font_pt, 1)
-    stats = (TagStat("kw:go-again", "go again", 18, 30),)
+    stats = (TagStat("go again", 18, 30),)
     with_stats = [replace(sheet, stats=stats) for sheet in pair(count)]
     fit = fit_pdf(with_stats, PINNED, INFO)
     assert fit.font_pt < PINNED.base_font_pt or fit.page_count > 1

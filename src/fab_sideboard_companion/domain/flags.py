@@ -141,11 +141,6 @@ class FlagSet:
         """Warning flags, in deterministic order."""
         return self._at(FlagLevel.WARNING)
 
-    @property
-    def infos(self) -> tuple[Flag, ...]:
-        """Info flags, in deterministic order."""
-        return self._at(FlagLevel.INFO)
-
     def blocking(self, acked: Collection[str] = ()) -> tuple[Flag, ...]:
         """Return flags that block Ready.
 

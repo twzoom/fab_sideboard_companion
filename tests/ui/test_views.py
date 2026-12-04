@@ -42,13 +42,11 @@ from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.ui import views
 from fab_sideboard_companion.ui.icons import ICONS
 from fab_sideboard_companion.ui.models import (
-    ChoiceNeeded,
     DeckSummary,
     EquipmentView,
     ItemChip,
     LoadoutAnswer,
     LoadoutLine,
-    LoadoutView,
     SlotRow,
     SplitRow,
     WornState,
@@ -197,48 +195,31 @@ def test_loadout_lines_empty_hands_and_unplaced_modular(db: CardDatabase) -> Non
     assert lines[-1] == LoadoutLine("Other", "modular", PLATING)
 
 
-def test_describe_loadout_without_overflow(db: CardDatabase) -> None:
+def test_no_pick_needed_without_overflow(db: CardDatabase) -> None:
     decklist = deck(db, main={SINK: 3}, default_loadout={PARRY: 1, BALL: 1})
-    view = views.describe_loadout(decklist, db, None)
-    assert isinstance(view, LoadoutView)
-    assert not view.from_choice
-    assert [line.key for line in view.lines[:2]] == [BALL, PARRY]
+    assert views.choice_needed(decklist, db, None) is None
 
 
-def test_describe_loadout_spares(db: CardDatabase) -> None:
-    decklist = deck(db, main={SINK: 3}, default_loadout={BALL: 3})
-    view = views.describe_loadout(decklist, db, None)
-    assert isinstance(view, LoadoutView)
-    assert view.spares == (BALL,)
-
-
-def test_describe_loadout_overflow_needs_a_choice(db: CardDatabase) -> None:
+def test_overflow_needs_a_choice(db: CardDatabase) -> None:
     decklist = deck(db, main={SINK: 3}, default_loadout={TALISHAR: 1, PARRY: 1})
-    needed = views.describe_loadout(decklist, db, None)
-    assert isinstance(needed, ChoiceNeeded)
+    needed = views.choice_needed(decklist, db, None)
+    assert needed is not None
     assert not needed.stale
-    (hands,) = needed.conflicts
-    assert hands.subject == "hands"
-    assert hands.title == "Hands"
+    (hands,) = views.initial_worn(decklist, db, None).pending
+    assert (hands.subject, hands.title) == ("hands", "Hands")
     assert hands.copies == {PARRY: 1, TALISHAR: 1}
-    assert hands.message.startswith("Hands hold one two-handed weapon")
-    picked = views.describe_loadout(decklist, db, Counter({TALISHAR: 1}))
-    assert isinstance(picked, LoadoutView)
-    assert picked.from_choice
-    stale = views.describe_loadout(decklist, db, Counter({BALL: 1}))
-    assert isinstance(stale, ChoiceNeeded)
+    assert views.choice_needed(decklist, db, Counter({TALISHAR: 1})) is None
+    stale = views.choice_needed(decklist, db, Counter({BALL: 1}))
+    assert stale is not None
     assert stale.stale
 
 
-def overflowing(db: CardDatabase) -> tuple[DeckList, ChoiceNeeded]:
-    decklist = deck(
+def overflowing(db: CardDatabase) -> DeckList:
+    return deck(
         db,
         main={SINK: 3},
         default_loadout={TALISHAR: 1, PARRY: 1, CHEST: 1, CHEST_2: 1, HEAD: 1},
     )
-    needed = views.describe_loadout(decklist, db, None)
-    assert isinstance(needed, ChoiceNeeded)
-    return decklist, needed
 
 
 # --- Split differences (#127) -----------------------------------------------------
@@ -461,7 +442,7 @@ def test_initial_worn_fitting_equipment(db: CardDatabase) -> None:
 
 
 def test_initial_worn_overflow(db: CardDatabase) -> None:
-    decklist, _ = overflowing(db)
+    decklist = overflowing(db)
     state = views.initial_worn(decklist, db, None)
     assert state.worn == {HEAD: 1}
     assert [(g.subject, g.title) for g in state.pending] == [
@@ -473,7 +454,7 @@ def test_initial_worn_overflow(db: CardDatabase) -> None:
 
 
 def test_initial_worn_kept_choice(db: CardDatabase) -> None:
-    decklist, _ = overflowing(db)
+    decklist = overflowing(db)
     kept = Counter({HEAD: 1, CHEST: 1, PARRY: 1})
     state = views.initial_worn(decklist, db, kept)
     assert state == WornState(dict(kept))
@@ -510,7 +491,7 @@ def test_toggle_wears_and_takes_off(db: CardDatabase) -> None:
 
 
 def test_toggle_zone_row_swaps_in_one_click(db: CardDatabase) -> None:
-    decklist, _ = overflowing(db)
+    decklist = overflowing(db)
     state = Rows(decklist, db).click(WornState({CHEST: 1, HEAD: 1}), "Chest", CHEST_2)
     assert state.worn == {CHEST_2: 1, HEAD: 1}
     assert Rows(decklist, db).click(state, "Chest", CHEST_2).worn == {HEAD: 1}
@@ -586,7 +567,7 @@ def test_answer_stores_only_chosen_modular_slots(db: CardDatabase) -> None:
 
 
 def test_toggle_answers_and_reopens_pending_group(db: CardDatabase) -> None:
-    decklist, _ = overflowing(db)
+    decklist = overflowing(db)
     state = views.leave_empty(views.initial_worn(decklist, db, None), "hands")
     assert state.left_empty == {"hands"}
     state = Rows(decklist, db).click(state, "Hands", TALISHAR)
@@ -597,7 +578,7 @@ def test_toggle_answers_and_reopens_pending_group(db: CardDatabase) -> None:
 
 
 def test_leave_empty_answers_group(db: CardDatabase) -> None:
-    decklist, _ = overflowing(db)
+    decklist = overflowing(db)
     state = views.initial_worn(decklist, db, None)
     state = views.leave_empty(views.leave_empty(state, "chest"), "hands")
     assert views.unanswered(state) == ()
@@ -656,7 +637,7 @@ def test_answer_choice_none_when_default(db: CardDatabase) -> None:
 
 
 def test_answer_choice_when_deviating(db: CardDatabase) -> None:
-    decklist, _ = overflowing(db)
+    decklist = overflowing(db)
     state = views.initial_worn(decklist, db, None)
     state = Rows(decklist, db).click(state, "Chest", CHEST_2)
     result = answer(decklist, db, Rows(decklist, db).click(state, "Hands", TALISHAR))
@@ -672,7 +653,7 @@ def test_answer_choice_with_kept_choice(db: CardDatabase) -> None:
 
 
 def test_answer_blocks_pending_and_nothing_worn(db: CardDatabase) -> None:
-    decklist, _ = overflowing(db)
+    decklist = overflowing(db)
     result = answer(decklist, db, views.initial_worn(decklist, db, None))
     assert not result.ready
     assert result.missing == ("Chest", "Hands")
@@ -758,7 +739,7 @@ def test_equipment_view_modular_in_every_zone_not_hands(db: CardDatabase) -> Non
 
 
 def test_equipment_view_pending_group_row(db: CardDatabase) -> None:
-    decklist, _ = overflowing(db)
+    decklist = overflowing(db)
     state = views.initial_worn(decklist, db, None)
     view = views.equipment_view(decklist, db, state)
     assert [r.group for r in view.rows if r.pending] == ["Hands", "Chest"]
@@ -799,7 +780,7 @@ def test_format_modified_today_yesterday_and_dated() -> None:
 
 
 def test_deck_summary_caption_has_modified_at() -> None:
-    summary = DeckSummary(1, "Kano Aggro", "Kano", Format.CC, NOW, "today, 14:05")
+    summary = DeckSummary(1, "Kano Aggro", "Kano", Format.CC, "today, 14:05")
     assert summary.caption == "Kano · Classic Constructed  \nmodified today, 14:05"
 
 

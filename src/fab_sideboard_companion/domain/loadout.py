@@ -598,7 +598,7 @@ class LoadoutConflict:
     (sorted, with repeats for copies); ``flags`` explain the overflow. For
     ``"modular"`` the candidates are the modular items plus every zoned item,
     since leaving a zone empty also makes room for a modular item. Copies that
-    no choice could keep (see ``NeedsChoice.spares``) are not listed.
+    no choice could keep are not listed.
     """
 
     subject: str
@@ -615,17 +615,12 @@ class NeedsChoice:
     conflict (sorted, with repeats). A key can be a candidate in two
     conflicts (a zoned item in its zone and under ``"modular"``).
     Main equipment that is certainly left out whatever the user picks (spare
-    copies of one key, a bow's second quiver, ...) is in ``spares``, so
-    ``fixed`` plus the candidates equals the main equipment minus ``spares``.
-    ``dropped`` and ``flags`` are as in ``DerivedLoadout``: a saved choice
-    that no longer fits (stale or illegal) also ends here.
+    copies of one key, a bow's second quiver, ...) is in neither. A saved
+    choice that no longer fits (stale or illegal) also ends here.
     """
 
     options: tuple[LoadoutConflict, ...]
     fixed: tuple[CardKey, ...]
-    dropped: tuple[CardKey, ...] = ()
-    flags: FlagSet = field(default_factory=FlagSet)
-    spares: tuple[CardKey, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -816,8 +811,9 @@ def derive_default(
 
     With a ``choice`` (the saved selection, normally a sub-multiset of
     ``main_equipment``): keys and excess copies no longer in the main equipment
-    (a stale choice after a sync) are dropped and reported (``dropped`` plus a
-    ``loadout.choice_dropped`` info flag, whatever the result). A stale choice
+    (a stale choice after a sync) are dropped; a ``DerivedLoadout`` reports them
+    (``dropped`` plus a ``loadout.choice_dropped`` info flag), a ``NeedsChoice``
+    carries neither. A stale choice
     is ignored, as if there were none, when nothing of it is left or when the
     main equipment, after trimming spare copies, no longer overflows. Otherwise, if the rest is legal, it
     alone forms the loadout; a non-stale choice does so even when the main
@@ -825,9 +821,8 @@ def derive_default(
     purpose; ``loadout.empty_slot`` warnings point that out). If the rest does
     not fit, it is ignored too: the result is the no-choice result (the
     trimmed loadout when the main equipment fits after trimming, e.g. main
-    {Ball Breaker: 3} with choice {Ball Breaker: 3}, else ``NeedsChoice``),
-    carrying the dropped keys and flag. No flag reports an ignored illegal
-    choice.
+    {Ball Breaker: 3} with choice {Ball Breaker: 3}, else ``NeedsChoice``). No
+    flag reports an ignored illegal choice.
 
     ``modular_zones`` is the saved zone choice of modular items
     (``Loadout.preferred``); entries that match no worn modular copy are
@@ -859,9 +854,7 @@ def derive_default(
     kept = [*full.hands, *full.modular]
     kept += [key for keys in full.zones.values() for key in keys]
     fixed = tuple(key for key in sorted(kept) if key not in contested)
-    spares = tuple(sorted((equipment - trimmed).elements()))
-    flags = _dropped_flags(dropped)
-    return NeedsChoice(tuple(conflicts), fixed, dropped, flags, spares)
+    return NeedsChoice(tuple(conflicts), fixed)
 
 
 def choice_conflicts(

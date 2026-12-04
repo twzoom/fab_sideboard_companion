@@ -95,7 +95,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   run into `state.PITCH_DISPLAY`; `state.dots_on()` reads that, never the DB. Dots only in card listings
   (decklist, review changes, loadout lines, split editor); messages (errors, warnings, deck checks, import
   problems, split notes, every alert) always keep "(red)" (owner decision 2026-11-14): `message_md`/`lines`
-  take no dots setting, and card names inside an alert use `names_text`, never `names`/`card_md`. `common.alert`
+  take no dots setting, and card names inside an alert use `names_text`, never `card_md`. `common.alert`
   is the plain Streamlit alert (alerts can't hold HTML). `data_editor` can't render HTML:
   Radio options fall back to "Name (red)".
 - Theme: `.streamlit/config.toml` sets `primaryColor` under `[theme.light]` and `[theme.dark]` (a plain `[theme]`
@@ -205,7 +205,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
 - Change review (#30, `review_views.py` pure, `services/review_flow.py`, `screens/change_review.py`): `services.confirm_sync` calls
   `submit_sync`; a sync that changes a matchup is stored (`Confirmed.pending`) and the deck page shows a "Review pending"
   banner (`DeckView.review_pending`, `cr_open` opens `Page.CHANGE_REVIEW`) and the sidebar a badge. Every service call
-  re-opens the review (`open_review`); choices, fixes and the log are the library's. Keys start with `cr_`
+  re-opens the review (`open_review`); choices and fixes are the library's. Keys start with `cr_`
   (`state.CHANGE_REVIEW_PREFIX`, dropped by `drop_change_review_page`); radios are rewritten from the view each run.
   A fix is identified by (kind, replacement card), never an index; the table lists `Review.offered`. A Preserve error
   is per hero and disables `cr_apply`. A stale or unreadable review shows only Discard (`cr_discard` asks first).
@@ -221,7 +221,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   Matchups tab (`nc_` keys), info flags on the matchup page (`mu_nc_`, hidden while a hero rule is edited). "Add rule"
   calls `state.open_matchup` first, then `rules.open_editor(..., start=)` (opening the page drops a hero editor).
 - Plans (#41): `state.OPEN_MATCHUP`, `EditorState.plan` and the matchup services take a `PlanKey`; `str(plan)` is the
-  bare hero name for a plain matchup, so widget keys carry `str(plan)`. Use `view.hero` for hero facts, `view.plan`
+  bare hero name for a plain matchup, so widget keys carry `str(plan)`. Use `view.plan.hero` for hero facts, `view.plan`
   for the matchup. The "new plan" dialog is `screens/variants.py` (`var_` keys, `state.open_variant`; draw it before
   any early return of its page). The import's plan pick is `mi_plan_<stage>_<index>`, a custom name `mi_name_`.
 - Class and tag matchups (#134): the opponent key's name is a target (`domain/targets.parse_target`), so never call

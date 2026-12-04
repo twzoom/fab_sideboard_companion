@@ -13,7 +13,6 @@ from fab_sideboard_companion.domain.icons import (
     UNKNOWN,
     WEAPON_ICONS,
     icon_for,
-    slot_label,
     svg,
     weapon_subtypes,
 )
@@ -27,7 +26,6 @@ __all__ = [
     "UNKNOWN",
     "WEAPON_ICONS",
     "icon_for",
-    "slot_label",
     "svg",
     "weapon_subtypes",
 ]

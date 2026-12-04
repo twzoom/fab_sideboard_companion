@@ -3,24 +3,56 @@
 Fonts differ between systems, so nothing here depends on exact text widths.
 """
 
+import importlib
 import io
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import pdfplumber
 
-from fab_sideboard_companion.pdf.render import COLUMN_GAP_PX, FOOTER_MARGIN_MM
+from fab_sideboard_companion.pdf.render import (
+    COLUMN_GAP_PX,
+    FOOTER_MARGIN_MM,
+    fit_pdf,
+    load_weasyprint,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
 
+    from fab_sideboard_companion.pdf.render import PrintInfo
     from fab_sideboard_companion.pdf.settings import PdfSettings
+    from fab_sideboard_companion.pdf.sheet import MatchupSheet
 
 POINTS_PER_MM = 72 / 25.4
 COLUMN_GAP = COLUMN_GAP_PX * 0.75
 """The template's column gap, in points."""
 FOOTER_PT = 7
 TOLERANCE = 1.0
+
+
+def render_pdf(html: str) -> tuple[bytes, int]:
+    """Return the PDF of ``html`` and its page count (needs Pango)."""
+    load_weasyprint()
+    weasyprint = importlib.import_module("weasyprint")
+    document = weasyprint.HTML(string=html).render()
+    target = io.BytesIO()
+    document.write_pdf(target)
+    return target.getvalue(), len(document.pages)
+
+
+def render_sheets(
+    sheets: Sequence[MatchupSheet],
+    settings: PdfSettings,
+    info: PrintInfo,
+    *,
+    font_pt: float | None = None,
+) -> tuple[bytes, int]:
+    """Return the PDF of ``sheets`` at one font size and its page count."""
+    size = settings.base_font_pt if font_pt is None else font_pt
+    pinned = settings.model_copy(update={"base_font_pt": size, "min_font_pt": size})
+    fit = fit_pdf(sheets, pinned, info)
+    return fit.pdf, fit.page_count
 
 
 @dataclass(frozen=True, slots=True)

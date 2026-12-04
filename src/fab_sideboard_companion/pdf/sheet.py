@@ -53,12 +53,11 @@ class SheetLine:
 class TagStat:
     """One statistic of a matchup.
 
-    ``count`` copies of the match deck have ``tag``, ``percent`` of its size.
+    ``count`` copies of the match deck have the tag, ``percent`` of its size.
     ``percent`` None marks a loadout total: ``count`` is its number and
     ``unresolved_x`` how many unknown X come on top.
     """
 
-    tag: str
     label: str
     count: int
     percent: int | None
@@ -133,10 +132,10 @@ def _stats(
         label = stat_label(tag)
         if is_total_stat(tag):
             total = loadout_total(tag.removeprefix(f"{KEYWORD}:"), equipped)
-            stats.append(TagStat(tag, label, total.number, None, total.unresolved_x))
+            stats.append(TagStat(label, total.number, None, total.unresolved_x))
         else:
             count = sum(copies for tags, copies in tagged if tag in tags)
-            stats.append(TagStat(tag, label, count, percent(count, size)))
+            stats.append(TagStat(label, count, percent(count, size)))
     return tuple(stats)
 
 

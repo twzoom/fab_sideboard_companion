@@ -268,26 +268,6 @@ def set_link(session: Session, deck: Deck, link: str | None) -> None:
     session.flush()
 
 
-def set_hero(session: Session, deck: Deck, hero: CardKey) -> None:
-    """Give ``deck`` the ``hero`` (a confirmed hero change); flush.
-
-    Always follow it with ``add_version`` of the new hero's decklist in the
-    same transaction (``add_version`` re-checks the hero; the hero key is not
-    checked against card data here).
-
-    Raises:
-        ValueError: ``deck`` is not loaded in ``session`` or not saved yet.
-
-    """
-    check_session(session, deck)
-    flushed_id(deck)
-    deck.hero_name = hero.name
-    deck.hero_pitch = hero.pitch.value
-    touch_deck(deck)
-    session.add(deck)
-    session.flush()
-
-
 def update_deck(
     session: Session,
     deck: Deck,
@@ -450,8 +430,7 @@ def set_loadout_choice(
 def add_version(session: Session, deck: Deck, decklist: DeckList) -> DeckVersion:
     """Store ``decklist`` as the deck's newest version; return it, flushed.
 
-    Versions store cards only: the deck must already have ``decklist``'s hero
-    (``set_hero`` first for a confirmed hero change).
+    Versions store cards only: the deck must already have ``decklist``'s hero.
 
     Raises:
         ValueError: the deck is not loaded in ``session`` or not saved yet, or
@@ -463,7 +442,7 @@ def add_version(session: Session, deck: Deck, decklist: DeckList) -> DeckVersion
     if decklist.hero != deck.hero_key:
         msg = (
             f"The decklist's hero {decklist.hero.name!r} is not deck "
-            f"{deck_id}'s hero {deck.hero_name!r}; update the deck's hero first"
+            f"{deck_id}'s hero {deck.hero_name!r}"
         )
         raise ValueError(msg)
     version = DeckVersion(deck_id=deck_id)

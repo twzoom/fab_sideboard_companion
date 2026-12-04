@@ -89,7 +89,6 @@ def _groups(diff: DecklistDiff) -> list[tuple[str, list[str]]]:
     """Slice ``human_summary()`` into its groups (empty groups dropped)."""
     summary = list(diff.human_summary())
     sizes = (
-        ("Hero", 1 if diff.hero_changed is not None else 0),
         ("Added", len(diff.added)),
         ("Cut", len(diff.cut)),
         ("Moved", len(diff.moves)),

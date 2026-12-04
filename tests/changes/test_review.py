@@ -10,11 +10,6 @@ from sqlmodel import Session
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.changes import review_apply
 from fab_sideboard_companion.changes.breaks import FixKind
-from fab_sideboard_companion.changes.change_log import (
-    CardDataEntry,
-    add_entry,
-    read_log,
-)
 from fab_sideboard_companion.changes.preserve import NO_PROGRESS
 from fab_sideboard_companion.changes.review import (
     Answers,
@@ -39,13 +34,12 @@ from fab_sideboard_companion.changes.review_apply import (
 )
 from fab_sideboard_companion.changes.sync_stage import (
     StaleSyncError,
-    stage_hero_change,
     stage_sync,
 )
 from fab_sideboard_companion.changes.sync_target import SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Choice, FlagLevel, LogKind, PlanKind
+from fab_sideboard_companion.domain.enums import Choice, FlagLevel, PlanKind
 from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import GENERAL, AddCut, Condition, Rule
@@ -132,9 +126,7 @@ def test_sync_that_changes_no_matchup_applies_at_once(
     assert isinstance(outcome, Applied)
     deck = repo.get_deck(session, deck_id)
     assert pending.load_pending(session, deck) is None
-    (entry,) = read_log(session, deck)
-    assert entry.entry.kind == "sync"
-    assert entry.entry.changes  # the diff lines
+    assert outcome.result.version_added
 
 
 def test_matchups_use_last_approved_while_pending(
@@ -151,7 +143,6 @@ def test_matchups_use_last_approved_while_pending(
     deck = repo.get_deck(session, deck_id)
     assert repo.latest_version_id(session, deck) == versions
     assert pending.load_pending(session, deck) is not None
-    assert read_log(session, deck) == []  # nothing approved yet
     with pytest.raises(ReviewPendingError):
         submit_sync(
             session,
@@ -174,10 +165,12 @@ def test_review_shows_the_causes_and_survives_a_new_session(
     assert effect.cause.default_choice is Choice.PRESERVE
     assert review.choice_of(effect.cause, PlanKey(OPPONENT)) is Choice.PRESERVE
     (result,) = review.preserved
-    assert result.reached
+    assert result.error is None
 
 
-def test_apply_writes_version_and_log(session: Session, db: CardDatabase) -> None:
+def test_apply_writes_the_version_and_the_preserve_rule(
+    session: Session, db: CardDatabase
+) -> None:
     deck_id = saved_deck(session, db)
     before = match_deck(session, db, deck_id)
     submit_moved(session, db, deck_id)
@@ -190,10 +183,6 @@ def test_apply_writes_version_and_log(session: Session, db: CardDatabase) -> Non
     # Preserve froze the old deck: the matchup resolves as before the sync.
     assert match_deck(session, db, deck_id).resolved.config == before.resolved.config
     assert plans.list_rules(session, deck)  # the frozen hero rule
-    (entry,) = read_log(session, deck)
-    (logged,) = entry.entry.matchups  # type: ignore[union-attr]
-    assert logged.hero == OPPONENT
-    assert logged.causes[0].choice is Choice.PRESERVE
 
 
 def test_follow_changes_the_matchup(session: Session, db: CardDatabase) -> None:
@@ -274,7 +263,6 @@ def test_apply_refuses_a_preserve_error_and_writes_nothing(
         apply_review(session, db, deck_id, today=TODAY)
     deck = repo.get_deck(session, deck_id)
     assert pending.load_pending(session, deck) is not None
-    assert read_log(session, deck) == []
 
 
 def _flag() -> Flag:
@@ -312,11 +300,9 @@ def test_dropping_a_broken_rule_removes_it_and_its_disabled_entries(
     apply_review(session, db, deck_id, today=TODAY)
     assert plans.list_rules(session, deck) == ()
     assert plans.get_matchup(session, deck, PlanKey(OPPONENT)) == Matchup(hero=OPPONENT)
-    (applied_fix,) = read_log(session, deck)[0].entry.fixes  # type: ignore[union-attr]
-    assert applied_fix.fix is FixKind.DROP
 
 
-def test_a_break_without_a_reviewed_matchup_is_logged_as_open(
+def test_a_break_without_a_reviewed_matchup_applies_at_once(
     session: Session, db: CardDatabase
 ) -> None:
     deck_id = saved_deck(session, db, matchup=False)
@@ -327,8 +313,6 @@ def test_a_break_without_a_reviewed_matchup_is_logged_as_open(
         session, db, stage(session, db, deck_id, LESS_BLOOD), today=TODAY
     )
     assert isinstance(outcome, Applied)
-    (entry,) = read_log(session, deck)
-    assert [b.rule for b in entry.entry.open_breaks] == ["Cut Blood"]  # type: ignore[union-attr]
     assert plans.list_rules(session, deck) == (broken_rule(),)  # the rule stays
 
 
@@ -360,38 +344,16 @@ def test_fix_and_explicit_preserve_in_one_review(
     again = open_review(session, db, deck_id, today=TODAY)
     assert [a.fix.kind for a in again.fixes] == [found.fixes[0].kind]
     apply_review(session, db, deck_id, today=TODAY)
-    entry = read_log(session, deck)[0].entry
-    assert [f.fix for f in entry.fixes] == [found.fixes[0].kind]  # type: ignore[union-attr]
 
 
-def test_hero_change_and_new_deck_apply_at_once_without_a_review(
+def test_a_new_deck_applies_at_once_without_a_review(
     session: Session, db: CardDatabase
 ) -> None:
-    deck_id = saved_deck(session, db)
-    parsed = text_parsed(
-        db, hero=GRAVY.name, fmt="Silver Age", link="01ARZ3NDEKTSV4RRFFQ69G5FAW"
-    )
-    staged = stage_hero_change(session, db, parsed, SyncTarget(deck_id))
-    outcome = submit_sync(session, db, staged, today=TODAY)
-    assert isinstance(outcome, Applied)
-    deck = repo.get_deck(session, deck_id)
-    assert deck.hero_key == GRAVY
-    assert pending.load_pending(session, deck) is None
-    assert len(read_log(session, deck)) == 1
     fresh = stage_sync(session, db, text_parsed(db, link=None), SyncTarget())
     created = submit_sync(session, db, fresh, today=TODAY)
     assert isinstance(created, Applied)
     new_deck = repo.get_deck(session, created.result.deck_id)
-    assert len(read_log(session, new_deck)) == 1
-
-
-def test_unreadable_log_rows_are_skipped(session: Session, db: CardDatabase) -> None:
-    deck = repo.get_deck(session, saved_deck(session, db))
-    pending.add_log_entry(session, deck, LogKind.SYNC, '{"kind": "sync", "gone": 1}')
-    add_entry(
-        session, deck, CardDataEntry(from_version=None, to_version="v2", lines=("x",))
-    )
-    assert [e.entry.kind for e in read_log(session, deck)] == ["card_data"]
+    assert pending.load_pending(session, new_deck) is None
 
 
 def _only_cause(review: Review) -> Cause:
@@ -479,7 +441,7 @@ def test_apply_is_one_transaction(
     def boom(*_args: object) -> None:
         raise RuntimeError
 
-    monkeypatch.setattr(review_apply, "add_entry", boom)
+    monkeypatch.setattr(review_apply.pending, "delete_pending", boom)
     with pytest.raises(RuntimeError):
         apply_review(session, db, deck_id, today=TODAY)
     session.rollback()
@@ -489,15 +451,13 @@ def test_apply_is_one_transaction(
     assert plans.list_rules(session, deck) == ()
 
 
-def test_a_corrected_split_is_what_the_log_records(
-    session: Session, db: CardDatabase
-) -> None:
+def test_a_corrected_split_is_what_is_saved(session: Session, db: CardDatabase) -> None:
     deck_id = saved_deck(session, db, matchup=False)
     staged = stage(session, db, deck_id, DECK_CARDS)
     outcome = submit_sync(session, db, staged, moved_split(db), today=TODAY)
     assert isinstance(outcome, Applied)
-    (entry,) = read_log(session, repo.get_deck(session, deck_id))
-    assert any("moved" in line for line in entry.entry.changes)  # type: ignore[union-attr]
+    deck = repo.get_deck(session, deck_id)
+    assert repo.latest_version(session, deck, db) == moved_split(db).decklist
 
 
 def test_no_write_path_skips_a_pending_review(
@@ -508,10 +468,8 @@ def test_no_write_path_skips_a_pending_review(
     other = stage(session, db, deck_id, DECK_CARDS)
     with pytest.raises(ReviewPendingError):
         apply_now(session, db, other, today=TODAY)
-    parsed = text_parsed(db, hero=GRAVY.name, fmt="Silver Age")
-    hero = stage_hero_change(session, db, parsed, SyncTarget(deck_id))
     with pytest.raises(ReviewPendingError):
-        submit_sync(session, db, hero, today=TODAY)
+        submit_sync(session, db, other, today=TODAY)
 
 
 @pytest.mark.parametrize("kind", [FixKind.REPLACE, FixKind.DROP])

@@ -52,7 +52,6 @@ def test_blocking_errors_always_warnings_unless_acked_info_never() -> None:
     assert len(flags) == 3
     assert flags.errors == (err,)
     assert flags.warnings == (warn,)
-    assert flags.infos == (info,)
     assert set(flags.blocking()) == {err, warn}
     assert flags.blocking([warn.fingerprint]) == (err,)
     assert flags.blocking([err.fingerprint, warn.fingerprint]) == (err,)

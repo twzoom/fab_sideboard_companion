@@ -1,7 +1,7 @@
 """The sync review: stage it, keep it across restarts, open it (spec "Change handling").
 
-``submit_sync`` is the one way a sync (or a deck page edit) is saved. A new deck,
-a hero change and a sync that changes no matchup's result are applied at once
+``submit_sync`` is the one way a sync (or a deck page edit) is saved. A new deck
+and a sync that changes no matchup's result are applied at once
 (``Applied``); any other existing-deck sync, and one that leaves a default
 loadout pick open (``answer_pick``), is stored as a pending review (``Pending``): the
 staged sync as JSON (``PendingStage``) plus the user's choices in their own
@@ -36,14 +36,6 @@ from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.changes import new_cards
 from fab_sideboard_companion.changes.breaks import Fix, find_breaks
 from fab_sideboard_companion.changes.causes import analyze
-from fab_sideboard_companion.changes.change_log import (
-    BreakEntry,
-    CauseEntry,
-    FixEntry,
-    MatchupEntry,
-    SyncEntry,
-    add_entry,
-)
 from fab_sideboard_companion.changes.deck_edit import edited
 from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.changes.preserve import PreserveInputs, preserve
@@ -61,7 +53,6 @@ from fab_sideboard_companion.changes.sync_stage import (
     load_deck,
     previous_of,
 )
-from fab_sideboard_companion.changes.sync_target import SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckListError, DeckZone
 from fab_sideboard_companion.domain.enums import (
@@ -72,7 +63,6 @@ from fab_sideboard_companion.domain.enums import (
 )
 from fab_sideboard_companion.domain.loadout import NeedsChoice, derive_default
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
-from fab_sideboard_companion.engine.matching import rule_label
 from fab_sideboard_companion.importers.fabrary.deck import SplitNote, SplitNoteKind
 from fab_sideboard_companion.store import pending, plans
 from fab_sideboard_companion.store.pending import StoredFix
@@ -252,7 +242,7 @@ def _staged_of(
     if not _matches(stage, now):
         msg = (
             f"{deck.name} changed since this sync was staged (a newer version, "
-            "or another Fabrary name, format, hero, link, loadout choice or PDF "
+            "or another Fabrary name, format, link, loadout choice or PDF "
             "split mode); discard the review and stage the export again"
         )
         raise StaleSyncError(msg)
@@ -267,7 +257,6 @@ def _staged_of(
         raise PendingUnreadableError(msg) from error
     kept = None if now.loadout_choice is None else dict(now.loadout_choice)
     return StagedSync(
-        target=SyncTarget(now.deck_id),
         before=now,
         previous=previous.decklist,
         name=stage.name,
@@ -390,7 +379,7 @@ def answer_pick(
 
 
 def cause_ref(cause: Cause) -> str:
-    """Return the stable text naming ``cause`` (a stored choice's key, a log line)."""
+    """Return the stable text naming ``cause`` (a stored choice's key)."""
     parts = [cause.kind.value, "-" if cause.key is None else str(cause.key)]
     parts += [f"{d.key}:{d.zone.value}{d.delta:+d}" for d in cause.deltas]
     change = cause.loadout_choice
@@ -488,8 +477,8 @@ def _matching_fix(found: RuleBreak, stored: StoredFix) -> Fix | None:
 class Review:
     """A pending review as the user sees it and apply writes it.
 
-    ``old`` and ``new`` are the two states after the applied ``fixes``;
-    ``analysis`` and ``report`` are computed on them. ``offered`` are the breaks
+    ``new`` is the new state after the applied ``fixes``; ``analysis`` and
+    ``report`` are computed on it and the old state. ``offered`` are the breaks
     of the unfixed states (what the fix choices come from), ``choices`` the
     stored choices that are still valid, ``preserved`` every Preserve result
     for them (``error`` set: that matchup stays in the review).
@@ -498,7 +487,6 @@ class Review:
     deck_id: int
     staged: StagedSync
     loadout_choice: LoadoutChoice | None
-    old: DeckInputs
     new: DeckInputs
     analysis: ReviewAnalysis
     report: BreakReport
@@ -506,8 +494,6 @@ class Review:
     fixes: tuple[AppliedFix, ...]
     choices: Mapping[tuple[Cause, PlanKey], Choice]
     preserved: tuple[PreserveResult, ...]
-    cards: CardDatabase
-    today: dt.date
     modular_zones: ModularZones | None = None
 
     def choice_of(self, cause: Cause, plan: PlanKey) -> Choice:
@@ -632,7 +618,6 @@ def open_review(
         deck_id,
         staged,
         choice,
-        old,
         new,
         analysis,
         report,
@@ -640,8 +625,6 @@ def open_review(
         fixes,
         choices,
         preserved,
-        database,
-        today,
         stage.modular_zones,
     )
 
@@ -694,93 +677,6 @@ def discard_pending(session: Session, deck_id: int) -> None:
     pending.delete_pending(session, load_deck(session, deck_id, "deck"))
 
 
-@dataclass(frozen=True, slots=True)
-class Compared:
-    """What an applied sync was compared with, for its log entry.
-
-    ``review`` is set when the user's choices applied (else every cause is
-    Followed); ``loadout_choice`` the explicit choice given, if any.
-    """
-
-    analysis: ReviewAnalysis
-    report: BreakReport
-    fixes: tuple[AppliedFix, ...] = ()
-    review: Review | None = None
-    loadout_choice: LoadoutChoice | None = None
-
-
-def sync_entry(
-    staged: StagedSync,
-    final: DeckList,
-    database: CardDatabase,
-    compared: Compared | None,
-    answers: Answers = Answers(),
-) -> SyncEntry:
-    """Return the change-log entry of an applied sync.
-
-    ``final`` is the decklist written (the user's corrected split included): the
-    logged changes are its diff against the last approved one. ``compared`` is
-    ``None`` when no comparison ran (a new deck, a hero change).
-    """
-    changes = [
-        *diff(staged.previous or DeckList(final.hero, database), final).human_summary(),
-        *staged.deck_changes(),
-    ]
-    before, loadout_choice = staged.before, answers.loadout_choice
-    if (
-        before is not None
-        and loadout_choice is not None
-        and tuple(sorted(loadout_choice.items())) != before.loadout_choice
-    ):
-        changes.append("Default loadout choice changed")
-    zones = answers.modular_zones
-    if before is not None and zones is not None and zones != before.modular_zones:
-        changes.append("Modular slots changed")
-    matchups: dict[PlanKey, list[CauseEntry]] = {}
-    fixes: tuple[AppliedFix, ...] = ()
-    breaks: tuple[RuleBreak, ...] = ()
-    if compared is not None:
-        fixes, breaks = compared.fixes, compared.report.breaks
-        review = compared.review
-        for effect in compared.analysis.causes:
-            for change in effect.matchups:
-                plan = change.before.matchup.key
-                chosen = (
-                    Choice.FOLLOW
-                    if review is None
-                    else review.choice_of(effect.cause, plan)
-                )
-                matchups.setdefault(plan, []).append(
-                    CauseEntry(cause=cause_ref(effect.cause), choice=chosen)
-                )
-    return SyncEntry(
-        changes=tuple(changes),
-        matchups=tuple(
-            MatchupEntry(hero=p.hero, kind=p.kind, variant_name=p.name, causes=tuple(c))
-            for p, c in matchups.items()
-        ),
-        fixes=tuple(
-            FixEntry(
-                rule=rule_label(a.rule),
-                card=a.card,
-                fix=a.fix.kind,
-                replacement=a.fix.card,
-            )
-            for a in fixes
-        ),
-        open_breaks=tuple(
-            BreakEntry(
-                rule=rule_label(b.rule),
-                card=b.card,
-                kind=b.kind.value,
-                asked=b.asked,
-                available=b.available,
-            )
-            for b in breaks
-        ),
-    )
-
-
 def _refuse_pending(session: Session, staged: StagedSync) -> None:
     """Raise ``ReviewPendingError`` when the target deck has a pending review."""
     if staged.before is None:
@@ -799,12 +695,10 @@ def apply_now(
     *,
     today: dt.date,
 ) -> SyncResult:
-    """Write the sync at once with every cause Followed, and log it.
+    """Write the sync at once with every cause Followed.
 
-    A new deck and a hero change are written without analysis (the old
-    matchups belong to another plan). Otherwise the review's analysis gives the
-    tags to save and the log's matchups and open breaks. Same errors as
-    ``confirm_sync``; flush, never commit.
+    A new deck is written without analysis; otherwise the review's analysis
+    gives the tags to save. Same errors as ``confirm_sync``; flush, never commit.
     """
     decklist, loadout_choice = answers.decklist, answers.loadout_choice
     final = validate_sync(
@@ -812,13 +706,12 @@ def apply_now(
     )
     _refuse_pending(session, staged)
     analysis: ReviewAnalysis | None = None
-    report: BreakReport | None = None
-    if staged.before is not None and staged.hero_change is None:
+    if staged.before is not None:
         old, new = _inputs(session, database, staged, final, answers)
         try:
-            analysis, report = _analysis(old, new, database, today)
+            analysis = analyze(old, new, database, today=today)
         except LoadoutChoiceNeededError:
-            analysis = report = None  # the stored deck needs a choice: no comparison
+            analysis = None  # the stored deck needs a choice: no comparison
     result = confirm_sync(
         session, database, staged, decklist=decklist, loadout_choice=loadout_choice
     )
@@ -827,17 +720,6 @@ def apply_now(
     if analysis is not None:
         plans.save_tags(session, deck, analysis.tags)
     new_cards.record(session, database, staged, final, today=today)
-    add_entry(
-        session,
-        deck,
-        sync_entry(
-            staged,
-            final,
-            database,
-            None if analysis is None or report is None else Compared(analysis, report),
-            answers,
-        ),
-    )
     return result
 
 
@@ -851,8 +733,8 @@ def submit_sync(
 ) -> Applied | Pending:
     """Save the sync: at once when no matchup's result changes, else as a pending review.
 
-    Every check of ``confirm_sync`` runs first. Applied at once: a new deck, a
-    hero change, a sync whose analysis reviews no matchup, and one of a stored
+    Every check of ``confirm_sync`` runs first. Applied at once: a new deck,
+    a sync whose analysis reviews no matchup, and one of a stored
     deck that itself needs a loadout choice (nothing to compare). A sync that
     leaves a pick open, or changes a matchup, is stored instead (nothing of the
     deck changes) and ``Pending`` returned.
@@ -868,7 +750,7 @@ def submit_sync(
         session, database, staged, decklist=decklist, loadout_choice=loadout_choice
     )
     before = staged.before
-    if before is None or staged.hero_change is not None:
+    if before is None:
         return Applied(apply_now(session, database, staged, answers, today=today))
     deck = load_deck(session, before.deck_id, "deck")
     if pending.load_pending(session, deck) is not None:

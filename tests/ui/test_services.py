@@ -91,7 +91,7 @@ from fab_sideboard_companion.ui import (
     services,
     views,
 )
-from fab_sideboard_companion.ui.models import ChoiceNeeded, DroppedFile, LoadoutView
+from fab_sideboard_companion.ui.models import ChoiceNeeded, DroppedFile
 from fab_sideboard_companion.ui.options import UsageError
 from tests.factories import (
     FILLERS,
@@ -247,7 +247,7 @@ def test_pdf_only_open_format_stages_with_the_pick(
     with pytest.raises(FormatNeededError):
         services.stage_sync(parsed, NEW_DECK)
     staged = services.stage_sync(parsed, NEW_DECK, fmt=Format.LL)
-    assert (staged.format, staged.format_options) == (Format.LL, parsed.format_options)
+    assert staged.format is Format.LL
 
 
 @pytest.mark.slow
@@ -269,23 +269,27 @@ def test_list_decks_carries_the_modified_time(
 ) -> None:
     import_new(text_export())
     (row,) = services.list_decks()
-    assert row.modified_at.tzinfo is not None
     assert row.modified.startswith("today, ")
     assert row.caption.endswith(f"modified {row.modified}")
+
+
+def modified_at(library: services.Library, deck_id: int) -> dt.datetime:
+    with get_session(library.engine) as session:
+        return repo.get_deck(session, deck_id).modified_at
 
 
 def test_rename_deck(
     library: services.Library, text_export: Callable[..., str]
 ) -> None:
     deck_id = import_new(text_export())
-    before = services.deck_view(deck_id).modified_at
+    before = modified_at(library, deck_id)
     assert services.rename_deck(deck_id, "  Kano Aggro (old list)  ") == (
         "Kano Aggro (old list)"
     )
     view = services.deck_view(deck_id)
     assert view.name == "Kano Aggro (old list)"
     assert view.fabrary_name == "Test deck"  # Fabrary's name is not touched
-    assert view.modified_at >= before
+    assert modified_at(library, deck_id) >= before
     # A name another deck has is fine.
     other = import_new(text_export(name="Other").split("\nSee the full")[0])
     assert services.rename_deck(other, "Kano Aggro (old list)")
@@ -379,8 +383,7 @@ def test_deck_view(library: services.Library, text_export: Callable[..., str]) -
     codes = {flag.code for flag in view.flags}
     assert DECKLIST_UNDER_MAX in codes
     assert any(flag.level is FlagLevel.WARNING for flag in view.flags)
-    assert isinstance(view.loadout, LoadoutView)
-    assert view.loadout.lines[0].key == TALISHAR
+    assert view.loadout is None
     assert view.problem is None
 
 
@@ -456,12 +459,8 @@ def test_split_editor_helpers(
     edited = services.with_side_edits(staged.decklist, {SINK: 1})
     assert edited.side_cards == Counter({SINK: 1})
     assert services.count_line(edited).startswith("Main Cards: 8 (7 deck cards")
-    _, main, side = services.deck_counts(edited)
-    assert (main.value, side.value) == (8, 1)
     confirmed = services.confirm_sync(staged, decklist=edited)
     assert services.deck_view(confirmed.deck_id).metrics[2].value == 1
-    view = services.describe_loadout(edited, None)
-    assert isinstance(view, LoadoutView)
     assert services.format_name(Format.SAGE) == "Silver Age"
 
 
@@ -488,8 +487,7 @@ def test_confirm_saves_worn_set(
         loadout_choice=Counter(answer.choice) if answer.choice else None,
     )
     view = services.deck_view(confirmed.deck_id)
-    assert isinstance(view.loadout, LoadoutView)
-    assert {line.key for line in view.loadout.lines} >= {PARRY, BALL}
+    assert view.loadout is None
     equipment = next(z for z in view.zones if z.label == "Main-deck equipment")
     assert {line.key for line in equipment.lines} == {PARRY, BALL}
 
@@ -1108,8 +1106,8 @@ def test_sage_matchup_created_and_resolved(sage_library: services.Library) -> No
     assert tab is not None
     assert tab.message is None
     assert [row.plan.hero.name for row in tab.rows] == [KANO_NAME]
-    assert SCURV_NAME in tab.not_started_names
-    assert KANO_NAME not in tab.not_started_names
+    assert SCURV_NAME in [e.hero for e in tab.not_started]
+    assert KANO_NAME not in [e.hero for e in tab.not_started]
     page = services.matchup_page(deck_id, pk(KANO_NAME))
     assert page is not None
     assert page.message is None
@@ -1362,8 +1360,8 @@ def test_matchups_tab_lists_matchups_and_not_started(
         MatchupStatus.READY: 1,
         MatchupStatus.NEEDS_ATTENTION: 1,
     }
-    assert BRAVO_NAME not in view.not_started_names
-    assert DORI_NAME not in view.not_started_names
+    assert BRAVO_NAME not in [e.hero for e in view.not_started]
+    assert DORI_NAME not in [e.hero for e in view.not_started]
     labels = [entry.label for entry in view.not_started]
     assert labels == sorted(labels, key=str.casefold)
     assert len(view.not_started) >= 1
@@ -1416,7 +1414,7 @@ def test_matchup_page_title_uses_label(
         session.commit()
     page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
     assert page is not None
-    assert (page.title, page.hero) == ("Gravy vs. Showman", BRAVO_NAME)
+    assert (page.title, page.plan.hero.name) == ("Gravy vs. Showman", BRAVO_NAME)
     assert (page.label, page.full_name) == ("Showman", BRAVO_NAME)
     with get_session(clean_library.engine) as session:
         repo.set_hero_nicknames(session, HeroNicknames({BRAVO_NAME: BRAVO_NAME}))
@@ -1471,7 +1469,7 @@ def test_matchups_tab_splits_unreleased(
     )
     legal = {card.key.name for card in unreleased_library.cards.heroes(Format.CC)}
     new = {SOON_HERO.name, FUTURE_HERO.name, UNDATED_HERO.name}
-    assert list(view.not_started_names) == sorted(legal - new)
+    assert [e.hero for e in view.not_started] == sorted(legal - new)
 
 
 def test_hero_moves_to_not_started_on_release_day(
@@ -1480,11 +1478,11 @@ def test_hero_moves_to_not_started_on_release_day(
     deck_id = _clean_deck_in(unreleased_library)
     _on(monkeypatch, SOON_DATE - dt.timedelta(days=1))
     before = _tab(deck_id)
-    assert SOON_HERO.name not in before.not_started_names
+    assert SOON_HERO.name not in [e.hero for e in before.not_started]
     assert SOON_HERO.name in {row.hero for row in before.unreleased}
     _on(monkeypatch, SOON_DATE)
     released = _tab(deck_id)
-    assert SOON_HERO.name in released.not_started_names
+    assert SOON_HERO.name in [e.hero for e in released.not_started]
     assert SOON_HERO.name not in {row.hero for row in released.unreleased}
 
 
@@ -1514,9 +1512,12 @@ def test_create_matchup_for_unreleased_hero(
     created = [FUTURE_HERO.name, UNDATED_HERO.name]
     assert [row.plan.hero.name for row in shown.rows] == created
     assert hidden.rows == shown.rows
-    listed = {*shown.not_started_names, *(row.hero for row in shown.unreleased)}
+    listed = {
+        *[e.hero for e in shown.not_started],
+        *(row.hero for row in shown.unreleased),
+    }
     assert not listed & set(created)
-    assert not set(hidden.not_started_names) & set(created)
+    assert not {e.hero for e in hidden.not_started} & set(created)
 
 
 def test_no_unreleased_list_without_unreleased_heroes(
@@ -1939,8 +1940,6 @@ def test_export_pdf_renders(clean_library: services.Library, clean_deck: int) ->
     settings = services.pdf_settings()
     result = services.export_pdf(clean_deck, settings)
     assert result.pdf.startswith(b"%PDF")
-    assert result.page_count >= 1
-    assert settings.min_font_pt <= result.font_pt <= settings.base_font_pt
     assert result.file_name == "Gravy - matchup notes.pdf"
     assert result.summary.startswith("PDF ready: ")
 
@@ -1972,8 +1971,6 @@ def test_export_pdf_passes_sheets_settings_and_footer(
     assert settings.needs_attention is False
     assert result == export_views.ExportResult(
         pdf=b"%PDF fake",
-        page_count=2,
-        font_pt=9,
         file_name="Gravy - matchup notes.pdf",
         summary="PDF ready: 2 pages, text at 9 pt (base size).",
     )
@@ -2064,9 +2061,9 @@ def test_export_pdf_prints_stat_tags(
     result = services.export_pdf(clean_deck, services.pdf_settings())
     assert result.stat_tags == ("type:action", "kw:arcane-barrier")
     ((sheet,),) = printed
-    assert [(s.tag, s.count, s.percent) for s in sheet.stats] == [
-        ("type:action", 60, 100),
-        ("kw:arcane-barrier", 0, None),
+    assert [(s.label, s.count, s.percent) for s in sheet.stats] == [
+        ("action", 60, 100),
+        ("arcane barrier", 0, None),
     ]
 
 
@@ -2193,7 +2190,6 @@ def test_deck_view_shows_a_missing_card_as_an_error(
         "sample-1 and are left out."
     )
     assert view.zones != whole.zones
-    assert view.loadout is not None
 
 
 def test_tags_and_matchups_tabs_work_with_a_missing_card(
@@ -2692,7 +2688,7 @@ def test_target_matchup_tab_dialog_and_page(
     assert view.rows[2].covers == "covers 1 hero"
     covered = {row.hero: row.by for row in view.covered}
     assert covered[BRAVO_NAME] == "Guardian, Wall"
-    assert BRAVO_NAME not in view.not_started_names
+    assert BRAVO_NAME not in [e.hero for e in view.not_started]
 
     page = services.matchup_page(clean_deck, PlanKey(CardKey("@tag:Wall")))
     assert page is not None

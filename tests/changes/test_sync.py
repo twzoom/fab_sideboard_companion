@@ -20,7 +20,6 @@ from fab_sideboard_companion.changes.sync_stage import (
     StagedSync,
     StaleSyncError,
     SyncError,
-    stage_hero_change,
     stage_sync,
 )
 from fab_sideboard_companion.changes.sync_target import (
@@ -36,7 +35,7 @@ from fab_sideboard_companion.changes.sync_target import (
 )
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
-from fab_sideboard_companion.domain.enums import EquipZone, Format, PdfSplitMode, Pitch
+from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, Pitch
 from fab_sideboard_companion.domain.loadout import DerivedLoadout, NeedsChoice
 from fab_sideboard_companion.importers import ParsedExports, parse_exports
 from fab_sideboard_companion.importers.fabrary.deck import SplitNoteKind
@@ -60,7 +59,6 @@ from fab_sideboard_companion.store.repo import (
     set_fabrary_name,
     set_link,
     set_loadout_choice,
-    set_modular_zones,
     set_pdf_split_mode,
     update_deck,
 )
@@ -377,7 +375,7 @@ def test_open_deck_only_preselects(session: Session, db: CardDatabase) -> None:
 def test_link_match_with_another_hero_asks_for_a_new_deck(
     session: Session, db: CardDatabase
 ) -> None:
-    """No hero swap on sync (owner decision 2026-11-13): only "new deck"."""
+    """A sync keeps a deck's hero (owner decision 2026-11-13): only "new deck"."""
     deck_id = make_deck(session, db, "Dori", link=LINK)
     make_gravy_deck(session, db, "Gravy")  # same hero as the export: not offered
     parsed = text_parsed(db, hero=GRAVY.name)
@@ -411,8 +409,6 @@ def test_choice_labels_and_messages() -> None:
     assert NEW_OPTION.label == "New deck"
     assert saved(1, "A").label == "A (Classic Constructed)"
     assert saved(1, "A", Format.SAGE).label == "A (Silver Age)"
-    assert NEW_DECK.is_new
-    assert not SyncTarget(1).is_new
     for reason in (ChoiceReason.NO_MATCH, ChoiceReason.NO_LINK):
         assert DeckChoice(reason, ()).message
 
@@ -610,7 +606,6 @@ def test_nothing_saved_until_confirm(session: Session, db: CardDatabase) -> None
 def test_new_deck_from_text(session: Session, db: CardDatabase) -> None:
     """A new deck's diff lists every card as added; turn order default SECOND."""
     staged = stage_sync(session, db, text_parsed(db), NEW_DECK)
-    assert staged.diff.hero_changed is None
     assert {change.key for change in staged.diff.added} == {
         SINK,
         STEELBLADE,
@@ -739,7 +734,7 @@ def test_pdf_without_matchups_has_its_own_label(
 
 
 def test_stage_refuses_another_hero(session: Session, db: CardDatabase) -> None:
-    """Only ``stage_hero_change`` (the hidden engine path) stages a hero swap."""
+    """An existing deck takes only an export of its own hero."""
     deck_id = make_deck(session, db, "Dori")
     for parsed in (text_parsed(db, hero=GRAVY.name), pdf_parsed(hero=GRAVY.name)):
         with pytest.raises(SyncError) as raised:
@@ -972,27 +967,15 @@ def test_rename_after_stage_is_not_stale(session: Session, db: CardDatabase) -> 
 
 
 def test_pdf_only_sync_keeps_the_format(session: Session, db: CardDatabase) -> None:
-    """The PDF has no format: kept, even with another hero (owner 2026-11-13)."""
+    """The PDF has no format: the deck's is kept (owner 2026-11-13)."""
     deck_id = make_deck(session, db, "My deck")
     update_deck(session, get_deck(session, deck_id), deck_format=Format.SAGE)
     session.commit()
     staged = stage_sync(session, db, pdf_parsed(), SyncTarget(deck_id))
     assert (staged.format, staged.format_change) == (Format.SAGE, None)
-    staged = stage_hero_change(
-        session,
-        db,
-        pdf_parsed(hero=GRAVY.name),
-        SyncTarget(deck_id),
-    )
-    assert (staged.format, staged.format_change) == (Format.SAGE, None)
-    assert (staged.fabrary_name_change, staged.hero_change) == (
-        None,
-        (DORINTHEA, GRAVY),
-    )
     confirm_sync(session, db, staged)
     session.commit()
-    deck = get_deck(session, deck_id)
-    assert (deck.format, deck.hero_key) == (Format.SAGE, GRAVY)
+    assert get_deck(session, deck_id).format is Format.SAGE
 
 
 def test_pdf_only_new_deck_is_named_after_the_hero(
@@ -1005,37 +988,27 @@ def test_pdf_only_new_deck_is_named_after_the_hero(
     assert get_deck(session, result.deck_id).fabrary_link is None
 
 
-def test_name_hero_and_format_changes_staged_then_applied(
+def test_name_and_format_changes_staged_then_applied(
     session: Session, db: CardDatabase
 ) -> None:
     deck_id = make_deck(session, db, "My deck", link=LINK)
-    parsed = text_parsed(
-        db, name="Gravy deck", hero=GRAVY.name, fmt="Silver Age", link=LINK
-    )
-    target = SyncTarget(deck_id)
-    with pytest.raises(SyncError, match="can't change a deck's hero"):
-        stage_sync(session, db, parsed, target)
-    staged = stage_hero_change(session, db, parsed, target)
-    assert staged.fabrary_name_change == (None, "Gravy deck")
+    parsed = text_parsed(db, name="New name", fmt="Silver Age", link=LINK)
+    staged = stage_sync(session, db, parsed, SyncTarget(deck_id))
+    assert staged.fabrary_name_change == (None, "New name")
     assert staged.format_change == (Format.CC, Format.SAGE)
-    assert staged.hero_change == (DORINTHEA, GRAVY)
     assert staged.deck_changes() == (
-        "Fabrary name set to Gravy deck",
+        "Fabrary name set to New name",
         "Format changed from Classic Constructed to Silver Age",
-    )
-    assert staged.diff.human_summary()[0] == (
-        "Hero changed from Dorinthea Ironsong to Gravy Bones, Shipwrecked Looter"
     )
     session.commit()
     deck = get_deck(session, deck_id)
-    assert (deck.name, deck.format, deck.hero_key) == ("My deck", Format.CC, DORINTHEA)
+    assert (deck.name, deck.format) == ("My deck", Format.CC)
 
     confirm_sync(session, db, staged)
     session.commit()
     deck = get_deck(session, deck_id)
-    assert (deck.name, deck.fabrary_name) == ("My deck", "Gravy deck")
-    assert (deck.format, deck.hero_key) == (Format.SAGE, GRAVY)
-    assert latest_version(session, deck, db).hero == GRAVY
+    assert (deck.name, deck.fabrary_name) == ("My deck", "New name")
+    assert deck.format is Format.SAGE
 
 
 def test_split_notes_filtered(session: Session, db: CardDatabase) -> None:
@@ -1149,7 +1122,7 @@ def test_sync_equal_to_the_lenient_list_adds_a_version_and_clears_the_errors(
     assert not staged.is_empty
     result = confirm_sync(session, db, staged)
     assert result.version_added
-    assert result.version_id > before
+    assert latest_version_id(session, get_deck(session, deck_id)) > before
     assert repo.load_latest(session, get_deck(session, deck_id), db).left_out == ()
 
 
@@ -1200,7 +1173,6 @@ def test_link_rule(session: Session, db: CardDatabase) -> None:
     assert staged.deck_changes()[1] == f"Fabrary link set to {LINK}"
     result = confirm_sync(session, db, staged)
     session.commit()
-    assert result.link_change == staged.link_change
     assert links(session) == {"X": LINK, "Y": LINK}
     assert not result.version_added  # same decklist: only the link moved
     assert version_count(session) == 2
@@ -1270,7 +1242,7 @@ def test_no_link_change_without_a_link_or_when_held(
     for parsed in (pdf_parsed(), text_parsed(db, name="X", link=None)):
         staged = stage_sync(session, db, parsed, SyncTarget(deck_id))
         assert staged.link_change is None
-        assert confirm_sync(session, db, staged).link_change is None
+        confirm_sync(session, db, staged)
         session.commit()
         assert links(session) == {"X": OTHER_LINK}
     staged = stage_sync(
@@ -1479,46 +1451,6 @@ def test_bad_loadout_choice_refused(
     assert not deck_rows(session)
 
 
-def test_hero_change_clears_the_loadout_choice(
-    session: Session, db: CardDatabase
-) -> None:
-    """The new hero starts without a choice (owner decision 2026-11-13)."""
-    two = DeckList(
-        DORINTHEA, db, main=ALL_MAIN, default_loadout={TALISHAR: 1, PARRY: 1}
-    )
-    deck_id = make_deck(session, db, "X", decklist=two)
-    set_loadout_choice(session, get_deck(session, deck_id), {PARRY: 1})
-    session.commit()
-    gravy = text_parsed(db, hero=GRAVY.name, arena=TWO_WEAPONS)
-    staged = stage_hero_change(session, db, gravy, SyncTarget(deck_id))
-    assert staged.kept_choice is None
-    assert isinstance(staged.loadout, NeedsChoice)
-    confirm_sync(session, db, staged, loadout_choice={TALISHAR: 1})
-    session.commit()
-    deck = get_deck(session, deck_id)
-    assert decode_choice(deck.default_loadout_choice) == Counter({TALISHAR: 1})
-
-    staged = stage_hero_change(session, db, text_parsed(db), SyncTarget(deck_id))
-    assert staged.hero_change == (GRAVY, DORINTHEA)
-    assert isinstance(staged.loadout, DerivedLoadout)
-    confirm_sync(session, db, staged)
-    session.commit()
-    assert get_deck(session, deck_id).default_loadout_choice is None
-
-
-def test_hero_change_clears_zones(session: Session, db: CardDatabase) -> None:
-    """The new hero starts without chosen modular slots."""
-    deck_id = make_deck(session, db, "X")
-    zones = ((EquipZone.LEGS, CardKey("Adaptive Plating")),)
-    set_modular_zones(session, get_deck(session, deck_id), zones)
-    session.commit()
-    gravy = text_parsed(db, hero=GRAVY.name, arena=TWO_WEAPONS)
-    staged = stage_hero_change(session, db, gravy, SyncTarget(deck_id))
-    assert staged.kept_zones == ()
-    confirm_sync(session, db, staged, loadout_choice={TALISHAR: 1})
-    assert get_deck(session, deck_id).default_modular_zones is None
-
-
 def test_unchanged_sync_adds_no_version(session: Session, db: CardDatabase) -> None:
     """Same decklist: no version, but deck facts and card data version apply."""
     deck_id = name_at_fabrary(
@@ -1529,7 +1461,8 @@ def test_unchanged_sync_adds_no_version(session: Session, db: CardDatabase) -> N
     assert staged.is_empty
     result = confirm_sync(session, db, staged)
     session.commit()
-    assert (result.version_id, result.version_added) == (version, False)
+    assert not result.version_added
+    assert latest_version_id(session, get_deck(session, deck_id)) == version
     assert version_count(session) == 1
     assert get_deck(session, deck_id).card_db_version == VERSION
 
@@ -1538,7 +1471,8 @@ def test_unchanged_sync_adds_no_version(session: Session, db: CardDatabase) -> N
     assert staged.diff.is_empty
     result = confirm_sync(session, db, staged)
     session.commit()
-    assert (result.version_id, result.version_added) == (version, False)
+    assert not result.version_added
+    assert latest_version_id(session, get_deck(session, deck_id)) == version
     deck = get_deck(session, deck_id)
     assert (deck.name, deck.fabrary_name) == ("Test deck", "New")
 
@@ -1546,7 +1480,7 @@ def test_unchanged_sync_adds_no_version(session: Session, db: CardDatabase) -> N
     assert not staged.is_empty
     result = confirm_sync(session, db, staged)
     assert result.version_added
-    assert result.version_id > version
+    assert latest_version_id(session, get_deck(session, deck_id)) > version
     assert not stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.CC).is_empty
 
 
@@ -1586,7 +1520,7 @@ def test_new_pdf_only_deck_with_chosen_format(
     session: Session, db: CardDatabase
 ) -> None:
     staged = stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.LL)
-    assert (staged.format, staged.format_options) == (Format.LL, (Format.CC, Format.LL))
+    assert staged.format is Format.LL
     result = confirm_sync(session, db, staged)
     assert get_deck(session, result.deck_id).format is Format.LL
 
@@ -1604,10 +1538,10 @@ def test_chosen_format_ignored_without_a_choice(
     inferred = dataclasses.replace(pdf_parsed(), format=Format.CC, format_options=())
     pdf = stage_sync(session, db, inferred, NEW_DECK, fmt=Format.LL)
     for staged in (text, pdf):
-        assert (staged.format, staged.format_options) == (Format.CC, ())
+        assert staged.format is Format.CC
     deck_id = make_deck(session, db, "Dori")
     existing = stage_sync(session, db, pdf_parsed(), SyncTarget(deck_id), fmt=Format.LL)
-    assert (existing.format, existing.format_options) == (Format.CC, ())
+    assert existing.format is Format.CC
 
 
 def test_pdf_only_sync_keeps_the_deck_format(

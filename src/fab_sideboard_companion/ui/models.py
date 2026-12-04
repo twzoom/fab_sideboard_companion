@@ -15,7 +15,6 @@ from fab_sideboard_companion.importers.fabrary.deck import FORMAT_TITLES
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from datetime import datetime
 
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
@@ -87,9 +86,8 @@ class DeckSummary:
     name: str
     hero: str
     format: Format
-    modified_at: datetime
     modified: str
-    """``modified_at`` as the picker shows it (``views.format_modified``)."""
+    """When the deck changed, as the picker shows it (``views.format_modified``)."""
     review_pending: bool = False
     """The deck has a staged sync waiting for its review (#30)."""
 
@@ -146,48 +144,24 @@ class LoadoutLine:
 
 
 @dataclass(frozen=True)
-class LoadoutView:
-    """A resolved default loadout: its lines (hands first) and the spares.
-
-    ``from_choice`` is set when the main equipment overflows the slots and the
-    saved choice picked this loadout.
-    """
-
-    lines: tuple[LoadoutLine, ...]
-    spares: tuple[CardKey, ...] = ()
-    from_choice: bool = False
-
-
-@dataclass(frozen=True)
 class ConflictView:
     """One overflowing slot group the user picks for (``NeedsChoice.options``).
 
-    ``copies`` counts each candidate's copies; ``message`` says why it
-    overflows (the conflict's flag messages).
+    ``copies`` counts each candidate's copies.
     """
 
     subject: str
     title: str
-    message: str
     copies: Mapping[CardKey, int]
-
-    @property
-    def candidates(self) -> tuple[CardKey, ...]:
-        """Return the distinct items, sorted."""
-        return tuple(sorted(self.copies))
 
 
 @dataclass(frozen=True)
 class ChoiceNeeded:
     """The main equipment overflows the slots: the user picks a default.
 
-    ``fixed`` is always equipped; ``spares`` never is (copies no pick could
-    keep); ``stale`` says a saved choice no longer applies.
+    ``stale`` says a saved choice no longer applies.
     """
 
-    fixed: tuple[CardKey, ...]
-    conflicts: tuple[ConflictView, ...]
-    spares: tuple[CardKey, ...] = ()
     stale: bool = False
 
 
@@ -293,16 +267,16 @@ class DeckView:
     format: Format
     link: str | None
     fabrary_name: str | None
-    modified_at: datetime
     modified: str
-    """``modified_at`` as the page shows it (``views.format_modified``)."""
+    """When the deck changed, as the page shows it (``views.format_modified``)."""
     turn_order: str
     card_db_version: str
     split_mode: PdfSplitMode
     metrics: tuple[Metric, ...] = ()
     flags: tuple[Flag, ...] = ()
     zones: tuple[ZoneList, ...] = ()
-    loadout: LoadoutView | ChoiceNeeded | None = None
+    loadout: ChoiceNeeded | None = None
+    """Set when the default loadout needs a pick."""
     problem: str | None = None
     """Set when the last version can't be read with the current card data."""
     review_pending: bool = False
@@ -381,7 +355,6 @@ class MatchupLine:
 class ReadyRow:
     """One row of the import screen's Ready table (plain text cells)."""
 
-    index: int
     matchup: str
     hero: str
     turn_order: str

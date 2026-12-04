@@ -251,7 +251,6 @@ class _Deck:
 
     deck: Deck
     draft_deck: DraftDeck
-    snapshot: _Snapshot
 
 
 def _open(
@@ -282,9 +281,7 @@ def _open(
     return deck, snapshot
 
 
-def _prepare(
-    session: Session, database: CardDatabase, deck: Deck, snapshot: _Snapshot
-) -> _Deck:
+def _prepare(session: Session, database: CardDatabase, deck: Deck) -> _Deck:
     """Load the deck's newest decklist and default loadout.
 
     Raises:
@@ -302,7 +299,7 @@ def _prepare(
         )
         raise LoadoutChoiceNeededError(msg)
     draft_deck = DraftDeck(decklist, derived.loadout, database, deck.format)
-    return _Deck(deck, draft_deck, snapshot)
+    return _Deck(deck, draft_deck)
 
 
 def _drafts(
@@ -443,7 +440,7 @@ def stage_matchup_import(
         msg = "The matchup import needs a decklist registration pdf"
         raise MatchupImportError([msg])
     deck, snapshot = _open(session, database, deck_id)
-    loaded = _prepare(session, database, deck, snapshot)
+    loaded = _prepare(session, database, deck)
     hero = loaded.draft_deck.decklist.hero
     if parsed.hero_key != hero:
         msg = (
@@ -552,7 +549,7 @@ def _check_current(
             "version, another loadout choice or format); stage it again"
         )
         raise StaleMatchupImportError([msg])
-    return _prepare(session, database, deck, snapshot)
+    return _prepare(session, database, deck)
 
 
 def _check_answered(

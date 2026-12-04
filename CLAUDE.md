@@ -66,7 +66,7 @@ after the local full suite; UI/PDF changes also need a `pr_flow.py checked` reco
   invariants, never exact counts, and use the session fixtures in `tests/conftest.py`
   (`tests/factories.no_card_data()` when the download is missing). CI can't fetch the card data (403), so those tests
   run only locally. Pinned files are `-text` in `.gitattributes`.
-- **PDF:** render with `pdf.render.render_sheets` (two passes): only `long_matchups` may split across columns.
+- **PDF:** print with `pdf.render.fit_pdf` (two passes per size): only `long_matchups` may split across columns.
 - **Claude hooks / status line** (`.claude/hooks/`, `.claude/statusline.py`, `.claude/scripts/`; tests in
   `tests/hooks/`): stdlib only, run via `uv run --no-project`; no `python3` or `jq`. Set `cwd` to
   `CLAUDE_PROJECT_DIR` (unset for the status line: use `git rev-parse --show-toplevel`). Read and write UTF-8

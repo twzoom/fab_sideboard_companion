@@ -75,7 +75,6 @@ from fab_sideboard_companion.store.repo import (
     set_card_db_version,
     set_card_update_summary,
     set_fabrary_name,
-    set_hero,
     set_hero_nicknames,
     set_link,
     set_loadout_choice,
@@ -252,9 +251,6 @@ def test_latest_version_is_the_highest_id(
 ) -> None:
     deck = new_deck(session, card_db)
     newest = add_version(session, deck, second_list(card_db))
-    # A newer version with an older timestamp still wins: order is by id.
-    newest.imported_at = datetime(2000, 1, 1, tzinfo=UTC)
-    session.add(newest)
     session.commit()
     versions = session.exec(select(DeckVersion)).all()
     assert len(versions) == 2
@@ -486,7 +482,7 @@ def test_add_version_rejects_another_hero(
 ) -> None:
     deck = new_deck(session, card_db)
     kayo = DeckList(KAYO, card_db, main={BALL_LIGHTNING: 1})
-    with pytest.raises(ValueError, match="update the deck's hero first"):
+    with pytest.raises(ValueError, match="is not deck"):
         add_version(session, deck, kayo)
 
 
@@ -519,17 +515,6 @@ def test_set_link_needs_a_saved_deck(session: Session) -> None:
     assert list_decks(session) == []
 
 
-def test_set_hero_needs_a_saved_deck(session: Session) -> None:
-    deck = unsaved_deck()
-    with session.no_autoflush:
-        session.add(deck)
-        with pytest.raises(ValueError, match="saved"):
-            set_hero(session, deck, KAYO)
-        assert deck.hero_name == DASH.name
-    session.expunge(deck)
-    assert list_decks(session) == []
-
-
 @pytest.mark.parametrize("version", ["", "  "])
 def test_create_deck_rejects_a_blank_card_db_version(
     session: Session, card_db: CardDatabase, version: str
@@ -543,19 +528,6 @@ def test_create_deck_rejects_a_blank_card_db_version(
             card_db_version=version,
         )
     assert list_decks(session) == []
-
-
-def test_set_hero_then_add_version(session: Session, card_db: CardDatabase) -> None:
-    deck = new_deck(session, card_db)
-    kayo = DeckList(KAYO, card_db, main={BALL_LIGHTNING: 1})
-    set_hero(session, deck, KAYO)
-    add_version(session, deck, kayo)
-    saved_id = deck_id(deck)
-    session.commit()
-    session.expunge_all()
-    loaded = get_deck(session, saved_id)
-    assert loaded.hero_key == KAYO
-    assert latest_version(session, loaded, card_db) == kayo
 
 
 def test_link_is_optional(session: Session, card_db: CardDatabase) -> None:
@@ -622,10 +594,6 @@ def _w_fabrary_name(session: Session, deck: Deck, db: CardDatabase) -> None:
     set_fabrary_name(session, deck, "Renamed")
 
 
-def _w_hero(session: Session, deck: Deck, db: CardDatabase) -> None:
-    set_hero(session, deck, KAYO)
-
-
 def _w_link(session: Session, deck: Deck, db: CardDatabase) -> None:
     set_link(session, deck, LINK)
 
@@ -644,7 +612,7 @@ def _w_split(session: Session, deck: Deck, db: CardDatabase) -> None:
 
 @pytest.mark.parametrize(
     "writer",
-    [_w_update, _w_fabrary_name, _w_hero, _w_link, _w_version, _w_loadout, _w_split],
+    [_w_update, _w_fabrary_name, _w_link, _w_version, _w_loadout, _w_split],
 )
 def test_every_deck_writer_stamps_modified_at(
     session: Session,
@@ -755,7 +723,6 @@ def foreign_calls(card_db: CardDatabase) -> list[Callable[[Session, Deck], objec
     return [
         lambda s, d: set_link(s, d, LINK),
         lambda s, d: set_link(s, d, None),
-        lambda s, d: set_hero(s, d, KAYO),
         lambda s, d: add_version(s, d, second_list(card_db)),
         lambda s, d: latest_version(s, d, card_db),
         lambda s, d: set_pdf_split_mode(s, d, PdfSplitMode.KEEP),
@@ -763,7 +730,7 @@ def foreign_calls(card_db: CardDatabase) -> list[Callable[[Session, Deck], objec
     ]
 
 
-FOREIGN_CALLS = 7
+FOREIGN_CALLS = 6
 
 
 @pytest.mark.parametrize("call", range(FOREIGN_CALLS))

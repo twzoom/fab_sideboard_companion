@@ -16,7 +16,6 @@ from fab_sideboard_companion.changes.sync_stage import (
     load_deck,
     previous_of,
 )
-from fab_sideboard_companion.changes.sync_target import SyncTarget
 from fab_sideboard_companion.domain.enums import PdfSplitMode
 from fab_sideboard_companion.domain.loadout import derive_default
 
@@ -46,7 +45,6 @@ def stage_edit(session: Session, database: CardDatabase, deck_id: int) -> Staged
     decklist = stored.decklist
     kept = None if before.loadout_choice is None else dict(before.loadout_choice)
     return StagedSync(
-        target=SyncTarget(deck_id),
         before=before,
         previous=decklist,
         name=before.name,

@@ -115,7 +115,13 @@ def check_trimmed(
                     expected += held - best
         elif name != "modular" and len(held) == 1:
             expected += Counter({next(iter(held)): held.total() - 1})
-    assert Counter(result.spares) == expected
+    if isinstance(result, DerivedLoadout):
+        assert Counter(result.spares) == expected
+    else:
+        contested: Counter[CardKey] = Counter()
+        for conflict in result.options:
+            contested |= Counter(conflict.candidates)
+        assert main - Counter(result.fixed) - contested == expected
 
 
 @pytest.mark.slow
@@ -156,11 +162,12 @@ def test_derivation_properties(card_db: CardDatabase, data: st.DataObject) -> No
             for conflict in result.options:
                 union |= Counter(conflict.candidates)
             assert not set(result.fixed) & set(union)
-            assert Counter(result.fixed) + union + Counter(result.spares) == main
+            assert Counter(result.fixed) + union <= main
         if chosen is None:
             check_trimmed(result, main, card_db, hero)
-        expected_dropped = (stale,) if chosen and stale and stale not in main else ()
-        assert result.dropped == expected_dropped
+        if isinstance(result, DerivedLoadout):
+            gone = (stale,) if chosen and stale and stale not in main else ()
+            assert result.dropped == gone
 
 
 @settings(deadline=None)

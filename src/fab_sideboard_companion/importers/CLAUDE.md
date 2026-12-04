@@ -13,7 +13,7 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   takes the one decklist card with that plain prefix (trailing space kept) and exactly the line's pitch, after the
   exact name (a real "And Again..."); a cut purple name gets no `PURPLE_CARD_NAMES` mapping.
   A matchup add/cut of a Demi-Hero is no move (owner decision): `deck._without_demi_heroes` drops it after the
-  known/in-decklist checks (`pdf.matchups` stay as read); flip cards (`flips_to_demi_hero`) still move. The
+  known/in-decklist checks (`pdf.matchups` stay as read); flip cards (e.g. `Singularity`) still move. The
   purple card is listed in the blue column: `PURPLE_CARD_NAMES` in `pdf.py` maps it to `Pitch.PURPLE`.
   Goldfin Harpoon (yellow, pitches 0: pitchless) is listed under yellow: `YELLOW_PITCHLESS_NAMES` makes it
   `SheetColumn.YELLOW_PITCHLESS` and its yellow change lines `Pitch.WHITE` (owner decision); no other card.
@@ -85,7 +85,7 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   accents, quotes, hyphens) when exactly one card name matches (`CardDatabase.by_name`; `find` for a key). Text
   lines, heroes, sheet names and matchup changes all resolve that way and use the card's own key.
 - Import facade (`importers/__init__.py`): `parse_exports`/`parse_inputs` then `build_deck(db, parsed, previous)`; all
-  failures are `ImportFailed` (alias of `ImportFailedError`) whose `.problems` keep line/page/matchup locations.
+  failures are `ImportFailedError` whose `.problems` keep line/page/matchup locations.
   Exports that differ stop the import; `previous` is used without a PDF, or with one when `keep_split`. Don't keep
   `read_pdf_pages` output. `parse_exports` ends with a dry build (no `previous`), so input errors fail at parse and
   `build_deck` only on `previous`; it also gives `ParsedExports.hero_key` (the resolved hero card) for the sync's

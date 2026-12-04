@@ -6,7 +6,7 @@ default. Rule ids are global, so every copied rule gets a new id; the matchups'
 switched-off rules and the pair acks follow the new ids. Not copied: the
 decklist, names, link, loadout choice, import warnings, a matchup's
 ``fabrary_name``, acknowledged fingerprints (a fingerprint can hold a rule id and
-cannot be rewritten), matchup notices, the change log and a pending review.
+cannot be rewritten), matchup notices and a pending review.
 ``archived`` is copied only between decks of one format.
 
 Same conventions as ``store/plans.py``: flushes, never commits.
@@ -29,19 +29,17 @@ from fab_sideboard_companion.store.models import (
 if TYPE_CHECKING:
     from sqlmodel import Session
 
-    from fab_sideboard_companion.domain.enums import TurnOrder
     from fab_sideboard_companion.store.models import Deck
 
 
 @dataclass(frozen=True)
 class PlanCopy:
-    """What ``copy_plan`` copied (tags count (card, tag) pairs), and the turn-order default."""
+    """What ``copy_plan`` copied (tags count (card, tag) pairs)."""
 
     role_tags: int
     opponent_tags: int
     rules: int
     matchups: int
-    turn_order: TurnOrder
 
 
 def _is_empty(session: Session, deck: Deck) -> bool:
@@ -63,7 +61,6 @@ def count_plan(session: Session, deck: Deck) -> PlanCopy:
         opponent_tags=len(tags.opponent),
         rules=len(plans.list_rules(session, deck)),
         matchups=len(plans.list_matchups(session, deck)),
-        turn_order=deck.turn_order_default,
     )
 
 

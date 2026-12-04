@@ -71,8 +71,8 @@ class FabraryTextError(ValueError):
 class CardLine(BaseModel):
     """One card of an export: its key, count and where it was listed.
 
-    A key listed on several lines is merged: ``count`` is the sum, ``line`` and
-    ``section`` are those of its first line.
+    A key listed on several lines is merged: ``count`` is the sum, ``line`` is
+    that of its first line.
     """
 
     model_config = ConfigDict(frozen=True, strict=True)
@@ -80,7 +80,6 @@ class CardLine(BaseModel):
     key: CardKey
     count: int
     line: int
-    section: str | None
 
 
 class FabraryTextExport(BaseModel):
@@ -101,11 +100,6 @@ class FabraryTextExport(BaseModel):
     deck_link: str | None
     lines: tuple[CardLine, ...]
     warnings: tuple[str, ...] = ()
-
-    @property
-    def cards(self) -> Mapping[CardKey, int]:
-        """Return the whole decklist (main and side merged) as read-only counts."""
-        return MappingProxyType({line.key: line.count for line in self.lines})
 
 
 def parse_deck_link(text_or_url: str) -> str:
@@ -150,7 +144,6 @@ class _Parser:
         self.headers: dict[str, tuple[int, str]] = {}
         self.cards: dict[CardKey, CardLine] = {}
         self.link: str | None = None
-        self.section: str | None = None
         self.unparsable = False
 
     def header(self, number: int, key: str, value: str) -> None:
@@ -167,9 +160,7 @@ class _Parser:
         key = CardKey(name, pitch)
         first = self.cards.get(key)
         if first is None:
-            self.cards[key] = CardLine(
-                key=key, count=count, line=number, section=self.section
-            )
+            self.cards[key] = CardLine(key=key, count=count, line=number)
             return
         self.warnings.append(
             f"line {number}: {key} is listed again (first on line "
@@ -195,7 +186,6 @@ class _Parser:
             return
         if line.casefold() not in _HEADINGS:
             self.warnings.append(f"line {number}: unknown section heading {line!r}")
-        self.section = line
 
     def run(self, text: str) -> None:
         lines = text.lstrip("\ufeff").splitlines()

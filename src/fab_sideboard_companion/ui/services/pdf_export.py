@@ -145,8 +145,6 @@ def export_pdf(deck_id: int, settings: PdfSettings) -> export_views.ExportResult
     fitted = fit_pdf(found.sheets, settings, info)
     return export_views.ExportResult(
         pdf=fitted.pdf,
-        page_count=fitted.page_count,
-        font_pt=fitted.font_pt,
         file_name=export_views.file_name(info.deck_name),
         summary=export_views.summary(fitted, settings),
         stat_tags=found.stat_tags,

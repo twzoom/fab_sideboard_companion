@@ -104,8 +104,8 @@ cards on 2026-11-15). The header has 56 columns and must be exactly `cards.schem
 fails loudly). Only English rows are read; `card_id` groups them into one card per name + pitch, and the
 game fields (`face_1_true_*`, the type columns, and `face_2_*` on a double-faced card) must agree across a
 card's English printings, or the load fails naming the card. Non-English rows can disagree (Heaven's Claws)
-and are ignored. Per printing the card keeps `rarity`, `set_code` and `product_name` (`RawCard.rarities`,
-`set_codes`, `product_names`; legality and release dates use them). Every value is a string.
+and are ignored. Per printing the card keeps `rarity` and `product_name` (`RawCard.rarities`,
+`product_names`; legality and release dates use them). Every value is a string.
 
 ## Fields used
 
@@ -205,8 +205,7 @@ A `card_id` with `--` holds two faces (59 on 2026-11-15):
 - **Split cards** (11, `comet-storm--shock-1`): no second face; the name and type line hold both halves.
 - **Double-faced cards** (48): `face_2_*` is the back face. The vault names the front, so the community
   mutual-front override (`Levia, Redeemed` / `Blasmophet, Levia Consumed`) is gone: Levia is the front.
-  The front `Card` gets the back's types (`back_face_types`); `Singularity` flips into the Demi-Hero
-  `Teklovossen, the Mechropotent` (`flips_to_demi_hero`). Each distinct back face (name + pitch) is one
+  `Singularity` flips into the Demi-Hero `Teklovossen, the Mechropotent`. Each distinct back face (name + pitch) is one
   `Card` with `is_back_face` (never counted or sideboarded): `Inner Chi` backs 12 Mystic cards, `Viserai,
   Usurper` two Viserai heroes; faces sharing a key must be identical. A back face takes its fronts' legality
   (`legality.combine`: per format the most permissive status of its fronts). A back face that is also a card of

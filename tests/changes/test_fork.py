@@ -275,19 +275,6 @@ def test_fork_with_a_deleted_source_is_stale_before_any_write(
         stage_sync(session, db, parsed(db), NEW_DECK, copy_from=source.id)
 
 
-def test_fork_with_a_source_that_changed_hero_is_stale(
-    session: Session, db: CardDatabase
-) -> None:
-    source = make_source(session, db)
-    staged = stage_sync(session, db, parsed(db), NEW_DECK, copy_from=source.id)
-    repo.set_hero(session, source, GRAVY)
-    repo.add_version(session, source, DeckList(GRAVY, db, main={SINK: 1}))
-    session.commit()
-    with pytest.raises(StaleSyncError, match="another hero"):
-        confirm_sync(session, db, staged)
-    assert [d.name for d in repo.list_decks(session)] == ["Source"]
-
-
 def test_matchup_import_after_a_copy_fills_only_new_heroes(
     session: Session, db: CardDatabase
 ) -> None:

@@ -16,7 +16,6 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from fab_sideboard_companion.cards.database import CardDataError, UnknownCardError
 from fab_sideboard_companion.cards.legality import LegalityError
-from fab_sideboard_companion.changes.change_log import CardDataEntry, add_entry
 from fab_sideboard_companion.changes.matchup_lifecycle import (
     Lifecycle,
     suggest_new_heroes,
@@ -412,31 +411,11 @@ def _move_decks(
         deck_id = _deck_id(deck)
         old = old_data(deck.card_db_version)
         before = None if old is None else _deck_state(session, deck, old, today)
-        from_version = deck.card_db_version
         lifecycle = sync_archive(session, deck, new)
         suggest_new_heroes(session, deck, new_heroes, new, today)
         after = _deck_state(session, deck, new, today)
         repo.set_card_db_version(session, deck, new.version or "")
         found = _newly_flagged(deck_id, deck.name, before, after, lifecycle)
-        add_entry(
-            session,
-            deck,
-            CardDataEntry(
-                from_version=from_version,
-                to_version=new.version or "",
-                lines=(
-                    *(
-                        ()
-                        if found is None
-                        else (
-                            _deck_line(found).strip(),
-                            *(flag.message for flag in found.flags),
-                        )
-                    ),
-                    *_lifecycle_lines(lifecycle),
-                ),
-            ),
-        )
         if found is None:
             unflagged.append(
                 MovedDeck(
@@ -573,10 +552,6 @@ def _card_lines(cards: CardChanges) -> list[str]:
     if cards.gone:
         lines.append(f"Gone from the card data: {_listed(cards.gone)}")
     return lines
-
-
-def _lifecycle_lines(lifecycle: Lifecycle) -> tuple[str, ...]:
-    return lifecycle_lines(_names(lifecycle.archived), _names(lifecycle.restored))
 
 
 def lifecycle_lines(

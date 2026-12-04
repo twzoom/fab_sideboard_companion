@@ -142,7 +142,7 @@ def test_causes_and_defaults(pending_deck: int) -> None:
     assert row.chosen is Choice.PRESERVE
     assert "Sink Below (red)" in cause.title
     assert row.change
-    assert (view.preserving, view.following) == (1, 0)
+    assert view.preserving == 1
 
 
 def test_review_choices_are_saved(pending_deck: int) -> None:
@@ -393,8 +393,7 @@ def test_a_preserve_error_disables_apply(
     def failing(inputs: PreserveInputs, choices: Choices) -> tuple[PreserveResult, ...]:
         flag = Flag(FlagLevel.ERROR, "x", "stuck here", "s", "fp")
         return tuple(
-            dataclasses.replace(result, reached=False, error=flag)
-            for result in real(inputs, choices)
+            dataclasses.replace(result, error=flag) for result in real(inputs, choices)
         )
 
     monkeypatch.setattr(review, "preserve", failing)

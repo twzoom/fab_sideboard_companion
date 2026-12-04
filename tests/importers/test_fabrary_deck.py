@@ -634,7 +634,7 @@ def test_deck_card_flipping_into_a_demi_hero_still_moves(
     card_db: CardDatabase,
 ) -> None:
     """Only a card that is itself a Demi-Hero is dropped from a matchup."""
-    flip = next(card for card in card_db if card.flips_to_demi_hero)
+    flip = card_db.get(CardKey("Singularity", Pitch.RED))
     key = flip.key
     column = SheetColumn.WHITE_OR_RED
     lines = [*SHEET, (1, key.name, column)]

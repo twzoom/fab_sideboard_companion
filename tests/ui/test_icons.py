@@ -15,7 +15,6 @@ from fab_sideboard_companion.ui.icons import (
     UNKNOWN,
     WEAPON_ICONS,
     icon_for,
-    slot_label,
     svg,
     weapon_subtypes,
 )
@@ -32,36 +31,32 @@ ART_FILE = re.compile(
 
 
 @pytest.mark.parametrize(
-    ("name", "icon", "slot"),
+    ("name", "icon"),
     [
-        ("Teklo Base Head", "head", "head"),
-        ("Aether Ironweave", "chest", "chest"),
-        ("Aether Bindings of the Third Age", "arms", "arms"),
-        ("Achilles Accelerator", "legs", "legs"),
-        ("Arcane Lantern", "off-hand", "off-hand"),
-        ("Driftwood Quiver", "quiver", "quiver"),
-        ("Polly Cranka", "companion", "off-hand (companion)"),
-        ("Adaptive Plating", "modular", "modular"),
-        ("Anothos", "hammer", "2H weapon"),
-        ("Ball Breaker", "flail", "1H weapon"),
-        ("Dreadbore", "bow", "2H weapon"),
-        ("Parry Blade", "sword", "1H weapon"),
-        ("Talishar, the Lost Prince", "sword", "2H weapon"),
-        ("Teklo Blaster", "gun", "2H weapon"),
+        ("Teklo Base Head", "head"),
+        ("Aether Ironweave", "chest"),
+        ("Aether Bindings of the Third Age", "arms"),
+        ("Achilles Accelerator", "legs"),
+        ("Arcane Lantern", "off-hand"),
+        ("Driftwood Quiver", "quiver"),
+        ("Polly Cranka", "companion"),
+        ("Adaptive Plating", "modular"),
+        ("Anothos", "hammer"),
+        ("Ball Breaker", "flail"),
+        ("Dreadbore", "bow"),
+        ("Parry Blade", "sword"),
+        ("Talishar, the Lost Prince", "sword"),
+        ("Teklo Blaster", "gun"),
     ],
 )
-def test_icon_and_slot_from_card_data(
-    card_db: CardDatabase, name: str, icon: str, slot: str
-) -> None:
+def test_icon_from_card_data(card_db: CardDatabase, name: str, icon: str) -> None:
     card = card_db.get(CardKey(name))
     assert icon_for(card) == icon
-    assert slot_label(card) == slot
 
 
 def test_deck_cards_get_the_fallback(card_db: CardDatabase) -> None:
     card = card_db.get(CardKey("Sink Below", Pitch.RED))
     assert icon_for(card) == UNKNOWN
-    assert slot_label(card) == ""
     assert weapon_subtypes(card) == frozenset()
 
 

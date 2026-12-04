@@ -2,10 +2,9 @@
 
 ``diff(old, new)`` compares two ``DeckList``s key by key (``CardKey``: name plus
 pitch, so the white and red versions of a name are separate cards). The result
-is plain, immutable data that a sync review can show and M5's change log can
-record:
+is plain, immutable data that a sync review can show. Both lists must have the
+same hero (a deck's hero never changes):
 
-* ``DecklistDiff.hero_changed``: ``(old hero, new hero)``, or ``None``.
 * ``DecklistDiff.changes``: one ``CardChange`` per key whose count changed in
   any zone, sorted by name, then pitch. Each holds a ``ZoneCount`` (before and
   after) for every zone the key is in, in either version, in ``DeckZone``
@@ -172,11 +171,6 @@ class CardChange:
         """Return whether the key is in both decklists with another total."""
         return self.before > 0 and self.after > 0 and self.before != self.after
 
-    @property
-    def changed_zones(self) -> tuple[ZoneCount, ...]:
-        """Return the zones whose count changed."""
-        return tuple(count for count in self.zones if count.delta)
-
     def _delta(self, zone: DeckZone) -> int:
         return sum(count.delta for count in self.zones if count.zone == zone)
 
@@ -225,11 +219,10 @@ class DecklistDiff:
     ``diff`` builds it that way.
     """
 
-    hero_changed: tuple[CardKey, CardKey] | None = None
     changes: tuple[CardChange, ...] = ()
 
     def __post_init__(self) -> None:
-        """Reject unsorted or repeated keys and a hero "change" to itself."""
+        """Reject unsorted or repeated keys."""
         if not isinstance(self.changes, tuple):
             name = type(self.changes).__name__
             msg = f"DecklistDiff changes must be a tuple, got {name}"
@@ -238,14 +231,11 @@ class DecklistDiff:
         if any(a >= b for a, b in pairwise(keys)):
             msg = "DecklistDiff changes must be sorted by key, each key once"
             raise ValueError(msg)
-        if self.hero_changed is not None and len(set(self.hero_changed)) == 1:
-            msg = "DecklistDiff hero_changed needs two different heroes"
-            raise ValueError(msg)
 
     @property
     def is_empty(self) -> bool:
-        """Return whether nothing changed (hero and every zone the same)."""
-        return self.hero_changed is None and not self.changes
+        """Return whether nothing changed (every zone the same)."""
+        return not self.changes
 
     @property
     def added(self) -> tuple[CardChange, ...]:
@@ -275,21 +265,17 @@ class DecklistDiff:
     def human_summary(self) -> tuple[str, ...]:
         """Return one plain-English line per change; ``()`` when empty.
 
-        Groups, in order: hero, added, cut, moved, count changes, other zone
+        Groups, in order: added, cut, moved, count changes, other zone
         changes (``rezoned``); keys sorted by name, then pitch. Zones are named
         by ``ZONE_LABELS``. Other zone changes read ``K: 2 copies, zones
         changed: -2 in main, +2 in main-deck equipment``. Examples::
 
-            Hero changed from Dash, Inventor Extraordinaire to Puffin
             Copper Cog (blue): added, 2 copies in main
             Singularity (red): cut, 3 copies: 2 from main, 1 from sideboard
             Ball Lightning (red): 1 copy moved from main to sideboard
             Ball Lightning (red): 2 copies, was 3; -1 in main
         """
         lines: list[str] = []
-        if self.hero_changed is not None:
-            old, new = self.hero_changed
-            lines.append(f"Hero changed from {old} to {new}")
         lines.extend(
             f"{change.key}: added, {_spread(change, 'in')}" for change in self.added
         )
@@ -355,7 +341,14 @@ def diff(old: DeckList, new: DeckList) -> DecklistDiff:
     Card data is not needed: both decklists were classified when built. A key
     is compared across all five zones; see the module docstring for how the
     changes are read.
+
+    Raises:
+        ValueError: the decklists have different heroes.
+
     """
+    if old.hero != new.hero:
+        msg = f"Can't compare decklists of different heroes: {old.hero}, {new.hero}"
+        raise ValueError(msg)
     before, after = _zones(old), _zones(new)
     keys = sorted(
         {key for zones in (before, after) for c in zones.values() for key in c}
@@ -369,5 +362,4 @@ def diff(old: DeckList, new: DeckList) -> DecklistDiff:
         )
         if any(count.delta for count in counts):
             changes.append(CardChange(key, counts))
-    hero = (old.hero, new.hero) if old.hero != new.hero else None
-    return DecklistDiff(hero_changed=hero, changes=tuple(changes))
+    return DecklistDiff(changes=tuple(changes))

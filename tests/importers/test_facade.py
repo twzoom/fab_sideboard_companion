@@ -11,7 +11,6 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.importers import (
-    ImportFailed,
     ImportFailedError,
     InputKind,
     build_deck,
@@ -52,8 +51,7 @@ See the full deck @ https://fabrary.net/decks/{LINK}
 
 
 def test_import_failed_message() -> None:
-    error = ImportFailed("Export again.", ("line 3: x",))
-    assert ImportFailed is ImportFailedError
+    error = ImportFailedError("Export again.", ("line 3: x",))
     assert str(error) == error.reason == "Export again."
     assert error.problems == ("line 3: x",)
 

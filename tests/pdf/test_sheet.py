@@ -317,13 +317,13 @@ def stat_sheet(
 
 
 def counted(found: MatchupSheet) -> list[tuple[str, int, int | None]]:
-    return [(stat.tag, stat.count, stat.percent) for stat in found.stats]
+    return [(stat.label, stat.count, stat.percent) for stat in found.stats]
 
 
 def test_stats_count_copies_in_match_deck(stat_cards: CardDatabase) -> None:
     tag = ("kw:go-again",)
     before = stat_sheet(stat_cards, tag, {GO_RED: 3, PLAIN: 7})
-    assert counted(before) == [("kw:go-again", 3, 30)]
+    assert counted(before) == [("go again", 3, 30)]
     # The deck-equipment card counts; the equipped helm, like the hero and the
     # Demi-Hero in the card data, is not in the match deck.
     swapped = stat_sheet(
@@ -332,7 +332,7 @@ def test_stats_count_copies_in_match_deck(stat_cards: CardDatabase) -> None:
         {GO_RED: 3, GO_BLUE: 2, GO_PACK: 1, PLAIN: 4},
         Loadout(head=GO_HELM),
     )
-    assert swapped.stats == (TagStat("kw:go-again", "go again", 6, 60),)
+    assert swapped.stats == (TagStat("go again", 6, 60),)
 
 
 def test_stats_use_role_and_core_tags(stat_cards: CardDatabase) -> None:
@@ -346,18 +346,17 @@ def test_stats_use_role_and_core_tags(stat_cards: CardDatabase) -> None:
 def test_stats_percent_of_fat_deck_size(stat_cards: CardDatabase) -> None:
     found = stat_sheet(stat_cards, ("kw:go-again",), {GO_RED: 16, PLAIN: 48})
     assert found.deck_size == 64
-    assert counted(found) == [("kw:go-again", 16, 25)]
+    assert counted(found) == [("go again", 16, 25)]
 
 
 def test_stats_zero_for_missing_tag(stat_cards: CardDatabase) -> None:
     found = stat_sheet(stat_cards, ("gone", "kw:go-again"), {PLAIN: 3})
-    assert counted(found) == [("gone", 0, 0), ("kw:go-again", 0, 0)]
+    assert counted(found) == [("gone", 0, 0), ("go again", 0, 0)]
 
 
 def test_stats_keep_list_order(stat_cards: CardDatabase) -> None:
     order = ("pitch:1", "kw:spellvoid", "kw:go-again", "type:action")
     found = stat_sheet(stat_cards, order, {GO_RED: 1})
-    assert tuple(stat.tag for stat in found.stats) == order
     labels = [stat.label for stat in found.stats]
     assert labels == ["red", "spellvoid", "go again", "action"]
     assert stat_sheet(stat_cards, (), {GO_RED: 1}).stats == ()
@@ -377,14 +376,14 @@ def test_stats_total_over_equipped_loadout_only(stat_cards: CardDatabase) -> Non
     default = Loadout(head=GO_HELM, chest=BARRIER_ROBE)
     before = stat_sheet(stat_cards, tags, {GO_RED: 3}, default)
     assert before.stats == (
-        TagStat("kw:arcane-barrier", "arcane barrier", 2, None),
-        TagStat("kw:spellvoid", "spellvoid", 0, None),
+        TagStat("arcane barrier", 2, None),
+        TagStat("spellvoid", 0, None),
     )
     swapped = Loadout(head=VOID_HELM, chest=BARRIER_ROBE)
     after = stat_sheet(stat_cards, tags, {GO_RED: 3}, swapped)
     assert after.stats == (
-        TagStat("kw:arcane-barrier", "arcane barrier", 3, None),
-        TagStat("kw:spellvoid", "spellvoid", 0, None, 1),
+        TagStat("arcane barrier", 3, None),
+        TagStat("spellvoid", 0, None, 1),
     )
 
 

@@ -100,8 +100,6 @@ def test_overflow_requires_choice(card_db: CardDatabase) -> None:
     assert hands.candidates == (ANOTHOS, LANTERN, BALL_BREAKER)
     assert [f.code for f in hands.flags] == [HANDS_OVERFULL]
     assert result.fixed == (HEAD,)
-    assert result.dropped == ()
-    assert not result.flags
     # Deterministic: insertion order of the input does not matter.
     assert derive_default(dict(reversed(main.items())), card_db, HERO) == result
 
@@ -192,7 +190,8 @@ def test_stale_choice_drops_missing_keys(card_db: CardDatabase) -> None:
     assert result.loadout == Loadout(head=HEAD, chest=CHEST, hands=(BALL_BREAKER,))
     assert result.dropped == (LEGS, HEAD)
     assert [f.code for f in result.flags] == [CHOICE_DROPPED]
-    assert result.flags.infos == tuple(result.flags)
+    assert not result.flags.errors
+    assert not result.flags.warnings
     assert not result.flags.blocking()
 
 
@@ -210,8 +209,6 @@ def test_stale_choice_that_no_longer_fits_needs_choice(card_db: CardDatabase) ->
     result = derive_default(main, card_db, HERO, {LEGS: 1, CHEST: 1, CHEST_2: 1})
     assert isinstance(result, NeedsChoice)
     assert conflict_codes(result) == {"chest": [ZONE_OVERFULL]}
-    assert result.dropped == (LEGS,)
-    assert [f.code for f in result.flags] == [CHOICE_DROPPED]
 
 
 def test_fully_stale_choice_asks_again(card_db: CardDatabase) -> None:
@@ -223,8 +220,6 @@ def test_fully_stale_choice_asks_again(card_db: CardDatabase) -> None:
     result = derive_default(main, card_db, HERO, {LEGS: 1})
     assert isinstance(result, NeedsChoice)
     assert conflict_codes(result) == {"chest": [ZONE_OVERFULL]}
-    assert result.dropped == (LEGS,)
-    assert [f.code for f in result.flags] == [CHOICE_DROPPED]
     fits = derived(derive_default({HEAD: 1, CHEST: 1}, card_db, HERO, {LEGS: 1}))
     assert fits.loadout == Loadout(head=HEAD, chest=CHEST)
     assert fits.dropped == (LEGS,)
@@ -428,13 +423,14 @@ def test_spares_on_every_path(card_db: CardDatabase) -> None:
     assert ignored.spares == (BALL_BREAKER,)
 
 
-def test_needs_choice_reports_forced_spares(card_db: CardDatabase) -> None:
-    """Copies no choice could keep are spares; the rest is fixed or contested."""
+def test_needs_choice_leaves_out_forced_spares(card_db: CardDatabase) -> None:
+    """Copies no choice could keep are neither fixed nor contested."""
     main = Counter({BALL_BREAKER: 3, CHEST: 1, CHEST_2: 1, HEAD: 2})
     result = derive_default(main, card_db, HERO)
     assert isinstance(result, NeedsChoice)
-    assert result.spares == (BALL_BREAKER, HEAD)
     assert result.fixed == (BALL_BREAKER, BALL_BREAKER, HEAD)
+    contested = {key for conflict in result.options for key in conflict.candidates}
+    assert not contested & {BALL_BREAKER, HEAD}
 
 
 def test_zone_and_hands_trim_together(card_db: CardDatabase) -> None:
@@ -456,7 +452,6 @@ def test_unequippable_copies_still_ask(card_db: CardDatabase) -> None:
     bolfar = CardKey("Bolfar, Bear Hands")
     result = derive_default({BALL_BREAKER: 3}, card_db, bolfar)
     assert isinstance(result, NeedsChoice)
-    assert result.spares == ()
     kayo = derive_default({ANOTHOS: 2}, card_db, KAYO)
     assert isinstance(kayo, NeedsChoice)
     assert kayo.options[0].candidates == (ANOTHOS, ANOTHOS)

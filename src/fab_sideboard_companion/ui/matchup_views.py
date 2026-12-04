@@ -466,7 +466,6 @@ class CoveredLine:
 class TargetPage:
     """What the page of a class, talent or tag matchup shows about its target."""
 
-    title: str
     marker: str
     heroes: tuple[CoveredLine, ...] = ()
 
@@ -517,11 +516,6 @@ class MatchupsTabView:
         if self.covered:
             return "Every released hero has a matchup or is covered by one."
         return "Every released hero has a matchup."
-
-    @property
-    def not_started_names(self) -> tuple[str, ...]:
-        """Return the full names of the Not started heroes, in list order."""
-        return tuple(entry.hero for entry in self.not_started)
 
     @property
     def counts(self) -> Mapping[MatchupStatus, int]:
@@ -705,11 +699,6 @@ class MatchupPageView:
     """A built-in variant's info box (``preference_text``), else ""."""
     target: TargetPage | None = None
     """Set for a class, talent or tag matchup."""
-
-    @property
-    def hero(self) -> str:
-        """The opponent hero's full name."""
-        return self.plan.hero.name
 
     @property
     def shown(self) -> str:

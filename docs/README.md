@@ -93,10 +93,9 @@ display, marker, footer). `PdfSettings.layout_json()` is the saved form of a lay
 `PdfSettings.from_layout_json(text, pitch_display=, needs_attention=)` reads it back, and `pdf.settings.load_layout`
 (same arguments) gives the defaults for `None` or invalid text. `pdf.render.fit_pdf(sheets, settings,
 PrintInfo(deck_name, hero, printed))` is the print step: a `FittedPdf` (`pdf`, `page_count`, `font_pt`) on the fewest
-pages the minimum font size reaches, at the largest size that reaches it. Below it: `render_sheets` (one font size, same
-arguments plus `font_pt=`), `long_matchups` (the matchups longer than a column, which may split),
-`render_html(..., font_pt=, long=)` and `render_pdf(html)` (bytes and page count). Everything that lays out needs Pango;
-`render_html` does not. `pdf.render.load_weasyprint()` loads WeasyPrint and raises `OSError` when Pango can't be loaded.
+pages the minimum font size reaches, at the largest size that reaches it. Below it: `long_matchups`
+(the matchups longer than a column, which may split) and `render_html(..., font_pt=, long=)`. Everything that lays
+out needs Pango; `render_html` does not. `pdf.render.load_weasyprint()` loads WeasyPrint and raises `OSError` when Pango can't be loaded.
 The app's export goes through `ui.services` (`export_view`, `export_pdf`, the `pdf_settings` services, `stats_view`,
 `add_stat_tag`/`remove_stat_tag`/`move_stat_tag`; view model `ui/export_views.py`).
 
@@ -166,7 +165,7 @@ Fabrary name (`Matchup.fabrary_name`), and a re-run skips names imported before.
 
 `engine.config`: `Configuration(match_deck, loadout, flags)` (immutable, hashable; change it with `with_match_deck`,
 `with_loadout`, `with_flags`), `default_config(decklist, derived)`, `available_sideboard(config, decklist)` (deck cards
-and equipment as counts; spares count as sideboard equipment) and `ActionContext` (decklist, card data, deck tags,
+as counts) and `ActionContext` (decklist, card data, deck tags,
 protected sets, rule id and label). Action functions take `(config, action, ctx)` and return a new `Configuration`:
 `engine.actions` has `apply_concrete_swap`, `apply_add_cut` and `apply_tag_swap` (walk rules in `engine.pickers`),
 `engine.loadout_actions` has `apply_zone_change`, `apply_hands_change` and `apply_modular_change` (checked with

@@ -128,13 +128,6 @@ class FixKind(StrEnum):
     DROP = "drop"
 
 
-class LogKind(StrEnum):
-    """What a change-log entry records."""
-
-    SYNC = "sync"
-    CARD_DATA = "card_data"
-
-
 class NoticeKind(StrEnum):
     """What a deck's matchup notice says (#33)."""
 

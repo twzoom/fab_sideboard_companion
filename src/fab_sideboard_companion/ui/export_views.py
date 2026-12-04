@@ -69,11 +69,9 @@ class ExportView:
 
 @dataclass(frozen=True, slots=True)
 class ExportResult:
-    """A made PDF: its bytes, page count, body font size, file name and summary."""
+    """A made PDF: its bytes, file name and summary."""
 
     pdf: bytes
-    page_count: int
-    font_pt: float
     file_name: str
     summary: str
     stat_tags: tuple[str, ...] = ()

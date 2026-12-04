@@ -8,8 +8,8 @@ Works on the git checkout of the current directory. Prints one line per step and
 failing tool's output for failed steps only; exits 1 when a step failed. The changed
 files select the tests by name, by import and by the `[check] tests` of `.claude/workflow.toml`; the package is
 `src/<[project].name>` of `pyproject.toml`; details: `docs/testing.md`. A missing name or a wrong config fails with
-one line, exit 2. The script may live outside the project: it reads `workflow_config.py` from its own folder or the
-checkout's `.claude/scripts/`.
+one line, exit 2. The script may live outside the project: it imports `workflow_config.py`
+from its own folder, else from `.claude/scripts/` in that folder's parent.
 """
 
 import argparse

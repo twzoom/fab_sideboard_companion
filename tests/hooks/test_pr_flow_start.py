@@ -125,6 +125,28 @@ def test_start_setup_failure_removes_the_new_worktree_and_branch(
     assert not fake.ran("gh api")
 
 
+def test_start_removes_the_worktree_when_setup_cannot_launch(
+    fake: Fake,
+    run_cmd: Callable[..., tuple[int, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def launch(args: list[str], **options: object) -> object:
+        if "scripts/copy_card_data.py" in args:
+            message = "not\nfound"
+            raise FileNotFoundError(message)
+        return fake(args, **options)
+
+    monkeypatch.setattr(pr_flow.subprocess, "run", launch)
+    code, message = run_cmd("start", "7", "a-thing")
+    assert code == 1
+    assert (
+        message
+        == "setup failed: uv: not found; the new worktree and branch were removed"
+    )
+    assert fake.ran("worktree remove --force")
+    assert fake.ran("branch -D")
+
+
 def test_start_reports_a_failed_removal(
     fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:

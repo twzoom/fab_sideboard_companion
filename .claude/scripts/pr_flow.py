@@ -37,6 +37,7 @@ import subprocess
 import sys
 import time
 from datetime import UTC, datetime, timedelta
+from itertools import takewhile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn, TextIO
 
@@ -254,7 +255,10 @@ def set_up(root: Path, wt: Path, settings: workflow_config.Worktree) -> list[str
     notes = []
     for command in settings.setup:
         args = workflow_config.substitute(command, root=str(root), worktree=str(wt))
-        lines = run("setup", args, cwd=wt).strip().splitlines()
+        try:
+            lines = run("setup", args, cwd=wt).strip().splitlines()
+        except OSError as error:  # the program can't be launched at all
+            fail("setup", f"{args[0]}: {' '.join(str(error).split())}")
         if lines:
             notes.append(lines[-1].strip())
     return notes
@@ -756,10 +760,14 @@ def cmd_ship(root: Path, number: int, body: str, *, visible: bool = False) -> st
     return f"{url} {merged}"
 
 
-def app_programs(root: Path) -> tuple[str, ...]:
-    """Name the review app's program, whose leftover processes block a removal."""
+def app_words(root: Path) -> tuple[str, ...]:
+    """Return the review app's words before its first placeholder, as `streamlit run`.
+
+    Its leftover processes block a removal; they are found by these words.
+    """
     settings = load_config(root).visible
-    return settings.app[:1] if settings is not None else ()
+    app = () if settings is None else settings.app
+    return tuple(takewhile(lambda word: "{" not in word, app))
 
 
 def remove_worktree(root: Path, wt: Path, branch: str) -> None:
@@ -776,7 +784,7 @@ def remove_worktree(root: Path, wt: Path, branch: str) -> None:
         require_clean(wt)
     else:
         require_unchanged_leftover(root, wt, branch)
-    removal.stop_processes(wt, app_programs(root))
+    removal.stop_processes(wt, app_words(root))
     removal.probe_free(wt)
     if not intact:
         try:
@@ -987,7 +995,7 @@ def build_parser() -> argparse.ArgumentParser:
         "ship": "test, open the PR, then merge it or start the review app, as labeled",
         "merge": "squash-merge a merge:auto PR once the gates pass, then clean up",
         "cleanup": "stop the review app, remove a merged issue's worktree, branches and plans",
-        "review": "start the worktree's app on a fresh test database and print its link",
+        "review": "start the configured review app and print its link",
         "stop": "stop the issue's review app",
     }
     for name, text in helps.items():

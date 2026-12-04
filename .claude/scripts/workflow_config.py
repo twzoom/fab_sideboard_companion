@@ -86,7 +86,8 @@ def _command(value: object, key: str, allowed: set[str]) -> tuple[str, ...]:
 
 def _relative(value: str, key: str) -> str:
     path = PurePosixPath(value)
-    if not value or "\\" in value or path.is_absolute() or ".." in path.parts:
+    # `.` has no parts: it names the root itself.
+    if not path.parts or "\\" in value or path.is_absolute() or ".." in path.parts:
         _fail(key, f"{value!r} must be a relative path with forward slashes")
     if ":" in path.parts[0]:
         _fail(key, f"{value!r} must be a relative path with forward slashes")

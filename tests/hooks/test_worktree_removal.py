@@ -170,6 +170,9 @@ def proc(pid: int, parent: int, exe: str, command: str, created: int = 0) -> obj
     return Process(pid, parent, created or pid, exe, command)
 
 
+APP = ("streamlit", "run")
+
+
 @pytest.mark.parametrize(
     ("exe", "command"),
     [
@@ -190,20 +193,20 @@ def proc(pid: int, parent: int, exe: str, command: str, created: int = 0) -> obj
 )
 def test_worktree_processes_selects_what_runs_from_it(exe: str, command: str) -> None:
     process = proc(10, 1, exe, command)
-    assert removal.worktree_processes([process], WT, ("streamlit",)) == [process]
+    assert removal.worktree_processes([process], WT, APP) == [process]
 
 
 @pytest.mark.parametrize(
-    ("programs", "found"),
-    [((), False), (("streamlit",), True), (("streamlit.exe",), True), (("x",), False)],
+    ("app", "found"),
+    [((), False), (APP, True), (("streamlit.exe", "run"), True), (("x", "run"), False)],
 )
 def test_worktree_processes_finds_only_the_configured_app_program(
-    programs: tuple[str, ...], *, found: bool
+    app: tuple[str, ...], *, found: bool
 ) -> None:
     process = proc(
         10, 1, BASE_PYTHON, "python -m streamlit run C:/repo/.claude/worktrees/4/a.py"
     )
-    assert removal.worktree_processes([process], WT, programs) == (
+    assert removal.worktree_processes([process], WT, app) == (
         [process] if found else []
     )
 
@@ -215,11 +218,14 @@ def test_worktree_processes_finds_only_the_configured_app_program(
         "streamlit run C:/elsewhere/a.py",
         "streamlit",
         "edit C:/repo/.claude/worktrees/4/a.py streamlit",
+        "rg streamlit C:/repo/.claude/worktrees/4/src",
+        "streamlit config show C:/repo/.claude/worktrees/4/x",
+        "streamlit run --x C:/repo/.claude/worktrees/4/a.py",
     ],
 )
 def test_worktree_processes_needs_the_program_then_a_path_inside(command: str) -> None:
     process = proc(10, 1, BASE_PYTHON, command)
-    assert removal.worktree_processes([process], WT, ("streamlit",)) == []
+    assert removal.worktree_processes([process], WT, APP) == []
 
 
 @pytest.mark.parametrize(

@@ -304,6 +304,20 @@ def test_ship_manual_without_visible_starts_no_app(
     assert lines[-1] == f"{PR_URL} #7: no review app configured"
 
 
+def test_ship_manual_with_visible_but_no_app_starts_none(
+    root: Path,
+    fake: Fake,
+    run_cmd: Callable[..., tuple[int, list[str]]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (root / ".claude" / "workflow.toml").write_text("[visible]\n", encoding="utf-8")
+    monkeypatch.setattr(pr_flow, "cmd_review", pytest.fail)
+    fake.on("gh issue view", out="FEATURE: A thing\nmerge:manual\n")
+    code, lines = run_cmd(*SHIP)
+    assert code == 0
+    assert lines[-1] == f"{PR_URL} #7: no review app configured"
+
+
 @pytest.mark.parametrize("command", [SHIP, ("merge", "7")])
 def test_visible_flag_without_visible_section_fails(
     root: Path,

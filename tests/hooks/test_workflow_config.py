@@ -101,6 +101,8 @@ def test_substitute_fills_placeholders() -> None:
         ("worktree = 1\n", "worktree: must be a table"),
         ('[worktree]\nsync = "--all-extras"\n', "worktree.sync: must be a list"),
         ("[worktree]\ncopy = [1]\n", "worktree.copy: must be a list of strings"),
+        ('[worktree]\ncopy = ["."]\n', "worktree.copy: '.' must be a relative"),
+        ('[visible]\npaths = ["./"]\n', "visible.paths: './' must be a relative"),
         ('[worktree]\ncopy = ["../x"]\n', "worktree.copy: '../x' must be a relative"),
         ('[worktree]\ncopy = ["C:/x"]\n', "worktree.copy: 'C:/x' must be a relative"),
         ('[worktree]\ncopy = ["/x"]\n', "worktree.copy: '/x' must be a relative"),

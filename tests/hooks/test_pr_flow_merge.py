@@ -438,7 +438,7 @@ def test_cleanup_stops_and_probes_before_removing_an_intact_worktree(
     assert run_cmd("cleanup", "7")[0] == 0
     remove = next(i for i, call in enumerate(fake.calls) if "worktree remove" in call)
     assert fake.calls.index("stop_processes") < fake.calls.index("probe_free") < remove
-    assert programs == [("streamlit",)]  # the configured review app
+    assert programs == [("streamlit", "run")]  # the configured review app
 
 
 def test_cleanup_prunes_when_the_folder_is_gone(

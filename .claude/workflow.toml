@@ -19,8 +19,9 @@
 # [visible]   the agent UI check (`docs/ui_check.md`); without this section no check is ever due
 #   paths    changes under these paths need the check before merging
 #   app      the review app, run from the main checkout as `uv run --directory {worktree} <app>`;
-#            placeholders {worktree} and {port}. Its first word (the program) also finds the app's leftover
-#            processes when a worktree is removed. Without it, `review` and `check` fail.
+#            placeholders {worktree} and {port}. Its words before the first placeholder, followed by a path in
+#            the worktree, also find the app's leftover processes when a worktree is removed. Without it,
+#            `review` and `check` fail.
 #   screenshots  the screenshot script for `pr_flow check`, run as
 #            `uv run python <script> run --issue N --steps FILE --out DIR` in the worktree (in the main checkout
 #            when the branch does not have it yet); it finds the app's port in `.claude/apps/<N>.json` and saves

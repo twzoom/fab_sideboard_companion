@@ -36,6 +36,9 @@ for Read, Edit and Write. `pr_flow` is `uv run --no-project .claude/scripts/pr_f
 
 ## Rules
 
+- Status labels follow the work by themselves: `start` sets `status:in-progress`, opening a `merge:manual` PR sets
+  `status:in-review`, cleanup after the merge removes the label. Anything else (work dropped or paused):
+  `pr_flow status <n> backlog|in-progress|in-review|done`.
 - Product and rules questions go to the owner; small wording and test choices you may decide, and say so.
 - Give the reviewer paths and the issue number, never pasted content. One reviewer per review; it starts fresh (cheaper
   than resuming one with an old context).

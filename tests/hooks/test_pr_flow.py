@@ -161,7 +161,22 @@ def test_open_pushes_and_labels(
         for cwd, c in zip(stub.cwds, stub.calls, strict=True)
         if c[0] == "gh"
     )
-    assert stub.calls[-1] == ["gh", "pr", "edit", PR_URL, "--add-label", "merge:auto"]
+    assert stub.calls[-2] == ["gh", "pr", "edit", PR_URL, "--add-label", "merge:auto"]
+
+
+@pytest.mark.parametrize(
+    ("label", "status"),
+    [("merge:auto", "in-progress"), ("merge:manual", "in-review")],
+)
+def test_open_sets_status_by_merge_label(
+    install: Callable[..., Stub], label: str, status: str
+) -> None:
+    stub = install(labels=label)
+    assert pr_flow.main(["open", "7", "--body", "body.md"]) == 0
+    edit = stub.calls[-1]
+    assert edit[:4] == ["gh", "issue", "edit", "7"]
+    assert edit[edit.index("--add-label") + 1] == f"status:{status}"
+    assert edit.count("--add-label") == 1
 
 
 @pytest.mark.parametrize("labels", ["", "merge:auto\nmerge:manual"])
@@ -186,7 +201,7 @@ def test_open_reuses_existing_pr(
     assert pr_flow.main(["open", "7", "--body", "body.md"]) == 0
     assert capsys.readouterr().out.strip() == PR_URL
     assert not any(c[:3] == ["gh", "pr", "create"] for c in stub.calls)
-    assert stub.calls[-1] == ["gh", "pr", "edit", PR_URL, "--add-label", "merge:auto"]
+    assert stub.calls[-2] == ["gh", "pr", "edit", PR_URL, "--add-label", "merge:auto"]
 
 
 def test_open_empty_issue_output_is_one_line(

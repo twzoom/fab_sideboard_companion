@@ -60,7 +60,8 @@ A new or redesigned view without an approved mockup: relabel. Otherwise compare 
 
 Owner comments: fix them, a reviewer verifies non-trivial fixes once, then `ship` again (re-pushes, restarts the review
 app) and give the new link. After the owner merges: `pr_flow cleanup <n>` (or the next session's `sweep`); both stop
-the app first. Closed unmerged or app no longer wanted: `pr_flow stop <n>`, and ask before deleting anything.
+the app first. Closed unmerged or app no longer wanted: `pr_flow stop <n>`, `pr_flow status <n> backlog`, and ask before deleting
+anything.
 `cleanup` skips (and says why) when the PR isn't merged, the worktree is dirty or the branch has unpushed commits.
 Before deleting, it kills the processes run from the worktree and test-renames the folder; if something else holds it
 (a shell or session sitting there, an editor, an open file), it fails with nothing deleted and names likely holders.
@@ -79,7 +80,7 @@ git worktree add .claude/worktrees/<n> -b issue/<n>-<slug> origin/<parent branch
 ```
 
 then copy the card data (`data/cards/VERSION` and the folder it names) into its `data/cards/` and run
-`uv --directory .claude/worktrees/<n> sync --all-extras`. Open it by hand after `pr_flow test <n>` (`ship` opens
+`uv --directory .claude/worktrees/<n> sync --all-extras` and `pr_flow status <n> in-progress`. Open it by hand after `pr_flow test <n>` (`ship` opens
 against `main`):
 
 ```
@@ -87,7 +88,7 @@ git push -u origin issue/<n>-<slug>
 gh pr create --base <parent branch> --head issue/<n>-<slug> --title "#<n>: <issue title>" --label merge:manual --body-file <file>
 ```
 
-Then `pr_flow review <n>` for the review link.
+Then `pr_flow status <n> in-review` and `pr_flow review <n>` for the review link.
 
 Never push to `main`, never force-push, never merge except through `pr_flow ship` or `merge`. The PR is public: no real
 deck links or ids, no personal data. If `gh` is missing or not logged in, stop and report it (`winget install --id

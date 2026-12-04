@@ -1,4 +1,4 @@
-"""Tests for the start and relabel commands of the scripted PR flow."""
+"""Tests for the start, status and relabel commands of the scripted PR flow."""
 
 from typing import TYPE_CHECKING
 
@@ -138,6 +138,50 @@ def test_start_copy_failure_names_step(
     assert code == 1
     assert message == "copy card data failed: disk full"
     assert not fake.ran("sync")
+
+
+IN_PROGRESS = (
+    "gh issue edit 7 --remove-label status:backlog "
+    "--add-label status:in-progress --remove-label status:in-review"
+)
+
+
+def test_start_sets_in_progress(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    assert run_cmd("start", "7", "a-thing")[0] == 0
+    assert fake.calls.count(IN_PROGRESS) == 1
+
+
+def test_start_only_warns_when_status_fails(
+    fake: Fake, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake.on("gh issue edit", rc=1, err="HTTP 502\n")
+    assert pr_flow.main(["start", "7", "a-thing"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out.startswith("#7: worktree")
+    assert captured.err.strip() == (
+        "#7: warning: status in-progress not set: gh issue edit failed: HTTP 502"
+    )
+
+
+def test_status_done_removes_every_status_label(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    assert run_cmd("status", "7", "done") == (0, "#7: status done")
+    assert fake.calls == [
+        (
+            "gh issue edit 7 --remove-label status:backlog "
+            "--remove-label status:in-progress --remove-label status:in-review"
+        )
+    ]
+
+
+def test_status_failure_names_step(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("gh issue edit", rc=1, err="HTTP 502\n")
+    assert run_cmd("status", "7", "backlog") == (1, "gh issue edit failed: HTTP 502")
 
 
 def test_relabel_issue_and_open_pr(

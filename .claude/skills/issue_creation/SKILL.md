@@ -14,8 +14,10 @@ description: Create a GitHub issue for a bug or a feature from the templates bes
    approved by the owner before UI or template code.
 4. Write the body to a scratchpad file and create the issue:
    ```
-   gh issue create --title "<FEATURE|BUG>: <title>" --label <enhancement|bug> --label <merge:auto|merge:manual> --assignee twzoom --body-file <file>
+   gh issue create --title "<FEATURE|BUG>: <title>" --label <enhancement|bug> --label <merge:auto|merge:manual> --label status:backlog --assignee twzoom --body-file <file>
    ```
 5. Return the issue number.
+
+`status:` labels change only through `pr_flow.py` (`/issue-work`), never by hand with `gh`.
 
 Issues are public: no real Fabrary deck links or ids, no personal data from PDF exports.

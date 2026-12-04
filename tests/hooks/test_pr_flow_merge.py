@@ -258,6 +258,18 @@ def test_cleanup_refuses_unmerged(
     assert "not MERGED" in message
     assert not fake.ran("worktree remove")
     assert not fake.ran("branch -D")
+    assert not fake.ran("gh issue edit")
+
+
+def test_cleanup_removes_the_status_labels(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on("gh pr list", out=pr_json("MERGED"))
+    assert run_cmd("cleanup", "7")[0] == 0
+    assert (
+        "gh issue edit 7 --remove-label status:backlog "
+        "--remove-label status:in-progress --remove-label status:in-review"
+    ) in fake.calls
 
 
 def test_cleanup_skips_unpushed_commits(

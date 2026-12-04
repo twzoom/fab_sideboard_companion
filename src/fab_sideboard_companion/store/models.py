@@ -30,6 +30,7 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
 from fab_sideboard_companion.domain.enums import (
     Choice,
+    EquipZone,
     FixKind,
     Format,
     LogKind,
@@ -39,12 +40,14 @@ from fab_sideboard_companion.domain.enums import (
     PlanKind,
     TurnOrder,
 )
+from fab_sideboard_companion.domain.loadout import sorted_zones
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
     from enum import StrEnum
 
     from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.domain.loadout import ModularZones
 
 _PITCH_BOUNDS = f"BETWEEN {min(Pitch)} AND {max(Pitch)}"
 
@@ -116,7 +119,9 @@ class Deck(SQLModel, table=True):
     ``hero_name`` and ``hero_pitch`` are the hero's ``CardKey`` (see
     ``hero_key``). ``default_loadout_choice`` is the ``LoadoutChoice`` as
     ``[[name, pitch, count], ...]`` (use ``encode_choice`` / ``decode_choice``),
-    ``None`` for no choice. JSON edits in place are NOT persisted: always assign a
+    ``None`` for no choice. ``default_modular_zones`` holds the slots chosen
+    for modular equipment as ``[[zone, name, pitch], ...]`` (``None``: none;
+    ``encode_modular_zones`` / ``decode_modular_zones``). JSON edits in place are NOT persisted: always assign a
     fresh ``encode_choice(...)``. ``card_db_version`` is the card data version
     the deck was last reviewed against. ``pdf_split_mode`` is how a PDF re-sync
     treats the main/sideboard split (default ``INFER``).
@@ -149,6 +154,9 @@ class Deck(SQLModel, table=True):
         sa_column=_enum_column(TurnOrder, "turn_order_default"),
     )
     default_loadout_choice: list[list[Any]] | None = Field(
+        default=None, sa_column=sa.Column(sa.JSON, nullable=True)
+    )
+    default_modular_zones: list[list[Any]] | None = Field(
         default=None, sa_column=sa.Column(sa.JSON, nullable=True)
     )
     card_db_version: str
@@ -437,6 +445,21 @@ def decode_choice(stored: list[list[Any]] | None) -> Counter[CardKey] | None:
     if stored is None:
         return None
     return Counter({CardKey(n, Pitch(p)): c for n, p, c in stored})
+
+
+def encode_modular_zones(zones: ModularZones) -> list[list[Any]] | None:
+    """Return modular zones as JSON-ready ``[zone, name, pitch]`` rows."""
+    if not zones:
+        return None
+    return [[zone.value, key.name, key.pitch.value] for zone, key in zones]
+
+
+def decode_modular_zones(stored: list[list[Any]] | None) -> ModularZones:
+    """Return the modular zones stored by ``encode_modular_zones``."""
+    return sorted_zones(
+        (EquipZone(zone), CardKey(name, Pitch(pitch)))
+        for zone, name, pitch in stored or ()
+    )
 
 
 class PendingReviewRow(SQLModel, table=True):

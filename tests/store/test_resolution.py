@@ -19,7 +19,11 @@ from fab_sideboard_companion.domain.enums import (
     PlanKind,
     TurnOrder,
 )
-from fab_sideboard_companion.domain.loadout import DerivedLoadout, derive_default
+from fab_sideboard_companion.domain.loadout import (
+    DerivedLoadout,
+    assign_modular,
+    derive_default,
+)
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
 from fab_sideboard_companion.domain.rules import (
@@ -74,6 +78,7 @@ from fab_sideboard_companion.store.repo import (
     latest_version,
     load_latest,
     set_loadout_choice,
+    set_modular_zones,
     set_pitch_warning,
 )
 from fab_sideboard_companion.store.resolution import (
@@ -763,3 +768,26 @@ def test_one_builtin_plan_reads_plain_choice(
         if r.matchup.key == first
     )
     assert listed == one
+
+
+def test_stored_modular_zone_used(session: Session, card_db: CardDatabase) -> None:
+    """Resolving and the deck checks place a modular item where it was saved."""
+    plating = CardKey("Adaptive Plating")
+    decklist = DeckList(DORINTHEA, card_db, default_loadout={plating: 1})
+    deck = create_deck(
+        session,
+        name="Plating",
+        deck_format=Format.CC,
+        decklist=decklist,
+        card_db_version="v1",
+    )
+    create_matchup(session, deck, Matchup(hero=BRAVO))
+    set_modular_zones(session, deck, ((EquipZone.LEGS, plating),))
+    inputs = load_inputs(session, deck_id(deck), card_db)
+    (result,) = resolve_deck(inputs, card_db, today=TODAY)
+    assert assign_modular(result.resolved.config.loadout).placed == (
+        (plating, EquipZone.LEGS),
+    )
+    stored = load_latest(session, deck, card_db)
+    flags = deck_checks(stored, card_db, Format.CC, None, TODAY)
+    assert not any(f.subject == "legs" for f in flags)

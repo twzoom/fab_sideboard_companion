@@ -13,6 +13,7 @@ from fab_sideboard_companion.cards.database import CardDatabase, UnknownCardErro
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
 from fab_sideboard_companion.domain.enums import (
+    EquipZone,
     FlagLevel,
     Format,
     PdfSplitMode,
@@ -78,6 +79,7 @@ from fab_sideboard_companion.store.repo import (
     set_hero_nicknames,
     set_link,
     set_loadout_choice,
+    set_modular_zones,
     set_pdf_layout,
     set_pdf_split_mode,
     set_pitch_display,
@@ -445,6 +447,22 @@ def test_set_loadout_choice(session: Session, card_db: CardDatabase) -> None:
     assert get_deck(session, saved_id).default_loadout_choice is None
 
 
+def test_modular_zones_round_trip(session: Session, card_db: CardDatabase) -> None:
+    deck = new_deck(session, card_db)
+    plating = CardKey("Adaptive Plating")
+    zones = ((EquipZone.CHEST, plating), (EquipZone.LEGS, plating))
+    set_modular_zones(session, deck, zones)
+    saved_id = deck_id(deck)
+    session.commit()
+    session.expunge_all()
+    loaded = get_deck(session, saved_id)
+    assert load_latest(session, loaded, card_db).modular_zones == zones
+    set_modular_zones(session, loaded, ())
+    session.commit()
+    assert get_deck(session, saved_id).default_modular_zones is None
+    assert load_latest(session, loaded, card_db).modular_zones == ()
+
+
 def test_new_writers_need_a_saved_deck(session: Session) -> None:
     deck = unsaved_deck()
     with session.no_autoflush:
@@ -453,6 +471,8 @@ def test_new_writers_need_a_saved_deck(session: Session) -> None:
             update_deck(session, deck, name="X")
         with pytest.raises(ValueError, match="saved"):
             set_loadout_choice(session, deck, None)
+        with pytest.raises(ValueError, match="saved"):
+            set_modular_zones(session, deck, ())
         with pytest.raises(ValueError, match="saved"):
             set_pdf_split_mode(session, deck, PdfSplitMode.KEEP)
         with pytest.raises(ValueError, match="saved"):

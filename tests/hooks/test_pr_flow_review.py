@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.hooks.test_pr_flow import make_worktree, pr_flow
+from tests.hooks.test_pr_flow import make_worktree, pr_flow, use_project_config
 from tests.hooks.test_pr_flow_merge import Fake, pr_json
 
 if TYPE_CHECKING:
@@ -34,6 +34,7 @@ class FakeProcess:
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     make_worktree(tmp_path)
     (tmp_path / "gitdir").mkdir()
+    use_project_config(tmp_path)
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
     monkeypatch.setattr(pr_flow.time, "sleep", lambda _seconds: None)
     return tmp_path
@@ -214,7 +215,7 @@ def test_cleanup_explains_a_locked_worktree(
         rc=1,
         err="error: failed to delete: Permission denied\n",
     )
-    monkeypatch.setattr(pr_flow.removal, "stop_processes", lambda _wt: None)
+    monkeypatch.setattr(pr_flow.removal, "stop_processes", lambda *_args: None)
     wt = root / ".claude" / "worktrees" / "7"
     holder = pr_flow.removal.Process(99, 1, 1, "", f"editor {wt}/a.py")
     monkeypatch.setattr(pr_flow.removal, "list_processes", lambda: [holder])
@@ -224,3 +225,38 @@ def test_cleanup_explains_a_locked_worktree(
     assert "/cd" in message
     assert "likely held by pid 99" in message
     assert not fake.ran("branch -D")
+
+
+@pytest.mark.parametrize(
+    ("config", "error"),
+    [
+        ("", "the review app needs a [visible] section in .claude/workflow.toml"),
+        ("[visible]\n", "the review app needs [visible] app in .claude/workflow.toml"),
+    ],
+)
+def test_review_without_app_fails(
+    root: Path,
+    started: list[list[str]],
+    run_cmd: Callable[..., tuple[int, str]],
+    config: str,
+    error: str,
+) -> None:
+    (root / ".claude" / "workflow.toml").write_text(config, encoding="utf-8")
+    assert run_cmd("review", "7") == (1, f"config failed: {error}")
+    assert started == []
+
+
+def test_review_runs_the_configured_app_with_placeholders(
+    root: Path,
+    started: list[list[str]],
+    run_cmd: Callable[..., tuple[int, str]],
+) -> None:
+    (root / ".claude" / "workflow.toml").write_text(
+        '[visible]\napp = ["serve", "{worktree}/app", "--port={port}"]\n',
+        encoding="utf-8",
+    )
+    assert run_cmd("review", "7")[0] == 0
+    wt = root / ".claude" / "worktrees" / "7"
+    assert started == [
+        ["uv", "run", "--directory", str(wt), "serve", f"{wt}/app", f"--port={PORT}"]
+    ]

@@ -1,6 +1,7 @@
 """Tests for the check command (git and the tools are stubbed)."""
 
 import importlib.util
+import shutil
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -10,7 +11,8 @@ import pytest
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-SCRIPT = Path(__file__).parents[2] / "scripts" / "check.py"
+ROOT = Path(__file__).parents[2]
+SCRIPT = ROOT / "scripts" / "check.py"
 _spec = importlib.util.spec_from_file_location("check", SCRIPT)
 assert _spec is not None
 assert _spec.loader is not None
@@ -18,6 +20,20 @@ check = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(check)
 
 SRC = "src/fab_sideboard_companion"
+
+
+@pytest.fixture(autouse=True)
+def project(tmp_path: Path) -> None:
+    """Make `tmp_path` a project like this one: its name and its workflow settings."""
+    _tree(
+        tmp_path,
+        {
+            "pyproject.toml": '[project]\nname = "fab-sideboard-companion"\n',
+            ".claude/workflow.toml": (ROOT / ".claude" / "workflow.toml").read_text(
+                encoding="utf-8"
+            ),
+        },
+    )
 
 
 def _tree(root: Path, files: dict[str, str]) -> None:
@@ -455,3 +471,90 @@ def test_check_git_failure_is_reported(
 
     assert check.main([], git=git, run=Tools()) == 2
     assert "check: git failed" in capsys.readouterr().err
+
+
+def test_package_comes_from_the_project_name(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "My.Tool-X"\n', encoding="utf-8"
+    )
+    _tree(tmp_path, {"tests/core/test_engine.py": ""})
+    assert _selected(tmp_path, "src/my_tool_x/core/engine.py") == [
+        "tests/core/test_engine.py"
+    ]
+    selection = check.select_tests(tmp_path, [f"{SRC}/core/engine.py"])
+    assert selection.untested == [Path(SRC, "core", "engine.py")]
+
+
+def test_configured_tests_match_folders_and_files_and_skip_missing(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / ".claude" / "workflow.toml").write_text(
+        '[check]\ntests = { "assets/" = ["tests/test_a.py", "tests/test_gone.py"], '
+        '"logo.svg" = ["tests/test_b.py"] }\n',
+        encoding="utf-8",
+    )
+    _tree(tmp_path, {"tests/test_a.py": "", "tests/test_b.py": ""})
+    assert _selected(tmp_path, "assets/deep/x.png") == ["tests/test_a.py"]
+    assert _selected(tmp_path, "logo.svg") == ["tests/test_b.py"]
+    assert _selected(tmp_path, "logo.svg.bak", "assetsx/y.png") == []
+
+
+def test_full_suite_without_config_has_no_extra_env(tmp_path: Path) -> None:
+    (tmp_path / ".claude" / "workflow.toml").unlink()
+    tools = Tools(pytest=(0, "3 passed in 1.00s\n"))
+    assert check.main(["--full"], git=_git(tmp_path), run=tools) == 0
+    assert tools.envs["pytest"] == {}
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("pyproject.toml", "[project]\n", "pyproject.toml: [project].name is missing"),
+        ("pyproject.toml", "[project\n", "pyproject.toml: "),
+        (
+            ".claude/workflow.toml",
+            "[check]\ntests = 1\n",
+            ".claude/workflow.toml: check.tests: must be a table",
+        ),
+    ],
+)
+def test_check_settings_errors_exit_2_with_one_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], case: tuple[str, str, str]
+) -> None:
+    """Before the "no changed files" shortcut, so a bad project always fails."""
+    file, text, error = case
+    (tmp_path / file).write_text(text, encoding="utf-8")
+    tools = Tools()
+    assert check.main([], git=_git(tmp_path), run=tools) == 2
+    err = capsys.readouterr().err
+    assert err.startswith(f"check: {error}")
+    assert err.count("\n") == 1
+    assert tools.commands == []
+
+
+def test_check_runs_from_outside_the_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The script and its settings module elsewhere; the project is the cwd's repo."""
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    tools = tmp_path / "plugin"
+    tools.mkdir()
+    for script in (SCRIPT, ROOT / ".claude" / "scripts" / "workflow_config.py"):
+        shutil.copy2(script, tools / script.name)
+    repo = tmp_path / "repo"
+    (repo / "sub").mkdir(parents=True)
+    check.run_git(repo, ["init", "-q"])
+    command = [sys.executable, str(tools / "check.py"), "--base", "HEAD"]
+
+    done = check.run_tool(repo / "sub", command, {})
+    assert done.code == 2  # no pyproject.toml in the repo yet
+    assert done.output.startswith("check: pyproject.toml: ")
+    (repo / "pyproject.toml").write_text('[project]\nname = "x"\n', encoding="utf-8")
+    check.run_git(repo, ["add", "."])
+    user = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+    check.run_git(repo, [*user, "commit", "-qm", "x"])
+    done = check.run_tool(repo / "sub", command, {})
+    assert (done.code, done.output.splitlines()) == (
+        0,
+        ["no changed files since HEAD", "check: ok"],
+    )

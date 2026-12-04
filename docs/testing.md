@@ -6,9 +6,9 @@
 FAB_REQUIRE_CARD_DATA=1 uv run pytest -m "slow or not slow" -n auto
 ```
 
-It runs in parallel with pytest-xdist, and `.claude/scripts/pr_flow.py test` runs it the same way. CI
-(`.github/workflows/ci.yml`, a 2-core runner, once per PR) runs it serially. The commit hook (`prek.toml`) runs no
-tests.
+It runs in parallel with pytest-xdist; `.claude/scripts/pr_flow.py test` runs it the same way (the env from `[test]` in
+`.claude/workflow.toml`, the workflow's per-project settings). CI
+(`.github/workflows/ci.yml`, a 2-core runner, once per PR) runs it serially. The commit hook runs no tests.
 
 ## Layers
 
@@ -44,11 +44,11 @@ is 1 if a step failed (2 if git failed).
 
 Selected tests:
 
-- `src/fab_sideboard_companion/<pkg>/<a>/<mod>.py`: `tests/<pkg>/test_<a>_<mod>*.py` (an `__init__.py` is named after
-  its package)
+- `src/<[project].name>/<pkg>/<a>/<mod>.py`: `tests/<pkg>/test_<a>_<mod>*.py` (an `__init__.py` is named after its
+  package)
 - `scripts/<x>.py`: `tests/scripts/test_<x>*.py`; `.claude/**/<x>.py`: `tests/hooks/test_<x>*.py`
 - changed test files, and test files importing a changed module or test helper
-- a changed `conftest.py`: the test files in its folder and below; `domain/icon_art/*`: `tests/ui/test_icons.py`
+- a changed `conftest.py`: the test files in its folder and below; plus `[check] tests` of `.claude/workflow.toml`
 
 The tests line names the changed source files (Python, templates, migrations) that selected no test (`no tests for:
 ...`): pick tests for those by hand. This is not a failure.

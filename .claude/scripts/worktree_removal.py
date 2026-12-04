@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
 REMOVING = ".removing"  # the name the probe renames a folder to, and back
 LIST_TIMEOUT = 60  # seconds for the process listing
@@ -227,8 +227,26 @@ def _name(path: str) -> str:
     return _norm(path).rsplit("/", 1)[-1].removesuffix(".exe")
 
 
-def _runs_from(process: Process, folder: str) -> bool:
-    """Return whether the process runs from `folder`: its executable, uv or streamlit."""
+def _runs_app(tokens: list[str], folder: str, app: Sequence[str]) -> bool:
+    """Return whether the words of `app` appear, directly followed by a path in `folder`."""
+    if not app:
+        return False
+    wanted = [_name(app[0]), *app[1:]]
+    for start in range(len(tokens) - len(wanted)):
+        words = [_name(tokens[start]), *tokens[start + 1 : start + len(wanted)]]
+        if words == wanted:
+            following = _norm(tokens[start + len(wanted)])
+            if following == folder or following.startswith(folder + "/"):
+                return True
+    return False
+
+
+def _runs_from(process: Process, folder: str, app: Sequence[str]) -> bool:
+    """Return whether the process runs from `folder`.
+
+    It does when its executable is inside, when it is uv working on the folder, or when it
+    runs the review app (`app`: its leading words) on a path inside, as `streamlit run <path>`.
+    """
     tokens = [token.replace('"', "") for token in TOKEN.findall(process.command)]
     prefix = folder + "/"
     if _norm(process.exe).startswith(prefix):
@@ -244,13 +262,7 @@ def _runs_from(process: Process, folder: str) -> bool:
             option, equals, value = token.partition("=")
             if option in options and _norm(value if equals else following) == folder:
                 return True
-    streamlit = next(
-        (i for i, token in enumerate(tokens) if _name(token) == "streamlit"), None
-    )
-    if streamlit is None:
-        return False
-    rest = tokens[streamlit + 1 :]
-    return len(rest) > 1 and rest[0] == "run" and _norm(rest[1]).startswith(prefix)
+    return _runs_app(tokens, folder, app)
 
 
 def _own_pids(processes: list[Process]) -> set[int]:
@@ -268,12 +280,17 @@ def _own_pids(processes: list[Process]) -> set[int]:
     return own
 
 
-def worktree_processes(processes: list[Process], wt: Path) -> list[Process]:
-    """Return the processes run from `wt` and their descendants, never this one's line."""
+def worktree_processes(
+    processes: list[Process], wt: Path, app: Sequence[str] = ()
+) -> list[Process]:
+    """Return the processes run from `wt` and their descendants, never this one's line.
+
+    `app` holds the review app's leading words (`_runs_from`).
+    """
     folder = _norm(str(wt))
     own = _own_pids(processes)
     others = [process for process in processes if process.pid not in own]
-    found = {p.pid: p for p in others if _runs_from(p, folder)}
+    found = {p.pid: p for p in others if _runs_from(p, folder, app)}
     queue = list(found.values())
     while queue:
         parent = queue.pop()
@@ -321,14 +338,15 @@ def _kill(pid: int) -> None:
     )
 
 
-def stop_processes(wt: Path) -> None:
-    """Stop the processes run from `wt` and wait until they are gone."""
+def stop_processes(wt: Path, app: Sequence[str] = ()) -> None:
+    """Stop the processes run from `wt` (see `worktree_processes`) and wait until they are gone."""
     # Keyed by pid and creation time: a descendant stays tracked after its parent
     # is gone, and a reused pid is never killed.
     tracked: set[tuple[int, int]] = set()
     for attempt in range(STOP_ATTEMPTS + 1):
         processes = list_processes()
-        tracked |= {(p.pid, p.created) for p in worktree_processes(processes, wt)}
+        found = worktree_processes(processes, wt, app)
+        tracked |= {(p.pid, p.created) for p in found}
         alive = [p for p in processes if (p.pid, p.created) in tracked]
         if not alive:
             return

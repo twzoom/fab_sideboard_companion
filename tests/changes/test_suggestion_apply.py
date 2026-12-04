@@ -141,6 +141,21 @@ def test_stale_preview_writes_nothing(
     assert plans.load_tags(session, deck).opponent == frozenset()
 
 
+@pytest.mark.parametrize("gone", HEROES, ids=str)
+def test_preview_of_a_deleted_matchup_writes_nothing(
+    session: Session, db: CardDatabase, deck_id: int, gone: CardKey
+) -> None:
+    """A matchup deleted after the preview leaves no hero rule behind (#110)."""
+    seen = shown(session, db, deck_id)
+    deck = repo.get_deck(session, deck_id)
+    plans.delete_matchup(session, deck, PlanKey(gone))
+    session.commit()
+    rules = plans.list_rules(session, deck)
+    with pytest.raises(StaleSuggestionError):
+        apply_suggestion(session, deck_id, db, Decision(seen), today=TODAY)
+    assert plans.list_rules(session, deck) == rules
+
+
 def test_kept_matchup_has_rule_switched_off(
     session: Session, db: CardDatabase, deck_id: int
 ) -> None:

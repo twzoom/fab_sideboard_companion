@@ -5725,3 +5725,41 @@ def test_import_use_as_toggle_keeps_the_picks(
         (use,) = (r for r in app.radio if str(r.key).startswith("mi_use_"))
         use.set_value(state.USE_HEROES).run()
         assert app.multiselect[0].value == picked
+
+
+@pytest.mark.parametrize(
+    "plan",
+    [
+        PlanKey(CardKey(BRAVO_NAME)),
+        FIRST_BRAVO,
+        PlanKey(CardKey(BRAVO_NAME), PlanKind.CUSTOM, "Grind"),
+        PlanKey(CardKey("@class:guardian")),
+        PlanKey(CardKey("@tag:Wall")),
+    ],
+    ids=str,
+)
+def test_save_new_rule_of_a_matchup_deleted_elsewhere(
+    clean_app: None, clean_db: CardDatabase, plan: PlanKey
+) -> None:
+    """Nothing is saved, no toast, back to the deck (#110)."""
+    deck_id = saved_clean_deck(clean_db)
+    if plan.hero.name == "@tag:Wall":
+        services.add_opponent_tag(deck_id, "Wall", [BRAVO_NAME])
+    if plan.hero.name.startswith("@"):
+        services.create_target(deck_id, plan.hero.name)
+    else:
+        services.create_matchup(deck_id, plan.hero.name)
+    if plan.kind is not PlanKind.PLAIN:
+        services.create_variant(deck_id, plan, [])
+    app = click_key(open_deck(deck_id), f"mlist_open_{plan}")
+    app = add_rule_action(click_key(app, "mu_rule_new"), "add_cut")
+    card = rule_select(app, "_card")
+    card.set_value(next(o for o in card.options if FILLERS[0].name in o)).run()
+    services.delete_matchup(deck_id, plan)
+    press(app, "Save rule")
+    assert not app.exception, app.exception
+    assert "Saved the rule" not in [t.value for t in app.toast]
+    assert state.RULE_EDITOR not in app.session_state
+    assert state.OPEN_MATCHUP not in app.session_state
+    with get_session(get_engine(services.db_path())) as session:
+        assert plans.list_rules(session, repo.get_deck(session, deck_id)) == ()

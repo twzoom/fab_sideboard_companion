@@ -17,6 +17,8 @@ jobs:
   # covered by hand-made fixtures.
   check:
     runs-on: ubuntu-latest
+    # Normal runs take 6 to 8 minutes: end a stuck one instead of waiting (#160).
+    timeout-minutes: 20
     env:
       # The one supported interpreter (requires-python >= 3.15.2).
       UV_PYTHON: "3.15.2"
@@ -44,4 +46,6 @@ jobs:
 
       # The only test run: every test, slow ones included; the real-data ones skip (see above).
       - name: Full test suite with coverage
+        # Shorter than the job's: a hanging test fails the step and its log is kept.
+        timeout-minutes: 15
         run: uv run pytest --cov

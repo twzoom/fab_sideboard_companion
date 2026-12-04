@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.hooks.test_pr_flow import HEAD, pr_flow, use_project_config
+from tests.hooks.test_pr_flow import API, HEAD, pr_flow, use_project_config
 from tests.hooks.test_pr_flow_merge import Fake, pr_json
 
 if TYPE_CHECKING:
@@ -252,14 +252,18 @@ def test_start_fails_on_an_invalid_config(
     assert fake.calls == []
 
 
-SET_STATUS = "gh api --method PATCH repos/{owner}/{repo}/issues/7 -f status="
+SET_STATUS = f"{API} --method PATCH -f status="
+
+
+def set_call(status: str) -> str:
+    return f"{SET_STATUS}{status} --silent repos/example/repo/issues/7"
 
 
 def test_start_sets_in_progress(
     fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
     assert run_cmd("start", "7", "a-thing")[0] == 0
-    assert fake.calls.count(f"{SET_STATUS}In progress --silent") == 1
+    assert fake.calls.count(set_call("In progress")) == 1
 
 
 def test_start_only_warns_when_status_fails(
@@ -278,7 +282,7 @@ def test_status_sets_the_github_status(
     fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
     assert run_cmd("status", "7", "backlog") == (0, "#7: status Backlog")
-    assert fake.calls == [f"{SET_STATUS}Backlog --silent"]
+    assert [c for c in fake.calls if "--method" in c] == [set_call("Backlog")]
 
 
 def test_status_failure_names_step(
@@ -329,3 +333,36 @@ def test_relabel_gh_failure_names_step(
     code, message = run_cmd("relabel", "7")
     assert code == 1
     assert message == f"{step} failed: HTTP 502"
+
+
+def test_status_unavailable_is_said_once_and_never_warned(
+    fake: Fake, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake.on(f"{API} repos/", out='{"number": 7}')
+    outputs = []
+    for argv in (
+        ("start", "7", "a-thing"),
+        ("status", "7", "backlog"),
+        ("status", "7", "in-progress"),
+        ("start", "7", "a-thing"),
+    ):
+        assert pr_flow.main(list(argv)) == 0
+        outputs.append(capsys.readouterr())
+    assert [captured.err for captured in outputs] == [""] * 4
+    assert outputs[1].out.strip() == (
+        "#7: issue statuses are not available on github.com: open/closed only"
+    )
+    assert outputs[2].out.strip() == "#7: no status set (open/closed only)"
+    assert "status" not in outputs[3].out
+    assert not fake.ran("--method")
+    assert sum(f"{API} repos/" in call for call in fake.calls) == 1
+
+
+def test_start_only_warns_when_the_status_question_fails(
+    fake: Fake, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake.on(f"{API} repos/", rc=1, err="HTTP 401\n")
+    assert pr_flow.main(["start", "7", "a-thing"]) == 0
+    assert capsys.readouterr().err.strip() == (
+        "#7: warning: status in-progress not set: set status failed: HTTP 401"
+    )

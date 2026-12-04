@@ -11,7 +11,7 @@ for Read, Edit and Write. `pr_flow` is `uv run --no-project .claude/scripts/pr_f
 
 ## Steps
 
-1. **Issue.** `gh issue view <n> --comments`. New work: `/issue-creation` first. It needs exactly one merge label.
+1. **Issue.** `gh issue view <n> --comments`. New work: `/issue-creation` first. At most one merge label (none: `default_merge` of `.claude/workflow.toml`).
    Read the `docs/spec.md` sections and the code it touches. Ask every open decision in one round (AskUserQuestion,
    recommended option first, each question self-contained) and post the answers as one issue comment headed
    "Owner decisions". UI work: draw the mockups (`.claude/mockups/<n>-mockups.html`) and get them approved before

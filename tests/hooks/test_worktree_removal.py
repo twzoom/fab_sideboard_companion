@@ -368,3 +368,18 @@ def test_stop_processes_stops_a_real_one(
     assert process.wait(timeout=10) is not None
     removal.delete_tree(wt)
     assert not wt.exists()
+
+
+def test_no_listing_off_windows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Elsewhere nothing asks PowerShell or calls `taskkill`."""
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("a Windows tool was run")
+
+    monkeypatch.setattr(removal.sys, "platform", "darwin")
+    monkeypatch.setattr(removal.subprocess, "run", refuse)
+    wt = make_worktree(tmp_path)
+    removal.stop_processes(wt, APP)
+    assert removal.holder_text(wt) == removal.REMEDY

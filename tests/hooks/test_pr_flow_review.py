@@ -1,6 +1,10 @@
 """Tests for the review app of the scripted PR flow: start, stop and stop-before-cleanup."""
 
 import json
+import os
+import subprocess
+import sys
+import time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -9,11 +13,10 @@ from tests.hooks.test_pr_flow import make_worktree, pr_flow, use_project_config
 from tests.hooks.test_pr_flow_merge import Fake, pr_json
 
 if TYPE_CHECKING:
-    import subprocess
     from collections.abc import Callable
     from pathlib import Path
 
-PID = 4242
+PID = 999_999_999  # no such process: nothing real is ever signaled
 PORT = 8599
 
 
@@ -100,18 +103,20 @@ def test_review_starts_app_on_test_db_and_prints_link(
 
 @pytest.mark.usefixtures("root", "started")
 @pytest.mark.parametrize(
-    ("platform", "expected"), [("win32", 0x0800_0200), ("linux", 0)]
+    ("platform", "expected"),
+    [("win32", (0x0800_0200, False)), ("darwin", (0, True))],
 )
 def test_review_starts_app_without_a_window(
     platform: str,
-    expected: int,
+    expected: tuple[int, bool],
     monkeypatch: pytest.MonkeyPatch,
     run_cmd: Callable[..., tuple[int, str]],
 ) -> None:
+    """Windows: a hidden console; elsewhere: a process group of its own."""
     flags: list[object] = []
 
     def popen(_args: list[str], **kwargs: object) -> FakeProcess:
-        flags.append(kwargs["creationflags"])
+        flags.append((kwargs["creationflags"], kwargs["start_new_session"]))
         return FakeProcess()
 
     monkeypatch.setattr(pr_flow.subprocess, "Popen", popen)
@@ -260,3 +265,50 @@ def test_review_runs_the_configured_app_with_placeholders(
     assert started == [
         ["uv", "run", "--directory", str(wt), "serve", f"{wt}/app", f"--port={PORT}"]
     ]
+
+
+# A parent with one child, as `uv run` with the app; both write nothing but the child's pid.
+TREE = """
+import pathlib, signal, subprocess, sys, time
+if sys.argv[2] == "stubborn":
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)  # the child inherits it
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+pathlib.Path(sys.argv[1]).write_text(str(child.pid))
+time.sleep(60)
+"""
+
+
+def running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="process groups")
+@pytest.mark.parametrize("mode", ["polite", "stubborn"])
+def test_kill_tree_ends_the_whole_process_group(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    monkeypatch.setattr(pr_flow, "APP_STOP_WAIT", 1)
+    pid_file = tmp_path / "child"
+    parent = subprocess.Popen(
+        [sys.executable, "-c", TREE, str(pid_file), mode], start_new_session=True
+    )
+    deadline = time.monotonic() + 30
+    while not (pid_file.exists() and pid_file.read_text()):
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    child = int(pid_file.read_text())
+    pr_flow.kill_tree(parent.pid)
+    # The orphaned child is reaped by the system, which may lag a moment.
+    while running(child):
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    assert parent.wait(timeout=10) is not None
+
+
+def test_kill_tree_ignores_a_gone_process() -> None:
+    if sys.platform != "win32":
+        pr_flow.kill_tree(PID)

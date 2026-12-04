@@ -23,6 +23,9 @@ _spec.loader.exec_module(pr_flow)
 PROJECT_CONFIG = Path(__file__).parents[2] / ".claude" / "workflow.toml"
 HEAD = "abc12345" * 5
 PR_URL = "https://github.com/example/repo/pull/7"
+ORIGIN = "https://github.com/example/repo.git"
+API = "gh api --hostname github.com"
+ISSUE = '{"number": 7, "status": null}'  # a repository with issue statuses
 
 
 class Stub:
@@ -54,8 +57,8 @@ class Stub:
         out, rc, err = "", 0, ""
         if args[0] == "git" and "status" in args:
             out = " M file.py\n" if self.dirty else ""
-        elif args[0] == "git" and "--absolute-git-dir" in args:
-            out = f"{self.root / 'gitdir'}\n"
+        elif (known := self.repository_answer(args)) is not None:
+            out = known
         elif args[0] == "git" and args[-1] == "HEAD":
             out = f"{HEAD}\n"
         elif args[0] == "git" and "branch" in args:
@@ -73,6 +76,18 @@ class Stub:
             out = "1 failed in 3s\n" if rc else ""
             err = "uv: warning: noise\n" if rc else ""
         return subprocess.CompletedProcess(args, rc, out, err)
+
+    def repository_answer(self, args: list[str]) -> str | None:
+        """Answer the questions about the repository and its issue statuses."""
+        if "--absolute-git-dir" in args:
+            return f"{self.root / 'gitdir'}\n"
+        if "get-url" in args:
+            return f"{ORIGIN}\n"
+        if "--git-common-dir" in args:
+            return f"{self.root / 'common'}\n"
+        if args[:2] == ["gh", "api"] and "--method" not in args:
+            return ISSUE
+        return None
 
 
 def make_worktree(root: Path, number: int = 7) -> Path:
@@ -175,7 +190,7 @@ def test_open_pushes_and_labels(
         for cwd, c in zip(stub.cwds, stub.calls, strict=True)
         if c[0] == "gh"
     )
-    assert stub.calls[-2] == ["gh", "pr", "edit", PR_URL, "--add-label", "merge:auto"]
+    assert ["gh", "pr", "edit", PR_URL, "--add-label", "merge:auto"] in stub.calls
 
 
 @pytest.mark.parametrize(
@@ -187,19 +202,40 @@ def test_open_sets_status_by_merge_label(
 ) -> None:
     stub = install(labels=label)
     assert pr_flow.main(["open", "7", "--body", "body.md"]) == 0
-    assert stub.calls[-1] == [
-        *("gh", "api", "--method", "PATCH", "repos/{owner}/{repo}/issues/7"),
-        *("-f", f"status={status}", "--silent"),
-    ]
+    assert " ".join(stub.calls[-1]) == (
+        f"{API} --method PATCH -f status={status} --silent repos/example/repo/issues/7"
+    )
 
 
-@pytest.mark.parametrize("labels", ["", "merge:auto\nmerge:manual"])
+@pytest.mark.parametrize(
+    ("config", "labels"),
+    [
+        ("", ""),  # no default: an issue without a label fails
+        ("", "merge:auto\nmerge:manual"),
+        ('default_merge = "manual"\n', "merge:auto\nmerge:manual"),
+    ],
+)
 def test_open_requires_one_merge_label(
-    install: Callable[..., Stub], labels: str
+    root: Path, install: Callable[..., Stub], config: str, labels: str
 ) -> None:
+    (root / ".claude" / "workflow.toml").write_text(config, encoding="utf-8")
     stub = install(labels=labels)
     assert pr_flow.main(["open", "7", "--body", "body.md"]) == 1
     assert not any("push" in c for c in stub.calls)
+
+
+@pytest.mark.parametrize("default", ["auto", "manual"])
+def test_open_uses_default_merge_without_a_label(
+    root: Path, install: Callable[..., Stub], default: str
+) -> None:
+    (root / ".claude" / "workflow.toml").write_text(
+        f'default_merge = "{default}"\n', encoding="utf-8"
+    )
+    stub = install(labels="")
+    assert pr_flow.main(["open", "7", "--body", "body.md"]) == 0
+    label = f"merge:{default}"
+    assert ["gh", "pr", "edit", PR_URL, "--add-label", label] in stub.calls
+    assert not any(c[:3] == ["gh", "issue", "edit"] for c in stub.calls)
 
 
 def test_open_refuses_dirty_worktree(install: Callable[..., Stub]) -> None:
@@ -215,7 +251,7 @@ def test_open_reuses_existing_pr(
     assert pr_flow.main(["open", "7", "--body", "body.md"]) == 0
     assert capsys.readouterr().out.strip() == PR_URL
     assert not any(c[:3] == ["gh", "pr", "create"] for c in stub.calls)
-    assert stub.calls[-2] == ["gh", "pr", "edit", PR_URL, "--add-label", "merge:auto"]
+    assert ["gh", "pr", "edit", PR_URL, "--add-label", "merge:auto"] in stub.calls
 
 
 def test_open_empty_issue_output_is_one_line(
@@ -245,8 +281,8 @@ def test_pr_flow_runs_from_outside_the_project(
     monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
     tools = tmp_path / "plugin"
     tools.mkdir()
-    for name in ("pr_flow.py", "worktree_removal.py", "workflow_config.py"):
-        shutil.copy2(SCRIPT.parent / name, tools / name)
+    for script in SCRIPT.parent.glob("*.py"):
+        shutil.copy2(script, tools / script.name)
     repo = tmp_path / "repo"
     (repo / ".claude").mkdir(parents=True)
     (repo / "sub").mkdir()

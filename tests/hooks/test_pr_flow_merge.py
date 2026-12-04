@@ -7,7 +7,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.hooks.test_pr_flow import HEAD, make_worktree, pr_flow, use_project_config
+from tests.hooks.test_pr_flow import (
+    HEAD,
+    ISSUE,
+    ORIGIN,
+    make_worktree,
+    pr_flow,
+    use_project_config,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -26,6 +33,9 @@ class Fake:
         self.calls: list[str] = []
         self.routes: list[tuple[str, list[tuple[int, str, str]]]] = []
         self.on("Get-CimInstance", out="[]")  # the process listing: nothing runs
+        self.on("remote get-url origin", out=f"{ORIGIN}\n")
+        self.on("--git-common-dir", out=f"{root / 'common'}\n")
+        self.on("gh api --hostname github.com repos/", out=ISSUE)
 
     def on(self, text: str, out: str = "", rc: int = 0, err: str = "") -> None:
         """Answer commands containing `text` (put specific routes first)."""
@@ -673,3 +683,94 @@ def test_sweep_reports_gh_error(
     code, message = run_cmd("sweep")
     assert code == 0
     assert message == "#7: skipped, gh pr list failed: boom"
+
+
+PR_VIEW = "gh pr view 12 --json state,mergeStateStatus,reviewDecision"
+BLOCKED_BY_POLICY = (
+    "Pull request example/repo#12 is not mergeable: the base branch policy "
+    "prohibits the merge."
+)
+CONFLICT = (
+    "X Pull request is not mergeable: the merge commit cannot be cleanly created.\n"
+)
+POLICY = (
+    "X Pull request example/repo#12 is not mergeable: the base branch policy "
+    "prohibits the merge.\nTo use administrator privileges, add the `--admin` flag.\n"
+)
+PR_LINK = "https://github.com/example/repo/pull/12"
+
+
+def view_json(state: str = "OPEN", merge: str = "CLEAN", review: str = "") -> str:
+    return json.dumps(
+        {"state": state, "mergeStateStatus": merge, "reviewDecision": review}
+    )
+
+
+@pytest.mark.parametrize(
+    ("output", "view", "reason"),
+    [
+        (
+            POLICY,
+            view_json(merge="BLOCKED"),
+            BLOCKED_BY_POLICY,
+        ),
+        (  # wording nobody listed: GitHub's own state says it is blocked
+            "! warning: noise\nGraphQL: Waiting on code owner review (mergePullRequest)\n",
+            view_json(merge="BLOCKED", review="REVIEW_REQUIRED"),
+            "GraphQL: Waiting on code owner review (mergePullRequest)",
+        ),
+        (  # the state can't be read: the text decides
+            "GraphQL: Repository rule violations found\nChanges need a pull request\n",
+            "",
+            "GraphQL: Repository rule violations found: Changes need a pull request",
+        ),
+    ],
+)
+def test_refused_merge_leaves_the_pr_open_with_one_line(
+    fake: Fake,
+    run_cmd: Callable[..., tuple[int, str]],
+    output: str,
+    view: str,
+    reason: str,
+) -> None:
+    fake.on("gh pr merge", rc=1, err=output)
+    fake.on(PR_VIEW, out=view)
+    code, message = run_cmd("merge", "7")
+    assert (code, message) == (1, f"#7: PR {PR_LINK} open, not merged: {reason}")
+    assert sum("gh pr merge" in call for call in fake.calls) == 1
+    assert fake.ran("--method PATCH -f status=In review")
+    assert not fake.ran("worktree remove")
+    assert not fake.ran("branch -D")
+
+
+@pytest.mark.parametrize(
+    ("output", "view"),
+    [
+        ("error connecting to api.github.com\n", ""),
+        (CONFLICT, view_json(merge="DIRTY", review="REVIEW_REQUIRED")),
+    ],
+)
+def test_failed_merge_that_is_no_refusal_keeps_the_status(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]], output: str, view: str
+) -> None:
+    fake.on("gh pr merge", rc=1, err=output)
+    fake.on(PR_VIEW, out=view)
+    code, message = run_cmd("merge", "7")
+    assert code == 1
+    assert message.startswith("gh pr merge failed: ")
+    assert "\n" not in message
+    assert not fake.ran("--method PATCH")
+    assert not fake.ran("branch -D")
+
+
+def test_refused_merge_when_gh_only_queues_it(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on(PR_VIEW, out=view_json())
+    code, message = run_cmd("merge", "7")
+    assert code == 1
+    assert message == (
+        f"#7: PR {PR_LINK} open, not merged: queued or set to merge automatically"
+    )
+    assert fake.ran("--method PATCH -f status=In review")
+    assert not fake.ran("branch -D")

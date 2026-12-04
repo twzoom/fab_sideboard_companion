@@ -98,10 +98,9 @@ def draw(staged: StagedSync, decklist: DeckList) -> None:
     for row in services.split_rows(decklist, staged.decklist):
         _row(row)
     st.caption(services.count_line(decklist))
-    all_main = staged.is_new and staged.split_mode is None
     st.button(
         "Reset all rows",
         type="tertiary",
         on_click=_reset,
-        help="Back to all in main" if all_main else "Back to the staged split",
+        help="Back to the saved split",
     )

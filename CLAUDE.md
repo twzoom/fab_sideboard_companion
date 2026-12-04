@@ -53,7 +53,7 @@ after the local full suite; UI/PDF changes also need a `pr_flow.py checked` reco
 
 - **Fabrary:** import only text and/or the decklist registration pdf, never its API (`docs/fabrary.md`); HTTP (httpx)
   only in `scripts/`. The importer lives in `importers/fabrary/` and fails naming the line or page. The main/sideboard
-  split is inferred from the PDF matchups and confirmed by the user.
+  split is inferred from the PDF matchups; the user edits it on the deck.
 - **Privacy:** registration pdfs hold personal data on page 1: never store or commit it. Fixtures
   (`tests/fixtures/fabrary/`, `-text`) are redacted with the placeholder id `01ARZ3NDEKTSV4RRFFQ69G5FAV`; never commit
   captures or real deck links or ids.

@@ -212,7 +212,7 @@ def test_new_deck_then_unchanged_resync(
     staged = services.stage_sync(parsed, NEW_DECK)
     diff = services.review_diff(staged, staged.decklist)
     assert len(diff.added) == 5
-    assert not services.is_unchanged(staged, staged.decklist)
+    assert not staged.is_empty
     result = services.confirm_sync(staged)
     assert (result.deck_name, result.is_new, result.version_added) == (
         "Test deck",
@@ -230,7 +230,7 @@ def test_new_deck_then_unchanged_resync(
     assert isinstance(target, SyncTarget)
     assert target == SyncTarget(result.deck_id)
     restaged = services.stage_sync(again, target)
-    assert services.is_unchanged(restaged, restaged.decklist)
+    assert restaged.is_empty
     done = services.confirm_sync(restaged)
     assert not done.is_new
     assert not done.version_added
@@ -260,7 +260,7 @@ def test_stage_sync_passes_split_mode(
     inferred = services.stage_sync(parsed, NEW_DECK, fmt=Format.CC)
     assert inferred.split_mode is PdfSplitMode.INFER
     staged = services.stage_sync(parsed, NEW_DECK, PdfSplitMode.KEEP, fmt=Format.CC)
-    assert staged.split_mode is PdfSplitMode.KEEP
+    assert staged.split_mode is PdfSplitMode.INFER  # a new deck has no choice
 
 
 def test_list_decks_carries_the_modified_time(
@@ -367,7 +367,7 @@ def test_deck_view(library: services.Library, text_export: Callable[..., str]) -
         LINK,
     )
     assert (view.turn_order, view.card_db_version) == ("second", "sample-1")
-    assert view.split_mode is PdfSplitMode.INFER
+    assert view.split_mode is PdfSplitMode.KEEP
     assert [(m.label, m.value) for m in view.metrics] == [
         ("Decklist", 9),
         ("Main Cards", 9),

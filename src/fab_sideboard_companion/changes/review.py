@@ -1,8 +1,9 @@
 """The sync review: stage it, keep it across restarts, open it (spec "Change handling").
 
-``submit_sync`` is the one way a sync is saved. A new deck, a hero change and a
-sync that changes no matchup's result are applied at once (``Applied``); any
-other existing-deck sync is stored as a pending review (``Pending``): the
+``submit_sync`` is the one way a sync (or a deck page edit) is saved. A new deck,
+a hero change and a sync that changes no matchup's result are applied at once
+(``Applied``); any other existing-deck sync, and one that leaves a default
+loadout pick open (``answer_pick``), is stored as a pending review (``Pending``): the
 staged sync as JSON (``PendingStage``) plus the user's choices in their own
 rows (``store/pending.py``). Until ``review_apply.apply_review`` approves it,
 nothing of the deck changes: matchups and the PDF keep using the last approved
@@ -63,7 +64,7 @@ from fab_sideboard_companion.domain.enums import (
     Format,
     PdfSplitMode,
 )
-from fab_sideboard_companion.domain.loadout import derive_default
+from fab_sideboard_companion.domain.loadout import NeedsChoice, derive_default
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.engine.matching import rule_label
 from fab_sideboard_companion.importers.fabrary.deck import SplitNote, SplitNoteKind
@@ -101,6 +102,10 @@ class ReviewPendingError(SyncError):
 
 class NoPendingReviewError(SyncError):
     """The deck has no pending review."""
+
+
+class LoadoutPickNeededError(SyncError):
+    """The pending stage's default loadout needs a pick (``answer_pick``)."""
 
 
 class _Stored(BaseModel):
@@ -279,6 +284,80 @@ def _version(database: CardDatabase) -> str:
         msg = "The card database has no version; load it with CardDatabase.load"
         raise ValueError(msg)
     return database.version
+
+
+def _needs_pick(database: CardDatabase, inputs: DeckInputs) -> bool:
+    """Whether the default loadout of ``inputs`` overflows without a choice."""
+    decklist = inputs.decklist
+    derived = derive_default(
+        decklist.default_loadout, database, decklist.hero, inputs.loadout_choice
+    )
+    return isinstance(derived, NeedsChoice)
+
+
+def _load_stage(
+    session: Session, database: CardDatabase, deck: Deck
+) -> tuple[PendingStage, StagedSync]:
+    """Return the deck's pending stage, stored and rebuilt (see ``open_review``)."""
+    raw = pending.load_pending(session, deck)
+    if raw is None:
+        msg = f"{deck.name} has no pending review"
+        raise NoPendingReviewError(msg)
+    try:
+        stage = PendingStage.model_validate_json(raw)
+    except ValidationError as error:
+        _LOG.warning("Unreadable pending review of deck %s", deck.id)
+        msg = "The stored review can't be read any more; discard it and stage again"
+        raise PendingUnreadableError(msg) from error
+    return stage, _staged_of(session, deck, database, stage)
+
+
+def _pick_open(stage: PendingStage, staged: StagedSync) -> bool:
+    # ``staged.loadout`` is derived with the stored deck's kept choice.
+    return stage.loadout_choice is None and isinstance(staged.loadout, NeedsChoice)
+
+
+def pending_pick(
+    session: Session, database: CardDatabase, deck_id: int
+) -> StagedSync | None:
+    """Return the pending stage whose default loadout waits for a pick, else ``None``.
+
+    Raises:
+        PendingUnreadableError, StaleSyncError: see ``open_review``.
+
+    """
+    deck = load_deck(session, deck_id, "deck")
+    if pending.load_pending(session, deck) is None:
+        return None
+    stage, staged = _load_stage(session, database, deck)
+    return staged if _pick_open(stage, staged) else None
+
+
+def answer_pick(
+    session: Session,
+    database: CardDatabase,
+    deck_id: int,
+    loadout_choice: LoadoutChoice,
+    *,
+    today: dt.date,
+) -> Applied | Pending:
+    """Answer the pending stage's open loadout pick and submit the sync again.
+
+    Then it is applied at once or stays a pending review (``submit_sync``).
+
+    Raises:
+        SyncError: no pick is open, or the choice is illegal (nothing is written).
+        PendingUnreadableError, StaleSyncError: see ``open_review``.
+
+    """
+    staged = pending_pick(session, database, deck_id)
+    if staged is None:
+        msg = "No default loadout pick is open"
+        raise SyncError(msg)
+    validate_sync(session, database, staged, loadout_choice=loadout_choice)
+    pending.delete_pending(session, load_deck(session, deck_id, "deck"))
+    answers = Answers(loadout_choice=loadout_choice)
+    return submit_sync(session, database, staged, answers, today=today)
 
 
 def cause_ref(cause: Cause) -> str:
@@ -489,21 +568,15 @@ def open_review(
         NoPendingReviewError: the deck has no pending review.
         PendingUnreadableError: the stored stage can't be read or no longer fits.
         StaleSyncError: the deck changed since the stage (or was deleted).
+        LoadoutPickNeededError: the stage's default loadout needs a pick.
         LoadoutChoiceNeededError: the stored deck's default loadout needs a choice.
 
     """
     deck = load_deck(session, deck_id, "deck")
-    raw = pending.load_pending(session, deck)
-    if raw is None:
-        msg = f"{deck.name} has no pending review"
-        raise NoPendingReviewError(msg)
-    try:
-        stage = PendingStage.model_validate_json(raw)
-    except ValidationError as error:
-        _LOG.warning("Unreadable pending review of deck %s", deck_id)
-        msg = "The stored review can't be read any more; discard it and stage again"
-        raise PendingUnreadableError(msg) from error
-    staged = _staged_of(session, deck, database, stage)
+    stage, staged = _load_stage(session, database, deck)
+    if _pick_open(stage, staged):
+        msg = f"Pick the default loadout on {deck.name}'s Deck tab first"
+        raise LoadoutPickNeededError(msg)
     final = staged.decklist
     choice = None if stage.loadout_choice is None else dict(stage.loadout_choice)
     if stage.card_db_version != staged.card_db_version:
@@ -736,8 +809,10 @@ def submit_sync(
     """Save the sync: at once when no matchup's result changes, else as a pending review.
 
     Every check of ``confirm_sync`` runs first. Applied at once: a new deck, a
-    hero change, and a sync whose analysis reviews no matchup. Otherwise the
-    stage is stored (nothing of the deck changes) and ``Pending`` returned.
+    hero change, a sync whose analysis reviews no matchup, and one of a stored
+    deck that itself needs a loadout choice (nothing to compare). A sync that
+    leaves a pick open, or changes a matchup, is stored instead (nothing of the
+    deck changes) and ``Pending`` returned.
 
     Raises:
         ReviewPendingError: the deck already has a pending review.
@@ -757,10 +832,13 @@ def submit_sync(
         msg = f"{deck.name} already has a pending review: apply or discard it first"
         raise ReviewPendingError(msg)
     old, new = _inputs(session, database, staged, final, loadout_choice)
-    try:
-        needs_review = analyze(old, new, database, today=today).needs_review
-    except LoadoutChoiceNeededError:
-        needs_review = False
+    if _needs_pick(database, new) and not _needs_pick(database, old):
+        needs_review = True
+    else:
+        try:
+            needs_review = analyze(old, new, database, today=today).needs_review
+        except LoadoutChoiceNeededError:
+            needs_review = False
     if not needs_review:
         return Applied(apply_now(session, database, staged, answers, today=today))
     stage = _stage_of(staged, final, loadout_choice)

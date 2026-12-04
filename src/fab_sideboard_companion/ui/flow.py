@@ -21,7 +21,7 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import PlanKind
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.importers import ImportFailedError, ParsedExports
-from fab_sideboard_companion.ui import services, state, views
+from fab_sideboard_companion.ui import markup, services, state, views
 from fab_sideboard_companion.ui.state import Flash, Page
 
 if TYPE_CHECKING:
@@ -30,11 +30,15 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.matchup_import import StagedMatchupImport
     from fab_sideboard_companion.changes.sync_stage import StagedSync
     from fab_sideboard_companion.changes.sync_target import SyncTarget
-    from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import Format, PdfSplitMode
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.ui.import_box import ImportItem
-    from fab_sideboard_companion.ui.models import DroppedFile, MatchupImportView
+    from fab_sideboard_companion.ui.models import (
+        Confirmed,
+        DroppedFile,
+        LoadoutAnswer,
+        MatchupImportView,
+    )
 
 
 def _failed(error: ImportFailedError) -> None:
@@ -45,6 +49,7 @@ def _failed(error: ImportFailedError) -> None:
 def read_exports(items: Sequence[ImportItem]) -> None:
     """Parse what the box holds, then pick the target: a choice, or the review."""
     state.drop_matchup_offer()
+    state.drop_import_notes()
     try:
         parsed = services.parse_items(items)
     except ImportFailedError as error:
@@ -141,9 +146,10 @@ def _stage(target: SyncTarget) -> None:
         _failed(error)
         return
     state.put(state.CHOICE_ERROR, None)
+    if staged.is_new:  # a new deck has no review
+        _create(staged)
+        return
     state.put(state.STAGED, staged)
-    state.put(state.SIDE_EDITS, {})
-    state.drop_worn()
     state.go(Page.REVIEW)
 
 
@@ -156,25 +162,51 @@ def stage_again() -> None:
     _stage(target)
 
 
-def confirm(
-    staged: StagedSync,
-    decklist: DeckList | None,
-    loadout_choice: LoadoutChoice | None,
-) -> None:
-    """Confirm the review; on success open the deck with a one-time message.
-
-    A new deck from exports with a PDF that has matchups gets the matchup
-    import offer (Board A), set after the deck is opened (``drop_flow``).
-    """
-    parsed = state.parsed()
+def _create(staged: StagedSync) -> None:
+    """Create the new deck at once; a failure shows on the stage-error page."""
     try:
-        result = services.confirm_sync(staged, decklist, loadout_choice)
+        result = services.confirm_sync(staged)
+    except SyncError as error:
+        state.put(state.STAGED, None)
+        state.put(state.STAGE_ERROR, str(error))
+        state.go(Page.REVIEW)
+        return
+    _confirmed(staged, result)
+
+
+def confirm(staged: StagedSync, loadout_choice: LoadoutChoice | None) -> None:
+    """Confirm the sync review; on success open the deck with a one-time message."""
+    try:
+        result = services.confirm_sync(staged, None, loadout_choice)
     except StaleSyncError as error:
         state.put(state.REVIEW_STALE, str(error))
         return
     except SyncError as error:
         state.put(state.REVIEW_ERROR, str(error))
         return
+    _confirmed(staged, result)
+
+
+def _pending_message(result: Confirmed) -> str:
+    if services.pending_pick(result.deck_id) is not None:
+        return (
+            f"Saved for review: pick {result.deck_name}'s default loadout on its "
+            "Deck tab. Until then it keeps its last approved state."
+        )
+    return (
+        f"Saved for review: {result.deck_name} keeps its last approved state until "
+        "you apply the review."
+    )
+
+
+def _confirmed(staged: StagedSync, result: Confirmed) -> None:
+    """Open the confirmed deck with a one-time message.
+
+    A new deck gets the "About this import" box and, from exports with a PDF
+    that has matchups, the matchup import offer (Board A); both are set after
+    the deck is opened (``drop_flow``).
+    """
+    parsed = state.parsed()
     if result.is_new:
         message = f"Created {result.deck_name}."
     elif result.version_added:
@@ -184,15 +216,64 @@ def confirm(
             f"Synced {result.deck_name}: no new version: the decklist is unchanged."
         )
     if result.pending:
-        message = (
-            f"Saved for review: {result.deck_name} keeps its last approved state "
-            "until you apply the review."
-        )
+        message = _pending_message(result)
     state.flash(Flash.SUCCESS, message)
     state.drop_flow()
     state.open_deck(result.deck_id)
-    if result.is_new and parsed is not None and parsed.pdf and parsed.pdf.matchups:
+    if not result.is_new:
+        return
+    state.put(state.IMPORT_NOTES, services.import_notes(result.deck_id, staged))
+    if parsed is not None and parsed.pdf and parsed.pdf.matchups:
         state.put(state.MATCHUP_OFFER, (result.deck_id, parsed))
+
+
+# --- Deck page edits and open loadout picks (#127) ------------------------------
+
+
+def start_edit(deck_id: int) -> None:
+    """Open the deck page's editor on the deck as stored."""
+    state.drop_deck_edit()
+    try:
+        staged = services.stage_edit(deck_id)
+    except SyncError as error:
+        state.flash(Flash.ERROR, markup.plain(str(error)))
+        return
+    state.put(state.DECK_EDIT, staged)
+
+
+def save_edit(staged: StagedSync, answer: LoadoutAnswer) -> None:
+    """Save the deck page's edit like a sync; a refusal keeps the editor open."""
+    try:
+        result = services.save_edit(staged, answer.decklist, answer.choice)
+    except SyncError as error:
+        state.put(state.DECK_EDIT_ERROR, str(error))
+        return
+    state.drop_deck_edit()
+    if result.pending:
+        message = _pending_message(result)
+    elif result.version_added:
+        message = f"Saved {result.deck_name}: a new version."
+    else:
+        message = f"Saved {result.deck_name}."
+    state.flash(Flash.SUCCESS, message)
+
+
+def save_pick(deck_id: int, choice: LoadoutChoice) -> None:
+    """Answer the pending change's loadout pick."""
+    try:
+        result = services.answer_pick(deck_id, choice)
+    except SyncError as error:
+        state.put(state.REVIEW_ERROR, str(error))
+        return
+    state.drop_deck_edit()
+    if result.pending:
+        message = (
+            f"Loadout picked: some matchups of {result.deck_name} change. Review "
+            "them before the new decklist applies."
+        )
+    else:
+        message = f"Loadout picked: {result.deck_name} is up to date."
+    state.flash(Flash.SUCCESS, message)
 
 
 # --- Change review (#30) -------------------------------------------------------

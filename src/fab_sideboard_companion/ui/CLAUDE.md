@@ -40,15 +40,15 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   does. Both `st.empty` slots in `app.main` are always made,
   so the page keeps its place. The `card_versions` fixture switches sample card data versions.
 - Default loadout section (#62, `screens/loadout.py`): slot rows (Hands is one row) with "To sideboard", Sideboard
-  equipment with "Wear" or a reason, and "Leave empty" on unanswered pending groups. It is the only equipment control
-  of the review; it comes right after the Deck section (deck page: after the header and Deck settings) and is
-  read-only on the saved deck page and the "No changes" review. `state.WORN` (a `WornState`) is dropped by
-  `flow.stage` and `split_editor._reset` ("Reset all rows"); a move button keeps it; missing means
+  equipment with "Wear" or a reason, and "Leave empty" on unanswered pending groups. Only "Edit deck" on the Deck tab
+  (`screens/deck_edit.py`) edits it; the saved deck is read-only and a pending pick offers only the open groups
+  (`draw_pick`: no card moves). `state.DECK_EDIT` / `WORN` / `SIDE_EDITS` belong to the open deck and go through
+  `state.drop_deck_edit()` (`open_deck`, entering edit, Cancel, Save, Save pick); missing `WORN` means
   `services.initial_worn(base, kept_choice)`. One decklist rule: `base = split_editor.corrected(staged)`, then
-  `answer = services.loadout_answer(base, worn, kept_choice)`; `answer.decklist` feeds the diff, counts, split editor,
-  Decklist and Confirm. Owner decisions: wearing a sideboard item moves one copy to main, a taken-off main item stays
-  as a spare, the worn set is saved as the choice only when it differs from the default (Q1 = A); overflowing groups
-  start empty and Confirm waits until each is worn or "Leave empty" (Q2 = A; an all-empty loadout is blocked). A
+  `answer = services.loadout_answer(base, worn, kept_choice)`; `answer.decklist` feeds the split editor and Save.
+  Owner decisions: wearing a sideboard item moves one copy to main, a taken-off main item stays as a spare, the worn
+  set is saved as the choice only when it differs from the default (Q1 = A); overflowing groups start empty and Save
+  waits until each is worn or "Leave empty" (Q2 = A; an all-empty loadout is blocked). A
   pending "modular" group has no row: it is listed apart. Button keys: `wear_<card>_<copy>`,
   `take_off_<row>_<card>_<index>`, `leave_empty_<row>`, `pick_<row>_<card>`. A pending group and a row emptied by
   "To sideboard" show "Pick one" with one inline button per candidate (`SlotRow.pick` / `.options`, label = card name,
@@ -61,20 +61,17 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   "Main N · Sideboard M" (copies, `views.split_counts`) is current on the same run. "Reset all rows" clears
   `SIDE_EDITS` and the worn state. `SplitRow.default_side` comes from the staged decklist. `SIDE_EDITS` is flat (card key -> sideboard copies of deck cards);
   `views.with_side` keeps its pair argument for the loadout's equipment.
-- Review order (#63): both reviews have a Deck section first: "Deck settings" expander (the PDF split mode radio,
-  key `review_split_mode`, labels `changes.sync_stage.SPLIT_MODE_TITLES`, disabled with "Only decklist registration pdf
-  imports use this." when there is no PDF), the deck changes and info list, then a collapsed "Import log" expander (`services.export_diff`: every card of the export, both reviews);
-  then Default loadout, Decklist changes (sync), Check these, and "Main and sideboard" only when `staged.split_mode`
-  is not INFER (also the "No changes" expander). The radio calls `flow.choose_split_mode`: it stores
-  `state.SPLIT_CHOICE` (a flow key) and re-stages the same target with it, which drops split edits, loadout picks and
-  `WORN`; nothing is saved until Create deck / Confirm sync (Cancel drops the choice). `flow.stage` (a new target)
-  clears the choice; `stage_again` and the radio keep it. On a new deck's inferred review the split line and notes sit
-  under Deck settings. The deck page has Deck settings right under its title and caption.
+- Sync review (#127, `screens/review.py`): one page, no tabs, loadout or editor. The split section shows only with
+  `StagedSync.other_split` (radio `review_split_mode`; `flow.choose_split_mode` stores `state.SPLIT_CHOICE`, a flow
+  key, and re-stages; `flow.stage` clears it, `stage_again` keeps it). "No changes" only when `is_empty` and there is
+  no `other_split`. A new deck has no review: `flow` confirms it at once (failures use the stage-error page), and the
+  deck page shows "About this import" (`state.IMPORT_NOTES`, not a flow key; `ai_dismiss`). State key names must not
+  equal a widget key (`DECK_EDIT` is "deck_edit_stage", the button "deck_edit").
 - Session state holds deck ids and the library's plain data (`ParsedExports`, `DeckChoice`, `StagedSync`,
   chosen `SyncTarget`), never `Deck` rows. `state.drop_flow()` drops the flow keys (incl. the stage and the
   chosen target): after confirm, cancel, a new import, opening a deck, delete, and when the open deck is gone.
 - Format step (#40, `screens/choice.py`): a new deck from a PDF alone with `parsed.format` None picks it on the target
-  page, never in the review (which only says "(you chose it)", from `StagedSync.format_options`). Nothing saved:
+  page. Nothing saved:
   `flow.pick` sets `state.FORMAT_STEP` instead of staging, and `choice.draw` shows the new-deck-only page while there is
   no `state.CHOICE`. With deck options the "Format" selectbox sits between the radio and the deck picker, enabled only
   for a new deck. `flow.stage(target, fmt)` keeps the pick in `state.FORMAT_CHOICE` (re-stages reuse it);
@@ -82,7 +79,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   (`choice_answer`, `choice_deck`, `choice_format`; preselection written to session state once; `flow.pick` drops them,
   the nicknames page keeps them). An empty `ParsedSummary.legal_formats` (never the options' length) selects the "not legal in any format" warning.
 - Fork (#35): `choice_copy` (radio page only, disabled for a sync) and flow key `COPY_CHOICE` (kept by re-stages, cleared
-  for a non-new target) feed `stage_sync(copy_from=)`; the review's lines come from `StagedSync.copy_counts`.
+  for a non-new target) feed `stage_sync(copy_from=)`; the "About this import" line comes from `StagedSync.copy_counts`.
 - Escaping: anything rendered with `unsafe_allow_html=True` (and every alert) goes through `markup.plain`
   (HTML-escape, then backslash-escape Markdown) BEFORE pitch words become dot spans (`pitch_md`). Widget labels,
   radio options, titles and captions (no HTML there) use `markup.label` (Markdown escape only; an entity would
@@ -136,7 +133,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   `st.form` (Enter saves) shown when `state.RENAMING` is the open deck's id; its text input key is popped on start,
   save and cancel so a reopened box starts from the stored name. A one-render toast goes through `Flash.TOAST`
   (`st.toast` inside a run that then reruns is lost in AppTest). Tests that paste an export use `import_page()`.
-- Worn state (#62, review's Default loadout section): `models.WornState` (worn counts, `left_empty`, pending
+- Worn state (#62, the Default loadout section): `models.WornState` (worn counts, `left_empty`, pending
   groups as `ConflictView`) is edited with `views.wear/take_off/leave_empty` (ValueError when it doesn't fit) and
   turned into `LoadoutAnswer` (decklist + choice for `confirm_sync`) by `views.loadout_answer`. A worn side item
   moves one copy to main (derived from the worn set, never stored); a taken-off main item stays as a spare; the
@@ -147,14 +144,15 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
 - Matchup import (#18, `screens/matchup_import.py`, `flow.*_matchups`, `views.matchup_import_view`): page
   `Page.MATCHUP_IMPORT`, reached from the offer box ("Import matchups…", `mi_offer_import`, "Not now"
   `mi_offer_dismiss`) or Deck settings' PDF uploader (`deck.settings_dropped()` is the test seam; key `mi_upload_*`).
-  The offer (`state.MATCHUP_OFFER` = deck id + `ParsedExports`) is set by `flow.confirm` AFTER `drop_flow`/`open_deck`,
+  The offer (`state.MATCHUP_OFFER` = deck id + `ParsedExports`) is set by `flow._confirmed` AFTER `drop_flow`/`open_deck`,
   only for a new deck whose PDF has matchups; "Not now", opening another deck, a new import, `read_exports` and delete
   drop it. The offer and the stage (`MATCHUP_STAGE`, picks, `mi_*` widgets) are NOT `_FLOW_KEYS`: they must outlive
   `drop_flow`; `state.drop_matchup_import()` pops them and every `mi_*` key. Widget keys carry the stage counter
   (`state.matchup_key`: `mi_heroes_<stage>_<index>`, `mi_pick_<stage>_<index>_<subject>_<card>`); the hero
   preselection is written to session state once in `flow.stage_matchups`, never `default=`. Import is blocked by a hero
   picked twice and by equipment questions of matchups that will be imported (`MatchupImportView.blockers`); the result is
-  a one-time `Flash.INFO`. A stale stage offers "Stage again" (the kept PDF) like the sync review.
+  a one-time `Flash.INFO`. A stale stage offers "Stage again" (the kept PDF) like the sync review. Its Import is disabled
+  while the deck needs a loadout pick.
 - Tags tab (#19, `screens/tags.py`, `tag_views.py`, `services.tags_view/set_role_tags/set_core/move_ranked/rename_role_tag`):
   the deck page is `st.tabs(["Deck", "Tags", "Rules", "Matchups"])` under the title, caption and matchup offer (`st.tabs` runs every tab
   body: give each tab's widgets their own key prefix). Every edit saves at once (an `on_change`/`on_click` callback

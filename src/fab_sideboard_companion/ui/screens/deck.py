@@ -12,8 +12,9 @@ from fab_sideboard_companion.store.repo import DeckNotFoundError
 from fab_sideboard_companion.ui import flow, services, state
 from fab_sideboard_companion.ui.icons import svg
 from fab_sideboard_companion.ui.matchup_views import order_words
-from fab_sideboard_companion.ui.models import DroppedFile
+from fab_sideboard_companion.ui.models import ChoiceNeeded, DroppedFile
 from fab_sideboard_companion.ui.screens import (
+    deck_edit,
     importing,
     loadout,
     matchup_import,
@@ -28,6 +29,7 @@ from fab_sideboard_companion.ui.screens.common import (
     deck_url,
     label,
     message_md,
+    pitch_md,
     plain,
 )
 from fab_sideboard_companion.ui.state import Flash
@@ -40,13 +42,14 @@ DELETE_GUARD_SECONDS = 1.0
 
 _SPLIT_CAPTIONS = {
     PdfSplitMode.INFER: (
-        "A sync from a decklist registration pdf works out main and sideboard again from its matchups; "
-        "the review shows the moves as proposals. A decklist registration pdf without matchups keeps "
-        "your saved split."
+        "When a sync from a decklist registration pdf would split main and sideboard "
+        "differently from your saved split, the review asks; Fabrary's split (from "
+        "the matchups) is preselected."
     ),
     PdfSplitMode.KEEP: (
-        "A sync from a decklist registration pdf works like one from a card list txt: added copies and new cards go to "
-        "main, removed copies come out of the sideboard first."
+        "When a sync from a decklist registration pdf would split main and sideboard "
+        "differently from your saved split, the review asks; your saved split is "
+        "preselected."
     ),
 }
 _FLAG_GROUPS = (
@@ -222,13 +225,20 @@ def _matchup_upload(deck_id: int) -> None:
     st.rerun()
 
 
-def _review_banner(*, pending: bool) -> None:
+def _review_banner(*, pending: bool, pick: bool) -> None:
     """Draw the pending change review's banner (#30)."""
     if not pending:
         return
     with st.container(border=True):
+        if pick:
+            st.markdown(
+                "**Review pending.** A change waits for your default loadout pick: "
+                "answer it on the Deck tab. Matchups and the PDF still show the last "
+                "approved state."
+            )
+            return
         st.markdown(
-            "**Review pending.** A sync is waiting for your review. Matchups and "
+            "**Review pending.** A change is waiting for your review. Matchups and "
             "the PDF still show the last approved state."
         )
         if st.button("Review changes", key="cr_open", type="primary"):
@@ -236,7 +246,33 @@ def _review_banner(*, pending: bool) -> None:
             st.rerun()
 
 
-def _offer(deck_id: int) -> None:
+def _import_notes(deck_id: int) -> None:
+    """Draw "About this import" of a newly created deck, until dismissed."""
+    notes = state.import_notes()
+    if notes is None or notes.deck_id != deck_id:
+        return
+    with st.container(border=True):
+        st.markdown(f"**About this import**  \n{plain(notes.split_line)}")
+        if notes.hint is not None:
+            st.markdown(plain(notes.hint))
+        for note in notes.split_notes:
+            alert("warning", f"Split: {message_md(note)}")
+        if notes.split_notes:
+            st.caption('Correct this with "Edit deck".')
+        for warning in notes.warnings:
+            alert("warning", f"Import: {message_md(warning)}")
+        if notes.copied is not None:
+            st.info(plain(notes.copied))
+        title = f"Import log · {len(notes.log)} lines: every card of the export"
+        with st.expander(title):
+            st.markdown(
+                "\n".join(f"- {pitch_md(plain(line))}" for line in notes.log),
+                unsafe_allow_html=True,
+            )
+        st.button("Dismiss", key="ai_dismiss", on_click=state.drop_import_notes)
+
+
+def _offer(deck_id: int, *, needs_pick: bool) -> None:
     """Draw the matchup import offer after a first import (Board A)."""
     parsed = state.matchup_offer(deck_id)
     if parsed is None or parsed.pdf is None:
@@ -249,13 +285,20 @@ def _offer(deck_id: int) -> None:
             "note. You can do it later from Deck settings (with the PDF)."
         )
         import_col, dismiss_col, _ = st.columns([1, 1, 4])
-        if import_col.button("Import matchups…", type="primary", key="mi_offer_import"):
+        if import_col.button(
+            "Import matchups…",
+            type="primary",
+            key="mi_offer_import",
+            disabled=needs_pick,
+        ):
             with st.spinner("Reading the matchups..."):
                 flow.stage_matchups(deck_id, parsed)
             st.rerun()
         dismiss_col.button(
             "Not now", key="mi_offer_dismiss", on_click=state.drop_matchup_offer
         )
+        if needs_pick:
+            st.caption('Pick the default loadout first ("Edit deck").')
 
 
 _TURN_TITLES = {
@@ -338,6 +381,33 @@ def _zones(view: DeckView) -> None:
             )
 
 
+def _deck_body(view: DeckView) -> None:
+    """Draw the editor while one is open, else the saved deck and "Edit deck"."""
+    editing = state.deck_edit()
+    before = None if editing is None else editing.before
+    if editing is not None and before is not None and before.deck_id == view.deck_id:
+        deck_edit.draw(editing)
+        return
+    if view.equipment is not None:
+        st.button(
+            "Edit deck",
+            key="deck_edit",
+            on_click=flow.start_edit,
+            args=(view.deck_id,),
+            disabled=view.review_pending,
+        )
+        if view.review_pending:
+            st.caption("Apply or discard the pending review first.")
+        loadout.draw_saved(view.equipment, view.loadout, view.hero)
+    for column, metric in zip(st.columns(3), view.metrics, strict=False):
+        with column:
+            st.metric(metric.label, metric.value)
+            if metric.caption:
+                st.caption(metric.caption)
+    _flags(view)
+    _zones(view)
+
+
 def draw_deck(deck_id: int) -> None:
     """Draw the open deck at its last approved version."""
     try:
@@ -353,8 +423,12 @@ def draw_deck(deck_id: int) -> None:
         f"default: {turn} · card data {label(view.card_db_version)} · "
         f"last modified {label(view.modified)}"
     )
-    _review_banner(pending=view.review_pending)
-    _offer(view.deck_id)
+    if view.review_pending and state.deck_edit() is not None:
+        state.drop_deck_edit()  # a change arrived under the open editor
+    pick = services.pending_pick(view.deck_id) if view.review_pending else None
+    _review_banner(pending=view.review_pending, pick=pick is not None)
+    _import_notes(view.deck_id)
+    _offer(view.deck_id, needs_pick=isinstance(view.loadout, ChoiceNeeded))
     suggestions.draw_offer(view.deck_id)
     deck_tab, tags_tab, rules_tab, matchups_tab = st.tabs(
         ["Deck", "Tags", "Rules", "Matchups"], key=state.DECK_TABS, on_change="rerun"
@@ -373,15 +447,9 @@ def draw_deck(deck_id: int) -> None:
             )
         if view.problem is not None:
             st.error(plain(view.problem))
-        if view.equipment is not None:
-            loadout.draw_saved(view.equipment, view.loadout, view.hero)
-        for column, metric in zip(st.columns(3), view.metrics, strict=False):
-            with column:
-                st.metric(metric.label, metric.value)
-                if metric.caption:
-                    st.caption(metric.caption)
-        _flags(view)
-        _zones(view)
+        if pick is not None:
+            deck_edit.draw_pick(view.deck_id, pick)
+        _deck_body(view)
     with tags_tab:
         tags.draw(view.deck_id)
     with rules_tab:

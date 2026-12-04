@@ -95,4 +95,4 @@ def draw() -> None:
         st.rerun()
     if not first_import:
         cancel_col.button("Cancel", on_click=flow.cancel)
-    st.caption("Nothing is saved until you confirm the review.")
+    st.caption("A new deck is created at once; a sync saves nothing until you confirm.")

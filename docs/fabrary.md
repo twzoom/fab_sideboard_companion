@@ -41,9 +41,10 @@ impersonating the website.
   link gets a warning in the review that its link will change.
 - Link rule: a deck updated or created from an export with a link takes that link, replacing its own; other
   decks keep theirs.
-- A card list txt sync keeps the last approved main/side split. A decklist registration pdf sync follows the deck's PDF split mode: infer
-  (default) infers it again and proposes the differences as staged changes the user confirms; keep carries the
-  last approved split over like a card list txt sync (the matchups are only checked, not used for the split). A re-dropped PDF's matchups serve only
+- A card list txt sync keeps the last approved main/side split. A new deck from a decklist registration pdf infers
+  the split from its matchups. A pdf sync asks only when the saved split and the inferred one give different
+  decklists, preselecting the deck's PDF split mode (a new deck: keep); keep carries the last approved split over like
+  a card list txt sync (the matchups are only checked). A re-dropped PDF's matchups serve only
   that inference (never re-imported).
 - A card missing from the card data (e.g. a card from a set newer than the downloaded vault data) fails the
   import with a clear message ("not in the card data"); no provisional fallback. Card names match exactly, or

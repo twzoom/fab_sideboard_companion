@@ -115,7 +115,7 @@ older file is copied to `library.db.<UTC timestamp>.bak` next to it, then upgrad
 and `uv run alembic upgrade head` use the same location (point the env var at a temp file when experimenting).
 Code reads and writes decks and their versions through `store.repo` (functions take a session; the caller commits).
 Imports and syncs go through `changes`: `sync_target.pick_target` (the deck holding the export's link, else the user
-picks "new deck" or a deck with the same hero), then `sync_stage.stage_sync` (a review, nothing saved; `fmt=` answers a
+picks "new deck" or a deck with the same hero), then `sync_stage.stage_sync` (nothing saved; `changes.deck_edit` stages a deck page edit; `fmt=` answers a
 `FormatNeededError`), then `sync_confirm.confirm_sync` (caller's transaction). `store.repo.delete_deck` deletes a
 deck with everything stored for it; deck ids are never reused (a migration recreating the table keeps its sequence).
 `changes.review.submit_sync` saves a sync at once or as a pending review (`open_review`, `review_apply.apply_review`; the app's deck page shows a pending review and `ui/screens/change_review.py` is its screen).
@@ -214,7 +214,8 @@ It needs the downloaded card data (`scripts/fetch_cards.py`, see Setup) and open
 when one was made); an upgrade error, a database from a newer app or missing card data stops it with a message.
 "Import Deck" in the sidebar is the one way in: its box takes Fabrary's card list txt (pasted with Ctrl+V or as a `.txt`
 file), its decklist registration pdf, or both, 2 MB each at most. The deck page shows the decklist, deck checks, the default
-loadout, the PDF split mode and "Delete deck" (tab "Deck"), a "Tags" tab: role tags, the core lock and rankings with move buttons and tag rename (every edit saves at once), and a "Rules" tab: the general rules list (new, reorder, edit, delete) with the six action forms, and a "Matchups" tab whose "Export PDF" opens the export page (version and layout settings,
+loadout ("Edit deck" changes it and main/sideboard; an open pick of a pending change and a new deck's "About this
+import" box show there too), the PDF split mode and "Delete deck" (tab "Deck"), a "Tags" tab: role tags, the core lock and rankings with move buttons and tag rename (every edit saves at once), and a "Rules" tab: the general rules list (new, reorder, edit, delete) with the six action forms, and a "Matchups" tab whose "Export PDF" opens the export page (version and layout settings,
 generate, then download the PDF). Code layout and gotchas: `src/fab_sideboard_companion/ui/CLAUDE.md`.
 
 ## Credits

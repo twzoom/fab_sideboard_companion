@@ -802,3 +802,37 @@ def test_rerun_names_a_hero_with_two_plans_once(
     session.commit()
     (skipped,) = stage(session, db, deck_id, block("Aggro", *SWAP)).skipped
     assert skipped.heroes == (BRAVO,)
+
+
+AGGRO_TAG = CardKey("@tag:Aggro")
+
+
+def test_import_into_a_target(session: Session, db: CardDatabase) -> None:
+    deck_id = make_deck(session, db)
+    staged = stage(session, db, deck_id, block("Aggro???", *SWAP))
+    (question,) = staged.hero_questions
+    assert (question.preselected, question.target) == ((), AGGRO_TAG)
+    assert AGGRO_TAG in staged.offered_targets
+    with pytest.raises(MatchupImportError, match="heroes or one class or tag"):
+        confirm_matchup_import(
+            session,
+            db,
+            staged,
+            hero_answers={0: HeroAnswer((BRAVO, AGGRO_TAG))},
+            loadout_answers={},
+        )
+    result = confirm_matchup_import(
+        session,
+        db,
+        staged,
+        hero_answers={0: HeroAnswer((AGGRO_TAG,))},
+        loadout_answers={},
+    )
+    session.commit()
+    assert result.created == (PlanKey(AGGRO_TAG),)
+    (rule,) = deck_rules(session, deck_id)
+    assert rule.scope == HeroScope(hero=AGGRO_TAG)
+    again = stage(session, db, deck_id, block("Aggro???", *SWAP), block("aggro", *SWAP))
+    assert [(s.name, s.why) for s in again.skipped] == [("Aggro???", NAME_IMPORTED)]
+    (question,) = again.hero_questions
+    assert question.target is None  # its plan is taken

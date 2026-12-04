@@ -9,8 +9,8 @@ from fab_sideboard_companion.domain.targets import (
     Target,
     TargetKind,
     covers,
-    opponent_tag_vocabulary,
     parse_target,
+    targeted_tags,
 )
 
 WIZARD = Target(TargetKind.CLASS, "wizard")
@@ -61,11 +61,9 @@ def test_covers_classes_essence_and_tags() -> None:
     )
 
 
-def test_vocabulary_includes_tags_without_heroes() -> None:
-    found = opponent_tag_vocabulary(
-        ["tagged"], ["@tag:Aggro", "@class:wizard", "Kano"], ["ruled"]
-    )
-    assert found == {"tagged", "Aggro", "ruled"}
+def test_targeted_tags() -> None:
+    found = targeted_tags(["@tag:Aggro", "@class:wizard", "Kano"])
+    assert found == {"Aggro"}
 
 
 def test_plan_and_rule_scope_take_a_target() -> None:

@@ -105,17 +105,13 @@ def named_by(
     return target.value in classes_talents
 
 
-def opponent_tag_vocabulary(
-    hero_tags: Iterable[str],
-    matchup_names: Iterable[str],
-    condition_tags: Iterable[str],
-) -> frozenset[str]:
-    """Return every opponent tag a deck knows.
+def targeted_tags(matchup_names: Iterable[str]) -> frozenset[str]:
+    """Return the opponent tags the deck's matchups target.
 
-    ``hero_tags`` are the tags on heroes, ``matchup_names`` the opponent names
-    of the deck's matchups (tag targets count) and ``condition_tags`` the tags
-    general rule conditions list. A tag may have no hero.
+    ``matchup_names`` are the opponent names of the matchups. A targeted tag may
+    have no hero; with the tags on heroes it makes up the deck's opponent tags.
     """
     targets = (parse_target(name) for name in matchup_names)
-    targeted = {t.value for t in targets if t is not None and t.kind is TargetKind.TAG}
-    return frozenset(hero_tags) | targeted | frozenset(condition_tags)
+    return frozenset(
+        t.value for t in targets if t is not None and t.kind is TargetKind.TAG
+    )

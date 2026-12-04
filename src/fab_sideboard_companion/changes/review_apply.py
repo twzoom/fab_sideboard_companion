@@ -80,11 +80,7 @@ def apply_review(
 
     """
     review = open_review(session, database, deck_id, today=today)
-    stuck = [
-        r.plan.display(r.plan.hero.name)
-        for r in review.preserved
-        if r.error is not None
-    ]
+    stuck = [str(r.plan) for r in review.preserved if r.error is not None]
     if stuck:
         msg = f"Preserve could not keep the result in: {', '.join(stuck)}"
         raise ReviewIncompleteError(msg)

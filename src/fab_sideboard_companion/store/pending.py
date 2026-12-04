@@ -125,6 +125,17 @@ def _choice_rows(
     return list(session.exec(query).all())
 
 
+def rename_hero(session: Session, deck_id: int, old: str, new: str) -> None:
+    """Move the saved choices of the opponent ``old`` to ``new``; flush."""
+    query = select(PendingChoiceRow).where(
+        PendingChoiceRow.deck_id == deck_id, PendingChoiceRow.hero_name == old
+    )
+    for row in session.exec(query).all():
+        row.hero_name = new
+        session.add(row)
+    session.flush()
+
+
 def set_choice(
     session: Session, deck: Deck, key: PlanKey, cause_ref: str, choice: Choice
 ) -> None:

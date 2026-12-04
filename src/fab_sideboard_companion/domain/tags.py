@@ -365,10 +365,13 @@ class DeckTags:
         pair = (hero, opponent_tag_name(name))
         return replace(self, opponent=self.opponent - {pair})
 
-    def rename_opponent_tag(self, old: str, new: str) -> DeckTags:
+    def rename_opponent_tag(
+        self, old: str, new: str, targeted: frozenset[str] = frozenset()
+    ) -> DeckTags:
         """Return a copy with opponent tag ``old`` renamed to ``new`` on every hero.
 
-        ``new == old`` after trimming returns ``self``.
+        ``targeted`` are the tags the deck's matchups target, which are in use
+        without a hero too. ``new == old`` after trimming returns ``self``.
 
         Raises:
             ValueError: ``old`` is not an opponent tag in use, ``new`` is
@@ -381,12 +384,13 @@ class DeckTags:
             if name in TURN_ORDER_TAGS and new != old:
                 msg = f"{name!r} is a built-in tag and can't be renamed or replaced"
                 raise ValueError(msg)
-        if old not in self.opponent_tag_names:
+        used = self.opponent_tag_names | targeted
+        if old not in used:
             msg = f"{old!r} is not an opponent tag in use"
             raise ValueError(msg)
         if new == old:
             return self
-        if new in self.opponent_tag_names:
+        if new in used:
             msg = f"Opponent tag {new!r} is already in use"
             raise ValueError(msg)
         pairs = frozenset((h, new if n == old else n) for h, n in self.opponent)

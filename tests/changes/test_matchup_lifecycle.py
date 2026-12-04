@@ -16,7 +16,9 @@ from fab_sideboard_companion.changes.card_update import (
 )
 from fab_sideboard_companion.changes.matchup_lifecycle import (
     create_matchups,
+    create_target,
     create_variant,
+    offered_targets,
     skip_suggestion,
 )
 from fab_sideboard_companion.domain.cards import CardKey
@@ -28,6 +30,7 @@ from fab_sideboard_companion.domain.enums import (
     PlanKind,
 )
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
+from fab_sideboard_companion.domain.tags import GO_FIRST
 from fab_sideboard_companion.store import plans, repo, resolution
 from tests.factories import (
     cc_legal_heroes,
@@ -257,3 +260,76 @@ def test_hero_with_only_variants_is_started(session: Session, v1: CardDatabase) 
         create_variant(session, deck, PlanKey(NEW_A), (), v1)
     with pytest.raises(ValueError, match="Not rules"):
         create_variant(session, deck, PlanKey(AURORA), ("nope",), v1)
+
+
+WIZARD = CardKey("@class:wizard")
+AGGRO = CardKey("@tag:aggro")
+
+
+def test_covered_heroes_leave_not_started_and_the_banner(
+    session: Session, v1: CardDatabase
+) -> None:
+    mage = hero(NEW_A, classes=frozenset({"wizard"}))
+    iced = hero(NEW_B, essence=frozenset({"wizard"}))
+    v2 = versioned(v1, "v2", add=(mage, iced))
+    deck = saved(session, v1)
+    apply(session, v2, v1)
+    assert plans.list_notices(session, deck, NoticeKind.SUGGESTED) == [NEW_A, NEW_B]
+    tags = plans.load_tags(session, deck).add_opponent_tag(AURORA, "aggro")
+    plans.save_tags(session, deck, tags)
+    create_target(session, deck, WIZARD, v2)
+    create_target(session, deck, AGGRO, v2)
+
+    open_heroes = {c.key for c in resolution.not_started(session, deck_id(deck), v2)}
+    assert not open_heroes & {AURORA, NEW_A, NEW_B}
+    found = {c.key: by for c, by in resolution.covered(session, deck_id(deck), v2)}
+    assert [t.label for t in found[NEW_B]] == ["Wizard (class)"]
+    assert [t.label for t in found[AURORA]] == ["aggro (tag)"]
+    # A covered hero can still get its own matchup, and leaves the list.
+    assert create_matchups(session, deck, [NEW_A], v2) == (NEW_A,)
+    assert NEW_A not in {
+        c.key for c, _ in resolution.covered(session, deck_id(deck), v2)
+    }
+
+
+def test_new_covered_hero_is_not_suggested(session: Session, v1: CardDatabase) -> None:
+    mage = hero(NEW_A, classes=frozenset({"wizard"}))
+    deck = saved(session, v1)
+    first = versioned(v1, "v2", add=(mage,))
+    apply(session, first, v1)
+    create_target(session, deck, WIZARD, first)
+    other = hero(NEW_B, classes=frozenset({"wizard"}))
+    apply(session, versioned(first, "v3", add=(other,)), v1, first)
+    assert NEW_B not in plans.list_notices(session, deck, NoticeKind.SUGGESTED)
+
+
+def test_create_target_checks_and_variants(session: Session, v1: CardDatabase) -> None:
+    cards = versioned(v1, "v1", add=(hero(NEW_A, classes=frozenset({"wizard"})),))
+    deck = saved(session, cards)
+    for bad in (CardKey("@class:ranger"), CardKey("@tag:nobody"), NEW_A):
+        with pytest.raises(ValueError, match="not a class, talent or opponent tag"):
+            create_target(session, deck, bad, cards)
+    tags = plans.load_tags(session, deck).add_opponent_tag(AURORA, GO_FIRST)
+    plans.save_tags(session, deck, tags)
+    assert GO_FIRST not in {t.value for t in offered_targets(session, deck, cards)}
+    with pytest.raises(ValueError, match="not a hero legal"):
+        create_variant(session, deck, PlanKey(WIZARD, PlanKind.FIRST), [], cards)
+    create_target(session, deck, WIZARD, cards)
+    with pytest.raises(plans.DuplicateMatchupError):
+        create_target(session, deck, WIZARD, cards)
+    create_variant(session, deck, PlanKey(WIZARD, PlanKind.FIRST), [], cards)
+    assert [str(m.key) for m in plans.list_matchups(session, deck)] == [
+        "Wizard (class)",
+        "Wizard (class) — Going first",
+    ]
+
+
+def test_card_update_never_archives_a_target(
+    session: Session, v1: CardDatabase
+) -> None:
+    deck = saved(session, v1, WIZARD)
+    apply(session, versioned(v1, "v2", aurora={"banned": {Format.CC: True}}), v1)
+    matchup = plans.get_matchup(session, deck, PlanKey(WIZARD))
+    assert matchup is not None
+    assert not matchup.archived
+    assert plans.list_notices(session, deck, NoticeKind.ARCHIVED) == []

@@ -4,7 +4,8 @@
 matchups, stacking pair acknowledgments and the app-wide pitch warning
 settings); ``engine.deck_resolution`` resolves them. ``resolve_matchup`` and ``resolve_all`` do both and return each
 matchup's ``MatchupResult``. ``not_started`` lists the heroes legal in the
-deck's format that have no matchup yet.
+deck's format that have no matchup yet and that no class or tag matchup covers;
+``covered`` the covered ones.
 
 Same conventions as ``store/repo.py``: the ``Session`` comes first; nothing is
 written or committed. ``cards`` is the ``CardDatabase`` of the deck's
@@ -25,6 +26,7 @@ from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.flags import FlagSet
 from fab_sideboard_companion.domain.loadout import DerivedLoadout, derive_default
 from fab_sideboard_companion.engine import deck_resolution
+from fab_sideboard_companion.engine.matching import covering_targets
 from fab_sideboard_companion.formats.validate import validate_deck
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.models import decode_choice
@@ -42,6 +44,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
     from fab_sideboard_companion.domain.tags import DeckTags
+    from fab_sideboard_companion.domain.targets import Target
     from fab_sideboard_companion.store.models import Deck
 
 
@@ -185,13 +188,36 @@ def not_started(session: Session, deck_id: int, cards: CardDatabase) -> list[Car
     """Return the heroes legal in the deck's format without a matchup, by key.
 
     Every hero with a matchup is left out, whatever its status; a matchup
-    whose hero is no longer legal adds nothing.
+    whose hero is no longer legal adds nothing. So is every hero a class,
+    talent or tag matchup covers (``covered``).
 
     Raises:
         ValueError: ``cards`` is another card data version than the deck's.
         DeckNotFoundError: no deck has ``deck_id``.
 
     """
+    return [card for card, by in _without_matchup(session, deck_id, cards) if not by]
+
+
+def covered(
+    session: Session, deck_id: int, cards: CardDatabase
+) -> list[tuple[Card, tuple[Target, ...]]]:
+    """Return the heroes without a matchup that a target matchup covers, by key.
+
+    Each comes with the targets covering it. Raises like ``not_started``.
+    """
+    return [(card, by) for card, by in _without_matchup(session, deck_id, cards) if by]
+
+
+def _without_matchup(
+    session: Session, deck_id: int, cards: CardDatabase
+) -> list[tuple[Card, tuple[Target, ...]]]:
     deck = _load_deck(session, deck_id, cards)
-    taken = {matchup.hero for matchup in plans.list_matchups(session, deck)}
-    return [card for card in cards.heroes(deck.format) if card.key not in taken]
+    matchups = plans.list_matchups(session, deck)
+    taken = {matchup.hero for matchup in matchups}
+    tags = plans.load_tags(session, deck)
+    return [
+        (card, covering_targets(matchups, tags, card))
+        for card in cards.heroes(deck.format)
+        if card.key not in taken
+    ]

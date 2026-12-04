@@ -55,9 +55,21 @@ REFERENCES = {
 # What this project's rules must keep saying, by section.
 RULES = {
     "Spec": ("docs/spec.md", "docs/README.md"),
-    "Plan review": ("domain rules", "DB schema", "public APIs", "importers"),
+    "Plan review": (
+        "domain rules",
+        "DB schema",
+        "public APIs",
+        "importers",
+        "card data",
+        "more than",
+    ),
     "Privacy": ("deck links", "PDF exports", "redacted fixtures", "database"),
-    "Issues": ("format", "deck (redacted)", "real PDF exports"),
+    "Issues": (
+        "format",
+        "deck (redacted)",
+        "small printed-layout changes",
+        "real PDF exports",
+    ),
     "Worktree": ("card data", "--all-extras"),
     "Agent check": (
         "domain/icon_art/",
@@ -103,7 +115,9 @@ def test_no_project_words(name: str) -> None:
     assert [word for word in PROJECT_WORDS if word in text] == []
 
 
-@pytest.mark.parametrize("name", [ISSUE_WORK, ISSUE_CREATION, PR_CREATION, REVIEWER])
+@pytest.mark.parametrize(
+    "name", [*(text for text in TEXTS if text.endswith("/SKILL.md")), REVIEWER]
+)
 def test_reads_workflow_md(name: str) -> None:
     assert "`.claude/workflow.md`, the project's own rules" in _flat(_read(name))
 

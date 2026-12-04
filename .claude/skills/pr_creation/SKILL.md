@@ -82,9 +82,12 @@ git fetch origin
 git worktree add .claude/worktrees/<n> -b issue/<n>-<slug> origin/<parent branch>
 ```
 
-then do what `start` would (`[worktree]` of `.claude/workflow.toml`: `copy`, `setup`, then `uv sync` with its `sync`
-arguments, without the key with every extra) and what `workflow.md` "Stacked PR" adds, and run
-`pr_flow status <n> in-progress`. Open it by hand after `pr_flow test <n>` (`ship` opens against `main`):
+then do what `start` would, from `[worktree]` of `.claude/workflow.toml`, each step once and without `cd`:
+copy the `copy` paths from the main checkout into the worktree; run each `setup` command in the worktree
+(`uv --directory .claude/worktrees/<n> run ...`), with `{root}` (main checkout) and `{worktree}` filled in as absolute
+paths; then `uv --directory .claude/worktrees/<n> sync` with the `sync` arguments (without the key: every extra).
+`workflow.md` "Stacked PR" says what this means here. Run `pr_flow status <n> in-progress`. Open it by hand after
+`pr_flow test <n>` (`ship` opens against `main`):
 
 ```
 git push -u origin issue/<n>-<slug>

@@ -8,9 +8,9 @@ FaB Sideboard Companion: a companion tool for Flesh and Blood decks built on Fab
 
 One GitHub issue, worktree, PR and session per issue (`/clear` in between): `/issue-work`, then `/pr-creation`. Fresh
 `reviewer`s review plans and branches; plans, reviews and mockups live in `.claude/plans/` and `.claude/mockups/`
-(local only). Their project rules: `.claude/workflow.md`. Issues are labeled `merge:auto` (`pr_flow.py ship`
+(local only). Workflow rules: `.claude/workflow.md`. Issues are labeled `merge:auto` (`pr_flow.py ship`
 squash-merges after the local full suite; UI/PDF changes also need a `pr_flow.py checked` record, else relabeled) or
-`merge:manual` (the owner merges). `pr_flow.py sweep` reports merged PRs' CI.
+`merge:manual` (the owner merges). `pr_flow.py sweep` reports new merges' CI.
 
 ## Rules
 

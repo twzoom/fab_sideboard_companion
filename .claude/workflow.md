@@ -45,8 +45,8 @@ and `domain/icon_art/`. A change to what is printed is a visible change.
 
 ## Stacked PR
 
-The hand-made worktree needs the card data: copy `data/cards/VERSION` and the folder it names into its
-`data/cards/`, then run `uv --directory .claude/worktrees/<n> sync --all-extras`.
+Here the worktree steps mean: the `setup` command copies the card data (`data/cards/VERSION` and the folder it names)
+into the worktree's `data/cards/`, then `uv --directory .claude/worktrees/<n> sync --all-extras`.
 
 ## Review checks
 

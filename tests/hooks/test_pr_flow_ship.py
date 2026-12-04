@@ -5,7 +5,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.hooks.test_pr_flow import HEAD, PR_URL, make_worktree, pr_flow
+from tests.hooks.test_pr_flow import (
+    HEAD,
+    PR_URL,
+    make_worktree,
+    pr_flow,
+    use_project_config,
+)
 from tests.hooks.test_pr_flow_merge import BRANCH, Fake, pr_json, write_check_record
 
 if TYPE_CHECKING:
@@ -14,7 +20,7 @@ if TYPE_CHECKING:
 
 NEW_HEAD = "f" * 40
 SHIP = ("ship", "7", "--body", "body.md")
-REVIEW = "#7: review app at http://localhost:1234 (fresh test database)"
+REVIEW = "#7: review app at http://localhost:1234"
 UI_DIFF = "src/fab_sideboard_companion/ui/app.py\n"
 # Not the bare tool name: pytest's own tmp folder, part of the git calls, contains it.
 SUITE = "pytest -m"
@@ -24,6 +30,7 @@ SUITE = "pytest -m"
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     make_worktree(tmp_path)
     (tmp_path / "gitdir").mkdir()
+    use_project_config(tmp_path)
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
     monkeypatch.setattr(pr_flow.time, "sleep", lambda _seconds: None)
     monkeypatch.setattr(pr_flow, "cmd_review", lambda _root, _number: REVIEW)
@@ -66,7 +73,7 @@ def run_cmd(
 
 
 def record_suite(root: Path, head: str = HEAD) -> None:
-    (root / "gitdir" / "fab-full-suite-ok").write_text(head, encoding="utf-8")
+    (root / "gitdir" / "pr-flow-full-suite-ok").write_text(head, encoding="utf-8")
 
 
 def call_index(fake: Fake, text: str) -> int:
@@ -211,7 +218,7 @@ def test_merge_visible_flag_writes_marker(
 ) -> None:
     record_suite(root)
     assert run_cmd("merge", "7", "--visible")[0] == 1
-    assert (root / "gitdir" / "fab-ui-check-visible").is_file()
+    assert (root / "gitdir" / "pr-flow-ui-check-visible").is_file()
     assert not fake.ran("gh pr merge")
 
 
@@ -220,7 +227,7 @@ def test_visible_marker_written_when_ship_fails_early(
 ) -> None:
     fake.on(SUITE, rc=1)
     assert run_cmd(*SHIP, "--visible")[0] == 1
-    assert (root / "gitdir" / "fab-ui-check-visible").is_file()
+    assert (root / "gitdir" / "pr-flow-ui-check-visible").is_file()
 
 
 def test_ship_waits_for_pr_head(
@@ -256,4 +263,59 @@ def test_ship_refuses_dirty_worktree(
     assert code == 1
     assert "dirty" in lines[0]
     assert not fake.ran(SUITE)
+    assert not fake.ran("push")
+
+
+def no_visible(root: Path) -> None:
+    """Configure a project without `[visible]`: no UI check, no review app."""
+    (root / ".claude" / "workflow.toml").write_text("[test]\n", encoding="utf-8")
+
+
+def test_no_visible_section_never_needs_the_check(root: Path, fake: Fake) -> None:
+    no_visible(root)
+    fake.on("diff --name-only", out=UI_DIFF)
+    wt = root / ".claude" / "worktrees" / "7"
+    (root / "gitdir" / "pr-flow-ui-check-visible").write_text("", encoding="utf-8")
+    assert not pr_flow.ui_check_needed(root, wt, HEAD, visible=True)
+    assert not fake.ran("diff")
+
+
+def test_ship_auto_without_visible_merges_ui_paths(
+    root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, list[str]]]
+) -> None:
+    no_visible(root)
+    fake.on("diff --name-only", out=UI_DIFF)
+    code, _lines = run_cmd(*SHIP)
+    assert code == 0
+    assert fake.ran("gh pr merge")
+
+
+def test_ship_manual_without_visible_starts_no_app(
+    root: Path,
+    fake: Fake,
+    run_cmd: Callable[..., tuple[int, list[str]]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    no_visible(root)
+    monkeypatch.setattr(pr_flow, "cmd_review", pytest.fail)
+    fake.on("gh issue view", out="FEATURE: A thing\nmerge:manual\n")
+    code, lines = run_cmd(*SHIP)
+    assert code == 0
+    assert lines[-1] == f"{PR_URL} #7: no review app configured"
+
+
+@pytest.mark.parametrize("command", [SHIP, ("merge", "7")])
+def test_visible_flag_without_visible_section_fails(
+    root: Path,
+    fake: Fake,
+    run_cmd: Callable[..., tuple[int, list[str]]],
+    command: tuple[str, ...],
+) -> None:
+    no_visible(root)
+    code, lines = run_cmd(*command, "--visible")
+    assert code == 1
+    assert lines == [
+        "config failed: --visible needs a [visible] section in .claude/workflow.toml"
+    ]
+    assert not (root / "gitdir" / "pr-flow-ui-check-visible").exists()
     assert not fake.ran("push")

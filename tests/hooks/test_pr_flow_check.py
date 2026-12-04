@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.hooks.test_pr_flow import HEAD, make_worktree, pr_flow
+from tests.hooks.test_pr_flow import HEAD, make_worktree, pr_flow, use_project_config
 from tests.hooks.test_pr_flow_merge import Fake
 from tests.hooks.test_pr_flow_review import PID, PORT, FakeProcess
 
@@ -23,6 +23,7 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (wt / "scripts").mkdir()
     (wt / "scripts" / "ui_screenshots.py").write_text("", encoding="utf-8")
     (tmp_path / "gitdir").mkdir()
+    use_project_config(tmp_path)
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
     monkeypatch.setattr(pr_flow.time, "sleep", lambda _seconds: None)
     return tmp_path
@@ -68,7 +69,7 @@ def app_record(root: Path) -> Path:
 
 
 def record_file(root: Path) -> Path:
-    return root / "gitdir" / "fab-ui-check-ok"
+    return root / "gitdir" / "pr-flow-ui-check-ok"
 
 
 def test_check_runs_screenshots_and_stops_app(
@@ -235,3 +236,27 @@ def test_ui_check_record_for_given_head(
     run_cmd("checked", "7", "--note", "ok")
     assert pr_flow.ui_check_record(wt, HEAD) == {"head": HEAD, "note": "ok"}
     assert pr_flow.ui_check_record(wt, NEW_HEAD) is None
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("", "check needs a [visible] section in .claude/workflow.toml"),
+        (
+            '[visible]\napp = ["x"]\n',
+            "check needs [visible] screenshots in .claude/workflow.toml",
+        ),
+    ],
+)
+def test_check_without_screenshot_script_fails(
+    root: Path,
+    fake: Fake,
+    killed: list[int],
+    run_cmd: Callable[..., tuple[int, str]],
+    case: tuple[str, str],
+) -> None:
+    config, error = case
+    (root / ".claude" / "workflow.toml").write_text(config, encoding="utf-8")
+    assert run_cmd(*check_args(root)) == (1, f"config failed: {error}")
+    assert killed == []
+    assert not fake.ran(SHOTS)

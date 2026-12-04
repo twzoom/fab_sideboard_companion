@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.hooks.test_pr_flow import HEAD, make_worktree, pr_flow
+from tests.hooks.test_pr_flow import HEAD, make_worktree, pr_flow, use_project_config
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -78,7 +78,8 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (tmp_path / ".claude" / "plans").mkdir()
     (tmp_path / ".claude" / "plans" / "7-1.md").write_text("plan", encoding="utf-8")
     (tmp_path / "gitdir").mkdir()
-    (tmp_path / "gitdir" / "fab-full-suite-ok").write_text(HEAD, encoding="utf-8")
+    (tmp_path / "gitdir" / "pr-flow-full-suite-ok").write_text(HEAD, encoding="utf-8")
+    use_project_config(tmp_path)
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
     monkeypatch.setattr(pr_flow.time, "sleep", lambda _seconds: None)
     return tmp_path
@@ -125,7 +126,7 @@ def test_merge_refuses_manual_label(
 def test_merge_refuses_stale_suite_record(
     root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
-    (root / "gitdir" / "fab-full-suite-ok").write_text("old", encoding="utf-8")
+    (root / "gitdir" / "pr-flow-full-suite-ok").write_text("old", encoding="utf-8")
     code, message = run_cmd("merge", "7")
     assert code == 1
     assert "run test first" in message
@@ -140,7 +141,7 @@ UI_DIFF = (
 
 def write_check_record(root: Path, head: str) -> None:
     record = json.dumps({"head": head, "note": "ok"})
-    (root / "gitdir" / "fab-ui-check-ok").write_text(record, encoding="utf-8")
+    (root / "gitdir" / "pr-flow-ui-check-ok").write_text(record, encoding="utf-8")
 
 
 def assert_refused_for_ui_check(fake: Fake, result: tuple[int, str]) -> None:
@@ -401,7 +402,7 @@ def test_cleanup_fails_before_removing_the_branch(
 ) -> None:
     step, intact = case
 
-    def refuse(_wt: Path) -> None:
+    def refuse(_wt: Path, *_programs: object) -> None:
         text = f"{step} refused"
         raise pr_flow.removal.RemovalError(text)
 
@@ -423,14 +424,21 @@ def test_cleanup_stops_and_probes_before_removing_an_intact_worktree(
     run_cmd: Callable[..., tuple[int, str]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    for step in ("stop_processes", "probe_free"):
-        monkeypatch.setattr(
-            pr_flow.removal, step, lambda _wt, name=step: fake.calls.append(name)
-        )
+    programs: list[object] = []
+
+    def stop(_wt: Path, names: object) -> None:
+        programs.append(names)
+        fake.calls.append("stop_processes")
+
+    monkeypatch.setattr(pr_flow.removal, "stop_processes", stop)
+    monkeypatch.setattr(
+        pr_flow.removal, "probe_free", lambda _wt: fake.calls.append("probe_free")
+    )
     fake.on("gh pr list", out=pr_json("MERGED"))
     assert run_cmd("cleanup", "7")[0] == 0
     remove = next(i for i, call in enumerate(fake.calls) if "worktree remove" in call)
     assert fake.calls.index("stop_processes") < fake.calls.index("probe_free") < remove
+    assert programs == [("streamlit",)]  # the configured review app
 
 
 def test_cleanup_prunes_when_the_folder_is_gone(

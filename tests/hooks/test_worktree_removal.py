@@ -190,7 +190,36 @@ def proc(pid: int, parent: int, exe: str, command: str, created: int = 0) -> obj
 )
 def test_worktree_processes_selects_what_runs_from_it(exe: str, command: str) -> None:
     process = proc(10, 1, exe, command)
-    assert removal.worktree_processes([process], WT) == [process]
+    assert removal.worktree_processes([process], WT, ("streamlit",)) == [process]
+
+
+@pytest.mark.parametrize(
+    ("programs", "found"),
+    [((), False), (("streamlit",), True), (("streamlit.exe",), True), (("x",), False)],
+)
+def test_worktree_processes_finds_only_the_configured_app_program(
+    programs: tuple[str, ...], *, found: bool
+) -> None:
+    process = proc(
+        10, 1, BASE_PYTHON, "python -m streamlit run C:/repo/.claude/worktrees/4/a.py"
+    )
+    assert removal.worktree_processes([process], WT, programs) == (
+        [process] if found else []
+    )
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "streamlit run C:/repo/.claude/worktrees/43/a.py",
+        "streamlit run C:/elsewhere/a.py",
+        "streamlit",
+        "edit C:/repo/.claude/worktrees/4/a.py streamlit",
+    ],
+)
+def test_worktree_processes_needs_the_program_then_a_path_inside(command: str) -> None:
+    process = proc(10, 1, BASE_PYTHON, command)
+    assert removal.worktree_processes([process], WT, ("streamlit",)) == []
 
 
 @pytest.mark.parametrize(

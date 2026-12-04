@@ -3,15 +3,17 @@
 Commands: `start`, `test`, `check`, `checked`, `status`, `relabel`, `open`, `ship`, `review`, `stop`, `merge`,
 `cleanup` and `sweep`.
 
-Run from the main checkout: `uv run --no-project .claude/scripts/pr_flow.py <cmd> <issue number> ...`.
+Run from the main checkout: `uv run --no-project .claude/scripts/pr_flow.py <cmd> <issue number> ...`; the script
+may live anywhere, the project is the git repository of the current folder. What differs between projects (worktree
+setup, the full suite's environment, the UI check) comes from its `.claude/workflow.toml` (`workflow_config.py`).
 The worktree is `.claude/worktrees/<n>`; the branch is the single local `issue/<n>-*` branch.
 Success prints one line (`sweep`: one per issue; `ship`: the full-suite line, then its result) and exits 0;
 failure prints one line naming the step and the tool's error, exit 1.
 
 `ship` runs the full suite (unless recorded for the head), pushes and opens the PR, then merges a `merge:auto` PR or
-starts the review app for `merge:manual`. `ship` and `merge` merge a PR that needs the agent UI check only with a
-`checked` record for its head: it is needed for changes to the UI, PDF, theme or icon files, and, once `--visible`
-was passed, for every later head. `ship` stopping for that check says so and exits 3.
+starts the review app (if configured) for `merge:manual`. `ship` and `merge` merge a PR that needs the agent UI check
+only with a `checked` record for its head: it is needed for changes under the `[visible] paths`, and, once
+`--visible` was passed, for every later head. `ship` stopping for that check says so and exits 3.
 
 `merge` does not wait for CI (no check is required to merge; the local full suite covers more than CI, which
 can't fetch the card data). CI runs on the PR only, not on `main`. `sweep` reports the CI result of the PRs merged since
@@ -41,21 +43,16 @@ from typing import TYPE_CHECKING, Any, NoReturn, TextIO
 # The tests load this file by path, so its folder is not on the path by itself.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import workflow_config
 import worktree_removal as removal
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-RECORD = "fab-full-suite-ok"
-UI_RECORD = "fab-ui-check-ok"
-UI_VISIBLE = "fab-ui-check-visible"  # marker: `--visible` was passed once
-UI_PREFIXES = (
-    "src/fab_sideboard_companion/ui/",
-    "src/fab_sideboard_companion/pdf/",
-    "src/fab_sideboard_companion/domain/icon_art/",
-    ".streamlit/",
-)
-UI_FILES = ("src/fab_sideboard_companion/domain/icons.py",)
+RECORD = "pr-flow-full-suite-ok"
+UI_RECORD = "pr-flow-ui-check-ok"
+UI_VISIBLE = "pr-flow-ui-check-visible"  # marker: `--visible` was passed once
+CONFIG_TEXT = workflow_config.CONFIG.as_posix()
 NEEDS_CHECK_EXIT = 3  # not 1 (failure) or 2 (usage errors)
 PR_HEAD_WAIT = 30  # seconds for GitHub to show a pushed commit on the PR
 PR_HEAD_POLL = 2
@@ -73,7 +70,6 @@ STATUSES = {
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 SHA_PREFIX = re.compile(r"[0-9a-f]{7,40}")
 SCREENSHOT = re.compile(r"\d{2,}-[a-z0-9_-]+\.png")  # not error.png
-SCREENSHOT_SCRIPT = Path("scripts", "ui_screenshots.py")
 APP_START_WAIT = 90  # seconds for the review app to accept connections
 APP_START_POLL = 1
 SHOWN_CHANGES = 5  # changed files of a half-removed worktree named in a message
@@ -222,16 +218,60 @@ def head_sha(wt: Path) -> str:
     ).strip()
 
 
-def card_data_version(root: Path) -> str:
-    """Return the main checkout's card data version; fail when the data is not there."""
-    version_file = root / "data" / "cards" / "VERSION"
-    if not version_file.is_file():
-        fail("card data", f"{version_file} does not exist: run scripts/fetch_cards.py")
-    version = version_file.read_text(encoding="utf-8").strip()
-    folder = version_file.parent / version
-    if not version or not folder.is_dir():
-        fail("card data", f"{folder} named by VERSION is not a card data folder")
-    return version
+def load_config(root: Path) -> workflow_config.Config:
+    """Return the project's workflow settings; fail with one line naming a wrong key."""
+    try:
+        return workflow_config.load(root)
+    except workflow_config.ConfigError as error:
+        fail("config", str(error))
+
+
+def visible_config(root: Path, why: str) -> workflow_config.Visible:
+    """Return the `[visible]` settings; fail saying `why` they are needed when missing."""
+    visible = load_config(root).visible
+    if visible is None:
+        fail("config", f"{why} needs a [visible] section in {CONFIG_TEXT}")
+    return visible
+
+
+def copy_from_main(root: Path, wt: Path, paths: tuple[str, ...]) -> None:
+    """Copy the configured files and folders of the main checkout into the worktree."""
+    for path in paths:
+        source, target = root / path, wt / path
+        try:
+            if source.is_dir():
+                shutil.copytree(source, target, dirs_exist_ok=True)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target)
+        except OSError as error:
+            fail("copy", f"{path}: {' '.join(str(error).split())}")
+
+
+def set_up(root: Path, wt: Path, settings: workflow_config.Worktree) -> list[str]:
+    """Copy and run the setup commands in a new worktree; return their last lines."""
+    copy_from_main(root, wt, settings.copy)
+    notes = []
+    for command in settings.setup:
+        args = workflow_config.substitute(command, root=str(root), worktree=str(wt))
+        lines = run("setup", args, cwd=wt).strip().splitlines()
+        if lines:
+            notes.append(lines[-1].strip())
+    return notes
+
+
+def remove_new_worktree(root: Path, wt: Path, branch: str) -> str:
+    """Remove a worktree `start` has just created, and its branch; say what happened."""
+    for args in (
+        ["git", "-C", str(root), "worktree", "remove", "--force", str(wt)],
+        ["git", "-C", str(root), "branch", "-D", branch],
+    ):
+        result = run_raw(args)
+        if result.returncode != 0:
+            lines = (result.stderr or result.stdout).strip().splitlines()
+            detail = lines[-1] if lines else f"exit {result.returncode}"
+            return f"could not remove the new worktree and branch: {detail}"
+    return "the new worktree and branch were removed"
 
 
 def cmd_status(root: Path, number: int, status: str) -> str:
@@ -262,16 +302,19 @@ def try_status(root: Path, number: int, status: str) -> None:
 
 
 def cmd_start(root: Path, number: int, slug: str) -> str:
-    """Create the issue's worktree from origin/main, with card data and all extras."""
+    """Create the issue's worktree from origin/main, set it up as configured and sync it."""
     if not SLUG.fullmatch(slug):
         fail("slug", f"{slug!r} must match {SLUG.pattern}")
-    wt = root / ".claude" / "worktrees" / str(number)
+    settings = load_config(root).worktree
+    wt = worktree_path(root, number)
     if wt.exists():
         fail("start", f"{wt} already exists")
     branches = issue_branches(root, number)
     if branches:
         fail("start", f"branch {branches[0]} already exists")
-    version = card_data_version(root)
+    for path in settings.copy:
+        if not (root / path).exists():
+            fail("copy", f"{root / path} does not exist")
     branch = f"issue/{number}-{slug}"
     run("git fetch", ["git", "-C", str(root), "fetch", "origin"])
     run(
@@ -281,25 +324,22 @@ def cmd_start(root: Path, number: int, slug: str) -> str:
             *("-b", branch, "origin/main"),
         ],
     )
-    source = root / "data" / "cards"
-    target = wt / "data" / "cards"
     try:
-        shutil.copytree(source / version, target / version)
-        shutil.copy2(source / "VERSION", target / "VERSION")
-    except OSError as error:
-        fail("copy card data", " ".join(str(error).split()))
-    run("uv sync", ["uv", "--directory", str(wt), "sync", "--all-extras"])
+        notes = set_up(root, wt, settings)
+    except FlowError as error:
+        message = f"{error}; {remove_new_worktree(root, wt, branch)}"
+        raise FlowError(message) from error
+    run("uv sync", ["uv", "--directory", str(wt), "sync", *settings.sync])
     try_status(root, number, "in-progress")
-    return (
-        f"#{number}: worktree .claude/worktrees/{number} on {branch} "
-        f"at {head_sha(wt)[:8]}, card data {version}"
-    )
+    line = f"#{number}: worktree .claude/worktrees/{number} on {branch} at {head_sha(wt)[:8]}"
+    return ", ".join([line, *notes])
 
 
 def cmd_test(root: Path, number: int) -> str:
     """Run the full suite in parallel in the worktree; record the head SHA on success."""
     wt = worktree(root, number)
     require_clean(wt)
+    env = load_config(root).test_env
     record = record_path(wt)
     record.unlink(missing_ok=True)
     head = head_sha(wt)
@@ -309,7 +349,7 @@ def cmd_test(root: Path, number: int) -> str:
             *("uv", "run", "--directory", str(wt), "pytest"),
             *("-m", "slow or not slow", "-n", "auto", "-q"),
         ],
-        env={"FAB_REQUIRE_CARD_DATA": "1"},
+        env=env,
         prefer_stdout=True,
     )
     record.write_text(head, encoding="utf-8")
@@ -445,13 +485,17 @@ def cmd_relabel(root: Path, number: int) -> str:
     return f"#{number}: issue and PR #{pr['number']} relabeled merge:manual"
 
 
-def mark_visible(wt: Path) -> None:
+def mark_visible(root: Path, wt: Path) -> None:
     """Require the UI check for this worktree from now on, whatever its head."""
+    visible_config(root, "--visible")
     record_path(wt, UI_VISIBLE).write_text("", encoding="utf-8")
 
 
 def ui_check_needed(root: Path, wt: Path, head: str, *, visible: bool) -> bool:
     """Return whether merging `head` needs the UI check: a visible change or a UI path."""
+    settings = load_config(root).visible
+    if settings is None:
+        return False
     if visible or record_path(wt, UI_VISIBLE).is_file():
         return True
     # --no-renames: a file moved out of a UI folder lists its old path too.
@@ -462,16 +506,14 @@ def ui_check_needed(root: Path, wt: Path, head: str, *, visible: bool) -> bool:
             *("--name-only", "--no-renames", f"origin/main...{head}"),
         ],
     )
-    return any(
-        path.startswith(UI_PREFIXES) or path in UI_FILES for path in out.splitlines()
-    )
+    return any(settings.matches(path) for path in out.splitlines())
 
 
 def cmd_merge(root: Path, number: int, *, visible: bool = False) -> str:
     """Squash-merge a `merge:auto` PR once the gates pass, then clean up."""
     wt = worktree(root, number)
     if visible:
-        mark_visible(wt)
+        mark_visible(root, wt)
     pr = find_pr(root, find_branch(root, number))
     num, head = pr["number"], pr["headRefOid"]
     if pr["state"] != "OPEN":
@@ -560,22 +602,19 @@ def port_open(port: int) -> bool:
 
 
 def cmd_review(root: Path, number: int) -> str:
-    """Start the worktree's app on a fresh test database and return its link."""
+    """Start the worktree's review app (`[visible] app`) and return its link."""
     wt = worktree(root, number)
+    app = visible_config(root, "the review app").app
+    if not app:
+        fail("config", f"the review app needs [visible] app in {CONFIG_TEXT}")
     stop_app(root, number)
     port = free_port()
     record = app_file(root, number)
     record.parent.mkdir(parents=True, exist_ok=True)
-    app = wt / "src" / "fab_sideboard_companion" / "ui" / "app.py"
     command = [
-        "uv", "run", "--directory", str(wt), "--extra", "ui",
-        "streamlit", "run", str(app),
-        "--server.port", str(port),
-        "--server.address", "127.0.0.1",
-        "--server.headless", "true",
-        "--browser.gatherUsageStats", "false",
-        "--", "--test-db",
-    ]  # fmt: skip
+        *("uv", "run", "--directory", str(wt)),
+        *workflow_config.substitute(app, worktree=str(wt), port=str(port)),
+    ]
     flags = 0
     if sys.platform == "win32":
         # A hidden console the whole tree shares: with DETACHED_PROCESS `uv` has none,
@@ -600,7 +639,7 @@ def cmd_review(root: Path, number: int) -> str:
                 f"no answer on port {port}; see {record.with_suffix('.log')}",
             )
         time.sleep(APP_START_POLL)
-    return f"#{number}: review app at http://localhost:{port} (fresh test database)"
+    return f"#{number}: review app at http://localhost:{port}"
 
 
 def cmd_stop(root: Path, number: int) -> str:
@@ -613,14 +652,17 @@ def cmd_stop(root: Path, number: int) -> str:
 def cmd_check(root: Path, number: int, steps: str, out: str) -> str:
     """Start the app, take the screenshots of the step file and always stop the app."""
     wt = worktree(root, number)
+    script = visible_config(root, "check").screenshots
+    if not script:
+        fail("config", f"check needs [visible] screenshots in {CONFIG_TEXT}")
     require_clean(wt)
     head = head_sha(wt)
     out_dir = Path(out).resolve()
     # A branch from before the screenshot script uses the main checkout's.
-    checkout = wt if (wt / SCREENSHOT_SCRIPT).is_file() else root
+    checkout = wt if (wt / script).is_file() else root
     command = [
         *("uv", "--directory", str(checkout), "run", "python"),
-        *(SCREENSHOT_SCRIPT.as_posix(), "run", "--issue", str(number)),
+        *(script, "run", "--issue", str(number)),
         *("--steps", str(Path(steps).resolve()), "--out", str(out_dir)),
     ]
     try:
@@ -686,7 +728,7 @@ def cmd_ship(root: Path, number: int, body: str, *, visible: bool = False) -> st
     """Test, push and open the PR, then merge it (auto) or start the review app (manual)."""
     wt = worktree(root, number)
     if visible:
-        mark_visible(wt)
+        mark_visible(root, wt)
     require_clean(wt)
     label = merge_label(number, issue_info(root, number)[1])
     head = head_sha(wt)
@@ -699,6 +741,9 @@ def cmd_ship(root: Path, number: int, body: str, *, visible: bool = False) -> st
     url = cmd_open(root, number, body)
     wait_for_pr_head(root, find_branch(root, number), head)
     if label == "merge:manual":
+        settings = load_config(root).visible
+        if settings is None or not settings.app:
+            return f"{url} #{number}: no review app configured"
         return f"{url} {cmd_review(root, number)}"
     try:
         merged = cmd_merge(root, number, visible=visible)
@@ -709,6 +754,12 @@ def cmd_ship(root: Path, number: int, body: str, *, visible: bool = False) -> st
         )
         raise ShipStoppedError(message) from error
     return f"{url} {merged}"
+
+
+def app_programs(root: Path) -> tuple[str, ...]:
+    """Name the review app's program, whose leftover processes block a removal."""
+    settings = load_config(root).visible
+    return settings.app[:1] if settings is not None else ()
 
 
 def remove_worktree(root: Path, wt: Path, branch: str) -> None:
@@ -725,7 +776,7 @@ def remove_worktree(root: Path, wt: Path, branch: str) -> None:
         require_clean(wt)
     else:
         require_unchanged_leftover(root, wt, branch)
-    removal.stop_processes(wt)
+    removal.stop_processes(wt, app_programs(root))
     removal.probe_free(wt)
     if not intact:
         try:
@@ -926,7 +977,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Scripted PR flow for issue branches.")
     sub = parser.add_subparsers(dest="cmd", required=True)
     helps = {
-        "start": "create the worktree and branch from origin/main, with card data and extras",
+        "start": "create the worktree and branch from origin/main, set it up and sync it",
         "test": "run the full suite in the worktree and record the head SHA",
         "check": "start the app, take the screenshots of a step file and stop the app",
         "checked": "record that the agent UI/PDF check was done at the current head",

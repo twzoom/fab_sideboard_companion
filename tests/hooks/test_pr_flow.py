@@ -1,7 +1,10 @@
 """Tests for the scripted PR flow (git, gh and uv are stubbed)."""
 
 import importlib.util
+import os
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -17,6 +20,7 @@ assert _spec.loader is not None
 pr_flow = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(pr_flow)
 
+PROJECT_CONFIG = Path(__file__).parents[2] / ".claude" / "workflow.toml"
 HEAD = "abc12345" * 5
 PR_URL = "https://github.com/example/repo/pull/7"
 
@@ -81,10 +85,18 @@ def make_worktree(root: Path, number: int = 7) -> Path:
     return wt
 
 
+def use_project_config(root: Path) -> None:
+    """Give a test root this project's `.claude/workflow.toml`: the behavior before #156."""
+    target = root / ".claude" / "workflow.toml"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(PROJECT_CONFIG.read_bytes())
+
+
 @pytest.fixture
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     make_worktree(tmp_path)
     (tmp_path / "gitdir").mkdir()
+    use_project_config(tmp_path)
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
     return tmp_path
 
@@ -106,7 +118,9 @@ def install(monkeypatch: pytest.MonkeyPatch, root: Path) -> Callable[..., Stub]:
 def test_test_records_head_on_pass(root: Path, install: Callable[..., Stub]) -> None:
     stub = install()
     assert pr_flow.main(["test", "7"]) == 0
-    assert (root / "gitdir" / "fab-full-suite-ok").read_text(encoding="utf-8") == HEAD
+    assert (root / "gitdir" / "pr-flow-full-suite-ok").read_text(
+        encoding="utf-8"
+    ) == HEAD
     suite = next(i for i, c in enumerate(stub.calls) if "pytest" in c)
     env = stub.envs[suite]
     assert env is not None
@@ -129,7 +143,7 @@ def test_test_runs_full_suite_in_parallel(
 def test_test_no_record_on_fail(
     root: Path, install: Callable[..., Stub], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    record = root / "gitdir" / "fab-full-suite-ok"
+    record = root / "gitdir" / "pr-flow-full-suite-ok"
     record.write_text("old", encoding="utf-8")
     install(suite_rc=1)
     assert pr_flow.main(["test", "7"]) == 1
@@ -141,7 +155,7 @@ def test_test_refuses_dirty_worktree(root: Path, install: Callable[..., Stub]) -
     stub = install(dirty=True)
     assert pr_flow.main(["test", "7"]) == 1
     assert not any("pytest" in c for c in stub.calls)
-    assert not (root / "gitdir" / "fab-full-suite-ok").exists()
+    assert not (root / "gitdir" / "pr-flow-full-suite-ok").exists()
 
 
 def test_open_pushes_and_labels(
@@ -222,3 +236,37 @@ def test_project_root_from_common_dir(
     common = tmp_path / "main" / ".git"
     monkeypatch.setattr(pr_flow, "run", lambda _step, _args, **_: f"{common}\n")
     assert pr_flow.project_root() == common.parent
+
+
+def test_pr_flow_runs_from_outside_the_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The scripts elsewhere (a plugin cache); the project and its config come from the cwd."""
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    tools = tmp_path / "plugin"
+    tools.mkdir()
+    for name in ("pr_flow.py", "worktree_removal.py", "workflow_config.py"):
+        shutil.copy2(SCRIPT.parent / name, tools / name)
+    repo = tmp_path / "repo"
+    (repo / ".claude").mkdir(parents=True)
+    (repo / "sub").mkdir()
+    (repo / ".claude" / "workflow.toml").write_text(
+        "[worktree]\nsynk = []\n", encoding="utf-8"
+    )
+    pr_flow.run("git init", ["git", "init", "-q", str(repo)])
+    env = {
+        key: value for key, value in os.environ.items() if key != "CLAUDE_PROJECT_DIR"
+    }
+    done = subprocess.run(
+        [sys.executable, str(tools / "pr_flow.py"), "start", "7", "a-thing"],
+        cwd=repo / "sub",
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert (done.returncode, done.stderr.strip()) == (
+        1,
+        "config failed: .claude/workflow.toml: worktree.synk: unknown key",
+    )
+    assert not (repo / ".claude" / "worktrees").exists()

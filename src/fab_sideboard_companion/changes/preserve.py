@@ -19,8 +19,7 @@ Per matchup with at least one Preserve choice:
    wear). A tag rule's picks in the target thereby become concrete.
    Nothing differs once those rules are off: no rule is added.
 4. The next pass starts. From the second pass on, a pass that switches off no
-   new rule ends with an ERROR on the matchup: ``reached`` is False and
-   ``error`` holds the flag. Targets no rule can reach (a core card to cut, a
+   new rule ends with an ERROR on the matchup (``error`` holds the flag). Targets no rule can reach (a core card to cut, a
    zone-less modular item in a slot) end there.
 
 A frozen rule that touches cards other rules touch can raise stacking
@@ -79,16 +78,13 @@ class PreserveResult:
 
     ``disabled`` are the rule ids newly switched off (the caller adds them to
     the matchup's own ``disabled_rule_ids``); ``rules`` the new hero rules in
-    application order; ``target`` the target configuration. ``error`` is set
-    exactly when ``reached`` is False: the target was not reached, and the
-    rules are those of the last pass.
+    application order. ``error`` is set when the target was not reached; the
+    rules are then those of the last pass.
     """
 
     plan: PlanKey
     disabled: frozenset[str]
     rules: tuple[Rule, ...]
-    target: Configuration
-    reached: bool
     error: Flag | None
 
 
@@ -256,8 +252,6 @@ def _preserve_matchup(
                 plan=plan,
                 disabled=disabled,
                 rules=tuple(frozen),
-                target=goal,
-                reached=True,
                 error=None,
             )
         mine = _results(found)
@@ -283,8 +277,6 @@ def _preserve_matchup(
         plan=plan,
         disabled=disabled,
         rules=tuple(frozen),
-        target=goal,
-        reached=False,
         error=_error(plan, why),
     )
 

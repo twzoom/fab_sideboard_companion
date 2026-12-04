@@ -9,7 +9,12 @@ from fab_sideboard_companion.changes.causes import Choice
 from fab_sideboard_companion.changes.preserve import NO_PROGRESS, preserve
 from fab_sideboard_companion.domain.rules import AddCut, Rule, TagSwap
 from tests.changes.test_causes import F0, F1, MAIN, S0, SIDE, rule, swap
-from tests.changes.test_preserve import applied, setup, slow_fast_tags
+from tests.changes.test_preserve import (
+    applied,
+    setup,
+    slow_fast_tags,
+    target_of,
+)
 from tests.factories import OUTSIDER, cc_legal_heroes, clean_card_db
 
 RULES = (
@@ -64,10 +69,10 @@ def test_preserve_reaches_target_or_errors(
                 choice = Choice.PRESERVE if next(flips) else Choice.FOLLOW
                 wanted[(effect.cause, hero)] = choice
     for result in preserve(inputs, wanted):
-        if result.reached:
+        if result.error is None:
             config = applied(inputs, result).resolved.config
-            assert config.match_deck == result.target.match_deck
-            assert config.loadout == result.target.loadout
+            target = target_of(inputs, result, wanted)
+            assert config.match_deck == target.match_deck
+            assert config.loadout == target.loadout
         else:
-            assert result.error is not None
             assert result.error.code == NO_PROGRESS

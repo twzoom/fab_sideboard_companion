@@ -171,11 +171,6 @@ class CardChange:
         """Return whether the key is in both decklists with another total."""
         return self.before > 0 and self.after > 0 and self.before != self.after
 
-    @property
-    def changed_zones(self) -> tuple[ZoneCount, ...]:
-        """Return the zones whose count changed."""
-        return tuple(count for count in self.zones if count.delta)
-
     def _delta(self, zone: DeckZone) -> int:
         return sum(count.delta for count in self.zones if count.zone == zone)
 

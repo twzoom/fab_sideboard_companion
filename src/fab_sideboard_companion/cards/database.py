@@ -398,7 +398,3 @@ class CardDatabase:
             and card.legality.get(fmt, False)
             and not card.banned.get(fmt, False)
         ]
-
-
-UnknownCard = UnknownCardError
-"""Short alias (N818 wants the ``Error`` suffix on the class itself)."""

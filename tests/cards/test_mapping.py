@@ -129,19 +129,17 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
     },
     CardKey("Singularity", Pitch.RED): {  # "Legendary X Specialization" splits
         "keywords": {"legendary", "teklovossen-specialization", "transform"},
-        "legendary": True, "is_back_face": False, "flips_to_demi_hero": True,
-        "back_face_types": {"shadow", "mechanologist", "demi-hero", "equipment", "evo"},
+        "legendary": True, "is_back_face": False,
         "counts_in_match_deck": True, "sideboardable": True,
     },
     CardKey("Teklovossen, the Mechropotent"): {  # back face of Singularity
-        "is_back_face": True, "is_demi_hero": True, "back_face_types": set(),
+        "is_back_face": True, "is_demi_hero": True,
         "classes": {"mechanologist"}, "talents": {"shadow"}, "equip_zone": None,
         "is_equipment": False, "counts_toward_decklist": False,
         "counts_in_match_deck": False, "sideboardable": False,
     },
     CardKey("Construct Nitro Mechanoid", Pitch.YELLOW): {
-        "back_face_types": {"mechanologist", "weapon", "equipment", "item"},
-        "flips_to_demi_hero": False, "counts_in_match_deck": True,
+        "counts_in_match_deck": True,
     },
     CardKey("Nitro Mechanoid"): {
         "is_back_face": True, "is_weapon": False, "hand_use": None,
@@ -173,12 +171,11 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
     },
     CardKey("Levia, Redeemed"): {  # front face (the vault names it)
         "is_back_face": False, "is_demi_hero": True, "living_legend": False,
-        "back_face_types": {"shadow", "demi-hero", "demon"},
-        "flips_to_demi_hero": False, "counts_toward_decklist": True,
+        "counts_toward_decklist": True,
         "counts_in_match_deck": False, "sideboardable": False,
     },
     CardKey("Blasmophet, Levia Consumed"): {  # its back face
-        "is_back_face": True, "is_demi_hero": True, "back_face_types": set(),
+        "is_back_face": True, "is_demi_hero": True,
         "counts_toward_decklist": False, "sideboardable": False,
     },
     CardKey("Kano"): {  # young hero; SAGE-banned in community v8.2.0, legal now
@@ -214,7 +211,6 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
     CardKey("Hyper Driver"): {"is_token": True, "counts_toward_decklist": False},
     CardKey("A Drop in the Ocean", Pitch.BLUE): {
         "legendary": True, "talents": {"mystic"}, "classes": set(),
-        "back_face_types": {"mystic", "resource", "chi"},
     },
     CardKey("A Bit off the Side", Pitch.RED): {  # hybrid "Guardian / Warrior"
         "classes": {"guardian", "warrior"},
@@ -253,7 +249,6 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
         "keywords": {"essence-of-earth-ice-and-lightning", "dominate", "go-again"},
     },
     CardKey("Fabric of Spring", Pitch.YELLOW): {
-        "back_face_types": {"generic", "equipment", "chest"},
         "keywords": {"legendary", "negate"},
     },
     CardKey("Fyendal's Spring Tunic"): {  # a back face printed on its own too
@@ -470,7 +465,6 @@ def test_back_face_named_like_its_front_is_the_front() -> None:
     cards = map_cards([looped], _no_lists())
     assert list(cards) == [CardKey("Kano")]
     assert not cards[CardKey("Kano")].is_back_face
-    assert cards[CardKey("Kano")].back_face_types == cards[CardKey("Kano")].types
 
 
 @pytest.mark.parametrize(
@@ -590,7 +584,6 @@ def test_map_downloaded_card_data(pinned_card_db: CardDatabase) -> None:
     assert "Fyendal's Spring Tunic" not in back_faces  # also printed on its own
     levia = cards[CardKey("Levia, Redeemed")]
     assert not levia.is_back_face
-    assert levia.back_face_types == cards[CardKey("Blasmophet, Levia Consumed")].types
     assert all(card.is_hero for card in cards.values() if card.living_legend)
     assert cards[CardKey("Dash I/O")].living_legend
     heroes = {card.key.name: card for card in cards.values() if card.is_hero}
@@ -599,9 +592,7 @@ def test_map_downloaded_card_data(pinned_card_db: CardDatabase) -> None:
     for name in ("Kano", "Kayo", "Ira, Crimson Haze"):
         assert heroes[name].legality[Format.SAGE]
         assert not heroes[name].banned[Format.SAGE]
-    flips = {card.key for card in cards.values() if card.flips_to_demi_hero}
-    assert CardKey("Singularity", Pitch.RED) in flips
-    assert all(cards[key].counts_in_match_deck for key in flips)
+    assert cards[CardKey("Singularity", Pitch.RED)].counts_in_match_deck
     for card in cards.values():
         if card.hybrid_supertypes:
             first, second = card.hybrid_supertypes

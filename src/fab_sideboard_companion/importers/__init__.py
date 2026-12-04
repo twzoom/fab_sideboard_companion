@@ -3,7 +3,7 @@
 One import box takes a card list txt, a decklist registration pdf or both, told apart by
 content (``input_kind``). The UI works in two steps so the sync target can be
 picked in between: ``parse_exports`` (or ``parse_inputs``), pick the target,
-then ``build_deck``. Every problem becomes ``ImportFailed``.
+then ``build_deck``. Every problem becomes ``ImportFailedError``.
 """
 
 from dataclasses import dataclass
@@ -39,7 +39,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.enums import Format
 
 __all__ = [
-    "ImportFailed",
     "ImportFailedError",
     "ImportedDeck",
     "InputKind",
@@ -87,10 +86,6 @@ class ImportFailedError(ValueError):
         self.reason = reason
         self.problems = problems
         super().__init__(reason)
-
-
-ImportFailed = ImportFailedError
-"""The plan's name (N818 wants the ``Error`` suffix on the class itself)."""
 
 
 class InputKind(StrEnum):

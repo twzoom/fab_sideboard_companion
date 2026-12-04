@@ -149,9 +149,7 @@ class Card(BaseModel):
     ``types`` holds every word of the type line as a slug: class, talent, card
     type and subtypes alike (``{"mechanologist", "action", "equipment", "evo",
     "head"}``). ``classes`` and ``talents`` repeat the class and talent slugs on
-    their own. ``back_face_types`` is the type line of the back face of a
-    double-faced card (empty otherwise); it identifies cards that flip into a
-    Demi-Hero. ``is_back_face`` marks the back face of a double-faced card
+    their own. ``is_back_face`` marks the back face of a double-faced card
     (e.g. ``Teklovossen, the Mechropotent``): it never counts or is sideboarded
     on its own, but ``is_demi_hero`` still recognizes it. Cost, power and
     defense are ``None`` when the card has none or a variable value.
@@ -205,7 +203,6 @@ class Card(BaseModel):
     legendary: bool
     equip_zone: EquipZone | None
     hand_use: HandUse | None
-    back_face_types: SlugSet
     is_back_face: bool
     living_legend: bool
     legality: dict[Format, bool]
@@ -284,15 +281,6 @@ class Card(BaseModel):
         Back faces and non-deck entries (``Placeholder Weapon``) are not.
         """
         return "weapon" in self.types and not (self.is_back_face or self.is_non_deck)
-
-    @property
-    def flips_to_demi_hero(self) -> bool:
-        """A deck card whose back face is a Demi-Hero (e.g. ``Singularity``).
-
-        A Demi-Hero whose other face is also a Demi-Hero (``Levia, Redeemed``)
-        is not a flip card: it stays a Demi-Hero.
-        """
-        return "demi-hero" in self.back_face_types and not self.is_demi_hero
 
     @property
     def is_non_deck(self) -> bool:

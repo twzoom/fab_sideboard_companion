@@ -37,14 +37,10 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
     from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.ui.models import (
-        ChoiceNeeded,
-        ConflictView,
         EquipmentView,
         ImportNotes,
         ItemChip,
         LoadoutAnswer,
-        LoadoutView,
-        Metric,
         SplitRow,
         WornState,
     )
@@ -151,11 +147,6 @@ def answer_pick(deck_id: int, staged: StagedSync, answer: LoadoutAnswer) -> Conf
     return Confirmed(deck_id, name, is_new=False, version_added=added)
 
 
-def deck_counts(decklist: DeckList) -> tuple[Metric, Metric, Metric]:
-    """Return Decklist, Main Cards and Sideboard Cards (``views.deck_counts``)."""
-    return views.deck_counts(decklist)
-
-
 def count_line(decklist: DeckList) -> str:
     """Return the review's count line (the deck page's labels and captions)."""
     return views.count_line(decklist)
@@ -174,13 +165,6 @@ def split_counts(decklist: DeckList) -> tuple[int, int]:
 def with_side_edits(decklist: DeckList, side: Mapping[CardKey, int]) -> DeckList:
     """Return ``decklist`` with the split editor's sideboard copies of deck cards."""
     return views.with_side_edits(decklist, _cards(), side)
-
-
-def describe_loadout(
-    decklist: DeckList, choice: LoadoutChoice | None
-) -> LoadoutView | ChoiceNeeded:
-    """Return the default loadout of ``decklist`` with ``choice``."""
-    return views.describe_loadout(decklist, _cards(), choice)
 
 
 def format_name(deck_format: Format) -> str:
@@ -222,11 +206,6 @@ def loadout_answer(
 def equipment_view(decklist: DeckList, state: WornState) -> EquipmentView:
     """Return the Default loadout section for a worn state (``views.equipment_view``)."""
     return views.equipment_view(decklist, _cards(), state)
-
-
-def unanswered(state: WornState) -> tuple[ConflictView, ...]:
-    """Return the pending groups still to answer (``views.unanswered``)."""
-    return views.unanswered(state)
 
 
 # --- Change review (#30) --------------------------------------------------------

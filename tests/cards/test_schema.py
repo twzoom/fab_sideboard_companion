@@ -42,7 +42,6 @@ def test_sample_parses() -> None:
     assert (sink.front.name, sink.front.pitch, sink.back) == ("Sink Below", "1", None)
     assert len(sink.printings) > 1  # every English printing, folded together
     assert {"common", "gold"} <= sink.rarities
-    assert sink.set_codes
     assert sink.product_names
 
 

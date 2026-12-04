@@ -479,8 +479,8 @@ def _matching_fix(found: RuleBreak, stored: StoredFix) -> Fix | None:
 class Review:
     """A pending review as the user sees it and apply writes it.
 
-    ``old`` and ``new`` are the two states after the applied ``fixes``;
-    ``analysis`` and ``report`` are computed on them. ``offered`` are the breaks
+    ``new`` is the new state after the applied ``fixes``; ``analysis`` and
+    ``report`` are computed on it and the old state. ``offered`` are the breaks
     of the unfixed states (what the fix choices come from), ``choices`` the
     stored choices that are still valid, ``preserved`` every Preserve result
     for them (``error`` set: that matchup stays in the review).
@@ -489,7 +489,6 @@ class Review:
     deck_id: int
     staged: StagedSync
     loadout_choice: LoadoutChoice | None
-    old: DeckInputs
     new: DeckInputs
     analysis: ReviewAnalysis
     report: BreakReport
@@ -623,7 +622,6 @@ def open_review(
         deck_id,
         staged,
         choice,
-        old,
         new,
         analysis,
         report,

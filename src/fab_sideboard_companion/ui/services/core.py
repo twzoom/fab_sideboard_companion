@@ -80,8 +80,6 @@ class Library:
 
 # --- Startup ------------------------------------------------------------------
 
-TEST_DB_PREFIX = throwaway_db.PREFIX
-
 
 def app_options() -> AppOptions:
     """Return the app's options from ``sys.argv`` (Streamlit's script args).

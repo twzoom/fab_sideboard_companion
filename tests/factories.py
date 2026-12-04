@@ -58,7 +58,6 @@ def make_card(
         "legendary": False,
         "equip_zone": None,
         "hand_use": None,
-        "back_face_types": frozenset(),
         "is_back_face": False,
         "living_legend": False,
         "legality": {Format.CC: True},

@@ -297,7 +297,7 @@ def choice_needed(needs: NeedsChoice, *, stale: bool) -> ChoiceNeeded:
         )
         for option in needs.options
     )
-    return ChoiceNeeded(needs.fixed, conflicts, needs.spares, stale=stale)
+    return ChoiceNeeded(needs.fixed, conflicts, stale=stale)
 
 
 def describe_loadout(
@@ -311,12 +311,7 @@ def describe_loadout(
     derived = derive_default(decklist.default_loadout, cards, decklist.hero, choice)
     if isinstance(derived, NeedsChoice):
         return choice_needed(derived, stale=choice is not None)
-    from_choice = choice is not None and isinstance(
-        derive_default(decklist.default_loadout, cards, decklist.hero), NeedsChoice
-    )
-    return LoadoutView(
-        loadout_lines(derived.loadout, cards), derived.spares, from_choice=from_choice
-    )
+    return LoadoutView(loadout_lines(derived.loadout, cards))
 
 
 # --- Split editor -------------------------------------------------------------

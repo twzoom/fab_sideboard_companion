@@ -95,7 +95,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   run into `state.PITCH_DISPLAY`; `state.dots_on()` reads that, never the DB. Dots only in card listings
   (decklist, review changes, loadout lines, split editor); messages (errors, warnings, deck checks, import
   problems, split notes, every alert) always keep "(red)" (owner decision 2026-11-14): `message_md`/`lines`
-  take no dots setting, and card names inside an alert use `names_text`, never `names`/`card_md`. `common.alert`
+  take no dots setting, and card names inside an alert use `names_text`, never `card_md`. `common.alert`
   is the plain Streamlit alert (alerts can't hold HTML). `data_editor` can't render HTML:
   Radio options fall back to "Name (red)".
 - Theme: `.streamlit/config.toml` sets `primaryColor` under `[theme.light]` and `[theme.dark]` (a plain `[theme]`

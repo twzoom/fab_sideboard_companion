@@ -136,11 +136,9 @@ class RawFace(RawModel):
 
 
 class RawPrinting(RawModel):
-    """One English printing: its id, rarity, set code and product."""
+    """One English printing: its rarity and product."""
 
-    print_id: str
     rarity: str
-    set_code: str
     product_name: str
 
 
@@ -162,11 +160,6 @@ class RawCard(RawModel):
     def rarities(self) -> frozenset[str]:
         """Rarities of the English printings (``common``, ``majestic``, ...)."""
         return frozenset(printing.rarity for printing in self.printings)
-
-    @property
-    def set_codes(self) -> frozenset[str]:
-        """Set codes of the English printings (``MST``, ``DYN``, ...)."""
-        return frozenset(printing.set_code for printing in self.printings)
 
     @property
     def product_names(self) -> frozenset[str]:

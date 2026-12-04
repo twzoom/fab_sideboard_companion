@@ -39,11 +39,6 @@ class SyncTarget:
 
     deck_id: int | None = None
 
-    @property
-    def is_new(self) -> bool:
-        """Return whether the sync creates a new deck."""
-        return self.deck_id is None
-
 
 NEW_DECK = SyncTarget()
 """The target of a sync that creates a deck."""

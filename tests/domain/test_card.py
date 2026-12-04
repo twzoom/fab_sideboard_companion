@@ -55,13 +55,6 @@ INSTANT_EQUIPMENT = make_card(
     classes=frozenset({"mechanologist"}),
     equip_zone=EquipZone.CHEST,
 )
-FLIP_CARD = make_card(
-    "Flip Front",
-    Pitch.RED,
-    cost=1,
-    types=frozenset({"generic", "action"}),
-    back_face_types=frozenset({"generic", "demi-hero"}),
-)
 DEMI_HERO = make_card(
     "Some Demi-Hero",
     Pitch.WHITE,
@@ -158,7 +151,6 @@ COUNTING_TABLE = [
     CountingRow("pitchless deck card", PITCHLESS_DECK_CARD, counts_toward_decklist=True, sideboardable=True, counts_in_match_deck=True),
     CountingRow("mechanologist action equipment", MECH_ACTION_EQUIPMENT, counts_toward_decklist=True, sideboardable=True, counts_in_match_deck=True),
     CountingRow("instant equipment", INSTANT_EQUIPMENT, counts_toward_decklist=True, sideboardable=True, counts_in_match_deck=True),
-    CountingRow("card that flips into a demi-hero", FLIP_CARD, counts_toward_decklist=True, sideboardable=True, counts_in_match_deck=True),
     CountingRow("demi-hero", DEMI_HERO, counts_toward_decklist=True, sideboardable=False, counts_in_match_deck=False),
     CountingRow("equipment", EQUIPMENT, counts_toward_decklist=True, sideboardable=True, counts_in_match_deck=False),
     CountingRow("off-hand equipment", OFF_HAND, counts_toward_decklist=True, sideboardable=True, counts_in_match_deck=False),
@@ -182,7 +174,6 @@ CLASSIFICATIONS = [
     "is_equipment",
     "is_weapon",
     "is_deck_equipment",
-    "flips_to_demi_hero",
 ]
 
 EXPECTED_CLASSIFICATIONS: dict[str, set[str]] = {
@@ -191,7 +182,6 @@ EXPECTED_CLASSIFICATIONS: dict[str, set[str]] = {
     "pitchless deck card": set(),
     "mechanologist action equipment": {"is_deck_equipment"},
     "instant equipment": {"is_deck_equipment"},
-    "card that flips into a demi-hero": {"flips_to_demi_hero"},
     "demi-hero": {"is_demi_hero"},
     "equipment": {"is_equipment"},
     "off-hand equipment": {"is_equipment"},
@@ -252,18 +242,6 @@ def test_non_deck_entries_are_not_loadout(types: set[str]) -> None:
     assert not card.is_weapon
     assert not card.counts_toward_decklist
     assert not card.sideboardable
-
-
-def test_demi_hero_with_demi_hero_back_is_not_a_flip_card() -> None:
-    card = make_card(
-        "Levia, Redeemed",
-        Pitch.WHITE,
-        types=frozenset({"shadow", "demi-hero"}),
-        back_face_types=frozenset({"shadow", "demi-hero", "demon"}),
-    )
-    assert not card.flips_to_demi_hero
-    assert card.is_demi_hero
-    assert not card.counts_in_match_deck
 
 
 def test_back_face_demi_hero_is_still_a_demi_hero() -> None:

@@ -268,11 +268,7 @@ def test_action_uids_stable_on_move_and_remove() -> None:
     assert [a.uid for a in removed.actions] == [uids[2], uids[1]]
     new = rv.add_action(removed, "zone_change")
     assert new.actions[-1].uid not in uids + row_uids  # uids are never reused
-    shifted = rv.move_swap_row(draft, swap_uid, row_uids[1], -1)
-    moved_swap = shifted.actions[1]
-    assert isinstance(moved_swap, rv.ConcreteSwapDraft)
-    assert [r.uid for r in moved_swap.outs] == [row_uids[1], row_uids[0]]
-    trimmed = rv.remove_swap_row(shifted, swap_uid, row_uids[0])
+    trimmed = rv.remove_swap_row(draft, swap_uid, row_uids[0])
     trimmed_swap = trimmed.actions[1]
     assert isinstance(trimmed_swap, rv.ConcreteSwapDraft)
     assert [r.uid for r in trimmed_swap.outs] == [row_uids[1]]

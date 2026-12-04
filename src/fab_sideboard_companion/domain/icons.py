@@ -11,8 +11,7 @@ with ``currentColor``, so it follows Streamlit's light and dark text color.
 no game art is used.
 
 ``icon_for(card)`` derives the icon from the real ``Card`` (weapon subtype,
-``is_perched``, ``hand_use``, ``equip_zone``, Modular); ``slot_label(card)``
-names where the card goes, for the split editor's Slot column. The app
+``is_perched``, ``hand_use``, ``equip_zone``, Modular). The app
 imports these names through ``ui/icons.py``; the PDF imports them from here.
 """
 
@@ -142,21 +141,3 @@ def icon_for(card: Card) -> str:
     if card.is_equipment:
         return "modular"
     return UNKNOWN
-
-
-def slot_label(card: Card) -> str:
-    """Return where a loadout card goes: "head", "2H weapon", "off-hand", ...
-
-    "" for a card that is not loadout equipment or a weapon.
-    """
-    if card.is_weapon:
-        return "2H weapon" if card.hand_use is HandUse.TWO_HANDED else "1H weapon"
-    if not card.is_equipment:
-        return ""
-    if card.is_perched:
-        return "off-hand (companion)"
-    if card.hand_use is not None:
-        return _HAND_ICONS.get(card.hand_use, card.hand_use.value)
-    if card.equip_zone is not None:
-        return card.equip_zone.value
-    return "modular"

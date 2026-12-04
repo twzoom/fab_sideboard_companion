@@ -116,7 +116,6 @@ class ReviewView:
     breaks: tuple[BreakView, ...] = ()
     causes: tuple[CauseView, ...] = ()
     matchups: int = 0
-    following: int = 0
     preserving: int = 0
     blockers: tuple[str, ...] = ()
     problem: str | None = None
@@ -288,7 +287,6 @@ def build(review: Review, name: str, label_of: Callable[[str], str]) -> ReviewVi
         breaks=tuple(_break_view(review, b, label_of) for b in review.offered),
         causes=causes,
         matchups=len(review.analysis.reviewed),
-        following=sum(1 for c in final.values() if c is Choice.FOLLOW),
         preserving=sum(1 for c in final.values() if c is Choice.PRESERVE),
         blockers=blockers,
     )

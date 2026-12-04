@@ -165,7 +165,7 @@ def test_review_shows_the_causes_and_survives_a_new_session(
     assert effect.cause.default_choice is Choice.PRESERVE
     assert review.choice_of(effect.cause, PlanKey(OPPONENT)) is Choice.PRESERVE
     (result,) = review.preserved
-    assert result.reached
+    assert result.error is None
 
 
 def test_apply_writes_the_version_and_the_preserve_rule(

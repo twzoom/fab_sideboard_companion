@@ -429,23 +429,6 @@ def remove_swap_row(draft: RuleDraft, uid: int, row_uid: int) -> RuleDraft:
     return replace_action(draft, changed)
 
 
-def move_swap_row(draft: RuleDraft, uid: int, row_uid: int, step: int) -> RuleDraft:
-    """Return the draft with a swap row moved within its side."""
-    swap = _swap(draft, uid)
-
-    def moved(side: tuple[SwapRow, ...]) -> tuple[SwapRow, ...]:
-        found = [i for i, r in enumerate(side) if r.uid == row_uid]
-        if not found or not 0 <= found[0] + step < len(side):
-            return side
-        rows = list(side)
-        rows[found[0]], rows[found[0] + step] = rows[found[0] + step], rows[found[0]]
-        return tuple(rows)
-
-    return replace_action(
-        draft, replace(swap, outs=moved(swap.outs), ins=moved(swap.ins))
-    )
-
-
 @dataclass(frozen=True)
 class EditorState:
     """The open rule editor: which rule (``None``: a new one) and its working copy.

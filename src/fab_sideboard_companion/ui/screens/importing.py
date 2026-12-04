@@ -24,7 +24,7 @@ _MAX_SHOWN_PROBLEMS = 8
 
 
 def show_failure() -> None:
-    """Show the last ``ImportFailed``: bold first line, problems, advice."""
+    """Show the last ``ImportFailedError``: bold first line, problems, advice."""
     failure = state.get(state.IMPORT_ERROR)
     if not isinstance(failure, tuple):
         return

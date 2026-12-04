@@ -226,7 +226,6 @@ def test_new_copies_stay_where_they_are(card_db: CardDatabase) -> None:
     )
     (change,) = result.changes
     assert change.zones == (ZoneCount(MAIN, 2, 2), ZoneCount(SIDE, 0, 1))
-    assert change.changed_zones == (ZoneCount(SIDE, 0, 1),)
     assert not result.moves
     assert result.count_changed == (change,)
     assert result.human_summary() == (

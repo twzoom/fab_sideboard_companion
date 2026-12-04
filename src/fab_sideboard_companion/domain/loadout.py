@@ -598,7 +598,7 @@ class LoadoutConflict:
     (sorted, with repeats for copies); ``flags`` explain the overflow. For
     ``"modular"`` the candidates are the modular items plus every zoned item,
     since leaving a zone empty also makes room for a modular item. Copies that
-    no choice could keep (see ``NeedsChoice.spares``) are not listed.
+    no choice could keep are not listed.
     """
 
     subject: str
@@ -615,8 +615,7 @@ class NeedsChoice:
     conflict (sorted, with repeats). A key can be a candidate in two
     conflicts (a zoned item in its zone and under ``"modular"``).
     Main equipment that is certainly left out whatever the user picks (spare
-    copies of one key, a bow's second quiver, ...) is in ``spares``, so
-    ``fixed`` plus the candidates equals the main equipment minus ``spares``.
+    copies of one key, a bow's second quiver, ...) is in neither.
     ``dropped`` and ``flags`` are as in ``DerivedLoadout``: a saved choice
     that no longer fits (stale or illegal) also ends here.
     """
@@ -625,7 +624,6 @@ class NeedsChoice:
     fixed: tuple[CardKey, ...]
     dropped: tuple[CardKey, ...] = ()
     flags: FlagSet = field(default_factory=FlagSet)
-    spares: tuple[CardKey, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -859,9 +857,7 @@ def derive_default(
     kept = [*full.hands, *full.modular]
     kept += [key for keys in full.zones.values() for key in keys]
     fixed = tuple(key for key in sorted(kept) if key not in contested)
-    spares = tuple(sorted((equipment - trimmed).elements()))
-    flags = _dropped_flags(dropped)
-    return NeedsChoice(tuple(conflicts), fixed, dropped, flags, spares)
+    return NeedsChoice(tuple(conflicts), fixed, dropped, _dropped_flags(dropped))
 
 
 def choice_conflicts(

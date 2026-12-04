@@ -23,7 +23,7 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
   restricted limit: the target holds those copies and keeps the restriction Errors (`test_restricted_target_is_reached`).
 - Preserve (`changes/preserve.py`, #28): pure; `preserve(PreserveInputs, choices)` returns a `PreserveResult` per
   reviewed matchup with a preserved cause: `disabled` (rule ids newly off; #29 unions them into
-  `Matchup.disabled_rule_ids`), `rules` (new hero rules to save, ids from `new_id`), `target`, `reached`, `error`
+  `Matchup.disabled_rule_ids`), `rules` (new hero rules to save, ids from `new_id`), `error`
   (`preserve.no_progress`, the matchup stays in the review). Every resolution uses the tags synced to the OLD decklist.
   Pass 1 freezes any residual (none: `rules` is empty); the error needs a later pass that switches off nothing new.
   Rules are compared by the deck/loadout change they made (`AppliedRule.before/after`, `ResolvedMatchup.applied`).

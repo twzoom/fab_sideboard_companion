@@ -22,7 +22,6 @@ if TYPE_CHECKING:
 FABRARY_DECK_URL = "https://fabrary.net/decks/"
 
 plain = markup.plain
-cap = markup.cap
 label = markup.label
 
 
@@ -53,11 +52,6 @@ def card_md(key: CardKey) -> str:
     return markup.card_md(key, dots=state.dots_on())
 
 
-def card_label(key: CardKey) -> str:
-    """Return a card key where no HTML renders (radio options): pitch as text."""
-    return markup.label(str(key))
-
-
 def message_md(message: str) -> str:
     """Return a library message escaped and capitalized; pitch stays words."""
     return markup.message_md(message)
@@ -66,11 +60,6 @@ def message_md(message: str) -> str:
 def lines(items: Iterable[str]) -> str:
     """Return messages as an escaped Markdown bullet list (pitch as words)."""
     return markup.bullets(items)
-
-
-def names(keys: Iterable[CardKey]) -> str:
-    """Return card keys as a comma-separated, escaped list (pitch setting)."""
-    return ", ".join(card_md(key) for key in keys)
 
 
 def names_text(keys: Iterable[CardKey]) -> str:

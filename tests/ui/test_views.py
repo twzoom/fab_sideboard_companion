@@ -201,15 +201,7 @@ def test_describe_loadout_without_overflow(db: CardDatabase) -> None:
     decklist = deck(db, main={SINK: 3}, default_loadout={PARRY: 1, BALL: 1})
     view = views.describe_loadout(decklist, db, None)
     assert isinstance(view, LoadoutView)
-    assert not view.from_choice
     assert [line.key for line in view.lines[:2]] == [BALL, PARRY]
-
-
-def test_describe_loadout_spares(db: CardDatabase) -> None:
-    decklist = deck(db, main={SINK: 3}, default_loadout={BALL: 3})
-    view = views.describe_loadout(decklist, db, None)
-    assert isinstance(view, LoadoutView)
-    assert view.spares == (BALL,)
 
 
 def test_describe_loadout_overflow_needs_a_choice(db: CardDatabase) -> None:
@@ -224,7 +216,6 @@ def test_describe_loadout_overflow_needs_a_choice(db: CardDatabase) -> None:
     assert hands.message.startswith("Hands hold one two-handed weapon")
     picked = views.describe_loadout(decklist, db, Counter({TALISHAR: 1}))
     assert isinstance(picked, LoadoutView)
-    assert picked.from_choice
     stale = views.describe_loadout(decklist, db, Counter({BALL: 1}))
     assert isinstance(stale, ChoiceNeeded)
     assert stale.stale

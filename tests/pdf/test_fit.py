@@ -13,8 +13,6 @@ from fab_sideboard_companion.pdf.render import (
     fit_pdf,
     long_matchups,
     render_html,
-    render_pdf,
-    render_sheets,
 )
 from fab_sideboard_companion.pdf.settings import PdfSettings
 from fab_sideboard_companion.pdf.sheet import TagStat
@@ -24,6 +22,8 @@ from tests.pdf.pdf_checks import (
     position,
     printed_words,
     read_pages,
+    render_pdf,
+    render_sheets,
     split_matchups,
 )
 from tests.pdf.sheets import INFO, mid_sized, tall

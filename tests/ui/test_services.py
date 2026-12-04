@@ -456,12 +456,8 @@ def test_split_editor_helpers(
     edited = services.with_side_edits(staged.decklist, {SINK: 1})
     assert edited.side_cards == Counter({SINK: 1})
     assert services.count_line(edited).startswith("Main Cards: 8 (7 deck cards")
-    _, main, side = services.deck_counts(edited)
-    assert (main.value, side.value) == (8, 1)
     confirmed = services.confirm_sync(staged, decklist=edited)
     assert services.deck_view(confirmed.deck_id).metrics[2].value == 1
-    view = services.describe_loadout(edited, None)
-    assert isinstance(view, LoadoutView)
     assert services.format_name(Format.SAGE) == "Silver Age"
 
 
@@ -1108,8 +1104,8 @@ def test_sage_matchup_created_and_resolved(sage_library: services.Library) -> No
     assert tab is not None
     assert tab.message is None
     assert [row.plan.hero.name for row in tab.rows] == [KANO_NAME]
-    assert SCURV_NAME in tab.not_started_names
-    assert KANO_NAME not in tab.not_started_names
+    assert SCURV_NAME in [e.hero for e in tab.not_started]
+    assert KANO_NAME not in [e.hero for e in tab.not_started]
     page = services.matchup_page(deck_id, pk(KANO_NAME))
     assert page is not None
     assert page.message is None
@@ -1362,8 +1358,8 @@ def test_matchups_tab_lists_matchups_and_not_started(
         MatchupStatus.READY: 1,
         MatchupStatus.NEEDS_ATTENTION: 1,
     }
-    assert BRAVO_NAME not in view.not_started_names
-    assert DORI_NAME not in view.not_started_names
+    assert BRAVO_NAME not in [e.hero for e in view.not_started]
+    assert DORI_NAME not in [e.hero for e in view.not_started]
     labels = [entry.label for entry in view.not_started]
     assert labels == sorted(labels, key=str.casefold)
     assert len(view.not_started) >= 1
@@ -1471,7 +1467,7 @@ def test_matchups_tab_splits_unreleased(
     )
     legal = {card.key.name for card in unreleased_library.cards.heroes(Format.CC)}
     new = {SOON_HERO.name, FUTURE_HERO.name, UNDATED_HERO.name}
-    assert list(view.not_started_names) == sorted(legal - new)
+    assert [e.hero for e in view.not_started] == sorted(legal - new)
 
 
 def test_hero_moves_to_not_started_on_release_day(
@@ -1480,11 +1476,11 @@ def test_hero_moves_to_not_started_on_release_day(
     deck_id = _clean_deck_in(unreleased_library)
     _on(monkeypatch, SOON_DATE - dt.timedelta(days=1))
     before = _tab(deck_id)
-    assert SOON_HERO.name not in before.not_started_names
+    assert SOON_HERO.name not in [e.hero for e in before.not_started]
     assert SOON_HERO.name in {row.hero for row in before.unreleased}
     _on(monkeypatch, SOON_DATE)
     released = _tab(deck_id)
-    assert SOON_HERO.name in released.not_started_names
+    assert SOON_HERO.name in [e.hero for e in released.not_started]
     assert SOON_HERO.name not in {row.hero for row in released.unreleased}
 
 
@@ -1514,9 +1510,12 @@ def test_create_matchup_for_unreleased_hero(
     created = [FUTURE_HERO.name, UNDATED_HERO.name]
     assert [row.plan.hero.name for row in shown.rows] == created
     assert hidden.rows == shown.rows
-    listed = {*shown.not_started_names, *(row.hero for row in shown.unreleased)}
+    listed = {
+        *[e.hero for e in shown.not_started],
+        *(row.hero for row in shown.unreleased),
+    }
     assert not listed & set(created)
-    assert not set(hidden.not_started_names) & set(created)
+    assert not {e.hero for e in hidden.not_started} & set(created)
 
 
 def test_no_unreleased_list_without_unreleased_heroes(
@@ -2692,7 +2691,7 @@ def test_target_matchup_tab_dialog_and_page(
     assert view.rows[2].covers == "covers 1 hero"
     covered = {row.hero: row.by for row in view.covered}
     assert covered[BRAVO_NAME] == "Guardian, Wall"
-    assert BRAVO_NAME not in view.not_started_names
+    assert BRAVO_NAME not in [e.hero for e in view.not_started]
 
     page = services.matchup_page(clean_deck, PlanKey(CardKey("@tag:Wall")))
     assert page is not None

@@ -3,9 +3,8 @@
 One vault card (``card_id``) is one name + pitch, so one ``CardKey``; its
 printings are folded into that card. Split cards (``Comet Storm||Shock``) are
 named ``Comet Storm // Shock``. A double-faced card (a ``--`` card id with a
-second face) gives the front ``Card``, with the back face's types in
-``back_face_types``, and a back-face ``Card`` (``is_back_face``), one per
-distinct back face (``Inner Chi`` backs 12 cards). A back face that is also a
+second face) gives the front ``Card`` and a back-face ``Card``
+(``is_back_face``), one per distinct back face (``Inner Chi`` backs 12 cards). A back face that is also a
 card of its own (``Fyendal's Spring Tunic``) is that card, not a back face.
 
 Types are the words of the printed type line (``typebox``); keywords are the
@@ -253,7 +252,6 @@ def map_face(
     face: RawFace,
     *,
     legality: CardLegality,
-    back_face_types: frozenset[str] = frozenset(),
     is_back_face: bool = False,
     monikers: frozenset[str] = frozenset(),
 ) -> Card:
@@ -293,7 +291,6 @@ def map_face(
         legendary="legendary" in keywords,
         equip_zone=_single(key.name, zones, "equipment zone"),
         hand_use=_single(key.name, hands, "hand use"),
-        back_face_types=back_face_types,
         is_back_face=is_back_face,
         living_legend=legality.living_legend and "hero" in types,
         legality={fmt: legality.status(fmt) != "not legal" for fmt in Format},
@@ -354,11 +351,9 @@ def map_cards(
     monikers = hero_monikers(faces)
     cards: dict[CardKey, Card] = {}
     for raw in raws:
-        back_types = frozenset() if raw.back is None else type_words(raw.back.typebox)
         card = map_face(
             raw.front,
             legality=status[raw.card_id],
-            back_face_types=back_types,
             monikers=monikers,
         )
         _put(cards, card, "cards")

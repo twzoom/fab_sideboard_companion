@@ -409,8 +409,6 @@ def test_choice_labels_and_messages() -> None:
     assert NEW_OPTION.label == "New deck"
     assert saved(1, "A").label == "A (Classic Constructed)"
     assert saved(1, "A", Format.SAGE).label == "A (Silver Age)"
-    assert NEW_DECK.is_new
-    assert not SyncTarget(1).is_new
     for reason in (ChoiceReason.NO_MATCH, ChoiceReason.NO_LINK):
         assert DeckChoice(reason, ()).message
 
@@ -1124,7 +1122,7 @@ def test_sync_equal_to_the_lenient_list_adds_a_version_and_clears_the_errors(
     assert not staged.is_empty
     result = confirm_sync(session, db, staged)
     assert result.version_added
-    assert result.version_id > before
+    assert latest_version_id(session, get_deck(session, deck_id)) > before
     assert repo.load_latest(session, get_deck(session, deck_id), db).left_out == ()
 
 
@@ -1175,7 +1173,6 @@ def test_link_rule(session: Session, db: CardDatabase) -> None:
     assert staged.deck_changes()[1] == f"Fabrary link set to {LINK}"
     result = confirm_sync(session, db, staged)
     session.commit()
-    assert result.link_change == staged.link_change
     assert links(session) == {"X": LINK, "Y": LINK}
     assert not result.version_added  # same decklist: only the link moved
     assert version_count(session) == 2
@@ -1245,7 +1242,7 @@ def test_no_link_change_without_a_link_or_when_held(
     for parsed in (pdf_parsed(), text_parsed(db, name="X", link=None)):
         staged = stage_sync(session, db, parsed, SyncTarget(deck_id))
         assert staged.link_change is None
-        assert confirm_sync(session, db, staged).link_change is None
+        confirm_sync(session, db, staged)
         session.commit()
         assert links(session) == {"X": OTHER_LINK}
     staged = stage_sync(
@@ -1464,7 +1461,8 @@ def test_unchanged_sync_adds_no_version(session: Session, db: CardDatabase) -> N
     assert staged.is_empty
     result = confirm_sync(session, db, staged)
     session.commit()
-    assert (result.version_id, result.version_added) == (version, False)
+    assert not result.version_added
+    assert latest_version_id(session, get_deck(session, deck_id)) == version
     assert version_count(session) == 1
     assert get_deck(session, deck_id).card_db_version == VERSION
 
@@ -1473,7 +1471,8 @@ def test_unchanged_sync_adds_no_version(session: Session, db: CardDatabase) -> N
     assert staged.diff.is_empty
     result = confirm_sync(session, db, staged)
     session.commit()
-    assert (result.version_id, result.version_added) == (version, False)
+    assert not result.version_added
+    assert latest_version_id(session, get_deck(session, deck_id)) == version
     deck = get_deck(session, deck_id)
     assert (deck.name, deck.fabrary_name) == ("Test deck", "New")
 
@@ -1481,7 +1480,7 @@ def test_unchanged_sync_adds_no_version(session: Session, db: CardDatabase) -> N
     assert not staged.is_empty
     result = confirm_sync(session, db, staged)
     assert result.version_added
-    assert result.version_id > version
+    assert latest_version_id(session, get_deck(session, deck_id)) > version
     assert not stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.CC).is_empty
 
 

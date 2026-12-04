@@ -13,8 +13,6 @@ from fab_sideboard_companion.domain.enums import DOT_COLORS, Pitch, PitchDisplay
 from fab_sideboard_companion.pdf.render import (
     long_matchups,
     render_html,
-    render_pdf,
-    render_sheets,
 )
 from fab_sideboard_companion.pdf.settings import PageSize, PdfSettings
 from fab_sideboard_companion.pdf.sheet import MatchupSheet, SheetLine, TagStat
@@ -26,6 +24,8 @@ from tests.pdf.pdf_checks import (
     position,
     printed_words,
     read_pages,
+    render_pdf,
+    render_sheets,
     split_matchups,
 )
 from tests.pdf.sheets import (

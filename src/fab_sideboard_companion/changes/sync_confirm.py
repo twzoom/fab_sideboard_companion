@@ -31,7 +31,6 @@ from fab_sideboard_companion.store.repo import (
     add_version,
     create_deck,
     get_deck,
-    latest_version_id,
     newest_deck_id,
     set_fabrary_name,
     set_link,
@@ -45,7 +44,7 @@ if TYPE_CHECKING:
     from sqlmodel import Session
 
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.changes.sync_stage import LinkChange, StagedSync
+    from fab_sideboard_companion.changes.sync_stage import StagedSync
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
@@ -53,18 +52,14 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class SyncResult:
-    """What a confirmed sync wrote: the deck, its newest version, the link change.
+    """What a confirmed sync wrote: the deck and whether it got a new version.
 
-    ``version_id`` is the deck's newest version: the one added, or the last
-    approved one when the decklist did not change (``version_added`` False;
-    a stage with left-out cards always adds one).
-    ``link_change`` is ``None`` when no link changed.
+    ``version_added`` is False when the decklist did not change (a stage with
+    left-out cards always adds one).
     """
 
     deck_id: int
-    version_id: int
     version_added: bool
-    link_change: LinkChange | None = None
 
 
 def _check_current(
@@ -269,5 +264,4 @@ def confirm_sync(
         set_link(session, deck, link.link)
     if loadout_choice is not None:
         set_loadout_choice(session, deck, loadout_choice)
-    version_id = latest_version_id(session, deck)
-    return SyncResult(deck_id_of(deck), version_id, version_added, link)
+    return SyncResult(deck_id_of(deck), version_added)

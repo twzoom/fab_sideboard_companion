@@ -1,6 +1,6 @@
 """Sync staging (M1-M4): build what a sync would change; save nothing.
 
-The flow: ``parse_exports``/``parse_inputs`` (``ImportFailed`` on bad
+The flow: ``parse_exports``/``parse_inputs`` (``ImportFailedError`` on bad
 input) -> ``pick_target`` -> when it returns a ``DeckChoice``, the user picks
 one of its ``options`` -> ``stage_sync`` with the chosen ``SyncTarget`` -> the
 review shows the ``StagedSync`` -> ``confirm_sync`` -> the caller commits.
@@ -440,7 +440,7 @@ def stage_sync(
     target).
 
     Raises:
-        ImportFailed: building the deck failed (only ``previous``-related
+        ImportFailedError: building the deck failed (only ``previous``-related
             problems are left after ``parse_exports``).
         StaleSyncError: the target deck or the ``copy_from`` deck no longer exists.
         FormatNeededError: a new deck's format is open and ``fmt`` is not given.

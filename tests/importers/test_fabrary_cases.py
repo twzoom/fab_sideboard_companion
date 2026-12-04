@@ -13,7 +13,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format
-from fab_sideboard_companion.importers import ImportFailed, build_deck, parse_exports
+from fab_sideboard_companion.importers import (
+    ImportFailedError,
+    build_deck,
+    parse_exports,
+)
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
@@ -99,7 +103,7 @@ def _case_params() -> list[object]:
                 marks.append(
                     pytest.mark.xfail(
                         strict=True,
-                        raises=ImportFailed,
+                        raises=ImportFailedError,
                         reason=cause,
                     )
                 )
@@ -146,7 +150,7 @@ def test_case(
     try:
         parsed = parse_exports(pinned_card_db, text=text, pdf=pdf)
         deck = build_deck(pinned_card_db, parsed)
-    except ImportFailed as error:
+    except ImportFailedError as error:
         messages = (str(error), *error.problems)
         if (stem, mode) in XFAILS:
             recorded = XFAILS[stem, mode][1]

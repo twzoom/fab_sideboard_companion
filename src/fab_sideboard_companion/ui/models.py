@@ -147,15 +147,9 @@ class LoadoutLine:
 
 @dataclass(frozen=True)
 class LoadoutView:
-    """A resolved default loadout: its lines (hands first) and the spares.
-
-    ``from_choice`` is set when the main equipment overflows the slots and the
-    saved choice picked this loadout.
-    """
+    """A resolved default loadout: its lines (hands first)."""
 
     lines: tuple[LoadoutLine, ...]
-    spares: tuple[CardKey, ...] = ()
-    from_choice: bool = False
 
 
 @dataclass(frozen=True)
@@ -181,13 +175,12 @@ class ConflictView:
 class ChoiceNeeded:
     """The main equipment overflows the slots: the user picks a default.
 
-    ``fixed`` is always equipped; ``spares`` never is (copies no pick could
-    keep); ``stale`` says a saved choice no longer applies.
+    ``fixed`` is always equipped; ``stale`` says a saved choice no longer
+    applies.
     """
 
     fixed: tuple[CardKey, ...]
     conflicts: tuple[ConflictView, ...]
-    spares: tuple[CardKey, ...] = ()
     stale: bool = False
 
 

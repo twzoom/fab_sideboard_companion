@@ -8,10 +8,8 @@ import pytest
 from fab_sideboard_companion.cards.keywords import parse_keywords
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.loadout_totals import (
-    CONDITIONAL,
     GRANTED,
     RESOLVED_X,
-    UNRESOLVED_X,
     Amount,
     loadout_total,
 )
@@ -101,6 +99,27 @@ def test_total_zero() -> None:
 )
 def test_amount_text(amount: Amount, text: str) -> None:
     assert amount.text() == text
+
+
+UNRESOLVED_X = frozenset(
+    {("Mask of the Swarming Claw", "spellvoid")}  # X: the number of chain links
+)
+"""Known X cards that a loadout can't resolve: they stay an X."""
+
+CONDITIONAL = {
+    ("Arcanite Skullcap", "arcane-barrier"): (
+        "If you have less {h} than your opponent, this gets +1{d} and "
+        "**Arcane Barrier 3**"
+    ),
+    ("Skera Strapping", "spellvoid"): (
+        "If you've pitched a card with 6 or more {p} this turn, this gets "
+        "**spellvoid 3**"
+    ),
+    ("Volcanic Vice", "spellvoid"): (
+        "If you've created a Seismic Surge this turn, this gets **spellvoid 3**"
+    ),
+}
+"""Known cards with the keyword only under a condition: it counts in full."""
 
 
 @pytest.mark.slow

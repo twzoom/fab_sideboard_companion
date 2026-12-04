@@ -519,11 +519,6 @@ class MatchupsTabView:
         return "Every released hero has a matchup."
 
     @property
-    def not_started_names(self) -> tuple[str, ...]:
-        """Return the full names of the Not started heroes, in list order."""
-        return tuple(entry.hero for entry in self.not_started)
-
-    @property
     def counts(self) -> Mapping[MatchupStatus, int]:
         """Return the number of rows per listed status (never Archived)."""
         counts = dict.fromkeys((MatchupStatus.READY, MatchupStatus.NEEDS_ATTENTION), 0)

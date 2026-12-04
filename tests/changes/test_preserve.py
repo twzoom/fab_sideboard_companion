@@ -7,11 +7,17 @@ import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.changes.breaks import find_breaks
-from fab_sideboard_companion.changes.causes import CauseKind, Choice, analyze
+from fab_sideboard_companion.changes.causes import (
+    CauseKind,
+    Choice,
+    analyze,
+    undo_causes,
+)
 from fab_sideboard_companion.changes.preserve import (
     NO_PROGRESS,
     PreserveInputs,
     PreserveResult,
+    _preserved,
     preserve,
 )
 from fab_sideboard_companion.domain.cards import CardKey
@@ -58,7 +64,9 @@ from tests.factories import (
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.changes.causes import Cause, MatchupChange
+    from fab_sideboard_companion.changes.preserve import Choices
     from fab_sideboard_companion.domain.rules import Rule
+    from fab_sideboard_companion.engine.config import Configuration
     from fab_sideboard_companion.engine.deck_resolution import MatchupResult
     from tests.changes.test_causes import Deltas
 
@@ -116,12 +124,28 @@ def applied(inputs: PreserveInputs, result: PreserveResult) -> MatchupResult:
     return resolve_deck_matchup(state, matchup, inputs.cards, today=TODAY)
 
 
-def assert_reached(inputs: PreserveInputs, result: PreserveResult) -> None:
-    assert result.reached
+def target_of(
+    inputs: PreserveInputs, result: PreserveResult, choices: Choices | None = None
+) -> Configuration:
+    """Resolve the new state with every preserved cause of the matchup undone."""
+    wanted = _preserved(inputs.analysis, choices or {}, inputs.report)
+    base = sync_tags(inputs.old.tags, inputs.old.decklist, inputs.cards)
+    current = replace(inputs.new, tags=base)
+    state = undo_causes(current, wanted[result.plan], inputs.cards)
+    matchup = next(m for m in inputs.new.matchups if m.key == result.plan)
+    return resolve_deck_matchup(
+        state, matchup, inputs.cards, today=TODAY
+    ).resolved.config
+
+
+def assert_reached(
+    inputs: PreserveInputs, result: PreserveResult, choices: Choices | None = None
+) -> None:
     assert result.error is None
     config = applied(inputs, result).resolved.config
-    assert config.match_deck == result.target.match_deck
-    assert config.loadout == result.target.loadout
+    target = target_of(inputs, result, choices)
+    assert config.match_deck == target.match_deck
+    assert config.loadout == target.loadout
     assert not [f for f in config.flags if f.code == NOT_FULLY_APPLIED]
 
 
@@ -142,7 +166,7 @@ def test_moved_card_without_rules_is_frozen(cards: CardDatabase) -> None:
         (frozen,) = result.rules
         assert frozen.hero == result.plan.hero
         assert frozen.actions == (AddCut(key=F0, delta=1),)
-        assert result.target.match_deck[F0] == 3
+        assert target_of(inputs, result).match_deck[F0] == 3
 
 
 def test_target_mixes_follow_and_preserve(cards: CardDatabase) -> None:
@@ -153,8 +177,8 @@ def test_target_mixes_follow_and_preserve(cards: CardDatabase) -> None:
     for result in results:
         assert_reached(inputs, result)
         # The move is undone (3 copies of F0), the added copy of F1 is kept.
-        assert result.target.match_deck[F0] == 3
-        assert result.target.match_deck[F1] == 4
+        assert target_of(inputs, result).match_deck[F0] == 3
+        assert target_of(inputs, result).match_deck[F1] == 4
     follow_all = {
         (e.cause, c.before.matchup.key): Choice.FOLLOW
         for e in inputs.analysis.causes
@@ -176,8 +200,8 @@ def test_tag_rule_frozen_to_picks(cards: CardDatabase) -> None:
     # The preserved sideboard change (no Outsider) also differs for this rule.
     assert other.id in result.disabled
     assert all(isinstance(a, AddCut) for frozen in result.rules for a in frozen.actions)
-    assert result.target.match_deck[F0] == 2
-    assert result.target.match_deck[S0] == 1
+    assert target_of(inputs, result).match_deck[F0] == 2
+    assert target_of(inputs, result).match_deck[S0] == 1
 
 
 def test_disabled_holds_only_new_ids(cards: CardDatabase) -> None:
@@ -224,7 +248,7 @@ def test_reaches_target(cards: CardDatabase, deltas: Deltas) -> None:
     results = preserve(inputs, every)
     assert results
     for result in results:
-        assert_reached(inputs, result)
+        assert_reached(inputs, result, every)
 
 
 def test_loadout_cause_is_frozen_with_loadout_actions(cards: CardDatabase) -> None:
@@ -237,8 +261,8 @@ def test_loadout_cause_is_frozen_with_loadout_actions(cards: CardDatabase) -> No
     results = preserve(inputs, choices)
     assert len(results) == 2
     for result in results:
-        assert_reached(inputs, result)
-        assert result.target.loadout.head == LOADOUT_HEAD
+        assert_reached(inputs, result, choices)
+        assert target_of(inputs, result, choices).loadout.head == LOADOUT_HEAD
         (frozen,) = result.rules
         assert frozen.actions == (ZoneChange(zone=EquipZone.HEAD, item=LOADOUT_HEAD),)
 
@@ -260,7 +284,6 @@ def test_no_progress_errors(cards: CardDatabase) -> None:
     results = preserve(inputs, choices)
     assert results
     for result in results:
-        assert not result.reached
         assert result.error is not None
         assert result.error.code == NO_PROGRESS
 
@@ -299,8 +322,8 @@ def test_restricted_target_is_reached(cards: CardDatabase) -> None:
     new = replace(new, format=Format.LL)
     inputs = inputs_of(old, new, restricted)
     for result in preserve(inputs, {}):
-        assert result.reached
-        assert result.target.match_deck[F0] == 3
+        assert result.error is None
+        assert target_of(inputs, result).match_deck[F0] == 3
 
 
 def test_unreachable_target_stops_without_repeating_rules(
@@ -313,7 +336,6 @@ def test_unreachable_target_stops_without_repeating_rules(
         cards, deltas, brings, before={(MAIN, F0): -1, (SIDE, F0): 1}, tags=tags
     )
     result = by_hero(preserve(inputs, {}))[AURORA]
-    assert not result.reached
     assert result.error is not None
     assert result.error.code == NO_PROGRESS
     assert "too many passes" not in result.error.message
@@ -341,8 +363,9 @@ def test_hands_are_frozen(cards: CardDatabase) -> None:
         for c in inputs.analysis.reviewed
     }
     for result in preserve(inputs, choices):
-        assert_reached(inputs, result)
-        assert result.target.loadout.hands == (LOADOUT_BLADE_A, LOADOUT_BLADE_B)
+        assert_reached(inputs, result, choices)
+        loadout_hands = target_of(inputs, result, choices).loadout.hands
+        assert loadout_hands == (LOADOUT_BLADE_A, LOADOUT_BLADE_B)
         (frozen,) = result.rules
         assert frozen.actions == (
             HandsChange(items=(LOADOUT_BLADE_A, LOADOUT_BLADE_B)),

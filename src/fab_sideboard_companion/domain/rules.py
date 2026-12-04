@@ -525,9 +525,6 @@ class ModularChange(BaseModel):
     count: Count
 
 
-type LoadoutAction = ZoneChange | HandsChange | ModularChange
-"""The actions that change the loadout (no effect on the match-deck size)."""
-
 type Action = Annotated[
     ConcreteSwap | TagSwap | AddCut | ZoneChange | HandsChange | ModularChange,
     Field(discriminator="kind"),

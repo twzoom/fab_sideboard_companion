@@ -35,6 +35,11 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn, TextIO
 
+# The tests load this file by path, so its folder is not on the path by itself.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import worktree_removal as removal
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -62,6 +67,7 @@ SCREENSHOT = re.compile(r"\d{2,}-[a-z0-9_-]+\.png")  # not error.png
 SCREENSHOT_SCRIPT = Path("scripts", "ui_screenshots.py")
 APP_START_WAIT = 90  # seconds for the review app to accept connections
 APP_START_POLL = 1
+SHOWN_CHANGES = 5  # changed files of a half-removed worktree named in a message
 
 
 class FlowError(Exception):
@@ -162,15 +168,32 @@ def find_branch(root: Path, number: int) -> str:
 
 
 def worktree(root: Path, number: int) -> Path:
-    """Return the issue's worktree path."""
-    path = root / ".claude" / "worktrees" / str(number)
+    """Return the issue's worktree path; fail unless it is a working git worktree."""
+    path = worktree_path(root, number)
     if not path.is_dir():
         fail("find worktree", f"{path} does not exist")
+    require_worktree(path)
     return path
+
+
+def worktree_path(root: Path, number: int) -> Path:
+    """Return where the issue's worktree belongs, whether or not it is there."""
+    return root / ".claude" / "worktrees" / str(number)
+
+
+def require_worktree(wt: Path) -> None:
+    """Refuse a folder without its git dir: git run in it would use the main checkout."""
+    if not removal.is_worktree(wt):
+        fail(
+            "find worktree",
+            f"{wt} is not a git worktree (half removed?): `cleanup` removes it once "
+            "its PR is merged",
+        )
 
 
 def require_clean(wt: Path) -> None:
     """Refuse a worktree with uncommitted changes."""
+    require_worktree(wt)
     if run("git status", ["git", "-C", str(wt), "status", "--porcelain"]).strip():
         fail("git status", f"worktree {wt} is dirty")
 
@@ -647,6 +670,56 @@ def cmd_ship(root: Path, number: int, body: str, *, visible: bool = False) -> st
     return f"{url} {merged}"
 
 
+def remove_worktree(root: Path, wt: Path, branch: str) -> None:
+    """Remove the worktree folder, whole or half removed; delete nothing unless all checks pass."""
+    prune = ["git", "-C", str(root), "worktree", "prune"]
+    removal.recover_probe(wt)
+    if not wt.exists(follow_symlinks=False):
+        # A registration left behind would keep the branch checked out.
+        run("git worktree prune", prune)
+        return
+    removal.refuse_linked(wt)
+    intact = removal.is_worktree(wt)
+    if intact:
+        require_clean(wt)
+    else:
+        require_unchanged_leftover(root, wt, branch)
+    removal.stop_processes(wt)
+    removal.probe_free(wt)
+    if not intact:
+        try:
+            removal.delete_tree(wt)
+        except removal.RemovalError as error:
+            fail("remove worktree", f"{error}; {removal.holder_text(wt)}")
+        run("git worktree prune", prune)
+        return
+    removed = run_raw(["git", "-C", str(root), "worktree", "remove", str(wt)])
+    if removed.returncode != 0:
+        lines = (removed.stderr or removed.stdout).strip().splitlines()
+        fail(
+            "git worktree remove",
+            f"{lines[-1] if lines else f'exit {removed.returncode}'}; "
+            f"{removal.holder_text(wt)}",
+        )
+
+
+def require_unchanged_leftover(root: Path, wt: Path, branch: str) -> None:
+    """Refuse to delete a half-removed worktree holding anything `branch` does not."""
+    changes = removal.leftover_changes(root, wt, branch)
+    if changes:
+        more = (
+            f" and {len(changes) - SHOWN_CHANGES} more"
+            if changes[SHOWN_CHANGES:]
+            else ""
+        )
+        fail(
+            "cleanup",
+            f"half-removed {wt} differs from {branch}: "
+            f"{', '.join(changes[:SHOWN_CHANGES])}{more}; save what you need, delete "
+            "those files and re-run cleanup",
+        )
+
+
 def cmd_cleanup(root: Path, number: int) -> str:
     """Remove a merged issue's worktree, branches and plans; never drop unpushed work."""
     branch = find_branch(root, number)
@@ -656,19 +729,11 @@ def cmd_cleanup(root: Path, number: int) -> str:
     local = run("git rev-parse", ["git", "-C", str(root), "rev-parse", branch]).strip()
     if local != pr["headRefOid"]:
         fail("cleanup", f"{branch} has commits that were not pushed: skipped")
-    wt = root / ".claude" / "worktrees" / str(number)
     stop_app(root, number)
-    if wt.is_dir():
-        require_clean(wt)
-        removed = run_raw(["git", "-C", str(root), "worktree", "remove", str(wt)])
-        if removed.returncode != 0:
-            lines = (removed.stderr or removed.stdout).strip().splitlines()
-            fail(
-                "git worktree remove",
-                f"{lines[-1] if lines else f'exit {removed.returncode}'}; a process "
-                "may sit in the folder (the Claude session's cwd? `/cd` to the main "
-                "checkout, or turn off filetree's Follow work), then re-run cleanup",
-            )
+    try:
+        remove_worktree(root, worktree_path(root, number), branch)
+    except removal.RemovalError as error:
+        fail("remove worktree", str(error))
     run("git branch -D", ["git", "-C", str(root), "branch", "-D", branch])
     remote = run(
         "git ls-remote",
@@ -697,7 +762,8 @@ def issue_numbers(root: Path) -> list[int]:
     numbers: set[int] = set()
     folder = root / ".claude" / "worktrees"
     if folder.is_dir():
-        numbers.update(int(p.name) for p in folder.iterdir() if p.name.isdigit())
+        names = (p.name.removesuffix(removal.REMOVING) for p in folder.iterdir())
+        numbers.update(int(name) for name in names if name.isdigit())
     out = run(
         "find branches",
         [
@@ -788,8 +854,8 @@ def cmd_sweep(root: Path) -> str:
     """Clean up every issue whose PR is merged (one line per issue); then report their CI."""
     lines = []
     for number in issue_numbers(root):
-        branches = issue_branches(root, number)
-        if not branches:
+        if not issue_branches(root, number):
+            lines.append(f"#{number}: skipped, folder without a branch")
             continue
         try:
             pr = lookup_pr(root, find_branch(root, number))

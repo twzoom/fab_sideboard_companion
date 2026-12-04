@@ -71,9 +71,19 @@ class Stub:
         return subprocess.CompletedProcess(args, rc, out, err)
 
 
+def make_worktree(root: Path, number: int = 7) -> Path:
+    """Create an issue's worktree folder as git does: with a `.git` file."""
+    wt = root / ".claude" / "worktrees" / str(number)
+    wt.mkdir(parents=True, exist_ok=True)
+    admin = root / "admin"
+    admin.mkdir(exist_ok=True)
+    (wt / ".git").write_text(f"gitdir: {admin}\n", encoding="utf-8")
+    return wt
+
+
 @pytest.fixture
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    (tmp_path / ".claude" / "worktrees" / "7").mkdir(parents=True)
+    make_worktree(tmp_path)
     (tmp_path / "gitdir").mkdir()
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
     return tmp_path

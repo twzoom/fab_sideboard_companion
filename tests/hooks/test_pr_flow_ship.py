@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.hooks.test_pr_flow import HEAD, PR_URL, pr_flow
+from tests.hooks.test_pr_flow import HEAD, PR_URL, make_worktree, pr_flow
 from tests.hooks.test_pr_flow_merge import BRANCH, Fake, pr_json, write_check_record
 
 if TYPE_CHECKING:
@@ -22,7 +22,7 @@ SUITE = "pytest -m"
 
 @pytest.fixture
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    (tmp_path / ".claude" / "worktrees" / "7").mkdir(parents=True)
+    make_worktree(tmp_path)
     (tmp_path / "gitdir").mkdir()
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
     monkeypatch.setattr(pr_flow.time, "sleep", lambda _seconds: None)

@@ -1,12 +1,13 @@
 """Tests for the merge, cleanup and sweep commands of the scripted PR flow."""
 
 import json
+import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.hooks.test_pr_flow import HEAD, pr_flow
+from tests.hooks.test_pr_flow import HEAD, make_worktree, pr_flow
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -24,6 +25,7 @@ class Fake:
         self.root = root
         self.calls: list[str] = []
         self.routes: list[tuple[str, list[tuple[int, str, str]]]] = []
+        self.on("Get-CimInstance", out="[]")  # the process listing: nothing runs
 
     def on(self, text: str, out: str = "", rc: int = 0, err: str = "") -> None:
         """Answer commands containing `text` (put specific routes first)."""
@@ -72,7 +74,7 @@ def pr_json(
 
 @pytest.fixture
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    (tmp_path / ".claude" / "worktrees" / "7").mkdir(parents=True)
+    make_worktree(tmp_path)
     (tmp_path / ".claude" / "plans").mkdir()
     (tmp_path / ".claude" / "plans" / "7-1.md").write_text("plan", encoding="utf-8")
     (tmp_path / "gitdir").mkdir()
@@ -323,6 +325,131 @@ def test_cleanup_pulls_clean_main(
     assert fake.ran("pull --ff-only")
 
 
+def orphan(root: Path) -> Path:
+    """Leave the worktree half removed: no `.git` file."""
+    wt = root / ".claude" / "worktrees" / "7"
+    (wt / ".git").unlink()
+    (wt / "left.txt").write_text("left", encoding="utf-8")
+    return wt
+
+
+@pytest.mark.parametrize("command", [("cleanup", "7"), ("sweep",)])
+def test_cleanup_recovers_an_orphaned_folder(
+    root: Path,
+    fake: Fake,
+    run_cmd: Callable[..., tuple[int, str]],
+    command: tuple[str, ...],
+) -> None:
+    wt = orphan(root)
+    fake.on("gh pr list", out=pr_json("MERGED"))
+    code, message = run_cmd(*command)
+    assert (code, message) == (0, "#7: cleaned up, main updated")
+    assert not wt.exists()
+    assert fake.ran("worktree prune")
+    assert fake.ran("branch -D " + BRANCH)
+    assert not (root / ".claude" / "plans" / "7-1.md").exists()
+    assert not fake.ran("worktree remove")
+    # Every git command run in the folder names the repository itself.
+    assert all("--git-dir=" in call for call in fake.calls if str(wt) in call)
+
+
+def test_cleanup_keeps_a_changed_leftover(
+    root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    wt = orphan(root)
+    fake.on("gh pr list", out=pr_json("MERGED"))
+    fake.on("diff-files", out="M\0src/a.py\0D\0src/b.py\0")
+    fake.on("--others", out="\0".join(f"new{i}.py" for i in range(6)) + "\0")
+    code, message = run_cmd("cleanup", "7")
+    assert code == 1
+    assert "M src/a.py, ? new0.py" in message
+    assert "and 2 more" in message
+    assert "src/b.py" not in message
+    assert (wt / "left.txt").exists()
+    assert not fake.ran("branch -D")
+
+
+def test_cleanup_orphan_unpushed_commits_kept(
+    root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    wt = orphan(root)
+    fake.on("gh pr list", out=pr_json("MERGED"))
+    fake.on("rev-parse issue/", out="f" * 40 + "\n")
+    code, message = run_cmd("cleanup", "7")
+    assert code == 1
+    assert "not pushed" in message
+    assert (wt / "left.txt").exists()
+
+
+@pytest.mark.parametrize("step", ["stop_processes", "probe_free", "delete_tree"])
+def test_cleanup_fails_before_removing_the_branch(
+    root: Path,
+    fake: Fake,
+    run_cmd: Callable[..., tuple[int, str]],
+    monkeypatch: pytest.MonkeyPatch,
+    step: str,
+) -> None:
+    def refuse(_wt: Path) -> None:
+        text = f"{step} refused"
+        raise pr_flow.removal.RemovalError(text)
+
+    wt = orphan(root)
+    monkeypatch.setattr(pr_flow.removal, step, refuse)
+    fake.on("gh pr list", out=pr_json("MERGED"))
+    code, message = run_cmd("cleanup", "7")
+    assert code == 1
+    assert f"remove worktree failed: {step} refused" in message
+    assert (wt / "left.txt").exists()
+    assert not fake.ran("branch -D")
+    assert (root / ".claude" / "plans" / "7-1.md").exists()
+
+
+def test_cleanup_prunes_when_the_folder_is_gone(
+    root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    shutil.rmtree(root / ".claude" / "worktrees" / "7")
+    fake.on("gh pr list", out=pr_json("MERGED"))
+    assert run_cmd("cleanup", "7")[0] == 0
+    prune = next(i for i, call in enumerate(fake.calls) if "worktree prune" in call)
+    delete = next(i for i, call in enumerate(fake.calls) if "branch -D" in call)
+    assert prune < delete
+
+
+def test_sweep_recovers_an_interrupted_probe(
+    root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    wt = root / ".claude" / "worktrees" / "7"
+    wt.rename(wt.with_name("7.removing"))
+    fake.on("gh pr list", out=pr_json("MERGED"))
+    assert run_cmd("sweep") == (0, "#7: cleaned up, main updated")
+    assert fake.ran("worktree remove " + str(wt))
+
+
+def test_sweep_reports_a_folder_without_a_branch(
+    root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    (root / ".claude" / "worktrees" / "9").mkdir()
+    fake.on("gh pr list", out=pr_json("OPEN"))
+    assert run_cmd("sweep") == (0, "#9: skipped, folder without a branch")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [("test", "7"), ("checked", "7", "--note", "x"), ("ship", "7", "--body", "b")],
+)
+def test_commands_refuse_an_orphan(
+    root: Path,
+    fake: Fake,
+    run_cmd: Callable[..., tuple[int, str]],
+    command: tuple[str, ...],
+) -> None:
+    orphan(root)
+    code, message = run_cmd(*command)
+    assert code == 1
+    assert "not a git worktree" in message
+    assert fake.calls == []
+
+
 def test_sweep_cleans_only_merged(
     root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
@@ -340,7 +467,7 @@ def test_sweep_cleans_only_merged(
 def test_sweep_finds_branch_without_worktree(
     root: Path, fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
-    (root / ".claude" / "worktrees" / "7").rmdir()
+    shutil.rmtree(root / ".claude" / "worktrees" / "7")
     fake.on("gh pr list", out=pr_json("MERGED"))
     code, message = run_cmd("sweep")
     assert code == 0

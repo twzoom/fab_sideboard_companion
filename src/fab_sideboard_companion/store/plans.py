@@ -51,6 +51,7 @@ from fab_sideboard_companion.domain.tags import (
     opponent_tag_name,
     role_tag_name,
 )
+from fab_sideboard_companion.domain.targets import Target, TargetKind, targeted_tags
 from fab_sideboard_companion.store import new_cards, pending
 from fab_sideboard_companion.store._session import (
     check_session,
@@ -219,8 +220,9 @@ def rename_opponent_tag(session: Session, deck: Deck, old: str, new: str) -> Non
     """Rename opponent tag ``old`` to ``new`` on the deck's heroes and rules; flush.
 
     Hero tags and the conditions of every general rule change together (a
-    condition already listing ``new`` merges). Nothing is written when the
-    rename is refused.
+    condition already listing ``new`` merges), and so do the matchups targeting
+    the tag with their rules, pending choices and new card dismissals. Nothing
+    is written when the rename is refused.
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
@@ -229,12 +231,27 @@ def rename_opponent_tag(session: Session, deck: Deck, old: str, new: str) -> Non
 
     """
     tags = load_tags(session, deck)
-    renamed = tags.rename_opponent_tag(old, new)
-    if renamed == tags:
-        return
+    deck_id = _deck_id(session, deck)
+    rows = session.exec(select(MatchupRow).where(MatchupRow.deck_id == deck_id)).all()
+    targeted = targeted_tags(row.hero_name for row in rows)
+    renamed = tags.rename_opponent_tag(old, new, targeted)
     old, new = opponent_tag_name(old), opponent_tag_name(new)
-    save_tags(session, deck, renamed)
+    if old == new:
+        return
+    if renamed != tags:
+        save_tags(session, deck, renamed)
     _rewrite_rules(session, deck, lambda r: rename_opponent_tag_in_rule(r, old, new))
+    if old in targeted:
+        was = Target(TargetKind.TAG, old).name
+        now = Target(TargetKind.TAG, new).name
+        for row in rows:
+            if row.hero_name == was:
+                row.hero_name = now
+                session.add(row)
+        pending.rename_hero(session, deck_id, was, now)
+        new_cards.rename_hero(session, deck_id, was, now)
+        touch_deck(deck)
+        session.flush()
 
 
 # --- Statistic tags -----------------------------------------------------------
@@ -638,7 +655,7 @@ def add_hero_rule(session: Session, deck: Deck, rule: Rule, key: PlanKey) -> Rul
     deck_id = _deck_id(session, deck)
     _found_row(session, deck_id, key)
     if rule.hero != key.hero:
-        msg = f"The rule is not a rule against {key.hero.name!r}"
+        msg = f"The rule is not a rule against {str(key.hero)!r}"
         raise ValueError(msg)
     saved = add_rule_last(session, deck, rule)
     for row in _hero_rows(session, deck_id, key.hero):
@@ -737,7 +754,7 @@ def set_archived(
     deck_id = _deck_id(session, deck)
     rows = _hero_rows(session, deck_id, hero)
     if not rows:
-        msg = f"Deck {deck_id} has no matchup against {hero.name!r}"
+        msg = f"Deck {deck_id} has no matchup against {str(hero)!r}"
         raise MatchupNotFoundError(msg)
     for row in rows:
         row.archived = archived

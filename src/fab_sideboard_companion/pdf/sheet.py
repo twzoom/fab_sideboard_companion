@@ -21,6 +21,7 @@ from fab_sideboard_companion.domain.icons import icon_for
 from fab_sideboard_companion.domain.loadout_totals import loadout_total
 from fab_sideboard_companion.domain.tag_stats import is_total_stat, stat_label
 from fab_sideboard_companion.domain.tags import KEYWORD
+from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.engine.validate import hero_legality_reason
 from fab_sideboard_companion.formats.rules import rules_for
@@ -69,7 +70,8 @@ class MatchupSheet:
     """What one matchup block prints; the line tuples are sorted by card key.
 
     ``hero`` is the block's heading: the opponent hero's printed name, followed
-    by the variant's name (see ``build_sheets``). ``preference`` marks a
+    by the variant's name (see ``build_sheets``); ``marker`` is "class",
+    "talent" or "tag" for a matchup target, else ``""``. ``preference`` marks a
     built-in variant: its ``turn_order`` is the one to prefer, not the one it
     is played in.
 
@@ -89,6 +91,7 @@ class MatchupSheet:
     needs_attention: bool
     stats: tuple[TagStat, ...] = ()
     preference: bool = False
+    marker: str = ""
 
     @property
     def has_changes(self) -> bool:
@@ -177,9 +180,22 @@ def _sheet(
     )
 
 
-def _hero_order(name: str) -> tuple[str, str]:
-    """Sort key of hero names: ignoring case."""
-    return name.casefold(), name
+def _plain_title(name: str) -> str:
+    """Return the heading of an opponent without a namer."""
+    target = parse_target(name)
+    return name if target is None else target.title
+
+
+def _marker(name: str) -> str:
+    """Return a matchup target's marker, ``""`` for a hero."""
+    target = parse_target(name)
+    return "" if target is None else target.marker
+
+
+def _hero_order(name: str) -> tuple[str, str, str]:
+    """Sort key of opponent names: by heading, ignoring case."""
+    title = _plain_title(name)
+    return title.casefold(), title, name
 
 
 NOT_IN_CARD_DATA = "not in the card data"
@@ -200,6 +216,8 @@ class LeftOut:
 
 def _skip_reason(hero: CardKey, fmt: Format, cards: CardDatabase) -> str | None:
     """Return why a matchup against ``hero`` doesn't print, or ``None``."""
+    if parse_target(hero.name) is not None:
+        return None
     try:
         card = cards.get(hero)
     except UnknownCardError:
@@ -264,7 +282,7 @@ def build_sheets(
     stat_tags = options.get("stat_tags", ())
     names = options.get("names")
     order = _hero_order if names is None else names.sort_key
-    label = str if names is None else names.label
+    title = _plain_title if names is None else names.title
     printed = sorted(
         (
             r
@@ -277,7 +295,8 @@ def build_sheets(
     return tuple(
         replace(
             _sheet(result, fmt, deck_default, cards, stat_tags),
-            hero=result.matchup.key.display(label(result.matchup.hero.name)),
+            hero=result.matchup.key.display(title(result.matchup.hero.name)),
+            marker=_marker(result.matchup.hero.name),
         )
         for result in printed
     )

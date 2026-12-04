@@ -1,6 +1,6 @@
 """Services: matchups."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.cards.database import (
@@ -11,10 +11,13 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.enums import NoticeKind
 from fab_sideboard_companion.domain.rules import RulePair
+from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
+from fab_sideboard_companion.engine.matching import target_covers
 from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.resolution import (
+    covered,
     not_started,
     resolve_all,
     resolve_matchup,
@@ -40,6 +43,8 @@ if TYPE_CHECKING:
     )
     from fab_sideboard_companion.domain.hero_names import HeroNamer
     from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
+    from fab_sideboard_companion.domain.tags import DeckTags
+    from fab_sideboard_companion.domain.targets import Target
     from fab_sideboard_companion.engine.deck_resolution import MatchupResult
     from fab_sideboard_companion.store.models import Deck
 
@@ -397,18 +402,19 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
         except DeckListError, UnknownCardError, repo.NoDeckVersionError:
             return None
         namer = _hero_namer(session, deck.format, cards)
+        tags = plans.load_tags(session, deck)
+        heroes = cards.heroes(deck.format)
         rows = tuple(
             sorted(
                 (
-                    matchup_views.list_row(
-                        result, default, namer.label(result.matchup.hero.name)
-                    )
+                    _row(result, default, namer, heroes, tags)
                     for result in results
                     if not result.matchup.archived
                 ),
                 key=lambda row: (namer.sort_key(row.plan.hero.name), row.plan),
             )
         )
+        covering = _covered_heroes(covered(session, deck_id, cards), namer)
         open_heroes = not_started(session, deck_id, cards)
         released, unreleased = matchup_views.split_by_release(
             open_heroes, today(), namer
@@ -428,7 +434,89 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
         archived=archived,
         archive_notices=archive_notices,
         restore_notices=restore_notices,
+        covered=covering,
     )
+
+
+def _row(
+    result: MatchupResult,
+    default: TurnOrder,
+    namer: HeroNamer,
+    heroes: list[Card],
+    tags: DeckTags,
+) -> matchup_views.MatchupRowView:
+    name = result.matchup.hero.name
+    row = matchup_views.list_row(result, default, namer.title(name))
+    target = parse_target(name)
+    if target is None:
+        return row
+    count = sum(target_covers(target, card, tags) for card in heroes)
+    return replace(row, covers=matchup_views.covers_text(count))
+
+
+def _covered_heroes(
+    found: list[tuple[Card, tuple[Target, ...]]], namer: HeroNamer
+) -> tuple[matchup_views.CoveredHero, ...]:
+    ordered = sorted(found, key=lambda pair: namer.sort_key(pair[0].key.name))
+    return tuple(
+        matchup_views.CoveredHero(
+            card.key.name,
+            namer.label(card.key.name),
+            ", ".join(target.title for target in by),
+        )
+        for card, by in ordered
+    )
+
+
+def _covered_labels(
+    target: Target, heroes: list[Card], tags: DeckTags, namer: HeroNamer
+) -> list[tuple[CardKey, str]]:
+    """Return the heroes ``target`` covers with their labels, by label."""
+    found = sorted(
+        (card.key for card in heroes if target_covers(target, card, tags)),
+        key=lambda key: namer.sort_key(key.name),
+    )
+    return [(key, namer.label(key.name)) for key in found]
+
+
+def target_options(deck_id: int) -> tuple[matchup_views.TargetOption, ...]:
+    """Return the targets that can get their first matchup, by title.
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        offered = matchup_lifecycle.offered_targets(session, deck, cards)
+        taken = {m.hero.name for m in plans.list_matchups(session, deck)}
+        tags = plans.load_tags(session, deck)
+        namer = _hero_namer(session, deck.format, cards)
+        heroes = cards.heroes(deck.format)
+    return tuple(
+        matchup_views.TargetOption(
+            target.name,
+            target.label,
+            tuple(text for _, text in _covered_labels(target, heroes, tags, namer)),
+        )
+        for target in offered
+        if target.name not in taken
+    )
+
+
+def create_target(deck_id: int, name: str) -> None:
+    """Create the plain matchup of the target with key name ``name``.
+
+    Raises:
+        ValueError: it is no target of the deck, or has a matchup.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        matchup_lifecycle.create_target(session, deck, CardKey(name), _cards())
+        session.commit()
 
 
 def _suggested(
@@ -501,9 +589,23 @@ def matchup_page(deck_id: int, plan: PlanKey) -> matchup_views.MatchupPageView |
         deck = repo.get_deck(session, deck_id)
         _found(session, deck, plan)
         siblings = tuple(m.key for m in _hero_plans(session, deck, plan.hero))
-        shown = _hero_namer(session, deck.format, cards).label(hero)
+        namer = _hero_namer(session, deck.format, cards)
+        shown = namer.title(hero)
         title = f"{deck.name} vs. {plan.display(shown)}"
-        full_name = hero if shown != hero else None
+        target = parse_target(hero)
+        full_name = hero if target is None and shown != hero else None
+        page = None
+        if target is not None:
+            own = {m.hero for m in plans.list_matchups(session, deck)}
+            tags = plans.load_tags(session, deck)
+            found = _covered_labels(target, cards.heroes(deck.format), tags, namer)
+            page = matchup_views.TargetPage(
+                target.title,
+                target.marker,
+                tuple(
+                    matchup_views.CoveredLine(text, key in own) for key, text in found
+                ),
+            )
         default = deck.turn_order_default
         try:
             result = resolve_matchup(session, deck_id, plan, cards, today=today())
@@ -515,6 +617,7 @@ def matchup_page(deck_id: int, plan: PlanKey) -> matchup_views.MatchupPageView |
                 full_name,
                 message=matchup_views.CHOICE_MESSAGE,
                 plans=siblings,
+                target=page,
             )
         except DeckListError, UnknownCardError, repo.NoDeckVersionError:
             return None
@@ -549,4 +652,5 @@ def matchup_page(deck_id: int, plan: PlanKey) -> matchup_views.MatchupPageView |
             if plan.built_in
             else ""
         ),
+        target=page,
     )

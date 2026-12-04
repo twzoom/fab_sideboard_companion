@@ -21,6 +21,7 @@ from fab_sideboard_companion.domain.rules import (
     AddCut,
     ConcreteSwap,
     HandsChange,
+    HeroScope,
     ModularChange,
     TagSwap,
     ZoneChange,
@@ -787,3 +788,18 @@ def test_fix_check_runs_the_rule_tag_swaps(cards: CardDatabase) -> None:
     old, new = tagged(old, new, (S0, "a"), (S1, "a"))
     (item,) = run(old, new, cards).breaks
     assert [f.card for f in item.fixes] == [PITCHED, None]
+
+
+def test_breaks_list_target_matchups(cards: CardDatabase) -> None:
+    """A general rule naming a target and a target's own rule (#134)."""
+    target = CardKey("@tag:aggro")
+    named = one(swap(ins={S0: 1}), n=1)
+    own = one(swap(ins={S0: 1}), n=2).replace(
+        scope=HeroScope(hero=target), condition=None
+    )
+    old, new = states(cards, {(SIDE, S0): -2}, named, own)
+    matchups = (Matchup(hero=target),)
+    old = replace(old, matchups=matchups)
+    new = replace(new, matchups=matchups)
+    found = run(old, new, cards).breaks
+    assert [tuple(p.hero for p in b.plans) for b in found] == [(target,), (target,)]

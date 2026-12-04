@@ -224,3 +224,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   bare hero name for a plain matchup, so widget keys carry `str(plan)`. Use `view.hero` for hero facts, `view.plan`
   for the matchup. The "new plan" dialog is `screens/variants.py` (`var_` keys, `state.open_variant`; draw it before
   any early return of its page). The import's plan pick is `mi_plan_<stage>_<index>`, a custom name `mi_name_`.
+- Class and tag matchups (#134): the opponent key's name is a target (`domain/targets.parse_target`), so never call
+  `cards.get(matchup.hero)` or show `hero.name` raw: use the namer (`title` plus the marker badge, or `label`). The
+  dialog is `screens/targets.py` (`tgt_` keys). The import's `mi_use_<stage>_<index>` radio picks which of the heroes
+  and `mi_target_` widgets `flow.hero_picks` reads.

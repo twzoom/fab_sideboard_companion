@@ -14,6 +14,7 @@ from fab_sideboard_companion.changes.preserve import (
     PreserveResult,
     preserve,
 )
+from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import EquipZone, Format
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
@@ -57,7 +58,6 @@ from tests.factories import (
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.changes.causes import Cause, MatchupChange
-    from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.rules import Rule
     from fab_sideboard_companion.engine.deck_resolution import MatchupResult
     from tests.changes.test_causes import Deltas
@@ -337,3 +337,16 @@ def test_hands_are_frozen(cards: CardDatabase) -> None:
         assert frozen.actions == (
             HandsChange(items=(LOADOUT_BLADE_A, LOADOUT_BLADE_B)),
         )
+
+
+def test_target_matchup_is_preserved(cards: CardDatabase) -> None:
+    target = CardKey("@tag:aggro")
+    old, new = states(cards, MOVE_F0)
+    matchups = (Matchup(hero=target),)
+    inputs = inputs_of(
+        replace(old, matchups=matchups), replace(new, matchups=matchups), cards
+    )
+    (result,) = preserve(inputs, {})
+    assert_reached(inputs, result)
+    (frozen,) = result.rules
+    assert frozen.hero == target

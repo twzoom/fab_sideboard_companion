@@ -39,6 +39,7 @@ from fab_sideboard_companion.importers.fabrary.matchups import (
     map_matchup_names,
     rule_name,
     suggest_plan,
+    suggest_target,
 )
 from fab_sideboard_companion.importers.fabrary.pdf import (
     ChangeAction,
@@ -656,3 +657,32 @@ def test_suggest_plan(name: str, kind: PlanKind, variant: str) -> None:
 def test_suggest_plan_without_a_hero(name: str) -> None:
     guess = suggest_plan(name, HEROES)
     assert (guess.hero, guess.kind, guess.name) == (None, PlanKind.PLAIN, "")
+
+
+@pytest.mark.parametrize(
+    ("name", "tags", "found"),
+    [
+        ("Wizard", (), ("@class:wizard", PlanKind.PLAIN)),
+        ("lightning (first)", (), ("@talent:lightning", PlanKind.FIRST)),
+        ("Aggro???", (), ("@tag:Aggro", PlanKind.PLAIN)),
+        ("Fatigue??? 2nd", (), ("@tag:Fatigue", PlanKind.SECOND)),
+        ("midrange", ("MidRange",), ("@tag:MidRange", PlanKind.PLAIN)),
+        ("Aggro", ("aggro", "Aggro"), ("@tag:Aggro", PlanKind.PLAIN)),
+        ("AGGRO", ("aggro", "Aggro"), None),
+        ("Go wide first", ("go wide",), ("@tag:go wide", PlanKind.FIRST)),
+        ("arcane first", ("arcane first",), ("@tag:arcane first", PlanKind.PLAIN)),
+        ("Light Aggro", (), None),
+        ("Wizard stuff", (), None),
+        ("Go first", ("Go first",), None),
+        ("???", (), None),
+    ],
+)
+def test_suggest_target(
+    name: str, tags: tuple[str, ...], found: tuple[str, PlanKind] | None
+) -> None:
+    heroes = [
+        make_card("Kano", Pitch.WHITE, classes=frozenset({"wizard"})),
+        make_card("Oldhim", Pitch.WHITE, essence=frozenset({"lightning"})),
+    ]
+    guess = suggest_target(name, heroes, tags)
+    assert (None if guess is None else (guess.target.name, guess.kind)) == found

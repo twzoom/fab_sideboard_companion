@@ -13,8 +13,17 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.cards.database import UnknownCardError
+from fab_sideboard_companion.domain.cards import type_targets
 from fab_sideboard_companion.domain.enums import NoticeKind
 from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.tags import TURN_ORDER_TAGS
+from fab_sideboard_companion.domain.targets import (
+    Target,
+    TargetKind,
+    parse_target,
+    targeted_tags,
+)
+from fab_sideboard_companion.engine.matching import covering_targets
 from fab_sideboard_companion.engine.validate import hero_legality_reason
 from fab_sideboard_companion.store import plans
 
@@ -87,13 +96,18 @@ def suggest_new_heroes(
     """Add a ``suggested`` notice for each released new hero the deck can get.
 
     A hero qualifies when it is legal in the deck's format, released by
-    ``today`` and has no matchup yet. Returns the heroes noticed.
+    ``today``, has no matchup yet and no class or tag matchup covers it.
+    Returns the heroes noticed.
     """
     open_heroes = _open_heroes(session, deck, cards)
+    matchups = plans.list_matchups(session, deck)
+    tags = plans.load_tags(session, deck)
     found = sorted(
         key
         for key in set(new_heroes)
-        if key in open_heroes and open_heroes[key].released_by(today)
+        if key in open_heroes
+        and open_heroes[key].released_by(today)
+        and not covering_targets(matchups, tags, open_heroes[key])
     )
     plans.add_notices(session, deck, NoticeKind.SUGGESTED, found)
     return tuple(found)
@@ -137,21 +151,27 @@ def create_variant(
     """Create the plan ``key``, using ``use_rules`` of the hero's rules; flush.
 
     The rules are shared with the hero's other plans; the ones not named are
-    switched off in the new plan.
+    switched off in the new plan. ``key.hero`` may be a target that already has
+    a plan (``create_target`` makes the first one).
 
     Raises:
-        ValueError: the hero is not legal in the deck's format or not a hero,
-            or ``use_rules`` names a rule that is not a rule against it.
+        ValueError: the hero is not legal in the deck's format or not a hero
+            (a target without a plan), or ``use_rules`` names a rule that is not
+            a rule against it.
         plans.DuplicateMatchupError: the deck already has that plan.
 
     """
-    if key.hero not in {card.key for card in cards.heroes(deck.format)}:
-        msg = f"{key.hero.name} is not a hero legal in this deck's format"
+    if parse_target(key.hero.name) is None:
+        known = {card.key for card in cards.heroes(deck.format)}
+    else:
+        known = {matchup.hero for matchup in plans.list_matchups(session, deck)}
+    if key.hero not in known:
+        msg = f"{key.hero} is not a hero legal in this deck's format"
         raise ValueError(msg)
     own = {rule.id for rule in plans.list_hero_rules(session, deck, key.hero)}
     unknown = sorted(set(use_rules) - own)
     if unknown:
-        msg = f"Not rules against {key.hero.name}: {unknown}"
+        msg = f"Not rules against {key.hero}: {unknown}"
         raise ValueError(msg)
     plans.create_matchup(
         session,
@@ -163,6 +183,45 @@ def create_variant(
             disabled_rule_ids=frozenset(own - set(use_rules)),
         ),
     )
+
+
+def offered_targets(
+    session: Session, deck: Deck, cards: CardDatabase
+) -> tuple[Target, ...]:
+    """Return the targets a matchup of the deck can have, by title.
+
+    The classes and talents of the format's legal heroes (Essence included) and
+    the deck's opponent tags without the built-in turn-order ones.
+    """
+    tags = plans.load_tags(session, deck).opponent_tag_names
+    names = (matchup.hero.name for matchup in plans.list_matchups(session, deck))
+    own = (tags | targeted_tags(names)) - TURN_ORDER_TAGS.keys()
+    found = (
+        *type_targets(cards.heroes(deck.format)),
+        *(Target(TargetKind.TAG, tag) for tag in own),
+    )
+    return tuple(sorted(found, key=lambda t: (t.title.casefold(), t.name)))
+
+
+def create_target(
+    session: Session, deck: Deck, key: CardKey, cards: CardDatabase
+) -> None:
+    """Create the plain matchup of the target ``key``; flush.
+
+    Raises:
+        ValueError: ``key`` is not a target the deck can have
+            (``offered_targets``).
+        plans.DuplicateMatchupError: the target already has a matchup.
+
+    """
+    target = parse_target(key.name)
+    if target not in offered_targets(session, deck, cards):
+        msg = f"{key} is not a class, talent or opponent tag of this deck"
+        raise ValueError(msg)
+    if any(matchup.hero == key for matchup in plans.list_matchups(session, deck)):
+        msg = f"{key} already has a matchup"
+        raise plans.DuplicateMatchupError(msg)
+    plans.create_matchup(session, deck, Matchup(hero=key))
 
 
 def skip_suggestion(session: Session, deck: Deck) -> None:

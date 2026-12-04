@@ -217,6 +217,9 @@ from fab_sideboard_companion.ui.services.matchups import (
     create_selected as create_selected,
 )
 from fab_sideboard_companion.ui.services.matchups import (
+    create_target as create_target,
+)
+from fab_sideboard_companion.ui.services.matchups import (
     create_variant as create_variant,
 )
 from fab_sideboard_companion.ui.services.matchups import (
@@ -257,6 +260,9 @@ from fab_sideboard_companion.ui.services.matchups import (
 )
 from fab_sideboard_companion.ui.services.matchups import (
     skip_suggestion as skip_suggestion,
+)
+from fab_sideboard_companion.ui.services.matchups import (
+    target_options as target_options,
 )
 from fab_sideboard_companion.ui.services.matchups import (
     variant_options as variant_options,
@@ -383,6 +389,9 @@ from fab_sideboard_companion.ui.services.rules import (
 )
 from fab_sideboard_companion.ui.services.rules import (
     matched_heroes as matched_heroes,
+)
+from fab_sideboard_companion.ui.services.rules import (
+    matched_targets as matched_targets,
 )
 from fab_sideboard_companion.ui.services.rules import (
     move_rule as move_rule,

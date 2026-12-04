@@ -108,6 +108,19 @@ def _dismissals(
     return list(session.exec(query).all())
 
 
+def rename_hero(session: Session, deck_id: int, old: str, new: str) -> None:
+    """Move the dismissals for the opponent ``old`` to ``new``; flush."""
+    own = select(NewCardRow.id).where(NewCardRow.deck_id == deck_id)
+    query = select(NewCardDismissalRow).where(
+        col(NewCardDismissalRow.new_card_id).in_(own),
+        NewCardDismissalRow.hero_name == old,
+    )
+    for row in session.exec(query).all():
+        row.hero_name = new
+        session.add(row)
+    session.flush()
+
+
 def dismiss_for_plan(session: Session, deck: Deck, key: CardKey, plan: PlanKey) -> None:
     """Dismiss the new card ``key`` for the matchup ``plan``; flush.
 

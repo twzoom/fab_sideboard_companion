@@ -2,11 +2,15 @@
 
 import datetime as dt
 from dataclasses import dataclass
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
+from fab_sideboard_companion.domain.targets import Target, TargetKind, parse_target
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 @dataclass(frozen=True, order=True, slots=True)
@@ -34,10 +38,29 @@ class CardKey:
             raise TypeError(msg)
 
     def __str__(self) -> str:
-        """Return ``"Name (red)"``, or just ``"Name"`` for white cards."""
+        """Return ``"Name (red)"``, or just ``"Name"`` for white cards.
+
+        A matchup target's key reads as its label (``domain.targets``).
+        """
         if self.pitch is Pitch.WHITE:
-            return self.name
+            target = parse_target(self.name)
+            return self.name if target is None else target.label
         return f"{self.name} ({self.pitch.name.lower()})"
+
+
+def type_targets(heroes: Iterable[Card]) -> tuple[Target, ...]:
+    """Return the class and talent targets of ``heroes``, by title.
+
+    A hero's Essence counts as its type.
+    """
+    found: set[str] = set()
+    for hero in heroes:
+        found |= hero.supertypes | hero.essence
+    targets = (
+        Target(TargetKind.CLASS if slug in CLASSES else TargetKind.TALENT, slug)
+        for slug in found & SUPERTYPES
+    )
+    return tuple(sorted(targets, key=lambda target: target.title))
 
 
 def to_slug(text: str) -> str:

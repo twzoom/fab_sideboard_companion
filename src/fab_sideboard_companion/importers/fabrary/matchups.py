@@ -20,6 +20,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.cards.names import loose_name
+from fab_sideboard_companion.domain.cards import type_targets
 from fab_sideboard_companion.domain.enums import EquipZone, Format, PlanKind
 from fab_sideboard_companion.domain.loadout import (
     DerivedLoadout,
@@ -43,11 +44,13 @@ from fab_sideboard_companion.domain.rules import (
     Rule,
     ZoneChange,
 )
+from fab_sideboard_companion.domain.tags import TURN_ORDER_TAGS
+from fab_sideboard_companion.domain.targets import Target, TargetKind
 from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.importers.fabrary.deck import FabraryDeckError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Collection, Sequence
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card, CardKey
@@ -173,6 +176,70 @@ def _unbracketed(text: str) -> str:
         if pair and opening not in inner and closing not in inner:
             return inner.strip(_SEPARATORS)
     return text
+
+
+_ARCHETYPES = ("Aggro", "Fatigue", "Midrange")
+"""Fabrary's archetype names, offered as new opponent tags."""
+
+
+@dataclass(frozen=True, slots=True)
+class TargetGuess:
+    """The target a matchup name stands for, and which plan against it."""
+
+    target: Target
+    kind: PlanKind = PlanKind.PLAIN
+
+
+def _plan_starts(name: str) -> list[tuple[str, PlanKind]]:
+    """Return the ways to read ``name`` as a name and a plan word, longest first."""
+    found = [(name, PlanKind.PLAIN)]
+    for end in range(len(name) - 1, 0, -1):
+        if name[end].isalnum():
+            continue
+        rest = " ".join(_unbracketed(name[end:]).split()).casefold()
+        kind = _PLAN_WORDS.get(rest)
+        if kind is not None:
+            found.append((name[:end].strip(_SEPARATORS), kind))
+    return found
+
+
+def _named_target(
+    name: str, types: Sequence[Target], tags: Collection[str]
+) -> Target | None:
+    typed = [t for t in types if loose_name(t.title) == loose_name(name)]
+    if typed:
+        return typed[0]
+    if name in tags:
+        return Target(TargetKind.TAG, name)
+    alike = [tag for tag in tags if tag.casefold() == name.casefold()]
+    if alike:
+        return Target(TargetKind.TAG, alike[0]) if len(alike) == 1 else None
+    archetypes = [a for a in _ARCHETYPES if a.casefold() == name.casefold()]
+    return Target(TargetKind.TAG, archetypes[0]) if archetypes else None
+
+
+def suggest_target(
+    name: str, heroes: Sequence[Card], tags: Collection[str]
+) -> TargetGuess | None:
+    """Guess the class, talent or tag target of a name such as "Aggro??? first".
+
+    Question marks are ignored (Fabrary's archetype names carry them). The name
+    must be a class or talent of ``heroes`` (Essence included), else one of the
+    deck's opponent ``tags`` (as spelled, else the only one differing in case),
+    else Fabrary's "Aggro", "Fatigue" or "Midrange" (a new tag), alone or
+    followed by a plan word ("first", "2nd", ...). The built-in turn-order tags
+    are never guessed. It never raises.
+    """
+    text = " ".join(name.replace("?", "").split())
+    if not text:
+        return None
+    types = type_targets(heroes)
+    own = [tag for tag in tags if tag not in TURN_ORDER_TAGS]
+    for start, kind in _plan_starts(text):
+        target = _named_target(start, types, own)
+        if target is not None:
+            return TargetGuess(target, kind)
+    return None
 
 
 def suggest_plan(name: str, heroes: Sequence[Card]) -> PlanGuess:

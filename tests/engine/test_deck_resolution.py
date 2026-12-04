@@ -8,7 +8,12 @@ import pytest
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import FlagLevel, Format, MatchupStatus
+from fab_sideboard_companion.domain.enums import (
+    FlagLevel,
+    Format,
+    MatchupStatus,
+    TurnOrder,
+)
 from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
@@ -155,3 +160,14 @@ def test_archived_status(cards: CardDatabase) -> None:
     (normal,) = resolve_deck(deck_inputs(cards, live), cards, today=TODAY)
     assert normal.status is not MatchupStatus.ARCHIVED
     assert found[0].resolved == normal.resolved
+
+
+def test_target_matchup_resolves_without_hero_flags(cards: CardDatabase) -> None:
+    target = Matchup(hero=CardKey("@tag:aggro"))
+    (result,) = resolve_deck(deck_inputs(cards, target), cards, today=TODAY)
+    assert result.resolved.config.match_deck[IN] == 1
+    assert result.status is MatchupStatus.READY
+    order = target.effective_turn_order(
+        TurnOrder.SECOND, result.tags.turn_order(target.hero)
+    )
+    assert order is TurnOrder.SECOND

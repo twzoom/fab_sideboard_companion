@@ -11,6 +11,7 @@ from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.enums import EquipZone
 from fab_sideboard_companion.domain.rules import MAX_COUNT, MAX_NAME_LENGTH
+from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.store.plans import MatchupNotFoundError, RuleNotFoundError
 from fab_sideboard_companion.store.repo import DeckNotFoundError, NoDeckVersionError
 from fab_sideboard_companion.ui import rule_views as rv
@@ -552,8 +553,11 @@ def _condition(
     )
     matched = services.matched_heroes(deck_id, draft)
     now = ", ".join(matched) if matched else "no hero"
+    targeted = services.matched_targets(deck_id, draft)
     st.caption(
-        "Matches a hero with any of these (Essence counts). Now: " + label(now) + "."
+        "Matches a hero with any of these (Essence counts). Now: "
+        + label(now + targeted)
+        + "."
     )
 
 
@@ -570,7 +574,8 @@ def draw_editor(deck_id: int, editor: rv.EditorState) -> None:
         st.rerun()
     draft = _current(editor)
     _store(editor, draft, editor.errors)
-    kind = "hero rule" if editor.hero is not None else "rule"
+    hero_rule = editor.hero is not None and parse_target(editor.hero) is None
+    kind = "hero rule" if hero_rule else "rule"
     st.subheader(f"New {kind}" if editor.rule_id is None else f"Edit {kind}")
     _shared_note(deck_id, editor)
     name_key = _key(editor, "name")

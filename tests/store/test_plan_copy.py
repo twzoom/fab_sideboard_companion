@@ -237,3 +237,23 @@ def test_copy_variants(session: Session, card_db: CardDatabase) -> None:
     (off,) = copied.disabled_rule_ids
     assert off in {r.id for r in plans.list_rules(session, target)}
     assert off != RULE_IDS[0]
+
+
+def test_copy_plan_copies_target_matchups(
+    session: Session, card_db: CardDatabase
+) -> None:
+    source = make_deck(session, card_db, "Source")
+    target = CardKey("@class:wizard")
+    rule = Rule(
+        id=RULE_IDS[0],
+        scope=HeroScope(hero=target),
+        actions=(AddCut(key=SINGULARITY, delta=-1),),
+        priority=0,
+    )
+    plans.save_rule(session, source, rule)
+    plans.create_matchup(session, source, Matchup(hero=target, note="Block"))
+    fork = make_deck(session, card_db, "Fork")
+    copy_plan(session, source, fork)
+    assert plans.list_matchups(session, fork) == [Matchup(hero=target, note="Block")]
+    (copied,) = plans.list_hero_rules(session, fork, target)
+    assert copied.actions == rule.actions

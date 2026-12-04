@@ -270,3 +270,24 @@ def test_kept_sibling_gets_the_rule_switched_off(
     stored = {m.key: m for m in plans.list_matchups(session, deck)}
     assert NEW_ID in stored[first].disabled_rule_ids
     assert NEW_ID not in stored[PlanKey(BRAVO)].disabled_rule_ids
+
+
+@pytest.mark.parametrize("keep", [False, True])
+def test_target_matchup_in_the_preview(
+    session: Session, db: CardDatabase, deck_id: int, *, keep: bool
+) -> None:
+    """A suggested general rule reaching a tag matchup is accepted or kept (#134)."""
+    deck = repo.get_deck(session, deck_id)
+    target = CardKey("@tag:wide")
+    plans.create_matchup(session, deck, Matchup(hero=target))
+    session.commit()
+    before = decks(session, db, deck_id)
+    seen = shown(session, db, deck_id)
+    assert PlanKey(target) in {e.plan for e in seen.entries}
+    kept = frozenset({PlanKey(target)}) if keep else frozenset()
+    apply_suggestion(session, deck_id, db, Decision(seen, kept), today=TODAY)
+    session.commit()
+    matchup = plans.get_matchup(session, deck, PlanKey(target))
+    assert matchup is not None
+    assert (NEW_ID in matchup.disabled_rule_ids) is keep
+    assert (decks(session, db, deck_id)[target] == before[target]) is keep

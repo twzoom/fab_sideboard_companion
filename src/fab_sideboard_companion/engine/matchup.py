@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion.domain.enums import FlagLevel, MatchupStatus, TurnOrder
 from fab_sideboard_companion.domain.flags import Flag, FlagSet
 from fab_sideboard_companion.domain.pitch_warning import DEFAULT_PITCH_WARNING
+from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.engine.resolve import resolve_traced
 from fab_sideboard_companion.engine.stacking import STACKING, stacking_flags
 from fab_sideboard_companion.engine.validate import (
@@ -141,9 +142,10 @@ def resolve_matchup(
     config = validated.with_flags(found.flag for found in stacking)
     config = config.with_flags(import_flags(inputs.matchup))
     config = config.with_flags(turn_order_flags(inputs.matchup, inputs.tags))
-    hero_flag = hero_legality_flag(inputs.cards.get(inputs.matchup.hero), fmt)
-    if hero_flag is not None:
-        config = config.with_flags([hero_flag])
+    if parse_target(inputs.matchup.hero.name) is None:
+        hero_flag = hero_legality_flag(inputs.cards.get(inputs.matchup.hero), fmt)
+        if hero_flag is not None:
+            config = config.with_flags([hero_flag])
     return ResolvedMatchup(config, stacking, traced.applied)
 
 

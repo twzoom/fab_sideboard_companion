@@ -284,9 +284,7 @@ def _newly_flagged(
     ready = () if old is None else old.ready
     gone = set(lifecycle.archived)
     not_ready = tuple(
-        plan.display(plan.hero.name)
-        for plan in ready
-        if plan not in new.ready and plan.hero not in gone
+        str(plan) for plan in ready if plan not in new.ready and plan.hero not in gone
     )
     new_reason = old is None or old.reason is None
     reason = new.reason if new_reason else None

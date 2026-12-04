@@ -36,7 +36,7 @@ from fab_sideboard_companion.changes.sync_target import (
 )
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
-from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, Pitch
+from fab_sideboard_companion.domain.enums import EquipZone, Format, PdfSplitMode, Pitch
 from fab_sideboard_companion.domain.loadout import DerivedLoadout, NeedsChoice
 from fab_sideboard_companion.importers import ParsedExports, parse_exports
 from fab_sideboard_companion.importers.fabrary.deck import SplitNoteKind
@@ -60,6 +60,7 @@ from fab_sideboard_companion.store.repo import (
     set_fabrary_name,
     set_link,
     set_loadout_choice,
+    set_modular_zones,
     set_pdf_split_mode,
     update_deck,
 )
@@ -1503,6 +1504,19 @@ def test_hero_change_clears_the_loadout_choice(
     confirm_sync(session, db, staged)
     session.commit()
     assert get_deck(session, deck_id).default_loadout_choice is None
+
+
+def test_hero_change_clears_zones(session: Session, db: CardDatabase) -> None:
+    """The new hero starts without chosen modular slots."""
+    deck_id = make_deck(session, db, "X")
+    zones = ((EquipZone.LEGS, CardKey("Adaptive Plating")),)
+    set_modular_zones(session, get_deck(session, deck_id), zones)
+    session.commit()
+    gravy = text_parsed(db, hero=GRAVY.name, arena=TWO_WEAPONS)
+    staged = stage_hero_change(session, db, gravy, SyncTarget(deck_id))
+    assert staged.kept_zones == ()
+    confirm_sync(session, db, staged, loadout_choice={TALISHAR: 1})
+    assert get_deck(session, deck_id).default_modular_zones is None
 
 
 def test_unchanged_sync_adds_no_version(session: Session, db: CardDatabase) -> None:

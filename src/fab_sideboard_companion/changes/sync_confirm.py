@@ -37,6 +37,7 @@ from fab_sideboard_companion.store.repo import (
     set_hero,
     set_link,
     set_loadout_choice,
+    set_modular_zones,
     set_pdf_split_mode,
     update_deck,
 )
@@ -48,7 +49,8 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.sync_stage import LinkChange, StagedSync
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
-    from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
+    from fab_sideboard_companion.store.models import Deck
 
 
 @dataclass(frozen=True)
@@ -190,6 +192,29 @@ def validate_sync(
     return final
 
 
+def _write_loadout(
+    session: Session, deck: Deck, staged: StagedSync, choice: LoadoutChoice | None
+) -> None:
+    """Store a given choice; a hero change clears the choice and modular slots."""
+    if choice is not None or staged.hero_change is not None:
+        set_loadout_choice(session, deck, choice)
+    if staged.hero_change is not None:
+        set_modular_zones(session, deck, ())
+
+
+def save_modular_zones(
+    session: Session, deck_id: int, zones: ModularZones | None
+) -> None:
+    """Store the modular slots answered with a sync (``None``: keep); flush.
+
+    Written after ``confirm_sync`` in the same transaction. The slots are a
+    placement preference (``Loadout.preferred``): never checked, never a change
+    of the loadout's items.
+    """
+    if zones is not None:
+        set_modular_zones(session, get_deck(session, deck_id), zones)
+
+
 def confirm_sync(
     session: Session,
     database: CardDatabase,
@@ -262,7 +287,6 @@ def confirm_sync(
     link = staged.link_change
     if link is not None:
         set_link(session, deck, link.link)
-    if loadout_choice is not None or staged.hero_change is not None:
-        set_loadout_choice(session, deck, loadout_choice)
+    _write_loadout(session, deck, staged, loadout_choice)
     version_id = latest_version_id(session, deck)
     return SyncResult(deck_id_of(deck), version_id, version_added, link)

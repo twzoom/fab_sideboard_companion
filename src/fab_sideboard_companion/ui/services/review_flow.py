@@ -130,7 +130,8 @@ def answer_pick(deck_id: int, choice: LoadoutChoice) -> Confirmed:
 
     """
     with _session() as session:
-        outcome = review.answer_pick(session, _cards(), deck_id, choice, today=today())
+        answers = review.Answers(loadout_choice=choice)
+        outcome = review.answer_pick(session, _cards(), deck_id, answers, today=today())
         name = repo.get_deck(session, deck_id).name
         session.commit()
     if isinstance(outcome, review.Pending):

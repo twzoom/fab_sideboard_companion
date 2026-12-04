@@ -14,12 +14,16 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion.changes import new_cards
 from fab_sideboard_companion.changes.change_log import add_entry
 from fab_sideboard_companion.changes.review import (
+    Answers,
     Applied,
     Compared,
     open_review,
     sync_entry,
 )
-from fab_sideboard_companion.changes.sync_confirm import confirm_sync
+from fab_sideboard_companion.changes.sync_confirm import (
+    confirm_sync,
+    save_modular_zones,
+)
 from fab_sideboard_companion.changes.sync_stage import SyncError, load_deck
 from fab_sideboard_companion.store import pending, plans
 
@@ -88,6 +92,7 @@ def apply_review(
     result = confirm_sync(
         session, database, review.staged, loadout_choice=review.loadout_choice
     )
+    save_modular_zones(session, deck_id, review.modular_zones)
     plans.save_tags(session, deck, review.analysis.tags)
     _write_rules(session, deck, review)
     _write_matchups(session, deck, review)
@@ -97,8 +102,11 @@ def apply_review(
     compared = Compared(
         review.analysis, review.report, review.fixes, review, review.loadout_choice
     )
+    answers = Answers(
+        loadout_choice=review.loadout_choice, modular_zones=review.modular_zones
+    )
     entry = sync_entry(
-        review.staged, review.staged.decklist, database, compared, review.loadout_choice
+        review.staged, review.staged.decklist, database, compared, answers
     )
     add_entry(session, deck, entry)
     pending.delete_pending(session, deck)

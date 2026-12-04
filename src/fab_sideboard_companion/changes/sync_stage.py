@@ -56,7 +56,10 @@ from fab_sideboard_companion.importers.fabrary.deck import (
     FormatChoice,
     SplitNoteKind,
 )
-from fab_sideboard_companion.store.models import decode_choice
+from fab_sideboard_companion.store.models import (
+    decode_choice,
+    decode_modular_zones,
+)
 from fab_sideboard_companion.store.plan_copy import count_plan
 from fab_sideboard_companion.store.repo import (
     DeckNotFoundError,
@@ -75,6 +78,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.sync_target import SyncTarget
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.enums import Format
+    from fab_sideboard_companion.domain.loadout import ModularZones
     from fab_sideboard_companion.importers import ParsedExports
     from fab_sideboard_companion.importers.fabrary.deck import SplitNote
     from fab_sideboard_companion.store.models import Deck
@@ -142,6 +146,8 @@ class DeckState:
     """The stored default loadout choice as sorted ``(key, count)`` pairs."""
     card_db_version: str
     pdf_split_mode: PdfSplitMode
+    modular_zones: ModularZones = ()
+    """The stored slots of modular equipment."""
 
 
 def deck_state(session: Session, deck: Deck) -> DeckState:
@@ -162,6 +168,7 @@ def deck_state(session: Session, deck: Deck) -> DeckState:
         loadout_choice=None if choice is None else tuple(sorted(choice.items())),
         card_db_version=deck.card_db_version,
         pdf_split_mode=deck.pdf_split_mode,
+        modular_zones=decode_modular_zones(deck.default_modular_zones),
     )
 
 
@@ -297,6 +304,13 @@ class StagedSync:
             return None
         choice = self.before.loadout_choice
         return None if choice is None else dict(choice)
+
+    @property
+    def kept_zones(self) -> ModularZones:
+        """Return the stored modular slots the sync keeps (a hero change none)."""
+        if self.before is None or self.hero_change is not None:
+            return ()
+        return self.before.modular_zones
 
     @property
     def hero_change(self) -> tuple[CardKey, CardKey] | None:
@@ -544,8 +558,10 @@ def _stage(
             fabrary_name = before.fabrary_name
     link = imported.deck_link
     kept = None
+    kept_zones = None
     if before is not None and decklist.hero == before.hero:
         kept = before.loadout_choice
+        kept_zones = before.modular_zones
     return StagedSync(
         target=target,
         before=before,
@@ -567,6 +583,7 @@ def _stage(
             database,
             decklist.hero,
             None if kept is None else dict(kept),
+            () if kept_zones is None else kept_zones,
         ),
         card_db_version=version,
         newest_deck_id=newest_deck_id(session),

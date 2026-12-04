@@ -17,6 +17,8 @@ the background: they can take over 10 minutes.
    - Merged: `ship` squash-merged and cleaned up (worktree, branches, `.claude/plans/<n>*.md`).
    - `merge:manual`: the PR is open; it prints the review link `http://localhost:<port>` (fresh test database). The app
      keeps running until `cleanup` or `pr_flow stop <n>`.
+   - `open, not merged: <why>` (exit 1): GitHub's rules refused the merge (reviews, branch protection, merge queue);
+     the issue is In review. Don't retry; report it. Run `ship` again once the reason is gone.
    - Exit code 3: the PR is open but not merged, because the check is missing or stale at its head. Check, `checked`,
      `ship` again.
    - Behind `main` (`does not contain origin/main`): `git -C <worktree> merge origin/main` (never rebase), resolve

@@ -51,8 +51,10 @@ class Config:
     test_env: dict[str, str] = field(default_factory=dict)
     check_tests: dict[str, tuple[str, ...]] = field(default_factory=dict)
     visible: Visible | None = None
+    default_merge: str = ""
 
 
+MERGE_MODES = ("auto", "manual")
 SECTIONS = {
     "worktree": {"sync", "copy", "setup"},
     "test": {"env"},
@@ -156,6 +158,14 @@ def _visible(section: dict[str, Any] | None) -> Visible | None:
     return Visible(paths, command, screenshots)
 
 
+def _default_merge(value: object) -> str:
+    if value is None:
+        return ""
+    if value not in MERGE_MODES:
+        _fail("default_merge", 'must be "auto" or "manual"')
+    return str(value)
+
+
 def parse(text: str) -> Config:
     """Check and read the config text; raise ConfigError naming the key."""
     try:
@@ -163,7 +173,7 @@ def parse(text: str) -> Config:
     except tomllib.TOMLDecodeError as error:
         message = f"{CONFIG.as_posix()}: {error}"
         raise ConfigError(message) from error
-    unknown = sorted(set(data) - set(SECTIONS))
+    unknown = sorted(set(data) - set(SECTIONS) - {"default_merge"})
     if unknown:
         _fail(unknown[0], "unknown section")
     return Config(
@@ -171,6 +181,7 @@ def parse(text: str) -> Config:
         test_env=_test_env(_section(data, "test")),
         check_tests=_check_tests(_section(data, "check")),
         visible=_visible(_section(data, "visible")),
+        default_merge=_default_merge(data.get("default_merge")),
     )
 
 

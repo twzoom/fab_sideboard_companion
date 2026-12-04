@@ -12,7 +12,14 @@ from tests.hooks.test_pr_flow import (
     pr_flow,
     use_project_config,
 )
-from tests.hooks.test_pr_flow_merge import BRANCH, Fake, pr_json, write_check_record
+from tests.hooks.test_pr_flow_merge import (
+    BRANCH,
+    PR_VIEW,
+    Fake,
+    pr_json,
+    view_json,
+    write_check_record,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -53,6 +60,7 @@ def fake(root: Path, monkeypatch: pytest.MonkeyPatch) -> Fake:
         (0, pr_json(), ""),
         (0, pr_json("MERGED"), ""),
     )
+    stub.on(PR_VIEW, out=view_json("MERGED"))
     stub.on("branch --show-current", out="main\n")
     monkeypatch.setattr(pr_flow.subprocess, "run", stub)
     return stub
@@ -333,3 +341,19 @@ def test_visible_flag_without_visible_section_fails(
     ]
     assert not (root / "gitdir" / "pr-flow-ui-check-visible").exists()
     assert not fake.ran("push")
+
+
+@pytest.mark.parametrize("default", ["auto", "manual"])
+def test_ship_default_merge_decides_for_an_unlabeled_issue(
+    root: Path,
+    fake: Fake,
+    capsys: pytest.CaptureFixture[str],
+    default: str,
+) -> None:
+    (root / ".claude" / "workflow.toml").write_text(
+        f'default_merge = "{default}"\n', encoding="utf-8"
+    )
+    fake.on("gh issue view", out="FEATURE: A thing\n")
+    assert pr_flow.main(list(SHIP)) == 0, capsys.readouterr().err
+    assert fake.ran(f"--add-label merge:{default}")
+    assert fake.ran("gh pr merge") is (default == "auto")

@@ -7,8 +7,8 @@ FAB_REQUIRE_CARD_DATA=1 uv run pytest -m "slow or not slow" -n auto
 ```
 
 It runs in parallel with pytest-xdist; `.claude/scripts/pr_flow.py test` runs it the same way (the env from `[test]` in
-`.claude/workflow.toml`, the workflow's per-project settings). CI
-(`.github/workflows/ci.yml`, a 2-core runner, once per PR) runs it serially. The commit hook runs no tests.
+`.claude/workflow.toml`, the workflow's per-project settings). CI (`.github/workflows/ci.yml`, once per PR) runs it
+serially on a 2-core runner, and `tests/hooks` again on Windows and macOS. The commit hook runs no tests.
 
 ## Layers
 

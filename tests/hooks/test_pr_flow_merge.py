@@ -7,7 +7,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.hooks.test_pr_flow import HEAD, make_worktree, pr_flow, use_project_config
+from tests.hooks.test_pr_flow import (
+    HEAD,
+    ISSUE,
+    ORIGIN,
+    make_worktree,
+    pr_flow,
+    use_project_config,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -15,6 +22,7 @@ if TYPE_CHECKING:
 
 BRANCH = "issue/7-thing"
 OTHER_BRANCH = "issue/8-other"
+PR_VIEW = "gh pr view 12 --json state,mergeStateStatus,reviewDecision"
 
 
 class Fake:
@@ -26,6 +34,9 @@ class Fake:
         self.calls: list[str] = []
         self.routes: list[tuple[str, list[tuple[int, str, str]]]] = []
         self.on("Get-CimInstance", out="[]")  # the process listing: nothing runs
+        self.on("remote get-url origin", out=f"{ORIGIN}\n")
+        self.on("--git-common-dir", out=f"{root / 'common'}\n")
+        self.on("gh api --hostname github.com repos/", out=ISSUE)
 
     def on(self, text: str, out: str = "", rc: int = 0, err: str = "") -> None:
         """Answer commands containing `text` (put specific routes first)."""
@@ -72,6 +83,12 @@ def pr_json(
     )
 
 
+def view_json(state: str = "OPEN", merge: str = "CLEAN", review: str = "") -> str:
+    return json.dumps(
+        {"state": state, "mergeStateStatus": merge, "reviewDecision": review}
+    )
+
+
 @pytest.fixture
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     make_worktree(tmp_path)
@@ -94,6 +111,7 @@ def fake(root: Path, monkeypatch: pytest.MonkeyPatch) -> Fake:
     stub.on("branch --list issue/*", out=f"{BRANCH}\n")
     stub.on("rev-parse issue/", out=f"{HEAD}\n")
     stub.on("gh pr list", out=pr_json())
+    stub.on(PR_VIEW, out=view_json("MERGED"))
     stub.on("branch --show-current", out="main\n")
     monkeypatch.setattr(pr_flow.subprocess, "run", stub)
     return stub
@@ -642,6 +660,7 @@ def test_merge_passes_match_head_commit(
 def test_merge_reports_cleanup_failure_after_merge(
     fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
+    """GitHub confirms the merge, but `cleanup` still sees the PR open."""
     code, message = run_cmd("merge", "7")
     assert code == 0
     assert message.startswith("#7: merged PR #12; cleanup skipped: cleanup failed:")
@@ -661,6 +680,7 @@ def test_other_tools_report_stderr_first(
     fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
     fake.on("gh pr merge", out="progress", rc=1, err="boom")
+    fake.on(PR_VIEW, out=view_json())
     code, message = run_cmd("merge", "7")
     assert code == 1
     assert message == "gh pr merge failed: boom"
@@ -673,3 +693,116 @@ def test_sweep_reports_gh_error(
     code, message = run_cmd("sweep")
     assert code == 0
     assert message == "#7: skipped, gh pr list failed: boom"
+
+
+BLOCKED_BY_POLICY = (
+    "Pull request example/repo#12 is not mergeable: the base branch policy "
+    "prohibits the merge."
+)
+CONFLICT = (
+    "X Pull request is not mergeable: the merge commit cannot be cleanly created.\n"
+)
+POLICY = (
+    "X Pull request example/repo#12 is not mergeable: the base branch policy "
+    "prohibits the merge.\nTo use administrator privileges, add the `--admin` flag.\n"
+)
+PR_LINK = "https://github.com/example/repo/pull/12"
+
+
+@pytest.mark.parametrize(
+    ("output", "view", "reason"),
+    [
+        (
+            POLICY,
+            view_json(merge="BLOCKED"),
+            BLOCKED_BY_POLICY,
+        ),
+        (  # wording nobody listed: GitHub's own state says it is blocked
+            "! warning: noise\nGraphQL: Waiting on code owner review (mergePullRequest)\n",
+            view_json(merge="BLOCKED", review="REVIEW_REQUIRED"),
+            "GraphQL: Waiting on code owner review (mergePullRequest)",
+        ),
+        (  # the state can't be read: the text decides
+            "GraphQL: Repository rule violations found\nChanges need a pull request\n",
+            "",
+            "GraphQL: Repository rule violations found: Changes need a pull request",
+        ),
+    ],
+)
+def test_refused_merge_leaves_the_pr_open_with_one_line(
+    fake: Fake,
+    run_cmd: Callable[..., tuple[int, str]],
+    output: str,
+    view: str,
+    reason: str,
+) -> None:
+    fake.on("gh pr merge", rc=1, err=output)
+    fake.on(PR_VIEW, out=view)
+    code, message = run_cmd("merge", "7")
+    assert (code, message) == (1, f"#7: PR {PR_LINK} open, not merged: {reason}")
+    assert sum("gh pr merge" in call for call in fake.calls) == 1
+    assert fake.ran("--method PATCH -f status=In review")
+    assert not fake.ran("worktree remove")
+    assert not fake.ran("branch -D")
+
+
+@pytest.mark.parametrize(
+    ("output", "view"),
+    [
+        ("error connecting to api.github.com\n", ""),
+        (CONFLICT, view_json(merge="DIRTY", review="REVIEW_REQUIRED")),
+    ],
+)
+def test_failed_merge_that_is_no_refusal_keeps_the_status(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]], output: str, view: str
+) -> None:
+    fake.on("gh pr merge", rc=1, err=output)
+    fake.on(PR_VIEW, out=view)
+    code, message = run_cmd("merge", "7")
+    assert code == 1
+    assert message.startswith("gh pr merge failed: ")
+    assert "\n" not in message
+    assert not fake.ran("--method PATCH")
+    assert not fake.ran("branch -D")
+
+
+def test_refused_merge_when_gh_only_queues_it(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    fake.on(PR_VIEW, out=view_json())
+    code, message = run_cmd("merge", "7")
+    assert code == 1
+    assert message == (
+        f"#7: PR {PR_LINK} open, not merged: queued or set to merge automatically"
+    )
+    assert fake.ran("--method PATCH -f status=In review")
+    assert not fake.ran("branch -D")
+
+
+def test_merge_trusts_the_pr_state_over_a_failing_gh(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    """`gh` fails after GitHub merged: the PR's state decides."""
+    fake.on("gh pr merge", rc=1, err="error connecting to api.github.com\n")
+    fake.then("gh pr list", (0, pr_json(), ""), (0, pr_json("MERGED"), ""))
+    code, message = run_cmd("merge", "7")
+    assert code == 0, message
+    assert message.startswith("#7: merged PR #12; ")
+    assert fake.ran("branch -D")
+    assert not fake.ran("--method PATCH")
+
+
+@pytest.mark.parametrize("merged", [True, False])
+def test_merge_with_an_unreadable_state_leaves_it_to_cleanup(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]], merged: object
+) -> None:
+    fake.on(PR_VIEW, rc=1, err="HTTP 502\n")
+    after = pr_json("MERGED" if merged else "OPEN")
+    fake.then("gh pr list", (0, pr_json(), ""), (0, after, ""))
+    code, message = run_cmd("merge", "7")
+    assert fake.ran("branch -D") is merged
+    if merged:
+        assert code == 0, message
+    else:
+        assert code == 1
+        assert message.startswith(f"#7: PR {PR_LINK} merge state unknown: cleanup")

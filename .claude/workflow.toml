@@ -5,6 +5,8 @@
 # A wrong key fails with one line naming it. `pr_flow` reads the main checkout's file, never a branch's.
 # The workflow needs pytest-xdist: the full suite and larger test selections run with `-n auto`.
 #
+# default_merge  "auto" or "manual": the merge label of an issue that has none (`merge:auto`: the PR merges once the
+#            local full suite passes; `merge:manual`: a person merges). Without it, such an issue fails.
 # [worktree]  how `pr_flow start` sets up a new worktree, in this order:
 #   copy     files or folders copied from the main checkout (default: none)
 #   setup    commands run in the new worktree, before `uv sync`, so without the project environment
@@ -26,6 +28,8 @@
 #            `uv run python <script> run --issue N --steps FILE --out DIR` in the worktree (in the main checkout
 #            when the branch does not have it yet); it finds the app's port in `.claude/apps/<N>.json` and saves
 #            numbered `NN-name.png` files. Without it, `check` fails.
+
+default_merge = "auto"
 
 [worktree]
 setup = [["uv", "run", "--no-project", "scripts/copy_card_data.py", "{root}", "{worktree}"]]

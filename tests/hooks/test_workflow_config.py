@@ -44,6 +44,7 @@ def test_project_config_holds_the_former_constants() -> None:
         ),
     )
     assert loaded.test_env == {"FAB_REQUIRE_CARD_DATA": "1"}
+    assert loaded.default_merge == "auto"
     assert loaded.check_tests[f"{PACKAGE}/domain/icon_art/"] == (
         "tests/ui/test_icons.py",
     )
@@ -81,6 +82,12 @@ def test_visible_matches_folders_by_prefix_and_files_exactly() -> None:
     assert not visible.matches("a/icons.py.bak")
     assert not visible.matches("a/uix.py")
     assert not config.Visible().matches("a/ui/x.py")
+
+
+@pytest.mark.parametrize("mode", ["auto", "manual"])
+def test_default_merge_is_read(mode: str) -> None:
+    assert config.parse(f'default_merge = "{mode}"\n').default_merge == mode
+    assert config.parse("").default_merge == ""
 
 
 def test_substitute_fills_placeholders() -> None:
@@ -122,6 +129,8 @@ def test_substitute_fills_placeholders() -> None:
         ('[visible]\npaths = "a/"\n', "visible.paths: must be a list of strings"),
         ('[visible]\napp = ["x", "{root}"]\n', "visible.app: unknown placeholder"),
         ("[visible]\nscreenshots = 1\n", "visible.screenshots: must be a string"),
+        ('default_merge = "never"\n', 'default_merge: must be "auto" or "manual"'),
+        ("default_merge = 1\n", 'default_merge: must be "auto" or "manual"'),
         ("[worktree\n", "Expected ']'"),
     ],
 )

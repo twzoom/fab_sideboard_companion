@@ -23,13 +23,11 @@ Each stage runs tests once; ruff has one job per layer:
 ## Check command
 
 `py-check`, a command of the `py-flow` plugin (on the `PATH` of Claude Code's shell tools, with `pr-flow`), runs every
-check on a worktree or the main checkout in one call:
-
-`py-check` checks the changed files of the current checkout, `-C <worktree>` those of another; `--full` the whole
-project.
+check on a worktree or the main checkout in one call: on the changed files, or with `--full` on the whole project.
 
 | Option       | Effect                                                                                        |
 |--------------|-----------------------------------------------------------------------------------------------|
+| `-C DIR`     | Check the checkout of `DIR`, such as a worktree (default: the current folder).                |
 | `--base REF` | Changed files are those since the merge base with `REF` (default `origin/main`).              |
 | `--no-fix`   | With `--full`: `ruff check` and `ruff format --check`, so no file is changed (for reviewers). |
 | `--full`     | Ruff and typos on everything, pyrefly, the full suite in parallel with card data required.    |

@@ -17,9 +17,9 @@ reports new merges' CI. `pr-flow` and `py-check` come with the `py-flow` plugin 
 
 - **Python changes:** tests run once per stage, ruff has one job per layer (`docs/testing.md`): a Claude hook ruff-fixes
   and formats each edit; prek (commit) enforces ruff, pyrefly, typos, no tests; CI runs per PR. Never `--no-verify`;
-  no `# noqa` or `# pyrefly: ignore` unless the owner prescribes it. While coding run `py-check`;
-  once per issue, before the push, the full suite with card data (`pr-flow ship` / `test` or `py-check --full`).
-  New behavior gets tests, bug fixes regression tests. Keep docs and `CLAUDE.md` files under 75 lines.
+  no `# noqa` or `# pyrefly: ignore` unless the owner prescribes it. While coding run `py-check`; once per issue,
+  before the push, the full suite with card data (`pr-flow ship` / `test` or `py-check --full`). New behavior gets
+  tests, bug fixes regression tests. Keep docs and `CLAUDE.md` files under 75 lines.
 - **uv only:** never pip or bare python/pytest/ruff/pyrefly/prek; the plugin's `enforce_uv` hook blocks any shell
   segment starting with one, even in quotes or heredocs. So a commit message line starting with "pytest" is blocked:
   write the message to a file and use `git commit -F <file>`.
@@ -68,8 +68,7 @@ reports new merges' CI. `pr-flow` and `py-check` come with the `py-flow` plugin 
   (`tests/factories.no_card_data()` when the download is missing). CI can't fetch the card data (403), so those tests
   run only locally. Pinned files are `-text` in `.gitattributes`.
 - **PDF:** print with `pdf.render.fit_pdf` (two passes per size): only `long_matchups` may split across columns.
-- **Workflow skills, agents, hooks and scripts** live in the `py-flow` plugin (`twzoom/claude-mods`, public): change
-  them there (file the issue there); here only `.claude/workflow.toml` and `.claude/workflow.md`. Its
-  `guard_worktree_cd` hook blocks `cd` into a worktree in the main session. Its `ruff_after_edit` hook neither fixes
-  nor reports F401, F821 and F841 (the next edit usually resolves them; a `# noqa: F401` would show as RUF100);
-  `py-check` and prek still fail on them.
+- **Workflow skills, agents, hooks and scripts** live in the `py-flow` plugin (public `twzoom/claude-mods`: issues and
+  changes go there). Its `guard_worktree_cd` hook blocks `cd` into a worktree in the main session. Its
+  `ruff_after_edit` hook neither fixes nor reports F401, F821 and F841 (the next edit usually resolves them; a
+  `# noqa: F401` would show as RUF100); `py-check` and prek still fail on them.

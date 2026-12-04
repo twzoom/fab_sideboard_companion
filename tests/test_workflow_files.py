@@ -63,6 +63,23 @@ def test_workflow_toml_names_paths_that_exist() -> None:
     assert f"{PACKAGE}/domain/icons.py" in visible["paths"]
 
 
+def test_workflow_toml_keeps_the_values_the_project_relies_on() -> None:
+    config = tomllib.loads((CLAUDE / "workflow.toml").read_text(encoding="utf-8"))
+
+    # Review apps never open the user's database.
+    assert config["visible"]["app"][-2:] == ["--", "--test-db"]
+    # The full suite, which gates `merge:auto`, must not skip the real-data tests.
+    assert config["test"]["env"] == {"FAB_REQUIRE_CARD_DATA": "1"}
+    assert config["default_merge"] == "auto"
+    assert config["check"]["tests"][f"{PACKAGE}/domain/icon_art/"] == [
+        "tests/ui/test_icons.py"
+    ]
+    assert any(
+        "scripts/copy_card_data.py" in command
+        for command in config["worktree"]["setup"]
+    )
+
+
 def test_workflow_md_has_the_sections_the_plugin_reads() -> None:
     text = (CLAUDE / "workflow.md").read_text(encoding="utf-8")
 

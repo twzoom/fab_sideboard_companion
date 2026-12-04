@@ -312,8 +312,8 @@ def test_page_size_css(page_size: PageSize) -> None:
 
 
 STATS = (
-    TagStat("kw:go-again", "go again", 18, 30),
-    TagStat("core", "core", 0, 0),
+    TagStat("go again", 18, 30),
+    TagStat("core", 0, 0),
 )
 STATS_LINE = '<div class="stats">go again: 18 (30%) · core: 0 (0%)</div>'
 _BRAVO_BODY = """
@@ -356,15 +356,15 @@ def test_stats_line_without_note() -> None:
 
 
 def test_stats_escaped() -> None:
-    html = _html(replace(BLANK, stats=(TagStat("<b>", "<b>", 1, 2),)))
+    html = _html(replace(BLANK, stats=(TagStat("<b>", 1, 2),)))
     assert "<b>" not in html
     assert '<div class="stats">&lt;b&gt;: 1 (2%)</div>' in html
 
 
 def test_total_stat_prints_without_percent() -> None:
     stats = (
-        TagStat("kw:arcane-barrier", "arcane barrier", 3, None),
-        TagStat("kw:spellvoid", "spellvoid", 1, None, 1),
+        TagStat("arcane barrier", 3, None),
+        TagStat("spellvoid", 1, None, 1),
     )
     html = _html(replace(BLANK, stats=stats))
     assert '<div class="stats">arcane barrier: 3 · spellvoid: 1+X</div>' in html

@@ -20,6 +20,7 @@ from fab_sideboard_companion.importers.fabrary.text import (
     parse_deck_link,
     parse_text_export,
 )
+from tests.factories import export_cards
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
@@ -46,14 +47,12 @@ def test_parse_deck1_export(deck1_text: str) -> None:
     assert export.hero == "Zyggy Starlight"
     assert export.format is Format.CC
     assert export.deck_link == LINK_ID
-    assert sum(export.cards.values()) == 80
-    assert export.cards[CardKey("Balance of Justice")] == 1
-    assert export.cards[CardKey("Spears of Surreality", Pitch.RED)] == 3
-    assert export.cards[CardKey("Spears of Surreality", Pitch.BLUE)] == 3
-    assert export.cards[CardKey("Astral Etchings", Pitch.RED)] == 2
+    assert sum(export_cards(export).values()) == 80
+    assert export_cards(export)[CardKey("Balance of Justice")] == 1
+    assert export_cards(export)[CardKey("Spears of Surreality", Pitch.RED)] == 3
+    assert export_cards(export)[CardKey("Spears of Surreality", Pitch.BLUE)] == 3
+    assert export_cards(export)[CardKey("Astral Etchings", Pitch.RED)] == 2
     assert not export.warnings
-    assert export.lines[0].section == "Arena cards"
-    assert export.lines[-1].section == "Deck cards"
 
 
 def test_parse_sage_export(sage_text: str) -> None:
@@ -61,9 +60,9 @@ def test_parse_sage_export(sage_text: str) -> None:
     assert export.format is Format.SAGE
     assert export.hero == "Fai"
     assert export.name == "Current SAGE"
-    assert sum(export.cards.values()) == 55
-    assert export.cards[CardKey("Art of the Dragon: Fire", Pitch.RED)] == 2
-    assert export.cards[CardKey("Fire Tenet: Strike First", Pitch.RED)] == 2
+    assert sum(export_cards(export).values()) == 55
+    assert export_cards(export)[CardKey("Art of the Dragon: Fire", Pitch.RED)] == 2
+    assert export_cards(export)[CardKey("Fire Tenet: Strike First", Pitch.RED)] == 2
     assert export.deck_link == LINK_ID
     assert not export.warnings
 
@@ -73,34 +72,25 @@ def test_parse_deck2_export(deck2_text: str) -> None:
     assert export.name == "Latvia National Championship 2025 1st \U0001f1f1\U0001f1fb"
     assert export.hero == "Levia, Shadowborn Abomination"
     assert export.format is Format.CC
-    assert sum(export.cards.values()) == 80
-    assert export.cards[CardKey("Levia, Redeemed")] == 1
-    assert export.cards[CardKey("Mandible Claw")] == 2
+    assert sum(export_cards(export).values()) == 80
+    assert export_cards(export)[CardKey("Levia, Redeemed")] == 1
+    assert export_cards(export)[CardKey("Mandible Claw")] == 2
     assert export.deck_link == LINK_ID
 
 
-def test_cards_are_read_only(deck1_text: str) -> None:
+def test_export_is_read_only(deck1_text: str) -> None:
     export = parse_text_export(deck1_text)
-    assert not hasattr(export.cards, "__setitem__")
     field = "name"
     with pytest.raises(ValidationError, match="frozen"):
         setattr(export, field, "other")
     assert isinstance(export.lines, tuple)
 
 
-def test_export_survives_pickle_and_copy_after_reading_cards(
-    deck1_text: str,
-) -> None:
+def test_export_survives_pickle_and_copy(deck1_text: str) -> None:
     export = parse_text_export(deck1_text)
-    assert export.cards
     assert pickle.loads(pickle.dumps(export)) == export
     assert copy.deepcopy(export) == export
     assert export.model_copy(deep=True) == export
-    field = "cards"
-    with pytest.raises(ValueError, match="cards"):
-        setattr(export, field, {})
-    emptied = export.model_copy(update={"lines": ()})
-    assert not emptied.cards
 
 
 def test_bad_line_reported() -> None:
@@ -135,9 +125,9 @@ def test_white_and_ambiguous_lines(card_db: CardDatabase) -> None:
         f"2x {only_pitched}\n1x Zzzzzz Qqqqq\n1x {pitched.key.name} (purple)"
     )
     export = parse_text_export(text)
-    assert export.cards[white.key] == 1
-    assert export.cards[pitched.key] == 1
-    assert CardKey(pitched.key.name, Pitch.PURPLE) in export.cards
+    assert export_cards(export)[white.key] == 1
+    assert export_cards(export)[pitched.key] == 1
+    assert CardKey(pitched.key.name, Pitch.PURPLE) in export_cards(export)
     with pytest.raises(FabraryTextError) as info:
         check_cards(export, card_db)
     ambiguous, unknown, bad_purple = info.value.errors
@@ -283,8 +273,8 @@ def test_mistyped_card_is_not_a_heading() -> None:
 
 def test_duplicate_cards_merge_and_warn() -> None:
     export = parse_text_export(make("1x Foo (red)\n2x Foo (red)\n1x Foo (blue)"))
-    assert export.cards[CardKey("Foo", Pitch.RED)] == 3
-    assert export.cards[CardKey("Foo", Pitch.BLUE)] == 1
+    assert export_cards(export)[CardKey("Foo", Pitch.RED)] == 3
+    assert export_cards(export)[CardKey("Foo", Pitch.BLUE)] == 1
     assert len(export.warnings) == 1
     assert "line 7" in export.warnings[0]
     assert "first on line 6" in export.warnings[0]
@@ -335,7 +325,7 @@ def test_crlf_and_whitespace(deck1_text: str) -> None:
     crlf = deck1_text.replace("\n", "\r\n")
     messy = "\r\n\r\n  " + crlf + "\r\n\r\n   "
     export = parse_text_export(messy)
-    assert export.cards == parse_text_export(deck1_text).cards
+    assert export_cards(export) == export_cards(parse_text_export(deck1_text))
     assert export.deck_link == LINK_ID
     assert export.hero == "Zyggy Starlight"
 
@@ -348,18 +338,15 @@ def test_no_footer() -> None:
 def test_unknown_section_headings_tolerated() -> None:
     text = f"{HEADER}Tokens\n2x Runechant\n\nMaybe cards\n1x Foo (red)\n"
     export = parse_text_export(text)
-    assert [(line.section, line.count) for line in export.lines] == [
-        ("Tokens", 2),
-        ("Maybe cards", 1),
-    ]
+    assert [line.count for line in export.lines] == [2, 1]
     assert len(export.warnings) == 2
     assert "line 5: unknown section heading 'Tokens'" in export.warnings[0]
 
 
 def test_name_with_parentheses_and_unknown_color() -> None:
     export = parse_text_export(make("1x Foo (Bar)\n1x Baz (red)"))
-    assert CardKey("Foo (Bar)") in export.cards
-    assert CardKey("Baz", Pitch.RED) in export.cards
+    assert CardKey("Foo (Bar)") in export_cards(export)
+    assert CardKey("Baz", Pitch.RED) in export_cards(export)
 
 
 _COLORS = {Pitch.RED: "red", Pitch.YELLOW: "yellow", Pitch.BLUE: "blue"}
@@ -392,7 +379,7 @@ def test_round_trip(cards: dict[tuple[str, Pitch], int], newline: str) -> None:
         for (name, pitch), count in cards.items()
     ]
     export = parse_text_export(make("\n".join(lines)).replace("\n", newline))
-    assert dict(export.cards) == {
+    assert dict(export_cards(export)) == {
         CardKey(name, pitch): count for (name, pitch), count in cards.items()
     }
 
@@ -400,7 +387,7 @@ def test_round_trip(cards: dict[tuple[str, Pitch], int], newline: str) -> None:
 def test_purple_color_word(soul_text: str) -> None:
     """Fabrary's card list txt writes the pitch-4 card as "(purple)"."""
     export = parse_text_export(soul_text)
-    assert export.cards[CardKey("Soul of Existence", Pitch.PURPLE)] == 1
-    assert sum(export.cards.values()) == 80
+    assert export_cards(export)[CardKey("Soul of Existence", Pitch.PURPLE)] == 1
+    assert sum(export_cards(export).values()) == 80
     capitalized = parse_text_export(make("1x Soul of Existence (Purple)"))
-    assert capitalized.cards == {CardKey("Soul of Existence", Pitch.PURPLE): 1}
+    assert export_cards(capitalized) == {CardKey("Soul of Existence", Pitch.PURPLE): 1}

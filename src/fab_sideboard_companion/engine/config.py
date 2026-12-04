@@ -90,13 +90,12 @@ class Configuration:
 
 @dataclass(frozen=True, slots=True)
 class Sideboard:
-    """What is available to bring in: deck cards and equipment, as counts.
+    """The deck cards available to bring in, as counts.
 
-    A return value, not a hashable one: the fields are mutable ``Counter`` s.
+    A return value, not a hashable one: the field is a mutable ``Counter``.
     """
 
     cards: Counter[CardKey]
-    equipment: Counter[CardKey]
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,16 +127,8 @@ def default_config(decklist: DeckList, derived: DerivedLoadout) -> Configuration
 
 
 def available_sideboard(config: Configuration, decklist: DeckList) -> Sideboard:
-    """Return the sideboard deck cards and equipment left for ``config``.
+    """Return the sideboard deck cards left for ``config``.
 
-    Deck cards: ``main`` plus ``side_cards`` minus the match deck. Equipment:
-    ``default_loadout`` plus ``side_equipment`` minus the loadout's items (so
-    spare copies, choice leftovers and spare modular items are included).
+    ``main`` plus ``side_cards`` minus the match deck.
     """
-    cards = decklist.main + decklist.side_cards - config.match_deck
-    equipment = (
-        decklist.default_loadout
-        + decklist.side_equipment
-        - Counter(config.loadout.items)
-    )
-    return Sideboard(cards, equipment)
+    return Sideboard(decklist.main + decklist.side_cards - config.match_deck)

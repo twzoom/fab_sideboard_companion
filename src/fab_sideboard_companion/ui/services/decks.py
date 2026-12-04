@@ -52,7 +52,6 @@ def list_decks() -> list[DeckSummary]:
                 deck.name,
                 deck.hero_name,
                 deck.format,
-                deck.modified_at,
                 views.format_modified(deck.modified_at, now=_now()),
                 pending.load_pending(session, deck) is not None,
             )
@@ -81,7 +80,6 @@ def deck_view(deck_id: int) -> DeckView:
             format=deck.format,
             link=deck.fabrary_link,
             fabrary_name=deck.fabrary_name,
-            modified_at=deck.modified_at,
             modified=views.format_modified(deck.modified_at, now=_now()),
             turn_order=deck.turn_order_default.value,
             card_db_version=deck.card_db_version,
@@ -103,7 +101,7 @@ def deck_view(deck_id: int) -> DeckView:
         metrics=views.deck_counts(decklist),
         flags=deck_flags(stored, cards, base.format, choice),
         zones=views.zone_lists(decklist, cards),
-        loadout=views.describe_loadout(decklist, cards, choice),
+        loadout=views.choice_needed(decklist, cards, choice),
     )
 
 

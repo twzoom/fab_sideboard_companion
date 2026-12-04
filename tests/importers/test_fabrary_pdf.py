@@ -26,6 +26,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     split_sheet_name,
 )
 from fab_sideboard_companion.importers.fabrary.text import parse_text_export
+from tests.factories import export_cards
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -944,7 +945,7 @@ def test_soul_of_existence_pdf_matches_card_list_txt(
 ) -> None:
     """The PDF's blue-column purple card matches the text's "(purple)" line."""
     text = parse_text_export(soul_text)
-    assert text.cards[CardKey("Soul of Existence", Pitch.PURPLE)] == 1
+    assert export_cards(text)[CardKey("Soul of Existence", Pitch.PURPLE)] == 1
     pdf = pdf_export(soul_pdf_path)
     assert compare_decklists(pdf, text).matches
     blue = parse_text_export(

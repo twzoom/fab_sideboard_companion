@@ -165,8 +165,9 @@ def test_derivation_properties(card_db: CardDatabase, data: st.DataObject) -> No
             assert Counter(result.fixed) + union <= main
         if chosen is None:
             check_trimmed(result, main, card_db, hero)
-        expected_dropped = (stale,) if chosen and stale and stale not in main else ()
-        assert result.dropped == expected_dropped
+        if isinstance(result, DerivedLoadout):
+            gone = (stale,) if chosen and stale and stale not in main else ()
+            assert result.dropped == gone
 
 
 @settings(deadline=None)

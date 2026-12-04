@@ -11,6 +11,7 @@ import pytest
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.importers.fabrary.text import parse_text_export
+from tests.factories import export_cards
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
@@ -26,7 +27,7 @@ PDF_FIXTURES = tuple(
 
 def parse_cards(text: str) -> Counter[CardKey]:
     """Count the cards of a card list txt."""
-    return Counter(parse_text_export(text).cards)
+    return Counter(export_cards(parse_text_export(text)))
 
 
 @pytest.mark.parametrize("name", PDF_FIXTURES)

@@ -206,7 +206,7 @@ def test_long_heading_not_stranded() -> None:
     assert columns == {0, 1}
 
 
-STATS = (TagStat("finisher", "finisher", 18, 30),)
+STATS = (TagStat("finisher", 18, 30),)
 
 
 def test_short_matchup_with_stats_moves_whole() -> None:

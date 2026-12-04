@@ -100,8 +100,6 @@ def test_overflow_requires_choice(card_db: CardDatabase) -> None:
     assert hands.candidates == (ANOTHOS, LANTERN, BALL_BREAKER)
     assert [f.code for f in hands.flags] == [HANDS_OVERFULL]
     assert result.fixed == (HEAD,)
-    assert result.dropped == ()
-    assert not result.flags
     # Deterministic: insertion order of the input does not matter.
     assert derive_default(dict(reversed(main.items())), card_db, HERO) == result
 
@@ -211,8 +209,6 @@ def test_stale_choice_that_no_longer_fits_needs_choice(card_db: CardDatabase) ->
     result = derive_default(main, card_db, HERO, {LEGS: 1, CHEST: 1, CHEST_2: 1})
     assert isinstance(result, NeedsChoice)
     assert conflict_codes(result) == {"chest": [ZONE_OVERFULL]}
-    assert result.dropped == (LEGS,)
-    assert [f.code for f in result.flags] == [CHOICE_DROPPED]
 
 
 def test_fully_stale_choice_asks_again(card_db: CardDatabase) -> None:
@@ -224,8 +220,6 @@ def test_fully_stale_choice_asks_again(card_db: CardDatabase) -> None:
     result = derive_default(main, card_db, HERO, {LEGS: 1})
     assert isinstance(result, NeedsChoice)
     assert conflict_codes(result) == {"chest": [ZONE_OVERFULL]}
-    assert result.dropped == (LEGS,)
-    assert [f.code for f in result.flags] == [CHOICE_DROPPED]
     fits = derived(derive_default({HEAD: 1, CHEST: 1}, card_db, HERO, {LEGS: 1}))
     assert fits.loadout == Loadout(head=HEAD, chest=CHEST)
     assert fits.dropped == (LEGS,)

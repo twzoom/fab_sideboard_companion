@@ -615,15 +615,12 @@ class NeedsChoice:
     conflict (sorted, with repeats). A key can be a candidate in two
     conflicts (a zoned item in its zone and under ``"modular"``).
     Main equipment that is certainly left out whatever the user picks (spare
-    copies of one key, a bow's second quiver, ...) is in neither.
-    ``dropped`` and ``flags`` are as in ``DerivedLoadout``: a saved choice
-    that no longer fits (stale or illegal) also ends here.
+    copies of one key, a bow's second quiver, ...) is in neither. A saved
+    choice that no longer fits (stale or illegal) also ends here.
     """
 
     options: tuple[LoadoutConflict, ...]
     fixed: tuple[CardKey, ...]
-    dropped: tuple[CardKey, ...] = ()
-    flags: FlagSet = field(default_factory=FlagSet)
 
 
 @dataclass(frozen=True, slots=True)
@@ -857,7 +854,7 @@ def derive_default(
     kept = [*full.hands, *full.modular]
     kept += [key for keys in full.zones.values() for key in keys]
     fixed = tuple(key for key in sorted(kept) if key not in contested)
-    return NeedsChoice(tuple(conflicts), fixed, dropped, _dropped_flags(dropped))
+    return NeedsChoice(tuple(conflicts), fixed)
 
 
 def choice_conflicts(

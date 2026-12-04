@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from fab_sideboard_companion.cards.schema import RawCard
+    from fab_sideboard_companion.importers.fabrary.text import FabraryTextExport
 
 RELEASED = dt.date(2019, 10, 11)
 """The default release date of ``make_card`` cards (Welcome to Rathe): released."""
@@ -382,3 +383,8 @@ def sage_decklist(db: CardDatabase) -> DeckList:
         default_loadout=dict.fromkeys(_SAGE_LOADOUT, 1),
         side_equipment={SPARE_HEAD: 1},
     )
+
+
+def export_cards(export: FabraryTextExport) -> dict[CardKey, int]:
+    """Return a parsed card list txt's whole decklist as counts."""
+    return {line.key: line.count for line in export.lines}

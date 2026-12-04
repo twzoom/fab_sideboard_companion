@@ -1520,7 +1520,7 @@ def test_new_pdf_only_deck_with_chosen_format(
     session: Session, db: CardDatabase
 ) -> None:
     staged = stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.LL)
-    assert (staged.format, staged.format_options) == (Format.LL, (Format.CC, Format.LL))
+    assert staged.format is Format.LL
     result = confirm_sync(session, db, staged)
     assert get_deck(session, result.deck_id).format is Format.LL
 
@@ -1538,10 +1538,10 @@ def test_chosen_format_ignored_without_a_choice(
     inferred = dataclasses.replace(pdf_parsed(), format=Format.CC, format_options=())
     pdf = stage_sync(session, db, inferred, NEW_DECK, fmt=Format.LL)
     for staged in (text, pdf):
-        assert (staged.format, staged.format_options) == (Format.CC, ())
+        assert staged.format is Format.CC
     deck_id = make_deck(session, db, "Dori")
     existing = stage_sync(session, db, pdf_parsed(), SyncTarget(deck_id), fmt=Format.LL)
-    assert (existing.format, existing.format_options) == (Format.CC, ())
+    assert existing.format is Format.CC
 
 
 def test_pdf_only_sync_keeps_the_deck_format(

@@ -219,14 +219,12 @@ class StagedSync:
     built with; ``newest_deck_id`` the highest deck id when staged (a new
     deck's stage is stale once a newer deck exists). ``left_out`` are the
     stored cards ``previous`` lacks because the card data can't read them: the
-    sync drops them. ``format_options`` are the formats the user chose
-    ``format`` from (a new deck whose format was open), else ``()``.
+    sync drops them.
     ``copy_from`` is the saved deck a new deck copies its plan from
     (``copy_source_name`` its name, ``copy_counts`` what it holds when staged;
     ``confirm_sync`` copies what is stored then), else ``None``.
     """
 
-    target: SyncTarget
     before: DeckState | None
     previous: DeckList | None
     name: str
@@ -243,7 +241,6 @@ class StagedSync:
     card_db_version: str
     newest_deck_id: int | None
     left_out: tuple[LeftOutCard, ...] = ()
-    format_options: tuple[Format, ...] = ()
     copy_from: int | None = None
     copy_source_name: str | None = None
     copy_counts: PlanCopy | None = None
@@ -484,7 +481,6 @@ def stage_sync(
         or (staged_mode is PdfSplitMode.INFER and not has_matchups)
     )
     deck_format = _deck_format(parsed, before, fmt)
-    open_choice = before is None and parsed.format is None
     imported = build_deck(
         database, parsed, previous, keep_split=keep_split, fmt=deck_format
     )
@@ -499,7 +495,6 @@ def stage_sync(
     kept = None if before is None else before.loadout_choice
     kept_zones = () if before is None else before.modular_zones
     return StagedSync(
-        target=target,
         before=before,
         previous=previous,
         name=name,
@@ -524,7 +519,6 @@ def stage_sync(
         card_db_version=version,
         newest_deck_id=newest_deck_id(session),
         left_out=left_out,
-        format_options=parsed.format_options if open_choice else (),
         copy_from=None if source is None else copy_from,
         copy_source_name=None if source is None else source.name,
         copy_counts=None if source is None else count_plan(session, source),

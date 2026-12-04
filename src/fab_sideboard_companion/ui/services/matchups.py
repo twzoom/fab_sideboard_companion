@@ -600,7 +600,6 @@ def matchup_page(deck_id: int, plan: PlanKey) -> matchup_views.MatchupPageView |
             tags = plans.load_tags(session, deck)
             found = _covered_labels(target, cards.heroes(deck.format), tags, namer)
             page = matchup_views.TargetPage(
-                target.title,
                 target.marker,
                 tuple(
                     matchup_views.CoveredLine(text, key in own) for key, text in found

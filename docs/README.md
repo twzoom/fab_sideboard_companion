@@ -165,7 +165,7 @@ Fabrary name (`Matchup.fabrary_name`), and a re-run skips names imported before.
 
 `engine.config`: `Configuration(match_deck, loadout, flags)` (immutable, hashable; change it with `with_match_deck`,
 `with_loadout`, `with_flags`), `default_config(decklist, derived)`, `available_sideboard(config, decklist)` (deck cards
-and equipment as counts; spares count as sideboard equipment) and `ActionContext` (decklist, card data, deck tags,
+as counts) and `ActionContext` (decklist, card data, deck tags,
 protected sets, rule id and label). Action functions take `(config, action, ctx)` and return a new `Configuration`:
 `engine.actions` has `apply_concrete_swap`, `apply_add_cut` and `apply_tag_swap` (walk rules in `engine.pickers`),
 `engine.loadout_actions` has `apply_zone_change`, `apply_hands_change` and `apply_modular_change` (checked with

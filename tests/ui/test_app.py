@@ -1569,7 +1569,7 @@ def test_pdf_only_sync_does_not_ask(
     assert [t.value for t in app.title] == ["Review the sync into Test deck"]
     assert not [b for b in app.selectbox if b.label == "Format"]
     staged = app.session_state[state.STAGED]
-    assert (staged.format, staged.format_options) == (Format.CC, ())
+    assert staged.format is Format.CC
 
 
 def split_review(

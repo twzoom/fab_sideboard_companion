@@ -466,7 +466,6 @@ class CoveredLine:
 class TargetPage:
     """What the page of a class, talent or tag matchup shows about its target."""
 
-    title: str
     marker: str
     heroes: tuple[CoveredLine, ...] = ()
 
@@ -700,11 +699,6 @@ class MatchupPageView:
     """A built-in variant's info box (``preference_text``), else ""."""
     target: TargetPage | None = None
     """Set for a class, talent or tag matchup."""
-
-    @property
-    def hero(self) -> str:
-        """The opponent hero's full name."""
-        return self.plan.hero.name
 
     @property
     def shown(self) -> str:

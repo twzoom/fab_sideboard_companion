@@ -53,7 +53,6 @@ from fab_sideboard_companion.changes.sync_stage import (
     load_deck,
     previous_of,
 )
-from fab_sideboard_companion.changes.sync_target import SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckListError, DeckZone
 from fab_sideboard_companion.domain.enums import (
@@ -258,7 +257,6 @@ def _staged_of(
         raise PendingUnreadableError(msg) from error
     kept = None if now.loadout_choice is None else dict(now.loadout_choice)
     return StagedSync(
-        target=SyncTarget(now.deck_id),
         before=now,
         previous=previous.decklist,
         name=stage.name,
@@ -496,8 +494,6 @@ class Review:
     fixes: tuple[AppliedFix, ...]
     choices: Mapping[tuple[Cause, PlanKey], Choice]
     preserved: tuple[PreserveResult, ...]
-    cards: CardDatabase
-    today: dt.date
     modular_zones: ModularZones | None = None
 
     def choice_of(self, cause: Cause, plan: PlanKey) -> Choice:
@@ -629,8 +625,6 @@ def open_review(
         fixes,
         choices,
         preserved,
-        database,
-        today,
         stage.modular_zones,
     )
 

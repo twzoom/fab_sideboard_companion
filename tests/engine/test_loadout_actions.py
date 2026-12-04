@@ -322,3 +322,34 @@ def test_modular_wear_count(card_db: CardDatabase) -> None:
     # Only one free zone.
     tight = Configuration({}, Loadout(head=HEAD, chest=CHEST, arms=ARMS), None)
     assert refused(tight, apply_modular_change(tight, modular(2, wear=True), ctx))
+
+
+@pytest.mark.parametrize(
+    ("filled", "worn", "dropped"),
+    [
+        pytest.param((), (PLATING,), (), id="the-preferred-copy-moves"),
+        pytest.param(
+            ((EquipZone.ARMS, ARMS), (EquipZone.LEGS, LEGS)),
+            (DISSOLVER, PLATING),
+            (PLATING,),
+            id="the-last-in-name-order-drops-although-preferred",
+        ),
+    ],
+)
+def test_zone_change_over_a_preferred_modular(
+    card_db: CardDatabase,
+    filled: tuple[tuple[EquipZone, CardKey], ...],
+    worn: tuple[CardKey, ...],
+    dropped: tuple[CardKey, ...],
+) -> None:
+    """A rule treats a chosen slot like any other: it only places the others."""
+    loadout = Loadout(modular=worn, preferred=((EquipZone.HEAD, PLATING),))
+    for zone, item in filled:
+        loadout = loadout.with_zone(zone, item)
+    config, ctx = setup(card_db, loadout)
+    result = apply_zone_change(config, ZoneChange(zone=EquipZone.HEAD, item=HEAD), ctx)
+    after = result.loadout
+    assert after.head == HEAD
+    assert assign_modular(after).unplaced == ()
+    assert sorted(after.modular) == sorted(set(worn) - set(dropped))
+    assert [flag.code for flag in result.flags] == [MODULAR_DROPPED] * bool(dropped)

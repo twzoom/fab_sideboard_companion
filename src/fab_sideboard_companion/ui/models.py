@@ -198,7 +198,9 @@ class WornState:
     ``worn`` counts the worn copies per key (like a ``LoadoutChoice``);
     ``pending`` the contested groups of an overflowing main equipment (each
     must be answered: a worn candidate, or its subject in ``left_empty``).
-    ``zones`` are the slots chosen for modular copies (``Loadout.preferred``).
+    ``zones`` are the slots the modular copies show in (``Loadout.preferred``);
+    ``chosen`` are those the user clicked (or saved): only they come off when
+    another item takes the slot, other copies move to a free one.
     Treat it as immutable: ``views.toggle`` and ``leave_empty`` return new
     states.
     """
@@ -207,6 +209,7 @@ class WornState:
     left_empty: frozenset[str] = frozenset()
     pending: tuple[ConflictView, ...] = ()
     zones: ModularZones = ()
+    chosen: ModularZones = ()
 
 
 @dataclass(frozen=True)

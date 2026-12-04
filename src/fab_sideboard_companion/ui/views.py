@@ -415,8 +415,9 @@ def initial_worn(
             for option in derived.options
         )
         worn = dict(Counter(derived.fixed))
-        return WornState(worn, frozenset(), pending, kept_zones)
-    return WornState(dict(Counter(derived.loadout.items)), zones=kept_zones)
+        return WornState(worn, frozenset(), pending, kept_zones, kept_zones)
+    worn = dict(Counter(derived.loadout.items))
+    return WornState(worn, zones=kept_zones, chosen=kept_zones)
 
 
 def _answers(group: ConflictView, worn: Mapping[CardKey, int]) -> bool:
@@ -449,6 +450,7 @@ class _Click:
         self.totals = decklist.default_loadout + decklist.side_equipment
         self.loadout = _worn_loadout(state.worn, cards, state.zones)
         self.placed = _placed(self.loadout)
+        self.chosen = set(state.chosen)
         self.worn = Counter(state.worn)
 
     def _check_copies(self, key: CardKey) -> None:
@@ -472,12 +474,31 @@ class _Click:
             self.placed.pop(zone, None)
             return
         self._check_copies(key)
+        moved = None
         if holder is not None:
-            self.worn[holder] -= 1
             self.placed.pop(zone, None)
+            auto = (zone, holder) not in self.chosen
+            if auto and is_zoneless_modular(self.cards.get(holder)):
+                moved = holder
+            else:
+                self.worn[holder] -= 1
         self.worn[key] += 1
         if is_zoneless_modular(self.cards.get(key)):
             self.placed[zone] = key
+            self.chosen.add((zone, key))
+        if moved is not None:
+            self._move(moved)
+
+    def _move(self, key: CardKey) -> None:
+        """Give the pushed-out modular copy of ``key`` a free slot, if one is left."""
+        loadout = _worn_loadout(
+            +self.worn, self.cards, sorted_zones(self.placed.items())
+        )
+        zoned = sum(loadout.zone(zone) is not None for zone in EquipZone)
+        if zoned + len(loadout.modular) > len(EquipZone):
+            self.worn[key] -= 1
+        else:
+            self.placed = _placed(loadout)
 
 
 def toggle(
@@ -490,8 +511,9 @@ def toggle(
     """Return ``state`` after a click on ``chip`` in the slot ``row``.
 
     A worn item comes off. An unworn one goes on: a zone row swaps whatever
-    the slot holds (a modular copy becomes unassigned again); the hands give
-    up as little as needed, the rightmost first (``hands_after_adding``).
+    the slot holds (a modular copy the user put there becomes unassigned, an
+    automatically placed one moves to a free slot); the hands give up as little
+    as needed, the rightmost first (``hands_after_adding``).
     Modular copies keep the slots they show in, so nothing else moves.
 
     Raises:
@@ -522,6 +544,11 @@ def toggle(
         worn=dict(found),
         left_empty=state.left_empty - answered,
         zones=sorted_zones(click.placed.items()),
+        chosen=sorted_zones(
+            (zone, held)
+            for zone, held in click.chosen
+            if click.placed.get(zone) == held
+        ),
     )
 
 
@@ -630,6 +657,12 @@ _ICON_RULE = (
     'mask:url("{url}") center/contain no-repeat}}'
 )
 _OPEN_ROW_RULE = '[class*="st-key-eqrow_open_"] {border-color:#f0a202}'
+_LOCKED_WORN_RULE = (
+    # Streamlit draws a disabled primary button like any disabled one.
+    '[class*="st-key-eq__"] button[kind="primary"]:disabled '
+    "{background-color:#C4213A;border-color:#C4213A;color:#fff;opacity:0.6}\n"
+    '[class*="st-key-eq__"] button[kind="primary"]:disabled p {color:#fff}'
+)
 
 
 def icon_css() -> str:
@@ -639,7 +672,7 @@ def icon_css() -> str:
     text color, chosen by the icon name in the button key
     (``..__i_<icon>__..``). Rows with an open pick get an orange border.
     """
-    rules = [_OPEN_ROW_RULE]
+    rules = [_OPEN_ROW_RULE, _LOCKED_WORN_RULE]
     for name, path in sorted(ICONS.items()):
         image = (
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{VIEW_BOX}">'
@@ -724,7 +757,8 @@ def equipment_view(
     loadout = _worn_loadout(state.worn, cards, state.zones)
     items = _Items(totals, worn, loadout, cards, decklist.hero)
     waiting = unanswered(state)
-    waits = {key: g.subject for g in waiting for key in g.copies}
+    # "modular" comes last: a zone or hands group of the same item wins.
+    waits = {key: g.subject for g in reversed(waiting) for key in g.copies}
     modular = [g for g in waiting if g.subject == MODULAR_SUBJECT]
     rows: list[SlotRow] = []
     for title in (_HANDS_GROUP, *(zone.value.capitalize() for zone in EquipZone)):
@@ -741,7 +775,8 @@ def equipment_view(
                 chips,
                 pending=own or listed,
                 leave_empty=subject if own else "",
-                left_empty=subject in state.left_empty,
+                left_empty=subject in state.left_empty
+                and not any(chip.worn for chip in chips),
             )
         )
     return EquipmentView(tuple(rows), waiting)

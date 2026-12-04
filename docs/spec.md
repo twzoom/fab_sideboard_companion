@@ -86,6 +86,9 @@ off-hand), as long as something stays equipped; a warning names them until then.
 or a sync (see Deck import & sync). The worn set is stored as the deck's default-loadout choice when it differs from
 what the main equipment gives by itself.
 
+Clicking another item over a Modular copy you put in a slot takes that copy off; an automatically placed copy moves
+to a free slot instead, and comes off only when none is free.
+
 **Zone-less Modular equipment** is offered in all four zone rows, once per card, with the number of unassigned copies
 when the deck holds several; once every copy is assigned the card is only shown in the rows holding one. The chosen
 slots are stored with the deck when they differ from the automatic placement (free slots in head, chest, arms, legs

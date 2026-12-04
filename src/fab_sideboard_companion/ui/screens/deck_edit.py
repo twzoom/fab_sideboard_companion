@@ -74,6 +74,7 @@ def _bar(
 ) -> None:
     """Draw Save and Cancel (or "Discard sync") once there is something to save."""
     if not (pick or staged.left_out or _edited(staged)):
+        state.put(state.DECK_EDIT_ERROR, None)  # a refused Save was undone
         return
     with st.container(border=True):
         save_col, other_col, hint_col = st.columns(
@@ -103,7 +104,7 @@ def _bar(
             hint_col.caption(f"Pick {plain(missing)} to save.")
         else:
             hint_col.caption(
-                "Saves a new version. If a matchup would change, you review it first."
+                "Saves your changes. If a matchup would change, you review it first."
             )
 
 

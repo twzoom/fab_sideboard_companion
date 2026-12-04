@@ -1059,3 +1059,58 @@ def test_import_review_shows_tag_turn_order(
     assert row.turn_order == "second (tag)"
     (plain_row,) = views.ready_rows(staged)
     assert plain_row.turn_order == "deck default"
+
+
+def test_equipment_view_pending_modular_and_zone_groups(db: CardDatabase) -> None:
+    """An item of a zone group waits for its row; "modular" has none."""
+    dissolver = CardKey("Adaptive Dissolver")
+    decklist = DeckList(
+        DASH,
+        db,
+        main={SINK: 3},
+        default_loadout={HEAD: 1, CHEST: 1, CHEST_2: 1, PLATING: 3, dissolver: 1},
+    )
+    state = views.initial_worn(decklist, db, None)
+    view = views.equipment_view(decklist, db, state)
+    subjects = {g.subject for g in view.open_groups}
+    assert {"chest", "modular"} <= subjects
+    chest = {c.key: c.waits for c in row(view, "Chest").chips}
+    assert chest[CHEST] == chest[CHEST_2] == "chest"
+    assert chest[dissolver] == "modular"
+    legs = row(view, "Legs")
+    assert legs.pending
+    assert legs.leave_empty == ""
+
+
+def test_toggle_moves_an_automatically_placed_modular(db: CardDatabase) -> None:
+    """Owner decision: only a copy the user put there comes off."""
+    decklist = DeckList(
+        DASH, db, main={SINK: 3}, default_loadout={PLATING: 1}, side_equipment={HEAD: 1}
+    )
+    state = views.initial_worn(decklist, db, None)
+    assert Rows(decklist, db).chip(state, "Head", PLATING).worn
+    moved = Rows(decklist, db).click(state, "Head", HEAD)
+    assert moved.worn == {HEAD: 1, PLATING: 1}
+    assert moved.zones == ((EquipZone.CHEST, PLATING),)
+    assert moved.chosen == ()
+
+
+def test_toggle_takes_off_an_automatic_modular_without_a_free_slot(
+    db: CardDatabase,
+) -> None:
+    arms = CardKey("Aether Bindings of the Third Age")
+    legs = CardKey("Achilles Accelerator")
+    decklist = DeckList(
+        DASH,
+        db,
+        main={SINK: 3},
+        default_loadout={CHEST: 1, arms: 1, legs: 1, PLATING: 1},
+        side_equipment={HEAD: 1},
+    )
+    state = views.initial_worn(decklist, db, None)
+    result = Rows(decklist, db).click(state, "Head", HEAD)
+    assert PLATING not in result.worn
+
+
+def test_icon_css_keeps_locked_worn_items_recognizable() -> None:
+    assert 'button[kind="primary"]:disabled' in views.icon_css()

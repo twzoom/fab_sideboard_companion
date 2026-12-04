@@ -5865,3 +5865,36 @@ def test_pending_review_disables_the_editor(sample_app: None, db: CardDatabase) 
     assert editors
     assert all(b.disabled for b in editors)
     assert not has_key(app, "deck_edit_save")
+
+
+def test_a_refused_save_error_goes_with_the_undone_edit(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = edit_new_deck(text_export())
+    app = click_key(app, sink(app, "side"))
+    deck_id = int(str(app.session_state[state.OPEN_DECK]))
+    with get_session(get_engine(services.db_path())) as session:
+        repo.set_loadout_choice(session, repo.get_deck(session, deck_id), {TALISHAR: 1})
+        session.commit()
+    shown = len(app.error)  # deck checks
+    app = click_key(app, "deck_edit_save")
+    assert len(app.error) == shown + 1
+    app = click_key(app, sink(app, "main"))
+    assert not has_key(app, "deck_edit_save")
+    assert len(app.error) == shown
+
+
+def test_a_matchup_pdf_in_deck_settings_drops_the_edit(
+    sample_app: None,
+    db: CardDatabase,
+    monkeypatch: pytest.MonkeyPatch,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    app = open_deck(sideboard_deck(db))
+    app = click_key(app, sink(app, "side"))
+    assert edits(app)
+    drop_in_settings(monkeypatch, pdf_with(matchup_block("Bravo", *SWAP)))
+    app.run()
+    assert not app.exception, app.exception
+    assert app.session_state[state.PAGE] == state.Page.MATCHUP_IMPORT
+    assert not edits(app)

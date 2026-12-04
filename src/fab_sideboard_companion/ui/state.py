@@ -583,6 +583,7 @@ def open_suggestion(
 ) -> None:
     """Show the preview page of ``suggestion`` (a fresh page state)."""
     drop_suggestion_page()
+    drop_deck_edit()
     put(SUGGESTION_OPENED, OpenSuggestion(suggestion, rule_id, plan))
     go(Page.SUGGESTION)
 

@@ -340,6 +340,7 @@ def stage_matchups(deck_id: int, parsed: ParsedExports) -> None:
         if question.target is not None:
             state.put(state.matchup_key("use", question.index), state.USE_TARGET)
             state.put(state.matchup_key("target", question.index), question.target)
+    state.drop_deck_edit()
     state.go(Page.MATCHUP_IMPORT)
 
 

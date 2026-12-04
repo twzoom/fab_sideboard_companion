@@ -69,7 +69,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   key, and re-stages; `flow.stage` clears it, `stage_again` keeps it). "No changes" only when `is_empty` and there is
   no `other_split`. A new deck has no review: `flow` confirms it at once (failures use the stage-error page), and the
   deck page shows "About this import" (`state.IMPORT_NOTES`, not a flow key; `ai_dismiss`). State key names must not
-  equal a widget key (`DECK_EDIT` is "deck_edit_stage", the button "deck_edit").
+  equal a widget key (`DECK_EDIT` is "deck_edit_stage", the button "deck_edit_save").
 - Session state holds deck ids and the library's plain data (`ParsedExports`, `DeckChoice`, `StagedSync`,
   chosen `SyncTarget`), never `Deck` rows. `state.drop_flow()` drops the flow keys (incl. the stage and the
   chosen target): after confirm, cancel, a new import, opening a deck, delete, and when the open deck is gone.
@@ -137,7 +137,8 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   save and cancel so a reopened box starts from the stored name. A one-render toast goes through `Flash.TOAST`
   (`st.toast` inside a run that then reruns is lost in AppTest). Tests that paste an export use `import_page()`.
 - Worn state (#62, #128): `models.WornState` (worn counts, `left_empty`, pending groups as `ConflictView`, chosen
-  modular `zones`) is edited with `views.toggle` (a click on an `ItemChip`; ValueError when it doesn't fit) and
+  modular `zones`, of which the clicked or saved ones are `chosen`: only those come off when another item takes
+  the slot, auto-placed copies move) is edited with `views.toggle` (a click on an `ItemChip`; ValueError when it doesn't fit) and
   `views.leave_empty`, and turned into `LoadoutAnswer` (decklist, choice, zones) by `views.loadout_answer`. A worn side
   item moves one copy to main (derived from the worn set, never stored); the choice is `None` when the final main
   equipment equips the worn set by itself and no choice was kept; `zones` is `()` for the automatic placement.

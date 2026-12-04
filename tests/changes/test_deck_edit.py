@@ -29,6 +29,7 @@ from fab_sideboard_companion.store.models import (
     decode_choice,
     decode_modular_zones,
 )
+from fab_sideboard_companion.store.resolution import resolve_all
 from tests.changes.test_sync import (
     BLOOD,
     DORINTHEA,
@@ -216,9 +217,17 @@ def test_zone_only_save_applies_at_once(session: Session, db: CardDatabase) -> N
     assert again.kept_zones == LEGS
 
 
+def configs(session: Session, deck_id: int, db: CardDatabase) -> list[object]:
+    results = resolve_all(session, deck_id, db, today=TODAY)
+    assert results
+    return [r.resolved.config for r in results if r.resolved is not None]
+
+
 def test_zone_swap_changes_no_matchup(session: Session, db: CardDatabase) -> None:
     """Swapping two modular items reviews nothing, also beside a zone rule."""
     deck_id = modular_deck(session, db)
+    before = configs(session, deck_id, db)
+    assert len(before) == 1
     for zones in (
         ((EquipZone.ARMS, PLATING), (EquipZone.LEGS, DISSOLVER)),
         ((EquipZone.ARMS, DISSOLVER), (EquipZone.LEGS, PLATING)),
@@ -228,6 +237,7 @@ def test_zone_swap_changes_no_matchup(session: Session, db: CardDatabase) -> Non
             session, db, staged, Answers(modular_zones=zones), today=TODAY
         )
         assert isinstance(outcome, Applied)
+        assert configs(session, deck_id, db) == before
 
 
 def pending_with_zones(session: Session, db: CardDatabase) -> tuple[int, DeckList]:

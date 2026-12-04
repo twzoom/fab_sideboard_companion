@@ -1,11 +1,10 @@
-"""A deck's pending sync review and its change log (migration ``0011``).
+"""A deck's pending sync review (migration ``0011``).
 
 Same conventions as ``repo`` and ``plans``: the ``Session`` comes first, writes
 flush and never commit, the ``Deck`` must be loaded in that session. The stage
-and the log summaries are opaque JSON here, owned and validated by
-``changes/review.py`` and ``changes/change_log.py`` (store never imports
-changes). Nothing here stamps ``Deck.modified_at``: a pending review and a log
-entry are not changes to the approved deck.
+is opaque JSON here, owned and validated by ``changes/review.py`` (store never
+imports changes). Nothing here stamps ``Deck.modified_at``: a pending review is
+not a change to the approved deck.
 """
 
 from dataclasses import dataclass
@@ -18,7 +17,6 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import (
     Choice,
     FixKind,
-    LogKind,
     Pitch,
     PlanKind,
 )
@@ -26,15 +24,12 @@ from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store._session import check_session, flushed_id
 from fab_sideboard_companion.store.models import (
-    ChangeLogRow,
     PendingChoiceRow,
     PendingFixRow,
     PendingReviewRow,
 )
 
 if TYPE_CHECKING:
-    import datetime as dt
-
     from sqlmodel import Session
 
     from fab_sideboard_companion.store.models import Deck
@@ -48,15 +43,6 @@ class StoredFix:
     card: CardKey
     fix: FixKind
     replacement: CardKey | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class LogRow:
-    """One change-log entry as stored."""
-
-    at: dt.datetime
-    kind: LogKind
-    summary_json: str
 
 
 def _deck_id(session: Session, deck: Deck) -> int:
@@ -255,27 +241,3 @@ def load_fixes(session: Session, deck: Deck) -> tuple[StoredFix, ...]:
         )
         for row in rows
     )
-
-
-def add_log_entry(
-    session: Session, deck: Deck, kind: LogKind, summary_json: str
-) -> None:
-    """Append an entry to the deck's change log, stamped with the repo clock; flush."""
-    deck_id = _deck_id(session, deck)
-    session.add(
-        ChangeLogRow(
-            deck_id=deck_id, at=repo.now(), kind=kind, summary_json=summary_json
-        )
-    )
-    session.flush()
-
-
-def list_log(session: Session, deck: Deck) -> list[LogRow]:
-    """Return the deck's change log, newest first."""
-    deck_id = _deck_id(session, deck)
-    rows = session.exec(
-        select(ChangeLogRow)
-        .where(ChangeLogRow.deck_id == deck_id)
-        .order_by(col(ChangeLogRow.id).desc())
-    ).all()
-    return [LogRow(row.at, LogKind(row.kind), row.summary_json) for row in rows]

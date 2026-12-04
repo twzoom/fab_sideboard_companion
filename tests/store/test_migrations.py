@@ -286,7 +286,6 @@ def test_migration_constraint_names_do_not_use_the_live_convention(
         "ck_matchupnoticerow_kind",
         "ck_newcardrow_pitch",
         "ck_stattagrow_position",
-        "ck_changelogrow_kind",
         "ck_pendingchoicerow_choice",
         "ck_pendingfixrow_fix",
         "ck_pendingfixrow_card_pitch",
@@ -322,7 +321,6 @@ def test_head_schema_equals_create_all(tmp_path: Path) -> None:
         "roletagrow",
         "rulerow",
         "stattagrow",
-        "changelogrow",
         "pendingchoicerow",
         "pendingfixrow",
         "pendingreviewrow",
@@ -380,12 +378,12 @@ def test_decks_at_0001_upgrade_to_head(tmp_path: Path) -> None:
     command.upgrade(db.alembic_config(target), "0001")
     _insert_decks_at_0001(target)
     decks = _rows(target, _DECK_COLUMNS)
-    versions = _rows(target, "SELECT * FROM deckversion")
+    versions = _rows(target, "SELECT id, deck_id FROM deckversion")
     cards = _rows(target, "SELECT * FROM deckversioncard")
     assert db.upgrade_database(target) is not None
     assert db.current_revision(target) == db.head_revision()
     assert _rows(target, _DECK_COLUMNS) == decks
-    assert _rows(target, "SELECT * FROM deckversion") == versions
+    assert _rows(target, "SELECT id, deck_id FROM deckversion") == versions
     assert _rows(target, "SELECT * FROM deckversioncard") == cards
     assert _rows(target, "SELECT DISTINCT pdf_split_mode FROM deck") == [("infer",)]
     assert _autogen_diff(db.get_engine(target)) == []
@@ -1098,8 +1096,16 @@ def test_0011_adds_the_review_tables_and_the_archive_flag(tmp_path: Path) -> Non
             " VALUES (1, 'New', '', 0)"
         )
     later = {d[0] for d in _autogen_diff(db.get_engine(target))}
-    # Only what 0012 and 0014 add is missing.
-    assert later <= {"add_table", "add_column", "add_constraint", "remove_constraint"}
+    # Only what 0012 and 0014 add is missing and what 0017 drops is left over.
+    assert later <= {
+        "add_table",
+        "add_column",
+        "add_constraint",
+        "remove_constraint",
+        "remove_table",
+        "remove_index",
+        "remove_column",
+    }
     db.dispose_engines()
     command.downgrade(config, "0010")
     assert "archived" not in _columns(target, "matchuprow")
@@ -1200,4 +1206,36 @@ def test_no_preference_downgrade_refused_while_used(
     with pytest.raises(RuntimeError, match="No preference"):
         command.downgrade(config, "0014")
     assert db.current_revision(target) == "0015"
+    db.dispose_engines()
+
+
+def test_0017_keeps_versions_and_drops_the_log(tmp_path: Path) -> None:
+    target = tmp_path / "log.db"
+    _matchups_at_0008(target)
+    config = db.alembic_config(target)
+    command.upgrade(config, "0016")
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute(
+            "INSERT INTO changelogrow (deck_id, at, kind, summary_json)"
+            " VALUES (1, '2026-12-01 00:00:00', 'sync', '{}')"
+        )
+        connection.commit()
+    queries = (
+        "SELECT id, deck_id FROM deckversion ORDER BY id",
+        "SELECT * FROM deckversioncard ORDER BY id",
+        _DECK_COLUMNS,
+        "SELECT seq FROM sqlite_sequence WHERE name = 'deck'",
+    )
+    before = [_rows(target, query) for query in queries]
+    assert before[0]
+    assert before[1]
+    command.upgrade(config, "0017")
+    assert [_rows(target, query) for query in queries] == before
+    assert "changelogrow" not in _tables(target)
+    assert "imported_at" not in _columns(target, "deckversion")
+    db.dispose_engines()
+    command.downgrade(config, "0016")
+    assert [_rows(target, query) for query in queries] == before
+    assert _count(target, "changelogrow") == 0
+    assert "imported_at" in _columns(target, "deckversion")
     db.dispose_engines()

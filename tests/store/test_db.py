@@ -90,9 +90,7 @@ def test_foreign_keys_enforced_through_the_engine(tmp_path: Path) -> None:
     engine = db.get_engine(tmp_path / "f.db")
     Deck.metadata.create_all(engine)
     with engine.begin() as connection, pytest.raises(Exception, match="FOREIGN KEY"):
-        connection.exec_driver_sql(
-            "INSERT INTO deckversion (deck_id, imported_at) VALUES (99, 'x')"
-        )
+        connection.exec_driver_sql("INSERT INTO deckversion (deck_id) VALUES (99)")
     engine.dispose()
 
 

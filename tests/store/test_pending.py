@@ -1,4 +1,4 @@
-"""Tests for the pending review and change-log storage (``store/pending.py``)."""
+"""Tests for the pending review storage (``store/pending.py``)."""
 
 import datetime as dt
 from typing import TYPE_CHECKING
@@ -7,7 +7,7 @@ import pytest
 from sqlmodel import Session, select
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Choice, FixKind, LogKind, Pitch
+from fab_sideboard_companion.domain.enums import Choice, FixKind, Pitch
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.store import pending, repo
 from fab_sideboard_companion.store.db import (
@@ -17,7 +17,6 @@ from fab_sideboard_companion.store.db import (
     upgrade_database,
 )
 from fab_sideboard_companion.store.models import (
-    ChangeLogRow,
     PendingChoiceRow,
     PendingFixRow,
     PendingReviewRow,
@@ -118,22 +117,15 @@ def test_delete_pending_and_no_pending(session: Session, card_db: CardDatabase) 
     assert pending.load_choices(session, deck) == {}
 
 
-def test_log_is_newest_first_and_stamped(
+def test_a_pending_review_does_not_touch_the_deck(
     session: Session, card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     deck = new_deck(session, card_db)
     stamp = deck.modified_at
-    times = iter(dt.datetime(2026, 12, d, tzinfo=dt.UTC) for d in (1, 2))
-    monkeypatch.setattr(repo, "_now", lambda: next(times))
-    pending.add_log_entry(session, deck, LogKind.SYNC, '{"a": 1}')
-    pending.add_log_entry(session, deck, LogKind.CARD_DATA, '{"b": 2}')
-    log = pending.list_log(session, deck)
-    assert [(e.kind, e.summary_json) for e in log] == [
-        (LogKind.CARD_DATA, '{"b": 2}'),
-        (LogKind.SYNC, '{"a": 1}'),
-    ]
-    assert log[0].at == dt.datetime(2026, 12, 2, tzinfo=dt.UTC)
-    assert deck.modified_at == stamp  # the log and a review don't touch the deck
+    monkeypatch.setattr(repo, "_now", lambda: dt.datetime(2030, 1, 1, tzinfo=dt.UTC))
+    pending.save_pending(session, deck, "x")
+    pending.set_choice(session, deck, PlanKey(KANO), REF, Choice.FOLLOW)
+    assert deck.modified_at == stamp
 
 
 def test_everything_goes_with_the_deck(session: Session, card_db: CardDatabase) -> None:
@@ -141,11 +133,10 @@ def test_everything_goes_with_the_deck(session: Session, card_db: CardDatabase) 
     pending.save_pending(session, deck, "x")
     pending.set_choice(session, deck, PlanKey(KANO), REF, Choice.FOLLOW)
     pending.set_fix(session, deck, FIX)
-    pending.add_log_entry(session, deck, LogKind.SYNC, "{}")
     other = new_deck(session, card_db, name="Other")
     pending.save_pending(session, other, "y")
     repo.delete_deck(session, deck)
-    for table in (PendingReviewRow, PendingChoiceRow, PendingFixRow, ChangeLogRow):
+    for table in (PendingReviewRow, PendingChoiceRow, PendingFixRow):
         rows = session.exec(select(table)).all()
         assert all(row.deck_id == deck_id(other) for row in rows)
     assert len(session.exec(select(PendingReviewRow)).all()) == 1

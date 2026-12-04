@@ -11,7 +11,6 @@ _ORDER = (
     "sync_target",
     "sync_stage",
     "sync_confirm",
-    "change_log",
     "review",
     "review_apply",
 )

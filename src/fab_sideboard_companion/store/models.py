@@ -33,7 +33,6 @@ from fab_sideboard_companion.domain.enums import (
     EquipZone,
     FixKind,
     Format,
-    LogKind,
     NoticeKind,
     PdfSplitMode,
     Pitch,
@@ -179,9 +178,6 @@ class DeckVersion(SQLModel, table=True):
         sa_column=sa.Column(
             sa.ForeignKey("deck.id", ondelete="CASCADE"), nullable=False, index=True
         )
-    )
-    imported_at: datetime = Field(
-        default_factory=_utc_now, sa_column=sa.Column(UtcDateTime, nullable=False)
     )
 
 
@@ -530,21 +526,6 @@ class PendingFixRow(SQLModel, table=True):
     fix: FixKind = Field(sa_column=_enum_column(FixKind, "fix"))
     replacement_name: str | None = None
     replacement_pitch: int | None = None
-
-
-class ChangeLogRow(SQLModel, table=True):
-    """One change-log entry of a deck (``0011``): a sync or a card data update.
-
-    ``summary_json`` is opaque here, owned by ``changes/change_log.py``.
-    """
-
-    id: int | None = Field(default=None, primary_key=True)
-    deck_id: int = Field(sa_column=_deck_id_column(index=True))
-    at: datetime = Field(
-        default_factory=_utc_now, sa_column=sa.Column(UtcDateTime, nullable=False)
-    )
-    kind: LogKind = Field(sa_column=_enum_column(LogKind, "kind"))
-    summary_json: str = Field(sa_column=sa.Column(sa.Text, nullable=False))
 
 
 class MatchupNoticeRow(SQLModel, table=True):

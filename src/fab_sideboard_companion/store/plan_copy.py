@@ -6,7 +6,7 @@ default. Rule ids are global, so every copied rule gets a new id; the matchups'
 switched-off rules and the pair acks follow the new ids. Not copied: the
 decklist, names, link, loadout choice, import warnings, a matchup's
 ``fabrary_name``, acknowledged fingerprints (a fingerprint can hold a rule id and
-cannot be rewritten), matchup notices, the change log and a pending review.
+cannot be rewritten), matchup notices and a pending review.
 ``archived`` is copied only between decks of one format.
 
 Same conventions as ``store/plans.py``: flushes, never commits.

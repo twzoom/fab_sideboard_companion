@@ -36,14 +36,6 @@ from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.changes import new_cards
 from fab_sideboard_companion.changes.breaks import Fix, find_breaks
 from fab_sideboard_companion.changes.causes import analyze
-from fab_sideboard_companion.changes.change_log import (
-    BreakEntry,
-    CauseEntry,
-    FixEntry,
-    MatchupEntry,
-    SyncEntry,
-    add_entry,
-)
 from fab_sideboard_companion.changes.deck_edit import edited
 from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.changes.preserve import PreserveInputs, preserve
@@ -72,7 +64,6 @@ from fab_sideboard_companion.domain.enums import (
 )
 from fab_sideboard_companion.domain.loadout import NeedsChoice, derive_default
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
-from fab_sideboard_companion.engine.matching import rule_label
 from fab_sideboard_companion.importers.fabrary.deck import SplitNote, SplitNoteKind
 from fab_sideboard_companion.store import pending, plans
 from fab_sideboard_companion.store.pending import StoredFix
@@ -694,93 +685,6 @@ def discard_pending(session: Session, deck_id: int) -> None:
     pending.delete_pending(session, load_deck(session, deck_id, "deck"))
 
 
-@dataclass(frozen=True, slots=True)
-class Compared:
-    """What an applied sync was compared with, for its log entry.
-
-    ``review`` is set when the user's choices applied (else every cause is
-    Followed); ``loadout_choice`` the explicit choice given, if any.
-    """
-
-    analysis: ReviewAnalysis
-    report: BreakReport
-    fixes: tuple[AppliedFix, ...] = ()
-    review: Review | None = None
-    loadout_choice: LoadoutChoice | None = None
-
-
-def sync_entry(
-    staged: StagedSync,
-    final: DeckList,
-    database: CardDatabase,
-    compared: Compared | None,
-    answers: Answers = Answers(),
-) -> SyncEntry:
-    """Return the change-log entry of an applied sync.
-
-    ``final`` is the decklist written (the user's corrected split included): the
-    logged changes are its diff against the last approved one. ``compared`` is
-    ``None`` when no comparison ran (a new deck).
-    """
-    changes = [
-        *diff(staged.previous or DeckList(final.hero, database), final).human_summary(),
-        *staged.deck_changes(),
-    ]
-    before, loadout_choice = staged.before, answers.loadout_choice
-    if (
-        before is not None
-        and loadout_choice is not None
-        and tuple(sorted(loadout_choice.items())) != before.loadout_choice
-    ):
-        changes.append("Default loadout choice changed")
-    zones = answers.modular_zones
-    if before is not None and zones is not None and zones != before.modular_zones:
-        changes.append("Modular slots changed")
-    matchups: dict[PlanKey, list[CauseEntry]] = {}
-    fixes: tuple[AppliedFix, ...] = ()
-    breaks: tuple[RuleBreak, ...] = ()
-    if compared is not None:
-        fixes, breaks = compared.fixes, compared.report.breaks
-        review = compared.review
-        for effect in compared.analysis.causes:
-            for change in effect.matchups:
-                plan = change.before.matchup.key
-                chosen = (
-                    Choice.FOLLOW
-                    if review is None
-                    else review.choice_of(effect.cause, plan)
-                )
-                matchups.setdefault(plan, []).append(
-                    CauseEntry(cause=cause_ref(effect.cause), choice=chosen)
-                )
-    return SyncEntry(
-        changes=tuple(changes),
-        matchups=tuple(
-            MatchupEntry(hero=p.hero, kind=p.kind, variant_name=p.name, causes=tuple(c))
-            for p, c in matchups.items()
-        ),
-        fixes=tuple(
-            FixEntry(
-                rule=rule_label(a.rule),
-                card=a.card,
-                fix=a.fix.kind,
-                replacement=a.fix.card,
-            )
-            for a in fixes
-        ),
-        open_breaks=tuple(
-            BreakEntry(
-                rule=rule_label(b.rule),
-                card=b.card,
-                kind=b.kind.value,
-                asked=b.asked,
-                available=b.available,
-            )
-            for b in breaks
-        ),
-    )
-
-
 def _refuse_pending(session: Session, staged: StagedSync) -> None:
     """Raise ``ReviewPendingError`` when the target deck has a pending review."""
     if staged.before is None:
@@ -799,11 +703,10 @@ def apply_now(
     *,
     today: dt.date,
 ) -> SyncResult:
-    """Write the sync at once with every cause Followed, and log it.
+    """Write the sync at once with every cause Followed.
 
-    A new deck is written without analysis. Otherwise the review's analysis gives the
-    tags to save and the log's matchups and open breaks. Same errors as
-    ``confirm_sync``; flush, never commit.
+    A new deck is written without analysis; otherwise the review's analysis
+    gives the tags to save. Same errors as ``confirm_sync``; flush, never commit.
     """
     decklist, loadout_choice = answers.decklist, answers.loadout_choice
     final = validate_sync(
@@ -811,13 +714,12 @@ def apply_now(
     )
     _refuse_pending(session, staged)
     analysis: ReviewAnalysis | None = None
-    report: BreakReport | None = None
     if staged.before is not None:
         old, new = _inputs(session, database, staged, final, answers)
         try:
-            analysis, report = _analysis(old, new, database, today)
+            analysis = analyze(old, new, database, today=today)
         except LoadoutChoiceNeededError:
-            analysis = report = None  # the stored deck needs a choice: no comparison
+            analysis = None  # the stored deck needs a choice: no comparison
     result = confirm_sync(
         session, database, staged, decklist=decklist, loadout_choice=loadout_choice
     )
@@ -826,17 +728,6 @@ def apply_now(
     if analysis is not None:
         plans.save_tags(session, deck, analysis.tags)
     new_cards.record(session, database, staged, final, today=today)
-    add_entry(
-        session,
-        deck,
-        sync_entry(
-            staged,
-            final,
-            database,
-            None if analysis is None or report is None else Compared(analysis, report),
-            answers,
-        ),
-    )
     return result
 
 

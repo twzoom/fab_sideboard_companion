@@ -30,11 +30,11 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
   Loadout differences freeze as zone/hands/modular actions (not add/cut). A frozen rule can raise stacking Warnings
   (the matchup needs attention until acknowledged); #29/#30 should show them. Choosing Preserve where `choices_for`
   doesn't offer it, or for a cause that doesn't list the matchup, raises `ValueError`.
-- Review (`changes/review.py`, `review_apply.py`, `change_log.py`, #29; imports run sync_confirm -> change_log -> review ->
+- Review (`changes/review.py`, `review_apply.py`, #29; imports run sync_confirm -> review ->
   review_apply): `submit_sync` applies a new deck and a sync whose `analyze` reviews no matchup at once
-  (`apply_now`: all Follow, saves `analysis.tags`, logs matchups and open breaks; a stored deck that needs a loadout
+  (`apply_now`: all Follow, saves `analysis.tags`, a stored deck that needs a loadout
   choice skips the analysis), else stores a `PendingStage` (final decklist and explicit loadout choice; the rest is
-  rebuilt by `open_review`). Choices, fixes and the log are opaque to `store`. `open_review` recomputes everything: stored
+  rebuilt by `open_review`). Choices and fixes are opaque to `store`. `open_review` recomputes everything: stored
   fixes run through `with_fixes` (fix, rerun `analyze` + `find_breaks` on both states, next; a fix with no matching break
   is ignored), then stored choices that no longer match (cause gone, Preserve not offered) are ignored, then `preserve`.
   Open loadout picks (#127): a sync or edit whose new state needs a loadout choice (the old one doesn't) is stored
@@ -136,4 +136,4 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
   and what the saved choice leaves unworn (spares) is sideboard equipment.
 - Plans (#41): what is per matchup is keyed by `PlanKey` (`Matchup.key`): review choices `(Cause, PlanKey)`,
   breaks' `plans`, Preserve results, new-card dismissals, suggestion `Decision.keep`. Hero tags, legality, archiving
-  and notices stay per hero. Old change log entries without `kind` are plain matchups.
+  and notices stay per hero.

@@ -251,9 +251,6 @@ def test_latest_version_is_the_highest_id(
 ) -> None:
     deck = new_deck(session, card_db)
     newest = add_version(session, deck, second_list(card_db))
-    # A newer version with an older timestamp still wins: order is by id.
-    newest.imported_at = datetime(2000, 1, 1, tzinfo=UTC)
-    session.add(newest)
     session.commit()
     versions = session.exec(select(DeckVersion)).all()
     assert len(versions) == 2

@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase
-from fab_sideboard_companion.changes.change_log import read_log
 from fab_sideboard_companion.changes.deck_edit import edited, stage_edit
 from fab_sideboard_companion.changes.review import (
     Answers,
@@ -102,8 +101,6 @@ def test_moving_a_card_saves_a_version_and_keep(
     deck = repo.get_deck(session, deck_id)
     assert deck.pdf_split_mode is PdfSplitMode.KEEP
     assert repo.latest_version(session, deck, db) == final
-    (entry,) = read_log(session, deck)
-    assert entry.entry.changes  # type: ignore[union-attr]
 
 
 def test_a_changed_matchup_is_reviewed_first(
@@ -211,8 +208,6 @@ def test_zone_only_save_applies_at_once(session: Session, db: CardDatabase) -> N
     assert isinstance(outcome, Applied)
     assert not outcome.result.version_added
     assert stored_zones(session, deck_id) == LEGS
-    (entry,) = read_log(session, repo.get_deck(session, deck_id))
-    assert "Modular slots changed" in entry.entry.changes  # type: ignore[union-attr]
     again = stage_edit(session, db, deck_id)
     assert again.kept_zones == LEGS
 

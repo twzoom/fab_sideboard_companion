@@ -15,4 +15,4 @@ existing data, what a re-run does.
 
 **Out of scope** (optional)
 
-**Spec** (optional): `docs/spec.md` sections this touches.
+**Spec** (optional): sections of the spec (`.claude/workflow.md` "Spec") this touches.

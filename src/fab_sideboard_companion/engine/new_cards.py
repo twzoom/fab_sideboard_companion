@@ -40,6 +40,7 @@ from fab_sideboard_companion.domain.rules import (
     TagSwap,
     ZoneChange,
 )
+from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.engine.matching import applicable_rules
 
 if TYPE_CHECKING:
@@ -261,7 +262,7 @@ def new_card_matches(
         hero = matchup.hero
         if (
             matchup.archived
-            or hero not in cards
+            or (parse_target(hero.name) is None and hero not in cards)
             or matchup.key in dismissed
             or _holds(result, key)
             or any(

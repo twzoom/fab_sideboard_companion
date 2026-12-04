@@ -111,6 +111,7 @@ class _Block:
     unchanged: bool
     stats: str
     note: str
+    marker: str = ""
 
 
 def _label(key: CardKey, display: PitchDisplay) -> tuple[str, str]:
@@ -174,6 +175,7 @@ def _block(sheet: MatchupSheet, settings: PdfSettings) -> _Block:
     note = sheet.note if SheetField.NOTE in fields and sheet.note.strip() else ""
     return _Block(
         hero=sheet.hero,
+        marker=sheet.marker,
         attention=sheet.needs_attention and settings.needs_attention,
         meta=" \N{MIDDLE DOT} ".join(meta),
         added=_lines("+", sheet.equipment_in, sheet.cards_in, settings),

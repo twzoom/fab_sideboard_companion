@@ -256,3 +256,11 @@ def test_card_tag_within_one_plan() -> None:
     assert not [s for s in found if isinstance(s, SharedCardTag)]
     whole = suggest_rules(rules, _matchups(H1, H2, H3), tags, CARD_TAGS)
     assert [s.heroes for s in whole if isinstance(s, SharedCardTag)] == [(H1, H2, H3)]
+
+
+def test_target_matchups_are_no_part_of_a_pattern() -> None:
+    target = CardKey("@tag:arcane-heavy")
+    rules = [_hero_rule(h, {IN: 2}, {OUT1: 1}) for h in (H1, H2, target)]
+    tags = _tags(arcane_heavy=[H1, H2, H3])
+    found = suggest_rules(rules, _matchups(H1, H2, H3, target), tags, CARD_TAGS)
+    assert not [s for s in found if isinstance(s, SharedOpponentTag)]

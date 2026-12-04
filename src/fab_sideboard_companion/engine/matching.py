@@ -37,6 +37,7 @@ from fab_sideboard_companion.domain.rules import (
     ZoneChange,
     rule_order,
 )
+from fab_sideboard_companion.domain.targets import named_by, parse_target
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -58,10 +59,19 @@ def applies(
     opponent tags in the deck) or the supertypes and Essence of ``hero_card``;
     a hero-specific rule applies exactly when its scope names ``hero``. Without
     a ``hero_card`` (a hero gone from the card data) only the tags are matched.
+    For a matchup target (``domain.targets``) a general rule applies only when
+    its condition names the target; ``hero_tags`` and ``hero_card`` are unused.
     """
     if isinstance(rule.scope, HeroScope):
         return rule.scope.hero == hero
     condition = rule.condition
+    target = parse_target(hero.name)
+    if target is not None:
+        return condition is not None and named_by(
+            target,
+            opponent_tags=condition.opponent_tags,
+            classes_talents=condition.classes_talents,
+        )
     return condition is not None and condition.matches(
         opponent_tags=hero_tags,
         supertypes=frozenset() if hero_card is None else hero_card.supertypes,
@@ -81,7 +91,7 @@ def applicable_rules(
     rules = list(rules)
     hero = matchup.hero
     hero_tags = tags.opponent_tags(hero)
-    hero_card = cards.get(hero)
+    hero_card = None if parse_target(hero.name) else cards.get(hero)
     general = [
         r
         for r in rules

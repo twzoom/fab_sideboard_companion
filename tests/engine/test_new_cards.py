@@ -478,3 +478,13 @@ def test_plans_rule_off_here_and_on_elsewhere_does_not_suppress(
         db, NEW, [rule(1, tag_swap()), own], ranked(), matchups=(plain, FIRST_BRAVO)
     )
     assert [m.plan for m in found] == [plain.key]
+
+
+def test_target_matchup_is_suggested(db: CardDatabase) -> None:
+    target = CardKey("@tag:aggro")
+
+    (found,) = matches(
+        db, NEW, [rule(1, tag_swap())], ranked(), matchups=(Matchup(hero=target),)
+    )
+
+    assert found.plan.hero == target

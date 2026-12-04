@@ -40,6 +40,7 @@ from fab_sideboard_companion.domain.rules import (
     TagSwap,
 )
 from fab_sideboard_companion.domain.tags import CORE
+from fab_sideboard_companion.domain.targets import parse_target
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -101,11 +102,14 @@ class Swaps:
 def plan_swaps(
     rules: Iterable[Rule], matchups: Iterable[Matchup]
 ) -> dict[PlanKey, Swaps]:
-    """Per live (not archived) matchup: what its enabled hero rules net move."""
+    """Per live (not archived) hero matchup: what its enabled hero rules net move.
+
+    Class and tag matchups (``domain.targets``) are no part of any pattern.
+    """
     rule_list = list(rules)
     found: dict[PlanKey, Swaps] = {}
     for matchup in matchups:
-        if matchup.archived:
+        if matchup.archived or parse_target(matchup.hero.name) is not None:
             continue
         delta: Counter[CardKey] = Counter()
         for rule in matchup.hero_rules(rule_list):

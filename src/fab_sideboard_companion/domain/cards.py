@@ -7,6 +7,7 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
+from fab_sideboard_companion.domain.targets import parse_target
 
 
 @dataclass(frozen=True, order=True, slots=True)
@@ -34,9 +35,13 @@ class CardKey:
             raise TypeError(msg)
 
     def __str__(self) -> str:
-        """Return ``"Name (red)"``, or just ``"Name"`` for white cards."""
+        """Return ``"Name (red)"``, or just ``"Name"`` for white cards.
+
+        A matchup target's key reads as its label (``domain.targets``).
+        """
         if self.pitch is Pitch.WHITE:
-            return self.name
+            target = parse_target(self.name)
+            return self.name if target is None else target.label
         return f"{self.name} ({self.pitch.name.lower()})"
 
 

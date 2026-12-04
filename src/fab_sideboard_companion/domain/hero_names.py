@@ -33,6 +33,8 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict
 
+from fab_sideboard_companion.domain.targets import parse_target
+
 if TYPE_CHECKING:
     import datetime as dt
     from collections.abc import Iterable, Mapping
@@ -228,8 +230,12 @@ class HeroNamer:
     def label(self, full_name: str) -> str:
         """Return the nickname, else the unambiguous short name, else the name.
 
-        A hero not among the namer's heroes is never shortened.
+        A hero not among the namer's heroes is never shortened. A matchup
+        target's key name gives its label ("Wizard (class)").
         """
+        target = parse_target(full_name)
+        if target is not None:
+            return target.label
         nickname = self._nicknames.nickname(full_name)
         if nickname is not None:
             return nickname
@@ -239,10 +245,14 @@ class HeroNamer:
         short = short_name(hero)
         return full_name if self._is_ambiguous(hero, short) else short
 
+    def title(self, full_name: str) -> str:
+        """Return the label, for a matchup target without its marker."""
+        target = parse_target(full_name)
+        return self.label(full_name) if target is None else target.title
+
     def sort_key(self, full_name: str) -> tuple[str, str]:
-        """Return the key sorting heroes by label, ignoring case first."""
-        label = self.label(full_name)
-        return label.casefold(), label
+        """Return the key sorting opponents by title, ignoring case first."""
+        return self.title(full_name).casefold(), self.label(full_name)
 
     def _is_ambiguous(self, hero: str, short: str) -> bool:
         """Whether another hero shares ``short`` or has it as its nickname."""

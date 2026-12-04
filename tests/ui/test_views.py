@@ -919,6 +919,34 @@ def test_duplicate_hero_blocks_import(
     assert not empty.can_import
 
 
+def test_listed_heroes_left_out_and_shared_picks(
+    session: Session,
+    db: CardDatabase,
+    matchup_deck: int,
+    matchup_pdf: Callable[..., ParsedExports],
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    staged = staged_import(
+        session,
+        db,
+        matchup_deck,
+        matchup_pdf(
+            matchup_block("Gravy Bones", *SWAP),
+            matchup_block("Bravo and Gravy", *SWAP),
+            matchup_block("Bravo & Gravy", *SWAP),
+        ),
+    )
+    first, second = staged.hero_questions
+    assert views.left_out_lines(first) == (
+        "Gravy Bones, Shipwrecked Looter: filled by the name “Gravy Bones”",
+    )
+    answers = {q.index: HeroAnswer(q.preselected) for q in (first, second)}
+    view = views.matchup_import_view(staged, answers, {}, db, HERO)
+    assert set(view.warnings) == {1, 2}
+    assert "picked for 2 names" in view.warnings[1]
+    assert not view.can_import
+
+
 def test_equipment_question_blocks_until_picked(
     session: Session,
     db: CardDatabase,

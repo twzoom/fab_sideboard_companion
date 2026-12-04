@@ -1971,6 +1971,25 @@ def test_hero_pick_and_import(
     assert matchup_names(deck_id) == ["Bravo", "Wide"]
 
 
+def test_listed_heroes_are_preselected_and_left_out_ones_named(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    app = import_screen(
+        open_deck(sideboard_deck(db)),
+        monkeypatch,
+        matchup_block("Bravo", *SWAP),
+        matchup_block("Bravo and Gravy", *SWAP),
+    )
+    (heroes,) = app.multiselect
+    assert heroes.value == [GRAVY]
+    (note,) = (i.value for i in app.info)
+    assert note.startswith("Left out of the heroes this name lists")
+    assert "filled by the name" in note
+
+
 def test_empty_hero_pick_skips_the_name(
     sample_app: None,
     monkeypatch: pytest.MonkeyPatch,

@@ -17,10 +17,11 @@ Per matchup with at least one Preserve choice:
    is frozen as ONE new hero rule that runs last: add/cut actions for the
    deck, then loadout actions (modular removals, zones, hands, modular
    wear). A tag rule's picks in the target thereby become concrete.
+   Nothing differs once those rules are off: no rule is added.
 4. The next pass starts. From the second pass on, a pass that switches off no
-   new rule (or has nothing to freeze) ends with an ERROR on the matchup:
-   ``reached`` is False and ``error`` holds the flag. Targets no rule can
-   reach (a core card to cut, a zone-less modular item in a slot) end there.
+   new rule ends with an ERROR on the matchup: ``reached`` is False and
+   ``error`` holds the flag. Targets no rule can reach (a core card to cut, a
+   zone-less modular item in a slot) end there.
 
 A frozen rule that touches cards other rules touch can raise stacking
 Warnings; the matchup then needs attention until they are acknowledged.
@@ -273,11 +274,9 @@ def _preserve_matchup(
             break
         disabled |= differing
         now = run.resolve(rules, disabled) if differing else found
-        actions = _frozen_actions(goal, now.resolved.config)
-        if not actions:
-            why = "nothing is left to freeze"
-            break
-        frozen.append(_frozen_rule(actions, plan.hero, rules, new_id))
+        # No actions: switching off alone reached the target; the next pass sees it.
+        if actions := _frozen_actions(goal, now.resolved.config):
+            frozen.append(_frozen_rule(actions, plan.hero, rules, new_id))
     else:
         why = "too many passes"
     return PreserveResult(

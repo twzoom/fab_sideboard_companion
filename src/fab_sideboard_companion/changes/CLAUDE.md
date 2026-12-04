@@ -25,7 +25,7 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
   reviewed matchup with a preserved cause: `disabled` (rule ids newly off; #29 unions them into
   `Matchup.disabled_rule_ids`), `rules` (new hero rules to save, ids from `new_id`), `target`, `reached`, `error`
   (`preserve.no_progress`, the matchup stays in the review). Every resolution uses the tags synced to the OLD decklist.
-  Pass 1 always freezes the residual; the error needs a later pass that switches off nothing new (or nothing to freeze).
+  Pass 1 freezes any residual (none: `rules` is empty); the error needs a later pass that switches off nothing new.
   Rules are compared by the deck/loadout change they made (`AppliedRule.before/after`, `ResolvedMatchup.applied`).
   Loadout differences freeze as zone/hands/modular actions (not add/cut). A frozen rule can raise stacking Warnings
   (the matchup needs attention until acknowledged); #29/#30 should show them. Choosing Preserve where `choices_for`

@@ -141,10 +141,11 @@ def _variant_button(column: DeltaGenerator, hero: str) -> None:
     )
 
 
-def _not_started(deck_id: int, heroes: tuple[matchup_views.HeroEntry, ...]) -> None:
+def _not_started(deck_id: int, view: matchup_views.MatchupsTabView) -> None:
+    heroes = view.not_started
     with st.expander(f"Not started ({len(heroes)})", expanded=False):
         if not heroes:
-            st.caption("Every released hero has a matchup.")
+            st.caption(view.all_started_text)
             return
         text = st.text_input("Filter heroes", key=FILTER_KEY)
         shown = matchup_views.filter_heroes(heroes, text)
@@ -224,7 +225,7 @@ def draw(deck_id: int) -> None:
         _row(row)
     if view.suggested:
         _suggestion(deck_id, view.suggested)
-    _not_started(deck_id, view.not_started)
+    _not_started(deck_id, view)
     if view.covered:
         _covered(deck_id, view.covered)
     if view.unreleased:

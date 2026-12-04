@@ -478,7 +478,7 @@ class TargetPage:
     @property
     def empty_text(self) -> str:
         """What the expander says without a hero."""
-        if self.marker == TargetKind.TAG.marker_text:
+        if self.marker == TargetKind.TAG.value:
             return "Covers no hero yet. Tag heroes on the Tags tab."
         return "Covers no hero."
 
@@ -510,6 +510,13 @@ class MatchupsTabView:
     restore_notices: tuple[str, ...] = ()
     covered: tuple[CoveredHero, ...] = ()
     """The heroes without a matchup that a class or tag matchup covers."""
+
+    @property
+    def all_started_text(self) -> str:
+        """What an empty Not started list says."""
+        if self.covered:
+            return "Every released hero has a matchup or is covered by one."
+        return "Every released hero has a matchup."
 
     @property
     def not_started_names(self) -> tuple[str, ...]:

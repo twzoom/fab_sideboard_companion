@@ -2743,3 +2743,44 @@ def test_target_variant(clean_library: services.Library, clean_deck: int) -> Non
     assert page is not None
     assert page.plans == (PlanKey(key), first)
     assert page.shown == "Guardian — Going first"
+
+
+def test_covered_is_empty_without_a_covering_target(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    view = _tab(clean_deck)
+    assert view.covered == ()
+    assert view.all_started_text == "Every released hero has a matchup."
+    services.add_opponent_tag(clean_deck, "Aaa", [DORI_NAME])
+    services.create_target(clean_deck, "@tag:Aaa")
+    view = _tab(clean_deck)
+    assert view.all_started_text.endswith("or is covered by one.")
+    # Targets sort among the heroes by their name, not after them.
+    assert next(row.label for row in view.rows) == "Aaa"
+
+
+def test_new_target_drops_its_heroes_from_the_banner(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    with get_session(clean_library.engine) as session:
+        deck = repo.get_deck(session, clean_deck)
+        plans.add_notices(session, deck, NoticeKind.SUGGESTED, [CardKey(BRAVO_NAME)])
+        session.commit()
+    assert [entry.hero for entry in _tab(clean_deck).suggested] == [BRAVO_NAME]
+    services.create_target(clean_deck, "@class:guardian")
+    assert _tab(clean_deck).suggested == ()
+
+
+def test_unreleased_covered_hero_stays_listed(
+    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.Library
+) -> None:
+    _on(monkeypatch, BEFORE_RELEASES)
+    deck_id = _clean_deck_in(unreleased_library)
+    services.add_opponent_tag(deck_id, "Wall", [SOON_HERO.name])
+    services.create_target(deck_id, "@tag:Wall")
+    for show in (True, False):
+        services.set_show_unreleased(on=show)
+        view = _tab(deck_id)
+        assert [row.hero for row in view.covered] == [SOON_HERO.name]
+        assert SOON_HERO.name not in {row.hero for row in view.unreleased}

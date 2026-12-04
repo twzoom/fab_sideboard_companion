@@ -517,7 +517,8 @@ def _rules_section(deck_id: int, plan: PlanKey, shown: str) -> None:
         return
     title_col, new_col = st.columns([5, 1], vertical_alignment="center")
     target = parse_target(plan.hero.name)
-    title_col.subheader(f"{label(shown)} rules ({len(view.hero_rules)})")
+    heading = f"{label(shown)} rules" if target is None else "This matchup's rules"
+    title_col.subheader(f"{heading} ({len(view.hero_rules)})")
     new_col.button(
         "New hero rule" if target is None else "New rule",
         type="primary",

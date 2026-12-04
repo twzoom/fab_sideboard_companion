@@ -226,6 +226,8 @@ def _stale(message: str) -> None:
 
 def draw() -> None:
     """Draw the import screen of the staged matchup import."""
+    # "Use as" draws only one of the hero and target widgets: keep both picks.
+    state.keep_import_widgets()
     staged = state.matchup_stage()
     if staged is None:
         flow.cancel_matchups()

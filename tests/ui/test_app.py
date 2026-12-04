@@ -5500,7 +5500,7 @@ def test_new_target_matchup_dialog(
     assert not app.exception, app.exception
     assert [t.value for t in app.title] == ["Dori vs. Wall"]
     assert "Covers 1 hero" in [e.label for e in app.expander]
-    assert "Wall rules (0)" in [s.value for s in app.subheader]
+    assert "This matchup's rules (0)" in [s.value for s in app.subheader]
     assert 'General rules naming "Wall" (0 of 0)' in [s.value for s in app.subheader]
     app = click_key(app, "mu_delete")
     assert not any("goes back to" in m.value for m in app.markdown)
@@ -5545,3 +5545,25 @@ def test_import_target_switched_to_heroes(
     assert next(b for b in app.main.button if b.key == "mi_import").label == (
         "Import 0 matchups"
     )
+
+
+def test_import_use_as_toggle_keeps_the_picks(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    deck_id = sideboard_deck(db)
+    app = import_screen(open_deck(deck_id), monkeypatch, matchup_block("Aggro", *SWAP))
+    (use,) = (r for r in app.radio if str(r.key).startswith("mi_use_"))
+    use.set_value(state.USE_HEROES).run()
+    app.multiselect[0].select(GRAVY).run()
+    picked = app.multiselect[0].value
+    for _ in range(2):
+        (use,) = (r for r in app.radio if str(r.key).startswith("mi_use_"))
+        use.set_value(state.USE_TARGET).run()
+        (target,) = (s for s in app.selectbox if str(s.key).startswith("mi_target_"))
+        assert str(target.value) == "Aggro (tag)"
+        (use,) = (r for r in app.radio if str(r.key).startswith("mi_use_"))
+        use.set_value(state.USE_HEROES).run()
+        assert app.multiselect[0].value == picked

@@ -196,7 +196,7 @@ def move_rule(
         deck = repo.get_deck(session, deck_id)
         ids = [r.id for r in plans.list_rules(session, deck) if r.hero == key]
         if rule_id not in ids:
-            scope = "general" if hero is None else f"{hero}"
+            scope = "general" if hero is None else f"{CardKey(hero)}"
             msg = f"The deck has no {scope} rule {rule_id!r}"
             raise plans.RuleNotFoundError(msg)
         index = ids.index(rule_id)

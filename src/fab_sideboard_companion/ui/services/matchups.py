@@ -403,10 +403,11 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
             return None
         namer = _hero_namer(session, deck.format, cards)
         tags = plans.load_tags(session, deck)
+        heroes = cards.heroes(deck.format)
         rows = tuple(
             sorted(
                 (
-                    _row(result, default, namer, cards.heroes(deck.format), tags)
+                    _row(result, default, namer, heroes, tags)
                     for result in results
                     if not result.matchup.archived
                 ),

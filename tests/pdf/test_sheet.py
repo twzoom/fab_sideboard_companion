@@ -448,3 +448,29 @@ def test_variant_sheets(cards: CardDatabase) -> None:
     assert left_out(found, fmt=Format.CC, cards=gone) == (
         LeftOut(HERO.name, left_out(found[:1], fmt=Format.CC, cards=gone)[0].reason),
     )
+
+
+@pytest.mark.parametrize("with_namer", [False, True])
+def test_target_sheets_mix_by_title_with_a_marker(*, with_namer: bool) -> None:
+    heroes = [
+        make_card(name, Pitch.WHITE, types=frozenset({"hero"}))
+        for name in ("Azalea", "Kano")
+    ]
+    wizard = CardKey("@class:wizard")
+    keys = [wizard, CardKey("@tag:Aggro"), *(card.key for card in heroes)]
+    matchups = [Matchup(hero=key) for key in keys]
+    matchups.append(Matchup(hero=wizard, kind=PlanKind.FIRST))
+    results = [result(matchup) for matchup in matchups]
+    db = CardDatabase({card.key: card for card in heroes})
+    namer = HeroNamer(heroes, HeroNicknames({}), TODAY) if with_namer else None
+    sheets = build_sheets(
+        results, fmt=Format.CC, deck_default=TurnOrder.FIRST, cards=db, names=namer
+    )
+    assert [(s.hero, s.marker) for s in sheets] == [
+        ("Aggro", "tag"),
+        ("Azalea", ""),
+        ("Kano", ""),
+        ("Wizard", "class"),
+        ("Wizard — Going first", "class"),
+    ]
+    assert left_out(results, fmt=Format.CC, cards=db) == ()

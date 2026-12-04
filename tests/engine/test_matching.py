@@ -215,3 +215,22 @@ def test_protection_sides() -> None:
     assert result.zones == {EquipZone.CHEST, EquipZone.LEGS}
     assert result.hands
     assert result.modular == {PLATING}
+
+
+def test_target_rules(card_db: CardDatabase) -> None:
+    aggro = CardKey("@tag:aggro")
+    wizard = CardKey("@class:wizard")
+    by_tag = _rule(condition=_tags("aggro", "other"))
+    other_tag = _rule(condition=_tags("slow"))
+    by_class = _rule(condition=_supers("wizard"))
+    own = _rule(hero=aggro)
+    heroes_rule = _rule(hero=HERO)
+    rules = (by_tag, other_tag, by_class, own, heroes_rule)
+    # A hero tagged like the target doesn't widen what applies.
+    tags = DeckTags().add_opponent_tag(HERO, "aggro")
+
+    def found(key: CardKey) -> tuple[list[Rule], list[Rule]]:
+        return applicable_rules(rules, Matchup(hero=key), tags, card_db)
+
+    assert found(aggro) == ([by_tag], [own])
+    assert found(wizard) == ([by_class], [])

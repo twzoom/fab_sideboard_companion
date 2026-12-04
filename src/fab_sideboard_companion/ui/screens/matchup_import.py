@@ -33,9 +33,11 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.ui.models import MatchupImportView, MatchupLine
 
 _PICK_INTRO = (
-    "Pick one or more heroes for each name (each gets its own matchup with the "
-    "same swaps) and the plan it fills, or leave the heroes empty to skip it."
+    "For each name, pick one or more heroes (each gets its own matchup with the "
+    "same swaps) or one class or tag target, and the plan it fills. Leave it "
+    "empty to skip the name."
 )
+_USE_TITLES = {state.USE_HEROES: "Heroes", state.USE_TARGET: "Class or tag"}
 
 
 def draw_error() -> None:
@@ -66,7 +68,7 @@ def _line_md(line: MatchupLine) -> str:
 def _hero_questions(staged: StagedMatchupImport, view: MatchupImportView) -> None:
     if not staged.hero_questions:
         return
-    st.subheader(f"Pick heroes ({len(staged.hero_questions)})")
+    st.subheader(f"Pick heroes or a target ({len(staged.hero_questions)})")
     st.caption(_PICK_INTRO)
     deck_format = services.deck_format(staged.deck_id)
     for question in staged.hero_questions:
@@ -76,18 +78,47 @@ def _hero_questions(staged: StagedMatchupImport, view: MatchupImportView) -> Non
             st.markdown(_line_md(line), unsafe_allow_html=True)
             if question.draft is not None and question.draft.warnings:
                 st.caption("with changes: " + label("; ".join(question.draft.warnings)))
-            hero_col, plan_col, name_col = st.columns([3, 2, 2])
-            hero_col.multiselect(
-                "Heroes",
-                options=list(staged.offered),
-                format_func=lambda key: label(key.name),
-                key=state.matchup_key("heroes", question.index),
-                placeholder="Choose heroes (empty: skip)",
+            use = st.radio(
+                "Use as",
+                list(_USE_TITLES),
+                format_func=_USE_TITLES.__getitem__,
+                horizontal=True,
+                key=state.matchup_key("use", question.index),
             )
+            pick_col, plan_col, name_col = st.columns([3, 2, 2])
+            if use == state.USE_TARGET:
+                _target_pick(staged, question.index, pick_col)
+            else:
+                pick_col.multiselect(
+                    "Heroes",
+                    options=list(staged.offered),
+                    format_func=lambda key: label(key.name),
+                    key=state.matchup_key("heroes", question.index),
+                    placeholder="Choose heroes (empty: skip)",
+                )
             _plan_pick(question, plan_col, name_col)
             warning = view.warnings.get(question.index)
             if warning is not None:
                 st.warning(plain(warning))
+
+
+def _target_pick(
+    staged: StagedMatchupImport, index: int, column: DeltaGenerator
+) -> None:
+    def title(key: CardKey) -> str:
+        text = str(key)
+        if key in staged.new_targets:
+            text = text.removesuffix("(tag)") + "(new tag)"
+        return text
+
+    column.selectbox(
+        "Class or tag",
+        options=list(staged.offered_targets),
+        index=None,
+        format_func=title,
+        key=state.matchup_key("target", index),
+        placeholder="Choose one (empty: skip)",
+    )
 
 
 def _plan_pick(
@@ -195,6 +226,8 @@ def _stale(message: str) -> None:
 
 def draw() -> None:
     """Draw the import screen of the staged matchup import."""
+    # "Use as" draws only one of the hero and target widgets: keep both picks.
+    state.keep_import_widgets()
     staged = state.matchup_stage()
     if staged is None:
         flow.cancel_matchups()

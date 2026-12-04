@@ -17,6 +17,7 @@ from fab_sideboard_companion.changes.sync_stage import (
     SyncError,
 )
 from fab_sideboard_companion.changes.sync_target import NEW_DECK, DeckChoice
+from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import PlanKind
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.importers import ImportFailedError, ParsedExports
@@ -29,7 +30,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.matchup_import import StagedMatchupImport
     from fab_sideboard_companion.changes.sync_stage import StagedSync
     from fab_sideboard_companion.changes.sync_target import SyncTarget
-    from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.enums import Format, PdfSplitMode
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.ui.import_box import ImportItem
@@ -348,6 +348,9 @@ def stage_matchups(deck_id: int, parsed: ParsedExports) -> None:
             [key for key in question.preselected if key in staged.offered],
         )
         state.put(state.matchup_key("plan", question.index), question.kind)
+        if question.target is not None:
+            state.put(state.matchup_key("use", question.index), state.USE_TARGET)
+            state.put(state.matchup_key("target", question.index), question.target)
     state.go(Page.MATCHUP_IMPORT)
 
 
@@ -369,8 +372,12 @@ def hero_picks(staged: StagedMatchupImport) -> dict[int, HeroAnswer]:
     """Return the heroes and plan picked per hero question (no heroes: skip)."""
     picks: dict[int, HeroAnswer] = {}
     for question in staged.hero_questions:
-        value = state.get(state.matchup_key("heroes", question.index))
-        heroes = tuple(value) if isinstance(value, list) else ()
+        if state.get(state.matchup_key("use", question.index)) == state.USE_TARGET:
+            value = state.get(state.matchup_key("target", question.index))
+            heroes = (value,) if isinstance(value, CardKey) else ()
+        else:
+            value = state.get(state.matchup_key("heroes", question.index))
+            heroes = tuple(value) if isinstance(value, list) else ()
         kind = state.get(state.matchup_key("plan", question.index))
         kind = kind if isinstance(kind, PlanKind) else question.kind
         name = ""

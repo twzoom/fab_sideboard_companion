@@ -28,7 +28,7 @@ from fab_sideboard_companion.domain.rules import (
     TagSwap,
 )
 from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
-from fab_sideboard_companion.store import pending, repo
+from fab_sideboard_companion.store import new_cards, pending, repo
 from fab_sideboard_companion.store.db import (
     dispose_engines,
     get_engine,
@@ -944,3 +944,48 @@ def test_deleted_variant_leaves_no_pending_choice(
     assert pending.load_choices(session, deck) == {(old, "cause"): Choice.PRESERVE}
     new = rename_variant(session, deck, old, "B")
     assert pending.load_choices(session, deck) == {(new, "cause"): Choice.PRESERVE}
+
+
+def test_rename_opponent_tag_moves_its_target_matchups(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    target, moved = CardKey("@tag:Aggro"), CardKey("@tag:Rush")
+    own = Rule(
+        id=RULE_A,
+        scope=HeroScope(hero=target),
+        actions=(AddCut(key=SINGULARITY, delta=-1),),
+        priority=0,
+    )
+    save_rule(session, deck, own)
+    create_matchup(session, deck, Matchup(hero=target, note="n"))
+    first = PlanKey(target, PlanKind.FIRST)
+    create_matchup(session, deck, Matchup(hero=target, kind=PlanKind.FIRST))
+    pending.save_pending(session, deck, "{}")
+    pending.set_choice(session, deck, first, "cause", Choice.PRESERVE)
+    new_cards.add_new_cards(session, deck, [BALL_LIGHTNING])
+    new_cards.dismiss_for_plan(session, deck, BALL_LIGHTNING, first)
+
+    # No hero has the tag: the matchup keeps it in use.
+    rename_opponent_tag(session, deck, "Aggro", " Rush ")
+
+    assert [m.hero for m in list_matchups(session, deck)] == [moved, moved]
+    (rule,) = list_rules(session, deck)
+    assert rule.hero == moved
+    renamed = PlanKey(moved, PlanKind.FIRST)
+    assert pending.load_choices(session, deck) == {(renamed, "cause"): Choice.PRESERVE}
+    (card,) = new_cards.list_new_cards(session, deck)
+    assert card.dismissed == {renamed}
+
+
+def test_rename_opponent_tag_refuses_a_targeted_name(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    save_tags(session, deck, full_tags())
+    create_matchup(session, deck, Matchup(hero=CardKey("@tag:Rush")))
+    before = (load_tags(session, deck), list_matchups(session, deck))
+    for old, new in (("aggro", "Rush"), ("Rush", "aggro")):
+        with pytest.raises(ValueError, match="already in use"):
+            rename_opponent_tag(session, deck, old, new)
+    assert (load_tags(session, deck), list_matchups(session, deck)) == before

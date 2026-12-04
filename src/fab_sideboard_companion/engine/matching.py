@@ -37,6 +37,7 @@ from fab_sideboard_companion.domain.rules import (
     ZoneChange,
     rule_order,
 )
+from fab_sideboard_companion.domain.targets import covers, named_by, parse_target
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -47,6 +48,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.matchup import Matchup
     from fab_sideboard_companion.domain.rules import Action
     from fab_sideboard_companion.domain.tags import DeckTags
+    from fab_sideboard_companion.domain.targets import Target
 
 
 def applies(
@@ -58,15 +60,43 @@ def applies(
     opponent tags in the deck) or the supertypes and Essence of ``hero_card``;
     a hero-specific rule applies exactly when its scope names ``hero``. Without
     a ``hero_card`` (a hero gone from the card data) only the tags are matched.
+    For a matchup target (``domain.targets``) a general rule applies only when
+    its condition names the target; ``hero_tags`` and ``hero_card`` are unused.
     """
     if isinstance(rule.scope, HeroScope):
         return rule.scope.hero == hero
     condition = rule.condition
+    target = parse_target(hero.name)
+    if target is not None:
+        return condition is not None and named_by(
+            target,
+            opponent_tags=condition.opponent_tags,
+            classes_talents=condition.classes_talents,
+        )
     return condition is not None and condition.matches(
         opponent_tags=hero_tags,
         supertypes=frozenset() if hero_card is None else hero_card.supertypes,
         essence=frozenset() if hero_card is None else hero_card.essence,
     )
+
+
+def target_covers(target: Target, hero: Card, tags: DeckTags) -> bool:
+    """Whether a class, talent or tag target covers the hero ``hero``."""
+    return covers(
+        target,
+        supertypes=hero.supertypes,
+        essence=hero.essence,
+        opponent_tags=tags.opponent_tags(hero.key),
+    )
+
+
+def covering_targets(
+    matchups: Iterable[Matchup], tags: DeckTags, hero: Card
+) -> tuple[Target, ...]:
+    """Return the targets of ``matchups`` that cover ``hero``, by title."""
+    targets = (parse_target(matchup.hero.name) for matchup in matchups)
+    found = {t for t in targets if t is not None and target_covers(t, hero, tags)}
+    return tuple(sorted(found, key=lambda t: (t.title.casefold(), t.name)))
 
 
 def applicable_rules(
@@ -81,7 +111,7 @@ def applicable_rules(
     rules = list(rules)
     hero = matchup.hero
     hero_tags = tags.opponent_tags(hero)
-    hero_card = cards.get(hero)
+    hero_card = None if parse_target(hero.name) else cards.get(hero)
     general = [
         r
         for r in rules

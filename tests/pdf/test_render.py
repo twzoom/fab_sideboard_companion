@@ -374,3 +374,9 @@ def test_no_stats_body_unchanged() -> None:
     body = _body(_html(SHEETS[1]))
     assert body == _BRAVO_BODY
     assert 'class="stats"' not in _body(_html(*SHEETS))
+
+
+def test_target_marker_follows_the_heading() -> None:
+    html = _body(_html(replace(BLANK, hero="Wizard", marker="class"), BLANK))
+    assert '<h2>Wizard<span class="marker">(class)</span>' in html
+    assert html.count('class="marker"') == 1

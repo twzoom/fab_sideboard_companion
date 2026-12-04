@@ -18,7 +18,8 @@ Every result carries the Errors of the cards the decklist leaves out
 (``DeckInputs.left_out``). A matchup whose opponent hero is missing from
 ``cards`` is not resolved: it keeps the start configuration with the
 ``HERO_NOT_IN_DATA`` Error and the left-out Errors (M5's archiving handles
-heroes that leave).
+heroes that leave). A matchup target (``domain.targets``) is no card and
+resolves like any matchup.
 
 Rankings: the stored rankings may be stale against the decklist, so the tags
 are synced first (``sync_tags``: ``DeckTags.sync_rankings``), in memory only.
@@ -30,11 +31,11 @@ rankings back at sync approval belongs to M5 change handling).
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.enums import FlagLevel, MatchupStatus, PlanKind
 from fab_sideboard_companion.domain.flags import Flag, FlagSet
 from fab_sideboard_companion.domain.loadout import NeedsChoice, derive_default
 from fab_sideboard_companion.domain.pitch_warning import DEFAULT_PITCH_WARNING
+from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.engine import matchup as engine_matchup
 from fab_sideboard_companion.engine.config import Configuration, default_config
 from fab_sideboard_companion.engine.resolve import ResolveInputs
@@ -204,9 +205,7 @@ def _unresolved(
 def _resolve(prepared: _Prepared, matchup: Matchup, today: dt.date) -> MatchupResult:
     inputs = prepared.inputs
     cards = prepared.cards
-    try:
-        cards.get(matchup.hero)
-    except UnknownCardError:
+    if parse_target(matchup.hero.name) is None and matchup.hero not in cards:
         resolved = _unresolved(prepared, matchup)
     else:
         found = engine_matchup.resolve_matchup(

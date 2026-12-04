@@ -40,10 +40,13 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.changes.matchup_lifecycle import offered_targets
+from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import PlanKind
 from fab_sideboard_companion.domain.loadout import NeedsChoice, derive_default
 from fab_sideboard_companion.domain.matchup import PlanKey, variant_name_problem
 from fab_sideboard_companion.domain.rules import new_rule_id
+from fab_sideboard_companion.domain.targets import parse_target, targeted_tags
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.importers import ImportFailedError, build_deck
 from fab_sideboard_companion.importers.fabrary.deck import FabraryDeckError
@@ -54,6 +57,7 @@ from fab_sideboard_companion.importers.fabrary.matchups import (
     draft_matchup,
     map_matchup_names,
     suggest_plan,
+    suggest_target,
 )
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.models import decode_choice
@@ -64,7 +68,6 @@ if TYPE_CHECKING:
     from sqlmodel import Session
 
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.enums import Format
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.domain.matchup import Matchup
@@ -106,7 +109,10 @@ class HeroQuestion:
 
     ``preselected`` holds the hero the name suggests (``suggest_plan``; also
     the hero another name reaches too), unless the suggested plan against it
-    exists; ``kind`` and ``variant_name`` suggest the plan. ``draft``
+    exists; ``kind`` and ``variant_name`` suggest the plan. ``target`` is the
+    key of the class, talent or tag target the name suggests instead
+    (``suggest_target``; only without a hero and while its plan is free).
+    ``draft``
     is the matchup's hero-agnostic draft (its ``warnings`` mark a matchup
     imported with changes); ``None`` while its loadout question is open.
     """
@@ -117,13 +123,14 @@ class HeroQuestion:
     draft: MatchupDraft | None = None
     kind: PlanKind = PlanKind.PLAIN
     variant_name: str = ""
+    target: CardKey | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class HeroAnswer:
     """The heroes picked for a hero question and the plan each of them gets.
 
-    No heroes skips the matchup.
+    ``heroes`` may instead hold one target key. Nothing skips the matchup.
     """
 
     heroes: tuple[CardKey, ...] = ()
@@ -165,8 +172,10 @@ class StagedMatchupImport:
 
     ``matchups`` are the PDF's resolved matchups (PDF order; indexes key
     everything else). ``offered`` are the heroes a hero question may be
-    answered with (legal in the deck's format), ``taken`` the plans the deck
-    already has. The rest is the stale-check snapshot.
+    answered with (legal in the deck's format), ``offered_targets`` the target
+    keys it may be answered with instead (the suggested new tags included),
+    ``taken`` the plans the deck already has. The rest is the stale-check
+    snapshot.
     """
 
     deck_id: int
@@ -181,6 +190,9 @@ class StagedMatchupImport:
     skipped: tuple[SkippedMatchup, ...]
     offered: tuple[CardKey, ...]
     taken: tuple[PlanKey, ...] = ()
+    offered_targets: tuple[CardKey, ...] = ()
+    new_targets: frozenset[CardKey] = frozenset()
+    """The offered tag targets whose tag the deck does not have yet."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -370,22 +382,36 @@ def stage_matchup_import(
         for index, key in mapped
         if index not in present
     ]
+    targets = {
+        CardKey(target.name)
+        for target in offered_targets(session, loaded.deck, database)
+    }
+    known = frozenset(targets)
+    own_tags = plans.load_tags(session, loaded.deck).opponent_tag_names
+    own_tags |= targeted_tags(matchup.hero.name for matchup in stored)
     questions = []
     for index in (open_indexes[j] for j in mapping.unmapped):
-        guess = suggest_plan(matchups[index].name, heroes)
+        name = matchups[index].name
+        guess = suggest_plan(name, heroes)
         hero = shared.get(index, guess.hero)
-        free = (
-            hero is not None and PlanKey(hero, guess.kind, guess.name).slot not in taken
-        )
+        kind, variant, target = guess.kind, guess.name, None
+        found = None if hero is not None else suggest_target(name, heroes, own_tags)
+        if found is not None:
+            kind, variant = found.kind, ""
+            key = CardKey(found.target.name)
+            targets.add(key)
+            target = key if PlanKey(key, kind).slot not in taken else None
+        free = hero is not None and PlanKey(hero, kind, variant).slot not in taken
         draft = drafts[index]
         questions.append(
             HeroQuestion(
                 index,
-                matchups[index].name,
+                name,
                 (hero,) if hero is not None and free else (),
                 draft if isinstance(draft, MatchupDraft) else None,
-                guess.kind,
-                guess.name,
+                kind,
+                variant,
+                target,
             )
         )
     return StagedMatchupImport(
@@ -405,6 +431,8 @@ def stage_matchup_import(
         skipped=tuple(sorted(skipped, key=lambda item: item.index)),
         offered=tuple(hero.key for hero in heroes),
         taken=tuple(matchup.key for matchup in stored),
+        offered_targets=tuple(sorted(targets, key=lambda key: str(key).casefold())),
+        new_targets=frozenset(targets) - known,
     )
 
 
@@ -458,8 +486,12 @@ def _picked(
         if problem is not None:
             problems.append(f"matchup {name!r}: {problem}")
             return []
+    picked = dict.fromkeys(answer.heroes)
+    if len(picked) > 1 and any(parse_target(key.name) for key in picked):
+        problems.append(f"matchup {name!r}: pick heroes or one class or tag target")
+        return []
     found = []
-    for hero in dict.fromkeys(answer.heroes):
+    for hero in picked:
         custom = answer.name if answer.kind is PlanKind.CUSTOM else ""
         plan = PlanKey(hero, answer.kind, custom)
         if plan.slot in taken:
@@ -481,7 +513,7 @@ def _plan_targets(
 ) -> tuple[dict[int, list[PlanKey]], list[SkippedMatchup]]:
     """Return the plans each matchup goes to, and the matchups skipped."""
     _check_answered(staged, answers, problems)
-    offered = set(staged.offered)
+    offered = {*staged.offered, *staged.offered_targets}
     targets: dict[int, list[PlanKey]] = {}
     skipped: list[SkippedMatchup] = []
     for item in staged.ready:

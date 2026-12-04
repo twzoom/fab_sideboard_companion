@@ -1871,15 +1871,17 @@ def test_hero_pick_and_import(
         open_deck(deck_id),
         monkeypatch,
         matchup_block("Bravo", *SWAP),
-        matchup_block("Aggro", *SWAP),
+        matchup_block("Wide", *SWAP),
     )
-    assert app.caption[0].value == "2 Fabrary matchups: 1 ready · 1 need a hero"
+    assert (
+        app.caption[0].value == "2 Fabrary matchups: 1 ready · 1 need a hero or target"
+    )
     (heroes,) = app.multiselect
     assert heroes.value == []
     heroes.select(GRAVY).run()
     assert not app.exception, app.exception
     app = click(app, "Import 2 matchups")
-    assert matchup_names(deck_id) == ["Aggro", "Bravo"]
+    assert matchup_names(deck_id) == ["Bravo", "Wide"]
 
 
 def test_empty_hero_pick_skips_the_name(
@@ -1893,11 +1895,11 @@ def test_empty_hero_pick_skips_the_name(
         open_deck(deck_id),
         monkeypatch,
         matchup_block("Bravo", *SWAP),
-        matchup_block("Aggro", *SWAP),
+        matchup_block("Wide", *SWAP),
     )
     app = click(app, "Import 1 matchup")
     assert matchup_names(deck_id) == ["Bravo"]
-    assert any("Skipped: Aggro." in i.value for i in app.info)
+    assert any("Skipped: Wide." in i.value for i in app.info)
 
 
 def test_hero_picked_twice_blocks_import(
@@ -1910,7 +1912,7 @@ def test_hero_picked_twice_blocks_import(
     app = import_screen(
         open_deck(deck_id),
         monkeypatch,
-        matchup_block("Aggro", *SWAP),
+        matchup_block("Wide", *SWAP),
         matchup_block("Fast", *SWAP),
     )
     for heroes in app.multiselect:
@@ -3002,7 +3004,7 @@ def test_nickname_back_keeps_matchup_import_picks(
     matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
     deck_id = sideboard_deck(db)
-    app = import_screen(open_deck(deck_id), monkeypatch, matchup_block("Aggro", *SWAP))
+    app = import_screen(open_deck(deck_id), monkeypatch, matchup_block("Wide", *SWAP))
     app.multiselect[0].select(GRAVY).run()
     picked = app.multiselect[0].value
     open_nickname_page(app)
@@ -5637,3 +5639,89 @@ def test_about_this_import_stays_after_the_matchup_import(
     app = new_deck_as_cc(paste(start(), "pdf"))
     app = click(click(app, "Import matchups…"), "Import 1 matchup")
     assert "ai_dismiss" in {b.key for b in app.main.button}
+
+
+# --- Class and tag matchups (#134) ----------------------------------------------
+
+
+def test_new_target_matchup_dialog(
+    sample_app: None, monkeypatch: pytest.MonkeyPatch, db: CardDatabase
+) -> None:
+    deck_id = sideboard_deck(db)
+    services.add_opponent_tag(deck_id, "Wall", [BRAVO.name])
+    app = click_key(open_deck(deck_id), "mlist_target")
+    next(b for b in app.button if b.key == "tgt_create").click().run()
+    assert "Pick a class, talent or tag." in [e.value for e in app.error]
+    app.selectbox(key="tgt_target").set_value("@tag:Wall").run()
+    assert any(c.value.startswith("Covers 1 hero: ") for c in app.caption)
+    next(b for b in app.button if b.key == "tgt_create").click().run()
+    assert not app.exception, app.exception
+    assert [t.value for t in app.title] == ["Dori vs. Wall"]
+    assert "Covers 1 hero" in [e.label for e in app.expander]
+    assert "This matchup's rules (0)" in [s.value for s in app.subheader]
+    assert 'General rules naming "Wall" (0 of 0)' in [s.value for s in app.subheader]
+    app = click_key(app, "mu_delete")
+    assert not any("goes back to" in m.value for m in app.markdown)
+    app = click_key(open_deck(deck_id), "mlist_target")
+    assert "Wall (tag)" not in app.selectbox(key="tgt_target").options
+    assert "Covered (1)" in [e.label for e in app.expander]
+
+
+def test_import_preselects_a_tag_target(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    deck_id = sideboard_deck(db)
+    app = import_screen(
+        open_deck(deck_id), monkeypatch, matchup_block("Aggro???", *SWAP)
+    )
+    (target,) = (s for s in app.selectbox if str(s.key).startswith("mi_target_"))
+    assert str(target.value) == "Aggro (tag)"
+    assert "Aggro (new tag)" in target.options
+    assert not app.multiselect
+    app = click(app, "Import 1 matchup")
+    assert matchup_names(deck_id) == ["Aggro???"]
+    view = services.tags_view(deck_id)
+    assert view is not None
+    assert "Aggro" in [t.tag for t in view.opponent.tags]
+
+
+def test_import_target_switched_to_heroes(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    deck_id = sideboard_deck(db)
+    app = import_screen(open_deck(deck_id), monkeypatch, matchup_block("Aggro", *SWAP))
+    (use,) = (r for r in app.radio if str(r.key).startswith("mi_use_"))
+    use.set_value(state.USE_HEROES).run()
+    assert not app.exception, app.exception
+    assert app.multiselect[0].value == []
+    assert next(b for b in app.main.button if b.key == "mi_import").label == (
+        "Import 0 matchups"
+    )
+
+
+def test_import_use_as_toggle_keeps_the_picks(
+    sample_app: None,
+    monkeypatch: pytest.MonkeyPatch,
+    db: CardDatabase,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    deck_id = sideboard_deck(db)
+    app = import_screen(open_deck(deck_id), monkeypatch, matchup_block("Aggro", *SWAP))
+    (use,) = (r for r in app.radio if str(r.key).startswith("mi_use_"))
+    use.set_value(state.USE_HEROES).run()
+    app.multiselect[0].select(GRAVY).run()
+    picked = app.multiselect[0].value
+    for _ in range(2):
+        (use,) = (r for r in app.radio if str(r.key).startswith("mi_use_"))
+        use.set_value(state.USE_TARGET).run()
+        (target,) = (s for s in app.selectbox if str(s.key).startswith("mi_target_"))
+        assert str(target.value) == "Aggro (tag)"
+        (use,) = (r for r in app.radio if str(r.key).startswith("mi_use_"))
+        use.set_value(state.USE_HEROES).run()
+        assert app.multiselect[0].value == picked

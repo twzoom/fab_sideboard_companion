@@ -231,10 +231,9 @@ def _error(plan: PlanKey, why: str) -> Flag:
     return Flag.create(
         FlagLevel.ERROR,
         NO_PROGRESS,
-        f"Preserve could not keep the matchup against {plan.display(plan.hero.name)}"
-        f" as it was: {why}",
+        f"Preserve could not keep the matchup against {plan} as it was: {why}",
         str(plan),
-        condition={"hero": plan.display(plan.hero.name), "why": why},
+        condition={"hero": str(plan), "why": why},
     )
 
 

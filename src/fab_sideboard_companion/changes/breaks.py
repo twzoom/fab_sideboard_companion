@@ -60,6 +60,7 @@ from fab_sideboard_companion.domain.rules import (
     rule_order,
 )
 from fab_sideboard_companion.domain.tags import KEYWORD, TYPE
+from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.engine.actions import (
     NOT_FULLY_APPLIED,
     apply_add_cut,
@@ -553,7 +554,7 @@ def _short_fixes(rule: Rule, key: CardKey, available: int, pools: _Pools) -> lis
 def _plans(rule: Rule, new: DeckInputs, cards: CardDatabase) -> tuple[PlanKey, ...]:
     found = []
     for matchup in new.matchups:
-        if matchup.hero not in cards:
+        if parse_target(matchup.hero.name) is None and matchup.hero not in cards:
             continue
         general, specific = applicable_rules(new.rules, matchup, new.tags, cards)
         if rule in general or rule in specific:

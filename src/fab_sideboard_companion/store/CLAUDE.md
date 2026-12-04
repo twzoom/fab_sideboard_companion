@@ -149,3 +149,5 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   the downgrade refuses while variants exist. Rules stay hero-scoped: `add_hero_rule` switches a new one off in the
   other plans, and `delete_matchup(key)` also deletes the hero rules on in no remaining plan (`rules_deleted_with`);
   `set_archived` and notices stay per hero.
+- Targets (#134): `MatchupRow.hero_name` may be a target key name (`domain/targets`), no migration. Anything that
+  renames an opponent tag must move the matchups, rules, pending choices and dismissals keyed by it.

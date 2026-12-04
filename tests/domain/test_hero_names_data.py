@@ -55,3 +55,8 @@ def test_labels_are_unique(pinned_card_db: CardDatabase, fmt: Format) -> None:
         }
         labels = [namer.label(name).casefold() for name in names]
         assert len(labels) == len(set(labels)), sorted(labels)
+
+
+def test_no_card_name_reads_as_a_target(pinned_card_db: CardDatabase) -> None:
+    """Matchup targets are keys whose name starts with "@" (``domain.targets``)."""
+    assert not [card.key for card in pinned_card_db if card.key.name.startswith("@")]

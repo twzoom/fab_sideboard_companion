@@ -942,7 +942,7 @@ def matchup_import_view(
     count = len(staged.ready) + sum(len(set(a.heroes)) for a in answers.values())
     parts = [f"{len(staged.ready)} ready"]
     if staged.hero_questions:
-        parts.append(f"{len(staged.hero_questions)} need a hero")
+        parts.append(f"{len(staged.hero_questions)} need a hero or target")
     if questions:
         parts.append(f"{len(questions)} need equipment")
     if staged.skipped:
@@ -963,7 +963,7 @@ def matchup_import_view(
 
 def skipped_line(skipped: SkippedMatchup) -> str:
     """Return a skipped matchup as the Skipped list shows it."""
-    heroes = ", ".join(hero.name for hero in skipped.heroes)
+    heroes = ", ".join(str(hero) for hero in skipped.heroes)
     return f"{skipped.name}: {skipped.why}" + (f" ({heroes})" if heroes else "")
 
 

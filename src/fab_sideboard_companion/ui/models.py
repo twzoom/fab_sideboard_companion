@@ -241,6 +241,8 @@ class ItemChip:
     one per copy). ``reason`` says why an unworn item can't be worn (a worn
     one can always be taken off). ``left`` counts the unassigned copies of a
     modular item of which the deck holds several (0: no count shown).
+    ``waits`` is the subject of the unanswered pending group the item is a
+    candidate of ("" for none).
     """
 
     key: CardKey
@@ -250,6 +252,7 @@ class ItemChip:
     note: str = ""
     reason: str = ""
     left: int = 0
+    waits: str = ""
 
 
 @dataclass(frozen=True)

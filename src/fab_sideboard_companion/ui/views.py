@@ -623,7 +623,7 @@ def loadout_answer(
 
 
 _ICON_RULE = (
-    '[class*="st-key-eq__{name}__"] button p::before {{content:"";'
+    '[class*="st-key-eq__"][class*="__i_{name}__"] button p::before {{content:"";'
     "display:inline-block;width:1.15em;height:1.15em;margin-right:0.4em;"
     "vertical-align:-0.2em;background-color:currentColor;"
     '-webkit-mask:url("{url}") center/contain no-repeat;'
@@ -637,7 +637,7 @@ def icon_css() -> str:
 
     A button can't hold inline SVG, so each icon is a mask over the button's
     text color, chosen by the icon name in the button key
-    (``eq__<icon>__...``). Rows with an open pick get an orange border.
+    (``..__i_<icon>__..``). Rows with an open pick get an orange border.
     """
     rules = [_OPEN_ROW_RULE]
     for name, path in sorted(ICONS.items()):
@@ -724,6 +724,7 @@ def equipment_view(
     loadout = _worn_loadout(state.worn, cards, state.zones)
     items = _Items(totals, worn, loadout, cards, decklist.hero)
     waiting = unanswered(state)
+    waits = {key: g.subject for g in waiting for key in g.copies}
     modular = [g for g in waiting if g.subject == MODULAR_SUBJECT]
     rows: list[SlotRow] = []
     for title in (_HANDS_GROUP, *(zone.value.capitalize() for zone in EquipZone)):
@@ -731,6 +732,7 @@ def equipment_view(
         chips = (
             items.hands() if title == _HANDS_GROUP else items.zone(EquipZone(subject))
         )
+        chips = tuple(replace(c, waits=waits.get(c.key, "")) for c in chips)
         own = any(g.subject == subject for g in waiting)
         listed = any(chip.key in g.copies for g in modular for chip in chips)
         rows.append(

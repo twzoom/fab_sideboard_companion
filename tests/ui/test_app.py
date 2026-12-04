@@ -1004,11 +1004,14 @@ def click_key(app: AppTest, key: str) -> AppTest:
 
 def item(app: AppTest, group: str, name: str, copy: int = 0) -> str:
     """Return the widget key of an item's button in the slot row ``group``."""
-    end = f"__{group}__{name}__{copy}"
+    end = f"__{name}__{copy}"
     return next(
         b.key
         for b in app.main.button
-        if b.key and b.key.startswith("eq__") and b.key.endswith(end)
+        if b.key
+        and b.key.startswith("eq__")
+        and b.key.split("__")[2] == group
+        and b.key.endswith(end)
     )
 
 
@@ -1018,7 +1021,7 @@ def _slot(app: AppTest, group: str) -> list[tuple[str, bool]]:
     for button in app.main.button:
         parts = (button.key or "").split("__")
         if parts[0] == "eq" and parts[2] == group:
-            found.append((parts[3], button.proto.type == "primary"))
+            found.append((parts[4], button.proto.type == "primary"))
     return found
 
 

@@ -72,7 +72,10 @@ def _chip(
     live = worn is not None and decklist is not None
     st.button(
         _chip_label(chip, keys),
-        key=f"eq__{chip.icon}__{row.group}__{chip.key}__{chip.copy}",
+        key=(
+            f"eq__{chip.waits or 'item'}__{row.group}__i_{chip.icon}__"
+            f"{chip.key}__{chip.copy}"
+        ),
         type="primary" if chip.worn else "secondary",
         disabled=not live or bool(chip.reason),
         help=plain(chip.reason) if chip.reason else None,

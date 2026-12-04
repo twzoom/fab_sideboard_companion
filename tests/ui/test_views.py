@@ -770,7 +770,7 @@ def test_equipment_view_pending_group_row(db: CardDatabase) -> None:
 def test_icon_css_covers_icons() -> None:
     css = views.icon_css()
     for name in ICONS:
-        assert f"st-key-eq__{name}__" in css
+        assert f"__i_{name}__" in css
     assert "<path" not in css  # the SVG is percent-encoded into the url
 
 

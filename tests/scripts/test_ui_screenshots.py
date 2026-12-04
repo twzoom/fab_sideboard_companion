@@ -1184,6 +1184,7 @@ class ImportDriver(FakeDriver):
         self.read_disabled = False
         self.create_fails = False
         """Creating the deck ends on the failure page, which shows the alert."""
+        self.picked = False
         self.save_fails = False
 
     def _shown(self) -> set[tuple[str, str]]:
@@ -1200,13 +1201,13 @@ class ImportDriver(FakeDriver):
             shown.add(("text", "Create a new deck"))
         if self.dropdown and self.screen in ("create_button", "radio"):
             shown.add(("label", "Format"))
-        if self.screen == "editor":
-            shown |= {("key", f"leave_empty_{row}") for row in self.pending}
-            shown.add(("key", "deck_edit_save"))
         if self.screen == "deck":
             shown.add(("tab", "Matchups"))
             if self.pending:
-                shown |= {("text", "Pick your"), ("key", "deck_edit")}
+                shown.add(("text", "need the pick"))
+            if self.pending or self.picked:
+                shown |= {("key", f"leave_empty_{row}") for row in self.pending}
+                shown.add(("key", "deck_edit_save"))
         return shown
 
     def is_visible(self, target: object) -> bool:
@@ -1226,7 +1227,7 @@ class ImportDriver(FakeDriver):
     def count(self, target: object) -> int:
         """Count a row's candidates."""
         value = cast("Any", target).value
-        row = value.removeprefix("pick_").removesuffix("_")
+        row = value.removeprefix("eq__").removesuffix("__")
         return len(self.pending.get(row, []))
 
     def click(self, target: object, nth: int) -> None:
@@ -1242,16 +1243,15 @@ class ImportDriver(FakeDriver):
                 pass
             case "Create a new deck" | "Import as a new deck" | "Continue":
                 self._create()
-            case "deck_edit":
-                self.screen = "editor"
             case "deck_edit_save" if self.save_fails:
                 self.alert = "The deck changed."
             case "deck_edit_save":
-                self.screen = "deck"
+                self.picked = False
             case value:
-                row = value.removeprefix("pick_").removesuffix("_")
+                row = value.removeprefix("eq__").removesuffix("__")
                 if self.pending[row][nth]:
                     del self.pending[row]
+                    self.picked = True
                     self.alert = ""
                 else:
                     self.alert = f"{row} item {nth}\ndoesn't fit"
@@ -1299,11 +1299,7 @@ def imported() -> tuple[str, object, int]:
 
 
 def picked(row: str, nth: int) -> tuple[str, object, int]:
-    return ("click", target("key_prefix", f"pick_{row}_"), nth)
-
-
-def edited() -> tuple[str, object, int]:
-    return ("click", target("key", "deck_edit"), 0)
+    return ("click", target("key_prefix", f"eq__{row}__"), nth)
 
 
 def saved() -> tuple[str, object, int]:
@@ -1311,15 +1307,14 @@ def saved() -> tuple[str, object, int]:
 
 
 def test_import_fixture_sequence(import_fixtures: Path, tmp_path: Path) -> None:
-    driver = ImportDriver(pending={"Head": [True, True], "modular": [True]})
+    driver = ImportDriver(pending={"head": [True, True], "modular": [True]})
     run(driver, tmp_path, {**IMPORT, "pdf": "deck1.pdf"})
     assert driver.actions() == [
         ("upload", target("key", "import_box"), import_fixtures / "deck1.txt"),
         ("upload", target("key", "import_box"), import_fixtures / "deck1.pdf"),
         imported(),
         ("wait_for", target("tab", "Matchups"), 9),
-        edited(),
-        picked("Head", 0),
+        picked("head", 0),
         picked("modular", 0),
         saved(),
     ]
@@ -1417,14 +1412,14 @@ def test_import_fixture_format_must_be_an_option_text(value: object) -> None:
 def test_import_fixture_tries_next_candidate(
     import_fixtures: Path, tmp_path: Path
 ) -> None:
-    driver = ImportDriver(pending={"Hands": [False, True, True]})
+    driver = ImportDriver(pending={"hands": [False, True, True]})
     run(driver, tmp_path, IMPORT)
-    assert driver.actions()[-3:] == [picked("Hands", 0), picked("Hands", 1), saved()]
-    refused = ImportDriver(pending={"Hands": [False, False]})
+    assert driver.actions()[-3:] == [picked("hands", 0), picked("hands", 1), saved()]
+    refused = ImportDriver(pending={"hands": [False, False]})
     with pytest.raises(ui_screenshots.RunError) as error:
         run(refused, tmp_path, IMPORT)
-    assert str(error.value) == "step 1 (import_fixture): Hands item 1 doesn't fit"
-    assert refused.actions()[-2:] == [picked("Hands", 0), picked("Hands", 1)]
+    assert str(error.value) == "step 1 (import_fixture): hands item 1 doesn't fit"
+    assert refused.actions()[-2:] == [picked("hands", 0), picked("hands", 1)]
 
 
 @pytest.mark.parametrize(
@@ -1435,7 +1430,7 @@ def test_import_fixture_tries_next_candidate(
             ImportDriver(after_read="import", review_alert="Line 3: no such card"),
             "Line 3: no such card",
         ),
-        (ImportDriver(pending={"Elsewhere": [True]}), "'Save' is disabled"),
+        (ImportDriver(pending={"elsewhere": [True]}), "'Save' is disabled"),
     ],
 )
 def test_import_fixture_fails_on_the_way(
@@ -1448,7 +1443,7 @@ def test_import_fixture_fails_on_the_way(
 
 
 def test_import_fixture_pick_not_saved(import_fixtures: Path, tmp_path: Path) -> None:
-    driver = ImportDriver(pending={"Hands": [True]})
+    driver = ImportDriver(pending={"hands": [True]})
     driver.save_fails = True
     with pytest.raises(ui_screenshots.RunError) as error:
         run(driver, tmp_path, IMPORT)

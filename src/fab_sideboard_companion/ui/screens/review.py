@@ -136,7 +136,7 @@ def _notes(staged: StagedSync) -> None:
 
 def _confirm_choice(staged: StagedSync) -> None:
     """Confirm, re-saving what the deck wears; an open pick stays open."""
-    worn = services.initial_worn(staged.decklist, staged.kept_choice)
+    worn = services.initial_worn(staged.decklist, staged.kept_choice, staged.kept_zones)
     answer = services.loadout_answer(staged.decklist, worn, staged.kept_choice)
     flow.confirm(staged, answer.choice if answer.ready else None)
 

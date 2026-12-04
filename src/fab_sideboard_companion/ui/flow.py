@@ -21,7 +21,7 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import PlanKind
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.importers import ImportFailedError, ParsedExports
-from fab_sideboard_companion.ui import markup, services, state, views
+from fab_sideboard_companion.ui import services, state, views
 from fab_sideboard_companion.ui.state import Flash, Page
 
 if TYPE_CHECKING:
@@ -230,21 +230,10 @@ def _confirmed(staged: StagedSync, result: Confirmed) -> None:
 # --- Deck page edits and open loadout picks (#127) ------------------------------
 
 
-def start_edit(deck_id: int) -> None:
-    """Open the deck page's editor on the deck as stored."""
-    state.drop_deck_edit()
-    try:
-        staged = services.stage_edit(deck_id)
-    except SyncError as error:
-        state.flash(Flash.ERROR, markup.plain(str(error)))
-        return
-    state.put(state.DECK_EDIT, staged)
-
-
 def save_edit(staged: StagedSync, answer: LoadoutAnswer) -> None:
     """Save the deck page's edit like a sync; a refusal keeps the editor open."""
     try:
-        result = services.save_edit(staged, answer.decklist, answer.choice)
+        result = services.save_edit(staged, answer)
     except SyncError as error:
         state.put(state.DECK_EDIT_ERROR, str(error))
         return
@@ -258,12 +247,12 @@ def save_edit(staged: StagedSync, answer: LoadoutAnswer) -> None:
     state.flash(Flash.SUCCESS, message)
 
 
-def save_pick(deck_id: int, choice: LoadoutChoice) -> None:
-    """Answer the pending change's loadout pick."""
+def save_pick(deck_id: int, staged: StagedSync, answer: LoadoutAnswer) -> None:
+    """Save the pending change with its loadout pick and the edits."""
     try:
-        result = services.answer_pick(deck_id, choice)
+        result = services.answer_pick(deck_id, staged, answer)
     except SyncError as error:
-        state.put(state.REVIEW_ERROR, str(error))
+        state.put(state.DECK_EDIT_ERROR, str(error))
         return
     state.drop_deck_edit()
     if result.pending:

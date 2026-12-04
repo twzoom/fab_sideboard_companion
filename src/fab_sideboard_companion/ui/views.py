@@ -8,25 +8,28 @@ the split editor's rows and edits.
 """
 
 from collections import Counter
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import TYPE_CHECKING
+from urllib.parse import quote
 
 from fab_sideboard_companion.changes.matchup_import import SKIPPED_BY_USER
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
 from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, PlanKind
+from fab_sideboard_companion.domain.icons import VIEW_BOX
 from fab_sideboard_companion.domain.loadout import (
     HANDS_SUBJECT,
     MODULAR_SUBJECT,
-    DefaultLoadoutError,
     DerivedLoadout,
     Loadout,
     NeedsChoice,
     assign_modular,
     choice_conflicts,
     derive_default,
-    or_list,
+    hands_after_adding,
+    is_zoneless_modular,
     place,
+    sorted_zones,
     validate,
 )
 from fab_sideboard_companion.domain.matchup import PlanKey, variant_name_problem
@@ -39,7 +42,7 @@ from fab_sideboard_companion.domain.rules import (
 from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.formats.validate import card_pool_flags
 from fab_sideboard_companion.importers.fabrary.deck import hero_formats
-from fab_sideboard_companion.ui.icons import HANDS, icon_for
+from fab_sideboard_companion.ui.icons import HANDS, ICONS, icon_for
 from fab_sideboard_companion.ui.markup import cap
 from fab_sideboard_companion.ui.models import (
     PAIRS,
@@ -48,6 +51,7 @@ from fab_sideboard_companion.ui.models import (
     EquipmentPick,
     EquipmentView,
     ImportNotes,
+    ItemChip,
     LoadoutAnswer,
     LoadoutLine,
     LoadoutView,
@@ -56,7 +60,6 @@ from fab_sideboard_companion.ui.models import (
     Metric,
     ParsedSummary,
     ReadyRow,
-    SideEntry,
     SlotRow,
     SplitRow,
     WornState,
@@ -78,8 +81,8 @@ if TYPE_CHECKING:
     )
     from fab_sideboard_companion.changes.sync_stage import StagedSync
     from fab_sideboard_companion.changes.sync_target import TargetOption
-    from fab_sideboard_companion.domain.cards import Card, CardKey
-    from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
     from fab_sideboard_companion.domain.rules import Action
     from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.importers import ParsedExports
@@ -210,7 +213,7 @@ def import_notes(deck_id: int, staged: StagedSync, log: Sequence[str]) -> Import
     return ImportNotes(
         deck_id,
         staged.split_label,
-        None if staged.pdf_has_matchups else 'Use "Edit deck" to mark the sideboard.',
+        None if staged.pdf_has_matchups else "Mark the sideboard on the Deck tab.",
         tuple(note.message for note in staged.split_notes),
         staged.warnings,
         copied,
@@ -388,7 +391,10 @@ def with_side_edits(
 
 
 def initial_worn(
-    decklist: DeckList, cards: CardDatabase, kept_choice: LoadoutChoice | None
+    decklist: DeckList,
+    cards: CardDatabase,
+    kept_choice: LoadoutChoice | None,
+    kept_zones: ModularZones = (),
 ) -> WornState:
     """Return what is worn at the start of the review.
 
@@ -408,61 +414,115 @@ def initial_worn(
             )
             for option in derived.options
         )
-        return WornState(dict(Counter(derived.fixed)), frozenset(), pending)
-    return WornState(dict(Counter(derived.loadout.items)))
+        worn = dict(Counter(derived.fixed))
+        return WornState(worn, frozenset(), pending, kept_zones)
+    return WornState(dict(Counter(derived.loadout.items)), zones=kept_zones)
 
 
 def _answers(group: ConflictView, worn: Mapping[CardKey, int]) -> bool:
     return any(worn.get(key, 0) > 0 for key in group.copies)
 
 
-def wear(
-    state: WornState, key: CardKey, decklist: DeckList, cards: CardDatabase
-) -> WornState:
-    """Return ``state`` with one more copy of ``key`` worn.
+def _worn_loadout(
+    worn: Mapping[CardKey, int], cards: CardDatabase, zones: ModularZones = ()
+) -> Loadout:
+    loadout = Loadout()
+    for key in sorted(worn):
+        for _ in range(worn[key]):
+            loadout = place(loadout, key, cards)
+    return replace(loadout, preferred=zones)
 
-    Wearing answers every pending group the key is a candidate of (and clears
-    its "Leave empty").
+
+def _placed(loadout: Loadout) -> dict[EquipZone, CardKey]:
+    """Return the zone each placed modular item of ``loadout`` takes."""
+    return {zone: key for key, zone in assign_modular(loadout).placed}
+
+
+class _Click:
+    """One click on a chip, applied to a copy of the worn state."""
+
+    def __init__(
+        self, state: WornState, decklist: DeckList, cards: CardDatabase
+    ) -> None:
+        self.cards = cards
+        self.hero = decklist.hero
+        self.totals = decklist.default_loadout + decklist.side_equipment
+        self.loadout = _worn_loadout(state.worn, cards, state.zones)
+        self.placed = _placed(self.loadout)
+        self.worn = Counter(state.worn)
+
+    def _check_copies(self, key: CardKey) -> None:
+        if self.worn[key] >= self.totals[key]:
+            msg = f"all {self.totals[key]} copies of {key} are worn already"
+            raise ValueError(msg)
+
+    def hands(self, key: CardKey, copy: int) -> None:
+        if copy < self.worn[key]:
+            self.worn[key] -= 1
+            return
+        self._check_copies(key)
+        held = hands_after_adding(self.loadout.hands, key, self.cards, self.hero)
+        self.worn.subtract(self.loadout.hands)
+        self.worn.update(held)
+
+    def zone(self, zone: EquipZone, key: CardKey) -> None:
+        holder = self.loadout.zone(zone) or self.placed.get(zone)
+        if holder == key:
+            self.worn[key] -= 1
+            self.placed.pop(zone, None)
+            return
+        self._check_copies(key)
+        if holder is not None:
+            self.worn[holder] -= 1
+            self.placed.pop(zone, None)
+        self.worn[key] += 1
+        if is_zoneless_modular(self.cards.get(key)):
+            self.placed[zone] = key
+
+
+def toggle(
+    state: WornState,
+    row: str,
+    chip: ItemChip,
+    decklist: DeckList,
+    cards: CardDatabase,
+) -> WornState:
+    """Return ``state`` after a click on ``chip`` in the slot ``row``.
+
+    A worn item comes off. An unworn one goes on: a zone row swaps whatever
+    the slot holds (a modular copy becomes unassigned again); the hands give
+    up as little as needed, the rightmost first (``hands_after_adding``).
+    Modular copies keep the slots they show in, so nothing else moves.
 
     Raises:
-        ValueError: the deck holds no copy of ``key`` that is not worn yet,
-            or the worn items plus it don't fit the hero's slots.
+        ValueError: the deck holds no copy of the item left to wear, the hero
+            can't use it, or the result doesn't fit the slots.
 
     """
-    total = decklist.default_loadout[key] + decklist.side_equipment[key]
-    if total == 0:
+    key = chip.key
+    click = _Click(state, decklist, cards)
+    if click.totals[key] == 0:
         msg = f"{key} is not in the deck's equipment"
         raise ValueError(msg)
-    if state.worn.get(key, 0) >= total:
-        msg = f"all {total} copies of {key} are worn already"
-        raise ValueError(msg)
-    worn = {**state.worn, key: state.worn.get(key, 0) + 1}
-    conflicts = choice_conflicts(worn, cards, decklist.hero)
-    if conflicts:
-        why = "; ".join(flag.message for c in conflicts for flag in c.flags)
-        msg = f"{key} doesn't fit: {why}"
-        raise ValueError(msg)
-    answered = {g.subject for g in state.pending if key in g.copies}
-    return replace(state, worn=worn, left_empty=state.left_empty - answered)
-
-
-def take_off(state: WornState, key: CardKey) -> WornState:
-    """Return ``state`` with one copy of ``key`` taken off.
-
-    A pending group whose last worn candidate this was is open again.
-
-    Raises:
-        ValueError: no copy of ``key`` is worn.
-
-    """
-    count = state.worn.get(key, 0)
-    if count < 1:
-        msg = f"{key} is not worn"
-        raise ValueError(msg)
-    worn = {k: n for k, n in state.worn.items() if k != key}
-    if count > 1:
-        worn[key] = count - 1
-    return replace(state, worn=worn)
+    if row == _HANDS_GROUP:
+        click.hands(key, chip.copy)
+    else:
+        click.zone(EquipZone(row.lower()), key)
+    found = +click.worn
+    added = found[key] > state.worn.get(key, 0)
+    if added:
+        conflicts = choice_conflicts(found, cards, decklist.hero)
+        if conflicts:
+            why = "; ".join(flag.message for c in conflicts for flag in c.flags)
+            msg = f"{key} doesn't fit: {why}"
+            raise ValueError(msg)
+    answered = {g.subject for g in state.pending if key in g.copies} if added else set()
+    return replace(
+        state,
+        worn=dict(found),
+        left_empty=state.left_empty - answered,
+        zones=sorted_zones(click.placed.items()),
+    )
 
 
 def leave_empty(state: WornState, subject: str) -> WornState:
@@ -492,13 +552,31 @@ def unanswered(state: WornState) -> tuple[ConflictView, ...]:
     )
 
 
+def _zones_to_save(loadout: Loadout) -> ModularZones:
+    """Return the slots to store: none when they are the automatic ones."""
+    placed = _placed(loadout)
+    if placed == _placed(replace(loadout, preferred=())):
+        return ()
+    return sorted_zones(placed.items())
+
+
+def same_worn(first: WornState, second: WornState, cards: CardDatabase) -> bool:
+    """Whether two worn states show the same loadout and pick answers."""
+
+    def shown(state: WornState) -> tuple[object, ...]:
+        loadout = _worn_loadout(state.worn, cards, state.zones)
+        return (+Counter(state.worn), state.left_empty, _placed(loadout))
+
+    return shown(first) == shown(second)
+
+
 def loadout_answer(
     base: DeckList,
     cards: CardDatabase,
     state: WornState,
     kept_choice: LoadoutChoice | None,
 ) -> LoadoutAnswer:
-    """Return the review's decklist and loadout choice for ``confirm_sync``.
+    """Return the review's decklist, loadout choice and modular slots.
 
     ``base`` is the split-corrected decklist. Worn copies not in main move
     there from the sideboard equipment; main equipment that is not worn stays
@@ -535,61 +613,99 @@ def loadout_answer(
         ):
             problems["loadout"] = "These items don't fit the hero's slots together."
             choice = None
-    return LoadoutAnswer(final, choice, missing, problems)
+    zones = state.zones
+    if not problems and not missing:
+        zones = _zones_to_save(_worn_loadout(worn, cards, state.zones))
+    return LoadoutAnswer(final, choice, missing, problems, zones)
 
 
 # --- Equipment list -----------------------------------------------------------
 
 
-def _worn_loadout(worn: Mapping[CardKey, int], cards: CardDatabase) -> Loadout:
-    loadout = Loadout()
-    for key in sorted(worn):
-        for _ in range(worn[key]):
-            loadout = place(loadout, key, cards)
-    return loadout
+_ICON_RULE = (
+    '[class*="st-key-eq__{name}__"] button p::before {{content:"";'
+    "display:inline-block;width:1.15em;height:1.15em;margin-right:0.4em;"
+    "vertical-align:-0.2em;background-color:currentColor;"
+    '-webkit-mask:url("{url}") center/contain no-repeat;'
+    'mask:url("{url}") center/contain no-repeat}}'
+)
+_OPEN_ROW_RULE = '[class*="st-key-eqrow_open_"] {border-color:#f0a202}'
 
 
-def _group_of(card: Card) -> str | None:
-    """Return the slot row a card goes in (``None``: zone-less modular)."""
-    if card.hand_use is not None:
-        return _HANDS_GROUP
-    return None if card.equip_zone is None else card.equip_zone.value.capitalize()
+def icon_css() -> str:
+    """Return the style sheet of the loadout buttons: their equipment icons.
+
+    A button can't hold inline SVG, so each icon is a mask over the button's
+    text color, chosen by the icon name in the button key
+    (``eq__<icon>__...``). Rows with an open pick get an orange border.
+    """
+    rules = [_OPEN_ROW_RULE]
+    for name, path in sorted(ICONS.items()):
+        image = (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{VIEW_BOX}">'
+            f'<path d="{path}"/></svg>'
+        )
+        url = f"data:image/svg+xml,{quote(image)}"
+        rules.append(_ICON_RULE.format(name=name, url=url))
+    return "\n".join(rules)
 
 
-def _no_free_slot(
-    key: CardKey, worn: Loadout, cards: CardDatabase, hero: CardKey
-) -> str | None:
-    """Return why ``key`` can't be worn on top of ``worn`` (``None``: it can)."""
-    card = cards.get(key)
-    try:
-        flags = validate(place(worn, key, cards), cards, hero)
-    except DefaultLoadoutError:
-        flags = None
-    if flags is not None and not flags:
-        return None
-    if card.hand_use is not None:
-        held = " and ".join(map(str, worn.hands))
-        return f"no free slot: the hands hold {held}"
-    if card.equip_zone is not None:
-        holder = worn.zone(card.equip_zone)
-        if holder is None:
-            holder = {zone: k for k, zone in assign_modular(worn).placed}.get(
-                card.equip_zone
-            )
-        zone = card.equip_zone.value
-        return f"no free slot: {zone} holds {holder}" if holder else "no free slot"
-    return "no free slot"
-
-
-def _side_reason(
-    key: CardKey, worn: Loadout, cards: CardDatabase, hero: CardKey
-) -> str | None:
+def _unusable(key: CardKey, cards: CardDatabase, hero: CardKey) -> str:
+    """Return why ``hero`` can't wear ``key`` at all ("": they can)."""
     card = cards.get(key)
     if card_pool_flags(card, cards.get(hero)) or validate(
         place(Loadout(), key, cards), cards, hero
     ):
         return f"doesn't fit {hero}"
-    return _no_free_slot(key, worn, cards, hero)
+    return ""
+
+
+@dataclass(frozen=True)
+class _Items:
+    """What the rows are built from: copies in the deck, copies worn."""
+
+    totals: Counter[CardKey]
+    worn: Counter[CardKey]
+    loadout: Loadout
+    cards: CardDatabase
+    hero: CardKey
+
+    def chip(self, key: CardKey, *, worn: bool, copy: int = 0) -> ItemChip:
+        card = self.cards.get(key)
+        two_handed = card.hand_use is HandUse.TWO_HANDED
+        modular = card.hand_use is None and card.equip_zone is None
+        left = self.totals[key] - self.worn[key]
+        return ItemChip(
+            key,
+            icon_for(card),
+            worn,
+            copy,
+            "2H" if two_handed else "",
+            "" if worn else _unusable(key, self.cards, self.hero),
+            left if modular and self.totals[key] > 1 else 0,
+        )
+
+    def hands(self) -> tuple[ItemChip, ...]:
+        return tuple(
+            self.chip(key, worn=copy < self.worn[key], copy=copy)
+            for key in sorted(self.totals)
+            if self.cards.get(key).hand_use is not None
+            for copy in range(self.totals[key])
+        )
+
+    def zone(self, zone: EquipZone) -> tuple[ItemChip, ...]:
+        holder = self.loadout.zone(zone) or _placed(self.loadout).get(zone)
+        chips: list[ItemChip] = []
+        for key in sorted(self.totals):
+            card = self.cards.get(key)
+            if card.hand_use is not None:
+                continue
+            if card.equip_zone is None:
+                if key == holder or self.totals[key] > self.worn[key]:
+                    chips.append(self.chip(key, worn=key == holder))
+            elif card.equip_zone is zone:
+                chips.append(self.chip(key, worn=key == holder))
+        return tuple(chips)
 
 
 def equipment_view(
@@ -597,46 +713,36 @@ def equipment_view(
 ) -> EquipmentView:
     """Return the Default loadout section for a worn state.
 
-    One row per slot group holds the worn items; every other equipment copy
-    of the deck (main, sideboard and spares) is under sideboard equipment,
-    with the reason when it can't be worn (it doesn't fit the hero, or no
-    slot is free). An empty row names the items that could fill it; a pending
-    group nobody answered yet shows its candidates as ``pick`` instead.
+    Every equipment card and weapon of the deck is a chip in each row it can
+    go in: the Hands row one per copy, a zone row one per card. A modular
+    item is offered in every zone row while a copy is unassigned, and shows
+    worn in the row holding it. An unworn item the hero can't use carries the
+    reason. Rows holding candidates of an unanswered pending group are marked.
     """
-    hero = decklist.hero
-    worn = _worn_loadout(state.worn, cards)
-    lines = loadout_lines(worn, cards)
-    left = (decklist.default_loadout + decklist.side_equipment) - Counter(state.worn)
-    reasons = {key: _side_reason(key, worn, cards, hero) for key in left}
-    sideboard = tuple(
-        SideEntry(key, reasons[key] or "", reasons[key] is None)
-        for key in sorted(left.elements())
-    )
-    picks = {
-        group.subject.capitalize(): group.candidates for group in unanswered(state)
-    }
-    wearable = [key for key in left if reasons[key] is None]
+    totals = decklist.default_loadout + decklist.side_equipment
+    worn = Counter(state.worn)
+    loadout = _worn_loadout(state.worn, cards, state.zones)
+    items = _Items(totals, worn, loadout, cards, decklist.hero)
+    waiting = unanswered(state)
+    modular = [g for g in waiting if g.subject == MODULAR_SUBJECT]
     rows: list[SlotRow] = []
     for title in (_HANDS_GROUP, *(zone.value.capitalize() for zone in EquipZone)):
-        group_lines = [line for line in lines if line.group == title]
-        items = tuple(line for line in group_lines if line.key is not None)
-        icon = group_lines[0].icon
-        pick = picks.get(title, ())
-        note = ""
-        fits: list[CardKey] = []
-        if not items and not pick:
-            fits = sorted(
-                key
-                for key in wearable
-                if (group := _group_of(cards.get(key))) == title
-                or (group is None and title != _HANDS_GROUP)
+        subject = title.lower()
+        chips = (
+            items.hands() if title == _HANDS_GROUP else items.zone(EquipZone(subject))
+        )
+        own = any(g.subject == subject for g in waiting)
+        listed = any(chip.key in g.copies for g in modular for chip in chips)
+        rows.append(
+            SlotRow(
+                title,
+                chips,
+                pending=own or listed,
+                leave_empty=subject if own else "",
+                left_empty=subject in state.left_empty,
             )
-            note = f"{or_list(fits)} could fill it." if fits else ""
-        rows.append(SlotRow(title, icon, items, note, pick, tuple(fits)))
-    rows.extend(
-        SlotRow("Other", line.icon, (line,)) for line in lines if line.group == "Other"
-    )
-    return EquipmentView(tuple(rows), sideboard)
+        )
+    return EquipmentView(tuple(rows), waiting)
 
 
 # --- Import -------------------------------------------------------------------

@@ -228,7 +228,9 @@ SPLIT_CHOICE = "split_choice"
 """The PDF split mode picked in the review (a ``PdfSplitMode``); saved only on confirm."""
 
 DECK_EDIT = "deck_edit_stage"
-"""The deck page's edit in progress (a ``StagedSync`` from ``services.stage_edit``)."""
+"""The stage the Deck tab's editor drew last (a ``StagedSync``)."""
+DECK_EDIT_MODE = "deck_edit_mode"
+"""Whether that stage edits the saved deck or a pending open loadout pick."""
 DECK_EDIT_ERROR = "deck_edit_error"
 IMPORT_NOTES = "import_notes"
 """The ``ImportNotes`` of a newly created deck, until dismissed or another opens."""
@@ -290,6 +292,7 @@ _FLOW_KEYS = (
     SIDE_EDITS,
     WORN,
     DECK_EDIT,
+    DECK_EDIT_MODE,
     DECK_EDIT_ERROR,
     CHOSEN_TARGET,
     SPLIT_CHOICE,
@@ -464,6 +467,7 @@ def open_matchup(plan: PlanKey) -> None:
     drop_matchup_page()
     drop_pdf_page()
     drop_change_review_page()
+    drop_deck_edit()
     put(OPEN_MATCHUP, plan)
     go(Page.MATCHUP)
 
@@ -478,6 +482,7 @@ def open_export() -> None:
     """Show the PDF export page of the open deck (a fresh page state)."""
     drop_pdf_page()
     drop_change_review_page()
+    drop_deck_edit()
     go(Page.PDF_EXPORT)
 
 
@@ -490,6 +495,7 @@ def drop_change_review_page() -> None:
 def open_change_review() -> None:
     """Show the pending change review of the open deck (a fresh page state)."""
     drop_change_review_page()
+    drop_deck_edit()
     go(Page.CHANGE_REVIEW)
 
 
@@ -505,6 +511,7 @@ def open_nicknames() -> None:
     if current is not Page.HERO_NICKNAMES:
         drop_nickname_page()
         put(NICKNAME_RETURN, current)
+        drop_deck_edit()
     go(Page.HERO_NICKNAMES)
 
 
@@ -709,7 +716,14 @@ def deck_edit() -> StagedSync | None:
 
 def drop_deck_edit() -> None:
     """Forget the deck page's edit or loadout pick: stage, moves and worn state."""
-    for key in (DECK_EDIT, DECK_EDIT_ERROR, SIDE_EDITS, WORN, REVIEW_ERROR):
+    for key in (DECK_EDIT_MODE, DECK_EDIT_ERROR, REVIEW_ERROR):
+        st.session_state.pop(key, None)
+    drop_edit_changes()
+
+
+def drop_edit_changes() -> None:
+    """Forget the editor's stage, moves and worn state, keeping its messages."""
+    for key in (DECK_EDIT, SIDE_EDITS, WORN):
         st.session_state.pop(key, None)
 
 

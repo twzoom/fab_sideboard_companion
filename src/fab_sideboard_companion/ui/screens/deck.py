@@ -16,7 +16,6 @@ from fab_sideboard_companion.ui.models import ChoiceNeeded, DroppedFile
 from fab_sideboard_companion.ui.screens import (
     deck_edit,
     importing,
-    loadout,
     matchup_import,
     matchups,
     rules,
@@ -35,6 +34,7 @@ from fab_sideboard_companion.ui.screens.common import (
 from fab_sideboard_companion.ui.state import Flash
 
 if TYPE_CHECKING:
+    from fab_sideboard_companion.changes.sync_stage import StagedSync
     from fab_sideboard_companion.ui.models import DeckView, ZoneLine
 
 DELETE_GUARD_SECONDS = 1.0
@@ -258,7 +258,7 @@ def _import_notes(deck_id: int) -> None:
         for note in notes.split_notes:
             alert("warning", f"Split: {message_md(note)}")
         if notes.split_notes:
-            st.caption('Correct this with "Edit deck".')
+            st.caption("Correct this on the Deck tab.")
         for warning in notes.warnings:
             alert("warning", f"Import: {message_md(warning)}")
         if notes.copied is not None:
@@ -298,7 +298,7 @@ def _offer(deck_id: int, *, needs_pick: bool) -> None:
             "Not now", key="mi_offer_dismiss", on_click=state.drop_matchup_offer
         )
         if needs_pick:
-            st.caption('Pick the default loadout first ("Edit deck").')
+            st.caption("Pick the default loadout first, on the Deck tab.")
 
 
 _TURN_TITLES = {
@@ -381,24 +381,10 @@ def _zones(view: DeckView) -> None:
             )
 
 
-def _deck_body(view: DeckView) -> None:
-    """Draw the editor while one is open, else the saved deck and "Edit deck"."""
-    editing = state.deck_edit()
-    before = None if editing is None else editing.before
-    if editing is not None and before is not None and before.deck_id == view.deck_id:
-        deck_edit.draw(editing)
-        return
-    if view.equipment is not None:
-        st.button(
-            "Edit deck",
-            key="deck_edit",
-            on_click=flow.start_edit,
-            args=(view.deck_id,),
-            disabled=view.review_pending,
-        )
-        if view.review_pending:
-            st.caption("Apply or discard the pending review first.")
-        loadout.draw_saved(view.equipment, view.loadout, view.hero)
+def _deck_body(view: DeckView, pick: StagedSync | None) -> None:
+    """Draw the loadout and split editor, then the saved deck."""
+    if view.problem is None:
+        deck_edit.draw(view, pick)
     for column, metric in zip(st.columns(3), view.metrics, strict=False):
         with column:
             st.metric(metric.label, metric.value)
@@ -423,8 +409,6 @@ def draw_deck(deck_id: int) -> None:
         f"default: {turn} · card data {label(view.card_db_version)} · "
         f"last modified {label(view.modified)}"
     )
-    if view.review_pending and state.deck_edit() is not None:
-        state.drop_deck_edit()  # a change arrived under the open editor
     pick = services.pending_pick(view.deck_id) if view.review_pending else None
     _review_banner(pending=view.review_pending, pick=pick is not None)
     _import_notes(view.deck_id)
@@ -447,9 +431,7 @@ def draw_deck(deck_id: int) -> None:
             )
         if view.problem is not None:
             st.error(plain(view.problem))
-        if pick is not None:
-            deck_edit.draw_pick(view.deck_id, pick)
-        _deck_body(view)
+        _deck_body(view, pick)
     with tags_tab:
         tags.draw(view.deck_id)
     with rules_tab:

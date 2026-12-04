@@ -45,7 +45,7 @@ if TYPE_CHECKING:
         Format,
         PdfSplitMode,
     )
-    from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
     from fab_sideboard_companion.importers import ParsedExports
     from fab_sideboard_companion.ui.import_box import ImportItem
     from fab_sideboard_companion.ui.models import (
@@ -148,6 +148,7 @@ def confirm_sync(
     staged: StagedSync,
     decklist: DeckList | None = None,
     loadout_choice: LoadoutChoice | None = None,
+    modular_zones: ModularZones | None = None,
 ) -> Confirmed:
     """Save the staged sync (``submit_sync``, then commit).
 
@@ -155,7 +156,8 @@ def confirm_sync(
     other is stored as a pending review (``Confirmed.pending``) and nothing of
     the deck changes until it is applied (#30).
     ``decklist`` is the split editor's correction (``None``: unchanged);
-    ``loadout_choice`` the picker's answer (``None``: keep the saved one).
+    ``loadout_choice`` the picker's answer and ``modular_zones`` the modular
+    slots (``None``: keep the saved ones).
 
     Raises:
         StaleSyncError: the deck or the store moved since the stage.
@@ -168,7 +170,7 @@ def confirm_sync(
             session,
             _cards(),
             staged,
-            review.Answers(decklist, loadout_choice),
+            review.Answers(decklist, loadout_choice, modular_zones),
             today=today(),
         )
         if isinstance(outcome, review.Pending):

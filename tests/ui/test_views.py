@@ -27,7 +27,7 @@ from fab_sideboard_companion.changes.sync_target import (
 )
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Format, Pitch
+from fab_sideboard_companion.domain.enums import EquipZone, Format, Pitch
 from fab_sideboard_companion.domain.loadout import Loadout
 from fab_sideboard_companion.domain.tags import GO_SECOND, DeckTags
 from fab_sideboard_companion.importers import parse_exports
@@ -37,10 +37,12 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
 )
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.ui import views
+from fab_sideboard_companion.ui.icons import ICONS
 from fab_sideboard_companion.ui.models import (
     ChoiceNeeded,
     DeckSummary,
     EquipmentView,
+    ItemChip,
     LoadoutAnswer,
     LoadoutLine,
     LoadoutView,
@@ -474,38 +476,120 @@ def test_initial_worn_kept_choice(db: CardDatabase) -> None:
     assert state == WornState(dict(kept))
 
 
-def test_wear_side_item(db: CardDatabase) -> None:
+@dataclasses.dataclass(frozen=True)
+class Rows:
+    """The loadout rows of one decklist, clicked like on the Deck tab."""
+
+    decklist: DeckList
+    db: CardDatabase
+
+    def chip(
+        self, state: WornState, group: str, key: CardKey, copy: int = 0
+    ) -> ItemChip:
+        """Return the chip of ``key`` in the row ``group``."""
+        view = views.equipment_view(self.decklist, self.db, state)
+        found = row(view, group).chips
+        return next(c for c in found if (c.key, c.copy) == (key, copy))
+
+    def click(
+        self, state: WornState, group: str, key: CardKey, copy: int = 0
+    ) -> WornState:
+        """Return ``state`` after clicking that chip."""
+        found = self.chip(state, group, key, copy)
+        return views.toggle(state, group, found, self.decklist, self.db)
+
+
+def test_toggle_wears_and_takes_off(db: CardDatabase) -> None:
     decklist = worn_deck(db, default_loadout={PARRY: 1}, side_equipment={BALL: 1})
-    state = views.wear(WornState({PARRY: 1}), BALL, decklist, db)
+    state = Rows(decklist, db).click(WornState({PARRY: 1}), "Hands", BALL)
     assert state.worn == {PARRY: 1, BALL: 1}
+    assert Rows(decklist, db).click(state, "Hands", BALL).worn == {PARRY: 1}
 
 
-def test_wear_no_free_slot_raises(db: CardDatabase) -> None:
+def test_toggle_zone_row_swaps_in_one_click(db: CardDatabase) -> None:
+    decklist, _ = overflowing(db)
+    state = Rows(decklist, db).click(WornState({CHEST: 1, HEAD: 1}), "Chest", CHEST_2)
+    assert state.worn == {CHEST_2: 1, HEAD: 1}
+    assert Rows(decklist, db).click(state, "Chest", CHEST_2).worn == {HEAD: 1}
+
+
+def test_toggle_hands_two_handed_replaces_everything(db: CardDatabase) -> None:
     decklist = worn_deck(db, default_loadout={TALISHAR: 1}, side_equipment={PARRY: 1})
-    with pytest.raises(ValueError, match="fit"):
-        views.wear(WornState({TALISHAR: 1}), PARRY, decklist, db)
+    state = Rows(decklist, db).click(WornState({TALISHAR: 1}), "Hands", PARRY)
+    assert state.worn == {PARRY: 1}
+    assert Rows(decklist, db).click(state, "Hands", TALISHAR).worn == {TALISHAR: 1}
 
 
-def test_wear_beyond_copies_raises(db: CardDatabase) -> None:
-    decklist = worn_deck(db, default_loadout={PARRY: 1})
+def test_toggle_third_one_handed_drops_the_rightmost(db: CardDatabase) -> None:
+    decklist = worn_deck(db, default_loadout={BALL: 3})
+    two = WornState({BALL: 2})
+    with pytest.raises(ValueError, match="not in the deck"):
+        views.toggle(two, "Hands", ItemChip(PARRY, "", worn=False), decklist, db)
+    assert Rows(decklist, db).click(two, "Hands", BALL, 2).worn == {BALL: 2}
+    decklist = worn_deck(db, default_loadout={BALL: 2}, side_equipment={PARRY: 1})
+    assert Rows(decklist, db).click(two, "Hands", PARRY).worn == {BALL: 1, PARRY: 1}
+
+
+def test_toggle_unusable_item_raises(db: CardDatabase) -> None:
+    decklist = DeckList(BOLFAR, db, main={SINK: 3}, side_equipment={BALL: 1})
+    with pytest.raises(ValueError, match="can't be equipped"):
+        Rows(decklist, db).click(WornState({}), "Hands", BALL)
+
+
+def test_toggle_beyond_copies_raises(db: CardDatabase) -> None:
+    decklist = worn_deck(db, default_loadout={BALL: 1})
+    stale = ItemChip(BALL, "", worn=False, copy=1)
     with pytest.raises(ValueError, match="worn already"):
-        views.wear(WornState({PARRY: 1}), PARRY, decklist, db)
+        views.toggle(WornState({BALL: 1}), "Hands", stale, decklist, db)
 
 
-def test_wear_answers_pending_group(db: CardDatabase) -> None:
+def test_toggle_modular_counts_down_and_keeps_slots(db: CardDatabase) -> None:
+    decklist = DeckList(DASH, db, main={SINK: 3}, side_equipment={PLATING: 2})
+    empty = WornState({})
+    assert Rows(decklist, db).chip(empty, "Legs", PLATING).left == 2
+    legs = Rows(decklist, db).click(empty, "Legs", PLATING)
+    assert legs.zones == ((EquipZone.LEGS, PLATING),)
+    assert Rows(decklist, db).chip(legs, "Legs", PLATING).worn
+    assert Rows(decklist, db).chip(legs, "Head", PLATING).left == 1
+    both = Rows(decklist, db).click(legs, "Head", PLATING)
+    assert both.worn == {PLATING: 2}
+    view = views.equipment_view(decklist, db, both)
+    assert [r.group for r in view.rows if r.chips] == ["Head", "Legs"]
+    freed = Rows(decklist, db).click(both, "Legs", PLATING)
+    assert freed.zones == ((EquipZone.HEAD, PLATING),)
+    assert not Rows(decklist, db).chip(freed, "Chest", PLATING).worn
+
+
+def test_toggle_over_a_modular_copy_unassigns_it(db: CardDatabase) -> None:
+    decklist = DeckList(DASH, db, main={SINK: 3}, side_equipment={PLATING: 1, CHEST: 1})
+    state = Rows(decklist, db).click(WornState({}), "Chest", PLATING)
+    state = Rows(decklist, db).click(state, "Chest", CHEST)
+    assert state.worn == {CHEST: 1}
+    assert state.zones == ()
+    assert not Rows(decklist, db).chip(state, "Arms", PLATING).worn
+
+
+def test_answer_stores_only_chosen_modular_slots(db: CardDatabase) -> None:
+    decklist = DeckList(DASH, db, main={SINK: 3}, side_equipment={PLATING: 1})
+    head = Rows(decklist, db).click(WornState({}), "Head", PLATING)
+    assert answer(decklist, db, head).zones == ()
+    legs = Rows(decklist, db).click(WornState({}), "Legs", PLATING)
+    assert answer(decklist, db, legs).zones == ((EquipZone.LEGS, PLATING),)
+    assert not views.same_worn(head, legs, db)
+    kept = views.initial_worn(
+        answer(decklist, db, legs).decklist, db, None, answer(decklist, db, legs).zones
+    )
+    assert views.same_worn(kept, legs, db)
+
+
+def test_toggle_answers_and_reopens_pending_group(db: CardDatabase) -> None:
     decklist, _ = overflowing(db)
     state = views.leave_empty(views.initial_worn(decklist, db, None), "hands")
     assert state.left_empty == {"hands"}
-    state = views.wear(state, TALISHAR, decklist, db)
+    state = Rows(decklist, db).click(state, "Hands", TALISHAR)
     assert state.left_empty == frozenset()
     assert [g.subject for g in views.unanswered(state)] == ["chest"]
-
-
-def test_take_off_reopens_pending_group(db: CardDatabase) -> None:
-    decklist, _ = overflowing(db)
-    state = views.wear(views.initial_worn(decklist, db, None), CHEST, decklist, db)
-    assert [g.subject for g in views.unanswered(state)] == ["hands"]
-    state = views.take_off(state, CHEST)
+    state = Rows(decklist, db).click(state, "Hands", TALISHAR)
     assert [g.subject for g in views.unanswered(state)] == ["chest", "hands"]
 
 
@@ -516,15 +600,11 @@ def test_leave_empty_answers_group(db: CardDatabase) -> None:
     assert views.unanswered(state) == ()
     with pytest.raises(ValueError, match="no pending group"):
         views.leave_empty(state, "legs")
-    worn = views.wear(WornState({}, pending=state.pending), CHEST, decklist, db)
+    worn = Rows(decklist, db).click(
+        WornState({}, pending=state.pending), "Chest", CHEST
+    )
     with pytest.raises(ValueError, match="take off"):
         views.leave_empty(worn, "chest")
-
-
-def test_take_off_not_worn_raises() -> None:
-    with pytest.raises(ValueError, match="not worn"):
-        views.take_off(WornState({PARRY: 1}), BALL)
-    assert views.take_off(WornState({BALL: 2}), BALL).worn == {BALL: 1}
 
 
 def answer(
@@ -538,7 +618,7 @@ def answer(
 
 def test_answer_wear_side_item_moves_one_copy_to_main(db: CardDatabase) -> None:
     decklist = worn_deck(db, default_loadout={PARRY: 1}, side_equipment={BALL: 2})
-    state = views.wear(WornState({PARRY: 1}), BALL, decklist, db)
+    state = Rows(decklist, db).click(WornState({PARRY: 1}), "Hands", BALL)
     result = answer(decklist, db, state)
     assert result.ready
     assert result.decklist.default_loadout == Counter({PARRY: 1, BALL: 1})
@@ -548,16 +628,17 @@ def test_answer_wear_side_item_moves_one_copy_to_main(db: CardDatabase) -> None:
 
 def test_answer_take_off_moved_item_restores_side(db: CardDatabase) -> None:
     decklist = worn_deck(db, default_loadout={PARRY: 1}, side_equipment={BALL: 1})
-    state = views.wear(WornState({PARRY: 1}), BALL, decklist, db)
-    state = views.take_off(state, BALL)
-    result = answer(decklist, db, state)
+    state = Rows(decklist, db).click(WornState({PARRY: 1}), "Hands", BALL)
+    result = answer(decklist, db, Rows(decklist, db).click(state, "Hands", BALL))
     assert result.decklist == decklist
     assert result.choice is None
 
 
 def test_answer_take_off_main_item_stays_spare(db: CardDatabase) -> None:
     decklist = worn_deck(db, default_loadout={PARRY: 1, BALL: 1})
-    state = views.take_off(views.initial_worn(decklist, db, None), BALL)
+    state = Rows(decklist, db).click(
+        views.initial_worn(decklist, db, None), "Hands", BALL
+    )
     result = answer(decklist, db, state)
     assert result.decklist.default_loadout == Counter({PARRY: 1, BALL: 1})
     assert result.decklist.side_equipment == Counter()
@@ -574,8 +655,8 @@ def test_answer_choice_none_when_default(db: CardDatabase) -> None:
 def test_answer_choice_when_deviating(db: CardDatabase) -> None:
     decklist, _ = overflowing(db)
     state = views.initial_worn(decklist, db, None)
-    state = views.wear(views.wear(state, CHEST_2, decklist, db), TALISHAR, decklist, db)
-    result = answer(decklist, db, state)
+    state = Rows(decklist, db).click(state, "Chest", CHEST_2)
+    result = answer(decklist, db, Rows(decklist, db).click(state, "Hands", TALISHAR))
     assert result.ready
     assert result.choice == {HEAD: 1, CHEST_2: 1, TALISHAR: 1}
     assert result.decklist == decklist
@@ -599,12 +680,6 @@ def test_answer_blocks_pending_and_nothing_worn(db: CardDatabase) -> None:
     assert not nothing.ready
 
 
-def test_wear_item_not_in_the_deck_raises(db: CardDatabase) -> None:
-    decklist = worn_deck(db, default_loadout={PARRY: 1})
-    with pytest.raises(ValueError, match="not in the deck"):
-        views.wear(WornState({PARRY: 1}), BALL, decklist, db)
-
-
 def test_answer_sanity_check_blocks_misfit_worn_set(db: CardDatabase) -> None:
     """A hand-built worn set that doesn't fit the slots is a problem, not a choice."""
     decklist = worn_deck(db, default_loadout={TALISHAR: 1, PARRY: 1})
@@ -620,58 +695,37 @@ def test_answer_sanity_check_blocks_misfit_worn_set(db: CardDatabase) -> None:
 
 BOW = CardKey("Dreadbore")
 QUIVER = CardKey("Driftwood Quiver")
-AURORA = CardKey("Aurora, Shooting Star")
-IRONWEAVE = CardKey("Aether Ironweave")
-TUNIC = CardKey("Fyendal's Spring Tunic")
-NEBULA = CardKey("Nebula Blade")
-LANTERN = CardKey("Arcane Lantern")
+DASH = CardKey("Dash, Inventor Extraordinaire")
 
 
 def row(view: EquipmentView, group: str) -> SlotRow:
     return next(r for r in view.rows if r.group == group)
 
 
-def test_equipment_view_hands_one_row(db: CardDatabase) -> None:
+def shown(view: EquipmentView, group: str) -> list[tuple[CardKey, int, bool]]:
+    return [(c.key, c.copy, c.worn) for c in row(view, group).chips]
+
+
+def test_equipment_view_hands_one_chip_per_copy(db: CardDatabase) -> None:
     decklist = worn_deck(db, default_loadout={BOW: 1, QUIVER: 1})
     view = views.equipment_view(decklist, db, WornState({BOW: 1, QUIVER: 1}))
     assert [r.group for r in view.rows] == ["Hands", "Head", "Chest", "Arms", "Legs"]
     hands = row(view, "Hands")
-    assert [(i.key, i.note) for i in hands.items] == [(BOW, "2H"), (QUIVER, "")]
-    decklist = worn_deck(db, default_loadout={PARRY: 1, BALL: 1})
-    view = views.equipment_view(decklist, db, views.initial_worn(decklist, db, None))
-    assert [i.key for i in row(view, "Hands").items] == [BALL, PARRY]
-    assert view.sideboard == ()
+    assert [(c.key, c.note) for c in hands.chips] == [(BOW, "2H"), (QUIVER, "")]
+    decklist = worn_deck(db, default_loadout={BALL: 1}, side_equipment={BALL: 1})
+    view = views.equipment_view(decklist, db, WornState({BALL: 1}))
+    assert shown(view, "Hands") == [(BALL, 0, True), (BALL, 1, False)]
 
 
-def test_equipment_view_lists_every_equipment_copy(db: CardDatabase) -> None:
-    decklist = worn_deck(
-        db, default_loadout={BALL: 3, HEAD: 1}, side_equipment={PARRY: 1, CHEST: 1}
-    )
-    state = views.initial_worn(decklist, db, None)
-    view = views.equipment_view(decklist, db, state)
-    worn = [i.key for r in view.rows for i in r.items if i.key is not None]
-    listed = sorted([*worn, *(e.key for e in view.sideboard)])
-    assert listed == sorted(
-        (decklist.default_loadout + decklist.side_equipment).elements()
-    )
-    assert [e.key for e in view.sideboard].count(BALL) == 1
+def test_equipment_view_zone_rows_one_chip_per_card(db: CardDatabase) -> None:
+    decklist = worn_deck(db, default_loadout={HEAD: 2}, side_equipment={CHEST: 1})
+    view = views.equipment_view(decklist, db, WornState({HEAD: 1}))
+    assert shown(view, "Head") == [(HEAD, 0, True)]
+    assert shown(view, "Chest") == [(CHEST, 0, False)]
+    assert shown(view, "Legs") == []
 
 
-def test_equipment_view_no_free_slot_reason(db: CardDatabase) -> None:
-    decklist = DeckList(
-        AURORA,
-        db,
-        main={SINK: 3},
-        default_loadout={TALISHAR: 1, IRONWEAVE: 1},
-        side_equipment={NEBULA: 1, TUNIC: 1},
-    )
-    view = views.equipment_view(decklist, db, WornState({TALISHAR: 1, IRONWEAVE: 1}))
-    reasons = {e.key: (e.reason, e.can_wear) for e in view.sideboard}
-    assert reasons[NEBULA] == (f"no free slot: the hands hold {TALISHAR}", False)
-    assert reasons[TUNIC] == (f"no free slot: chest holds {IRONWEAVE}", False)
-
-
-def test_equipment_view_doesnt_fit_hero(db: CardDatabase) -> None:
+def test_equipment_view_unusable_items_carry_the_reason(db: CardDatabase) -> None:
     """A card-pool misfit (a Brute weapon) and a slot-rule misfit (Bolfar's hands)."""
     decklist = DeckList(
         BOLFAR,
@@ -681,52 +735,43 @@ def test_equipment_view_doesnt_fit_hero(db: CardDatabase) -> None:
         side_equipment={BALL: 1, ANOTHOS: 1},
     )
     view = views.equipment_view(decklist, db, WornState({HEAD: 1}))
-    assert [(e.key, e.reason, e.can_wear) for e in view.sideboard] == [
-        (ANOTHOS, f"doesn't fit {BOLFAR}", False),
-        (BALL, f"doesn't fit {BOLFAR}", False),
+    assert [(c.key, c.reason) for c in row(view, "Hands").chips] == [
+        (ANOTHOS, f"doesn't fit {BOLFAR}"),
+        (BALL, f"doesn't fit {BOLFAR}"),
     ]
+    worn = views.equipment_view(decklist, db, WornState({BALL: 1}))
+    assert row(worn, "Hands").chips[1].reason == ""
 
 
-def test_equipment_view_can_wear_and_empty_note(db: CardDatabase) -> None:
-    decklist = DeckList(
-        AURORA,
-        db,
-        main={SINK: 3},
-        side_equipment={NEBULA: 1, LANTERN: 1, TUNIC: 1},
-    )
-    view = views.equipment_view(decklist, db, WornState({}))
-    assert all(e.can_wear and not e.reason for e in view.sideboard)
-    assert row(view, "Hands").empty_note == f"{LANTERN} or {NEBULA} could fill it."
-    assert row(view, "Chest").empty_note == f"{TUNIC} could fill it."
-    assert row(view, "Hands").options == (LANTERN, NEBULA)
-    assert row(view, "Chest").options == (TUNIC,)
-    assert row(view, "Legs").empty_note == ""
-
-
-def test_equipment_view_modular_note_not_in_hands(db: CardDatabase) -> None:
-    """A modular item could fill a free zone, never the hands."""
+def test_equipment_view_modular_in_every_zone_not_hands(db: CardDatabase) -> None:
     blaster = CardKey("Teklo Blaster")
     decklist = DeckList(
-        CardKey("Dash, Inventor Extraordinaire"),
-        db,
-        main={SINK: 3},
-        side_equipment={PLATING: 1, blaster: 1},
+        DASH, db, main={SINK: 3}, side_equipment={PLATING: 1, blaster: 1}
     )
     view = views.equipment_view(decklist, db, WornState({}))
-    assert row(view, "Head").empty_note == f"{PLATING} could fill it."
-    assert row(view, "Hands").empty_note == f"{blaster} could fill it."
-    assert row(view, "Head").options == (PLATING,)
+    assert [c.key for c in row(view, "Hands").chips] == [blaster]
+    for group in ("Head", "Chest", "Arms", "Legs"):
+        assert [(c.key, c.left) for c in row(view, group).chips] == [(PLATING, 0)]
 
 
 def test_equipment_view_pending_group_row(db: CardDatabase) -> None:
     decklist, _ = overflowing(db)
     state = views.initial_worn(decklist, db, None)
     view = views.equipment_view(decklist, db, state)
-    assert row(view, "Chest").pick == tuple(sorted((CHEST, CHEST_2)))
-    assert row(view, "Hands").pick == (PARRY, TALISHAR)
-    assert row(view, "Chest").empty_note == row(view, "Hands").empty_note == ""
-    assert [i.key for i in row(view, "Head").items] == [HEAD]
-    assert {e.key for e in view.sideboard} == {CHEST, CHEST_2, PARRY, TALISHAR}
+    assert [r.group for r in view.rows if r.pending] == ["Hands", "Chest"]
+    assert row(view, "Chest").leave_empty == "chest"
+    assert row(view, "Head").leave_empty == ""
+    assert [g.subject for g in view.open_groups] == ["chest", "hands"]
+    left = views.equipment_view(decklist, db, views.leave_empty(state, "chest"))
+    assert row(left, "Chest").left_empty
+    assert not row(left, "Chest").pending
+
+
+def test_icon_css_covers_icons() -> None:
+    css = views.icon_css()
+    for name in ICONS:
+        assert f"st-key-eq__{name}__" in css
+    assert "<path" not in css  # the SVG is percent-encoded into the url
 
 
 # --- Modified times ------------------------------------------------------------

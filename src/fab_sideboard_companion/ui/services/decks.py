@@ -104,9 +104,6 @@ def deck_view(deck_id: int) -> DeckView:
         flags=deck_flags(stored, cards, base.format, choice),
         zones=views.zone_lists(decklist, cards),
         loadout=views.describe_loadout(decklist, cards, choice),
-        equipment=views.equipment_view(
-            decklist, cards, views.initial_worn(decklist, cards, choice)
-        ),
     )
 
 

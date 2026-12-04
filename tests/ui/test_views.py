@@ -799,7 +799,7 @@ def test_matchup_import_view_counts_and_ready_rows(
         ),
     )
     view = views.matchup_import_view(staged, {1: HeroAnswer()}, {}, db, HERO)
-    assert view.caption == "3 Fabrary matchups: 2 ready · 1 need a hero"
+    assert view.caption == "3 Fabrary matchups: 2 ready · 1 need a hero or target"
     assert [(r.matchup, r.hero, r.turn_order) for r in view.ready] == [
         ("Bravo", "Bravo, Star of the Show", "first"),
         ("Gravy Bones", "Gravy Bones, Shipwrecked Looter", "deck default"),

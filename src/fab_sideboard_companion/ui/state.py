@@ -143,7 +143,13 @@ OPEN_MATCHUP = "open_matchup"
 """The plan (``PlanKey``) of the open matchup page."""
 MATCHUP_PAGE_PREFIX = "mu_"
 MATCHUP_FILTER = "mlist_filter"
-_IMPORT_PICKS = ("heroes", "plan", "name")
+_IMPORT_PICKS = ("heroes", "plan", "name", "use", "target")
+USE_HEROES = "heroes"
+USE_TARGET = "target"
+"""What the matchup import's "Use as" radio holds per asked name."""
+TARGET_DIALOG = "target_dialog"
+"""Set while the "new class/tag matchup" dialog is open (Matchups tab)."""
+TARGET_WIDGET_PREFIX = "tgt_"
 VARIANT_DIALOG = "variant_dialog"
 """The hero name whose "new plan" dialog is open (Matchups tab or matchup page)."""
 VARIANT_WIDGET_PREFIX = "var_"
@@ -392,6 +398,7 @@ def drop_matchup_page() -> None:
     """Forget the open matchup, its hero-rule editor and every ``mu_`` widget."""
     st.session_state.pop(OPEN_MATCHUP, None)
     close_variant()
+    close_target()
     editor = _typed(RULE_EDITOR, EditorState)
     if editor is not None and editor.hero is not None:
         drop_rule_editor()
@@ -400,9 +407,30 @@ def drop_matchup_page() -> None:
         st.session_state.pop(key, None)
 
 
+def open_target() -> None:
+    """Open the "new class/tag matchup" dialog (a fresh dialog state)."""
+    close_target()
+    close_variant()
+    put(TARGET_DIALOG, "open")
+
+
+def close_target() -> None:
+    """Forget the "new class/tag matchup" dialog and every ``tgt_`` widget."""
+    st.session_state.pop(TARGET_DIALOG, None)
+    prefix = TARGET_WIDGET_PREFIX
+    for key in [k for k in st.session_state if str(k).startswith(prefix)]:
+        st.session_state.pop(key, None)
+
+
+def target_dialog_open() -> bool:
+    """Whether the "new class/tag matchup" dialog is open."""
+    return _typed(TARGET_DIALOG, str) is not None
+
+
 def open_variant(hero: str) -> None:
     """Open the "new plan" dialog against ``hero`` (a fresh dialog state)."""
     close_variant()
+    close_target()
     put(VARIANT_DIALOG, hero)
 
 

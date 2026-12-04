@@ -97,7 +97,7 @@ decklist every time. Nothing stored points at a specific deck version, so nothin
 | Card tag               | Inferred tags and your role tags, including the `core` lock. Every tag keeps a ranked list of its cards                                                                                                                                                                                   | Per deck. New cards join the bottom of a ranking (several at once in alphabetical order)                                                                                                                                                                                                                                                                       |
 | Opponent hero          | Hero and legality per format (from the card database), plus your tags (e.g. "arcane-heavy", "Go first")                                                                                                                                                                                   | Tags are per deck: which traits matter depends on the deck you're playing, and they change over time                                                                                                                                                                                                                                                           |
 | Rule                   | Optional short name, condition, actions, scope (general or one hero), priority within its scope, per-matchup on/off                                                                                                                                                                       | Per deck. Lists and flags show the name when set, else a summary of the actions. A hero's rules are shared by its plans, each switching them on or off                                                                                                                                                                                                         |
-| Matchup                | One plan against one opponent hero for one deck: plan kind (plain, going first, going second or a named variant), its rules, turn order, notes, fat-deck marker, acknowledged warnings (stacking ones per deck), status                                                                   | Exists only once created (see Matchup lifecycle). A hero can have several (see Several plans per hero)                                                                                                                                                                                                                                                         |
+| Matchup                | One plan against one opponent (a hero, or a class, talent or opponent tag) for one deck: plan kind (plain, going first, going second or a named variant), its rules, turn order, notes, fat-deck marker, acknowledged warnings (stacking ones per deck), status                                                                   | Exists only once created (see Matchup lifecycle). A hero can have several (see Several plans per hero)                                                                                                                                                                                                                                                         |
 | Resolved configuration | The computed match deck and loadout for one matchup, plus flags                                                                                                                                                                                                                           | Regenerated on demand, never the source of truth                                                                                                                                                                                                                                                                                                               |
 | Change log             | Every approved sync: what changed and which matchups were affected                                                                                                                                                                                                                        | Per deck                                                                                                                                                                                                                                                                                                                                                       |
 
@@ -108,7 +108,8 @@ released heroes without a matchup appear in a **Not started** list in the UI. Un
 (release date in the future or unknown) are in a separate, collapsed **Unreleased** list with their release dates, from
 which matchups can be created too; a hero moves to Not started on its release date. The app setting "Show unreleased
 heroes" (sidebar Settings, app-wide, default on) hides that list and does not affect existing matchups. Heroes in
-either list never print on the PDF.
+either list never print on the PDF. Heroes a class or tag matchup covers are in neither (see Class and tag
+matchups).
 
 | Status          | Meaning                                                                                                   | On the PDF                                                                              |
 |-----------------|-----------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
@@ -154,6 +155,27 @@ A going first or going second plan says what to do when you end up there; it has
 * A hero with any plan is not in Not started. Archiving and restoring apply to all of a hero's plans.
 * Lists show one row per plan, named "Hero", "Hero — Going first", "Hero — Going second" or "Hero — name", in that
   order. Sync review, new sideboard cards and suggestion previews work per plan.
+
+### Class and tag matchups
+
+A matchup can target one class, one talent or one of the deck's opponent tags instead of a hero (#134), for an
+opponent you only know that much about. "Go first" and "Go second" can't be targets.
+
+* It is a plan of its own with its own match deck, notes and status; a covered hero's matchup is not affected. A class
+  or talent covers the heroes that have it or its Essence (Essence is no target of its own); a tag covers the heroes
+  tagged with it.
+* Rules: the general rules whose condition names the target, then the target's own rules. No other general rule applies.
+* Plans work as for heroes (plain, going first, going second, custom). Turn order is the matchup's own choice, else the
+  deck default.
+* It is created on the Matchups tab ("New class/tag matchup…", only the plain plan, one per target) or by the Fabrary
+  import. It is never archived and never deleted automatically.
+* Covered heroes without a matchup leave Not started, Unreleased and the new-hero suggestion for a collapsed
+  **Covered** list (shown when not empty, unreleased heroes included) that names the covering targets and can still
+  create the hero's own matchup.
+* Lists and the PDF sort targets by name among the heroes and mark them "class", "talent" or "tag".
+* A tag a matchup targets stays an opponent tag without any hero; renaming it renames the matchup and its rules.
+* Rule suggestions ignore the swaps of target matchups, but a suggested general rule that would change one shows it in
+  the preview. The "matches N heroes" lines also count the class and tag matchups a condition names.
 
 ### Hero names
 
@@ -330,7 +352,7 @@ strategic ones are yours.
   whitespace is trimmed, and a blank name is refused. A role tag can't be named `core` in any letter case (use the lock)
   or start like an inferred tag in any letter case (`pitch:`, `cost:`, `power:`, `defense:`, `type:`, `class:`,
   `talent:`, `kw:`). Opponent tags are a separate vocabulary: the same word as an opponent tag and a role tag never
-  mixes.
+  mixes. An opponent tag exists while a hero has it or a matchup targets it.
 * Role and opponent tags can be renamed: the new name replaces the old one on cards or heroes, in rankings and in
   rules (tag swaps, conditions). Refused when the new name is already in use in that vocabulary.
 * Deleting a role tag (taking it off its last card) drops it from the statistic list (see PDF output); renaming one
@@ -598,7 +620,7 @@ against a hero not legal or banned in the deck's format are left out, and nothin
 
 **Each matchup shows**, in this order
 
-* Opponent hero's name per "Hero names" as the heading, matchups sorted alphabetically by it, a hero's plans after one another and named as in the lists. A Needs attention
+* Opponent hero's name per "Hero names" as the heading, matchups sorted alphabetically by it, a hero's plans after one another and named as in the lists. A class or tag matchup sorts among them by its name, followed by its marker ("class", "talent", "tag"). A Needs attention
   matchup has a NEEDS ATTENTION marker after the name (an option, on by default).
 * Turn order (Go First / Go Second / No Preference; on a going first or going second plan the preferred one, as
   "Prefer: Go First"), and the match-deck size for fat-deck matchups (Silver Age: only when the match deck isn't 40).
@@ -747,7 +769,7 @@ review arrives in M5.
 | M5 Change handling | Outcome-based review for syncs with Follow and Preserve, breaks and fixes, new-hero suggestions, automatic archiving for Living Legend, bans and SAGE season sit-outs, forked decks                                                                               | Deck edits and meta shifts are cheap                                      |
 | M6 Suggestions     | Rule suggestions from patterns (including after import), turn-order suggestions                                                                                                                                                                                   | Plans get smarter over time                                               |
 | v2                 | Meta data from fablazing to suggest opponent tags and sideboard inclusions; fabtcg.com import                                                                                                                                                                     |                                                                           |
-| Later              | Sharing with other players; a hosted web app (FastAPI or Django); live Fabrary sync and writing back to Fabrary if the developer agrees; matchups that target a class or archetype (#134) |                                                                           |
+| Later              | Sharing with other players; a hosted web app (FastAPI or Django); live Fabrary sync and writing back to Fabrary if the developer agrees |                                                                           |
 
 ## Open questions
 

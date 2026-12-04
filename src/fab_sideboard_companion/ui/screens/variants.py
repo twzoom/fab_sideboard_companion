@@ -10,6 +10,7 @@ import streamlit as st
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import PlanKind
 from fab_sideboard_companion.domain.matchup import MAX_VARIANT_NAME_LENGTH, PlanKey
+from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.store.repo import DeckNotFoundError
 from fab_sideboard_companion.ui import matchup_views as mv
 from fab_sideboard_companion.ui import services, state
@@ -66,7 +67,8 @@ def draw_dialog(deck_id: int) -> None:
                 placeholder="e.g. Fatigue build, a player's name",
             )
         if options.rules:
-            st.markdown("**Use these hero rules?**")
+            noun = "rules" if parse_target(hero) else "hero rules"
+            st.markdown(f"**Use these {noun}?**")
             for rule_id, title in options.rules:
                 key = f"var_rule_{rule_id}"
                 if key not in st.session_state:

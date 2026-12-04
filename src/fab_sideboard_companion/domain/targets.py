@@ -26,6 +26,11 @@ class TargetKind(StrEnum):
     TALENT = "talent"
     TAG = "tag"
 
+    @property
+    def marker_text(self) -> str:
+        """The marker shown next to a target of this kind."""
+        return self.value
+
 
 @dataclass(frozen=True, slots=True)
 class Target:

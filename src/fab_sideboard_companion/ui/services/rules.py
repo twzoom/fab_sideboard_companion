@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import PlanKind
 from fab_sideboard_companion.domain.rules import Rule, new_rule_id
+from fab_sideboard_companion.domain.targets import parse_target, targeted_tags
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.resolution import (
     current_tags,
@@ -33,6 +34,8 @@ class DeleteImpact(NamedTuple):
     """Acknowledged stacking pairs that name the rule."""
     on_in: tuple[PlanKey, ...] | None = None
     """A hero rule of a hero with variants: the plans that have it on."""
+    opponent: str = "the hero"
+    """What the delete dialog calls the rule's opponent."""
 
 
 def _deck_rule(session: Session, deck: Deck, rule_id: str) -> Rule:
@@ -75,6 +78,21 @@ def matched_heroes(deck_id: int, draft: rule_views.RuleDraft) -> tuple[str, ...]
     return rule_views.matched_heroes(draft, tags, heroes)
 
 
+def matched_targets(deck_id: int, draft: rule_views.RuleDraft) -> str:
+    """Return the " · N class/tag matchup(s)" the draft's condition names, or "".
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        opponents = {m.hero for m in plans.list_matchups(session, deck)}
+    return rule_views.target_count_text(
+        draft.opponent_tags, draft.classes_talents, opponents
+    )
+
+
 def get_rule(deck_id: int, rule_id: str) -> Rule:
     """Return a rule of the deck.
 
@@ -103,7 +121,10 @@ def editor_options(deck_id: int, rule_id: str | None) -> rule_views.EditorOption
         decklist = repo.load_latest(session, deck, cards).decklist
         tags = current_tags(session, deck, decklist, cards)
         rule = None if rule_id is None else _deck_rule(session, deck, rule_id)
-    return rule_views.editor_options(decklist, cards, tags, rule)
+        targeted = targeted_tags(
+            m.hero.name for m in plans.list_matchups(session, deck)
+        )
+    return rule_views.editor_options(decklist, cards, tags, rule, targeted)
 
 
 def save_rule(
@@ -209,7 +230,9 @@ def rule_delete_impact(deck_id: int, rule_id: str) -> DeleteImpact:
     on_in = None
     if len(siblings) > 1 or any(m.kind is not PlanKind.PLAIN for m in siblings):
         on_in = tuple(m.key for m in siblings if m.is_enabled(rule))
-    return DeleteImpact(tuple(off), len(pairs), on_in)
+    target = None if rule.hero is None else parse_target(rule.hero.name)
+    opponent = "the hero" if target is None else "this target"
+    return DeleteImpact(tuple(off), len(pairs), on_in, opponent)
 
 
 def delete_rule(deck_id: int, rule_id: str) -> None:

@@ -207,6 +207,8 @@ class OpponentTag:
     rules: int
     builtin: bool = False
     """A turn-order tag: always listed, never renamed."""
+    targeted: bool = False
+    """A tag matchup targets it."""
 
     @property
     def used_text(self) -> str:
@@ -230,17 +232,21 @@ class OpponentSection:
 
 
 def opponent_section(
-    tags: DeckTags, legal_heroes: Iterable[str], rules: Iterable[Rule]
+    tags: DeckTags,
+    legal_heroes: Iterable[str],
+    rules: Iterable[Rule],
+    targeted: frozenset[str] = frozenset(),
 ) -> OpponentSection:
     """Return the opponent tags and the hero options.
 
     The built-in turn-order tags come first, with or without heroes, then the
-    others sorted case-insensitively. Options are the format's legal heroes plus any hero already tagged, by name.
+    others sorted case-insensitively, the tags in ``targeted`` (those a matchup
+    targets) among them even without a hero. Options are the format's legal heroes plus any hero already tagged, by name.
     """
     rule_list = list(rules)
     found = []
     own = sorted(
-        tags.opponent_tag_names - TURN_ORDER_TAGS.keys(),
+        (tags.opponent_tag_names | targeted) - TURN_ORDER_TAGS.keys(),
         key=lambda n: (n.casefold(), n),
     )
     for name in (*TURN_ORDER_TAGS, *own):
@@ -251,7 +257,13 @@ def opponent_section(
             if rule.condition is not None and name in rule.condition.opponent_tags
         )
         found.append(
-            OpponentTag(name, tuple(heroes), count, builtin=name in TURN_ORDER_TAGS)
+            OpponentTag(
+                name,
+                tuple(heroes),
+                count,
+                builtin=name in TURN_ORDER_TAGS,
+                targeted=name in targeted,
+            )
         )
     tagged = {h.name for h, _ in tags.opponent}
     options = sorted(set(legal_heroes) | tagged)

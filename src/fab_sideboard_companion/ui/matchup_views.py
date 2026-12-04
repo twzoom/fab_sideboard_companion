@@ -26,6 +26,7 @@ from fab_sideboard_companion.domain.enums import (
 )
 from fab_sideboard_companion.domain.loadout import assign_modular
 from fab_sideboard_companion.domain.rules import rule_order
+from fab_sideboard_companion.domain.targets import TargetKind, parse_target
 from fab_sideboard_companion.engine.matching import applies, rule_label
 from fab_sideboard_companion.engine.stacking import STACKING
 from fab_sideboard_companion.engine.validate import MATCH_DECK_OVER
@@ -372,6 +373,10 @@ class MatchupRowView:
     """The note's preview (``note_preview``)."""
     preferred: str = ""
     """A built-in variant's preferred turn order, below ``turn_order``."""
+    marker: str = ""
+    """"class", "talent" or "tag" for a matchup target, "" for a hero."""
+    covers: str = ""
+    """A target's "covers N heroes", "" for a hero."""
 
 
 def list_row(
@@ -405,7 +410,77 @@ def list_row(
         changes=" · ".join(parts) or "-",
         note=note_preview(matchup.note),
         preferred=preferred,
+        marker=marker_of(matchup.hero),
     )
+
+
+def marker_of(hero: CardKey) -> str:
+    """Return a matchup target's marker, "" for a hero."""
+    target = parse_target(hero.name)
+    return "" if target is None else target.marker
+
+
+def covers_text(count: int) -> str:
+    """Return how many heroes a target matchup covers."""
+    return f"covers {views.plural(count, 'hero', 'heroes')}"
+
+
+@dataclass(frozen=True)
+class CoveredHero:
+    """A hero without a matchup that targets cover: ``by`` names them."""
+
+    hero: str
+    label: str
+    by: str
+
+
+@dataclass(frozen=True)
+class TargetOption:
+    """One target the "new class/tag matchup" dialog offers.
+
+    ``name`` is its key name, ``heroes`` the labels of the heroes it covers.
+    """
+
+    name: str
+    label: str
+    heroes: tuple[str, ...]
+
+    @property
+    def covers(self) -> str:
+        """Return the dialog's line about the covered heroes (plain text)."""
+        if not self.heroes:
+            return "Covers no hero yet."
+        count = views.plural(len(self.heroes), "hero", "heroes")
+        return f"Covers {count}: {', '.join(self.heroes)}"
+
+
+@dataclass(frozen=True)
+class CoveredLine:
+    """A hero a target page lists: ``own`` when it has its own matchup."""
+
+    label: str
+    own: bool
+
+
+@dataclass(frozen=True)
+class TargetPage:
+    """What the page of a class, talent or tag matchup shows about its target."""
+
+    title: str
+    marker: str
+    heroes: tuple[CoveredLine, ...] = ()
+
+    @property
+    def heading(self) -> str:
+        """The expander's title."""
+        return f"Covers {views.plural(len(self.heroes), 'hero', 'heroes')}"
+
+    @property
+    def empty_text(self) -> str:
+        """What the expander says without a hero."""
+        if self.marker == TargetKind.TAG.marker_text:
+            return "Covers no hero yet. Tag heroes on the Tags tab."
+        return "Covers no hero."
 
 
 @dataclass(frozen=True)
@@ -433,6 +508,8 @@ class MatchupsTabView:
     archived: tuple[ArchivedRow, ...] = ()
     archive_notices: tuple[str, ...] = ()
     restore_notices: tuple[str, ...] = ()
+    covered: tuple[CoveredHero, ...] = ()
+    """The heroes without a matchup that a class or tag matchup covers."""
 
     @property
     def not_started_names(self) -> tuple[str, ...]:
@@ -619,6 +696,8 @@ class MatchupPageView:
     plans: tuple[PlanKey, ...] = ()
     preference: str = ""
     """A built-in variant's info box (``preference_text``), else ""."""
+    target: TargetPage | None = None
+    """Set for a class, talent or tag matchup."""
 
     @property
     def hero(self) -> str:

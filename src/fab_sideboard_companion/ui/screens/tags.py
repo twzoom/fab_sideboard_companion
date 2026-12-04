@@ -290,7 +290,8 @@ def _opponent_tags(deck_id: int, section: tag_views.OpponentSection) -> None:
     st.caption(
         'A general rule can match heroes by these tags. "Go first" and "Go '
         'second" also set your turn order against those heroes. Your own tags live '
-        "while at least one hero has them; remove the last hero and a tag goes away."
+        "while at least one hero has them or a matchup targets them; otherwise "
+        "removing the last hero removes the tag."
     )
     for item in section.tags:
         st.session_state[_opp_heroes_key(item.tag)] = list(item.heroes)
@@ -319,6 +320,11 @@ def _opponent_tags(deck_id: int, section: tag_views.OpponentSection) -> None:
                 on_change=_opp_heroes_changed,
                 args=(deck_id, item.tag),
             )
+            if item.targeted:
+                st.caption(
+                    "Used by a tag matchup: the tag stays listed without heroes. "
+                    "Renaming it renames the matchup."
+                )
     with st.form("opp_new_form", border=False):
         st.markdown("**New opponent tag**")
         st.text_input("Tag name", key="opp_new_name")

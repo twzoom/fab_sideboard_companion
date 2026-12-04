@@ -15,6 +15,7 @@ import streamlit as st
 
 from fab_sideboard_companion.domain.enums import FlagLevel, MatchupStatus, PlanKind
 from fab_sideboard_companion.domain.matchup import MAX_VARIANT_NAME_LENGTH
+from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.store.plans import MatchupNotFoundError, RuleNotFoundError
 from fab_sideboard_companion.store.repo import DeckNotFoundError
 from fab_sideboard_companion.ui import matchup_views as mv
@@ -335,21 +336,21 @@ def _pairs_text(pairs: int) -> str:
     return f" {what} of those rules go too."
 
 
-def _impact_text(hero_rules: int, pairs: int) -> str:
+def _impact_text(hero_rules: int, pairs: int, noun: str) -> str:
     text = "Its notes, turn order, toggles and acknowledgments go with it"
     if hero_rules:
-        rules = "1 hero rule" if hero_rules == 1 else f"{hero_rules} hero rules"
+        rules = f"1 {noun}" if hero_rules == 1 else f"{hero_rules} {noun}s"
         text += f", and so do its {rules}"
     return f"{text}.{_pairs_text(pairs)}"
 
 
-def _plan_impact_text(hero_rules: int, pairs: int) -> str:
-    """Return the text for a plan whose hero keeps other plans."""
+def _plan_impact_text(hero_rules: int, pairs: int, noun: str) -> str:
+    """Return the text for a plan whose opponent keeps other plans."""
     text = "Its note and settings are removed."
     if hero_rules == 1:
-        text += " 1 hero rule used by no other plan is deleted too."
+        text += f" 1 {noun} used by no other plan is deleted too."
     elif hero_rules:
-        text += f" {hero_rules} hero rules used by no other plan are deleted too."
+        text += f" {hero_rules} {noun}s used by no other plan are deleted too."
     return f"{text}{_pairs_text(pairs)}"
 
 
@@ -364,12 +365,14 @@ def _delete_dialog(deck_id: int, view: mv.MatchupPageView) -> None:
         except MatchupNotFoundError, DeckNotFoundError:
             _close_delete()
             st.rerun()
+        noun = "hero rule" if view.target is None else "rule"
         if impact.last:
-            target = "Unreleased" if impact.unreleased else "Not started"
-            text = _impact_text(impact.hero_rules, impact.pairs)
-            text += f" {plain(view.label)} goes back to {target}."
+            text = _impact_text(impact.hero_rules, impact.pairs, noun)
+            if view.target is None:
+                where = "Unreleased" if impact.unreleased else "Not started"
+                text += f" {plain(view.label)} goes back to {where}."
         else:
-            text = _plan_impact_text(impact.hero_rules, impact.pairs)
+            text = _plan_impact_text(impact.hero_rules, impact.pairs, noun)
         st.write(f"{text} This can't be undone.")
         delete_col, cancel_col, _ = st.columns([1, 1, 1])
         dialog_button(
@@ -424,7 +427,9 @@ def _rule_delete_dialog(deck_id: int, row: mv.MatchupRuleRow) -> None:
         except RuleNotFoundError, DeckNotFoundError:
             _cancel_delete_rule()
             st.rerun()
-        st.write(rule_views.hero_impact_text(impact.pairs, impact.on_in))
+        st.write(
+            rule_views.hero_impact_text(impact.pairs, impact.on_in, impact.opponent)
+        )
         delete_col, cancel_col, _ = st.columns([1, 1, 1])
         dialog_button(
             delete_col,
@@ -511,9 +516,10 @@ def _rules_section(deck_id: int, plan: PlanKey, shown: str) -> None:
     except MatchupNotFoundError, DeckNotFoundError:
         return
     title_col, new_col = st.columns([5, 1], vertical_alignment="center")
+    target = parse_target(plan.hero.name)
     title_col.subheader(f"{label(shown)} rules ({len(view.hero_rules)})")
     new_col.button(
-        "New hero rule",
+        "New hero rule" if target is None else "New rule",
         type="primary",
         key="mu_rule_new",
         on_click=rules.open_editor,
@@ -526,12 +532,12 @@ def _rules_section(deck_id: int, plan: PlanKey, shown: str) -> None:
             "every plan that has it on; the order is the same in all plans."
         )
     if not view.hero_rules:
-        st.caption("No rules for this hero yet.")
+        what = "hero" if target is None else "matchup"
+        st.caption(f"No rules for this {what} yet.")
     for index, row in enumerate(view.hero_rules):
         _rule_row(deck_id, plan, row, index=index, last=len(view.hero_rules) - 1)
-    st.subheader(
-        f"General rules for {label(shown)} ({len(view.general)} of {view.general_total})"
-    )
+    about = f"for {label(shown)}" if target is None else f'naming "{label(shown)}"'
+    st.subheader(f"General rules {about} ({len(view.general)} of {view.general_total})")
     st.caption(
         "Edit general rules on the deck's Rules tab. Switching one off here only affects this matchup."
     )
@@ -574,12 +580,39 @@ def _plan_buttons(view: mv.MatchupPageView) -> None:
         )
 
 
+def _covers(target: mv.TargetPage) -> None:
+    """Draw which heroes a class, talent or tag matchup covers."""
+    with st.expander(target.heading, expanded=False):
+        if not target.heroes:
+            st.caption(target.empty_text)
+            return
+        shown = (
+            f"{hero.label} (has its own matchup)" if hero.own else hero.label
+            for hero in target.heroes
+        )
+        st.markdown(label(" · ".join(shown)))
+
+
 def _status_notes(view: mv.MatchupPageView) -> None:
     """Draw why the matchup is archived, or why it is not Ready yet."""
     if view.archived_reason is not None:
         st.write(f"Archived: {plain(view.archived_reason)}.")
     if view.reasons:
         st.write(f"Not Ready yet: {plain(', '.join(view.reasons))} (see Flags).")
+
+
+def _header(view: mv.MatchupPageView) -> None:
+    """Draw the title, plan buttons, badges, status notes and a target's heroes."""
+    _title(view)
+    _plan_buttons(view)
+    badges = [] if view.target is None else [f":gray-badge[{view.target.marker}]"]
+    if view.status is not None:
+        badges.append(status_badge(view.status))
+    if badges:
+        st.markdown(" ".join(badges))
+    _status_notes(view)
+    if view.target is not None:
+        _covers(view.target)
 
 
 def draw(deck_id: int, plan: PlanKey) -> None:
@@ -596,11 +629,7 @@ def draw(deck_id: int, plan: PlanKey) -> None:
     if view is None:
         st.error("This matchup can't be shown: the decklist can't be read.")
         return
-    _title(view)
-    _plan_buttons(view)
-    if view.status is not None:
-        st.markdown(status_badge(view.status))
-    _status_notes(view)
+    _header(view)
     variants.draw_dialog(deck_id)
     if view.message is not None:
         st.info(plain(view.message))

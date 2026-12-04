@@ -191,6 +191,8 @@ class StagedMatchupImport:
     offered: tuple[CardKey, ...]
     taken: tuple[PlanKey, ...] = ()
     offered_targets: tuple[CardKey, ...] = ()
+    new_targets: frozenset[CardKey] = frozenset()
+    """The offered tag targets whose tag the deck does not have yet."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -384,6 +386,7 @@ def stage_matchup_import(
         CardKey(target.name)
         for target in offered_targets(session, loaded.deck, database)
     }
+    known = frozenset(targets)
     own_tags = plans.load_tags(session, loaded.deck).opponent_tag_names
     own_tags |= targeted_tags(matchup.hero.name for matchup in stored)
     questions = []
@@ -428,7 +431,8 @@ def stage_matchup_import(
         skipped=tuple(sorted(skipped, key=lambda item: item.index)),
         offered=tuple(hero.key for hero in heroes),
         taken=tuple(matchup.key for matchup in stored),
-        offered_targets=tuple(sorted(targets)),
+        offered_targets=tuple(sorted(targets, key=lambda key: str(key).casefold())),
+        new_targets=frozenset(targets) - known,
     )
 
 

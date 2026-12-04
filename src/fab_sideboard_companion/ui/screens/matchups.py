@@ -4,7 +4,8 @@ Those are in the "Not started" list (released heroes) and the "Unreleased" list
 (drawn only when the view has unreleased heroes).
 
 Keys: ``mlist_export``, ``mlist_open_<plan>``, ``mlist_create_<hero>``,
-``mlist_variant_<hero>``, ``mlist_filter``; ``<plan>`` is ``str(PlanKey)``, the
+``mlist_variant_<hero>``, ``mlist_filter``, ``mlist_target`` (the "new class/tag
+matchup" dialog, ``screens/targets.py``); ``<plan>`` is ``str(PlanKey)``, the
 hero name for a plain matchup. The new sideboard card box is
 ``screens/new_cards.py``, the "Variant…" dialog ``screens/variants.py``.
 """
@@ -18,7 +19,7 @@ from fab_sideboard_companion.domain.enums import MatchupStatus
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.ui import matchup_views, services, state
 from fab_sideboard_companion.ui.markup import line_label
-from fab_sideboard_companion.ui.screens import new_cards, variants
+from fab_sideboard_companion.ui.screens import new_cards, targets, variants
 from fab_sideboard_companion.ui.screens.common import label, plain, status_badge
 
 if TYPE_CHECKING:
@@ -113,9 +114,11 @@ def _row(row: matchup_views.MatchupRowView) -> None:
         hero_col, turn_col, changes_col, note_col, open_col = st.columns(
             [3, 2, 2, 3, 1.5], vertical_alignment="center"
         )
-        hero_col.markdown(f"**{label(row.label)}** {status_badge(row.status)}")
-        if row.reasons:
-            hero_col.caption(label(", ".join(row.reasons)))
+        marker = f" :gray-badge[{row.marker}]" if row.marker else ""
+        hero_col.markdown(f"**{label(row.label)}**{marker} {status_badge(row.status)}")
+        found = (*row.reasons, row.covers) if row.covers else row.reasons
+        if found:
+            hero_col.caption(label(", ".join(found)))
         turn_col.caption("Turn order")
         turn_col.write(label(row.turn_order))
         if row.preferred:
@@ -157,6 +160,22 @@ def _not_started(deck_id: int, heroes: tuple[matchup_views.HeroEntry, ...]) -> N
             _variant_button(more_col, entry.hero)
 
 
+def _covered(deck_id: int, heroes: tuple[matchup_views.CoveredHero, ...]) -> None:
+    with st.expander(f"Covered ({len(heroes)})", expanded=False):
+        st.caption(
+            "Heroes without a matchup of their own that a class or tag matchup covers."
+        )
+        for row in heroes:
+            name_col, by_col, button_col, more_col = st.columns(
+                [3, 2, 1, 1], vertical_alignment="center"
+            )
+            name_col.write(line_label(row.label))
+            by_col.caption(label(f"covered by {row.by}"))
+            if button_col.button("Create", key=f"mlist_create_{row.hero}"):
+                _create(deck_id, row.hero)
+            _variant_button(more_col, row.hero)
+
+
 def _unreleased(deck_id: int, heroes: tuple[matchup_views.UnreleasedHero, ...]) -> None:
     with st.expander(f"Unreleased ({len(heroes)})", expanded=False):
         for row in heroes:
@@ -182,8 +201,13 @@ def draw(deck_id: int) -> None:
     counts = view.counts
     ready = counts[MatchupStatus.READY]
     attention = counts[MatchupStatus.NEEDS_ATTENTION]
-    title_col, export_col = st.columns([5, 1], vertical_alignment="center")
+    title_col, target_col, export_col = st.columns(
+        [4, 2, 1], vertical_alignment="center"
+    )
     title_col.subheader(f"Matchups ({len(view.rows)})")
+    target_col.button(
+        "New class/tag matchup…", key="mlist_target", on_click=state.open_target
+    )
     export_col.button(
         "Export PDF",
         key="mlist_export",
@@ -201,7 +225,10 @@ def draw(deck_id: int) -> None:
     if view.suggested:
         _suggestion(deck_id, view.suggested)
     _not_started(deck_id, view.not_started)
+    if view.covered:
+        _covered(deck_id, view.covered)
     if view.unreleased:
         _unreleased(deck_id, view.unreleased)
     _archived(view.archived)
     variants.draw_dialog(deck_id)
+    targets.draw_dialog(deck_id)

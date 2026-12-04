@@ -33,6 +33,7 @@ from fab_sideboard_companion.domain.rules import (
     rule_order,
 )
 from fab_sideboard_companion.domain.tags import CORE, TURN_ORDER_TAGS
+from fab_sideboard_companion.domain.targets import named_by, parse_target
 from fab_sideboard_companion.engine.matching import applies, rule_label
 from fab_sideboard_companion.ui import tag_views
 from fab_sideboard_companion.ui.markup import label
@@ -100,6 +101,32 @@ def _plural(count: int, one: str, many: str) -> str:
     return f"{count} {one if count == 1 else many}"
 
 
+def target_count_text(
+    opponent_tags: Collection[str],
+    classes_talents: Collection[str],
+    matchup_heroes: Collection[CardKey],
+) -> str:
+    """Return " · N class/tag matchup(s)" for the targets a condition names.
+
+    ``matchup_heroes`` are the opponents with a matchup; "" when none of their
+    targets is named.
+    """
+    targets = (parse_target(key.name) for key in set(matchup_heroes))
+    count = sum(
+        1
+        for target in targets
+        if target is not None
+        and named_by(
+            target,
+            opponent_tags=frozenset(opponent_tags),
+            classes_talents=frozenset(classes_talents),
+        )
+    )
+    if not count:
+        return ""
+    return f" · {_plural(count, 'class/tag matchup', 'class/tag matchups')}"
+
+
 def rule_rows(
     rules: Iterable[Rule],
     tags: DeckTags,
@@ -121,6 +148,13 @@ def rule_rows(
             if applies(rule, hero.key, tags.opponent_tags(hero.key), hero)
         ]
         with_matchup = sum(1 for key in matched if key in matchup_heroes)
+        targeted = ""
+        if rule.condition is not None:
+            targeted = target_count_text(
+                rule.condition.opponent_tags,
+                rule.condition.classes_talents,
+                matchup_heroes,
+            )
         caption = rule_label(rule.replace(name=None)) if rule.name else None
         condition = "" if rule.condition is None else condition_text(rule.condition)
         rows.append(
@@ -131,7 +165,7 @@ def rule_rows(
                 condition=condition,
                 matches=(
                     f"matches {_plural(len(matched), 'hero', 'heroes')}, "
-                    f"{with_matchup} with a matchup"
+                    f"{with_matchup} with a matchup{targeted}"
                 ),
             )
         )
@@ -453,19 +487,21 @@ def plan_names(plans: Iterable[PlanKey]) -> str:
     return ", ".join(plan.suffix or "Matchup" for plan in plans)
 
 
-def hero_impact_text(pairs: int, on_in: Sequence[PlanKey] | None = None) -> str:
-    """Return the delete dialog's sentence for a rule of one hero's matchup.
+def hero_impact_text(
+    pairs: int, on_in: Sequence[PlanKey] | None = None, opponent: str = "the hero"
+) -> str:
+    """Return the delete dialog's sentence for a rule of one opponent's matchup.
 
-    ``on_in`` are the plans that have the rule on, ``None`` for a hero with a
-    single plain matchup.
+    ``on_in`` are the plans that have the rule on, ``None`` for an opponent with
+    a single plain matchup. ``opponent`` is what the sentence calls it.
     """
     if on_in is None:
         sentence = "It is removed from this matchup"
     elif on_in:
         names = label(plan_names(on_in))
-        sentence = f"It is removed from every plan against the hero (on in: {names})"
+        sentence = f"It is removed from every plan against {opponent} (on in: {names})"
     else:
-        sentence = "It is removed from every plan against the hero (on in none)"
+        sentence = f"It is removed from every plan against {opponent} (on in none)"
     if pairs:
         what = (
             "1 acknowledged stacking warning goes"
@@ -740,7 +776,11 @@ def _rule_tags(rule: Rule | None) -> tuple[list[str], list[str]]:
 
 
 def editor_options(
-    decklist: DeckList, cards: CardDatabase, tags: DeckTags, rule: Rule | None
+    decklist: DeckList,
+    cards: CardDatabase,
+    tags: DeckTags,
+    rule: Rule | None,
+    targeted: frozenset[str] = frozenset(),
 ) -> EditorOptions:
     """Return the editor's choice lists.
 
@@ -768,7 +808,7 @@ def editor_options(
     ranked = [option.tag for option in tag_views.ranking_options(tags)]
     extra = sorted((set(cut_named) | set(add_named)) - set(ranked))
     all_tags = [*ranked, *extra]
-    opponent_names = set(tags.opponent_tag_names) | set(TURN_ORDER_TAGS)
+    opponent_names = set(tags.opponent_tag_names) | set(TURN_ORDER_TAGS) | targeted
     if rule is not None and rule.condition is not None:
         opponent_names |= rule.condition.opponent_tags
     return EditorOptions(

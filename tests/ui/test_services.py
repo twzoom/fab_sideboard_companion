@@ -2657,3 +2657,89 @@ def test_delete_variant_keeps_shared_rules(
 
 def _hero_ids(deck_id: int, plan: PlanKey) -> list[str]:
     return [r.rule_id for r in services.matchup_rules(deck_id, plan).hero_rules]
+
+
+# --- Class and tag matchups (#134) ----------------------------------------------
+
+
+def test_target_matchup_tab_dialog_and_page(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    services.add_opponent_tag(clean_deck, "Wall", [BRAVO_NAME])
+    services.create_matchup(clean_deck, DORI_NAME)
+    options = {o.name: o for o in services.target_options(clean_deck)}
+    guardian = options["@class:guardian"]
+    assert guardian.label == "Guardian (class)"
+    assert guardian.heroes
+    assert options["@tag:Wall"].covers.startswith("Covers 1 hero: ")
+    services.create_target(clean_deck, "@tag:Wall")
+    services.create_target(clean_deck, "@class:guardian")
+    with pytest.raises(ValueError, match="already"):
+        services.create_target(clean_deck, "@tag:Wall")
+    assert "@tag:Wall" not in {o.name for o in services.target_options(clean_deck)}
+
+    view = services.matchups_tab(clean_deck)
+    assert view is not None
+    assert [(r.label, r.marker) for r in view.rows] == [
+        (view.rows[0].label, ""),
+        ("Guardian", "class"),
+        ("Wall", "tag"),
+    ]
+    assert view.rows[0].plan.hero.name == DORI_NAME
+    assert view.rows[2].covers == "covers 1 hero"
+    covered = {row.hero: row.by for row in view.covered}
+    assert covered[BRAVO_NAME] == "Guardian, Wall"
+    assert BRAVO_NAME not in view.not_started_names
+
+    page = services.matchup_page(clean_deck, PlanKey(CardKey("@tag:Wall")))
+    assert page is not None
+    assert page.title.endswith("vs. Wall")
+    assert page.full_name is None
+    assert page.target is not None
+    assert (page.target.marker, page.target.heading) == ("tag", "Covers 1 hero")
+    (line,) = page.target.heroes
+    assert not line.own
+    tags = services.tags_view(clean_deck)
+    assert tags is not None
+
+    # Without a hero the tag stays, because the matchup uses it.
+    services.set_opponent_heroes(clean_deck, "Wall", [])
+    tags = services.tags_view(clean_deck)
+    assert tags is not None
+    (wall,) = (t for t in tags.opponent.tags if t.tag == "Wall")
+    assert wall.targeted
+    page = services.matchup_page(clean_deck, PlanKey(CardKey("@tag:Wall")))
+    assert page is not None
+    assert page.target is not None
+    assert page.target.empty_text == "Covers no hero yet. Tag heroes on the Tags tab."
+
+
+def test_target_rule_delete_impact(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    services.create_target(clean_deck, "@class:guardian")
+    plan = PlanKey(CardKey("@class:guardian"))
+    draft = rule_views.add_action(rule_views.new_draft(), "add_cut")
+    (action,) = draft.actions
+    assert isinstance(action, rule_views.AddCutDraft)
+    draft = rule_views.replace_action(
+        draft, dataclasses.replace(action, key=FILLERS[0])
+    )
+    assert services.save_rule(clean_deck, draft, None, plan=plan) == ()
+    (row,) = services.matchup_rules(clean_deck, plan).hero_rules
+    assert services.rule_delete_impact(clean_deck, row.rule_id).opponent == (
+        "this target"
+    )
+
+
+def test_target_variant(clean_library: services.Library, clean_deck: int) -> None:
+    services.create_target(clean_deck, "@class:guardian")
+    key = CardKey("@class:guardian")
+    options = services.variant_options(clean_deck, key.name)
+    assert options.label == "Guardian (class)"
+    first = PlanKey(key, PlanKind.FIRST)
+    services.create_variant(clean_deck, first, [])
+    page = services.matchup_page(clean_deck, first)
+    assert page is not None
+    assert page.plans == (PlanKey(key), first)
+    assert page.shown == "Guardian — Going first"

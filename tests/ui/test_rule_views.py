@@ -396,3 +396,37 @@ def test_hero_impact_text() -> None:
     )
     assert "1 acknowledged stacking warning goes with it" in rv.hero_impact_text(1)
     assert "2 acknowledged stacking warnings go with it" in rv.hero_impact_text(2)
+
+
+def test_rule_rows_count_class_and_tag_matchups(db: CardDatabase) -> None:
+    rule = Rule(
+        id=ID_A,
+        scope=GENERAL,
+        condition=Condition(
+            opponent_tags=frozenset({"aggro"}), classes_talents=frozenset({"warrior"})
+        ),
+        actions=(AddCut(key=SINK, delta=1),),
+        priority=0,
+    )
+    opponents = {
+        CardKey("@tag:aggro"),
+        CardKey("@class:warrior"),
+        CardKey("@class:brute"),
+    }
+    (row,) = rv.rule_rows([rule], DeckTags(), [db.get(HERO)], opponents)
+    assert row.matches == "matches 1 hero, 0 with a matchup · 2 class/tag matchups"
+    assert rv.target_count_text(["aggro"], [], opponents) == " · 1 class/tag matchup"
+    assert rv.target_count_text(["slow"], [], opponents) == ""
+
+
+def test_targeted_tags_stay_selectable(db: CardDatabase) -> None:
+    dl = decklist(db)
+    options = rv.editor_options(dl, db, synced(db, dl), None, frozenset({"Rush"}))
+    assert "Rush" in options.opponent_tags
+    section = tag_views.opponent_section(DeckTags(), [], [], frozenset({"Rush"}))
+    (rush,) = (t for t in section.tags if t.tag == "Rush")
+    assert (rush.heroes, rush.targeted, rush.builtin) == ((), True, False)
+
+
+def test_hero_impact_text_names_the_opponent() -> None:
+    assert "against this target" in rv.hero_impact_text(0, (), "this target")

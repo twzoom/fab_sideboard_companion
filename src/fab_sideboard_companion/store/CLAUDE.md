@@ -18,6 +18,8 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `test_deleted_deck_ids_stay_used_through_later_migrations` fails when a revision forgets it.
   Migration `0008` adds `LL` to `ck_deck_format`; its downgrade refuses while a Living Legend deck exists.
   Migration `0015` adds `no_preference` to both turn-order checks; its downgrade refuses while it is stored.
+  Migration `0016` adds `Deck.default_modular_zones` (`[[zone, name, pitch]]`, NULL: automatic), written only by
+  `repo.set_modular_zones` (touches the deck) and read as `StoredDeckList.modular_zones`.
   SQLite enforces foreign keys only with `PRAGMA foreign_keys=ON`. JSON columns (`default_loadout_choice`) are not
   change-tracked: assign a fresh `encode_choice(...)`, never edit in place.
   `Deck.fabrary_link` is not unique (migration `0005`: plain index `ix_deck_fabrary_link`; several decks may share a

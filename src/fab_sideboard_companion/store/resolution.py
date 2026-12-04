@@ -58,13 +58,16 @@ def deck_checks(
     """Return the deck checks of a loaded version, in ``FlagSet`` order.
 
     ``validate_deck``, the default loadout's warnings (empty slot, unused
-    quiver, spare modular: ``derive_default`` with the saved ``choice``; none
+    quiver, spare modular: ``derive_default`` with the saved ``choice`` and
+    ``stored.modular_zones``; none
     for an overflowing loadout) and one Error per left-out card.
     """
     decklist = stored.decklist
     flags = validate_deck(decklist, cards, deck_format, today=today)
     kept = stored.loadout_choice(None if choice is None else Counter(choice))
-    derived = derive_default(decklist.default_loadout, cards, decklist.hero, kept)
+    derived = derive_default(
+        decklist.default_loadout, cards, decklist.hero, kept, stored.modular_zones
+    )
     if isinstance(derived, DerivedLoadout):
         flags |= derived.flags
     return tuple(flags | FlagSet(repo.left_out_flags(stored.left_out, cards.version)))
@@ -130,6 +133,7 @@ def load_inputs(
         loadout_choice=stored.loadout_choice(
             decode_choice(deck.default_loadout_choice)
         ),
+        modular_zones=stored.modular_zones,
         tags=plans.load_tags(session, deck),
         rules=plans.list_rules(session, deck),
         matchups=every if matchups is None else matchups,

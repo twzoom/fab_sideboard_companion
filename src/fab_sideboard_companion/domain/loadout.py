@@ -15,7 +15,8 @@ otherwise, see ``domain.hero_slots``). Hand rules:
 
 Modular zone-less equipment (``equip_zone is None`` and ``hand_use is None``,
 e.g. ``Adaptive Plating``) is held apart in ``Loadout.modular`` and takes an
-unfilled head/chest/arms/legs slot automatically (``assign_modular``); more
+unfilled head/chest/arms/legs slot (``assign_modular``): the one the user
+prefers (``Loadout.preferred``) while it is free, else the next free one; more
 modular items than free zones is an error. Deck equipment (Evo Action/Instant)
 and back faces are not loadout items.
 
@@ -60,6 +61,10 @@ QUIVER_SUBJECT = "quiver"
 CHOICE_DROPPED = "loadout.choice_dropped"
 
 
+type ModularZones = tuple[tuple[EquipZone, CardKey], ...]
+"""The zone the user chose for modular copies: at most one entry per zone."""
+
+
 @dataclass(frozen=True, slots=True)
 class Loadout:
     """An equipped loadout: zone slots, hand items and modular items.
@@ -70,6 +75,9 @@ class Loadout:
     once; it fills both slots). ``modular`` holds zone-less modular equipment
     that ``assign_modular`` places into free zone slots. ``hands`` and
     ``modular`` are sorted on construction, so equality ignores their order.
+    ``preferred`` only steers which zone each placed modular item takes
+    (``assign_modular``); it is no part of equality, so moving a modular item
+    is not a loadout change.
     A ``Loadout`` can hold an illegal configuration; ``validate`` reports it.
     """
 
@@ -79,11 +87,13 @@ class Loadout:
     legs: CardKey | None = None
     hands: tuple[CardKey, ...] = field(default=())
     modular: tuple[CardKey, ...] = field(default=())
+    preferred: ModularZones = field(default=(), compare=False)
 
     def __post_init__(self) -> None:
-        """Normalize ``hands`` and ``modular`` to sorted tuples."""
+        """Normalize ``hands``, ``modular`` and ``preferred``."""
         object.__setattr__(self, "hands", tuple(sorted(self.hands)))
         object.__setattr__(self, "modular", tuple(sorted(self.modular)))
+        object.__setattr__(self, "preferred", sorted_zones(self.preferred))
 
     def zone(self, zone: EquipZone) -> CardKey | None:
         """Return the key in an equipment zone slot (``None`` when empty)."""
@@ -92,13 +102,12 @@ class Loadout:
     def with_zone(self, zone: EquipZone, key: CardKey | None) -> Loadout:
         """Return a copy with ``key`` in the ``zone`` slot (``None`` empties it)."""
         slots = {z: self.zone(z) for z in EquipZone} | {zone: key}
-        return Loadout(
-            slots[EquipZone.HEAD],
-            slots[EquipZone.CHEST],
-            slots[EquipZone.ARMS],
-            slots[EquipZone.LEGS],
-            self.hands,
-            self.modular,
+        return replace(
+            self,
+            head=slots[EquipZone.HEAD],
+            chest=slots[EquipZone.CHEST],
+            arms=slots[EquipZone.ARMS],
+            legs=slots[EquipZone.LEGS],
         )
 
     @property
@@ -125,15 +134,36 @@ class ModularAssignment:
     unplaced: tuple[CardKey, ...]
 
 
+def sorted_zones(chosen: Iterable[tuple[EquipZone, CardKey]]) -> ModularZones:
+    """Return ``chosen`` in zone order, the last entry of a repeated zone winning."""
+    found = dict(chosen)
+    return tuple((zone, found[zone]) for zone in EquipZone if zone in found)
+
+
 def assign_modular(loadout: Loadout) -> ModularAssignment:
     """Place modular items into free zones, deterministically.
 
-    Items in sorted key order take free zones in zone order (head, chest,
-    arms, legs); what does not fit is ``unplaced``.
+    With more items than free zones the first in sorted key order are placed
+    and the rest are ``unplaced``, whatever is preferred. A placed item takes a
+    free zone it is preferred in; the others take the remaining free zones in
+    zone order (head, chest, arms, legs) in sorted key order. ``placed`` is in
+    zone order.
     """
     free = loadout.free_zones
-    placed = tuple(zip(loadout.modular, free, strict=False))
-    return ModularAssignment(placed, loadout.modular[len(placed) :])
+    fitting = loadout.modular[: len(free)]
+    left = Counter(fitting)
+    chosen: dict[EquipZone, CardKey] = {}
+    for zone, key in loadout.preferred:
+        if zone in free and left[key] > 0:
+            chosen[zone] = key
+            left[key] -= 1
+    rest = iter(sorted(left.elements()))
+    placed: list[tuple[CardKey, EquipZone]] = []
+    for zone in free:
+        key = chosen[zone] if zone in chosen else next(rest, None)
+        if key is not None:
+            placed.append((key, zone))
+    return ModularAssignment(tuple(placed), loadout.modular[len(fitting) :])
 
 
 def is_loadout_item(card: Card) -> bool:
@@ -432,9 +462,9 @@ class _SpareScan:
 
     def __post_init__(self) -> None:
         loadout = self.loadout
-        self.open_zones = loadout.free_zones[len(loadout.modular) :]
         placed = assign_modular(loadout).placed
         self.reserved = {zone: key for key, zone in placed}
+        self.open_zones = tuple(z for z in loadout.free_zones if z not in self.reserved)
         held = [self.cards.get(key) for key in loadout.hands]
         uses = [(card.hand_use, card) for card in held if card.hand_use is not None]
         weapon_zones = slot_rules(self.cards.get(self.hero)).weapon_zones
@@ -474,10 +504,11 @@ class _SpareScan:
         if zone in self.open_zones:
             self.slots.setdefault(zone.value, set()).add(key)
         else:
-            # Modular items then fill the first open zone too (``assign_modular``
-            # fills free zones in zone order); name the item that lands there.
-            target = self.open_zones[0]
-            landed = {z: k for k, z in assign_modular(added).placed}[target]
+            # A modular item then takes one of the open zones too
+            # (``assign_modular``); name that zone and the item that lands there.
+            after = {z: k for k, z in assign_modular(added).placed}
+            target = next(z for z in self.open_zones if z in after)
+            landed = after[target]
             chain = landed != self.reserved[zone]
             move = _Displacing(key, zone, landed, chain)
             self.displacing.setdefault(target.value, set()).add(move)
@@ -627,8 +658,10 @@ class _Placement:
 
     def loadout(self) -> Loadout:
         """Build the loadout, keeping the first candidate of each zone."""
-        firsts = {zone.value: keys[0] for zone, keys in self.zones.items()}
-        return Loadout(**firsts, hands=tuple(self.hands), modular=tuple(self.modular))
+        built = Loadout(hands=tuple(self.hands), modular=tuple(self.modular))
+        for zone, keys in self.zones.items():
+            built = built.with_zone(zone, keys[0])
+        return built
 
 
 def _counts(equipment: LoadoutChoice, what: str) -> Counter[CardKey]:
@@ -763,6 +796,7 @@ def derive_default(
     cards: CardDatabase,
     hero: CardKey,
     choice: LoadoutChoice | None = None,
+    modular_zones: ModularZones = (),
 ) -> DerivedLoadout | NeedsChoice:
     """Derive ``hero``'s default loadout from the main deck's equipment.
 
@@ -795,6 +829,10 @@ def derive_default(
     carrying the dropped keys and flag. No flag reports an ignored illegal
     choice.
 
+    ``modular_zones`` is the saved zone choice of modular items
+    (``Loadout.preferred``); entries that match no worn modular copy are
+    ignored.
+
     Raises ``DefaultLoadoutError`` for counts below 1 and for main-equipment
     keys that are not loadout items (dropped choice keys are not looked up);
     ``UnknownCardError`` for unknown cards; ``ValueError`` when ``hero`` is not
@@ -812,9 +850,11 @@ def derive_default(
         if not (dropped and (not rest or not conflicts)):
             placement = _place(rest, cards)
             if not _conflicts(placement, cards, hero):
-                return _derived(placement.loadout(), equipment, cards, hero, dropped)
+                worn = replace(placement.loadout(), preferred=modular_zones)
+                return _derived(worn, equipment, cards, hero, dropped)
     if not conflicts:
-        return _derived(full.loadout(), equipment, cards, hero, dropped)
+        worn = replace(full.loadout(), preferred=modular_zones)
+        return _derived(worn, equipment, cards, hero, dropped)
     contested = {key for conflict in conflicts for key in conflict.candidates}
     kept = [*full.hands, *full.modular]
     kept += [key for keys in full.zones.values() for key in keys]
@@ -906,3 +946,30 @@ def place(loadout: Loadout, key: CardKey, cards: CardDatabase) -> Loadout:
         msg = f"the {card.equip_zone.value} slot already holds an item"
         raise DefaultLoadoutError(msg)
     return loadout.with_zone(card.equip_zone, key)
+
+
+def hands_after_adding(
+    held: Iterable[CardKey], key: CardKey, cards: CardDatabase, hero: CardKey
+) -> tuple[CardKey, ...]:
+    """Return the hand items after equipping ``key`` on top of ``held``.
+
+    As few held items as possible give way; among equally small sets the
+    rightmost (last in sorted key order, the order the app lists them) go.
+
+    Raises:
+        ValueError: ``key`` can't be in the hands of ``hero`` even alone.
+
+    """
+    if validate(Loadout(hands=(key,)), cards, hero):
+        msg = f"{key} can't be equipped by {hero}"
+        raise ValueError(msg)
+    ordered = sorted(held)
+    positions = range(len(ordered) - 1, -1, -1)
+    for size in range(len(ordered) + 1):
+        for gone in itertools.combinations(positions, size):
+            kept = [k for index, k in enumerate(ordered) if index not in gone]
+            hands = Loadout(hands=(*kept, key))
+            if not validate(hands, cards, hero):
+                return hands.hands
+    msg = "dropping every held item always leaves a legal hand"
+    raise AssertionError(msg)

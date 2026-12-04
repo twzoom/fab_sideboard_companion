@@ -367,6 +367,9 @@ from fab_sideboard_companion.ui.services.review_flow import (
     review_view as review_view,
 )
 from fab_sideboard_companion.ui.services.review_flow import (
+    same_worn as same_worn,
+)
+from fab_sideboard_companion.ui.services.review_flow import (
     save_edit as save_edit,
 )
 from fab_sideboard_companion.ui.services.review_flow import (
@@ -382,13 +385,10 @@ from fab_sideboard_companion.ui.services.review_flow import (
     stage_edit as stage_edit,
 )
 from fab_sideboard_companion.ui.services.review_flow import (
-    take_off as take_off,
+    toggle as toggle,
 )
 from fab_sideboard_companion.ui.services.review_flow import (
     unanswered as unanswered,
-)
-from fab_sideboard_companion.ui.services.review_flow import (
-    wear as wear,
 )
 from fab_sideboard_companion.ui.services.review_flow import (
     with_side_edits as with_side_edits,

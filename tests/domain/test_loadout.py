@@ -25,6 +25,7 @@ from fab_sideboard_companion.domain.loadout import (
     _unused_quiver_flag,
     assign_modular,
     empty_slot_flags,
+    hands_after_adding,
     or_list,
     place,
     validate,
@@ -616,3 +617,97 @@ def test_place_rejects_a_filled_zone(card_db: CardDatabase) -> None:
     """A zone slot holds one item; ``place`` never replaces silently."""
     with pytest.raises(DefaultLoadoutError, match="chest slot already holds"):
         place(Loadout(chest=CHEST), CardKey("Aether Ironweave"), card_db)
+
+
+DISSOLVER = CardKey("Adaptive Dissolver")  # modular, sorts before Plating
+
+
+def test_assign_modular_honors_preferred_zones() -> None:
+    """A preferred free zone is taken; the other items fill the rest in order."""
+    loadout = Loadout(
+        chest=CHEST,
+        modular=(PLATING, DISSOLVER),
+        preferred=((EquipZone.LEGS, DISSOLVER),),
+    )
+    assert assign_modular(loadout).placed == (
+        (PLATING, EquipZone.HEAD),
+        (DISSOLVER, EquipZone.LEGS),
+    )
+    filled = loadout.with_zone(EquipZone.LEGS, LEGS)
+    assert filled.preferred == loadout.preferred
+    assert assign_modular(filled).placed == (
+        (DISSOLVER, EquipZone.HEAD),
+        (PLATING, EquipZone.ARMS),
+    )
+
+
+def test_preference_never_decides_what_is_unplaced() -> None:
+    """With too few zones the last in sorted order drops, preferred or not."""
+    loadout = Loadout(
+        head=HEAD,
+        chest=CHEST,
+        arms=ARMS,
+        modular=(PLATING, DISSOLVER),
+        preferred=((EquipZone.LEGS, PLATING),),
+    )
+    assignment = assign_modular(loadout)
+    assert assignment.placed == ((DISSOLVER, EquipZone.LEGS),)
+    assert assignment.unplaced == (PLATING,)
+
+
+def test_preference_not_in_equality() -> None:
+    """Moving a modular item is no loadout change."""
+    plain = Loadout(modular=(PLATING,))
+    moved = Loadout(modular=(PLATING,), preferred=((EquipZone.LEGS, PLATING),))
+    assert plain == moved
+    assert hash(plain) == hash(moved)
+
+
+def test_empty_slot_flags_with_preferred_modular(card_db: CardDatabase) -> None:
+    """The open zones are those no modular item sits in."""
+    loadout = Loadout(
+        chest=CHEST,
+        arms=ARMS,
+        modular=(PLATING,),
+        preferred=((EquipZone.LEGS, PLATING),),
+    )
+    pool = {CHEST: 1, ARMS: 1, PLATING: 1, HEAD: 1, LEGS: 1}
+    (flag,) = empty_slot_flags(loadout, pool, card_db, DORINTHEA)
+    assert flag.subject == "head"
+    assert flag.message == (
+        f"head slot is left empty, but {HEAD} could fill it; "
+        f"{LEGS} could fill legs, moving {PLATING} to head"
+    )
+
+
+@pytest.mark.parametrize(
+    ("hero", "held", "new", "expected"),
+    [
+        (DORINTHEA, [LANTERN, BALL_BREAKER], PARRY_BLADE, [LANTERN, PARRY_BLADE]),
+        (DORINTHEA, [LANTERN, BALL_BREAKER], ANOTHOS, [ANOTHOS]),
+        (DORINTHEA, [ANOTHOS], BALL_BREAKER, [BALL_BREAKER]),
+        (DORINTHEA, [BOW], QUIVER, [BOW, QUIVER]),
+        (DORINTHEA, [BOW, QUIVER], BALL_BREAKER, [BALL_BREAKER, QUIVER]),
+        (DORINTHEA, [BOW, QUIVER], ANOTHOS, [ANOTHOS]),
+        (DORINTHEA, [QUIVER, BALL_BREAKER], BOW, [BOW, QUIVER]),
+        (DORINTHEA, [], BALL_BREAKER, [BALL_BREAKER]),
+        (KAYO, [BALL_BREAKER], LANTERN, [LANTERN]),
+    ],
+)
+def test_hands_after_adding(
+    card_db: CardDatabase,
+    hero: CardKey,
+    held: list[CardKey],
+    new: CardKey,
+    expected: list[CardKey],
+) -> None:
+    """As little as needed gives way, the rightmost first."""
+    hands = hands_after_adding(held, new, card_db, hero)
+    assert hands == tuple(sorted(expected))
+
+
+def test_hands_after_adding_refuses_unusable(card_db: CardDatabase) -> None:
+    """A hero that can't hold the item at all gets an error."""
+    for hero, key in ((BOLFAR, BALL_BREAKER), (KAYO, ANOTHOS)):
+        with pytest.raises(ValueError, match="can't be equipped"):
+            hands_after_adding([], key, card_db, hero)

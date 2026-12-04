@@ -17,6 +17,7 @@ from fab_sideboard_companion.domain.loadout import (
     NeedsChoice,
     derive_default,
     empty_slot_flags,
+    hands_after_adding,
     validate,
 )
 
@@ -160,3 +161,20 @@ def test_derivation_properties(card_db: CardDatabase, data: st.DataObject) -> No
             check_trimmed(result, main, card_db, hero)
         expected_dropped = (stale,) if chosen and stale and stale not in main else ()
         assert result.dropped == expected_dropped
+
+
+@settings(deadline=None)
+@given(data=st.data())
+def test_clicking_hand_items_keeps_the_hands_legal(
+    card_db: CardDatabase, data: st.DataObject
+) -> None:
+    """Whatever is clicked in turn, the hands stay legal and hold the click."""
+    hero = data.draw(st.sampled_from(HEROES))
+    hand = [k for k in loadout_items(card_db) if card_db.get(k).hand_use is not None]
+    held: tuple[CardKey, ...] = ()
+    for key in data.draw(st.lists(st.sampled_from(hand), max_size=6)):
+        if validate(Loadout(hands=(key,)), card_db, hero):
+            continue
+        held = hands_after_adding(held, key, card_db, hero)
+        assert key in held
+        assert not validate(Loadout(hands=held), card_db, hero)

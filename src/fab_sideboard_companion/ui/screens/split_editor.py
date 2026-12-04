@@ -45,7 +45,7 @@ def _reset() -> None:
     state.drop_worn()
 
 
-def _row(row: SplitRow) -> None:
+def _row(row: SplitRow, *, disabled: bool) -> None:
     name, main, to_side, to_main, side, reset = st.columns(
         _ROW_WIDTHS, vertical_alignment="center"
     )
@@ -58,7 +58,7 @@ def _row(row: SplitRow) -> None:
         icon=":material/arrow_forward:",
         key=f"split_side_{key}",
         help="Move one copy to the sideboard",
-        disabled=not row.main,
+        disabled=disabled or not row.main,
         on_click=_move,
         args=(row,),
         kwargs={"to_sideboard": True},
@@ -68,13 +68,13 @@ def _row(row: SplitRow) -> None:
         icon=":material/arrow_back:",
         key=f"split_main_{key}",
         help="Move one copy to main",
-        disabled=not row.side,
+        disabled=disabled or not row.side,
         on_click=_move,
         args=(row,),
         kwargs={"to_sideboard": False},
     )
     side.markdown(f"{row.side}")
-    if row.differs:
+    if row.differs and not disabled:
         reset.button(
             "",
             icon=":material/undo:",
@@ -85,7 +85,7 @@ def _row(row: SplitRow) -> None:
         )
 
 
-def draw(staged: StagedSync, decklist: DeckList) -> None:
+def draw(staged: StagedSync, decklist: DeckList, *, disabled: bool = False) -> None:
     """Draw the counts heading, one row per deck card, the count line and the reset."""
     main, side = services.split_counts(decklist)
     st.markdown(f"#### Main {main} · Sideboard {side}")
@@ -96,11 +96,12 @@ def draw(staged: StagedSync, decklist: DeckList) -> None:
         if text:
             column.caption(label(text))
     for row in services.split_rows(decklist, staged.decklist):
-        _row(row)
+        _row(row, disabled=disabled)
     st.caption(services.count_line(decklist))
     st.button(
         "Reset all rows",
         type="tertiary",
         on_click=_reset,
+        disabled=disabled,
         help="Back to the saved split",
     )

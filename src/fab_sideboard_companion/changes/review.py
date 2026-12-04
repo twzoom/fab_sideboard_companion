@@ -44,9 +44,14 @@ from fab_sideboard_companion.changes.change_log import (
     SyncEntry,
     add_entry,
 )
+from fab_sideboard_companion.changes.deck_edit import edited
 from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.changes.preserve import PreserveInputs, preserve
-from fab_sideboard_companion.changes.sync_confirm import confirm_sync, validate_sync
+from fab_sideboard_companion.changes.sync_confirm import (
+    confirm_sync,
+    save_modular_zones,
+    validate_sync,
+)
 from fab_sideboard_companion.changes.sync_stage import (
     DeckState,
     StagedSync,
@@ -61,6 +66,7 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckListError, DeckZone
 from fab_sideboard_companion.domain.enums import (
     Choice,
+    EquipZone,
     Format,
     PdfSplitMode,
 )
@@ -83,7 +89,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.causes import Cause, ReviewAnalysis
     from fab_sideboard_companion.changes.preserve import PreserveResult
     from fab_sideboard_companion.changes.sync_confirm import SyncResult
-    from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
     from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.domain.rules import Rule
     from fab_sideboard_companion.engine.deck_resolution import DeckInputs
@@ -124,6 +130,7 @@ class StoredBefore(_Stored):
     loadout_choice: tuple[tuple[CardKey, int], ...] | None
     card_db_version: str
     pdf_split_mode: PdfSplitMode
+    modular_zones: tuple[tuple[EquipZone, CardKey], ...] = ()
 
 
 class StoredCard(_Stored):
@@ -146,9 +153,9 @@ class StoredNote(_Stored):
 class PendingStage(_Stored):
     """A staged sync of an existing deck, as stored.
 
-    ``cards`` is the final decklist (the user's corrected split included) and
-    ``loadout_choice`` the final default loadout choice (``None`` keeps the
-    stored one). Everything else of a ``StagedSync`` is rebuilt on opening.
+    ``cards`` is the final decklist (the user's corrected split included),
+    ``loadout_choice`` the final default loadout choice and ``modular_zones``
+    the final modular slots (``None`` keeps the stored ones). Everything else of a ``StagedSync`` is rebuilt on opening.
     """
 
     before: StoredBefore
@@ -164,6 +171,7 @@ class PendingStage(_Stored):
     warnings: tuple[str, ...]
     split_notes: tuple[StoredNote, ...]
     loadout_choice: tuple[tuple[CardKey, int], ...] | None
+    modular_zones: tuple[tuple[EquipZone, CardKey], ...] | None = None
 
 
 def _cards(decklist: DeckList) -> tuple[StoredCard, ...]:
@@ -174,10 +182,9 @@ def _cards(decklist: DeckList) -> tuple[StoredCard, ...]:
     )
 
 
-def _stage_of(
-    staged: StagedSync, final: DeckList, loadout_choice: LoadoutChoice | None
-) -> PendingStage:
+def _stage_of(staged: StagedSync, final: DeckList, answers: Answers) -> PendingStage:
     before = staged.before
+    loadout_choice = answers.loadout_choice
     if before is None:
         msg = "A new deck is never staged for review"
         raise ValueError(msg)
@@ -192,6 +199,7 @@ def _stage_of(
             loadout_choice=before.loadout_choice,
             card_db_version=before.card_db_version,
             pdf_split_mode=before.pdf_split_mode,
+            modular_zones=before.modular_zones,
         ),
         name=staged.name,
         fabrary_name=staged.fabrary_name,
@@ -210,6 +218,7 @@ def _stage_of(
         loadout_choice=(
             None if loadout_choice is None else tuple(sorted(loadout_choice.items()))
         ),
+        modular_zones=answers.modular_zones,
     )
 
 
@@ -227,6 +236,7 @@ def _matches(stage: PendingStage, now: DeckState) -> bool:
         loadout_choice=stored.loadout_choice,
         card_db_version=stored.card_db_version,
         pdf_split_mode=stored.pdf_split_mode,
+        modular_zones=stored.modular_zones,
     )
     actual = replace(now, card_db_version=stored.card_db_version)
     if stage.split_mode is None:  # no PDF: the split mode played no part
@@ -272,7 +282,13 @@ def _staged_of(
         split_mode=stage.split_mode,
         pdf_has_matchups=stage.pdf_has_matchups,
         deck_link=stage.deck_link,
-        loadout=derive_default(decklist.default_loadout, database, decklist.hero, kept),
+        loadout=derive_default(
+            decklist.default_loadout,
+            database,
+            decklist.hero,
+            kept,
+            now.modular_zones,
+        ),
         card_db_version=_version(database),
         newest_deck_id=None,
         left_out=previous.left_out,
@@ -337,13 +353,16 @@ def answer_pick(
     session: Session,
     database: CardDatabase,
     deck_id: int,
-    loadout_choice: LoadoutChoice,
+    answers: Answers,
     *,
     today: dt.date,
 ) -> Applied | Pending:
     """Answer the pending stage's open loadout pick and submit the sync again.
 
-    Then it is applied at once or stays a pending review (``submit_sync``).
+    ``answers`` holds the pick (``loadout_choice``, required) and any other
+    edit made with it: cards moved between main and sideboard (which saves the
+    split mode ``KEEP``) and modular slots. Then the sync is applied at once or
+    stays a pending review (``submit_sync``).
 
     Raises:
         SyncError: no pick is open, or the choice is illegal (nothing is written).
@@ -354,9 +373,19 @@ def answer_pick(
     if staged is None:
         msg = "No default loadout pick is open"
         raise SyncError(msg)
-    validate_sync(session, database, staged, loadout_choice=loadout_choice)
+    if answers.loadout_choice is None:
+        msg = "The open default loadout pick needs a choice"
+        raise SyncError(msg)
+    validate_sync(
+        session,
+        database,
+        staged,
+        decklist=answers.decklist,
+        loadout_choice=answers.loadout_choice,
+    )
+    if answers.decklist is not None:
+        staged = edited(staged, answers.decklist)
     pending.delete_pending(session, load_deck(session, deck_id, "deck"))
-    answers = Answers(loadout_choice=loadout_choice)
     return submit_sync(session, database, staged, answers, today=today)
 
 
@@ -479,6 +508,7 @@ class Review:
     preserved: tuple[PreserveResult, ...]
     cards: CardDatabase
     today: dt.date
+    modular_zones: ModularZones | None = None
 
     def choice_of(self, cause: Cause, plan: PlanKey) -> Choice:
         """Return what the review does with ``cause`` in the matchup ``plan``."""
@@ -496,11 +526,13 @@ class Answers:
     """The user's answers of the sync review (as ``confirm_sync`` takes them).
 
     ``decklist`` is the corrected main/sideboard split, ``loadout_choice`` the
-    default loadout choice; ``None`` leaves each as staged.
+    default loadout choice, ``modular_zones`` the slots of modular equipment
+    (``()`` clears them); ``None`` leaves each as staged.
     """
 
     decklist: DeckList | None = None
     loadout_choice: LoadoutChoice | None = None
+    modular_zones: ModularZones | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -522,7 +554,7 @@ def _inputs(
     database: CardDatabase,
     staged: StagedSync,
     final: DeckList,
-    loadout_choice: LoadoutChoice | None,
+    answers: Answers,
 ) -> tuple[DeckInputs, DeckInputs]:
     """Return the old (stored) and new (staged) inputs of an existing deck."""
     before = staged.before
@@ -532,12 +564,16 @@ def _inputs(
     stored = load_inputs(session, before.deck_id, database)
     # Archived matchups (#33) are nobody's: not reviewed, not rewritten.
     old = replace(stored, matchups=tuple(m for m in stored.matchups if not m.archived))
-    chosen = loadout_choice if loadout_choice is not None else staged.kept_choice
+    chosen = answers.loadout_choice
+    if chosen is None:
+        chosen = staged.kept_choice
+    zones = answers.modular_zones
     new = replace(
         old,
         format=staged.format,
         decklist=final,
         loadout_choice=None if chosen is None else Counter(chosen),
+        modular_zones=staged.kept_zones if zones is None else zones,
         left_out=(),
     )
     return old, new
@@ -579,10 +615,11 @@ def open_review(
         raise LoadoutPickNeededError(msg)
     final = staged.decklist
     choice = None if stage.loadout_choice is None else dict(stage.loadout_choice)
+    answers = Answers(loadout_choice=choice, modular_zones=stage.modular_zones)
     if stage.card_db_version != staged.card_db_version:
-        restaged = _stage_of(staged, final, choice)
+        restaged = _stage_of(staged, final, answers)
         pending.replace_stage(session, deck, restaged.model_dump_json())
-    old, new = _inputs(session, database, staged, final, choice)
+    old, new = _inputs(session, database, staged, final, answers)
     offered = _analysis(old, new, database, today)[1].breaks
     old, new, analysis, report, fixes = with_fixes(
         old, new, database, today, pending.load_fixes(session, deck)
@@ -605,6 +642,7 @@ def open_review(
         preserved,
         database,
         today,
+        stage.modular_zones,
     )
 
 
@@ -676,7 +714,7 @@ def sync_entry(
     final: DeckList,
     database: CardDatabase,
     compared: Compared | None,
-    loadout_choice: LoadoutChoice | None = None,
+    answers: Answers = Answers(),
 ) -> SyncEntry:
     """Return the change-log entry of an applied sync.
 
@@ -688,12 +726,16 @@ def sync_entry(
         *diff(staged.previous or DeckList(final.hero, database), final).human_summary(),
         *staged.deck_changes(),
     ]
+    before, loadout_choice = staged.before, answers.loadout_choice
     if (
-        staged.before is not None
+        before is not None
         and loadout_choice is not None
-        and tuple(sorted(loadout_choice.items())) != staged.before.loadout_choice
+        and tuple(sorted(loadout_choice.items())) != before.loadout_choice
     ):
         changes.append("Default loadout choice changed")
+    zones = answers.modular_zones
+    if before is not None and zones is not None and zones != before.modular_zones:
+        changes.append("Modular slots changed")
     matchups: dict[PlanKey, list[CauseEntry]] = {}
     fixes: tuple[AppliedFix, ...] = ()
     breaks: tuple[RuleBreak, ...] = ()
@@ -772,7 +814,7 @@ def apply_now(
     analysis: ReviewAnalysis | None = None
     report: BreakReport | None = None
     if staged.before is not None and staged.hero_change is None:
-        old, new = _inputs(session, database, staged, final, loadout_choice)
+        old, new = _inputs(session, database, staged, final, answers)
         try:
             analysis, report = _analysis(old, new, database, today)
         except LoadoutChoiceNeededError:
@@ -780,6 +822,7 @@ def apply_now(
     result = confirm_sync(
         session, database, staged, decklist=decklist, loadout_choice=loadout_choice
     )
+    save_modular_zones(session, result.deck_id, answers.modular_zones)
     deck = load_deck(session, result.deck_id, "deck")
     if analysis is not None:
         plans.save_tags(session, deck, analysis.tags)
@@ -792,7 +835,7 @@ def apply_now(
             final,
             database,
             None if analysis is None or report is None else Compared(analysis, report),
-            loadout_choice,
+            answers,
         ),
     )
     return result
@@ -831,7 +874,7 @@ def submit_sync(
     if pending.load_pending(session, deck) is not None:
         msg = f"{deck.name} already has a pending review: apply or discard it first"
         raise ReviewPendingError(msg)
-    old, new = _inputs(session, database, staged, final, loadout_choice)
+    old, new = _inputs(session, database, staged, final, answers)
     if _needs_pick(database, new) and not _needs_pick(database, old):
         needs_review = True
     else:
@@ -841,6 +884,6 @@ def submit_sync(
             needs_review = False
     if not needs_review:
         return Applied(apply_now(session, database, staged, answers, today=today))
-    stage = _stage_of(staged, final, loadout_choice)
+    stage = _stage_of(staged, final, answers)
     pending.save_pending(session, deck, stage.model_dump_json())
     return Pending(before.deck_id)

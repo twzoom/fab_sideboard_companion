@@ -87,7 +87,7 @@ from fab_sideboard_companion.ui.card_update_views import (
 )
 from fab_sideboard_companion.ui.import_box import ImportItem
 from fab_sideboard_companion.ui.markup import label, line_label
-from fab_sideboard_companion.ui.models import DroppedFile, WornState
+from fab_sideboard_companion.ui.models import DroppedFile, ItemChip, WornState
 from fab_sideboard_companion.ui.screens import deck as deck_screen
 from fab_sideboard_companion.ui.screens import drop_box, loadout
 from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
@@ -359,8 +359,7 @@ def test_text_import_with_loadout_pick_resync_and_delete(
         ("Sideboard Cards", "0"),
     ]
     assert "Default loadout" in [s.value for s in app.subheader]
-    app = click_key(app, "deck_edit")
-    assert by_key(app, "deck_edit_save").disabled  # the pick is not answered yet
+    assert not has_key(app, "deck_edit_save")  # nothing changed yet
     app = click_key(answer_loadout(app), "deck_edit_save")
     assert app.success[0].value.startswith("Saved Finalizing Deck")
     # Re-sync the same export: the link matches, nothing changed.
@@ -406,25 +405,36 @@ def test_text_and_pdf_import(pinned_card_db: CardDatabase) -> None:
     assert metrics["Main Cards"] + metrics["Sideboard Cards"] == metrics["Decklist"]
 
 
-def answer_loadout(app: AppTest) -> AppTest:
-    """Answer the editor's Default loadout section until "Save" is enabled.
+def can_save(app: AppTest) -> bool:
+    return has_key(app, "deck_edit_save") and not by_key(app, "deck_edit_save").disabled
 
-    Leaves a pending group empty, else wears a side item (one click at a time).
+
+def answer_loadout(app: AppTest) -> AppTest:
+    """Answer the Deck tab's open loadout pick until "Save" is enabled.
+
+    Leaves a pending group empty, else wears an item (one click at a time).
     """
     for _ in range(20):
-        if not by_key(app, "deck_edit_save").disabled:
+        if can_save(app):
             break
-        buttons = [b for b in app.main.button if b.label == "Leave empty"]
-        buttons = buttons or [b for b in app.main.button if b.label == "Wear"]
+        buttons = [
+            b for b in app.main.button if (b.key or "").startswith("leave_empty")
+        ]
+        buttons = buttons or [
+            b
+            for b in app.main.button
+            if (b.key or "").startswith("eq__")
+            and not b.disabled
+            and b.proto.type != "primary"
+        ]
         buttons[0].click().run()
         assert not app.exception, app.exception
     return app
 
 
 def pick_loadout(app: AppTest) -> AppTest:
-    """Answer the open deck's loadout pick through "Edit deck" and save."""
-    app = answer_loadout(click_key(app, "deck_edit"))
-    return click_key(app, "deck_edit_save")
+    """Answer the open deck's loadout pick on the Deck tab and save."""
+    return click_key(answer_loadout(app), "deck_edit_save")
 
 
 def create_cindra() -> AppTest:
@@ -530,14 +540,12 @@ def test_leave_empty_hands_enables_save(
 ) -> None:
     """Owner decision: a group can be left empty (here: no weapon at all)."""
     arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Teklo Base Head"
-    app = click_key(paste(start(), text_export(arena=arena)), "deck_edit")
-    assert by_key(app, "deck_edit_save").disabled
+    app = paste(start(), text_export(arena=arena))
     app = click(app, "Leave empty")
     app = click_key(app, "deck_edit_save")
     assert app.success[0].value.startswith("Saved Test deck")
-    hands = next(m.value for m in app.markdown if m.value.startswith("**Hands"))
-    assert hands == "**Hands**"
-    assert any(":gray[empty]" in m.value for m in app.markdown)
+    assert worn(app, "Hands") == []
+    assert not has_key(app, "deck_edit_save")
 
 
 def test_deck_page_counts_and_checks(
@@ -649,7 +657,7 @@ def test_open_deck_deleted_elsewhere(
     app.run()
     assert not app.exception, app.exception
     assert app.session_state[state.OPEN_DECK] is None
-    assert state.SIDE_EDITS not in app.session_state
+    assert not edits(app)
     assert "no longer exists" in app.info[0].value
     assert [s.value for s in app.subheader] == ["No deck open"]
     assert app.sidebar.radio(key=state.DECK_RADIO).options == ["Other"]
@@ -700,8 +708,8 @@ def test_cancel_forgets_the_edit(
     app = edit_new_deck(text_export())
     app = click_key(app, sink(app, "side"))
     app = click_key(app, "deck_edit_cancel")
-    assert state.SIDE_EDITS not in app.session_state
-    app = click_key(app, "deck_edit")
+    assert not edits(app)
+    assert not has_key(app, "deck_edit_save")
     assert any(m.value == "#### Main 8 · Sideboard 0" for m in app.markdown)
 
 
@@ -973,53 +981,16 @@ def keys(app: AppTest, label: str) -> list[str]:
     return [b.key for b in app.main.button if b.label == label and b.key]
 
 
-def edit_new_deck(text: str) -> AppTest:
-    """Import ``text`` as a new deck and open "Edit deck"."""
-    return click_key(paste(start(), text), "deck_edit")
+def edits(app: AppTest) -> object:
+    """Return the unsaved split moves (``None`` or empty: none)."""
+    state_ = app.session_state
+    if state.SIDE_EDITS not in state_:
+        return None
+    return state_[state.SIDE_EDITS]
 
 
-def lantern_in_sideboard(text: str) -> AppTest:
-    """Save a deck with the Arcane Lantern in the sideboard; open "Edit deck"."""
-    services.open_library()
-    staged = services.stage_sync(services.parse_inputs(text, None), NEW_DECK)
-    moved = views.with_side(staged.decklist, services.library().cards, 1, {LANTERN: 1})
-    deck_id = services.confirm_sync(staged, decklist=moved).deck_id
-    return click_key(open_deck(deck_id), "deck_edit")
-
-
-def test_edit_shows_loadout_then_split(
-    sample_app: None, text_export: Callable[..., str]
-) -> None:
-    app = edit_new_deck(text_export())
-    shown = subheaders(app)
-    assert shown.index("Default loadout") < shown.index("Main and sideboard")
-    assert by_key(app, "deck_edit_save").disabled  # nothing changed yet
-
-
-def test_edit_wear_and_take_off(
-    sample_app: None, text_export: Callable[..., str]
-) -> None:
-    app = lantern_in_sideboard(text_export(arena=FIT_ARENA))
-    assert keys(app, "Wear") == ["wear_Arcane Lantern_0"]
-    app = click_key(app, "wear_Arcane Lantern_0")
-    assert keys(app, "Wear") == []
-    assert sorted(keys(app, "To sideboard")) == [
-        "take_off_Hands_Arcane Lantern_0",
-        "take_off_Hands_Parry Blade_1",
-    ]
-    app = click_key(app, "take_off_Hands_Arcane Lantern_0")
-    assert keys(app, "Wear") == ["wear_Arcane Lantern_0"]
-    app = click_key(app, "wear_Arcane Lantern_0")
-    app = click_key(app, "deck_edit_save")
-    assert app.success[0].value == "Saved Test deck: a new version."
-    deck_id = int(str(app.session_state[state.OPEN_DECK]))
-    saved = services.deck_view(deck_id)
-    assert saved.split_mode is PdfSplitMode.KEEP
-    assert saved.equipment is not None
-    assert [i.key for i in saved.equipment.rows[0].items] == [LANTERN, PARRY]
-    assert saved.equipment.sideboard == ()
-    equipment = next(z for z in saved.zones if z.label == "Main-deck equipment")
-    assert {line.key for line in equipment.lines} == {LANTERN, PARRY}
+def has_key(app: AppTest, key: str) -> bool:
+    return any(b.key == key for b in app.main.button)
 
 
 def click_key(app: AppTest, key: str) -> AppTest:
@@ -1031,19 +1002,128 @@ def click_key(app: AppTest, key: str) -> AppTest:
     return app
 
 
+def item(app: AppTest, group: str, name: str, copy: int = 0) -> str:
+    """Return the widget key of an item's button in the slot row ``group``."""
+    end = f"__{name}__{copy}"
+    return next(
+        b.key
+        for b in app.main.button
+        if b.key
+        and b.key.startswith("eq__")
+        and b.key.split("__")[2] == group
+        and b.key.endswith(end)
+    )
+
+
+def _slot(app: AppTest, group: str) -> list[tuple[str, bool]]:
+    """Return (item name, highlighted) of the slot row ``group``, as drawn."""
+    found: list[tuple[str, bool]] = []
+    for button in app.main.button:
+        parts = (button.key or "").split("__")
+        if parts[0] == "eq" and parts[2] == group:
+            found.append((parts[4], button.proto.type == "primary"))
+    return found
+
+
+def chips(app: AppTest, group: str) -> list[str]:
+    """Return the item names of the slot row ``group``, as drawn."""
+    return [name for name, _ in _slot(app, group)]
+
+
+def worn(app: AppTest, group: str) -> list[str]:
+    """Return the highlighted item names of the slot row ``group``."""
+    return [name for name, highlighted in _slot(app, group) if highlighted]
+
+
+def wear(app: AppTest, group: str, name: str) -> AppTest:
+    return click_key(app, item(app, group, name))
+
+
+def edit_new_deck(text: str) -> AppTest:
+    """Import ``text`` as a new deck; its Deck tab is the editor."""
+    return paste(start(), text)
+
+
+def lantern_in_sideboard(text: str) -> AppTest:
+    """Save a deck with the Arcane Lantern in the sideboard and open it."""
+    services.open_library()
+    staged = services.stage_sync(services.parse_inputs(text, None), NEW_DECK)
+    moved = views.with_side(staged.decklist, services.library().cards, 1, {LANTERN: 1})
+    return open_deck(services.confirm_sync(staged, decklist=moved).deck_id)
+
+
+def test_deck_tab_shows_loadout_then_split_without_save(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = edit_new_deck(text_export())
+    shown = subheaders(app)
+    assert shown.index("Default loadout") < shown.index("Main and sideboard")
+    assert not has_key(app, "deck_edit")
+    assert not has_key(app, "deck_edit_save")  # nothing changed yet
+    assert not has_key(app, "deck_edit_cancel")
+
+
+def test_one_click_wears_and_takes_off(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = lantern_in_sideboard(text_export(arena=FIT_ARENA))
+    assert chips(app, "Hands") == ["Arcane Lantern", "Parry Blade"]
+    assert worn(app, "Hands") == ["Parry Blade"]
+    app = wear(app, "Hands", "Arcane Lantern")
+    assert worn(app, "Hands") == ["Arcane Lantern", "Parry Blade"]
+    app = wear(app, "Hands", "Arcane Lantern")
+    assert worn(app, "Hands") == ["Parry Blade"]
+    app = wear(app, "Hands", "Arcane Lantern")
+    app = click_key(app, "deck_edit_save")
+    assert app.success[0].value == "Saved Test deck: a new version."
+    deck_id = int(str(app.session_state[state.OPEN_DECK]))
+    saved = services.deck_view(deck_id)
+    assert saved.split_mode is PdfSplitMode.KEEP
+    equipment = next(z for z in saved.zones if z.label == "Main-deck equipment")
+    assert {line.key for line in equipment.lines} == {LANTERN, PARRY}
+    assert worn(app, "Hands") == ["Arcane Lantern", "Parry Blade"]
+
+
+def test_undone_edit_drops_state(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = lantern_in_sideboard(text_export(arena=FIT_ARENA))
+    app = wear(app, "Hands", "Arcane Lantern")
+    assert has_key(app, "deck_edit_save")
+    app = wear(app, "Hands", "Arcane Lantern")
+    assert not has_key(app, "deck_edit_save")
+    assert state.WORN not in app.session_state
+
+
+def test_two_handed_swaps_in_one_click(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = edit_new_deck(text_export(arena="1x Talishar, the Lost Prince"))
+    app = click_key(app, sink(app, "side"))
+    assert worn(app, "Hands") == ["Talishar, the Lost Prince"]
+    app = wear(app, "Hands", "Talishar, the Lost Prince")
+    assert worn(app, "Hands") == []
+
+
 def test_edit_overflow_blocks_until_answered(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Teklo Base Head"
     app = edit_new_deck(text_export(arena=arena))
-    assert by_key(app, "leave_empty_Hands").label == "Leave empty"
+    assert by_key(app, "leave_empty_hands").label == "Leave empty"
+    assert any("leave it empty" in w.value for w in app.warning)
+    assert worn(app, "Hands") == []
+    app = click_key(app, sink(app, "side"))
     assert by_key(app, "deck_edit_save").disabled
     assert any("Pick hands to save." in c.value for c in app.caption)
-    app = click_key(app, "leave_empty_Hands")
+    app = click_key(app, "leave_empty_hands")
     assert not by_key(app, "deck_edit_save").disabled
-    # Wearing a candidate answers it too, and clears "Leave empty".
-    app = click_key(app, "wear_Talishar, the Lost Prince_0")
-    assert keys(app, "Leave empty") == []
+    assert any(c.value == "left empty" for c in app.caption)
+    assert not any("leave it empty" in w.value for w in app.warning)
+    # Wearing a candidate answers it too, and clears "left empty".
+    app = wear(app, "Hands", "Talishar, the Lost Prince")
+    assert not has_key(app, "leave_empty_hands")
+    assert not any(c.value == "left empty" for c in app.caption)
     assert not by_key(app, "deck_edit_save").disabled
 
 
@@ -1051,12 +1131,12 @@ def test_edit_nothing_worn_blocks(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     app = edit_new_deck(text_export(arena="1x Talishar, the Lost Prince"))
-    app = click_key(app, "take_off_Hands_Talishar, the Lost Prince_0")
+    app = wear(app, "Hands", "Talishar, the Lost Prince")
     assert by_key(app, "deck_edit_save").disabled
     assert views.NOTHING_EQUIPPED in [e.value for e in app.error]
-    app = click_key(app, "wear_Talishar, the Lost Prince_0")
+    app = wear(app, "Hands", "Talishar, the Lost Prince")
     assert views.NOTHING_EQUIPPED not in [e.value for e in app.error]
-    assert by_key(app, "deck_edit_save").disabled  # back to the saved loadout
+    assert not has_key(app, "deck_edit_save")  # back to the saved loadout
 
 
 def sink(app: AppTest, action: str) -> str:
@@ -1087,7 +1167,7 @@ def test_split_row_reset_restores_default(
     app = click_key(app, sink(app, "side"))
     app = click_key(app, sink(app, "side"))
     app = click_key(app, sink(app, "reset"))
-    assert app.session_state[state.SIDE_EDITS] == {SINK_RED: 0}
+    assert not edits(app)  # back to the saved split
     assert any(m.value == "#### Main 8 · Sideboard 0" for m in app.markdown)
     assert not any("moved" in m.value for m in app.markdown)
 
@@ -1125,7 +1205,7 @@ def test_split_move_keeps_loadout_and_reset_all_drops_it(
     assert state.WORN in app.session_state
     app = click(app, "Reset all rows")
     assert state.WORN not in app.session_state
-    assert app.session_state[state.SIDE_EDITS] == {}
+    assert not edits(app)
 
 
 def test_no_changes_review_has_no_loadout(
@@ -1154,6 +1234,7 @@ def test_deck_page_order_and_sideboard_equipment(
     app = open_deck(deck_id)
     assert [s.value for s in app.tabs[0].subheader] == [
         "Default loadout",
+        "Main and sideboard",
         "Deck checks",
         "Decklist",
     ]
@@ -1163,91 +1244,97 @@ def test_deck_page_order_and_sideboard_equipment(
         if el.type in {"expander", "subheader", "metric"}
     ]
     assert order[:2] == ["Deck settings", "Default loadout"]
-    reason = f"no free slot: the hands hold {TALISHAR}"
-    assert any(reason in m.value for m in app.markdown)
-    assert not {b.label for b in app.main.button} & {"Wear", "To sideboard"}
+    assert chips(app, "Hands") == ["Parry Blade", "Talishar, the Lost Prince"]
+    assert worn(app, "Hands") == ["Talishar, the Lost Prince"]
+    app = wear(app, "Hands", "Parry Blade")  # a 2H weapon gives way in one click
+    assert worn(app, "Hands") == ["Parry Blade"]
 
 
-def test_pick_row_has_inline_candidate_buttons(
+def test_open_row_takes_one_click_per_item(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Arcane Lantern"
     app = edit_new_deck(text_export(arena=arena))
-    assert any(m.value == ":orange[Pick one]" for m in app.markdown)
-    assert sorted(
-        b.label for b in app.main.button if (b.key or "").startswith("pick_")
-    ) == [
+    assert chips(app, "Hands") == [
         "Arcane Lantern",
         "Parry Blade",
         "Talishar, the Lost Prince",
     ]
-    assert keys(app, "Leave empty") == ["leave_empty_Hands"]
-    assert by_key(app, "deck_edit_save").disabled
-    app = click_key(app, "pick_Hands_Parry Blade")
-    assert keys(app, "Leave empty") == []
+    assert worn(app, "Hands") == []
+    assert has_key(app, "leave_empty_hands")
+    app = wear(app, "Hands", "Parry Blade")
+    assert not has_key(app, "leave_empty_hands")
+    app = wear(app, "Hands", "Arcane Lantern")
+    assert worn(app, "Hands") == ["Arcane Lantern", "Parry Blade"]
+    app = wear(app, "Hands", "Talishar, the Lost Prince")
+    assert worn(app, "Hands") == ["Talishar, the Lost Prince"]
     assert not by_key(app, "deck_edit_save").disabled
-    assert "take_off_Hands_Parry Blade_0" in keys(app, "To sideboard")
 
 
-def test_taken_off_row_offers_candidates(
-    sample_app: None, text_export: Callable[..., str]
-) -> None:
-    app = edit_new_deck(text_export(arena="1x Talishar, the Lost Prince"))
-    app = click_key(app, "take_off_Hands_Talishar, the Lost Prince_0")
-    # The emptied row offers the taken-off item; no "Leave empty" (nothing blocks).
-    assert keys(app, "Talishar, the Lost Prince") == [
-        "pick_Hands_Talishar, the Lost Prince"
-    ]
-    assert keys(app, "Leave empty") == []
-    assert keys(app, "Wear") == ["wear_Talishar, the Lost Prince_0"]
-    app = click_key(app, "pick_Hands_Talishar, the Lost Prince")
-    assert keys(app, "To sideboard") == ["take_off_Hands_Talishar, the Lost Prince_0"]
-    assert by_key(app, "deck_edit_save").disabled  # back to the saved loadout
+MODULAR_ARENA = (
+    "1x Teklo Base Head\n1x Achilles Accelerator\n2x Adaptive Plating\n"
+    "1x Adaptive Dissolver"
+)
+
+
+def dash_export(text: str) -> str:
+    return text.replace(
+        "Hero: Dorinthea Ironsong", "Hero: Dash, Inventor Extraordinaire"
+    )
 
 
 def test_pending_modular_group_is_listed_and_answerable(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     """More modular items than free zones: the group has no row of its own."""
-    arena = (
-        "1x Teklo Base Head\n1x Achilles Accelerator\n2x Adaptive Plating\n"
-        "1x Adaptive Dissolver"
-    )
-    text = text_export(arena=arena).replace(
-        "Hero: Dorinthea Ironsong", "Hero: Dash, Inventor Extraordinaire"
-    )
-    app = edit_new_deck(text)
-    assert keys(app, "Leave empty") == ["leave_empty_modular"]
-    assert by_key(app, "deck_edit_save").disabled
-    assert any("Pick modular equipment to save." in c.value for c in app.caption)
+    app = edit_new_deck(dash_export(text_export(arena=MODULAR_ARENA)))
+    assert has_key(app, "leave_empty_modular")
     app = click_key(app, "leave_empty_modular")
     # Answered, but nothing is worn yet (the contested zone items wait too).
-    assert keys(app, "Leave empty") == []
+    assert not has_key(app, "leave_empty_modular")
     assert views.NOTHING_EQUIPPED in [e.value for e in app.error]
     assert by_key(app, "deck_edit_save").disabled
-    app = click_key(app, "wear_Teklo Base Head_0")
+    app = wear(app, "Head", "Teklo Base Head")
     assert not by_key(app, "deck_edit_save").disabled
 
 
-def test_left_empty_row_keeps_status_and_candidates(
+def test_modular_slot_is_picked_and_saved(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
-    arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Teklo Base Head"
-    app = edit_new_deck(text_export(arena=arena))
-    app = click_key(app, "leave_empty_Hands")
-    assert any(":gray[left empty]" in m.value for m in app.markdown)
-    assert keys(app, "Leave empty") == []
-    assert not any(m.value == ":orange[Pick one]" for m in app.markdown)
-    assert {b.key for b in app.main.button if (b.key or "").startswith("pick_Hands_")}
+    app = edit_new_deck(dash_export(text_export(arena="1x Adaptive Plating")))
+    assert worn(app, "Head") == ["Adaptive Plating"]
+    assert "Adaptive Plating" not in chips(app, "Legs")  # all copies assigned
+    app = wear(app, "Head", "Adaptive Plating")
+    app = wear(app, "Legs", "Adaptive Plating")
+    assert worn(app, "Legs") == ["Adaptive Plating"]
+    assert worn(app, "Head") == []
+    assert "Adaptive Plating" not in chips(app, "Head")  # all copies assigned
+    app = click_key(app, "deck_edit_save")
+    assert app.success[0].value.startswith("Saved Test deck")
+    assert worn(app, "Legs") == ["Adaptive Plating"]
 
 
-def test_pick_label_adds_pitch_for_repeated_names() -> None:
+def test_leaving_the_deck_page_drops_the_edit(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = lantern_in_sideboard(text_export(arena=FIT_ARENA))
+    app = wear(app, "Hands", "Arcane Lantern")
+    app.sidebar.button(key="nickname_open").click().run()
+    assert state.WORN not in app.session_state
+    app = click_key(app, "nick_back")
+    assert not has_key(app, "deck_edit_save")
+    assert worn(app, "Hands") == ["Parry Blade"]
+
+
+def test_chip_label_adds_pitch_for_repeated_names() -> None:
     red = CardKey("Sink Below", Pitch.RED)
     blue = CardKey("Sink Below", Pitch.BLUE)
     other = CardKey("Parry Blade")
     keys_ = [red, blue, other]
-    assert loadout._pick_label(red, keys_) == "Sink Below (red)"
-    assert loadout._pick_label(other, keys_) == "Parry Blade"
+    chip = ItemChip(red, "", worn=False)
+    assert loadout._chip_label(chip, keys_) == "Sink Below (red)"
+    chip = ItemChip(other, "", worn=False, note="2H", left=2)
+    assert loadout._chip_label(chip, keys_) == "Parry Blade (2H) · 2 left"
 
 
 # --- Review: Deck settings, split mode, Import log (#63) -------------------------------
@@ -1545,7 +1632,7 @@ def test_about_this_import(sample_app: None, text_export: Callable[..., str]) ->
     assert [t.value for t in app.title] == ["Test deck"]
     shown = " ".join(m.value for m in app.markdown)
     assert "**About this import**" in shown
-    assert 'Use "Edit deck" to mark the sideboard.' in shown
+    assert "Mark the sideboard on the Deck tab." in shown
     assert any(e.label.startswith("Import log") for e in app.expander)
     app = click_key(app, "ai_dismiss")
     assert state.IMPORT_NOTES not in app.session_state
@@ -5456,29 +5543,28 @@ def test_open_slot_waits_on_the_deck_tab(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     app, deck_id = pending_pick_app(text_export)
-    keys_ = {b.key for b in app.main.button}
-    assert "cr_open" not in keys_
-    assert by_key(app, "deck_edit").disabled
+    assert not has_key(app, "cr_open")
+    assert any("until you save" in w.value for w in app.warning)
     assert by_key(app, "cr_pick_save").disabled
-    assert keys(app, "Wear") == []
-    app = click_key(app, "pick_hands_Parry Blade")
+    app = wear(app, "Hands", "Parry Blade")
+    assert not any("until you save" in w.value for w in app.warning)
     app = click_key(app, "cr_pick_save")
     assert app.success[0].value == "Loadout picked: Test deck is up to date."
     assert not services.deck_view(deck_id).review_pending
-    assert not by_key(app, "deck_edit").disabled
+    assert not has_key(app, "cr_pick_save")
+    assert worn(app, "Hands") == ["Parry Blade"]
 
 
 def test_discarded_pick_leaves_no_state(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     app, deck_id = pending_pick_app(text_export)
-    app = click_key(app, "pick_hands_Parry Blade")
+    app = wear(app, "Hands", "Parry Blade")
     app = click_key(app, "cr_pick_discard")
     app = click_key(app, "cr_discard_yes")
     assert not services.deck_view(deck_id).review_pending
     assert state.WORN not in app.session_state
-    app = click_key(app, "deck_edit")
-    assert "take_off_Hands_Arcane Lantern_0" in keys(app, "To sideboard")
+    assert worn(app, "Hands") == ["Arcane Lantern", "Parry Blade"]
 
 
 def test_stale_pending_pick_leads_to_the_review_page(
@@ -5528,7 +5614,8 @@ def test_edit_is_stale_when_the_deck_changed(
     app = click_key(app, "deck_edit_save")
     assert app.error
     app = click_key(app, "deck_edit_cancel")
-    assert state.DECK_EDIT not in app.session_state
+    assert not edits(app)
+    assert not has_key(app, "deck_edit_save")
 
 
 def test_new_deck_failure_page(
@@ -5554,10 +5641,9 @@ def test_pick_takes_a_second_item_of_the_group(
     app.sidebar.button[0].click().run()
     arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Arcane Lantern"
     app = click(paste(app, text_export(arena=arena)), "Confirm sync")
-    app = click_key(app, "pick_hands_Parry Blade")
-    assert keys(app, "Arcane Lantern") == ["pick_hands_Arcane Lantern"]
-    app = click_key(app, "pick_hands_Arcane Lantern")
-    assert "pick_hands_Parry Blade" not in {b.key for b in app.main.button}
+    app = wear(app, "Hands", "Parry Blade")
+    app = wear(app, "Hands", "Arcane Lantern")
+    assert worn(app, "Hands") == ["Arcane Lantern", "Parry Blade"]
     click_key(app, "cr_pick_save")
     assert stored_choice(deck_id) == Counter({PARRY: 1, LANTERN: 1})
 
@@ -5609,25 +5695,26 @@ def test_edit_lists_and_drops_left_out_cards(
         "library",
         lambda: services.Library(get_engine(services.db_path()), fewer),
     )
-    app = click_key(open_deck(deck_id), "deck_edit")
+    app = open_deck(deck_id)
     assert any("will be dropped on save" in w.value for w in app.warning)
     app = click_key(app, "deck_edit_save")
     assert app.success[0].value == "Saved Test deck: a new version."
     assert not any("will be dropped" in w.value for w in app.warning)
 
 
-def test_a_pending_change_closes_an_open_editor(
+def test_a_pending_change_drops_unsaved_edits(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     deck_id = saved_deck(text_export(arena=FIT_ARENA))
-    app = click_key(open_deck(deck_id), "deck_edit")
+    app = open_deck(deck_id)
+    app = click_key(app, sink(app, "side"))
     parsed = services.parse_inputs(text_export(arena=OVERFLOW_ARENA), None)
     services.confirm_sync(services.stage_sync(parsed, SyncTarget(deck_id)))
     app.run()
     assert not app.exception, app.exception
-    assert state.DECK_EDIT not in app.session_state
-    assert "deck_edit_save" not in {b.key for b in app.main.button}
-    assert "cr_pick_save" in {b.key for b in app.main.button}
+    assert not edits(app)
+    assert not has_key(app, "deck_edit_save")
+    assert has_key(app, "cr_pick_save")
 
 
 def test_about_this_import_stays_after_the_matchup_import(
@@ -5763,3 +5850,51 @@ def test_save_new_rule_of_a_matchup_deleted_elsewhere(
     assert state.OPEN_MATCHUP not in app.session_state
     with get_session(get_engine(services.db_path())) as session:
         assert plans.list_rules(session, repo.get_deck(session, deck_id)) == ()
+
+
+def test_pending_review_disables_the_editor(sample_app: None, db: CardDatabase) -> None:
+    services.open_library()
+    with get_session(get_engine(services.db_path())) as session:
+        deck_id = three_plans(session, db)
+        submit_moved(session, db, deck_id)
+    app = open_deck(deck_id)
+    assert any("Apply or discard it before editing" in i.value for i in app.info)
+    editors = [
+        b for b in app.main.button if (b.key or "").startswith(("eq__", "split_"))
+    ]
+    assert editors
+    assert all(b.disabled for b in editors)
+    assert not has_key(app, "deck_edit_save")
+
+
+def test_a_refused_save_error_goes_with_the_undone_edit(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = edit_new_deck(text_export())
+    app = click_key(app, sink(app, "side"))
+    deck_id = int(str(app.session_state[state.OPEN_DECK]))
+    with get_session(get_engine(services.db_path())) as session:
+        repo.set_loadout_choice(session, repo.get_deck(session, deck_id), {TALISHAR: 1})
+        session.commit()
+    shown = len(app.error)  # deck checks
+    app = click_key(app, "deck_edit_save")
+    assert len(app.error) == shown + 1
+    app = click_key(app, sink(app, "main"))
+    assert not has_key(app, "deck_edit_save")
+    assert len(app.error) == shown
+
+
+def test_a_matchup_pdf_in_deck_settings_drops_the_edit(
+    sample_app: None,
+    db: CardDatabase,
+    monkeypatch: pytest.MonkeyPatch,
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    app = open_deck(sideboard_deck(db))
+    app = click_key(app, sink(app, "side"))
+    assert edits(app)
+    drop_in_settings(monkeypatch, pdf_with(matchup_block("Bravo", *SWAP)))
+    app.run()
+    assert not app.exception, app.exception
+    assert app.session_state[state.PAGE] == state.Page.MATCHUP_IMPORT
+    assert not edits(app)

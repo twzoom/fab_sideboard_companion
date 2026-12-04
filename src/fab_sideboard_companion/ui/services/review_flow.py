@@ -34,13 +34,14 @@ if TYPE_CHECKING:
         FixKind,
         Format,
     )
-    from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
     from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.ui.models import (
         ChoiceNeeded,
         ConflictView,
         EquipmentView,
         ImportNotes,
+        ItemChip,
         LoadoutAnswer,
         LoadoutView,
         Metric,
@@ -97,17 +98,26 @@ def stage_edit(deck_id: int) -> StagedSync:
         return deck_edit.stage_edit(session, _cards(), deck_id)
 
 
-def save_edit(
-    staged: StagedSync, decklist: DeckList, choice: LoadoutChoice | None
-) -> Confirmed:
+def _new_zones(staged: StagedSync, answer: LoadoutAnswer) -> ModularZones | None:
+    """Return the modular slots to write (``None``: as stored)."""
+    return None if answer.zones == staged.kept_zones else answer.zones
+
+
+def save_edit(staged: StagedSync, answer: LoadoutAnswer) -> Confirmed:
     """Save an edit like a sync (``confirm_sync``).
 
     Raises:
         StaleSyncError, ReviewPendingError, SyncError: see ``confirm_sync``.
 
     """
+    decklist = answer.decklist
     corrected = None if decklist == staged.decklist else decklist
-    return confirm_sync(deck_edit.edited(staged, decklist), corrected, choice)
+    return confirm_sync(
+        deck_edit.edited(staged, decklist),
+        corrected,
+        answer.choice,
+        _new_zones(staged, answer),
+    )
 
 
 def pending_pick(deck_id: int) -> StagedSync | None:
@@ -122,15 +132,17 @@ def pending_pick(deck_id: int) -> StagedSync | None:
             return None
 
 
-def answer_pick(deck_id: int, choice: LoadoutChoice) -> Confirmed:
-    """Answer the open pick and submit the pending sync again; commit.
+def answer_pick(deck_id: int, staged: StagedSync, answer: LoadoutAnswer) -> Confirmed:
+    """Answer the open pick of ``staged`` with the edits and submit it again; commit.
 
     Raises:
         SyncError: no pick is open, the choice is illegal, or the stage is stale.
 
     """
     with _session() as session:
-        outcome = review.answer_pick(session, _cards(), deck_id, choice, today=today())
+        decklist = None if answer.decklist == staged.decklist else answer.decklist
+        answers = review.Answers(decklist, answer.choice, _new_zones(staged, answer))
+        outcome = review.answer_pick(session, _cards(), deck_id, answers, today=today())
         name = repo.get_deck(session, deck_id).name
         session.commit()
     if isinstance(outcome, review.Pending):
@@ -176,19 +188,23 @@ def format_name(deck_format: Format) -> str:
     return format_title(deck_format)
 
 
-def initial_worn(decklist: DeckList, kept_choice: LoadoutChoice | None) -> WornState:
-    """Return what is worn at the start of the review (``views.initial_worn``)."""
-    return views.initial_worn(decklist, _cards(), kept_choice)
+def initial_worn(
+    decklist: DeckList,
+    kept_choice: LoadoutChoice | None,
+    kept_zones: ModularZones = (),
+) -> WornState:
+    """Return what is worn at the start of an edit (``views.initial_worn``)."""
+    return views.initial_worn(decklist, _cards(), kept_choice, kept_zones)
 
 
-def wear(state: WornState, key: CardKey, decklist: DeckList) -> WornState:
-    """Return ``state`` with one more copy of ``key`` worn (``views.wear``)."""
-    return views.wear(state, key, decklist, _cards())
+def toggle(state: WornState, row: str, chip: ItemChip, decklist: DeckList) -> WornState:
+    """Return ``state`` after a click on an item (``views.toggle``)."""
+    return views.toggle(state, row, chip, decklist, _cards())
 
 
-def take_off(state: WornState, key: CardKey) -> WornState:
-    """Return ``state`` with one copy of ``key`` taken off (``views.take_off``)."""
-    return views.take_off(state, key)
+def same_worn(first: WornState, second: WornState) -> bool:
+    """Whether two worn states show the same loadout (``views.same_worn``)."""
+    return views.same_worn(first, second, _cards())
 
 
 def leave_empty(state: WornState, subject: str) -> WornState:

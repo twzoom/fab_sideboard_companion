@@ -49,6 +49,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import Format, TurnOrder
+    from fab_sideboard_companion.domain.loadout import ModularZones
     from fab_sideboard_companion.domain.matchup import Matchup
     from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
     from fab_sideboard_companion.domain.rules import Rule, RulePair
@@ -86,6 +87,8 @@ class DeckInputs:
     matchups: tuple[Matchup, ...]
     """Resolved in this order."""
     pair_acks: frozenset[RulePair]
+    modular_zones: ModularZones = ()
+    """The saved slots of modular equipment (a placement preference)."""
     left_out: tuple[Flag, ...] = ()
     """The Errors of the cards the decklist leaves out."""
     pitch_warning: PitchWarningSettings = DEFAULT_PITCH_WARNING
@@ -163,7 +166,11 @@ def sync_tags(tags: DeckTags, decklist: DeckList, cards: CardDatabase) -> DeckTa
 def _prepare(inputs: DeckInputs, cards: CardDatabase) -> _Prepared:
     decklist = inputs.decklist
     derived = derive_default(
-        decklist.default_loadout, cards, decklist.hero, inputs.loadout_choice
+        decklist.default_loadout,
+        cards,
+        decklist.hero,
+        inputs.loadout_choice,
+        inputs.modular_zones,
     )
     if isinstance(derived, NeedsChoice):
         msg = (

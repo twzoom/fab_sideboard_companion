@@ -1,5 +1,6 @@
 """Tests for editing a saved deck's split and loadout (#127)."""
 
+import json
 from collections import Counter
 from datetime import date
 from typing import TYPE_CHECKING
@@ -20,10 +21,15 @@ from fab_sideboard_companion.changes.review_apply import apply_review
 from fab_sideboard_companion.changes.sync_stage import StaleSyncError
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import PdfSplitMode
+from fab_sideboard_companion.domain.enums import EquipZone, PdfSplitMode
 from fab_sideboard_companion.domain.matchup import Matchup
-from fab_sideboard_companion.store import plans, repo
-from fab_sideboard_companion.store.models import decode_choice
+from fab_sideboard_companion.domain.rules import HeroScope, Rule, ZoneChange
+from fab_sideboard_companion.store import pending, plans, repo
+from fab_sideboard_companion.store.models import (
+    decode_choice,
+    decode_modular_zones,
+)
+from fab_sideboard_companion.store.resolution import resolve_all
 from tests.changes.test_sync import (
     BLOOD,
     DORINTHEA,
@@ -159,3 +165,123 @@ def test_an_edit_drops_cards_the_card_data_lacks(
     assert isinstance(outcome, Applied)
     assert outcome.result.version_added
     assert not stage_edit(session, without, deck_id).left_out
+
+
+PLATING = CardKey("Adaptive Plating")
+DISSOLVER = CardKey("Adaptive Dissolver")
+HEAD = CardKey("Teklo Base Head")
+LEGS = ((EquipZone.LEGS, PLATING),)
+ARMS = ((EquipZone.ARMS, PLATING),)
+RULE = "00000000-0000-4000-8000-0000000000c1"
+
+
+def modular_deck(session: Session, db: CardDatabase) -> int:
+    """Save a deck with two modular items and a matchup whose rule fills a zone."""
+    decklist = DeckList(
+        DORINTHEA,
+        db,
+        main={SINK: 3, STEELBLADE: 2, BLOOD: 2, HALA: 1},
+        default_loadout={PLATING: 1, DISSOLVER: 1},
+        side_equipment={HEAD: 1},
+    )
+    deck_id = make_deck(session, db, "Modular", decklist=decklist)
+    deck = repo.get_deck(session, deck_id)
+    repo.update_deck(session, deck, card_db_version=VERSION)
+    gravy = CardKey(GRAVY.name)
+    rule = Rule(
+        id=RULE,
+        scope=HeroScope(hero=gravy),
+        actions=(ZoneChange(zone=EquipZone.HEAD, item=HEAD),),
+        priority=0,
+    )
+    plans.save_rule(session, deck, rule)
+    plans.create_matchup(session, deck, Matchup(hero=gravy))
+    session.commit()
+    return deck_id
+
+
+def stored_zones(session: Session, deck_id: int) -> object:
+    return decode_modular_zones(repo.get_deck(session, deck_id).default_modular_zones)
+
+
+def test_zone_only_save_applies_at_once(session: Session, db: CardDatabase) -> None:
+    deck_id = modular_deck(session, db)
+    staged = stage_edit(session, db, deck_id)
+    outcome = submit_sync(session, db, staged, Answers(modular_zones=LEGS), today=TODAY)
+    assert isinstance(outcome, Applied)
+    assert not outcome.result.version_added
+    assert stored_zones(session, deck_id) == LEGS
+    (entry,) = read_log(session, repo.get_deck(session, deck_id))
+    assert "Modular slots changed" in entry.entry.changes  # type: ignore[union-attr]
+    again = stage_edit(session, db, deck_id)
+    assert again.kept_zones == LEGS
+
+
+def configs(session: Session, deck_id: int, db: CardDatabase) -> list[object]:
+    results = resolve_all(session, deck_id, db, today=TODAY)
+    assert results
+    return [r.resolved.config for r in results if r.resolved is not None]
+
+
+def test_zone_swap_changes_no_matchup(session: Session, db: CardDatabase) -> None:
+    """Swapping two modular items reviews nothing, also beside a zone rule."""
+    deck_id = modular_deck(session, db)
+    before = configs(session, deck_id, db)
+    assert len(before) == 1
+    for zones in (
+        ((EquipZone.ARMS, PLATING), (EquipZone.LEGS, DISSOLVER)),
+        ((EquipZone.ARMS, DISSOLVER), (EquipZone.LEGS, PLATING)),
+    ):
+        staged = stage_edit(session, db, deck_id)
+        outcome = submit_sync(
+            session, db, staged, Answers(modular_zones=zones), today=TODAY
+        )
+        assert isinstance(outcome, Applied)
+        assert configs(session, deck_id, db) == before
+
+
+def pending_with_zones(session: Session, db: CardDatabase) -> tuple[int, DeckList]:
+    deck_id = saved_deck(session, db, matchup=True)
+    staged = stage_edit(session, db, deck_id)
+    final = moved(db, staged.decklist)
+    answers = Answers(decklist=final, modular_zones=LEGS)
+    outcome = submit_sync(session, db, edited(staged, final), answers, today=TODAY)
+    assert isinstance(outcome, Pending)
+    session.commit()
+    return deck_id, final
+
+
+def test_zones_stored_after_apply_review(session: Session, db: CardDatabase) -> None:
+    deck_id, _ = pending_with_zones(session, db)
+    assert stored_zones(session, deck_id) == ()
+    apply_review(session, db, deck_id, today=TODAY)
+    assert stored_zones(session, deck_id) == LEGS
+
+
+def test_zones_survive_pending_review(session: Session, db: CardDatabase) -> None:
+    """New card data re-stages the pending change with its slots."""
+    deck_id, _ = pending_with_zones(session, db)
+    newer = CardDatabase({card.key: card for card in db}, version="newer")
+    repo.set_card_db_version(session, repo.get_deck(session, deck_id), "newer")
+    session.commit()
+    assert open_review(session, newer, deck_id, today=TODAY).modular_zones == LEGS
+    apply_review(session, newer, deck_id, today=TODAY)
+    assert stored_zones(session, deck_id) == LEGS
+
+
+def test_old_pending_stage_without_zones(session: Session, db: CardDatabase) -> None:
+    deck_id, _ = pending_with_zones(session, db)
+    deck = repo.get_deck(session, deck_id)
+    raw = json.loads(pending.load_pending(session, deck) or "")
+    del raw["modular_zones"], raw["before"]["modular_zones"]
+    pending.replace_stage(session, deck, json.dumps(raw))
+    assert open_review(session, db, deck_id, today=TODAY).modular_zones is None
+
+
+def test_zone_stale_check(session: Session, db: CardDatabase) -> None:
+    deck_id = saved_deck(session, db)
+    staged = stage_edit(session, db, deck_id)
+    repo.set_modular_zones(session, repo.get_deck(session, deck_id), LEGS)
+    session.commit()
+    with pytest.raises(StaleSyncError):
+        submit_sync(session, db, staged, Answers(modular_zones=ARMS), today=TODAY)

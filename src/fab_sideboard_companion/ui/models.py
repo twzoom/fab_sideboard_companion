@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import Format, PdfSplitMode
     from fab_sideboard_companion.domain.flags import Flag
+    from fab_sideboard_companion.domain.loadout import ModularZones
 
 type Counts = dict[CardKey, int]
 
@@ -197,13 +198,18 @@ class WornState:
     ``worn`` counts the worn copies per key (like a ``LoadoutChoice``);
     ``pending`` the contested groups of an overflowing main equipment (each
     must be answered: a worn candidate, or its subject in ``left_empty``).
-    Treat it as immutable: ``views.wear``, ``take_off`` and ``leave_empty``
-    return new states.
+    ``zones`` are the slots the modular copies show in (``Loadout.preferred``);
+    ``chosen`` are those the user clicked (or saved): only they come off when
+    another item takes the slot, other copies move to a free one.
+    Treat it as immutable: ``views.toggle`` and ``leave_empty`` return new
+    states.
     """
 
     worn: Counts
     left_empty: frozenset[str] = frozenset()
     pending: tuple[ConflictView, ...] = ()
+    zones: ModularZones = ()
+    chosen: ModularZones = ()
 
 
 @dataclass(frozen=True)
@@ -214,13 +220,15 @@ class LoadoutAnswer:
     ``choice`` the default-loadout choice to save (``None``: keep nothing
     stored, or the main equipment's own default). ``missing`` titles the
     unanswered groups, ``problems`` (key ``"loadout"``) what else blocks
-    Confirm. Confirm is allowed when ``ready``.
+    Confirm. ``zones`` are the modular slots to save (``()``: the automatic
+    placement). Confirm is allowed when ``ready``.
     """
 
     decklist: DeckList
     choice: Counts | None = None
     missing: tuple[str, ...] = ()
     problems: Mapping[str, str] = field(default_factory=dict)
+    zones: ModularZones = ()
 
     @property
     def ready(self) -> bool:
@@ -229,39 +237,50 @@ class LoadoutAnswer:
 
 
 @dataclass(frozen=True)
-class SlotRow:
-    """One slot row of the equipment list (Hands, Head, Chest, Arms, Legs).
+class ItemChip:
+    """One clickable item of a slot row.
 
-    ``items`` are the worn items (a 2H weapon carries the "2H" note);
-    ``empty_note`` says what could fill an empty row ("A or B could fill
-    it."); ``pick`` holds the candidates of a pending, unanswered group;
-    ``options`` the sideboard equipment that can be worn into an empty row
-    (not pending).
+    ``copy`` numbers the chips of one key in a row (only the Hands row has
+    one per copy). ``reason`` says why an unworn item can't be worn (a worn
+    one can always be taken off). ``left`` counts the unassigned copies of a
+    modular item of which the deck holds several (0: no count shown).
+    ``waits`` is the subject of the unanswered pending group the item is a
+    candidate of ("" for none).
     """
 
-    group: str
+    key: CardKey
     icon: str
-    items: tuple[LoadoutLine, ...] = ()
-    empty_note: str = ""
-    pick: tuple[CardKey, ...] = ()
-    options: tuple[CardKey, ...] = ()
+    worn: bool
+    copy: int = 0
+    note: str = ""
+    reason: str = ""
+    left: int = 0
+    waits: str = ""
 
 
 @dataclass(frozen=True)
-class SideEntry:
-    """One sideboard equipment copy: ``reason`` says why it can't be worn."""
+class SlotRow:
+    """One slot row of the loadout (Hands, Head, Chest, Arms, Legs).
 
-    key: CardKey
-    reason: str = ""
-    can_wear: bool = True
+    ``chips`` are every item that can go there, alphabetically. ``pending``
+    marks a row holding candidates of an unanswered group; ``leave_empty`` is
+    the subject its "Leave empty" button answers ("" without one) and
+    ``left_empty`` says it was answered that way.
+    """
+
+    group: str
+    chips: tuple[ItemChip, ...] = ()
+    pending: bool = False
+    leave_empty: str = ""
+    left_empty: bool = False
 
 
 @dataclass(frozen=True)
 class EquipmentView:
-    """The Default loadout section: slot rows and the sideboard equipment."""
+    """The Default loadout section: slot rows and the unanswered groups."""
 
     rows: tuple[SlotRow, ...]
-    sideboard: tuple[SideEntry, ...]
+    open_groups: tuple[ConflictView, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -284,7 +303,6 @@ class DeckView:
     flags: tuple[Flag, ...] = ()
     zones: tuple[ZoneList, ...] = ()
     loadout: LoadoutView | ChoiceNeeded | None = None
-    equipment: EquipmentView | None = None
     problem: str | None = None
     """Set when the last version can't be read with the current card data."""
     review_pending: bool = False

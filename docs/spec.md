@@ -72,14 +72,29 @@ matchup's configuration is chosen from the main deck plus the sideboard.
 
 **Where the default loadout comes from.** Equipment and weapons in the main deck form the default loadout; those in the
 sideboard are sideboard equipment, and so are main-deck equipment and weapons that aren't in the default loadout, such
-as spare copies. "Edit deck" on the deck page is the only equipment control: the hands are one "Hands" row (a
-two-handed weapon, or up to two one-handed items, plus a quiver beside a bow), every equipment card and weapon of the
-deck is listed, and you move items between the slot rows and "Sideboard equipment" ("Wear" when it fits, otherwise the
-reason). Wearing a sideboard item moves one copy to the main deck; an item that stays in main but is taken off remains
-there as a spare. If the main deck holds more than the slots allow, the contested groups start empty and each must be
-worn or left empty (for the hands: no weapon or off-hand), as long as something stays equipped. An open pick never
-holds up an import or a sync (see Deck import & sync). The worn set is stored as the deck's default-loadout choice
-when it differs from what the main equipment gives by itself.
+as spare copies.
+
+**Editing the loadout.** The Deck tab is the only equipment control and is always editable. One row each for Hands,
+Head, Chest, Arms and Legs lists every equipment card and weapon of the deck that can go there, alphabetically, with
+its icon (Hands: one entry per copy; the zone rows: one per card); worn items are highlighted. One click wears an item,
+another click takes it off. In a zone row a click swaps whatever the slot holds. The hands take a two-handed weapon, or
+up to two one-handed items, plus a quiver beside a bow; wearing an item removes only as much as needed, the rightmost
+worn item first. An item the hero can't use is greyed out and says why. Wearing a sideboard item moves one copy to the
+main deck; an item that stays in main but is taken off remains there as a spare. If the main deck holds more than the
+slots allow, the contested groups start empty and each must be worn or left empty (for the hands: no weapon or
+off-hand), as long as something stays equipped; a warning names them until then. An open pick never holds up an import
+or a sync (see Deck import & sync). The worn set is stored as the deck's default-loadout choice when it differs from
+what the main equipment gives by itself.
+
+Clicking another item over a Modular copy you put in a slot takes that copy off; an automatically placed copy moves
+to a free slot instead, and comes off only when none is free.
+
+**Zone-less Modular equipment** is offered in all four zone rows, once per card, with the number of unassigned copies
+when the deck holds several; once every copy is assigned the card is only shown in the rows holding one. The chosen
+slots are stored with the deck when they differ from the automatic placement (free slots in head, chest, arms, legs
+order, copies in name order). They only decide where copies go: when a matchup leaves too few free slots, the copy
+dropped is still the last in name order, and a stored slot that is taken is ignored. The deck page and matchup pages
+show the slots; the PDF prints none.
 
 **Main-deck size is free.** Players build mains under 60 (add when siding), at exactly 60 (swap) or over 60 (trim when
 siding), so the main deck itself is never size-checked; only resolved matchup decks are.
@@ -245,10 +260,11 @@ only way in, for new decks and syncs alike (see Import target).
    decklist then becomes a new deck version. A sync that leaves a default-loadout slot open is not held up: it is
    stored as "Review pending" until you pick on the Deck tab. Matchups are never re-imported: a re-dropped PDF's
    matchups serve only the split inference.
-3. **Editing a saved deck.** "Edit deck" on the Deck tab changes the default loadout and moves cards between main and
-   sideboard. Save works like a sync (a new version; matchups that change are reviewed first); moving a card sets the
-   PDF split mode to *keep*. Cards that left the card data are listed and dropped by Save. It is disabled while a
-   review is pending.
+3. **Editing a saved deck.** The Deck tab's default loadout and "Main and sideboard" are always editable. "Save" and
+   "Cancel" appear after the first change; undoing it or leaving the page drops it. Save works like a sync (a new
+   version; matchups that change are reviewed first; a Save that only moves a Modular card to another slot needs no
+   review, though it can reopen an acknowledged empty-slot warning); moving a card sets the PDF split mode to *keep*.
+   Cards that left the card data are listed and dropped by Save. Editing is disabled while a review is pending.
 4. **Change log.** Each approved sync records what changed (cards added, cut, moved between main and side, count
    changes), which matchups were affected with the choice taken for each cause, the fixes applied and the breaks left
    open. A card-database update (applied at once) adds an entry to every deck it moves. A pending review is stored per
@@ -319,7 +335,7 @@ sideboard side ("6 deck cards + 7 equipment cards + 1 Demi-Hero", the Demi-Hero 
 Sideboard = Decklist. The split editor shows the same labels and captions. These are display counts
 only: the format checks (match deck sizes) are unchanged. Deck checks are information only until matchups (acknowledging
 is M2); the section, and each of its Errors / Warnings / Info groups, is hidden when it has nothing to say. The default
-loadout sits under the header, Deck settings and "Edit deck", lists the hands first ("(2H)" for a two-handed weapon), and each
+loadout sits under the header and Deck settings, lists the hands first ("(2H)" for a two-handed weapon), and each
 equipment card and weapon, there and in the decklist, gets a small one-color icon (game-icons.net, credited in the
 sidebar) taken from its card data: one per equipment type (head, chest, arms, legs, off-hand, quiver, perched
 companion, zone-less Modular, empty hands, unknown) and one per weapon subtype.
@@ -529,8 +545,10 @@ just checked in tests. Freezing writes concrete rules, which is a deliberate com
 the suggestion engine offers to fold frozen rules back into tag rules where a pattern fits.
 
 **Open loadout picks.** When a sync or an edit leaves a default-loadout slot open (and the saved deck needed no pick),
-it is stored as pending without a review. The Deck tab offers the open slots' candidates and "Leave empty" (no card
-moves); after the pick, matchups that change go to Follow or Preserve, otherwise it applies at once. A saved deck that
+it is stored as pending without a review. The Deck tab's editor then shows the pending decklist with a warning naming
+the open slots; everything is editable, and "Save" (once every group is worn or left empty) applies the sync and the
+edits together. "Discard sync" drops it. After Save, matchups that change go to Follow or Preserve, otherwise it applies
+at once. A saved deck that
 already needs a pick has nothing to compare against, so a sync of it applies at once.
 
 **Additions**

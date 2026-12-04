@@ -460,7 +460,7 @@ def test_the_stage_holds_only_deck_data(session: Session, db: CardDatabase) -> N
     assert set(PendingStage.model_fields) == {
         "before", "name", "fabrary_name", "format", "hero", "cards", "split_mode",
         "pdf_has_matchups", "deck_link", "card_db_version", "warnings", "split_notes",
-        "loadout_choice",
+        "loadout_choice", "modular_zones",
     }  # fmt: skip
     deck_id = saved_deck(session, db)
     submit_moved(session, db, deck_id)

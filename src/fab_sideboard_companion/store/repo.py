@@ -54,7 +54,9 @@ from fab_sideboard_companion.store.models import (
     DeckVersion,
     DeckVersionCard,
     decklist_from_rows,
+    decode_modular_zones,
     encode_choice,
+    encode_modular_zones,
     version_cards,
 )
 
@@ -66,7 +68,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, TurnOrder
-    from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
 
 
 PITCH_DISPLAY_SETTING = "pitch_display"
@@ -410,6 +412,21 @@ def delete_deck(session: Session, deck: Deck) -> None:
     session.flush()
 
 
+def set_modular_zones(session: Session, deck: Deck, zones: ModularZones) -> None:
+    """Store the slots chosen for modular equipment (empty clears); flush.
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet.
+
+    """
+    check_session(session, deck)
+    flushed_id(deck)
+    deck.default_modular_zones = encode_modular_zones(zones)
+    touch_deck(deck)
+    session.add(deck)
+    session.flush()
+
+
 def set_loadout_choice(
     session: Session, deck: Deck, choice: LoadoutChoice | None
 ) -> None:
@@ -551,6 +568,8 @@ class StoredDeckList:
 
     decklist: DeckList
     left_out: tuple[LeftOutCard, ...] = ()
+    modular_zones: ModularZones = ()
+    """The deck's saved modular slots (entries for gone cards match nothing)."""
 
     def loadout_choice(
         self, stored: Counter[CardKey] | None
@@ -618,7 +637,11 @@ def load_latest(session: Session, deck: Deck, card_db: CardDatabase) -> StoredDe
     left_out = tuple(card for card in found if card is not None)
     gone = {(card.zone, card.key) for card in left_out}
     kept = [row for row in rows if _place_of(row) not in gone]
-    return StoredDeckList(decklist_from_rows(deck.hero_key, kept, card_db), left_out)
+    return StoredDeckList(
+        decklist_from_rows(deck.hero_key, kept, card_db),
+        left_out,
+        decode_modular_zones(deck.default_modular_zones),
+    )
 
 
 def left_out_flags(

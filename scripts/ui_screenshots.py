@@ -70,8 +70,8 @@ SETTLE_SECONDS = 0.5
 """How long the app must stay idle to count as settled."""
 POLL_MILLISECONDS = 100
 RESIZE_ATTEMPTS = 3
-LOADOUT_ROWS = ("Hands", "Head", "Chest", "Arms", "Legs", "modular")
-"""The names in the editor's loadout keys (``ui/screens/loadout.py``)."""
+LOADOUT_ROWS = ("hands", "head", "chest", "arms", "legs", "modular")
+"""The pending groups in the loadout's button keys (``ui/screens/loadout.py``)."""
 NO_IMPORT_BOX = "open the import box first"
 NO_FORMAT = (
     "the app asks for the new deck's format: give the step a 'format' field with "
@@ -161,8 +161,8 @@ class Target:
 
 
 BANNER_TARGET = Target("text", TEST_DB_BANNER, exact=False)
-PICK_NEEDED = Target("text", "Pick your", exact=False)
-"""The saved deck's caption while its default loadout needs a pick."""
+PICK_NEEDED = Target("text", "need the pick", exact=False)
+"""The saved deck's warning while its default loadout needs a pick."""
 
 
 class _Step(BaseModel):
@@ -912,7 +912,7 @@ def _resolve_loadout(driver: Driver, url: str, timeout: float) -> None:
         pending = Target("key", f"leave_empty_{row}")
         if not driver.is_visible(pending):
             continue
-        candidates = Target("key_prefix", f"pick_{row}_")
+        candidates = Target("key_prefix", f"eq__{row}__")
         for nth in range(driver.count(candidates)):
             _press(driver, url, timeout, candidates, nth)
             if not driver.is_visible(pending):
@@ -922,8 +922,7 @@ def _resolve_loadout(driver: Driver, url: str, timeout: float) -> None:
 
 
 def _pick_loadout(driver: Driver, url: str, timeout: float) -> None:
-    """Answer the new deck's open loadout pick through "Edit deck" and save."""
-    _press(driver, url, timeout, Target("key", "deck_edit"))
+    """Answer the new deck's open loadout pick on its Deck tab and save."""
     _resolve_loadout(driver, url, timeout)
     save = Target("key", "deck_edit_save")
     if not driver.is_enabled(save):

@@ -475,7 +475,9 @@ def test_confirm_saves_worn_set(
     assert base.side_equipment == Counter({BALL: 1})
     state = services.initial_worn(base, staged.kept_choice)
     assert state.worn == {PARRY: 1}
-    state = services.wear(state, BALL, base)
+    hands = services.equipment_view(base, state).rows[0]
+    ball = next(c for c in hands.chips if c.key == BALL)
+    state = services.toggle(state, hands.group, ball, base)
     answer = services.loadout_answer(base, state, staged.kept_choice)
     assert answer.ready
     assert answer.decklist.default_loadout == Counter({PARRY: 1, BALL: 1})
@@ -492,23 +494,23 @@ def test_confirm_saves_worn_set(
     assert {line.key for line in equipment.lines} == {PARRY, BALL}
 
 
-def test_deck_view_equipment(
+def test_saved_deck_loadout_rows(
     library: services.Library, text_export: Callable[..., str]
 ) -> None:
-    """The saved deck's equipment list: worn rows, side equipment, stale choice."""
+    """The saved deck's rows: worn and side chips; a stale choice waits."""
     text = text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade")
     staged = services.stage_sync(services.parse_inputs(text, None), NEW_DECK)
     edited = views.with_side(staged.decklist, library.cards, 1, {PARRY: 1})
     deck_id = services.confirm_sync(staged, decklist=edited).deck_id
-    equipment = services.deck_view(deck_id).equipment
-    assert equipment is not None
-    hands = equipment.rows[0]
-    assert [i.key for i in hands.items] == [TALISHAR]
-    (entry,) = equipment.sideboard
-    assert entry.key == PARRY
-    assert entry.reason == f"no free slot: the hands hold {TALISHAR}"
+    saved = services.stage_edit(deck_id)
+    state = services.initial_worn(saved.decklist, saved.kept_choice)
+    hands = services.equipment_view(saved.decklist, state).rows[0]
+    assert [(c.key, c.worn) for c in hands.chips] == [
+        (PARRY, False),
+        (TALISHAR, True),
+    ]
     # Main equipment that overflows with a saved choice naming a card no longer
-    # in it: the choice is stale, the contested items wait under the sideboard.
+    # in it: the choice is stale and the contested items wait for a click.
     text = text_export(
         name="Stale", arena="1x Talishar, the Lost Prince\n1x Parry Blade"
     )
@@ -521,10 +523,11 @@ def test_deck_view_equipment(
     stale = services.deck_view(deck_id)
     assert isinstance(stale.loadout, ChoiceNeeded)
     assert stale.loadout.stale
-    assert stale.equipment is not None
-    assert stale.equipment.rows[0].items == ()
-    assert stale.equipment.rows[0].pick == (PARRY, TALISHAR)
-    assert [e.key for e in stale.equipment.sideboard] == [PARRY, TALISHAR]
+    saved = services.stage_edit(deck_id)
+    state = services.initial_worn(saved.decklist, saved.kept_choice)
+    hands = services.equipment_view(saved.decklist, state).rows[0]
+    assert hands.pending
+    assert not any(c.worn for c in hands.chips)
 
 
 # --- Startup -----------------------------------------------------------------------
@@ -2191,7 +2194,6 @@ def test_deck_view_shows_a_missing_card_as_an_error(
     )
     assert view.zones != whole.zones
     assert view.loadout is not None
-    assert view.equipment is not None
 
 
 def test_tags_and_matchups_tabs_work_with_a_missing_card(

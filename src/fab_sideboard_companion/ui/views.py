@@ -47,6 +47,7 @@ from fab_sideboard_companion.ui.models import (
     ConflictView,
     EquipmentPick,
     EquipmentView,
+    ImportNotes,
     LoadoutAnswer,
     LoadoutLine,
     LoadoutView,
@@ -64,16 +65,18 @@ from fab_sideboard_companion.ui.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
     from datetime import datetime, tzinfo
 
     from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.changes.diff import DecklistDiff
     from fab_sideboard_companion.changes.matchup_import import (
         HeroAnswer,
         MatchupImportResult,
         SkippedMatchup,
         StagedMatchupImport,
     )
+    from fab_sideboard_companion.changes.sync_stage import StagedSync
     from fab_sideboard_companion.changes.sync_target import TargetOption
     from fab_sideboard_companion.domain.cards import Card, CardKey
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
@@ -156,6 +159,62 @@ def count_line(decklist: DeckList) -> str:
     return (
         f"{main.label}: {main.value} ({main.caption}) · "
         f"{side.label}: {side.value} ({side.caption}) · {total.label}: {total.value}"
+    )
+
+
+def split_differences(saved: DeckList, fabrary: DeckList) -> tuple[str, ...]:
+    """Return one line per card whose copies two splits of one decklist place apart."""
+    totals = [
+        (pair_totals(deck, 0) + pair_totals(deck, 1), deck.main + deck.default_loadout)
+        for deck in (saved, fabrary)
+    ]
+    lines: list[str] = []
+    for key in sorted(set(totals[0][0]) | set(totals[1][0])):
+        places = [(main[key], total[key] - main[key]) for total, main in totals]
+        if places[0] != places[1]:
+            (main_now, side), (other_main, other_side) = places
+            lines.append(
+                f"{key}: saved {main_now} main, {side} side · "
+                f"Fabrary {other_main} main, {other_side} side"
+            )
+    return tuple(lines)
+
+
+def option_caption(changes: DecklistDiff) -> str:
+    """Return what a split option changes against the approved decklist."""
+    groups = (
+        ("added", len(changes.added)),
+        ("cut", len(changes.cut)),
+        ("moved", len(changes.moves)),
+        ("count changes", len(changes.count_changed)),
+        ("other zone changes", len(changes.rezoned)),
+    )
+    parts = [f"{size} {name}" for name, size in groups if size]
+    if not parts:
+        return "No changes to the decklist"
+    return f"Decklist: {', '.join(parts)}"
+
+
+def import_notes(deck_id: int, staged: StagedSync, log: Sequence[str]) -> ImportNotes:
+    """Return the "About this import" box of the deck ``staged`` created."""
+    counts = staged.copy_counts
+    copied = None
+    if counts is not None:
+        copied = (
+            f"Plan copied from {staged.copy_source_name or ''}. Role tags: "
+            f"{counts.role_tags}, rules: {counts.rules}, matchups: {counts.matchups}, "
+            f"opponent tags: {counts.opponent_tags}. Matchups from the PDF fill only "
+            "the heroes the copy lacks. Some warnings about rules must be "
+            "acknowledged again."
+        )
+    return ImportNotes(
+        deck_id,
+        staged.split_label,
+        None if staged.pdf_has_matchups else 'Use "Edit deck" to mark the sideboard.',
+        tuple(note.message for note in staged.split_notes),
+        staged.warnings,
+        copied,
+        tuple(log),
     )
 
 

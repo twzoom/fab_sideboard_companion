@@ -17,7 +17,7 @@ from fab_sideboard_companion.changes.sync_target import DeckChoice, SyncTarget
 from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, PitchDisplay
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.importers import ParsedExports
-from fab_sideboard_companion.ui.models import WornState
+from fab_sideboard_companion.ui.models import ImportNotes, WornState
 from fab_sideboard_companion.ui.rule_views import EditorState
 
 if TYPE_CHECKING:
@@ -227,6 +227,12 @@ CHOSEN_TARGET = "chosen_target"
 SPLIT_CHOICE = "split_choice"
 """The PDF split mode picked in the review (a ``PdfSplitMode``); saved only on confirm."""
 
+DECK_EDIT = "deck_edit_stage"
+"""The deck page's edit in progress (a ``StagedSync`` from ``services.stage_edit``)."""
+DECK_EDIT_ERROR = "deck_edit_error"
+IMPORT_NOTES = "import_notes"
+"""The ``ImportNotes`` of a newly created deck, until dismissed or another opens."""
+
 FORMAT_STEP = "format_step"
 """Set when the target page asks only for a new deck's format (nothing to sync into)."""
 FORMAT_CHOICE = "format_choice"
@@ -283,6 +289,8 @@ _FLOW_KEYS = (
     REVIEW_STALE,
     SIDE_EDITS,
     WORN,
+    DECK_EDIT,
+    DECK_EDIT_ERROR,
     CHOSEN_TARGET,
     SPLIT_CHOICE,
     FORMAT_STEP,
@@ -343,6 +351,10 @@ def open_deck_id() -> int | None:
 def open_deck(deck_id: int | None) -> None:
     """Open ``deck_id`` (``None``: no deck open) and show it."""
     put(OPEN_DECK, deck_id)
+    drop_deck_edit()
+    notes = import_notes()
+    if notes is not None and notes.deck_id != deck_id:
+        drop_import_notes()
     put(RENAMING, None)
     drop_import_box()
     for key in _TAG_KEYS:
@@ -688,6 +700,27 @@ def worn() -> WornState | None:
 def drop_worn() -> None:
     """Forget the worn state: the loadout section starts from the split again."""
     st.session_state.pop(WORN, None)
+
+
+def deck_edit() -> StagedSync | None:
+    """Return the deck page's edit in progress."""
+    return _typed(DECK_EDIT, StagedSync)
+
+
+def drop_deck_edit() -> None:
+    """Forget the deck page's edit or loadout pick: stage, moves and worn state."""
+    for key in (DECK_EDIT, DECK_EDIT_ERROR, SIDE_EDITS, WORN, REVIEW_ERROR):
+        st.session_state.pop(key, None)
+
+
+def import_notes() -> ImportNotes | None:
+    """Return the "About this import" box of the last created deck."""
+    return _typed(IMPORT_NOTES, ImportNotes)
+
+
+def drop_import_notes() -> None:
+    """Forget the "About this import" box."""
+    st.session_state.pop(IMPORT_NOTES, None)
 
 
 def dots_on() -> bool:

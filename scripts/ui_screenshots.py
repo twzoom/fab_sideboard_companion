@@ -71,7 +71,7 @@ SETTLE_SECONDS = 0.5
 POLL_MILLISECONDS = 100
 RESIZE_ATTEMPTS = 3
 LOADOUT_ROWS = ("Hands", "Head", "Chest", "Arms", "Legs", "modular")
-"""The names in the review's loadout keys (``ui/screens/loadout.py``)."""
+"""The names in the editor's loadout keys (``ui/screens/loadout.py``)."""
 NO_IMPORT_BOX = "open the import box first"
 NO_FORMAT = (
     "the app asks for the new deck's format: give the step a 'format' field with "
@@ -161,6 +161,8 @@ class Target:
 
 
 BANNER_TARGET = Target("text", TEST_DB_BANNER, exact=False)
+PICK_NEEDED = Target("text", "Pick your", exact=False)
+"""The saved deck's caption while its default loadout needs a pick."""
 
 
 class _Step(BaseModel):
@@ -919,6 +921,18 @@ def _resolve_loadout(driver: Driver, url: str, timeout: float) -> None:
             raise _alert_failure(driver, f"no candidate of {row} can be worn")
 
 
+def _pick_loadout(driver: Driver, url: str, timeout: float) -> None:
+    """Answer the new deck's open loadout pick through "Edit deck" and save."""
+    _press(driver, url, timeout, Target("key", "deck_edit"))
+    _resolve_loadout(driver, url, timeout)
+    save = Target("key", "deck_edit_save")
+    if not driver.is_enabled(save):
+        raise _alert_failure(driver, "'Save' is disabled")
+    _press(driver, url, timeout, save)
+    if driver.is_visible(save):
+        raise _alert_failure(driver, "the loadout pick was not saved")
+
+
 def _import_fixture(
     step: ImportFixtureStep, driver: Driver, url: str, timeout: float
 ) -> None:
@@ -933,19 +947,15 @@ def _import_fixture(
     if not driver.is_enabled(run):
         raise _alert_failure(driver, "'Import' is disabled")
     _press(driver, url, timeout, run)
-    create = Target("button", "Create deck")
-    if not driver.is_visible(create):
+    deck = Target("tab", "Matchups")
+    if not driver.is_visible(deck):
         _take_new_deck(driver, url, timeout, step.format)
-    if not driver.is_visible(create):
-        raise _alert_failure(driver, "the review of a new deck did not appear")
-    _resolve_loadout(driver, url, timeout)
-    if driver.visible_alert_text() or not driver.is_enabled(create):
-        raise _alert_failure(driver, "'Create deck' is disabled")
-    _press(driver, url, timeout, create)
     try:
-        driver.wait_for(Target("tab", "Matchups"), timeout)
+        driver.wait_for(deck, timeout)
     except DriverError as error:
         raise _alert_failure(driver, f"no deck page: {error}") from error
+    if driver.is_visible(PICK_NEEDED):
+        _pick_loadout(driver, url, timeout)
 
 
 def _act(step: Step, driver: Driver, url: str, timeout: float) -> None:

@@ -17,8 +17,10 @@ Rules (spec "Deck import & sync", owner decisions 2026-11-13):
   with a PDF follows the deck's ``pdf_split_mode``: ``INFER`` infers it again
   from the matchups (they serve only that) unless the decklist registration pdf has none (then the
   saved split carries over, like ``KEEP``, and the review says why), ``KEEP``
-  carries it over like a card list txt sync; a new deck infers unless the review chose ``KEEP`` (a decklist registration pdf without
-  matchups: everything in main). The review shows the diff against the
+  carries it over like a card list txt sync. When the two give different
+  decklists, the stage holds the other one too (``other_split``) and the review
+  asks. A new deck infers (a decklist registration pdf without matchups:
+  everything in main) and is saved as ``KEEP``. The review shows the diff against the
   last approved version; of the importer's split notes only ``UNUSED_SIDEBOARD`` and
   ``SIZE_MISMATCH`` are kept (the diff repeats the others; ``KEEP`` gives
   none of the two, the matchups don't judge a kept split).
@@ -176,6 +178,14 @@ class LinkChange:
 
 
 @dataclass(frozen=True)
+class SplitOption:
+    """The decklist a sync gives with the other PDF split mode."""
+
+    mode: PdfSplitMode
+    decklist: DeckList
+
+
+@dataclass(frozen=True)
 class StagedSync:
     """A staged sync for the review; nothing is saved until ``confirm_sync``.
 
@@ -190,13 +200,15 @@ class StagedSync:
     ``KEPT_SPLIT_NOTES``; ``warnings`` are the import's. ``split_mode`` is how
     a sync with a PDF set the split and what ``confirm_sync`` saves: the
     review's choice, else the target deck's ``pdf_split_mode`` (``INFER`` for
-    a new deck; a new ``KEEP`` deck starts from the inferred split), ``None`` without a PDF (see ``split_label``; an
+    a new deck, which ``confirm_sync`` saves as ``KEEP``), ``None`` without a PDF (see ``split_label``; an
     existing ``INFER`` deck keeps its split when the decklist registration pdf has no matchups);
+    ``other_split`` is what the other mode would give, only when it is another
+    decklist (an existing deck and a PDF with matchups);
     ``pdf_has_matchups`` whether that PDF has any (False without a PDF).
     ``deck_link`` is the
     export's link. ``loadout`` is ``derive_default`` of the new main
     equipment with ``kept_choice``: a ``NeedsChoice`` means the user must pick
-    a default loadout (``confirm_sync``'s ``loadout_choice``).
+    a default loadout, now or later on the deck page.
     ``card_db_version`` is the version of the card data the decklist was
     built with; ``newest_deck_id`` the highest deck id when staged (a new
     deck's stage is stale once a newer deck exists). ``left_out`` are the
@@ -229,6 +241,7 @@ class StagedSync:
     copy_from: int | None = None
     copy_source_name: str | None = None
     copy_counts: PlanCopy | None = None
+    other_split: SplitOption | None = None
 
     @property
     def is_new(self) -> bool:
@@ -244,18 +257,10 @@ class StagedSync:
             return "Split: everything in main (a card list txt doesn't mark sideboard cards)"
         if self.before is not None:
             return self._existing_pdf_label()
-        base = (
-            "Split: inferred from Fabrary's matchups"
-            if self.pdf_has_matchups
-            else "Split: the decklist registration pdf has no matchups, everything in main"
-        )
-        if self.split_mode is PdfSplitMode.KEEP:
-            return base + ", yours to change"
         if self.pdf_has_matchups:
-            return base
+            return "Split: inferred from Fabrary's matchups"
         return (
-            base
-            + "; choose Keep my saved split in Deck settings to mark sideboard cards"
+            "Split: the decklist registration pdf has no matchups, everything in main"
         )
 
     def _existing_pdf_label(self) -> str:
@@ -269,8 +274,8 @@ class StagedSync:
     def is_empty(self) -> bool:
         """Return whether an existing deck's sync changes nothing to review.
 
-        No decklist, deck-fact or link change and no loadout to pick: the UI
-        can say "No changes" (still showing split notes and warnings).
+        No decklist, deck-fact or link change: the UI can say "No changes"
+        (still showing split notes and warnings) unless ``other_split`` is set.
         Confirming it still records the card data version (no new version
         is added).
         """
@@ -279,7 +284,6 @@ class StagedSync:
             and not self.left_out
             and self.diff.is_empty
             and not self.deck_changes()
-            and isinstance(self.loadout, DerivedLoadout)
         )
 
     @property
@@ -317,15 +321,14 @@ class StagedSync:
     def split_mode_change(self) -> PdfSplitMode | None:
         """Return the PDF split mode to save, or ``None`` when it stays.
 
-        Set when the review chose a mode other than the deck's stored one (a
-        new deck's is ``INFER``).
+        Set when the review of an existing deck chose a mode other than the
+        stored one (a new deck is always saved as ``KEEP``).
         """
-        if self.split_mode is None:
+        if self.split_mode is None or self.before is None:
             return None
-        stored = (
-            PdfSplitMode.INFER if self.before is None else self.before.pdf_split_mode
-        )
-        return None if self.split_mode is stored else self.split_mode
+        if self.split_mode is self.before.pdf_split_mode:
+            return None
+        return self.split_mode
 
     @property
     def link_change(self) -> LinkChange | None:
@@ -380,7 +383,7 @@ class StagedSync:
                 )
             elif self.before is not None:
                 lines.append(f"Fabrary link set to {link.link}")
-        if self.before is not None and self.split_mode_change is not None:
+        if self.split_mode_change is not None:
             lines.append(
                 f"PDF split mode changed to {SPLIT_MODE_TITLES[self.split_mode_change]}"
             )
@@ -424,11 +427,9 @@ def stage_sync(
     split carries over). With a PDF the deck's ``pdf_split_mode`` decides:
     ``INFER`` infers the split again from the matchups (a PDF without matchups
     carries the last approved split over instead), ``KEEP`` carries the
-    last approved split over as a card list txt sync does. A new deck infers
-    unless the review chose ``KEEP`` (then it builds the same inferred split and
-    only the saved mode differs). ``split_mode`` is the review's choice: with a
-    PDF it replaces the deck's stored mode (saved on confirm), without one it
-    is ignored.
+    last approved split over as a card list txt sync does. A new deck infers.
+    ``split_mode`` is the review's choice: with a PDF it replaces an existing
+    deck's stored mode (saved on confirm), else it is ignored.
 
     The format is the card list txt's. From a decklist registration pdf alone an
     existing deck keeps its format, and a new deck takes ``parsed.format``; when
@@ -520,19 +521,14 @@ def _stage(
     source = _copy_source(session, parsed, before, options.copy_from)
     staged_mode: PdfSplitMode | None = None
     if parsed.pdf is not None:
-        if split_mode is not None:
-            staged_mode = split_mode
+        if before is None:
+            staged_mode = PdfSplitMode.INFER
         else:
-            staged_mode = (
-                PdfSplitMode.INFER if before is None else before.pdf_split_mode
-            )
+            staged_mode = split_mode or before.pdf_split_mode
+    has_matchups = parsed.pdf is not None and bool(parsed.pdf.matchups)
     keep_split = before is not None and (
         staged_mode is PdfSplitMode.KEEP
-        or (
-            staged_mode is PdfSplitMode.INFER
-            and parsed.pdf is not None
-            and not parsed.pdf.matchups
-        )
+        or (staged_mode is PdfSplitMode.INFER and not has_matchups)
     )
     deck_format = _deck_format(parsed, before, options.fmt)
     open_choice = before is None and parsed.format is None
@@ -564,7 +560,7 @@ def _stage(
         ),
         warnings=imported.warnings,
         split_mode=staged_mode,
-        pdf_has_matchups=parsed.pdf is not None and bool(parsed.pdf.matchups),
+        pdf_has_matchups=has_matchups,
         deck_link=link,
         loadout=derive_default(
             decklist.default_loadout,
@@ -579,7 +575,31 @@ def _stage(
         copy_from=None if source is None else options.copy_from,
         copy_source_name=None if source is None else source.name,
         copy_counts=None if source is None else count_plan(session, source),
+        other_split=(
+            _other_split(database, parsed, previous, decklist, keep_split=keep_split)
+            if before is not None and has_matchups
+            else None
+        ),
     )
+
+
+def _other_split(
+    database: CardDatabase,
+    parsed: ParsedExports,
+    previous: DeckList | None,
+    decklist: DeckList,
+    *,
+    keep_split: bool,
+) -> SplitOption | None:
+    """Return what the other PDF split mode gives when it is another decklist.
+
+    For an existing deck's sync with a PDF that has matchups; ``decklist`` was
+    built with ``keep_split`` (the format plays no part in the cards).
+    """
+    other = build_deck(database, parsed, previous, keep_split=not keep_split).decklist
+    if other == decklist:
+        return None
+    return SplitOption(PdfSplitMode.INFER if keep_split else PdfSplitMode.KEEP, other)
 
 
 def _copy_source(

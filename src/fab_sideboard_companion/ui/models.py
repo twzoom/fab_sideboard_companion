@@ -327,6 +327,21 @@ class Confirmed:
     """The sync was stored as a pending review, nothing of the deck changed."""
 
 
+@dataclass(frozen=True)
+class ImportNotes:
+    """The deck page's "About this import" box of a newly created deck."""
+
+    deck_id: int
+    split_line: str
+    hint: str | None
+    """How to mark the sideboard, when the exports give no split."""
+    split_notes: tuple[str, ...]
+    warnings: tuple[str, ...]
+    copied: str | None
+    log: tuple[str, ...]
+    """Every card of the export, as the import log lists it."""
+
+
 # --- Matchup import (#18) -------------------------------------------------------
 
 

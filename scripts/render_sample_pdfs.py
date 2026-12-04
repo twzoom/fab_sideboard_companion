@@ -37,6 +37,7 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import (
     EquipZone,
     FlagLevel,
+    PdfSplitMode,
     Pitch,
     PitchDisplay,
     TurnOrder,
@@ -269,7 +270,10 @@ def import_deck(session: Session, cards: CardDatabase) -> int:
     deck_id = confirm_sync(session, cards, staged, loadout_choice=dict(choice)).deck_id
     session.commit()
     pdf = parse_exports(cards, pdf=DECK_PDF)
-    confirm_sync(session, cards, stage_sync(session, cards, pdf, SyncTarget(deck_id)))
+    synced = stage_sync(
+        session, cards, pdf, SyncTarget(deck_id), split_mode=PdfSplitMode.INFER
+    )
+    confirm_sync(session, cards, synced)
     session.commit()
     return deck_id
 

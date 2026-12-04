@@ -16,6 +16,9 @@ from fab_sideboard_companion.cards.overrides import (
 from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.changes.matchup_import import (
     HeroAnswer,
+    HeroQuestion,
+    LeftOut,
+    LeftOutHero,
     confirm_matchup_import,
     stage_matchup_import,
 )
@@ -945,6 +948,25 @@ def test_listed_heroes_left_out_and_shared_picks(
     assert set(view.warnings) == {1, 2}
     assert "picked for 2 names" in view.warnings[1]
     assert not view.can_import
+
+
+def test_left_out_lines_name_each_reason() -> None:
+    question = HeroQuestion(
+        0,
+        "Zed, Nope, Bravo and Gravy",
+        left_out=(
+            LeftOutHero("Zed", LeftOut.SHARED),
+            LeftOutHero("Nope, Nowhere", LeftOut.ILLEGAL),
+            LeftOutHero("Bravo — Wide", LeftOut.TAKEN),
+            LeftOutHero("Gravy", LeftOut.READY, "Gravy Bones"),
+        ),
+    )
+    assert views.left_out_lines(question) == (
+        "Zed: several heroes have this name",
+        "Nope, Nowhere: not legal in this format",
+        "Bravo — Wide: the deck already has this plan",
+        "Gravy: filled by the name “Gravy Bones”",
+    )
 
 
 def test_equipment_question_blocks_until_picked(

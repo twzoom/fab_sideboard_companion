@@ -370,7 +370,10 @@ def _suggest_list(
         start = joiners.end()
     if len(mentions) < _SMALLEST_LIST:
         return None
-    listed = tuple(dict.fromkeys(mentions))
+    once: dict[tuple[CardKey | None, ListProblem | None, str], ListedHero] = {}
+    for item in mentions:  # "arakni and Arakni" is one hero
+        once.setdefault((item.hero, item.problem, loose_name(item.text)), item)
+    listed = tuple(once.values())
     kind, custom = _plan_of(_without_joiners(name[end:]))
     picked = tuple(item.hero for item in listed if item.hero is not None)
     return PlanGuess(picked, kind, custom, listed)

@@ -787,3 +787,8 @@ def test_the_issue_example_on_real_cards(pdf_card_db: CardDatabase) -> None:
     assert [key.name.split(",")[0] for key in guess.heroes] == ["Cindra"]
     assert [item.problem for item in guess.listed] == [ListProblem.ILLEGAL, None]
     assert (guess.kind, guess.name) == (PlanKind.CUSTOM, "Draconic")
+
+
+def test_a_shared_name_listed_twice_is_named_once() -> None:
+    guess = suggest_plan("arakni and Arakni", HEROES, HEROES)
+    assert guess.listed == (ListedHero("arakni", problem=ListProblem.SHARED),)

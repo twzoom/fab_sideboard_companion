@@ -1,8 +1,8 @@
 # UI check: screenshots of the app
 
-`scripts/ui_screenshots.py` drives a running app with a headless browser and saves screenshots, so an agent can
-compare a screen with its mockup (the `pr_creation` skill's agent check). It runs a JSON step file written for the
-change at hand; a new screen needs no code change.
+`scripts/ui_screenshots.py` drives a running app with a headless browser and saves screenshots, so an agent can compare
+a screen with its mockup (the `pr_creation` skill's agent check and `.claude/workflow.md`). It runs a JSON step file
+written for the change at hand; a new screen needs no code change.
 
 ## Setup
 

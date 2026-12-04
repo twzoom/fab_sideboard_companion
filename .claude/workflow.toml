@@ -48,6 +48,9 @@ env = { FAB_REQUIRE_CARD_DATA = "1" }
     "tests/hooks/test_pr_flow_ship.py",
     "tests/scripts/test_check.py",
 ]
+".claude/workflow.md" = ["tests/hooks/test_workflow_text.py"]
+".claude/skills/" = ["tests/hooks/test_workflow_text.py"]
+".claude/agents/" = ["tests/hooks/test_workflow_text.py"]
 
 [visible]
 paths = [

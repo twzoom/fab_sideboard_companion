@@ -94,4 +94,6 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   and the choices). `build_deck(..., fmt=)` passes the format on.
 - Tests that only read a parsed fixture PDF use the session `pdf_export(path)` fixture (`tests/importers/conftest.py`, one
   parse per file, frozen result); tests of the read paths (path, bytes, file) call `parse_pdf_export` themselves.
-- `suggest_plan(name, heroes)` (#41) prefills hero and plan from a matchup name; it guesses only and never raises.
+- `suggest_plan(name, heroes, every)` (#41, #136) prefills heroes and plan from a matchup name; it guesses only and
+  never raises. `listed` is set only for 2+ heroes (`every`, all hero cards, names the non-legal ones there; "The"
+  alone is never one); a one-hero name looks at `heroes` only.

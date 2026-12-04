@@ -539,7 +539,9 @@ def cmd_review(root: Path, number: int) -> str:
     ]  # fmt: skip
     flags = 0
     if sys.platform == "win32":
-        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        # A hidden console the whole tree shares: with DETACHED_PROCESS `uv` has none,
+        # and Windows opens a visible one for each console program it starts.
+        flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
     with record.with_suffix(".log").open("wb") as log:
         process = subprocess.Popen(
             command,

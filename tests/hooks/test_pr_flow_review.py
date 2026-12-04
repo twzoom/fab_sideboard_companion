@@ -97,6 +97,35 @@ def test_review_starts_app_on_test_db_and_prints_link(
     assert record == {"pid": PID, "port": PORT}
 
 
+@pytest.mark.usefixtures("root", "started")
+@pytest.mark.parametrize(
+    ("platform", "expected"), [("win32", 0x0800_0200), ("linux", 0)]
+)
+def test_review_starts_app_without_a_window(
+    platform: str,
+    expected: int,
+    monkeypatch: pytest.MonkeyPatch,
+    run_cmd: Callable[..., tuple[int, str]],
+) -> None:
+    flags: list[object] = []
+
+    def popen(_args: list[str], **kwargs: object) -> FakeProcess:
+        flags.append(kwargs["creationflags"])
+        return FakeProcess()
+
+    monkeypatch.setattr(pr_flow.subprocess, "Popen", popen)
+    monkeypatch.setattr(pr_flow.sys, "platform", platform)
+    # The constants exist on Windows only.
+    for name, value in (
+        ("CREATE_NO_WINDOW", 0x0800_0000),
+        ("CREATE_NEW_PROCESS_GROUP", 0x0000_0200),
+    ):
+        monkeypatch.setattr(pr_flow.subprocess, name, value, raising=False)
+    code, _message = run_cmd("review", "7")
+    assert code == 0
+    assert flags == [expected]
+
+
 def test_review_restarts_a_running_app(
     root: Path,
     monkeypatch: pytest.MonkeyPatch,

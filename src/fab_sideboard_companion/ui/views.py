@@ -13,7 +13,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
-from fab_sideboard_companion.changes.matchup_import import SKIPPED_BY_USER
+from fab_sideboard_companion.changes.matchup_import import SKIPPED_BY_USER, LeftOut
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
 from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, PlanKind
 from fab_sideboard_companion.domain.icons import VIEW_BOX
@@ -75,6 +75,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.diff import DecklistDiff
     from fab_sideboard_companion.changes.matchup_import import (
         HeroAnswer,
+        HeroQuestion,
         MatchupImportResult,
         SkippedMatchup,
         StagedMatchupImport,
@@ -1101,6 +1102,22 @@ def matchup_import_view(
         import_count=count,
         blockers=tuple(blockers),
         nothing_new=not staged.ready and not staged.hero_questions,
+    )
+
+
+_LEFT_OUT = {
+    LeftOut.SHARED: "several heroes have this name",
+    LeftOut.ILLEGAL: "not legal in this format",
+    LeftOut.TAKEN: "the deck already has this plan",
+    LeftOut.READY: "filled by the name “{}”",
+}
+
+
+def left_out_lines(question: HeroQuestion) -> tuple[str, ...]:
+    """Return one line per listed hero a question does not preselect, with why."""
+    return tuple(
+        f"{item.name}: {_LEFT_OUT[item.why].format(item.filled_by)}"
+        for item in question.left_out
     )
 
 

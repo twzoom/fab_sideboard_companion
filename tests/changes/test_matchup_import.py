@@ -15,6 +15,8 @@ from fab_sideboard_companion.changes.matchup_import import (
     NAME_IMPORTED,
     SKIPPED_BY_USER,
     HeroAnswer,
+    LeftOut,
+    LeftOutHero,
     MatchupImportError,
     StagedMatchupImport,
     StaleMatchupImportError,
@@ -61,6 +63,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
 )
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.resolution import resolve_all
+from tests.factories import make_card
 
 if TYPE_CHECKING:
     from sqlmodel import Session
@@ -836,3 +839,115 @@ def test_import_into_a_target(session: Session, db: CardDatabase) -> None:
     assert [(s.name, s.why) for s in again.skipped] == [("Aggro???", NAME_IMPORTED)]
     (question,) = again.hero_questions
     assert question.target is None  # its plan is taken
+
+
+# --- Names listing several heroes (#136) ---------------------------------------
+
+
+def with_heroes(db: CardDatabase) -> CardDatabase:
+    """Return ``db`` plus two CC heroes called "Zed" and one legal nowhere."""
+    cards = {card.key: card for card in db}
+    for name, legality in (
+        ("Zed, One", {Format.CC: True}),
+        ("Zed, Two", {Format.CC: True}),
+        ("Nope, Nowhere", {}),
+    ):
+        hero = make_card(
+            name, Pitch.WHITE, types=frozenset({"hero"}), legality=legality
+        )
+        cards[hero.key] = hero
+    return CardDatabase(cards, version=db.version)
+
+
+def test_a_listed_name_preselects_its_heroes(
+    session: Session, db: CardDatabase
+) -> None:
+    deck_id = make_deck(session, db)
+    staged = stage(session, db, deck_id, block("Bravo and Gravy, Wide", *SWAP))
+    (question,) = staged.hero_questions
+    assert (question.preselected, question.kind, question.variant_name) == (
+        (BRAVO, GRAVY),
+        PlanKind.CUSTOM,
+        "Wide",
+    )
+    assert (question.left_out, question.target) == ((), None)
+    result = confirm_matchup_import(
+        session, db, staged, hero_answers=as_suggested(staged), loadout_answers={}
+    )
+    assert result.created == tuple(
+        PlanKey(hero, PlanKind.CUSTOM, "Wide") for hero in (BRAVO, GRAVY)
+    )
+
+
+def test_a_list_names_the_heroes_left_out(session: Session, db: CardDatabase) -> None:
+    db = with_heroes(db)
+    deck_id = make_deck(session, db)
+    plans.create_matchup(
+        session,
+        repo.get_deck(session, deck_id),
+        Matchup(hero=BRAVO, kind=PlanKind.CUSTOM, variant_name="wide"),
+    )
+    session.commit()
+    staged = stage(
+        session, db, deck_id, block("Zed, Nope, Bravo and Gravy, Wide", *SWAP)
+    )
+    (question,) = staged.hero_questions
+    assert question.preselected == (GRAVY,)
+    assert question.left_out == (
+        LeftOutHero("Zed", LeftOut.SHARED),
+        LeftOutHero("Nope, Nowhere", LeftOut.ILLEGAL),
+        LeftOutHero(f"{BRAVO} — Wide", LeftOut.TAKEN),
+    )
+
+
+def test_a_ready_name_fills_only_the_plain_plan(
+    session: Session, db: CardDatabase
+) -> None:
+    deck_id = make_deck(session, db)
+    staged = stage(
+        session,
+        db,
+        deck_id,
+        block("Bravo", *SWAP),
+        block("Bravo and Gravy", *SWAP),
+        block("Bravo and Gravy, Wide", *SWAP),
+    )
+    plain, wide = staged.hero_questions
+    assert plain.preselected == (GRAVY,)
+    assert plain.left_out == (LeftOutHero(str(BRAVO), LeftOut.READY, "Bravo"),)
+    assert (wide.preselected, wide.left_out) == ((BRAVO, GRAVY), ())
+
+
+def test_a_list_with_nothing_free(session: Session, db: CardDatabase) -> None:
+    deck_id = make_deck(session, db)
+    staged = stage(
+        session,
+        db,
+        deck_id,
+        block("Bravo", *SWAP),
+        block("Gravy Bones", *SWAP),
+        block("Bravo and Gravy", *SWAP),
+    )
+    (question,) = staged.hero_questions
+    assert question.preselected == ()
+    assert [item.why for item in question.left_out] == [LeftOut.READY] * 2
+
+
+@pytest.mark.parametrize(
+    "other", ["Gravy and Bravo, Wide", "Bravo Wide"], ids=["list", "one hero"]
+)
+def test_names_to_confirm_may_preselect_the_same_plan(
+    session: Session, db: CardDatabase, other: str
+) -> None:
+    deck_id = make_deck(session, db)
+    staged = stage(
+        session,
+        db,
+        deck_id,
+        block("Bravo and Gravy, Wide", *SWAP),
+        block(other, *SWAP),
+    )
+    first, second = staged.hero_questions
+    assert BRAVO in first.preselected
+    assert BRAVO in second.preselected
+    assert (first.left_out, second.left_out) == ((), ())

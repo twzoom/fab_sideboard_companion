@@ -37,6 +37,7 @@ _PICK_INTRO = (
     "same swaps) or one class or tag target, and the plan it fills. Leave it "
     "empty to skip the name."
 )
+_LEFT_OUT_INTRO = "Left out of the heroes this name lists:"
 _USE_TITLES = {state.USE_HEROES: "Heroes", state.USE_TARGET: "Class or tag"}
 
 
@@ -97,6 +98,8 @@ def _hero_questions(staged: StagedMatchupImport, view: MatchupImportView) -> Non
                     placeholder="Choose heroes (empty: skip)",
                 )
             _plan_pick(question, plan_col, name_col)
+            if left_out := views.left_out_lines(question):
+                alert("info", f"{plain(_LEFT_OUT_INTRO)}\n\n{lines(left_out)}")
             warning = view.warnings.get(question.index)
             if warning is not None:
                 st.warning(plain(warning))

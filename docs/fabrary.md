@@ -243,7 +243,8 @@ archetype ("Aggro"), several heroes plus a talent ("Fai and Cindra, Draconic"), 
 the comma) or first word ("Zyggy" for Zyggy Starlight; owner decision 6) among the heroes legal in the deck's format;
 anything else is asked, and the user picks **one or more** heroes or one class, talent or tag target for that matchup
 (or skips it). A target is preselected when the name, without "?" and trailing turn-order words, is a class, a talent
-or an opponent tag; "Aggro", "Fatigue" and "Midrange" otherwise offer a new tag (#134). Each imported
+or an opponent tag; "Aggro", "Fatigue" and "Midrange" otherwise offer a new tag (#134). A name that starts with several
+heroes preselects each of them with the words left over as a custom variant, and never gets a target (#136). Each imported
 matchup stores its Fabrary name; a re-run skips the names stored before (owner decision 8).
 
 Observed (2026-11-17): an export's archetype matchups were named "Aggro???", "Fatigue???" and "Midrange???" (literal

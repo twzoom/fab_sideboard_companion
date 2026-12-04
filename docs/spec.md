@@ -282,7 +282,12 @@ only way in, for new decks and syncs alike (see Import target).
   is a hero's full name, or a moniker (the text before the comma) or first word ("Zyggy") only one hero legal in the
   format has, maps to that hero. Anything else is shown
   to you: pick one or more heroes and a plan for it (each hero gets that plan with the same rules), or skip it. Names
-  reaching one hero (e.g. "Cindra First" and "Cindra 2nd") are all shown. The plan is prefilled from the rest of the
+  reaching one hero (e.g. "Cindra First" and "Cindra 2nd") are all shown. A name starting with several heroes (full or
+  short names joined by "and", "&", ",", "/" or "+", e.g. "Fai and Cindra, Draconic") preselects them all, and the
+  words left over are one custom variant each of them gets. A hero is left out, and named on the page with the reason,
+  when its short name is shared by several legal heroes, it isn't legal in the format, or the deck or a directly mapped
+  name already fills its suggested plan; two names to be confirmed may preselect the same plan, which is warned about
+  and blocks the import until one drops it. The plan is prefilled from the rest of the
   name ("first", "2nd", "going first" and the like give the built-in plans, other words a custom variant) and can be
   changed; two names can't take one plan.
 * Notes go into the matchup's notes.

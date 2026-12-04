@@ -15,8 +15,10 @@ is worn: the pool's loadout is derived as the default loadout is, and only
 its differences from the default loadout become actions.
 """
 
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.cards.names import loose_name
@@ -50,7 +52,7 @@ from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.importers.fabrary.deck import FabraryDeckError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Sequence
+    from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card, CardKey
@@ -142,14 +144,39 @@ def map_matchup_names(names: Sequence[str], heroes: Sequence[Card]) -> HeroMappi
     return HeroMapping(mapped=mapped, unmapped=unmapped, shared=shared)
 
 
+class ListProblem(StrEnum):
+    """Why a hero a name lists can't be preselected."""
+
+    SHARED = "shared"
+    """A short name several heroes legal in the format have."""
+    ILLEGAL = "illegal"
+    """Only heroes not legal in the format have the name."""
+
+
+@dataclass(frozen=True, slots=True)
+class ListedHero:
+    """One hero a matchup name lists: its ``hero``, else why there is none.
+
+    ``text`` is the hero's full name when one card is meant, else the short
+    name as written.
+    """
+
+    text: str
+    hero: CardKey | None = None
+    problem: ListProblem | None = None
+
+
 @dataclass(frozen=True, slots=True)
 class PlanGuess:
-    """What a matchup name suggests: a hero (``None``: none) and which plan."""
+    """What a matchup name suggests: its heroes (none: ``()``) and which plan."""
 
-    hero: CardKey | None = None
+    heroes: tuple[CardKey, ...] = ()
     kind: PlanKind = PlanKind.PLAIN
     name: str = ""
     """A custom variant's name."""
+    listed: tuple[ListedHero, ...] = ()
+    """The heroes of a name that lists several, in its order, each once;
+    ``()`` for any other name."""
 
 
 _PLAN_WORDS = {
@@ -165,6 +192,10 @@ _PLAN_WORDS = {
     "go second": PlanKind.SECOND,
 }
 _SEPARATORS = " -\N{EN DASH}\N{EM DASH}:,;/|."
+_JOINER = r"(?:\s*(?:,|&|/|\+|\band\b))+\s*"
+_JOINERS = re.compile(_JOINER, re.IGNORECASE)
+"""What joins the heroes of a list, repeated as in "Fai, Cindra, and Dash"."""
+_TRAILING_JOINERS = re.compile(_JOINER + "$", re.IGNORECASE)
 
 
 def _unbracketed(text: str) -> str:
@@ -242,33 +273,140 @@ def suggest_target(
     return None
 
 
-def suggest_plan(name: str, heroes: Sequence[Card]) -> PlanGuess:
-    """Guess the hero and plan of a matchup name such as "Cindra First".
+def _plan_of(rest: str) -> tuple[PlanKind, str]:
+    """Return the plan the words ``rest`` stand for, and a custom variant's name."""
+    kind = _PLAN_WORDS.get(" ".join(rest.split()).casefold())
+    if kind is not None:
+        return kind, ""
+    custom = rest[:MAX_VARIANT_NAME_LENGTH].strip(_SEPARATORS)
+    if variant_name_problem(custom) is not None:
+        return PlanKind.PLAIN, ""
+    return PlanKind.CUSTOM, custom
 
-    The name must start with a full or short name (``short_names``) that only
-    one of ``heroes`` has, ending at a word boundary; the longest such start
-    counts. The rest picks the plan: nothing (or "matchup") the plain matchup,
-    "first"/"second" (also "1st", "going first", ...) a built-in variant, else
-    a custom variant named by it, cut to its longest allowed length.
+
+def _name_ends(name: str, start: int) -> Iterator[int]:
+    """Yield the word boundaries of ``name`` after ``start``, the last first."""
+    for end in range(len(name), start, -1):
+        if end == len(name) or not name[end].isalnum():
+            yield end
+
+
+@dataclass(frozen=True, slots=True)
+class _HeroNames:
+    """Heroes by loosely compared full name and by short name."""
+
+    full: dict[str, set[CardKey]]
+    short: dict[str, set[CardKey]]
+
+    @classmethod
+    def of(cls, heroes: Iterable[Card]) -> _HeroNames:
+        full: defaultdict[str, set[CardKey]] = defaultdict(set)
+        short: defaultdict[str, set[CardKey]] = defaultdict(set)
+        for hero in heroes:
+            full[loose_name(hero.key.name)].add(hero.key)
+            for known in short_names(hero.key.name):
+                short[loose_name(known)].add(hero.key)
+        return cls(dict(full), dict(short))
+
+    def get(self, loose: str) -> set[CardKey]:
+        """Return the heroes with this full name, else with this short name."""
+        return self.full.get(loose) or self.short.get(loose) or set()
+
+
+def _listed_at(
+    name: str, start: int, legal: _HeroNames, every: _HeroNames
+) -> tuple[int, ListedHero] | None:
+    """Return the longest hero name at ``start`` of a list, and where it ends.
+
+    The article "The" alone is no hero here, though it is the first word of
+    "The Librarian": "Dorinthea, the wide version" lists one hero.
     """
+    for end in _name_ends(name, start):
+        written = name[start:end]
+        loose = loose_name(written)
+        if loose == "the":
+            continue
+        text = written.strip(_SEPARATORS + "'\"")
+        if keys := legal.get(loose):
+            if key := _only(keys):
+                return end, ListedHero(key.name, key)
+            return end, ListedHero(text, problem=ListProblem.SHARED)
+        if keys := every.get(loose):
+            key = _only(keys)
+            return end, ListedHero(
+                key.name if key else text, problem=ListProblem.ILLEGAL
+            )
+    return None
+
+
+def _without_joiners(text: str) -> str:
+    """Return ``text`` without separators and joiners around it, then unbracketed."""
+    while True:
+        trimmed = text.strip(_SEPARATORS)
+        if leading := _JOINERS.match(trimmed):
+            trimmed = trimmed[leading.end() :]
+        trimmed = _TRAILING_JOINERS.sub("", trimmed)
+        if trimmed == text:
+            return _unbracketed(text)
+        text = trimmed
+
+
+_SMALLEST_LIST = 2
+
+
+def _suggest_list(
+    name: str, heroes: Sequence[Card], every: Sequence[Card]
+) -> PlanGuess | None:
+    """Guess from a name starting with a list of heroes; ``None`` without one."""
+    legal, known = _HeroNames.of(heroes), _HeroNames.of(every)
+    mentions: list[ListedHero] = []
+    start = end = 0
+    while found := _listed_at(name, start, legal, known):
+        end, mention = found
+        mentions.append(mention)
+        joiners = _JOINERS.match(name, end)
+        if joiners is None:
+            break
+        start = joiners.end()
+    if len(mentions) < _SMALLEST_LIST:
+        return None
+    once: dict[tuple[CardKey | None, ListProblem | None, str], ListedHero] = {}
+    for item in mentions:  # "arakni and Arakni" is one hero
+        once.setdefault((item.hero, item.problem, loose_name(item.text)), item)
+    listed = tuple(once.values())
+    kind, custom = _plan_of(_without_joiners(name[end:]))
+    picked = tuple(item.hero for item in listed if item.hero is not None)
+    return PlanGuess(picked, kind, custom, listed)
+
+
+def suggest_plan(
+    name: str, heroes: Sequence[Card], every: Sequence[Card] = ()
+) -> PlanGuess:
+    """Guess the heroes and plan of a matchup name such as "Cindra First".
+
+    ``heroes`` are the ones legal in the deck's format. The name must start
+    with a full or short name (``short_names``) that only one of them has,
+    ending at a word boundary; the longest such start counts. The rest picks
+    the plan: nothing (or "matchup") the plain matchup, "first"/"second" (also
+    "1st", "going first", ...) a built-in variant, else a custom variant named
+    by it, cut to its longest allowed length.
+
+    A name starting with several heroes joined by "and", "&", ",", "/" or "+"
+    gives all of them (``PlanGuess.listed``), and the words after the list pick
+    the plan. Each is the longest hero name there, a full name before a short
+    one; a short name several of ``heroes`` share, or a name only heroes of
+    ``every`` (all hero cards) have, is listed without a hero.
+    """
+    if (guess := _suggest_list(name, heroes, every)) is not None:
+        return guess
     by_name: defaultdict[str, set[CardKey]] = defaultdict(set)
     for hero in heroes:
         for known in {hero.key.name, *short_names(hero.key.name)}:
             by_name[loose_name(known)].add(hero.key)
-    for end in range(len(name), 0, -1):
-        if end < len(name) and name[end].isalnum():
-            continue
+    for end in _name_ends(name, 0):
         key = _only(by_name.get(loose_name(name[:end])))
-        if key is None:
-            continue
-        rest = _unbracketed(name[end:])
-        kind = _PLAN_WORDS.get(" ".join(rest.split()).casefold())
-        if kind is not None:
-            return PlanGuess(key, kind)
-        custom = rest[:MAX_VARIANT_NAME_LENGTH].strip(_SEPARATORS)
-        if variant_name_problem(custom) is not None:
-            return PlanGuess(key)
-        return PlanGuess(key, PlanKind.CUSTOM, custom)
+        if key is not None:
+            return PlanGuess((key,), *_plan_of(_unbracketed(name[end:])))
     return PlanGuess()
 
 

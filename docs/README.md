@@ -93,9 +93,9 @@ display, marker, footer). `PdfSettings.layout_json()` is the saved form of a lay
 `PdfSettings.from_layout_json(text, pitch_display=, needs_attention=)` reads it back, and `pdf.settings.load_layout`
 (same arguments) gives the defaults for `None` or invalid text. `pdf.render.fit_pdf(sheets, settings,
 PrintInfo(deck_name, hero, printed))` is the print step: a `FittedPdf` (`pdf`, `page_count`, `font_pt`) on the fewest
-pages the minimum font size reaches, at the largest size that reaches it. Below it: `long_matchups` (the matchups longer than a column, which may split) and
-`render_html(..., font_pt=, long=)`. Everything that lays out needs Pango;
-`render_html` does not. `pdf.render.load_weasyprint()` loads WeasyPrint and raises `OSError` when Pango can't be loaded.
+pages the minimum font size reaches, at the largest size that reaches it. Below it: `long_matchups`
+(the matchups longer than a column, which may split) and `render_html(..., font_pt=, long=)`. Everything that lays
+out needs Pango; `render_html` does not. `pdf.render.load_weasyprint()` loads WeasyPrint and raises `OSError` when Pango can't be loaded.
 The app's export goes through `ui.services` (`export_view`, `export_pdf`, the `pdf_settings` services, `stats_view`,
 `add_stat_tag`/`remove_stat_tag`/`move_stat_tag`; view model `ui/export_views.py`).
 

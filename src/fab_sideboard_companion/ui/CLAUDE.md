@@ -205,7 +205,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
 - Change review (#30, `review_views.py` pure, `services/review_flow.py`, `screens/change_review.py`): `services.confirm_sync` calls
   `submit_sync`; a sync that changes a matchup is stored (`Confirmed.pending`) and the deck page shows a "Review pending"
   banner (`DeckView.review_pending`, `cr_open` opens `Page.CHANGE_REVIEW`) and the sidebar a badge. Every service call
-  re-opens the review (`open_review`); choices, fixes and the log are the library's. Keys start with `cr_`
+  re-opens the review (`open_review`); choices and fixes are the library's. Keys start with `cr_`
   (`state.CHANGE_REVIEW_PREFIX`, dropped by `drop_change_review_page`); radios are rewritten from the view each run.
   A fix is identified by (kind, replacement card), never an index; the table lists `Review.offered`. A Preserve error
   is per hero and disables `cr_apply`. A stale or unreadable review shows only Discard (`cr_discard` asks first).

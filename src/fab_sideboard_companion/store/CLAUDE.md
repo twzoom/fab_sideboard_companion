@@ -51,7 +51,8 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   sessions and UI reruns, not `Deck` rows, and reload with `get_deck`. Set a link via `set_link` (it
   clears no other deck; links are canonical deck ids, `domain.deck_id.is_deck_id`); `find_decks_by_link` lists every
   holder, newest `modified_at` first. `create_deck` takes no link or Fabrary name: `set_link` and `set_fabrary_name`
-  set them, in the caller's transaction. The newest version is the highest `DeckVersion.id`. A deck's hero never changes (`add_version` requires it). Name/format/`card_db_version` change via `update_deck` (None = unchanged), the
+  set them, in the caller's transaction. The newest version is the highest `DeckVersion.id`. A deck's hero never changes
+  (`add_version` requires it). Name/format/`card_db_version` change via `update_deck` (None = unchanged), the
   loadout choice via `set_loadout_choice`, the PDF split mode via `set_pdf_split_mode`; `latest_version_id` and
   `newest_deck_id` (from `sqlite_sequence`: counts deleted decks) feed the sync's stale-stage check. `delete_deck`
   relies on the DB's `ON DELETE CASCADE` (every per-deck table needs it) and refuses a connection with foreign keys
@@ -95,7 +96,7 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
 - Pending review (migration `0011`, `store/pending.py`): `pendingreviewrow` (one per deck, `stage_json`
   owned by `changes/review.py`), `pendingchoicerow` (hero + `cause_ref`), `pendingfixrow` (`rule_id` is plain text, no
   FK: a rule gone since the stage leaves the row unmatched), `matchuprow.archived` (#33). `Choice`/`FixKind` live in
-  `domain/enums.py`. Migration `0017` drops the tables and columns nothing read (its downgrade restores them empty).
+  `domain/enums.py`. Migration `0017` drops the tables and columns nothing read (its downgrade restores the schema, not the data).
   None of these writers stamps `Deck.modified_at` (an exception like `set_card_db_version`); the
   clock is `repo.now()` (tests patch `repo._now`).
 - Matchup notices (migration `0012`, #33): `matchupnoticerow` (deck + `NoticeKind` suggested|archived|restored + hero

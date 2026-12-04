@@ -242,7 +242,7 @@ def _staged_of(
     if not _matches(stage, now):
         msg = (
             f"{deck.name} changed since this sync was staged (a newer version, "
-            "or another Fabrary name, format, hero, link, loadout choice or PDF "
+            "or another Fabrary name, format, link, loadout choice or PDF "
             "split mode); discard the review and stage the export again"
         )
         raise StaleSyncError(msg)
@@ -379,7 +379,7 @@ def answer_pick(
 
 
 def cause_ref(cause: Cause) -> str:
-    """Return the stable text naming ``cause`` (a stored choice's key, a log line)."""
+    """Return the stable text naming ``cause`` (a stored choice's key)."""
     parts = [cause.kind.value, "-" if cause.key is None else str(cause.key)]
     parts += [f"{d.key}:{d.zone.value}{d.delta:+d}" for d in cause.deltas]
     change = cause.loadout_choice

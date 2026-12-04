@@ -12,7 +12,14 @@ from tests.hooks.test_pr_flow import (
     pr_flow,
     use_project_config,
 )
-from tests.hooks.test_pr_flow_merge import BRANCH, Fake, pr_json, write_check_record
+from tests.hooks.test_pr_flow_merge import (
+    BRANCH,
+    PR_VIEW,
+    Fake,
+    pr_json,
+    view_json,
+    write_check_record,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -53,6 +60,7 @@ def fake(root: Path, monkeypatch: pytest.MonkeyPatch) -> Fake:
         (0, pr_json(), ""),
         (0, pr_json("MERGED"), ""),
     )
+    stub.on(PR_VIEW, out=view_json("MERGED"))
     stub.on("branch --show-current", out="main\n")
     monkeypatch.setattr(pr_flow.subprocess, "run", stub)
     return stub

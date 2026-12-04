@@ -592,8 +592,12 @@ def is_refusal(output: str, seen: dict[str, Any] | None) -> bool:
     }
 
 
-def squash_merge(root: Path, number: int, pr: dict[str, Any]) -> None:
-    """Squash-merge the PR at the checked head; one try, and make sure it really merged."""
+def squash_merge(root: Path, number: int, pr: dict[str, Any]) -> bool:
+    """Squash-merge the PR at the checked head, in one try.
+
+    Return whether GitHub confirms the merge: False when `gh` succeeded but the PR's
+    state can't be read.
+    """
     num = pr["number"]
     result = run_raw(
         [
@@ -604,10 +608,10 @@ def squash_merge(root: Path, number: int, pr: dict[str, Any]) -> None:
     )
     seen = view_merge_state(root, num)
     if seen is not None and seen.get("state") == "MERGED":
-        return
+        return True
     if result.returncode == 0:
         if seen is None:
-            return  # `cleanup` checks the state again before removing anything
+            return False  # `cleanup` checks the state again before removing anything
         # A merge queue or auto-merge: `gh` succeeds without merging.
         reason = "queued or set to merge automatically"
     else:
@@ -655,12 +659,21 @@ def cmd_merge(root: Path, number: int, *, visible: bool = False) -> str:
             "run check/checked, then ship again"
         )
         raise NeedsUiCheckError(message)
-    squash_merge(root, number, pr)
+    return clean_up_merged(root, number, pr, confirmed=squash_merge(root, number, pr))
+
+
+def clean_up_merged(
+    root: Path, number: int, pr: dict[str, Any], *, confirmed: bool
+) -> str:
+    """Clean up after the merge; unless GitHub `confirmed` it, a failure is the command's."""
     try:
         cleaned = cmd_cleanup(root, number)
     except FlowError as error:
-        return f"#{number}: merged PR #{num}; cleanup skipped: {error}"
-    return f"#{number}: merged PR #{num}; {cleaned}"
+        if not confirmed:
+            message = f"#{number}: PR {pr['url']} merge state unknown: {error}"
+            raise FlowError(message) from error
+        return f"#{number}: merged PR #{pr['number']}; cleanup skipped: {error}"
+    return f"#{number}: merged PR #{pr['number']}; {cleaned}"
 
 
 def app_file(root: Path, number: int) -> Path:

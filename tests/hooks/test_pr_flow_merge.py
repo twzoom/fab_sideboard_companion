@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
 BRANCH = "issue/7-thing"
 OTHER_BRANCH = "issue/8-other"
+PR_VIEW = "gh pr view 12 --json state,mergeStateStatus,reviewDecision"
 
 
 class Fake:
@@ -82,6 +83,12 @@ def pr_json(
     )
 
 
+def view_json(state: str = "OPEN", merge: str = "CLEAN", review: str = "") -> str:
+    return json.dumps(
+        {"state": state, "mergeStateStatus": merge, "reviewDecision": review}
+    )
+
+
 @pytest.fixture
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     make_worktree(tmp_path)
@@ -104,6 +111,7 @@ def fake(root: Path, monkeypatch: pytest.MonkeyPatch) -> Fake:
     stub.on("branch --list issue/*", out=f"{BRANCH}\n")
     stub.on("rev-parse issue/", out=f"{HEAD}\n")
     stub.on("gh pr list", out=pr_json())
+    stub.on(PR_VIEW, out=view_json("MERGED"))
     stub.on("branch --show-current", out="main\n")
     monkeypatch.setattr(pr_flow.subprocess, "run", stub)
     return stub
@@ -652,6 +660,7 @@ def test_merge_passes_match_head_commit(
 def test_merge_reports_cleanup_failure_after_merge(
     fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
+    """GitHub confirms the merge, but `cleanup` still sees the PR open."""
     code, message = run_cmd("merge", "7")
     assert code == 0
     assert message.startswith("#7: merged PR #12; cleanup skipped: cleanup failed:")
@@ -671,6 +680,7 @@ def test_other_tools_report_stderr_first(
     fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
     fake.on("gh pr merge", out="progress", rc=1, err="boom")
+    fake.on(PR_VIEW, out=view_json())
     code, message = run_cmd("merge", "7")
     assert code == 1
     assert message == "gh pr merge failed: boom"
@@ -685,7 +695,6 @@ def test_sweep_reports_gh_error(
     assert message == "#7: skipped, gh pr list failed: boom"
 
 
-PR_VIEW = "gh pr view 12 --json state,mergeStateStatus,reviewDecision"
 BLOCKED_BY_POLICY = (
     "Pull request example/repo#12 is not mergeable: the base branch policy "
     "prohibits the merge."
@@ -698,12 +707,6 @@ POLICY = (
     "prohibits the merge.\nTo use administrator privileges, add the `--admin` flag.\n"
 )
 PR_LINK = "https://github.com/example/repo/pull/12"
-
-
-def view_json(state: str = "OPEN", merge: str = "CLEAN", review: str = "") -> str:
-    return json.dumps(
-        {"state": state, "mergeStateStatus": merge, "reviewDecision": review}
-    )
 
 
 @pytest.mark.parametrize(
@@ -774,3 +777,32 @@ def test_refused_merge_when_gh_only_queues_it(
     )
     assert fake.ran("--method PATCH -f status=In review")
     assert not fake.ran("branch -D")
+
+
+def test_merge_trusts_the_pr_state_over_a_failing_gh(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+) -> None:
+    """`gh` fails after GitHub merged: the PR's state decides."""
+    fake.on("gh pr merge", rc=1, err="error connecting to api.github.com\n")
+    fake.then("gh pr list", (0, pr_json(), ""), (0, pr_json("MERGED"), ""))
+    code, message = run_cmd("merge", "7")
+    assert code == 0, message
+    assert message.startswith("#7: merged PR #12; ")
+    assert fake.ran("branch -D")
+    assert not fake.ran("--method PATCH")
+
+
+@pytest.mark.parametrize("merged", [True, False])
+def test_merge_with_an_unreadable_state_leaves_it_to_cleanup(
+    fake: Fake, run_cmd: Callable[..., tuple[int, str]], merged: object
+) -> None:
+    fake.on(PR_VIEW, rc=1, err="HTTP 502\n")
+    after = pr_json("MERGED" if merged else "OPEN")
+    fake.then("gh pr list", (0, pr_json(), ""), (0, after, ""))
+    code, message = run_cmd("merge", "7")
+    assert fake.ran("branch -D") is merged
+    if merged:
+        assert code == 0, message
+    else:
+        assert code == 1
+        assert message.startswith(f"#7: PR {PR_LINK} merge state unknown: cleanup")

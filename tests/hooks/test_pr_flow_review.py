@@ -309,6 +309,6 @@ def test_kill_tree_ends_the_whole_process_group(
     assert parent.wait(timeout=10) is not None
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="process groups")
 def test_kill_tree_ignores_a_gone_process() -> None:
-    if sys.platform != "win32":
-        pr_flow.kill_tree(PID)
+    pr_flow.kill_tree(PID)

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.hooks.test_pr_flow import HEAD, pr_flow
+from tests.hooks.test_pr_flow import HEAD, make_worktree, pr_flow
 from tests.hooks.test_pr_flow_merge import Fake
 from tests.hooks.test_pr_flow_review import PID, PORT, FakeProcess
 
@@ -19,8 +19,8 @@ SHOTS = "ui_screenshots.py run"
 
 @pytest.fixture
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    wt = tmp_path / ".claude" / "worktrees" / "7"
-    (wt / "scripts").mkdir(parents=True)
+    wt = make_worktree(tmp_path)
+    (wt / "scripts").mkdir()
     (wt / "scripts" / "ui_screenshots.py").write_text("", encoding="utf-8")
     (tmp_path / "gitdir").mkdir()
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))

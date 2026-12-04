@@ -61,10 +61,13 @@ A new or redesigned view without an approved mockup: relabel. Otherwise compare 
 Owner comments: fix them, a reviewer verifies non-trivial fixes once, then `ship` again (re-pushes, restarts the review
 app) and give the new link. After the owner merges: `pr_flow cleanup <n>` (or the next session's `sweep`); both stop
 the app first. Closed unmerged or app no longer wanted: `pr_flow stop <n>`, and ask before deleting anything.
-`cleanup` skips (and says why) when the PR isn't merged, the worktree is dirty or the branch has unpushed commits. If
-removing the worktree fails, a process sits in the folder, usually this session after the filetree plugin's "Follow
-work" ran `/cd` into it: ask the owner to `/cd` back to the main checkout (and suggest "Follow work" off in `/config`
-under filetree), then re-run `cleanup`.
+`cleanup` skips (and says why) when the PR isn't merged, the worktree is dirty or the branch has unpushed commits.
+Before deleting, it kills the processes run from the worktree and test-renames the folder; if something else holds it
+(a shell or session sitting there, an editor, an open file), it fails with nothing deleted and names likely holders.
+Usually that is this session after the filetree plugin's "Follow work" ran `/cd` into it: ask the owner to `/cd` back
+to the main checkout (and suggest "Follow work" off in `/config` under filetree), then re-run `cleanup`. A half-removed
+folder (no `.git`) is deleted by `cleanup` or `sweep` if nothing in it differs from the branch; otherwise it lists the
+files: show the owner and ask before deleting any.
 
 ## Stacked PR
 

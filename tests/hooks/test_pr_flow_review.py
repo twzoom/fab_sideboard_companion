@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.hooks.test_pr_flow import pr_flow
+from tests.hooks.test_pr_flow import make_worktree, pr_flow
 from tests.hooks.test_pr_flow_merge import Fake, pr_json
 
 if TYPE_CHECKING:
@@ -32,7 +32,7 @@ class FakeProcess:
 
 @pytest.fixture
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    (tmp_path / ".claude" / "worktrees" / "7").mkdir(parents=True)
+    make_worktree(tmp_path)
     (tmp_path / "gitdir").mkdir()
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
     monkeypatch.setattr(pr_flow.time, "sleep", lambda _seconds: None)
@@ -175,15 +175,23 @@ def test_cleanup_stops_the_app_before_removing_the_worktree(
 
 
 def test_cleanup_explains_a_locked_worktree(
-    fake: Fake, run_cmd: Callable[..., tuple[int, str]]
+    root: Path,
+    fake: Fake,
+    run_cmd: Callable[..., tuple[int, str]],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fake.on(
         "worktree remove",
         rc=1,
         err="error: failed to delete: Permission denied\n",
     )
+    monkeypatch.setattr(pr_flow.removal, "stop_processes", lambda _wt: None)
+    wt = root / ".claude" / "worktrees" / "7"
+    holder = pr_flow.removal.Process(99, 1, 1, "", f"editor {wt}/a.py")
+    monkeypatch.setattr(pr_flow.removal, "list_processes", lambda: [holder])
     code, message = run_cmd("cleanup", "7")
     assert code == 1
     assert "Permission denied" in message
     assert "/cd" in message
+    assert "likely held by pid 99" in message
     assert not fake.ran("branch -D")

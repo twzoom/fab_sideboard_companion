@@ -25,7 +25,7 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   `Deck.fabrary_link` is not unique (migration `0005`: plain index `ix_deck_fabrary_link`; several decks may share a
   link; the `0005` downgrade refuses while two do). `Deck.fabrary_name` is the Fabrary name (nullable, separate from
   `name`); `Deck.modified_at` is the last saved change to the deck: every repo deck writer (`create_deck`,
-  `update_deck`, `set_fabrary_name`, `set_hero`, `set_link`, `add_version`, `set_loadout_choice`, `set_pdf_split_mode`, `set_turn_order_default`) stamps it via
+  `update_deck`, `set_fabrary_name`, `set_link`, `add_version`, `set_loadout_choice`, `set_pdf_split_mode`, `set_turn_order_default`) stamps it via
   `repo.touch_deck` and the one clock `repo._now` (tests patch it); the `plans.py` writers (tags, rules, matchups, acks) stamp it too.
   The one exception: `set_card_db_version` (applying new card data) does not; syncs use `update_deck`.
   Raw SQL inserts into `deck` need `modified_at`.
@@ -52,8 +52,7 @@ Loaded when working in `store/`. Also read it before changing `tests/store/` or 
   clears no other deck; links are canonical deck ids, `domain.deck_id.is_deck_id`); `find_decks_by_link` lists every
   holder, newest `modified_at` first. `create_deck` takes no link or Fabrary name: `set_link` and `set_fabrary_name`
   set them, in the caller's transaction. The newest version is the highest `DeckVersion.id`, never
-  `imported_at`. Change the hero with `set_hero`, always followed by `add_version` in the same transaction (it
-  requires the decklist's hero). Name/format/`card_db_version` change via `update_deck` (None = unchanged), the
+  `imported_at`. A deck's hero never changes (`add_version` requires it). Name/format/`card_db_version` change via `update_deck` (None = unchanged), the
   loadout choice via `set_loadout_choice`, the PDF split mode via `set_pdf_split_mode`; `latest_version_id` and
   `newest_deck_id` (from `sqlite_sequence`: counts deleted decks) feed the sync's stale-stage check. `delete_deck`
   relies on the DB's `ON DELETE CASCADE` (every per-deck table needs it) and refuses a connection with foreign keys

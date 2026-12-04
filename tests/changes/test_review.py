@@ -39,7 +39,6 @@ from fab_sideboard_companion.changes.review_apply import (
 )
 from fab_sideboard_companion.changes.sync_stage import (
     StaleSyncError,
-    stage_hero_change,
     stage_sync,
 )
 from fab_sideboard_companion.changes.sync_target import SyncTarget
@@ -364,24 +363,14 @@ def test_fix_and_explicit_preserve_in_one_review(
     assert [f.fix for f in entry.fixes] == [found.fixes[0].kind]  # type: ignore[union-attr]
 
 
-def test_hero_change_and_new_deck_apply_at_once_without_a_review(
+def test_a_new_deck_applies_at_once_without_a_review(
     session: Session, db: CardDatabase
 ) -> None:
-    deck_id = saved_deck(session, db)
-    parsed = text_parsed(
-        db, hero=GRAVY.name, fmt="Silver Age", link="01ARZ3NDEKTSV4RRFFQ69G5FAW"
-    )
-    staged = stage_hero_change(session, db, parsed, SyncTarget(deck_id))
-    outcome = submit_sync(session, db, staged, today=TODAY)
-    assert isinstance(outcome, Applied)
-    deck = repo.get_deck(session, deck_id)
-    assert deck.hero_key == GRAVY
-    assert pending.load_pending(session, deck) is None
-    assert len(read_log(session, deck)) == 1
     fresh = stage_sync(session, db, text_parsed(db, link=None), SyncTarget())
     created = submit_sync(session, db, fresh, today=TODAY)
     assert isinstance(created, Applied)
     new_deck = repo.get_deck(session, created.result.deck_id)
+    assert pending.load_pending(session, new_deck) is None
     assert len(read_log(session, new_deck)) == 1
 
 
@@ -508,10 +497,8 @@ def test_no_write_path_skips_a_pending_review(
     other = stage(session, db, deck_id, DECK_CARDS)
     with pytest.raises(ReviewPendingError):
         apply_now(session, db, other, today=TODAY)
-    parsed = text_parsed(db, hero=GRAVY.name, fmt="Silver Age")
-    hero = stage_hero_change(session, db, parsed, SyncTarget(deck_id))
     with pytest.raises(ReviewPendingError):
-        submit_sync(session, db, hero, today=TODAY)
+        submit_sync(session, db, other, today=TODAY)
 
 
 @pytest.mark.parametrize("kind", [FixKind.REPLACE, FixKind.DROP])

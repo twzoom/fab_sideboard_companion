@@ -264,18 +264,10 @@ def test_demi_heroes(card_db: CardDatabase) -> None:
     )
 
 
-def test_hero_change(card_db: CardDatabase) -> None:
-    """A different hero is reported first; the cards are compared as usual."""
-    result = diff(
-        deck(card_db, main={COPPER_COG: 2}),
-        deck(card_db, PUFFIN, main={COPPER_COG: 2}),
-    )
-    assert result.hero_changed == (DASH, PUFFIN)
-    assert not result.changes
-    assert not result.is_empty
-    assert result.human_summary() == (
-        "Hero changed from Dash, Inventor Extraordinaire to Puffin",
-    )
+def test_different_heroes_are_refused(card_db: CardDatabase) -> None:
+    """A deck's hero never changes, so decklists of two heroes aren't compared."""
+    with pytest.raises(ValueError, match="different heroes"):
+        diff(deck(card_db), deck(card_db, PUFFIN))
 
 
 def test_identical_decklists_give_empty_diff(card_db: CardDatabase) -> None:
@@ -377,7 +369,7 @@ def test_reclassified_into_the_other_pair_is_not_a_move(
 
 
 def test_human_summary_groups(card_db: CardDatabase) -> None:
-    """Lines come grouped: hero, added, cut, moved, count changes."""
+    """Lines come grouped: added, cut, moved, count changes."""
     old = deck(
         card_db,
         main={SINGULARITY: 2, BALL_RED: 3, BALL_YELLOW: 2},
@@ -387,7 +379,6 @@ def test_human_summary_groups(card_db: CardDatabase) -> None:
     )
     new = deck(
         card_db,
-        PUFFIN,
         main={BALL_RED: 1, BALL_YELLOW: 2, COPPER_COG: 2},
         default_loadout={BLASTER: 1},
         side_cards={BALL_RED: 1, BALL_YELLOW: 1, COPPER_COG: 1},
@@ -395,7 +386,6 @@ def test_human_summary_groups(card_db: CardDatabase) -> None:
         demi_heroes={ARAKNI: 1, LEVIA: 1},
     )
     assert diff(old, new).human_summary() == (
-        "Hero changed from Dash, Inventor Extraordinaire to Puffin",
         "Achilles Accelerator: added, 1 copy in sideboard equipment",
         "Copper Cog (blue): added, 3 copies: 2 in main, 1 in sideboard",
         "Levia, Redeemed: added, 1 copy in Demi-Heroes",
@@ -432,8 +422,6 @@ def test_diff_rejects_unsorted_changes() -> None:
         DecklistDiff(changes=(blue, red))
     with pytest.raises(ValueError, match="sorted by key"):
         DecklistDiff(changes=(red, red))
-    with pytest.raises(ValueError, match="two different heroes"):
-        DecklistDiff(hero_changed=(DASH, DASH))
 
 
 def test_zone_count_rejects_bad_values() -> None:

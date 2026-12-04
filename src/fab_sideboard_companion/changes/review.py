@@ -1,7 +1,7 @@
 """The sync review: stage it, keep it across restarts, open it (spec "Change handling").
 
-``submit_sync`` is the one way a sync (or a deck page edit) is saved. A new deck,
-a hero change and a sync that changes no matchup's result are applied at once
+``submit_sync`` is the one way a sync (or a deck page edit) is saved. A new deck
+and a sync that changes no matchup's result are applied at once
 (``Applied``); any other existing-deck sync, and one that leaves a default
 loadout pick open (``answer_pick``), is stored as a pending review (``Pending``): the
 staged sync as JSON (``PendingStage``) plus the user's choices in their own
@@ -720,7 +720,7 @@ def sync_entry(
 
     ``final`` is the decklist written (the user's corrected split included): the
     logged changes are its diff against the last approved one. ``compared`` is
-    ``None`` when no comparison ran (a new deck, a hero change).
+    ``None`` when no comparison ran (a new deck).
     """
     changes = [
         *diff(staged.previous or DeckList(final.hero, database), final).human_summary(),
@@ -801,8 +801,7 @@ def apply_now(
 ) -> SyncResult:
     """Write the sync at once with every cause Followed, and log it.
 
-    A new deck and a hero change are written without analysis (the old
-    matchups belong to another plan). Otherwise the review's analysis gives the
+    A new deck is written without analysis. Otherwise the review's analysis gives the
     tags to save and the log's matchups and open breaks. Same errors as
     ``confirm_sync``; flush, never commit.
     """
@@ -813,7 +812,7 @@ def apply_now(
     _refuse_pending(session, staged)
     analysis: ReviewAnalysis | None = None
     report: BreakReport | None = None
-    if staged.before is not None and staged.hero_change is None:
+    if staged.before is not None:
         old, new = _inputs(session, database, staged, final, answers)
         try:
             analysis, report = _analysis(old, new, database, today)
@@ -851,8 +850,8 @@ def submit_sync(
 ) -> Applied | Pending:
     """Save the sync: at once when no matchup's result changes, else as a pending review.
 
-    Every check of ``confirm_sync`` runs first. Applied at once: a new deck, a
-    hero change, a sync whose analysis reviews no matchup, and one of a stored
+    Every check of ``confirm_sync`` runs first. Applied at once: a new deck,
+    a sync whose analysis reviews no matchup, and one of a stored
     deck that itself needs a loadout choice (nothing to compare). A sync that
     leaves a pick open, or changes a matchup, is stored instead (nothing of the
     deck changes) and ``Pending`` returned.
@@ -868,7 +867,7 @@ def submit_sync(
         session, database, staged, decklist=decklist, loadout_choice=loadout_choice
     )
     before = staged.before
-    if before is None or staged.hero_change is not None:
+    if before is None:
         return Applied(apply_now(session, database, staged, answers, today=today))
     deck = load_deck(session, before.deck_id, "deck")
     if pending.load_pending(session, deck) is not None:

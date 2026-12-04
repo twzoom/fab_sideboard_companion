@@ -46,17 +46,13 @@ def record(
 ) -> None:
     """Update the deck's new cards after the sync's writes; flush.
 
-    A new deck records nothing; a hero change drops every stored card (the old
-    ones belong to another plan). A default loadout that needs a choice stores
+    A new deck records nothing. A default loadout that needs a choice stores
     every added card: no matchup can hold one yet.
     """
     if staged.before is None:
         return
     deck = repo.get_deck(session, staged.before.deck_id)
     stored = {card.key for card in new_cards.list_new_cards(session, deck)}
-    if staged.hero_change is not None:
-        new_cards.delete_new_cards(session, deck, stored)
-        return
     choice = load_inputs(session, staged.before.deck_id, database).loadout_choice
     side = frozenset(sideboard(final, database, choice))
     new_cards.delete_new_cards(session, deck, stored - side)

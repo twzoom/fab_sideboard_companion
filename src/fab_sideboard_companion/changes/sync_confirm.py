@@ -34,7 +34,6 @@ from fab_sideboard_companion.store.repo import (
     latest_version_id,
     newest_deck_id,
     set_fabrary_name,
-    set_hero,
     set_link,
     set_loadout_choice,
     set_modular_zones,
@@ -50,7 +49,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
-    from fab_sideboard_companion.store.models import Deck
 
 
 @dataclass(frozen=True)
@@ -87,7 +85,7 @@ def _check_current(
         if now != staged.before:
             msg = (
                 f"{deck.name} changed since this sync was staged (a newer "
-                "version, or another Fabrary name, format, hero, link, loadout choice, "
+                "version, or another Fabrary name, format, link, loadout choice, "
                 "PDF split mode (with a PDF) or card data version); stage it again"
             )
             raise StaleSyncError(msg)
@@ -104,13 +102,9 @@ def _check_current(
 
 
 def _check_copy_source(session: Session, staged: StagedSync) -> None:
-    """Raise ``StaleSyncError`` when the deck a new deck copies from is gone or changed hero."""
-    if staged.copy_from is None:
-        return
-    source = load_deck(session, staged.copy_from, "deck to copy from")
-    if source.hero_key != staged.decklist.hero:
-        msg = f"{source.name} has another hero than the staged deck now; stage it again"
-        raise StaleSyncError(msg)
+    """Raise ``StaleSyncError`` when the deck a new deck copies from is gone."""
+    if staged.copy_from is not None:
+        load_deck(session, staged.copy_from, "deck to copy from")
 
 
 def _pair_totals(deck: DeckList) -> dict[str, Counter[CardKey]]:
@@ -192,16 +186,6 @@ def validate_sync(
     return final
 
 
-def _write_loadout(
-    session: Session, deck: Deck, staged: StagedSync, choice: LoadoutChoice | None
-) -> None:
-    """Store a given choice; a hero change clears the choice and modular slots."""
-    if choice is not None or staged.hero_change is not None:
-        set_loadout_choice(session, deck, choice)
-    if staged.hero_change is not None:
-        set_modular_zones(session, deck, ())
-
-
 def save_modular_zones(
     session: Session, deck_id: int, zones: ModularZones | None
 ) -> None:
@@ -225,15 +209,14 @@ def confirm_sync(
 ) -> SyncResult:
     """Apply ``staged`` in the caller's transaction; flush, never commit.
 
-    Creates the deck (new, with its Fabrary name) or applies the staged hero,
+    Creates the deck (new, with its Fabrary name) or applies the staged
     Fabrary name and format changes (the own name never changes); adds the decklist as the newest version unless it equals the
     last approved one and the stage left no stored card out; applies the link rule (``set_link``); sets
     ``card_db_version``. ``database`` is the card data the stage was built
     with. ``decklist`` is the user's corrected split: the same cards per key
     as ``staged.decklist``, only moved between main and sideboard (deck
     cards, or equipment). ``loadout_choice`` is stored as the deck's default
-    loadout choice when given; without one the stored choice stays, except
-    that a hero change clears it. A main equipment that needs a pick may stay
+    loadout choice when given; without one the stored choice stays. A main equipment that needs a pick may stay
     open (``submit_sync`` holds such a sync back for review). A new deck's PDF
     split mode is saved as ``KEEP``. Every check runs before the first write.
     On any error the caller rolls back.
@@ -241,11 +224,10 @@ def confirm_sync(
     Raises:
         StaleSyncError: ``database`` is another card data version; the deck
             was deleted, has a newer version, or changed Fabrary name, format,
-            hero, link, loadout choice, PDF split mode or card data version;
+            link, loadout choice, PDF split mode or card data version;
             for a new deck, a newer deck was saved
             (e.g. this stage was confirmed already).
-            for a new deck that copies a plan, the source deck is gone or has
-            another hero now.
+            for a new deck that copies a plan, the source deck is gone.
         SyncError: the correction changes more than the split; the loadout
             choice is empty, not part of the main equipment or does not fit.
 
@@ -269,8 +251,6 @@ def confirm_sync(
         set_pdf_split_mode(session, deck, PdfSplitMode.KEEP)
     else:
         deck = get_deck(session, staged.before.deck_id)
-        if staged.hero_change is not None:
-            set_hero(session, deck, final.hero)
         version_added = final != staged.previous or bool(staged.left_out)
         if version_added:
             add_version(session, deck, final)
@@ -287,6 +267,7 @@ def confirm_sync(
     link = staged.link_change
     if link is not None:
         set_link(session, deck, link.link)
-    _write_loadout(session, deck, staged, loadout_choice)
+    if loadout_choice is not None:
+        set_loadout_choice(session, deck, loadout_choice)
     version_id = latest_version_id(session, deck)
     return SyncResult(deck_id_of(deck), version_id, version_added, link)

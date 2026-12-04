@@ -19,7 +19,7 @@ from fab_sideboard_companion.changes.review import (
     submit_sync,
 )
 from fab_sideboard_companion.changes.review_apply import apply_review
-from fab_sideboard_companion.changes.sync_stage import stage_hero_change, stage_sync
+from fab_sideboard_companion.changes.sync_stage import stage_sync
 from fab_sideboard_companion.changes.sync_target import SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
@@ -275,19 +275,6 @@ def test_choice_needed_records_all(
     record(session, db, deck_id, staged_with_flare(session, db, deck_id))
 
     assert recorded(session, deck_id) == [FLARE]
-
-
-def test_hero_change_clears(session: Session, db: CardDatabase) -> None:
-    deck_id = saved_deck(session, db)
-    sync(session, db, deck_id, {FLARE: 1})
-    parsed = text_parsed(
-        db, hero=GRAVY.name, fmt="Silver Age", link="01ARZ3NDEKTSV4RRFFQ69G5FAW"
-    )
-    staged = stage_hero_change(session, db, parsed, SyncTarget(deck_id))
-
-    submit_sync(session, db, staged, today=TODAY)
-
-    assert recorded(session, deck_id) == []
 
 
 def sync_head(session: Session, db: CardDatabase, deck_id: int) -> Applied | Pending:

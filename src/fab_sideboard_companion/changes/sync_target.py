@@ -8,11 +8,10 @@ Rules (spec "Deck import & sync", owner decisions 2026-11-13):
   link, else the user's choice of "new deck" or a saved deck with the same
   hero (decks holding the link first, newest first); the open deck only
   preselects. See ``pick_target``.
-* **No hero swaps**: ``pick_target`` answers a link held only by decks with
+* **Same hero only**: ``pick_target`` answers a link held only by decks with
   another hero with a "new deck"-only choice (``ChoiceReason.LINK_OTHER_HERO``;
-  the new deck takes the link) and never lists other-hero decks. The sync engine
-  (``sync_stage``, ``sync_confirm``) still stages and confirms a hero change
-  when given such a target (kept, hidden; owner decision 2026-11-13).
+  the new deck takes the link) and never lists other-hero decks. ``stage_sync``
+  refuses a target with another hero.
 """
 
 from dataclasses import dataclass

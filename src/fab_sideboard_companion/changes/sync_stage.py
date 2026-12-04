@@ -5,7 +5,7 @@ input) -> ``pick_target`` -> when it returns a ``DeckChoice``, the user picks
 one of its ``options`` -> ``stage_sync`` with the chosen ``SyncTarget`` -> the
 review shows the ``StagedSync`` -> ``confirm_sync`` -> the caller commits.
 ``pick_target`` is in ``sync_target``, ``confirm_sync`` in ``sync_confirm``.
-For the hidden hero-change support see "No hero swaps" in ``sync_target``.
+A sync never changes a deck's hero (see ``sync_target``).
 
 Everything kept across UI reruns is plain immutable data holding deck ids,
 never ``Deck`` rows: ``SyncTarget``, ``DeckChoice`` and ``StagedSync``.
@@ -27,11 +27,10 @@ Rules (spec "Deck import & sync", owner decisions 2026-11-13):
 * **Deck facts**: a card list txt's name becomes the deck's Fabrary name and
   its format replaces the deck's; the deck's own name never changes on a sync
   (a new deck's own name starts as the import's name). A registration-pdf-only
-  sync keeps the Fabrary name and format, even with another hero (a new deck
-  from a PDF alone gets the hero's name and no Fabrary name; its format is the
-  hero's one legal format, else the user's pick, ``FormatNeededError``).
-  Hero, Fabrary name and format changes are staged and applied on confirm. A
-  hero change clears the stored default loadout choice.
+  sync keeps the Fabrary name and format (a new deck from a PDF alone gets the
+  hero's name and no Fabrary name; its format is the hero's one legal format,
+  else the user's pick, ``FormatNeededError``).
+  Fabrary name and format changes are staged and applied on confirm.
 * **Link rule**: the deck updated or created takes the export's link,
   replacing its own; other decks keep theirs (several decks may share a link).
   A registration-pdf-only export has no link: no link changes.
@@ -203,7 +202,7 @@ class StagedSync:
     ``format`` and ``decklist`` are the deck after the sync. ``diff`` compares ``decklist``
     with ``previous``; for a new deck it compares with an empty decklist of
     the same hero, so every card is "added" with its zones (the split to
-    confirm) and there is no hero change. ``split_notes`` keeps only
+    confirm). ``split_notes`` keeps only
     ``KEPT_SPLIT_NOTES``; ``warnings`` are the import's. ``split_mode`` is how
     a sync with a PDF set the split and what ``confirm_sync`` saves: the
     review's choice, else the target deck's ``pdf_split_mode`` (``INFER`` for
@@ -297,25 +296,19 @@ class StagedSync:
     def kept_choice(self) -> dict[CardKey, int] | None:
         """Return the stored loadout choice the sync keeps (a fresh dict).
 
-        ``None`` for a new deck, a deck without a choice, or a hero change
-        (it clears the choice; owner decision 2026-11-13).
+        ``None`` for a new deck or a deck without a choice.
         """
-        if self.before is None or self.hero_change is not None:
+        if self.before is None:
             return None
         choice = self.before.loadout_choice
         return None if choice is None else dict(choice)
 
     @property
     def kept_zones(self) -> ModularZones:
-        """Return the stored modular slots the sync keeps (a hero change none)."""
-        if self.before is None or self.hero_change is not None:
+        """Return the stored modular slots the sync keeps (a new deck none)."""
+        if self.before is None:
             return ()
         return self.before.modular_zones
-
-    @property
-    def hero_change(self) -> tuple[CardKey, CardKey] | None:
-        """Return ``(old hero, new hero)``, or ``None``."""
-        return self.diff.hero_changed
 
     @property
     def fabrary_name_change(self) -> tuple[str | None, str | None] | None:
@@ -377,8 +370,7 @@ class StagedSync:
     def deck_changes(self) -> tuple[str, ...]:
         """Return one line per deck-fact change: Fabrary name, format, link.
 
-        Then one line per stored card the sync drops (``left_out``). The hero
-        change is the first line of ``diff.human_summary()``.
+        Then one line per stored card the sync drops (``left_out``).
         """
         lines: list[str] = []
         if (name := self.fabrary_name_change) is not None:
@@ -406,16 +398,6 @@ class StagedSync:
             for card in self.left_out
         )
         return tuple(lines)
-
-
-@dataclass(frozen=True)
-class _StageOptions:
-    """What ``stage_sync`` and ``stage_hero_change`` add to the plain stage."""
-
-    allow_hero_change: bool = False
-    split_mode: PdfSplitMode | None = None
-    fmt: Format | None = None
-    copy_from: int | None = None
 
 
 class StageChoice(FormatChoice, total=False):
@@ -454,9 +436,8 @@ def stage_sync(
     plan the new deck copies on confirm (``store.plan_copy``).
 
     A sync never changes a deck's hero: an existing ``target`` with another
-    hero than the export's is refused (``stage_hero_change`` is the hidden
-    engine support for a hero swap, plan "Future"; ``pick_target`` never
-    offers such a target).
+    hero than the export's is refused (``pick_target`` never offers such a
+    target).
 
     Raises:
         ImportFailed: building the deck failed (only ``previous``-related
@@ -470,49 +451,7 @@ def stage_sync(
         ValueError: ``database`` has no ``version``.
 
     """
-    options = _StageOptions(
-        split_mode=split_mode, fmt=choice.get("fmt"), copy_from=choice.get("copy_from")
-    )
-    return _stage(session, database, parsed, target, options)
-
-
-def stage_hero_change(
-    session: Session, database: CardDatabase, parsed: ParsedExports, target: SyncTarget
-) -> StagedSync:
-    """Stage a sync that may swap the target deck's hero (hidden; see ``stage_sync``)."""
-    return _stage(
-        session, database, parsed, target, _StageOptions(allow_hero_change=True)
-    )
-
-
-def _deck_format(
-    parsed: ParsedExports, before: DeckState | None, chosen: Format | None
-) -> Format:
-    """Return the format of the deck after the sync (see ``stage_sync``)."""
-    if parsed.text is not None:
-        return parsed.text.format
-    if before is not None:
-        return before.format
-    if parsed.format is not None:
-        return parsed.format
-    if chosen is None:
-        raise FormatNeededError(parsed.format_options)
-    if chosen not in parsed.format_options:
-        titles = ", ".join(FORMAT_TITLES[fmt] for fmt in parsed.format_options)
-        msg = f"{FORMAT_TITLES[chosen]} is not one of the formats to choose: {titles}"
-        raise SyncError(msg)
-    return chosen
-
-
-def _stage(
-    session: Session,
-    database: CardDatabase,
-    parsed: ParsedExports,
-    target: SyncTarget,
-    options: _StageOptions,
-) -> StagedSync:
-    split_mode = options.split_mode
-    allow_hero_change = options.allow_hero_change
+    fmt, copy_from = choice.get("fmt"), choice.get("copy_from")
     version = database.version
     if not version:
         msg = "The card database has no version; load it with CardDatabase.load"
@@ -523,7 +462,7 @@ def _stage(
     if target.deck_id is not None:
         deck = load_deck(session, target.deck_id, "deck")
         before = deck_state(session, deck)
-        if before.hero != parsed.hero_key and not allow_hero_change:
+        if before.hero != parsed.hero_key:
             msg = (
                 f"{deck.name} is a {before.hero} deck, but the export's hero is "
                 f"{parsed.hero_key}. A sync can't change a deck's hero: import it "
@@ -532,7 +471,7 @@ def _stage(
             raise SyncError(msg)
         stored = previous_of(session, deck, database)
         previous, left_out = stored.decklist, stored.left_out
-    source = _copy_source(session, parsed, before, options.copy_from)
+    source = _copy_source(session, parsed, before, copy_from)
     staged_mode: PdfSplitMode | None = None
     if parsed.pdf is not None:
         if before is None:
@@ -544,7 +483,7 @@ def _stage(
         staged_mode is PdfSplitMode.KEEP
         or (staged_mode is PdfSplitMode.INFER and not has_matchups)
     )
-    deck_format = _deck_format(parsed, before, options.fmt)
+    deck_format = _deck_format(parsed, before, fmt)
     open_choice = before is None and parsed.format is None
     imported = build_deck(
         database, parsed, previous, keep_split=keep_split, fmt=deck_format
@@ -557,11 +496,8 @@ def _stage(
         if fabrary_name is None:
             fabrary_name = before.fabrary_name
     link = imported.deck_link
-    kept = None
-    kept_zones = None
-    if before is not None and decklist.hero == before.hero:
-        kept = before.loadout_choice
-        kept_zones = before.modular_zones
+    kept = None if before is None else before.loadout_choice
+    kept_zones = () if before is None else before.modular_zones
     return StagedSync(
         target=target,
         before=before,
@@ -583,13 +519,13 @@ def _stage(
             database,
             decklist.hero,
             None if kept is None else dict(kept),
-            () if kept_zones is None else kept_zones,
+            kept_zones,
         ),
         card_db_version=version,
         newest_deck_id=newest_deck_id(session),
         left_out=left_out,
         format_options=parsed.format_options if open_choice else (),
-        copy_from=None if source is None else options.copy_from,
+        copy_from=None if source is None else copy_from,
         copy_source_name=None if source is None else source.name,
         copy_counts=None if source is None else count_plan(session, source),
         other_split=(
@@ -598,6 +534,25 @@ def _stage(
             else None
         ),
     )
+
+
+def _deck_format(
+    parsed: ParsedExports, before: DeckState | None, chosen: Format | None
+) -> Format:
+    """Return the format of the deck after the sync (see ``stage_sync``)."""
+    if parsed.text is not None:
+        return parsed.text.format
+    if before is not None:
+        return before.format
+    if parsed.format is not None:
+        return parsed.format
+    if chosen is None:
+        raise FormatNeededError(parsed.format_options)
+    if chosen not in parsed.format_options:
+        titles = ", ".join(FORMAT_TITLES[fmt] for fmt in parsed.format_options)
+        msg = f"{FORMAT_TITLES[chosen]} is not one of the formats to choose: {titles}"
+        raise SyncError(msg)
+    return chosen
 
 
 def _other_split(

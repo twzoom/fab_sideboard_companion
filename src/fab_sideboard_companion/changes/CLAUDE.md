@@ -31,7 +31,7 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
   (the matchup needs attention until acknowledged); #29/#30 should show them. Choosing Preserve where `choices_for`
   doesn't offer it, or for a cause that doesn't list the matchup, raises `ValueError`.
 - Review (`changes/review.py`, `review_apply.py`, `change_log.py`, #29; imports run sync_confirm -> change_log -> review ->
-  review_apply): `submit_sync` applies a new deck, a hero change and a sync whose `analyze` reviews no matchup at once
+  review_apply): `submit_sync` applies a new deck and a sync whose `analyze` reviews no matchup at once
   (`apply_now`: all Follow, saves `analysis.tags`, logs matchups and open breaks; a stored deck that needs a loadout
   choice skips the analysis), else stores a `PendingStage` (final decklist and explicit loadout choice; the rest is
   rebuilt by `open_review`). Choices, fixes and the log are opaque to `store`. `open_review` recomputes everything: stored
@@ -41,7 +41,7 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
   pending unanalyzed; `open_review` raises `LoadoutPickNeededError` (`LoadoutChoiceNeededError` stays the stored deck's),
   `pending_pick` / `answer_pick` handle it. `changes/deck_edit.py`: `stage_edit` + `edited` (a moved card sets KEEP)
   feed `submit_sync`; `answer_pick` takes the editor's decklist, choice and modular slots (`Answers`).
-  Modular slots (#128) are intent beside the choice: `StagedSync.kept_zones` carries them (dropped on a new hero),
+  Modular slots (#128) are intent beside the choice: `StagedSync.kept_zones` carries them,
   `Answers.modular_zones=None` keeps the stored ones, and a slot-only change needs no review.
   `Review.preserved` errors block `apply_review` (`ReviewIncompleteError`). A card-data update leaves the row; the next
   open re-stages it (`PendingUnreadableError` when cards no longer fit: `discard_pending`); any other deck change is
@@ -53,7 +53,7 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
   (deck ids, no ORM rows) across reruns and drop the stage after a confirm (a second confirm is
   stale or a harmless no-op). `confirm_sync` runs every check
   before its first write and raises `StaleSyncError` when the store or card data moved past the stage (the stage
-  snapshots the deck's version id, Fabrary name (not the own name: a rename is not stale), format, hero, link,
+  snapshots the deck's version id, Fabrary name (not the own name: a rename is not stale), format, link,
   loadout choice, `pdf_split_mode` and `card_db_version`, and a new deck's stage the newest deck id). Staging needs a non-empty
   `CardDatabase.version` (set by `load`; fixtures have None: tests wrap the sample DB with
   `CardDatabase(cards, version=...)`).
@@ -75,9 +75,9 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
   them (the new deck takes the link, those decks stay as they are); nothing saved: `NEW_DECK`; else
   `DeckChoice(reason, options, preselected)`: "new deck" first, then decks with `parsed.hero_key` and, when
   `parsed.stated_format` is set (card list txt), that format. `TargetOption.modified_at` is the deck's aware UTC
-  time. `open_deck_id` only sets `preselected` when it is an option and there is no link match (unknown ids ignored). Hero-change support stays in `stage_sync`/`confirm_sync` (and its tests) but is
-  hidden: `stage_sync` refuses another hero unless you call `stage_hero_change` (only those tests do
-  it); don't add other-hero decks to the choice.
+  time. `open_deck_id` only sets `preselected` when it is an option and there is no link match (unknown ids ignored).
+  A deck's hero never changes: `stage_sync` refuses another hero's target and `diff` two heroes; don't add
+  other-hero decks to the choice.
 - Split mode: a decklist registration pdf sync of an existing deck passes
   `keep_split=KEEP or (INFER and the decklist registration pdf has no matchups)` to `build_deck` (owner 2026-11-17;
   `split_mode` stays INFER, `split_label` says "kept from your saved split (the decklist registration pdf has no
@@ -97,7 +97,7 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
   `StagedSync.format_options` then holds the choices (else `()`). An existing deck builds with its own format (also
   when its hero is no longer legal in it), a card list txt states it. Matchup import builds with the deck's format.
 - Sync rules: the review drops the importer's `NEW_CARD`/`COUNT_CHANGED` split notes (the diff repeats them).
-  A registration-pdf-only sync never changes the Fabrary name or format; a hero change clears the stored loadout choice; a final decklist equal to
+  A registration-pdf-only sync never changes the Fabrary name or format; a final decklist equal to
   the last approved one adds no version. A loadout choice must make `derive_default` equip exactly the chosen
   items (non-empty, nothing dropped or ignored); a `NeedsChoice` without a choice is saved as open (#127).
 - Matchup import (`changes/matchup_import.py`): `stage_matchup_import` (saves nothing; plain data with the deck id)

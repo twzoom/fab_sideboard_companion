@@ -166,17 +166,17 @@ def test_open_pushes_and_labels(
 
 @pytest.mark.parametrize(
     ("label", "status"),
-    [("merge:auto", "in-progress"), ("merge:manual", "in-review")],
+    [("merge:auto", "In progress"), ("merge:manual", "In review")],
 )
 def test_open_sets_status_by_merge_label(
     install: Callable[..., Stub], label: str, status: str
 ) -> None:
     stub = install(labels=label)
     assert pr_flow.main(["open", "7", "--body", "body.md"]) == 0
-    edit = stub.calls[-1]
-    assert edit[:4] == ["gh", "issue", "edit", "7"]
-    assert edit[edit.index("--add-label") + 1] == f"status:{status}"
-    assert edit.count("--add-label") == 1
+    assert stub.calls[-1] == [
+        *("gh", "api", "--method", "PATCH", "repos/{owner}/{repo}/issues/7"),
+        *("-f", f"status={status}", "--silent"),
+    ]
 
 
 @pytest.mark.parametrize("labels", ["", "merge:auto\nmerge:manual"])

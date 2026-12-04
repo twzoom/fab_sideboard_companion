@@ -140,48 +140,40 @@ def test_start_copy_failure_names_step(
     assert not fake.ran("sync")
 
 
-IN_PROGRESS = (
-    "gh issue edit 7 --remove-label status:backlog "
-    "--add-label status:in-progress --remove-label status:in-review"
-)
+SET_STATUS = "gh api --method PATCH repos/{owner}/{repo}/issues/7 -f status="
 
 
 def test_start_sets_in_progress(
     fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
     assert run_cmd("start", "7", "a-thing")[0] == 0
-    assert fake.calls.count(IN_PROGRESS) == 1
+    assert fake.calls.count(f"{SET_STATUS}In progress --silent") == 1
 
 
 def test_start_only_warns_when_status_fails(
     fake: Fake, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake.on("gh issue edit", rc=1, err="HTTP 502\n")
+    fake.on(SET_STATUS, rc=1, err="HTTP 502\n")
     assert pr_flow.main(["start", "7", "a-thing"]) == 0
     captured = capsys.readouterr()
     assert captured.out.startswith("#7: worktree")
     assert captured.err.strip() == (
-        "#7: warning: status in-progress not set: gh issue edit failed: HTTP 502"
+        "#7: warning: status in-progress not set: set status failed: HTTP 502"
     )
 
 
-def test_status_done_removes_every_status_label(
+def test_status_sets_the_github_status(
     fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
-    assert run_cmd("status", "7", "done") == (0, "#7: status done")
-    assert fake.calls == [
-        (
-            "gh issue edit 7 --remove-label status:backlog "
-            "--remove-label status:in-progress --remove-label status:in-review"
-        )
-    ]
+    assert run_cmd("status", "7", "backlog") == (0, "#7: status Backlog")
+    assert fake.calls == [f"{SET_STATUS}Backlog --silent"]
 
 
 def test_status_failure_names_step(
     fake: Fake, run_cmd: Callable[..., tuple[int, str]]
 ) -> None:
-    fake.on("gh issue edit", rc=1, err="HTTP 502\n")
-    assert run_cmd("status", "7", "backlog") == (1, "gh issue edit failed: HTTP 502")
+    fake.on(SET_STATUS, rc=1, err="HTTP 502\n")
+    assert run_cmd("status", "7", "backlog") == (1, "set status failed: HTTP 502")
 
 
 def test_relabel_issue_and_open_pr(

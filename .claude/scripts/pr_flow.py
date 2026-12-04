@@ -17,8 +17,8 @@ was passed, for every later head. `ship` stopping for that check says so and exi
 can't fetch the card data). CI runs on the PR only, not on `main`. `sweep` reports the CI result of the PRs merged since
 the last sweep (and any run still in progress), so a red run on a merged PR is seen at the next session start.
 
-An issue's status is one `status:` label: `start` sets in progress, opening a `merge:manual` PR sets in review,
-`cleanup` of a merged PR removes the label (done). A status that can't be set is a warning, never a failed step.
+`start` sets the issue's GitHub status to In progress and opening a `merge:manual` PR sets In review; GitHub sets
+Done itself when the merged PR closes the issue. A status that can't be set is a warning, never a failed step.
 
 `test`, `merge` and `ship` can run past the Bash tool's 10-minute limit, so run them in the background.
 """
@@ -64,8 +64,12 @@ TIMESTAMP = "%Y-%m-%dT%H:%M:%SZ"
 FIRST_SWEEP_DAYS = 7  # how far back the first sweep looks for merged PRs
 CI_RUNNING = "CI in progress"
 MERGE_LABELS = ("merge:auto", "merge:manual")
-STATUSES = ("backlog", "in-progress", "in-review")  # labels `status:<name>`
-DONE = "done"  # no status label: the closed issue says it
+# GitHub's own issue statuses; the closing ones are left to GitHub.
+STATUSES = {
+    "backlog": "Backlog",
+    "in-progress": "In progress",
+    "in-review": "In review",
+}
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 SHA_PREFIX = re.compile(r"[0-9a-f]{7,40}")
 SCREENSHOT = re.compile(r"\d{2,}-[a-z0-9_-]+\.png")  # not error.png
@@ -231,13 +235,22 @@ def card_data_version(root: Path) -> str:
 
 
 def cmd_status(root: Path, number: int, status: str) -> str:
-    """Give the issue the one status label for `status`; `done` removes them all."""
-    swap: list[str] = []
-    for name in STATUSES:
-        flag = "--add-label" if name == status else "--remove-label"
-        swap += [flag, f"status:{name}"]
-    run("gh issue edit", ["gh", "issue", "edit", str(number), *swap], cwd=root)
-    return f"#{number}: status {status}"
+    """Set the issue's GitHub status (setting one reopens a closed issue)."""
+    run(
+        "set status",
+        [
+            *(
+                "gh",
+                "api",
+                "--method",
+                "PATCH",
+                f"repos/{{owner}}/{{repo}}/issues/{number}",
+            ),
+            *("-f", f"status={STATUSES[status]}", "--silent"),
+        ],
+        cwd=root,
+    )
+    return f"#{number}: status {STATUSES[status]}"
 
 
 def try_status(root: Path, number: int, status: str) -> None:
@@ -754,7 +767,6 @@ def cmd_cleanup(root: Path, number: int) -> str:
     pr = find_pr(root, branch)
     if pr["state"] != "MERGED":
         fail("cleanup", f"PR #{pr['number']} is {pr['state']}, not MERGED")
-    try_status(root, number, DONE)
     local = run("git rev-parse", ["git", "-C", str(root), "rev-parse", branch]).strip()
     if local != pr["headRefOid"]:
         fail("cleanup", f"{branch} has commits that were not pushed: skipped")
@@ -918,7 +930,7 @@ def build_parser() -> argparse.ArgumentParser:
         "test": "run the full suite in the worktree and record the head SHA",
         "check": "start the app, take the screenshots of a step file and stop the app",
         "checked": "record that the agent UI/PDF check was done at the current head",
-        "status": "set the issue's status label",
+        "status": "set the issue's GitHub status",
         "relabel": "switch the issue and its open PR to merge:manual",
         "open": "push the branch, open the PR and label it",
         "ship": "test, open the PR, then merge it or start the review app, as labeled",
@@ -943,7 +955,7 @@ def build_parser() -> argparse.ArgumentParser:
                 help="visible change outside the UI paths: require the UI check",
             )
         if name == "status":
-            command.add_argument("status", choices=(*STATUSES, DONE))
+            command.add_argument("status", choices=tuple(STATUSES))
         if name == "check":
             command.add_argument("--steps", required=True, help="screenshot step file")
             command.add_argument(

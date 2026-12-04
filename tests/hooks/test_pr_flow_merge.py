@@ -381,27 +381,56 @@ def test_cleanup_orphan_unpushed_commits_kept(
     assert (wt / "left.txt").exists()
 
 
-@pytest.mark.parametrize("step", ["stop_processes", "probe_free", "delete_tree"])
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("stop_processes", True),
+        ("stop_processes", False),
+        ("probe_free", True),
+        ("probe_free", False),
+        ("delete_tree", False),
+    ],
+    ids=lambda case: f"{case[0]}-{'intact' if case[1] else 'orphan'}",
+)
 def test_cleanup_fails_before_removing_the_branch(
     root: Path,
     fake: Fake,
     run_cmd: Callable[..., tuple[int, str]],
     monkeypatch: pytest.MonkeyPatch,
-    step: str,
+    case: tuple[str, bool],
 ) -> None:
+    step, intact = case
+
     def refuse(_wt: Path) -> None:
         text = f"{step} refused"
         raise pr_flow.removal.RemovalError(text)
 
-    wt = orphan(root)
+    wt = root / ".claude" / "worktrees" / "7" if intact else orphan(root)
     monkeypatch.setattr(pr_flow.removal, step, refuse)
     fake.on("gh pr list", out=pr_json("MERGED"))
     code, message = run_cmd("cleanup", "7")
     assert code == 1
     assert f"remove worktree failed: {step} refused" in message
-    assert (wt / "left.txt").exists()
+    assert ("re-run cleanup" in message) == (step == "delete_tree")
+    assert wt.is_dir()
+    assert not fake.ran("worktree remove")
     assert not fake.ran("branch -D")
     assert (root / ".claude" / "plans" / "7-1.md").exists()
+
+
+def test_cleanup_stops_and_probes_before_removing_an_intact_worktree(
+    fake: Fake,
+    run_cmd: Callable[..., tuple[int, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for step in ("stop_processes", "probe_free"):
+        monkeypatch.setattr(
+            pr_flow.removal, step, lambda _wt, name=step: fake.calls.append(name)
+        )
+    fake.on("gh pr list", out=pr_json("MERGED"))
+    assert run_cmd("cleanup", "7")[0] == 0
+    remove = next(i for i, call in enumerate(fake.calls) if "worktree remove" in call)
+    assert fake.calls.index("stop_processes") < fake.calls.index("probe_free") < remove
 
 
 def test_cleanup_prunes_when_the_folder_is_gone(

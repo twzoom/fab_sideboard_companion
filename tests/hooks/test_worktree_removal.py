@@ -145,6 +145,27 @@ def test_delete_tree_refuses_a_linked_worktree(tmp_path: Path, outside: Path) ->
     assert (outside / "keep.txt").exists()
 
 
+def test_delete_tree_names_the_file_it_cannot_delete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def locked(*_args: object, **_kwargs: object) -> None:
+        raise PermissionError(13, "Access is denied", "\\\\?\\C:\\x\\held.dll")
+
+    monkeypatch.setattr(removal.shutil, "rmtree", locked)
+    with pytest.raises(removal.RemovalError) as error:
+        removal.delete_tree(make_worktree(tmp_path))
+    assert str(error.value) == "could not delete C:\\x\\held.dll: Access is denied"
+
+
+@windows_only
+def test_delete_tree_fails_on_a_held_file(tmp_path: Path) -> None:
+    wt = make_worktree(tmp_path)
+    held = wt / "held.dll"
+    held.write_text("x", encoding="utf-8")
+    with held.open(), pytest.raises(removal.RemovalError, match=r"delete .*held\.dll"):
+        removal.delete_tree(wt)
+
+
 def proc(pid: int, parent: int, exe: str, command: str, created: int = 0) -> object:
     return Process(pid, parent, created or pid, exe, command)
 

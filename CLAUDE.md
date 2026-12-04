@@ -6,20 +6,21 @@ FaB Sideboard Companion: a companion tool for Flesh and Blood decks built on Fab
 
 ## Workflow
 
-One GitHub issue, worktree, PR and session per issue (`/clear` in between): `/issue-work`, then `/pr-creation`. Fresh
-`reviewer`s review plans and branches; plans, reviews and mockups live in `.claude/plans/` and `.claude/mockups/`
-(local only). Workflow rules: `.claude/workflow.md`. Issues are labeled `merge:auto` (`pr_flow.py ship`
-squash-merges after the local full suite; UI/PDF changes also need a `pr_flow.py checked` record, else relabeled) or
-`merge:manual` (the owner merges). `pr_flow.py sweep` reports new merges' CI.
+One GitHub issue, worktree, PR and session per issue (`/clear` in between): `/py-flow:issue-work`, then
+`/py-flow:pr-creation` (new issues: `/py-flow:issue-creation`). Fresh `py-flow:reviewer`s review plans and branches;
+plans, reviews and mockups live in `.claude/plans/` and `.claude/mockups/` (local only). Workflow rules:
+`.claude/workflow.md`. Issues are labeled `merge:auto` (`pr-flow ship` squash-merges after the local full suite; UI/PDF
+changes also need a `pr-flow checked` record, else relabeled) or `merge:manual` (the owner merges). `pr-flow sweep`
+reports new merges' CI. `pr-flow` and `py-check` come with the `py-flow` plugin (`.claude/settings.json`).
 
 ## Rules
 
 - **Python changes:** tests run once per stage, ruff has one job per layer (`docs/testing.md`): a Claude hook ruff-fixes
   and formats each edit; prek (commit) enforces ruff, pyrefly, typos, no tests; CI runs per PR. Never `--no-verify`;
-  no `# noqa` or `# pyrefly: ignore` unless the owner prescribes it. While coding run `uv run python scripts/check.py`;
-  once per issue, before the push, the full suite with card data (`pr_flow.py ship` / `test` or `check.py --full`).
-  New behavior gets tests, bug fixes regression tests. Keep docs and `CLAUDE.md` files under 75 lines.
-- **uv only:** never pip or bare python/pytest/ruff/pyrefly/prek; `.claude/hooks/enforce_uv.py` blocks any shell
+  no `# noqa` or `# pyrefly: ignore` unless the owner prescribes it. While coding run `py-check`; once per issue,
+  before the push, the full suite with card data (`pr-flow ship` / `test` or `py-check --full`). New behavior gets
+  tests, bug fixes regression tests. Keep docs and `CLAUDE.md` files under 75 lines.
+- **uv only:** never pip or bare python/pytest/ruff/pyrefly/prek; the plugin's `enforce_uv` hook blocks any shell
   segment starting with one, even in quotes or heredocs. So a commit message line starting with "pytest" is blocked:
   write the message to a file and use `git commit -F <file>`.
 - **Layers:** the engine is a standalone library; the Streamlit UI and the WeasyPrint PDF sit on top and never the
@@ -67,9 +68,7 @@ squash-merges after the local full suite; UI/PDF changes also need a `pr_flow.py
   (`tests/factories.no_card_data()` when the download is missing). CI can't fetch the card data (403), so those tests
   run only locally. Pinned files are `-text` in `.gitattributes`.
 - **PDF:** print with `pdf.render.fit_pdf` (two passes per size): only `long_matchups` may split across columns.
-- **Claude hooks / status line** (`.claude/hooks/`, `.claude/statusline.py`, `.claude/scripts/`; tests in
-  `tests/hooks/`): stdlib only, run via `uv run --no-project`; no `python3` or `jq`. Set `cwd` to
-  `CLAUDE_PROJECT_DIR` (unset for the status line: use `git rev-parse --show-toplevel`). Read and write UTF-8
-  explicitly (cp1252 locale), tolerate missing payload fields. `guard_worktree_cd.py` blocks `cd` into a worktree
-  in the main session. `ruff_after_edit.py` neither fixes nor reports F401, F821 and F841 (the next edit usually
-  resolves them; a `# noqa: F401` would show as RUF100); `scripts/check.py` and prek still fail on them.
+- **Workflow skills, agents, hooks and scripts** live in the `py-flow` plugin (public `twzoom/claude-mods`: issues and
+  changes go there). Its `guard_worktree_cd` hook blocks `cd` into a worktree in the main session. Its
+  `ruff_after_edit` hook neither fixes nor reports F401, F821 and F841 (the next edit usually resolves them; a
+  `# noqa: F401` would show as RUF100); `py-check` and prek still fail on them.

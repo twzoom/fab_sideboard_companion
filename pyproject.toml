@@ -91,26 +91,8 @@ ignore = [
 runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 
 [tool.ruff.lint.per-file-ignores]
-".claude/hooks/*.py" = [
-    "S603", # hooks shell out to uv with fixed argument lists
-    "S607", # "uv" resolved from PATH on purpose (same uv the user runs)
-]
-".claude/statusline.py" = [
-    "INP001", # standalone script run by Claude Code, not part of a package
-    "S603", # runs git with a fixed argument list
-    "S607", # "git" resolved from PATH on purpose
-]
-".claude/scripts/*.py" = [
-    "INP001", # standalone script run with `uv run --no-project`, not part of a package
-    "S603", # runs git, gh and uv with fixed argument lists
-    "S607", # git, gh and uv resolved from PATH on purpose
-]
 "scripts/*.py" = [
     "INP001", # standalone maintenance scripts, run with `uv run python scripts/...`
-]
-"scripts/check.py" = [
-    "S603", # runs git and uv with fixed argument lists plus the changed file paths
-    "S607", # git and uv resolved from PATH on purpose
 ]
 "scripts/update.py" = [
     "S603", # runs uv with fixed argument lists
@@ -127,9 +109,6 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 ]
 "src/fab_sideboard_companion/pdf/render.py" = [
     "PLC0415", # WeasyPrint is imported only after configure_weasyprint() ran
-]
-"tests/hooks/test_*.py" = [
-    "S603", # runs the repo's own hook scripts with fixed arguments
 ]
 "tests/pdf/pdf_checks.py" = [
     "S101", # shared PDF checks of the rendering tests: they assert
@@ -158,7 +137,7 @@ quote-style = "double"
 [tool.pyrefly]
 project-includes = ["src", "tests", "scripts"]
 # src must come first: with "." first, files under src resolve as src.*
-search-path = ["src", ".", ".claude/scripts"]
+search-path = ["src", "."]
 python-version = "3.15"
 
 # Pytest
@@ -166,7 +145,7 @@ python-version = "3.15"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config", "--record-mode=none"]
-markers = ["slow: property-based tests and PDF rendering (run by check.py and CI, not by the git hooks)"]
+markers = ["slow: property-based tests and PDF rendering (run by py-check and CI, not by the git hooks)"]
 
 # Coverage
 

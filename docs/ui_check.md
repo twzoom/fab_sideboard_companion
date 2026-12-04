@@ -1,8 +1,8 @@
 # UI check: screenshots of the app
 
 `scripts/ui_screenshots.py` drives a running app with a headless browser and saves screenshots, so an agent can compare
-a screen with its mockup (the `pr_creation` skill's agent check and `.claude/workflow.md`). It runs a JSON step file
-written for the change at hand; a new screen needs no code change.
+a screen with its mockup (the `/py-flow:pr-creation` skill's agent check and `.claude/workflow.md`). It runs a JSON
+step file written for the change at hand; a new screen needs no code change.
 
 ## Setup
 
@@ -18,23 +18,23 @@ For an issue worktree, one command from the main checkout starts the app, takes 
 app (the worktree must be clean; it prints the commit shown):
 
 ```sh
-uv run --no-project .claude/scripts/pr_flow.py check N --steps FILE --out DIR
+pr-flow check N --steps FILE --out DIR
 ```
 
-After comparing them, `pr_flow.py checked N --note TEXT [--head SHA]` records the check for that commit; a later
-commit makes the record stale. `pr_flow.py ship` and `merge` merge a PR that needs the check only with a record for
+After comparing them, `pr-flow checked N --note TEXT [--head SHA]` records the check for that commit; a later
+commit makes the record stale. `pr-flow ship` and `merge` merge a PR that needs the check only with a record for
 its head: changes under the `[visible] paths` of `.claude/workflow.toml` (the package's `ui/` and
 `pdf/`, `.streamlit/`, `domain/icons.py`, `domain/icon_art/`), and every later head
 once `--visible` was passed (a visible change elsewhere). `ship` then stops after opening the PR,
 with exit code 3.
 
-By hand: start the app on a test database (`pr_flow review <n>`, or `streamlit run ... -- --test-db`), then:
+By hand: start the app on a test database (`pr-flow review <n>`, or `streamlit run ... -- --test-db`), then:
 
 ```sh
 uv run python scripts/ui_screenshots.py run --issue N --steps FILE --out DIR
 ```
 
-- `--issue N` finds the app that `pr_flow review N` started; `--url http://localhost:PORT` (or `127.0.0.1`) names
+- `--issue N` finds the app that `pr-flow review N` started; `--url http://localhost:PORT` (or `127.0.0.1`) names
   another local one. Give exactly one of the two.
 - `--steps FILE`: the step file. `--out DIR`: the screenshot folder.
 - `--width` (default 1280): the window width in pixels. `--timeout` (default 30): seconds to wait per step.

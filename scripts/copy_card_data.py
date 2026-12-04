@@ -2,7 +2,7 @@
 
     uv run --no-project scripts/copy_card_data.py <main checkout> <worktree>
 
-Copies `data/cards/VERSION` and the folder it names; prints `card data <version>`. `pr_flow start` runs it as the
+Copies `data/cards/VERSION` and the folder it names; prints `card data <version>`. `pr-flow start` runs it as the
 `[worktree] setup` command of `.claude/workflow.toml`. Missing data fails with one line on stderr, exit 1.
 """
 

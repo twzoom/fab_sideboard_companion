@@ -1,4 +1,4 @@
-"""Tests for the card data copy that `pr_flow start` runs in a new worktree."""
+"""Tests for the card data copy that `pr-flow start` runs in a new worktree."""
 
 import importlib.util
 from pathlib import Path

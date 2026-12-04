@@ -79,8 +79,8 @@ inside `tests/fixtures/fabrary/`.
 Starts on the "Import Deck" page: the home page while no deck is saved (a fresh test database), or after the
 sidebar's "Import Deck"; anywhere else it fails with "open the import box first". It gives the `text` and/or `pdf`
 fixture to the drop box, clicks "Import", chooses a new deck if asked and waits for the deck page. When the new deck
-needs a loadout pick, it clicks "Edit deck", wears a candidate in each pending group (never "Leave empty") and clicks
-"Save".
+needs a loadout pick, it wears a candidate in each pending group (never "Leave empty") and clicks "Save". A loadout
+item's button key is `eq__<pending group or item>__<Row>__i_<icon>__<card>__<copy>` (`key_prefix`).
 
 When the app asks for the new deck's format (a `pdf` alone whose hero fits several formats, or none), the step picks
 the option `format` names (for example `"Living Legend"`); a format dropdown without the field fails the step.

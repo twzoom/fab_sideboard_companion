@@ -214,8 +214,8 @@ It needs the downloaded card data (`scripts/fetch_cards.py`, see Setup) and open
 when one was made); an upgrade error, a database from a newer app or missing card data stops it with a message.
 "Import Deck" in the sidebar is the one way in: its box takes Fabrary's card list txt (pasted with Ctrl+V or as a `.txt`
 file), its decklist registration pdf, or both, 2 MB each at most. The deck page shows the decklist, deck checks, the default
-loadout ("Edit deck" changes it and main/sideboard; an open pick of a pending change and a new deck's "About this
-import" box show there too), the PDF split mode and "Delete deck" (tab "Deck"), a "Tags" tab: role tags, the core lock and rankings with move buttons and tag rename (every edit saves at once), and a "Rules" tab: the general rules list (new, reorder, edit, delete) with the six action forms, and a "Matchups" tab whose "Export PDF" opens the export page (version and layout settings,
+loadout and main/sideboard split, both editable in place (an open pick of a pending change and a new deck's "About
+this import" box show there too), the PDF split mode and "Delete deck" (tab "Deck"), a "Tags" tab: role tags, the core lock and rankings with move buttons and tag rename (every edit saves at once), and a "Rules" tab: the general rules list (new, reorder, edit, delete) with the six action forms, and a "Matchups" tab whose "Export PDF" opens the export page (version and layout settings,
 generate, then download the PDF). Code layout and gotchas: `src/fab_sideboard_companion/ui/CLAUDE.md`.
 
 ## Credits

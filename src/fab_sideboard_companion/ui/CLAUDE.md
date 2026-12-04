@@ -39,20 +39,23 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   `card_update_dismiss`; `card_update_open_<deck id>` opens a deck through `state.switch_deck`, as the sidebar pick
   does. Both `st.empty` slots in `app.main` are always made,
   so the page keeps its place. The `card_versions` fixture switches sample card data versions.
-- Default loadout section (#62, `screens/loadout.py`): slot rows (Hands is one row) with "To sideboard", Sideboard
-  equipment with "Wear" or a reason, and "Leave empty" on unanswered pending groups. Only "Edit deck" on the Deck tab
-  (`screens/deck_edit.py`) edits it; the saved deck is read-only and a pending pick offers only the open groups
-  (`draw_pick`: no card moves). `state.DECK_EDIT` / `WORN` / `SIDE_EDITS` belong to the open deck and go through
-  `state.drop_deck_edit()` (`open_deck`, entering edit, Cancel, Save, Save pick); missing `WORN` means
-  `services.initial_worn(base, kept_choice)`. One decklist rule: `base = split_editor.corrected(staged)`, then
-  `answer = services.loadout_answer(base, worn, kept_choice)`; `answer.decklist` feeds the split editor and Save.
-  Owner decisions: wearing a sideboard item moves one copy to main, a taken-off main item stays as a spare, the worn
-  set is saved as the choice only when it differs from the default (Q1 = A); overflowing groups start empty and Save
-  waits until each is worn or "Leave empty" (Q2 = A; an all-empty loadout is blocked). A
-  pending "modular" group has no row: it is listed apart. Button keys: `wear_<card>_<copy>`,
-  `take_off_<row>_<card>_<index>`, `leave_empty_<row>`, `pick_<row>_<card>`. A pending group and a row emptied by
-  "To sideboard" show "Pick one" with one inline button per candidate (`SlotRow.pick` / `.options`, label = card name,
-  pitch only if names repeat; same `_wear` as "Wear"); "Leave empty" sits right of them on pending groups only.
+- Default loadout section (#62, #128, `screens/loadout.py`): slot rows (Hands is one row) of `st.button` chips; worn is
+  `type="primary"`, an unusable unworn item is disabled with the reason as help. Button key
+  `eq__<waits or item>__<Row>__i_<icon>__<card>__<copy>`: `views.icon_css()` masks the icon onto the button by
+  `__i_<icon>__` (buttons can't hold SVG; check class names in a browser), `scripts/ui_screenshots.py` picks candidates
+  of a pending group by `eq__<subject>__`. "Leave empty" is `leave_empty_<subject>` (lowercase; "modular" sits under
+  the warning). Rows with an open pick are containers keyed `eqrow_open_<Row>` (orange border).
+- Deck tab editor (#128, `screens/deck_edit.py`): always drawn, no "Edit deck". Each run the stage is made afresh
+  unless something differs (`_edited`: split moves, or a worn state `services.same_worn` tells apart), which drops
+  `state.DECK_EDIT` / `WORN` / `SIDE_EDITS`; a changed stage is kept (a deck changed elsewhere makes Save fail).
+  Save/Cancel (`deck_edit_save` / `deck_edit_cancel`) show only then. `DECK_EDIT_MODE` drops edits when a sync starts
+  waiting or stops; page openers call `state.drop_deck_edit()`. A pending open pick edits the pending stage
+  (`cr_pick_save` / `cr_pick_discard`); a pending matchup review draws everything disabled. One decklist rule:
+  `base = split_editor.corrected(staged)`, then `answer = services.loadout_answer(base, worn, kept_choice)`;
+  `answer.decklist` feeds the split editor, `answer` (choice and modular `zones`) feeds Save. Owner decisions: wearing
+  a sideboard item moves one copy to main, a taken-off main item stays as a spare, the worn set is saved as the choice
+  only when it differs from the default; overflowing groups start empty and Save waits until each is worn or "Leave
+  empty" (an all-empty loadout is blocked).
 - Split editor (#63, `screens/split_editor.py`): deck cards only (equipment is the Default loadout's), one
   `st.columns` row per card, no `data_editor`: card + pitch dots, Main, `split_side_<card>` (one copy to the sideboard),
   `split_main_<card>`, Sideboard, `split_reset_<card>` (only when `SplitRow.differs`; a ":orange-badge[moved]" marks
@@ -133,14 +136,12 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   `st.form` (Enter saves) shown when `state.RENAMING` is the open deck's id; its text input key is popped on start,
   save and cancel so a reopened box starts from the stored name. A one-render toast goes through `Flash.TOAST`
   (`st.toast` inside a run that then reruns is lost in AppTest). Tests that paste an export use `import_page()`.
-- Worn state (#62, the Default loadout section): `models.WornState` (worn counts, `left_empty`, pending
-  groups as `ConflictView`) is edited with `views.wear/take_off/leave_empty` (ValueError when it doesn't fit) and
-  turned into `LoadoutAnswer` (decklist + choice for `confirm_sync`) by `views.loadout_answer`. A worn side item
-  moves one copy to main (derived from the worn set, never stored); a taken-off main item stays as a spare; the
-  choice is `None` when the final main equipment equips the worn set by itself and no choice was kept.
-- Equipment list (#62): `views.equipment_view(decklist, cards, state)` gives `EquipmentView` (`SlotRow`s Hands, Head,
-  Chest, Arms, Legs; `SideEntry` per other equipment copy with a reason). Reasons come from card data and the worn
-  loadout, never flag text. `DeckView.equipment` is the saved deck's read-only view (`initial_worn` + saved choice).
+- Worn state (#62, #128): `models.WornState` (worn counts, `left_empty`, pending groups as `ConflictView`, chosen
+  modular `zones`) is edited with `views.toggle` (a click on an `ItemChip`; ValueError when it doesn't fit) and
+  `views.leave_empty`, and turned into `LoadoutAnswer` (decklist, choice, zones) by `views.loadout_answer`. A worn side
+  item moves one copy to main (derived from the worn set, never stored); the choice is `None` when the final main
+  equipment equips the worn set by itself and no choice was kept; `zones` is `()` for the automatic placement.
+  `views.equipment_view(decklist, cards, state)` gives the rows; unusable reasons come from card data, never flag text.
 - Matchup import (#18, `screens/matchup_import.py`, `flow.*_matchups`, `views.matchup_import_view`): page
   `Page.MATCHUP_IMPORT`, reached from the offer box ("Import matchups…", `mi_offer_import`, "Not now"
   `mi_offer_dismiss`) or Deck settings' PDF uploader (`deck.settings_dropped()` is the test seam; key `mi_upload_*`).

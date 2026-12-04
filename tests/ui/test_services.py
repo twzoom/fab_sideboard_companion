@@ -69,6 +69,7 @@ from fab_sideboard_companion.domain.rules import (
     Rule,
     RulePair,
 )
+from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.formats.validate import (
     CARDS_UNRELEASED,
     DECKLIST_UNDER_MAX,
@@ -2784,3 +2785,108 @@ def test_unreleased_covered_hero_stays_listed(
         view = _tab(deck_id)
         assert [row.hero for row in view.covered] == [SOON_HERO.name]
         assert SOON_HERO.name not in {row.hero for row in view.unreleased}
+
+
+# --- A hero rule saved after its matchup is gone (#110) ----------------------------
+
+LIGHTNING_HERO = CardKey("Test Hero, Lightning")
+WALL, GUARDIAN = CardKey("@tag:Wall"), CardKey("@class:guardian")
+LIGHTNING = CardKey("@talent:lightning")
+GONE_PLANS = (
+    PlanKey(CardKey(BRAVO_NAME)),
+    PlanKey(CardKey(BRAVO_NAME), PlanKind.FIRST),
+    PlanKey(CardKey(BRAVO_NAME), PlanKind.SECOND),
+    PlanKey(CardKey(BRAVO_NAME), PlanKind.CUSTOM, "Grind"),
+    PlanKey(GUARDIAN),
+    PlanKey(LIGHTNING),
+    PlanKey(WALL),
+    PlanKey(GUARDIAN, PlanKind.FIRST),
+)
+
+
+@pytest.fixture
+def talent_library(
+    monkeypatch: pytest.MonkeyPatch, engine: Engine, clean_db: CardDatabase
+) -> services.Library:
+    """Point the services at ``clean_db`` plus a hero with a talent."""
+    hero = make_card(
+        LIGHTNING_HERO.name,
+        Pitch.WHITE,
+        types=frozenset({"hero"}),
+        talents=frozenset({"lightning"}),
+    )
+    cards = {card.key: card for card in clean_db} | {LIGHTNING_HERO: hero}
+    found = services.Library(engine, CardDatabase(cards, version=clean_db.version))
+    monkeypatch.setattr(services, "library", lambda: found)
+    return found
+
+
+def _make_plan(deck_id: int, plan: PlanKey) -> None:
+    """Create the plan, after the plain matchup of its hero or target."""
+    if plan.hero == WALL:
+        services.add_opponent_tag(deck_id, "Wall", [BRAVO_NAME])
+    if parse_target(plan.hero.name) is None:
+        services.create_matchup(deck_id, plan.hero.name)
+    else:
+        services.create_target(deck_id, plan.hero.name)
+    if plan.kind is not PlanKind.PLAIN:
+        services.create_variant(deck_id, plan, [])
+
+
+def _stored_rules(library: services.Library, deck_id: int) -> tuple[Rule, ...]:
+    with get_session(library.engine) as session:
+        return plans.list_rules(session, repo.get_deck(session, deck_id))
+
+
+@pytest.mark.parametrize("plan", GONE_PLANS, ids=str)
+def test_new_rule_of_a_deleted_matchup_is_not_saved(
+    talent_library: services.Library, clean_deck: int, plan: PlanKey
+) -> None:
+    """Every kind of matchup, with or without a sibling plan left (#110)."""
+    _make_plan(clean_deck, plan)
+    services.delete_matchup(clean_deck, plan)
+    with pytest.raises(plans.MatchupNotFoundError):
+        services.save_rule(clean_deck, _hero_draft("Late"), None, plan=plan)
+    assert _stored_rules(talent_library, clean_deck) == ()
+
+
+def test_new_rule_of_a_renamed_variant_is_not_saved(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    plan = PlanKey(CardKey(BRAVO_NAME), PlanKind.CUSTOM, "Grind")
+    _make_plan(clean_deck, plan)
+    services.rename_variant(clean_deck, plan, "Slow")
+    with pytest.raises(plans.MatchupNotFoundError):
+        services.save_rule(clean_deck, _hero_draft("Late"), None, plan=plan)
+    assert _stored_rules(clean_library, clean_deck) == ()
+
+
+@pytest.mark.parametrize(
+    ("gone", "kept"),
+    [(CardKey(BRAVO_NAME), GUARDIAN), (GUARDIAN, CardKey(BRAVO_NAME))],
+    ids=["hero under a class", "class over a hero"],
+)
+def test_covering_matchup_does_not_take_a_deleted_ones_rule(
+    clean_library: services.Library, clean_deck: int, gone: CardKey, kept: CardKey
+) -> None:
+    for key in (gone, kept):
+        _make_plan(clean_deck, PlanKey(key))
+    services.delete_matchup(clean_deck, PlanKey(gone))
+    with pytest.raises(plans.MatchupNotFoundError):
+        services.save_rule(clean_deck, _hero_draft("Late"), None, plan=PlanKey(gone))
+    assert _stored_rules(clean_library, clean_deck) == ()
+
+
+def test_shared_rule_edit_survives_the_open_plans_delete(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    """Owner decision (#110): the rule still has a plan, so the edit is kept."""
+    plain, first = pk(BRAVO_NAME), PlanKey(CardKey(BRAVO_NAME), PlanKind.FIRST)
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    services.save_rule(clean_deck, _hero_draft("Shared"), None, plan=plain)
+    (shared,) = _hero_ids(clean_deck, plain)
+    services.create_variant(clean_deck, first, [shared])
+    services.delete_matchup(clean_deck, first)
+    assert services.save_rule(clean_deck, _hero_draft("New"), shared, plan=first) == ()
+    (rule,) = _stored_rules(clean_library, clean_deck)
+    assert (rule.id, rule.name) == (shared, "New")

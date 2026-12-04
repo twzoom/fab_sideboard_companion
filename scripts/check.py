@@ -6,7 +6,10 @@
 
 Works on the git checkout of the current directory. Prints one line per step and the
 failing tool's output for failed steps only; exits 1 when a step failed. The changed
-files select the tests by the mapping in `CLAUDE.md`; details: `docs/testing.md`.
+files select the tests by name, by import and by the `[check] tests` of `.claude/workflow.toml`; the package is
+`src/<[project].name>` of `pyproject.toml`; details: `docs/testing.md`. A missing name or a wrong config fails with
+one line, exit 2. The script may live outside the project: it reads `workflow_config.py` from its own folder or the
+checkout's `.claude/scripts/`.
 """
 
 import argparse
@@ -16,16 +19,19 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
+
+# The workflow settings module: beside this file in the plugin, under `.claude/scripts/` here.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".claude" / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import workflow_config
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-PACKAGE = "fab_sideboard_companion"
-PACKAGE_DIR = ("src", PACKAGE)
-# The icon art is data of `domain/icons.py`; its tests live with the app's.
-ICON_ART = Path("src", PACKAGE, "domain", "icon_art")
 # A selection of more test files than this runs in parallel: for a few files,
 # starting pytest-xdist's workers costs more than it saves.
 PARALLEL_ABOVE = 5
@@ -72,6 +78,43 @@ class Step(NamedTuple):
     output: str = ""
 
 
+class SettingsError(Exception):
+    """The project's name or workflow settings can't be read; the message says which."""
+
+
+class Settings(NamedTuple):
+    """What differs between projects: the package folder, extra test mappings, the suite's env."""
+
+    package: str
+    tests: dict[str, tuple[str, ...]]
+    env: dict[str, str]
+
+    @property
+    def package_dir(self) -> tuple[str, str]:
+        """Return the package folder's parts (src layout)."""
+        return ("src", self.package)
+
+
+def load_settings(root: Path) -> Settings:
+    """Read the package from `pyproject.toml` and the rest from `.claude/workflow.toml`."""
+    try:
+        project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError) as error:
+        message = f"pyproject.toml: {' '.join(str(error).split())}"
+        raise SettingsError(message) from error
+    name = project.get("project", {}).get("name")
+    if not isinstance(name, str) or not name:
+        message = "pyproject.toml: [project].name is missing"
+        raise SettingsError(message)
+    try:
+        config = workflow_config.load(root)
+    except workflow_config.ConfigError as error:
+        raise SettingsError(str(error)) from error
+    # The import name uv_build derives from the project name.
+    package = re.sub(r"[-.]", "_", name.lower())
+    return Settings(package, config.check_tests, config.test_env)
+
+
 if TYPE_CHECKING:
     type Git = Callable[[Path, list[str]], str]
     type Run = Callable[[Path, list[str], dict[str, str]], Result]
@@ -115,20 +158,30 @@ def changed_files(root: Path, base: str, git: Git) -> list[ChangedFile]:
     return [ChangedFile(path, not (root / path).is_file()) for path in sorted(paths)]
 
 
-def _mapped_tests(root: Path, path: Path) -> list[Path]:
+def _configured_tests(root: Path, path: Path, settings: Settings) -> list[Path]:
+    """Find the existing test files `[check] tests` maps a changed path to."""
+    posix = path.as_posix()
+    return [
+        root / test
+        for source, tests in settings.tests.items()
+        if (posix.startswith(source) if source.endswith("/") else posix == source)
+        for test in tests
+        if (root / test).is_file()
+    ]
+
+
+def _mapped_tests(root: Path, path: Path, settings: Settings) -> list[Path]:
     """Find the test files named after a changed source file."""
-    if path.parent == ICON_ART:
-        return list((root / "tests" / "ui").glob("test_icons.py"))
     if path.suffix != ".py":
         return []
-    if path.parts[:2] == PACKAGE_DIR:
+    if path.parts[:2] == settings.package_dir:
         folders = path.parts[2:-1]
         names = [*folders, path.stem]
         if path.stem == "__init__":
             names.pop()  # a package's `__init__.py` is named after the package
         # The first folder names the test folder, the rest name the test file.
         folder = Path("tests", *folders[:1])
-        stem = "_".join(names[1:] or names) or PACKAGE
+        stem = "_".join(names[1:] or names) or settings.package
     elif path.parent == Path("scripts"):
         folder, stem = Path("tests", "scripts"), path.stem
     elif path.parts[0] == ".claude":
@@ -138,12 +191,12 @@ def _mapped_tests(root: Path, path: Path) -> list[Path]:
     return list((root / folder).glob(f"test_{stem}*.py"))
 
 
-def _module_name(path: Path) -> str | None:
+def _module_name(path: Path, settings: Settings) -> str | None:
     """Name the module a changed file is imported as, if tests can import it."""
     parts = path.with_suffix("").parts
     if path.suffix != ".py":
         return None
-    if path.parts[:2] == PACKAGE_DIR:
+    if path.parts[:2] == settings.package_dir:
         parts = parts[1:]
     elif (parts[0] == "tests" and path.name.startswith("test_")) or parts[0] not in {
         "scripts",
@@ -171,33 +224,41 @@ def _imports(path: Path) -> set[str]:
     return names
 
 
-def _is_source(path: Path) -> bool:
+def _is_source(path: Path, settings: Settings) -> bool:
     if path.parts[0] == "tests" and path.name.startswith("test_"):
         return False
     if path.suffix == ".py":
         return True
-    return path.parts[:2] == PACKAGE_DIR and bool(
+    return path.parts[:2] == settings.package_dir and bool(
         {"templates", "migrations"} & set(path.parts[:-1])
     )
 
 
-def select_tests(root: Path, changed: Iterable[str]) -> Selection:
-    """Select the test files for the changed paths (relative to `root`)."""
+def select_tests(
+    root: Path, changed: Iterable[str], settings: Settings | None = None
+) -> Selection:
+    """Select the test files for the changed paths (relative to `root`).
+
+    `settings` default to `root`'s own (`load_settings`).
+    """
+    if settings is None:
+        settings = load_settings(root)
     imports = {test: _imports(test) for test in (root / "tests").rglob("test_*.py")}
     selected: set[Path] = set()
     untested: set[Path] = set()
     for path in map(Path, changed):
-        found = set(_mapped_tests(root, path))
+        found = set(_mapped_tests(root, path, settings))
+        found.update(_configured_tests(root, path, settings))
         if root / path in imports:
             found.add(root / path)
-        module = _module_name(path)
+        module = _module_name(path, settings)
         if module is not None:
             found.update(test for test, names in imports.items() if module in names)
         if path.parts[0] == "tests" and path.name == "conftest.py":
             folder = root / path.parent
             found.update(test for test in imports if test.is_relative_to(folder))
         selected |= found
-        if not found and _is_source(path):
+        if not found and _is_source(path, settings):
             untested.add(path)
     return Selection(
         sorted(test.relative_to(root) for test in selected), sorted(untested)
@@ -294,10 +355,10 @@ def pytest_step(
     return Step("tests", ok, summary, output)
 
 
-def _untested_note(untested: list[Path]) -> str:
+def _untested_note(untested: list[Path], settings: Settings) -> str:
     if not untested:
         return ""
-    package = Path(*PACKAGE_DIR)
+    package = Path(*settings.package_dir)
     names = [
         (x.relative_to(package) if x.is_relative_to(package) else x).as_posix()
         for x in untested
@@ -305,7 +366,9 @@ def _untested_note(untested: list[Path]) -> str:
     return f"; no tests for: {', '.join(names)}"
 
 
-def full_steps(root: Path, *, fix: bool, git: Git, run: Run) -> Iterable[Step]:
+def full_steps(
+    root: Path, settings: Settings, *, fix: bool, git: Git, run: Run
+) -> Iterable[Step]:
     """Check the whole project and run the full suite."""
     listing = git(
         root, ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]
@@ -314,12 +377,11 @@ def full_steps(root: Path, *, fix: bool, git: Git, run: Run) -> Iterable[Step]:
     yield ruff_step(root, python, ["."], fix=fix, run=run)
     yield pyrefly_step(root, run=run)
     yield typos_step(root, WHOLE_PROJECT_TYPOS, run=run)
-    env = {"FAB_REQUIRE_CARD_DATA": "1"}
-    yield pytest_step(root, [], parallel=True, env=env, run=run)
+    yield pytest_step(root, [], parallel=True, env=settings.env, run=run)
 
 
 def changed_steps(
-    root: Path, changed: list[ChangedFile], *, run: Run
+    root: Path, changed: list[ChangedFile], settings: Settings, *, run: Run
 ) -> Iterable[Step]:
     """Check the changed files and run their tests.
 
@@ -336,14 +398,15 @@ def changed_steps(
         yield typos_step(root, present, run=run)
     else:
         yield Step("typos", ok=True, summary="no files")
-    selection = select_tests(root, [x.path for x in changed])
+    selection = select_tests(root, [x.path for x in changed], settings)
     tests = [path.as_posix() for path in selection.tests]
     if tests:
         parallel = len(tests) > PARALLEL_ABOVE
         step = pytest_step(root, tests, parallel=parallel, env={}, run=run)
     else:
         step = Step("tests", ok=True, summary="no tests selected")
-    yield step._replace(summary=step.summary + _untested_note(selection.untested))
+    note = _untested_note(selection.untested, settings)
+    yield step._replace(summary=step.summary + note)
 
 
 def _write(text: str) -> None:
@@ -371,14 +434,15 @@ def main(
     fix = not args.no_fix
     try:
         root = Path(git(Path.cwd(), ["rev-parse", "--show-toplevel"]).strip())
+        settings = load_settings(root)
         if args.full:
-            steps = full_steps(root, fix=fix, git=git, run=run)
+            steps = full_steps(root, settings, fix=fix, git=git, run=run)
         else:
             changed = changed_files(root, args.base, git)
             if not changed:
                 _write(f"no changed files since {args.base}\ncheck: ok")
                 return 0
-            steps = changed_steps(root, changed, run=run)
+            steps = changed_steps(root, changed, settings, run=run)
         failed: list[str] = []
         for step in steps:
             _write(f"{step.name}: {step.summary}")
@@ -388,6 +452,9 @@ def main(
     except subprocess.CalledProcessError as error:
         message = error.stderr.decode("utf-8", errors="replace").strip()
         sys.stderr.write(f"check: git failed: {message}\n")
+        return 2
+    except SettingsError as error:
+        sys.stderr.buffer.write(f"check: {error}\n".encode())
         return 2
     _write(f"check: failed ({', '.join(failed)})" if failed else "check: ok")
     return 1 if failed else 0

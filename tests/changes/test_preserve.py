@@ -194,6 +194,16 @@ def test_disabled_holds_only_new_ids(cards: CardDatabase) -> None:
     assert_reached(inputs, result)
 
 
+def test_switching_off_alone_reaches_the_target(cards: CardDatabase) -> None:
+    # "+1 Outsider" did nothing while Outsider wasn't in the deck (#133).
+    adds = rule(1, "aggro", AddCut(key=OUTSIDER, delta=1))
+    inputs = setup(cards, {(SIDE, OUTSIDER): 1}, adds)
+    (result,) = preserve(inputs, {})
+    assert_reached(inputs, result)
+    assert result.disabled == frozenset({adds.id})
+    assert result.rules == ()
+
+
 @pytest.mark.parametrize(
     "deltas",
     [

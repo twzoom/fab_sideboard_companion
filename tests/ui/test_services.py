@@ -2890,3 +2890,13 @@ def test_shared_rule_edit_survives_the_open_plans_delete(
     assert services.save_rule(clean_deck, _hero_draft("New"), shared, plan=first) == ()
     (rule,) = _stored_rules(clean_library, clean_deck)
     assert (rule.id, rule.name) == (shared, "New")
+
+
+def test_new_rule_of_a_renamed_tag_matchup_is_not_saved(
+    clean_library: services.Library, clean_deck: int
+) -> None:
+    _make_plan(clean_deck, PlanKey(WALL))
+    services.rename_opponent_tag(clean_deck, "Wall", "Fort")
+    with pytest.raises(plans.MatchupNotFoundError):
+        services.save_rule(clean_deck, _hero_draft("Late"), None, plan=PlanKey(WALL))
+    assert _stored_rules(clean_library, clean_deck) == ()

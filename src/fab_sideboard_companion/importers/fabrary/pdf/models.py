@@ -102,8 +102,8 @@ rare). Add a name here when a new purple card appears."""
 YELLOW_PITCHLESS_NAMES: frozenset[str] = frozenset({"Goldfin Harpoon"})
 """Yellow cards that pitch for 0, so they are pitchless in the card data
 (``Pitch.WHITE``). Fabrary lists them in the "Pitch 2 (Yellow)" column and
-writes them "(Yellow)" or with yellow dots in matchup lines (owner decision
-2026-11-21: not a Fabrary bug); this table turns those into pitchless. For
+writes them "(Yellow)" or with yellow dots in matchup lines (owner decision:
+not a Fabrary bug); this table turns those into pitchless. For
 every other card the column decides the pitch. Add a name here when another
 such card appears."""
 

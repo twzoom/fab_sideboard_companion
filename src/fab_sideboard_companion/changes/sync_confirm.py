@@ -1,4 +1,4 @@
-"""Sync confirmation (M1-M4): apply a staged sync.
+"""Sync confirmation: apply a staged sync.
 
 ``confirm_sync`` writes in the caller's transaction and never commits; it
 refuses a stage that no longer matches the deck or the card data
@@ -6,7 +6,7 @@ refuses a stage that no longer matches the deck or the card data
 (``SyncError``). A default loadout that needs a pick may be left open. Drop the stage after a confirm: a second
 confirm of it is stale or a harmless no-op.
 
-Rules (spec "Deck import & sync", owner decisions 2026-11-13):
+Rules (spec "Deck import & sync", owner decisions):
 
 * **Versions**: confirming adds a version only when the decklist differs
   from the last approved one; deck facts, link, loadout choice and card data

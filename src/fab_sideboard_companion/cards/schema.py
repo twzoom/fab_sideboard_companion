@@ -105,7 +105,7 @@ class RawRow(RawModel):
 
 
 COLUMNS = tuple(RawRow.model_fields)
-"""The exact header of ``public_card_data.csv`` (2026-11-15)."""
+"""The exact header of ``public_card_data.csv``."""
 
 
 class RawFace(RawModel):

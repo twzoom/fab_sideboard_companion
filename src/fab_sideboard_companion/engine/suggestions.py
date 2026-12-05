@@ -6,10 +6,10 @@ add/cuts and returns frozen suggestion values; it stores and applies nothing
 enabled rules of non-archived matchups are looked at. Per matchup (plan) and
 card the copies brought in and cut are netted over those actions: its ``ins``
 are the cards with more in than out, its ``outs`` the opposite (``plan_swaps``).
-A hero with several plans counts once (owner decision on #41): it brings a card
+A hero with several plans counts once (owner decision): it brings a card
 in when any of its plans does, with the fewest copies of those that do; it has
 a tag swap only when ONE plan both cuts and adds.
-Three patterns (owner decisions, issues #37 and #38):
+Three patterns (owner decisions):
 
 * ``SharedOpponentTag``: a card is brought in against EVERY hero tagged ``T``
   that has a matchup, with at least ``MIN_TAG_HEROES`` such heroes. Proposes a

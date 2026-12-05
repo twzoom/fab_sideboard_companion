@@ -2,7 +2,7 @@
 
 ``resolve`` follows the spec's "Resolution order" (steps 1 to 4; step 5, the
 validation, is ``engine.validate``, joined with the stacking warnings by
-``resolve_matchup`` (#16)). The caller supplies the default configuration; the
+``resolve_matchup``). The caller supplies the default configuration; the
 pass then runs the matchup's enabled general rules that match its hero by
 priority (ties by id), then its enabled hero-specific rules by priority. Each rule's
 actions run in order through their action functions, which check an action

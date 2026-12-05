@@ -1,4 +1,4 @@
-"""New sideboard cards a sync added, and their per-matchup dismissals (#130).
+"""New sideboard cards a sync added, and their per-matchup dismissals.
 
 Same conventions as ``store/repo.py``: the ``Session`` comes first, functions
 flush but never commit, and a ``deck`` must be loaded in that same session. Like

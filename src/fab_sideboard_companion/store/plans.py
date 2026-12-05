@@ -18,7 +18,7 @@ unit of work inserts before it deletes, so a delete and re-add of the same
 unique row in one flush would fail.
 
 Every writer stamps the deck's ``modified_at`` (``repo.touch_deck``), except
-``set_archived`` and the notice writers (#33).
+``set_archived`` and the notice writers.
 """
 
 from typing import TYPE_CHECKING
@@ -763,7 +763,7 @@ def set_archived(
     session.flush()
 
 
-# --- Matchup notices (#33) ----------------------------------------------------
+# --- Matchup notices ----------------------------------------------------------
 
 
 def add_notices(

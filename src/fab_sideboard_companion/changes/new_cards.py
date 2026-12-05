@@ -1,4 +1,4 @@
-"""Which sideboard cards a sync added without any matchup using them (#130).
+"""Which sideboard cards a sync added without any matchup using them.
 
 A card is new when it was in no zone of the deck before the sync and is in the
 sideboard after it (``engine.new_cards.sideboard``: spare equipment counts). It is stored (``store/new_cards.py``) when no non-archived

@@ -278,7 +278,7 @@ def resolve_sheet_line(line: PdfCardLine, database: CardDatabase) -> CardKey:
     reading (``_pictured_versions``). The column bounds the pitch; in the "white or red"
     column the one version, pitchless or red, that is not a token is taken.
     When every fitting version is a token, the one token is taken (routing
-    drops it with a warning, as for a card list txt; owner decision 2026-11-13).
+    drops it with a warning, as for a card list txt; owner decision).
 
     Raises:
         FabraryDeckError: unknown card, a cut name matching no or several
@@ -727,7 +727,7 @@ def _carry_over(
     """Return the carried-over sideboard counts and notes on new/changed keys.
 
     Added copies go to main; removed copies come out of the sideboard first,
-    then main (owner decision 2026-11-13).
+    then main (owner decision).
     """
     before = previous.sideboard
     side: Counter[CardKey] = Counter()

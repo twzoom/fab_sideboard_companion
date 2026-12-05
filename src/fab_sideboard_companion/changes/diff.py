@@ -1,4 +1,4 @@
-"""Decklist diff between two versions of a deck (interim sync review, M1-M4).
+"""Decklist diff between two versions of a deck.
 
 ``diff(old, new)`` compares two ``DeckList``s key by key (``CardKey``: name plus
 pitch, so the white and red versions of a name are separate cards). The result

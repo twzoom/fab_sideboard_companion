@@ -105,7 +105,7 @@ def test_shared_moniker_asked() -> None:
 
 
 def test_unique_first_word_maps() -> None:
-    """Owner decision 6: a first word only one hero has maps ("Zyggy")."""
+    """Owner decision: a first word only one hero has maps ("Zyggy")."""
     heroes = (*HEROES, make_card("Zyggy Starlight", Pitch.WHITE))
     mapping = map_matchup_names(["Dorinthea", "zyggy", "Skin"], heroes)
     assert mapping.mapped == (
@@ -174,7 +174,7 @@ ASKED = frozenset(
         "Fai and Cindra, Draconic",
         "Cindra First",
         "Cindra 2nd",
-        # No CC-legal hero has these first words (owner decision 6).
+        # No CC-legal hero has these first words.
         "Kassai",
         "Dash IO",
         # A Living Legend: not CC legal.
@@ -194,7 +194,7 @@ MAPPED = {
     "Rhinar": "Rhinar, Reckless Rampage",
     "Valda": "Valda, Seismic Impact",
     "Vynnset": "Vynnset, Iron Maiden",
-    # First words (owner decision 6).
+    # First words.
     "Zyggy": "Zyggy Starlight",
     "Jarl": "Jarl Vetreiði",
     "Lyath": "Lyath Goldmane, Vile Savant",
@@ -458,7 +458,7 @@ def test_deck_card_lines_one_swap(draft_db: CardDatabase) -> None:
 
 
 def test_missing_card_line_left_out_with_warning(draft_db: CardDatabase) -> None:
-    """Owner decision 7: a card no longer in the decklist is left out."""
+    """Owner decision: a card no longer in the decklist is left out."""
     deck = draft_deck(draft_db, {HEAD: 1})
     lines = (change(-1, SINK), change(+1, BLOOD), change(-1, STEELBLADE))
     draft = drafted(deck, *lines, change(+1, LANTERN))

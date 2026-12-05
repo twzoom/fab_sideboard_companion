@@ -84,7 +84,7 @@ def apply_zone_change(
     Refused: an item that is not in the decklist or has no free copy, a
     zone-less modular item (use ``ModularChange``), and an item the zone
     doesn't take. A zone change states a result and worn modular items only
-    take the zones left (owner decision 2026-11-20): filling a zone a worn
+    take the zones left (owner decision): filling a zone a worn
     modular item sits in moves it to another free zone, or, when none is
     free, drops the copies ``assign_modular`` leaves ``unplaced`` (the last
     in sorted key order, so a hero-protected modular item can drop while an

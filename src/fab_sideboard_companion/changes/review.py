@@ -7,7 +7,7 @@ loadout pick open (``answer_pick``), is stored as a pending review (``Pending``)
 staged change as JSON (``PendingStage``) plus the user's choices in their own
 rows (``store/pending.py``). Until ``review_apply.apply_review`` approves it,
 nothing of the deck changes: matchups and the PDF keep using the last approved
-version, and the deck is shown as "review pending" (#30).
+version, and the deck is shown as "review pending".
 
 ``open_review`` recomputes everything from the stored stage each time (store
 intent, compute results): the old state (the stored deck), the new one (with the
@@ -563,7 +563,7 @@ def _inputs(
         msg = "A new deck has no old state"
         raise ValueError(msg)
     stored = load_inputs(session, before.deck_id, database)
-    # Archived matchups (#33) are nobody's: not reviewed, not rewritten.
+    # Archived matchups are nobody's: not reviewed, not rewritten.
     old = replace(stored, matchups=tuple(m for m in stored.matchups if not m.archived))
     chosen = answers.loadout_choice
     if chosen is None:

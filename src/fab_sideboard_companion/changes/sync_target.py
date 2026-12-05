@@ -1,8 +1,8 @@
-"""Sync target (M1-M4): pick the deck a sync goes into.
+"""Sync target: pick the deck a sync goes into.
 
 Staging is ``sync_stage``, confirming ``sync_confirm``.
 
-Rules (spec "Deck import & sync", owner decisions 2026-11-13):
+Rules (spec "Deck import & sync", owner decisions):
 
 * **Target**: the one saved deck with the export's hero holding the export's
   link, else the user's choice of "new deck" or a saved deck with the same

@@ -5,9 +5,9 @@
 per pair of rules that share a touched card or tag, in application order of the
 pair's rules. The fingerprint condition is the two rule ids only
 (``frozenset``), never the shared items, so editing what a rule touches keeps
-an acknowledgment (owner decision 2026-11-17: a pair acknowledgment lasts until
+an acknowledgment (owner decision: a pair acknowledgment lasts until
 a rule of the pair is deleted or withdrawn). Each result carries the
-``RulePair`` as well, for the per-deck pair acknowledgments (#17).
+``RulePair`` as well, for the per-deck pair acknowledgments.
 """
 
 from dataclasses import dataclass

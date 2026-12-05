@@ -129,7 +129,7 @@ class FixKind(StrEnum):
 
 
 class NoticeKind(StrEnum):
-    """What a deck's matchup notice says (#33)."""
+    """What a deck's matchup notice says."""
 
     SUGGESTED = "suggested"
     """A new hero the deck could get a matchup against."""

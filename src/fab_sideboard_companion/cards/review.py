@@ -1,4 +1,4 @@
-"""Terms of the card data the owner has not reviewed yet (owner decision 2026-12-01).
+"""Terms of the card data the owner has not reviewed yet (owner decision).
 
 A new bold term, type word or rarity does not stop the data from loading or a
 test run: it gets an optimistic default (a bold term is a keyword, a type word

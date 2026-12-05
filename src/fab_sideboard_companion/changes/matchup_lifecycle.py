@@ -1,4 +1,4 @@
-"""Matchup lifecycle (#33): archive and restore, new-hero suggestions, creation.
+"""Matchup lifecycle: archive and restore, new-hero suggestions, creation.
 
 ``sync_archive`` archives a deck's matchups whose hero is no longer legal (or
 is banned) in the deck's format and restores archived ones whose hero is legal

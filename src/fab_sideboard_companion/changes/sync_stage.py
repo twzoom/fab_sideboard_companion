@@ -1,4 +1,4 @@
-"""Sync staging (M1-M4): build what a sync would change; save nothing.
+"""Sync staging: build what a sync would change; save nothing.
 
 The flow: ``parse_exports``/``parse_inputs`` (``ImportFailedError`` on bad
 input) -> ``pick_target`` -> when it returns a ``DeckChoice``, the user picks
@@ -17,7 +17,7 @@ never ``Deck`` rows: ``SyncTarget``, ``DeckChoice`` and the staged types.
 plain ``StagedChange``s. ``StagedSync`` adds what only a fresh sync of exports
 has; only ``stage_sync`` builds one, and only it can create a deck.
 
-Rules (spec "Deck import & sync", owner decisions 2026-11-13):
+Rules (spec "Deck import & sync", owner decisions):
 
 * **Split**: a card-list-txt-only sync carries the last approved split over; a sync
   with a PDF follows the deck's ``pdf_split_mode``: ``INFER`` infers it again

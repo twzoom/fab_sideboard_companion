@@ -9,7 +9,7 @@ value is an immutable pydantic model (``frozen``, ``strict``,
 equality and hash are by value, and a rule is replaced (``Rule.replace``),
 never edited.
 
-**JSON form** (stored by #17; ``Rule.to_json`` / ``Rule.from_json``)::
+**JSON form** (stored by the store; ``Rule.to_json`` / ``Rule.from_json``)::
 
     {"version": 1,
      "id": "0196f0c2-...",                        # canonical UUID string
@@ -42,7 +42,7 @@ default (``name``, ``condition``, ``concentrate``, a swap side, a condition
 set) may be left out and then take it. The output is stable: every field is
 written, in a fixed order, and sets, swap sides and hand items are sorted.
 
-Building values in code (the UI, #19) is strict too: pass tuples (not
+Building values in code (the UI) is strict too: pass tuples (not
 lists), frozensets (not sets), ``CardKey`` instances (not dicts or tuples),
 enum members and model instances for nested values (a dict for a nested model
 happens to validate but is not the API); any invalid value raises
@@ -278,7 +278,7 @@ class Condition(BaseModel):
     ``opponent_tags`` are the deck's opponent-hero tags, matched exactly
     as typed. ``classes_talents`` are class and talent slugs (``SUPERTYPES``:
     ``"wizard"``, ``"ice"``), not ``class:``/``talent:`` tags. Matching is "any
-    of everything" (owner decision 2026-11-14): a hero matches when it has ANY
+    of everything" (owner decision): a hero matches when it has ANY
     listed opponent tag OR ANY listed class/talent, where a hero's Essence
     counts like its own classes and talents ("vs. lightning" matches a hero
     with Essence of Lightning; ``matches``). A condition needs at least one
@@ -415,7 +415,7 @@ class ConcreteSwap(BaseModel):
 class TagSwap(BaseModel):
     """Cut ``count`` cards tagged ``cut_tag``, add ``count`` tagged ``add_tag``.
 
-    One count for both sides (owner decision 2026-11-14), so a fully applied
+    One count for both sides (owner decision), so a fully applied
     tag swap keeps the match-deck size; size changes are ``AddCut`` actions.
     Tags are inferred (``kw:go-again``) or role tags, matched exactly as typed.
     ``core`` (in any letter case, like role tags) can't be the cut tag: every
@@ -470,10 +470,10 @@ class ZoneChange(BaseModel):
 
     ``item=None`` empties the zone ("no head piece vs. X"; owner decision); it
     is a required field, so JSON spells out ``"item": null``. The Fabrary
-    import (#18) emits it only when no item of the matchup's equipment pool
+    import emits it only when no item of the matchup's equipment pool
     fits the zone, not for every removed piece. Whether the item
     fits the zone and is in the decklist is checked with card data when the
-    rule is applied (#14). Zone-less modular items use ``ModularChange``.
+    rule is applied. Zone-less modular items use ``ModularChange``.
     """
 
     model_config = MODEL_CONFIG
@@ -491,7 +491,7 @@ class HandsChange(BaseModel):
     (two identical daggers); empty means no weapon or off-hand. Only this
     structure is checked here: whether the items fit together (a 2H weapon
     alone, a 2H bow plus a quiver, 1H + 1H, weapon + off-hand, a perched
-    companion) and the hero's hand slots is #14's check, with card data.
+    companion) and the hero's hand slots is checked later, with card data.
     """
 
     model_config = MODEL_CONFIG
@@ -512,9 +512,9 @@ class ModularChange(BaseModel):
     (copies already worn count toward it); remove takes out exactly ``count``
     worn copies, never every copy implicitly. The tool places worn copies into
     free zones exactly as the default loadout does (``loadout.assign_modular``);
-    when too few are free the action is refused with a flag (#14/#16; subject
+    when too few are free the action is refused with a flag (subject
     ``loadout.MODULAR_SUBJECT``). Whether ``item`` is zone-less modular
-    equipment in the decklist is checked with card data (#14).
+    equipment in the decklist is checked with card data.
     """
 
     model_config = MODEL_CONFIG
@@ -622,8 +622,8 @@ class RulePair(BaseModel):
 
     ``first`` is the smaller id, so ``RulePair.of(a, b) == RulePair.of(b, a)`` (hash
     too); build one with ``RulePair.of(a, b)`` or by keyword in either order.
-    A stacking warning (#16) is acknowledged per pair, once for the whole
-    deck (owner decision 2026-11-17); the deck holds a set of these (#17).
+    A stacking warning is acknowledged per pair, once for the whole deck
+    (owner decision); the deck holds a set of these.
     The acknowledgment never lapses on edits: it holds until a rule of the
     pair is deleted or the user withdraws it, so the pair is ids only.
     Not for ``flags.fingerprint_of`` directly (it rejects the model): use its

@@ -5,7 +5,7 @@ ins from the sideboard as it was before the action. Each entry applies as many
 copies as are there; any missing copy raises one Error flag
 (``NOT_FULLY_APPLIED``) naming what is missing, and the rest still applies.
 Functions return a new ``Configuration`` with the flags added; copy limits and
-match-deck size are validation's job (#16).
+match-deck size are validation's job.
 """
 
 from collections import Counter

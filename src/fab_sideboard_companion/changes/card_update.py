@@ -1,7 +1,7 @@
 """Move every saved deck to new card data and summarize what changed.
 
 ``apply_card_data`` moves every deck to the installed card data at once (no
-review, owner decision on #80) and stores a pending ``CardUpdateSummary`` as an
+review, owner decision) and stores a pending ``CardUpdateSummary`` as an
 app setting, which stays until ``dismiss_summary`` (the app calls it for a
 summary without flagged decks once it has shown it). ``pending_summary`` reads
 it, ``summary_lines`` renders it as plain text. Same conventions as
@@ -126,9 +126,9 @@ class MovedDeck(_Stored):
     deck_id: int
     name: str
     archived: tuple[str, ...] = ()
-    """Heroes whose matchup the update archived (#33)."""
+    """Heroes whose matchup the update archived."""
     restored: tuple[str, ...] = ()
-    """Heroes whose matchup the update restored (#33)."""
+    """Heroes whose matchup the update restored."""
 
 
 class CardUpdateSummary(_Stored):
@@ -324,7 +324,7 @@ def _cancel(
 
 
 def _combine(earlier: FlaggedDeck, later: FlaggedDeck) -> FlaggedDeck:
-    """Return ``later`` with everything ``earlier`` listed too (owner, #80).
+    """Return ``later`` with everything ``earlier`` listed too (owner decision).
 
     Flags are united without duplicates, errors first, as are the heroes no
     longer Ready; the reason is the later one, else the earlier one.

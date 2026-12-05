@@ -3,8 +3,7 @@
 ``scripts/fetch_cards.py`` writes ``legality.json`` (``LegalityData``) next to
 the card data CSV: the lists of the card legality policy pages
 (``cards/policy.py``) and every product's release date (``cards/products.py``).
-``decide`` applies the policy (page last checked 2026-11-17; owner decisions
-2026-11-15) to every card:
+``decide`` applies the policy (with owner decisions) to every card:
 
 * **Classic Constructed:** every card except young heroes, Living Legend heroes
   and their signature weapons (the page's "Living Legend Heroes" table) and
@@ -22,10 +21,10 @@ the card data CSV: the lists of the card legality policy pages
 * ``release_date``: the earliest release date of the products the card's
   English printings come from, leaving out pre-release products
   (``Pre-release - ...``) unless the card is in nothing else; ``None`` when
-  none of its products has a date (unreleased, date unknown; owner decision
-  2026-11-17). Unreleased cards are legal by the rules above; deck validation
+  none of its products has a date (unreleased, date unknown; owner
+  decision). Unreleased cards are legal by the rules above; deck validation
   warns about them (``formats/validate.py``).
-* Never legal (code, #94): heroes with a ``NOT_LEGAL_HERO_TYPES`` type word and
+* Never legal (code): heroes with a ``NOT_LEGAL_HERO_TYPES`` type word and
   the ``NOT_LEGAL_CARDS`` are not legal in CC, SAGE and LL, whatever the pages,
   rarities or youth say (a page ban does not make them "banned").
 * Last, the entries of the local override file (``cards/overrides.py``), when
@@ -37,7 +36,7 @@ Names on the pages match card names exactly, else loosely
 ``PAGE_NAME_ALIASES`` fixes page typos. A name that matches no card, or a
 product of the card data missing from ``LegalityData.release_dates``, raises
 ``LegalityError``. Page dates (bench From/Until, Living Legend effective
-dates) are not read (owner decision 2026-11-17). See ``docs/card_data.md``.
+dates) are not read (owner decision). See ``docs/card_data.md``.
 """
 
 import datetime as dt
@@ -94,7 +93,7 @@ KNOWN_RARITIES = SAGE_RARITIES | frozenset(
         "fabled",
     }
 )
-"""Every reviewed rarity (2026-11-15); a new one is not SAGE legal until reviewed."""
+"""Every reviewed rarity; a new one is not SAGE legal until reviewed."""
 
 PAGE_NAME_ALIASES: dict[str, str] = {
     "Briar, Warden of Thorn": "Briar, Warden of Thorns",
@@ -105,7 +104,7 @@ PAGE_NAME_ALIASES: dict[str, str] = {
 NOT_LEGAL_HERO_TYPES = frozenset({"pit-fighter", "adjudicator", "merchant"})
 """Type slugs of heroes legal in no format, though no policy page says so.
 
-Issue #94; Merchant heroes by owner decision. Only heroes: other cards with
+Merchant heroes by owner decision. Only heroes: other cards with
 these words are not touched.
 """
 
@@ -120,7 +119,7 @@ NOT_LEGAL_CARDS: tuple[BanEntry, ...] = (
     BanEntry(name="Hemlock Heels"),
     BanEntry(name="Adaptive Cadaver"),
 )
-"""Cosplay Pack cards legal in no format (issue #94).
+"""Cosplay Pack cards legal in no format.
 
 By name, so a reprint stays excluded until this list is edited (or a local
 legality override is added; owner decision). A name the card data lacks is
@@ -153,7 +152,7 @@ class LegalityData(BaseModel):
     ``release_dates`` holds the products the card data's English printings
     name; ``None`` when the vault's products list gives no date for one.
     ``unlisted_products`` are those of them the list doesn't name at all (also
-    ``None`` in ``release_dates``; owner decision 2026-11-17: reported, kept
+    ``None`` in ``release_dates``; owner decision: reported, kept
     apart from listed-but-undated ones).
     """
 
@@ -376,7 +375,7 @@ def _benched_ids(
     card name, the one young hero whose moniker it is (the words of its name
     before the first comma: ``Arakni`` would mean ``Arakni, Web of Deceit``).
     A matched name benches that card only: ``Oscilio`` does not bench
-    ``Oscilio, Scion of the Third Age`` (owner decision 2026-11-17). Adult
+    ``Oscilio, Scion of the Third Age`` (owner decision). Adult
     heroes are not Silver Age legal anyway.
 
     Raises:
@@ -444,7 +443,7 @@ def release_date(
 
     The earliest dated product that is not a pre-release; failing that, the
     earliest dated pre-release product (a card only in pre-release products);
-    ``None`` when no product has a date (owner decision 2026-11-17).
+    ``None`` when no product has a date (owner decision).
     """
     known = [
         (is_pre_release(product), date)

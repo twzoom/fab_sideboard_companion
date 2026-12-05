@@ -92,7 +92,7 @@ def match_deck_size_flags(count: int, rules: FormatRules) -> list[Flag]:
     """Check the match-deck size (``count`` cards) against ``rules``.
 
     Formats with an exact size (SAGE): any other count is a
-    ``MATCH_DECK_NOT_EXACT`` error (owner decision 2026-11-20). Others (CC):
+    ``MATCH_DECK_NOT_EXACT`` error (owner decision). Others (CC):
     under the minimum is a ``MATCH_DECK_TOO_SMALL`` error, over it a
     ``MATCH_DECK_OVER`` warning. The condition is the count and the limit.
     """

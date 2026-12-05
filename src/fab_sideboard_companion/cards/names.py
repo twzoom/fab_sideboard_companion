@@ -11,7 +11,7 @@ _DASHES = re.compile("[-\N{HYPHEN}-\N{HORIZONTAL BAR}]")
 
 
 def loose_name(name: str) -> str:
-    """Return a card name compared loosely (owner decision 2026-11-15).
+    """Return a card name compared loosely (owner decision).
 
     Case, accents, quotes and apostrophes, hyphens and dashes (as spaces)
     and repeated spaces are ignored: ``"Olé"`` and ``"ole"`` match, as do

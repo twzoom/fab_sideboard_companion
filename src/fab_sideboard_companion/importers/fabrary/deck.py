@@ -430,7 +430,8 @@ def _resolve_cut_changes(
     did not match (a real name such as "And Again..." is matched there) is
     the one decklist card whose name starts with the visible prefix (as
     ``_sheet_versions`` does for sheet names) and whose pitch is the line's.
-    Plain prefix and exact pitch: no folding, never a guess.
+    Plain prefix (trailing space kept) and exact pitch: no folding, never a
+    guess. A cut purple name gets no ``PURPLE_CARD_NAMES`` mapping.
 
     Raises:
         FabraryDeckError: every cut name matching no decklist card or several.
@@ -853,7 +854,8 @@ def deck_from_exports(
     sync target deck's, or the user's pick), else the one format the hero is
     legal in, ignoring bans (``hero_formats``), else open (``format`` is
     ``None``, ``format_options`` holds the choices). ``fmt`` is ignored with a
-    card list txt.
+    card list txt. Nothing else in the build depends on the format, and no hero
+    fails it for its legality.
 
     Split: with a PDF it is inferred from the matchups (``previous`` is not
     used); the matchup sizes cross-check it (``split_notes``). Without a PDF

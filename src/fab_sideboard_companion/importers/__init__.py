@@ -122,7 +122,8 @@ def input_kind(data: str | bytes) -> InputKind:
 class ParsedExports:
     """The parsed exports of one import; at least one is set.
 
-    ``hero`` is the hero's name as written (the same in both exports) and
+    ``hero`` is the hero's name as written (the same in both exports; for a
+    hero the PDF prints as an image, the resolved card's name) and
     ``hero_key`` the hero card it resolves to; ``deck_link`` is the text
     export's deck id, ``None`` without one. ``format`` is the stated format,
     else the one inferred from the hero, ``None`` when the user has to pick it

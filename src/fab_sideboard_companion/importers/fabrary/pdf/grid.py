@@ -144,7 +144,10 @@ def _grid(
     only continues blocks uses the columns found on the others. The starts of
     all pages together must fit one of Fabrary's grids (``_grid_size``):
     ``None``, with an error on the page whose names break it, otherwise. No
-    names at all give one column (its lines are then errors).
+    names at all give one column (its lines are then errors). Columns are never
+    split at a fixed x. A matchup name drawn entirely as an image gives no
+    name-size word, so its column start can be missed (the parse still fails,
+    with a less clear message).
     """
     starts: list[float] = []
     count = _GRID_COLUMNS[0]

@@ -97,7 +97,7 @@ from fab_sideboard_companion.ui.models import DroppedFile, ItemChip, WornState
 from fab_sideboard_companion.ui.screens import deck as deck_screen
 from fab_sideboard_companion.ui.screens import drop_box, loadout
 from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
-from tests.changes.test_review import submit_moved, three_plans
+from tests.changes.review_helpers import submit_moved, three_plans
 from tests.factories import (
     FILLERS,
     FUTURE_HERO,

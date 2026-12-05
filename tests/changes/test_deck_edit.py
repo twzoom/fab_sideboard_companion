@@ -24,12 +24,10 @@ from fab_sideboard_companion.domain.enums import EquipZone, PdfSplitMode
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import HeroScope, Rule, ZoneChange
 from fab_sideboard_companion.store import pending, plans, repo
-from fab_sideboard_companion.store.models import (
-    decode_choice,
-    decode_modular_zones,
-)
+from fab_sideboard_companion.store.models import decode_choice, decode_modular_zones
 from fab_sideboard_companion.store.resolution import resolve_all
-from tests.changes.test_sync import (
+from tests.changes.deck_edit_helpers import saved_deck
+from tests.changes.sync_helpers import (
     BLOOD,
     DORINTHEA,
     GRAVY,
@@ -45,29 +43,13 @@ from tests.changes.test_sync import (
 if TYPE_CHECKING:
     from sqlmodel import Session
 
+
 TODAY = date(2026, 12, 1)
 
 
 @pytest.fixture(scope="module")
 def db(card_db: CardDatabase) -> CardDatabase:
     return CardDatabase({card.key: card for card in card_db}, version=VERSION)
-
-
-def saved_deck(session: Session, db: CardDatabase, *, matchup: bool = False) -> int:
-    two = DeckList(
-        DORINTHEA,
-        db,
-        main={SINK: 3, STEELBLADE: 2, BLOOD: 2, HALA: 1},
-        default_loadout={TALISHAR: 1, PARRY: 1},
-    )
-    deck_id = make_deck(session, db, "Deck", decklist=two)
-    deck = repo.get_deck(session, deck_id)
-    repo.update_deck(session, deck, card_db_version=VERSION)
-    repo.set_loadout_choice(session, deck, {TALISHAR: 1})
-    if matchup:
-        plans.create_matchup(session, deck, Matchup(hero=CardKey(GRAVY.name)))
-    session.commit()
-    return deck_id
 
 
 def moved(db: CardDatabase, base: DeckList) -> DeckList:
@@ -173,10 +155,20 @@ def test_an_edit_drops_cards_the_card_data_lacks(
 
 
 PLATING = CardKey("Adaptive Plating")
+
+
 DISSOLVER = CardKey("Adaptive Dissolver")
+
+
 HEAD = CardKey("Teklo Base Head")
+
+
 LEGS = ((EquipZone.LEGS, PLATING),)
+
+
 ARMS = ((EquipZone.ARMS, PLATING),)
+
+
 RULE = "00000000-0000-4000-8000-0000000000c1"
 
 

@@ -37,7 +37,7 @@ from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededEr
 from fab_sideboard_companion.store import new_cards as stored
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.repo import LeftOutCard, LeftOutReason
-from tests.changes.test_sync import (
+from tests.changes.sync_helpers import (
     BLOOD,
     DECK_CARDS,
     DORINTHEA,

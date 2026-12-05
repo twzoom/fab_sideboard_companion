@@ -5,10 +5,10 @@ import json
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, TypedDict, Unpack
+from typing import TYPE_CHECKING
 
 import pytest
-from sqlmodel import Session, select
+from sqlmodel import select
 
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.changes import sync_confirm
@@ -63,70 +63,37 @@ from fab_sideboard_companion.store.repo import (
     set_pdf_split_mode,
     update_deck,
 )
+from tests.changes.sync_helpers import (
+    BLOOD,
+    DECK_CARDS,
+    DORINTHEA,
+    GRAVY,
+    HALA,
+    LINK,
+    OTHER_LINK,
+    PARRY,
+    SINK,
+    STEELBLADE,
+    TALISHAR,
+    TWO_WEAPONS,
+    VERSION,
+    make_deck,
+    text_parsed,
+)
 
 if TYPE_CHECKING:
+    from sqlmodel import Session
+
     from fab_sideboard_companion.domain.cards import Card
 
-LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
-OTHER_LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAW"
+
 THIRD_LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAX"
-VERSION = "sample-1"
-DORINTHEA = CardKey("Dorinthea Ironsong")
-GRAVY = CardKey("Gravy Bones, Shipwrecked Looter")
-SINK = CardKey("Sink Below", Pitch.RED)
-STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
-BLOOD = CardKey("Blood on Her Hands", Pitch.YELLOW)
-HALA = CardKey("Hala Goldenhelm")
-TALISHAR = CardKey("Talishar, the Lost Prince")
-PARRY = CardKey("Parry Blade")
+
+
 MAIN, SIDE = DeckZone.MAIN, DeckZone.SIDE_CARDS
+
+
 FABRARY_DIR = Path(__file__).parents[1] / "fixtures" / "fabrary"
-
-DECK_CARDS = """3x Sink Below (red)
-2x Glistening Steelblade (yellow)
-2x Blood on Her Hands (yellow)
-1x Hala Goldenhelm"""
-
-
-class TextFields(TypedDict, total=False):
-    """Fields of ``text_export`` (defaults: the test deck with ``LINK``)."""
-
-    name: str
-    hero: str
-    fmt: str
-    link: str | None
-    cards: str
-    arena: str
-
-
-TWO_WEAPONS = """1x Talishar, the Lost Prince
-1x Parry Blade"""
-"""Arena cards that overflow Dorinthea's hands (a 2H and a 1H weapon)."""
-
-
-def text_export(**fields: Unpack[TextFields]) -> str:
-    """Return a card list txt of sample cards: Talishar and 8 deck cards."""
-    name = fields.get("name", "Test deck")
-    hero = fields.get("hero", "Dorinthea Ironsong")
-    fmt = fields.get("fmt", "Classic Constructed")
-    link = fields.get("link", LINK)
-    cards = fields.get("cards", DECK_CARDS)
-    arena = fields.get("arena", "1x Talishar, the Lost Prince")
-    footer = (
-        ""
-        if link is None
-        else f"\nSee the full deck @ https://fabrary.net/decks/{link}\n"
-    )
-    return f"""Name: {name}
-Hero: {hero}
-Format: {fmt}
-
-Arena cards
-{arena}
-
-Deck cards
-{cards}
-{footer}"""
 
 
 SHEET: list[tuple[int, str, SheetColumn]] = [
@@ -187,39 +154,6 @@ def pdf_parsed(
 def db(card_db: CardDatabase) -> CardDatabase:
     """Return the sample card database with a version, as ``load`` gives it."""
     return CardDatabase({card.key: card for card in card_db}, version=VERSION)
-
-
-def text_parsed(db: CardDatabase, **fields: Unpack[TextFields]) -> ParsedExports:
-    """Return parsed exports of ``text_export(**fields)``."""
-    return parse_exports(db, text=text_export(**fields))
-
-
-def make_deck(
-    session: Session,
-    db: CardDatabase,
-    name: str,
-    link: str | None = None,
-    decklist: DeckList | None = None,
-) -> int:
-    """Save a deck of ``text_export()``'s cards (all main); return its id."""
-    decklist = decklist or DeckList(
-        DORINTHEA,
-        db,
-        main={SINK: 3, STEELBLADE: 2, BLOOD: 2, HALA: 1},
-        default_loadout={TALISHAR: 1},
-    )
-    deck = create_deck(
-        session,
-        name=name,
-        deck_format=Format.CC,
-        decklist=decklist,
-        card_db_version="v0",
-    )
-    if link is not None:
-        set_link(session, deck, link)
-    session.commit()
-    assert deck.id is not None
-    return deck.id
 
 
 def name_at_fabrary(session: Session, deck_id: int, name: str) -> int:
@@ -668,7 +602,10 @@ CHANGED_SHEET: list[tuple[int, str, SheetColumn]] = [
 ]
 """``SHEET`` with one Sink Below less, one Steelblade more and a Ball Lightning."""
 
+
 BALL = CardKey("Ball Lightning", Pitch.RED)
+
+
 STEEL_SIDE = matchup("Steel", 7, (1, STEELBLADE), (-1, BLOOD))
 """Inferred: 1 Steelblade is sideboard; the size gives an UNUSED_SIDEBOARD gap."""
 
@@ -1401,6 +1338,8 @@ def test_split_correction(session: Session, db: CardDatabase) -> None:
 
 
 ALL_MAIN = {SINK: 3, STEELBLADE: 2, BLOOD: 2, HALA: 1}
+
+
 WEAPONS = {TALISHAR: 1}
 
 

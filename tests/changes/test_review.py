@@ -1,7 +1,6 @@
 """Tests for the staged sync review: submit, open, choices, fixes and apply."""
 
 import dataclasses
-from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
@@ -12,13 +11,11 @@ from fab_sideboard_companion.changes import review_apply
 from fab_sideboard_companion.changes.breaks import FixKind
 from fab_sideboard_companion.changes.preserve import NO_PROGRESS
 from fab_sideboard_companion.changes.review import (
-    Answers,
     Applied,
     NoPendingReviewError,
     Pending,
     PendingStage,
     PendingUnreadableError,
-    Review,
     ReviewPendingError,
     apply_now,
     cause_ref,
@@ -32,41 +29,37 @@ from fab_sideboard_companion.changes.review_apply import (
     ReviewIncompleteError,
     apply_review,
 )
-from fab_sideboard_companion.changes.sync_stage import (
-    StaleSyncError,
-    stage_sync,
-)
+from fab_sideboard_companion.changes.sync_stage import StaleSyncError, stage_sync
 from fab_sideboard_companion.changes.sync_target import SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Choice, FlagLevel, PlanKind
+from fab_sideboard_companion.domain.enums import Choice, FlagLevel
 from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import GENERAL, AddCut, Condition, Rule
 from fab_sideboard_companion.store import pending, plans, repo, resolution
 from fab_sideboard_companion.store.pending import StoredFix
-from tests.changes.test_sync import (
-    BLOOD,
-    DECK_CARDS,
-    DORINTHEA,
-    GRAVY,
-    HALA,
-    SINK,
-    STEELBLADE,
-    TALISHAR,
-    VERSION,
-    make_deck,
-    text_parsed,
+from tests.changes.review_helpers import (
+    FIRST,
+    OPPONENT,
+    THIRD,
+    TODAY,
+    moved_split,
+    saved_deck,
+    stage,
+    submit_moved,
+    three_plans,
 )
+from tests.changes.sync_helpers import BLOOD, DECK_CARDS, SINK, VERSION, text_parsed
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.changes.causes import Cause
-    from fab_sideboard_companion.changes.sync_stage import StagedSync
+    from fab_sideboard_companion.changes.review import Review
     from fab_sideboard_companion.engine.deck_resolution import MatchupResult
 
-TODAY = date(2026, 12, 1)
-OPPONENT = CardKey(GRAVY.name)
+
 RULE_ID = "01968a2e-4c1d-7a3b-9f00-0123456789aa"
+
+
 LESS_BLOOD = DECK_CARDS.replace("2x Blood on Her Hands (yellow)\n", "")
 
 
@@ -75,46 +68,10 @@ def db(card_db: CardDatabase) -> CardDatabase:
     return CardDatabase({card.key: card for card in card_db}, version=VERSION)
 
 
-def saved_deck(session: Session, db: CardDatabase, *, matchup: bool = True) -> int:
-    """Return a saved deck (current card data) with one matchup, as the app has it."""
-    deck_id = make_deck(session, db, "Deck")
-    deck = repo.get_deck(session, deck_id)
-    repo.update_deck(session, deck, card_db_version=VERSION)
-    if matchup:
-        plans.create_matchup(session, deck, Matchup(hero=OPPONENT))
-    session.commit()
-    return deck_id
-
-
-def stage(session: Session, db: CardDatabase, deck_id: int, cards: str) -> StagedSync:
-    return stage_sync(session, db, text_parsed(db, cards=cards), SyncTarget(deck_id))
-
-
-def moved_split(db: CardDatabase, *, blood: int = 2) -> Answers:
-    """Answers moving one Sink Below from main to the sideboard."""
-    return Answers(
-        decklist=DeckList(
-            DORINTHEA,
-            db,
-            main={SINK: 2, STEELBLADE: 2, HALA: 1} | ({BLOOD: blood} if blood else {}),
-            side_cards={SINK: 1},
-            default_loadout={TALISHAR: 1},
-        )
-    )
-
-
 def match_deck(session: Session, db: CardDatabase, deck_id: int) -> MatchupResult:
     return resolution.resolve_matchup(
         session, deck_id, PlanKey(OPPONENT), db, today=TODAY
     )
-
-
-def submit_moved(session: Session, db: CardDatabase, deck_id: int) -> Pending:
-    staged = stage(session, db, deck_id, DECK_CARDS)
-    outcome = submit_sync(session, db, staged, moved_split(db), today=TODAY)
-    assert isinstance(outcome, Pending)
-    session.commit()
-    return outcome
 
 
 def test_sync_that_changes_no_matchup_applies_at_once(
@@ -518,21 +475,6 @@ def test_archived_skipped(session: Session, db: CardDatabase) -> None:
 
 
 PLAIN = PlanKey(OPPONENT)
-FIRST = PlanKey(OPPONENT, PlanKind.FIRST)
-THIRD = PlanKey(OPPONENT, PlanKind.CUSTOM, "Third")
-
-
-def three_plans(session: Session, db: CardDatabase) -> int:
-    deck_id = saved_deck(session, db)
-    deck = repo.get_deck(session, deck_id)
-    for plan in (FIRST, THIRD):
-        plans.create_matchup(
-            session,
-            deck,
-            Matchup(hero=OPPONENT, kind=plan.kind, variant_name=plan.name),
-        )
-    session.commit()
-    return deck_id
 
 
 def plan_decks(

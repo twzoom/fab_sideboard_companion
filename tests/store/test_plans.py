@@ -7,15 +7,7 @@ import pytest
 from sqlmodel import Session, select
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import (
-    Choice,
-    Format,
-    NoticeKind,
-    Pitch,
-    PlanKind,
-    TurnOrder,
-)
+from fab_sideboard_companion.domain.enums import Choice, NoticeKind, PlanKind, TurnOrder
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
@@ -38,7 +30,6 @@ from fab_sideboard_companion.store.db import (
 from fab_sideboard_companion.store.models import (
     AckFingerprintRow,
     CoreCardRow,
-    Deck,
     DisabledRuleRow,
     ImportWarningRow,
     MatchupRow,
@@ -80,44 +71,41 @@ from fab_sideboard_companion.store.plans import (
     set_archived,
     withdraw_pair,
 )
-from fab_sideboard_companion.store.repo import create_deck, delete_deck, get_deck
+from fab_sideboard_companion.store.repo import delete_deck, get_deck
+from tests.store.plans_helpers import (
+    BALL_LIGHTNING,
+    BATTERY_PACK,
+    KANO,
+    RULE_A,
+    SINGULARITY,
+    deck_id,
+    new_deck,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
     from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.store.models import Deck
 
-DASH = CardKey("Dash, Inventor Extraordinaire")
-SINGULARITY = CardKey("Singularity", Pitch.RED)
-BALL_LIGHTNING = CardKey("Ball Lightning", Pitch.RED)
-BATTERY_PACK = CardKey("Evo Battery Pack", Pitch.YELLOW)
-HEAD = CardKey("Teklo Base Head")
-KANO = CardKey("Kano")
+
 BRAVO = CardKey("Bravo")
-RULE_A = "01968a2e-4c1d-7a3b-9f00-0123456789aa"
+
+
 RULE_B = "01968a2e-4c1d-7a3b-9f00-0123456789ab"
+
+
 RULE_C = "01968a2e-4c1d-7a3b-9f00-0123456789ac"
+
+
 RULE_D = "01968a2e-4c1d-7a3b-9f00-0123456789ad"
+
+
 PRINT_1 = "a" * 64
+
+
 PRINT_2 = "b" * 64
-
-
-def new_deck(session: Session, db: CardDatabase, name: str = "Dash") -> Deck:
-    decklist = DeckList(
-        DASH,
-        db,
-        main={SINGULARITY: 3, BATTERY_PACK: 1, BALL_LIGHTNING: 3},
-        default_loadout={HEAD: 1},
-        side_cards={BALL_LIGHTNING: 1},
-    )
-    return create_deck(
-        session,
-        name=name,
-        deck_format=Format.CC,
-        decklist=decklist,
-        card_db_version="v1",
-    )
 
 
 def general_rule(rule_id: str = RULE_A, priority: int = 0) -> Rule:
@@ -177,11 +165,6 @@ def saved_plan(session: Session, db: CardDatabase, name: str = "Dash") -> Deck:
     create_matchup(session, deck, full_matchup())
     acknowledge_pair(session, deck, RulePair.of(RULE_B, RULE_A))
     return deck
-
-
-def deck_id(deck: Deck) -> int:
-    assert deck.id is not None
-    return deck.id
 
 
 def test_matchup_roundtrip(tmp_path: Path, card_db: CardDatabase) -> None:

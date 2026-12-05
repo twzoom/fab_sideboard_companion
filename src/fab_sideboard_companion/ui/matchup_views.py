@@ -4,6 +4,12 @@
 call these; the screens only draw what they return. The view dataclasses live
 here (like ``tag_views.py``), not in ``models.py``.
 
+An opponent's name may be a class, talent or tag target
+(``domain.targets.parse_target``): never look ``matchup.hero`` up in the card
+data or show ``hero.name`` raw; take the namer's ``title`` (plus the marker
+badge) or ``label``. Hero facts come from ``view.plan.hero``; ``str(plan)`` is
+the bare hero name of a plain matchup, so widget keys carry it.
+
 Flag kinds of the page (``FlagView.kind``): ``error`` (no button), ``warning``
 (acknowledge by fingerprint), ``stacking`` (acknowledge the rule pair),
 ``fat_deck`` (the over-60 warning: "Mark as fat deck"), ``info``. Stacking flags

@@ -8,6 +8,10 @@ from pathlib import Path
 ROOT = Path(__file__).parents[1]
 CLAUDE = ROOT / ".claude"
 PACKAGE = "src/fab_sideboard_companion"
+# A Markdown file as a text names it, brace and path forms included.
+MARKDOWN_NAME = re.compile(r"[\w./{},-]*[\w}]\.md\b")
+# Gitignored folders: what they hold exists on one machine only.
+LOCAL_ONLY = (".claude/plans/", ".claude/mockups/")
 # The sections of `workflow.md` the plugin's skills and reviewer read by name.
 SECTIONS = {
     "Spec",
@@ -95,3 +99,34 @@ def test_docstrings_follow_the_google_convention() -> None:
     assert {"D400", "D401", "D404"} <= set(lint["extend-select"])
     # An `Args` section is complete or absent.
     assert "D417" not in lint["ignore"]
+
+
+def project_files() -> list[Path]:
+    """Return the project's own files, found without git (no plans or worktrees)."""
+    folders = ("docs", "src", "tests", "scripts", ".github")
+    found = [p for name in folders for p in (ROOT / name).rglob("*")]
+    found += [p for p in ROOT.iterdir() if p.is_file()]
+    found += [CLAUDE / "workflow.md", CLAUDE / "workflow.toml"]
+    return [p for p in found if p.is_file() and "__pycache__" not in p.parts]
+
+
+def test_named_markdown_files_exist() -> None:
+    files = project_files()
+    basenames = {p.name for p in files if p.suffix == ".md"}
+    kinds = {".md", ".py", ".toml", ".yml", ".mako"}
+    missing = []
+    for path in files:
+        if path.suffix not in kinds and path.name != ".gitignore":
+            continue
+        for name in MARKDOWN_NAME.findall(path.read_text(encoding="utf-8")):
+            if name.startswith(LOCAL_ONLY):
+                continue
+            if "/" in name:
+                bases = (ROOT, ROOT / PACKAGE, path.parent)
+                exists = any((base / name).is_file() for base in bases)
+            else:
+                exists = name in basenames
+            if not exists or "{" in name:
+                missing.append(f"{path.relative_to(ROOT).as_posix()}: {name}")
+
+    assert missing == []

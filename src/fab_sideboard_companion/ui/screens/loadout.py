@@ -70,6 +70,9 @@ def _chip(
 ) -> None:
     keys = [other.key for other in row.chips]
     live = worn is not None and decklist is not None
+    # ``views.icon_css`` and ``scripts/ui_screenshots.py`` (a pending group's
+    # candidates, ``eq__<subject>__``) match on this key; check the class names
+    # in a browser after changing it.
     st.button(
         _chip_label(chip, keys),
         key=(

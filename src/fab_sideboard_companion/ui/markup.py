@@ -3,7 +3,9 @@
 Screens render most text with ``unsafe_allow_html=True`` (pitch dots and
 icons are HTML), so every card name, deck name, message and export text goes
 through ``plain`` first: it HTML-escapes the text, then backslash-escapes the
-Markdown characters, so a name can never inject markup.
+Markdown characters, so a name can never inject markup. Widget labels, radio
+options, titles and captions render no HTML and take ``label``. ``selectbox``
+options and ``st.data_editor`` cells are plain text: no escaping, no HTML.
 
 Pitch dots (owner decision): with the "dots" setting, a pitch written as
 " (red)" etc. becomes colored dots: 1 red, 2 yellow, 3 blue, 4 purple; a

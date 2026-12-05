@@ -54,6 +54,7 @@ def _init(key: str, value: object) -> None:
 
 
 def _no_legal_format_warning(parsed: ParsedSummary) -> None:
+    # Selected by an empty ``legal_formats``, never by the options' length.
     st.warning(
         f"{plain(parsed.hero)} is not legal in any format. Pick the format the deck "
         "is for: the deck page will show the hero's legality error."

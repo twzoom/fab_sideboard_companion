@@ -44,7 +44,10 @@ def _create(deck_id: int, hero: str, options: mv.VariantOptions) -> None:
 
 
 def draw_dialog(deck_id: int) -> None:
-    """Draw the dialog while one is open."""
+    """Draw the dialog while one is open.
+
+    A page calls this before any early return of its own.
+    """
     opened = state.variant_hero()
     if opened is None:
         return

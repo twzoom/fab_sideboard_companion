@@ -8,6 +8,7 @@ Keys: ``mlist_export``, ``mlist_open_<plan>``, ``mlist_create_<hero>``,
 matchup" dialog, ``screens/targets.py``); ``<plan>`` is ``str(PlanKey)``, the
 hero name for a plain matchup. The new sideboard card box is
 ``screens/new_cards.py``, the "Variant…" dialog ``screens/variants.py``.
+Rows show a hero's ``label``; keys, state and services take its full name.
 """
 
 from typing import TYPE_CHECKING

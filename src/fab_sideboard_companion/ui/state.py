@@ -2,7 +2,8 @@
 
 Only plain data lives here (deck ids, parsed exports, the choice, the stage,
 split edits, loadout picks), never ``Deck`` rows. Widget keys are listed too,
-so callbacks can set them before the widgets are drawn.
+so callbacks can set them before the widgets are drawn. A state key must not
+equal a widget key.
 """
 
 from dataclasses import dataclass
@@ -56,7 +57,11 @@ class Page(StrEnum):
 
 
 class Flash(StrEnum):
-    """How a one-render message is shown."""
+    """How a one-render message is shown.
+
+    A run that then reruns uses ``TOAST``: its own ``st.toast`` is lost in
+    ``AppTest``.
+    """
 
     SUCCESS = "success"
     INFO = "info"
@@ -175,7 +180,7 @@ SUGGESTION_PREFIX = "sg_"
 SUGGESTION_OPENED = "sg_opened"
 """The previewed suggestion (``OpenSuggestion``)."""
 SUGGESTION_SHOWN = "sg_shown"
-"""The preview drawn last (what Apply sends)."""
+"""The preview drawn last. Apply sends it, so a deck changed since is stale."""
 SUGGESTION_NAME = "sg_shown_name"
 """The typed tag name of the preview drawn last."""
 SUGGESTION_ERROR = "sg_error"
@@ -739,7 +744,7 @@ def drop_import_notes() -> None:
 
 
 def dots_on() -> bool:
-    """Return whether pitch shows as colored dots (the setting of this run)."""
+    """Return whether pitch shows as colored dots (this run's, not the DB's)."""
     return get(PITCH_DISPLAY) is PitchDisplay.DOTS
 
 

@@ -673,7 +673,10 @@ def icon_css() -> str:
 
 
 def _unusable(key: CardKey, cards: CardDatabase, hero: CardKey) -> str:
-    """Return why ``hero`` can't wear ``key`` at all ("": they can)."""
+    """Return why ``hero`` can't wear ``key`` at all ("": they can).
+
+    The reason comes from the card data, never from a flag's text.
+    """
     card = cards.get(key)
     if card_pool_flags(card, cards.get(hero)) or validate(
         place(Loadout(), key, cards), cards, hero
@@ -822,7 +825,8 @@ def format_modified(
     """Return ``moment`` in ``zone`` (default: local time) as the UI shows it.
 
     "today, 14:05", "yesterday, 22:30", else "18 Nov 2026, 09:12" (day without
-    a leading zero). ``now`` decides what today is, in the same zone.
+    a leading zero). ``now`` decides what today is, in the same zone. Tests
+    pass both: the machine's zone changes the text.
     """
     local = moment.astimezone(zone)
     today = now.astimezone(zone).date()

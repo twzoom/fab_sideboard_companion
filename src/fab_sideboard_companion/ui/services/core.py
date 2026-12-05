@@ -224,7 +224,11 @@ def decks_need_card_data() -> bool:
 
 
 def apply_card_data() -> None:
-    """Move every deck to the installed card data (``changes.card_update``)."""
+    """Move every deck to the installed card data (``changes.card_update``).
+
+    Every run calls it: it is a cheap no-op when nothing differs, so never
+    cached.
+    """
     cards = _cards()
     with _session() as session:
         card_update.apply_card_data(

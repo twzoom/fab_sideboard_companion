@@ -1,4 +1,8 @@
-"""The split editor (board B): move copies of deck cards between main and sideboard."""
+"""The split editor (board B): move copies of deck cards between main and sideboard.
+
+Deck cards only (equipment belongs to the Default loadout), one ``st.columns``
+row per card; columns can't be tinted, so a changed row gets a "moved" badge.
+"""
 
 from typing import TYPE_CHECKING
 

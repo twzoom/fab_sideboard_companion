@@ -65,6 +65,9 @@ def _hero_namer(session: Session, fmt: Format, cards: CardDatabase) -> HeroNamer
 def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | None:
     """Return what prints now, resolved fresh.
 
+    What prints is exactly ``build_sheets`` of ``resolve_all``: services never
+    filter.
+
     A ``message`` for a default loadout that needs a choice; ``None`` when the
     decklist can't be read.
     """
@@ -138,6 +141,7 @@ def export_pdf(deck_id: int, settings: PdfSettings) -> export_views.ExportResult
     if not found.sheets:
         raise ValueError(export_views.NOTHING_TO_PRINT)
     # Only the library load is guarded: other OSErrors are not about Pango.
+    # Tests patch ``load_weasyprint`` and ``fit_pdf`` in this module.
     try:
         load_weasyprint()
     except OSError as error:

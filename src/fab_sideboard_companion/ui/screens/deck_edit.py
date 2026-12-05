@@ -141,6 +141,8 @@ def _live(view: DeckView, pick: StagedChange | None) -> None:
     staged = _stage(view.deck_id, pick)
     base = split_editor.corrected(staged)
     worn = loadout.current_worn(_initial(staged))
+    # One decklist rule: ``answer.decklist`` (``base`` with the worn items in
+    # main) feeds the split editor, ``answer`` (choice, zones) feeds Save.
     answer = services.loadout_answer(base, worn, staged.kept_choice)
     loadout.draw_heading(view.hero)
     for card in staged.left_out:

@@ -125,7 +125,11 @@ def _stop_rename(deck_id: int) -> None:
 
 
 def _rename_form(view: DeckView) -> None:
-    """Replace the title with a text box; Enter or Save renames, Cancel keeps."""
+    """Replace the title with a text box; Enter or Save renames, Cancel keeps.
+
+    The box's key is popped on start, save and cancel, so a reopened box starts
+    from the stored name.
+    """
     with st.form(f"rename_form_{view.deck_id}", border=False):
         name = st.text_input(
             "Deck name",
@@ -414,6 +418,8 @@ def draw_deck(deck_id: int) -> None:
     _import_notes(view.deck_id)
     _offer(view.deck_id, needs_pick=view.loadout_pick is not None)
     suggestions.draw_offer(view.deck_id)
+    # ``st.tabs`` runs every tab body: each tab's widgets have their own key
+    # prefix.
     deck_tab, tags_tab, rules_tab, matchups_tab = st.tabs(
         ["Deck", "Tags", "Rules", "Matchups"], key=state.DECK_TABS, on_change="rerun"
     )

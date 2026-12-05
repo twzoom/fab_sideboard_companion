@@ -107,6 +107,7 @@ def _rename(deck_id: int, plan: PlanKey) -> None:
 
 
 def _mark_fat(deck_id: int, plan: PlanKey) -> None:
+    # The second writer of "mu_fat" (besides the checkbox's callback).
     _write(lambda: services.set_fat_deck(deck_id, plan, fat=True))
     st.session_state["mu_fat"] = True
 

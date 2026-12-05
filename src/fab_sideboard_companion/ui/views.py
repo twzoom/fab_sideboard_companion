@@ -212,9 +212,11 @@ def import_notes(deck_id: int, staged: StagedSync, log: Sequence[str]) -> Import
     return ImportNotes(
         deck_id,
         staged.split_label,
-        None if staged.pdf_has_matchups else "Mark the sideboard on the Deck tab.",
-        tuple(note.message for note in staged.split_notes),
-        staged.warnings,
+        None
+        if staged.export.pdf_has_matchups
+        else "Mark the sideboard on the Deck tab.",
+        tuple(note.message for note in staged.export.split_notes),
+        staged.export.warnings,
         copied,
         tuple(log),
     )

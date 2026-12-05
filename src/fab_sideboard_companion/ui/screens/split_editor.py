@@ -10,13 +10,13 @@ from fab_sideboard_companion.ui.models import SplitRow
 from fab_sideboard_companion.ui.screens.common import card_md
 
 if TYPE_CHECKING:
-    from fab_sideboard_companion.changes.sync_stage import StagedSync
+    from fab_sideboard_companion.changes.sync_stage import StagedChange
     from fab_sideboard_companion.domain.decklist import DeckList
 
 _ROW_WIDTHS = [5, 1.2, 1, 1, 1.2, 1]
 
 
-def corrected(staged: StagedSync) -> DeckList:
+def corrected(staged: StagedChange) -> DeckList:
     """Return the staged decklist with the user's split edits."""
     return services.with_side_edits(staged.decklist, state.side_edits())
 
@@ -85,7 +85,7 @@ def _row(row: SplitRow, *, disabled: bool) -> None:
         )
 
 
-def draw(staged: StagedSync, decklist: DeckList, *, disabled: bool = False) -> None:
+def draw(staged: StagedChange, decklist: DeckList, *, disabled: bool = False) -> None:
     """Draw the counts heading, one row per deck card, the count line and the reset."""
     main, side = services.split_counts(decklist)
     st.markdown(f"#### Main {main} · Sideboard {side}")

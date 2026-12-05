@@ -8,8 +8,14 @@ review shows the ``StagedSync`` -> ``confirm_sync`` -> the caller commits.
 A sync never changes a deck's hero (see ``sync_target``).
 
 Everything kept across UI reruns is plain immutable data holding deck ids,
-never ``Deck`` rows: ``SyncTarget``, ``DeckChoice`` and ``StagedSync``.
+never ``Deck`` rows: ``SyncTarget``, ``DeckChoice`` and the staged types.
 ``stage_sync`` saves nothing.
+
+``StagedChange`` is what every staged change of a deck holds, and all that
+``confirm_sync`` needs to change a saved deck: a deck page edit
+(``deck_edit``) and a stage reloaded from a pending review (``review``) are
+plain ``StagedChange``s. ``StagedSync`` adds what only a fresh sync of exports
+has; only ``stage_sync`` builds one, and only it can create a deck.
 
 Rules (spec "Deck import & sync", owner decisions 2026-11-13):
 
@@ -192,37 +198,43 @@ class SplitOption:
 
 
 @dataclass(frozen=True)
-class StagedSync:
-    """A staged sync for the review; nothing is saved until ``confirm_sync``.
+class ExportFacts:
+    """What an export brought beside the decklist; a pending review keeps it.
 
-    ``before`` is the target deck as staged (``None`` for a new deck) and
-    ``previous`` its last approved decklist; ``name`` (the own name: a new
-    deck's starts as the import's name, an existing deck's never changes),
-    ``fabrary_name`` (the card list txt's name; unchanged without one),
-    ``format`` and ``decklist`` are the deck after the sync. ``diff`` compares ``decklist``
-    with ``previous``; for a new deck it compares with an empty decklist of
-    the same hero, so every card is "added" with its zones (the split to
-    confirm). ``split_notes`` keeps only
-    ``KEPT_SPLIT_NOTES``; ``warnings`` are the import's. ``split_mode`` is how
-    a sync with a PDF set the split and what ``confirm_sync`` saves: the
-    review's choice, else the target deck's ``pdf_split_mode`` (``INFER`` for
-    a new deck, which ``confirm_sync`` saves as ``KEEP``), ``None`` without a PDF (see ``split_label``; an
-    existing ``INFER`` deck keeps its split when the decklist registration pdf has no matchups);
-    ``other_split`` is what the other mode would give, only when it is another
-    decklist (an existing deck and a PDF with matchups);
-    ``pdf_has_matchups`` whether that PDF has any (False without a PDF).
-    ``deck_link`` is the
-    export's link. ``loadout`` is ``derive_default`` of the new main
-    equipment with ``kept_choice``: a ``NeedsChoice`` means the user must pick
-    a default loadout, now or later on the deck page.
-    ``card_db_version`` is the version of the card data the decklist was
-    built with; ``newest_deck_id`` the highest deck id when staged (a new
-    deck's stage is stale once a newer deck exists). ``left_out`` are the
-    stored cards ``previous`` lacks because the card data can't read them: the
-    sync drops them.
-    ``copy_from`` is the saved deck a new deck copies its plan from
-    (``copy_source_name`` its name, ``copy_counts`` what it holds when staged;
-    ``confirm_sync`` copies what is stored then), else ``None``.
+    ``deck_link`` is the export's link. ``pdf_has_matchups`` is whether a
+    decklist registration pdf has any (False without one). ``split_notes`` keeps
+    only ``KEPT_SPLIT_NOTES``; ``warnings`` are the import's.
+    """
+
+    deck_link: str | None = None
+    pdf_has_matchups: bool = False
+    warnings: tuple[str, ...] = ()
+    split_notes: tuple[SplitNote, ...] = ()
+
+
+@dataclass(frozen=True, kw_only=True)
+class StagedChange:
+    """A staged change of a deck; nothing is saved until ``confirm_sync``.
+
+    ``before`` is the target deck as staged (``None`` only for a ``StagedSync``
+    of a new deck) and ``previous`` its last approved decklist; ``name`` (the
+    own name: a new deck's starts as the import's name, an existing deck's
+    never changes), ``fabrary_name`` (the card list txt's name; unchanged
+    without one), ``format`` and ``decklist`` are the deck after the change.
+    ``split_mode`` is how a sync with a PDF set the split and what
+    ``confirm_sync`` saves: the review's choice, else the target deck's
+    ``pdf_split_mode`` (``INFER`` for a new deck, which ``confirm_sync`` saves
+    as ``KEEP``), ``None`` without a PDF (see ``StagedSync.split_label``; an
+    existing ``INFER`` deck keeps its split when the decklist registration pdf
+    has no matchups). A deck page edit that moved cards sets ``KEEP``.
+    ``loadout`` is ``derive_default`` of the new main equipment with
+    ``kept_choice``: a ``NeedsChoice`` means the user must pick a default
+    loadout, now or later on the deck page.
+    ``card_db_version`` is the version of the card data the decklist was built
+    with. ``left_out`` are the stored cards ``previous`` lacks because the card
+    data can't read them: the change drops them.
+    ``export`` is what an export brought; ``None`` means nothing did: a deck
+    page edit, also one reloaded from a pending review.
     """
 
     before: DeckState | None
@@ -231,20 +243,11 @@ class StagedSync:
     fabrary_name: str | None
     format: Format
     decklist: DeckList
-    diff: DecklistDiff
-    split_notes: tuple[SplitNote, ...]
-    warnings: tuple[str, ...]
     split_mode: PdfSplitMode | None
-    pdf_has_matchups: bool
-    deck_link: str | None
     loadout: DerivedLoadout | NeedsChoice
     card_db_version: str
-    newest_deck_id: int | None
     left_out: tuple[LeftOutCard, ...] = ()
-    copy_from: int | None = None
-    copy_source_name: str | None = None
-    copy_counts: PlanCopy | None = None
-    other_split: SplitOption | None = None
+    export: ExportFacts | None = None
 
     @property
     def is_new(self) -> bool:
@@ -252,46 +255,8 @@ class StagedSync:
         return self.before is None
 
     @property
-    def split_label(self) -> str:
-        """Return where the staged main/sideboard split comes from, for the review."""
-        if self.split_mode is None:
-            if self.before is not None:
-                return "Split: kept from your saved split"
-            return "Split: everything in main (a card list txt doesn't mark sideboard cards)"
-        if self.before is not None:
-            return self._existing_pdf_label()
-        if self.pdf_has_matchups:
-            return "Split: inferred from Fabrary's matchups"
-        return (
-            "Split: the decklist registration pdf has no matchups, everything in main"
-        )
-
-    def _existing_pdf_label(self) -> str:
-        if self.split_mode is PdfSplitMode.KEEP:
-            return "Split: kept from your saved split"
-        if self.pdf_has_matchups:
-            return "Split: inferred from Fabrary's matchups"
-        return "Split: kept from your saved split (the decklist registration pdf has no matchups)"
-
-    @property
-    def is_empty(self) -> bool:
-        """Return whether an existing deck's sync changes nothing to review.
-
-        No decklist, deck-fact or link change: the UI can say "No changes"
-        (still showing split notes and warnings) unless ``other_split`` is set.
-        Confirming it still records the card data version (no new version
-        is added).
-        """
-        return (
-            self.before is not None
-            and not self.left_out
-            and self.diff.is_empty
-            and not self.deck_changes()
-        )
-
-    @property
     def kept_choice(self) -> dict[CardKey, int] | None:
-        """Return the stored loadout choice the sync keeps (a fresh dict).
+        """Return the stored loadout choice the change keeps (a fresh dict).
 
         ``None`` for a new deck or a deck without a choice.
         """
@@ -302,7 +267,7 @@ class StagedSync:
 
     @property
     def kept_zones(self) -> ModularZones:
-        """Return the stored modular slots the sync keeps (a new deck none)."""
+        """Return the stored modular slots the change keeps (a new deck none)."""
         if self.before is None:
             return ()
         return self.before.modular_zones
@@ -338,16 +303,17 @@ class StagedSync:
     def link_change(self) -> LinkChange | None:
         """Return how the link moves on confirm; ``None`` when nothing changes.
 
-        Nothing changes without a link (registration pdf only) or when the target deck
-        already holds it.
+        Nothing changes without a link (no export, or registration pdf only) or when
+        the target deck already holds it.
         """
-        if self.deck_link is None:
+        link = None if self.export is None else self.export.deck_link
+        if link is None:
             return None
         if self.before is None:
-            return LinkChange(self.deck_link)
-        if self.before.fabrary_link == self.deck_link:
+            return LinkChange(link)
+        if self.before.fabrary_link == link:
             return None
-        return LinkChange(self.deck_link, self.before.fabrary_link)
+        return LinkChange(link, self.before.fabrary_link)
 
     @property
     def link_warning(self) -> str | None:
@@ -397,6 +363,68 @@ class StagedSync:
         return tuple(lines)
 
 
+@dataclass(frozen=True, kw_only=True)
+class StagedSync(StagedChange):
+    """A sync of exports staged for the sync review (``stage_sync``).
+
+    ``diff`` compares ``decklist`` with ``previous``; for a new deck it compares
+    with an empty decklist of the same hero, so every card is "added" with its
+    zones (the split to confirm). ``other_split`` is what the other PDF split
+    mode would give, only when it is another decklist (an existing deck and a
+    PDF with matchups). ``newest_deck_id`` is the highest deck id when staged (a
+    new deck's stage is stale once a newer deck exists). ``copy_from`` is the
+    saved deck a new deck copies its plan from (``copy_source_name`` its name,
+    ``copy_counts`` what it holds when staged; ``confirm_sync`` copies what is
+    stored then), else ``None``.
+    """
+
+    export: ExportFacts = field()  # ``field()``: no inherited ``None`` default
+    diff: DecklistDiff
+    newest_deck_id: int | None
+    other_split: SplitOption | None = None
+    copy_from: int | None = None
+    copy_source_name: str | None = None
+    copy_counts: PlanCopy | None = None
+
+    @property
+    def split_label(self) -> str:
+        """Return where the staged main/sideboard split comes from, for the review."""
+        if self.split_mode is None:
+            if self.before is not None:
+                return "Split: kept from your saved split"
+            return "Split: everything in main (a card list txt doesn't mark sideboard cards)"
+        if self.before is not None:
+            return self._existing_pdf_label()
+        if self.export.pdf_has_matchups:
+            return "Split: inferred from Fabrary's matchups"
+        return (
+            "Split: the decklist registration pdf has no matchups, everything in main"
+        )
+
+    def _existing_pdf_label(self) -> str:
+        if self.split_mode is PdfSplitMode.KEEP:
+            return "Split: kept from your saved split"
+        if self.export.pdf_has_matchups:
+            return "Split: inferred from Fabrary's matchups"
+        return "Split: kept from your saved split (the decklist registration pdf has no matchups)"
+
+    @property
+    def is_empty(self) -> bool:
+        """Return whether an existing deck's sync changes nothing to review.
+
+        No decklist, deck-fact or link change: the UI can say "No changes"
+        (still showing split notes and warnings) unless ``other_split`` is set.
+        Confirming it still records the card data version (no new version
+        is added).
+        """
+        return (
+            self.before is not None
+            and not self.left_out
+            and self.diff.is_empty
+            and not self.deck_changes()
+        )
+
+
 class StageChoice(FormatChoice, total=False):
     """The optional keywords of ``stage_sync``: ``fmt`` and ``copy_from``."""
 
@@ -444,7 +472,7 @@ def stage_sync(
         SyncError: ``fmt`` is not one of the open choices; ``copy_from`` is given
             for an existing deck or names a deck of another hero; the target deck has
             another hero; the last approved version is missing, or its hero no longer fits the card data (other cards that
-            don't are left out, see ``StagedSync.left_out``).
+            don't are left out, see ``StagedChange.left_out``).
         ValueError: ``database`` has no ``version``.
 
     """
@@ -491,7 +519,6 @@ def stage_sync(
         name = before.name
         if fabrary_name is None:
             fabrary_name = before.fabrary_name
-    link = imported.deck_link
     kept = None if before is None else before.loadout_choice
     kept_zones = () if before is None else before.modular_zones
     return StagedSync(
@@ -502,13 +529,15 @@ def stage_sync(
         format=deck_format,
         decklist=decklist,
         diff=diff(previous or DeckList(decklist.hero, database), decklist),
-        split_notes=tuple(
-            note for note in imported.split_notes if note.kind in KEPT_SPLIT_NOTES
-        ),
-        warnings=imported.warnings,
         split_mode=staged_mode,
-        pdf_has_matchups=has_matchups,
-        deck_link=link,
+        export=ExportFacts(
+            deck_link=imported.deck_link,
+            pdf_has_matchups=has_matchups,
+            warnings=imported.warnings,
+            split_notes=tuple(
+                note for note in imported.split_notes if note.kind in KEPT_SPLIT_NOTES
+            ),
+        ),
         loadout=derive_default(
             decklist.default_loadout,
             database,

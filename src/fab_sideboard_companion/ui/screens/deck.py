@@ -34,7 +34,7 @@ from fab_sideboard_companion.ui.screens.common import (
 from fab_sideboard_companion.ui.state import Flash
 
 if TYPE_CHECKING:
-    from fab_sideboard_companion.changes.sync_stage import StagedSync
+    from fab_sideboard_companion.changes.sync_stage import StagedChange
     from fab_sideboard_companion.ui.models import DeckView, ZoneLine
 
 DELETE_GUARD_SECONDS = 1.0
@@ -381,7 +381,7 @@ def _zones(view: DeckView) -> None:
             )
 
 
-def _deck_body(view: DeckView, pick: StagedSync | None) -> None:
+def _deck_body(view: DeckView, pick: StagedChange | None) -> None:
     """Draw the loadout and split editor, then the saved deck."""
     if view.problem is None:
         deck_edit.draw(view, pick)

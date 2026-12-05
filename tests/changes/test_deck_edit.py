@@ -17,7 +17,7 @@ from fab_sideboard_companion.changes.review import (
     submit_sync,
 )
 from fab_sideboard_companion.changes.review_apply import apply_review
-from fab_sideboard_companion.changes.sync_stage import StaleSyncError
+from fab_sideboard_companion.changes.sync_stage import StagedChange, StaleSyncError
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import EquipZone, PdfSplitMode
@@ -82,9 +82,17 @@ def moved(db: CardDatabase, base: DeckList) -> DeckList:
 
 def test_an_untouched_edit_is_empty(session: Session, db: CardDatabase) -> None:
     staged = stage_edit(session, db, saved_deck(session, db))
-    assert staged.is_empty
+    assert staged.previous == staged.decklist
+    assert staged.deck_changes() == ()
     assert staged.kept_choice == {TALISHAR: 1}
     assert edited(staged, staged.decklist) is staged
+
+
+def test_an_edit_has_no_sync_data(session: Session, db: CardDatabase) -> None:
+    staged = stage_edit(session, db, saved_deck(session, db))
+    assert type(staged) is StagedChange
+    assert staged.export is None
+    assert type(edited(staged, moved(db, staged.decklist))) is StagedChange
 
 
 def test_moving_a_card_saves_a_version_and_keep(

@@ -4,7 +4,7 @@
 and a sync that changes no matchup's result are applied at once
 (``Applied``); any other existing-deck sync, and one that leaves a default
 loadout pick open (``answer_pick``), is stored as a pending review (``Pending``): the
-staged sync as JSON (``PendingStage``) plus the user's choices in their own
+staged change as JSON (``PendingStage``) plus the user's choices in their own
 rows (``store/pending.py``). Until ``review_apply.apply_review`` approves it,
 nothing of the deck changes: matchups and the PDF keep using the last approved
 version, and the deck is shown as "review pending" (#30).
@@ -37,7 +37,6 @@ from fab_sideboard_companion.changes import new_cards
 from fab_sideboard_companion.changes.breaks import Fix, find_breaks
 from fab_sideboard_companion.changes.causes import analyze
 from fab_sideboard_companion.changes.deck_edit import edited
-from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.changes.preserve import PreserveInputs, preserve
 from fab_sideboard_companion.changes.sync_confirm import (
     confirm_sync,
@@ -46,7 +45,8 @@ from fab_sideboard_companion.changes.sync_confirm import (
 )
 from fab_sideboard_companion.changes.sync_stage import (
     DeckState,
-    StagedSync,
+    ExportFacts,
+    StagedChange,
     StaleSyncError,
     SyncError,
     deck_state,
@@ -145,7 +145,7 @@ class PendingStage(_Stored):
 
     ``cards`` is the final decklist (the user's corrected split included),
     ``loadout_choice`` the final default loadout choice and ``modular_zones``
-    the final modular slots (``None`` keeps the stored ones). Everything else of a ``StagedSync`` is rebuilt on opening.
+    the final modular slots (``None`` keeps the stored ones). Everything else of a ``StagedChange`` is rebuilt on opening.
     """
 
     before: StoredBefore
@@ -172,8 +172,9 @@ def _cards(decklist: DeckList) -> tuple[StoredCard, ...]:
     )
 
 
-def _stage_of(staged: StagedSync, final: DeckList, answers: Answers) -> PendingStage:
+def _stage_of(staged: StagedChange, final: DeckList, answers: Answers) -> PendingStage:
     before = staged.before
+    export = staged.export or ExportFacts()
     loadout_choice = answers.loadout_choice
     if before is None:
         msg = "A new deck is never staged for review"
@@ -197,13 +198,13 @@ def _stage_of(staged: StagedSync, final: DeckList, answers: Answers) -> PendingS
         hero=final.hero,
         cards=_cards(final),
         split_mode=staged.split_mode,
-        pdf_has_matchups=staged.pdf_has_matchups,
-        deck_link=staged.deck_link,
+        pdf_has_matchups=export.pdf_has_matchups,
+        deck_link=export.deck_link,
         card_db_version=staged.card_db_version,
-        warnings=staged.warnings,
+        warnings=export.warnings,
         split_notes=tuple(
             StoredNote(kind=n.kind, message=n.message, key=n.key, count=n.count)
-            for n in staged.split_notes
+            for n in export.split_notes
         ),
         loadout_choice=(
             None if loadout_choice is None else tuple(sorted(loadout_choice.items()))
@@ -234,10 +235,23 @@ def _matches(stage: PendingStage, now: DeckState) -> bool:
     return actual == expected
 
 
+def _export_of(stage: PendingStage) -> ExportFacts | None:
+    """Return the export facts ``stage`` holds; ``None`` when it holds none."""
+    facts = ExportFacts(
+        deck_link=stage.deck_link,
+        pdf_has_matchups=stage.pdf_has_matchups,
+        warnings=stage.warnings,
+        split_notes=tuple(
+            SplitNote(n.kind, n.message, n.key, n.count) for n in stage.split_notes
+        ),
+    )
+    return None if facts == ExportFacts() else facts
+
+
 def _staged_of(
     session: Session, deck: Deck, database: CardDatabase, stage: PendingStage
-) -> StagedSync:
-    """Rebuild the ``StagedSync`` of ``stage`` against ``database``."""
+) -> StagedChange:
+    """Rebuild the ``StagedChange`` of ``stage`` against ``database``."""
     now = deck_state(session, deck)
     if not _matches(stage, now):
         msg = (
@@ -256,21 +270,15 @@ def _staged_of(
         msg = f"The pending review no longer fits the card data {database.version}: {error}"
         raise PendingUnreadableError(msg) from error
     kept = None if now.loadout_choice is None else dict(now.loadout_choice)
-    return StagedSync(
+    return StagedChange(
         before=now,
         previous=previous.decklist,
         name=stage.name,
         fabrary_name=stage.fabrary_name,
         format=stage.format,
         decklist=decklist,
-        diff=diff(previous.decklist, decklist),
-        split_notes=tuple(
-            SplitNote(n.kind, n.message, n.key, n.count) for n in stage.split_notes
-        ),
-        warnings=stage.warnings,
         split_mode=stage.split_mode,
-        pdf_has_matchups=stage.pdf_has_matchups,
-        deck_link=stage.deck_link,
+        export=_export_of(stage),
         loadout=derive_default(
             decklist.default_loadout,
             database,
@@ -279,7 +287,6 @@ def _staged_of(
             now.modular_zones,
         ),
         card_db_version=_version(database),
-        newest_deck_id=None,
         left_out=previous.left_out,
     )
 
@@ -302,7 +309,7 @@ def _needs_pick(database: CardDatabase, inputs: DeckInputs) -> bool:
 
 def _load_stage(
     session: Session, database: CardDatabase, deck: Deck
-) -> tuple[PendingStage, StagedSync]:
+) -> tuple[PendingStage, StagedChange]:
     """Return the deck's pending stage, stored and rebuilt (see ``open_review``)."""
     raw = pending.load_pending(session, deck)
     if raw is None:
@@ -317,14 +324,14 @@ def _load_stage(
     return stage, _staged_of(session, deck, database, stage)
 
 
-def _pick_open(stage: PendingStage, staged: StagedSync) -> bool:
+def _pick_open(stage: PendingStage, staged: StagedChange) -> bool:
     # ``staged.loadout`` is derived with the stored deck's kept choice.
     return stage.loadout_choice is None and isinstance(staged.loadout, NeedsChoice)
 
 
 def pending_pick(
     session: Session, database: CardDatabase, deck_id: int
-) -> StagedSync | None:
+) -> StagedChange | None:
     """Return the pending stage whose default loadout waits for a pick, else ``None``.
 
     Raises:
@@ -485,7 +492,7 @@ class Review:
     """
 
     deck_id: int
-    staged: StagedSync
+    staged: StagedChange
     loadout_choice: LoadoutChoice | None
     new: DeckInputs
     analysis: ReviewAnalysis
@@ -538,7 +545,7 @@ class Pending:
 def _inputs(
     session: Session,
     database: CardDatabase,
-    staged: StagedSync,
+    staged: StagedChange,
     final: DeckList,
     answers: Answers,
 ) -> tuple[DeckInputs, DeckInputs]:
@@ -677,7 +684,7 @@ def discard_pending(session: Session, deck_id: int) -> None:
     pending.delete_pending(session, load_deck(session, deck_id, "deck"))
 
 
-def _refuse_pending(session: Session, staged: StagedSync) -> None:
+def _refuse_pending(session: Session, staged: StagedChange) -> None:
     """Raise ``ReviewPendingError`` when the target deck has a pending review."""
     if staged.before is None:
         return
@@ -690,7 +697,7 @@ def _refuse_pending(session: Session, staged: StagedSync) -> None:
 def apply_now(
     session: Session,
     database: CardDatabase,
-    staged: StagedSync,
+    staged: StagedChange,
     answers: Answers = Answers(),
     *,
     today: dt.date,
@@ -726,7 +733,7 @@ def apply_now(
 def submit_sync(
     session: Session,
     database: CardDatabase,
-    staged: StagedSync,
+    staged: StagedChange,
     answers: Answers = Answers(),
     *,
     today: dt.date,

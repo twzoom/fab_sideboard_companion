@@ -21,12 +21,12 @@ if TYPE_CHECKING:
     from sqlmodel import Session
 
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.changes.sync_stage import StagedSync
+    from fab_sideboard_companion.changes.sync_stage import StagedChange
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
 
 
-def _added(staged: StagedSync, side: frozenset[CardKey]) -> frozenset[CardKey]:
+def _added(staged: StagedChange, side: frozenset[CardKey]) -> frozenset[CardKey]:
     """Return the cards of the new sideboard ``side`` that no zone held before."""
     old = staged.previous
     if old is None:
@@ -39,7 +39,7 @@ def _added(staged: StagedSync, side: frozenset[CardKey]) -> frozenset[CardKey]:
 def record(
     session: Session,
     database: CardDatabase,
-    staged: StagedSync,
+    staged: StagedChange,
     final: DeckList,
     *,
     today: dt.date,

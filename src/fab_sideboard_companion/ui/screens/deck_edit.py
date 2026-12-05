@@ -18,7 +18,7 @@ from fab_sideboard_companion.ui.screens import change_review, loadout, split_edi
 from fab_sideboard_companion.ui.screens.common import alert, message_md, plain
 
 if TYPE_CHECKING:
-    from fab_sideboard_companion.changes.sync_stage import StagedSync
+    from fab_sideboard_companion.changes.sync_stage import StagedChange
     from fab_sideboard_companion.ui.models import DeckView, LoadoutAnswer, WornState
 
 _EDIT = "edit"
@@ -34,11 +34,11 @@ def _error(key: str) -> None:
         st.error(plain(error))
 
 
-def _initial(staged: StagedSync) -> WornState:
+def _initial(staged: StagedChange) -> WornState:
     return services.initial_worn(staged.decklist, staged.kept_choice, staged.kept_zones)
 
 
-def _edited(staged: StagedSync) -> bool:
+def _edited(staged: StagedChange) -> bool:
     """Whether the user changed anything on ``staged``."""
     if split_editor.corrected(staged) != staged.decklist:
         return True
@@ -46,7 +46,7 @@ def _edited(staged: StagedSync) -> bool:
     return worn is not None and not services.same_worn(worn, _initial(staged))
 
 
-def _kept_stage(deck_id: int) -> StagedSync | None:
+def _kept_stage(deck_id: int) -> StagedChange | None:
     """Return the stage the user's changes were made on, if there are any."""
     kept = state.deck_edit()
     before = None if kept is None else kept.before
@@ -55,7 +55,7 @@ def _kept_stage(deck_id: int) -> StagedSync | None:
     return kept if _edited(kept) else None
 
 
-def _stage(deck_id: int, pick: StagedSync | None) -> StagedSync:
+def _stage(deck_id: int, pick: StagedChange | None) -> StagedChange:
     """Return the stage to draw, dropping what no longer belongs to it."""
     mode = _PICK if pick is not None else _EDIT
     if state.get(state.DECK_EDIT_MODE) not in {None, mode}:
@@ -70,7 +70,7 @@ def _stage(deck_id: int, pick: StagedSync | None) -> StagedSync:
 
 
 def _bar(
-    deck_id: int, staged: StagedSync, answer: LoadoutAnswer, *, pick: bool
+    deck_id: int, staged: StagedChange, answer: LoadoutAnswer, *, pick: bool
 ) -> None:
     """Draw Save and Cancel (or "Discard sync") once there is something to save."""
     if not (pick or staged.left_out or _edited(staged)):
@@ -108,7 +108,7 @@ def _bar(
             )
 
 
-def _split(staged: StagedSync, answer: LoadoutAnswer, *, disabled: bool) -> None:
+def _split(staged: StagedChange, answer: LoadoutAnswer, *, disabled: bool) -> None:
     st.subheader("Main and sideboard")
     st.caption(
         "Move copies one at a time. Deck cards only; equipment follows the default "
@@ -145,7 +145,7 @@ def _intro(view: DeckView, *, pick: bool) -> str:
     )
 
 
-def _live(view: DeckView, pick: StagedSync | None) -> None:
+def _live(view: DeckView, pick: StagedChange | None) -> None:
     staged = _stage(view.deck_id, pick)
     base = split_editor.corrected(staged)
     worn = loadout.current_worn(_initial(staged))
@@ -169,7 +169,7 @@ def _live(view: DeckView, pick: StagedSync | None) -> None:
     _split(staged, answer, disabled=False)
 
 
-def draw(view: DeckView, pick: StagedSync | None) -> None:
+def draw(view: DeckView, pick: StagedChange | None) -> None:
     """Draw the deck's loadout and split; ``pick`` is a pending open loadout."""
     try:
         if view.review_pending and pick is None:

@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.changes.causes import Cause
     from fab_sideboard_companion.changes.diff import DecklistDiff
-    from fab_sideboard_companion.changes.sync_stage import StagedSync
+    from fab_sideboard_companion.changes.sync_stage import StagedChange, StagedSync
     from fab_sideboard_companion.domain.enums import (
         Choice,
         FixKind,
@@ -83,7 +83,7 @@ def import_notes(deck_id: int, staged: StagedSync) -> ImportNotes:
 # --- Deck page edits and open loadout picks (#127) ------------------------------
 
 
-def stage_edit(deck_id: int) -> StagedSync:
+def stage_edit(deck_id: int) -> StagedChange:
     """Stage an edit of the saved deck; nothing is saved (``deck_edit.stage_edit``).
 
     Raises:
@@ -94,12 +94,12 @@ def stage_edit(deck_id: int) -> StagedSync:
         return deck_edit.stage_edit(session, _cards(), deck_id)
 
 
-def _new_zones(staged: StagedSync, answer: LoadoutAnswer) -> ModularZones | None:
+def _new_zones(staged: StagedChange, answer: LoadoutAnswer) -> ModularZones | None:
     """Return the modular slots to write (``None``: as stored)."""
     return None if answer.zones == staged.kept_zones else answer.zones
 
 
-def save_edit(staged: StagedSync, answer: LoadoutAnswer) -> Confirmed:
+def save_edit(staged: StagedChange, answer: LoadoutAnswer) -> Confirmed:
     """Save an edit like a sync (``confirm_sync``).
 
     Raises:
@@ -116,7 +116,7 @@ def save_edit(staged: StagedSync, answer: LoadoutAnswer) -> Confirmed:
     )
 
 
-def pending_pick(deck_id: int) -> StagedSync | None:
+def pending_pick(deck_id: int) -> StagedChange | None:
     """Return the pending stage waiting for a loadout pick, if any.
 
     A stale or unreadable stage gives ``None``: the review page shows why.
@@ -128,7 +128,7 @@ def pending_pick(deck_id: int) -> StagedSync | None:
             return None
 
 
-def answer_pick(deck_id: int, staged: StagedSync, answer: LoadoutAnswer) -> Confirmed:
+def answer_pick(deck_id: int, staged: StagedChange, answer: LoadoutAnswer) -> Confirmed:
     """Answer the open pick of ``staged`` with the edits and submit it again; commit.
 
     Raises:

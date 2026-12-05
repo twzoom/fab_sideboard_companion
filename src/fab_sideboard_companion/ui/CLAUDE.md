@@ -70,7 +70,7 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   no `other_split`. A new deck has no review: `flow` confirms it at once (failures use the stage-error page), and the
   deck page shows "About this import" (`state.IMPORT_NOTES`, not a flow key; `ai_dismiss`). State key names must not
   equal a widget key (`DECK_EDIT` is "deck_edit_stage", the button "deck_edit_save").
-- Session state holds deck ids and the library's plain data (`ParsedExports`, `DeckChoice`, `StagedSync`,
+- Session state holds deck ids and the library's plain data (`ParsedExports`, `DeckChoice`, `StagedSync`, `StagedChange`,
   chosen `SyncTarget`), never `Deck` rows. `state.drop_flow()` drops the flow keys (incl. the stage and the
   chosen target): after confirm, cancel, a new import, opening a deck, delete, and when the open deck is gone.
 - Format step (#40, `screens/choice.py`): a new deck from a PDF alone with `parsed.format` None picks it on the target

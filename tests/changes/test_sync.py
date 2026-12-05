@@ -17,6 +17,7 @@ from fab_sideboard_companion.changes.sync_confirm import confirm_sync
 from fab_sideboard_companion.changes.sync_stage import (
     FormatNeededError,
     LinkChange,
+    StagedChange,
     StagedSync,
     StaleSyncError,
     SyncError,
@@ -690,7 +691,7 @@ def test_pdf_split_mode_keep(session: Session, db: CardDatabase) -> None:
     )
     assert not staged.decklist.side_cards
     assert not staged.diff.moves
-    assert staged.split_notes == ()  # carry-over notes dropped, no size notes
+    assert staged.export.split_notes == ()  # carry-over notes dropped, no size notes
     confirm_sync(session, db, staged)
     session.commit()
     stored = latest_version(session, get_deck(session, deck_id), db)
@@ -703,7 +704,7 @@ def test_pdf_split_mode_keep(session: Session, db: CardDatabase) -> None:
     assert staged.split_mode is PdfSplitMode.INFER
     assert staged.split_label == "Split: inferred from Fabrary's matchups"
     assert staged.diff.moves == (Move(STEELBLADE, MAIN, SIDE, 1),)
-    assert [note.kind for note in staged.split_notes] == [
+    assert [note.kind for note in staged.export.split_notes] == [
         SplitNoteKind.UNUSED_SIDEBOARD
     ]
 
@@ -716,7 +717,7 @@ def test_pdf_without_matchups_has_its_own_label(
     sync_into(session, db, pdf_parsed(SINK_SIDE), SyncTarget(deck_id))
     staged = stage_sync(session, db, pdf_parsed(), SyncTarget(deck_id))
     assert staged.split_mode is PdfSplitMode.INFER
-    assert not staged.pdf_has_matchups
+    assert not staged.export.pdf_has_matchups
     assert staged.split_label == (
         "Split: kept from your saved split (the decklist registration pdf has no matchups)"
     )
@@ -728,9 +729,9 @@ def test_pdf_without_matchups_has_its_own_label(
     with_matchups = stage_sync(
         session, db, pdf_parsed(SINK_SIDE), NEW_DECK, fmt=Format.CC
     )
-    assert with_matchups.pdf_has_matchups
+    assert with_matchups.export.pdf_has_matchups
     text_only = stage_sync(session, db, text_parsed(db), SyncTarget(deck_id))
-    assert not text_only.pdf_has_matchups
+    assert not text_only.export.pdf_has_matchups
 
 
 def test_stage_refuses_another_hero(session: Session, db: CardDatabase) -> None:
@@ -1018,7 +1019,7 @@ def test_split_notes_filtered(session: Session, db: CardDatabase) -> None:
     staged = stage_sync(session, db, text_parsed(db, cards=cards), SyncTarget(deck_id))
     assert staged.diff.added
     assert staged.diff.count_changed
-    assert staged.split_notes == ()
+    assert staged.export.split_notes == ()
 
     unused = stage_sync(
         session,
@@ -1027,22 +1028,38 @@ def test_split_notes_filtered(session: Session, db: CardDatabase) -> None:
         NEW_DECK,
         fmt=Format.CC,
     )
-    assert unused.split_notes == ()
+    assert unused.export.split_notes == ()
     gap = matchup("Aggro", 6, (1, SINK), (-1, BLOOD))
     staged = stage_sync(session, db, pdf_parsed(gap), NEW_DECK, fmt=Format.CC)
-    assert [note.kind for note in staged.split_notes] == [
+    assert [note.kind for note in staged.export.split_notes] == [
         SplitNoteKind.UNUSED_SIDEBOARD
     ]
     mismatch = (gap, matchup("Control", 7))
     staged = stage_sync(session, db, pdf_parsed(*mismatch), NEW_DECK, fmt=Format.CC)
-    assert [note.kind for note in staged.split_notes] == [SplitNoteKind.SIZE_MISMATCH]
+    assert [note.kind for note in staged.export.split_notes] == [
+        SplitNoteKind.SIZE_MISMATCH
+    ]
 
 
 def test_import_warnings_kept(session: Session, db: CardDatabase) -> None:
     cards = DECK_CARDS + "\n1x Hala Goldenhelm"
     staged = stage_sync(session, db, text_parsed(db, cards=cards), NEW_DECK)
-    assert staged.warnings
+    assert staged.export.warnings
     assert staged.decklist.main[HALA] == 2
+
+
+def test_only_a_sync_creates_a_deck(session: Session, db: CardDatabase) -> None:
+    """A change of no saved deck that is no sync is refused before any write."""
+    staged = stage_sync(session, db, text_parsed(db), NEW_DECK)
+    plain = StagedChange(
+        **{
+            field.name: getattr(staged, field.name)
+            for field in dataclasses.fields(StagedChange)
+        }
+    )
+    with pytest.raises(TypeError, match="Only a sync"):
+        confirm_sync(session, db, plain)
+    assert not session.exec(select(Deck)).all()
 
 
 def test_stage_needs_a_versioned_card_db(
@@ -1614,7 +1631,7 @@ def test_pdf_sync_keeps_split_deck1(
     staged = stage_sync(session, db, pdf, SyncTarget(result.deck_id))
     assert staged.split_mode is PdfSplitMode.KEEP
     assert staged.diff.is_empty
-    assert staged.split_notes == ()
+    assert staged.export.split_notes == ()
     assert staged.is_empty
     assert not staged.decklist.sideboard
 
@@ -1650,7 +1667,7 @@ def test_pdf_sync_proposes_split_deck1(
     assert staged.link_change is None
     assert all(
         note.kind in {SplitNoteKind.UNUSED_SIDEBOARD, SplitNoteKind.SIZE_MISMATCH}
-        for note in staged.split_notes
+        for note in staged.export.split_notes
     )
     confirm_sync(session, db, staged)
     session.commit()

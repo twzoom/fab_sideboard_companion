@@ -1,4 +1,4 @@
-"""The deck page's Tags tab (#19): card tags and rankings. Every edit saves at once."""
+"""The deck page's Tags tab: card tags and rankings. Every edit saves at once."""
 
 from typing import TYPE_CHECKING
 

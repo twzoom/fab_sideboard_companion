@@ -1,4 +1,4 @@
-"""The app's screens; each draws one board of the approved mockups.
+"""The app's screens.
 
 Keep logic out of this package: it is left out of coverage and tested only by
 ``AppTest``. The folder is never named ``pages/``: Streamlit turns such a folder

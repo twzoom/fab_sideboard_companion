@@ -1,4 +1,4 @@
-"""The Import Deck page's drop box: a small inline component (#126).
+"""The Import Deck page's drop box: a small inline component.
 
 Streamlit's uploader takes files only, so the box has its own HTML and script:
 drop, "Choose file" or Ctrl+V. It only reads what it is given and sends it as

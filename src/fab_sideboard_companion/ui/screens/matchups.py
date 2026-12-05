@@ -1,4 +1,4 @@
-"""The deck page's Matchups tab (#20): the matchup list and the heroes without one.
+"""The deck page's Matchups tab: the matchup list and the heroes without one.
 
 Those are in the "Not started" list (released heroes) and the "Unreleased" list
 (drawn only when the view has unreleased heroes).

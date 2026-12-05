@@ -1,4 +1,4 @@
-"""Pure view of a pending change review (#30): causes, matchups, breaks.
+"""Pure view of a pending change review: causes, matchups, breaks.
 
 No Streamlit and no store: ``build`` turns a ``changes.review.Review`` into the
 plain data ``screens/change_review.py`` draws. Choices are the review's own

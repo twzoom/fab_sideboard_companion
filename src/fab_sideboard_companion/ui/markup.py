@@ -13,7 +13,7 @@ pitchless (white) card has no pitch text, so no dots. Places where no HTML
 renders (radio options) keep the text form.
 Dots are only for card listings (decklist, review changes, loadout lines):
 messages (errors, warnings, deck checks, import problems, split notes) always
-keep the pitch words (owner decision 2026-11-14), so ``message_md`` and
+keep the pitch words (owner decision), so ``message_md`` and
 ``bullets`` take no dots setting.
 """
 

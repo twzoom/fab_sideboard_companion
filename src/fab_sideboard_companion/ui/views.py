@@ -856,7 +856,7 @@ def option_label(
     return " · ".join(parts)
 
 
-# --- Matchup import (#18) -------------------------------------------------------
+# --- Matchup import -------------------------------------------------------------
 
 _TWICE = 2
 
@@ -1119,7 +1119,7 @@ def skipped_line(skipped: SkippedMatchup) -> str:
 
 
 def imported_message(result: MatchupImportResult) -> str:
-    """Return the one-time message after Import (Board D)."""
+    """Return the one-time message after Import."""
     created = len(result.created)
     message = f"Imported {counted(created, 'matchup')} from Fabrary."
     by_user = [s.name for s in result.skipped if s.why == SKIPPED_BY_USER]

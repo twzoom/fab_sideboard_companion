@@ -1,4 +1,4 @@
-"""The Deck tab's always-live editor: default loadout and split (#128).
+"""The Deck tab's always-live editor: default loadout and split.
 
 Nothing is saved until "Save". The edit's stage is made afresh on each run
 while nothing differs from the saved deck (so an undone change leaves no

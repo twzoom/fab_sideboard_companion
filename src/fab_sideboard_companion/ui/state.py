@@ -43,17 +43,17 @@ class Page(StrEnum):
     CHOICE = "choice"
     REVIEW = "review"
     MATCHUP_IMPORT = "matchup_import"
-    """The Fabrary matchup import screen of the open deck (#18)."""
+    """The Fabrary matchup import screen of the open deck."""
     MATCHUP = "matchup"
-    """The page of one matchup of the open deck (#20)."""
+    """The page of one matchup of the open deck."""
     PDF_EXPORT = "pdf_export"
-    """The PDF export page of the open deck (#23)."""
+    """The PDF export page of the open deck."""
     CHANGE_REVIEW = "change_review"
-    """The pending change review of the open deck (#30)."""
+    """The pending change review of the open deck."""
     HERO_NICKNAMES = "hero_nicknames"
-    """The app-wide "Hero nicknames" page (#96)."""
+    """The app-wide "Hero nicknames" page."""
     SUGGESTION = "suggestion"
-    """The preview of one rule suggestion of the open deck (#38)."""
+    """The preview of one rule suggestion of the open deck."""
 
 
 class Flash(StrEnum):
@@ -72,7 +72,7 @@ class Flash(StrEnum):
 
 
 FADE_SECONDS = 10
-"""How long a ``Flash.FADING`` toast stays (owner, #97)."""
+"""How long a ``Flash.FADING`` toast stays (owner decision)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,7 +186,7 @@ SUGGESTION_NAME = "sg_shown_name"
 SUGGESTION_ERROR = "sg_error"
 """A refused apply's message, shown once."""
 SUGGESTIONS_DISMISSED = "dismissed_suggestions"
-"""Dismissed suggestions per deck id, for this session only (owner, #38)."""
+"""Dismissed suggestions per deck id, for this session only (owner decision)."""
 SUGGESTION_OFFER = "suggestion_offer"
 """The id of the deck whose "rule suggestions found" box shows."""
 SUGGESTIONS_EXPANDED = "suggestions_expanded"

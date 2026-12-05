@@ -490,7 +490,7 @@ class TargetPage:
 
 @dataclass(frozen=True)
 class ArchivedRow:
-    """A row of the Archived list (#33): ``reason`` is computed live."""
+    """A row of the Archived list: ``reason`` is computed live."""
 
     plan: PlanKey
     label: str
@@ -501,7 +501,7 @@ class ArchivedRow:
 class MatchupsTabView:
     """Everything the Matchups tab shows; ``message`` replaces the list.
 
-    ``suggested`` are the new heroes offered (#33); ``archive_notices`` and
+    ``suggested`` are the new heroes offered; ``archive_notices`` and
     ``restore_notices`` are display lines until dismissed.
     """
 

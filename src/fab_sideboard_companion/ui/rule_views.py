@@ -684,7 +684,7 @@ class CardOption:
 
 @dataclass(frozen=True)
 class EditorOptions:
-    """Every choice list of the editor (Board G), from the current decklist."""
+    """Every choice list of the editor, from the current decklist."""
 
     cut_cards: tuple[CardOption, ...]
     """Main-deck cards (concrete swap, cut side)."""

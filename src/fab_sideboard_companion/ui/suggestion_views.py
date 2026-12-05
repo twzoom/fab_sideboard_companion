@@ -1,4 +1,4 @@
-"""Pure view builders of the rule suggestions (#38); no Streamlit.
+"""Pure view builders of the rule suggestions; no Streamlit.
 
 Texts are Markdown with card, tag and hero names escaped (``markup.label``).
 """

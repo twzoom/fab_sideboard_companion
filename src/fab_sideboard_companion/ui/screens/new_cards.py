@@ -1,4 +1,4 @@
-"""New sideboard card suggestions (#130): Matchups tab box and matchup page flags.
+"""New sideboard card suggestions: Matchups tab box and matchup page flags.
 
 Keys: ``nc_dismiss_<card>``, ``nc_add_<card>_<plan>``, on the matchup page
 ``mu_nc_add_<card>`` and ``mu_nc_dismiss_<card>``.

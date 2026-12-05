@@ -72,7 +72,7 @@ class CardUpdateView:
     unflagged: str | None
     notes: tuple[str, ...]
     lifecycle: CappedList = CappedList()
-    """Per deck, what was archived or restored (#33)."""
+    """Per deck, what was archived or restored."""
 
 
 class FetchStatus(StrEnum):
@@ -213,7 +213,7 @@ def fading_message(summary: CardUpdateSummary) -> str:
     """Return the fading toast of an update that newly flagged no deck.
 
     Three lines of Markdown, already escaped. Streamlit cuts a toast after three
-    lines, so each has to stay short (owner, #97).
+    lines, so each has to stay short (owner decision).
     """
     return "  \n".join(
         (

@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.store.models import Deck
 
 
-# --- General rules (#19) ------------------------------------------------------
+# --- General rules ------------------------------------------------------------
 
 
 class DeleteImpact(NamedTuple):

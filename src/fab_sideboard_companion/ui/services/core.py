@@ -208,7 +208,7 @@ def card_data_version() -> str:
     return _cards().version or ""
 
 
-# --- Card data updates (#80) --------------------------------------------------
+# --- Card data updates --------------------------------------------------------
 
 
 def load_old_card_data(version: str) -> CardDatabase:

@@ -1,4 +1,4 @@
-"""The Default loadout section: slot rows of clickable items (#128).
+"""The Default loadout section: slot rows of clickable items.
 
 Each row lists every item that can go there; a worn one is a primary button,
 an item the hero can't use is disabled with the reason as its help. A click

@@ -1,4 +1,4 @@
-"""The "new plan" dialog (#41): Matchups tab "Variant…" and the matchup page.
+"""The "new plan" dialog: Matchups tab "Variant…" and the matchup page.
 
 Keys start with ``var_`` (``state.VARIANT_WIDGET_PREFIX``): ``var_kind``,
 ``var_name``, ``var_rule_<id>``, ``var_create``, ``var_cancel``. Closing the

@@ -201,7 +201,7 @@ def settings_dropped() -> DroppedFile | None:
 
 
 def _matchup_upload(deck_id: int) -> None:
-    """Draw "Import Fabrary matchups" (Board B): a dropped PDF is read at once."""
+    """Draw "Import Fabrary matchups": a dropped PDF is read at once."""
     st.markdown("**Import Fabrary matchups**")
     st.file_uploader(
         "Decklist registration pdf",
@@ -230,7 +230,7 @@ def _matchup_upload(deck_id: int) -> None:
 
 
 def _review_banner(*, pending: bool, pick: bool) -> None:
-    """Draw the pending change review's banner (#30)."""
+    """Draw the pending change review's banner."""
     if not pending:
         return
     with st.container(border=True):
@@ -277,7 +277,7 @@ def _import_notes(deck_id: int) -> None:
 
 
 def _offer(deck_id: int, *, needs_pick: bool) -> None:
-    """Draw the matchup import offer after a first import (Board A)."""
+    """Draw the matchup import offer after a first import."""
     parsed = state.matchup_offer(deck_id)
     if parsed is None or parsed.pdf is None:
         return

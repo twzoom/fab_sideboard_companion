@@ -33,7 +33,7 @@ reports new merges' CI. `pr-flow` and `py-check` come with the `py-flow` plugin 
   under `if TYPE_CHECKING:`. Test modules never import each other (shared code: `*_helpers.py`). Scripts in
   `scripts/` are checked like code. An autouse fixture points `FAB_SIDEBOARD_DB` at a tmp file, so the user's DB is
   never touched. Crouching Tiger is Ephemeral: use Goldfin Harpoon as the pitchless deck card.
-- **Subsystem gotchas** live in `src/fab_sideboard_companion/{store,ui}/CLAUDE.md`. Read the one
+- **Subsystem gotchas** live in `src/fab_sideboard_companion/ui/CLAUDE.md`. Read the one
   for a subsystem before changing it OR its tests (they don't load for `tests/` edits). New ones go there.
 
 ## Domain essentials (details in docs/spec.md)

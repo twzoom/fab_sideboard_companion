@@ -374,7 +374,8 @@ def delete_deck(session: Session, deck: Deck) -> None:
     """Delete ``deck`` with everything stored for it; flush.
 
     The database cascades the delete (``ON DELETE CASCADE``) to the deck's
-    versions and their cards, and to every later per-deck table. Its id is
+    versions and their cards, and to every later per-deck table (each needs
+    that cascade). Its id is
     never given again (``AUTOINCREMENT``, with migrations keeping the
     sequence; see ``Deck``). Drop every reference to the deck
     and its versions after the call (ids kept by the UI included).
@@ -394,6 +395,9 @@ def delete_deck(session: Session, deck: Deck) -> None:
 
 def set_modular_zones(session: Session, deck: Deck, zones: ModularZones) -> None:
     """Store the slots chosen for modular equipment (empty clears); flush.
+
+    The only writer of ``Deck.default_modular_zones``; it stamps the deck.
+    ``StoredDeckList.modular_zones`` reads it.
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet.
@@ -594,8 +598,10 @@ def load_latest(session: Session, deck: Deck, card_db: CardDatabase) -> StoredDe
 
     A stored card that is missing from ``card_db`` or no longer fits its zone
     is not in the ``DeckList`` and is listed in ``left_out`` (by zone, then
-    card). The stored rows are never changed. Everything else is what
-    ``latest_version`` returns.
+    card). The stored rows are never changed, so a card returns with card data
+    that has it. Everything else is what ``latest_version`` returns. Use this
+    wherever a deck must stay usable; ``latest_version`` is for callers that
+    must refuse.
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session``.

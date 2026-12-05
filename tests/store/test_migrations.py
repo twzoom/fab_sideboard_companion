@@ -4,7 +4,13 @@ Nothing here is pinned to a revision id: the head comes from
 ``db.head_revision()``, and the throwaway revision ``zz_test`` (written into a
 copied migrations folder) sits on top of whatever the real head is. Test data is
 inserted at ``0001`` and then upgraded through every real revision, so the data
-tests keep working with any number of real migrations.
+tests keep working with any number of real migrations, and a new migration must
+cope with those rows.
+
+Also guarded: upgrade and downgrade, an empty ``compare_metadata``, check
+constraints, frozen constraint names and head equal to ``create_all`` (columns
+compared by name, not order: a batch ``add_column`` appends). A raw SQL insert
+into ``deck`` needs ``modified_at``.
 """
 
 import logging
@@ -44,7 +50,7 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # Keep AUTOINCREMENT and the sequence (store/CLAUDE.md, migration 0002).
+    # Keep AUTOINCREMENT and the sequence (migration 0002).
     bind = op.get_bind()
     saved = bind.execute(
         sa.text("SELECT seq FROM sqlite_sequence WHERE name = 'deck'")

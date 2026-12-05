@@ -79,7 +79,9 @@ def current_tags(
     """Return the deck's stored tags with rankings synced to ``decklist``.
 
     Nothing is written: save the result (``plans.save_tags``) when the tags
-    are edited, so the synced rankings are kept.
+    are edited, so the synced rankings are kept. Known limit: a tag edit while
+    a card is left out saves rankings synced without it, so the card rejoins at
+    the bottom when it returns (role tags and ``core`` stay).
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session``.

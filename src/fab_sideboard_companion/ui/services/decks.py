@@ -101,7 +101,7 @@ def deck_view(deck_id: int) -> DeckView:
         metrics=views.deck_counts(decklist),
         flags=deck_flags(stored, cards, base.format, choice),
         zones=views.zone_lists(decklist, cards),
-        loadout=views.choice_needed(decklist, cards, choice),
+        loadout_pick=views.loadout_pick(decklist, cards, choice),
     )
 
 

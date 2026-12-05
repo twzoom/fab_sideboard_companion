@@ -97,7 +97,7 @@ def test_deck_view(library: services.Library, text_export: Callable[..., str]) -
     codes = {flag.code for flag in view.flags}
     assert DECKLIST_UNDER_MAX in codes
     assert any(flag.level is FlagLevel.WARNING for flag in view.flags)
-    assert view.loadout is None
+    assert view.loadout_pick is None
     assert view.problem is None
 
 
@@ -142,7 +142,7 @@ def test_deck_view_when_the_card_data_moved_on(
     assert view.problem is not None
     assert "can't be read with the card data sample-2" in view.problem
     assert view.metrics == ()
-    assert view.loadout is None
+    assert view.loadout_pick is None
 
 
 def test_split_mode_and_delete(

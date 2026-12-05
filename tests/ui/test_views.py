@@ -47,6 +47,7 @@ from fab_sideboard_companion.ui.models import (
     ItemChip,
     LoadoutAnswer,
     LoadoutLine,
+    LoadoutPick,
     SlotRow,
     SplitRow,
     WornState,
@@ -197,21 +198,28 @@ def test_loadout_lines_empty_hands_and_unplaced_modular(db: CardDatabase) -> Non
 
 def test_no_pick_needed_without_overflow(db: CardDatabase) -> None:
     decklist = deck(db, main={SINK: 3}, default_loadout={PARRY: 1, BALL: 1})
-    assert views.choice_needed(decklist, db, None) is None
+    assert views.loadout_pick(decklist, db, None) is None
 
 
 def test_overflow_needs_a_choice(db: CardDatabase) -> None:
     decklist = deck(db, main={SINK: 3}, default_loadout={TALISHAR: 1, PARRY: 1})
-    needed = views.choice_needed(decklist, db, None)
-    assert needed is not None
-    assert not needed.stale
+    assert views.loadout_pick(decklist, db, None) is LoadoutPick.OPEN
     (hands,) = views.initial_worn(decklist, db, None).pending
     assert (hands.subject, hands.title) == ("hands", "Hands")
     assert hands.copies == {PARRY: 1, TALISHAR: 1}
-    assert views.choice_needed(decklist, db, Counter({TALISHAR: 1})) is None
-    stale = views.choice_needed(decklist, db, Counter({BALL: 1}))
-    assert stale is not None
-    assert stale.stale
+    assert views.loadout_pick(decklist, db, Counter({TALISHAR: 1})) is None
+    assert views.loadout_pick(decklist, db, Counter({BALL: 1})) is LoadoutPick.STALE
+
+
+@pytest.mark.parametrize(
+    ("pick", "reason"),
+    [
+        (LoadoutPick.OPEN, "and no default was picked"),
+        (LoadoutPick.STALE, "and the saved choice no longer applies"),
+    ],
+)
+def test_pick_reason(pick: LoadoutPick, reason: str) -> None:
+    assert views.pick_reason(pick) == reason
 
 
 def overflowing(db: CardDatabase) -> DeckList:

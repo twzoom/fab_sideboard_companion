@@ -9,7 +9,7 @@ from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.ui import services, views
-from fab_sideboard_companion.ui.models import ChoiceNeeded
+from fab_sideboard_companion.ui.models import LoadoutPick
 from tests.ui.services_helpers import SINK
 
 if TYPE_CHECKING:
@@ -67,7 +67,7 @@ def test_confirm_saves_worn_set(
         loadout_choice=Counter(answer.choice) if answer.choice else None,
     )
     view = services.deck_view(confirmed.deck_id)
-    assert view.loadout is None
+    assert view.loadout_pick is None
     equipment = next(z for z in view.zones if z.label == "Main-deck equipment")
     assert {line.key for line in equipment.lines} == {PARRY, BALL}
 
@@ -99,8 +99,7 @@ def test_saved_deck_loadout_rows(
         deck.default_loadout_choice = [["Ball Breaker", 0, 1]]
         session.commit()
     stale = services.deck_view(deck_id)
-    assert isinstance(stale.loadout, ChoiceNeeded)
-    assert stale.loadout.stale
+    assert stale.loadout_pick is LoadoutPick.STALE
     saved = services.stage_edit(deck_id)
     state = services.initial_worn(saved.decklist, saved.kept_choice)
     hands = services.equipment_view(saved.decklist, state).rows[0]

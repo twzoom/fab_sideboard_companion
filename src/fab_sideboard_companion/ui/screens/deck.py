@@ -12,7 +12,7 @@ from fab_sideboard_companion.store.repo import DeckNotFoundError
 from fab_sideboard_companion.ui import flow, services, state
 from fab_sideboard_companion.ui.icons import svg
 from fab_sideboard_companion.ui.matchup_views import order_words
-from fab_sideboard_companion.ui.models import ChoiceNeeded, DroppedFile
+from fab_sideboard_companion.ui.models import DroppedFile
 from fab_sideboard_companion.ui.screens import (
     deck_edit,
     importing,
@@ -412,7 +412,7 @@ def draw_deck(deck_id: int) -> None:
     pick = services.pending_pick(view.deck_id) if view.review_pending else None
     _review_banner(pending=view.review_pending, pick=pick is not None)
     _import_notes(view.deck_id)
-    _offer(view.deck_id, needs_pick=isinstance(view.loadout, ChoiceNeeded))
+    _offer(view.deck_id, needs_pick=view.loadout_pick is not None)
     suggestions.draw_offer(view.deck_id)
     deck_tab, tags_tab, rules_tab, matchups_tab = st.tabs(
         ["Deck", "Tags", "Rules", "Matchups"], key=state.DECK_TABS, on_change="rerun"

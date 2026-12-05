@@ -61,10 +61,15 @@ target-version = "py315"
 [tool.ruff.lint]
 
 select = ['ALL']
+# Active under 'ALL', but dropped by the pydocstyle convention.
+extend-select = [
+    "D400", # missing-trailing-period
+    "D401", # non-imperative-mood
+    "D404", # docstring-starts-with-this
+]
 
 ignore = [
     "CPY001", # Missing copyright notice at top of file
-    "D213", # multiline docstring second line (conflicts D212)
     "FIX002", # line-contains-todo
     "TD002", # Missing author in TODO `# TODO(<author_name>): ...`
     "TD003", # missing-todo-link
@@ -74,7 +79,6 @@ ignore = [
     "E111", # indentation with invalid multiple
     "E114", # indentation with invalid multiple comment
     "E117", # over indented
-    "D203", # blank line before class docstring (also conflicts with D211)
     "D206", # docstring tab indentation
     "D300", # triple single quotes
     "Q000", # bad quotes inline string
@@ -86,6 +90,10 @@ ignore = [
     "COM819", # prohibited trailing comma
     "E501"  # line too long
 ]
+
+[tool.ruff.lint.pydocstyle]
+# Brief Google docstrings: sections only where they add information.
+convention = "google"
 
 [tool.ruff.lint.flake8-type-checking]
 # Pydantic resolves field annotations at runtime: their imports must stay.

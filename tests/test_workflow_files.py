@@ -85,3 +85,13 @@ def test_workflow_md_has_the_sections_the_plugin_reads() -> None:
 
     assert set(re.findall(r"^## (.+?)\s*$", text, flags=re.MULTILINE)) >= SECTIONS
     assert len(text.splitlines()) < 75
+
+
+def test_docstrings_follow_the_google_convention() -> None:
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    lint = config["tool"]["ruff"]["lint"]
+
+    assert lint["pydocstyle"]["convention"] == "google"
+    assert {"D400", "D401", "D404"} <= set(lint["extend-select"])
+    # An `Args` section is complete or absent.
+    assert "D417" not in lint["ignore"]

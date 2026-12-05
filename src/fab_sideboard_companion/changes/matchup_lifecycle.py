@@ -7,6 +7,11 @@ leaves a ``suggested`` notice per released new hero; ``create_matchups`` creates
 the chosen ones. Same conventions as ``store/repo.py``: the ``Session`` comes
 first, writes flush and never commit, ``modified_at`` is not stamped.
 A hero missing from the card data is neither archived nor restored.
+
+A card update runs this per deck, after resolving its old state and before
+moving it: ``sync_archive`` (needs only card data), then
+``suggest_new_heroes`` (released new heroes; none when the old data won't
+load), then the new state is resolved.
 """
 
 from dataclasses import dataclass

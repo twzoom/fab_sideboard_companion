@@ -234,7 +234,8 @@ class StagedChange:
     with. ``left_out`` are the stored cards ``previous`` lacks because the card
     data can't read them: the change drops them.
     ``export`` is what an export brought; ``None`` means nothing did: a deck
-    page edit, also one reloaded from a pending review.
+    page edit, also one reloaded from a pending review. Never give an edit
+    placeholder export facts.
     """
 
     before: DeckState | None
@@ -562,7 +563,11 @@ def stage_sync(
 def _deck_format(
     parsed: ParsedExports, before: DeckState | None, chosen: Format | None
 ) -> Format:
-    """Return the format of the deck after the sync (see ``stage_sync``)."""
+    """Return the format of the deck after the sync (see ``stage_sync``).
+
+    An existing deck keeps its format also when its hero is no longer legal
+    in it.
+    """
     if parsed.text is not None:
         return parsed.text.format
     if before is not None:

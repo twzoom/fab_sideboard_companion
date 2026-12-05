@@ -6,6 +6,10 @@ app setting, which stays until ``dismiss_summary`` (the app calls it for a
 summary without flagged decks once it has shown it). ``pending_summary`` reads
 it, ``summary_lines`` renders it as plain text. Same conventions as
 ``store/repo.py``: the ``Session`` comes first; writes flush, never commit.
+
+Legality overrides apply to old card data too: a stored entry an old version
+doesn't fit makes the deck unloadable with it, so no card changes are listed
+and every current flag counts as new (accepted, ``docs/card_data.md``).
 """
 
 import logging
@@ -273,7 +277,12 @@ def _newly_flagged(
     new: _DeckState,
     lifecycle: Lifecycle,
 ) -> FlaggedDeck | None:
-    """Return what ``new`` has that ``old`` (None: unknown) did not, if anything."""
+    """Return what ``new`` has that ``old`` (None: unknown) did not, if anything.
+
+    New are: a deck-check Error or Warning fingerprint, a matchup that left
+    Ready (archived ones aside), and a deck newly unreadable or needing a
+    loadout choice.
+    """
     had = set() if old is None else {flag.fingerprint for flag in old.checks}
     flags = tuple(
         NewFlag(level=flag.level, message=flag.message)
@@ -315,7 +324,11 @@ def _cancel(
 
 
 def _combine(earlier: FlaggedDeck, later: FlaggedDeck) -> FlaggedDeck:
-    """Return ``later`` with everything ``earlier`` listed too (owner, #80)."""
+    """Return ``later`` with everything ``earlier`` listed too (owner, #80).
+
+    Flags are united without duplicates, errors first, as are the heroes no
+    longer Ready; the reason is the later one, else the earlier one.
+    """
     flags = dict.fromkeys((*later.flags, *earlier.flags))
     archived, restored = _cancel(
         (earlier.archived, earlier.restored), (later.archived, later.restored)
@@ -497,7 +510,9 @@ def apply_card_data(
 def pending_summary(session: Session) -> CardUpdateSummary | None:
     """Return the summary not yet dismissed, without decks deleted since.
 
-    An unreadable stored value is logged and read as none.
+    Deleted decks are dropped from its lists, not from ``deck_count``. An
+    unreadable stored value (also one of a changed model) is logged and read
+    as none.
     """
     summary = _stored_summary(session)
     if summary is None:

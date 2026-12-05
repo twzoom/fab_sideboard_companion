@@ -198,7 +198,7 @@ def save_modular_zones(
 
     Written after ``confirm_sync`` in the same transaction. The slots are a
     placement preference (``Loadout.preferred``): never checked, never a change
-    of the loadout's items.
+    of the loadout's items, so a change of only the slots needs no review.
     """
     if zones is not None:
         set_modular_zones(session, get_deck(session, deck_id), zones)

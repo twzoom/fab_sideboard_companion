@@ -1,4 +1,8 @@
-"""Shared cards and parsed exports of the sync tests."""
+"""Shared cards and parsed exports of the sync tests.
+
+Staging needs card data with a ``version``, which only ``CardDatabase.load``
+sets: wrap the sample cards as ``CardDatabase(cards, version=...)``.
+"""
 
 from typing import TYPE_CHECKING, TypedDict
 

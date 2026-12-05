@@ -31,7 +31,8 @@ Kinds (``CauseKind``):
 
 Rankings: every state is resolved with the stored tags synced to the OLD
 decklist, so cards joining in the sync go to the bottom (also with stale stored
-rankings) and a restored cut card keeps its rank.
+rankings) and a restored cut card keeps its rank. Syncing them to a new or
+partial decklist instead would sort joining cards among old ones.
 """
 
 from collections import Counter
@@ -371,7 +372,10 @@ class _Review:
     today: dt.date
 
     def resolve(self, state: DeckInputs, indexes: list[int]) -> list[MatchupResult]:
-        """Resolve the reviewed matchups ``indexes`` in the partial ``state``."""
+        """Resolve the reviewed matchups ``indexes`` in the partial ``state``.
+
+        Partial states take the new format.
+        """
         matchups = tuple(self.reviewed[i].before.matchup for i in indexes)
         state = replace(state, matchups=matchups, format=self.new.format)
         return resolve_deck(state, self.cards, today=self.today)

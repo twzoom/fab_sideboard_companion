@@ -33,7 +33,7 @@ reports new merges' CI. `pr-flow` and `py-check` come with the `py-flow` plugin 
   under `if TYPE_CHECKING:`. Test modules never import each other (shared code: `*_helpers.py`). Scripts in
   `scripts/` are checked like code. An autouse fixture points `FAB_SIDEBOARD_DB` at a tmp file, so the user's DB is
   never touched. Crouching Tiger is Ephemeral: use Goldfin Harpoon as the pitchless deck card.
-- **Subsystem gotchas** live in `src/fab_sideboard_companion/{store,changes,ui}/CLAUDE.md`. Read the one
+- **Subsystem gotchas** live in `src/fab_sideboard_companion/{store,ui}/CLAUDE.md`. Read the one
   for a subsystem before changing it OR its tests (they don't load for `tests/` edits). New ones go there.
 
 ## Domain essentials (details in docs/spec.md)
@@ -60,7 +60,7 @@ reports new merges' CI. `pr-flow` and `py-check` come with the `py-flow` plugin 
   captures or real deck links or ids.
 - **Deck identity** is the tool's own id. `Deck.fabrary_link` is optional, may be shared by several decks and is never
   asked for; `Deck.fabrary_name` is separate from `name`, which a sync never changes. A card missing from the card
-  data fails the import. Target pick and sync: `changes/CLAUDE.md`.
+  data fails the import. Target pick and sync: `changes/sync_target.py`.
 - **Card data** comes only from the vault CSV via `scripts/fetch_cards.py`; never edit it by hand. Legality
   corrections go in the gitignored `data/legality_overrides.toml` (`docs/card_data.md`). New bold terms, type words
   and rarities get optimistic defaults and are listed by the fetch (`docs/card_data.md`). Real-data slow tests check

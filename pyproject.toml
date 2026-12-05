@@ -39,10 +39,10 @@ extra-build-variables = { pyyaml = { PYYAML_FORCE_LIBYAML = "0" } }
 
 [dependency-groups]
 dev = [
-    "hypothesis>=6.170.27",
+    "hypothesis>=6.170.28",
     "playwright>=1.65.3",
     "prek>=0.6.0",
-    "pyrefly>=1.5.1",
+    "pyrefly>=1.5.2",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-recording>=0.15.0",

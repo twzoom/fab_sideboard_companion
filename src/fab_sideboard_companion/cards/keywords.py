@@ -4,10 +4,8 @@ The card vault's textbox marks keywords in bold (``**Go again**``). Every bold
 term that is a known keyword counts, also one the card gives to other cards
 (``target attack gets **go again**``). Known keywords are:
 
-* the vocabulary ``KEYWORDS`` (slugs; seeded from the community data set's
-  ``card_keywords`` v8.2.0 plus keyword-like bold terms of the vault data);
-  a keyword in ``NUMBERED_KEYWORDS`` also takes a number or ``X``
-  (``ward-10``, ``arcane-barrier-x``) and keeps it;
+* the vocabulary ``KEYWORDS`` (slugs); a keyword in ``NUMBERED_KEYWORDS`` also
+  takes a number or ``X`` (``ward-10``, ``arcane-barrier-x``) and keeps it;
 * ``<moniker> Specialization`` (``dromai-or-fai-specialization``);
 * ``Essence of <supertypes>`` (``essence-of-earth-ice-and-lightning``; commas
   dropped).
@@ -81,7 +79,7 @@ NON_KEYWORDS = frozenset(
 """Bold terms reviewed as not keywords (see the module docstring)."""
 
 COMPOUND_KEYWORDS = {"legend-of-the-watery-grave": ("legendary", "watery-grave")}
-"""Bold terms that stand for several keywords (as the community data read them)."""
+"""Bold terms that stand for several keywords."""
 
 _BOLD = re.compile(r"\*\*(.*?)\*\*", re.DOTALL)
 _REMINDER = re.compile(r"_\(.*?\)_", re.DOTALL)

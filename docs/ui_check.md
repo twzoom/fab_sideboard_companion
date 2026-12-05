@@ -20,7 +20,8 @@ pr-flow checked N --note TEXT [--head SHA]   # after comparing; a later commit m
 
 ## Safety rules
 
-- Only a local app (`localhost` or `127.0.0.1`) that shows the test-database banner.
+- Only a local app (`localhost` or `127.0.0.1`) that shows the test-database banner; a step that
+  leaves that origin, also in a new tab, fails.
 - Only the redacted fixtures of `tests/fixtures/fabrary/` can be uploaded or imported. Never the owner's exports or
   database.
 - `--out` must be outside the repository; the script deletes its earlier screenshots there.

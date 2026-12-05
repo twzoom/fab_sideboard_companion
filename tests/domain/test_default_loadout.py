@@ -214,7 +214,7 @@ def test_stale_choice_that_no_longer_fits_needs_choice(card_db: CardDatabase) ->
 def test_fully_stale_choice_asks_again(card_db: CardDatabase) -> None:
     """Nothing left of the choice: treated as no choice, so the overflow is asked.
 
-    Regression (review A4-1): the empty rest used to form an empty loadout.
+    The empty rest must not form an empty loadout.
     """
     main = Counter({CHEST: 1, CHEST_2: 1})
     result = derive_default(main, card_db, HERO, {LEGS: 1})
@@ -229,7 +229,7 @@ def test_fully_stale_choice_asks_again(card_db: CardDatabase) -> None:
 def test_stale_choice_ignored_when_main_fits(card_db: CardDatabase) -> None:
     """Once the main equipment fits, a stale choice no longer restricts it.
 
-    Regression (review A4-1); a non-stale choice is still honored.
+    A non-stale choice is still honored.
     """
     main = Counter({HEAD: 1, CHEST: 1, BALL_BREAKER: 1})
     choice = {HEAD: 1, CHEST_2: 1, BALL_BREAKER: 1}

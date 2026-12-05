@@ -7,9 +7,10 @@ summary without flagged decks once it has shown it). ``pending_summary`` reads
 it, ``summary_lines`` renders it as plain text. Same conventions as
 ``store/repo.py``: the ``Session`` comes first; writes flush, never commit.
 
-Legality overrides apply to old card data too: a stored entry an old version
-doesn't fit makes the deck unloadable with it, so no card changes are listed
-and every current flag counts as new (accepted, ``docs/card_data.md``).
+Legality overrides apply to old card data too: an override entry that doesn't
+fit an old version makes that version unloadable, so no card changes are listed
+and every current flag of its decks counts as new (accepted,
+``docs/card_data.md``).
 """
 
 import logging

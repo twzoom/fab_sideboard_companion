@@ -20,7 +20,7 @@ plugin (public `twzoom/claude-mods`: issues and changes to them go there).
 - **uv only:** the plugin's `enforce_uv` hook blocks any shell segment starting with pip, python, pytest, ruff, pyrefly
   or prek, even in quotes or heredocs: write such a commit message to a file and use `git commit -F <file>`. Its
   `ruff_after_edit` hook neither fixes nor reports F401, F821 and F841; `py-check` and prek still fail on them. Its
-  `guard_worktree_cd` hook blocks `cd` into a worktree.
+  `guard_worktree_cd` hook blocks `cd` into a worktree in the main session.
 - **Layers:** the engine is a standalone library; the Streamlit UI and the WeasyPrint PDF sit on top, never the other
   way round. The PDF renderer only reads resolved matchups.
 - **Storage:** schema changes only via Alembic migrations (`store/migrations/`). Store intent, compute results: rules

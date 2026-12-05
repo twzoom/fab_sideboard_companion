@@ -178,7 +178,7 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
         "is_back_face": True, "is_demi_hero": True,
         "counts_toward_decklist": False, "sideboardable": False,
     },
-    CardKey("Kano"): {  # young hero; SAGE-banned in community v8.2.0, legal now
+    CardKey("Kano"): {  # young hero, SAGE legal
         "legality": {Format.CC: False, Format.SAGE: True, Format.LL: False},
         "banned": NONE, "release_date": dt.date(2020, 3, 27),
     },
@@ -198,7 +198,7 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
         "legality": {Format.CC: False, Format.SAGE: True, Format.LL: True},
         "banned": NONE, "living_legend": False,
     },
-    CardKey("Brand with Cinderclaw", Pitch.RED): {  # unbanned in CC since v8.2.0
+    CardKey("Brand with Cinderclaw", Pitch.RED): {  # CC legal
         "legality": ALL, "banned": NONE,
     },
 
@@ -240,7 +240,7 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
         "types": {"shadow", "resource", "gem"}, "talents": {"shadow"},
         "legendary": True, "counts_in_match_deck": True, "legality": CC_AND_LL,
     },
-    CardKey("Violent Gusto", Pitch.RED): {  # newer than community v8.2.0
+    CardKey("Violent Gusto", Pitch.RED): {  # a recent card
         "cost": 2, "power": 6, "defense": 3, "keywords": set(),
         "types": {"generic", "action", "attack"}, "counts_in_match_deck": True,
     },

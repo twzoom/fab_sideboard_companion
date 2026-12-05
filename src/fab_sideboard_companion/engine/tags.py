@@ -51,9 +51,8 @@ _CARD_TYPE_KEYWORDS = frozenset(
 )
 """Card-type words that are never play keywords.
 
-The community card data listed ``Attack``, ``Attack Reaction`` and ``Instant``
-among keywords; the vault mapping leaves them out (``cards/keywords.py``), and
-the type already gives ``type:...`` tags.
+``Attack``, ``Attack Reaction`` and ``Instant`` are not keywords
+(``cards/keywords.py``); the type already gives ``type:...`` tags.
 """
 
 _SUPERTYPE_FRAGMENT_WORDS = frozenset({"and", "or", "and/or"})

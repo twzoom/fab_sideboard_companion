@@ -539,7 +539,7 @@ def test_displacing_spare_names_the_move(card_db: CardDatabase) -> None:
 def test_displacing_names_the_modular_item_that_lands(card_db: CardDatabase) -> None:
     """With two modular items they shift; the message names the one that lands.
 
-    Regression (review A4-5): Dissolver sits in head and Plating in chest; a
+    Dissolver sits in head and Plating in chest; a
     head item pushes Dissolver to chest and Plating to legs, not Dissolver.
     """
     dissolver = CardKey("Adaptive Dissolver")

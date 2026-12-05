@@ -144,5 +144,5 @@ def test_emoji_icon_and_color_codes_are_broken(
 def test_other_colons_get_no_hidden_character(
     text: str, escape: Callable[[str], str]
 ) -> None:
-    """Paths, times and URLs copy out unchanged (review round 2)."""
+    """Paths, times and URLs copy out unchanged."""
     assert WORD_JOINER not in escape(text)

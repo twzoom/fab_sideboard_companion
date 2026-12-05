@@ -167,7 +167,11 @@ def assign_modular(loadout: Loadout) -> ModularAssignment:
 
 
 def is_loadout_item(card: Card) -> bool:
-    """Whether ``card`` is loadout equipment or a weapon that counts in the decklist."""
+    """Whether ``card`` is loadout equipment or a weapon that counts in the decklist.
+
+    With ``is_zoneless_modular`` the one definition of the zone, hands and
+    modular lists: never filter for them a second way.
+    """
     return card.counts_toward_decklist and (card.is_equipment or card.is_weapon)
 
 

@@ -91,10 +91,13 @@ size is free:** only resolved matchup decks are size-checked, never the default.
   before they are committed.
 - Someone else's public deck exports without its sideboard, so its PDF has no matchups.
 - Provenance: `cindra_dots.pdf` is joined with pypdfium2 from pages 1-2 of the committed `cindra_overflow.pdf` and the
-  matchup page of the owner's dot-style export. `name_images.pdf` and `name_image_unknown.pdf` are synthetic sheets;
+  matchup page of the owner's dot-style export (checked: page 1's header equals the redacted fixture's).
+  `name_images.pdf` and `name_image_unknown.pdf` are synthetic sheets written by a scratch script (no /ID, their own
+  Producer);
   the yellow "Riches of Trōpal-Dhani" image is the real image stream of an owner's export (JFIF + sRGB profile only),
   the other images are rendered in Liberation Serif. Checked before committing, as for any such file: none of the
   source export's personal values occur in its text, streams or metadata, and no links or ids.
+- `cases/dromai*` is the Living Legend case: the PDF alone infers the format.
 - `cases/` holds real exports of the owner's decks (`<deck>_<grid>_<pitch style>.pdf` plus `<deck>.txt`), exported
   with the profile fields blank. Each PDF has `<pdf stem>.expected.json` with an outcome for `pdf` and `pdf+txt`: hero,
   format (`null` with `format_options` when open), card total (taken from the txt, never from the parser), matchup

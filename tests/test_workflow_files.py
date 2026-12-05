@@ -118,7 +118,6 @@ def test_markdown_stays_short() -> None:
         "docs/fabrary.md",
         "docs/spec.md",
         "docs/README.md",
-        "README.md",
     }
     long_files, long_lines, claude_files = [], [], []
     for path in project_files():

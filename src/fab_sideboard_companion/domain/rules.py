@@ -9,7 +9,7 @@ value is an immutable pydantic model (``frozen``, ``strict``,
 equality and hash are by value, and a rule is replaced (``Rule.replace``),
 never edited.
 
-**JSON form** (stored by the store; ``Rule.to_json`` / ``Rule.from_json``)::
+**JSON form** (what the store saves; ``Rule.to_json`` / ``Rule.from_json``)::
 
     {"version": 1,
      "id": "0196f0c2-...",                        # canonical UUID string

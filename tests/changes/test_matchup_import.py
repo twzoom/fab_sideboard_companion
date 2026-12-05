@@ -841,7 +841,7 @@ def test_import_into_a_target(session: Session, db: CardDatabase) -> None:
     assert question.target is None  # its plan is taken
 
 
-# --- Names listing several heroes (#136) ---------------------------------------
+# --- Names listing several heroes ----------------------------------------------
 
 
 def with_heroes(db: CardDatabase) -> CardDatabase:

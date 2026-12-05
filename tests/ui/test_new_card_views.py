@@ -1,4 +1,4 @@
-"""Tests for the new sideboard card view builders (#130)."""
+"""Tests for the new sideboard card view builders."""
 
 import datetime as dt
 from typing import TYPE_CHECKING

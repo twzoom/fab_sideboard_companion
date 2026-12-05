@@ -1,4 +1,4 @@
-"""Tests for a sync that leaves the default loadout pick open (#127)."""
+"""Tests for a sync that leaves the default loadout pick open."""
 
 from collections import Counter
 from datetime import date

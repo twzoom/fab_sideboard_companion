@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
 
 
-# --- New sideboard card suggestions (#130) -------------------------------------------
+# --- New sideboard card suggestions --------------------------------------------------
 
 
 def suggested_heroes(deck_id: int) -> list[str]:

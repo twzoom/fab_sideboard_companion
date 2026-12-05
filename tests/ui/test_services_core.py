@@ -168,7 +168,7 @@ def test_reimport_test_left_the_packages_as_they_were() -> None:
     assert importlib.import_module("fab_sideboard_companion.ui").services is services
 
 
-# --- Hero nicknames (#96) ------------------------------------------------------------
+# --- Hero nicknames ------------------------------------------------------------------
 
 
 def test_hero_nicknames_default(library: services.core.Library) -> None:
@@ -208,7 +208,7 @@ def test_remove_prefilled_nickname_stays_removed(
     assert [row.nickname for row in rows] == ["Slippy", "Huntsman"]
 
 
-# --- Card data updates (#80) --------------------------------------------------
+# --- Card data updates --------------------------------------------------------
 
 
 def _import_deck(export: str) -> int:
@@ -412,7 +412,7 @@ def test_update_card_data_passes_the_app_db(
     assert (services.db_path() == users) is ("--test-db" not in argv)
 
 
-# --- Legality overrides (#25) -----------------------------------------------------
+# --- Legality overrides -----------------------------------------------------------
 
 
 @pytest.fixture

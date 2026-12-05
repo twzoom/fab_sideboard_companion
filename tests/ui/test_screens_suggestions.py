@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.ui import suggestion_views
 
 
-# --- Rule suggestions (#38) -------------------------------------------------------------
+# --- Rule suggestions -------------------------------------------------------------------
 
 
 def suggestion_count(app: AppTest) -> str:

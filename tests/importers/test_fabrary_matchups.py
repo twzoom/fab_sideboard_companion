@@ -199,7 +199,7 @@ MAPPED = {
     "Jarl": "Jarl Vetreiði",
     "Lyath": "Lyath Goldmane, Vile Savant",
 }
-"""Deck 1's names that map against the card data of 2026-11-15."""
+"""Deck 1's names that map against the card data."""
 
 
 @pytest.mark.slow
@@ -691,7 +691,7 @@ def test_suggest_target(
     assert (None if guess is None else (guess.target.name, guess.kind)) == found
 
 
-# --- Names listing several heroes (#136) ---------------------------------------
+# --- Names listing several heroes ----------------------------------------------
 
 BETSY = key("Betsy, Skin in the Game")
 DORI = key("Dorinthea Ironsong")

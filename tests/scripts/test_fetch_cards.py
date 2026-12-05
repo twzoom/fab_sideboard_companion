@@ -251,7 +251,7 @@ def test_an_unrelated_new_product_keeps_the_version(tmp_path: Path) -> None:
 def test_a_product_without_a_date_makes_its_cards_unreleased(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], *, listed: bool
 ) -> None:
-    """Owner 2026-11-17: never a fetch failure; the card's date is unknown.
+    """Owner decision: never a fetch failure; the card's date is unknown.
 
     A product the list names without a date is quiet; one it doesn't name at
     all is reported and kept apart in ``unlisted_products``.

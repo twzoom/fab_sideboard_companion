@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
 
 
-# --- Tags (#19) -------------------------------------------------------------------
+# --- Tags -------------------------------------------------------------------------
 
 
 def test_tag_writers_round_trip(

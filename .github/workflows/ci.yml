@@ -13,11 +13,11 @@ jobs:
   # No card data here: fabtcg.com answers GitHub runners with 403, so the
   # card data and legality lists (scripts/fetch_cards.py) can't be built in
   # CI. The real-data tests skip (tests/factories.no_card_data) and run only
-  # locally (owner, 2026-11-17); the fetch, parsers and legality rules stay
+  # locally (owner decision); the fetch, parsers and legality rules stay
   # covered by hand-made fixtures.
   check:
     runs-on: ubuntu-latest
-    # Normal runs take 6 to 8 minutes: end a stuck one instead of waiting (#160).
+    # Normal runs take 6 to 8 minutes: end a stuck one instead of waiting.
     timeout-minutes: 20
     env:
       # The one supported interpreter (requires-python >= 3.15.2).

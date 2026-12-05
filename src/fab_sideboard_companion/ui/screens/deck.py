@@ -1,4 +1,4 @@
-"""The deck view (board 7) and the home page's empty states (board 2)."""
+"""The deck view and the home page's empty states."""
 
 import time
 from contextlib import suppress

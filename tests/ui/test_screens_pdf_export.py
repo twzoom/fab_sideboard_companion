@@ -52,7 +52,7 @@ if TYPE_CHECKING:
     from streamlit.testing.v1.element_tree import NumberInput, Toggle
 
 
-# --- PDF export page (#23) -------------------------------------------------------------
+# --- PDF export page -------------------------------------------------------------------
 
 
 def export_deck(clean_db: CardDatabase) -> int:
@@ -92,7 +92,7 @@ def downloads(app: AppTest) -> int:
 
 
 def assert_only_info(app: AppTest, message: str) -> None:
-    """Board F: "Back to deck" and one info box, no form."""
+    """One info box and the "Back to deck" button, no form."""
     assert [i.value for i in app.main.info] == [message]
     assert [b.key for b in app.main.button] == ["pdf_back"]
     assert not app.main.radio

@@ -1,4 +1,4 @@
-"""Tests for editing a saved deck's split and loadout (#127)."""
+"""Tests for editing a saved deck's split and loadout."""
 
 import json
 from collections import Counter

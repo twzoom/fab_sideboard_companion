@@ -1,4 +1,4 @@
-"""The Import Deck page's box (pure, #126)."""
+"""The Import Deck page's box (pure)."""
 
 import base64
 

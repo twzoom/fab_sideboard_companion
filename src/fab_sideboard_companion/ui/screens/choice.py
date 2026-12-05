@@ -1,4 +1,4 @@
-"""The target choice (board 4): a new deck or a saved deck with the same hero."""
+"""The target choice: a new deck or a saved deck with the same hero."""
 
 from typing import TYPE_CHECKING
 

@@ -509,7 +509,7 @@ def test_unreleased_warning_until_release_date(card_db: CardDatabase) -> None:
 
 
 def test_unreleased_flag_names_unknown_dates() -> None:
-    """Owner 2026-11-17: no known release date = unreleased, date unknown."""
+    """Owner decision: no known release date = unreleased, date unknown."""
     released = make_card("Released")
     undated = make_card("Undated", release_date=None)
     later = make_card("Later", release_date=dt.date(2027, 1, 1))

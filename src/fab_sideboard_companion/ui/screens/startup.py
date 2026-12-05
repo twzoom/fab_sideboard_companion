@@ -1,4 +1,4 @@
-"""The startup errors (board 8): the app is blocked, with no sidebar."""
+"""The startup errors: the app is blocked, with no sidebar."""
 
 from typing import TYPE_CHECKING, NoReturn
 

@@ -483,7 +483,7 @@ def test_classes_and_talents_do_not_overlap() -> None:
 
 
 def test_named_heroes(cards: dict[CardKey, Card]) -> None:
-    """A type line naming a hero moniker (owner decision 2026-11-12)."""
+    """A type line naming a hero moniker (owner decision)."""
     assert cards[CardKey("Sticky Fingers")].named_heroes == {"scurv"}
     assert cards[CardKey("Scurv, Stowaway")].named_heroes == frozenset()
     assert cards[CardKey("Polly Cranka")].named_heroes == {"puffin"}

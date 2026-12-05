@@ -1,4 +1,4 @@
-"""Tests for the "Hero nicknames" page's view (#96)."""
+"""Tests for the "Hero nicknames" page's view."""
 
 from fab_sideboard_companion.domain.hero_names import HeroNicknames
 from fab_sideboard_companion.ui.nickname_views import NicknameRow, nicknames_view

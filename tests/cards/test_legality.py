@@ -295,7 +295,7 @@ def test_benched_name_matching_several_cards_fails_with_that_message() -> None:
 
 
 def test_benched_exact_name_benches_that_card_only() -> None:
-    """Owner 2026-11-17: ``Oscilio`` doesn't bench ``Oscilio, Scion ...``."""
+    """Owner decision: ``Oscilio`` doesn't bench ``Oscilio, Scion ...``."""
     facts = [
         _fact("Oscilio", rarity="basic", kind="young"),
         _fact("Oscilio, Scion of the Third Age", rarity="basic", kind="young"),
@@ -322,7 +322,7 @@ def _never_legal_facts(*products: str) -> list[CardFacts]:
 
 
 def test_pit_fighter_adjudicator_and_merchant_heroes_are_never_legal() -> None:
-    """Issue #94: no format, whatever the rarity or youth."""
+    """No format, whatever the rarity or youth."""
     excluded = [
         _typed(_fact("Fighter", kind="hero"), "hero", "pit-fighter"),
         _typed(_fact("Judge", kind="hero"), "hero", "adjudicator"),
@@ -347,7 +347,7 @@ def test_pit_fighter_adjudicator_and_merchant_heroes_are_never_legal() -> None:
 
 
 def test_not_legal_cards_are_never_legal() -> None:
-    """Issue #94: the listed cards, at their pitch only."""
+    """The listed cards, at their pitch only."""
     facts = _never_legal_facts()
     others = [_fact("Cut to Shreds", Pitch.YELLOW), _fact("Off Cuts", Pitch.RED)]
     result = _statuses(facts + others, _data())
@@ -568,7 +568,7 @@ def test_rarities_are_known(downloaded_raw_cards: tuple[RawCard, ...]) -> None:
 def test_downloaded_release_dates(
     pinned_card_db: CardDatabase, downloaded_raw_cards: tuple[RawCard, ...]
 ) -> None:
-    """Real release dates (owner 2026-11-17: unknown date + notice).
+    """Real release dates (owner decision: unknown date + notice).
 
     A card whose products the vault's products list doesn't name at all fails
     here, so a local run shows it (the fetch only prints a notice; CI has no
@@ -647,12 +647,12 @@ NEVER_LEGAL_HERO_NAMES = (
     "Squizzy & Floof",
     "Ruu'di, Gem Keeper",
 )
-"""Heroes issue #94 names (Pit-Fighter, Adjudicator, Merchant)."""
+"""The heroes legal nowhere by code (Pit-Fighter, Adjudicator, Merchant)."""
 
 
 @pytest.mark.slow
 def test_downloaded_never_legal_heroes(pinned_card_db: CardDatabase) -> None:
-    """Real data (#94): no such hero is legal in any format."""
+    """Real data: no such hero is legal in any format."""
     heroes = [
         card
         for card in pinned_card_db
@@ -666,7 +666,7 @@ def test_downloaded_never_legal_heroes(pinned_card_db: CardDatabase) -> None:
 
 @pytest.mark.slow
 def test_downloaded_never_legal_cards(pinned_card_db: CardDatabase) -> None:
-    """Real data (#94): every listed card exists and is legal nowhere."""
+    """Real data: every listed card exists and is legal nowhere."""
     for entry in NOT_LEGAL_CARDS:
         cards = [
             card

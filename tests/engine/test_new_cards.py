@@ -1,4 +1,4 @@
-"""Tests for suggesting matchups for a new sideboard card (#130)."""
+"""Tests for suggesting matchups for a new sideboard card."""
 
 import datetime as dt
 from collections import Counter

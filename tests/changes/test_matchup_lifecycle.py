@@ -1,4 +1,4 @@
-"""Tests for archiving, restoring and suggesting matchups after a card update (#33)."""
+"""Tests for archiving, restoring and suggesting matchups after a card update."""
 
 import datetime as dt
 from typing import TYPE_CHECKING

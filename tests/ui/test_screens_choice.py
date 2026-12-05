@@ -80,7 +80,7 @@ def new_pdf_review(monkeypatch: pytest.MonkeyPatch) -> AppTest:
     return new_deck_as_cc(paste(start(), "pdf"))
 
 
-# --- The format of a registration-pdf-only new deck (#40) ---------------------------
+# --- The format of a registration-pdf-only new deck ---------------------------------
 
 NO_SAVED_DECK = (
     "Nothing is saved yet. No saved deck has the hero {}, so this export becomes a "
@@ -228,7 +228,7 @@ def test_pdf_only_sync_does_not_ask(
     assert staged.format is Format.CC
 
 
-# --- Forked decks (#35) -------------------------------------------------------------
+# --- Forked decks -------------------------------------------------------------------
 
 
 def stored_plan(name: str) -> tuple[frozenset[tuple[CardKey, str]], list[CardKey]]:

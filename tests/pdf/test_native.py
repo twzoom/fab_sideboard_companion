@@ -90,7 +90,7 @@ def test_configure_does_nothing_off_windows(
 
 @pytest.mark.slow
 def test_weasyprint_renders() -> None:
-    # Fails, not skips, without Pango (owner decision on #21).
+    # Fails, not skips, without Pango (owner decision).
     native.configure_weasyprint()
     import weasyprint
 

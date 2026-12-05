@@ -46,7 +46,7 @@ def test_leave_empty_hands_enables_save(
     assert not has_key(app, "deck_edit_save")
 
 
-# --- The Default loadout section (#62) ------------------------------------------------
+# --- The Default loadout section ------------------------------------------------------
 
 
 def chips(app: AppTest, group: str) -> list[str]:

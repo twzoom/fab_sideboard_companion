@@ -45,7 +45,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
 
 
-# --- Hero nicknames (#96) ------------------------------------------------------------
+# --- Hero nicknames ------------------------------------------------------------------
 
 MARIO = "Arakni, Marionette"
 

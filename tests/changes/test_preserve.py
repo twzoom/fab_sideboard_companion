@@ -161,7 +161,7 @@ def test_disabled_holds_only_new_ids(cards: CardDatabase) -> None:
 
 
 def test_switching_off_alone_reaches_the_target(cards: CardDatabase) -> None:
-    # "+1 Outsider" did nothing while Outsider wasn't in the deck (#133).
+    # "+1 Outsider" did nothing while Outsider wasn't in the deck.
     adds = rule(1, "aggro", AddCut(key=OUTSIDER, delta=1))
     inputs = setup(cards, {(SIDE, OUTSIDER): 1}, adds)
     (result,) = preserve(inputs, {})

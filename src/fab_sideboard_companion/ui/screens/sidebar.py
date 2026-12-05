@@ -1,4 +1,4 @@
-"""The sidebar (board 2): the one import entry point, the saved decks, settings."""
+"""The sidebar: the one import entry point, the saved decks, settings."""
 
 import streamlit as st
 

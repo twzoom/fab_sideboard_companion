@@ -49,7 +49,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
 
 
-# --- Deck page edits and open loadout picks (#127) ----------------------------------
+# --- Deck page edits and open loadout picks -----------------------------------------
 
 OVERFLOW_ARENA = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Teklo Base Head"
 

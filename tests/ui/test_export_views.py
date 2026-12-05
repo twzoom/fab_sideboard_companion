@@ -119,7 +119,7 @@ def test_field_labels_cover_every_field() -> None:
     assert set(export_views.FIELD_LABELS) == set(SheetField)
 
 
-# --- Match deck statistics (#72) ---------------------------------------------------
+# --- Match deck statistics ---------------------------------------------------------
 
 SINK = CardKey("Sink Below", Pitch.RED)
 STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)

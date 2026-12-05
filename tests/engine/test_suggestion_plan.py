@@ -1,4 +1,4 @@
-"""Tests for planning and previewing a rule suggestion (#38)."""
+"""Tests for planning and previewing a rule suggestion."""
 
 import dataclasses
 import datetime as dt

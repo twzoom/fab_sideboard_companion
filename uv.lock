@@ -355,7 +355,6 @@ dependencies = [
     { name = "pydantic" },
     { name = "sqlmodel" },
     { name = "tesserocr" },
-    { name = "unref" },
 ]
 
 [package.optional-dependencies]
@@ -382,6 +381,7 @@ dev = [
     { name = "ruff" },
     { name = "syrupy" },
     { name = "typos" },
+    { name = "unref" },
 ]
 
 [package.metadata]
@@ -397,7 +397,6 @@ requires-dist = [
     { name = "sqlmodel", specifier = ">=0.0.50" },
     { name = "streamlit", marker = "extra == 'ui'", specifier = ">=1.68.0" },
     { name = "tesserocr", specifier = ">=2.13.0" },
-    { name = "unref", specifier = ">=0.6.5" },
     { name = "weasyprint", marker = "extra == 'pdf'", specifier = ">=70.0" },
 ]
 provides-extras = ["pdf", "ui"]
@@ -415,6 +414,7 @@ dev = [
     { name = "ruff", specifier = ">=0.17.6" },
     { name = "syrupy", specifier = ">=7.0.3" },
     { name = "typos", specifier = ">=1.53.0" },
+    { name = "unref", specifier = ">=0.6.5" },
 ]
 
 [[package]]

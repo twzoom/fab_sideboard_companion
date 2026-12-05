@@ -59,7 +59,7 @@ def test_default_config_from_decklist(card_db: CardDatabase) -> None:
     assert config.loadout == derived.loadout
     assert config.flags == derived.flags
     side = available_sideboard(config, decklist)
-    assert side.cards == decklist.side_cards
+    assert side == decklist.side_cards
 
 
 def test_sideboard_follows_the_config(card_db: CardDatabase) -> None:
@@ -69,7 +69,7 @@ def test_sideboard_follows_the_config(card_db: CardDatabase) -> None:
         Loadout()
     )
     side = available_sideboard(changed, decklist)
-    assert side.cards == Counter({LIGHTNING: 2, FLARE: 1})
+    assert side == Counter({LIGHTNING: 2, FLARE: 1})
 
 
 def test_configuration_is_a_value() -> None:

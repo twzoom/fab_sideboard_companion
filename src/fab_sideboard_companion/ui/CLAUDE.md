@@ -110,8 +110,8 @@ Loaded when working in `ui/`. Also read it before changing `tests/ui/`. Run the 
   flow keys; `state.drop_import_box()` runs from `open_deck`, `flow.cancel` and the sidebar's button. AppTest can't
   drive the component: seed `IMPORT_ITEMS`, or patch `drop_box.mount` / `drop_box.added`. Check the script in a browser.
 - AppTest (`tests/ui/test_app.py`, `test_screens_*.py`; drivers in `app_helpers.py`): runs the script in this
-  process, so `monkeypatch` on module attributes works (e.g. `deck.settings_dropped`, since AppTest can't drive `st.file_uploader`). Dialog buttons are found in
-  `app.button`, not `app.main.button`. The delete guard reads `state.DELETE_OPENED_AT`: set it in the past to
+  process, so `monkeypatch` on module attributes works (e.g. `deck.settings_dropped`, since AppTest can't drive
+  `st.file_uploader`). Dialog buttons are found in `app.button`, not `app.main.button`. The delete guard reads `state.DELETE_OPENED_AT`: set it in the past to
   click "Delete permanently". Tests that load the downloaded card data are `slow` (they take the `pinned_card_db`
   fixture to skip without it); the `sample_app` fixture runs the app fast on the tmp DB with the sample cards
   (`services.library` monkeypatched; sample exports from the `text_export` fixture). A new `test_screens_*.py` also

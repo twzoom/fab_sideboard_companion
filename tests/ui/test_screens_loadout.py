@@ -58,7 +58,9 @@ def lantern_in_sideboard(text: str) -> AppTest:
     """Save a deck with the Arcane Lantern in the sideboard and open it."""
     services.open_library()
     staged = services.stage_sync(services.parse_inputs(text, None), NEW_DECK)
-    moved = views.with_side(staged.decklist, services.library().cards, 1, {LANTERN: 1})
+    moved = views.with_side(
+        staged.decklist, services.core.library().cards, 1, {LANTERN: 1}
+    )
     return open_deck(services.confirm_sync(staged, decklist=moved).deck_id)
 
 
@@ -157,7 +159,9 @@ def test_deck_page_order_and_sideboard_equipment(
         text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade"), None
     )
     staged = services.stage_sync(parsed, NEW_DECK)
-    edited = views.with_side(staged.decklist, services.library().cards, 1, {PARRY: 1})
+    edited = views.with_side(
+        staged.decklist, services.core.library().cards, 1, {PARRY: 1}
+    )
     deck_id = services.confirm_sync(staged, decklist=edited).deck_id
     app = open_deck(deck_id)
     assert [s.value for s in app.tabs[0].subheader] == [

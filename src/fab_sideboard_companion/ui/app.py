@@ -61,7 +61,7 @@ def _open_library() -> None:
     except (DatabaseUpgradeError, DatabaseTooNewError) as error:
         draw_db_error(error)
     try:
-        services.library()
+        services.load_card_data()
     except services.CARD_DATA_ERRORS as error:
         draw_card_data_error(error, upgraded)
     _apply_card_data(upgraded)

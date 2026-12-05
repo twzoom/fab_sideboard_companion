@@ -28,7 +28,7 @@ from tests.ui.services_helpers import (
 
 
 def test_archived_rows_not_counted(
-    clean_library: services.Library, clean_deck: int
+    clean_library: services.core.Library, clean_deck: int
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
     services.create_matchup(clean_deck, DORI_NAME)
@@ -53,7 +53,7 @@ def test_archived_rows_not_counted(
 
 
 def test_archived_page_names_why_and_needs_no_attention(
-    clean_library: services.Library, clean_deck: int
+    clean_library: services.core.Library, clean_deck: int
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
     with get_session(clean_library.engine) as session:
@@ -72,7 +72,7 @@ def test_archived_page_names_why_and_needs_no_attention(
 
 
 def test_archive_notice_keeps_the_summary_from_fading(
-    clean_library: services.Library, clean_deck: int
+    clean_library: services.core.Library, clean_deck: int
 ) -> None:
     summary = CardUpdateSummary(
         from_version="v1",
@@ -89,7 +89,7 @@ def test_archive_notice_keeps_the_summary_from_fading(
 
 
 def test_create_selected_clears_the_suggestion_but_one_create_does_not(
-    clean_library: services.Library, clean_deck: int
+    clean_library: services.core.Library, clean_deck: int
 ) -> None:
     with get_session(clean_library.engine) as session:
         deck = repo.get_deck(session, clean_deck)
@@ -106,7 +106,7 @@ def test_create_selected_clears_the_suggestion_but_one_create_does_not(
 
 
 def test_delete_variant_keeps_shared_rules(
-    clean_library: services.Library, clean_deck: int
+    clean_library: services.core.Library, clean_deck: int
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
     plain, first = pk(BRAVO_NAME), PlanKey(CardKey(BRAVO_NAME), PlanKind.FIRST)
@@ -132,7 +132,7 @@ def test_delete_variant_keeps_shared_rules(
 
 
 def test_target_matchup_tab_dialog_and_page(
-    clean_library: services.Library, clean_deck: int
+    clean_library: services.core.Library, clean_deck: int
 ) -> None:
     services.add_opponent_tag(clean_deck, "Wall", [BRAVO_NAME])
     services.create_matchup(clean_deck, DORI_NAME)
@@ -184,7 +184,7 @@ def test_target_matchup_tab_dialog_and_page(
 
 
 def test_target_rule_delete_impact(
-    clean_library: services.Library, clean_deck: int
+    clean_library: services.core.Library, clean_deck: int
 ) -> None:
     services.create_target(clean_deck, "@class:guardian")
     plan = PlanKey(CardKey("@class:guardian"))
@@ -201,7 +201,7 @@ def test_target_rule_delete_impact(
     )
 
 
-def test_target_variant(clean_library: services.Library, clean_deck: int) -> None:
+def test_target_variant(clean_library: services.core.Library, clean_deck: int) -> None:
     services.create_target(clean_deck, "@class:guardian")
     key = CardKey("@class:guardian")
     options = services.variant_options(clean_deck, key.name)
@@ -215,7 +215,7 @@ def test_target_variant(clean_library: services.Library, clean_deck: int) -> Non
 
 
 def test_covered_is_empty_without_a_covering_target(
-    clean_library: services.Library, clean_deck: int
+    clean_library: services.core.Library, clean_deck: int
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
     view = _tab(clean_deck)
@@ -230,7 +230,7 @@ def test_covered_is_empty_without_a_covering_target(
 
 
 def test_new_target_drops_its_heroes_from_the_banner(
-    clean_library: services.Library, clean_deck: int
+    clean_library: services.core.Library, clean_deck: int
 ) -> None:
     with get_session(clean_library.engine) as session:
         deck = repo.get_deck(session, clean_deck)
@@ -242,7 +242,7 @@ def test_new_target_drops_its_heroes_from_the_banner(
 
 
 def test_unreleased_covered_hero_stays_listed(
-    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.Library
+    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.core.Library
 ) -> None:
     _on(monkeypatch, BEFORE_RELEASES)
     deck_id = _clean_deck_in(unreleased_library)

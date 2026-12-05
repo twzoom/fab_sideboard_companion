@@ -30,7 +30,7 @@ STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
 
 
 def test_tag_writers_round_trip(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     deck_id = import_new(text_export())
     services.set_role_tags(deck_id, SINK, ["slow", " fast "])
@@ -52,7 +52,7 @@ def test_tag_writers_round_trip(
 
 
 def test_move_ranked_round_trips(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     deck_id = import_new(text_export())
     services.set_role_tags(deck_id, SINK, ["slow"])
@@ -69,7 +69,7 @@ def test_move_ranked_round_trips(
 
 
 def test_rename_role_tag_updates_rankings(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     deck_id = import_new(text_export())
     services.set_role_tags(deck_id, SINK, ["slow"])
@@ -85,7 +85,7 @@ def test_rename_role_tag_updates_rankings(
 
 @pytest.mark.parametrize("name", ["kw:x", "core", "  "])
 def test_refused_role_tag_writes_nothing(
-    library: services.Library, text_export: Callable[..., str], name: str
+    library: services.core.Library, text_export: Callable[..., str], name: str
 ) -> None:
     deck_id = import_new(text_export())
     services.set_role_tags(deck_id, SINK, ["slow"])
@@ -97,7 +97,7 @@ def test_refused_role_tag_writes_nothing(
 
 
 def test_tags_view_is_none_when_the_decklist_is_unreadable(
-    library: services.Library,
+    library: services.core.Library,
     monkeypatch: pytest.MonkeyPatch,
     db: CardDatabase,
     text_export: Callable[..., str],
@@ -108,13 +108,13 @@ def test_tags_view_is_none_when_the_decklist_is_unreadable(
         {c.key: c for c in db if c.key != DORINTHEA}, version="sample-2"
     )
     monkeypatch.setattr(
-        services, "library", lambda: services.Library(library.engine, fewer)
+        services.core, "library", lambda: services.core.Library(library.engine, fewer)
     )
     assert services.tags_view(deck_id) is None
 
 
 def test_opponent_tag_writers_round_trip(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     deck_id = import_new(text_export())
     assert services.add_opponent_tag(deck_id, " aggro ", [KAYO_NAME, DORI_NAME]) == (
@@ -138,7 +138,7 @@ def test_opponent_tag_writers_round_trip(
 
 
 def test_add_opponent_tag_refuses_no_hero_or_blank(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     deck_id = import_new(text_export())
     with pytest.raises(ValueError, match="at least one hero"):
@@ -151,7 +151,7 @@ def test_add_opponent_tag_refuses_no_hero_or_blank(
 
 
 def test_rename_opponent_tag_and_refusal(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     deck_id = import_new(text_export())
     services.add_opponent_tag(deck_id, "aggro", [KAYO_NAME])

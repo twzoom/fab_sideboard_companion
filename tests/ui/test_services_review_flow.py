@@ -29,7 +29,7 @@ BALL = CardKey("Ball Breaker")
 
 
 def test_split_editor_helpers(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     staged = services.stage_sync(services.parse_inputs(text_export(), None), NEW_DECK)
     rows = services.split_rows(staged.decklist, staged.decklist)
@@ -45,7 +45,7 @@ def test_split_editor_helpers(
 
 
 def test_confirm_saves_worn_set(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     """Wearing a sideboard item moves one copy to main and saves the worn set."""
     text = text_export(arena="1x Parry Blade\n1x Ball Breaker")
@@ -73,7 +73,7 @@ def test_confirm_saves_worn_set(
 
 
 def test_saved_deck_loadout_rows(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     """The saved deck's rows: worn and side chips; a stale choice waits."""
     text = text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade")

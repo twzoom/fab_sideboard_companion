@@ -27,7 +27,7 @@ def pk(hero: str) -> PlanKey:
 
 
 @pytest.fixture
-def deck_id(library: services.Library, session: Session, matchup_deck: int) -> int:
+def deck_id(library: services.core.Library, session: Session, matchup_deck: int) -> int:
     """Return the sample deck: Anothos is new, two matchups equip its twin."""
     deck = repo.get_deck(session, matchup_deck)
     plans.save_tags(

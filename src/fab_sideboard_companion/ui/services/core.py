@@ -185,6 +185,16 @@ def library() -> Library:
     return Library(get_engine(db_path()), _card_database(installed_version()))
 
 
+def load_card_data() -> None:
+    """Load the card data now, so the app can stop on what is wrong with it.
+
+    Raises:
+        CardDataMissingError, CardDataError, LegalityError: see ``library``.
+
+    """
+    library()
+
+
 def _session() -> Session:
     return get_session(library().engine)
 

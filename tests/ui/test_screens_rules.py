@@ -81,7 +81,7 @@ def test_create_tag_rule_listed_with_matches_caption(
         resolution.resolve_all(
             session,
             deck_id,
-            services.library().cards,
+            services.core.library().cards,
             today=datetime.now(UTC).date(),
         )
 

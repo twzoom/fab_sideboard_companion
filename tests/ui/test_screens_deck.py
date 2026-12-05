@@ -57,7 +57,7 @@ def test_deck_page_counts_and_checks(
         if any(m.value.startswith(f"**{title} (") for m in app.markdown)
     }
     assert shown == expected  # only the groups with messages
-    monkeypatch.setattr(services, "deck_flags", lambda *_args: ())
+    monkeypatch.setattr(services.decks, "deck_flags", lambda *_args: ())
     app.run()
     assert "Deck checks" not in [s.value for s in app.subheader]
 
@@ -81,7 +81,7 @@ def test_messages_keep_pitch_words_with_dots_on(
     deck_id = saved_deck(text_export())
     message = "3 copies of Sink Below (red), at most 2 allowed"
     flag = Flag.create(FlagLevel.WARNING, "test.flag", message, "Sink Below")
-    monkeypatch.setattr(services, "deck_flags", lambda *_args: (flag,))
+    monkeypatch.setattr(services.decks, "deck_flags", lambda *_args: (flag,))
     app = open_deck(deck_id)
     assert [w.value for w in app.warning] == [message]
     assert not [m for m in app.markdown if "<div style=" in m.value]

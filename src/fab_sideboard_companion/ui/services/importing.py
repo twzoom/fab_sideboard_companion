@@ -19,11 +19,8 @@ from fab_sideboard_companion.ui.import_box import too_big
 from fab_sideboard_companion.ui.models import (
     Confirmed,
 )
-from fab_sideboard_companion.ui.services.core import (
-    _cards,
-    _session,
-    today,
-)
+from fab_sideboard_companion.ui.services import core
+from fab_sideboard_companion.ui.services.core import _cards, _session
 from fab_sideboard_companion.ui.services.decks import option_label
 lazy from fab_sideboard_companion.domain.cards import CardKey
 lazy from fab_sideboard_companion.domain.decklist import DeckList
@@ -171,7 +168,7 @@ def confirm_sync(
             _cards(),
             staged,
             review.Answers(decklist, loadout_choice, modular_zones),
-            today=today(),
+            today=core.today(),
         )
         if isinstance(outcome, review.Pending):
             name = repo.get_deck(session, outcome.deck_id).name

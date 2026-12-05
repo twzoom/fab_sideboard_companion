@@ -1,9 +1,15 @@
 """The only door from the screens to the library: thin calls, one session each.
 
+Plain re-exports of what the screens and ``ui`` modules read; nothing else.
+Tests patch a name where it is defined (``services.core.library``,
+``services.core.today``, ...). A name the screens read here (``confirm_sync``,
+``parse_items``, ...) can be patched here, which reaches only those reads,
+not calls inside the package.
+
 The database is upgraded once per file and process (``open_library``, held
 by ``st.cache_resource``); the card database is held the same way and
 the engine comes from ``get_engine``, which already keeps one per file
-(``library``). Every call opens its own session and closes it
+(``core.library``). Every call opens its own session and closes it
 before returning; writers commit, and any error rolls back. Screens keep deck
 ids and the library's plain data (``ParsedExports``, ``DeckChoice``,
 ``StagedSync``, ``StagedChange``) across reruns, never ``Deck`` rows.
@@ -14,9 +20,6 @@ Errors are the library's: ``ImportFailedError``, ``SyncError`` /
 errors in ``CARD_DATA_ERRORS``; the PDF export adds ``PdfUnavailableError``.
 """
 
-import sys
-import types
-
 from fab_sideboard_companion.ui.import_box import (
     MAX_UPLOAD_BYTES as MAX_UPLOAD_BYTES,
 )
@@ -24,22 +27,7 @@ from fab_sideboard_companion.ui.services.core import (
     CARD_DATA_ERRORS as CARD_DATA_ERRORS,
 )
 from fab_sideboard_companion.ui.services.core import (
-    PDF_UNAVAILABLE_MESSAGE as PDF_UNAVAILABLE_MESSAGE,
-)
-from fab_sideboard_companion.ui.services.core import (
-    Library as Library,
-)
-from fab_sideboard_companion.ui.services.core import (
     PdfUnavailableError as PdfUnavailableError,
-)
-from fab_sideboard_companion.ui.services.core import (
-    _announced as _announced,
-)
-from fab_sideboard_companion.ui.services.core import (
-    _card_database as _card_database,
-)
-from fab_sideboard_companion.ui.services.core import (
-    _upgraded as _upgraded,
 )
 from fab_sideboard_companion.ui.services.core import (
     app_options as app_options,
@@ -63,13 +51,7 @@ from fab_sideboard_companion.ui.services.core import (
     hero_nicknames as hero_nicknames,
 )
 from fab_sideboard_companion.ui.services.core import (
-    installed_version as installed_version,
-)
-from fab_sideboard_companion.ui.services.core import (
-    library as library,
-)
-from fab_sideboard_companion.ui.services.core import (
-    load_old_card_data as load_old_card_data,
+    load_card_data as load_card_data,
 )
 from fab_sideboard_companion.ui.services.core import (
     nicknames_view as nicknames_view,
@@ -99,9 +81,6 @@ from fab_sideboard_companion.ui.services.core import (
     reset_pdf_settings as reset_pdf_settings,
 )
 from fab_sideboard_companion.ui.services.core import (
-    run_fetch as run_fetch,
-)
-from fab_sideboard_companion.ui.services.core import (
     save_pdf_settings as save_pdf_settings,
 )
 from fab_sideboard_companion.ui.services.core import (
@@ -126,21 +105,11 @@ from fab_sideboard_companion.ui.services.core import (
     take_quiet_card_update as take_quiet_card_update,
 )
 from fab_sideboard_companion.ui.services.core import (
-    test_db_path as test_db_path,
-)
-from fab_sideboard_companion.ui.services.core import (
-    today as today,
-)
-from fab_sideboard_companion.ui.services.core import (
     update_card_data as update_card_data,
-)
-from fab_sideboard_companion.ui.services.core import (
-    upgrade_database as upgrade_database,
 )
 from fab_sideboard_companion.ui.services.core import (
     upgrade_notice as upgrade_notice,
 )
-from fab_sideboard_companion.ui.services.decks import deck_flags as deck_flags
 from fab_sideboard_companion.ui.services.decks import (
     deck_view as deck_view,
 )
@@ -197,9 +166,6 @@ from fab_sideboard_companion.ui.services.importing import (
 )
 from fab_sideboard_companion.ui.services.importing import (
     too_big as too_big,
-)
-from fab_sideboard_companion.ui.services.matchups import (
-    MatchupDeleteImpact as MatchupDeleteImpact,
 )
 from fab_sideboard_companion.ui.services.matchups import (
     acknowledge as acknowledge,
@@ -289,12 +255,6 @@ from fab_sideboard_companion.ui.services.pdf_export import (
     export_view as export_view,
 )
 from fab_sideboard_companion.ui.services.pdf_export import (
-    fit_pdf as fit_pdf,
-)
-from fab_sideboard_companion.ui.services.pdf_export import (
-    load_weasyprint as load_weasyprint,
-)
-from fab_sideboard_companion.ui.services.pdf_export import (
     move_stat_tag as move_stat_tag,
 )
 from fab_sideboard_companion.ui.services.pdf_export import (
@@ -382,9 +342,6 @@ from fab_sideboard_companion.ui.services.review_flow import (
     with_side_edits as with_side_edits,
 )
 from fab_sideboard_companion.ui.services.rules import (
-    DeleteImpact as DeleteImpact,
-)
-from fab_sideboard_companion.ui.services.rules import (
     delete_rule as delete_rule,
 )
 from fab_sideboard_companion.ui.services.rules import (
@@ -447,35 +404,3 @@ from fab_sideboard_companion.ui.services.tags import (
 from fab_sideboard_companion.ui.services.tags import (
     tags_view as tags_view,
 )
-
-_SUBMODULES = (
-    "core",
-    "decks",
-    "tags",
-    "rules",
-    "suggestions",
-    "new_cards",
-    "matchups",
-    "pdf_export",
-    "importing",
-    "review_flow",
-)
-
-
-class _Door(types.ModuleType):
-    """The package module: setting a name also sets it where it is defined.
-
-    Screens call ``services.name`` while the submodules call each other by
-    their own globals; tests (and only tests) replace names on ``services``,
-    so a set is passed on to every submodule that has the name itself.
-    """
-
-    def __setattr__(self, name: str, value: object) -> None:
-        super().__setattr__(name, value)
-        for module in _SUBMODULES:
-            found = sys.modules.get(f"{__name__}.{module}")
-            if found is not None and name in vars(found):
-                setattr(found, name, value)
-
-
-sys.modules[__name__].__class__ = _Door

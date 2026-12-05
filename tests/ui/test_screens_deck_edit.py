@@ -218,9 +218,9 @@ def test_edit_lists_and_drops_left_out_cards(
     deck_id = saved_deck(text_export(arena=FIT_ARENA))
     fewer = CardDatabase({c.key: c for c in db if c.key != LANTERN}, version=db.version)
     monkeypatch.setattr(
-        services,
+        services.core,
         "library",
-        lambda: services.Library(get_engine(services.db_path()), fewer),
+        lambda: services.core.Library(get_engine(services.db_path()), fewer),
     )
     app = open_deck(deck_id)
     assert any("will be dropped on save" in w.value for w in app.warning)

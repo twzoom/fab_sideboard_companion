@@ -16,7 +16,8 @@ from fab_sideboard_companion.ui.models import (
     Confirmed,
     format_title,
 )
-from fab_sideboard_companion.ui.services.core import _cards, _session, today
+from fab_sideboard_companion.ui.services import core
+from fab_sideboard_companion.ui.services.core import _cards, _session
 from fab_sideboard_companion.ui.services.importing import confirm_sync
 from fab_sideboard_companion.ui.services.pdf_export import _hero_namer
 lazy from fab_sideboard_companion.domain.cards import CardKey
@@ -138,7 +139,9 @@ def answer_pick(deck_id: int, staged: StagedChange, answer: LoadoutAnswer) -> Co
     with _session() as session:
         decklist = None if answer.decklist == staged.decklist else answer.decklist
         answers = review.Answers(decklist, answer.choice, _new_zones(staged, answer))
-        outcome = review.answer_pick(session, _cards(), deck_id, answers, today=today())
+        outcome = review.answer_pick(
+            session, _cards(), deck_id, answers, today=core.today()
+        )
         name = repo.get_deck(session, deck_id).name
         session.commit()
     if isinstance(outcome, review.Pending):
@@ -212,7 +215,7 @@ def equipment_view(decklist: DeckList, state: WornState) -> EquipmentView:
 
 
 def _open(session: Session, deck_id: int) -> review.Review:
-    return review.open_review(session, _cards(), deck_id, today=today())
+    return review.open_review(session, _cards(), deck_id, today=core.today())
 
 
 def review_view(deck_id: int) -> ReviewView | None:
@@ -304,7 +307,9 @@ def apply_review(deck_id: int) -> Confirmed:
 
     """
     with _session() as session:
-        applied = review_apply.apply_review(session, _cards(), deck_id, today=today())
+        applied = review_apply.apply_review(
+            session, _cards(), deck_id, today=core.today()
+        )
         name = repo.get_deck(session, deck_id).name
         session.commit()
     return Confirmed(

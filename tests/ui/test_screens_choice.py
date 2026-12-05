@@ -190,9 +190,9 @@ def test_pdf_only_hero_legal_nowhere_lists_every_format(
     cards[hero] = cards[hero].model_copy(update={"legality": {}})
     nowhere = CardDatabase(cards, version=db.version)
     monkeypatch.setattr(
-        services,
+        services.core,
         "library",
-        lambda: services.Library(get_engine(services.db_path()), nowhere),
+        lambda: services.core.Library(get_engine(services.db_path()), nowhere),
     )
     app = import_page() if with_saved_deck else start()
     pdf_only(monkeypatch, options=tuple(Format))

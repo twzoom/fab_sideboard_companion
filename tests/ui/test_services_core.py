@@ -42,13 +42,13 @@ if TYPE_CHECKING:
 # --- Settings ----------------------------------------------------------------------
 
 
-def test_pitch_display_setting(library: services.Library) -> None:
+def test_pitch_display_setting(library: services.core.Library) -> None:
     assert services.pitch_display() is PitchDisplay.TEXT
     services.set_pitch_display(PitchDisplay.DOTS)
     assert services.pitch_display() is PitchDisplay.DOTS
 
 
-def test_card_data_version(library: services.Library) -> None:
+def test_card_data_version(library: services.core.Library) -> None:
     assert services.card_data_version() == "sample-1"
 
 
@@ -56,7 +56,7 @@ def test_card_data_version(library: services.Library) -> None:
 
 
 def test_open_library_upgrades_once_per_file(tmp_path: Path) -> None:
-    services._upgraded.clear()
+    services.core._upgraded.clear()
     assert services.open_library() is None
     path = store_db.resolve_db_path()
     assert store_db.current_revision(path) == store_db.head_revision()
@@ -67,9 +67,9 @@ def test_open_library_upgrades_once_per_file(tmp_path: Path) -> None:
 def test_library_holds_the_pinned_card_data(
     pinned_card_db: CardDatabase, tmp_path: Path
 ) -> None:
-    found = services.library()
+    found = services.core.library()
     assert found.cards.version == pinned_card_db.version
-    assert services.library().cards is found.cards
+    assert services.core.library().cards is found.cards
 
 
 def test_upgrade_backup_is_announced_once_per_process(
@@ -77,18 +77,18 @@ def test_upgrade_backup_is_announced_once_per_process(
 ) -> None:
     """Every session sees the cached upgrade; only the first one toasts it."""
     backup = tmp_path / "library.db.20261113T000000Z.bak"
-    monkeypatch.setattr(services, "upgrade_database", lambda _path: backup)
-    services._upgraded.clear()
-    services._announced.clear()
+    monkeypatch.setattr(services.core, "upgrade_database", lambda _path: backup)
+    services.core._upgraded.clear()
+    services.core._announced.clear()
     assert services.upgrade_notice() == backup
     assert services.upgrade_notice() is None
     assert services.open_library() == backup
-    services._upgraded.clear()
-    services._announced.clear()
+    services.core._upgraded.clear()
+    services.core._announced.clear()
 
 
 def test_no_upgrade_no_notice(tmp_path: Path) -> None:
-    services._upgraded.clear()
+    services.core._upgraded.clear()
     assert services.upgrade_notice() is None
 
 
@@ -97,7 +97,7 @@ def test_no_upgrade_no_notice(tmp_path: Path) -> None:
 
 def test_db_path_without_flag_is_the_store_path() -> None:
     assert services.db_path() == store_db.resolve_db_path()
-    assert services.test_db_path() is None
+    assert services.core.test_db_path() is None
 
 
 def test_test_db_beats_the_env_var_and_is_made_once(
@@ -109,7 +109,7 @@ def test_test_db_beats_the_env_var_and_is_made_once(
     assert first != real
     assert first.parent.parent == tmp_path
     assert services.db_path() == first  # once per process, not per call
-    services._upgraded.clear()
+    services.core._upgraded.clear()
     assert services.open_library() is None  # a new file: created, no backup
     assert store_db.current_revision(first) == store_db.head_revision()
     assert not real.exists()
@@ -120,7 +120,7 @@ def test_test_folder_is_removed_at_exit(
 ) -> None:
     monkeypatch.setattr(sys, "argv", ["app.py", "--test-db"])
     path = services.db_path()
-    services._upgraded.clear()
+    services.core._upgraded.clear()
     services.open_library()
     assert path.exists()
     sibling = tmp_path / "keep.txt"
@@ -171,11 +171,11 @@ def test_reimport_test_left_the_packages_as_they_were() -> None:
 # --- Hero nicknames (#96) ------------------------------------------------------------
 
 
-def test_hero_nicknames_default(library: services.Library) -> None:
+def test_hero_nicknames_default(library: services.core.Library) -> None:
     assert services.hero_nicknames() == DEFAULT_HERO_NICKNAMES
 
 
-def test_set_hero_nickname_saves(clean_library: services.Library) -> None:
+def test_set_hero_nickname_saves(clean_library: services.core.Library) -> None:
     services.set_hero_nickname(BRAVO_NAME, " Showman ")
 
     assert services.hero_nicknames().nickname(BRAVO_NAME) == "Showman"
@@ -188,7 +188,7 @@ def test_set_hero_nickname_saves(clean_library: services.Library) -> None:
 
 @pytest.mark.parametrize("taken", ["mario", BRAVO_NAME, "Bravo"])
 def test_set_hero_nickname_refuses_taken(
-    clean_library: services.Library, taken: str
+    clean_library: services.core.Library, taken: str
 ) -> None:
     with pytest.raises(NicknameError):
         services.set_hero_nickname(DORI_NAME, taken)
@@ -197,7 +197,7 @@ def test_set_hero_nickname_refuses_taken(
 
 
 def test_remove_prefilled_nickname_stays_removed(
-    library: services.Library,
+    library: services.core.Library,
 ) -> None:
     services.remove_hero_nickname("Arakni, Marionette")
 
@@ -302,8 +302,8 @@ def _fetch(
 ) -> card_update_views.FetchOutcome:
     """Run the button's update with a fake script between two installed versions."""
     installed = iter((before, after))
-    monkeypatch.setattr(services, "installed_version", lambda: next(installed))
-    monkeypatch.setattr(services, "run_fetch", run)
+    monkeypatch.setattr(services.core, "installed_version", lambda: next(installed))
+    monkeypatch.setattr(services.core, "run_fetch", run)
     return services.update_card_data()
 
 
@@ -436,14 +436,14 @@ def overridden_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator
     path.write_text('[[card]]\nname = "Sink Below"\ncc = "banned"\n', encoding="utf-8")
     monkeypatch.setattr(database_module, "DEFAULT_DATA_DIR", folder.parent)
     monkeypatch.setattr(overrides_module, "DEFAULT_OVERRIDES_FILE", path)
-    services._card_database.clear()
+    services.core._card_database.clear()
     yield version
-    services._card_database.clear()
+    services.core._card_database.clear()
 
 
 def test_card_database_applies_overrides(overridden_data: str) -> None:
-    assert services._card_database(overridden_data).get(SINK).banned[Format.CC]
+    assert services.core._card_database(overridden_data).get(SINK).banned[Format.CC]
 
 
 def test_old_card_data_applies_overrides(overridden_data: str) -> None:
-    assert services.load_old_card_data(overridden_data).get(SINK).banned[Format.CC]
+    assert services.core.load_old_card_data(overridden_data).get(SINK).banned[Format.CC]

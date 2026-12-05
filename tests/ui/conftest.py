@@ -29,6 +29,7 @@ from tests.factories import (
     sage_card_db,
     unreleased_hero_db,
 )
+from tests.ui.app_helpers import use_cards
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -113,8 +114,7 @@ def text_export() -> Callable[..., str]:
     """Return a builder of Dorinthea card list txts of sample cards.
 
     Keywords ``name`` and ``arena`` (the Arena cards lines); the footer holds
-    the placeholder deck link. A fixture, not a helper module: pyrefly can't
-    resolve imports between test modules (no import root for ``tests``).
+    the placeholder deck link.
     """
     return _text_export
 
@@ -311,3 +311,29 @@ def card_versions(
     )
     monkeypatch.setattr(services, "load_old_card_data", known.__getitem__)
     return install
+
+
+@pytest.fixture
+def sample_app(monkeypatch: pytest.MonkeyPatch, db: CardDatabase) -> None:
+    """Run the app on the tmp database with the sample cards (no pinned data)."""
+    monkeypatch.setattr(
+        services,
+        "library",
+        lambda: services.Library(get_engine(services.db_path()), db),
+    )
+
+
+@pytest.fixture
+def clean_app(monkeypatch: pytest.MonkeyPatch, clean_db: CardDatabase) -> None:
+    """Run the app on the tmp database with the sample cards plus the clean fillers."""
+    monkeypatch.setattr(
+        services,
+        "library",
+        lambda: services.Library(get_engine(services.db_path()), clean_db),
+    )
+
+
+@pytest.fixture
+def sage_app(monkeypatch: pytest.MonkeyPatch, sage_db: CardDatabase) -> None:
+    """Run the app on the tmp database with ``sage_db``."""
+    use_cards(monkeypatch, sage_db)

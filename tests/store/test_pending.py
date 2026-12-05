@@ -22,7 +22,7 @@ from fab_sideboard_companion.store.models import (
     PendingReviewRow,
 )
 from fab_sideboard_companion.store.pending import StoredFix
-from tests.store.test_plans import KANO, RULE_A, SINGULARITY, deck_id, new_deck
+from tests.store.plans_helpers import KANO, RULE_A, SINGULARITY, deck_id, new_deck
 
 if TYPE_CHECKING:
     from pathlib import Path

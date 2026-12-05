@@ -8,8 +8,8 @@ from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.changes.causes import Choice
 from fab_sideboard_companion.changes.preserve import NO_PROGRESS, preserve
 from fab_sideboard_companion.domain.rules import AddCut, Rule, TagSwap
-from tests.changes.test_causes import F0, F1, MAIN, S0, SIDE, rule, swap
-from tests.changes.test_preserve import (
+from tests.changes.causes_helpers import F0, F1, MAIN, S0, SIDE, rule, swap
+from tests.changes.preserve_helpers import (
     applied,
     setup,
     slow_fast_tags,

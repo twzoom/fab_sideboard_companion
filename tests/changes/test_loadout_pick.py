@@ -36,7 +36,7 @@ from fab_sideboard_companion.store.models import (
     decode_choice,
     decode_modular_zones,
 )
-from tests.changes.test_sync import (
+from tests.changes.sync_helpers import (
     BLOOD,
     DORINTHEA,
     GRAVY,

@@ -28,7 +28,7 @@ from fab_sideboard_companion.domain.rules import (
 )
 from fab_sideboard_companion.engine.actions import NOT_FULLY_APPLIED
 from fab_sideboard_companion.engine.deck_resolution import resolve_deck
-from tests.changes.test_causes import (
+from tests.changes.causes_helpers import (
     AURORA,
     DORINTHEA,
     F0,
@@ -65,7 +65,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.breaks import Fix, RuleBreak
     from fab_sideboard_companion.domain.rules import Action, Rule
     from fab_sideboard_companion.engine.deck_resolution import DeckInputs
-    from tests.changes.test_causes import Deltas
+    from tests.changes.causes_helpers import Deltas
 
 GHOST = CardKey("Ghost Card", Pitch.RED)
 NOBODY = CardKey("Nobody")

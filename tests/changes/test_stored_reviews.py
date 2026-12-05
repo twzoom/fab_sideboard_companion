@@ -16,13 +16,13 @@ from fab_sideboard_companion.changes.sync_stage import ExportFacts, StagedChange
 from fab_sideboard_companion.domain.enums import PdfSplitMode
 from fab_sideboard_companion.importers.fabrary.deck import SplitNote, SplitNoteKind
 from fab_sideboard_companion.store import pending, repo
-from tests.changes import test_deck_edit, test_review
-from tests.changes.test_sync import OTHER_LINK, SINK, VERSION
+from tests.changes import deck_edit_helpers, review_helpers
+from tests.changes.sync_helpers import OTHER_LINK, SINK, VERSION
 
 if TYPE_CHECKING:
     from sqlmodel import Session
 
-TODAY = test_review.TODAY
+TODAY = review_helpers.TODAY
 NEWER = "sample-2"
 
 SYNC_STAGE = """{
@@ -75,7 +75,7 @@ def db(card_db: CardDatabase) -> CardDatabase:
 
 def stored_sync(session: Session, db: CardDatabase) -> int:
     """Save a deck and give it ``SYNC_STAGE`` as its pending review."""
-    deck_id = test_review.saved_deck(session, db)
+    deck_id = review_helpers.saved_deck(session, db)
     deck = repo.get_deck(session, deck_id)
     repo.set_pdf_split_mode(session, deck, PdfSplitMode.KEEP)
     pending.save_pending(session, deck, SYNC_STAGE)
@@ -85,7 +85,7 @@ def stored_sync(session: Session, db: CardDatabase) -> int:
 
 def stored_edit(session: Session, db: CardDatabase) -> int:
     """Save a deck and give it ``EDIT_STAGE`` as its pending review."""
-    deck_id = test_deck_edit.saved_deck(session, db, matchup=True)
+    deck_id = deck_edit_helpers.saved_deck(session, db, matchup=True)
     pending.save_pending(session, repo.get_deck(session, deck_id), EDIT_STAGE)
     session.commit()
     return deck_id

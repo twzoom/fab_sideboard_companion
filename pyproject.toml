@@ -126,6 +126,12 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
     "ARG002", # unused args needed for pytest fixtures
     "SLF001"  # accessing private attrs in tests is fine
 ]
+"tests/**/*_helpers.py" = [
+    "S101", # shared test helpers assert, like the test files
+    "PLR2004", # magic value comparison is fine in tests
+    "D103", # undocumented public function, as in test files
+    "ARG001", # unused argument of a shared helper, as in test files
+]
 
 # Ruff formatter
 

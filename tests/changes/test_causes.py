@@ -1,6 +1,5 @@
 """Tests for the causes of a sync, dual resolution and attribution."""
 
-import datetime as dt
 import itertools
 from collections import Counter
 from dataclasses import replace
@@ -24,25 +23,33 @@ from fab_sideboard_companion.changes.causes import (
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
 from fab_sideboard_companion.domain.enums import Format, Pitch
-from fab_sideboard_companion.domain.matchup import Matchup
-from fab_sideboard_companion.domain.rules import (
-    GENERAL,
-    ConcreteSwap,
-    Condition,
-    Rule,
-    TagSwap,
-)
+from fab_sideboard_companion.domain.rules import TagSwap
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.deck_resolution import (
-    DeckInputs,
     LoadoutChoiceNeededError,
     resolve_deck,
     sync_tags,
 )
 from fab_sideboard_companion.engine.matchup import ResolvedMatchup
+from tests.changes.causes_helpers import (
+    AURORA,
+    DORINTHEA,
+    F0,
+    F1,
+    GEAR,
+    MAIN,
+    S0,
+    S1,
+    SIDE,
+    SIDE_GEAR,
+    TODAY,
+    changed_cards,
+    rule,
+    states,
+    swap,
+)
 from tests.factories import (
     BANNED_HEAD,
-    FILLERS,
     LOADOUT_ARMS,
     LOADOUT_BLADE_A,
     LOADOUT_BLADE_B,
@@ -51,34 +58,26 @@ from tests.factories import (
     LOADOUT_LEGS,
     OUTSIDER,
     OUTSIDER_HEAD,
-    SIDE_FILLERS,
     SPARE_HEAD,
     cc_legal_heroes,
     clean_card_db,
-    clean_decklist,
     make_card,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    import datetime as dt
 
-    from fab_sideboard_companion.domain.rules import Action
-    from fab_sideboard_companion.engine.deck_resolution import MatchupResult
+    from fab_sideboard_companion.engine.deck_resolution import DeckInputs, MatchupResult
+    from tests.changes.causes_helpers import Deltas
 
-TODAY = dt.date(2026, 11, 20)
-AURORA = CardKey("Aurora, Shooting Star")
-DORINTHEA = CardKey("Dorinthea Ironsong")
+
 SECOND = CardKey("Second Outsider", Pitch.RED)
-THIRD = CardKey("Third Outsider", Pitch.RED)
-DEMI = CardKey("Test Demi-Hero")
-F0, F1, F2 = FILLERS[:3]
-S0, S1 = SIDE_FILLERS
-MAIN = DeckZone.MAIN
-SIDE = DeckZone.SIDE_CARDS
-GEAR = DeckZone.DEFAULT_LOADOUT
-SIDE_GEAR = DeckZone.SIDE_EQUIPMENT
 
-type Deltas = Mapping[tuple[DeckZone, CardKey], int]
+
+THIRD = CardKey("Third Outsider", Pitch.RED)
+
+
+DEMI = CardKey("Test Demi-Hero")
 
 
 @pytest.fixture
@@ -94,70 +93,8 @@ def cards(card_db: CardDatabase) -> CardDatabase:
     )
 
 
-def changed_cards(cards: CardDatabase, key: CardKey, **update: object) -> CardDatabase:
-    """Return ``cards`` with fields of one card replaced."""
-    found = {card.key: card for card in cards}
-    found[key] = found[key].model_copy(update=update)
-    return CardDatabase(found, version=cards.version)
-
-
 def banned(cards: CardDatabase, key: CardKey) -> CardDatabase:
     return changed_cards(cards, key, banned={Format.CC: True})
-
-
-def changed(deck: DeckList, cards: CardDatabase, deltas: Deltas) -> DeckList:
-    """Return ``deck`` with the counts of ``deltas`` added."""
-    zones = {zone: Counter(getattr(deck, zone.value)) for zone in DeckZone}
-    for (zone, key), delta in deltas.items():
-        zones[zone][key] += delta
-        assert zones[zone][key] >= 0
-    return DeckList(
-        deck.hero,
-        cards,
-        main=+zones[MAIN],
-        default_loadout=+zones[GEAR],
-        side_cards=+zones[SIDE],
-        side_equipment=+zones[SIDE_GEAR],
-        demi_heroes=+zones[DeckZone.DEMI_HEROES],
-    )
-
-
-def rule(n: int, tag: str, *actions: Action) -> Rule:
-    """Return a general rule for opponents tagged ``tag``."""
-    return Rule(
-        id=f"00000000-0000-4000-8000-{n:012d}",
-        scope=GENERAL,
-        condition=Condition(opponent_tags=frozenset({tag})),
-        actions=actions,
-        priority=n,
-    )
-
-
-def swap(out: tuple[CardKey, ...], into: tuple[CardKey, ...]) -> ConcreteSwap:
-    return ConcreteSwap.of(Counter(out), Counter(into))
-
-
-def states(
-    cards: CardDatabase,
-    deltas: Deltas,
-    *rules: Rule,
-    before: Deltas | None = None,
-) -> tuple[DeckInputs, DeckInputs]:
-    """Return old and new inputs: Aurora is tagged aggro, Dorinthea slow."""
-    deck = changed(clean_decklist(cards), cards, before or {})
-    tags = DeckTags().add_opponent_tag(AURORA, "aggro")
-    old = DeckInputs(
-        deck_id=1,
-        name="In memory",
-        format=Format.CC,
-        decklist=deck,
-        loadout_choice=None,
-        tags=tags.add_opponent_tag(DORINTHEA, "slow"),
-        rules=rules,
-        matchups=(Matchup(hero=AURORA), Matchup(hero=DORINTHEA)),
-        pair_acks=frozenset(),
-    )
-    return old, replace(old, decklist=changed(deck, cards, deltas))
 
 
 def summary(causes: tuple[Cause, ...]) -> list[tuple[object, ...]]:

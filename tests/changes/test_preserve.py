@@ -6,20 +6,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase
-from fab_sideboard_companion.changes.breaks import find_breaks
-from fab_sideboard_companion.changes.causes import (
-    CauseKind,
-    Choice,
-    analyze,
-    undo_causes,
-)
-from fab_sideboard_companion.changes.preserve import (
-    NO_PROGRESS,
-    PreserveInputs,
-    PreserveResult,
-    _preserved,
-    preserve,
-)
+from fab_sideboard_companion.changes.causes import CauseKind, Choice
+from fab_sideboard_companion.changes.preserve import NO_PROGRESS, preserve
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import EquipZone, Format
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
@@ -31,12 +19,7 @@ from fab_sideboard_companion.domain.rules import (
 )
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.actions import NOT_FULLY_APPLIED
-from fab_sideboard_companion.engine.deck_resolution import (
-    DeckInputs,
-    resolve_deck_matchup,
-    sync_tags,
-)
-from tests.changes.test_causes import (
+from tests.changes.causes_helpers import (
     AURORA,
     DORINTHEA,
     F0,
@@ -46,11 +29,17 @@ from tests.changes.test_causes import (
     S0,
     SIDE,
     SIDE_GEAR,
-    TODAY,
     changed_cards,
     rule,
     states,
     swap,
+)
+from tests.changes.preserve_helpers import (
+    applied,
+    inputs_of,
+    setup,
+    slow_fast_tags,
+    target_of,
 )
 from tests.factories import (
     LOADOUT_BLADE_A,
@@ -64,13 +53,17 @@ from tests.factories import (
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.changes.causes import Cause, MatchupChange
-    from fab_sideboard_companion.changes.preserve import Choices
-    from fab_sideboard_companion.domain.rules import Rule
-    from fab_sideboard_companion.engine.config import Configuration
-    from fab_sideboard_companion.engine.deck_resolution import MatchupResult
-    from tests.changes.test_causes import Deltas
+    from fab_sideboard_companion.changes.preserve import (
+        Choices,
+        PreserveInputs,
+        PreserveResult,
+    )
+    from tests.changes.causes_helpers import Deltas
+
 
 MOVE_F0 = {(MAIN, F0): -1, (SIDE, F0): 1}
+
+
 HEAD_SWAP = {
     (GEAR, LOADOUT_HEAD): -1,
     (SIDE_GEAR, LOADOUT_HEAD): 1,
@@ -85,25 +78,6 @@ def cards(card_db: CardDatabase) -> CardDatabase:
     return CardDatabase({card.key: card for card in base}, version=base.version)
 
 
-def setup(
-    cards: CardDatabase,
-    deltas: Deltas,
-    *rules: Rule,
-    before: Deltas | None = None,
-    tags: DeckTags | None = None,
-) -> PreserveInputs:
-    old, new = states(cards, deltas, *rules, before=before)
-    if tags is not None:
-        old, new = replace(old, tags=tags), replace(new, tags=tags)
-    return inputs_of(old, new, cards)
-
-
-def inputs_of(old: DeckInputs, new: DeckInputs, cards: CardDatabase) -> PreserveInputs:
-    analysis = analyze(old, new, cards, today=TODAY)
-    report = find_breaks(old, new, analysis, cards)
-    return PreserveInputs(old, new, analysis, report, cards, TODAY)
-
-
 def cause_of(inputs: PreserveInputs, kind: CauseKind) -> Cause:
     (found,) = [e.cause for e in inputs.analysis.causes if e.cause.kind is kind]
     return found
@@ -111,31 +85,6 @@ def cause_of(inputs: PreserveInputs, kind: CauseKind) -> Cause:
 
 def by_hero(results: tuple[PreserveResult, ...]) -> dict[CardKey, PreserveResult]:
     return {r.plan.hero: r for r in results}
-
-
-def applied(inputs: PreserveInputs, result: PreserveResult) -> MatchupResult:
-    """Resolve the new state with the result's disabled and frozen rules."""
-    base = sync_tags(inputs.old.tags, inputs.old.decklist, inputs.cards)
-    matchup = next(m for m in inputs.new.matchups if m.key == result.plan)
-    matchup = matchup.replace(
-        disabled_rule_ids=matchup.disabled_rule_ids | result.disabled
-    )
-    state = replace(inputs.new, tags=base, rules=(*inputs.new.rules, *result.rules))
-    return resolve_deck_matchup(state, matchup, inputs.cards, today=TODAY)
-
-
-def target_of(
-    inputs: PreserveInputs, result: PreserveResult, choices: Choices | None = None
-) -> Configuration:
-    """Resolve the new state with every preserved cause of the matchup undone."""
-    wanted = _preserved(inputs.analysis, choices or {}, inputs.report)
-    base = sync_tags(inputs.old.tags, inputs.old.decklist, inputs.cards)
-    current = replace(inputs.new, tags=base)
-    state = undo_causes(current, wanted[result.plan], inputs.cards)
-    matchup = next(m for m in inputs.new.matchups if m.key == result.plan)
-    return resolve_deck_matchup(
-        state, matchup, inputs.cards, today=TODAY
-    ).resolved.config
 
 
 def assert_reached(
@@ -147,13 +96,6 @@ def assert_reached(
     assert config.match_deck == target.match_deck
     assert config.loadout == target.loadout
     assert not [f for f in config.flags if f.code == NOT_FULLY_APPLIED]
-
-
-def slow_fast_tags() -> DeckTags:
-    tags = DeckTags()
-    for key, name in ((F0, "slow"), (F1, "slow"), (S0, "fast")):
-        tags = tags.add_role_tag(key, name)
-    return tags.add_opponent_tag(AURORA, "aggro").add_opponent_tag(DORINTHEA, "slow")
 
 
 def test_moved_card_without_rules_is_frozen(cards: CardDatabase) -> None:

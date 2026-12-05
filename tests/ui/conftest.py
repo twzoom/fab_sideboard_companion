@@ -114,8 +114,7 @@ def text_export() -> Callable[..., str]:
     """Return a builder of Dorinthea card list txts of sample cards.
 
     Keywords ``name`` and ``arena`` (the Arena cards lines); the footer holds
-    the placeholder deck link. A fixture, not a helper module: pyrefly can't
-    resolve imports between test modules (no import root for ``tests``).
+    the placeholder deck link.
     """
     return _text_export
 

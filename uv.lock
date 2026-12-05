@@ -355,6 +355,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "sqlmodel" },
     { name = "tesserocr" },
+    { name = "unref" },
 ]
 
 [package.optional-dependencies]
@@ -396,6 +397,7 @@ requires-dist = [
     { name = "sqlmodel", specifier = ">=0.0.50" },
     { name = "streamlit", marker = "extra == 'ui'", specifier = ">=1.68.0" },
     { name = "tesserocr", specifier = ">=2.13.0" },
+    { name = "unref", specifier = ">=0.6.5" },
     { name = "weasyprint", marker = "extra == 'pdf'", specifier = ">=70.0" },
 ]
 provides-extras = ["pdf", "ui"]
@@ -1450,6 +1452,22 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/7a/29/6a1391d31cd00ff9e927215a224a880e1e84e826b64ba80a499e51c074d8/tzdata-2026.6.tar.gz", hash = "sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d", size = 201017, upload-time = "2026-10-28T09:57:09.137Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl", hash = "sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec", size = 348210, upload-time = "2026-10-28T09:57:07.276Z" },
+]
+
+[[package]]
+name = "unref"
+version = "0.6.5"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/dd/ff/c88a8b770d81e57cc9b40ad3989d63033865eba41cce72f05b45c78a433d/unref-0.6.5.tar.gz", hash = "sha256:5aa9103c0659c2eec0796f8f3b02e49cb56c6a32b252275cdf540c9bdd0fd984", size = 348059, upload-time = "2026-12-04T12:46:45.765Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/4e/9d/9f36e1d5e5ef6a53de0400910d0c4118c775dbd8ed334c443ac191f05402/unref-0.6.5-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:863dfb6a475b9435063453783ac4c2a593de1fdfb8833a396f5ccb5d31bfa75a", size = 2779121, upload-time = "2026-12-04T12:46:34.162Z" },
+    { url = "https://files.pythonhosted.org/packages/d9/69/b377fd815ee1120aec93777a4291565c320439b950784e9b492d32f3fdf9/unref-0.6.5-py3-none-macosx_11_0_arm64.whl", hash = "sha256:415991f57c1a40a3e787945cc709375ca50297dd283b5ebf2427a3e4f68f64ea", size = 2631478, upload-time = "2026-12-04T12:46:35.548Z" },
+    { url = "https://files.pythonhosted.org/packages/61/41/bfd61a144ca32f9f54dcfa6339fa1b7ff7897a1197080a77ed34a1ef38e1/unref-0.6.5-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:6d3c28f02f09d95cfac41c00525053410dfbd16bdde6ba171a0287092cd8acc1", size = 2849621, upload-time = "2026-12-04T12:46:37.146Z" },
+    { url = "https://files.pythonhosted.org/packages/9f/56/33e0761909a8af097cdd1b2ad462b0305b23215b1202dafa886c87754782/unref-0.6.5-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:5fa3654bed7589790d3caf9bece60269081c07141f448e53bd890c30fee5321e", size = 2850787, upload-time = "2026-12-04T12:46:39.135Z" },
+    { url = "https://files.pythonhosted.org/packages/96/39/ab2eceff54bf9c3f07054236874624eb392d0339d049d08b515d8a299280/unref-0.6.5-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:513f13f47f2a4588e0c76e820107d10de0e5b062c7a0ff9a903fd44418ae7e36", size = 2717783, upload-time = "2026-12-04T12:46:40.447Z" },
+    { url = "https://files.pythonhosted.org/packages/85/18/ed377b09e6a6566ced39558dc2a0a52572162b2fb82db031edad3d9eb69e/unref-0.6.5-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:5ae00be43baa304b184e578a13be17b9cb89496b198fb59b373364a96c319e6e", size = 2925162, upload-time = "2026-12-04T12:46:41.681Z" },
+    { url = "https://files.pythonhosted.org/packages/d8/83/41def67ae4431aec779639c92a9d45e4075ed106ba37bb85bf07b552f0c7/unref-0.6.5-py3-none-win_amd64.whl", hash = "sha256:b1b324e94337c097f9425bee8862fe90b671f87b2558275e55ba38a7b2b64e8d", size = 2863526, upload-time = "2026-12-04T12:46:42.85Z" },
+    { url = "https://files.pythonhosted.org/packages/33/87/e13cd9d5075df7267ce914d1ec0b70bc90554ffd993f38ab4336c4012aa8/unref-0.6.5-py3-none-win_arm64.whl", hash = "sha256:619889689ff1673fbf0bd2ba3778e3688ac9cedbd9f171ba25c521f669cb3e8c", size = 2691519, upload-time = "2026-12-04T12:46:44.737Z" },
 ]
 
 [[package]]

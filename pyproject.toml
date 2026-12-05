@@ -14,6 +14,7 @@ dependencies = [
     "pydantic>=2.14.4",
     "sqlmodel>=0.0.50",
     "tesserocr>=2.13.0",
+    "unref>=0.6.5",
 ]
 
 [project.optional-dependencies]

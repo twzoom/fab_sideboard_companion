@@ -1,6 +1,6 @@
 """An edit of the saved deck's split and default loadout, saved like a sync.
 
-``stage_edit`` builds a ``StagedSync`` from the stored deck, with no export
+``stage_edit`` builds a ``StagedChange`` from the stored deck, with no export
 behind it; the deck page corrects its decklist and loadout choice and hands it
 to ``review.submit_sync``, so a changed matchup is reviewed first. Stored cards
 the card data can't read are dropped by the save, as by a sync.
@@ -9,9 +9,8 @@ the card data can't read are dropped by the save, as by a sync.
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.changes.sync_stage import (
-    StagedSync,
+    StagedChange,
     deck_state,
     load_deck,
     previous_of,
@@ -26,7 +25,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.decklist import DeckList
 
 
-def stage_edit(session: Session, database: CardDatabase, deck_id: int) -> StagedSync:
+def stage_edit(session: Session, database: CardDatabase, deck_id: int) -> StagedChange:
     """Stage an edit of the deck as stored; save nothing.
 
     Raises:
@@ -44,19 +43,14 @@ def stage_edit(session: Session, database: CardDatabase, deck_id: int) -> Staged
     stored = previous_of(session, deck, database)
     decklist = stored.decklist
     kept = None if before.loadout_choice is None else dict(before.loadout_choice)
-    return StagedSync(
+    return StagedChange(
         before=before,
         previous=decklist,
         name=before.name,
         fabrary_name=before.fabrary_name,
         format=before.format,
         decklist=decklist,
-        diff=diff(decklist, decklist),
-        split_notes=(),
-        warnings=(),
         split_mode=None,
-        pdf_has_matchups=False,
-        deck_link=None,
         loadout=derive_default(
             decklist.default_loadout,
             database,
@@ -65,12 +59,11 @@ def stage_edit(session: Session, database: CardDatabase, deck_id: int) -> Staged
             before.modular_zones,
         ),
         card_db_version=version,
-        newest_deck_id=None,
         left_out=stored.left_out,
     )
 
 
-def edited(staged: StagedSync, final: DeckList) -> StagedSync:
+def edited(staged: StagedChange, final: DeckList) -> StagedChange:
     """Return the edit stage to submit ``final`` with (as the corrected decklist).
 
     Moving cards between main and sideboard saves the PDF split mode ``KEEP``,

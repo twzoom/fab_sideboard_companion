@@ -12,7 +12,9 @@ import pytest
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.changes.review import open_review
 from fab_sideboard_companion.changes.review_apply import apply_review
+from fab_sideboard_companion.changes.sync_stage import ExportFacts, StagedChange
 from fab_sideboard_companion.domain.enums import PdfSplitMode
+from fab_sideboard_companion.importers.fabrary.deck import SplitNote, SplitNoteKind
 from fab_sideboard_companion.store import pending, repo
 from tests.changes import test_deck_edit, test_review
 from tests.changes.test_sync import OTHER_LINK, SINK, VERSION
@@ -145,3 +147,26 @@ def test_restaging_a_stored_edit_keeps_every_field(
 ) -> None:
     deck_id = stored_edit(session, db)
     assert restaged(session, db, deck_id) == moved_to_newer(EDIT_STAGE)
+
+
+def test_a_reloaded_sync_carries_its_export_facts(
+    session: Session, db: CardDatabase
+) -> None:
+    staged = open_review(session, db, stored_sync(session, db), today=TODAY).staged
+    assert type(staged) is StagedChange
+    assert staged.export == ExportFacts(
+        deck_link=OTHER_LINK,
+        pdf_has_matchups=True,
+        warnings=("An import warning",),
+        split_notes=(
+            SplitNote(SplitNoteKind.UNUSED_SIDEBOARD, "A split note", None, 1),
+        ),
+    )
+
+
+def test_a_reloaded_edit_has_no_export_facts(
+    session: Session, db: CardDatabase
+) -> None:
+    staged = open_review(session, db, stored_edit(session, db), today=TODAY).staged
+    assert type(staged) is StagedChange
+    assert staged.export is None

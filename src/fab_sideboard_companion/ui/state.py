@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, cast
 import streamlit as st
 
 from fab_sideboard_companion.changes.matchup_import import StagedMatchupImport
-from fab_sideboard_companion.changes.sync_stage import StagedSync
+from fab_sideboard_companion.changes.sync_stage import StagedChange, StagedSync
 from fab_sideboard_companion.changes.sync_target import DeckChoice, SyncTarget
 from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, PitchDisplay
 from fab_sideboard_companion.domain.matchup import PlanKey
@@ -228,7 +228,7 @@ SPLIT_CHOICE = "split_choice"
 """The PDF split mode picked in the review (a ``PdfSplitMode``); saved only on confirm."""
 
 DECK_EDIT = "deck_edit_stage"
-"""The stage the Deck tab's editor drew last (a ``StagedSync``)."""
+"""The stage the Deck tab's editor drew last (a ``StagedChange``)."""
 DECK_EDIT_MODE = "deck_edit_mode"
 """Whether that stage edits the saved deck or a pending open loadout pick."""
 DECK_EDIT_ERROR = "deck_edit_error"
@@ -710,9 +710,9 @@ def drop_worn() -> None:
     st.session_state.pop(WORN, None)
 
 
-def deck_edit() -> StagedSync | None:
+def deck_edit() -> StagedChange | None:
     """Return the deck page's edit in progress."""
-    return _typed(DECK_EDIT, StagedSync)
+    return _typed(DECK_EDIT, StagedChange)
 
 
 def drop_deck_edit() -> None:

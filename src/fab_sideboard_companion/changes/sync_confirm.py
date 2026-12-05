@@ -18,6 +18,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.changes.sync_stage import (
+    StagedSync,
     StaleSyncError,
     SyncError,
     deck_state,
@@ -44,7 +45,7 @@ if TYPE_CHECKING:
     from sqlmodel import Session
 
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.changes.sync_stage import StagedSync
+    from fab_sideboard_companion.changes.sync_stage import StagedChange
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
@@ -62,8 +63,16 @@ class SyncResult:
     version_added: bool
 
 
+def _as_new_deck(staged: StagedChange) -> StagedSync:
+    """Return the stage of a new deck as the sync it must be (``TypeError``)."""
+    if not isinstance(staged, StagedSync):
+        msg = "Only a sync of exports creates a deck"
+        raise TypeError(msg)
+    return staged
+
+
 def _check_current(
-    session: Session, database: CardDatabase, staged: StagedSync
+    session: Session, database: CardDatabase, staged: StagedChange
 ) -> None:
     """Raise ``StaleSyncError`` when the stage no longer matches the store."""
     if database.version != staged.card_db_version:
@@ -85,15 +94,16 @@ def _check_current(
             )
             raise StaleSyncError(msg)
     else:
+        new = _as_new_deck(staged)
         newest = newest_deck_id(session)
-        seen = staged.newest_deck_id
+        seen = new.newest_deck_id
         if newest is not None and (seen is None or newest > seen):
             msg = (
                 "A deck was saved since this new deck was staged (was it "
                 "confirmed already?); stage it again"
             )
             raise StaleSyncError(msg)
-        _check_copy_source(session, staged)
+        _check_copy_source(session, new)
 
 
 def _check_copy_source(session: Session, staged: StagedSync) -> None:
@@ -162,7 +172,7 @@ def _check_choice(
 def validate_sync(
     session: Session,
     database: CardDatabase,
-    staged: StagedSync,
+    staged: StagedChange,
     *,
     decklist: DeckList | None = None,
     loadout_choice: LoadoutChoice | None = None,
@@ -197,7 +207,7 @@ def save_modular_zones(
 def confirm_sync(
     session: Session,
     database: CardDatabase,
-    staged: StagedSync,
+    staged: StagedChange,
     *,
     decklist: DeckList | None = None,
     loadout_choice: LoadoutChoice | None = None,
@@ -225,6 +235,7 @@ def confirm_sync(
             for a new deck that copies a plan, the source deck is gone.
         SyncError: the correction changes more than the split; the loadout
             choice is empty, not part of the main equipment or does not fit.
+        TypeError: ``staged`` has no ``before`` but is not a ``StagedSync``.
 
     """
     final = validate_sync(
@@ -241,8 +252,9 @@ def confirm_sync(
         )
         if staged.fabrary_name is not None:
             set_fabrary_name(session, deck, staged.fabrary_name)
-        if staged.copy_from is not None:
-            copy_plan(session, get_deck(session, staged.copy_from), deck)
+        copy_from = _as_new_deck(staged).copy_from
+        if copy_from is not None:
+            copy_plan(session, get_deck(session, copy_from), deck)
         set_pdf_split_mode(session, deck, PdfSplitMode.KEEP)
     else:
         deck = get_deck(session, staged.before.deck_id)

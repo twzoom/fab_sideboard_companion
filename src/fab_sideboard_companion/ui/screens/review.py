@@ -51,7 +51,7 @@ def _split(staged: StagedSync) -> None:
     other = staged.other_split
     mode = staged.split_mode
     if other is None or mode is None:
-        if mode is not None and not staged.pdf_has_matchups:
+        if mode is not None and not staged.export.pdf_has_matchups:
             st.caption("The PDF has no matchups, so your saved split is kept.")
         return
     splits: dict[PdfSplitMode, DeckList] = {
@@ -125,11 +125,11 @@ def _sources(staged: StagedSync) -> str:
 
 
 def _notes(staged: StagedSync) -> None:
-    for note in staged.split_notes:
+    for note in staged.export.split_notes:
         alert("warning", f"Split: {message_md(note.message)}")
-    for warning in staged.warnings:
+    for warning in staged.export.warnings:
         alert("warning", f"Import: {message_md(warning)}")
-    if staged.split_notes:
+    if staged.export.split_notes:
         st.caption("Correct this on the Deck tab after confirming.")
 
 
@@ -231,7 +231,7 @@ def _draw_sync(staged: StagedSync) -> None:
     _split(staged)
     st.subheader("Decklist changes")
     _diff_lines(staged)
-    if staged.split_notes or staged.warnings:
+    if staged.export.split_notes or staged.export.warnings:
         st.subheader("Check these")
         _notes(staged)
     _import_log(staged)

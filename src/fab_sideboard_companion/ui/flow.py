@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from fab_sideboard_companion.changes.matchup_import import StagedMatchupImport
-    from fab_sideboard_companion.changes.sync_stage import StagedSync
+    from fab_sideboard_companion.changes.sync_stage import StagedChange, StagedSync
     from fab_sideboard_companion.changes.sync_target import SyncTarget
     from fab_sideboard_companion.domain.enums import Format, PdfSplitMode
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
@@ -230,7 +230,7 @@ def _confirmed(staged: StagedSync, result: Confirmed) -> None:
 # --- Deck page edits and open loadout picks (#127) ------------------------------
 
 
-def save_edit(staged: StagedSync, answer: LoadoutAnswer) -> None:
+def save_edit(staged: StagedChange, answer: LoadoutAnswer) -> None:
     """Save the deck page's edit like a sync; a refusal keeps the editor open."""
     try:
         result = services.save_edit(staged, answer)
@@ -247,7 +247,7 @@ def save_edit(staged: StagedSync, answer: LoadoutAnswer) -> None:
     state.flash(Flash.SUCCESS, message)
 
 
-def save_pick(deck_id: int, staged: StagedSync, answer: LoadoutAnswer) -> None:
+def save_pick(deck_id: int, staged: StagedChange, answer: LoadoutAnswer) -> None:
     """Save the pending change with its loadout pick and the edits."""
     try:
         result = services.answer_pick(deck_id, staged, answer)

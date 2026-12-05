@@ -36,7 +36,7 @@ if TYPE_CHECKING:
         MatchupImportResult,
         StagedMatchupImport,
     )
-    from fab_sideboard_companion.changes.sync_stage import StagedSync
+    from fab_sideboard_companion.changes.sync_stage import StagedChange, StagedSync
     from fab_sideboard_companion.changes.sync_target import (
         DeckChoice,
         SyncTarget,
@@ -145,7 +145,7 @@ def stage_sync(
 
 
 def confirm_sync(
-    staged: StagedSync,
+    staged: StagedChange,
     decklist: DeckList | None = None,
     loadout_choice: LoadoutChoice | None = None,
     modular_zones: ModularZones | None = None,

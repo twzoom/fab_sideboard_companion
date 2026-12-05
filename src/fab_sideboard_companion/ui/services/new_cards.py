@@ -1,4 +1,4 @@
-"""Services: matchup suggestions for new sideboard cards (#130)."""
+"""Services: matchup suggestions for new sideboard cards."""
 
 from typing import TYPE_CHECKING
 

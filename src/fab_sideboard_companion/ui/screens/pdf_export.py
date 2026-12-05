@@ -1,10 +1,10 @@
-"""The PDF export page (#23): layout, statistics, generate, download.
+"""The PDF export page: layout, statistics, generate, download.
 
 Widget keys start with ``pdf_`` (``state.PDF_PAGE_PREFIX``). Every setting saves
 at once through an ``on_change`` callback; each run rewrites the widgets' state
 from the saved settings (never ``value=``), so a refused value resets by itself.
 The made PDF lives in session state only, and ``state.drop_pdf_page()`` pops it
-with the page. The match deck statistics list (#72) belongs to the deck, not to
+with the page. The match deck statistics list belongs to the deck, not to
 the layout; its changes save at once too.
 """
 

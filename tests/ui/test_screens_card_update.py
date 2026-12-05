@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
 
 
-# --- Card data updates (#80) --------------------------------------------------
+# --- Card data updates --------------------------------------------------------
 
 
 def versions_of(deck_id: int) -> str:

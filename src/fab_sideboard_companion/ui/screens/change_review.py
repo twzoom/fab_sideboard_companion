@@ -1,4 +1,4 @@
-"""The change review page (#30): breaks with fixes, causes with Follow/Preserve.
+"""The change review page: breaks with fixes, causes with Follow/Preserve.
 
 Drawing only: ``review_views.ReviewView`` (built by ``services.review_view``)
 says what to show. Every click saves at once through an ``on_change`` or

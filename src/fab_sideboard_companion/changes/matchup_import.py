@@ -1,4 +1,4 @@
-"""One-time matchup import from Fabrary (#18): stage, answer the questions, confirm.
+"""One-time matchup import from Fabrary: stage, answer the questions, confirm.
 
 The flow: ``parse_exports`` with a decklist registration pdf ->
 ``stage_matchup_import`` (saves nothing) -> the user answers the hero
@@ -10,21 +10,21 @@ Rules (spec "One-time matchup import from Fabrary", owner decisions):
 
 * A matchup name maps to a hero by full name, else a unique moniker or first
   word among the heroes legal in the deck's format (``map_matchup_names``,
-  owner decision 6); every other
+  owner decision); every other
   name, and names reaching the same hero, is a ``HeroQuestion``. Questions
   and answers are keyed by the matchup's index in the PDF.
 * Each matchup becomes one hero-specific rule (``draft_matchup``) plus the
   matchup's turn order, note and fat-deck mark; imported matchups are Ready
   unless a flag is open (e.g. an import warning). Several heroes picked for
   one matchup get copies of its rule with new rule ids. Every matchup stores
-  its Fabrary name (``Matchup.fabrary_name``, owner decision 8).
+  its Fabrary name (``Matchup.fabrary_name``, owner decision).
 * A matchup that no longer fits the deck imports as far as possible; each
   change is stored in ``Matchup.import_warnings`` and shows as a WARNING
-  (owner decision 7). Only a hero mismatch, unknown cards and lines that are
+  (owner decision). Only a hero mismatch, unknown cards and lines that are
   neither deck cards nor equipment stop the import.
-* Several plans per hero (#41): a mapped name is the hero's plain matchup, a
+* Several plans per hero: a mapped name is the hero's plain matchup, a
   question is answered with heroes and the plan each gets (``HeroAnswer``,
-  prefilled by ``suggest_plan``, #136: every hero a name lists). A built-in variant drops Fabrary's turn
+  prefilled by ``suggest_plan``: every hero a name lists). A built-in variant drops Fabrary's turn
   order. An imported plan holds exactly its own rule: the hero's other rules
   are off in it, and its rule is off in the hero's other plans.
 * Re-running only fills free plans: a PDF matchup whose name a stored matchup
@@ -258,6 +258,9 @@ def _open(
 ) -> tuple[Deck, _Snapshot]:
     """Return the deck and its stale-check snapshot.
 
+    The snapshot is compared before the default loadout is derived, so a
+    changed deck reads as stale, not as needing a choice.
+
     Raises:
         MatchupImportError: no such deck, or another card data version.
 
@@ -327,7 +330,7 @@ def _skip_imported_names(
 ) -> tuple[list[SkippedMatchup], list[int]]:
     """Skip the PDF matchups whose name a stored matchup was imported from.
 
-    Names compare after stripping (owner decision 8); every PDF matchup with
+    Names compare after stripping (owner decision); every PDF matchup with
     such a name is skipped (``NAME_IMPORTED``), naming the heroes that hold it. Returns the
     skipped ones and the indexes of the rest.
     """
@@ -432,7 +435,7 @@ def stage_matchup_import(
             naming neither a deck card nor equipment, a missing deck or card
             data of another version. Lines that no longer fit the deck don't
             stop it: they are imported as far as possible with warnings
-            (``MatchupDraft.warnings``, owner decision 7).
+            (``MatchupDraft.warnings``, owner decision).
         LoadoutChoiceNeededError: the deck's default loadout needs a choice.
 
     """
@@ -672,8 +675,9 @@ def confirm_matchup_import(
     ``hero_answers`` answers every hero question by its index;
     ``loadout_answers`` answers the loadout questions of the matchups being
     imported (the whole chosen loadout, see ``draft_matchup``). A mapped hero
-    that got a plain matchup since the stage is skipped. Every check runs before
-    the first write.
+    that got a plain matchup since the stage is skipped and a picked plan taken
+    since is refused (never a ``DuplicateMatchupError``). Every check runs
+    before the first write.
 
     Raises:
         StaleMatchupImportError: the deck has a newer version or another

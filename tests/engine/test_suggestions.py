@@ -1,4 +1,4 @@
-"""Tests for rule suggestions from observed patterns (#37)."""
+"""Tests for rule suggestions from observed patterns."""
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch, PlanKind

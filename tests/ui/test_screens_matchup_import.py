@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
 
 
-# --- Matchup import (#18) ------------------------------------------------------------
+# --- Matchup import ------------------------------------------------------------------
 
 
 def offer_buttons(app: AppTest) -> list[str]:

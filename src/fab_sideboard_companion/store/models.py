@@ -17,6 +17,9 @@ pair rows.
 Storage rules: enums are stored as their stable string values, card pitch as an
 int 0-4 (never NULL; ``Pitch.WHITE`` is 0), timestamps as UTC. The default
 loadout choice is JSON, ``None`` when there is none.
+
+Tables keep their default names (``deck``, ``deckversion``): an explicit
+``__tablename__`` fails pyrefly.
 """
 
 from collections import Counter
@@ -51,6 +54,7 @@ if TYPE_CHECKING:
 _PITCH_BOUNDS = f"BETWEEN {min(Pitch)} AND {max(Pitch)}"
 
 # Set before the tables below so every constraint gets a stable, explicit name.
+# Give a unique or check constraint a short name: the table name is prefixed.
 SQLModel.metadata.naming_convention = {
     "ix": "ix_%(column_0_label)s",
     "uq": "uq_%(table_name)s_%(constraint_name)s",
@@ -112,8 +116,10 @@ class Deck(SQLModel, table=True):
 
     Several decks may share a link. ``name`` is the tool's own deck name,
     ``fabrary_name`` the name Fabrary gave the deck (None when no import had
-    one). ``modified_at`` is the last saved change to the deck (the repo stamps
-    it; rule, tag and matchup edits do not).
+    one). ``modified_at`` is the last saved change to the deck: the deck writers
+    of ``repo`` and the writers of ``plans`` stamp it (``repo.touch_deck``),
+    except ``set_card_db_version``, ``plans.set_archived`` and the notice
+    writers.
 
     ``hero_name`` and ``hero_pitch`` are the hero's ``CardKey`` (see
     ``hero_key``). ``default_loadout_choice`` is the ``LoadoutChoice`` as
@@ -128,7 +134,8 @@ class Deck(SQLModel, table=True):
     The id is ``AUTOINCREMENT``: a deleted deck's id is never given again, so a
     kept id can't come to mean another deck (``newest_deck_id``). That holds
     only while every migration that recreates ``deck`` restores its
-    ``sqlite_sequence`` row (``store/CLAUDE.md``, migration ``0002``).
+    ``sqlite_sequence`` row (migration ``0002``). The primary key is inline and
+    unnamed (there is no ``pk_deck``).
     """
 
     __table_args__ = (
@@ -305,8 +312,9 @@ class RuleRow(SQLModel, table=True):
 
     The id is derived from the JSON (the repo writes both from one ``Rule``
     and checks they agree on load); scope and priority live only in the JSON.
-    Edit a rule by updating ``rule_json`` in place: a delete and re-insert
-    would cascade away its disabled-set and pair rows.
+    Edit a rule by updating ``rule_json`` in place: a delete and re-insert (or
+    ``INSERT OR REPLACE``) would cascade away its disabled-set and pair rows.
+    The column is TEXT, not ``sa.JSON``, so the JSON stays in its stable form.
     """
 
     id: str = Field(primary_key=True)
@@ -318,9 +326,12 @@ class MatchupRow(SQLModel, table=True):
     """One matchup: a plan against an opponent hero (pitchless, so its name).
 
     ``kind`` and ``variant_name`` tell a hero's plans apart (``0014``).
+    ``hero_name`` may instead be a target's key name (``domain.targets``):
+    renaming an opponent tag must move the matchups, rules, pending choices and
+    new card dismissals keyed by it.
 
     ``turn_order`` is None while unset. Notes are stored exactly as typed.
-    ``archived`` is set by the card data update (#33, migration ``0011``).
+    ``archived`` is set by the card data update (migration ``0011``).
     ``fabrary_name`` is the Fabrary matchup name it was imported from (None for
     a matchup made by hand; migration ``0006``).
     """

@@ -32,9 +32,9 @@ card data keeps its rules and is left out.
 and with it every general rule that applies to the hero only under the new tags.
 
 **Default keep** (``PreviewEntry.default_keep``): a pattern matchup whose
-covered copies differ from the new rule's count (surplus, owner decision on #38)
+covered copies differ from the new rule's count (surplus, owner decision)
 is always listed and starts on keeping, and so does a plan of a pattern hero
-without the swap (owner decision on #41).
+without the swap (owner decision).
 """
 
 import uuid

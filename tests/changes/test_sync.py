@@ -310,7 +310,7 @@ def test_open_deck_only_preselects(session: Session, db: CardDatabase) -> None:
 def test_link_match_with_another_hero_asks_for_a_new_deck(
     session: Session, db: CardDatabase
 ) -> None:
-    """A sync keeps a deck's hero (owner decision 2026-11-13): only "new deck"."""
+    """A sync keeps a deck's hero (owner decision): only "new deck"."""
     deck_id = make_deck(session, db, "Dori", link=LINK)
     make_gravy_deck(session, db, "Gravy")  # same hero as the export: not offered
     parsed = text_parsed(db, hero=GRAVY.name)
@@ -905,7 +905,7 @@ def test_rename_after_stage_is_not_stale(session: Session, db: CardDatabase) -> 
 
 
 def test_pdf_only_sync_keeps_the_format(session: Session, db: CardDatabase) -> None:
-    """The PDF has no format: the deck's is kept (owner 2026-11-13)."""
+    """The PDF has no format: the deck's is kept (owner decision)."""
     deck_id = make_deck(session, db, "My deck")
     update_deck(session, get_deck(session, deck_id), deck_format=Format.SAGE)
     session.commit()

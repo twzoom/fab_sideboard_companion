@@ -791,7 +791,7 @@ def test_fix_check_runs_the_rule_tag_swaps(cards: CardDatabase) -> None:
 
 
 def test_breaks_list_target_matchups(cards: CardDatabase) -> None:
-    """A general rule naming a target and a target's own rule (#134)."""
+    """A general rule naming a target and a target's own rule."""
     target = CardKey("@tag:aggro")
     named = one(swap(ins={S0: 1}), n=1)
     own = one(swap(ins={S0: 1}), n=2).replace(

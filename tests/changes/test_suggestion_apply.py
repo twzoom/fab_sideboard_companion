@@ -1,4 +1,4 @@
-"""Tests for applying a previewed rule suggestion to a stored deck (#38)."""
+"""Tests for applying a previewed rule suggestion to a stored deck."""
 
 import dataclasses
 import datetime as dt
@@ -145,7 +145,7 @@ def test_stale_preview_writes_nothing(
 def test_preview_of_a_deleted_matchup_writes_nothing(
     session: Session, db: CardDatabase, deck_id: int, gone: CardKey
 ) -> None:
-    """A matchup deleted after the preview leaves no hero rule behind (#110)."""
+    """A matchup deleted after the preview leaves no hero rule behind."""
     seen = shown(session, db, deck_id)
     deck = repo.get_deck(session, deck_id)
     plans.delete_matchup(session, deck, PlanKey(gone))
@@ -291,7 +291,7 @@ def test_kept_sibling_gets_the_rule_switched_off(
 def test_target_matchup_in_the_preview(
     session: Session, db: CardDatabase, deck_id: int, *, keep: bool
 ) -> None:
-    """A suggested general rule reaching a tag matchup is accepted or kept (#134)."""
+    """A suggested general rule reaching a tag matchup is accepted or kept."""
     deck = repo.get_deck(session, deck_id)
     target = CardKey("@tag:wide")
     plans.create_matchup(session, deck, Matchup(hero=target))

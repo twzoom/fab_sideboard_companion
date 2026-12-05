@@ -20,7 +20,7 @@ shield from general rules (spec "Resolution order" step 2), in two sides:
   swaps.
 * ``zones``, ``hands``, ``modular``: the equipment zones, the hands setup and
   the modular items that hero loadout actions name. A protected Modular item
-  does not protect the zone it lands in (owner decision 2026-11-20).
+  does not protect the zone it lands in (owner decision).
 """
 
 from dataclasses import dataclass

@@ -90,7 +90,7 @@ class DeckSummary:
     modified: str
     """When the deck changed, as the picker shows it (``views.format_modified``)."""
     review_pending: bool = False
-    """The deck has a staged sync waiting for its review (#30)."""
+    """The deck has a staged sync waiting for its review."""
 
     @property
     def caption(self) -> str:
@@ -280,7 +280,7 @@ class DeckView:
     problem: str | None = None
     """Set when the last version can't be read with the current card data."""
     review_pending: bool = False
-    """A staged sync waits for its review (#30); a second sync is refused at confirm."""
+    """A staged sync waits for its review; a second sync is refused at confirm."""
 
 
 @dataclass(frozen=True)
@@ -334,7 +334,7 @@ class ImportNotes:
     """Every card of the export, as the import log lists it."""
 
 
-# --- Matchup import (#18) -------------------------------------------------------
+# --- Matchup import -------------------------------------------------------------
 
 
 @dataclass(frozen=True)

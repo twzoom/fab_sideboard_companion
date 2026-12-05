@@ -1,4 +1,4 @@
-"""The deck page's Tags tab (#19): card tags and rankings. Every edit saves at once."""
+"""The deck page's Tags tab: card tags and rankings. Every edit saves at once."""
 
 from typing import TYPE_CHECKING
 
@@ -273,6 +273,8 @@ def _opp_add(deck_id: int) -> None:
 
 
 def _opp_rename_form(deck_id: int, tag: str) -> None:
+    # No opponent key prefix may start another, or a tag's key could collide
+    # (a tag "input_x").
     with st.form(f"opp_rnform_{tag}", border=False):
         st.text_input("New name", key=f"opp_rnin_{tag}")
         save_col, cancel_col, _ = st.columns([1, 1, 6])

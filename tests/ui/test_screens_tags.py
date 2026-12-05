@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from streamlit.testing.v1 import AppTest
 
 
-# --- Tags tab (#19) -----------------------------------------------------------------
+# --- Tags tab -----------------------------------------------------------------------
 
 HALA = CardKey("Hala Goldenhelm")
 
@@ -267,7 +267,7 @@ def test_switching_decks_drops_tag_widget_state(
     assert first != second
 
 
-# --- Built-in turn tags (#35) --------------------------------------------------------
+# --- Built-in turn tags --------------------------------------------------------------
 
 
 def test_builtin_turn_tags_listed(

@@ -564,7 +564,10 @@ def markdown_values(app: AppTest) -> list[str]:
 
 
 def pitch_swap() -> tuple[list[CardKey], list[CardKey]]:
-    """Return a swap that shifts the pitch curve (one warning)."""
+    """Return a swap that shifts the pitch curve (one warning).
+
+    On the clean deck an add-only swap gives the fat-deck warning instead.
+    """
     return [FILLERS[0]], [SIDE_FILLERS[1]]
 
 

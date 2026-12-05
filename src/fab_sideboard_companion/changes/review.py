@@ -7,7 +7,7 @@ loadout pick open (``answer_pick``), is stored as a pending review (``Pending``)
 staged change as JSON (``PendingStage``) plus the user's choices in their own
 rows (``store/pending.py``). Until ``review_apply.apply_review`` approves it,
 nothing of the deck changes: matchups and the PDF keep using the last approved
-version, and the deck is shown as "review pending" (#30).
+version, and the deck is shown as "review pending".
 
 ``open_review`` recomputes everything from the stored stage each time (store
 intent, compute results): the old state (the stored deck), the new one (with the
@@ -20,6 +20,9 @@ A card data update leaves a pending review in place; ``open_review`` then
 re-stages it against the new card data (``PendingUnreadableError`` when the
 stage's cards no longer fit: discard it with ``discard_pending``). Any other
 change to the deck since the stage makes it stale (``StaleSyncError``).
+
+The imports run ``sync_confirm`` -> ``review`` -> ``review_apply``. Stored
+choices and fixes are opaque to ``store``.
 
 ``PendingStage`` holds card and deck-fact text only; the importer warnings it
 keeps are card and line text, never a decklist registration pdf's page 1.
@@ -146,6 +149,8 @@ class PendingStage(_Stored):
     ``cards`` is the final decklist (the user's corrected split included),
     ``loadout_choice`` the final default loadout choice and ``modular_zones``
     the final modular slots (``None`` keeps the stored ones). Everything else of a ``StagedChange`` is rebuilt on opening.
+    Stored rows of this shape exist: ``tests/changes/test_stored_reviews.py``
+    pins it.
     """
 
     before: StoredBefore
@@ -386,7 +391,10 @@ def answer_pick(
 
 
 def cause_ref(cause: Cause) -> str:
-    """Return the stable text naming ``cause`` (a stored choice's key)."""
+    """Return the stable text naming ``cause`` (a stored choice's key).
+
+    Changing the text orphans stored choices.
+    """
     parts = [cause.kind.value, "-" if cause.key is None else str(cause.key)]
     parts += [f"{d.key}:{d.zone.value}{d.delta:+d}" for d in cause.deltas]
     change = cause.loadout_choice
@@ -441,7 +449,7 @@ def with_fixes(
     """Apply the stored fixes that still match a break, one at a time.
 
     After each fix both states get the rewritten rule and ``analyze`` and
-    ``find_breaks`` run again (``changes/CLAUDE.md``), so the next break is the
+    ``find_breaks`` run again (``changes.breaks``), so the next break is the
     real one. Breaks are taken in report order; a stored fix matches by (rule
     id, card, fix kind, replacement) and is ignored without a match.
     """
@@ -555,7 +563,7 @@ def _inputs(
         msg = "A new deck has no old state"
         raise ValueError(msg)
     stored = load_inputs(session, before.deck_id, database)
-    # Archived matchups (#33) are nobody's: not reviewed, not rewritten.
+    # Archived matchups are nobody's: not reviewed, not rewritten.
     old = replace(stored, matchups=tuple(m for m in stored.matchups if not m.archived))
     chosen = answers.loadout_choice
     if chosen is None:

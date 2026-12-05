@@ -15,8 +15,7 @@ The pages are untrusted data: only their text is read (``html.parser``, no
 script runs), and a missing heading, table or list raises ``PolicyPageError``
 naming the page and section, so a changed page fails loudly. The result is
 ``PolicyLists``: names as the pages spell them (curly apostrophes and typos
-included); ``cards/legality.py`` matches them to cards. See
-``docs/card_data.md``.
+included); ``cards/legality.py`` matches them to cards.
 """
 
 import re

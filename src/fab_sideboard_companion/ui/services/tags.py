@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.store.models import Deck
 
 
-# --- Tags (#19) ---------------------------------------------------------------
+# --- Tags ---------------------------------------------------------------------
 
 
 def tags_view(deck_id: int) -> tag_views.TagsView | None:

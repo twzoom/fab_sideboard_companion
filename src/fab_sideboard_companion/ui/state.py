@@ -2,7 +2,8 @@
 
 Only plain data lives here (deck ids, parsed exports, the choice, the stage,
 split edits, loadout picks), never ``Deck`` rows. Widget keys are listed too,
-so callbacks can set them before the widgets are drawn.
+so callbacks can set them before the widgets are drawn. A state key must not
+equal a widget key.
 """
 
 from dataclasses import dataclass
@@ -42,21 +43,25 @@ class Page(StrEnum):
     CHOICE = "choice"
     REVIEW = "review"
     MATCHUP_IMPORT = "matchup_import"
-    """The Fabrary matchup import screen of the open deck (#18)."""
+    """The Fabrary matchup import screen of the open deck."""
     MATCHUP = "matchup"
-    """The page of one matchup of the open deck (#20)."""
+    """The page of one matchup of the open deck."""
     PDF_EXPORT = "pdf_export"
-    """The PDF export page of the open deck (#23)."""
+    """The PDF export page of the open deck."""
     CHANGE_REVIEW = "change_review"
-    """The pending change review of the open deck (#30)."""
+    """The pending change review of the open deck."""
     HERO_NICKNAMES = "hero_nicknames"
-    """The app-wide "Hero nicknames" page (#96)."""
+    """The app-wide "Hero nicknames" page."""
     SUGGESTION = "suggestion"
-    """The preview of one rule suggestion of the open deck (#38)."""
+    """The preview of one rule suggestion of the open deck."""
 
 
 class Flash(StrEnum):
-    """How a one-render message is shown."""
+    """How a one-render message is shown.
+
+    A run that then reruns uses ``TOAST``: its own ``st.toast`` is lost in
+    ``AppTest``.
+    """
 
     SUCCESS = "success"
     INFO = "info"
@@ -67,7 +72,7 @@ class Flash(StrEnum):
 
 
 FADE_SECONDS = 10
-"""How long a ``Flash.FADING`` toast stays (owner, #97)."""
+"""How long a ``Flash.FADING`` toast stays (owner decision)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +147,7 @@ RULE_WIDGET_PREFIX = "redit_"
 OPEN_MATCHUP = "open_matchup"
 """The plan (``PlanKey``) of the open matchup page."""
 MATCHUP_PAGE_PREFIX = "mu_"
+"""Prefix of the matchup page's widget keys (dropped with the page)."""
 MATCHUP_FILTER = "mlist_filter"
 _IMPORT_PICKS = ("heroes", "plan", "name", "use", "target")
 USE_HEROES = "heroes"
@@ -157,7 +163,6 @@ MATCHUP_DELETE = "mu_delete_open"
 """Set while the matchup page's delete dialog is open (a ``mu_`` key)."""
 MATCHUP_ERROR_KEY = "mu_error"
 """A refused write of the matchup page, shown once."""
-"""Prefix of the matchup page's widget keys (dropped with the page)."""
 PDF_PAGE_PREFIX = "pdf_"
 """Prefix of the export page's widget and state keys (dropped with the page)."""
 PDF_RESULT = "pdf_result"
@@ -175,13 +180,13 @@ SUGGESTION_PREFIX = "sg_"
 SUGGESTION_OPENED = "sg_opened"
 """The previewed suggestion (``OpenSuggestion``)."""
 SUGGESTION_SHOWN = "sg_shown"
-"""The preview drawn last (what Apply sends)."""
+"""The preview drawn last. Apply sends it, so a deck changed since is stale."""
 SUGGESTION_NAME = "sg_shown_name"
 """The typed tag name of the preview drawn last."""
 SUGGESTION_ERROR = "sg_error"
 """A refused apply's message, shown once."""
 SUGGESTIONS_DISMISSED = "dismissed_suggestions"
-"""Dismissed suggestions per deck id, for this session only (owner, #38)."""
+"""Dismissed suggestions per deck id, for this session only (owner decision)."""
 SUGGESTION_OFFER = "suggestion_offer"
 """The id of the deck whose "rule suggestions found" box shows."""
 SUGGESTIONS_EXPANDED = "suggestions_expanded"
@@ -739,7 +744,7 @@ def drop_import_notes() -> None:
 
 
 def dots_on() -> bool:
-    """Return whether pitch shows as colored dots (the setting of this run)."""
+    """Return whether pitch shows as colored dots (this run's, not the DB's)."""
     return get(PITCH_DISPLAY) is PitchDisplay.DOTS
 
 

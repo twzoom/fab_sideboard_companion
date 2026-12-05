@@ -148,7 +148,7 @@ def test_setting_of_a_deck_deleted_elsewhere(
     prefix: str,
     value: TurnOrder | PdfSplitMode,
 ) -> None:
-    """Changing a Deck setting after another tab deleted the deck: no crash (#107)."""
+    """Changing a Deck setting after another tab deleted the deck: no crash."""
     deck_id = saved_deck(text_export())
     app = open_deck(deck_id)
     services.delete_deck(deck_id)

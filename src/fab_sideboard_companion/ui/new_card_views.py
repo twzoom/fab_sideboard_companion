@@ -1,4 +1,4 @@
-"""Pure view builders of the new sideboard card suggestions (#130); no Streamlit.
+"""Pure view builders of the new sideboard card suggestions; no Streamlit.
 
 ``reason`` texts are plain: the screen escapes them (``markup.label`` in
 captions, ``markup.plain`` in alerts).

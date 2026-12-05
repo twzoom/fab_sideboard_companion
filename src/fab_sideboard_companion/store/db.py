@@ -126,7 +126,10 @@ def get_engine(path: str | Path | None = None) -> Engine:
 
 
 def dispose_engines() -> None:
-    """Close the connections of every cached engine and forget them."""
+    """Close the connections of every cached engine and forget them.
+
+    Needed before deleting or replacing a database file on Windows.
+    """
     for engine in _ENGINES.values():
         engine.dispose()
     _ENGINES.clear()
@@ -258,7 +261,10 @@ def _check_versioned(current: str | None, db_path: Path) -> None:
 
 
 def _reason(error: BaseException) -> str:
-    """Return a one-line summary: the error type and its message's first line."""
+    """Return a one-line summary: the error type and its message's first line.
+
+    A ``DBAPIError`` is summarized by its ``orig``.
+    """
     cause = error
     if isinstance(error, DBAPIError) and error.orig is not None:
         cause = error.orig

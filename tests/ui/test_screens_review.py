@@ -65,7 +65,7 @@ def test_no_changes_review_has_no_loadout(
     assert app.success[0].value.startswith("Synced Test deck: no new version")
 
 
-# --- Review: Deck settings, split mode, Import log (#63) -------------------------------
+# --- Review: Deck settings, split mode, Import log -------------------------------------
 
 SPLIT_RADIO = "review_split_mode"
 

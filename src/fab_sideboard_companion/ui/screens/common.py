@@ -89,6 +89,7 @@ def alert(kind: str, body: str) -> None:
     """Show escaped Markdown ``body`` with ``st.error``/``warning``/``info``.
 
     Alerts can't hold HTML, and messages keep their pitch words with the dots
-    setting on too (owner decision 2026-11-14), so ``body`` never has dots.
+    setting on too (owner decision), so ``body`` never has dots:
+    card names in it come from ``names_text``, never ``card_md``.
     """
     getattr(st, kind)(body)

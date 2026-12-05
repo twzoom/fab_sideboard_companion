@@ -1,13 +1,11 @@
-"""Keywords from the bold terms of a card's text (owner decision 2026-11-15).
+"""Keywords from the bold terms of a card's text (owner decision).
 
 The card vault's textbox marks keywords in bold (``**Go again**``). Every bold
 term that is a known keyword counts, also one the card gives to other cards
 (``target attack gets **go again**``). Known keywords are:
 
-* the vocabulary ``KEYWORDS`` (slugs; seeded from the community data set's
-  ``card_keywords`` v8.2.0 plus keyword-like bold terms of the vault data);
-  a keyword in ``NUMBERED_KEYWORDS`` also takes a number or ``X``
-  (``ward-10``, ``arcane-barrier-x``) and keeps it;
+* the vocabulary ``KEYWORDS`` (slugs); a keyword in ``NUMBERED_KEYWORDS`` also
+  takes a number or ``X`` (``ward-10``, ``arcane-barrier-x``) and keeps it;
 * ``<moniker> Specialization`` (``dromai-or-fai-specialization``);
 * ``Essence of <supertypes>`` (``essence-of-earth-ice-and-lightning``; commas
   dropped).
@@ -17,7 +15,7 @@ Compounds split: ``Legendary Viserai Specialization`` gives ``legendary`` and
 and ``watery-grave`` (``COMPOUND_KEYWORDS``). Ability labels (``Action``, ``Once per Turn
 Instant``, ...), the ``Attack`` effect, inflected forms (``boosted``) and type
 words are not keywords: they are listed in ``NON_KEYWORDS`` after review. A
-bold term in neither list is an unreviewed keyword (owner decision 2026-12-01):
+bold term in neither list is an unreviewed keyword (owner decision):
 it counts until the owner decides, and ``cards/review.py`` lists it after a
 fetch.
 """
@@ -28,7 +26,6 @@ from fab_sideboard_companion.domain.cards import SUPERTYPES, to_slug
 
 KEYWORDS = frozenset(
     {
-        # community v8.2.0 card_keywords (labels and Essence pieces left out)
         "ambush", "amp", "arcane-barrier", "arcane-shelter", "awaken", "battleworn",
         "beat-chest", "blade-break", "blood-debt", "boost", "channel-earth",
         "channel-ice", "channel-lightning", "charge", "clash", "cloaked", "combo",
@@ -47,7 +44,6 @@ KEYWORDS = frozenset(
         "surge", "suspense", "temper", "the-crowd-boos", "the-crowd-cheers",
         "tower", "transcend", "transform", "unity", "universal", "unlimited",
         "wager", "ward", "watery-grave",
-        # added from the vault data (2026-11-15, newer sets)
         "binds", "cure", "decay", "incarnate",
         "return-to-the-brood", "shadow-resist", "traverse", "unfreeze", "unique",
         "usurp", "veil",
@@ -83,7 +79,7 @@ NON_KEYWORDS = frozenset(
 """Bold terms reviewed as not keywords (see the module docstring)."""
 
 COMPOUND_KEYWORDS = {"legend-of-the-watery-grave": ("legendary", "watery-grave")}
-"""Bold terms that stand for several keywords (as the community data read them)."""
+"""Bold terms that stand for several keywords."""
 
 _BOLD = re.compile(r"\*\*(.*?)\*\*", re.DOTALL)
 _REMINDER = re.compile(r"_\(.*?\)_", re.DOTALL)

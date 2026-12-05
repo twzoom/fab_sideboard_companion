@@ -1,4 +1,4 @@
-"""Tests for matchup targets: classes, talents and opponent tags (#134)."""
+"""Tests for matchup targets: classes, talents and opponent tags."""
 
 import pytest
 

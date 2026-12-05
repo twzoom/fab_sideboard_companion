@@ -1,4 +1,4 @@
-"""The "new class/tag matchup" dialog (#134): Matchups tab.
+"""The "new class/tag matchup" dialog: Matchups tab.
 
 Keys start with ``tgt_`` (``state.TARGET_WIDGET_PREFIX``): ``tgt_target``,
 ``tgt_create``, ``tgt_cancel``. Closing the dialog (``state.close_target``)

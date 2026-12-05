@@ -1,4 +1,4 @@
-"""Tests for the stored new sideboard cards and their dismissals (#130)."""
+"""Tests for the stored new sideboard cards and their dismissals."""
 
 from typing import TYPE_CHECKING
 

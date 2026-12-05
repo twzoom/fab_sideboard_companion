@@ -1,4 +1,4 @@
-"""Sync staging (M1-M4): build what a sync would change; save nothing.
+"""Sync staging: build what a sync would change; save nothing.
 
 The flow: ``parse_exports``/``parse_inputs`` (``ImportFailedError`` on bad
 input) -> ``pick_target`` -> when it returns a ``DeckChoice``, the user picks
@@ -17,7 +17,7 @@ never ``Deck`` rows: ``SyncTarget``, ``DeckChoice`` and the staged types.
 plain ``StagedChange``s. ``StagedSync`` adds what only a fresh sync of exports
 has; only ``stage_sync`` builds one, and only it can create a deck.
 
-Rules (spec "Deck import & sync", owner decisions 2026-11-13):
+Rules (spec "Deck import & sync", owner decisions):
 
 * **Split**: a card-list-txt-only sync carries the last approved split over; a sync
   with a PDF follows the deck's ``pdf_split_mode``: ``INFER`` infers it again
@@ -234,7 +234,8 @@ class StagedChange:
     with. ``left_out`` are the stored cards ``previous`` lacks because the card
     data can't read them: the change drops them.
     ``export`` is what an export brought; ``None`` means nothing did: a deck
-    page edit, also one reloaded from a pending review.
+    page edit, also one reloaded from a pending review. Never give an edit
+    placeholder export facts.
     """
 
     before: DeckState | None
@@ -562,7 +563,11 @@ def stage_sync(
 def _deck_format(
     parsed: ParsedExports, before: DeckState | None, chosen: Format | None
 ) -> Format:
-    """Return the format of the deck after the sync (see ``stage_sync``)."""
+    """Return the format of the deck after the sync (see ``stage_sync``).
+
+    An existing deck keeps its format also when its hero is no longer legal
+    in it.
+    """
     if parsed.text is not None:
         return parsed.text.format
     if before is not None:

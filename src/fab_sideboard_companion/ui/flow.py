@@ -203,7 +203,7 @@ def _confirmed(staged: StagedSync, result: Confirmed) -> None:
     """Open the confirmed deck with a one-time message.
 
     A new deck gets the "About this import" box and, from exports with a PDF
-    that has matchups, the matchup import offer (Board A); both are set after
+    that has matchups, the matchup import offer; both are set after
     the deck is opened (``drop_flow``).
     """
     parsed = state.parsed()
@@ -227,7 +227,7 @@ def _confirmed(staged: StagedSync, result: Confirmed) -> None:
         state.put(state.MATCHUP_OFFER, (result.deck_id, parsed))
 
 
-# --- Deck page edits and open loadout picks (#127) ------------------------------
+# --- Deck page edits and open loadout picks -------------------------------------
 
 
 def save_edit(staged: StagedChange, answer: LoadoutAnswer) -> None:
@@ -265,7 +265,7 @@ def save_pick(deck_id: int, staged: StagedChange, answer: LoadoutAnswer) -> None
     state.flash(Flash.SUCCESS, message)
 
 
-# --- Change review (#30) -------------------------------------------------------
+# --- Change review -------------------------------------------------------------
 
 
 def apply_change_review(deck_id: int) -> None:
@@ -301,7 +301,7 @@ def cancel() -> None:
     state.go(Page.HOME)
 
 
-# --- Matchup import (#18) -------------------------------------------------------
+# --- Matchup import -------------------------------------------------------------
 
 
 def _matchup_failed(reason: str, problems: tuple[str, ...] = ()) -> None:

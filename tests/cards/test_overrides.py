@@ -334,7 +334,7 @@ def _no_lists() -> LegalityData:
 
 
 def test_override_wins_over_never_legal_rules() -> None:
-    """The code's exceptions (#94) give way to the local override file."""
+    """The code's exceptions give way to the local override file."""
     hero = replace(
         _facts("h", "Fighter"),
         hero=True,

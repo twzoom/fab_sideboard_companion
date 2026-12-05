@@ -155,7 +155,7 @@ class Card(BaseModel):
     defense are ``None`` when the card has none or a variable value.
 
     ``living_legend`` is True for a hero that is a Living Legend in CC (retired
-    from play; M5 auto-archives its matchups). Only heroes carry it: their
+    from play; its matchups are archived automatically). Only heroes carry it: their
     signature weapons (e.g. ``Nebula Blade``) are just not CC legal. It does
     not change ``legality``, which already excludes Living Legends.
 
@@ -178,10 +178,10 @@ class Card(BaseModel):
 
     ``release_date`` is the earliest release date of the products the card is
     printed in (pre-release products only when there is nothing else); a card
-    is legal before it (owner decision 2026-11-15), and deck validation warns
+    is legal before it (owner decision), and deck validation warns
     while it is unreleased (``released_by``). ``None`` means no product of the
     card has a known date: the card counts as unreleased, with the date
-    unknown (owner decision 2026-11-17).
+    unknown (owner decision).
 
     The model is frozen but not hashable (it holds dicts): use ``key`` for
     identity.

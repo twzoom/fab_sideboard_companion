@@ -162,7 +162,7 @@ def test_bad_text_fails_with_the_line(library: services.core.Library) -> None:
 def test_dropped_dot_style_pdf_parses(
     monkeypatch: pytest.MonkeyPatch, engine: Engine, pdf_card_db: CardDatabase
 ) -> None:
-    """A PDF with pitch dots reads like one with color words (M1 check)."""
+    """A PDF with pitch dots reads like one with color words."""
     found = services.core.Library(engine, pdf_card_db)
     monkeypatch.setattr(services.core, "library", lambda: found)
     data = (FABRARY / "cindra_dots.pdf").read_bytes()
@@ -177,7 +177,7 @@ def test_dropped_dot_style_pdf_parses(
 def test_dropped_pdf_with_name_images_parses(
     monkeypatch: pytest.MonkeyPatch, engine: Engine, pdf_card_db: CardDatabase
 ) -> None:
-    """Names the PDF prints as images are read with OCR (M1 check)."""
+    """Names the PDF prints as images are read with OCR."""
     found = services.core.Library(engine, pdf_card_db)
     monkeypatch.setattr(services.core, "library", lambda: found)
     data = (FABRARY / "name_images.pdf").read_bytes()
@@ -187,7 +187,7 @@ def test_dropped_pdf_with_name_images_parses(
     assert staged.decklist.main[CardKey("Riches of Trōpal-Dhani", Pitch.YELLOW)] == 1
 
 
-# --- Matchup import (#18) -------------------------------------------------------
+# --- Matchup import -------------------------------------------------------------
 
 
 def test_matchup_import_through_the_services(

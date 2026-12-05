@@ -1,4 +1,4 @@
-"""The Fabrary matchup import screen (#18, Board C) and its error box (Board B).
+"""The Fabrary matchup import screen and its error box.
 
 Drawing only: the stage, the picks and the Import state come from
 ``ui/flow.py``, ``ui/services/`` and ``ui/views.py``.

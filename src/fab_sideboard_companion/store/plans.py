@@ -18,7 +18,7 @@ unit of work inserts before it deletes, so a delete and re-add of the same
 unique row in one flush would fail.
 
 Every writer stamps the deck's ``modified_at`` (``repo.touch_deck``), except
-``set_archived`` and the notice writers (#33).
+``set_archived`` and the notice writers.
 """
 
 from typing import TYPE_CHECKING
@@ -139,7 +139,8 @@ def save_tags(session: Session, deck: Deck, tags: DeckTags) -> None:
     """Replace everything ``load_tags`` returns for the deck with ``tags``; flush.
 
     Rankings are stored in their order. Statistic entries that are role tags no
-    longer in use are dropped (``domain.tag_stats.prune_stats``).
+    longer in use are dropped (``domain.tag_stats.prune_stats``); inferred tags
+    and ``core`` stay.
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
@@ -519,7 +520,7 @@ def _write_matchup(
 
 
 def create_matchup(session: Session, deck: Deck, matchup: Matchup) -> None:
-    """Add ``matchup`` to the deck; flush.
+    """Add ``matchup`` to the deck; flush. The hero's suggestion notice goes.
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
@@ -762,7 +763,7 @@ def set_archived(
     session.flush()
 
 
-# --- Matchup notices (#33) ----------------------------------------------------
+# --- Matchup notices ----------------------------------------------------------
 
 
 def add_notices(

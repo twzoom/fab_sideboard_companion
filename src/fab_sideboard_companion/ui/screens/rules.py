@@ -1,4 +1,4 @@
-"""The deck page's Rules tab (#19): the general rules list, the editor, delete."""
+"""The deck page's Rules tab: the general rules list, the editor, delete."""
 
 from contextlib import suppress
 from dataclasses import replace
@@ -40,7 +40,10 @@ _LIST_CAPTION = (
 
 
 def _key(editor: rv.EditorState, *parts: object) -> str:
-    """Return a widget key of this editor (counter and rule id keep rules apart)."""
+    """Return a widget key of this editor (counter and rule id keep rules apart).
+
+    Key an action's or swap row's widgets by its ``uid``, never its position.
+    """
     head = f"{state.RULE_WIDGET_PREFIX}{editor.counter}_{editor.rule_id or 'new'}"
     return "_".join([head, *map(str, parts)])
 
@@ -446,7 +449,7 @@ def _tag_swap_fields(
 def _fields(
     editor: rv.EditorState, action: rv.ActionDraft, options: rv.EditorOptions
 ) -> None:
-    """Draw the fields of one action kind (Board G)."""
+    """Draw the fields of one action kind."""
     prefix = f"a{action.uid}_"
     match action:
         case rv.ConcreteSwapDraft():

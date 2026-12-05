@@ -1,4 +1,4 @@
-"""Tests for copying a deck's plan into a new deck (#35)."""
+"""Tests for copying a deck's plan into a new deck."""
 
 from typing import TYPE_CHECKING
 

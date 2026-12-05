@@ -51,23 +51,4 @@ Selected tests:
 The tests line names the changed source files (Python, templates, migrations) that selected no test (`no tests for:
 ...`): pick tests for those by hand. This is not a failure.
 
-A `--full` run took 134 s on the machine below (2026-11-28, 3281 tests), within the Bash tool's 10-minute limit.
-
-## pytest-xdist trial (issue #85, 2026-11-28)
-
-Machine: Windows 11, Intel i7-8700K (6 cores, 12 logical CPUs), 32 GB RAM. 3259 tests (3258 passed, 1 skipped:
-no symlinks on this system), card data installed, `FAB_REQUIRE_CARD_DATA=1`. Times are wall clock.
-
-| Run                          | Workers | Time          |
-|------------------------------|---------|---------------|
-| Serial                       | none    | 360 s         |
-| `-n auto`, first run         | 12      | 125 s         |
-| `-n 6`                       | 6       | 126 s         |
-| `-n 4`                       | 4       | 195 s         |
-| `-n auto`, 5 runs in a row   | 12      | 123 to 146 s  |
-
-- **Worker count:** `-n auto` (12 here); no fixed count was measurably faster.
-- **Conflicts found:** none (8 green parallel runs): each test has its own `tmp_path`; `project_tmp` names are unique.
-- **Decision:** adopted: about a third of the serial time.
-
-The slowest tests are the PDF rendering ones (`tests/pdf/`); each takes longer when all workers are busy.
+The slowest tests are the PDF rendering ones (`tests/pdf/`).

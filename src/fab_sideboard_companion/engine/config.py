@@ -3,7 +3,7 @@
 ``Configuration`` is what resolution produces and the actions in
 ``engine/actions.py`` change: the match deck (card-key counts), the
 ``Loadout`` and the ``FlagSet`` raised so far. It is an immutable value,
-hashable and equal by value (M5 compares resolutions); every function here and
+hashable and equal by value (change handling compares resolutions); every function here and
 in the action modules returns a new one.
 
 * ``default_config(decklist, derived)``: the starting configuration. A deck

@@ -1,4 +1,4 @@
-"""Tests for a new deck that copies the plan of a saved deck (#35)."""
+"""Tests for a new deck that copies the plan of a saved deck."""
 
 from datetime import date
 from typing import TYPE_CHECKING

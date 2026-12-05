@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from streamlit.testing.v1.element_tree import Multiselect
 
 
-# --- Rules tab (#19) ----------------------------------------------------------------
+# --- Rules tab ----------------------------------------------------------------------
 
 
 def rule_multi(app: AppTest, suffix: str) -> Multiselect:

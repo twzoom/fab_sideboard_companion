@@ -145,7 +145,7 @@ def test_legal_heroes_sage(card_db: CardDatabase) -> None:
 
 
 def test_pit_fighter_is_no_legal_hero(card_db: CardDatabase) -> None:
-    """Issue #94: a Pit-Fighter hero is legal in no format."""
+    """A Pit-Fighter hero is legal in no format."""
     bolfar = card_db.get(CardKey("Bolfar, Bear Hands"))
     for fmt in Format:
         assert not bolfar.legality[fmt], fmt

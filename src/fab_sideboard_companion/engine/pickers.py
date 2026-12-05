@@ -2,7 +2,7 @@
 
 Both are pure functions over a ``TagRanking`` (best card first), the available
 copies and a ``protected`` set of card keys that are never picked (building the
-set is the resolver's job, #15). They return a ``Pick``: the picked keys in
+set is the resolver's job). They return a ``Pick``: the picked keys in
 pick order (a card repeats once per copy) and the shortfall, the number of
 copies asked for that could not be found.
 

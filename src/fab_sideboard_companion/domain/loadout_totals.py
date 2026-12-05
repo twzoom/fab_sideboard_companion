@@ -2,7 +2,7 @@
 
 ``loadout_total`` adds a card's numbered keywords (``spellvoid-2``) and resolves
 its X where the loadout decides it; any other X stays an X, and a keyword a card
-has only under a condition counts in full (owner 2026-11-26). A few cards need
+has only under a condition counts in full (owner decision). A few cards need
 an entry in a small table, keyed by (exact card name, keyword slug), with the
 phrase of the card text it is based on (the slow tests in
 ``tests/domain/test_loadout_totals.py`` check the phrases against the

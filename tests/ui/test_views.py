@@ -230,7 +230,7 @@ def overflowing(db: CardDatabase) -> DeckList:
     )
 
 
-# --- Split differences (#127) -----------------------------------------------------
+# --- Split differences ------------------------------------------------------------
 
 
 def test_split_differences_list_only_cards_placed_apart(db: CardDatabase) -> None:
@@ -819,7 +819,7 @@ def test_option_label_marks_link_matches_and_shows_time() -> None:
     )
 
 
-# --- Matchup import (#18) -------------------------------------------------------
+# --- Matchup import -------------------------------------------------------------
 
 
 def staged_import(

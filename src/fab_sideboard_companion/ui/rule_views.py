@@ -5,7 +5,7 @@ values (a card picked or not, counts, booleans), converts to and from a
 general ``Rule`` (``draft_from_rule``, ``build_rule``) and says what is wrong
 in readable lines, never raw pydantic text. Every action and every card row of
 a concrete swap has a ``uid`` that never changes when things are moved or
-removed (plan 5 keys its widgets by it).
+removed (the screen keys its widgets by it).
 """
 
 from dataclasses import dataclass, replace
@@ -684,7 +684,7 @@ class CardOption:
 
 @dataclass(frozen=True)
 class EditorOptions:
-    """Every choice list of the editor (Board G), from the current decklist."""
+    """Every choice list of the editor, from the current decklist."""
 
     cut_cards: tuple[CardOption, ...]
     """Main-deck cards (concrete swap, cut side)."""

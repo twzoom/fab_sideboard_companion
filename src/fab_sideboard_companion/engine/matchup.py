@@ -19,7 +19,7 @@ Acknowledgments:
 * A stacking warning is quiet only when its ``RulePair`` is in the deck's pair
   set (``pair_acks``), whatever the matchup; a stacking fingerprint in
   ``acknowledged_fingerprints`` does nothing. Pairs of rules that no longer
-  exist are ignored (#17 cleans them up).
+  exist are ignored.
 * Info flags never block.
 
 A matchup whose own turn order differs from the one its opponent's built-in tag

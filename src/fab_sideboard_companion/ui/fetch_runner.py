@@ -1,6 +1,7 @@
 """Runs ``scripts/fetch_cards.py`` for the "Update card data" button.
 
-HTTP stays in ``scripts/``: the app only starts the checkout's script.
+HTTP stays in ``scripts/``: the app only starts the checkout's script, through
+``services.core.run_fetch``, which tests replace so that they never fetch.
 """
 
 import subprocess

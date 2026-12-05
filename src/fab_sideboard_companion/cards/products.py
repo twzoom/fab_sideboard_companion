@@ -124,7 +124,7 @@ def release_dates(
     change ``legality.json`` (nor the card data version). Products of every
     language count: English printings name a few non-English products
     (``... Archive Pack [JA]``). A wanted name the list gives no date for, or
-    doesn't list, maps to ``None`` (owner decision 2026-11-17: never a fetch
+    doesn't list, maps to ``None`` (owner decision: never a fetch
     failure; such cards count as unreleased).
 
     Raises:
@@ -151,7 +151,7 @@ def unlisted_products(
     """Return the ``wanted`` names the products list doesn't name at all, sorted.
 
     They get no release date like undated products, but the fetch reports
-    them and ``legality.json`` keeps them apart (owner decision 2026-11-17).
+    them and ``legality.json`` keeps them apart (owner decision).
     """
     listed = {product.product_name for product in products}
     return tuple(sorted(set(wanted) - listed))

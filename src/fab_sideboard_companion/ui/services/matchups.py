@@ -50,7 +50,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.store.models import Deck
 
 
-# --- Matchups (#20) -----------------------------------------------------------
+# --- Matchups -----------------------------------------------------------------
 
 
 def _found(session: Session, deck: Deck, plan: PlanKey) -> Matchup:

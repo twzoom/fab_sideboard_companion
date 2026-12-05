@@ -1,4 +1,4 @@
-"""The deck view (board 7) and the home page's empty states (board 2)."""
+"""The deck view and the home page's empty states."""
 
 import time
 from contextlib import suppress
@@ -125,7 +125,11 @@ def _stop_rename(deck_id: int) -> None:
 
 
 def _rename_form(view: DeckView) -> None:
-    """Replace the title with a text box; Enter or Save renames, Cancel keeps."""
+    """Replace the title with a text box; Enter or Save renames, Cancel keeps.
+
+    The box's key is popped on start, save and cancel, so a reopened box starts
+    from the stored name.
+    """
     with st.form(f"rename_form_{view.deck_id}", border=False):
         name = st.text_input(
             "Deck name",
@@ -197,7 +201,7 @@ def settings_dropped() -> DroppedFile | None:
 
 
 def _matchup_upload(deck_id: int) -> None:
-    """Draw "Import Fabrary matchups" (Board B): a dropped PDF is read at once."""
+    """Draw "Import Fabrary matchups": a dropped PDF is read at once."""
     st.markdown("**Import Fabrary matchups**")
     st.file_uploader(
         "Decklist registration pdf",
@@ -226,7 +230,7 @@ def _matchup_upload(deck_id: int) -> None:
 
 
 def _review_banner(*, pending: bool, pick: bool) -> None:
-    """Draw the pending change review's banner (#30)."""
+    """Draw the pending change review's banner."""
     if not pending:
         return
     with st.container(border=True):
@@ -273,7 +277,7 @@ def _import_notes(deck_id: int) -> None:
 
 
 def _offer(deck_id: int, *, needs_pick: bool) -> None:
-    """Draw the matchup import offer after a first import (Board A)."""
+    """Draw the matchup import offer after a first import."""
     parsed = state.matchup_offer(deck_id)
     if parsed is None or parsed.pdf is None:
         return
@@ -414,6 +418,8 @@ def draw_deck(deck_id: int) -> None:
     _import_notes(view.deck_id)
     _offer(view.deck_id, needs_pick=view.loadout_pick is not None)
     suggestions.draw_offer(view.deck_id)
+    # ``st.tabs`` runs every tab body: each tab's widgets have their own key
+    # prefix.
     deck_tab, tags_tab, rules_tab, matchups_tab = st.tabs(
         ["Deck", "Tags", "Rules", "Matchups"], key=state.DECK_TABS, on_change="rerun"
     )

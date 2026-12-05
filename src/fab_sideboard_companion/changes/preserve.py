@@ -24,6 +24,9 @@ Per matchup with at least one Preserve choice:
 
 A frozen rule that touches cards other rules touch can raise stacking
 Warnings; the matchup then needs attention until they are acknowledged.
+
+A format change can leave Preserve offered for a result over a restricted
+limit: the target holds those copies and keeps the restriction Errors.
 """
 
 from collections import Counter

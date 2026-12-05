@@ -1,4 +1,4 @@
-"""Tests for the new sideboard card services (#130)."""
+"""Tests for the new sideboard card services."""
 
 from typing import TYPE_CHECKING
 

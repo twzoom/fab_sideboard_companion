@@ -2,7 +2,7 @@
 
 ``validate_deck`` checks a whole decklist. The helpers
 (``legality_flags``, ``copy_limit``, ``copy_limit_flag``, ``restricted_flags``,
-``unreleased_flag``) are public so that matchup validation (#16) reuses the same
+``unreleased_flag``) are public so that matchup validation reuses the same
 checks and flag codes.
 
 Card-pool rules (Flesh and Blood Comprehensive Rules, rules.fabtcg.com):
@@ -24,8 +24,8 @@ Card-pool rules (Flesh and Blood Comprehensive Rules, rules.fabtcg.com):
 * 8.3.21a / 8.3.46a: Ephemeral and Incarnate cards can't be in the card-pool.
 * 8.3.6 Legendary: one copy; 8.3.40 Unlimited: any number of copies.
 * Restricted cards (Living Legend's list, ``Card.restricted``): one copy in
-  total per name, all colors together (owner decision 2026-11-27).
-* Unreleased cards (owner decision 2026-11-15): legal, but a warning names
+  total per name, all colors together (owner decision).
+* Unreleased cards (owner decision): legal, but a warning names
   them and their release dates until the day they are released.
 """
 
@@ -177,10 +177,10 @@ def unreleased_flag(
     """Return a warning naming the cards not released on ``today``, or None.
 
     ``today`` is the system date (callers pass it; tests pass a fixed one).
-    Unreleased cards are legal (owner decision 2026-11-15), so this is a
+    Unreleased cards are legal (owner decision), so this is a
     warning, and it goes away on the release date. A card without a known
     release date is unreleased and named with "release date unknown" (owner
-    decision 2026-11-17), after the dated ones. The condition is the cards
+    decision), after the dated ones. The condition is the cards
     with their release dates (``None`` when unknown), so an acknowledgment
     lasts until that set changes.
     """
@@ -368,7 +368,7 @@ def validate_deck(
     ``MENTOR_NEEDS_YOUNG_HERO``, ``NOT_IN_CARD_POOL``, ``HERO_RESTRICTION``)
     and cards (hero included) not released on ``today`` (``CARDS_UNRELEASED``
     warning). ``today`` is the system date; tests pass a fixed one. The
-    match-deck size is a matchup check (#16).
+    match-deck size is a matchup check.
 
     Raises:
         UnknownCardError: for a card that is not in ``db``.

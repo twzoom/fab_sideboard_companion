@@ -7,7 +7,7 @@ Run it with ``uv run python scripts/fetch_cards.py``. One run fetches:
   client User-Agent;
 * LSS's card legality policy and special use promos pages on fabtcg.com, with
   a browser User-Agent (fabtcg.com answers 403 to plain clients; owner
-  decision 2026-11-15);
+  decision);
 * the vault's products list (release dates), page by page, one request per
   second, with a plain client User-Agent. With the products cache of an earlier
   run (``data/cards/products.json``) only the pages of the products changed

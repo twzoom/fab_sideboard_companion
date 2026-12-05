@@ -3,7 +3,7 @@
 ``templates/sheet.html.j2`` holds the layout and its CSS: the matchup blocks
 flow through the page's columns and each is kept together unless it is longer
 than a whole column. Such a long matchup fills the rest of its column and goes
-on in the next (owner's mockup). WeasyPrint's ``break-inside: avoid`` would
+on in the next (owner decision). WeasyPrint's ``break-inside: avoid`` would
 move it to the next column first, so a first layout (``long_matchups``) finds
 the long ones and only they are rendered without that rule. Only the body text
 has a size in points; everything else but the footer is relative to it, so it

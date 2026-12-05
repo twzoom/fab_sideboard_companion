@@ -1,4 +1,4 @@
-"""Copy one deck's sideboard plan into a new deck (a fork, #35).
+"""Copy one deck's sideboard plan into a new deck (a fork).
 
 Copies the deck's tags (role, core, rankings, opponent), statistic tags, rules
 with their order, matchups and stacking pair acknowledgments, and the turn-order

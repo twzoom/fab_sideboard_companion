@@ -96,9 +96,6 @@ def paste_text(app: AppTest, text: str) -> AppTest:
     return click(fill_box(app, pasted(text)), "Import")
 
 
-# --- Import, sync, delete (pinned card data) ----------------------------------------
-
-
 def can_save(app: AppTest) -> bool:
     return has_key(app, "deck_edit_save") and not by_key(app, "deck_edit_save").disabled
 
@@ -129,9 +126,6 @@ def answer_loadout(app: AppTest) -> AppTest:
 def pick_loadout(app: AppTest) -> AppTest:
     """Answer the open deck's loadout pick on the Deck tab and save."""
     return click_key(answer_loadout(app), "deck_edit_save")
-
-
-# --- Fast app tests on the sample card data ------------------------------------------
 
 
 def paste(app: AppTest, text: str) -> AppTest:
@@ -179,8 +173,6 @@ def _share_link(deck_id: int, day: int) -> None:
         deck.modified_at = datetime(2026, 2, day, 12, 0, tzinfo=UTC)
         session.commit()
 
-
-# --- The Default loadout section (#62) ------------------------------------------------
 
 LANTERN = CardKey("Arcane Lantern")
 
@@ -262,8 +254,6 @@ def sink(app: AppTest, action: str) -> str:
     return f"split_{action}_{SINK_RED}"
 
 
-# --- Review: Deck settings, split mode, Import log (#63) -------------------------------
-
 PDF_SHEET = [
     (1, "Talishar, the Lost Prince", SheetColumn.EQUIPMENT),
     (3, "Sink Below", SheetColumn.WHITE_OR_RED),
@@ -316,14 +306,9 @@ def subheaders(app: AppTest) -> list[str]:
     return [s.value for s in app.subheader]
 
 
-# --- The format of a registration-pdf-only new deck (#40) ---------------------------
-
-
 def button(app: AppTest, text: str) -> Button:
     return next(b for b in app.main.button if b.label == text)
 
-
-# --- Matchup import (#18) ------------------------------------------------------------
 
 BLOOD_YELLOW = CardKey("Blood on Her Hands", Pitch.YELLOW)
 
@@ -439,8 +424,6 @@ def matchup_names(deck_id: int) -> list[str]:
         return sorted(m.fabrary_name or "" for m in plans.list_matchups(session, deck))
 
 
-# --- Tags tab (#19) -----------------------------------------------------------------
-
 GRAVY_NAME = "Gravy Bones, Shipwrecked Looter"
 
 
@@ -455,9 +438,6 @@ def add_opp_tag(app: AppTest, name: str, heroes: list[str]) -> AppTest:
     app.text_input(key="opp_new_name").set_value(name)
     app.multiselect(key="opp_new_heroes").set_value(heroes)
     return click(app, "Add tag")
-
-
-# --- Rules tab (#19) ----------------------------------------------------------------
 
 
 def draft_rule(
@@ -511,9 +491,6 @@ def add_rule_action(app: AppTest, kind: str) -> AppTest:
     return press(app, "Add action")
 
 
-# --- Matchups tab and matchup page (#20) -----------------------------------------------
-
-
 def saved_clean_deck(
     clean_db: CardDatabase, name: str = "Gravy", deck_format: Format = Format.CC
 ) -> int:
@@ -537,9 +514,6 @@ def saved_clean_deck(
         session.commit()
         assert deck.id is not None
         return deck.id
-
-
-# --- Matchup page: settings, result, flags, delete (#20 plan 5) -----------------------
 
 
 def swap_draft(outs: list[CardKey], ins: list[CardKey]) -> rule_views.RuleDraft:
@@ -594,9 +568,6 @@ def pitch_swap() -> tuple[list[CardKey], list[CardKey]]:
     return [FILLERS[0]], [SIDE_FILLERS[1]]
 
 
-# --- PDF export page (#23) -------------------------------------------------------------
-
-
 def use_cards(monkeypatch: pytest.MonkeyPatch, cards: CardDatabase) -> None:
     """Switch the running app to other card data."""
     monkeypatch.setattr(
@@ -604,9 +575,6 @@ def use_cards(monkeypatch: pytest.MonkeyPatch, cards: CardDatabase) -> None:
         "library",
         lambda: services.Library(get_engine(services.db_path()), cards),
     )
-
-
-# --- Forked decks (#35) -------------------------------------------------------------
 
 
 def fork_source(text_export: Callable[..., str]) -> int:
@@ -633,9 +601,6 @@ def start_fork(app: AppTest, source: int | None) -> AppTest:
     if source is not None:
         copy_box(app).set_value(source).run()
     return click(app, "Continue")
-
-
-# --- Rule suggestions (#38) -------------------------------------------------------------
 
 
 def bring_in(count: int) -> rule_views.RuleDraft:
@@ -682,9 +647,6 @@ def tag_row(deck_id: int) -> int:
         for index, row in enumerate(services.suggestions(deck_id))
         if isinstance(row.suggestion, SharedOpponentTag)
     )
-
-
-# --- New sideboard card suggestions (#130) -------------------------------------------
 
 
 def new_card_deck(clean_db: CardDatabase) -> int:

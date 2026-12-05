@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-# --- The Default loadout section (#62) ------------------------------------------------
+# --- Split editor (#63) --------------------------------------------------------------
 
 
 def test_split_move_buttons_move_one_copy(

@@ -168,7 +168,7 @@ def test_reimport_test_left_the_packages_as_they_were() -> None:
     assert importlib.import_module("fab_sideboard_companion.ui").services is services
 
 
-# --- PDF export --------------------------------------------------------------------
+# --- Hero nicknames (#96) ------------------------------------------------------------
 
 
 def test_hero_nicknames_default(library: services.Library) -> None:

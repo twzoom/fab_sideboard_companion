@@ -95,9 +95,6 @@ def import_new(text: str, **confirm: object) -> int:
     return result.deck_id
 
 
-# --- General rules (#19) ------------------------------------------------------------
-
-
 def tag_rule_draft(name: str = "", tag: str = "aggro") -> rule_views.RuleDraft:
     draft = rule_views.RuleDraft(name=name, opponent_tags=(tag,))
     draft = rule_views.add_action(draft, "add_cut")
@@ -105,8 +102,6 @@ def tag_rule_draft(name: str = "", tag: str = "aggro") -> rule_views.RuleDraft:
     assert isinstance(action, rule_views.AddCutDraft)
     return rule_views.replace_action(draft, dataclasses.replace(action, key=SINK))
 
-
-# --- Matchup writes (#20) ---------------------------------------------------------
 
 BRAVO_NAME = "Bravo, Star of the Show"
 
@@ -151,8 +146,6 @@ def _general_ids(deck_id: int, count: int) -> list[str]:
     return [r.rule_id for r in services.rules_tab(deck_id)]
 
 
-# --- Matchup read views (#20) ---------------------------------------------------
-
 BEFORE_RELEASES = dt.date(2026, 12, 1)
 
 
@@ -180,9 +173,6 @@ def _tab(deck_id: int) -> matchup_views.MatchupsTabView:
     return view
 
 
-# --- Hero rules on the matchup page (#20) -----------------------------------------
-
-
 def _hero_draft(name: str = "") -> rule_views.RuleDraft:
     """Return a hero draft: no condition, one add/cut action."""
     draft = rule_views.add_action(rule_views.RuleDraft(name=name), "add_cut")
@@ -191,8 +181,18 @@ def _hero_draft(name: str = "") -> rule_views.RuleDraft:
     return rule_views.replace_action(draft, dataclasses.replace(action, key=SINK))
 
 
-# --- Legality overrides (#25) -----------------------------------------------------
-
-
 def _hero_ids(deck_id: int, plan: PlanKey) -> list[str]:
     return [r.rule_id for r in services.matchup_rules(deck_id, plan).hero_rules]
+
+
+def lose_cards(
+    monkeypatch: pytest.MonkeyPatch, library: services.Library, *keys: CardKey
+) -> None:
+    """Switch the services to card data without ``keys`` (same version)."""
+    cards = CardDatabase(
+        {c.key: c for c in library.cards if c.key not in keys},
+        version=library.cards.version,
+    )
+    monkeypatch.setattr(
+        services, "library", lambda: services.Library(library.engine, cards)
+    )

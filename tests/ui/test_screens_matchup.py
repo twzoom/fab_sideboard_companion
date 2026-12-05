@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import TurnOrder
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
@@ -34,18 +36,13 @@ from tests.ui.app_helpers import (
     saved_clean_deck,
     saved_deck,
     swap_draft,
+    use_cards,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from streamlit.testing.v1 import AppTest
-
-    from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.domain.cards import CardKey
-
-
-# --- The Default loadout section (#62) ------------------------------------------------
 
 
 def keys(app: AppTest, label: str) -> list[str]:
@@ -570,7 +567,7 @@ def test_toggle_hero_rule_off_changes_result(
     )
 
 
-# --- Forked decks (#35) -------------------------------------------------------------
+# --- Turn order labels (#35) ---------------------------------------------------------
 
 
 def test_matchup_turn_labels(sample_app: None, text_export: Callable[..., str]) -> None:
@@ -588,3 +585,26 @@ def test_matchup_turn_labels(sample_app: None, text_export: Callable[..., str]) 
     assert "No preference" in app.radio(key="mu_turn").options
     assert not any("tagged" in w.value for w in app.warning)
     assert any("No preference" in c.value for c in app.caption)
+
+
+def test_open_matchup_of_a_gone_hero(
+    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
+) -> None:
+    deck_id = saved_clean_deck(clean_db)
+    services.create_matchup(deck_id, BRAVO_NAME)
+    bravo = CardKey(BRAVO_NAME)
+    use_cards(
+        monkeypatch,
+        CardDatabase(
+            {c.key: c for c in clean_db if c.key != bravo}, version=clean_db.version
+        ),
+    )
+    app = open_page(deck_id)
+    assert any("is not in the card data" in e.value for e in app.main.error)
+    click_key(app, "mu_delete")
+    next(b for b in app.button if b.key == "mu_del_confirm").click().run()
+    assert not app.exception, app.exception
+    assert state.OPEN_MATCHUP not in app.session_state
+    tab = services.matchups_tab(deck_id)
+    assert tab is not None
+    assert tab.rows == ()

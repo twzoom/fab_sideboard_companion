@@ -24,7 +24,7 @@ from tests.ui.services_helpers import (
     pk,
 )
 
-# --- Legality overrides (#25) -----------------------------------------------------
+# --- Archived and variant matchups ---------------------------------------------------
 
 
 def test_archived_rows_not_counted(

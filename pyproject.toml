@@ -128,9 +128,9 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 ]
 "tests/**/*_helpers.py" = [
     "S101", # shared test helpers assert, like the test files
-    "PLR2004", # magic value comparision is fine in tests
+    "PLR2004", # magic value comparison is fine in tests
     "D103", # undocumented public function, as in test files
-    "ARG001", # unused function needed for pytest fixtures
+    "ARG001", # unused argument of a shared helper, as in test files
 ]
 
 # Ruff formatter

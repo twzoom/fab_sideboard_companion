@@ -10,7 +10,14 @@ from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch, PlanKind
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
-from fab_sideboard_companion.domain.rules import AddCut, HeroScope, Rule, RulePair
+from fab_sideboard_companion.domain.rules import (
+    GENERAL,
+    AddCut,
+    Condition,
+    HeroScope,
+    Rule,
+    RulePair,
+)
 from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
@@ -28,6 +35,7 @@ from tests.ui.services_helpers import (
     _hero_rule,
     _store,
     import_new,
+    lose_cards,
     pk,
     tag_rule_draft,
 )
@@ -36,6 +44,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from sqlalchemy import Engine
+    from sqlmodel import Session
 
 
 # --- General rules (#19) ------------------------------------------------------------
@@ -453,3 +462,42 @@ def test_new_rule_of_a_renamed_tag_matchup_is_not_saved(
     with pytest.raises(plans.MatchupNotFoundError):
         services.save_rule(clean_deck, _hero_draft("Late"), None, plan=PlanKey(WALL))
     assert _stored_rules(clean_library, clean_deck) == ()
+
+
+def test_matchup_rules_of_a_hero_gone_from_the_card_data(
+    monkeypatch: pytest.MonkeyPatch,
+    session: Session,
+    clean_library: services.Library,
+    clean_deck: int,
+) -> None:
+    bravo = CardKey(BRAVO_NAME)
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    services.add_opponent_tag(clean_deck, "aggro", [BRAVO_NAME])
+    action = AddCut(key=FILLERS[0], delta=-1)
+    ids = [f"00000000-0000-4000-8000-0000000000c{n}" for n in range(3)]
+    rules = (
+        Rule(id=ids[0], scope=HeroScope(hero=bravo), actions=(action,), priority=0),
+        Rule(
+            id=ids[1],
+            scope=GENERAL,
+            condition=Condition(opponent_tags=frozenset({"aggro"})),
+            actions=(action,),
+            priority=0,
+        ),
+        Rule(
+            id=ids[2],
+            scope=GENERAL,
+            condition=Condition(classes_talents=frozenset({"guardian"})),
+            actions=(action,),
+            priority=1,
+        ),
+    )
+    deck = repo.get_deck(session, clean_deck)
+    for rule in rules:
+        plans.save_rule(session, deck, rule)
+    session.commit()
+    lose_cards(monkeypatch, clean_library, bravo)
+    view = services.matchup_rules(clean_deck, pk(BRAVO_NAME))
+    assert [row.rule_id for row in view.hero_rules] == [ids[0]]
+    assert [row.rule_id for row in view.general] == [ids[1]]
+    assert view.general_total == 2

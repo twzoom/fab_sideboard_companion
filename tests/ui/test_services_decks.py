@@ -14,13 +14,20 @@ from fab_sideboard_companion.formats.validate import (
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.ui import services
-from tests.ui.services_helpers import DORINTHEA, LINK, _sage_deck, import_new
+from tests.ui.services_helpers import (
+    DORINTHEA,
+    LINK,
+    SINK,
+    _sage_deck,
+    import_new,
+    lose_cards,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-# --- Import flow -------------------------------------------------------------------
+# --- Deck list -----------------------------------------------------------------------
 
 
 def test_list_decks_carries_the_modified_time(
@@ -150,3 +157,21 @@ def test_split_mode_and_delete(
         services.deck_view(deck_id)
     with pytest.raises(repo.DeckNotFoundError):
         services.delete_deck(deck_id)
+
+
+def test_deck_view_shows_a_missing_card_as_an_error(
+    monkeypatch: pytest.MonkeyPatch,
+    library: services.Library,
+    text_export: Callable[..., str],
+) -> None:
+    deck_id = import_new(text_export())
+    whole = services.deck_view(deck_id)
+    lose_cards(monkeypatch, library, SINK)
+    view = services.deck_view(deck_id)
+    assert view.problem is None
+    (error,) = [f for f in view.flags or () if f.code == repo.CARD_NOT_IN_DATA]
+    assert error.message.startswith(
+        "Sink Below (red): 3 copies in the main deck are not in the card data "
+        "sample-1 and are left out."
+    )
+    assert view.zones != whole.zones

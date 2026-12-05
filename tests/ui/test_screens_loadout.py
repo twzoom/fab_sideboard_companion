@@ -33,9 +33,6 @@ if TYPE_CHECKING:
     from streamlit.testing.v1 import AppTest
 
 
-# --- Fast app tests on the sample card data ------------------------------------------
-
-
 def test_leave_empty_hands_enables_save(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:

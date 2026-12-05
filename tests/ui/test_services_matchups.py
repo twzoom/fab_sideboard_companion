@@ -24,6 +24,7 @@ from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.store.models import DeckVersion
 from fab_sideboard_companion.ui import matchup_views, services
 from tests.factories import (
+    FILLERS,
     FUTURE_DATE,
     FUTURE_HERO,
     SAMPLE_HERO,
@@ -52,6 +53,7 @@ from tests.ui.services_helpers import (
     _store,
     _tab,
     _warn,
+    lose_cards,
     pk,
 )
 
@@ -576,3 +578,61 @@ def test_matchup_page_missing_matchup(
 ) -> None:
     with pytest.raises(plans.MatchupNotFoundError):
         services.matchup_page(clean_deck, pk(BRAVO_NAME))
+
+
+def test_tags_and_matchups_tabs_work_with_a_missing_card(
+    monkeypatch: pytest.MonkeyPatch,
+    clean_library: services.Library,
+    clean_deck: int,
+) -> None:
+    gone = FILLERS[0]
+    services.set_role_tags(clean_deck, gone, ["slow"])
+    services.set_core(clean_deck, gone, locked=True)
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    lose_cards(monkeypatch, clean_library, gone)
+    tags = services.tags_view(clean_deck)
+    assert tags is not None
+    assert gone not in {row.key for row in tags.rows}
+    services.set_role_tags(clean_deck, FILLERS[1], ["fast"])
+    services.rename_role_tag(clean_deck, "slow", "slower")
+    assert services.editor_options(clean_deck, None).deck_cards
+    assert services.rules_tab(clean_deck) == []
+    assert services.stats_view(clean_deck) is not None
+    tab = services.matchups_tab(clean_deck)
+    assert tab is not None
+    (row,) = tab.rows
+    assert row.status is MatchupStatus.NEEDS_ATTENTION
+    page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
+    assert page is not None
+    assert page.flags is not None
+    assert any(str(gone) in flag.message for flag in page.flags.open)
+    export = services.export_view(clean_deck)
+    assert export is not None
+    assert export.matchups == 1
+    monkeypatch.setattr(services, "library", lambda: clean_library)
+    back = services.tags_view(clean_deck)
+    assert back is not None
+    returned = next(row for row in back.rows if row.key == gone)
+    assert returned.roles == ("slower",)
+    assert returned.core
+
+
+def test_matchups_tab_with_a_hero_gone_from_the_card_data(
+    monkeypatch: pytest.MonkeyPatch,
+    clean_library: services.Library,
+    clean_deck: int,
+) -> None:
+    services.create_matchup(clean_deck, BRAVO_NAME)
+    services.create_matchup(clean_deck, DORI_NAME)
+    lose_cards(monkeypatch, clean_library, CardKey(BRAVO_NAME))
+    tab = services.matchups_tab(clean_deck)
+    assert tab is not None
+    bravo, dori = tab.rows
+    assert dori.status is MatchupStatus.READY
+    assert bravo.status is MatchupStatus.NEEDS_ATTENTION
+    assert bravo.reasons == ("1 error",)
+    page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
+    assert page is not None
+    assert page.flags is not None
+    (flag,) = page.flags.open
+    assert flag.message == f"{BRAVO_NAME} is not in the card data sample-1"

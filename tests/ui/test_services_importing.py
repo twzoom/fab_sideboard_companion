@@ -155,7 +155,7 @@ def test_bad_text_fails_with_the_line(library: services.Library) -> None:
     assert caught.value.reason.startswith("The card list txt can't be imported")
 
 
-# --- Startup -----------------------------------------------------------------------
+# --- Dropped files -------------------------------------------------------------------
 
 
 @pytest.mark.slow

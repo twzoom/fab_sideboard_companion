@@ -171,7 +171,7 @@ def test_pdf_only_choice_then_stale_stage_again(
     assert app.success[0].value.startswith("Synced Finalizing Deck")
 
 
-# --- Fast app tests on the sample card data ------------------------------------------
+# --- The Import Deck box (#126) ------------------------------------------------------
 
 
 def drive_box(monkeypatch: pytest.MonkeyPatch, *sent: object) -> None:

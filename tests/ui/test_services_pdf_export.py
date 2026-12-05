@@ -8,18 +8,11 @@ import pytest
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Format, MatchupStatus, PitchDisplay
+from fab_sideboard_companion.domain.enums import Format, PitchDisplay
 from fab_sideboard_companion.domain.hero_names import HeroNicknames
 from fab_sideboard_companion.domain.pitch_warning import (
     ColorWarning,
     PitchWarningSettings,
-)
-from fab_sideboard_companion.domain.rules import (
-    GENERAL,
-    AddCut,
-    Condition,
-    HeroScope,
-    Rule,
 )
 from fab_sideboard_companion.pdf.render import FittedPdf, PrintInfo
 from fab_sideboard_companion.pdf.settings import PdfSettings
@@ -27,25 +20,23 @@ from fab_sideboard_companion.pdf.sheet import LeftOut
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.ui import export_views, services
-from tests.factories import FILLERS, SPARE_HEAD, clean_decklist
+from tests.factories import SPARE_HEAD, clean_decklist
 from tests.ui.services_helpers import (
     BRAVO_NAME,
     DORI_NAME,
     DORINTHEA,
     KANO_NAME,
     SCURV_NAME,
-    SINK,
     _banned,
     _sage_deck,
     _warn,
     import_new,
+    lose_cards,
     pk,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-
-    from sqlmodel import Session
 
     from fab_sideboard_companion.pdf.sheet import MatchupSheet
 
@@ -419,134 +410,6 @@ def test_export_pdf_other_oserror_not_wrapped(
     with pytest.raises(OSError, match="no font") as raised:
         services.export_pdf(matchup_deck, PdfSettings.defaults())
     assert raised.value is error
-
-
-def lose_cards(
-    monkeypatch: pytest.MonkeyPatch, library: services.Library, *keys: CardKey
-) -> None:
-    """Switch the services to card data without ``keys`` (same version)."""
-    cards = CardDatabase(
-        {c.key: c for c in library.cards if c.key not in keys},
-        version=library.cards.version,
-    )
-    monkeypatch.setattr(
-        services, "library", lambda: services.Library(library.engine, cards)
-    )
-
-
-def test_deck_view_shows_a_missing_card_as_an_error(
-    monkeypatch: pytest.MonkeyPatch,
-    library: services.Library,
-    text_export: Callable[..., str],
-) -> None:
-    deck_id = import_new(text_export())
-    whole = services.deck_view(deck_id)
-    lose_cards(monkeypatch, library, SINK)
-    view = services.deck_view(deck_id)
-    assert view.problem is None
-    (error,) = [f for f in view.flags or () if f.code == repo.CARD_NOT_IN_DATA]
-    assert error.message.startswith(
-        "Sink Below (red): 3 copies in the main deck are not in the card data "
-        "sample-1 and are left out."
-    )
-    assert view.zones != whole.zones
-
-
-def test_tags_and_matchups_tabs_work_with_a_missing_card(
-    monkeypatch: pytest.MonkeyPatch,
-    clean_library: services.Library,
-    clean_deck: int,
-) -> None:
-    gone = FILLERS[0]
-    services.set_role_tags(clean_deck, gone, ["slow"])
-    services.set_core(clean_deck, gone, locked=True)
-    services.create_matchup(clean_deck, BRAVO_NAME)
-    lose_cards(monkeypatch, clean_library, gone)
-    tags = services.tags_view(clean_deck)
-    assert tags is not None
-    assert gone not in {row.key for row in tags.rows}
-    services.set_role_tags(clean_deck, FILLERS[1], ["fast"])
-    services.rename_role_tag(clean_deck, "slow", "slower")
-    assert services.editor_options(clean_deck, None).deck_cards
-    assert services.rules_tab(clean_deck) == []
-    assert services.stats_view(clean_deck) is not None
-    tab = services.matchups_tab(clean_deck)
-    assert tab is not None
-    (row,) = tab.rows
-    assert row.status is MatchupStatus.NEEDS_ATTENTION
-    page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
-    assert page is not None
-    assert page.flags is not None
-    assert any(str(gone) in flag.message for flag in page.flags.open)
-    export = services.export_view(clean_deck)
-    assert export is not None
-    assert export.matchups == 1
-    monkeypatch.setattr(services, "library", lambda: clean_library)
-    back = services.tags_view(clean_deck)
-    assert back is not None
-    returned = next(row for row in back.rows if row.key == gone)
-    assert returned.roles == ("slower",)
-    assert returned.core
-
-
-def test_matchups_tab_with_a_hero_gone_from_the_card_data(
-    monkeypatch: pytest.MonkeyPatch,
-    clean_library: services.Library,
-    clean_deck: int,
-) -> None:
-    services.create_matchup(clean_deck, BRAVO_NAME)
-    services.create_matchup(clean_deck, DORI_NAME)
-    lose_cards(monkeypatch, clean_library, CardKey(BRAVO_NAME))
-    tab = services.matchups_tab(clean_deck)
-    assert tab is not None
-    bravo, dori = tab.rows
-    assert dori.status is MatchupStatus.READY
-    assert bravo.status is MatchupStatus.NEEDS_ATTENTION
-    assert bravo.reasons == ("1 error",)
-    page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
-    assert page is not None
-    assert page.flags is not None
-    (flag,) = page.flags.open
-    assert flag.message == f"{BRAVO_NAME} is not in the card data sample-1"
-
-
-def test_matchup_rules_of_a_hero_gone_from_the_card_data(
-    monkeypatch: pytest.MonkeyPatch,
-    session: Session,
-    clean_library: services.Library,
-    clean_deck: int,
-) -> None:
-    bravo = CardKey(BRAVO_NAME)
-    services.create_matchup(clean_deck, BRAVO_NAME)
-    services.add_opponent_tag(clean_deck, "aggro", [BRAVO_NAME])
-    action = AddCut(key=FILLERS[0], delta=-1)
-    ids = [f"00000000-0000-4000-8000-0000000000c{n}" for n in range(3)]
-    rules = (
-        Rule(id=ids[0], scope=HeroScope(hero=bravo), actions=(action,), priority=0),
-        Rule(
-            id=ids[1],
-            scope=GENERAL,
-            condition=Condition(opponent_tags=frozenset({"aggro"})),
-            actions=(action,),
-            priority=0,
-        ),
-        Rule(
-            id=ids[2],
-            scope=GENERAL,
-            condition=Condition(classes_talents=frozenset({"guardian"})),
-            actions=(action,),
-            priority=1,
-        ),
-    )
-    deck = repo.get_deck(session, clean_deck)
-    for rule in rules:
-        plans.save_rule(session, deck, rule)
-    session.commit()
-    lose_cards(monkeypatch, clean_library, bravo)
-    view = services.matchup_rules(clean_deck, pk(BRAVO_NAME))
-    assert [row.rule_id for row in view.hero_rules] == [ids[0]]
-    assert [row.rule_id for row in view.general] == [ids[1]]
-    assert view.general_total == 2
 
 
 def test_export_with_a_gone_hero_matchup(

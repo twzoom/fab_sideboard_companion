@@ -267,7 +267,7 @@ def test_switching_decks_drops_tag_widget_state(
     assert first != second
 
 
-# --- Forked decks (#35) -------------------------------------------------------------
+# --- Built-in turn tags (#35) --------------------------------------------------------
 
 
 def test_builtin_turn_tags_listed(

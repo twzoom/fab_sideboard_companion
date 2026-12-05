@@ -183,7 +183,7 @@ def test_unwritable_temp_folder_shows_a_test_db_error(
     assert not resolve_db_path().exists()
 
 
-# --- Import, sync, delete (pinned card data) ----------------------------------------
+# --- The app's entry -----------------------------------------------------------------
 
 
 @pytest.mark.slow
@@ -197,9 +197,6 @@ def test_starts_on_an_empty_database(pinned_card_db: CardDatabase) -> None:
     ]
     assert "No decks yet." in [c.value for c in app.sidebar.caption]
     assert f"Card data {pinned_card_db.version}" in [c.value for c in app.caption]
-
-
-# --- Fast app tests on the sample card data ------------------------------------------
 
 
 def test_sidebar_credits_the_icons(sample_app: None) -> None:

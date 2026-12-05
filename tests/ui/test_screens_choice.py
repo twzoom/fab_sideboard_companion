@@ -42,9 +42,6 @@ if TYPE_CHECKING:
     from streamlit.testing.v1 import AppTest
 
 
-# --- Fast app tests on the sample card data ------------------------------------------
-
-
 def test_choice_preselects_link_match(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
@@ -76,9 +73,6 @@ def test_choice_preselects_link_match(
     )
     app = click(app, "Continue")
     assert next(t.value for t in app.title).startswith("Review the sync into Newer")
-
-
-# --- Review: Deck settings, split mode, Import log (#63) -------------------------------
 
 
 def new_pdf_review(monkeypatch: pytest.MonkeyPatch) -> AppTest:

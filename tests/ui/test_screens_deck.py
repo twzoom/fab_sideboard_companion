@@ -31,9 +31,6 @@ if TYPE_CHECKING:
     from streamlit.testing.v1 import AppTest
 
 
-# --- Fast app tests on the sample card data ------------------------------------------
-
-
 def test_deck_page_counts_and_checks(
     sample_app: None,
     monkeypatch: pytest.MonkeyPatch,
@@ -262,7 +259,7 @@ def test_picker_shows_modified_time(
     assert "modified " in captions[0]
 
 
-# --- The format of a registration-pdf-only new deck (#40) ---------------------------
+# --- About this import and Deck settings ---------------------------------------------
 
 
 def test_about_this_import(sample_app: None, text_export: Callable[..., str]) -> None:

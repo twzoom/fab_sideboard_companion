@@ -35,9 +35,6 @@ if TYPE_CHECKING:
     )
 
 
-# --- Fast app tests on the sample card data ------------------------------------------
-
-
 def test_review_shows_fabrary_name_change(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
@@ -53,9 +50,6 @@ def test_review_shows_fabrary_name_change(
     app = click(app, "Confirm sync")
     view = services.deck_view(deck_id)
     assert (view.name, view.fabrary_name) == ("My list", "Renamed on Fabrary")
-
-
-# --- The Default loadout section (#62) ------------------------------------------------
 
 
 def test_no_changes_review_has_no_loadout(
@@ -95,9 +89,6 @@ def pick_split_mode(app: AppTest, mode: PdfSplitMode) -> AppTest:
     app.radio(key=SPLIT_RADIO).set_value(mode).run()
     assert not app.exception, app.exception
     return app
-
-
-# --- The format of a registration-pdf-only new deck (#40) ---------------------------
 
 
 def split_review(

@@ -762,7 +762,7 @@ whose output has to stay correct.
 
 ## Fabrary integration
 
-**Reading: exports, not the API.** The discovery spike (2026-11-12, details in `docs/fabrary.md`) found that one GraphQL
+**Reading: exports, not the API.** The discovery spike (2026-11-12) found that one GraphQL
 request returns the whole deck, sideboard and matchups, but a firewall rejects it from anything other than a browser on
 fabrary.net. Getting around that would mean impersonating the website, so v1 reads Fabrary's exports instead:
 
@@ -809,7 +809,7 @@ review arrives in M5.
 ## Open questions
 
 * \[x] What exactly does Fabrary's API return for matchups: are notes and loadout changes included?
-  Yes to both (`docs/fabrary.md`): notes come with each matchup, and equipment changes are ordinary
+  Yes to both: notes come with each matchup, and equipment changes are ordinary
   per-matchup card counts. The API is firewalled against non-browser clients, so the tool reads the decklist registration pdf,
   which carries the same changes (as +/− lines against the default), turn order, size and notes.
 * \[x] Does the card database track Silver Age legality, bans and season sit-outs, or is an override file needed?

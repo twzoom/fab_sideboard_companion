@@ -18,7 +18,7 @@ not reviewed yet (`docs/card_data.md`). Run the
 script again (or use the app's "Update card data" button) to update; identical data keeps its version and older
 version folders are kept. After a fetch the script applies the data to every deck and prints a summary (`--db PATH`
 picks the library, `--no-apply` only downloads; exit 3: fetched, decks not updated). The app also applies it at start.
-`docs/card_data.md` describes the data and the fields the tool uses. Fast tests do not need the download; slow
+`docs/card_data.md` describes the data. Fast tests do not need the download; slow
 tests use it when it is there and skip without it (`FAB_REQUIRE_CARD_DATA=1` makes them fail instead). CI has
 no card data: fabtcg.com refuses GitHub's runners (403), so the real-data tests run only locally (owner, 2026-11-17).
 

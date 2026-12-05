@@ -110,6 +110,39 @@ def project_files() -> list[Path]:
     return [p for p in found if p.is_file() and "__pycache__" not in p.parts]
 
 
+def test_markdown_stays_short() -> None:
+    # The two format references may be long; the spec, README and license text are
+    # out of scope.
+    excepted = {
+        "docs/card_data.md",
+        "docs/fabrary.md",
+        "docs/spec.md",
+        "docs/README.md",
+        "README.md",
+    }
+    long_files, long_lines, claude_files = [], [], []
+    for path in project_files():
+        name = path.relative_to(ROOT).as_posix()
+        if path.suffix != ".md" or path.name == "ATTRIBUTION.md":
+            continue
+        if path.name == "CLAUDE.md":
+            claude_files.append(name)
+        if name in excepted:
+            continue
+        lines = path.read_text(encoding="utf-8").splitlines()
+        if len(lines) > 75:
+            long_files.append(name)
+        fenced = False
+        for number, line in enumerate(lines, 1):
+            fenced ^= line.lstrip().startswith("```")
+            free = fenced or line.startswith("|") or "://" in line
+            if len(line) > 120 and not free:
+                long_lines.append(f"{name}:{number}")
+
+    assert (long_files, long_lines) == ([], [])
+    assert claude_files == ["CLAUDE.md"]
+
+
 def test_named_markdown_files_exist() -> None:
     files = project_files()
     basenames = {p.name for p in files if p.suffix == ".md"}

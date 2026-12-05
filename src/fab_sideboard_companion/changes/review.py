@@ -480,7 +480,7 @@ def _matching_fix(found: RuleBreak, stored: StoredFix) -> Fix | None:
     )
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Review:
     """A pending review as the user sees it and apply writes it.
 
@@ -622,17 +622,17 @@ def open_review(
         PreserveInputs(old, new, analysis, report, database, today), choices
     )
     return Review(
-        deck_id,
-        staged,
-        choice,
-        new,
-        analysis,
-        report,
-        offered,
-        fixes,
-        choices,
-        preserved,
-        stage.modular_zones,
+        deck_id=deck_id,
+        staged=staged,
+        loadout_choice=choice,
+        new=new,
+        analysis=analysis,
+        report=report,
+        offered=offered,
+        fixes=fixes,
+        choices=choices,
+        preserved=preserved,
+        modular_zones=stage.modular_zones,
     )
 
 

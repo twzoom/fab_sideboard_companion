@@ -5,7 +5,7 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
 
 - Fabrary text parser (`importers/fabrary/text.py`) is pure; callers must also run `check_cards(export, db)` for
   unknown names and no-color lines on pitched-only cards. Duplicate lines merge with a warning.
-- Fabrary PDF parser (`importers/fabrary/pdf.py`) is pure on extracted words (`parse_pdf_pages`; build `PdfWord`s in
+- Fabrary PDF parser (`importers/fabrary/pdf/`) is pure on extracted words (`parse_pdf_pages`; build `PdfWord`s in
   tests). Its "white or red" column (`SheetColumn.WHITE_OR_RED`) needs card data to pick the pitch. Never read or
   quote page-1 text above the equipment table (personal fields); `read_pdf_pages` output must not be stored.
   Sheet names: only " / " splits a Demi-Hero ("X // Y" is one card); "..." means maybe cut (`truncated`).
@@ -14,17 +14,17 @@ privacy and "never call Fabrary's API" rules stay in the root `CLAUDE.md`.
   exact name (a real "And Again..."); a cut purple name gets no `PURPLE_CARD_NAMES` mapping.
   A matchup add/cut of a Demi-Hero is no move (owner decision): `deck._without_demi_heroes` drops it after the
   known/in-decklist checks (`pdf.matchups` stay as read); flip cards (e.g. `Singularity`) still move. The
-  purple card is listed in the blue column: `PURPLE_CARD_NAMES` in `pdf.py` maps it to `Pitch.PURPLE`.
+  purple card is listed in the blue column: `PURPLE_CARD_NAMES` (`pdf/models.py`) maps it to `Pitch.PURPLE`.
   Goldfin Harpoon (yellow, pitches 0: pitchless) is listed under yellow: `YELLOW_PITCHLESS_NAMES` makes it
   `SheetColumn.YELLOW_PITCHLESS` and its yellow change lines `Pitch.WHITE` (owner decision); no other card.
-- Matchup columns: 2 (standard) or 3 ("denser matchup grid"), never split at a fixed x: `_grid` takes them
+- Matchup columns: 2 (standard) or 3 ("denser matchup grid"), never split at a fixed x: `pdf/grid.py` takes them
   from where the matchup names start on any matchup page; words, dots and images go to the last column starting
   at or before their x0. The starts of all pages must fit one 2- or 3-column grid (`_grid_size`: margin, equal
   columns, 17 pt gutter), else the page that breaks it fails; a line reaching into the next column fails too.
   Error places say "left/(middle/)right column" from the fitted grid. A matchup name drawn entirely as an image
   gives no name-size word, so its column start can be missed (it still fails loudly, with less clear messages).
   Test pages: `matchup_page` (standard), `dense_page` (3 columns, 9 pt).
-  A change line's color word may be glued to the name (`Ye!(Blue)`): `pdf._split_color`, not `text.split_color`.
+  A change line's color word may be glued to the name (`Ye!(Blue)`): `pdf.split_change_color`, not `text.split_color`.
 - PDF pitch-dot exports: a change line's pitch is not in its text but in vector circles after it (`PdfPage.dots`,
   read from pdfplumber `curves`); words alone lose it. Build `PdfDot`s in tests (`dots_after` in
   `test_fabrary_pdf.py`). Any new shape or image reading must keep failing loudly on what it doesn't recognize

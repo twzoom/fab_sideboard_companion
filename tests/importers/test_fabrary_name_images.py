@@ -2,7 +2,9 @@
 
 import ast
 import hashlib
+import importlib
 import inspect
+import pkgutil
 import sys
 from typing import TYPE_CHECKING
 
@@ -170,7 +172,12 @@ def test_tesserocr_is_not_imported_at_module_level() -> None:
     Module-level imports of the importer modules run on every app start; only
     ``if TYPE_CHECKING:`` may name tesserocr there.
     """
-    for module in (name_images, pdf, deck):
+    submodules = [
+        importlib.import_module(f"{pdf.__name__}.{found.name}")
+        for found in pkgutil.iter_modules(pdf.__path__)
+    ]
+    assert submodules
+    for module in (name_images, pdf, *submodules, deck):
         tree = ast.parse(inspect.getsource(module))
         for node in tree.body:
             names = (

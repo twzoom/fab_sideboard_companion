@@ -724,7 +724,7 @@ def test_downloaded_lists_apply(pinned_card_db: CardDatabase) -> None:
     for name in policy.benched:
         # The entry is a hero card's name (``Chane``), else a young hero's
         # moniker; only that card is benched, not ``Oscilio, Scion of the
-        # Third Age`` for ``Oscilio`` (as in the vault snapshot; owner decision).
+        # Third Age`` for ``Oscilio`` (owner decision).
         heroes = [
             card
             for card in pinned_card_db

@@ -240,7 +240,7 @@ EXPECTED: dict[CardKey, dict[str, object]] = {
         "types": {"shadow", "resource", "gem"}, "talents": {"shadow"},
         "legendary": True, "counts_in_match_deck": True, "legality": CC_AND_LL,
     },
-    CardKey("Violent Gusto", Pitch.RED): {  # a recent card
+    CardKey("Violent Gusto", Pitch.RED): {
         "cost": 2, "power": 6, "defense": 3, "keywords": set(),
         "types": {"generic", "action", "attack"}, "counts_in_match_deck": True,
     },

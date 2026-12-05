@@ -69,7 +69,7 @@ def fake_fetch(
             install()
         return subprocess.CompletedProcess(command, code, "", stderr)
 
-    monkeypatch.setattr(services, "run_fetch", run)
+    monkeypatch.setattr(services.core, "run_fetch", run)
     return calls
 
 
@@ -281,7 +281,7 @@ def test_update_button_is_disabled_while_running(
         msg = "stopped mid-update"
         raise RuntimeError(msg)
 
-    monkeypatch.setattr(services, "run_fetch", crash)
+    monkeypatch.setattr(services.core, "run_fetch", crash)
     app = start()
     assert not app.sidebar.button(key=state.CARD_UPDATE).disabled
     app.sidebar.button(key=state.CARD_UPDATE).click().run()

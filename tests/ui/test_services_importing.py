@@ -38,7 +38,7 @@ FABRARY = Path(__file__).parents[1] / "fixtures" / "fabrary"
 
 
 def test_new_deck_then_unchanged_resync(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     assert services.list_decks() == []
     parsed = services.parse_inputs(text_export(), None)
@@ -77,7 +77,7 @@ def test_new_deck_then_unchanged_resync(
 
 
 def test_pdf_only_open_format_stages_with_the_pick(
-    library: services.Library, matchup_pdf: Callable[..., ParsedExports]
+    library: services.core.Library, matchup_pdf: Callable[..., ParsedExports]
 ) -> None:
     parsed = matchup_pdf()
     assert parsed.format_options == (Format.CC, Format.LL)
@@ -93,8 +93,8 @@ def test_pdf_only_open_format_stages_with_the_pick(
 def test_stage_sync_passes_split_mode(
     monkeypatch: pytest.MonkeyPatch, engine: Engine, pdf_card_db: CardDatabase
 ) -> None:
-    found = services.Library(engine, pdf_card_db)
-    monkeypatch.setattr(services, "library", lambda: found)
+    found = services.core.Library(engine, pdf_card_db)
+    monkeypatch.setattr(services.core, "library", lambda: found)
     data = (FABRARY / "cindra_dots.pdf").read_bytes()
     parsed = services.parse_inputs(None, DroppedFile("cindra.pdf", len(data), data))
     inferred = services.stage_sync(parsed, NEW_DECK, fmt=Format.CC)
@@ -104,7 +104,7 @@ def test_stage_sync_passes_split_mode(
 
 
 def test_confirm_twice_is_stale(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     staged = services.stage_sync(services.parse_inputs(text_export(), None), NEW_DECK)
     services.confirm_sync(staged)
@@ -114,7 +114,7 @@ def test_confirm_twice_is_stale(
 
 
 def test_choice_offers_same_hero_decks(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     first = import_new(text_export())
     unlinked = text_export().split("\nSee the full")[0]
@@ -126,7 +126,7 @@ def test_choice_offers_same_hero_decks(
 
 
 def test_dropped_text_file_is_the_card_list_txt(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     data = text_export().encode()
     parsed = services.parse_inputs(None, DroppedFile("deck.txt", len(data), data))
@@ -135,7 +135,7 @@ def test_dropped_text_file_is_the_card_list_txt(
 
 
 def test_dropped_file_over_two_megabytes_is_refused_unread(
-    library: services.Library,
+    library: services.core.Library,
 ) -> None:
     big = DroppedFile("scan.pdf", 3 * 1024 * 1024, b"")
     message = services.too_big(big)
@@ -149,7 +149,7 @@ def test_dropped_file_over_two_megabytes_is_refused_unread(
         services.parse_inputs("", big)
 
 
-def test_bad_text_fails_with_the_line(library: services.Library) -> None:
+def test_bad_text_fails_with_the_line(library: services.core.Library) -> None:
     with pytest.raises(ImportFailedError) as caught:
         services.parse_inputs("Name: x\nHero: Nobody At All\n", None)
     assert caught.value.reason.startswith("The card list txt can't be imported")
@@ -163,8 +163,8 @@ def test_dropped_dot_style_pdf_parses(
     monkeypatch: pytest.MonkeyPatch, engine: Engine, pdf_card_db: CardDatabase
 ) -> None:
     """A PDF with pitch dots reads like one with color words (M1 check)."""
-    found = services.Library(engine, pdf_card_db)
-    monkeypatch.setattr(services, "library", lambda: found)
+    found = services.core.Library(engine, pdf_card_db)
+    monkeypatch.setattr(services.core, "library", lambda: found)
     data = (FABRARY / "cindra_dots.pdf").read_bytes()
     parsed = services.parse_inputs(None, DroppedFile("cindra.pdf", len(data), data))
     assert parsed.pdf is not None
@@ -178,8 +178,8 @@ def test_dropped_pdf_with_name_images_parses(
     monkeypatch: pytest.MonkeyPatch, engine: Engine, pdf_card_db: CardDatabase
 ) -> None:
     """Names the PDF prints as images are read with OCR (M1 check)."""
-    found = services.Library(engine, pdf_card_db)
-    monkeypatch.setattr(services, "library", lambda: found)
+    found = services.core.Library(engine, pdf_card_db)
+    monkeypatch.setattr(services.core, "library", lambda: found)
     data = (FABRARY / "name_images.pdf").read_bytes()
     parsed = services.parse_inputs(None, DroppedFile("names.pdf", len(data), data))
     assert parsed.pdf is not None
@@ -191,7 +191,7 @@ def test_dropped_pdf_with_name_images_parses(
 
 
 def test_matchup_import_through_the_services(
-    library: services.Library,
+    library: services.core.Library,
     matchup_deck: int,
     matchup_pdf: Callable[..., ParsedExports],
     matchup_block: Callable[..., FabraryMatchup],
@@ -217,7 +217,7 @@ def test_matchup_import_through_the_services(
 
 
 def test_matchup_import_of_another_hero_is_refused(
-    library: services.Library,
+    library: services.core.Library,
     matchup_deck: int,
     matchup_pdf: Callable[..., ParsedExports],
 ) -> None:
@@ -227,6 +227,6 @@ def test_matchup_import_of_another_hero_is_refused(
         services.stage_matchup_import(matchup_deck, parsed)
 
 
-def test_matchup_import_of_a_deleted_deck(library: services.Library) -> None:
+def test_matchup_import_of_a_deleted_deck(library: services.core.Library) -> None:
     with pytest.raises(repo.DeckNotFoundError):
         services.deck_name(999)

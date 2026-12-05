@@ -76,7 +76,7 @@ def unreleased_app(
 ) -> None:
     """Run the app with ``unreleased_db`` before any of its heroes is released."""
     use_cards(monkeypatch, unreleased_db)
-    monkeypatch.setattr(services, "today", lambda: date(2026, 12, 1))
+    monkeypatch.setattr(services.core, "today", lambda: date(2026, 12, 1))
 
 
 def expander_labels(app: AppTest) -> list[str]:

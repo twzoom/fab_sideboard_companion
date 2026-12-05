@@ -52,7 +52,7 @@ def pk(hero: str) -> PlanKey:
     return PlanKey(CardKey(hero))
 
 
-def _sage_deck(library: services.Library) -> int:
+def _sage_deck(library: services.core.Library) -> int:
     """Save the legal SAGE deck (``library`` is ``sage_library``); return its id."""
     with get_session(library.engine) as session:
         deck = repo.create_deck(
@@ -69,7 +69,7 @@ def _sage_deck(library: services.Library) -> int:
 
 def _banned(
     monkeypatch: pytest.MonkeyPatch,
-    library: services.Library,
+    library: services.core.Library,
     hero: str,
     fmt: Format,
 ) -> None:
@@ -79,8 +79,8 @@ def _banned(
     banned = cards[key].banned | {fmt: True}
     cards[key] = cards[key].model_copy(update={"banned": banned})
     changed = CardDatabase(cards, version=library.cards.version)
-    found = services.Library(library.engine, changed)
-    monkeypatch.setattr(services, "library", lambda: found)
+    found = services.core.Library(library.engine, changed)
+    monkeypatch.setattr(services.core, "library", lambda: found)
 
 
 def import_new(text: str, **confirm: object) -> int:
@@ -121,7 +121,7 @@ def _hero_rule(rule_id: str, hero: str, priority: int = 0) -> Rule:
     )
 
 
-def _store(library: services.Library, deck_id: int, *rules: Rule) -> None:
+def _store(library: services.core.Library, deck_id: int, *rules: Rule) -> None:
     with get_session(library.engine) as session:
         deck = repo.get_deck(session, deck_id)
         for rule in rules:
@@ -129,7 +129,7 @@ def _store(library: services.Library, deck_id: int, *rules: Rule) -> None:
         session.commit()
 
 
-def _warn(library: services.Library, deck_id: int, hero: str) -> None:
+def _warn(library: services.core.Library, deck_id: int, hero: str) -> None:
     """Give the hero's clean-deck matchup one warning (a pitch-curve swap)."""
     rule = Rule(
         id=HERO_RULE_A,
@@ -149,7 +149,7 @@ def _general_ids(deck_id: int, count: int) -> list[str]:
 BEFORE_RELEASES = dt.date(2026, 12, 1)
 
 
-def _clean_deck_in(library: services.Library) -> int:
+def _clean_deck_in(library: services.core.Library) -> int:
     with get_session(library.engine) as session:
         deck = repo.create_deck(
             session,
@@ -164,7 +164,7 @@ def _clean_deck_in(library: services.Library) -> int:
 
 
 def _on(monkeypatch: pytest.MonkeyPatch, day: dt.date) -> None:
-    monkeypatch.setattr(services, "today", lambda: day)
+    monkeypatch.setattr(services.core, "today", lambda: day)
 
 
 def _tab(deck_id: int) -> matchup_views.MatchupsTabView:
@@ -186,7 +186,7 @@ def _hero_ids(deck_id: int, plan: PlanKey) -> list[str]:
 
 
 def lose_cards(
-    monkeypatch: pytest.MonkeyPatch, library: services.Library, *keys: CardKey
+    monkeypatch: pytest.MonkeyPatch, library: services.core.Library, *keys: CardKey
 ) -> None:
     """Switch the services to card data without ``keys`` (same version)."""
     cards = CardDatabase(
@@ -194,5 +194,5 @@ def lose_cards(
         version=library.cards.version,
     )
     monkeypatch.setattr(
-        services, "library", lambda: services.Library(library.engine, cards)
+        services.core, "library", lambda: services.core.Library(library.engine, cards)
     )

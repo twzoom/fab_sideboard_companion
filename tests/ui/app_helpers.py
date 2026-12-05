@@ -571,9 +571,9 @@ def pitch_swap() -> tuple[list[CardKey], list[CardKey]]:
 def use_cards(monkeypatch: pytest.MonkeyPatch, cards: CardDatabase) -> None:
     """Switch the running app to other card data."""
     monkeypatch.setattr(
-        services,
+        services.core,
         "library",
-        lambda: services.Library(get_engine(services.db_path()), cards),
+        lambda: services.core.Library(get_engine(services.db_path()), cards),
     )
 
 

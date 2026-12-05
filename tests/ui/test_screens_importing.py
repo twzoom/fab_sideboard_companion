@@ -149,7 +149,7 @@ def test_pdf_only_choice_then_stale_stage_again(
     pdf_card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Cindra as in the data the fixtures were exported with (``pdf_card_db``).
-    monkeypatch.setattr(services, "_card_database", lambda _version: pdf_card_db)
+    monkeypatch.setattr(services.core, "_card_database", lambda _version: pdf_card_db)
     app = create_cindra()
     deck_id = state.OPEN_DECK
     data = (FABRARY / "cindra_overflow.pdf").read_bytes()

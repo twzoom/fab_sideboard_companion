@@ -77,7 +77,7 @@ def _apply(
 ) -> Configuration:
     match_deck = config.match_deck
     cut, missing_out = _take(match_deck, outs)
-    side = available_sideboard(config, ctx.decklist).cards
+    side = available_sideboard(config, ctx.decklist)
     added, missing_in = _take(side, ins)
     result = config.with_match_deck(match_deck - cut + added)
     if missing_out or missing_in:
@@ -159,7 +159,7 @@ def apply_tag_swap(
     )
     side = {
         key: n
-        for key, n in available_sideboard(config, ctx.decklist).cards.items()
+        for key, n in available_sideboard(config, ctx.decklist).items()
         if key not in cut.keys  # a swap never brings back what it cut
     }
     add = pick_adds(

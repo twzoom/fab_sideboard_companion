@@ -81,9 +81,9 @@ def open_export_page(deck_id: int) -> AppTest:
 
 def fake_pdf(monkeypatch: pytest.MonkeyPatch) -> None:
     """Make the export's print step instant, without Pango."""
-    monkeypatch.setattr(services, "load_weasyprint", lambda: None)
+    monkeypatch.setattr(services.pdf_export, "load_weasyprint", lambda: None)
     monkeypatch.setattr(
-        services, "fit_pdf", lambda *_args: FittedPdf(b"%PDF fake", 2, 8.75)
+        services.pdf_export, "fit_pdf", lambda *_args: FittedPdf(b"%PDF fake", 2, 8.75)
     )
 
 
@@ -323,10 +323,10 @@ def test_export_without_pango_shows_error(
         msg = "cannot load library"
         raise OSError(msg)
 
-    monkeypatch.setattr(services, "load_weasyprint", missing)
+    monkeypatch.setattr(services.pdf_export, "load_weasyprint", missing)
     app = open_export(export_deck(clean_db))
     click_key(app, "pdf_generate")
-    assert [e.value for e in app.main.error] == [services.PDF_UNAVAILABLE_MESSAGE]
+    assert [e.value for e in app.main.error] == [services.core.PDF_UNAVAILABLE_MESSAGE]
     assert state.PDF_RESULT not in app.session_state
     assert downloads(app) == 0
 

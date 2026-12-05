@@ -45,7 +45,6 @@ from fab_sideboard_companion.importers.fabrary.deck import hero_formats
 from fab_sideboard_companion.ui.icons import HANDS, ICONS, icon_for
 from fab_sideboard_companion.ui.models import (
     PAIRS,
-    ChoiceNeeded,
     ConflictView,
     EquipmentPick,
     EquipmentView,
@@ -53,6 +52,7 @@ from fab_sideboard_companion.ui.models import (
     ItemChip,
     LoadoutAnswer,
     LoadoutLine,
+    LoadoutPick,
     MatchupImportView,
     MatchupLine,
     Metric,
@@ -287,18 +287,28 @@ def _conflict_view(
     return ConflictView(conflict_subject, title, dict(Counter(candidates)))
 
 
-def choice_needed(
+def loadout_pick(
     decklist: DeckList, cards: CardDatabase, choice: LoadoutChoice | None
-) -> ChoiceNeeded | None:
-    """Return the pick the default loadout of ``decklist`` needs, else ``None``.
+) -> LoadoutPick | None:
+    """Return why the default loadout of ``decklist`` needs a pick, else ``None``.
 
-    A pick is needed when the main equipment overflows and the saved ``choice``
-    (if any) no longer applies (``stale``).
+    A pick is needed when the main equipment overflows and no saved ``choice``
+    applies.
     """
     derived = derive_default(decklist.default_loadout, cards, decklist.hero, choice)
     if isinstance(derived, NeedsChoice):
-        return ChoiceNeeded(stale=choice is not None)
+        return LoadoutPick.OPEN if choice is None else LoadoutPick.STALE
     return None
+
+
+def pick_reason(pick: LoadoutPick | None) -> str:
+    """Return the deck editor's words for why a default loadout pick is needed.
+
+    ``None`` (an unsaved edit opened the pick) reads like ``OPEN``.
+    """
+    if pick is LoadoutPick.STALE:
+        return "and the saved choice no longer applies"
+    return "and no default was picked"
 
 
 # --- Split editor -------------------------------------------------------------

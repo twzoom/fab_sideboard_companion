@@ -48,9 +48,9 @@ def pk(hero: str) -> PlanKey:
 def sample_app(monkeypatch: pytest.MonkeyPatch, db: CardDatabase) -> None:
     """Run the services and the app on the tmp database with the sample cards."""
     monkeypatch.setattr(
-        services,
+        services.core,
         "library",
-        lambda: services.Library(get_engine(services.db_path()), db),
+        lambda: services.core.Library(get_engine(services.db_path()), db),
     )
     services.open_library()
 

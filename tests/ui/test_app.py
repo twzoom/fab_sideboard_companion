@@ -64,7 +64,7 @@ def test_missing_card_data_blocks_the_app(monkeypatch: pytest.MonkeyPatch) -> No
         msg = "card data version not found; run scripts/fetch_cards.py"
         raise CardDataMissingError(msg)
 
-    monkeypatch.setattr(services, "installed_version", missing)
+    monkeypatch.setattr(services.core, "installed_version", missing)
     app = start()
     assert app.error[0].value.startswith("**The card data can't be loaded.**")
     text = " ".join(element.value for element in app.markdown)
@@ -77,8 +77,8 @@ def test_card_data_from_before_living_legend_blocks_the_app(
 ) -> None:
     version = write_pre_living_legend_data(tmp_path)
     monkeypatch.setattr(database, "DEFAULT_DATA_DIR", tmp_path)
-    monkeypatch.setattr(services, "installed_version", lambda: version)
-    services._card_database.clear()
+    monkeypatch.setattr(services.core, "installed_version", lambda: version)
+    services.core._card_database.clear()
     app = start()
     assert app.error[0].value.startswith("**The card data can't be loaded.**")
     assert "made before Living Legend support" in app.error[0].value
@@ -92,11 +92,11 @@ def test_card_data_error_for_override_names_the_file(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # No installed card data needed (CI): the overrides are read before the load.
-    monkeypatch.setattr(services, "installed_version", lambda: "sample-1")
+    monkeypatch.setattr(services.core, "installed_version", lambda: "sample-1")
     path = overrides.DEFAULT_OVERRIDES_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("[[card]\n", encoding="utf-8")
-    services._card_database.clear()
+    services.core._card_database.clear()
     app = start()
     assert app.error[0].value.startswith("**The card data can't be loaded.**")
     assert overrides.OVERRIDES_FILE.replace("_", "\\_") in app.error[0].value
@@ -111,36 +111,36 @@ def test_backup_notice_survives_a_card_data_error(
 ) -> None:
     """A start blocked by card data names the backup; the toast comes later."""
     backup = tmp_path / "library.db.20261114T000000Z.bak"
-    real_upgrade = services.upgrade_database
+    real_upgrade = services.core.upgrade_database
 
     def upgrade(path: str) -> Path:
         real_upgrade(path)
         return backup
 
-    monkeypatch.setattr(services, "upgrade_database", upgrade)
-    services._upgraded.clear()
-    services._announced.clear()
+    monkeypatch.setattr(services.core, "upgrade_database", upgrade)
+    services.core._upgraded.clear()
+    services.core._announced.clear()
 
     def missing() -> str:
         msg = "card data version not found; run scripts/fetch_cards.py"
         raise CardDataMissingError(msg)
 
-    monkeypatch.setattr(services, "installed_version", missing)
+    monkeypatch.setattr(services.core, "installed_version", missing)
     app = start()
     assert app.error[0].value.startswith("**The card data can't be loaded.**")
     assert backup.name in app.info[0].value
     monkeypatch.setattr(
-        services,
+        services.core,
         "library",
-        lambda: services.Library(get_engine(resolve_db_path()), db),
+        lambda: services.core.Library(get_engine(resolve_db_path()), db),
     )
     app.run()
     assert not app.exception, app.exception
     assert [backup.name in toast.value for toast in app.toast] == [True]
     app.run()
     assert not app.toast  # once per process
-    services._upgraded.clear()
-    services._announced.clear()
+    services.core._upgraded.clear()
+    services.core._announced.clear()
 
 
 def test_unknown_argument_stops_the_app(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -162,7 +162,7 @@ def test_test_db_banner_shows_on_the_card_data_error_screen(
         msg = "card data version not found; run scripts/fetch_cards.py"
         raise CardDataMissingError(msg)
 
-    monkeypatch.setattr(services, "installed_version", missing)
+    monkeypatch.setattr(services.core, "installed_version", missing)
     app = start()
     assert app.warning[0].value.startswith(f"**{TEST_DB_BANNER}**")
     assert app.error[0].value.startswith("**The card data can't be loaded.**")

@@ -20,12 +20,12 @@ from fab_sideboard_companion.ui.models import (
     DeckSummary,
     DeckView,
 )
+from fab_sideboard_companion.ui.services import core
 from fab_sideboard_companion.ui.services.core import (
     _cards,
     _id,
     _now,
     _session,
-    today,
 )
 
 if TYPE_CHECKING:
@@ -101,7 +101,7 @@ def deck_view(deck_id: int) -> DeckView:
         metrics=views.deck_counts(decklist),
         flags=deck_flags(stored, cards, base.format, choice),
         zones=views.zone_lists(decklist, cards),
-        loadout=views.choice_needed(decklist, cards, choice),
+        loadout_pick=views.loadout_pick(decklist, cards, choice),
     )
 
 
@@ -116,7 +116,7 @@ def deck_flags(
     An overflowing loadout has no loadout warnings (the deck page shows it in
     the Default loadout section).
     """
-    return deck_checks(stored, cards, deck_format, choice, today())
+    return deck_checks(stored, cards, deck_format, choice, core.today())
 
 
 def set_pdf_split_mode(deck_id: int, mode: PdfSplitMode) -> None:

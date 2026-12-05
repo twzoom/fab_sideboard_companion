@@ -10,7 +10,8 @@ from fab_sideboard_companion.engine import suggestion_plan
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.resolution import load_inputs
 from fab_sideboard_companion.ui import suggestion_views
-from fab_sideboard_companion.ui.services.core import _cards, _session, today
+from fab_sideboard_companion.ui.services import core
+from fab_sideboard_companion.ui.services.core import _cards, _session
 from fab_sideboard_companion.ui.services.pdf_export import _hero_namer
 
 if TYPE_CHECKING:
@@ -88,7 +89,7 @@ def preview_suggestion(
     plan = suggestion_plan.plan_suggestion(
         inputs, suggestion, cards, rule_id=rule_id, tag_name=tag_name
     )
-    shown = suggestion_plan.preview(inputs, plan, cards, today=today())
+    shown = suggestion_plan.preview(inputs, plan, cards, today=core.today())
     return suggestion_views.preview_view(shown, cards, default, namer)
 
 
@@ -107,6 +108,6 @@ def apply_suggestion(deck_id: int, shown: Preview, keep: frozenset[PlanKey]) -> 
             deck_id,
             cards,
             suggestion_apply.Decision(shown, keep),
-            today=today(),
+            today=core.today(),
         )
         session.commit()

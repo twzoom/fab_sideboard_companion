@@ -89,16 +89,6 @@ class Configuration:
 
 
 @dataclass(frozen=True, slots=True)
-class Sideboard:
-    """The deck cards available to bring in, as counts.
-
-    A return value, not a hashable one: the field is a mutable ``Counter``.
-    """
-
-    cards: Counter[CardKey]
-
-
-@dataclass(frozen=True, slots=True)
 class ActionContext:
     """The read-only inputs of an action function.
 
@@ -126,9 +116,9 @@ def default_config(decklist: DeckList, derived: DerivedLoadout) -> Configuration
     return Configuration(decklist.main, derived.loadout, derived.flags)
 
 
-def available_sideboard(config: Configuration, decklist: DeckList) -> Sideboard:
-    """Return the sideboard deck cards left for ``config``.
+def available_sideboard(config: Configuration, decklist: DeckList) -> Counter[CardKey]:
+    """Return the sideboard deck cards left for ``config``, as counts.
 
     ``main`` plus ``side_cards`` minus the match deck.
     """
-    return Sideboard(decklist.main + decklist.side_cards - config.match_deck)
+    return decklist.main + decklist.side_cards - config.match_deck

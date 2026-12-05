@@ -69,7 +69,7 @@ HERO_RULE_B = "01968a2e-4c1d-7a3b-9f00-0123456789bb"
 MISSING_RULE = "01968a2e-4c1d-7a3b-9f00-0123456789ff"
 
 
-def _matchup(library: services.Library, deck_id: int, hero: str) -> Matchup:
+def _matchup(library: services.core.Library, deck_id: int, hero: str) -> Matchup:
     with get_session(library.engine) as session:
         deck = repo.get_deck(session, deck_id)
         found = plans.get_matchup(session, deck, pk(hero))
@@ -77,7 +77,9 @@ def _matchup(library: services.Library, deck_id: int, hero: str) -> Matchup:
     return found
 
 
-def test_set_turn_order_default(library: services.Library, matchup_deck: int) -> None:
+def test_set_turn_order_default(
+    library: services.core.Library, matchup_deck: int
+) -> None:
     services.set_turn_order_default(matchup_deck, TurnOrder.SECOND)
     with get_session(library.engine) as session:
         deck = repo.get_deck(session, matchup_deck)
@@ -85,7 +87,7 @@ def test_set_turn_order_default(library: services.Library, matchup_deck: int) ->
 
 
 def test_create_matchup_adds_empty_matchup(
-    library: services.Library, matchup_deck: int
+    library: services.core.Library, matchup_deck: int
 ) -> None:
     services.create_matchup(matchup_deck, BRAVO_NAME)
     expected = Matchup(hero=CardKey(BRAVO_NAME))
@@ -93,7 +95,7 @@ def test_create_matchup_adds_empty_matchup(
 
 
 def test_create_matchup_refuses_existing_or_illegal_hero(
-    library: services.Library, matchup_deck: int
+    library: services.core.Library, matchup_deck: int
 ) -> None:
     services.create_matchup(matchup_deck, BRAVO_NAME)
     with pytest.raises(ValueError, match="not a hero"):
@@ -102,7 +104,7 @@ def test_create_matchup_refuses_existing_or_illegal_hero(
         services.create_matchup(matchup_deck, "Sink Below")
 
 
-def test_sage_matchup_created_and_resolved(sage_library: services.Library) -> None:
+def test_sage_matchup_created_and_resolved(sage_library: services.core.Library) -> None:
     deck_id = _sage_deck(sage_library)
     services.create_matchup(deck_id, KANO_NAME)
     services.set_note(deck_id, pk(KANO_NAME), "Block early.")
@@ -122,7 +124,7 @@ def test_sage_matchup_created_and_resolved(sage_library: services.Library) -> No
 
 
 def test_matchup_page_unknown_hero_on_sage_deck_raises(
-    sage_library: services.Library,
+    sage_library: services.core.Library,
 ) -> None:
     deck_id = _sage_deck(sage_library)
     with pytest.raises(plans.MatchupNotFoundError):
@@ -130,7 +132,7 @@ def test_matchup_page_unknown_hero_on_sage_deck_raises(
 
 
 def test_matchup_page_sage_has_no_fat_deck_option(
-    sage_library: services.Library,
+    sage_library: services.core.Library,
 ) -> None:
     deck_id = _sage_deck(sage_library)
     services.create_matchup(deck_id, KANO_NAME)
@@ -140,7 +142,7 @@ def test_matchup_page_sage_has_no_fat_deck_option(
 
 
 def test_matchup_page_cc_has_fat_deck_option(
-    clean_library: services.Library, clean_deck: int
+    clean_library: services.core.Library, clean_deck: int
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
     page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
@@ -149,7 +151,7 @@ def test_matchup_page_cc_has_fat_deck_option(
 
 
 def test_living_legend_matchup_can_be_a_fat_deck(
-    clean_library: services.Library,
+    clean_library: services.core.Library,
 ) -> None:
     with get_session(clean_library.engine) as session:
         deck = repo.create_deck(
@@ -170,7 +172,7 @@ def test_living_legend_matchup_can_be_a_fat_deck(
     assert _matchup(clean_library, deck_id, BRAVO_NAME).fat_deck
 
 
-def test_set_fat_deck_refused_for_sage(sage_library: services.Library) -> None:
+def test_set_fat_deck_refused_for_sage(sage_library: services.core.Library) -> None:
     deck_id = _sage_deck(sage_library)
     services.create_matchup(deck_id, KANO_NAME)
     with pytest.raises(ValueError, match="Silver Age has no fat-deck matchups"):
@@ -181,7 +183,7 @@ def test_set_fat_deck_refused_for_sage(sage_library: services.Library) -> None:
 
 def test_matchup_page_shows_illegal_hero_error(
     monkeypatch: pytest.MonkeyPatch,
-    clean_library: services.Library,
+    clean_library: services.core.Library,
     clean_deck: int,
 ) -> None:
     services.create_matchup(clean_deck, DORI_NAME)
@@ -200,7 +202,7 @@ def test_matchup_page_shows_illegal_hero_error(
 
 
 def test_matchup_settings_round_trip(
-    library: services.Library, matchup_deck: int
+    library: services.core.Library, matchup_deck: int
 ) -> None:
     services.create_matchup(matchup_deck, BRAVO_NAME)
     services.set_matchup_turn_order(matchup_deck, pk(BRAVO_NAME), TurnOrder.FIRST)
@@ -220,7 +222,9 @@ def test_matchup_settings_round_trip(
         services.set_note(matchup_deck, pk("Nobody"), "x")
 
 
-def test_set_note_saves_as_typed(library: services.Library, matchup_deck: int) -> None:
+def test_set_note_saves_as_typed(
+    library: services.core.Library, matchup_deck: int
+) -> None:
     services.create_matchup(matchup_deck, BRAVO_NAME)
     text = "  line one\n\nline two \n"
     services.set_note(matchup_deck, pk(BRAVO_NAME), text)
@@ -228,7 +232,7 @@ def test_set_note_saves_as_typed(library: services.Library, matchup_deck: int) -
 
 
 def test_set_rule_enabled_toggles_disabled_set(
-    library: services.Library, matchup_deck: int
+    library: services.core.Library, matchup_deck: int
 ) -> None:
     (rule_id,) = _general_ids(matchup_deck, 1)
     services.create_matchup(matchup_deck, BRAVO_NAME)
@@ -241,7 +245,7 @@ def test_set_rule_enabled_toggles_disabled_set(
 
 
 def test_set_rule_enabled_unknown_rule(
-    library: services.Library, matchup_deck: int
+    library: services.core.Library, matchup_deck: int
 ) -> None:
     services.create_matchup(matchup_deck, BRAVO_NAME)
     with pytest.raises(plans.RuleNotFoundError):
@@ -251,7 +255,7 @@ def test_set_rule_enabled_unknown_rule(
 
 
 def test_acknowledge_and_withdraw_fingerprint(
-    library: services.Library, matchup_deck: int
+    library: services.core.Library, matchup_deck: int
 ) -> None:
     services.create_matchup(matchup_deck, BRAVO_NAME)
     fingerprint = "a" * 64
@@ -268,7 +272,7 @@ def test_acknowledge_and_withdraw_fingerprint(
 
 
 def test_acknowledge_and_withdraw_pair(
-    library: services.Library, matchup_deck: int
+    library: services.core.Library, matchup_deck: int
 ) -> None:
     first, second = _general_ids(matchup_deck, 2)
     services.acknowledge_pair(matchup_deck, second, first)
@@ -283,7 +287,7 @@ def test_acknowledge_and_withdraw_pair(
 
 
 def test_delete_matchup_removes_hero_rules(
-    library: services.Library, matchup_deck: int
+    library: services.core.Library, matchup_deck: int
 ) -> None:
     (general,) = _general_ids(matchup_deck, 1)
     _store(
@@ -307,7 +311,7 @@ def test_delete_matchup_removes_hero_rules(
 
 
 def test_matchup_delete_impact_counts_hero_rules_and_pairs(
-    library: services.Library, matchup_deck: int
+    library: services.core.Library, matchup_deck: int
 ) -> None:
     (general,) = _general_ids(matchup_deck, 1)
     _store(
@@ -322,14 +326,14 @@ def test_matchup_delete_impact_counts_hero_rules_and_pairs(
     services.acknowledge_pair(matchup_deck, HERO_RULE_A, HERO_RULE_B)
     services.acknowledge_pair(matchup_deck, general, OWN_HERO_RULE)
     assert services.matchup_delete_impact(matchup_deck, pk(BRAVO_NAME)) == (
-        services.MatchupDeleteImpact(hero_rules=2, pairs=2)
+        services.matchups.MatchupDeleteImpact(hero_rules=2, pairs=2)
     )
     with pytest.raises(plans.MatchupNotFoundError):
         services.matchup_delete_impact(matchup_deck, pk("Nobody"))
 
 
 def test_matchup_writers_touch_deck(
-    library: services.Library,
+    library: services.core.Library,
     matchup_deck: int,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -345,7 +349,7 @@ def test_matchup_writers_touch_deck(
 
 
 def test_matchups_tab_lists_matchups_and_not_started(
-    clean_library: services.Library, clean_deck: int
+    clean_library: services.core.Library, clean_deck: int
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
     services.create_matchup(clean_deck, DORI_NAME)
@@ -385,8 +389,10 @@ def test_matchups_tab_shows_labels(
         for key in shared
     }
     cards = {card.key: card for card in clean_db} | extra
-    library = services.Library(engine, CardDatabase(cards, version=clean_db.version))
-    monkeypatch.setattr(services, "library", lambda: library)
+    library = services.core.Library(
+        engine, CardDatabase(cards, version=clean_db.version)
+    )
+    monkeypatch.setattr(services.core, "library", lambda: library)
     deck_id = _clean_deck_in(library)
     with get_session(engine) as session:
         repo.set_hero_nicknames(session, HeroNicknames({BRAVO_NAME: "Showman"}))
@@ -410,7 +416,7 @@ def test_matchups_tab_shows_labels(
 
 
 def test_matchup_page_title_uses_label(
-    clean_library: services.Library, clean_deck: int
+    clean_library: services.core.Library, clean_deck: int
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
     with get_session(clean_library.engine) as session:
@@ -428,14 +434,14 @@ def test_matchup_page_title_uses_label(
     assert (same.label, same.full_name) == (BRAVO_NAME, None)
 
 
-def test_show_unreleased_round_trip(library: services.Library) -> None:
+def test_show_unreleased_round_trip(library: services.core.Library) -> None:
     assert services.show_unreleased() is True
     services.set_show_unreleased(on=False)
     assert services.show_unreleased() is False
 
 
 def test_matchups_tab_splits_unreleased(
-    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.Library
+    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.core.Library
 ) -> None:
     _on(monkeypatch, BEFORE_RELEASES)
     view = _tab(_clean_deck_in(unreleased_library))
@@ -450,7 +456,7 @@ def test_matchups_tab_splits_unreleased(
 
 
 def test_hero_moves_to_not_started_on_release_day(
-    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.Library
+    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.core.Library
 ) -> None:
     deck_id = _clean_deck_in(unreleased_library)
     _on(monkeypatch, SOON_DATE - dt.timedelta(days=1))
@@ -464,7 +470,7 @@ def test_hero_moves_to_not_started_on_release_day(
 
 
 def test_matchups_tab_hides_unreleased(
-    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.Library
+    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.core.Library
 ) -> None:
     _on(monkeypatch, BEFORE_RELEASES)
     deck_id = _clean_deck_in(unreleased_library)
@@ -476,7 +482,7 @@ def test_matchups_tab_hides_unreleased(
 
 
 def test_create_matchup_for_unreleased_hero(
-    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.Library
+    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.core.Library
 ) -> None:
     _on(monkeypatch, BEFORE_RELEASES)
     deck_id = _clean_deck_in(unreleased_library)
@@ -498,13 +504,13 @@ def test_create_matchup_for_unreleased_hero(
 
 
 def test_no_unreleased_list_without_unreleased_heroes(
-    clean_library: services.Library, clean_deck: int
+    clean_library: services.core.Library, clean_deck: int
 ) -> None:
     assert _tab(clean_deck).unreleased == ()
 
 
 def test_matchup_delete_impact_unreleased(
-    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.Library
+    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.core.Library
 ) -> None:
     _on(monkeypatch, BEFORE_RELEASES)
     deck_id = _clean_deck_in(unreleased_library)
@@ -517,7 +523,7 @@ def test_matchup_delete_impact_unreleased(
 
 
 def test_matchups_tab_loadout_choice_needed(
-    clean_library: services.Library, clean_db: CardDatabase
+    clean_library: services.core.Library, clean_db: CardDatabase
 ) -> None:
     # Two heads and one head slot: the default loadout needs a choice.
     with get_session(clean_library.engine) as session:
@@ -546,7 +552,7 @@ def test_matchups_tab_loadout_choice_needed(
 
 
 def test_matchups_tab_no_deck_version(
-    clean_library: services.Library, clean_deck: int
+    clean_library: services.core.Library, clean_deck: int
 ) -> None:
     with get_session(clean_library.engine) as session:
         session.exec(delete(DeckVersion))
@@ -554,7 +560,9 @@ def test_matchups_tab_no_deck_version(
     assert services.matchups_tab(clean_deck) is None
 
 
-def test_matchup_page_view(clean_library: services.Library, clean_deck: int) -> None:
+def test_matchup_page_view(
+    clean_library: services.core.Library, clean_deck: int
+) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
     services.set_note(clean_deck, pk(BRAVO_NAME), "Keep the blades")
     services.set_matchup_turn_order(clean_deck, pk(BRAVO_NAME), TurnOrder.FIRST)
@@ -574,7 +582,7 @@ def test_matchup_page_view(clean_library: services.Library, clean_deck: int) -> 
 
 
 def test_matchup_page_missing_matchup(
-    clean_library: services.Library, clean_deck: int
+    clean_library: services.core.Library, clean_deck: int
 ) -> None:
     with pytest.raises(plans.MatchupNotFoundError):
         services.matchup_page(clean_deck, pk(BRAVO_NAME))
@@ -582,7 +590,7 @@ def test_matchup_page_missing_matchup(
 
 def test_tags_and_matchups_tabs_work_with_a_missing_card(
     monkeypatch: pytest.MonkeyPatch,
-    clean_library: services.Library,
+    clean_library: services.core.Library,
     clean_deck: int,
 ) -> None:
     gone = FILLERS[0]
@@ -609,7 +617,7 @@ def test_tags_and_matchups_tabs_work_with_a_missing_card(
     export = services.export_view(clean_deck)
     assert export is not None
     assert export.matchups == 1
-    monkeypatch.setattr(services, "library", lambda: clean_library)
+    monkeypatch.setattr(services.core, "library", lambda: clean_library)
     back = services.tags_view(clean_deck)
     assert back is not None
     returned = next(row for row in back.rows if row.key == gone)
@@ -619,7 +627,7 @@ def test_tags_and_matchups_tabs_work_with_a_missing_card(
 
 def test_matchups_tab_with_a_hero_gone_from_the_card_data(
     monkeypatch: pytest.MonkeyPatch,
-    clean_library: services.Library,
+    clean_library: services.core.Library,
     clean_deck: int,
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)

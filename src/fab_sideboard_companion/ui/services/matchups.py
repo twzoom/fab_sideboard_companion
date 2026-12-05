@@ -26,7 +26,8 @@ from fab_sideboard_companion.ui import (
     matchup_views,
 )
 from fab_sideboard_companion.ui.models import format_title
-from fab_sideboard_companion.ui.services.core import _cards, _session, today
+from fab_sideboard_companion.ui.services import core
+from fab_sideboard_companion.ui.services.core import _cards, _session
 from fab_sideboard_companion.ui.services.importing import deck_format
 from fab_sideboard_companion.ui.services.pdf_export import _hero_namer
 from fab_sideboard_companion.ui.services.rules import _deck_rule
@@ -361,7 +362,9 @@ def matchup_delete_impact(deck_id: int, plan: PlanKey) -> MatchupDeleteImpact:
         ]
         last = len(_hero_plans(session, deck, plan.hero)) == 1
     cards = _cards()
-    unreleased = plan.hero in cards and not cards.get(plan.hero).released_by(today())
+    unreleased = plan.hero in cards and not cards.get(plan.hero).released_by(
+        core.today()
+    )
     return MatchupDeleteImpact(len(ids), len(pairs), unreleased, last)
 
 
@@ -396,7 +399,7 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
         deck = repo.get_deck(session, deck_id)
         default = deck.turn_order_default
         try:
-            results = resolve_all(session, deck_id, cards, today=today())
+            results = resolve_all(session, deck_id, cards, today=core.today())
         except LoadoutChoiceNeededError:
             return matchup_views.MatchupsTabView(message=matchup_views.CHOICE_MESSAGE)
         except DeckListError, UnknownCardError, repo.NoDeckVersionError:
@@ -417,7 +420,7 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
         covering = _covered_heroes(covered(session, deck_id, cards), namer)
         open_heroes = not_started(session, deck_id, cards)
         released, unreleased = matchup_views.split_by_release(
-            open_heroes, today(), namer
+            open_heroes, core.today(), namer
         )
         if not repo.get_show_unreleased(session):
             unreleased = ()
@@ -525,7 +528,7 @@ def _suggested(
     """Return the suggested heroes still open and released (stale ones drop)."""
     noticed = set(plans.list_notices(session, deck, NoticeKind.SUGGESTED))
     released, _ = matchup_views.split_by_release(
-        (card for card in open_heroes if card.key in noticed), today(), namer
+        (card for card in open_heroes if card.key in noticed), core.today(), namer
     )
     return released
 
@@ -607,7 +610,7 @@ def matchup_page(deck_id: int, plan: PlanKey) -> matchup_views.MatchupPageView |
             )
         default = deck.turn_order_default
         try:
-            result = resolve_matchup(session, deck_id, plan, cards, today=today())
+            result = resolve_matchup(session, deck_id, plan, cards, today=core.today())
         except LoadoutChoiceNeededError:
             return matchup_views.MatchupPageView(
                 title,

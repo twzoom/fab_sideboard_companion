@@ -82,10 +82,10 @@ def db(card_db: CardDatabase) -> CardDatabase:
 @pytest.fixture
 def library(
     monkeypatch: pytest.MonkeyPatch, engine: Engine, db: CardDatabase
-) -> services.Library:
+) -> services.core.Library:
     """Point the services at the in-memory database and the sample cards."""
-    found = services.Library(engine, db)
-    monkeypatch.setattr(services, "library", lambda: found)
+    found = services.core.Library(engine, db)
+    monkeypatch.setattr(services.core, "library", lambda: found)
     return found
 
 
@@ -218,10 +218,10 @@ def clean_db(db: CardDatabase) -> CardDatabase:
 @pytest.fixture
 def clean_library(
     monkeypatch: pytest.MonkeyPatch, engine: Engine, clean_db: CardDatabase
-) -> services.Library:
+) -> services.core.Library:
     """Point the services at the in-memory database and ``clean_db``."""
-    found = services.Library(engine, clean_db)
-    monkeypatch.setattr(services, "library", lambda: found)
+    found = services.core.Library(engine, clean_db)
+    monkeypatch.setattr(services.core, "library", lambda: found)
     return found
 
 
@@ -234,10 +234,10 @@ def unreleased_db(clean_db: CardDatabase) -> CardDatabase:
 @pytest.fixture
 def unreleased_library(
     monkeypatch: pytest.MonkeyPatch, engine: Engine, unreleased_db: CardDatabase
-) -> services.Library:
+) -> services.core.Library:
     """Point the services at the in-memory database and ``unreleased_db``."""
-    found = services.Library(engine, unreleased_db)
-    monkeypatch.setattr(services, "library", lambda: found)
+    found = services.core.Library(engine, unreleased_db)
+    monkeypatch.setattr(services.core, "library", lambda: found)
     return found
 
 
@@ -250,10 +250,10 @@ def sage_db(db: CardDatabase) -> CardDatabase:
 @pytest.fixture
 def sage_library(
     monkeypatch: pytest.MonkeyPatch, engine: Engine, sage_db: CardDatabase
-) -> services.Library:
+) -> services.core.Library:
     """Point the services at the in-memory database and ``sage_db``."""
-    found = services.Library(engine, sage_db)
-    monkeypatch.setattr(services, "library", lambda: found)
+    found = services.core.Library(engine, sage_db)
+    monkeypatch.setattr(services.core, "library", lambda: found)
     return found
 
 
@@ -303,13 +303,13 @@ def card_versions(
         current[0] = known[version] = CardDatabase(cards, version=version)
         return current[0]
 
-    monkeypatch.setattr(services, "installed_version", lambda: current[0].version)
+    monkeypatch.setattr(services.core, "installed_version", lambda: current[0].version)
     monkeypatch.setattr(
-        services,
+        services.core,
         "library",
-        lambda: services.Library(get_engine(services.db_path()), current[0]),
+        lambda: services.core.Library(get_engine(services.db_path()), current[0]),
     )
-    monkeypatch.setattr(services, "load_old_card_data", known.__getitem__)
+    monkeypatch.setattr(services.core, "load_old_card_data", known.__getitem__)
     return install
 
 
@@ -317,9 +317,9 @@ def card_versions(
 def sample_app(monkeypatch: pytest.MonkeyPatch, db: CardDatabase) -> None:
     """Run the app on the tmp database with the sample cards (no pinned data)."""
     monkeypatch.setattr(
-        services,
+        services.core,
         "library",
-        lambda: services.Library(get_engine(services.db_path()), db),
+        lambda: services.core.Library(get_engine(services.db_path()), db),
     )
 
 
@@ -327,9 +327,9 @@ def sample_app(monkeypatch: pytest.MonkeyPatch, db: CardDatabase) -> None:
 def clean_app(monkeypatch: pytest.MonkeyPatch, clean_db: CardDatabase) -> None:
     """Run the app on the tmp database with the sample cards plus the clean fillers."""
     monkeypatch.setattr(
-        services,
+        services.core,
         "library",
-        lambda: services.Library(get_engine(services.db_path()), clean_db),
+        lambda: services.core.Library(get_engine(services.db_path()), clean_db),
     )
 
 

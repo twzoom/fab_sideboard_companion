@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 
 
 def test_list_decks_carries_the_modified_time(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     import_new(text_export())
     (row,) = services.list_decks()
@@ -39,13 +39,13 @@ def test_list_decks_carries_the_modified_time(
     assert row.caption.endswith(f"modified {row.modified}")
 
 
-def modified_at(library: services.Library, deck_id: int) -> dt.datetime:
+def modified_at(library: services.core.Library, deck_id: int) -> dt.datetime:
     with get_session(library.engine) as session:
         return repo.get_deck(session, deck_id).modified_at
 
 
 def test_rename_deck(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     deck_id = import_new(text_export())
     before = modified_at(library, deck_id)
@@ -62,7 +62,7 @@ def test_rename_deck(
 
 
 def test_rename_deck_refuses_blank(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     deck_id = import_new(text_export())
     for blank in ("", "   "):
@@ -76,7 +76,9 @@ def test_rename_deck_refuses_blank(
 # --- Deck page -----------------------------------------------------------------------
 
 
-def test_deck_view(library: services.Library, text_export: Callable[..., str]) -> None:
+def test_deck_view(
+    library: services.core.Library, text_export: Callable[..., str]
+) -> None:
     deck_id = import_new(text_export())
     view = services.deck_view(deck_id)
     assert (view.name, view.hero, view.format, view.link) == (
@@ -97,12 +99,12 @@ def test_deck_view(library: services.Library, text_export: Callable[..., str]) -
     codes = {flag.code for flag in view.flags}
     assert DECKLIST_UNDER_MAX in codes
     assert any(flag.level is FlagLevel.WARNING for flag in view.flags)
-    assert view.loadout is None
+    assert view.loadout_pick is None
     assert view.problem is None
 
 
 def test_deck_checks_warn_about_cards_unreleased_on_the_system_date(
-    library: services.Library,
+    library: services.core.Library,
     text_export: Callable[..., str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -110,15 +112,15 @@ def test_deck_checks_warn_about_cards_unreleased_on_the_system_date(
     flags = services.deck_view(deck_id).flags
     assert flags is not None
     assert CARDS_UNRELEASED not in {flag.code for flag in flags}
-    assert services.today() == dt.datetime.now().astimezone().date()
-    monkeypatch.setattr(services, "today", lambda: dt.date(2000, 1, 1))
+    assert services.core.today() == dt.datetime.now().astimezone().date()
+    monkeypatch.setattr(services.core, "today", lambda: dt.date(2000, 1, 1))
     flags = services.deck_view(deck_id).flags
     assert flags is not None
     (unreleased,) = [flag for flag in flags if flag.code == CARDS_UNRELEASED]
     assert unreleased.message.startswith("Not released yet: ")
 
 
-def test_sage_deck_checks(sage_library: services.Library) -> None:
+def test_sage_deck_checks(sage_library: services.core.Library) -> None:
     deck_id = _sage_deck(sage_library)
     flags = services.deck_view(deck_id).flags
     (under,) = [flag for flag in flags if flag.code == DECKLIST_UNDER_MAX]
@@ -126,7 +128,7 @@ def test_sage_deck_checks(sage_library: services.Library) -> None:
 
 
 def test_deck_view_when_the_card_data_moved_on(
-    library: services.Library,
+    library: services.core.Library,
     monkeypatch: pytest.MonkeyPatch,
     db: CardDatabase,
     text_export: Callable[..., str],
@@ -136,17 +138,17 @@ def test_deck_view_when_the_card_data_moved_on(
         {c.key: c for c in db if c.key != DORINTHEA}, version="sample-2"
     )
     monkeypatch.setattr(
-        services, "library", lambda: services.Library(library.engine, fewer)
+        services.core, "library", lambda: services.core.Library(library.engine, fewer)
     )
     view = services.deck_view(deck_id)
     assert view.problem is not None
     assert "can't be read with the card data sample-2" in view.problem
     assert view.metrics == ()
-    assert view.loadout is None
+    assert view.loadout_pick is None
 
 
 def test_split_mode_and_delete(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     deck_id = import_new(text_export())
     services.set_pdf_split_mode(deck_id, PdfSplitMode.KEEP)
@@ -161,7 +163,7 @@ def test_split_mode_and_delete(
 
 def test_deck_view_shows_a_missing_card_as_an_error(
     monkeypatch: pytest.MonkeyPatch,
-    library: services.Library,
+    library: services.core.Library,
     text_export: Callable[..., str],
 ) -> None:
     deck_id = import_new(text_export())

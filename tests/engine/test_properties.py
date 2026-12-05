@@ -258,7 +258,7 @@ def test_concrete_and_add_cut_change_size_by_counts(
     """A fully applied swap or add/cut changes the size by its stated counts."""
     decklist, tags, start, matchup = draw_world(data, card_db)
     main = start.match_deck
-    side = available_sideboard(start, decklist).cards
+    side = available_sideboard(start, decklist)
     assume(main or side)
     if data.draw(st.booleans(), label="swap"):
         outs = {

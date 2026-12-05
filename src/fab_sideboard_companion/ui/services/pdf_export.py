@@ -20,13 +20,13 @@ from fab_sideboard_companion.ui import (
     export_views,
     matchup_views,
 )
+from fab_sideboard_companion.ui.services import core
 from fab_sideboard_companion.ui.services.core import (
     PDF_UNAVAILABLE_MESSAGE,
     PdfUnavailableError,
     _cards,
     _id,
     _session,
-    today,
 )
 from fab_sideboard_companion.ui.services.tags import _synced
 
@@ -59,7 +59,7 @@ class _Printed(NamedTuple):
 
 def _hero_namer(session: Session, fmt: Format, cards: CardDatabase) -> HeroNamer:
     """Return today's labels for the heroes of ``fmt``, with the stored nicknames."""
-    return HeroNamer(cards.heroes(fmt), repo.get_hero_nicknames(session), today())
+    return HeroNamer(cards.heroes(fmt), repo.get_hero_nicknames(session), core.today())
 
 
 def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | None:
@@ -69,7 +69,7 @@ def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | No
     decklist can't be read.
     """
     try:
-        results = resolve_all(session, _id(deck.id), cards, today=today())
+        results = resolve_all(session, _id(deck.id), cards, today=core.today())
         stat_tags = plans.load_stat_tags(session, deck)
         sheets = build_sheets(
             results,
@@ -129,7 +129,7 @@ def export_pdf(deck_id: int, settings: PdfSettings) -> export_views.ExportResult
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
         namer = _hero_namer(session, deck.format, cards)
-        info = PrintInfo(deck.name, namer.label(deck.hero_name), today())
+        info = PrintInfo(deck.name, namer.label(deck.hero_name), core.today())
         found = _printed(session, deck, cards)
     if found is None:
         raise ValueError(export_views.UNREADABLE_MESSAGE)

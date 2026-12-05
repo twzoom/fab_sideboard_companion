@@ -8,6 +8,7 @@ Nothing here holds a ``Deck`` row: views are read before the session closes.
 """
 
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.decklist import DeckZone
@@ -155,14 +156,13 @@ class ConflictView:
     copies: Mapping[CardKey, int]
 
 
-@dataclass(frozen=True)
-class ChoiceNeeded:
-    """The main equipment overflows the slots: the user picks a default.
+class LoadoutPick(Enum):
+    """Why the main equipment, overflowing the slots, still needs a default pick."""
 
-    ``stale`` says a saved choice no longer applies.
-    """
-
-    stale: bool = False
+    OPEN = "open"
+    """No default was picked."""
+    STALE = "stale"
+    """The saved choice no longer applies."""
 
 
 @dataclass(frozen=True)
@@ -275,7 +275,7 @@ class DeckView:
     metrics: tuple[Metric, ...] = ()
     flags: tuple[Flag, ...] = ()
     zones: tuple[ZoneList, ...] = ()
-    loadout: ChoiceNeeded | None = None
+    loadout_pick: LoadoutPick | None = None
     """Set when the default loadout needs a pick."""
     problem: str | None = None
     """Set when the last version can't be read with the current card data."""

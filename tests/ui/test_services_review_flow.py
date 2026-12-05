@@ -9,7 +9,7 @@ from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.ui import services, views
-from fab_sideboard_companion.ui.models import ChoiceNeeded
+from fab_sideboard_companion.ui.models import LoadoutPick
 from tests.ui.services_helpers import SINK
 
 if TYPE_CHECKING:
@@ -29,7 +29,7 @@ BALL = CardKey("Ball Breaker")
 
 
 def test_split_editor_helpers(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     staged = services.stage_sync(services.parse_inputs(text_export(), None), NEW_DECK)
     rows = services.split_rows(staged.decklist, staged.decklist)
@@ -45,7 +45,7 @@ def test_split_editor_helpers(
 
 
 def test_confirm_saves_worn_set(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     """Wearing a sideboard item moves one copy to main and saves the worn set."""
     text = text_export(arena="1x Parry Blade\n1x Ball Breaker")
@@ -67,13 +67,13 @@ def test_confirm_saves_worn_set(
         loadout_choice=Counter(answer.choice) if answer.choice else None,
     )
     view = services.deck_view(confirmed.deck_id)
-    assert view.loadout is None
+    assert view.loadout_pick is None
     equipment = next(z for z in view.zones if z.label == "Main-deck equipment")
     assert {line.key for line in equipment.lines} == {PARRY, BALL}
 
 
 def test_saved_deck_loadout_rows(
-    library: services.Library, text_export: Callable[..., str]
+    library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     """The saved deck's rows: worn and side chips; a stale choice waits."""
     text = text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade")
@@ -99,8 +99,7 @@ def test_saved_deck_loadout_rows(
         deck.default_loadout_choice = [["Ball Breaker", 0, 1]]
         session.commit()
     stale = services.deck_view(deck_id)
-    assert isinstance(stale.loadout, ChoiceNeeded)
-    assert stale.loadout.stale
+    assert stale.loadout_pick is LoadoutPick.STALE
     saved = services.stage_edit(deck_id)
     state = services.initial_worn(saved.decklist, saved.kept_choice)
     hands = services.equipment_view(saved.decklist, state).rows[0]

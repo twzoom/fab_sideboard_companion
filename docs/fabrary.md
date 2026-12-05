@@ -179,13 +179,13 @@ Fabrary's decklist registration pdf ("deck registration sheet"). Deck 1's has fi
   end in dots too), resolved by exact name first, then by a unique prefix. The cut seems to be by length (over 36
   characters: 33 + "..."), not width; "Convulsions from the Bellows of Hell" (36) is complete.
 - The purple (pitch 4) card "Soul of Existence" is listed in the "Pitch 3 (Blue)" column. The explicit table
-  `PURPLE_CARD_NAMES` in `pdf.py` makes it `SheetColumn.PURPLE`, and "(Blue)" or no color in a matchup line
+  `PURPLE_CARD_NAMES` in `pdf/models.py` makes it `SheetColumn.PURPLE`, and "(Blue)" or no color in a matchup line
   `Pitch.PURPLE` ("(Purple)" is accepted too). The card list txt writes it `1x Soul of Existence (purple)`
   (confirmed, `tests/fixtures/fabrary/soul_of_existence.txt`); the text parser reads that as `Pitch.PURPLE`.
 - Goldfin Harpoon is a yellow card that pitches for 0 (pitchless in the card data), and Fabrary always prints it
   under "Pitch 2 (Yellow)" and "(Yellow)" / yellow dots in matchup lines (owner decision 2026-11-21: not a Fabrary
   bug; real case `marlynn_dense_dots.pdf`, whose matchup cuts it). The explicit table `YELLOW_PITCHLESS_NAMES` in
-  `pdf.py` makes the sheet entry `SheetColumn.YELLOW_PITCHLESS` (pitch `Pitch.WHITE`) and the change line white;
+  `pdf/models.py` makes the sheet entry `SheetColumn.YELLOW_PITCHLESS` (pitch `Pitch.WHITE`) and the change line white;
   every other card keeps the pitch of its column.
 - On a continuation page, text without a count continues a name only when it starts where the column's names
   start; anything else (a page number, a header) is an error. Sheet text on a matchup page is an error.
@@ -231,7 +231,7 @@ Fabrary's decklist registration pdf ("deck registration sheet"). Deck 1's has fi
   The hero of the vault data's α-01, First Cogwarden is an image in the page-1 Hero field too (the image on the
   Hero row only is read; the OCR model reads the Greek α as "a", which `normalize_name` folds). It is resolved
   to the one hero card whose name matches (`FabraryPdfExport.hero_image_*`, `deck._pictured_hero`).
-- Parser: `importers/fabrary/pdf.py` (`parse_pdf_export`, `compare_decklists` for the cross-check against the
+- Parser: `importers/fabrary/pdf/` (`parse_pdf_export`, `compare_decklists` for the cross-check against the
   Card list txt). It never returns or quotes the personal fields; errors name page, column and line.
 
 ### Matchup names are free text

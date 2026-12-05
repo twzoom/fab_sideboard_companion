@@ -29,7 +29,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     ChangeAction,
     MatchupChange,
     SheetColumn,
-    _split_color,
+    split_change_color,
 )
 
 if TYPE_CHECKING:
@@ -367,7 +367,7 @@ def _pictured_key(
         why = change.image_problem or "it was not read"
         raise FabraryDeckError([f"{what} that can't be read ({why})"])
     name, pitch = change.image_text, change.pitch
-    colorless, colored = _split_color(name)
+    colorless, colored = split_change_color(name)
     if colorless != name and pitch is Pitch.WHITE:
         name, pitch = colorless, colored
     reading = normalize_name(name)

@@ -302,7 +302,10 @@ def loadout_pick(
 
 
 def pick_reason(pick: LoadoutPick | None) -> str:
-    """Return the deck editor's words for why a default loadout pick is needed."""
+    """Return the deck editor's words for why a default loadout pick is needed.
+
+    ``None`` (an unsaved edit opened the pick) reads like ``OPEN``.
+    """
     if pick is LoadoutPick.STALE:
         return "and the saved choice no longer applies"
     return "and no default was picked"

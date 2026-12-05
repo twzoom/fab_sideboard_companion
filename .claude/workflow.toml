@@ -43,6 +43,9 @@ env = { FAB_REQUIRE_CARD_DATA = "1" }
 # The icon art is data of `domain/icons.py`; its tests live with the app's.
 "src/fab_sideboard_companion/domain/icon_art/" = ["tests/ui/test_icons.py"]
 ".claude/settings.json" = ["tests/test_workflow_files.py"]
+# The façade guards read the UI and the scripts as source.
+"src/fab_sideboard_companion/ui/" = ["tests/ui/test_services_facade.py"]
+"scripts/" = ["tests/ui/test_services_facade.py"]
 ".claude/workflow.md" = ["tests/test_workflow_files.py"]
 ".claude/workflow.toml" = ["tests/test_workflow_files.py", "tests/test_test_layout.py"]
 # Tests that use these modules only through a helper module.

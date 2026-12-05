@@ -2,8 +2,8 @@
 
 The library's own types are used wherever they exist (``ParsedExports``,
 ``DeckChoice``, ``StagedSync``, ``StagedChange``, ``DeckList``,
-``NeedsChoice``, ``Flag``); the classes here only carry what a screen shows and the library has no type for
-(a deck page, a loadout line with its icon, a count with its caption, ...).
+``NeedsChoice``, ``Flag``); the classes here only carry what a screen shows
+and the library has no type for (a deck page, a loadout line with its icon, a count with its caption, ...).
 Nothing here holds a ``Deck`` row: views are read before the session closes.
 """
 

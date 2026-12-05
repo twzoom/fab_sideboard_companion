@@ -6,8 +6,7 @@ the engine comes from ``get_engine``, which already keeps one per file
 (``library``). Every call opens its own session and closes it
 before returning; writers commit, and any error rolls back. Screens keep deck
 ids and the library's plain data (``ParsedExports``, ``DeckChoice``,
-``StagedSync``,
-``StagedChange``) across reruns, never ``Deck`` rows.
+``StagedSync``, ``StagedChange``) across reruns, never ``Deck`` rows.
 
 Errors are the library's: ``ImportFailedError``, ``SyncError`` /
 ``StaleSyncError``, ``DeckNotFoundError``, ``DatabaseUpgradeError`` (incl.

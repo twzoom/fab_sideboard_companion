@@ -256,7 +256,7 @@ class StagedChange:
 
     @property
     def kept_choice(self) -> dict[CardKey, int] | None:
-        """Return the stored loadout choice the sync keeps (a fresh dict).
+        """Return the stored loadout choice the change keeps (a fresh dict).
 
         ``None`` for a new deck or a deck without a choice.
         """
@@ -267,7 +267,7 @@ class StagedChange:
 
     @property
     def kept_zones(self) -> ModularZones:
-        """Return the stored modular slots the sync keeps (a new deck none)."""
+        """Return the stored modular slots the change keeps (a new deck none)."""
         if self.before is None:
             return ()
         return self.before.modular_zones

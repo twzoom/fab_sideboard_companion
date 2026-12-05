@@ -41,17 +41,16 @@ Loaded when working in `changes/` (decklist diff, sync causes and breaks, sync s
   pending unanalyzed; `open_review` raises `LoadoutPickNeededError` (`LoadoutChoiceNeededError` stays the stored deck's),
   `pending_pick` / `answer_pick` handle it. `changes/deck_edit.py`: `stage_edit` + `edited` (a moved card sets KEEP)
   feed `submit_sync`; `answer_pick` takes the editor's decklist, choice and modular slots (`Answers`).
-  Staged types (#151, `sync_stage`): `StagedChange` is every case (edit, reloaded pending stage, sync) and what
-  `submit_sync`/`confirm_sync` take; `StagedSync` (only `stage_sync` builds it; only it creates a deck) adds the
-  review's `diff`, `other_split`, `newest_deck_id`, `copy_*`. `export` (`ExportFacts`: link, warnings, split
-  notes, `pdf_has_matchups`) is `None` when no export brought anything (an edit, also reloaded). Don't give an
-  edit placeholder values. `PendingStage` is stored: `tests/changes/test_stored_reviews.py` pins it.
   Modular slots (#128) are intent beside the choice: `StagedChange.kept_zones` carries them,
   `Answers.modular_zones=None` keeps the stored ones, and a slot-only change needs no review.
   `Review.preserved` errors block `apply_review` (`ReviewIncompleteError`). A card-data update leaves the row; the next
   open re-stages it (`PendingUnreadableError` when cards no longer fit: `discard_pending`); any other deck change is
   `StaleSyncError`. `cause_ref` is a stored choice's key: changing its text orphans stored choices. `ui` calls `submit_sync` (#30).
   `confirm_sync` stays the write step (`validate_sync` runs its checks).
+- Staged types (#151, `sync_stage`): `StagedChange` is every case (edit, reloaded pending stage, sync);
+  `StagedSync` (only `stage_sync` builds it, only it creates a deck) adds what the sync review and a new deck
+  need. `export` (`ExportFacts`) is `None` when no export brought anything (an edit, also reloaded): never give
+  an edit placeholder values. `tests/changes/test_stored_reviews.py` pins the stored `PendingStage`.
 - Sync (`changes/sync_target.py`, `sync_stage.py`, `sync_confirm.py`; imports run only confirm → stage → target):
   parse → `pick_target` → `stage_sync` (saves nothing) → `confirm_sync(session,
   database, staged, ...)` (one caller-owned transaction, never commits). Keep `SyncTarget`/`DeckChoice`/`StagedSync`

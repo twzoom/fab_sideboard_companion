@@ -16,9 +16,13 @@ import pytest
 from fab_sideboard_companion.cards import database, overrides
 from fab_sideboard_companion.cards.database import CardDataMissingError
 from fab_sideboard_companion.store import throwaway_db
-from fab_sideboard_companion.store.db import get_engine, resolve_db_path
-from fab_sideboard_companion.ui import icons, services, state
-from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
+from fab_sideboard_companion.store.db import (
+    get_engine,
+    resolve_db_path,
+    upgrade_database,
+)
+from fab_sideboard_companion.ui import icons, review_db, services, state
+from fab_sideboard_companion.ui.screens.startup import COPY_DB_BANNER, TEST_DB_BANNER
 from tests.factories import write_pre_living_legend_data
 from tests.ui.app_helpers import paste, start
 
@@ -233,3 +237,38 @@ def test_test_db_mode(
     assert again.sidebar.radio(key=state.DECK_RADIO).options == ["Test deck"]
     assert again.warning[0].value == banner
     assert not real.exists()
+
+
+def test_review_db_mode_shows_a_copy(
+    sample_app: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--review-db without database code changes: a copy, its own banner."""
+    real = resolve_db_path()
+    upgrade_database(real)
+    monkeypatch.setattr(review_db, "changed_database_code", lambda _dir: [])
+    monkeypatch.setattr(sys, "argv", ["app.py", "--review-db"])
+    app = start()
+    copy = services.db_path()
+    assert copy != real
+    assert copy.parent.name.startswith(throwaway_db.PREFIX)
+    banner = app.warning[0].value
+    assert banner.startswith(f"**{COPY_DB_BANNER}**")
+    assert TEST_DB_BANNER not in banner  # the screenshot script refuses it
+
+
+def test_review_db_mode_falls_back_with_a_note(
+    sample_app: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--review-db with database code changes: the test banner says why."""
+    real = resolve_db_path()
+    upgrade_database(real)
+    monkeypatch.setattr(
+        review_db, "changed_database_code", lambda _dir: ["src/x/store/db.py"]
+    )
+    monkeypatch.setattr(sys, "argv", ["app.py", "--review-db"])
+    app = start()
+    banner = app.warning[0].value
+    assert banner.startswith(f"**{TEST_DB_BANNER}**")
+    assert "Your database was not used" in banner
+    assert "src/x/store/db.py" in banner
+    assert services.db_path() != real

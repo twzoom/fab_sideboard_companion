@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import streamlit as st
 
 from fab_sideboard_companion.store.db import DatabaseTooNewError, DatabaseUpgradeError
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import review_db, services, state
 from fab_sideboard_companion.ui.options import UsageError
 from fab_sideboard_companion.ui.screens import (
     card_update,
@@ -35,6 +35,7 @@ from fab_sideboard_companion.ui.screens.common import plain
 from fab_sideboard_companion.ui.screens.startup import (
     draw_card_data_error,
     draw_card_update_error,
+    draw_copy_db_banner,
     draw_db_error,
     draw_test_db_banner,
     draw_test_db_error,
@@ -174,13 +175,16 @@ def main() -> None:
         options = services.app_options()
     except UsageError as error:
         draw_usage_error(error)
-    if options.test_db:
+    if options.test_db or options.review_db:
         try:
-            test_file = services.db_path()
+            chosen = services.test_db_choice()
         except OSError as error:
             draw_test_db_banner(None)
             draw_test_db_error(error)
-        draw_test_db_banner(test_file)
+        if chosen is not None and chosen.kind == review_db.COPY:
+            draw_copy_db_banner(services.db_path())
+        elif chosen is not None:
+            draw_test_db_banner(services.db_path(), chosen.note)
     _open_library()
     card_update.announce()
     state.put(state.PITCH_DISPLAY, services.pitch_display())

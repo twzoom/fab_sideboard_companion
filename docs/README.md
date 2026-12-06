@@ -208,6 +208,13 @@ A killed run leaves its `fab-sideboard-test-db-*` folder behind; the next `--tes
 when they hold only the test database's own files and no running app is using them. Any other argument stops
 the app with a message.
 
+`-- --review-db` is for the owner's review of a branch (`pr-flow review`). It starts on a copy of your database
+(`FAB_SIDEBOARD_DB` or the default file; read-only, then upgraded in the copy) in the same kind of temp folder, with
+a banner saying so. It uses an empty test database, with a note in the banner, when the branch changes database code
+(`DATABASE_CODE_PATHS` in `ui/review_db.py`, compared with `origin/main`, uncommitted files included), git can't
+compare, or your database is missing, can't be copied or is newer than the branch. A killed run leaves a folder
+holding a copy of your data until the next start removes it. Agent checks never use it.
+
 It needs the downloaded card data (`scripts/fetch_cards.py`, see Setup) and opens the database above (set
 `FAB_SIDEBOARD_DB` to try it on a scratch file). On start it upgrades the database once (a toast names the backup
 when one was made); an upgrade error, a database from a newer app or missing card data stops it with a message.

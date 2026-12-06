@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 TEST_DB_FLAG = "--test-db"
+REVIEW_DB_FLAG = "--review-db"
 RUN_COMMAND = "uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py"
 
 
@@ -23,9 +24,14 @@ class UsageError(ValueError):
 
 @dataclass(frozen=True)
 class AppOptions:
-    """The parsed options: ``test_db`` runs on a fresh temp database."""
+    """The parsed options.
+
+    ``test_db`` runs on a fresh temp database; ``review_db`` on a temp copy of
+    the owner's database (``ui/review_db.py``).
+    """
 
     test_db: bool = False
+    review_db: bool = False
 
 
 def parse_args(args: Sequence[str]) -> AppOptions:
@@ -36,12 +42,15 @@ def parse_args(args: Sequence[str]) -> AppOptions:
             it and shows the usage.
 
     """
-    unknown = [arg for arg in args if arg != TEST_DB_FLAG]
+    unknown = [arg for arg in args if arg not in (TEST_DB_FLAG, REVIEW_DB_FLAG)]
     if unknown:
         listed = ", ".join(repr(arg) for arg in unknown)
         msg = (
-            f"Unknown argument(s): {listed}. The app takes only {TEST_DB_FLAG}, "
-            f"after a --: {RUN_COMMAND} -- {TEST_DB_FLAG}"
+            f"Unknown argument(s): {listed}. The app takes only {TEST_DB_FLAG} "
+            f"or {REVIEW_DB_FLAG}, after a --: {RUN_COMMAND} -- {TEST_DB_FLAG}"
         )
         raise UsageError(msg)
-    return AppOptions(test_db=TEST_DB_FLAG in args)
+    if TEST_DB_FLAG in args and REVIEW_DB_FLAG in args:
+        msg = f"{TEST_DB_FLAG} and {REVIEW_DB_FLAG} can't be used together."
+        raise UsageError(msg)
+    return AppOptions(test_db=TEST_DB_FLAG in args, review_db=REVIEW_DB_FLAG in args)

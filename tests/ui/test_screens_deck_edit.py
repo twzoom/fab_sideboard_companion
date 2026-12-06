@@ -26,6 +26,7 @@ from tests.ui.app_helpers import (
     edit_new_deck,
     edits,
     has_key,
+    hold_matchups,
     matchup_names,
     new_deck_as_cc,
     open_deck,
@@ -275,3 +276,17 @@ def test_about_this_import_tells_what_the_matchup_import_did(
     app = new_deck_as_cc(paste(start(), "pdf"))
     assert "ai_dismiss" in {b.key for b in app.main.button}
     assert any(m.value.startswith("Fabrary matchups: 1 imported") for m in app.markdown)
+
+
+def test_matchups_held_for_a_pending_pick_import_when_it_is_saved(
+    sample_app: None,
+    text_export: Callable[..., str],
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    app, deck_id = pending_pick_app(text_export)
+    hold_matchups(deck_id, matchup_block("Bravo", *SWAP))
+    assert matchup_names(deck_id) == []
+    app = wear(app, "Hands", "Parry Blade")
+    app = click_key(app, "cr_pick_save")
+    assert matchup_names(deck_id) == ["Bravo"]
+    assert any("imported" in s.value for s in app.success)

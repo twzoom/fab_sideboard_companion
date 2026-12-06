@@ -118,6 +118,21 @@ def export_view(deck_id: int) -> export_views.ExportView | None:
     )
 
 
+def check_pdf_libraries() -> None:
+    """Load WeasyPrint now, so the page can say before the click that it can't.
+
+    Raises:
+        PdfUnavailableError: WeasyPrint can't load its Pango libraries.
+
+    """
+    # Only the library load is guarded: other OSErrors are not about Pango.
+    # Tests patch ``load_weasyprint`` and ``fit_pdf`` in this module.
+    try:
+        load_weasyprint()
+    except OSError as error:
+        raise PdfUnavailableError(PDF_UNAVAILABLE_MESSAGE) from error
+
+
 def export_pdf(deck_id: int, settings: PdfSettings) -> export_views.ExportResult:
     """Resolve the deck's matchups afresh and return their fitted PDF.
 
@@ -140,18 +155,11 @@ def export_pdf(deck_id: int, settings: PdfSettings) -> export_views.ExportResult
         raise ValueError(found.message)
     if not found.sheets:
         raise ValueError(export_views.NOTHING_TO_PRINT)
-    # Only the library load is guarded: other OSErrors are not about Pango.
-    # Tests patch ``load_weasyprint`` and ``fit_pdf`` in this module.
-    try:
-        load_weasyprint()
-    except OSError as error:
-        raise PdfUnavailableError(PDF_UNAVAILABLE_MESSAGE) from error
+    check_pdf_libraries()
     fitted = fit_pdf(found.sheets, settings, info)
     return export_views.ExportResult(
         pdf=fitted.pdf,
         file_name=export_views.file_name(info.deck_name),
-        summary=export_views.summary(fitted, settings),
-        stat_tags=found.stat_tags,
     )
 
 

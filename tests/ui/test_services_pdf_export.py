@@ -233,7 +233,6 @@ def test_export_pdf_renders(
     result = services.export_pdf(clean_deck, settings)
     assert result.pdf.startswith(b"%PDF")
     assert result.file_name == "Gravy - matchup notes.pdf"
-    assert result.summary.startswith("PDF ready: ")
 
 
 def test_export_pdf_passes_sheets_settings_and_footer(
@@ -264,7 +263,6 @@ def test_export_pdf_passes_sheets_settings_and_footer(
     assert result == export_views.ExportResult(
         pdf=b"%PDF fake",
         file_name="Gravy - matchup notes.pdf",
-        summary="PDF ready: 2 pages, text at 9 pt (base size).",
     )
 
 
@@ -313,8 +311,7 @@ def test_export_pdf_prints_stat_tags(
 
     monkeypatch.setattr(services.pdf_export, "load_weasyprint", lambda: None)
     monkeypatch.setattr(services.pdf_export, "fit_pdf", fake_fit)
-    result = services.export_pdf(clean_deck, services.pdf_settings())
-    assert result.stat_tags == ("type:action", "kw:arcane-barrier")
+    services.export_pdf(clean_deck, services.pdf_settings())
     ((sheet,),) = printed
     assert [(s.label, s.count, s.percent) for s in sheet.stats] == [
         ("action", 60, 100),

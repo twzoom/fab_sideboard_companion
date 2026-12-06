@@ -109,7 +109,7 @@ def test_add_nickname_refused(
     add_nickname(app, BRAVO_NAME, nickname)
     assert [message in e.value for e in app.error] == [True]
     assert not app.toast
-    assert services.hero_nicknames() == DEFAULT_HERO_NICKNAMES
+    assert services.core.hero_nicknames() == DEFAULT_HERO_NICKNAMES
     app.run()
     assert not app.error
 
@@ -129,7 +129,7 @@ def test_edit_nickname_refused_when_taken(
     assert not app.exception, app.exception
     assert [message in e.value for e in app.error] == [True]
     assert app.text_input(key=f"nick_edit_{MARIO}").value == "Mario"
-    assert services.hero_nicknames() == DEFAULT_HERO_NICKNAMES
+    assert services.core.hero_nicknames() == DEFAULT_HERO_NICKNAMES
     app.run()
     assert not app.error
 
@@ -139,7 +139,7 @@ def test_edit_nickname_saves(clean_app: None, clean_db: CardDatabase) -> None:
     app.text_input(key=f"nick_edit_{MARIO}").set_value("Puppet").run()
     assert not app.exception, app.exception
     assert not app.error
-    assert services.hero_nicknames().nickname(MARIO) == "Puppet"
+    assert services.core.hero_nicknames().nickname(MARIO) == "Puppet"
 
 
 def test_remove_nickname(clean_app: None, clean_db: CardDatabase) -> None:
@@ -148,7 +148,7 @@ def test_remove_nickname(clean_app: None, clean_db: CardDatabase) -> None:
         click_key(app, f"nick_remove_{hero}")
     assert nickname_values(app) == {}
     assert "No nicknames yet." in [c.value for c in app.main.caption]
-    assert services.hero_nicknames() == HeroNicknames({})
+    assert services.core.hero_nicknames() == HeroNicknames({})
 
 
 def test_nickname_page_without_open_deck(
@@ -156,7 +156,7 @@ def test_nickname_page_without_open_deck(
 ) -> None:
     app = open_nickname_page(start())
     add_nickname(app, BRAVO_NAME, "Showman")
-    assert services.hero_nicknames().nickname(BRAVO_NAME) == "Showman"
+    assert services.core.hero_nicknames().nickname(BRAVO_NAME) == "Showman"
     click_key(app, "nick_back")
     assert app.session_state[state.PAGE] == state.Page.HOME
 

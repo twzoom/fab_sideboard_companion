@@ -1,5 +1,6 @@
 """``AppTest`` tests of the PDF export page and the sidebar's print settings."""
 
+from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
 import pytest
@@ -9,7 +10,6 @@ from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format
-from fab_sideboard_companion.domain.hero_names import HeroNicknames
 from fab_sideboard_companion.domain.pitch_warning import (
     ColorWarning,
     PitchWarningSettings,
@@ -25,6 +25,7 @@ from fab_sideboard_companion.ui import (
     services,
     state,
 )
+from fab_sideboard_companion.ui.screens import pdf_export
 from tests.factories import SAMPLE_HERO, SPARE_HEAD, clean_decklist
 from tests.ui.app_helpers import (
     APP,
@@ -91,6 +92,11 @@ def downloads(app: AppTest) -> int:
     return len(app.get("download_button"))
 
 
+def download_disabled(app: AppTest) -> bool:
+    (button,) = app.get("download_button")
+    return button.proto.disabled
+
+
 def assert_only_info(app: AppTest, message: str) -> None:
     """One info box and the "Back to deck" button, no form."""
     assert [i.value for i in app.main.info] == [message]
@@ -139,8 +145,7 @@ def test_export_page_shows_count_and_app_settings(
     assert [c.label for c in app.main.checkbox] == list(
         export_views.FIELD_LABELS.values()
     )
-    assert not by_key(app, "pdf_generate").disabled
-    assert downloads(app) == 0
+    assert not download_disabled(app)
 
 
 def test_export_page_has_one_layout(clean_app: None, clean_db: CardDatabase) -> None:
@@ -205,50 +210,51 @@ def test_export_back_to_deck_drops_page_state(
 ) -> None:
     fake_pdf(monkeypatch)
     app = open_export(export_deck(clean_db))
-    click_key(app, "pdf_generate")
-    assert state.PDF_RESULT in app.session_state
     click_key(app, "pdf_back")
     assert [t.value for t in app.title] == ["Gravy"]
-    assert state.PDF_RESULT not in app.session_state
     assert "pdf_columns" not in app.session_state
     click_key(app, "mlist_export")
-    assert downloads(app) == 0
+    assert app.number_input(key="pdf_columns").value == 3
 
 
-def test_export_generate_shows_summary_and_download(
+def test_export_has_one_download_button(
     monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
 ) -> None:
     fake_pdf(monkeypatch)
+
+    def built(*_args: object) -> NoReturn:
+        msg = "built before the click"
+        raise AssertionError(msg)
+
+    monkeypatch.setattr(services.pdf_export, "fit_pdf", built)
     app = open_export(export_deck(clean_db))
-    click_key(app, "pdf_generate")
-    assert [s.value for s in app.main.success] == [
-        markup.plain(
-            "PDF ready: 2 pages, text at 8.75 pt (base 9 pt; shrunk to save a page)."
-        )
-    ]
     (button,) = app.get("download_button")
     assert button.proto.label == "Download PDF"
-    assert "Gravy - matchup notes.pdf" in [c.value for c in app.main.caption]
-    app.run()
-    assert downloads(app) == 1
+    assert not button.proto.disabled
+    assert not [b for b in app.main.button if b.key == "pdf_generate"]
+    assert not app.main.success
 
 
-def test_export_result_stale_after_setting_change(
+def test_download_makes_the_pdf_from_the_current_settings(
     monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
 ) -> None:
-    fake_pdf(monkeypatch)
-    app = open_export(export_deck(clean_db))
-    click_key(app, "pdf_generate")
-    app.sidebar.toggle(key="needs_attention_toggle").set_value(False).run()
-    assert not app.exception, app.exception
-    assert [i.value for i in app.main.info] == [export_views.STALE_MESSAGE]
-    assert downloads(app) == 0
-    assert not app.main.success
-    app.sidebar.toggle(key="needs_attention_toggle").set_value(True).run()
-    assert downloads(app) == 1
-    app.number_input(key="pdf_columns").set_value(2).run()
-    assert [i.value for i in app.main.info] == [export_views.STALE_MESSAGE]
-    assert downloads(app) == 0
+    made = []
+
+    def fit(sheets: object, settings: object, info: object) -> FittedPdf:
+        made.append((settings, info))
+        return FittedPdf(b"%PDF fake", 2, 8.75)
+
+    monkeypatch.setattr(services.pdf_export, "load_weasyprint", lambda: None)
+    monkeypatch.setattr(services.pdf_export, "fit_pdf", fit)
+    deck_id = export_deck(clean_db)
+    two = services.pdf_settings().model_copy(update={"columns": 2})
+    services.save_pdf_settings(two)
+    assert pdf_export.make_pdf(deck_id) == b"%PDF fake"
+    assert made[0][0] == two
+    four = two.model_copy(update={"columns": 4})
+    services.save_pdf_settings(four)
+    pdf_export.make_pdf(deck_id)
+    assert made[1][0] == four
 
 
 def stored_stats(deck_id: int) -> list[str]:
@@ -284,23 +290,6 @@ def test_export_page_adds_moves_and_removes_stat_tags(
     assert stored_stats(deck_id) == ["pitch:1"]
 
 
-def test_stat_change_makes_generated_pdf_stale(
-    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
-) -> None:
-    fake_pdf(monkeypatch)
-    app = open_export(export_deck(clean_db))
-    click_key(app, "pdf_generate")
-    assert downloads(app) == 1
-    add_stat(app, "pitch:1")
-    assert [i.value for i in app.main.info] == [export_views.STALE_MESSAGE]
-    assert downloads(app) == 0
-    click_key(app, "pdf_generate")
-    assert downloads(app) == 1
-    click_key(app, "pdf_stat_del_pitch:1")
-    assert [i.value for i in app.main.info] == [export_views.STALE_MESSAGE]
-    assert downloads(app) == 0
-
-
 def test_refused_stat_change_shows_error_once(
     monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
 ) -> None:
@@ -325,25 +314,8 @@ def test_export_without_pango_shows_error(
 
     monkeypatch.setattr(services.pdf_export, "load_weasyprint", missing)
     app = open_export(export_deck(clean_db))
-    click_key(app, "pdf_generate")
     assert [e.value for e in app.main.error] == [services.core.PDF_UNAVAILABLE_MESSAGE]
-    assert state.PDF_RESULT not in app.session_state
-    assert downloads(app) == 0
-
-
-def test_export_generate_value_error_shows_error(
-    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
-) -> None:
-    def refused(*_args: object) -> NoReturn:
-        raise ValueError(export_views.NOTHING_TO_PRINT)
-
-    monkeypatch.setattr(services, "export_pdf", refused)
-    app = open_export(export_deck(clean_db))
-    click_key(app, "pdf_generate")
-    assert [e.value for e in app.main.error] == [
-        markup.plain(export_views.NOTHING_TO_PRINT)
-    ]
-    assert state.PDF_RESULT not in app.session_state
+    assert download_disabled(app)
 
 
 def test_sage_export_page_shows_form(sage_app: None, sage_db: CardDatabase) -> None:
@@ -352,7 +324,7 @@ def test_sage_export_page_shows_form(sage_app: None, sage_db: CardDatabase) -> N
     app = open_export(deck_id)
     assert [t.value for t in app.title] == ["Young · Export PDF"]
     assert app.number_input(key="pdf_columns").value == 3
-    assert not by_key(app, "pdf_generate").disabled
+    assert not download_disabled(app)
     assert not [m for m in app.main.markdown if "Left off" in m.value]
 
 
@@ -384,7 +356,7 @@ def test_export_page_lists_left_out_matchups(
         "print." in captions
     )
     nothing = left == len(heroes)
-    assert by_key(app, "pdf_generate").disabled == nothing
+    assert download_disabled(app) == nothing
     infos = [i.value for i in app.main.info]
     assert infos == ([export_views.NOTHING_TO_PRINT] if nothing else [])
 
@@ -439,7 +411,7 @@ def test_export_page_nothing_prints_disables_generate(
     use_cards(monkeypatch, CardDatabase(cards, version=clean_db.version))
     app = open_export(deck_id)
     assert [i.value for i in app.main.info] == [export_views.NOTHING_TO_PRINT]
-    assert by_key(app, "pdf_generate").disabled
+    assert download_disabled(app)
     assert app.number_input(key="pdf_columns").value == 3
 
 
@@ -564,44 +536,16 @@ def test_pitch_warning_setting_changes_status(
     assert ":green-badge[Ready]" in markdown_values(app)
 
 
-def test_export_stale_after_pitch_warning_change(
-    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
-) -> None:
-    fake_pdf(monkeypatch)
-    app = open_export(export_deck(clean_db))
-    click_key(app, "pdf_generate")
-    assert downloads(app) == 1
-    pitch_warn_threshold(app, "blue").set_value(2).run()
-    assert not app.exception, app.exception
-    assert [i.value for i in app.main.info] == [export_views.STALE_MESSAGE]
-    assert downloads(app) == 0
-    assert not app.main.success
-
-
-def test_made_pdf_hidden_after_nickname_change(
-    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
-) -> None:
-    fake_pdf(monkeypatch)
-    app = open_export(export_deck(clean_db))
-    click_key(app, "pdf_generate")
-    assert downloads(app) == 1
-    with get_session(get_engine(services.db_path())) as session:
-        repo.set_hero_nicknames(session, HeroNicknames({BRAVO_NAME: "Showman"}))
-        session.commit()
-    app.run()
-    assert not app.exception, app.exception
-    assert [i.value for i in app.main.info] == [export_views.STALE_MESSAGE]
-    assert downloads(app) == 0
-
-
 @pytest.mark.slow
 def test_export_real_pdf_download(clean_app: None, clean_db: CardDatabase) -> None:
     """Real rendering (needs Pango)."""
-    app = open_export(export_deck(clean_db))
-    by_key(app, "pdf_generate").click().run(timeout=180)
+    deck_id = export_deck(clean_db)
+    app = open_export(deck_id)
     assert not app.exception, app.exception
     assert not app.error
     assert downloads(app) == 1
-    made = app.session_state[state.PDF_RESULT]
-    assert made.result.pdf.startswith(b"%PDF")
-    assert made.result.file_name == "Gravy - matchup notes.pdf"
+    assert not download_disabled(app)
+    # Streamlit calls the button's data callable on a server thread.
+    with ThreadPoolExecutor(1) as pool:
+        pdf = pool.submit(pdf_export.make_pdf, deck_id).result()
+    assert pdf.startswith(b"%PDF")

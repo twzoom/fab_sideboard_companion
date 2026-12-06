@@ -1,11 +1,13 @@
-"""The PDF export page: layout, statistics, generate, download.
+"""The PDF export page: layout, statistics, download.
 
 Widget keys start with ``pdf_`` (``state.PDF_PAGE_PREFIX``). Every setting saves
 at once through an ``on_change`` callback; each run rewrites the widgets' state
 from the saved settings (never ``value=``), so a refused value resets by itself.
-The made PDF lives in session state only, and ``state.drop_pdf_page()`` pops it
-with the page. The match deck statistics list belongs to the deck, not to
-the layout; its changes save at once too.
+The download button makes the PDF when it is clicked (a callable ``data``), so
+the file always follows the saved settings; the callable runs off the script
+thread and touches no session state. A failure at the click shows
+Streamlit's generic message. The match deck statistics list belongs to
+the deck, not to the layout; its changes save at once too.
 """
 
 from typing import TYPE_CHECKING
@@ -266,56 +268,26 @@ def _statistics(deck_id: int, view: export_views.StatsView) -> None:
     )
 
 
-# --- Generate and download -----------------------------------------------------------
+# --- Download ------------------------------------------------------------------------
 
 
-def _generate(deck_id: int, settings: PdfSettings) -> None:
-    """Make the PDF and keep it; an error is shown and nothing is kept."""
-    st.session_state.pop(state.PDF_RESULT, None)
-    pitch_warning = services.pitch_warning()
-    nicknames = services.hero_nicknames()
-    with st.spinner("Laying out the PDF…"):
-        try:
-            result = services.export_pdf(deck_id, settings)
-        except services.PdfUnavailableError as error:
-            # The app's own constant text: its command stays Markdown code.
-            st.error(str(error))
-            return
-        except ValueError as error:
-            st.error(plain(str(error)))
-            return
-    made = state.GeneratedPdf(result, deck_id, settings, pitch_warning, nicknames)
-    state.put(state.PDF_RESULT, made)
+def make_pdf(deck_id: int) -> bytes:
+    """Return the PDF of the deck's matchups, made afresh at the click.
 
-
-def _download(deck_id: int, settings: PdfSettings, stat_tags: tuple[str, ...]) -> None:
-    """Offer the made PDF while it fits what it was made from.
-
-    That is the deck, the settings, the statistic list, the pitch warning
-    settings and the hero nicknames.
+    It reads the saved settings itself, so a stale closure can't matter.
     """
-    made = state.generated_pdf()
-    if made is None:
-        return
-    if (
-        made.deck_id != deck_id
-        or made.settings != settings
-        or made.result.stat_tags != stat_tags
-        or made.pitch_warning != services.pitch_warning()
-        or made.nicknames != services.hero_nicknames()
-    ):
-        st.info(export_views.STALE_MESSAGE)
-        return
-    st.success(plain(made.result.summary))
-    st.download_button(
-        "Download PDF",
-        data=made.result.pdf,
-        file_name=made.result.file_name,
-        mime="application/pdf",
-        type="primary",
-        key="pdf_download",
-    )
-    st.caption(label(made.result.file_name))
+    return services.export_pdf(deck_id, services.pdf_settings()).pdf
+
+
+def _unavailable() -> bool:
+    """Show why the PDF can't be made and return True when it can't."""
+    try:
+        services.check_pdf_libraries()
+    except services.PdfUnavailableError as error:
+        # The app's own constant text: its command stays Markdown code.
+        st.error(str(error))
+        return True
+    return False
 
 
 # --- Page ----------------------------------------------------------------------------
@@ -352,16 +324,20 @@ def draw(deck_id: int) -> None:
     else:
         st.caption(export_views.count_text(view))
     _left_out(view)
-    settings = _form()
+    _form()
     stats = services.stats_view(deck_id)
     if stats is not None:
         _statistics(deck_id, stats)
+    unavailable = not nothing and _unavailable()
     with st.container(horizontal=True):
-        generate = st.button(
-            "Generate PDF", type="primary", key="pdf_generate", disabled=nothing
+        st.download_button(
+            "Download PDF",
+            data=lambda: make_pdf(deck_id),
+            file_name=export_views.file_name(view.deck_name),
+            mime="application/pdf",
+            type="primary",
+            key="pdf_download",
+            on_click="ignore",
+            disabled=nothing or unavailable,
         )
         st.button("Reset to defaults", key="pdf_reset", on_click=_reset)
-    if generate:
-        _generate(deck_id, settings)
-    picked = () if stats is None else tuple(row.tag for row in stats.rows)
-    _download(deck_id, settings, picked)

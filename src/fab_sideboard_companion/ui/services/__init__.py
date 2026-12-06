@@ -48,9 +48,6 @@ from fab_sideboard_companion.ui.services.core import (
     dismiss_card_update as dismiss_card_update,
 )
 from fab_sideboard_companion.ui.services.core import (
-    hero_nicknames as hero_nicknames,
-)
-from fab_sideboard_companion.ui.services.core import (
     load_card_data as load_card_data,
 )
 from fab_sideboard_companion.ui.services.core import (
@@ -250,6 +247,9 @@ from fab_sideboard_companion.ui.services.new_cards import (
 )
 from fab_sideboard_companion.ui.services.pdf_export import (
     add_stat_tag as add_stat_tag,
+)
+from fab_sideboard_companion.ui.services.pdf_export import (
+    check_pdf_libraries as check_pdf_libraries,
 )
 from fab_sideboard_companion.ui.services.pdf_export import (
     export_pdf as export_pdf,

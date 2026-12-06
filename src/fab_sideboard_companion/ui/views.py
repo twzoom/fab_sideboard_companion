@@ -13,7 +13,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
-from fab_sideboard_companion.changes.matchup_import import SKIPPED_BY_USER, LeftOut
+from fab_sideboard_companion.changes.matchup_import import LeftOut
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
 from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, PlanKind
 from fab_sideboard_companion.domain.icons import VIEW_BOX
@@ -33,12 +33,6 @@ from fab_sideboard_companion.domain.loadout import (
     validate,
 )
 from fab_sideboard_companion.domain.matchup import PlanKey, variant_name_problem
-from fab_sideboard_companion.domain.rules import (
-    ConcreteSwap,
-    HandsChange,
-    ModularChange,
-    ZoneChange,
-)
 from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.formats.validate import card_pool_flags
 from fab_sideboard_companion.importers.fabrary.deck import hero_formats
@@ -57,7 +51,6 @@ from fab_sideboard_companion.ui.models import (
     MatchupLine,
     Metric,
     ParsedSummary,
-    ReadyRow,
     SlotRow,
     SplitRow,
     WornState,
@@ -74,20 +67,16 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.matchup_import import (
         HeroAnswer,
         HeroQuestion,
-        MatchupImportResult,
-        SkippedMatchup,
         StagedMatchupImport,
     )
+    from fab_sideboard_companion.changes.matchup_inbox import AutoImportResult
     from fab_sideboard_companion.changes.sync_stage import StagedSync
     from fab_sideboard_companion.changes.sync_target import TargetOption
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
-    from fab_sideboard_companion.domain.rules import Action
-    from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.importers import ParsedExports
     from fab_sideboard_companion.importers.fabrary.matchups import (
         LoadoutQuestion,
-        MatchupDraft,
     )
     from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
     from fab_sideboard_companion.ui.models import Counts
@@ -882,66 +871,6 @@ def matchup_line(matchup: FabraryMatchup, fmt: Format) -> MatchupLine:
     )
 
 
-def _action_text(action: Action) -> str:
-    match action:
-        case ConcreteSwap():
-            ins = sum(entry.count for entry in action.ins)
-            outs = sum(entry.count for entry in action.outs)
-            parts = [counted(min(ins, outs), "swap")] if min(ins, outs) else []
-            if ins != outs:
-                parts.append(f"{ins - outs:+d}")
-            return " · ".join(parts)
-        case ZoneChange():
-            item = "none" if action.item is None else action.item.name
-            return f"{action.zone.value}: {item}"
-        case HandsChange():
-            items = ", ".join(key.name for key in action.items) or "none"
-            return f"hands: {items}"
-        case ModularChange():
-            verb = "wear" if action.wear else "take off"
-            return f"{verb} {action.count} {action.item.name}"
-        case _:
-            return action.kind
-
-
-def changes_summary(draft: MatchupDraft | None) -> str:
-    """Return a draft's changes in short ("2 swaps · head: Crown of Reflection")."""
-    if draft is None:
-        return "equipment to pick"
-    return " · ".join(_action_text(action) for action in draft.actions) or (
-        "no changes"
-    )
-
-
-def ready_rows(
-    staged: StagedMatchupImport, tags: DeckTags | None = None
-) -> tuple[ReadyRow, ...]:
-    """Return the Ready table: the matchups that map to one hero by themselves.
-
-    Without a Fabrary preference the turn order reads "second (tag)" when the
-    hero has a built-in turn-order tag in ``tags``, else "deck default".
-    """
-    rows = []
-    for item in staged.ready:
-        draft = item.draft
-        source = staged.matchups[item.index]
-        turn = None if draft is None else draft.turn_order
-        fat = draft is not None and draft.fat_deck
-        tagged = None if tags is None else tags.turn_order(item.hero)
-        unset = "deck default" if tagged is None else f"{tagged.value} (tag)"
-        rows.append(
-            ReadyRow(
-                matchup=item.name,
-                hero=item.hero.name,
-                turn_order=unset if turn is None else turn.value,
-                cards=_cards_text(source.deck_size, fat=fat),
-                changes=changes_summary(draft),
-                warnings=() if draft is None else draft.warnings,
-            )
-        )
-    return tuple(rows)
-
-
 def _picked_plans(
     answers: Mapping[int, HeroAnswer],
 ) -> list[tuple[int, PlanKey]]:
@@ -1087,7 +1016,6 @@ def matchup_import_view(
     )
     return MatchupImportView(
         caption=caption,
-        ready=ready_rows(staged),
         warnings=dict(sorted(warnings.items())),
         picks=picks,
         import_count=count,
@@ -1112,21 +1040,31 @@ def left_out_lines(question: HeroQuestion) -> tuple[str, ...]:
     )
 
 
-def skipped_line(skipped: SkippedMatchup) -> str:
-    """Return a skipped matchup as the Skipped list shows it."""
-    heroes = ", ".join(str(hero) for hero in skipped.heroes)
-    return f"{skipped.name}: {skipped.why}" + (f" ({heroes})" if heroes else "")
+_LISTED = 5
 
 
-def imported_message(result: MatchupImportResult) -> str:
-    """Return the one-time message after Import."""
-    created = len(result.created)
-    message = f"Imported {counted(created, 'matchup')} from Fabrary."
-    by_user = [s.name for s in result.skipped if s.why == SKIPPED_BY_USER]
-    there = sum(1 for s in result.skipped if s.why != SKIPPED_BY_USER)
-    parts = list(by_user)
-    if there:
-        parts.append(f"{counted(there, 'matchup')} already imported or with a matchup")
-    if parts:
-        message += f" Skipped: {'; '.join(parts)}."
-    return message
+def _listed(names: Sequence[str]) -> str:
+    """Return up to ``_LISTED`` names, then "… (n)" for the rest."""
+    shown = " · ".join(names[:_LISTED])
+    return shown + (f" · … ({len(names)})" if len(names) > _LISTED else "")
+
+
+def matchups_message(result: AutoImportResult) -> str:
+    """Return what the automatic Fabrary matchup import did, as one plain paragraph."""
+    if not (result.created or result.skipped or result.waiting):
+        return "Fabrary matchups: nothing new to import."
+    text = (
+        f"Fabrary matchups: {len(result.created)} imported, "
+        f"{len(result.skipped)} skipped"
+    )
+    if result.waiting:
+        text += f", {len(result.waiting)} need your input (Matchups tab)"
+    text += "."
+    if result.created:
+        text += f" Imported: {_listed([str(plan) for plan in result.created])}."
+    if result.skipped:
+        skipped = [f"{item.name} ({item.why})" for item in result.skipped]
+        text += f" Skipped: {_listed(skipped)}."
+    if result.waiting:
+        text += f" Needs your input: {_listed(result.waiting)}."
+    return text

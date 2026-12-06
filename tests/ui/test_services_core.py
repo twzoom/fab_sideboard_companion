@@ -213,7 +213,7 @@ def test_remove_prefilled_nickname_stays_removed(
 
 def _import_deck(export: str) -> int:
     services.open_library()
-    parsed = services.parse_inputs(export, None)
+    parsed = services.importing.parse_inputs(export, None)
     return services.confirm_sync(services.stage_sync(parsed, NEW_DECK)).deck_id
 
 

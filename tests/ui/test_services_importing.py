@@ -1,15 +1,15 @@
 """Tests of the importing services: the import flow and the matchup import."""
 
-import dataclasses
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion.changes import matchup_inbox
 from fab_sideboard_companion.changes.matchup_import import (
     HeroAnswer,
-    MatchupImportError,
 )
+from fab_sideboard_companion.changes.matchup_inbox import EntryAnswer
 from fab_sideboard_companion.changes.sync_stage import FormatNeededError, StaleSyncError
 from fab_sideboard_companion.changes.sync_target import NEW_DECK, DeckChoice, SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
@@ -41,7 +41,7 @@ def test_new_deck_then_unchanged_resync(
     library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     assert services.list_decks() == []
-    parsed = services.parse_inputs(text_export(), None)
+    parsed = services.importing.parse_inputs(text_export(), None)
     assert services.pick_target(parsed, None) == NEW_DECK
     summary = services.parsed_summary(parsed)
     assert (summary.name, summary.format, summary.deck_link) == (
@@ -65,7 +65,7 @@ def test_new_deck_then_unchanged_resync(
         "Test deck",
         "Dorinthea Ironsong",
     )
-    again = services.parse_inputs(text_export(), None)
+    again = services.importing.parse_inputs(text_export(), None)
     target = services.pick_target(again, None)
     assert isinstance(target, SyncTarget)
     assert target == SyncTarget(result.deck_id)
@@ -96,7 +96,9 @@ def test_stage_sync_passes_split_mode(
     found = services.core.Library(engine, pdf_card_db)
     monkeypatch.setattr(services.core, "library", lambda: found)
     data = (FABRARY / "cindra_dots.pdf").read_bytes()
-    parsed = services.parse_inputs(None, DroppedFile("cindra.pdf", len(data), data))
+    parsed = services.importing.parse_inputs(
+        None, DroppedFile("cindra.pdf", len(data), data)
+    )
     inferred = services.stage_sync(parsed, NEW_DECK, fmt=Format.CC)
     assert inferred.split_mode is PdfSplitMode.INFER
     staged = services.stage_sync(parsed, NEW_DECK, PdfSplitMode.KEEP, fmt=Format.CC)
@@ -106,7 +108,9 @@ def test_stage_sync_passes_split_mode(
 def test_confirm_twice_is_stale(
     library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
-    staged = services.stage_sync(services.parse_inputs(text_export(), None), NEW_DECK)
+    staged = services.stage_sync(
+        services.importing.parse_inputs(text_export(), None), NEW_DECK
+    )
     services.confirm_sync(staged)
     with pytest.raises(StaleSyncError):
         services.confirm_sync(staged)
@@ -118,7 +122,7 @@ def test_choice_offers_same_hero_decks(
 ) -> None:
     first = import_new(text_export())
     unlinked = text_export().split("\nSee the full")[0]
-    parsed = services.parse_inputs(unlinked, None)
+    parsed = services.importing.parse_inputs(unlinked, None)
     choice = services.pick_target(parsed, first)
     assert isinstance(choice, DeckChoice)
     assert choice.preselected == SyncTarget(first)
@@ -129,7 +133,9 @@ def test_dropped_text_file_is_the_card_list_txt(
     library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     data = text_export().encode()
-    parsed = services.parse_inputs(None, DroppedFile("deck.txt", len(data), data))
+    parsed = services.importing.parse_inputs(
+        None, DroppedFile("deck.txt", len(data), data)
+    )
     assert parsed.text is not None
     assert parsed.pdf is None
 
@@ -138,20 +144,21 @@ def test_dropped_file_over_two_megabytes_is_refused_unread(
     library: services.core.Library,
 ) -> None:
     big = DroppedFile("scan.pdf", 3 * 1024 * 1024, b"")
-    message = services.too_big(big)
+    message = services.importing.too_big(big)
     assert message is not None
     assert "scan.pdf is 3.0 MB" in message
     assert "at most 2 MB" in message
     assert (
-        services.too_big(DroppedFile("a.pdf", services.MAX_UPLOAD_BYTES, b"")) is None
+        services.importing.too_big(DroppedFile("a.pdf", services.MAX_UPLOAD_BYTES, b""))
+        is None
     )
     with pytest.raises(ImportFailedError, match="at most 2 MB"):
-        services.parse_inputs("", big)
+        services.importing.parse_inputs("", big)
 
 
 def test_bad_text_fails_with_the_line(library: services.core.Library) -> None:
     with pytest.raises(ImportFailedError) as caught:
-        services.parse_inputs("Name: x\nHero: Nobody At All\n", None)
+        services.importing.parse_inputs("Name: x\nHero: Nobody At All\n", None)
     assert caught.value.reason.startswith("The card list txt can't be imported")
 
 
@@ -166,7 +173,9 @@ def test_dropped_dot_style_pdf_parses(
     found = services.core.Library(engine, pdf_card_db)
     monkeypatch.setattr(services.core, "library", lambda: found)
     data = (FABRARY / "cindra_dots.pdf").read_bytes()
-    parsed = services.parse_inputs(None, DroppedFile("cindra.pdf", len(data), data))
+    parsed = services.importing.parse_inputs(
+        None, DroppedFile("cindra.pdf", len(data), data)
+    )
     assert parsed.pdf is not None
     assert parsed.hero_key == CardKey("Cindra, Dracai of Retribution")
     keys = {change.key for m in parsed.pdf.matchups for change in m.changes}
@@ -181,7 +190,9 @@ def test_dropped_pdf_with_name_images_parses(
     found = services.core.Library(engine, pdf_card_db)
     monkeypatch.setattr(services.core, "library", lambda: found)
     data = (FABRARY / "name_images.pdf").read_bytes()
-    parsed = services.parse_inputs(None, DroppedFile("names.pdf", len(data), data))
+    parsed = services.importing.parse_inputs(
+        None, DroppedFile("names.pdf", len(data), data)
+    )
     assert parsed.pdf is not None
     staged = services.stage_sync(parsed, NEW_DECK, fmt=Format.CC)
     assert staged.decklist.main[CardKey("Riches of Trōpal-Dhani", Pitch.YELLOW)] == 1
@@ -190,43 +201,59 @@ def test_dropped_pdf_with_name_images_parses(
 # --- Matchup import -------------------------------------------------------------
 
 
-def test_matchup_import_through_the_services(
+def test_matchup_entries_through_the_services(
     library: services.core.Library,
     matchup_deck: int,
-    matchup_pdf: Callable[..., ParsedExports],
     matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
     swap = ((+1, SINK), (-1, CardKey("Blood on Her Hands", Pitch.YELLOW)))
-    parsed = matchup_pdf(
-        matchup_block("Bravo", *swap, note="Keep it."), matchup_block("Aggro", *swap)
-    )
-    assert services.deck_name(matchup_deck) == "Dori"
-    assert services.deck_format(matchup_deck) is Format.CC
-    staged = services.stage_matchup_import(matchup_deck, parsed)
-    view = services.matchup_import_view(staged, {1: HeroAnswer()}, {})
-    assert view.import_count == 1
-    result = services.confirm_matchup_import(staged, {1: HeroAnswer()}, {})
-    assert [plan.hero.name for plan in result.created] == ["Bravo, Star of the Show"]
     with get_session(library.engine) as session:
         deck = repo.get_deck(session, matchup_deck)
-        found = [m.fabrary_name for m in plans.list_matchups(session, deck)]
-    assert found == ["Bravo"]
-    again = services.stage_matchup_import(matchup_deck, parsed)
-    assert [item.name for item in again.skipped] == ["Bravo"]
-    assert services.matchup_import_view(again, {1: HeroAnswer()}, {}).import_count == 0
+        matchup_inbox.hold(
+            session,
+            deck,
+            [
+                matchup_block("Bravo", *swap, note="Keep it."),
+                matchup_block("Aggro", *swap),
+            ],
+        )
+        result = matchup_inbox.release_held(session, library.cards, deck)
+        session.commit()
+    assert result is not None
+    assert [plan.hero.name for plan in result.created] == ["Bravo, Star of the Show"]
+    assert result.waiting == ("Aggro",)
+    box = services.fabrary_entries(matchup_deck)
+    assert box.count == 1
+    assert box.staged is not None
+    view = services.fabrary_entries_view(
+        matchup_deck, box.staged, {0: HeroAnswer()}, {}
+    )
+    assert not view.warnings
+    gravy = CardKey("Gravy Bones, Shipwrecked Looter")
+    answer = EntryAnswer("Aggro", HeroAnswer((gravy,)), {})
+    created = services.resolve_entry(box.staged, answer)
+    assert [plan.hero for plan in created.created] == [gravy]
+    assert services.fabrary_entries(matchup_deck).count == 0
+    with get_session(library.engine) as session:
+        deck = repo.get_deck(session, matchup_deck)
+        found = sorted(m.fabrary_name or "" for m in plans.list_matchups(session, deck))
+    assert found == ["Aggro", "Bravo"]
 
 
-def test_matchup_import_of_another_hero_is_refused(
+def test_skipping_an_entry_through_the_services(
     library: services.core.Library,
     matchup_deck: int,
-    matchup_pdf: Callable[..., ParsedExports],
+    matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
-    other = CardKey("Kayo, Armed and Dangerous")
-    parsed = dataclasses.replace(matchup_pdf(), hero_key=other)
-    with pytest.raises(MatchupImportError):
-        services.stage_matchup_import(matchup_deck, parsed)
+    with get_session(library.engine) as session:
+        deck = repo.get_deck(session, matchup_deck)
+        matchup_inbox.hold(session, deck, [matchup_block("Aggro")])
+        matchup_inbox.release_held(session, library.cards, deck)
+        session.commit()
+    services.skip_entry(matchup_deck, "Aggro")
+    assert services.fabrary_entries(matchup_deck).count == 0
 
 
 def test_matchup_import_of_a_deleted_deck(library: services.core.Library) -> None:
     with pytest.raises(repo.DeckNotFoundError):
-        services.deck_name(999)
+        services.importing.deck_name(999)

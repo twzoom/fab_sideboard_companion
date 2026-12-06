@@ -75,7 +75,7 @@ env = { FAB_REQUIRE_CARD_DATA = "1" }
     "tests/ui/test_screens_importing.py",
     "tests/ui/test_screens_loadout.py",
     "tests/ui/test_screens_matchup.py",
-    "tests/ui/test_screens_matchup_import.py",
+    "tests/ui/test_screens_matchup_inbox.py",
     "tests/ui/test_screens_matchups.py",
     "tests/ui/test_screens_new_cards.py",
     "tests/ui/test_screens_nicknames.py",

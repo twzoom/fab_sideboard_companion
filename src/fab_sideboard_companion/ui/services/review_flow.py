@@ -2,7 +2,12 @@
 
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.changes import deck_edit, review, review_apply
+from fab_sideboard_companion.changes import (
+    deck_edit,
+    matchup_inbox,
+    review,
+    review_apply,
+)
 from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.changes.sync_stage import SyncError
 from fab_sideboard_companion.domain.decklist import DeckList
@@ -142,12 +147,21 @@ def answer_pick(deck_id: int, staged: StagedChange, answer: LoadoutAnswer) -> Co
         outcome = review.answer_pick(
             session, _cards(), deck_id, answers, today=core.today()
         )
-        name = repo.get_deck(session, deck_id).name
+        deck = repo.get_deck(session, deck_id)
+        auto = matchup_inbox.release_held(session, _cards(), deck)
+        name = deck.name
         session.commit()
     if isinstance(outcome, review.Pending):
-        return Confirmed(deck_id, name, is_new=False, version_added=False, pending=True)
+        return Confirmed(
+            deck_id,
+            name,
+            is_new=False,
+            version_added=False,
+            pending=True,
+            matchups=auto,
+        )
     added = outcome.result.version_added
-    return Confirmed(deck_id, name, is_new=False, version_added=added)
+    return Confirmed(deck_id, name, is_new=False, version_added=added, matchups=auto)
 
 
 def count_line(decklist: DeckList) -> str:
@@ -310,10 +324,16 @@ def apply_review(deck_id: int) -> Confirmed:
         applied = review_apply.apply_review(
             session, _cards(), deck_id, today=core.today()
         )
-        name = repo.get_deck(session, deck_id).name
+        deck = repo.get_deck(session, deck_id)
+        auto = matchup_inbox.release_held(session, _cards(), deck)
+        name = deck.name
         session.commit()
     return Confirmed(
-        deck_id, name, is_new=False, version_added=applied.result.version_added
+        deck_id,
+        name,
+        is_new=False,
+        version_added=applied.result.version_added,
+        matchups=auto,
     )
 
 

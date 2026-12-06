@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from streamlit.testing.v1 import AppTest
 
+from fab_sideboard_companion.changes import matchup_inbox
 from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
@@ -22,17 +23,22 @@ from fab_sideboard_companion.store import new_cards, plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
 from fab_sideboard_companion.ui import rule_views, services, state
 from fab_sideboard_companion.ui.import_box import ImportItem
-from fab_sideboard_companion.ui.models import DroppedFile
-from fab_sideboard_companion.ui.screens import deck as deck_screen
+from fab_sideboard_companion.ui.services import core
 from tests.factories import FILLERS, SIDE_FILLERS, clean_decklist, sage_decklist
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     import pytest
-    from streamlit.testing.v1.element_tree import Button, Selectbox, TextInput
+    from streamlit.testing.v1.element_tree import (
+        Button,
+        Multiselect,
+        Selectbox,
+        TextInput,
+    )
 
     from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.changes.matchup_inbox import AutoImportResult
     from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
     from fab_sideboard_companion.ui import matchup_views
 
@@ -136,7 +142,7 @@ def paste(app: AppTest, text: str) -> AppTest:
 def saved_deck(text: str) -> int:
     """Create a deck from a sample export through the services; return its id."""
     services.open_library()
-    parsed = services.parse_inputs(text, None)
+    parsed = services.importing.parse_inputs(text, None)
     return services.confirm_sync(services.stage_sync(parsed, NEW_DECK)).deck_id
 
 
@@ -363,16 +369,6 @@ def pdf_with(*matchups: FabraryMatchup, spares: bool = False) -> ParsedExports:
 def read_pdf(monkeypatch: pytest.MonkeyPatch, parsed: ParsedExports) -> None:
     """Make the import read ``parsed`` as the dropped decklist registration pdf."""
     monkeypatch.setattr(services, "parse_items", lambda _items: parsed)
-    monkeypatch.setattr(services, "parse_inputs", lambda _text, _file: parsed)
-
-
-def drop_in_settings(monkeypatch: pytest.MonkeyPatch, parsed: ParsedExports) -> None:
-    """Make Deck settings' uploader hand over one PDF, read as ``parsed``."""
-    files = [DroppedFile("deck.pdf", 10, b"%PDF-1.4")]
-    monkeypatch.setattr(
-        deck_screen, "settings_dropped", lambda: files.pop() if files else None
-    )
-    read_pdf(monkeypatch, parsed)
 
 
 def sideboard_deck(db: CardDatabase) -> int:
@@ -404,17 +400,38 @@ def sideboard_deck(db: CardDatabase) -> int:
         return deck.id
 
 
-def import_screen(
-    app: AppTest, monkeypatch: pytest.MonkeyPatch, *matchups: FabraryMatchup
-) -> AppTest:
-    """Drop a PDF with ``matchups`` into Deck settings; the import screen opens."""
-    drop_in_settings(monkeypatch, pdf_with(*matchups, spares=True))
-    app = app.run()
+def receive_matchups(deck_id: int, *matchups: FabraryMatchup) -> AutoImportResult:
+    """Hand the deck the PDF's ``matchups`` as a sync does (they import or wait)."""
+    with get_session(get_engine(services.db_path())) as session:
+        deck = repo.get_deck(session, deck_id)
+        matchup_inbox.hold(session, deck, matchups)
+        result = matchup_inbox.release_held(session, core.library().cards, deck)
+        session.commit()
+    assert result is not None
+    return result
+
+
+def hold_matchups(deck_id: int, *matchups: FabraryMatchup) -> None:
+    """Hold ``matchups`` for the deck as a pending sync does."""
+    with get_session(get_engine(services.db_path())) as session:
+        matchup_inbox.hold(session, repo.get_deck(session, deck_id), matchups)
+        session.commit()
+
+
+def inbox_screen(deck_id: int, *matchups: FabraryMatchup) -> AppTest:
+    """Receive ``matchups`` and open the deck's Matchups tab, where the unclear wait."""
+    receive_matchups(deck_id, *matchups)
+    app = AppTest.from_file(str(APP), default_timeout=TIMEOUT)
+    app.session_state[state.OPEN_DECK] = deck_id
+    app.session_state[state.DECK_TABS] = "Matchups"
+    app.run()
     assert not app.exception, app.exception
-    assert [t.value for t in app.title] == ["Import Fabrary matchups · Dori"], [
-        e.value for e in app.error
-    ]
     return app
+
+
+def heroes_of(app: AppTest, name: str) -> Multiselect:
+    """Return the hero picker of the Fabrary matchup entry ``name``."""
+    return next(m for m in app.multiselect if m.key == f"mi_heroes_{name}")
 
 
 def matchup_names(deck_id: int) -> list[str]:

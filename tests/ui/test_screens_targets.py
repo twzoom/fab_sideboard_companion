@@ -20,16 +20,14 @@ from tests.ui.app_helpers import (
     SWAP,
     TALISHAR,
     add_rule_action,
-    click,
+    by_key,
     click_key,
-    drop_in_settings,
     edit_new_deck,
-    edits,
     has_key,
-    import_screen,
+    heroes_of,
+    inbox_screen,
     matchup_names,
     open_deck,
-    pdf_with,
     press,
     rule_select,
     saved_clean_deck,
@@ -77,14 +75,12 @@ def test_import_preselects_a_tag_target(
     matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
     deck_id = sideboard_deck(db)
-    app = import_screen(
-        open_deck(deck_id), monkeypatch, matchup_block("Aggro???", *SWAP)
-    )
+    app = inbox_screen(deck_id, matchup_block("Aggro???", *SWAP))
     (target,) = (s for s in app.selectbox if str(s.key).startswith("mi_target_"))
     assert str(target.value) == "Aggro (tag)"
     assert "Aggro (new tag)" in target.options
-    assert not app.multiselect
-    app = click(app, "Import 1 matchup")
+    assert not [m for m in app.multiselect if str(m.key).startswith("mi_")]
+    app = click_key(app, "mi_create_Aggro???")
     assert matchup_names(deck_id) == ["Aggro???"]
     view = services.tags_view(deck_id)
     assert view is not None
@@ -98,14 +94,12 @@ def test_import_target_switched_to_heroes(
     matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
     deck_id = sideboard_deck(db)
-    app = import_screen(open_deck(deck_id), monkeypatch, matchup_block("Aggro", *SWAP))
+    app = inbox_screen(deck_id, matchup_block("Aggro", *SWAP))
     (use,) = (r for r in app.radio if str(r.key).startswith("mi_use_"))
     use.set_value(state.USE_HEROES).run()
     assert not app.exception, app.exception
-    assert app.multiselect[0].value == []
-    assert next(b for b in app.main.button if b.key == "mi_import").label == (
-        "Import 0 matchups"
-    )
+    assert heroes_of(app, "Aggro").value == []
+    assert by_key(app, "mi_create_Aggro").disabled
 
 
 def test_import_use_as_toggle_keeps_the_picks(
@@ -115,11 +109,11 @@ def test_import_use_as_toggle_keeps_the_picks(
     matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
     deck_id = sideboard_deck(db)
-    app = import_screen(open_deck(deck_id), monkeypatch, matchup_block("Aggro", *SWAP))
+    app = inbox_screen(deck_id, matchup_block("Aggro", *SWAP))
     (use,) = (r for r in app.radio if str(r.key).startswith("mi_use_"))
     use.set_value(state.USE_HEROES).run()
-    app.multiselect[0].select(GRAVY).run()
-    picked = app.multiselect[0].value
+    heroes_of(app, "Aggro").select(GRAVY).run()
+    picked = heroes_of(app, "Aggro").value
     for _ in range(2):
         (use,) = (r for r in app.radio if str(r.key).startswith("mi_use_"))
         use.set_value(state.USE_TARGET).run()
@@ -127,7 +121,7 @@ def test_import_use_as_toggle_keeps_the_picks(
         assert str(target.value) == "Aggro (tag)"
         (use,) = (r for r in app.radio if str(r.key).startswith("mi_use_"))
         use.set_value(state.USE_HEROES).run()
-        assert app.multiselect[0].value == picked
+        assert heroes_of(app, "Aggro").value == picked
 
 
 @pytest.mark.parametrize(
@@ -198,19 +192,3 @@ def test_a_refused_save_error_goes_with_the_undone_edit(
     app = click_key(app, sink(app, "main"))
     assert not has_key(app, "deck_edit_save")
     assert len(app.error) == shown
-
-
-def test_a_matchup_pdf_in_deck_settings_drops_the_edit(
-    sample_app: None,
-    db: CardDatabase,
-    monkeypatch: pytest.MonkeyPatch,
-    matchup_block: Callable[..., FabraryMatchup],
-) -> None:
-    app = open_deck(sideboard_deck(db))
-    app = click_key(app, sink(app, "side"))
-    assert edits(app)
-    drop_in_settings(monkeypatch, pdf_with(matchup_block("Bravo", *SWAP)))
-    app.run()
-    assert not app.exception, app.exception
-    assert app.session_state[state.PAGE] == state.Page.MATCHUP_IMPORT
-    assert not edits(app)

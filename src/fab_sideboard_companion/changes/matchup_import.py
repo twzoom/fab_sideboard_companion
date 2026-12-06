@@ -1,12 +1,12 @@
-"""One-time matchup import from Fabrary: stage, answer the questions, confirm.
+"""Matchup import from Fabrary: stage, answer the questions, confirm.
 
-The flow: ``parse_exports`` with a decklist registration pdf ->
-``stage_matchup_import`` (saves nothing) -> the user answers the hero
-questions (pick one or more heroes, or skip) and the loadout questions ->
-``confirm_matchup_import`` writes the matchups and their hero-specific rules
-in the caller's transaction (never commits).
+The flow: a decklist registration pdf's matchups -> ``stage_matchups``
+(saves nothing; ``changes/matchup_inbox.py`` drives it automatically) -> the
+hero questions (pick one or more heroes, or skip) and the loadout questions
+are answered -> ``confirm_matchup_import`` writes the matchups and their
+hero-specific rules in the caller's transaction (never commits).
 
-Rules (spec "One-time matchup import from Fabrary", owner decisions):
+Rules (spec "Matchup import from Fabrary", owner decisions):
 
 * A matchup name maps to a hero by full name, else a unique moniker or first
   word among the heroes legal in the deck's format (``map_matchup_names``,
@@ -27,7 +27,7 @@ Rules (spec "One-time matchup import from Fabrary", owner decisions):
   prefilled by ``suggest_plan``: every hero a name lists). A built-in variant drops Fabrary's turn
   order. An imported plan holds exactly its own rule: the hero's other rules
   are off in it, and its rule is off in the hero's other plans.
-* Re-running only fills free plans: a PDF matchup whose name a stored matchup
+* A later import only fills free plans: a PDF matchup whose name a stored matchup
   came from is skipped (naming its heroes), mapped names whose hero has a
   plain matchup are skipped, and no answer may take a plan that exists.
 
@@ -37,10 +37,11 @@ card data moved (``StaleMatchupImportError``).
 """
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.changes.matchup_lifecycle import offered_targets
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import PlanKind
@@ -201,6 +202,26 @@ NAME_IMPORTED = "already imported from this Fabrary name"
 SKIPPED_BY_USER = "skipped"
 
 
+class StageMode(StrEnum):
+    """Where the staged matchups come from."""
+
+    PDF = "pdf"
+    """A PDF being imported by hand: one matchup that can't be drafted stops it."""
+    ARRIVING = "arriving"
+    """A PDF's matchups arriving: those that can't be drafted are left out."""
+    INBOX = "inbox"
+    """The stored entries: as ``ARRIVING``, and names already imported stay."""
+
+
+@dataclass(frozen=True, slots=True)
+class FailedMatchup:
+    """A matchup that can't be drafted, and why (``stage_matchups`` tolerant)."""
+
+    index: int
+    name: str
+    problem: str
+
+
 @dataclass(frozen=True, slots=True)
 class StagedMatchupImport:
     """A staged matchup import; nothing is saved until the confirm.
@@ -228,6 +249,8 @@ class StagedMatchupImport:
     offered_targets: tuple[CardKey, ...] = ()
     new_targets: frozenset[CardKey] = frozenset()
     """The offered tag targets whose tag the deck does not have yet."""
+    failed: tuple[FailedMatchup, ...] = ()
+    """Matchups left out because they can't be drafted (not in ``StageMode.PDF``)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -310,19 +333,25 @@ def _drafts(
     loaded: _Deck,
     answers: Mapping[int, LoadoutChoice],
     indexes: Iterable[int],
-    problems: list[str],
-) -> dict[int, MatchupDraft | LoadoutQuestion]:
+) -> tuple[dict[int, MatchupDraft | LoadoutQuestion], dict[int, str]]:
+    """Draft the matchups of ``indexes``; return the drafts and the failures.
+
+    A matchup that can't be drafted is listed by index with its reasons, so
+    the others go on.
+    """
     drafts: dict[int, MatchupDraft | LoadoutQuestion] = {}
+    failed: dict[int, str] = {}
     for index in indexes:
         try:
             drafts[index] = draft_matchup(
                 matchups[index], loaded.draft_deck, answers.get(index)
             )
-        except FabraryDeckError as error:
-            problems.extend(error.errors)
-        except ValueError as error:
-            problems.append(str(error))
-    return drafts
+        except (FabraryDeckError, ValueError, UnknownCardError) as error:
+            reasons = (
+                error.errors if isinstance(error, FabraryDeckError) else [str(error)]
+            )
+            failed[index] = "; ".join(reasons)
+    return drafts, failed
 
 
 def _skip_imported_names(
@@ -442,7 +471,7 @@ def stage_matchup_import(
     if parsed.pdf is None:
         msg = "The matchup import needs a decklist registration pdf"
         raise MatchupImportError([msg])
-    deck, snapshot = _open(session, database, deck_id)
+    deck, _ = _open(session, database, deck_id)
     loaded = _prepare(session, database, deck)
     hero = loaded.draft_deck.decklist.hero
     if parsed.hero_key != hero:
@@ -451,33 +480,65 @@ def stage_matchup_import(
             f"{loaded.deck.name} is a {hero} deck"
         )
         raise MatchupImportError([msg])
+    return stage_matchups(
+        session, database, deck_id, pdf_matchups(database, parsed, deck.format)
+    )
+
+
+def pdf_matchups(
+    database: CardDatabase, parsed: ParsedExports, fmt: Format
+) -> tuple[FabraryMatchup, ...]:
+    """Return the PDF's matchups, resolved as the split inference sees them.
+
+    Raises:
+        MatchupImportError: the exports can't be built into a deck.
+    """
     try:
-        matchups = build_deck(database, parsed, fmt=loaded.deck.format).matchups
+        return build_deck(database, parsed, fmt=fmt).matchups
     except ImportFailedError as error:
         raise MatchupImportError(error.problems) from error
+
+
+def stage_matchups(
+    session: Session,
+    database: CardDatabase,
+    deck_id: int,
+    matchups: Sequence[FabraryMatchup],
+    mode: StageMode = StageMode.PDF,
+) -> StagedMatchupImport:
+    """Stage importing ``matchups`` into the deck; save nothing.
+
+    ``mode`` says where they come from (``StageMode``).
+
+    Raises:
+        MatchupImportError: as ``stage_matchup_import``, without the hero check.
+        LoadoutChoiceNeededError: the deck's default loadout needs a choice.
+    """
+    deck, snapshot = _open(session, database, deck_id)
+    loaded = _prepare(session, database, deck)
     stored = plans.list_matchups(session, loaded.deck)
     taken = {matchup.key.slot for matchup in stored}
     heroes = database.heroes(loaded.deck.format)
-    skipped, open_indexes = _skip_imported_names(matchups, stored)
+    if mode is not StageMode.INBOX:
+        skipped, open_indexes = _skip_imported_names(matchups, stored)
+    else:
+        skipped, open_indexes = [], list(range(len(matchups)))
     mapping = map_matchup_names([matchups[i].name for i in open_indexes], heroes)
     mapped = [(open_indexes[j], key) for j, key in mapping.mapped]
     present = {index for index, key in mapped if PlanKey(key).slot in taken}
+    if mode is StageMode.INBOX:
+        present = set()  # a stored entry stays listed; its taken plan blocks Create
     skipped += [
         SkippedMatchup(index, matchups[index].name, (key,), ALREADY_THERE)
         for index, key in mapped
         if index in present
     ]
     done = {item.index for item in skipped}
-    problems: list[str] = []
-    drafts = _drafts(
-        matchups,
-        loaded,
-        {},
-        (i for i in range(len(matchups)) if i not in done),
-        problems,
+    drafts, failed = _drafts(
+        matchups, loaded, {}, (i for i in range(len(matchups)) if i not in done)
     )
-    if problems:
-        raise MatchupImportError(problems)
+    if failed and mode is StageMode.PDF:
+        raise MatchupImportError(list(failed.values()))
     ready = [
         ReadyMatchup(
             index,
@@ -486,7 +547,7 @@ def stage_matchup_import(
             draft if isinstance(draft := drafts[index], MatchupDraft) else None,
         )
         for index, key in mapped
-        if index not in present
+        if index not in present and index not in failed
     ]
     targets = {
         CardKey(target.name)
@@ -505,6 +566,8 @@ def stage_matchup_import(
     )
     questions = []
     for index in (open_indexes[j] for j in mapping.unmapped):
+        if index in failed:
+            continue
         draft = drafts[index]
         question, guessed = asking.question(
             index,
@@ -520,7 +583,7 @@ def stage_matchup_import(
         loadout_choice=snapshot[1],
         format=snapshot[2],
         card_db_version=database.version,
-        matchups=matchups,
+        matchups=tuple(matchups),
         ready=tuple(ready),
         hero_questions=tuple(questions),
         loadout_questions=tuple(
@@ -533,6 +596,10 @@ def stage_matchup_import(
         taken=tuple(matchup.key for matchup in stored),
         offered_targets=tuple(sorted(targets, key=lambda key: str(key).casefold())),
         new_targets=frozenset(targets) - known,
+        failed=tuple(
+            FailedMatchup(index, matchups[index].name, problem)
+            for index, problem in sorted(failed.items())
+        ),
     )
 
 
@@ -662,6 +729,20 @@ def _write(session: Session, deck: Deck, draft: MatchupDraft, plan: PlanKey) -> 
         plans.add_hero_rule(session, deck, rule, plan)
 
 
+def narrow(staged: StagedMatchupImport, only: Collection[int]) -> StagedMatchupImport:
+    """Return the stage limited to the matchups at ``only``.
+
+    Confirming it asks and writes just those; nothing is reported skipped.
+    """
+    return replace(
+        staged,
+        ready=tuple(item for item in staged.ready if item.index in only),
+        hero_questions=tuple(q for q in staged.hero_questions if q.index in only),
+        loadout_questions=tuple(q for q in staged.loadout_questions if q.index in only),
+        skipped=(),
+    )
+
+
 def confirm_matchup_import(
     session: Session,
     database: CardDatabase,
@@ -696,7 +777,8 @@ def confirm_matchup_import(
         f"matchup {index} has no loadout question"
         for index in sorted(set(loadout_answers) - asked)
     )
-    drafts = _drafts(staged.matchups, loaded, loadout_answers, targets, problems)
+    drafts, failed = _drafts(staged.matchups, loaded, loadout_answers, targets)
+    problems.extend(failed.values())
     problems.extend(
         f"matchup {draft.name!r}: answer its loadout question"
         for draft in drafts.values()

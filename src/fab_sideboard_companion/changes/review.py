@@ -67,7 +67,7 @@ from fab_sideboard_companion.domain.enums import (
 from fab_sideboard_companion.domain.loadout import NeedsChoice, derive_default
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.importers.fabrary.deck import SplitNote, SplitNoteKind
-from fab_sideboard_companion.store import pending, plans
+from fab_sideboard_companion.store import fabrary_inbox, pending, plans
 from fab_sideboard_companion.store.pending import StoredFix
 from fab_sideboard_companion.store.resolution import load_inputs
 
@@ -688,8 +688,13 @@ def choose_fix(
 
 
 def discard_pending(session: Session, deck_id: int) -> None:
-    """Delete the deck's pending review with its choices; flush."""
-    pending.delete_pending(session, load_deck(session, deck_id, "deck"))
+    """Delete the deck's pending review with its choices; flush.
+
+    The Fabrary matchups held for the review are dropped with it.
+    """
+    deck = load_deck(session, deck_id, "deck")
+    pending.delete_pending(session, deck)
+    fabrary_inbox.drop_held(session, deck)
 
 
 def _refuse_pending(session: Session, staged: StagedChange) -> None:

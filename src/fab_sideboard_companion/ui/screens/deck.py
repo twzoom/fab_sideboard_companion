@@ -9,14 +9,12 @@ import streamlit as st
 from fab_sideboard_companion.changes.sync_stage import SPLIT_MODE_TITLES
 from fab_sideboard_companion.domain.enums import FlagLevel, PdfSplitMode, TurnOrder
 from fab_sideboard_companion.store.repo import DeckNotFoundError
-from fab_sideboard_companion.ui import flow, services, state
+from fab_sideboard_companion.ui import services, state
 from fab_sideboard_companion.ui.icons import svg
 from fab_sideboard_companion.ui.matchup_views import order_words
-from fab_sideboard_companion.ui.models import DroppedFile
 from fab_sideboard_companion.ui.screens import (
     deck_edit,
     importing,
-    matchup_import,
     matchups,
     rules,
     suggestions,
@@ -44,12 +42,14 @@ _SPLIT_CAPTIONS = {
     PdfSplitMode.INFER: (
         "When a sync from a decklist registration pdf would split main and sideboard "
         "differently from your saved split, the review asks; Fabrary's split (from "
-        "the matchups) is preselected."
+        "the matchups) is preselected. The pdf's matchups the deck doesn't have yet "
+        "are added at each sync; none is changed or deleted, and names you skipped "
+        "stay skipped."
     ),
     PdfSplitMode.KEEP: (
         "When a sync from a decklist registration pdf would split main and sideboard "
         "differently from your saved split, the review asks; your saved split is "
-        "preselected."
+        "preselected. A sync adds no matchups."
     ),
 }
 _FLAG_GROUPS = (
@@ -96,8 +96,6 @@ def _delete_buttons(deck_id: int) -> None:
         except DeckNotFoundError:
             name = "the deck"
         state.drop_flow()
-        state.drop_matchup_offer()
-        state.drop_matchup_import()
         state.open_deck(None)
         state.flash(Flash.SUCCESS, f"Deleted {name}.")
         st.rerun()
@@ -178,57 +176,6 @@ def _set_split_mode(deck_id: int, key: str) -> None:
             services.set_pdf_split_mode(deck_id, mode)
 
 
-MATCHUP_UPLOAD_CAPTION = (
-    "Only heroes without a matchup are filled; existing matchups are never changed. "
-    "The PDF's hero must be this deck's hero; matchup lines that no longer fit the "
-    "deck are left out and marked with a warning."
-)
-
-
-def matchup_upload_key() -> str:
-    """Return the Deck settings uploader's key (a new one clears it)."""
-    return state.matchup_key("upload", state.get(state.MATCHUP_UPLOAD_VERSION, 0))
-
-
-def settings_dropped() -> DroppedFile | None:
-    """Return the PDF dropped in Deck settings; a file over 2 MB is never read."""
-    upload = st.session_state.get(matchup_upload_key())
-    if upload is None:
-        return None
-    if upload.size > services.MAX_UPLOAD_BYTES:
-        return DroppedFile(upload.name, upload.size, b"")
-    return DroppedFile(upload.name, upload.size, upload.getvalue())
-
-
-def _matchup_upload(deck_id: int) -> None:
-    """Draw "Import Fabrary matchups": a dropped PDF is read at once."""
-    st.markdown("**Import Fabrary matchups**")
-    st.file_uploader(
-        "Decklist registration pdf",
-        type=["pdf"],
-        key=matchup_upload_key(),
-        label_visibility="collapsed",
-    )
-    st.caption(MATCHUP_UPLOAD_CAPTION + " Limit 2 MB.")
-    matchup_import.draw_error()
-    file = settings_dropped()
-    if file is None:
-        return
-    state.put(
-        state.MATCHUP_UPLOAD_VERSION,
-        int(str(state.get(state.MATCHUP_UPLOAD_VERSION, 0))) + 1,
-    )
-    message = services.too_big(file)
-    if message is None and not file.data.startswith(b"%PDF-"):
-        message = "Drop the decklist registration pdf (a .pdf file)."
-    if message is not None:
-        state.put(state.MATCHUP_ERROR, (message, ()))
-        st.rerun()
-    with st.spinner("Reading the decklist registration pdf..."):
-        flow.read_matchup_pdf(deck_id, file)
-    st.rerun()
-
-
 def _review_banner(*, pending: bool, pick: bool) -> None:
     """Draw the pending change review's banner."""
     if not pending:
@@ -263,6 +210,8 @@ def _import_notes(deck_id: int) -> None:
             alert("warning", f"Split: {message_md(note)}")
         if notes.split_notes:
             st.caption("Correct this on the Deck tab.")
+        if notes.matchups is not None:
+            st.markdown(plain(notes.matchups))
         for warning in notes.warnings:
             alert("warning", f"Import: {message_md(warning)}")
         if notes.copied is not None:
@@ -274,35 +223,6 @@ def _import_notes(deck_id: int) -> None:
                 unsafe_allow_html=True,
             )
         st.button("Dismiss", key="ai_dismiss", on_click=state.drop_import_notes)
-
-
-def _offer(deck_id: int, *, needs_pick: bool) -> None:
-    """Draw the matchup import offer after a first import."""
-    parsed = state.matchup_offer(deck_id)
-    if parsed is None or parsed.pdf is None:
-        return
-    count = len(parsed.pdf.matchups)
-    with st.container(border=True):
-        st.markdown(f"**Import the PDF's {count} Fabrary matchups?**")
-        st.write(
-            "Each becomes a matchup with its own swaps, loadout, turn order and "
-            "note. You can do it later from Deck settings (with the PDF)."
-        )
-        import_col, dismiss_col, _ = st.columns([1, 1, 4])
-        if import_col.button(
-            "Import matchups…",
-            type="primary",
-            key="mi_offer_import",
-            disabled=needs_pick,
-        ):
-            with st.spinner("Reading the matchups..."):
-                flow.stage_matchups(deck_id, parsed)
-            st.rerun()
-        dismiss_col.button(
-            "Not now", key="mi_offer_dismiss", on_click=state.drop_matchup_offer
-        )
-        if needs_pick:
-            st.caption("Pick the default loadout first, on the Deck tab.")
 
 
 _TURN_TITLES = {
@@ -344,8 +264,6 @@ def _settings(deck_id: int, name: str, mode: PdfSplitMode, turn: TurnOrder) -> N
             on_change=_set_split_mode,
             args=(deck_id, key),
         )
-        st.divider()
-        _matchup_upload(deck_id)
         st.divider()
         st.button("Delete deck", on_click=_open_delete)
         st.caption(f"Permanently deletes {label(name)} and all its versions.")
@@ -416,7 +334,6 @@ def draw_deck(deck_id: int) -> None:
     pick = services.pending_pick(view.deck_id) if view.review_pending else None
     _review_banner(pending=view.review_pending, pick=pick is not None)
     _import_notes(view.deck_id)
-    _offer(view.deck_id, needs_pick=view.loadout_pick is not None)
     suggestions.draw_offer(view.deck_id)
     # ``st.tabs`` runs every tab body: each tab's widgets have their own key
     # prefix.

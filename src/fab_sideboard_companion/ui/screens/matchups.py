@@ -20,7 +20,12 @@ from fab_sideboard_companion.domain.enums import MatchupStatus
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.ui import matchup_views, services, state
 from fab_sideboard_companion.ui.markup import line_label
-from fab_sideboard_companion.ui.screens import new_cards, targets, variants
+from fab_sideboard_companion.ui.screens import (
+    matchup_inbox,
+    new_cards,
+    targets,
+    variants,
+)
 from fab_sideboard_companion.ui.screens.common import label, plain, status_badge
 
 if TYPE_CHECKING:
@@ -222,6 +227,7 @@ def draw(deck_id: int) -> None:
     st.caption(f"{ready} ready · {attention} need attention")
     _notices(deck_id, view)
     new_cards.draw_box(deck_id)
+    matchup_inbox.draw(deck_id)
     if not view.rows:
         st.caption("No matchups yet. Create one below.")
     for row in view.rows:

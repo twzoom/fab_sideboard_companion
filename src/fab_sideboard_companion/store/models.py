@@ -593,3 +593,34 @@ class NewCardDismissalRow(SQLModel, table=True):
         default=PlanKind.PLAIN, sa_column=_enum_column(PlanKind, "kind")
     )
     variant_name: str = ""
+
+
+class FabraryMatchupRow(SQLModel, table=True):
+    """A Fabrary matchup waiting to be imported or resolved (``0018``).
+
+    ``matchup_json`` is the resolved ``FabraryMatchup`` of a decklist
+    registration pdf (no personal data: only page 1 holds any). ``held`` rows
+    wait for a pending review or an open loadout pick; the others are the
+    unresolved entries of the Matchups tab. ``problem`` is why the matchup
+    can't be drafted (the entry then offers Skip only). ``name`` is stored
+    stripped and compared exactly.
+    """
+
+    __table_args__ = (sa.UniqueConstraint("deck_id", "name", "held", name="key"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    deck_id: int = Field(sa_column=_deck_id_column())
+    name: str
+    matchup_json: str = Field(sa_column=sa.Column(sa.Text, nullable=False))
+    held: bool = False
+    problem: str | None = None
+
+
+class SkippedFabraryRow(SQLModel, table=True):
+    """A Fabrary matchup name the user skipped; it never comes back (``0018``)."""
+
+    __table_args__ = (sa.UniqueConstraint("deck_id", "name", name="key"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    deck_id: int = Field(sa_column=_deck_id_column())
+    name: str

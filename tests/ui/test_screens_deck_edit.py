@@ -129,6 +129,19 @@ def test_matchup_offer_waits_for_the_pick(
     assert not by_key(app, "mi_offer_import").disabled
 
 
+def test_save_bar_is_below_every_editor_control(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = edit_new_deck(text_export())
+    app = click_key(app, sink(app, "side"))
+    keys = [b.key or "" for b in app.main.button]
+    editor = [i for i, key in enumerate(keys) if key.startswith(("eq__", "split_"))]
+    # Drawn after the editor: nothing sits under it to shift when it appears.
+    assert editor
+    assert keys.index("deck_edit_save") > max(editor)
+    assert keys.index("deck_edit_cancel") > max(editor)
+
+
 def test_edit_is_stale_when_the_deck_changed(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:

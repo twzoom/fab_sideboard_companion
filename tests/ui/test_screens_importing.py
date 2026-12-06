@@ -199,6 +199,24 @@ def test_drop_box_callback(sample_app: None, monkeypatch: pytest.MonkeyPatch) ->
     assert app.session_state[state.IMPORT_ITEMS] == (pasted("Name: x"),)
 
 
+def test_import_button_is_disabled_on_the_import_page(sample_app: None) -> None:
+    app = start()  # no deck saved: the home page is the Import Deck page
+    assert app.sidebar.button[0].label == "Import Deck"
+    assert app.sidebar.button[0].disabled
+    app.session_state[state.PAGE] = state.Page.IMPORT
+    assert app.run().sidebar.button[0].disabled
+
+
+@pytest.mark.slow
+def test_import_button_is_enabled_elsewhere(pinned_card_db: CardDatabase) -> None:
+    app = read_text(start(), "cindra_overflow.txt")  # a deck page
+    assert not app.sidebar.button[0].disabled
+    app = app.sidebar.button[0].click().run()  # opens the import page
+    assert app.sidebar.button[0].disabled
+    app.session_state[state.PAGE] = state.Page.HOME
+    assert not app.run().sidebar.button[0].disabled
+
+
 def test_import_page_lists_and_removes_items(sample_app: None) -> None:
     app = start()
     assert [t.value for t in app.title] == ["Import Deck"]
@@ -235,12 +253,10 @@ def test_box_is_emptied_by_leaving_the_import(
 ) -> None:
     deck_id = saved_deck(text_export())
     unlinked = text_export(name="Other").split("\nSee the full")[0]
-    for leave in ("Cancel", "sidebar", "open", "confirm"):
+    for leave in ("Cancel", "open", "confirm"):
         app = fill_box(import_page(), pasted(unlinked))
         if leave == "Cancel":
             app = click(app, "Cancel")
-        elif leave == "sidebar":
-            app.sidebar.button[0].click().run()
         elif leave == "open":
             app.sidebar.radio(key=state.DECK_RADIO).set_value(deck_id).run()
         else:

@@ -63,23 +63,32 @@ def _open_deck_gone() -> None:
     state.flash(Flash.INFO, "The open deck no longer exists (deleted in another tab).")
 
 
+def _on_import_page(*, has_decks: bool) -> bool:
+    """Whether the Import Deck page shows, also as the home page without decks."""
+    page = state.page()
+    return page is Page.IMPORT or (
+        page is Page.HOME and state.open_deck_id() is None and not has_decks
+    )
+
+
 def draw() -> None:
     """Draw the app's sidebar."""
     with st.sidebar:
         st.markdown("### FaB Sideboard Companion")
-        st.button(
-            "Import Deck",
-            type="primary",
-            width="stretch",
-            on_click=_start_import,
-        )
-        st.markdown("**Decks**")
         decks = services.list_decks()
         ids = [deck.deck_id for deck in decks]
         open_id = state.open_deck_id()
         if open_id is not None and open_id not in ids:
             _open_deck_gone()
             open_id = None
+        st.button(
+            "Import Deck",
+            type="primary",
+            width="stretch",
+            on_click=_start_import,
+            disabled=_on_import_page(has_decks=bool(decks)),
+        )
+        st.markdown("**Decks**")
         if not decks:
             st.caption("No decks yet.")
         else:

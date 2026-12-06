@@ -161,8 +161,8 @@ def click_dialog(app: AppTest, key: str, rerun_spy: list[str]) -> None:
 def import_page() -> AppTest:
     """Start the app on the import page."""
     app = start()
-    app.sidebar.button[0].click().run()
-    return app
+    app.session_state[state.PAGE] = state.Page.IMPORT  # the button is disabled at home
+    return app.run()
 
 
 def _share_link(deck_id: int, day: int) -> None:

@@ -2,7 +2,7 @@
 
 No Streamlit and no store: ``build`` turns a ``changes.review.Review`` into the
 plain data ``screens/change_review.py`` draws. Choices are the review's own
-(``Review.choice_of``), so the view always shows what Apply would do.
+(``Review.choice_of``), so the view always shows what finishing the review would do.
 """
 
 from dataclasses import dataclass
@@ -45,8 +45,8 @@ _KIND_TITLES: dict[CauseKind, str] = {
 }
 
 CHOICE_TITLES: dict[Choice, str] = {
-    Choice.FOLLOW: "Follow",
-    Choice.PRESERVE: "Preserve",
+    Choice.FOLLOW: "Apply",
+    Choice.PRESERVE: "Ignore",
 }
 
 
@@ -79,15 +79,15 @@ class MatchupRow:
     plan: PlanKey
     label: str
     change: str
-    """What Follow does here: this cause's effect on the match deck and loadout."""
+    """What Apply does here: this cause's effect on the match deck and loadout."""
     offered: tuple[Choice, ...]
     chosen: Choice
     error: str | None = None
-    """Preserve could not keep the result: switch to Follow to apply."""
+    """Ignore could not keep the result: switch to Apply to finish."""
 
     @property
     def follow_only(self) -> bool:
-        """Whether Preserve is not offered here."""
+        """Whether Ignore is not offered here."""
         return Choice.PRESERVE not in self.offered
 
 
@@ -102,7 +102,7 @@ class CauseView:
 
     @property
     def can_preserve_all(self) -> bool:
-        """Whether any row offers Preserve."""
+        """Whether any row offers Ignore."""
         return any(not row.follow_only for row in self.rows)
 
 
@@ -122,7 +122,7 @@ class ReviewView:
 
     @property
     def can_apply(self) -> bool:
-        """Whether Apply is enabled (no problem, no Preserve error)."""
+        """Whether the review can be finished (no problem, no Ignore error)."""
         return self.problem is None and not self.blockers
 
 

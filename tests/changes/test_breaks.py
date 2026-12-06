@@ -1,4 +1,4 @@
-"""Tests for the rules a sync breaks, their fixes and the withheld Preserve."""
+"""Tests for the rules a sync breaks, their fixes and the withheld Ignore."""
 
 from collections import Counter
 from dataclasses import replace
@@ -320,12 +320,6 @@ def test_break_without_a_reviewed_matchup(cards: CardDatabase) -> None:
     assert [b.card for b in find_breaks(old, new, analysis, cards).breaks] == [S0]
 
 
-def blocked(report: BreakReport, cards_of: dict[object, CardKey]) -> set[object]:
-    return {
-        (hero, cards_of.get(cause, cause.key)) for hero, cause in report.follow_only
-    }
-
-
 def test_preserve_not_offered_for_cut_card(cards: CardDatabase) -> None:
     brings = one(swap(outs={F0: 2}, ins={S0: 2}))
     deltas = {(SIDE, S0): -2, (MAIN, F1): -1, (SIDE, F1): 1}
@@ -367,7 +361,7 @@ def test_preserve_not_offered_for_missing_copies(
 
 
 def test_preserve_not_offered_for_illegal_card(cards: CardDatabase) -> None:
-    """A banned card the sync adds to: an ordinary cause, Follow only here."""
+    """A banned card the sync adds to: an ordinary cause, Apply only here."""
     cards = changed_cards(cards, F0, banned={Format.CC: True})
     old, new = states(cards, {(MAIN, F0): 1}, before={(MAIN, F0): -1})
     analysis = analyze(old, new, cards, today=TODAY)

@@ -65,7 +65,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
 
 HERO = CardKey("Dorinthea Ironsong")
-KAYO = CardKey("Kayo, Armed and Dangerous")
 SINK = CardKey("Sink Below", Pitch.RED)
 STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
 BLOOD = CardKey("Blood on Her Hands", Pitch.YELLOW)
@@ -81,7 +80,6 @@ LEVIA = CardKey("Levia, Redeemed")
 ARAKNI = CardKey("Arakni, Redback")
 BOLFAR = CardKey("Bolfar, Bear Hands")  # can't equip weapons
 ANOTHOS = CardKey("Anothos")
-ARMS = CardKey("Aether Bindings of the Third Age")
 
 
 def deck(db: CardDatabase, **zones: Unpack[ZoneCounts]) -> DeckList:

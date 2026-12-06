@@ -1,13 +1,13 @@
-"""Preserve: freeze what the preserved causes would have changed (spec "How Preserve works").
+"""Ignore: freeze what the ignored causes would have changed (spec "How Ignore works").
 
 Pure, like ``causes`` and ``breaks``: ``preserve`` takes the inputs and result
 of ``causes.analyze`` and the choices of the review, and returns per matchup
 the rules to switch off and the concrete rules to add, never touching a store.
 
-Per matchup with at least one Preserve choice:
+Per matchup with at least one Ignore choice:
 
-1. The target is the matchup resolved against ``new`` with every preserved
-   cause undone (followed causes stay). Every resolution here uses the stored
+1. The target is the matchup resolved against ``new`` with every ignored
+   cause undone (applied causes stay). Every resolution here uses the stored
    tags synced to the OLD decklist, like ``analyze``.
 2. Each pass resolves ``new`` with the frozen rules so far. Equal to the
    target (match deck and loadout): reached. Else every rule of the matchup
@@ -25,7 +25,7 @@ Per matchup with at least one Preserve choice:
 A frozen rule that touches cards other rules touch can raise stacking
 Warnings; the matchup then needs attention until they are acknowledged.
 
-A format change can leave Preserve offered for a result over a restricted
+A format change can leave Ignore offered for a result over a restricted
 limit: the target holds those copies and keeps the restriction Errors.
 """
 
@@ -69,7 +69,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.engine.resolve import AppliedRule
 
 NO_PROGRESS = "preserve.no_progress"
-"""Error code: Preserve could not reach its target."""
+"""Error code: Ignore could not reach its target."""
 
 type Choices = Mapping[tuple[Cause, PlanKey], Choice]
 """The review's choices by (cause, matchup); the default fills the rest."""
@@ -77,7 +77,7 @@ type Choices = Mapping[tuple[Cause, PlanKey], Choice]
 
 @dataclass(frozen=True, slots=True)
 class PreserveResult:
-    """What Preserve does in one matchup.
+    """What Ignore does in one matchup.
 
     ``disabled`` are the rule ids newly switched off (the caller adds them to
     the matchup's own ``disabled_rule_ids``); ``rules`` the new hero rules in
@@ -108,7 +108,7 @@ def _chosen(
 def _preserved(
     analysis: ReviewAnalysis, choices: Choices, report: BreakReport
 ) -> dict[PlanKey, list[Cause]]:
-    """Return the preserved causes per reviewed matchup (only those with some)."""
+    """Return the ignored causes per reviewed matchup (only those with some)."""
     listed = {
         (effect.cause, change.before.matchup.key)
         for effect in analysis.causes
@@ -231,7 +231,7 @@ def _error(plan: PlanKey, why: str) -> Flag:
     return Flag.create(
         FlagLevel.ERROR,
         NO_PROGRESS,
-        f"Preserve could not keep the matchup against {plan} as it was: {why}",
+        f"Ignore could not keep the matchup against {plan} as it was: {why}",
         str(plan),
         condition={"hero": str(plan), "why": why},
     )
@@ -305,15 +305,15 @@ def preserve(
     choices: Choices,
     new_id: Callable[[], str] = new_rule_id,
 ) -> tuple[PreserveResult, ...]:
-    """Return the Preserve result of every reviewed matchup with a preserved cause.
+    """Return the Ignore result of every reviewed matchup with an ignored cause.
 
     ``choices`` maps (cause, matchup) to a choice; what is missing takes
-    the cause's default, but Follow where Preserve isn't offered. The result
+    the cause's default, but Apply where Ignore isn't offered. The result
     follows the review's order; ``new_id`` makes the ids of the frozen rules.
 
     Raises:
         ValueError: a choice names a cause that doesn't affect that matchup,
-            or Preserve where it isn't offered.
+            or Ignore where it isn't offered.
         LoadoutChoiceNeededError: a state needs a default loadout choice.
         UnknownCardError: a decklist card is missing from ``cards``.
 

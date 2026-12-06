@@ -174,7 +174,7 @@ def test_pending_review_disables_the_editor(sample_app: None, db: CardDatabase) 
         deck_id = three_plans(session, db)
         submit_moved(session, db, deck_id)
     app = open_deck(deck_id)
-    assert any("Apply or discard it before editing" in i.value for i in app.info)
+    assert any("Finish or discard it before editing" in i.value for i in app.info)
     editors = [
         b for b in app.main.button if (b.key or "").startswith(("eq__", "split_"))
     ]

@@ -1,4 +1,4 @@
-"""Shared cards, decks and builders of the change-cause and Preserve tests."""
+"""Shared cards, decks and builders of the change-cause and Ignore tests."""
 
 import datetime as dt
 from collections import Counter

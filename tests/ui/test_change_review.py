@@ -216,12 +216,21 @@ def test_change_review_flow(pending_deck: int) -> None:
     app = _click(app, "cr_open")
     assert app.title[0].value.startswith("Review: ")
     (radio,) = [r for r in app.radio if r.key and r.key.startswith("cr_m_")]
-    assert radio.value == "preserve"
+    assert radio.value == "preserve"  # the stored value keeps the older word
+    assert list(radio.options) == ["Apply", "Ignore"]
+    labels = {b.label for b in app.button}
+    assert {"Apply all", "Ignore all", "Finish review"} <= labels
+    assert any("**Ignore** keeps the matchup" in c.value for c in app.caption)
+    assert any(c.value.startswith("Apply: ") for c in app.caption)
+    assert any(
+        c.value.startswith("Nothing is saved to the deck until you finish")
+        for c in app.caption
+    )
     radio.set_value("follow").run()
     assert not app.exception, app.exception
     assert _view(pending_deck).causes[0].rows[0].chosen is Choice.FOLLOW
     app = _click(app, "cr_apply")
-    assert app.success[0].value.startswith("Applied the review of")
+    assert app.success[0].value.startswith("Finished the review of")
     assert not services.deck_view(pending_deck).review_pending
 
 
@@ -345,7 +354,7 @@ def test_follow_only_row_and_buttons() -> None:
 def test_preserving_a_move_keeps_the_matchup_result(
     sample_app: None, db: CardDatabase, text_export: Callable[..., str]
 ) -> None:
-    """Preserve leaves the matchup's printed deck as it was."""
+    """Ignore leaves the matchup's printed deck as it was."""
     deck_id = services.confirm_sync(
         services.stage_sync(services.parse_inputs(text_export(), None), NEW_DECK)
     ).deck_id
@@ -367,7 +376,7 @@ def test_preserving_a_move_keeps_the_matchup_result(
     assert services.confirm_sync(staged, _moved(staged.decklist, db)).pending
     assert printed() == before  # pending: the last approved state
     services.apply_review(deck_id)
-    assert printed() == before  # Preserve (the default for a move) keeps it
+    assert printed() == before  # Ignore (the default for a move) keeps it
 
 
 # --- Errors on the screen ------------------------------------------------------------
@@ -404,7 +413,7 @@ def test_a_preserve_error_disables_apply(
     app = _click(_open(pending_deck), "cr_open")
     assert app.button(key="cr_apply").disabled
     assert any("stuck here" in e.value for e in app.error)
-    with pytest.raises(SyncError, match="Preserve could not keep"):
+    with pytest.raises(SyncError, match="Ignore could not keep"):
         services.apply_review(pending_deck)
     services.choose_all(pending_deck, _moved_cause(view).ref, Choice.FOLLOW)
     assert _view(pending_deck).can_apply
@@ -416,5 +425,5 @@ def test_the_second_sync_into_a_pending_deck_names_the_review(
     staged = services.stage_sync(
         services.parse_inputs(text_export(), None), SyncTarget(pending_deck)
     )
-    with pytest.raises(ReviewPendingError, match="apply or discard"):
+    with pytest.raises(ReviewPendingError, match="finish or discard"):
         services.confirm_sync(staged, _moved(staged.decklist, db))

@@ -12,9 +12,9 @@ version, and the deck is shown as "review pending".
 ``open_review`` recomputes everything from the stored stage each time (store
 intent, compute results): the old state (the stored deck), the new one (with the
 stage's decklist), the chosen fixes (``with_fixes``), the causes, breaks and
-every matchup's Preserve result. The review shown is exactly the one applied.
+every matchup's Ignore result. The review shown is exactly the one applied.
 A stored choice or fix that no longer matches (a cause, matchup, rule or break
-that is gone, or a Preserve no longer offered) is ignored, never an error.
+that is gone, or an Ignore no longer offered) is disregarded, never an error.
 
 A card data update leaves a pending review in place; ``open_review`` then
 re-stages it against the new card data (``PendingUnreadableError`` when the
@@ -96,7 +96,7 @@ class PendingUnreadableError(SyncError):
 
 
 class ReviewPendingError(SyncError):
-    """The deck already has a pending review: apply or discard it first."""
+    """The deck already has a pending review: finish or discard it first."""
 
 
 class NoPendingReviewError(SyncError):
@@ -495,7 +495,7 @@ class Review:
     ``new`` is the new state after the applied ``fixes``; ``analysis`` and
     ``report`` are computed on it and the old state. ``offered`` are the breaks
     of the unfixed states (what the fix choices come from), ``choices`` the
-    stored choices that are still valid, ``preserved`` every Preserve result
+    stored choices that are still valid, ``preserved`` every Ignore result
     for them (``error`` set: that matchup stays in the review).
     """
 
@@ -698,7 +698,7 @@ def _refuse_pending(session: Session, staged: StagedChange) -> None:
         return
     deck = load_deck(session, staged.before.deck_id, "deck")
     if pending.load_pending(session, deck) is not None:
-        msg = f"{deck.name} already has a pending review: apply or discard it first"
+        msg = f"{deck.name} already has a pending review: finish or discard it first"
         raise ReviewPendingError(msg)
 
 
@@ -710,7 +710,7 @@ def apply_now(
     *,
     today: dt.date,
 ) -> SyncResult:
-    """Write the sync at once with every cause Followed.
+    """Write the sync at once with every cause set to Apply.
 
     A new deck is written without analysis; otherwise the review's analysis
     gives the tags to save. Same errors as ``confirm_sync``; flush, never commit.
@@ -769,7 +769,7 @@ def submit_sync(
         return Applied(apply_now(session, database, staged, answers, today=today))
     deck = load_deck(session, before.deck_id, "deck")
     if pending.load_pending(session, deck) is not None:
-        msg = f"{deck.name} already has a pending review: apply or discard it first"
+        msg = f"{deck.name} already has a pending review: finish or discard it first"
         raise ReviewPendingError(msg)
     old, new = _inputs(session, database, staged, final, answers)
     if _needs_pick(database, new) and not _needs_pick(database, old):

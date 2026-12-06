@@ -1,4 +1,4 @@
-"""Property test: Preserve reaches its target or puts an error on the matchup."""
+"""Property test: Ignore reaches its target or puts an error on the matchup."""
 
 import pytest
 from hypothesis import HealthCheck, given, settings

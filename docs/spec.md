@@ -397,7 +397,7 @@ your priority order, then hero-specific rules, then validation. The same inputs 
 |----------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Concrete swap  | "−2 Card A, +2 Card B"                                                                                                                                                            | Unchanged unless the in and out counts differ                                                                                                                                         |
 | Tag swap       | "−2 tagged slow, +2 tagged anti-aggro"                                                                                                                                            | Unchanged: one count for both sides. The cut tag can't be `core` (in any letter case). Both sides may use the same tag ("−2 slow, +2 slow" swaps match-deck cards for sideboard ones) |
-| Add or cut     | "+1 Card A" or "−1 Card A"                                                                                                                                                        | Changes by exactly its count. Used for count changes, fat decks, and Preserve choices in a sync review                                                                                |
+| Add or cut     | "+1 Card A" or "−1 Card A"                                                                                                                                                        | Changes by exactly its count. Used for count changes, fat decks, and Ignore choices in a sync review                                                                                  |
 | Loadout change | "Equipment X in chest", "no head piece", "hands: Weapon Y" (the full hands setup: up to two items, or none), "wear N modular Z" / "remove N modular Z" (worn copies count)        | None: equipment and weapons aren't deck cards                                                                                                                                         |
 
 What the Fabrary matchup import creates: concrete swaps, plus loadout changes for equipment and weapon lines.
@@ -503,21 +503,21 @@ when it gets worse. A broken rule alone never opens a review; its matchups keep 
   Zone and wear changes take sideboard equipment or the default loadout's spares, removals a worn modular item.
 * A fix that would still not apply is left out (e.g. a clamp when the copies left sit in the other zone).
 
-**Follow or Preserve**
+**Apply or Ignore**
 
 The review lists each cause (a moved card, an added card, and so on) with the matchups it affects and each
 matchup's before and after. For each cause you choose, for all its matchups at once or one by one:
 
-* **Follow:** the change flows through your rules. This is the usual choice for cards you added or cut on purpose.
-* **Preserve:** the matchup keeps what that cause would have changed. Other causes still apply as you chose them.
+* **Apply:** the change flows through your rules. This is the usual choice for cards you added or cut on purpose.
+* **Ignore:** the matchup keeps what that cause would have changed. Other causes still apply as you chose them.
 
 | Cause                                                                                              | Default choice |
 |----------------------------------------------------------------------------------------------------|----------------|
-| Deck cards moved main → side or side → main, including partial moves (3 main → 2 main + 1 side)    | Preserve       |
-| Card added to or cut from the main deck, or a main-deck count changed                              | Follow         |
-| Default loadout changed: any main-deck equipment change or move, or another saved loadout choice   | Follow         |
-| Sideboard or ranking change that shifts a tag pick                                                 | Preserve       |
-| Card banned, made illegal or restricted over its limit, removed by the sync                        | Follow only    |
+| Deck cards moved main → side or side → main, including partial moves (3 main → 2 main + 1 side)    | Ignore         |
+| Card added to or cut from the main deck, or a main-deck count changed                              | Apply          |
+| Default loadout changed: any main-deck equipment change or move, or another saved loadout choice   | Apply          |
+| Sideboard or ranking change that shifts a tag pick                                                 | Ignore         |
+| Card banned, made illegal or restricted over its limit, removed by the sync                        | Apply only     |
 
 A sideboard equipment change outside "Default loadout changed" is a sideboard change. **Removed** (the last row) means
 the sync cuts, reduces or moves out of main a card not legal or banned in the deck's new format, or reduces a
@@ -526,13 +526,13 @@ restricted card that was over its limit; removed main-deck equipment stays in "D
 A matchup no cause changes on its own (applied to the old state) is listed under each cause it needs (taking that
 cause out of the new state changes it), and if there is none, under every cause.
 
-**When Preserve isn't offered.** If a matchup's old result needs a card the new decklist can't give (cut, too few
-copies left, banned or made illegal), that card's causes are Follow only for that matchup. Its other causes can still
-be Preserved. Rules naming the card show in the breaks table when the sync newly breaks them.
+**When Ignore isn't offered.** If a matchup's old result needs a card the new decklist can't give (cut, too few
+copies left, banned or made illegal), that card's causes are Apply only for that matchup. Its other causes can still
+be ignored. Rules naming the card show in the breaks table when the sync newly breaks them.
 
-**How Preserve works**
+**How Ignore works**
 
-1. The target is the matchup resolved against the new state with every Preserved cause undone; Followed causes stay
+1. The target is the matchup resolved against the new state with every ignored cause undone; causes set to Apply stay
    applied.
 2. Every rule in that matchup whose result differs from the target is switched off there and replaced by concrete rules
    that reproduce the target result. For a tag rule, that means its picks in the target.
@@ -543,14 +543,14 @@ be Preserved. Rules naming the card show in the breaks table when the sync newly
    matches the target, or when a pass after the first switches off no new rule. In the second case the matchup gets an
    error and stays in the review.
 
-So Preserve's promise, that the causes you preserved don't change the deck, is enforced by the tool on every review, not
+So Ignore's promise, that the causes you ignored don't change the deck, is enforced by the tool on every review, not
 just checked in tests. Freezing writes concrete rules, which is a deliberate compromise on "store intent"; afterwards,
 the suggestion engine offers to fold frozen rules back into tag rules where a pattern fits.
 
 **Open loadout picks.** When a sync or an edit leaves a default-loadout slot open (and the saved deck needed no pick),
 it is stored as pending without a review. The Deck tab's editor then shows the pending decklist with a warning naming
 the open slots; everything is editable, and "Save" (once every group is worn or left empty) applies the sync and the
-edits together. "Discard sync" drops it. After Save, matchups that change go to Follow or Preserve, otherwise it applies
+edits together. "Discard sync" drops it. After Save, matchups that change go to Apply or Ignore, otherwise it applies
 at once. A saved deck that
 already needs a pick has nothing to compare against, so a sync of it applies at once.
 
@@ -560,7 +560,7 @@ A new sideboard card that changes no matchup skips the review; the tool only sug
 existing rules.
 
 * **New** is a card that was in no zone of the deck before the sync and is in the sideboard after it, held by no
-  matchup in the saved result (also after a review; a card whose change was Preserved away counts).
+  matchup in the saved result (also after a review; a card that Ignore kept out counts).
 * **Matching:** an enabled rule applying to the matchup is a tag swap whose add tag the card has (role or inferred),
   or brings in a named card sharing a role tag with it (inferred tags don't count there). For new equipment and
   weapons: a loadout action naming an item that shares a role tag, where the new item can take its place.
@@ -750,7 +750,7 @@ whose output has to stay correct.
 | Tool           | Why it fits this project                                                                                                                                                                                                                                                                                     |
 |----------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | pydantic       | Validates parsed Fabrary exports and card-database JSON on the way in, so a format change fails loudly at import instead of deep in the engine                                                                                                                                                               |
-| hypothesis     | Property-based tests for per-rule invariants: fully applied tag swaps keep match-deck size; concrete swaps and add/cut rules change it by exactly their stated counts; tag picks never choose protected cards; loadouts never exceed their slots; Preserve either reaches its target deck or raises an error |
+| hypothesis     | Property-based tests for per-rule invariants: fully applied tag swaps keep match-deck size; concrete swaps and add/cut rules change it by exactly their stated counts; tag picks never choose protected cards; loadouts never exceed their slots; Ignore either reaches its target deck or raises an error   |
 | syrupy         | Snapshot tests for resolved matchups and for the rendered PDF HTML, so layout or logic changes show up as reviewable diffs                                                                                                                                                                                   |
 | GitHub Actions | Runs the same prek hooks and tests on every push                                                                                                                                                                                                                                                             |
 
@@ -801,7 +801,7 @@ review arrives in M5.
 | M2 Matchups        | All rule types, tags and rankings, core lock, resolution, flags with acknowledge, turn order, statuses, one-time Fabrary matchup import (decklist registration pdf) as concrete swaps                                                                             | Plans can be built and checked in the UI                                  |
 | M3 PDF             | Full-notes and compact versions, shrink-to-fit                                                                                                                                                                                                                    | First tournament use                                                      |
 | M4 Silver Age      | SAGE and Living Legend format rules, copy limits and legality checks (an illegal hero's matchup is flagged)                                                                                                                                                       | SAGE and LL decks supported; archiving and season sit-outs arrived with M5 (#33) |
-| M5 Change handling | Outcome-based review for syncs with Follow and Preserve, breaks and fixes, new-hero suggestions, automatic archiving for Living Legend, bans and SAGE season sit-outs, forked decks                                                                               | Deck edits and meta shifts are cheap                                      |
+| M5 Change handling | Outcome-based review for syncs with Apply and Ignore, breaks and fixes, new-hero suggestions, automatic archiving for Living Legend, bans and SAGE season sit-outs, forked decks                                                                                  | Deck edits and meta shifts are cheap                                      |
 | M6 Suggestions     | Rule suggestions from patterns (including after import), turn-order suggestions                                                                                                                                                                                   | Plans get smarter over time                                               |
 | v2                 | Meta data from fablazing to suggest opponent tags and sideboard inclusions; fabtcg.com import                                                                                                                                                                     |                                                                           |
 | Later              | Sharing with other players; a hosted web app (FastAPI or Django); live Fabrary sync and writing back to Fabrary if the developer agrees |                                                                           |

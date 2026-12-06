@@ -1,4 +1,4 @@
-"""Rules a sync breaks, their fixes, and where Preserve isn't offered.
+"""Rules a sync breaks, their fixes, and where Ignore isn't offered.
 
 Pure functions over the inputs of ``changes.causes.analyze`` (spec "Change
 handling"). ``find_breaks`` returns a ``BreakReport``.
@@ -144,11 +144,11 @@ class RuleBreak:
 
 @dataclass(frozen=True, slots=True)
 class BreakReport:
-    """The breaks of a sync and the causes that are Follow only per matchup.
+    """The breaks of a sync and the causes that are Apply only per matchup.
 
     ``breaks`` are in rule order, then by card. ``follow_only`` holds
     ``(plan, cause)``: the matchup's old result needs the cause's card (more
-    copies than the new decklist holds, or one now illegal), so Preserve isn't
+    copies than the new decklist holds, or one now illegal), so Ignore isn't
     offered for that cause there.
     """
 
@@ -158,7 +158,7 @@ class BreakReport:
     def choices_for(self, cause: Cause, plan: PlanKey) -> tuple[Choice, ...]:
         """Return the choices ``cause`` offers for the matchup ``plan``.
 
-        Ask here, not ``Cause.choices``: Follow only is per matchup and cause.
+        Ask here, not ``Cause.choices``: Apply only is per matchup and cause.
         """
         if (plan, cause) in self.follow_only:
             return (Choice.FOLLOW,)
@@ -622,7 +622,7 @@ def _follow_only(
 def find_breaks(
     old: DeckInputs, new: DeckInputs, analysis: ReviewAnalysis, cards: CardDatabase
 ) -> BreakReport:
-    """Return the rules the sync breaks and where Preserve isn't offered.
+    """Return the rules the sync breaks and where Ignore isn't offered.
 
     ``analysis`` is ``analyze(old, new, cards, ...)``'s result.
 

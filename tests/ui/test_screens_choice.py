@@ -26,7 +26,6 @@ from tests.ui.app_helpers import (
     fork_source,
     format_box,
     import_page,
-    new_deck_as_cc,
     open_deck,
     paste,
     pdf_only,
@@ -73,11 +72,6 @@ def test_choice_preselects_link_match(
     )
     app = click(app, "Continue")
     assert next(t.value for t in app.title).startswith("Review the sync into Newer")
-
-
-def new_pdf_review(monkeypatch: pytest.MonkeyPatch) -> AppTest:
-    pdf_only(monkeypatch)
-    return new_deck_as_cc(paste(start(), "pdf"))
 
 
 # --- The format of a registration-pdf-only new deck ---------------------------------

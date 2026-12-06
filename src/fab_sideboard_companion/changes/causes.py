@@ -25,7 +25,7 @@ Kinds (``CauseKind``):
   change, the ``side_equipment`` side of equipment moves and a changed saved
   loadout choice. One bundle, so no partial state needs a new choice.
 * ``SIDEBOARD``: the other sideboard changes, and Demi-Heroes.
-* ``ILLEGAL`` (Follow only): changes outside ``LOADOUT`` that remove (cut,
+* ``ILLEGAL`` (Apply only): changes outside ``LOADOUT`` that remove (cut,
   reduce or move out of ``main``) a card not legal or banned in the new format,
   or reduce a restricted card that was over its limit.
 

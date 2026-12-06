@@ -81,7 +81,6 @@ class UnknownCardError(LookupError):
 
     def __init__(self, what: str, suggestions: list[str]) -> None:
         """Build the message from the lookup text and the suggestions."""
-        self.what = what
         self.suggestions = suggestions
         msg = f"unknown card: {what}"
         if suggestions:

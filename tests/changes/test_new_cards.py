@@ -167,7 +167,7 @@ def test_discarded_review_records_nothing(session: Session, db: CardDatabase) ->
 def test_the_saved_result_decides(
     session: Session, db: CardDatabase, choice: Choice, expected: list[CardKey]
 ) -> None:
-    # Held after the review: not recorded. Preserved away: recorded.
+    # Held after the review: not recorded. Set to Ignore: recorded.
     deck_id = saved_deck(session, db)
     deck = repo.get_deck(session, deck_id)
     tags = DeckTags().add_role_tag(BLOOD, "slow").add_role_tag(FLARE, "wall")

@@ -222,6 +222,10 @@ def test_change_review_flow(pending_deck: int) -> None:
     assert {"Apply all", "Ignore all", "Finish review"} <= labels
     assert any("**Ignore** keeps the matchup" in c.value for c in app.caption)
     assert any(c.value.startswith("Apply: ") for c in app.caption)
+    assert any(
+        c.value.startswith("Nothing is saved to the deck until you finish")
+        for c in app.caption
+    )
     radio.set_value("follow").run()
     assert not app.exception, app.exception
     assert _view(pending_deck).causes[0].rows[0].chosen is Choice.FOLLOW

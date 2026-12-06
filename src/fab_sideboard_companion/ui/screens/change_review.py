@@ -211,7 +211,7 @@ def draw(deck_id: int) -> None:
         draw_discard(deck_id)
         return
     st.caption(
-        "Nothing is saved to the deck until you apply. Matchups and the PDF keep the last approved state."
+        "Nothing is saved to the deck until you finish the review. Matchups and the PDF keep the last approved state."
     )
     if view.changes:
         st.markdown(markup.bullets(view.changes))

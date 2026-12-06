@@ -320,12 +320,6 @@ def test_break_without_a_reviewed_matchup(cards: CardDatabase) -> None:
     assert [b.card for b in find_breaks(old, new, analysis, cards).breaks] == [S0]
 
 
-def blocked(report: BreakReport, cards_of: dict[object, CardKey]) -> set[object]:
-    return {
-        (hero, cards_of.get(cause, cause.key)) for hero, cause in report.follow_only
-    }
-
-
 def test_preserve_not_offered_for_cut_card(cards: CardDatabase) -> None:
     brings = one(swap(outs={F0: 2}, ins={S0: 2}))
     deltas = {(SIDE, S0): -2, (MAIN, F1): -1, (SIDE, F1): 1}

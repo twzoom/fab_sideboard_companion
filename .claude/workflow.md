@@ -21,7 +21,6 @@ one commit.
 ## Issues
 
 - A bug's "Context" names the format, the deck (redacted) and the commit or version.
-- Merge label: small printed-layout changes count as small visible changes; real PDF exports need `merge:manual`.
 
 ## Worktree
 

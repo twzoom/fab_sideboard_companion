@@ -10,7 +10,7 @@ One GitHub issue, worktree, PR and session per issue (`/clear` in between): `/py
 `/py-flow:pr-creation` (new issues: `/py-flow:issue-creation`). Fresh `py-flow:reviewer`s review plans and branches;
 plans, reviews and mockups live in `.claude/plans/` and `.claude/mockups/` (local only). Workflow rules:
 `.claude/workflow.md`. Issues are labeled `merge:auto` (`pr-flow ship` squash-merges after the local full suite; UI/PDF
-changes also need a `pr-flow checked` record, else relabeled) or `merge:manual` (the owner merges). `pr-flow sweep`
+changes also need a `pr-flow checked` record, else relabeled). `pr-flow sweep`
 reports new merges' CI. `pr-flow` and `py-check` come with the `py-flow` plugin (`.claude/settings.json`).
 
 ## Rules
@@ -40,8 +40,8 @@ reports new merges' CI. `pr-flow` and `py-check` come with the `py-flow` plugin 
 
 - **Card identity is name + pitch.** Pitchless cards use `Pitch.WHITE` (0), never `None`; it is falsy, so never write
   `if pitch:`. Copy limits, tags, rules and counts all use this key.
-- **Counting:** hero, tokens, `Card.is_non_deck` and back faces never count. Deck equipment
-  (`Card.is_deck_equipment`) is a deck card, never loadout. Fat-deck logic asks `FormatRules.allows_fat_deck`, never
+- **Counting:** hero, tokens, `Card.is_non_deck` and back faces never count. Deck equipment (`Card.is_deck_equipment`)
+  is a deck card, never loadout. Fat-deck logic asks `FormatRules.allows_fat_deck`, never
   the format.
 - **Resolution:** every action is checked before it is applied, nothing is undone later; deterministic. Order and
   flags: `docs/spec.md`. Never delete a matchup automatically.

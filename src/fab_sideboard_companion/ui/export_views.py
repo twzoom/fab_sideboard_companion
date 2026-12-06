@@ -39,7 +39,10 @@ FIELD_LABELS = {
     SheetField.EQUIPMENT: "Equipment lines",
     SheetField.NOTE: "Note",
 }
-"""The checkbox label of each part of a matchup block."""
+"""The checkbox label of each part of a matchup block.
+
+``DECK_SIZE`` has one label for both formats.
+"""
 NOTHING_TO_PRINT = "No matchups to print yet. Create one on the Matchups tab."
 UNREADABLE_MESSAGE = "The PDF can't be made: the decklist can't be read."
 STALE_MESSAGE = (
@@ -224,6 +227,9 @@ def stats_view(picked: Sequence[str], tags: DeckTags) -> StatsView:
 
 def change_setting(settings: PdfSettings, name: str, value: object) -> PdfSettings:
     """Return ``settings`` with the field ``name`` set to ``value``, validated.
+
+    Edit settings only through this, never ``model_copy``, which validates
+    nothing.
 
     ``fields`` takes the whole new ``frozenset`` of ``SheetField``.
 

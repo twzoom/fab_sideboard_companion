@@ -1,4 +1,4 @@
-"""Matchups to suggest for a new sideboard card (#130).
+"""Matchups to suggest for a new sideboard card.
 
 ``new_card_matches`` is pure: it reads resolved matchups and returns, per
 matchup, why its rules could use the card. It changes and stores nothing.

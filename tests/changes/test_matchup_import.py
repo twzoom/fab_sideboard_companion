@@ -342,7 +342,7 @@ def test_no_pdf_fails(session: Session, db: CardDatabase) -> None:
 def test_change_not_in_latest_decklist_imported_with_warning(
     session: Session, db: CardDatabase
 ) -> None:
-    """Owner decision 7: the line is left out, the rest imports, a warning stays."""
+    """Owner decision: the line is left out, the rest imports, a warning stays."""
     deck_id = make_deck(session, db, side_equipment={BALL_BREAKER: 1})
     staged = stage(session, db, deck_id, block("Bravo", *SWAP, change(+1, ANOTHOS)))
     (ready,) = staged.ready
@@ -496,7 +496,7 @@ def test_rerun_after_a_sync_dropped_a_used_card(
 
 
 def test_rerun_skips_hand_resolved_names(session: Session, db: CardDatabase) -> None:
-    """Owner decision 8: a name answered by hand is skipped next time, naming its heroes."""
+    """Owner decision: a name answered by hand is skipped next time, naming its heroes."""
     deck_id = make_deck(session, db)
     staged = stage(session, db, deck_id, block("Aggro", *SWAP), block("Aggro", *SWAP))
     confirm_matchup_import(
@@ -841,7 +841,7 @@ def test_import_into_a_target(session: Session, db: CardDatabase) -> None:
     assert question.target is None  # its plan is taken
 
 
-# --- Names listing several heroes (#136) ---------------------------------------
+# --- Names listing several heroes ----------------------------------------------
 
 
 def with_heroes(db: CardDatabase) -> CardDatabase:

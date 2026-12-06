@@ -1,4 +1,4 @@
-"""Services: rule suggestions (#38)."""
+"""Services: rule suggestions."""
 
 from typing import TYPE_CHECKING
 

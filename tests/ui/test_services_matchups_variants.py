@@ -128,7 +128,7 @@ def test_delete_variant_keeps_shared_rules(
     assert _hero_ids(clean_deck, plain) == [shared]
 
 
-# --- Class and tag matchups (#134) ----------------------------------------------
+# --- Class and tag matchups -----------------------------------------------------
 
 
 def test_target_matchup_tab_dialog_and_page(

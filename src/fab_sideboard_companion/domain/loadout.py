@@ -167,7 +167,11 @@ def assign_modular(loadout: Loadout) -> ModularAssignment:
 
 
 def is_loadout_item(card: Card) -> bool:
-    """Whether ``card`` is loadout equipment or a weapon that counts in the decklist."""
+    """Whether ``card`` is loadout equipment or a weapon that counts in the decklist.
+
+    With ``is_zoneless_modular`` the one definition of the zone, hands and
+    modular lists: never filter for them a second way.
+    """
     return card.counts_toward_decklist and (card.is_equipment or card.is_weapon)
 
 
@@ -536,7 +540,7 @@ def empty_slot_flags(
 
     ``pool`` is the equipment available to the loadout with copy counts (the
     main equipment for the default loadout; decklist plus sideboard equipment
-    for a matchup, #16). A copy is available when the pool holds more copies
+    for a matchup). A copy is available when the pool holds more copies
     than the loadout uses; pool keys that are not loadout items, and counts
     below 1, are ignored, so a whole sideboard can be passed. A candidate fills
     a slot only if the loadout stays legal (``validate``) with it added, so
@@ -636,7 +640,7 @@ class DerivedLoadout:
     ``spares`` is the main equipment minus the equipped items (sorted, with
     repeats): spare copies and anything a choice left out. They count as
     sideboard equipment, so the sideboard equipment pool is
-    ``DeckList.side_equipment`` plus ``spares`` (owner decision 2026-11-12).
+    ``DeckList.side_equipment`` plus ``spares`` (owner decision).
     """
 
     loadout: Loadout
@@ -803,8 +807,8 @@ def derive_default(
     it passes ``validate``, else ``NeedsChoice`` describing each overflowing
     slot group. When the largest legal selection of a slot group is the same
     whatever the user picks, it is no choice: it is equipped and the rest
-    stays unequipped (``spares``), without a flag (owner statement
-    2026-11-12). This covers copies of one key (three one-handed weapons for
+    stays unequipped (``spares``), without a flag (owner
+    decision). This covers copies of one key (three one-handed weapons for
     two hands, two head pieces) and a bow with two copies of one quiver. A
     hero who can equip none of the cards (Bolfar with only weapons) is still
     asked.

@@ -1,4 +1,4 @@
-"""The Default loadout section: slot rows of clickable items (#128).
+"""The Default loadout section: slot rows of clickable items.
 
 Each row lists every item that can go there; a worn one is a primary button,
 an item the hero can't use is disabled with the reason as its help. A click
@@ -70,6 +70,9 @@ def _chip(
 ) -> None:
     keys = [other.key for other in row.chips]
     live = worn is not None and decklist is not None
+    # ``views.icon_css`` and ``scripts/ui_screenshots.py`` (a pending group's
+    # candidates, ``eq__<subject>__``) match on this key; check the class names
+    # in a browser after changing it.
     st.button(
         _chip_label(chip, keys),
         key=(

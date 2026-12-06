@@ -1,4 +1,4 @@
-"""The "Hero nicknames" page (#96): app-wide, every change saves at once.
+"""The "Hero nicknames" page: app-wide, every change saves at once.
 
 Keys: ``nick_back``, the form ``nick_add_form`` with ``nick_add_hero``,
 ``nick_add_name`` and ``nick_add``, and per nickname ``nick_edit_<hero>`` and

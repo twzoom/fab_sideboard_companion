@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
 
 
-# --- Class and tag matchups (#134) ----------------------------------------------
+# --- Class and tag matchups -----------------------------------------------------
 
 
 def test_new_target_matchup_dialog(
@@ -144,7 +144,7 @@ def test_import_use_as_toggle_keeps_the_picks(
 def test_save_new_rule_of_a_matchup_deleted_elsewhere(
     clean_app: None, clean_db: CardDatabase, plan: PlanKey
 ) -> None:
-    """Nothing is saved, no toast, back to the deck (#110)."""
+    """Nothing is saved, no toast, back to the deck."""
     deck_id = saved_clean_deck(clean_db)
     if plan.hero.name == "@tag:Wall":
         services.add_opponent_tag(deck_id, "Wall", [BRAVO_NAME])

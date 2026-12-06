@@ -1,4 +1,4 @@
-"""The sync review (#127): one page; asks for the split only when it matters.
+"""The sync review: one page; asks for the split only when it matters.
 
 A new deck has no review (``flow`` creates it at once); its failures show here.
 """

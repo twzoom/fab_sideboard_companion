@@ -1,4 +1,4 @@
-"""New sideboard card suggestions (#130): Matchups tab box and matchup page flags.
+"""New sideboard card suggestions: Matchups tab box and matchup page flags.
 
 Keys: ``nc_dismiss_<card>``, ``nc_add_<card>_<plan>``, on the matchup page
 ``mu_nc_add_<card>`` and ``mu_nc_dismiss_<card>``.
@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
 def _add(deck_id: int, suggestion: nv.MatchupSuggestion) -> None:
     """Open the matchup with a new hero rule started from the suggestion."""
+    # The page first: opening it drops a hero editor.
     state.open_matchup(suggestion.plan)
     start = rule_views.draft_from_actions((suggestion.action,))
     rules.open_editor(deck_id, None, suggestion.plan, start=start)

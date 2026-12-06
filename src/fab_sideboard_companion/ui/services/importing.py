@@ -151,7 +151,7 @@ def confirm_sync(
 
     A sync that changes no matchup (and a new deck) is written at once; any
     other is stored as a pending review (``Confirmed.pending``) and nothing of
-    the deck changes until it is applied (#30).
+    the deck changes until it is applied.
     ``decklist`` is the split editor's correction (``None``: unchanged);
     ``loadout_choice`` the picker's answer and ``modular_zones`` the modular
     slots (``None``: keep the saved ones).
@@ -182,7 +182,7 @@ def confirm_sync(
     return Confirmed(result.deck_id, name, staged.is_new, result.version_added)
 
 
-# --- Matchup import (#18) -------------------------------------------------------
+# --- Matchup import -------------------------------------------------------------
 
 
 def deck_name(deck_id: int) -> str:

@@ -287,7 +287,7 @@ def test_dot_style_pdf_imports(
     cindra_pdf_path: Path,
     cindra_text: str,
 ) -> None:
-    """A PDF with pitch dots imports alone or with the card list txt (M1 check)."""
+    """A PDF with pitch dots imports alone or with the card list txt."""
     alone = parse_inputs(pdf_card_db, cindra_dots_pdf_path.read_bytes())
     both = parse_inputs(pdf_card_db, cindra_text, cindra_dots_pdf_path.read_bytes())
     words = parse_exports(pdf_card_db, pdf=cindra_pdf_path)

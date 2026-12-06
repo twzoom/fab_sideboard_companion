@@ -47,7 +47,7 @@ if TYPE_CHECKING:
     from sqlmodel import Session
 
 
-# --- General rules (#19) ------------------------------------------------------------
+# --- General rules ------------------------------------------------------------------
 
 
 def test_save_new_rule_goes_last(
@@ -201,7 +201,7 @@ def test_new_tag_rule_then_resolve_all_does_not_raise(
         assert [r.matchup.hero.name for r in results] == [KAYO_NAME]
 
 
-# --- Hero rules on the matchup page (#20) -----------------------------------------
+# --- Hero rules on the matchup page -----------------------------------------------
 
 
 def _priorities(library: services.core.Library, deck_id: int) -> dict[str, int]:
@@ -343,7 +343,7 @@ def test_hero_rule_changes_resolved_matchup(
     assert page.result.ins == ((1, in_key),)
 
 
-# --- A hero rule saved after its matchup is gone (#110) ----------------------------
+# --- A hero rule saved after its matchup is gone -----------------------------------
 
 LIGHTNING_HERO = CardKey("Test Hero, Lightning")
 
@@ -404,7 +404,7 @@ def _stored_rules(library: services.core.Library, deck_id: int) -> tuple[Rule, .
 def test_new_rule_of_a_deleted_matchup_is_not_saved(
     talent_library: services.core.Library, clean_deck: int, plan: PlanKey
 ) -> None:
-    """Every kind of matchup, with or without a sibling plan left (#110)."""
+    """Every kind of matchup, with or without a sibling plan left."""
     _make_plan(clean_deck, plan)
     services.delete_matchup(clean_deck, plan)
     with pytest.raises(plans.MatchupNotFoundError):
@@ -442,7 +442,7 @@ def test_covering_matchup_does_not_take_a_deleted_ones_rule(
 def test_shared_rule_edit_survives_the_open_plans_delete(
     clean_library: services.core.Library, clean_deck: int
 ) -> None:
-    """Owner decision (#110): the rule still has a plan, so the edit is kept."""
+    """Owner decision: the rule still has a plan, so the edit is kept."""
     plain, first = pk(BRAVO_NAME), PlanKey(CardKey(BRAVO_NAME), PlanKind.FIRST)
     services.create_matchup(clean_deck, BRAVO_NAME)
     services.save_rule(clean_deck, _hero_draft("Shared"), None, plan=plain)

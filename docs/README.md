@@ -18,7 +18,7 @@ not reviewed yet (`docs/card_data.md`). Run the
 script again (or use the app's "Update card data" button) to update; identical data keeps its version and older
 version folders are kept. After a fetch the script applies the data to every deck and prints a summary (`--db PATH`
 picks the library, `--no-apply` only downloads; exit 3: fetched, decks not updated). The app also applies it at start.
-`docs/card_data.md` describes the data and the fields the tool uses. Fast tests do not need the download; slow
+`docs/card_data.md` describes the data. Fast tests do not need the download; slow
 tests use it when it is there and skip without it (`FAB_REQUIRE_CARD_DATA=1` makes them fail instead). CI has
 no card data: fabtcg.com refuses GitHub's runners (403), so the real-data tests run only locally (owner, 2026-11-17).
 
@@ -215,7 +215,7 @@ when one was made); an upgrade error, a database from a newer app or missing car
 file), its decklist registration pdf, or both, 2 MB each at most. The deck page shows the decklist, deck checks, the default
 loadout and main/sideboard split, both editable in place (an open pick of a pending change and a new deck's "About
 this import" box show there too), the PDF split mode and "Delete deck" (tab "Deck"), a "Tags" tab: role tags, the core lock and rankings with move buttons and tag rename (every edit saves at once), and a "Rules" tab: the general rules list (new, reorder, edit, delete) with the six action forms, and a "Matchups" tab whose "Export PDF" opens the export page (version and layout settings,
-generate, then download the PDF). Code layout and gotchas: `src/fab_sideboard_companion/ui/CLAUDE.md`.
+generate, then download the PDF). Code layout and gotchas: the docstrings of `src/fab_sideboard_companion/ui/`.
 
 ## Credits
 

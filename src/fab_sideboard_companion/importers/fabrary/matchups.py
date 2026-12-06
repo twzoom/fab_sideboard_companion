@@ -92,7 +92,7 @@ def moniker(hero_name: str) -> str:
 
 
 def short_names(hero_name: str) -> frozenset[str]:
-    """Return the short names a matchup may use for a hero (owner decision 6).
+    """Return the short names a matchup may use for a hero (owner decision).
 
     The moniker (``moniker``) and its first word: "Zyggy Starlight" gives
     "Zyggy Starlight" and "Zyggy"; "Betsy, Skin in the Game" gives "Betsy".
@@ -432,9 +432,9 @@ class MatchupDraft:
     modular changes by key]``; empty when the matchup changes nothing.
     ``turn_order`` is ``None`` for "No preference". ``note`` is the
     matchup's note.
-    ``warnings`` are the lines imported with changes (owner decision 7), stored
+    ``warnings`` are the lines imported with changes (owner decision), stored
     on the matchup as ``import_warnings``; ``name`` is stored as its
-    ``fabrary_name`` (owner decision 8).
+    ``fabrary_name`` (owner decision).
     """
 
     name: str
@@ -536,7 +536,7 @@ def _fit(
     keys: frozenset[CardKey],
     warnings: list[str],
 ) -> Counter[CardKey]:
-    """Return the net deltas cut down to what the decklist can do (decision 7).
+    """Return the net deltas cut down to what the decklist can do (owner decision).
 
     A card no longer in the decklist is left out; a cut of more copies than
     main has, or an add of more than the sideboard has, is reduced to that
@@ -602,7 +602,7 @@ def _pick(
 
 @dataclass(slots=True)
 class _Settler:
-    """Settles the pool's loadout slot by slot (review rule of plan 18-2).
+    """Settles the pool's loadout slot by slot.
 
     A slot keeps the default's item while it is in the pool; the matchup's
     added items come first; a slot is refilled from the pool only when the
@@ -757,7 +757,7 @@ def _answered(
 def _loadout_actions(new: Loadout, default: Loadout) -> list[Action]:
     """Return the actions turning ``default`` into ``new``.
 
-    Order (review fix): modular removals, zone changes in zone order, the
+    Order: modular removals, zone changes in zone order, the
     hands, modular wears. Removing first keeps a zone change from pushing out
     a modular item that a later removal would then not find.
     """
@@ -796,14 +796,14 @@ def draft_matchup(
     item while it is in the pool, added items come first, a slot whose item
     was cut is refilled from the pool, and a slot the default left empty
     stays empty unless an item was added for it; the hands follow the same
-    rule as one set (owner decision 2026-11-14 and review). Two equal
+    rule as one set (owner decision). Two equal
     candidates give a ``LoadoutQuestion``. Only differences from the default
     become loadout actions; a zone left empty gets ``ZoneChange(item=None)``.
     A matchup without equipment lines has no loadout actions.
     Over 60 cards in CC marks a fat deck; nothing is fat in SAGE.
 
     A matchup that no longer fits the deck imports as far as it can (owner
-    decision 7): on net deltas per card, a line naming a card not in the
+    decision): on net deltas per card, a line naming a card not in the
     decklist is left out, and a cut beyond main or an add beyond the
     sideboard is reduced; each change is one message in ``warnings``.
 

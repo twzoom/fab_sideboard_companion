@@ -145,7 +145,11 @@ def session(engine: Engine) -> Iterator[Session]:
 def _isolated_database(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[None]:
-    """Point the app database at a tmp file so no test touches the user folder."""
+    """Point the app database at a tmp file so no test touches the user folder.
+
+    Never ``delenv`` it in a fixture: a test that must show an explicit path wins
+    sets the variable to a sentinel and asserts that file is not created.
+    """
     monkeypatch.setenv(DB_ENV_VAR, str(tmp_path / "isolated" / "library.db"))
     yield
     dispose_engines()

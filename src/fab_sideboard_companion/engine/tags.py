@@ -29,7 +29,7 @@ NO_DEFENSE = "none"
 
 A card with no defense (``None``: nothing printed, or a variable ``*`` value as on
 Arcanite Fortress, see ``docs/card_data.md``) and a card with a defense of 0 all
-get ``defense:none``. Merging 0 into it is an owner decision (2026-11-14). They
+get ``defense:none``. Merging 0 into it is an owner decision. They
 never also get ``defense:0``.
 """
 
@@ -51,9 +51,8 @@ _CARD_TYPE_KEYWORDS = frozenset(
 )
 """Card-type words that are never play keywords.
 
-The community card data listed ``Attack``, ``Attack Reaction`` and ``Instant``
-among keywords; the vault mapping leaves them out (``cards/keywords.py``), and
-the type already gives ``type:...`` tags.
+``Attack``, ``Attack Reaction`` and ``Instant`` are not keywords
+(``cards/keywords.py``); the type already gives ``type:...`` tags.
 """
 
 _SUPERTYPE_FRAGMENT_WORDS = frozenset({"and", "or", "and/or"})
@@ -86,7 +85,7 @@ TYPE_TAG_WORDS = frozenset(
         "quiver",
     }
 )
-"""The type words that give a ``type:`` tag (owner decision, 2026-11-14).
+"""The type words that give a ``type:`` tag (owner decision).
 
 Card types and equipment slots only. Every other type word is dropped: weapon
 kinds (sword, bow), hand use (1h, 2h), other subtypes, ``generic``, ``young``,
@@ -94,7 +93,7 @@ kinds (sword, bow), hand use (1h, 2h), other subtypes, ``generic``, ``young``,
 addition is a hero moniker the type line names (``Card.named_heroes``, e.g.
 ``type:scurv``). Classes and talents give ``class:`` / ``talent:`` tags instead.
 A type word in neither this set nor ``DROPPED_TYPE_WORDS`` is unreviewed: it gives
-a tag until the owner decides it (owner decision 2026-12-01); ``cards/review.py``
+a tag until the owner decides it (owner decision); ``cards/review.py``
 lists it after a fetch.
 """
 

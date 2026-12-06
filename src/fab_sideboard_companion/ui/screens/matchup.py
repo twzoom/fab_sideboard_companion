@@ -1,10 +1,10 @@
-"""The page of one matchup (#20): settings, result, flags, delete.
+"""The page of one matchup: settings, result, flags, delete.
 
 Widget keys of this page start with ``mu_`` (``state.MATCHUP_PAGE_PREFIX``); every
 field saves at once through an ``on_change``/``on_click`` callback. Start values
 are written into session state once per opened page, never passed as ``value=``,
 and ``state.drop_matchup_page()`` pops them when the page closes. A hero's other
-plans (#41) are ``mu_plan_<n>`` buttons; ``mu_variant`` opens ``variants``.
+plans are ``mu_plan_<n>`` buttons; ``mu_variant`` opens ``variants``.
 """
 
 from contextlib import suppress
@@ -107,6 +107,7 @@ def _rename(deck_id: int, plan: PlanKey) -> None:
 
 
 def _mark_fat(deck_id: int, plan: PlanKey) -> None:
+    # The second writer of "mu_fat" (besides the checkbox's callback).
     _write(lambda: services.set_fat_deck(deck_id, plan, fat=True))
     st.session_state["mu_fat"] = True
 

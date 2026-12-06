@@ -1,8 +1,8 @@
-"""Sync target (M1-M4): pick the deck a sync goes into.
+"""Sync target: pick the deck a sync goes into.
 
 Staging is ``sync_stage``, confirming ``sync_confirm``.
 
-Rules (spec "Deck import & sync", owner decisions 2026-11-13):
+Rules (spec "Deck import & sync", owner decisions):
 
 * **Target**: the one saved deck with the export's hero holding the export's
   link, else the user's choice of "new deck" or a saved deck with the same
@@ -11,7 +11,8 @@ Rules (spec "Deck import & sync", owner decisions 2026-11-13):
 * **Same hero only**: ``pick_target`` answers a link held only by decks with
   another hero with a "new deck"-only choice (``ChoiceReason.LINK_OTHER_HERO``;
   the new deck takes the link) and never lists other-hero decks. ``stage_sync``
-  refuses a target with another hero.
+  refuses a target with another hero: a deck's hero never changes, so don't
+  add other-hero decks to a choice.
 """
 
 from dataclasses import dataclass
@@ -257,7 +258,8 @@ def pick_target(
 
     Exactly one saved deck with the export's hero holds the export's link: that
     deck, no question. Two or more do: a ``LINK_MATCH`` choice listing them
-    first (most recently modified first) with the newest preselected. The link
+    first (most recently modified first, whatever the stated format) with the
+    newest preselected. The link
     held only by decks with another hero: a ``LINK_OTHER_HERO`` choice whose
     only option is "new deck" (the new deck takes the link). Nothing saved: a
     new deck, no question. Otherwise a ``DeckChoice``: "new deck" or a saved

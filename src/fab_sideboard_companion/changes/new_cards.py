@@ -1,9 +1,10 @@
-"""Which sideboard cards a sync added without any matchup using them (#130).
+"""Which sideboard cards a sync added without any matchup using them.
 
 A card is new when it was in no zone of the deck before the sync and is in the
 sideboard after it (``engine.new_cards.sideboard``: spare equipment counts). It is stored (``store/new_cards.py``) when no non-archived
 matchup holds it in the saved result: that is judged by resolving the deck after
-every write, so a card whose change a review Preserved away counts too. The
+every write of ``apply_now`` and ``apply_review``, so a card whose change a
+review Preserved away counts too (owner decision). The
 sync's causes are not asked (their attribution is not "did this card change a
 matchup"). Stored cards that left the sideboard are dropped.
 """

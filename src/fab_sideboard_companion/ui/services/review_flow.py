@@ -81,7 +81,7 @@ def import_notes(deck_id: int, staged: StagedSync) -> ImportNotes:
     return views.import_notes(deck_id, staged, log)
 
 
-# --- Deck page edits and open loadout picks (#127) ------------------------------
+# --- Deck page edits and open loadout picks -------------------------------------
 
 
 def stage_edit(deck_id: int) -> StagedChange:
@@ -211,7 +211,7 @@ def equipment_view(decklist: DeckList, state: WornState) -> EquipmentView:
     return views.equipment_view(decklist, _cards(), state)
 
 
-# --- Change review (#30) --------------------------------------------------------
+# --- Change review --------------------------------------------------------------
 
 
 def _open(session: Session, deck_id: int) -> review.Review:

@@ -161,7 +161,7 @@ def test_long_matchup_splits_without_loss() -> None:
     assert_words_inside(data, PINNED)
     assert printed_words(data, PINNED, words) == words
     assert split_matchups(data, PINNED, ends, skip={1}) == []
-    # It starts right below the short matchup (mockups board 4)...
+    # It starts right below the short matchup...
     above_end = position(data, PINNED, "endshort")[2]
     page, column, heading = position(data, PINNED, "Longhero")
     assert _place(data, PINNED, "endshort") == (page, column) == (0, 0)

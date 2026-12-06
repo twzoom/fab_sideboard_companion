@@ -1,4 +1,4 @@
-"""Rule suggestions (#38, #39): Rules tab list, matchup flags, offer box, preview.
+"""Rule suggestions: Rules tab list, matchup flags, offer box, preview.
 
 Keys: ``sg_preview_<n>``, ``sg_dismiss_<n>``, ``sg_offer_review``,
 ``sg_offer_dismiss``, on the matchup page ``mu_sg_preview_<n>`` and

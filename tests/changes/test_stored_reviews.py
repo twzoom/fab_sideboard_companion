@@ -1,4 +1,4 @@
-"""Pending reviews already in a user's database keep loading (#151).
+"""Pending reviews already in a user's database keep loading.
 
 The literals are what ``submit_sync`` stored before the staged types were
 split: change them only together with a migration of the stored stages.

@@ -1,4 +1,4 @@
-"""Decklist diff between two versions of a deck (interim sync review, M1-M4).
+"""Decklist diff between two versions of a deck.
 
 ``diff(old, new)`` compares two ``DeckList``s key by key (``CardKey``: name plus
 pitch, so the white and red versions of a name are separate cards). The result
@@ -27,6 +27,8 @@ Derived per key (``CardChange``):
 So 3 main -> 1 main + 1 side is a move of 1 (main to side) plus a count change
 3 -> 2 (residual: -1 in main), and 2 main -> 2 main + 1 side is only a count
 change 2 -> 3 (residual: +1 in side). Added and cut keys never move.
+
+The diff needs no card data, so this module imports nothing from ``store``.
 """
 
 from dataclasses import dataclass
@@ -206,7 +208,10 @@ class CardChange:
         """Return whether the total is unchanged but moves don't explain it all.
 
         A key that changed zones outside a pair (e.g. ``main`` to
-        ``default_loadout``) with the same total.
+        ``default_loadout``) with the same total. Like other cross-pair changes it
+        appears only when the old version is rebuilt with its OLD card data:
+        after a card data update ``latest_version`` raises on a stored card that
+        no longer fits and ``load_latest`` leaves it out.
         """
         return self.before > 0 and self.before == self.after and bool(self.residual)
 

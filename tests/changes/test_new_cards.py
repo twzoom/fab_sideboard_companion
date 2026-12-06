@@ -1,4 +1,4 @@
-"""Tests for recording the sideboard cards a sync adds (#130)."""
+"""Tests for recording the sideboard cards a sync adds."""
 
 import dataclasses
 from collections import Counter

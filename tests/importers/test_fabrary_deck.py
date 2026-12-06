@@ -843,7 +843,7 @@ def test_soul_of_existence_imports(
     soul_text: str,
     pdf_export: PdfExport,
 ) -> None:
-    """The purple card is in the vault card data (it was not in community v8.2.0)."""
+    """The purple card is in the vault card data."""
     soul = CardKey("Soul of Existence", Pitch.PURPLE)
     text = deck_from_exports(pinned_card_db, text=parse_text_export(soul_text))
     pdf = deck_from_exports(pinned_card_db, pdf=pdf_export(soul_pdf_path))

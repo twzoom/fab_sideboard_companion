@@ -1,4 +1,4 @@
-"""The "new plan" dialog (#41): Matchups tab "Variant…" and the matchup page.
+"""The "new plan" dialog: Matchups tab "Variant…" and the matchup page.
 
 Keys start with ``var_`` (``state.VARIANT_WIDGET_PREFIX``): ``var_kind``,
 ``var_name``, ``var_rule_<id>``, ``var_create``, ``var_cancel``. Closing the
@@ -44,7 +44,10 @@ def _create(deck_id: int, hero: str, options: mv.VariantOptions) -> None:
 
 
 def draw_dialog(deck_id: int) -> None:
-    """Draw the dialog while one is open."""
+    """Draw the dialog while one is open.
+
+    A page calls this before any early return of its own.
+    """
     opened = state.variant_hero()
     if opened is None:
         return

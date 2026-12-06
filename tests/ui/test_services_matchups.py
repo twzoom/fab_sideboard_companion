@@ -61,7 +61,7 @@ if TYPE_CHECKING:
     from sqlalchemy import Engine
 
 
-# --- Matchup writes (#20) ---------------------------------------------------------
+# --- Matchup writes ---------------------------------------------------------------
 
 HERO_RULE_B = "01968a2e-4c1d-7a3b-9f00-0123456789bb"
 
@@ -345,7 +345,7 @@ def test_matchup_writers_touch_deck(
         assert repo.get_deck(session, matchup_deck).modified_at == later
 
 
-# --- Matchup read views (#20) ---------------------------------------------------
+# --- Matchup read views ---------------------------------------------------------
 
 
 def test_matchups_tab_lists_matchups_and_not_started(

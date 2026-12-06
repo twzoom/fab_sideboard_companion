@@ -81,7 +81,7 @@ PLACEHOLDER_TYPE = "placeholder-card"
 """Type word given to placeholder entries: a non-deck type (``Card.is_non_deck``).
 
 The vault prints them with a real type line (``Guardian Weapon - Hammer (1H)``),
-so the name marks them (owner decision 2026-11-15: never counted, never offered,
+so the name marks them (owner decision: never counted, never offered,
 not loadout equipment).
 """
 

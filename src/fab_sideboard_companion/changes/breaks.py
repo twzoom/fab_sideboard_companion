@@ -156,7 +156,10 @@ class BreakReport:
     follow_only: frozenset[tuple[PlanKey, Cause]]
 
     def choices_for(self, cause: Cause, plan: PlanKey) -> tuple[Choice, ...]:
-        """Return the choices ``cause`` offers for the matchup ``plan``."""
+        """Return the choices ``cause`` offers for the matchup ``plan``.
+
+        Ask here, not ``Cause.choices``: Follow only is per matchup and cause.
+        """
         if (plan, cause) in self.follow_only:
             return (Choice.FOLLOW,)
         return cause.choices

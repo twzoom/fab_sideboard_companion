@@ -17,15 +17,14 @@ matchup.
 Every result carries the Errors of the cards the decklist leaves out
 (``DeckInputs.left_out``). A matchup whose opponent hero is missing from
 ``cards`` is not resolved: it keeps the start configuration with the
-``HERO_NOT_IN_DATA`` Error and the left-out Errors (M5's archiving handles
+``HERO_NOT_IN_DATA`` Error and the left-out Errors (archiving handles
 heroes that leave). A matchup target (``domain.targets``) is no card and
 resolves like any matchup.
 
 Rankings: the stored rankings may be stale against the decklist, so the tags
 are synced first (``sync_tags``: ``DeckTags.sync_rankings``), in memory only.
 Known limit: a card that leaves and returns while nothing saved the tags in
-between keeps its stored slot instead of joining at the bottom (writing synced
-rankings back at sync approval belongs to M5 change handling).
+between keeps its stored slot instead of joining at the bottom.
 """
 
 from dataclasses import dataclass

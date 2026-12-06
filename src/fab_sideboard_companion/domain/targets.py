@@ -1,4 +1,4 @@
-"""Matchup targets: a class, a talent or an opponent tag instead of one hero (#134).
+"""Matchup targets: a class, a talent or an opponent tag instead of one hero.
 
 A target takes the place of the opponent hero: its key is a pitchless
 ``CardKey(target.name)``, so rule scopes, plans and every stored table work for

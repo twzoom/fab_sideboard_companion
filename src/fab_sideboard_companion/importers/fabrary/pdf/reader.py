@@ -1,4 +1,8 @@
-"""Read a PDF with pdfplumber into ``PdfPage``s: words, pitch dots and images."""
+"""Read a PDF with pdfplumber into ``PdfPage``s: words, pitch dots and images.
+
+Any new reading of shapes or images must keep failing loudly on what it doesn't
+recognize (dots off change lines are errors).
+"""
 
 import io
 from pathlib import Path

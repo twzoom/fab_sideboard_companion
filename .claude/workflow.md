@@ -50,4 +50,4 @@ into the worktree's `data/cards/`, then `uv --directory .claude/worktrees/<n> sy
 ## Review checks
 
 - Correctness: pitch 0 is falsy, the counting rules, deterministic resolution (`CLAUDE.md`, domain essentials).
-- The subsystem `CLAUDE.md` of every subsystem touched.
+- The comments and docstrings of the changed code and its test folder still hold.

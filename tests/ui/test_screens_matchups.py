@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
 
 
-# --- Matchups tab and matchup page (#20) -----------------------------------------------
+# --- Matchups tab and matchup page -----------------------------------------------------
 
 
 def test_matchups_tab_lists_matchups_and_not_started(

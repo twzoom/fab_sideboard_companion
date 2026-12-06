@@ -158,7 +158,7 @@ def check_errors(text: str, card_db: CardDatabase) -> tuple[str, ...]:
 
 
 def test_loose_names_are_accepted(card_db: CardDatabase) -> None:
-    """Case, accents, quotes and hyphens are ignored (owner decision 2026-11-15)."""
+    """Case, accents, quotes and hyphens are ignored (owner decision)."""
     pitched = next(c for c in card_db if c.key.pitch is Pitch.RED)
     name = pitched.key.name.lower()
     assert name != pitched.key.name

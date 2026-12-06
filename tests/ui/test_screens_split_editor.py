@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-# --- Split editor (#63) --------------------------------------------------------------
+# --- Split editor --------------------------------------------------------------------
 
 
 def test_split_move_buttons_move_one_copy(

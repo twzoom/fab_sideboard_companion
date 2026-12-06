@@ -4,6 +4,12 @@
 call these; the screens only draw what they return. The view dataclasses live
 here (like ``tag_views.py``), not in ``models.py``.
 
+An opponent's name may be a class, talent or tag target
+(``domain.targets.parse_target``): never look ``matchup.hero`` up in the card
+data or show ``hero.name`` raw; take the namer's ``title`` (plus the marker
+badge) or ``label``. Hero facts come from ``view.plan.hero``; ``str(plan)`` is
+the bare hero name of a plain matchup, so widget keys carry it.
+
 Flag kinds of the page (``FlagView.kind``): ``error`` (no button), ``warning``
 (acknowledge by fingerprint), ``stacking`` (acknowledge the rule pair),
 ``fat_deck`` (the over-60 warning: "Mark as fat deck"), ``info``. Stacking flags
@@ -484,7 +490,7 @@ class TargetPage:
 
 @dataclass(frozen=True)
 class ArchivedRow:
-    """A row of the Archived list (#33): ``reason`` is computed live."""
+    """A row of the Archived list: ``reason`` is computed live."""
 
     plan: PlanKey
     label: str
@@ -495,7 +501,7 @@ class ArchivedRow:
 class MatchupsTabView:
     """Everything the Matchups tab shows; ``message`` replaces the list.
 
-    ``suggested`` are the new heroes offered (#33); ``archive_notices`` and
+    ``suggested`` are the new heroes offered; ``archive_notices`` and
     ``restore_notices`` are display lines until dismissed.
     """
 

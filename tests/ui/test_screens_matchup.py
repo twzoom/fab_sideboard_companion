@@ -50,7 +50,7 @@ def keys(app: AppTest, label: str) -> list[str]:
     return [b.key for b in app.main.button if b.label == label and b.key]
 
 
-# --- Matchup page: settings, result, flags, delete (#20 plan 5) -----------------------
+# --- Matchup page: settings, result, flags, delete ------------------------------------
 
 
 def test_matchup_settings_save_at_once(clean_app: None, clean_db: CardDatabase) -> None:
@@ -329,7 +329,7 @@ def test_leaving_matchup_page_drops_error_and_dialog_flags(
     assert state.OPEN_MATCHUP not in app.session_state
 
 
-# --- Matchup page: rules section (#20 plan 6) -------------------------------------------
+# --- Matchup page: rules section --------------------------------------------------------
 
 
 def hero_rule_ids(deck_id: int) -> list[str]:
@@ -396,7 +396,7 @@ def test_toggle_general_rule_off_changes_result(
 def test_toggle_of_a_rule_deleted_elsewhere(
     clean_app: None, clean_db: CardDatabase
 ) -> None:
-    """Switching a rule deleted elsewhere: its row goes, no traceback (#107)."""
+    """Switching a rule deleted elsewhere: its row goes, no traceback."""
     deck_id = saved_clean_deck(clean_db)
     services.create_matchup(deck_id, BRAVO_NAME)
     rule = general_for_bravo(deck_id)
@@ -567,7 +567,7 @@ def test_toggle_hero_rule_off_changes_result(
     )
 
 
-# --- Turn order labels (#35) ---------------------------------------------------------
+# --- Turn order labels ---------------------------------------------------------------
 
 
 def test_matchup_turn_labels(sample_app: None, text_export: Callable[..., str]) -> None:

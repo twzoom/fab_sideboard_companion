@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
 
 
-# --- Matchup variants (#41) ----------------------------------------------------------
+# --- Matchup variants ----------------------------------------------------------------
 
 
 def variant_deck(clean_db: CardDatabase) -> int:

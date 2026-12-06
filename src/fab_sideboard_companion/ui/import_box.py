@@ -2,7 +2,7 @@
 
 The drop box component sends what was dropped, picked or pasted as untrusted
 plain data (``received``). The box keeps one item per kind, told apart by
-content (``importers.input_kind``): a new kind of input (a Fabrary link, #44)
+content (``importers.input_kind``): a new kind of input (e.g. a Fabrary link)
 is added there and gets its labels here; the page stays as it is.
 """
 

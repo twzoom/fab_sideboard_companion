@@ -1,4 +1,4 @@
-"""Tests for the change review (#30): view, services and the screen."""
+"""Tests for the change review: view, services and the screen."""
 
 import dataclasses
 from collections import Counter
@@ -345,7 +345,7 @@ def test_follow_only_row_and_buttons() -> None:
 def test_preserving_a_move_keeps_the_matchup_result(
     sample_app: None, db: CardDatabase, text_export: Callable[..., str]
 ) -> None:
-    """The M5 check (#36): Preserve leaves the matchup's printed deck as it was."""
+    """Preserve leaves the matchup's printed deck as it was."""
     deck_id = services.confirm_sync(
         services.stage_sync(services.parse_inputs(text_export(), None), NEW_DECK)
     ).deck_id

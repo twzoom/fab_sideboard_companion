@@ -235,7 +235,7 @@ def test_non_mechanologist_action_equipment_is_still_a_deck_card() -> None:
     ],
 )
 def test_non_deck_entries_are_not_loadout(types: set[str]) -> None:
-    """Events and placeholders are never loadout equipment (owner 2026-11-15)."""
+    """Events and placeholders are never loadout equipment (owner decision)."""
     card = make_card("Entry", Pitch.WHITE, types=frozenset(types))
     assert card.is_non_deck
     assert not card.is_equipment

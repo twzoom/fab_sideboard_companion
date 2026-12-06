@@ -1,4 +1,4 @@
-"""The deck page's Matchups tab (#20): the matchup list and the heroes without one.
+"""The deck page's Matchups tab: the matchup list and the heroes without one.
 
 Those are in the "Not started" list (released heroes) and the "Unreleased" list
 (drawn only when the view has unreleased heroes).
@@ -8,6 +8,7 @@ Keys: ``mlist_export``, ``mlist_open_<plan>``, ``mlist_create_<hero>``,
 matchup" dialog, ``screens/targets.py``); ``<plan>`` is ``str(PlanKey)``, the
 hero name for a plain matchup. The new sideboard card box is
 ``screens/new_cards.py``, the "Variant…" dialog ``screens/variants.py``.
+Rows show a hero's ``label``; keys, state and services take its full name.
 """
 
 from typing import TYPE_CHECKING

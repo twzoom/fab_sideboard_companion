@@ -28,7 +28,6 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from fab_sideboard_companion.domain.tags import DeckTags
-    from fab_sideboard_companion.pdf.render import FittedPdf
     from fab_sideboard_companion.pdf.sheet import LeftOut
 
 PAGE_SIZE_LABELS = {PageSize.LETTER: "Letter", PageSize.A4: "A4"}
@@ -45,9 +44,6 @@ FIELD_LABELS = {
 """
 NOTHING_TO_PRINT = "No matchups to print yet. Create one on the Matchups tab."
 UNREADABLE_MESSAGE = "The PDF can't be made: the decklist can't be read."
-STALE_MESSAGE = (
-    "The settings changed since this PDF was made. Generate it again to download."
-)
 
 _NOT_SAVED = "This change was not saved."
 _FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f-\x9f]')
@@ -72,13 +68,10 @@ class ExportView:
 
 @dataclass(frozen=True, slots=True)
 class ExportResult:
-    """A made PDF: its bytes, file name and summary."""
+    """A made PDF: its bytes and file name."""
 
     pdf: bytes
     file_name: str
-    summary: str
-    stat_tags: tuple[str, ...] = ()
-    """The statistic list the PDF was made from."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,17 +123,6 @@ def file_name(deck_name: str) -> str:
     """
     name = _FORBIDDEN.sub("-", deck_name).strip(" .") or _FALLBACK_NAME
     return f"{name} - matchup notes.pdf"
-
-
-def summary(fitted: FittedPdf, settings: PdfSettings) -> str:
-    """Return what was made: the page count and the font size used."""
-    pages = "1 page" if fitted.page_count == 1 else f"{fitted.page_count} pages"
-    base = settings.base_font_pt
-    if fitted.font_pt < base:
-        size = f"{fitted.font_pt:g} pt (base {base:g} pt; shrunk to save a page)"
-    else:
-        size = f"{base:g} pt (base size)"
-    return f"PDF ready: {pages}, text at {size}."
 
 
 def count_text(view: ExportView) -> str:

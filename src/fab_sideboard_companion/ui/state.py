@@ -23,13 +23,9 @@ from fab_sideboard_companion.ui.rule_views import EditorState
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import CardKey
-    from fab_sideboard_companion.domain.hero_names import HeroNicknames
-    from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
     from fab_sideboard_companion.engine.suggestion_plan import Preview
     from fab_sideboard_companion.engine.suggestions import Suggestion
-    from fab_sideboard_companion.pdf.settings import PdfSettings
     from fab_sideboard_companion.ui.card_update_views import FetchOutcome
-    from fab_sideboard_companion.ui.export_views import ExportResult
     from fab_sideboard_companion.ui.import_box import ImportItem
     from fab_sideboard_companion.ui.models import Counts
 
@@ -94,17 +90,6 @@ class CardUpdateRun:
     outcome: FetchOutcome | None = None
 
 
-@dataclass(frozen=True, slots=True)
-class GeneratedPdf:
-    """The export page's made PDF, with the deck and settings it was made from."""
-
-    result: ExportResult
-    deck_id: int
-    settings: PdfSettings
-    pitch_warning: PitchWarningSettings
-    nicknames: HeroNicknames
-
-
 PAGE = "page"
 OPEN_DECK = "open_deck"
 DECK_RADIO = "deck_radio"
@@ -165,8 +150,6 @@ MATCHUP_ERROR_KEY = "mu_error"
 """A refused write of the matchup page, shown once."""
 PDF_PAGE_PREFIX = "pdf_"
 """Prefix of the export page's widget and state keys (dropped with the page)."""
-PDF_RESULT = "pdf_result"
-"""The made PDF (``GeneratedPdf``), kept for this page visit only."""
 PDF_ERROR = "pdf_error"
 """A refused export setting's message, shown once."""
 PDF_STATS_ERROR = "pdf_stats_error"
@@ -545,11 +528,6 @@ def drop_choice_widgets() -> None:
     """Forget the target page's picks: it starts from the preselection again."""
     for key in _CHOICE_WIDGETS:
         st.session_state.pop(key, None)
-
-
-def generated_pdf() -> GeneratedPdf | None:
-    """Return the PDF made on this visit of the export page."""
-    return _typed(PDF_RESULT, GeneratedPdf)
 
 
 def rule_editor() -> EditorState | None:

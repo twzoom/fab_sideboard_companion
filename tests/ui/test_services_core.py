@@ -172,13 +172,13 @@ def test_reimport_test_left_the_packages_as_they_were() -> None:
 
 
 def test_hero_nicknames_default(library: services.core.Library) -> None:
-    assert services.hero_nicknames() == DEFAULT_HERO_NICKNAMES
+    assert services.core.hero_nicknames() == DEFAULT_HERO_NICKNAMES
 
 
 def test_set_hero_nickname_saves(clean_library: services.core.Library) -> None:
     services.set_hero_nickname(BRAVO_NAME, " Showman ")
 
-    assert services.hero_nicknames().nickname(BRAVO_NAME) == "Showman"
+    assert services.core.hero_nicknames().nickname(BRAVO_NAME) == "Showman"
     view = services.nicknames_view()
     row = next(row for row in view.rows if row.hero == BRAVO_NAME)
     assert (row.nickname, row.in_card_data) == ("Showman", True)
@@ -193,7 +193,7 @@ def test_set_hero_nickname_refuses_taken(
     with pytest.raises(NicknameError):
         services.set_hero_nickname(DORI_NAME, taken)
 
-    assert services.hero_nicknames() == DEFAULT_HERO_NICKNAMES
+    assert services.core.hero_nicknames() == DEFAULT_HERO_NICKNAMES
 
 
 def test_remove_prefilled_nickname_stays_removed(
@@ -201,7 +201,7 @@ def test_remove_prefilled_nickname_stays_removed(
 ) -> None:
     services.remove_hero_nickname("Arakni, Marionette")
 
-    assert services.hero_nicknames() == DEFAULT_HERO_NICKNAMES.without(
+    assert services.core.hero_nicknames() == DEFAULT_HERO_NICKNAMES.without(
         "Arakni, Marionette"
     )
     rows = services.nicknames_view().rows

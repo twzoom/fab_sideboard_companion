@@ -5,7 +5,6 @@ import pytest
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.domain.tags import DeckTags
-from fab_sideboard_companion.pdf.render import FittedPdf
 from fab_sideboard_companion.pdf.settings import PdfSettings, SheetField
 from fab_sideboard_companion.pdf.sheet import LeftOut
 from fab_sideboard_companion.ui import export_views
@@ -23,23 +22,6 @@ def test_file_name_replaces_forbidden_characters() -> None:
 @pytest.mark.parametrize("deck_name", ["", "  ", "..", " . . "])
 def test_file_name_empty_falls_back(deck_name: str) -> None:
     assert export_views.file_name(deck_name) == "deck - matchup notes.pdf"
-
-
-def test_summary_base_size() -> None:
-    assert export_views.summary(FittedPdf(b"", 3, 9.0), DEFAULTS) == (
-        "PDF ready: 3 pages, text at 9 pt (base size)."
-    )
-
-
-def test_summary_shrunk() -> None:
-    assert export_views.summary(FittedPdf(b"", 2, 7.75), DEFAULTS) == (
-        "PDF ready: 2 pages, text at 7.75 pt (base 9 pt; shrunk to save a page)."
-    )
-
-
-def test_summary_one_page() -> None:
-    found = export_views.summary(FittedPdf(b"", 1, 9), DEFAULTS)
-    assert "ready: 1 page, text" in found
 
 
 @pytest.mark.parametrize(

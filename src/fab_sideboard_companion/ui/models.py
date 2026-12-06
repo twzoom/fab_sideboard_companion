@@ -17,6 +17,7 @@ from fab_sideboard_companion.importers.fabrary.deck import FORMAT_TITLES
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from fab_sideboard_companion.changes.matchup_inbox import AutoImportResult
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import Format, PdfSplitMode
@@ -317,6 +318,8 @@ class Confirmed:
     version_added: bool
     pending: bool = False
     """The sync was stored as a pending review, nothing of the deck changed."""
+    matchups: AutoImportResult | None = None
+    """What the automatic Fabrary matchup import did in this step, if it ran."""
 
 
 @dataclass(frozen=True)
@@ -332,6 +335,8 @@ class ImportNotes:
     copied: str | None
     log: tuple[str, ...]
     """Every card of the export, as the import log lists it."""
+    matchups: str | None = None
+    """What the automatic Fabrary matchup import did, as text."""
 
 
 # --- Matchup import -------------------------------------------------------------
@@ -352,18 +357,6 @@ class MatchupLine:
 
 
 @dataclass(frozen=True)
-class ReadyRow:
-    """One row of the import screen's Ready table (plain text cells)."""
-
-    matchup: str
-    hero: str
-    turn_order: str
-    cards: str
-    changes: str
-    warnings: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
 class EquipmentPick:
     """The answer state of one matchup's loadout question.
 
@@ -378,7 +371,7 @@ class EquipmentPick:
 
 @dataclass(frozen=True)
 class MatchupImportView:
-    """What the import screen shows and whether Import can run.
+    """What a Fabrary matchup entry shows and whether it can be created.
 
     ``warnings`` maps a question's index to the warning under it (a plan picked
     twice or already there, a bad custom name); ``blockers`` say why Import is
@@ -386,7 +379,6 @@ class MatchupImportView:
     """
 
     caption: str
-    ready: tuple[ReadyRow, ...]
     warnings: dict[int, str]
     picks: tuple[EquipmentPick, ...]
     import_count: int

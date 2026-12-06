@@ -76,14 +76,16 @@ def pending_deck(
 ) -> int:
     """Return a deck with one matchup and a sync (a card moved) waiting for review."""
     created = services.confirm_sync(
-        services.stage_sync(services.parse_inputs(text_export(), None), NEW_DECK)
+        services.stage_sync(
+            services.importing.parse_inputs(text_export(), None), NEW_DECK
+        )
     )
     deck_id = created.deck_id
     tab = services.matchups_tab(deck_id)
     assert tab is not None
     services.create_matchup(deck_id, tab.not_started[0].hero)
     staged = services.stage_sync(
-        services.parse_inputs(text_export(), None), SyncTarget(deck_id)
+        services.importing.parse_inputs(text_export(), None), SyncTarget(deck_id)
     )
     result = services.confirm_sync(staged, _moved(staged.decklist, db))
     assert result.pending
@@ -121,10 +123,12 @@ def test_a_sync_without_a_matchup_change_applies_at_once(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     deck_id = services.confirm_sync(
-        services.stage_sync(services.parse_inputs(text_export(), None), NEW_DECK)
+        services.stage_sync(
+            services.importing.parse_inputs(text_export(), None), NEW_DECK
+        )
     ).deck_id
     again = services.stage_sync(
-        services.parse_inputs(text_export(), None), SyncTarget(deck_id)
+        services.importing.parse_inputs(text_export(), None), SyncTarget(deck_id)
     )
     result = services.confirm_sync(again)
     assert not result.pending
@@ -177,7 +181,7 @@ def test_a_second_sync_is_refused_while_a_review_is_pending(
     pending_deck: int, db: CardDatabase, text_export: Callable[..., str]
 ) -> None:
     staged = services.stage_sync(
-        services.parse_inputs(text_export(), None), SyncTarget(pending_deck)
+        services.importing.parse_inputs(text_export(), None), SyncTarget(pending_deck)
     )
     with pytest.raises(SyncError, match="pending review"):
         services.confirm_sync(staged, _moved(staged.decklist, db))
@@ -187,7 +191,9 @@ def test_applying_without_a_review_is_refused(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     deck_id = services.confirm_sync(
-        services.stage_sync(services.parse_inputs(text_export(), None), NEW_DECK)
+        services.stage_sync(
+            services.importing.parse_inputs(text_export(), None), NEW_DECK
+        )
     ).deck_id
     with pytest.raises(SyncError, match="no pending review"):
         services.apply_review(deck_id)
@@ -267,7 +273,9 @@ def broken_deck(
 ) -> int:
     """Return a deck whose pending sync moves a card and cuts one a rule names."""
     deck_id = services.confirm_sync(
-        services.stage_sync(services.parse_inputs(text_export(), None), NEW_DECK)
+        services.stage_sync(
+            services.importing.parse_inputs(text_export(), None), NEW_DECK
+        )
     ).deck_id
     tab = services.matchups_tab(deck_id)
     assert tab is not None
@@ -284,7 +292,9 @@ def broken_deck(
         plans.save_rule(session, repo.get_deck(session, deck_id), rule)
         session.commit()
     text = text_export().replace("2x Blood on Her Hands (yellow)\n", "")
-    staged = services.stage_sync(services.parse_inputs(text, None), SyncTarget(deck_id))
+    staged = services.stage_sync(
+        services.importing.parse_inputs(text, None), SyncTarget(deck_id)
+    )
     assert services.confirm_sync(staged, _moved(staged.decklist, db)).pending
     return deck_id
 
@@ -356,7 +366,9 @@ def test_preserving_a_move_keeps_the_matchup_result(
 ) -> None:
     """Ignore leaves the matchup's printed deck as it was."""
     deck_id = services.confirm_sync(
-        services.stage_sync(services.parse_inputs(text_export(), None), NEW_DECK)
+        services.stage_sync(
+            services.importing.parse_inputs(text_export(), None), NEW_DECK
+        )
     ).deck_id
     tab = services.matchups_tab(deck_id)
     assert tab is not None
@@ -371,7 +383,7 @@ def test_preserving_a_move_keeps_the_matchup_result(
 
     before = printed()
     staged = services.stage_sync(
-        services.parse_inputs(text_export(), None), SyncTarget(deck_id)
+        services.importing.parse_inputs(text_export(), None), SyncTarget(deck_id)
     )
     assert services.confirm_sync(staged, _moved(staged.decklist, db)).pending
     assert printed() == before  # pending: the last approved state
@@ -423,7 +435,7 @@ def test_the_second_sync_into_a_pending_deck_names_the_review(
     pending_deck: int, db: CardDatabase, text_export: Callable[..., str]
 ) -> None:
     staged = services.stage_sync(
-        services.parse_inputs(text_export(), None), SyncTarget(pending_deck)
+        services.importing.parse_inputs(text_export(), None), SyncTarget(pending_deck)
     )
     with pytest.raises(ReviewPendingError, match="finish or discard"):
         services.confirm_sync(staged, _moved(staged.decklist, db))

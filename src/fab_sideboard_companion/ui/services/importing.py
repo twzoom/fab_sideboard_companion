@@ -1,17 +1,17 @@
 """Services: deck and matchup import."""
 
-from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.changes import (
     matchup_import,
+    matchup_inbox,
     review,
     sync_stage,
     sync_target,
 )
 from fab_sideboard_companion.importers import ImportFailedError
 from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
-from fab_sideboard_companion.store import plans, repo
+from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.ui import (
     views,
 )
@@ -33,6 +33,7 @@ if TYPE_CHECKING:
         MatchupImportResult,
         StagedMatchupImport,
     )
+    from fab_sideboard_companion.changes.matchup_inbox import EntryAnswer, Inbox
     from fab_sideboard_companion.changes.sync_stage import StagedChange, StagedSync
     from fab_sideboard_companion.changes.sync_target import (
         DeckChoice,
@@ -146,8 +147,13 @@ def confirm_sync(
     decklist: DeckList | None = None,
     loadout_choice: LoadoutChoice | None = None,
     modular_zones: ModularZones | None = None,
+    parsed: ParsedExports | None = None,
 ) -> Confirmed:
     """Save the staged sync (``submit_sync``, then commit).
+
+    ``parsed`` are the exports whose PDF matchups import with it: held while
+    the sync is a pending review or a loadout pick is open, imported at once
+    otherwise (``matchup_inbox``); the result is ``Confirmed.matchups``.
 
     A sync that changes no matchup (and a new deck) is written at once; any
     other is stored as a pending review (``Confirmed.pending``) and nothing of
@@ -170,19 +176,36 @@ def confirm_sync(
             review.Answers(decklist, loadout_choice, modular_zones),
             today=core.today(),
         )
-        if isinstance(outcome, review.Pending):
-            name = repo.get_deck(session, outcome.deck_id).name
-            session.commit()
-            return Confirmed(
-                outcome.deck_id, name, is_new=False, version_added=False, pending=True
+        deck_id = (
+            outcome.deck_id
+            if isinstance(outcome, review.Pending)
+            else outcome.result.deck_id
+        )
+        deck = repo.get_deck(session, deck_id)
+        if parsed is not None and matchup_inbox.wants_import(staged):
+            matchup_inbox.hold(
+                session,
+                deck,
+                matchup_import.pdf_matchups(_cards(), parsed, deck.format),
             )
-        result = outcome.result
-        name = repo.get_deck(session, result.deck_id).name
+        auto = matchup_inbox.release_held(session, _cards(), deck)
+        name = deck.name
         session.commit()
-    return Confirmed(result.deck_id, name, staged.is_new, result.version_added)
+    if isinstance(outcome, review.Pending):
+        return Confirmed(
+            deck_id,
+            name,
+            is_new=False,
+            version_added=False,
+            pending=True,
+            matchups=auto,
+        )
+    return Confirmed(
+        deck_id, name, staged.is_new, outcome.result.version_added, matchups=auto
+    )
 
 
-# --- Matchup import -------------------------------------------------------------
+# --- Fabrary matchup entries -------------------------------------------------------------
 
 
 def deck_name(deck_id: int) -> str:
@@ -196,60 +219,56 @@ def deck_name(deck_id: int) -> str:
         return repo.get_deck(session, deck_id).name
 
 
-def stage_matchup_import(deck_id: int, parsed: ParsedExports) -> StagedMatchupImport:
-    """Stage importing the PDF's matchups into the deck (``stage_matchup_import``).
+def fabrary_entries(deck_id: int) -> Inbox:
+    """Return the deck's Fabrary matchup entries (``inbox_stage``).
 
     Raises:
-        MatchupImportError: no PDF, another hero, a line that can't be used,
-            a missing deck.
-        LoadoutChoiceNeededError: the deck's default loadout needs a choice.
+        DeckNotFoundError: no such deck.
 
     """
     with _session() as session:
-        return matchup_import.stage_matchup_import(session, _cards(), deck_id, parsed)
+        deck = repo.get_deck(session, deck_id)
+        return matchup_inbox.inbox_stage(session, _cards(), deck)
 
 
-def confirm_matchup_import(
+def fabrary_entries_view(
+    deck_id: int,
     staged: StagedMatchupImport,
-    hero_answers: Mapping[int, HeroAnswer],
-    loadout_answers: Mapping[int, LoadoutChoice],
-) -> MatchupImportResult:
-    """Write the staged matchups and rules (``confirm_matchup_import``, then commit).
-
-    Raises:
-        StaleMatchupImportError: the deck or the card data moved since the stage.
-        MatchupImportError: an answer the service refuses.
-
-    """
-    with _session() as session:
-        result = matchup_import.confirm_matchup_import(
-            session,
-            _cards(),
-            staged,
-            hero_answers=hero_answers,
-            loadout_answers=loadout_answers,
-        )
-        session.commit()
-    return result
-
-
-def matchup_import_view(
-    staged: StagedMatchupImport,
-    hero_picks: Mapping[int, HeroAnswer],
+    answers: Mapping[int, HeroAnswer],
     loadout_picks: Mapping[int, Mapping[str, CardKey]],
 ) -> MatchupImportView:
-    """Return the import screen's state (``views.matchup_import_view``).
+    """Return what the entries show and whether each can be created.
 
     Raises:
         DeckNotFoundError: the deck was deleted.
 
     """
     with _session() as session:
-        deck = repo.get_deck(session, staged.deck_id)
-        hero = deck.hero_key
-        tags = plans.load_tags(session, deck)
-    view = views.matchup_import_view(staged, hero_picks, loadout_picks, _cards(), hero)
-    return replace(view, ready=views.ready_rows(staged, tags))
+        hero = repo.get_deck(session, deck_id).hero_key
+    return views.matchup_import_view(staged, answers, loadout_picks, _cards(), hero)
+
+
+def resolve_entry(
+    staged: StagedMatchupImport, answer: EntryAnswer
+) -> MatchupImportResult:
+    """Create the matchups of one entry, then commit (``resolve_entry``).
+
+    Raises:
+        MatchupImportError: an answer the service refuses.
+
+    """
+    with _session() as session:
+        result = matchup_inbox.resolve_entry(session, _cards(), staged, answer)
+        session.commit()
+    return result
+
+
+def skip_entry(deck_id: int, name: str) -> None:
+    """Skip an entry for good, then commit (``skip_entry``)."""
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        matchup_inbox.skip_entry(session, deck, name)
+        session.commit()
 
 
 def deck_format(deck_id: int) -> Format:

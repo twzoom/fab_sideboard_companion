@@ -57,7 +57,7 @@ def chips(app: AppTest, group: str) -> list[str]:
 def lantern_in_sideboard(text: str) -> AppTest:
     """Save a deck with the Arcane Lantern in the sideboard and open it."""
     services.open_library()
-    staged = services.stage_sync(services.parse_inputs(text, None), NEW_DECK)
+    staged = services.stage_sync(services.importing.parse_inputs(text, None), NEW_DECK)
     moved = views.with_side(
         staged.decklist, services.core.library().cards, 1, {LANTERN: 1}
     )
@@ -155,7 +155,7 @@ def test_deck_page_order_and_sideboard_equipment(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     services.open_library()
-    parsed = services.parse_inputs(
+    parsed = services.importing.parse_inputs(
         text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade"), None
     )
     staged = services.stage_sync(parsed, NEW_DECK)

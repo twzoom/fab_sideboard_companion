@@ -20,8 +20,9 @@ from tests.ui.app_helpers import (
     click_key,
     fill_box,
     format_box,
+    heroes_of,
     import_page,
-    import_screen,
+    inbox_screen,
     markdown_values,
     open_deck,
     open_page,
@@ -226,18 +227,17 @@ def test_nickname_back_keeps_picked_format(
     assert not button(app, "Create a new deck").disabled
 
 
-def test_nickname_back_keeps_matchup_import_picks(
+def test_nickname_back_keeps_the_matchup_entry_picks(
     sample_app: None,
     monkeypatch: pytest.MonkeyPatch,
     db: CardDatabase,
     matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
     deck_id = sideboard_deck(db)
-    app = import_screen(open_deck(deck_id), monkeypatch, matchup_block("Wide", *SWAP))
-    app.multiselect[0].select(GRAVY).run()
-    picked = app.multiselect[0].value
+    app = inbox_screen(deck_id, matchup_block("Wide", *SWAP))
+    heroes_of(app, "Wide").select(GRAVY).run()
+    picked = heroes_of(app, "Wide").value
     open_nickname_page(app)
     app.run()
     click_key(app, "nick_back")
-    assert app.session_state[state.PAGE] == state.Page.MATCHUP_IMPORT
-    assert app.multiselect[0].value == picked
+    assert heroes_of(app, "Wide").value == picked

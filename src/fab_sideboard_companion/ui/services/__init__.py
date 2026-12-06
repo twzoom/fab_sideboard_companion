@@ -129,9 +129,6 @@ from fab_sideboard_companion.ui.services.decks import (
     set_pdf_split_mode as set_pdf_split_mode,
 )
 from fab_sideboard_companion.ui.services.importing import (
-    confirm_matchup_import as confirm_matchup_import,
-)
-from fab_sideboard_companion.ui.services.importing import (
     confirm_sync as confirm_sync,
 )
 from fab_sideboard_companion.ui.services.importing import (
@@ -141,13 +138,10 @@ from fab_sideboard_companion.ui.services.importing import (
     deck_format as deck_format,
 )
 from fab_sideboard_companion.ui.services.importing import (
-    deck_name as deck_name,
+    fabrary_entries as fabrary_entries,
 )
 from fab_sideboard_companion.ui.services.importing import (
-    matchup_import_view as matchup_import_view,
-)
-from fab_sideboard_companion.ui.services.importing import (
-    parse_inputs as parse_inputs,
+    fabrary_entries_view as fabrary_entries_view,
 )
 from fab_sideboard_companion.ui.services.importing import (
     parse_items as parse_items,
@@ -159,13 +153,13 @@ from fab_sideboard_companion.ui.services.importing import (
     pick_target as pick_target,
 )
 from fab_sideboard_companion.ui.services.importing import (
-    stage_matchup_import as stage_matchup_import,
+    resolve_entry as resolve_entry,
+)
+from fab_sideboard_companion.ui.services.importing import (
+    skip_entry as skip_entry,
 )
 from fab_sideboard_companion.ui.services.importing import (
     stage_sync as stage_sync,
-)
-from fab_sideboard_companion.ui.services.importing import (
-    too_big as too_big,
 )
 from fab_sideboard_companion.ui.services.matchups import (
     acknowledge as acknowledge,

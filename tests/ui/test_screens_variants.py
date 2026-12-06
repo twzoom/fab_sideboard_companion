@@ -21,12 +21,11 @@ from tests.ui.app_helpers import (
     SWAP,
     TIMEOUT,
     by_key,
-    click,
     click_dialog,
     click_key,
     fork_page,
     fork_source,
-    import_screen,
+    inbox_screen,
     matchup_with_swap,
     new_card_deck,
     new_card_keys,
@@ -140,9 +139,7 @@ def test_import_plan_pick_survives_the_nicknames_page(
     matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
     deck_id = sideboard_deck(db)
-    app = import_screen(
-        open_deck(deck_id), monkeypatch, matchup_block("Bravo fatigue", *SWAP)
-    )
+    app = inbox_screen(deck_id, matchup_block("Bravo fatigue", *SWAP))
     (plan_box,) = (s for s in app.selectbox if str(s.key).startswith("mi_plan_"))
     assert plan_box.value is PlanKind.CUSTOM
     (name,) = (t for t in app.text_input if str(t.key).startswith("mi_name_"))
@@ -152,7 +149,7 @@ def test_import_plan_pick_survives_the_nicknames_page(
     app = click_key(app, "nick_back")
     (name,) = (t for t in app.text_input if str(t.key).startswith("mi_name_"))
     assert name.value == "Grind"
-    app = click(app, "Import 1 matchup")
+    app = click_key(app, "mi_create_Bravo fatigue")
     tab = services.matchups_tab(deck_id)
     assert tab is not None
     assert [r.plan.name for r in tab.rows] == ["Grind"]

@@ -85,7 +85,7 @@ def _banned(
 
 def import_new(text: str, **confirm: object) -> int:
     """Parse, stage as a new deck and confirm; return the deck id."""
-    parsed = services.parse_inputs(text, None)
+    parsed = services.importing.parse_inputs(text, None)
     staged = services.stage_sync(parsed, NEW_DECK)
     choice = confirm.get("loadout_choice")
     result = services.confirm_sync(

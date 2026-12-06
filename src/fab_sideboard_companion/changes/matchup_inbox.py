@@ -34,6 +34,7 @@ from fab_sideboard_companion.changes.matchup_import import (
     confirm_matchup_import,
     narrow,
 )
+from fab_sideboard_companion.domain.enums import PdfSplitMode
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
@@ -50,6 +51,7 @@ if TYPE_CHECKING:
         HeroAnswer,
         MatchupImportResult,
     )
+    from fab_sideboard_companion.changes.sync_stage import StagedChange
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.store.models import Deck
@@ -109,6 +111,15 @@ class Inbox:
 
 def _entry(matchup: FabraryMatchup, problem: str | None = None) -> StoredEntry:
     return StoredEntry(matchup.name, matchup.model_dump_json(), problem)
+
+
+def wants_import(staged: StagedChange) -> bool:
+    """Return whether the sync's PDF matchups import: a new deck, or Infer mode.
+
+    The mode is the one this sync saves (the review's pick, else the stored one);
+    Keep imports nothing and holds nothing.
+    """
+    return staged.before is None or staged.split_mode is PdfSplitMode.INFER
 
 
 def hold(session: Session, deck: Deck, matchups: Iterable[FabraryMatchup]) -> None:

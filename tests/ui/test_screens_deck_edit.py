@@ -26,6 +26,7 @@ from tests.ui.app_helpers import (
     edit_new_deck,
     edits,
     has_key,
+    matchup_names,
     new_deck_as_cc,
     open_deck,
     paste,
@@ -111,7 +112,7 @@ def test_stale_pending_pick_leads_to_the_review_page(
     assert "cr_open" in {b.key for b in app.main.button}
 
 
-def test_matchup_offer_waits_for_the_pick(
+def test_matchups_import_once_the_pick_is_saved(
     sample_app: None,
     monkeypatch: pytest.MonkeyPatch,
     matchup_block: Callable[..., FabraryMatchup],
@@ -128,9 +129,13 @@ def test_matchup_offer_waits_for_the_pick(
     pdf = pdf.model_copy(update={"lines": (*pdf.lines, more)})
     read_pdf(monkeypatch, dataclasses.replace(parsed, pdf=pdf))
     app = new_deck_as_cc(paste(start(), "pdf"))
-    assert by_key(app, "mi_offer_import").disabled
+    deck_id = int(str(app.session_state[state.OPEN_DECK]))
+    assert matchup_names(deck_id) == []
+    assert any(
+        "imported once the default loadout is picked" in s.value for s in app.success
+    )
     app = pick_loadout(app)
-    assert not by_key(app, "mi_offer_import").disabled
+    assert matchup_names(deck_id) == ["Bravo"]
 
 
 def test_save_bar_is_below_every_editor_control(
@@ -165,7 +170,7 @@ def test_edit_is_stale_when_the_deck_changed(
 def test_new_deck_failure_page(
     sample_app: None, text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def refuse(*_args: object) -> None:
+    def refuse(*_args: object, **_kwargs: object) -> None:
         msg = "the disk is full"
         raise SyncError(msg)
 
@@ -216,7 +221,7 @@ def test_sync_confirm_saves_the_worn_set(
 ) -> None:
     """The stored choice follows what the synced deck wears."""
     services.open_library()
-    parsed = services.parse_inputs(text_export(arena=CHOSEN_ARENA), None)
+    parsed = services.importing.parse_inputs(text_export(arena=CHOSEN_ARENA), None)
     staged = services.stage_sync(parsed, NEW_DECK)
     deck_id = services.confirm_sync(staged, None, {PARRY: 1, LANTERN: 1}).deck_id
     app = open_deck(deck_id)
@@ -252,7 +257,7 @@ def test_a_pending_change_drops_unsaved_edits(
     deck_id = saved_deck(text_export(arena=FIT_ARENA))
     app = open_deck(deck_id)
     app = click_key(app, sink(app, "side"))
-    parsed = services.parse_inputs(text_export(arena=OVERFLOW_ARENA), None)
+    parsed = services.importing.parse_inputs(text_export(arena=OVERFLOW_ARENA), None)
     services.confirm_sync(services.stage_sync(parsed, SyncTarget(deck_id)))
     app.run()
     assert not app.exception, app.exception
@@ -261,12 +266,12 @@ def test_a_pending_change_drops_unsaved_edits(
     assert has_key(app, "cr_pick_save")
 
 
-def test_about_this_import_stays_after_the_matchup_import(
+def test_about_this_import_tells_what_the_matchup_import_did(
     sample_app: None,
     monkeypatch: pytest.MonkeyPatch,
     matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
     read_pdf(monkeypatch, pdf_with(matchup_block("Bravo", *SWAP)))
     app = new_deck_as_cc(paste(start(), "pdf"))
-    app = click(click(app, "Import matchups…"), "Import 1 matchup")
     assert "ai_dismiss" in {b.key for b in app.main.button}
+    assert any(m.value.startswith("Fabrary matchups: 1 imported") for m in app.markdown)

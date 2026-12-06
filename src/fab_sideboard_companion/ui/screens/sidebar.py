@@ -39,8 +39,6 @@ _ROWS_BEFORE_SCROLL = 5
 
 def _start_import() -> None:
     state.drop_flow()
-    state.drop_matchup_offer()
-    state.drop_matchup_import()
     state.drop_import_box()
     state.go(Page.IMPORT)
 
@@ -57,8 +55,6 @@ def _open_deck_gone() -> None:
     falls back to the home page.
     """
     state.drop_flow()
-    state.drop_matchup_offer()
-    state.drop_matchup_import()
     state.put(state.OPEN_DECK, None)
     state.flash(Flash.INFO, "The open deck no longer exists (deleted in another tab).")
 

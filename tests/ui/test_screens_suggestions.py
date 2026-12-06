@@ -13,15 +13,16 @@ from fab_sideboard_companion.ui import rule_views, services, state
 from tests.factories import SAMPLE_HERO, SPARE_HEAD, clean_decklist
 from tests.ui.app_helpers import (
     BLOOD_YELLOW,
+    BRAVO,
     BRAVO_NAME,
     DORI_NAME,
     GRAVY_NAME,
     SINK_RED,
     SWAP,
     bring_in,
-    click,
     click_key,
-    import_screen,
+    heroes_of,
+    inbox_screen,
     open_deck,
     pk,
     saved_clean_deck,
@@ -139,8 +140,9 @@ def test_suggestions_offered_after_matchup_import(
     assert services.save_rule(deck_id, draft, None, plan=pk(DORI_NAME)) == ()
     services.add_opponent_tag(deck_id, "aggro", [BRAVO_NAME, DORI_NAME])
     assert services.suggestions(deck_id) == ()  # one matchup is no pattern
-    app = import_screen(open_deck(deck_id), monkeypatch, matchup_block("Bravo", *SWAP))
-    app = click(app, "Import 1 matchup")
+    app = inbox_screen(deck_id, matchup_block("Wide", *SWAP))
+    heroes_of(app, "Wide").select(BRAVO).run()
+    app = click_key(app, "mi_create_Wide")
     assert any("found in your matchups" in m.value for m in app.markdown)
     app = click_key(app, button)
     assert not any("found in your matchups" in m.value for m in app.markdown)

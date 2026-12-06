@@ -96,7 +96,8 @@ def test_text_and_pdf_import(pinned_card_db: CardDatabase) -> None:
     text = (FABRARY / "deck1.txt").read_text(encoding="utf-8")
     app = fill_box(start(), pasted(text), dropped_pdf("deck1.pdf", data))
     app = click(app, "Import")
-    assert [s.value for s in app.success] == ["Created Current."]
+    (created,) = (s.value for s in app.success)
+    assert created.startswith("Created Current.")
     assert any(
         "Split: inferred from Fabrary's matchups" in m.value for m in app.markdown
     )

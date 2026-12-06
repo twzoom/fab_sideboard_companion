@@ -374,6 +374,7 @@ class MatchupRowView:
     status: MatchupStatus
     reasons: tuple[str, ...]
     turn_order: str
+    deck_size: int
     changes: str
     note: str
     """The note's preview (``note_preview``)."""
@@ -413,6 +414,7 @@ def list_row(
         status=result.status,
         reasons=status_reasons(result),
         turn_order=turn,
+        deck_size=result.resolved.config.match_deck_count,
         changes=" · ".join(parts) or "-",
         note=note_preview(matchup.note),
         preferred=preferred,

@@ -112,8 +112,8 @@ def _archived(rows: tuple[matchup_views.ArchivedRow, ...]) -> None:
 
 def _row(row: matchup_views.MatchupRowView) -> None:
     with st.container(border=True):
-        hero_col, turn_col, changes_col, note_col, open_col = st.columns(
-            [3, 2, 2, 3, 1.5], vertical_alignment="center"
+        hero_col, turn_col, size_col, changes_col, note_col, open_col = st.columns(
+            [3, 2, 1.2, 2, 3, 1.5], vertical_alignment="center"
         )
         marker = f" :gray-badge[{row.marker}]" if row.marker else ""
         hero_col.markdown(f"**{label(row.label)}**{marker} {status_badge(row.status)}")
@@ -124,6 +124,8 @@ def _row(row: matchup_views.MatchupRowView) -> None:
         turn_col.write(label(row.turn_order))
         if row.preferred:
             turn_col.caption(label(row.preferred))
+        size_col.caption("Deck size")
+        size_col.write(str(row.deck_size))
         changes_col.caption("Changes")
         changes_col.write(line_label(row.changes))
         note_col.caption("Notes")

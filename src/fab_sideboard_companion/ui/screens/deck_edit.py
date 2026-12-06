@@ -153,14 +153,15 @@ def _live(view: DeckView, pick: StagedChange | None) -> None:
     if pick is not None and state.text(state.CHANGE_REVIEW_DISCARD) is not None:
         change_review.draw_discard(view.deck_id)
         return
+    loadout.draw_rows(shown, worn, answer.decklist)
+    _split(staged, answer, disabled=False)
+    # Last, with its hints and errors: nothing below it to shift when it appears.
     _bar(view.deck_id, staged, answer, pick=pick is not None)
     _error(state.DECK_EDIT_ERROR)
     _error(state.REVIEW_ERROR)
     for problem in answer.problems.values():
         if _edited(staged):
             st.error(plain(problem))
-    loadout.draw_rows(shown, worn, answer.decklist)
-    _split(staged, answer, disabled=False)
 
 
 def draw(view: DeckView, pick: StagedChange | None) -> None:

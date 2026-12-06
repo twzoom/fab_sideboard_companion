@@ -87,6 +87,10 @@ def test_discarded_pick_leaves_no_state(
 ) -> None:
     app, deck_id = pending_pick_app(text_export)
     app = wear(app, "Hands", "Parry Blade")
+    keys = [b.key or "" for b in app.main.button]
+    last_editor = max(i for i, k in enumerate(keys) if k.startswith(("eq__", "split_")))
+    assert keys.index("cr_pick_save") > last_editor
+    assert keys.index("cr_pick_discard") > last_editor
     app = click_key(app, "cr_pick_discard")
     app = click_key(app, "cr_discard_yes")
     assert not services.deck_view(deck_id).review_pending
@@ -127,6 +131,19 @@ def test_matchup_offer_waits_for_the_pick(
     assert by_key(app, "mi_offer_import").disabled
     app = pick_loadout(app)
     assert not by_key(app, "mi_offer_import").disabled
+
+
+def test_save_bar_is_below_every_editor_control(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    app = edit_new_deck(text_export())
+    app = click_key(app, sink(app, "side"))
+    keys = [b.key or "" for b in app.main.button]
+    editor = [i for i, key in enumerate(keys) if key.startswith(("eq__", "split_"))]
+    # Drawn after the editor: nothing sits under it to shift when it appears.
+    assert editor
+    assert keys.index("deck_edit_save") > max(editor)
+    assert keys.index("deck_edit_cancel") > max(editor)
 
 
 def test_edit_is_stale_when_the_deck_changed(

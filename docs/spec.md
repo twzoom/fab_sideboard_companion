@@ -222,7 +222,8 @@ its id is never reused.
 **One "Import Deck" page** has one box for a card list txt (a file or pasted text), a decklist registration pdf, or
 both; the tool tells them apart by content. Drop a file on the box, choose one, or paste with Ctrl+V; the box holds at
 most one of each (a second replaces the first), at most 2 MB each, and "Import" reads them. It is the app's
-only way in, for new decks and syncs alike (see Import target).
+only way in, for new decks and syncs alike (see Import target). The sidebar's "Import Deck" button is disabled while
+this page shows.
 
 * **Decklist registration pdf only:** a new deck whose hero is legal in exactly one format, ignoring bans, takes that
   format (a SAGE-banned hero still means SAGE; a Living Legend means LL). A hero legal in several formats (every adult
@@ -260,9 +261,10 @@ only way in, for new decks and syncs alike (see Import target).
    stored as "Review pending" until you pick on the Deck tab. Matchups are never re-imported: a re-dropped PDF's
    matchups serve only the split inference.
 3. **Editing a saved deck.** The Deck tab's default loadout and "Main and sideboard" are always editable. "Save" and
-   "Cancel" appear after the first change; undoing it or leaving the page drops it. Save works like a sync (a new
-   version; matchups that change are reviewed first; a Save that only moves a Modular card to another slot needs no
-   review, though it can reopen an acknowledged empty-slot warning); moving a card sets the PDF split mode to *keep*.
+   "Cancel" appear after the first change, below the split editor so that nothing moves when they appear; undoing it
+   or leaving the page drops it. Save works like a sync (a new version; matchups that change are reviewed first; a
+   Save that only moves a Modular card to another slot needs no review, though it can reopen an acknowledged
+   empty-slot warning); moving a card sets the PDF split mode to *keep*.
    Cards that left the card data are listed and dropped by Save. Editing is disabled while a review is pending. A
    pending review is stored per deck and survives restarts; a card-database update re-stages it against the new card
    data.

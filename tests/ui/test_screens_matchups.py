@@ -52,6 +52,7 @@ def test_matchups_tab_lists_matchups_and_not_started(
     assert "1 ready · 1 need attention" in captions
     assert "1 unacknowledged warning" in captions
     assert "Notes" in captions
+    assert captions.count("Deck size") == 2
     rows = [m.value for m in app.tabs[3].markdown]
     assert "**Bravo** :green-badge[Ready]" in rows
     assert "**Gravy Bones** :orange-badge[Needs attention]" in rows

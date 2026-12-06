@@ -234,3 +234,23 @@ def test_failed_matchup_becomes_problem_entry(
     assert inbox.staged is None
     assert [name for name, _ in inbox.problems] == ["Aggro"]
     assert SINK  # the swap lines are valid; only the unknown card is not
+
+
+def test_entry_with_a_taken_plan_stays_listed(
+    session: Session, db: CardDatabase
+) -> None:
+    deck = make_deck(session, db)
+    arrive(session, db, deck, "Bravo", "Bravo, Star of the Show")
+    first = matchup_inbox.inbox_stage(session, db, deck)
+    assert first.staged is not None
+    matchup_inbox.resolve_entry(
+        session, db, first.staged, EntryAnswer("Bravo", HeroAnswer((BRAVO,)), {})
+    )
+
+    inbox = matchup_inbox.inbox_stage(session, db, deck)
+
+    assert inbox.staged is not None
+    (question,) = inbox.staged.hero_questions
+    assert question.name == "Bravo, Star of the Show"
+    assert question.preselected == ()
+    assert inbox.count == 1

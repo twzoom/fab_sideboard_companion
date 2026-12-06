@@ -183,11 +183,11 @@ def confirm_sync(
         )
         deck = repo.get_deck(session, deck_id)
         if parsed is not None and matchup_inbox.wants_import(staged):
-            matchup_inbox.hold(
-                session,
-                deck,
-                matchup_import.pdf_matchups(_cards(), parsed, deck.format),
-            )
+            try:
+                found = matchup_import.pdf_matchups(_cards(), parsed, deck.format)
+            except matchup_import.MatchupImportError:
+                found = ()  # the sync is saved; the PDF's matchups are not
+            matchup_inbox.hold(session, deck, found)
         auto = matchup_inbox.release_held(session, _cards(), deck)
         name = deck.name
         session.commit()

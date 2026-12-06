@@ -526,6 +526,8 @@ def stage_matchups(
     mapping = map_matchup_names([matchups[i].name for i in open_indexes], heroes)
     mapped = [(open_indexes[j], key) for j, key in mapping.mapped]
     present = {index for index, key in mapped if PlanKey(key).slot in taken}
+    if mode is StageMode.INBOX:
+        present = set()  # a stored entry stays listed; its taken plan blocks Create
     skipped += [
         SkippedMatchup(index, matchups[index].name, (key,), ALREADY_THERE)
         for index, key in mapped

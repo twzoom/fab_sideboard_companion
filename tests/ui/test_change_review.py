@@ -14,7 +14,13 @@ from fab_sideboard_companion.changes.sync_stage import SyncError
 from fab_sideboard_companion.changes.sync_target import NEW_DECK, SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Choice, FixKind, FlagLevel, Pitch
+from fab_sideboard_companion.domain.enums import (
+    Choice,
+    FixKind,
+    FlagLevel,
+    PdfSplitMode,
+    Pitch,
+)
 from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.domain.rules import AddCut, HeroScope, Rule
@@ -23,6 +29,7 @@ from fab_sideboard_companion.store.db import get_engine
 from fab_sideboard_companion.ui import services, state
 from fab_sideboard_companion.ui.review_views import CauseView, MatchupRow, ReviewView
 from fab_sideboard_companion.ui.services.core import _session
+from tests.ui.app_helpers import SWAP, hold_matchups, matchup_names, pdf_with
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -33,6 +40,7 @@ if TYPE_CHECKING:
         PreserveInputs,
         PreserveResult,
     )
+    from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
 
 APP = Path(services.__file__).parent.parent / "app.py"
 SINK = CardKey("Sink Below", Pitch.RED)
@@ -439,3 +447,52 @@ def test_the_second_sync_into_a_pending_deck_names_the_review(
     )
     with pytest.raises(ReviewPendingError, match="finish or discard"):
         services.confirm_sync(staged, _moved(staged.decklist, db))
+
+
+def test_apply_review_imports_the_held_matchups(
+    pending_deck: int, matchup_block: Callable[..., FabraryMatchup]
+) -> None:
+    hold_matchups(pending_deck, matchup_block("Gravy Bones", *SWAP))
+    assert matchup_names(pending_deck) == [""]
+    result = services.apply_review(pending_deck)
+    assert result.matchups is not None
+    assert [plan.hero.name for plan in result.matchups.created] == [
+        "Gravy Bones, Shipwrecked Looter"
+    ]
+    assert matchup_names(pending_deck) == ["", "Gravy Bones"]
+
+
+def test_discard_review_imports_nothing(
+    pending_deck: int, matchup_block: Callable[..., FabraryMatchup]
+) -> None:
+    hold_matchups(pending_deck, matchup_block("Gravy Bones", *SWAP))
+    services.discard_review(pending_deck)
+    assert matchup_names(pending_deck) == [""]
+
+
+def test_a_pending_infer_sync_holds_the_pdfs_matchups(
+    sample_app: None,
+    db: CardDatabase,
+    text_export: Callable[..., str],
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    created = services.confirm_sync(
+        services.stage_sync(
+            services.importing.parse_inputs(text_export(), None), NEW_DECK
+        )
+    )
+    deck_id = created.deck_id
+    tab = services.matchups_tab(deck_id)
+    assert tab is not None
+    services.create_matchup(deck_id, tab.not_started[0].hero)
+    staged = services.stage_sync(
+        services.importing.parse_inputs(text_export(), None), SyncTarget(deck_id)
+    )
+    infer = dataclasses.replace(staged, split_mode=PdfSplitMode.INFER)
+    parsed = pdf_with(matchup_block("Gravy Bones", *SWAP), spares=True)
+    result = services.confirm_sync(infer, _moved(staged.decklist, db), parsed=parsed)
+    assert result.pending
+    assert matchup_names(deck_id) == [""]  # only the matchup made by hand
+    applied = services.apply_review(deck_id)
+    assert applied.matchups is not None
+    assert matchup_names(deck_id) == ["", "Gravy Bones"]

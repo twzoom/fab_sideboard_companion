@@ -411,6 +411,13 @@ def receive_matchups(deck_id: int, *matchups: FabraryMatchup) -> AutoImportResul
     return result
 
 
+def hold_matchups(deck_id: int, *matchups: FabraryMatchup) -> None:
+    """Hold ``matchups`` for the deck as a pending sync does."""
+    with get_session(get_engine(services.db_path())) as session:
+        matchup_inbox.hold(session, repo.get_deck(session, deck_id), matchups)
+        session.commit()
+
+
 def inbox_screen(deck_id: int, *matchups: FabraryMatchup) -> AppTest:
     """Receive ``matchups`` and open the deck's Matchups tab, where the unclear wait."""
     receive_matchups(deck_id, *matchups)

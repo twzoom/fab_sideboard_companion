@@ -204,3 +204,19 @@ def test_unreadable_entry_offers_skip_only(
     assert not [b for b in app.main.button if b.key == "mi_create_Odd"]
     app = click_key(app, "mi_skip_Odd")
     assert heading(app) == []
+
+
+def test_an_entry_with_a_taken_plan_can_still_be_skipped(
+    sample_app: None, db: CardDatabase, matchup_block: Callable[..., FabraryMatchup]
+) -> None:
+    deck_id = sideboard_deck(db)
+    app = inbox_screen(
+        deck_id,
+        matchup_block("Bravo", *SWAP),
+        matchup_block("Bravo, Star of the Show", *SWAP),
+    )
+    heroes_of(app, "Bravo, Star of the Show").select(BRAVO).run()
+    app = click_key(app, "mi_create_Bravo")
+    assert not enabled(app, "mi_create_Bravo, Star of the Show")
+    app = click_key(app, "mi_skip_Bravo, Star of the Show")
+    assert heading(app) == []

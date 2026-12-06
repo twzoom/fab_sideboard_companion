@@ -105,7 +105,7 @@ class Inbox:
     @property
     def count(self) -> int:
         """Return how many entries wait."""
-        shown = len(self.staged.matchups) if self.staged else 0
+        shown = len(self.staged.hero_questions) if self.staged else 0
         return shown + len(self.problems)
 
 
@@ -195,11 +195,24 @@ def _intake(
         return AutoImportResult(skipped=gone, waiting=stored.waiting)
     now = [item.index for item in staged.ready if item.draft is not None]
     created = ()
+    refused: list[int] = []
     if now:
-        result = confirm_matchup_import(
-            session, database, narrow(staged, now), hero_answers={}, loadout_answers={}
-        )
-        created = result.created
+        try:
+            result = confirm_matchup_import(
+                session,
+                database,
+                narrow(staged, now),
+                hero_answers={},
+                loadout_answers={},
+            )
+        except MatchupImportError as error:
+            for index in now:
+                fabrary_inbox.put(
+                    session, deck, _entry(staged.matchups[index], str(error))
+                )
+            refused, now = now, []
+        else:
+            created = result.created
     for index in now:
         fabrary_inbox.remove(session, deck, staged.matchups[index].name)
     waiting = [
@@ -216,7 +229,10 @@ def _intake(
         SkippedName(item.name.strip(), item.heroes, item.why) for item in staged.skipped
     )
     names = (
-        *(staged.matchups[index].name.strip() for index in sorted(waiting)),
+        *(
+            staged.matchups[index].name.strip()
+            for index in sorted([*waiting, *refused])
+        ),
         *(failure.name.strip() for failure in staged.failed),
     )
     return AutoImportResult(created, (*gone, *skipped), names)

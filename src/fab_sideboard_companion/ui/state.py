@@ -227,6 +227,8 @@ FORMAT_CHOICE = "format_choice"
 COPY_CHOICE = "copy_choice"
 """The id of the saved deck the new deck copies its plan from (kept for re-stages)."""
 
+INBOX_KEYS = "inbox_keys"
+"""The widget keys written per entry name: ``{name: {key}}``."""
 INBOX_PICKS = "inbox_picks"
 """Equipment picks per Fabrary matchup entry: ``{name: {subject: CardKey}}``."""
 MATCHUP_WIDGET_PREFIX = "mi_"
@@ -574,8 +576,15 @@ def review_suggestions() -> None:
 
 
 def inbox_key(kind: str, name: str, *parts: object) -> str:
-    """Return the ``mi_`` widget key of a Fabrary matchup entry's widget."""
-    return "_".join([f"{MATCHUP_WIDGET_PREFIX}{kind}", name, *map(str, parts)])
+    """Return the ``mi_`` widget key of a Fabrary matchup entry's widget.
+
+    The key is remembered under the entry's name, so ``drop_inbox_entry`` finds
+    its widgets without matching the free-text name inside other keys.
+    """
+    key = "_".join([f"{MATCHUP_WIDGET_PREFIX}{kind}", name, *map(str, parts)])
+    known = st.session_state.setdefault(INBOX_KEYS, {})
+    known.setdefault(name, set()).add(key)
+    return key
 
 
 def inbox_picks() -> dict[str, dict[str, CardKey]]:
@@ -590,12 +599,9 @@ def inbox_picks() -> dict[str, dict[str, CardKey]]:
 def drop_inbox_entry(name: str) -> None:
     """Forget an entry's picks and widgets (it was resolved or skipped)."""
     inbox_picks().pop(name, None)
-    suffix = f"_{name}"
-    for key in [
-        k for k in st.session_state if str(k).startswith(MATCHUP_WIDGET_PREFIX)
-    ]:
-        if str(key).endswith(suffix) or f"{suffix}_" in str(key):
-            st.session_state.pop(key, None)
+    known = st.session_state.get(INBOX_KEYS, {})
+    for key in known.pop(name, ()):
+        st.session_state.pop(key, None)
 
 
 def flash(kind: Flash, message: str) -> None:

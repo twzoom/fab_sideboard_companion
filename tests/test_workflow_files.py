@@ -70,8 +70,13 @@ def test_workflow_toml_names_paths_that_exist() -> None:
 def test_workflow_toml_keeps_the_values_the_project_relies_on() -> None:
     config = tomllib.loads((CLAUDE / "workflow.toml").read_text(encoding="utf-8"))
 
-    # Review apps never open the user's database.
-    assert config["visible"]["app"][-2:] == ["--", "--test-db"]
+    # The app of the agent checks never opens the user's database or a copy.
+    app = config["visible"]["app"]
+    assert app[-2:] == ["--", "--test-db"]
+    assert "--review-db" not in app
+    # The review app (the owner's) differs from it only in that flag.
+    review_app = config["visible"].get("review_app")
+    assert review_app is None or review_app == [*app[:-1], "--review-db"]
     # The full suite, which gates `merge:auto`, must not skip the real-data tests.
     assert config["test"]["env"] == {"FAB_REQUIRE_CARD_DATA": "1"}
     assert config["default_merge"] == "auto"
@@ -82,6 +87,17 @@ def test_workflow_toml_keeps_the_values_the_project_relies_on() -> None:
         "scripts/copy_card_data.py" in command
         for command in config["worktree"]["setup"]
     )
+
+
+def test_agent_instructions_never_use_the_review_app() -> None:
+    """The review app may show the owner's data: agents start a test database."""
+    workflow = (CLAUDE / "workflow.md").read_text(encoding="utf-8")
+    agent_check = workflow.split("## Agent check")[1].split("\n## ")[0]
+    ui_check = (ROOT / "docs" / "ui_check.md").read_text(encoding="utf-8")
+    lines = [*agent_check.splitlines(), *ui_check.splitlines()]
+    mentions = [line for line in lines if "pr-flow review" in line]
+    assert mentions
+    assert all("never" in line or "owner's" in line for line in mentions)
 
 
 def test_workflow_md_has_the_sections_the_plugin_reads() -> None:

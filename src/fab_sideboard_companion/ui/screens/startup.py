@@ -15,15 +15,30 @@ _TITLE = "FaB Sideboard Companion"
 TEST_DB_BANNER = "Test database: emptied every time the app starts."
 
 
-def draw_test_db_banner(path: Path | None) -> None:
+COPY_DB_BANNER = "Copy of your database: changes are thrown away when the app stops."
+"""Not ``TEST_DB_BANNER``: the screenshot script refuses an app that shows this."""
+
+
+def draw_test_db_banner(path: Path | None, note: str | None = None) -> None:
     """Show, on every page, that the app runs on a throwaway test database.
 
-    ``path`` is ``None`` when the test database couldn't be made.
+    ``path`` is ``None`` when the test database couldn't be made; ``note`` says
+    why a review app has an empty database instead of a copy.
     """
     where = "" if path is None else f" File: {plain(str(path))}"
+    why = "" if note is None else f" {plain(note)}"
     st.warning(
-        f"**{TEST_DB_BANNER}** Nothing here touches your deck library.{where}",
+        f"**{TEST_DB_BANNER}** Nothing here touches your deck library.{why}{where}",
         icon=":material/science:",
+    )
+
+
+def draw_copy_db_banner(path: Path) -> None:
+    """Show, on every page, that the review app runs on a copy of the owner's data."""
+    st.warning(
+        f"**{COPY_DB_BANNER}** Your own database is not changed. "
+        f"File: {plain(str(path))}",
+        icon=":material/content_copy:",
     )
 
 

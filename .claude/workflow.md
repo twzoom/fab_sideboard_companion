@@ -33,12 +33,16 @@ Due paths (`[visible] paths` of `workflow.toml`): the package's `ui/` and `pdf/`
 and `domain/icon_art/`. A change to what is printed is a visible change.
 
 - App: the step file (format: `docs/ui_check.md`) fills the app's test database with `import_fixture`, then the
-  matchups, rules or tags the screen needs. `pr-flow check` starts the app on a fresh test database; the review link
-  of a `merge:manual` PR and of `pr-flow review <n>` shows a fresh test database too.
+  matchups, rules or tags the screen needs. `pr-flow check` starts the app on a fresh test database. The review app
+  (`pr-flow review <n>`, the review link of a `merge:manual` PR) is the owner's: it shows a copy of the owner's
+  database unless the branch changes database code (`DATABASE_CODE_PATHS` of `ui/review_db.py`). Agents never use
+  it and never read what it shows.
 - PDF: `uv --directory <worktree> run --extra pdf python scripts/render_sample_pdfs.py --out <scratchpad dir>`, then
   Read the PDFs. The sample has default settings only: for a change that shows only with other settings (page size,
-  columns, field toggles, needs-attention), export from the review app (`pr-flow review <n>`) with them, read that
-  PDF and end with `pr-flow stop <n>`. For `checked`, the sha is the worktree HEAD the PDF was rendered at.
+  columns, field toggles, needs-attention), start the app by hand on a test database (`uv --directory <worktree>
+  run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db`, never `pr-flow review`), fill it
+  like the App check, export with them and read that PDF; stop the app afterwards. For `checked`, the sha is the
+  worktree HEAD the PDF was rendered at.
 - Browser not installed: relabel and report `uv run python scripts/ui_screenshots.py install`; don't download it
   yourself.
 

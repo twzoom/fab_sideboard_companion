@@ -53,9 +53,7 @@ FIXTURES_SUBDIR = Path("tests", "fixtures", "fabrary")
 
 TEST_DB_BANNER = "Test database: emptied every time the app starts."
 """The app's own text (``ui/screens/startup.py``); a test keeps them equal."""
-NOT_A_TEST_APP_REASON = (
-    "not an app on a test database (start it with pr-flow review <n> or `-- --test-db`)"
-)
+NOT_A_TEST_APP_REASON = "not an app on a test database (use pr-flow check <n>, or start it with `-- --test-db`)"
 NOT_A_TEST_APP = f"{NOT_A_TEST_APP_REASON}; nothing was done"
 """The refusal of the first load; a later one names its step instead."""
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
@@ -401,7 +399,7 @@ def url_from_record(root: Path, number: int) -> str:
     except (OSError, ValidationError) as error:
         msg = (
             f"no usable review app record {record}; "
-            f"start it with pr-flow review {number}"
+            f"use pr-flow check {number}, or start the app with `-- --test-db`"
         )
         raise UsageError(msg) from error
     return f"http://127.0.0.1:{port}"

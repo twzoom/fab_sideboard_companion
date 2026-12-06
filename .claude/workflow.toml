@@ -23,7 +23,9 @@
 #   app      the review app, run from the main checkout as `uv run --directory {worktree} <app>`;
 #            placeholders {worktree} and {port}. Its words before the first placeholder, followed by a path in
 #            the worktree, also find the app's leftover processes when a worktree is removed. Without it,
-#            `review` and `check` fail.
+#            `review` and `check` fail. `check` and the agent checks always use it: a test database.
+#   review_app  the app `review` and the review link of a `merge:manual` PR start (default: `app`); same placeholders.
+#            Here it is `app` with `--review-db`: a copy of the owner's database, so agents never use `review`.
 #   screenshots  the screenshot script for `pr-flow check`, run as
 #            `uv run python <script> run --issue N --steps FILE --out DIR` in the worktree (in the main checkout
 #            when the branch does not have it yet); it finds the app's port in `.claude/apps/<N>.json` and saves
@@ -102,5 +104,13 @@ app = [
     "--server.headless", "true",
     "--browser.gatherUsageStats", "false",
     "--", "--test-db",
+]
+review_app = [
+    "streamlit", "run", "{worktree}/src/fab_sideboard_companion/ui/app.py",
+    "--server.port", "{port}",
+    "--server.address", "127.0.0.1",
+    "--server.headless", "true",
+    "--browser.gatherUsageStats", "false",
+    "--", "--review-db",
 ]
 screenshots = "scripts/ui_screenshots.py"

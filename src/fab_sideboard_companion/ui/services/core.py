@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import streamlit as st
@@ -35,6 +36,7 @@ from fab_sideboard_companion.store.db import (
 from fab_sideboard_companion.ui import (
     card_update_views,
     nickname_views,
+    review_db,
 )
 from fab_sideboard_companion.ui.fetch_runner import (
     FETCH_SCRIPT,
@@ -44,8 +46,6 @@ from fab_sideboard_companion.ui.fetch_runner import (
 from fab_sideboard_companion.ui.options import AppOptions, parse_args
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from sqlalchemy import Engine
     from sqlmodel import Session
 
@@ -91,17 +91,29 @@ def app_options() -> AppOptions:
     return parse_args(sys.argv[1:])
 
 
-def test_db_path() -> Path | None:
-    """Return the test database file when the app runs with ``--test-db``.
+def test_db_choice() -> review_db.Choice | None:
+    """Return the throwaway database of ``--test-db`` or ``--review-db``, or ``None``.
 
-    Made once per process (``store.throwaway_db``: its state survives
-    Streamlit re-importing the app's modules after a source change).
+    Made once per process (``store.throwaway_db`` and ``ui.review_db``: their
+    state survives Streamlit re-importing the app's modules). ``--review-db``
+    is a copy of the owner's database or, with a note why, an empty test one.
 
     Raises:
         OSError: the temp folder can't be written.
 
     """
-    return throwaway_db.database_file() if app_options().test_db else None
+    options = app_options()
+    if options.review_db:
+        return review_db.review_choice(Path(__file__).resolve().parent)
+    if options.test_db:
+        return review_db.Choice(review_db.TEST, throwaway_db.database_file())
+    return None
+
+
+def test_db_path() -> Path | None:
+    """Return the throwaway database file (see ``test_db_choice``), if any."""
+    choice = test_db_choice()
+    return None if choice is None else choice.path
 
 
 def db_path() -> Path:

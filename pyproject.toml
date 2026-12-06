@@ -116,6 +116,12 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 "src/fab_sideboard_companion/ui/fetch_runner.py" = [
     "S603", # runs this Python's fetch script with a fixed argument list
 ]
+"src/fab_sideboard_companion/ui/review_db.py" = [
+    "S603", # runs git (resolved with shutil.which) with fixed argument lists
+]
+"tests/ui/test_review_db.py" = [
+    "S603", # runs git with fixed argument lists in temp repositories
+]
 "src/fab_sideboard_companion/pdf/render.py" = [
     "PLC0415", # WeasyPrint is imported only after configure_weasyprint() ran
 ]

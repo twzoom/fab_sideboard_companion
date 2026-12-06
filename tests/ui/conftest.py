@@ -1,6 +1,8 @@
 """Fixtures for the UI tests: the services on the sample card data."""
 
 import sys
+import threading
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -22,7 +24,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
 )
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_engine
-from fab_sideboard_companion.ui import services
+from fab_sideboard_companion.ui import review_db, services
 from tests.factories import (
     clean_card_db,
     clean_decklist,
@@ -33,7 +35,6 @@ from tests.ui.app_helpers import use_cards
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from types import SimpleNamespace
     from typing import Literal
 
     from sqlalchemy import Engine
@@ -46,13 +47,15 @@ SAMPLE_VERSION = "sample-1"
 def _app_argv(
     monkeypatch: pytest.MonkeyPatch, throwaway_state: SimpleNamespace
 ) -> None:
-    """Give the app no script arguments, and fresh ``--test-db`` state.
+    """Give the app no script arguments, and fresh ``--test-db`` and ``--review-db`` state.
 
     In tests ``sys.argv`` is pytest's own (the app would refuse it as unknown
     arguments). Any test database goes in this test's tmp folder, and no real
     ``atexit`` handler is registered (``throwaway_state``).
     """
     monkeypatch.setattr(sys, "argv", ["app.py"])
+    fresh = SimpleNamespace(guard=threading.Lock(), choice=None)
+    monkeypatch.setitem(vars(sys), review_db.STATE_NAME, fresh)  # no review choice
 
 
 @pytest.fixture

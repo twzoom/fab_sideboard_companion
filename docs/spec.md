@@ -14,7 +14,7 @@ takes minutes to absorb, not an evening of fixing broken plans.
   sealed are out.
 * Per-matchup card swaps, turn-order choice (go first, go second or no preference), and free-form notes.
 * Import from Fabrary's exports: the card list txt, the decklist registration pdf, or both. Either one carries the decklist; the PDF also
-  carries the existing Fabrary matchups for a one-time import.
+  carries the existing Fabrary matchups, which import by themselves.
 * A single user for now; sharing is a possible later step.
 
 **Out of scope**
@@ -243,10 +243,10 @@ this page shows.
    once, without a review, and opens on its Deck tab with a dismissible "About this import" box (the split line, split
    notes, import warnings, what a copied plan brought, the import log). With a PDF, the tool infers main vs sideboard
    from its matchups (a card a matchup adds was in the sideboard; one that is only cut was in main; the matchup sizes
-   cross-check the result). Without a PDF everything starts in main. A new deck's PDF split mode is *keep*. Then it
-   offers the one-time matchup import (see below). Declining isn't final: the import stays available in deck settings
-   (with a PDF), and a later run only fills heroes that don't have a matchup yet. A new deck whose default loadout
-   needs a pick is saved without it; you pick on the Deck tab, and matchups (the import offer too) wait for that.
+   cross-check the result). Without a PDF everything starts in main. A new deck's PDF split mode is *keep*. Its PDF's
+   matchups import at once (see Matchup import from Fabrary below). A new deck whose default loadout
+   needs a pick is saved without it; you pick on the Deck tab, and the matchups wait for that and import when the pick
+   is saved.
 2. **Later syncs.** Re-paste the card list txt or drop a new decklist registration pdf on the Import Deck page and
    import it. The sync goes to the deck with the same Fabrary link; otherwise you choose (see Import target). It has a
    one-page review: deck fact changes, the split choice when needed, decklist changes, things to check, the import
@@ -258,8 +258,10 @@ this page shows.
    It also asks when the preselected split changes nothing but the other would. A PDF with no matchup pages keeps your
    saved split, and the review says so. Nothing is saved until you confirm (see Change handling); the approved
    decklist then becomes a new deck version. A sync that leaves a default-loadout slot open is not held up: it is
-   stored as "Review pending" until you pick on the Deck tab. Matchups are never re-imported: a re-dropped PDF's
-   matchups serve only the split inference.
+   stored as "Review pending" until you pick on the Deck tab. The PDF's matchups import after the sync when the PDF
+   split mode it saves is *Infer* (the review's pick, else the stored one): only missing ones are added, existing
+   matchups are never changed or deleted, and names you skipped stay skipped. While the sync is a pending review they
+   wait and import when you apply it; a discarded review imports nothing. A sync in *Keep* mode imports no matchups.
 3. **Editing a saved deck.** The Deck tab's default loadout and "Main and sideboard" are always editable. "Save" and
    "Cancel" appear after the first change, below the split editor so that nothing moves when they appear; undoing it
    or leaving the page drops it. Save works like a sync (a new version; matchups that change are reviewed first; a
@@ -269,7 +271,7 @@ this page shows.
    pending review is stored per deck and survives restarts; a card-database update re-stages it against the new card
    data.
 
-**One-time matchup import from Fabrary (decklist registration pdf)**
+**Matchup import from Fabrary (decklist registration pdf)**
 
 * Each Fabrary matchup's added and removed cards become concrete swap rules; equipment and weapon lines change the
   matchup's equipment pool (main equipment plus or minus those lines), not what is worn: the matchup wears that pool's
@@ -277,16 +279,25 @@ this page shows.
   the pool holds several items for one slot, the item the matchup added is worn first; otherwise the default loadout's
   choice if it is still in the pool; if that still leaves a choice, you are asked once per matchup. A zone is left empty
   only when no pool item fits it.
+* **Automatic and waiting.** A matchup whose name maps to one hero (and has no open equipment question) is created
+  at once. Every other one (an unclear name, several candidates, a name two names reach, an equipment question, or a
+  matchup that can't be read) is stored with the deck and listed in **Needs your input** at the top of the Matchups
+  tab, where each entry is created (pick heroes or a class or tag target and the plan, answer the equipment
+  question) or skipped on its own. Entries survive leaving the page and restarting, and are never created
+  automatically later, even when their name would now map to one hero; a plan the deck already has disables Create
+  for it. A newer PDF's matchup of the same name replaces the entry's data; an entry stays when a later PDF lacks its
+  name. A matchup that can't be read (a card gone from the card data, a line that is neither a deck card nor
+  equipment) offers Skip only. The result says what was imported, skipped and left waiting.
 * Fabrary matchup names are free text: a hero, a class, an archetype ("Aggro", "Fatigue") or a custom name. A name that
   is a hero's full name, or a moniker (the text before the comma) or first word ("Zyggy") only one hero legal in the
-  format has, maps to that hero. Anything else is shown
-  to you: pick one or more heroes and a plan for it (each hero gets that plan with the same rules), or skip it. Names
+  format has, maps to that hero. Anything else waits
+  for you: pick one or more heroes and a plan for it (each hero gets that plan with the same rules), or skip it. Names
   reaching one hero (e.g. "Cindra First" and "Cindra 2nd") are all shown. A name starting with several heroes (full or
   short names joined by "and", "&", ",", "/" or "+", e.g. "Fai and Cindra, Draconic") preselects them all, and the
   words left over are one custom variant each of them gets. A hero is left out, and named on the page with the reason,
   when its short name is shared by several legal heroes, it isn't legal in the format, or the deck or a directly mapped
-  name already fills its suggested plan; two names to be confirmed may preselect the same plan, which is warned about
-  and blocks the import until one drops it. The plan is prefilled from the rest of the
+  name already fills its suggested plan; two entries may preselect the same plan, which is warned about; the first created
+  takes it and Create is disabled for the other. The plan is prefilled from the rest of the
   name ("first", "2nd", "going first" and the like give the built-in plans, other words a custom variant) and can be
   changed; two names can't take one plan.
 * Notes go into the matchup's notes.
@@ -298,9 +309,10 @@ this page shows.
   the deck (a card no longer in the decklist, more copies cut than main has, more added than the sideboard has) is
   imported as far as possible: those lines are left out or reduced, and the matchup carries a Warning for each, to
   review and acknowledge.
-* Each imported matchup remembers the Fabrary name it came from. Running the import again skips every Fabrary
-  matchup whose name was imported before (also names you resolved by hand) and every hero name that maps to a hero
-  with a plain matchup; it never overwrites a matchup.
+* Each imported matchup remembers the Fabrary name it came from. A later import skips every Fabrary
+  matchup whose name a stored matchup came from (also names you resolved by hand), every name you skipped (for
+  good: there is no undo) and every hero name that maps to a hero with a plain matchup; it never overwrites a matchup.
+  A matchup you deleted after its import returns with the next sync whose PDF has its name.
 * Rule suggestions run after the import, so repeated patterns can become general rules. When there are any, the deck
   page says so and offers to review them; imported plans stay as concrete swaps until you apply one.
 
@@ -329,7 +341,7 @@ hero rules with their order (new ids), matchups (every plan: note, turn order, f
 only between decks of one format), acknowledged rule pairs and the turn-order default. It does not copy the decklist,
 names, link, loadout choice, import warnings, matchup Fabrary names or warning acknowledgments (some name rule ids), so
 those warnings show again. Rules naming cards the new deck lacks are kept and show Errors; nothing is deleted. A decklist
-registration pdf's matchups imported afterwards fill only the heroes the copy lacks.
+registration pdf's matchups imported with it fill only the heroes the copy lacks.
 
 **Deck page (owner decisions).** The deck page shows three display counts under the Fabrary link, each with its
 breakdown as a caption: **Decklist** (the total, no "of at most N"); **Main Cards** = main-deck cards plus main-deck
@@ -771,7 +783,7 @@ fabrary.net. Getting around that would mean impersonating the website, so v1 rea
 
 * **Card list txt:** deck name, format, hero, the decklist (main and sideboard merged) and the deck link.
 * **Decklist registration pdf:** the hero, the decklist (merged too) and every matchup's changes relative to the default, turn order,
-  match-deck size and notes; no deck name, format or link. Used for the one-time matchup import and to infer main vs
+  match-deck size and notes; no deck name, format or link. Used for the matchup import and to infer main vs
   sideboard. Either export alone is enough for an import or a sync.
 
 **Risks and mitigations**
@@ -801,7 +813,7 @@ review arrives in M5.
 | Milestone          | Includes                                                                                                                                                                                                                                                          | Usable result                                                             |
 |--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
 | M1 Foundations     | Pinned card database, Fabrary deck import from the card list txt, the decklist registration pdf or both (main/sideboard inferred from the decklist registration pdf), deck store with migrations, CC decklist validation                                          | Decks load and validate                                                   |
-| M2 Matchups        | All rule types, tags and rankings, core lock, resolution, flags with acknowledge, turn order, statuses, one-time Fabrary matchup import (decklist registration pdf) as concrete swaps                                                                             | Plans can be built and checked in the UI                                  |
+| M2 Matchups        | All rule types, tags and rankings, core lock, resolution, flags with acknowledge, turn order, statuses, Fabrary matchup import (decklist registration pdf) as concrete swaps                                                                             | Plans can be built and checked in the UI                                  |
 | M3 PDF             | Full-notes and compact versions, shrink-to-fit                                                                                                                                                                                                                    | First tournament use                                                      |
 | M4 Silver Age      | SAGE and Living Legend format rules, copy limits and legality checks (an illegal hero's matchup is flagged)                                                                                                                                                       | SAGE and LL decks supported; archiving and season sit-outs arrived with M5 (#33) |
 | M5 Change handling | Outcome-based review for syncs with Apply and Ignore, breaks and fixes, new-hero suggestions, automatic archiving for Living Legend, bans and SAGE season sit-outs, forked decks                                                                                  | Deck edits and meta shifts are cheap                                      |

@@ -1,12 +1,12 @@
-"""One-time matchup import from Fabrary: stage, answer the questions, confirm.
+"""Matchup import from Fabrary: stage, answer the questions, confirm.
 
-The flow: ``parse_exports`` with a decklist registration pdf ->
-``stage_matchup_import`` (saves nothing) -> the user answers the hero
-questions (pick one or more heroes, or skip) and the loadout questions ->
-``confirm_matchup_import`` writes the matchups and their hero-specific rules
-in the caller's transaction (never commits).
+The flow: a decklist registration pdf's matchups -> ``stage_matchups``
+(saves nothing; ``changes/matchup_inbox.py`` drives it automatically) -> the
+hero questions (pick one or more heroes, or skip) and the loadout questions
+are answered -> ``confirm_matchup_import`` writes the matchups and their
+hero-specific rules in the caller's transaction (never commits).
 
-Rules (spec "One-time matchup import from Fabrary", owner decisions):
+Rules (spec "Matchup import from Fabrary", owner decisions):
 
 * A matchup name maps to a hero by full name, else a unique moniker or first
   word among the heroes legal in the deck's format (``map_matchup_names``,
@@ -27,7 +27,7 @@ Rules (spec "One-time matchup import from Fabrary", owner decisions):
   prefilled by ``suggest_plan``: every hero a name lists). A built-in variant drops Fabrary's turn
   order. An imported plan holds exactly its own rule: the hero's other rules
   are off in it, and its rule is off in the hero's other plans.
-* Re-running only fills free plans: a PDF matchup whose name a stored matchup
+* A later import only fills free plans: a PDF matchup whose name a stored matchup
   came from is skipped (naming its heroes), mapped names whose hero has a
   plain matchup are skipped, and no answer may take a plan that exists.
 

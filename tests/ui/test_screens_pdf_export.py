@@ -214,12 +214,19 @@ def test_export_back_to_deck_drops_page_state(
     assert [t.value for t in app.title] == ["Gravy"]
     assert "pdf_columns" not in app.session_state
     click_key(app, "mlist_export")
+    assert app.number_input(key="pdf_columns").value == 3
 
 
 def test_export_has_one_download_button(
     monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
 ) -> None:
     fake_pdf(monkeypatch)
+
+    def built(*_args: object) -> NoReturn:
+        msg = "built before the click"
+        raise AssertionError(msg)
+
+    monkeypatch.setattr(services.pdf_export, "fit_pdf", built)
     app = open_export(export_deck(clean_db))
     (button,) = app.get("download_button")
     assert button.proto.label == "Download PDF"
@@ -241,10 +248,12 @@ def test_download_makes_the_pdf_from_the_current_settings(
     monkeypatch.setattr(services.pdf_export, "fit_pdf", fit)
     deck_id = export_deck(clean_db)
     two = services.pdf_settings().model_copy(update={"columns": 2})
-    assert pdf_export.make_pdf(deck_id, two) == b"%PDF fake"
+    services.save_pdf_settings(two)
+    assert pdf_export.make_pdf(deck_id) == b"%PDF fake"
     assert made[0][0] == two
-    four = services.pdf_settings().model_copy(update={"columns": 4})
-    pdf_export.make_pdf(deck_id, four)
+    four = two.model_copy(update={"columns": 4})
+    services.save_pdf_settings(four)
+    pdf_export.make_pdf(deck_id)
     assert made[1][0] == four
 
 
@@ -538,7 +547,5 @@ def test_export_real_pdf_download(clean_app: None, clean_db: CardDatabase) -> No
     assert not download_disabled(app)
     # Streamlit calls the button's data callable on a server thread.
     with ThreadPoolExecutor(1) as pool:
-        pdf = pool.submit(
-            pdf_export.make_pdf, deck_id, services.pdf_settings()
-        ).result()
+        pdf = pool.submit(pdf_export.make_pdf, deck_id).result()
     assert pdf.startswith(b"%PDF")

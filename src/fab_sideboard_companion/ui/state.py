@@ -461,7 +461,7 @@ def open_matchup(plan: PlanKey) -> None:
 
 
 def drop_pdf_page() -> None:
-    """Forget the export page: every ``pdf_`` widget and the made PDF."""
+    """Forget the export page: every ``pdf_`` widget."""
     for key in [k for k in st.session_state if str(k).startswith(PDF_PAGE_PREFIX)]:
         st.session_state.pop(key, None)
 

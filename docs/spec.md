@@ -706,7 +706,8 @@ matchup.
 columns (1-4), margins and the printed fields under "Layout". Settings are saved, with "Reset to defaults". "Match deck
 statistics" picks the deck's statistic tags and their order (saved at once; "Reset to defaults" leaves them). Pitch
 display and "Print NEEDS ATTENTION on the PDF" are app settings (in the sidebar's Settings), not part of the layout.
-Export is download only: one "Download PDF" button makes the PDF from the saved settings at the click and downloads it. The page shows no page count or font size (owner decision).
+Export is download only: one "Download PDF" button makes the PDF from the saved settings at the click and
+downloads it. The page shows no page count or font size (owner decision).
 
 ## Tech stack \& architecture
 

@@ -5,7 +5,8 @@ at once through an ``on_change`` callback; each run rewrites the widgets' state
 from the saved settings (never ``value=``), so a refused value resets by itself.
 The download button makes the PDF when it is clicked (a callable ``data``), so
 the file always follows the saved settings; the callable runs off the script
-thread and touches no session state. The match deck statistics list belongs to
+thread and touches no session state. A failure at the click shows
+Streamlit's generic message. The match deck statistics list belongs to
 the deck, not to the layout; its changes save at once too.
 """
 
@@ -270,9 +271,12 @@ def _statistics(deck_id: int, view: export_views.StatsView) -> None:
 # --- Download ------------------------------------------------------------------------
 
 
-def make_pdf(deck_id: int, settings: PdfSettings) -> bytes:
-    """Return the PDF of the deck's matchups, made afresh at the click."""
-    return services.export_pdf(deck_id, settings).pdf
+def make_pdf(deck_id: int) -> bytes:
+    """Return the PDF of the deck's matchups, made afresh at the click.
+
+    It reads the saved settings itself, so a stale closure can't matter.
+    """
+    return services.export_pdf(deck_id, services.pdf_settings()).pdf
 
 
 def _unavailable() -> bool:
@@ -320,7 +324,7 @@ def draw(deck_id: int) -> None:
     else:
         st.caption(export_views.count_text(view))
     _left_out(view)
-    settings = _form()
+    _form()
     stats = services.stats_view(deck_id)
     if stats is not None:
         _statistics(deck_id, stats)
@@ -328,7 +332,7 @@ def draw(deck_id: int) -> None:
     with st.container(horizontal=True):
         st.download_button(
             "Download PDF",
-            data=lambda: make_pdf(deck_id, settings),
+            data=lambda: make_pdf(deck_id),
             file_name=export_views.file_name(view.deck_name),
             mime="application/pdf",
             type="primary",

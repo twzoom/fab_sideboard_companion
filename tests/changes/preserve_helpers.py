@@ -1,4 +1,4 @@
-"""Shared builders of the Preserve tests."""
+"""Shared builders of the Ignore tests."""
 
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -55,7 +55,7 @@ def applied(inputs: PreserveInputs, result: PreserveResult) -> MatchupResult:
 def target_of(
     inputs: PreserveInputs, result: PreserveResult, choices: Choices | None = None
 ) -> Configuration:
-    """Resolve the new state with every preserved cause of the matchup undone."""
+    """Resolve the new state with every ignored cause of the matchup undone."""
     wanted = _preserved(inputs.analysis, choices or {}, inputs.report)
     base = sync_tags(inputs.old.tags, inputs.old.decklist, inputs.cards)
     current = replace(inputs.new, tags=base)

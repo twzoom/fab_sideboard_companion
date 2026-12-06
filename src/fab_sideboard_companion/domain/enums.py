@@ -113,7 +113,11 @@ class PitchDisplay(StrEnum):
 
 
 class Choice(StrEnum):
-    """What a sync review does with a cause."""
+    """What a sync review does with a cause.
+
+    ``FOLLOW`` is shown as "Apply" and ``PRESERVE`` as "Ignore" (owner
+    decision); identifiers and stored values keep the older words.
+    """
 
     FOLLOW = "follow"
     PRESERVE = "preserve"

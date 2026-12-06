@@ -1,4 +1,4 @@
-"""Tests for the rules a sync breaks, their fixes and the withheld Preserve."""
+"""Tests for the rules a sync breaks, their fixes and the withheld Ignore."""
 
 from collections import Counter
 from dataclasses import replace
@@ -367,7 +367,7 @@ def test_preserve_not_offered_for_missing_copies(
 
 
 def test_preserve_not_offered_for_illegal_card(cards: CardDatabase) -> None:
-    """A banned card the sync adds to: an ordinary cause, Follow only here."""
+    """A banned card the sync adds to: an ordinary cause, Apply only here."""
     cards = changed_cards(cards, F0, banned={Format.CC: True})
     old, new = states(cards, {(MAIN, F0): 1}, before={(MAIN, F0): -1})
     analysis = analyze(old, new, cards, today=TODAY)

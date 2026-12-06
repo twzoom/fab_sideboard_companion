@@ -1,9 +1,9 @@
-"""The change review page: breaks with fixes, causes with Follow/Preserve.
+"""The change review page: breaks with fixes, causes with Apply/Ignore.
 
 Drawing only: ``review_views.ReviewView`` (built by ``services.review_view``)
 says what to show. Every click saves at once through an ``on_change`` or
 ``on_click`` callback (the choices live in the store, so the page survives a
-reload). Each run rewrites the radios' state from the view, so "Follow all"
+reload). Each run rewrites the radios' state from the view, so "Apply all"
 updates the per-matchup radios. Widget keys start with ``cr_``
 (``state.CHANGE_REVIEW_PREFIX``); ``state.drop_change_review_page()`` pops them.
 """
@@ -103,7 +103,7 @@ def _draw_row(deck_id: int, cause: CauseView, row: MatchupRow) -> None:
     with name_col:
         st.markdown(f"**{label(row.label)}**")
         text = markup.pitch_md(markup.plain(row.change), dots=state.dots_on())
-        st.caption(f"Follow: {text}", unsafe_allow_html=True)
+        st.caption(f"Apply: {text}", unsafe_allow_html=True)
     with radio_col:
         st.session_state[key] = row.chosen.value
         st.radio(
@@ -118,14 +118,14 @@ def _draw_row(deck_id: int, cause: CauseView, row: MatchupRow) -> None:
         )
         if row.follow_only:
             st.caption(
-                "Preserve is not offered: the old result needs a card the deck can't give."
+                "Ignore is not offered: the old result needs a card the deck can't give."
             )
     if row.error is not None:
         alert(
             "error",
             plain(
-                f"Preserve can't keep this matchup's old deck ({row.error}). "
-                "Switch it to Follow to apply."
+                f"Ignore can't keep this matchup's old deck ({row.error}). "
+                "Switch it to Apply to finish the review."
             ),
         )
 
@@ -135,13 +135,13 @@ def _draw_cause(deck_id: int, cause: CauseView) -> None:
     with st.expander(f"{label(cause.title)} · default {default}", expanded=True):
         follow_col, preserve_col, _ = st.columns([1, 1, 4])
         follow_col.button(
-            "Follow all",
+            "Apply all",
             key=f"cr_all_follow_{cause.ref}",
             on_click=_choose_all,
             args=(deck_id, cause.ref, Choice.FOLLOW),
         )
         preserve_col.button(
-            "Preserve all",
+            "Ignore all",
             key=f"cr_all_preserve_{cause.ref}",
             disabled=not cause.can_preserve_all,
             on_click=_choose_all,
@@ -153,16 +153,16 @@ def _draw_cause(deck_id: int, cause: CauseView) -> None:
 
 def _footer(view: ReviewView) -> None:
     st.caption(
-        f"{view.matchups} matchups change when applied: {view.preserving} keep "
-        f"their old deck (at least one cause preserved), the rest follow"
+        f"{view.matchups} matchups change when you finish: {view.preserving} keep "
+        f"their old deck (at least one cause ignored), the rest apply the changes"
     )
     apply_col, discard_col, _ = st.columns([1, 1, 4])
     if apply_col.button(
-        "Apply review",
+        "Finish review",
         key="cr_apply",
         type="primary",
         disabled=not view.can_apply,
-        help=None if view.can_apply else "Switch the matchups with an error to Follow.",
+        help=None if view.can_apply else "Switch the matchups with an error to Apply.",
     ):
         flow.apply_change_review(view.deck_id)
         st.rerun()
@@ -220,6 +220,10 @@ def draw(deck_id: int) -> None:
         for found in view.breaks:
             _draw_break(deck_id, found)
     st.subheader(f"Causes ({len(view.causes)})")
+    st.caption(
+        "**Apply** lets the deck change flow through your rules. "
+        "**Ignore** keeps the matchup as it was."
+    )
     for cause in view.causes:
         _draw_cause(deck_id, cause)
     if state.text(state.CHANGE_REVIEW_DISCARD) is not None:

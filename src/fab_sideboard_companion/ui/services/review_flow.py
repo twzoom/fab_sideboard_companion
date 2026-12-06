@@ -302,7 +302,7 @@ def apply_review(deck_id: int) -> Confirmed:
     """Approve the pending review and commit.
 
     Raises:
-        ReviewIncompleteError: a Preserve ended in an error.
+        ReviewIncompleteError: an Ignore ended in an error.
         SyncError: the review is stale, unreadable or gone.
 
     """

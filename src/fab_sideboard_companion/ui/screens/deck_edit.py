@@ -123,7 +123,7 @@ def _locked(view: DeckView) -> None:
     worn = _initial(staged)
     answer = services.loadout_answer(staged.decklist, worn, staged.kept_choice)
     loadout.draw_heading(view.hero)
-    st.info("Review pending. Apply or discard it before editing.")
+    st.info("Review pending. Finish or discard it before editing.")
     loadout.draw_rows(services.equipment_view(staged.decklist, worn), None, None)
     _split(staged, answer, disabled=True)
 

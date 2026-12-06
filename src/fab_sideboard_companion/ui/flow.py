@@ -195,7 +195,7 @@ def _pending_message(result: Confirmed) -> str:
         )
     return (
         f"Saved for review: {result.deck_name} keeps its last approved state until "
-        "you apply the review."
+        "you finish the review."
     )
 
 
@@ -277,7 +277,7 @@ def apply_change_review(deck_id: int) -> None:
         state.put(state.CHANGE_REVIEW_ERROR, str(error))
         return
     suffix = "a new version was saved" if result.version_added else "no new version"
-    state.flash(Flash.SUCCESS, f"Applied the review of {result.deck_name}: {suffix}.")
+    state.flash(Flash.SUCCESS, f"Finished the review of {result.deck_name}: {suffix}.")
     state.drop_change_review_page()
     state.open_deck(deck_id)
 

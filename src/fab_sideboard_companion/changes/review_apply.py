@@ -2,10 +2,10 @@
 
 ``apply_review`` writes in the caller's transaction and never commits. Every
 check runs before the first write: the review opens (stale and unreadable stages
-raise there) and no matchup may end in a Preserve error (``ReviewIncompleteError``;
+raise there) and no matchup may end in an Ignore error (``ReviewIncompleteError``;
 the spec keeps such a matchup in the review). It then writes, in this order: the
 sync (``confirm_sync``: version, deck facts), the synced tags, the fixed and
-dropped rules, the new Preserve rules and the matchups whose disabled set changed,
+dropped rules, the new Ignore rules and the matchups whose disabled set changed,
 and deletes the pending review with its choices.
 """
 
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 
 
 class ReviewIncompleteError(SyncError):
-    """A matchup's Preserve ended in an error: it stays in the review."""
+    """A matchup's Ignore ended in an error: it stays in the review."""
 
 
 def _write_rules(session: Session, deck: Deck, review: Review) -> None:
@@ -48,7 +48,7 @@ def _write_rules(session: Session, deck: Deck, review: Review) -> None:
 
 
 def _write_matchups(session: Session, deck: Deck, review: Review) -> None:
-    """Switch off in each preserved matchup what its Preserve switched off.
+    """Switch off in each matchup what its Ignore switched off.
 
     Added to the stored sets, which already hold what ``_write_rules`` switched
     off (a frozen rule is on in its own matchup only).
@@ -71,7 +71,7 @@ def apply_review(
     """Approve the deck's pending review; flush, never commit.
 
     Raises:
-        ReviewIncompleteError: a matchup's Preserve ended in an error.
+        ReviewIncompleteError: a matchup's Ignore ended in an error.
         NoPendingReviewError, PendingUnreadableError, StaleSyncError: see
             ``open_review``.
 
@@ -79,7 +79,7 @@ def apply_review(
     review = open_review(session, database, deck_id, today=today)
     stuck = [str(r.plan) for r in review.preserved if r.error is not None]
     if stuck:
-        msg = f"Preserve could not keep the result in: {', '.join(stuck)}"
+        msg = f"Ignore could not keep the result in: {', '.join(stuck)}"
         raise ReviewIncompleteError(msg)
     deck = load_deck(session, deck_id, "deck")
     result = confirm_sync(

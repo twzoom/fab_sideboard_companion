@@ -137,7 +137,7 @@ def test_apply_writes_the_version_and_the_preserve_rule(
     deck = repo.get_deck(session, deck_id)
     assert pending.load_pending(session, deck) is None
     assert pending.load_choices(session, deck) == {}
-    # Preserve froze the old deck: the matchup resolves as before the sync.
+    # Ignore froze the old deck: the matchup resolves as before the sync.
     assert match_deck(session, db, deck_id).resolved.config == before.resolved.config
     assert plans.list_rules(session, deck)  # the frozen hero rule
 
@@ -506,7 +506,7 @@ def test_preserve_two_plans_of_one_hero(session: Session, db: CardDatabase) -> N
     stored = {m.key: m for m in plans.list_matchups(session, deck)}
     rules = plans.list_hero_rules(session, deck, OPPONENT)
     assert rules
-    # Each preserved rule is on for exactly one plan, none for the third.
+    # Each frozen rule is on for exactly one plan, none for the third.
     for rule in rules:
         assert sum(m.is_enabled(rule) for m in stored.values()) == 1
         assert not stored[THIRD].is_enabled(rule)

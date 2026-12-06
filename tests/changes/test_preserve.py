@@ -1,4 +1,4 @@
-"""Tests for Preserve: target, freezing and the loop."""
+"""Tests for Ignore: target, freezing and the loop."""
 
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -139,7 +139,7 @@ def test_tag_rule_frozen_to_picks(cards: CardDatabase) -> None:
     result = results[AURORA]
     assert_reached(inputs, result)
     assert tag_rule.id in result.disabled
-    # The preserved sideboard change (no Outsider) also differs for this rule.
+    # The ignored sideboard change (no Outsider) also differs for this rule.
     assert other.id in result.disabled
     assert all(isinstance(a, AddCut) for frozen in result.rules for a in frozen.actions)
     assert target_of(inputs, result).match_deck[F0] == 2
@@ -211,7 +211,7 @@ def test_loadout_cause_is_frozen_with_loadout_actions(cards: CardDatabase) -> No
 
 def test_no_progress_errors(cards: CardDatabase) -> None:
     # The old deck kept a copy in the sideboard; the sync moves it into main
-    # and Preserve would have to cut it, which a core card never allows.
+    # and Ignore would have to cut it, which a core card never allows.
     tags = DeckTags(core=frozenset({F0})).add_opponent_tag(AURORA, "aggro")
     inputs = setup(
         cards,
@@ -238,7 +238,7 @@ def test_choices(cards: CardDatabase) -> None:
     rules = (rule(1, "aggro", swap((F0,), (OUTSIDER,))),)
     inputs = setup(cards, {(SIDE, OUTSIDER): -1}, *rules, before={(SIDE, OUTSIDER): 1})
     cut = next(e.cause for e in inputs.analysis.causes if e.matchups)
-    # Preserve isn't offered: the old result needs the cut card.
+    # Ignore isn't offered: the old result needs the cut card.
     assert preserve(inputs, {}) == ()
     with pytest.raises(ValueError, match="not offered"):
         preserve(inputs, {(cut, PlanKey(AURORA)): Choice.PRESERVE})

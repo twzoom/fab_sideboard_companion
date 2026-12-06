@@ -5,9 +5,12 @@ git runs in temp repositories whose ``origin/main`` is a local ref.
 """
 
 import hashlib
+import importlib
+import os
 import shutil
 import sqlite3
 import subprocess
+import time
 from contextlib import closing
 from typing import TYPE_CHECKING
 
@@ -138,7 +141,7 @@ def test_copy_has_the_source_content_and_leaves_it_alone(
     review_db.copy_database(owner_db, target)  # the path holds a space
     assert _markers(target) == ["owner"]
     assert _digest(owner_db) == before
-    assert not list(tmp_path.glob("*.copying"))
+    assert not list(tmp_path.glob("*-journal"))
 
 
 def test_failed_copy_leaves_no_file(tmp_path: Path) -> None:
@@ -147,7 +150,7 @@ def test_failed_copy_leaves_no_file(tmp_path: Path) -> None:
     with pytest.raises(sqlite3.Error):
         review_db.copy_database(broken, tmp_path / "copy.db")
     assert not (tmp_path / "copy.db").exists()
-    assert not (tmp_path / "copy.db.copying").exists()
+    assert not (tmp_path / "copy.db-journal").exists()
 
 
 # --- review_choice --------------------------------------------------------------
@@ -170,6 +173,30 @@ def test_choice_is_made_once(repo: Path, owner_db: Path) -> None:
     owner_db.unlink()
     assert review_db.review_choice(repo, owner_db) == first
     assert _markers(first.path) == ["owner"]
+
+
+def test_choice_survives_a_reimport(repo: Path, owner_db: Path) -> None:
+    """Streamlit evicts changed modules: no second copy, no second git run."""
+    first = review_db.review_choice(repo, owner_db)
+    (repo / STORE / "db.py").write_text("x = 2\n")
+    owner_db.unlink()
+    again = importlib.reload(review_db)
+    second = again.review_choice(repo, owner_db)  # a new class: compare fields
+    assert (second.kind, second.path, second.note) == (
+        first.kind,
+        first.path,
+        first.note,
+    )
+
+
+def test_a_folder_killed_during_the_copy_is_cleaned_up(tmp_path: Path) -> None:
+    folder = tmp_path / f"{throwaway_db.PREFIX}x"
+    folder.mkdir()
+    (folder / throwaway_db.LOCK_NAME).write_bytes(b"")
+    (folder / f"{throwaway_db.DB_NAME}-journal").write_bytes(b"partial")
+    old = time.time() - 2 * throwaway_db.GRACE_SECONDS
+    os.utime(folder, (old, old))
+    assert throwaway_db.remove_leftovers(tmp_path) == [folder]
 
 
 @pytest.mark.parametrize("case", ["code", "missing", "git", "broken"])

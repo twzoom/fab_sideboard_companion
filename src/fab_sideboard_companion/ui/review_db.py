@@ -106,7 +106,9 @@ def copy_database(source: Path, target: Path) -> None:
         OSError: the target can't be written.
 
     """
-    temp = target.with_name(target.name + ".copying")
+    # A name the throwaway cleanup knows (``throwaway_db``), so a run killed during
+    # the copy leaves a folder it can remove.
+    temp = target.with_name(target.name + "-journal")
     temp.unlink(missing_ok=True)
     try:
         origin = sqlite3.connect(f"{source.resolve().as_uri()}?mode=ro", uri=True)

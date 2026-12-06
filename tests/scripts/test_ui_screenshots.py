@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from fab_sideboard_companion.ui.screens.startup import TEST_DB_BANNER
+from fab_sideboard_companion.ui.screens.startup import COPY_DB_BANNER, TEST_DB_BANNER
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Sequence
@@ -428,7 +428,7 @@ def test_url_missing_record(tmp_path: Path, content: str | None) -> None:
         apps = tmp_path / ".claude" / "apps"
         apps.mkdir(parents=True)
         (apps / "7.json").write_text(content, encoding="utf-8")
-    with pytest.raises(ui_screenshots.UsageError, match="pr-flow review 7"):
+    with pytest.raises(ui_screenshots.UsageError, match="pr-flow check 7"):
         ui_screenshots.url_from_record(tmp_path, 7)
 
 
@@ -457,6 +457,13 @@ def test_url_refuses_other_hosts() -> None:
 
 def test_banner_text_matches_app() -> None:
     assert ui_screenshots.TEST_DB_BANNER == TEST_DB_BANNER
+
+
+def test_the_copy_banner_is_refused_and_the_fallback_banner_accepted() -> None:
+    """The review app's copy of the owner's data is never screenshotted."""
+    assert ui_screenshots.TEST_DB_BANNER not in COPY_DB_BANNER
+    fallback = f"**{TEST_DB_BANNER}** Your database was not used: x. File: y"
+    assert ui_screenshots.TEST_DB_BANNER in fallback
 
 
 def test_st_key_class_sanitizes() -> None:

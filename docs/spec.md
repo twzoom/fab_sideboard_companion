@@ -262,8 +262,9 @@ this page shows.
    matchups serve only the split inference.
 3. **Editing a saved deck.** The Deck tab's default loadout and "Main and sideboard" are always editable. "Save" and
    "Cancel" appear after the first change, below the split editor so that nothing moves when they appear; undoing it
-   or leaving the page drops it. Save works like a sync (a new version; matchups that change are reviewed first; a Save that only moves a Modular card to another slot needs no
-   review, though it can reopen an acknowledged empty-slot warning); moving a card sets the PDF split mode to *keep*.
+   or leaving the page drops it. Save works like a sync (a new version; matchups that change are reviewed first; a
+   Save that only moves a Modular card to another slot needs no review, though it can reopen an acknowledged
+   empty-slot warning); moving a card sets the PDF split mode to *keep*.
    Cards that left the card data are listed and dropped by Save. Editing is disabled while a review is pending. A
    pending review is stored per deck and survives restarts; a card-database update re-stages it against the new card
    data.

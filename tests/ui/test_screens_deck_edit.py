@@ -87,6 +87,10 @@ def test_discarded_pick_leaves_no_state(
 ) -> None:
     app, deck_id = pending_pick_app(text_export)
     app = wear(app, "Hands", "Parry Blade")
+    keys = [b.key or "" for b in app.main.button]
+    last_editor = max(i for i, k in enumerate(keys) if k.startswith(("eq__", "split_")))
+    assert keys.index("cr_pick_save") > last_editor
+    assert keys.index("cr_pick_discard") > last_editor
     app = click_key(app, "cr_pick_discard")
     app = click_key(app, "cr_discard_yes")
     assert not services.deck_view(deck_id).review_pending

@@ -19,8 +19,10 @@ import re
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.cards.keywords import (
+    KeywordWay,
     essence_supertypes,
     is_specialization,
+    keyword_ways,
     parse_keywords,
 )
 from fab_sideboard_companion.cards.legality import CardFacts, combine, decide
@@ -192,6 +194,12 @@ def map_hybrid(name: str, typebox: str) -> tuple[frozenset[str], ...]:
     return sides
 
 
+def _with_way(
+    ways: dict[str, frozenset[KeywordWay]], way: KeywordWay
+) -> frozenset[str]:
+    return frozenset(keyword for keyword, found in ways.items() if way in found)
+
+
 def map_essence(keywords: Iterable[str]) -> frozenset[str]:
     """Return the supertypes a hero's Essence keyword(s) grant (CR 8.3.16)."""
     granted: set[str] = set()
@@ -274,6 +282,8 @@ def map_face(
     if key.name.startswith(PLACEHOLDER_PREFIX):
         types |= {PLACEHOLDER_TYPE}
     keywords = parse_keywords(face.textbox)
+    # A bold run across a paragraph break could differ: keep only keywords.
+    ways = {k: w for k, w in keyword_ways(face.textbox).items() if k in keywords}
     zones = [zone for slug, zone in _EQUIP_ZONES.items() if slug in types]
     hands = [hand for slug, hand in _HAND_USES.items() if slug in types]
     return Card(
@@ -283,6 +293,11 @@ def map_face(
         defense=map_stat(face.defense),
         types=types,
         keywords=keywords,
+        unconditional_keywords=_with_way(ways, KeywordWay.UNCONDITIONAL),
+        conditional_keywords=_with_way(ways, KeywordWay.CONDITIONAL),
+        reference_keywords=frozenset(
+            k for k, found in ways.items() if found == {KeywordWay.REFERENCE}
+        ),
         classes=types & CLASSES,
         talents=types & TALENTS,
         hybrid_supertypes=map_hybrid(key.name, face.typebox),

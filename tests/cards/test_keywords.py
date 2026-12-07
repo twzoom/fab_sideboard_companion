@@ -9,10 +9,13 @@ from fab_sideboard_companion.cards.keywords import (
     KEYWORDS,
     NON_KEYWORDS,
     NUMBERED_KEYWORDS,
+    KeywordWay,
     bold_terms,
     essence_supertypes,
     is_keyword,
+    keyword_ways,
     parse_keywords,
+    unknown_keyword_phrases,
     unknown_terms,
 )
 from fab_sideboard_companion.cards.review import UnreviewedTerms
@@ -146,3 +149,118 @@ def test_real_bold_terms_are_all_decided(
             for term in unknown_terms(face.textbox):
                 unknown.setdefault(term, face.name)
     warn_unreviewed(UnreviewedTerms(keywords={k: (v,) for k, v in unknown.items()}))
+
+
+UNCONDITIONAL = frozenset({KeywordWay.UNCONDITIONAL})
+CONDITIONAL = frozenset({KeywordWay.CONDITIONAL})
+REFERENCE = frozenset({KeywordWay.REFERENCE})
+BOTH = UNCONDITIONAL | CONDITIONAL
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "**Go again**",
+        "**Legendary** **Go again**",
+        "When this hits, draw a card.{br}**Go again**",
+        # Abyssal Bite: its own sentence after an effect
+        "This gets +1{p}. **Go again**",
+        "**Surge** - If this deals more than 4 damage, draw a card.",
+        "**Go again** _(When this resolves, gain an action point.)_",
+    ],
+)
+def test_keyword_ways_unconditional(text: str) -> None:
+    ways = keyword_ways(text)
+    keyword = next(iter(ways))
+    assert ways[keyword] == UNCONDITIONAL
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "If this was played from arsenal, it gets **go again**.",
+        "When this attacks, it gets **go again**.",
+        "Your next attack this turn gets **go again**.",
+        "When this hits, **go again**.",
+        # Aether Ironweave: an activated ability's own sentence
+        "**Action** -- Destroy this: Draw a card. **Go again**",
+        "**Instant** -- {r}, destroy this: **Go again**",
+    ],
+)
+def test_keyword_ways_conditional(text: str) -> None:
+    assert keyword_ways(text) == {"go-again": CONDITIONAL}
+
+
+def test_keyword_ways_both() -> None:
+    # Channel Thunder Steppe
+    text = (
+        "**Go again**{br}Whenever you play an action card, you may pay {r}. "
+        "If you do, it gets **go again**."
+    )
+    assert keyword_ways(text) == {"go-again": BOTH}
+
+
+def test_keyword_ways_joined_keywords_share_a_way() -> None:
+    text = "Your next attack this turn has **go again** and **piercing 1**."
+    assert keyword_ways(text) == {"go-again": CONDITIONAL, "piercing-1": CONDITIONAL}
+    references = "Your attacks with **go again** or **combo** get +1{p}."
+    assert keyword_ways(references) == {"go-again": REFERENCE, "combo": REFERENCE}
+
+
+@pytest.mark.parametrize(
+    ("text", "keyword", "ways"),
+    [
+        ("If it has **stealth**, it gets **go again**.", "stealth", REFERENCE),
+        ("If it has **stealth**, it gets **go again**.", "go-again", CONDITIONAL),
+        ("Your attacks with **combo** get +1{p}.", "combo", REFERENCE),
+        ("Whenever you **boost**, draw a card.", "boost", REFERENCE),
+        ("When you win a **clash**, draw a card.", "clash", REFERENCE),
+        # Rage Specter: the card has it, under a condition
+        ("During your turn, this has **ward 6**.", "ward-6", CONDITIONAL),
+        # the longest reviewed ending decides: "if this has", not "this has"
+        ("If this has **go again**, it gets +1{p}.", "go-again", REFERENCE),
+    ],
+)
+def test_keyword_ways_references(
+    text: str, keyword: str, ways: frozenset[KeywordWay]
+) -> None:
+    assert keyword_ways(text)[keyword] == ways
+    assert not unknown_keyword_phrases(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "phrase"),
+    [
+        ("Banish a spell with **go again**.", "banish a spell with **go-again**"),
+        ("While **dominate** applies, draw a card.", "while **dominate**"),
+    ],
+)
+def test_unknown_keyword_phrases(text: str, phrase: str) -> None:
+    """An unreviewed mention counts as conditional and is listed."""
+    assert set(keyword_ways(text).values()) == {CONDITIONAL}
+    assert unknown_keyword_phrases(text) == {phrase}
+
+
+def test_keyword_ways_has_the_keywords_of_parse_keywords() -> None:
+    text = "**Legendary**{br}If it has **stealth**, it gets **go again**. **Attack**"
+    assert set(keyword_ways(text)) == parse_keywords(text)
+
+
+@pytest.mark.slow
+def test_real_keyword_phrases_are_all_decided(
+    downloaded_raw_cards: tuple[RawCard, ...],
+) -> None:
+    """A new mention of a keyword warns here until the owner decides it.
+
+    Decide the clause ending in ``REFERENCE_PHRASES`` or ``HAVING_PHRASES``.
+    """
+    found: dict[str, str] = {}
+    for raw in downloaded_raw_cards:
+        for face in (raw.front, raw.back):
+            if face is None:
+                continue
+            for phrase in unknown_keyword_phrases(face.textbox):
+                found.setdefault(phrase, face.name)
+    warn_unreviewed(
+        UnreviewedTerms(keyword_phrases={k: (v,) for k, v in found.items()})
+    )

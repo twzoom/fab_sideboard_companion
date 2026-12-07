@@ -4,7 +4,7 @@ import datetime as dt
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
 from fab_sideboard_companion.domain.targets import Target, TargetKind, parse_target
@@ -146,6 +146,13 @@ type SlugSet = Annotated[frozenset[str], AfterValidator(_check_slugs)]
 class Card(BaseModel):
     """One card from the card database (never edited by hand).
 
+    ``keywords`` holds every keyword term of the card's text, also one it only
+    mentions (deckbuilding reads them all). ``unconditional_keywords`` and
+    ``conditional_keywords`` say how the card has or gives a keyword (both when
+    it does both); ``reference_keywords`` are the ones it only mentions
+    (``If it has **stealth**``): no keyword tag. See
+    ``cards.keywords.keyword_ways``.
+
     ``types`` holds every word of the type line as a slug: class, talent, card
     type and subtypes alike (``{"mechanologist", "action", "equipment", "evo",
     "head"}``). ``classes`` and ``talents`` repeat the class and talent slugs on
@@ -195,6 +202,9 @@ class Card(BaseModel):
     defense: int | None
     types: SlugSet
     keywords: SlugSet
+    unconditional_keywords: SlugSet = frozenset()
+    conditional_keywords: SlugSet = frozenset()
+    reference_keywords: SlugSet = frozenset()
     classes: SlugSet
     talents: SlugSet
     hybrid_supertypes: tuple[SlugSet, ...]
@@ -209,6 +219,18 @@ class Card(BaseModel):
     banned: dict[Format, bool]
     restricted: dict[Format, bool] = Field(default_factory=dict)
     release_date: dt.date | None
+
+    @model_validator(mode="after")
+    def _check_keyword_ways(self) -> Card:
+        """Way sets are subsets of ``keywords``; a reference has no other way."""
+        ways = self.unconditional_keywords | self.conditional_keywords
+        if not (ways | self.reference_keywords) <= self.keywords:
+            msg = f"{self.key}: keyword ways name a keyword it doesn't have"
+            raise ValueError(msg)
+        if ways & self.reference_keywords:
+            msg = f"{self.key}: a reference keyword also has another way"
+            raise ValueError(msg)
+        return self
 
     def released_by(self, today: dt.date) -> bool:
         """Whether the card is released on ``today``.

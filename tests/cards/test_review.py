@@ -29,6 +29,8 @@ def test_unknown_terms_classified_and_listed(tmp_path: Path) -> None:
     assert not card.legality[Format.SAGE]
     terms = find_unreviewed(load_raw_cards(path), database)
     assert terms.keywords == {"frobnicate": (CARD,)}
+    assert terms.keyword_phrases == {"banish a spell with **go-again**": (CARD,)}
+    assert "go-again" in card.conditional_keywords
     assert terms.type_words == {"zorkword": (CARD,)}
     assert terms.rarities == {"zzz-rarity": (CARD,)}
 
@@ -50,3 +52,10 @@ def test_format_report() -> None:
     assert "Card 5 and 2 more" in capped
     assert "Card 6" not in capped
     assert "  x: Y\n" in capped
+
+
+def test_format_report_lists_keyword_phrases() -> None:
+    terms = UnreviewedTerms(keyword_phrases={"when you lift a **wager**": ("Card",)})
+    report = format_report(terms)
+    assert "Unreviewed keyword mentions (counted as conditional):" in report
+    assert "  when you lift a **wager**: Card\n" in report

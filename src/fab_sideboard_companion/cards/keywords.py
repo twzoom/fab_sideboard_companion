@@ -206,6 +206,8 @@ REFERENCE_PHRASES = frozenset(
         # inside a condition: "Whenever you **boost**", "When you win a **clash**"
         "when", "when you", "whenever you", "win a", "wins a", "complete a",
         "in a", "from a", "lose from", "destroyed by", "pay a",
+        # "The next attack you **charge**", "banished by **intimidate**"
+        "attack you", "card you", "banished by", "equal to their",
     }
 )  # fmt: skip
 """Reviewed clause endings before a keyword that only mention it.
@@ -215,18 +217,24 @@ A clause is the text before the keyword back to the last ``.``, ``,``, ``;``,
 ``REFERENCE_PHRASES`` and ``HAVING_PHRASES`` the clause ends with decides.
 """
 
-HAVING_PHRASES = frozenset({"this has", "permanent has", "ally with"})
+HAVING_PHRASES = frozenset({"this has", "permanent has", "ally with", "then you"})
 """Reviewed clause endings before a keyword the card has or gives (conditional)."""
 
-_PARAGRAPH = re.compile(r"\{br\}|\n")
+SPLIT_MARK = "||"
+"""How the vault joins the halves of a split card's name, type line and text."""
+
+_PARAGRAPH = re.compile(r"\{br\}|\n|\|\|")
+"""A line break, or ``SPLIT_MARK`` between a split card's halves."""
 _SENTENCE = re.compile(r"[.!?]")
 _CLAUSE = re.compile(r"[.!?,;:]")
 _SYMBOL = re.compile(r"\{[a-z]+\}")
 _LABEL_DASH = re.compile("\\s*(?:--|-|\\u2013|\\u2014)\\s")
 """A label's dash: hyphens, an en or an em dash (``re`` reads the escapes)."""
-_HAS_WITH = re.compile(r"\b(?:has|have|had|with|without)$")
+_HAS_WITH = re.compile(r"\b(?:has|have|had|with|without|you|by|their)$")
+"""Clause endings that make a mention: "card with", "the next attack you"."""
 _CONDITION = re.compile(
-    r"(?:if|when|whenever|while|unless|as long as|the first time|each time)\b"
+    r"(?:if|when|whenever|while|unless|as long as|the (?:first|next) time"
+    r"|each time)\b"
 )
 _GRANT = re.compile(r"\b(?:gets?|gains?|has|have)\b")
 _JOINER = re.compile(r"\s+(?:and|or)\s+")

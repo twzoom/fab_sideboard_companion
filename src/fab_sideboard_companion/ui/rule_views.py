@@ -156,12 +156,13 @@ def rule_rows(
                 rule.condition.classes_talents,
                 matchup_heroes,
             )
-        caption = rule_label(rule.replace(name=None)) if rule.name else None
+        roles = tags.role_tag_names
+        caption = rule_label(rule.replace(name=None), roles) if rule.name else None
         condition = "" if rule.condition is None else condition_text(rule.condition)
         rows.append(
             RuleRowView(
                 rule_id=rule.id,
-                title=rule_label(rule),
+                title=rule_label(rule, roles),
                 caption=caption,
                 condition=condition,
                 matches=(

@@ -168,8 +168,31 @@ def test_inferred_tags_read_as_labels(db: CardDatabase) -> None:
     assert by_tag["red"].label.startswith("red · role · ")
     assert by_tag["pitch:1"].label.startswith("red (pitch:1) · inferred · ")
     assert by_tag["cost:0"].label.startswith("cost 0 · inferred · ")
-    rows = tag_views.card_tag_rows(dl, tags, inferred(db, dl))
+    made_up = frozenset(
+        {
+            "kw-conditional:go-again", "kw:ward", "kw-unconditional:ward",
+            "kw:go-again", "type:attack", "cost:2", "pitch:1", "kw:ward-1",
+            "kw-unconditional:go-again", "type:action",
+        }
+    )  # fmt: skip
+    rows = tag_views.card_tag_rows(dl, tags, {SINK: made_up})
     sink = next(row for row in rows if row.key == SINK).inferred
-    assert sink[0] == "pitch:1"  # PREFIXES order first
-    keywords = [t for t in sink if t.startswith("kw")]
-    assert keywords == sorted(keywords, key=lambda t: t.partition(":")[0] != "kw")
+    # PREFIXES order, then by label within a prefix
+    assert sink == (
+        "pitch:1", "cost:2", "type:action", "type:attack", "kw:go-again",
+        "kw:ward", "kw:ward-1", "kw-unconditional:go-again",
+        "kw-unconditional:ward", "kw-conditional:go-again",
+    )  # fmt: skip
+
+
+def test_used_by_labels_tags_against_role_names() -> None:
+    rule = Rule(
+        id=RULE_ID,
+        scope=GENERAL,
+        condition=Condition(opponent_tags=frozenset({"aggro"})),
+        actions=(TagSwap(cut_tag="red", add_tag="pitch:1", count=1),),
+        priority=0,
+    )
+    assert tag_views.used_by([rule], "pitch:1", {"red"}) == (
+        "-1 tagged red, +1 tagged red (pitch:1)",
+    )

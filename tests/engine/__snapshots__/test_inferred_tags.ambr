@@ -238,7 +238,6 @@
       'class:wizard',
       'cost:2',
       'defense:3',
-      'kw-conditional:meld',
       'kw-unconditional:meld',
       'kw:meld',
       'pitch:1',

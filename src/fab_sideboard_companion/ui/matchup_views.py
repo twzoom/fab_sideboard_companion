@@ -155,14 +155,20 @@ class VariantOptions:
 
 
 def variant_options(
-    hero_label: str, used: Iterable[Matchup], rules: Iterable[Rule]
+    hero_label: str,
+    used: Iterable[Matchup],
+    rules: Iterable[Rule],
+    role_names: Collection[str] = (),
 ) -> VariantOptions:
-    """Return the dialog's choices; ``used`` and ``rules`` are the hero's."""
+    """Return the dialog's choices; ``used`` and ``rules`` are the hero's.
+
+    ``role_names`` are the deck's role tags (``rule_label``).
+    """
     taken = {matchup.kind for matchup in used} - {PlanKind.CUSTOM}
     return VariantOptions(
         hero_label,
         tuple(kind for kind in PlanKind if kind not in taken),
-        tuple((rule.id, rule_label(rule)) for rule in rules),
+        tuple((rule.id, rule_label(rule, role_names)) for rule in rules),
     )
 
 
@@ -746,13 +752,16 @@ class MatchupRulesView:
 
 
 def _rule_row(
-    rule: Rule, matchup: Matchup, number: int | None = None
+    rule: Rule,
+    matchup: Matchup,
+    role_names: Collection[str],
+    number: int | None = None,
 ) -> MatchupRuleRow:
     condition = rule.condition
     return MatchupRuleRow(
         rule_id=rule.id,
-        title=rule_label(rule),
-        caption=rule_label(rule.replace(name=None)) if rule.name else None,
+        title=rule_label(rule, role_names),
+        caption=rule_label(rule.replace(name=None), role_names) if rule.name else None,
         enabled=matchup.is_enabled(rule),
         number=number,
         condition="" if condition is None else rule_views.condition_text(condition),
@@ -785,11 +794,14 @@ def rule_rows(
     general = [r for r in sorted(all_rules, key=rule_order) if r.hero is None]
     return MatchupRulesView(
         hero_rules=tuple(
-            replace(_rule_row(r, matchup), shared=_shared(r, matchup, plans))
+            replace(
+                _rule_row(r, matchup, tags.role_tag_names),
+                shared=_shared(r, matchup, plans),
+            )
             for r in matchup.hero_rules(all_rules)
         ),
         general=tuple(
-            _rule_row(rule, matchup, number)
+            _rule_row(rule, matchup, tags.role_tag_names, number)
             for number, rule in enumerate(general, start=1)
             if applies(rule, matchup.hero, hero_tags, hero_card)
         ),

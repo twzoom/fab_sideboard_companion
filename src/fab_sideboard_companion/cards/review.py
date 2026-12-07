@@ -4,8 +4,8 @@ A new bold term, keyword mention, type word or rarity does not stop the data
 from loading or a test run: it gets an optimistic default (a bold term is a
 keyword, a mention of a keyword in an unreviewed phrase a conditional keyword,
 a type word a ``type:`` tag; a rarity stays not SAGE legal) and
-``scripts/fetch_cards.py`` lists it with the cards it appears on. The owner reviews the list and adds each term to
-the code vocabularies (``cards/keywords.py``, ``engine/tags.py``,
+``scripts/fetch_cards.py`` lists it with the cards it appears on. The owner
+reviews the list and adds each term to the code vocabularies (``cards/keywords.py``, ``engine/tags.py``,
 ``cards/legality.py``; keyword mention phrases go to ``REFERENCE_PHRASES`` or
 ``HAVING_PHRASES`` of ``cards/keywords.py``).
 """

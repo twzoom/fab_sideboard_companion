@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
 from fab_sideboard_companion.domain.rules import TagSwap
-from fab_sideboard_companion.domain.tag_stats import stat_label
+from fab_sideboard_companion.domain.tag_stats import tag_label
 from fab_sideboard_companion.engine.matching import rule_label
 from fab_sideboard_companion.engine.suggestions import (
     MissingTag,
@@ -18,6 +18,8 @@ from fab_sideboard_companion.ui import matchup_views
 from fab_sideboard_companion.ui.markup import label
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.enums import TurnOrder
@@ -84,8 +86,8 @@ def _plan_names(plans: tuple[PlanKey, ...], namer: HeroNamer) -> str:
     return ", ".join(label(p.display(namer.label(p.hero.name))) for p in ordered)
 
 
-def suggestion_text(suggestion: Suggestion) -> str:
-    """Return what the suggestion offers."""
+def suggestion_text(suggestion: Suggestion, role_names: Collection[str] = ()) -> str:
+    """Return what the suggestion offers; ``role_names``: the deck's (``tag_label``)."""
     match suggestion:
         case SharedOpponentTag():
             return (
@@ -95,7 +97,8 @@ def suggestion_text(suggestion: Suggestion) -> str:
             )
         case SharedCardTag():
             count = suggestion.action.count
-            cut, add = stat_label(suggestion.cut_tag), stat_label(suggestion.add_tag)
+            cut = tag_label(suggestion.cut_tag, role_names)
+            add = tag_label(suggestion.add_tag, role_names)
             return (
                 f"Every **{label(suggestion.tag)}** matchup cuts "
                 f"**{label(cut)}** and adds **{label(add)}**. Replace those swaps "
@@ -112,11 +115,13 @@ def suggestion_text(suggestion: Suggestion) -> str:
 
 
 def suggestion_rows(
-    suggestions: tuple[Suggestion, ...], namer: HeroNamer
+    suggestions: tuple[Suggestion, ...],
+    namer: HeroNamer,
+    role_names: Collection[str] = (),
 ) -> tuple[SuggestionRow, ...]:
-    """Return the suggestions as list rows."""
+    """Return the suggestions as list rows; ``role_names``: the deck's role tags."""
     return tuple(
-        SuggestionRow(s, suggestion_text(s), _names(s.heroes, namer))
+        SuggestionRow(s, suggestion_text(s, role_names), _names(s.heroes, namer))
         for s in suggestions
     )
 
@@ -131,15 +136,16 @@ def flag_text(row: SuggestionRow) -> str:
     return f"Rule suggestion: {row.text}  \n:gray[{row.heroes}]"
 
 
-def plan_title(plan: SuggestionPlan) -> str:
+def plan_title(plan: SuggestionPlan, role_names: Collection[str] = ()) -> str:
     """Return the preview page's heading (a missing tag's names no tag)."""
     rule = plan.rule
     condition = rule.condition
     tags = ", ".join(sorted(condition.opponent_tags)) if condition else ""
     action = rule.actions[0]
-    what = rule_label(rule)
+    what = rule_label(rule, role_names)
     if isinstance(action, TagSwap):
-        cut, add = stat_label(action.cut_tag), stat_label(action.add_tag)
+        cut = tag_label(action.cut_tag, role_names)
+        add = tag_label(action.add_tag, role_names)
         what = f"-{action.count} {cut}, +{action.count} {add}"
     if isinstance(plan.suggestion, MissingTag):
         count = len(plan.suggestion.heroes)

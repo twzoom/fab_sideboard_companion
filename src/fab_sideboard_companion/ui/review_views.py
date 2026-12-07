@@ -18,7 +18,7 @@ from fab_sideboard_companion.ui.matchup_views import changed_zones
 
 if TYPE_CHECKING:
     from collections import Counter
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection
 
     from fab_sideboard_companion.changes.breaks import Fix, RuleBreak
     from fab_sideboard_companion.changes.causes import Cause, MatchupChange
@@ -208,7 +208,7 @@ def _option(fix: Fix) -> FixOption:
     return FixOption(fix.kind, fix.card, _fix_text(fix))
 
 
-def _break_text(found: RuleBreak) -> str:
+def _break_text(found: RuleBreak, role_names: Collection[str]) -> str:
     match found.kind:
         case BreakKind.CUT:
             why = "was cut from the decklist"
@@ -216,7 +216,7 @@ def _break_text(found: RuleBreak) -> str:
             why = "is not legal in the deck's format"
         case BreakKind.SHORT:
             why = f"has {found.available} copies left, the rule asks for {found.asked}"
-    return f"{rule_label(found.rule)}: {found.card} {why}"
+    return f"{rule_label(found.rule, role_names)}: {found.card} {why}"
 
 
 def _break_view(
@@ -244,7 +244,7 @@ def _break_view(
     return BreakView(
         rule_id=found.rule.id,
         card=found.card,
-        text=_break_text(found),
+        text=_break_text(found, review.analysis.tags.role_tag_names),
         fixes=options,
         chosen=chosen,
         heroes=tuple(plan.display(label_of(plan.hero.name)) for plan in found.plans),

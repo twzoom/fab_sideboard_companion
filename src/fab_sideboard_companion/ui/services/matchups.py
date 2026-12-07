@@ -171,6 +171,7 @@ def variant_options(deck_id: int, hero: str) -> matchup_views.VariantOptions:
             _hero_namer(session, deck.format, cards).label(hero),
             _hero_plans(session, deck, key),
             plans.list_hero_rules(session, deck, key),
+            plans.load_tags(session, deck).role_tag_names,
         )
 
 

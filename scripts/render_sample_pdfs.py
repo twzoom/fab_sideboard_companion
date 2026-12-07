@@ -106,7 +106,7 @@ STAT_TAGS = (
     "kw-conditional:go-again",
     ROLE,
 )
-"""The sample deck's statistic list: a loadout total, a keyword and its ways, a role tag."""
+"""The sample deck's statistics: a loadout total, a keyword, its ways, a role tag."""
 
 SAMPLE_NICKNAME = ("Bravo, Showstopper", "Big Stage")
 """A made-up nickname for one sample opponent without a prefilled one."""

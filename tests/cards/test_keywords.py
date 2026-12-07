@@ -215,6 +215,9 @@ def test_keyword_ways_joined_keywords_share_a_way() -> None:
         ("Your attacks with **combo** get +1{p}.", "combo", REFERENCE),
         ("Whenever you **boost**, draw a card.", "boost", REFERENCE),
         ("When you win a **clash**, draw a card.", "clash", REFERENCE),
+        ("The next attack you **charge** this turn gets +1{p}.", "charge", REFERENCE),
+        ("It was banished by **intimidate** this turn.", "intimidate", REFERENCE),
+        ("Draw a card, then you **wager** a Gold token.", "wager", CONDITIONAL),
         # Rage Specter: the card has it, under a condition
         ("During your turn, this has **ward 6**.", "ward-6", CONDITIONAL),
         # the longest reviewed ending decides: "if this has", not "this has"
@@ -264,3 +267,10 @@ def test_real_keyword_phrases_are_all_decided(
     warn_unreviewed(
         UnreviewedTerms(keyword_phrases={k: (v,) for k, v in found.items()})
     )
+
+
+def test_keyword_ways_split_card_halves_are_paragraphs() -> None:
+    text = (
+        "**Meld**{br}Create a Runechant token.{br}**Go again**||**Meld**{br}Gain 1{h}"
+    )
+    assert keyword_ways(text) == {"meld": UNCONDITIONAL, "go-again": UNCONDITIONAL}

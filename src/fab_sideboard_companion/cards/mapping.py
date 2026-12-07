@@ -19,6 +19,7 @@ import re
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.cards.keywords import (
+    SPLIT_MARK,
     KeywordWay,
     essence_supertypes,
     is_specialization,
@@ -57,9 +58,6 @@ _HAND_USES = {
     "off-hand": HandUse.OFF_HAND,
     "quiver": HandUse.QUIVER,
 }
-
-SPLIT_MARK = "||"
-"""How the vault joins the halves of a split card's name, type line and text."""
 
 SPLIT_NAME_SEPARATOR = " // "
 """How card names write a split card (``Comet Storm // Shock``)."""

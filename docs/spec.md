@@ -392,8 +392,8 @@ strategic ones are yours.
 * Tag names you type are kept exactly as typed ("Anti Aggro" and "anti-aggro" are two tags); only leading and trailing
   whitespace is trimmed, and a blank name is refused. A role tag can't be named `core` in any letter case (use the lock)
   or start like an inferred tag in any letter case (`pitch:`, `cost:`, `power:`, `defense:`, `type:`, `class:`,
-  `talent:`, `kw:`, `kw-unconditional:`, `kw-conditional:`). Opponent tags are a separate vocabulary: the same word as an opponent tag and a role tag never
-  mixes. An opponent tag exists while a hero has it or a matchup targets it.
+  `talent:`, `kw:`, `kw-unconditional:`, `kw-conditional:`). Opponent tags are a separate vocabulary: the same word
+  as an opponent tag and a role tag never mixes. An opponent tag exists while a hero has it or a matchup targets it.
 * Role and opponent tags can be renamed: the new name replaces the old one on cards or heroes, in rankings and in
   rules (tag swaps, conditions). Refused when the new name is already in use in that vocabulary.
 * Deleting a role tag (taking it off its last card) drops it from the statistic list (see PDF output); renaming one
@@ -713,8 +713,9 @@ matchup.
 * Labels: pitch prints as red, yellow, blue, purple or "no pitch"; `cost:`, `power:` and `defense:` tags like "cost 0"
   (`defense:none` as "no defense"); type, class, talent and keyword tags as the value with spaces for hyphens
   ("attack", "go again", "ward X"), except "Demi-Hero" and "off-hand"; the way tags as "go again (unconditional)" and
-  "go again (conditional)". The app shows these labels wherever it shows a tag (rules, rankings, suggestions);
-  an inferred label equal to a role tag name of the deck adds its tag ("red (pitch:1)"). `core` and your own tags print as typed.
+  "go again (conditional)". The app shows these labels wherever it shows a tag (rules, rankings, suggestions); an
+  inferred label equal to a role tag name of the deck adds its tag ("red (pitch:1)"). `core` and your own tags print
+  as typed.
 
 **Export from the app.** "Export PDF" on the Matchups tab opens an export page: page size and footer, with font sizes,
 columns (1-4), margins and the printed fields under "Layout". Settings are saved, with "Reset to defaults". "Match deck

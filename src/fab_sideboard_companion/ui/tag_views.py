@@ -15,7 +15,7 @@ from fab_sideboard_companion.domain.tags import CORE, PREFIXES, TURN_ORDER_TAGS
 from fab_sideboard_companion.engine.matching import rule_label
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Collection, Iterable, Mapping
 
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
@@ -187,10 +187,12 @@ def ranking_rows(
     return tuple(rows)
 
 
-def used_by(rules: Iterable[Rule], tag: str) -> tuple[str, ...]:
+def used_by(
+    rules: Iterable[Rule], tag: str, role_names: Collection[str] = ()
+) -> tuple[str, ...]:
     """Return the labels of the rules whose tag swaps name ``tag``."""
     return tuple(
-        rule_label(rule)
+        rule_label(rule, role_names)
         for rule in rules
         if any(
             isinstance(action, TagSwap) and tag in {action.cut_tag, action.add_tag}
@@ -294,6 +296,8 @@ def build(
         role_options=tuple(sorted(tags.role_tag_names)),
         options=options,
         rankings={o.tag: ranking_rows(o.tag, decklist, tags) for o in options},
-        used_by={o.tag: used_by(rule_list, o.tag) for o in options},
+        used_by={
+            o.tag: used_by(rule_list, o.tag, tags.role_tag_names) for o in options
+        },
         opponent=opponent_section(tags, legal_heroes, rule_list),
     )

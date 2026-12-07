@@ -288,6 +288,10 @@ _REAL_WAYS = {
     "Rage Specter": ({"kw-conditional:ward"}, {"kw-unconditional:ward"}),
     "Amethyst Tiara": ({"kw-conditional:spellvoid"}, {"kw-unconditional:spellvoid"}),
     "Abyssal Bite": ({"kw-unconditional:go-again"}, {"kw-conditional:go-again"}),
+    "Arcane Seeds // Life": (
+        {"kw-unconditional:go-again", "kw-unconditional:meld"},
+        {"kw-conditional:go-again", "kw-conditional:meld"},
+    ),
     "Sunkwater Exoshell": (
         {"kw-unconditional:blade-break"},
         {"kw-conditional:blade-break"},

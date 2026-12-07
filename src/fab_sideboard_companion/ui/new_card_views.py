@@ -8,11 +8,11 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.rules import ConcreteSwap
-from fab_sideboard_companion.domain.tag_stats import stat_label
+from fab_sideboard_companion.domain.tag_stats import tag_label
 from fab_sideboard_companion.engine.matching import rule_label
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Collection, Iterable
 
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.hero_names import HeroNamer
@@ -39,10 +39,10 @@ class NewCardView:
     matchups: tuple[MatchupSuggestion, ...]
 
 
-def reason_text(reason: Reason) -> str:
-    """Return why the reason's rule could use the card."""
-    name = f'"{rule_label(reason.rule)}"'
-    tags = ", ".join(stat_label(tag) for tag in reason.tags)
+def reason_text(reason: Reason, role_names: Collection[str] = ()) -> str:
+    """Return why the reason's rule could use the card; ``role_names``: the deck's."""
+    name = f'"{rule_label(reason.rule, role_names)}"'
+    tags = ", ".join(tag_label(tag, role_names) for tag in reason.tags)
     if reason.twin is None:
         return f"{name} adds cards tagged {tags}"
     verb = "brings in" if isinstance(reason.action, ConcreteSwap) else "equips"
@@ -50,7 +50,10 @@ def reason_text(reason: Reason) -> str:
 
 
 def card_view(
-    key: CardKey, matches: Iterable[PlanMatch], namer: HeroNamer
+    key: CardKey,
+    matches: Iterable[PlanMatch],
+    namer: HeroNamer,
+    role_names: Collection[str] = (),
 ) -> NewCardView:
     """Return the view of one card's matches, sorted by hero label and plan."""
     found = sorted(
@@ -62,7 +65,7 @@ def card_view(
             MatchupSuggestion(
                 match.plan,
                 match.plan.display(namer.label(match.plan.hero.name)),
-                tuple(reason_text(r) for r in match.reasons),
+                tuple(reason_text(r, role_names) for r in match.reasons),
                 match.reasons[0].action,
             )
             for match in found

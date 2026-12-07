@@ -36,7 +36,7 @@ def suggestions(deck_id: int) -> tuple[suggestion_views.SuggestionRow, ...]:
         except DeckListError, UnknownCardError, repo.NoDeckVersionError:
             return ()
         namer = _hero_namer(session, deck.format, cards)
-    return suggestion_views.suggestion_rows(found, namer)
+    return suggestion_views.suggestion_rows(found, namer, inputs.tags.role_tag_names)
 
 
 def suggestion_heading(deck_id: int, suggestion: MissingTag) -> str | None:
@@ -60,7 +60,7 @@ def suggestion_heading(deck_id: int, suggestion: MissingTag) -> str | None:
     plan = suggestion_plan.plan_suggestion(
         inputs, suggestion, cards, rule_id=new_rule_id(), tag_name="unnamed"
     )
-    return suggestion_views.plan_title(plan)
+    return suggestion_views.plan_title(plan, inputs.tags.role_tag_names)
 
 
 def preview_suggestion(

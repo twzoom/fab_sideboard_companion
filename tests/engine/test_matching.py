@@ -182,6 +182,9 @@ def test_rule_label() -> None:
         "-2 tagged slow, +2 tagged anti-aggro"
     )
     assert rule_label(_rule(swap, name="Arcane plan")) == "Arcane plan"
+    clash = _rule(TagSwap(cut_tag="red", add_tag="pitch:1", count=2))
+    assert rule_label(clash) == "-2 tagged red, +2 tagged red"
+    assert rule_label(clash, {"red"}) == "-2 tagged red, +2 tagged red (pitch:1)"
 
 
 def test_protection_sides() -> None:

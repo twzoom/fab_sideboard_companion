@@ -93,3 +93,6 @@ def test_reason_text_shows_tag_labels() -> None:
     assert new_card_views.reason_text(labeled) == (
         '"Plan" adds cards tagged go again (conditional), red'
     )
+    assert new_card_views.reason_text(labeled, {"red"}) == (
+        '"Plan" adds cards tagged go again (conditional), red (pitch:1)'
+    )

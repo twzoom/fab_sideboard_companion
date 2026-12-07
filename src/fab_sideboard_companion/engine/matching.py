@@ -37,6 +37,7 @@ from fab_sideboard_companion.domain.rules import (
     ZoneChange,
     rule_order,
 )
+from fab_sideboard_companion.domain.tag_stats import stat_label
 from fab_sideboard_companion.domain.targets import covers, named_by, parse_target
 
 if TYPE_CHECKING:
@@ -133,10 +134,10 @@ def _action_label(action: Action) -> str:
             parts = _counts(action.out_counts, "-") + _counts(action.in_counts, "+")
             label = ", ".join(parts)
         case TagSwap():
-            cut = f"-{action.count} tagged {action.cut_tag}"
+            cut = f"-{action.count} tagged {stat_label(action.cut_tag)}"
             if action.concentrate:
                 cut += " (concentrate)"
-            label = f"{cut}, +{action.count} tagged {action.add_tag}"
+            label = f"{cut}, +{action.count} tagged {stat_label(action.add_tag)}"
         case AddCut():
             label = f"{action.delta:+d} {action.key}"
         case ZoneChange():
@@ -158,7 +159,7 @@ def rule_label(rule: Rule) -> str:
 
     Summaries are deterministic (swap sides are held sorted) and joined with
     "; ", e.g. ``-2 Ball Lightning (red), +2 A Drop in the Ocean (blue)``,
-    ``-2 tagged slow, +2 tagged anti-aggro``, ``head: empty``, ``hands: Y``,
+    ``-2 tagged slow, +2 tagged go again`` (tags by ``stat_label``), ``head: empty``, ``hands: Y``,
     ``wear 1 Adaptive Plating``.
     """
     if rule.name is not None:

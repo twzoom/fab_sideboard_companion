@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.enums import FlagLevel
 from fab_sideboard_companion.domain.flags import Flag
+from fab_sideboard_companion.domain.tag_stats import stat_label
 from fab_sideboard_companion.engine.config import available_sideboard
 from fab_sideboard_companion.engine.pickers import pick_adds, pick_cuts
 
@@ -118,9 +119,13 @@ def apply_add_cut(
 def _tag_flag(ctx: ActionContext, action: TagSwap, cut: Pick, add: Pick) -> Flag:
     parts = []
     if cut.shortfall:
-        parts.append(f"{cut.shortfall} short on cuts tagged {action.cut_tag}")
+        parts.append(
+            f"{cut.shortfall} short on cuts tagged {stat_label(action.cut_tag)}"
+        )
     if add.shortfall:
-        parts.append(f"{add.shortfall} short on adds tagged {action.add_tag}")
+        parts.append(
+            f"{add.shortfall} short on adds tagged {stat_label(action.add_tag)}"
+        )
     return Flag.create(
         FlagLevel.ERROR,
         NOT_FULLY_APPLIED,

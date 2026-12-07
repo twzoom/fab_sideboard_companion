@@ -32,6 +32,7 @@ from fab_sideboard_companion.domain.rules import (
     ZoneChange,
     rule_order,
 )
+from fab_sideboard_companion.domain.tag_stats import is_role_stat, tag_label
 from fab_sideboard_companion.domain.tags import CORE, TURN_ORDER_TAGS
 from fab_sideboard_companion.domain.targets import named_by, parse_target
 from fab_sideboard_companion.engine.matching import applies, rule_label
@@ -814,3 +815,12 @@ def editor_options(
             present,
         ),
     )
+
+
+def tag_names(tags: Sequence[str]) -> dict[str, str]:
+    """Return each tag with how a picker shows it (``tag_label``).
+
+    The role tags among ``tags`` decide when an inferred label adds its tag.
+    """
+    roles = {tag for tag in tags if is_role_stat(tag)}
+    return {tag: tag_label(tag, roles) for tag in tags}

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.rules import ConcreteSwap
+from fab_sideboard_companion.domain.tag_stats import stat_label
 from fab_sideboard_companion.engine.matching import rule_label
 
 if TYPE_CHECKING:
@@ -41,7 +42,7 @@ class NewCardView:
 def reason_text(reason: Reason) -> str:
     """Return why the reason's rule could use the card."""
     name = f'"{rule_label(reason.rule)}"'
-    tags = ", ".join(reason.tags)
+    tags = ", ".join(stat_label(tag) for tag in reason.tags)
     if reason.twin is None:
         return f"{name} adds cards tagged {tags}"
     verb = "brings in" if isinstance(reason.action, ConcreteSwap) else "equips"

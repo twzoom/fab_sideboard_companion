@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
 from fab_sideboard_companion.domain.rules import TagSwap
+from fab_sideboard_companion.domain.tag_stats import stat_label
 from fab_sideboard_companion.engine.matching import rule_label
 from fab_sideboard_companion.engine.suggestions import (
     MissingTag,
@@ -94,12 +95,11 @@ def suggestion_text(suggestion: Suggestion) -> str:
             )
         case SharedCardTag():
             count = suggestion.action.count
+            cut, add = stat_label(suggestion.cut_tag), stat_label(suggestion.add_tag)
             return (
                 f"Every **{label(suggestion.tag)}** matchup cuts "
-                f"**{label(suggestion.cut_tag)}** and adds "
-                f"**{label(suggestion.add_tag)}**. Replace those swaps with one tag "
-                f"rule (-{count} {label(suggestion.cut_tag)}, "
-                f"+{count} {label(suggestion.add_tag)})?"
+                f"**{label(cut)}** and adds **{label(add)}**. Replace those swaps "
+                f"with one tag rule (-{count} {label(cut)}, +{count} {label(add)})?"
             )
         case MissingTag():
             return (
@@ -139,7 +139,8 @@ def plan_title(plan: SuggestionPlan) -> str:
     action = rule.actions[0]
     what = rule_label(rule)
     if isinstance(action, TagSwap):
-        what = f"-{action.count} {action.cut_tag}, +{action.count} {action.add_tag}"
+        cut, add = stat_label(action.cut_tag), stat_label(action.add_tag)
+        what = f"-{action.count} {cut}, +{action.count} {add}"
     if isinstance(plan.suggestion, MissingTag):
         count = len(plan.suggestion.heroes)
         return label(f"Tag {count} heroes together, then: {what}")

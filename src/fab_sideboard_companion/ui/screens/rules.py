@@ -339,10 +339,6 @@ def _card_names(options: Sequence[rv.CardOption]) -> dict[CardKey, str]:
     return {o.key: o.label for o in options}
 
 
-def _tag_names(tags: Sequence[str]) -> dict[str, str]:
-    return {t: t for t in tags}
-
-
 def _count(key: str, value: int, title: str = "Count") -> None:
     _init(key, value)
     st.number_input(title, min_value=1, max_value=MAX_COUNT, step=1, key=key)
@@ -427,7 +423,7 @@ def _tag_swap_fields(
         _pick(
             "Cut tagged",
             _key(editor, prefix + "cut"),
-            _tag_names(options.cut_tags),
+            rv.tag_names(options.cut_tags),
             action.cut_tag,
             "Pick a tag",
         )
@@ -435,7 +431,7 @@ def _tag_swap_fields(
         _pick(
             "Add tagged",
             _key(editor, prefix + "add"),
-            _tag_names(options.tags),
+            rv.tag_names(options.tags),
             action.add_tag,
             "Pick a tag",
         )

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.rules import TagSwap
+from fab_sideboard_companion.domain.tag_stats import stat_label, tag_label
 from fab_sideboard_companion.domain.tags import CORE, PREFIXES, TURN_ORDER_TAGS
 from fab_sideboard_companion.engine.matching import rule_label
 
@@ -46,12 +47,14 @@ class RankingOption:
     tag: str
     kind: str
     cards: int
+    shown: str = ""
+    """How the tag reads (``tag_label``); empty: the tag itself."""
 
     @property
     def label(self) -> str:
-        """Return "tag · role|inferred|lock · N cards"."""
+        """Return "tag label · role|inferred|lock · N cards"."""
         noun = "card" if self.cards == 1 else "cards"
-        return f"{self.tag} · {self.kind} · {self.cards} {noun}"
+        return f"{self.shown or self.tag} · {self.kind} · {self.cards} {noun}"
 
 
 @dataclass(frozen=True)
@@ -121,7 +124,7 @@ def card_tag_rows(
                 side=side,
                 core=key in tags.core,
                 roles=tuple(sorted(tags.role_tags(key))),
-                inferred=tuple(sorted(inferred.get(key, frozenset()))),
+                inferred=tuple(sorted(inferred.get(key, frozenset()), key=_label_rank)),
             )
         )
     return tuple(rows)
@@ -131,6 +134,11 @@ def _prefix_rank(tag: str) -> tuple[int, str]:
     prefix = tag.partition(":")[0]
     rank = PREFIXES.index(prefix) if prefix in PREFIXES else len(PREFIXES)
     return rank, tag
+
+
+def _label_rank(tag: str) -> tuple[int, str]:
+    """Sort key of an inferred tag: ``PREFIXES`` order, then its label."""
+    return _prefix_rank(tag)[0], stat_label(tag)
 
 
 def ranking_options(tags: DeckTags) -> tuple[RankingOption, ...]:
@@ -147,7 +155,8 @@ def ranking_options(tags: DeckTags) -> tuple[RankingOption, ...]:
             kind = KIND_ROLE
         else:
             kind = KIND_INFERRED
-        options.append(RankingOption(ranking.tag, kind, len(ranking.order)))
+        shown = tag_label(ranking.tag, roles)
+        options.append(RankingOption(ranking.tag, kind, len(ranking.order), shown))
     return tuple(sorted(options, key=option_order))
 
 

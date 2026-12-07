@@ -159,3 +159,17 @@ def test_opponent_section_order_options_and_used_by(db: CardDatabase) -> None:
         "Kayo, Armed and Dangerous",
         "Legal Hero",
     )
+
+
+def test_inferred_tags_read_as_labels(db: CardDatabase) -> None:
+    dl = decklist(db)
+    tags = DeckTags().add_role_tag(SINK, "red").sync_rankings(inferred(db, dl))
+    by_tag = {o.tag: o for o in tag_views.ranking_options(tags)}
+    assert by_tag["red"].label.startswith("red · role · ")
+    assert by_tag["pitch:1"].label.startswith("red (pitch:1) · inferred · ")
+    assert by_tag["cost:0"].label.startswith("cost 0 · inferred · ")
+    rows = tag_views.card_tag_rows(dl, tags, inferred(db, dl))
+    sink = next(row for row in rows if row.key == SINK).inferred
+    assert sink[0] == "pitch:1"  # PREFIXES order first
+    keywords = [t for t in sink if t.startswith("kw")]
+    assert keywords == sorted(keywords, key=lambda t: t.partition(":")[0] != "kw")

@@ -1,6 +1,7 @@
 """Tests for the new sideboard card view builders."""
 
 import datetime as dt
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.cards import CardKey
@@ -84,3 +85,11 @@ def test_draft_from_actions() -> None:
     )
     assert isinstance(built, Rule)
     assert not any(isinstance(a, TagSwap) for a in built.actions)
+
+
+def test_reason_text_shows_tag_labels() -> None:
+    swap = ConcreteSwap.of(ins={NEW: 1})
+    labeled = replace(reason(swap, None), tags=("kw-conditional:go-again", "pitch:1"))
+    assert new_card_views.reason_text(labeled) == (
+        '"Plan" adds cards tagged go again (conditional), red'
+    )

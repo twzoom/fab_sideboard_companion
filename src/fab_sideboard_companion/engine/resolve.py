@@ -224,7 +224,7 @@ def _apply_rule(
     check: _Check,
     skip: tuple[FlagLevel, str],
 ) -> tuple[Configuration, AppliedRule | None]:
-    label = rule_label(rule)
+    label = rule_label(rule, ctx.tags.role_tag_names)
     ctx = replace(ctx, source=label, rule_id=rule.id)
     level, code = skip
     cards: set[CardKey] = set()

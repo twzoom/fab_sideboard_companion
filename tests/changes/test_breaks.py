@@ -85,12 +85,16 @@ TYPED = CardKey("Vv Same Type", Pitch.BLUE)
 CLASS_ONLY = CardKey("Aa Class Only", Pitch.BLUE)
 NUMBERED = CardKey("Bb Numbered", Pitch.BLUE)
 TWO_KEYWORDS = CardKey("Uu Two Keywords", Pitch.BLUE)
+WAYS = CardKey("Cc Ways", Pitch.BLUE)
 _DECK_CARDS = {
     BROKEN: {
         "types": {"instant", "wizard"},
         "keywords": {"go-again", "dominate", "ward-1"},
+        "ways": {"go-again", "dominate", "ward-1"},
     },
     NUMBERED: {"keywords": {"ward-1"}},
+    # one keyword, in both ways: still one shared keyword
+    WAYS: {"keywords": {"ward-1"}, "ways": {"ward-1"}},
     TWO_KEYWORDS: {"keywords": {"go-again", "dominate"}},
     BOTH_ROLES: {},
     ONE_ROLE: {},
@@ -115,6 +119,8 @@ def cards(card_db: CardDatabase) -> CardDatabase:
             types=frozenset(fields.get("types", {"action"})),
             classes=frozenset(fields.get("types", set()) & {"wizard"}),
             keywords=frozenset(fields.get("keywords", set())),
+            unconditional_keywords=frozenset(fields.get("ways", set())),
+            conditional_keywords=frozenset(fields.get("ways", set())),
         )
         for key, fields in _DECK_CARDS.items()
     ]
@@ -399,6 +405,7 @@ def tagged(
         pytest.param(
             (NUMBERED, TWO_KEYWORDS), (TWO_KEYWORDS, NUMBERED), id="numbered-once"
         ),
+        pytest.param((WAYS, TWO_KEYWORDS), (TWO_KEYWORDS, WAYS), id="ways-once"),
         pytest.param((TYPED, PITCHED), (PITCHED, TYPED), id="pitch"),
         pytest.param((CLASS_ONLY, TYPED), (TYPED, CLASS_ONLY), id="type"),
         pytest.param(

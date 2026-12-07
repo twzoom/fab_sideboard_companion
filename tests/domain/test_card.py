@@ -315,3 +315,21 @@ def test_to_slug(text: str, expected: str) -> None:
 def test_to_slug_is_idempotent(text: str) -> None:
     slug = to_slug(text)
     assert to_slug(slug) == slug
+
+
+def test_way_keywords_valid() -> None:
+    card = make_card(
+        keywords=frozenset({"go-again", "combo"}),
+        unconditional_keywords=frozenset({"go-again"}),
+        conditional_keywords=frozenset({"go-again"}),
+        reference_keywords=frozenset({"combo"}),
+    )
+    assert card.reference_keywords == {"combo"}
+    with pytest.raises(ValidationError, match="doesn't have"):
+        make_card(conditional_keywords=frozenset({"go-again"}))
+    with pytest.raises(ValidationError, match="another way"):
+        make_card(
+            keywords=frozenset({"combo"}),
+            conditional_keywords=frozenset({"combo"}),
+            reference_keywords=frozenset({"combo"}),
+        )

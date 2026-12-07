@@ -17,6 +17,7 @@ from fab_sideboard_companion.domain.tag_stats import (
     remove_stat,
     rename_stat,
     stat_label,
+    tag_label,
 )
 
 
@@ -141,3 +142,21 @@ def test_prune_drops_only_unused_roles() -> None:
         "finisher",
     )
     assert prune_stats(tags, frozenset()) == ("kw:go-again", "core")
+
+
+@pytest.mark.parametrize(
+    ("tag", "label"),
+    [
+        ("kw-unconditional:go-again", "go again (unconditional)"),
+        ("kw-conditional:arcane-barrier", "arcane barrier (conditional)"),
+    ],
+)
+def test_stat_label_keyword_ways(tag: str, label: str) -> None:
+    assert stat_label(tag) == label
+
+
+def test_tag_label_role_clash() -> None:
+    assert tag_label("pitch:1") == "red"
+    assert tag_label("pitch:1", {"red", "slow"}) == "red (pitch:1)"
+    assert tag_label("red", {"red"}) == "red"
+    assert tag_label("core", {"core"}) == "core"

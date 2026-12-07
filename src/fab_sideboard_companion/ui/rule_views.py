@@ -32,6 +32,7 @@ from fab_sideboard_companion.domain.rules import (
     ZoneChange,
     rule_order,
 )
+from fab_sideboard_companion.domain.tag_stats import is_role_stat, tag_label
 from fab_sideboard_companion.domain.tags import CORE, TURN_ORDER_TAGS
 from fab_sideboard_companion.domain.targets import named_by, parse_target
 from fab_sideboard_companion.engine.matching import applies, rule_label
@@ -155,12 +156,13 @@ def rule_rows(
                 rule.condition.classes_talents,
                 matchup_heroes,
             )
-        caption = rule_label(rule.replace(name=None)) if rule.name else None
+        roles = tags.role_tag_names
+        caption = rule_label(rule.replace(name=None), roles) if rule.name else None
         condition = "" if rule.condition is None else condition_text(rule.condition)
         rows.append(
             RuleRowView(
                 rule_id=rule.id,
-                title=rule_label(rule),
+                title=rule_label(rule, roles),
                 caption=caption,
                 condition=condition,
                 matches=(
@@ -814,3 +816,12 @@ def editor_options(
             present,
         ),
     )
+
+
+def tag_names(tags: Sequence[str]) -> dict[str, str]:
+    """Return each tag with how a picker shows it (``tag_label``).
+
+    The role tags among ``tags`` decide when an inferred label adds its tag.
+    """
+    roles = {tag for tag in tags if is_role_stat(tag)}
+    return {tag: tag_label(tag, roles) for tag in tags}

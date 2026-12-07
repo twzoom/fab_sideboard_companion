@@ -138,6 +138,12 @@ def test_tag_swap_shortfall_flags(card_db: CardDatabase) -> None:
     (flag,) = result.flags.errors
     assert flag.code == NOT_FULLY_APPLIED
     assert "1 short on adds tagged slow" in flag.message
+    labeled = TagSwap(cut_tag="slow", add_tag="kw-conditional:frob", count=1)
+    (flag,) = apply_tag_swap(config, labeled, ctx).flags.errors
+    assert "1 short on adds tagged frob (conditional)" in flag.message
+    clash = replace(ctx, tags=ctx.tags.add_role_tag(OCEAN, "frob (conditional)"))
+    (flag,) = apply_tag_swap(config, labeled, clash).flags.errors
+    assert "adds tagged frob (conditional) (kw-conditional:frob)" in flag.message
     nothing = apply_tag_swap(config, TagSwap(cut_tag="x", add_tag="y", count=1), ctx)
     assert nothing.match_deck == config.match_deck
     assert len(nothing.flags.errors) == 1

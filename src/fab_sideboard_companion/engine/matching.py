@@ -37,10 +37,11 @@ from fab_sideboard_companion.domain.rules import (
     ZoneChange,
     rule_order,
 )
+from fab_sideboard_companion.domain.tag_stats import tag_label
 from fab_sideboard_companion.domain.targets import covers, named_by, parse_target
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Collection, Iterable
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card, CardKey
@@ -127,16 +128,17 @@ def _counts(side: dict[CardKey, int], sign: str) -> list[str]:
     return [f"{sign}{count} {key}" for key, count in side.items()]
 
 
-def _action_label(action: Action) -> str:
+def _action_label(action: Action, role_names: Collection[str]) -> str:
     match action:
         case ConcreteSwap():
             parts = _counts(action.out_counts, "-") + _counts(action.in_counts, "+")
             label = ", ".join(parts)
         case TagSwap():
-            cut = f"-{action.count} tagged {action.cut_tag}"
+            cut = f"-{action.count} tagged {tag_label(action.cut_tag, role_names)}"
             if action.concentrate:
                 cut += " (concentrate)"
-            label = f"{cut}, +{action.count} tagged {action.add_tag}"
+            add = tag_label(action.add_tag, role_names)
+            label = f"{cut}, +{action.count} tagged {add}"
         case AddCut():
             label = f"{action.delta:+d} {action.key}"
         case ZoneChange():
@@ -153,17 +155,18 @@ def _action_label(action: Action) -> str:
     return label
 
 
-def rule_label(rule: Rule) -> str:
+def rule_label(rule: Rule, role_names: Collection[str] = ()) -> str:
     """Return how flags name ``rule``: its name, else its actions summarized.
 
     Summaries are deterministic (swap sides are held sorted) and joined with
     "; ", e.g. ``-2 Ball Lightning (red), +2 A Drop in the Ocean (blue)``,
-    ``-2 tagged slow, +2 tagged anti-aggro``, ``head: empty``, ``hands: Y``,
+    ``-2 tagged slow, +2 tagged go again`` (tags by ``tag_label`` against
+    the deck's ``role_names``), ``head: empty``, ``hands: Y``,
     ``wear 1 Adaptive Plating``.
     """
     if rule.name is not None:
         return rule.name
-    return "; ".join(_action_label(a) for a in rule.actions)
+    return "; ".join(_action_label(a, role_names) for a in rule.actions)
 
 
 @dataclass(frozen=True)

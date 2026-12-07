@@ -62,6 +62,7 @@ def new_card_suggestions(
             card.key,
             new_card_matches(inputs, results, cards, card.key, card.dismissed),
             namer,
+            inputs.tags.role_tag_names,
         )
         for card in stored
     )

@@ -25,8 +25,21 @@ TYPE = "type"
 CLASS = "class"
 TALENT = "talent"
 KEYWORD = "kw"
+KEYWORD_UNCONDITIONAL = "kw-unconditional"
+KEYWORD_CONDITIONAL = "kw-conditional"
 
-PREFIXES = (PITCH, COST, POWER, DEFENSE, TYPE, CLASS, TALENT, KEYWORD)
+PREFIXES = (
+    PITCH,
+    COST,
+    POWER,
+    DEFENSE,
+    TYPE,
+    CLASS,
+    TALENT,
+    KEYWORD,
+    KEYWORD_UNCONDITIONAL,
+    KEYWORD_CONDITIONAL,
+)
 """Every inferred-tag prefix. A role tag must not start with ``<prefix>:``."""
 
 CORE = "core"

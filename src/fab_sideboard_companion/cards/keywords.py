@@ -18,11 +18,24 @@ words are not keywords: they are listed in ``NON_KEYWORDS`` after review. A
 bold term in neither list is an unreviewed keyword (owner decision):
 it counts until the owner decides, and ``cards/review.py`` lists it after a
 fetch.
+
+``keyword_ways`` tells how the text has each keyword (``KeywordWay``):
+unconditional, conditional (a grant to other cards included), or only a
+reference that the card does not have (``If it has **stealth**``). Mentions
+are told by reviewed clause endings (``REFERENCE_PHRASES``,
+``HAVING_PHRASES``); an unreviewed one counts as conditional and is listed
+after a fetch (owner decision).
 """
 
 import re
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.cards import SUPERTYPES, to_slug
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 KEYWORDS = frozenset(
     {
@@ -168,3 +181,176 @@ def unknown_terms(text: str) -> set[str]:
         for part in split_term(term)
         if not is_keyword(part) and part not in NON_KEYWORDS
     }
+
+
+class KeywordWay(StrEnum):
+    """How a card's text has a keyword (owner decision).
+
+    ``UNCONDITIONAL``: printed on its own (a keyword line, its own sentence, an
+    ability label such as ``**Combo** - If ...``). ``CONDITIONAL``: anything the
+    text has to make happen: a condition, a trigger, an activated ability, or
+    a grant to something else. ``REFERENCE``: only mentioned
+    (``If it has **stealth**``); the card does not have it.
+    """
+
+    UNCONDITIONAL = "unconditional"
+    CONDITIONAL = "conditional"
+    REFERENCE = "reference"
+
+
+REFERENCE_PHRASES = frozenset(
+    {
+        # has / with: "If it has **stealth**", "your attacks with **combo**"
+        "if it has", "if this has", "card with", "cards with", "attack with",
+        "attacks with", "aura with", "you control with",
+        # inside a condition: "Whenever you **boost**", "When you win a **clash**"
+        "when", "when you", "whenever you", "win a", "wins a", "complete a",
+        "in a", "from a", "lose from", "destroyed by", "pay a",
+        # "The next attack you **charge**", "banished by **intimidate**"
+        "attack you", "card you", "banished by", "equal to their",
+    }
+)  # fmt: skip
+"""Reviewed clause endings before a keyword that only mention it.
+
+A clause is the text before the keyword back to the last ``.``, ``,``, ``;``,
+``:`` or paragraph start, lowercased (see ``_clause``). The longest phrase of
+``REFERENCE_PHRASES`` and ``HAVING_PHRASES`` the clause ends with decides.
+"""
+
+HAVING_PHRASES = frozenset({"this has", "permanent has", "ally with", "then you"})
+"""Reviewed clause endings before a keyword the card has or gives (conditional)."""
+
+SPLIT_MARK = "||"
+"""How the vault joins the halves of a split card's name, type line and text."""
+
+_PARAGRAPH = re.compile(r"\{br\}|\n|\|\|")
+"""A line break, or ``SPLIT_MARK`` between a split card's halves."""
+_SENTENCE = re.compile(r"[.!?]")
+_CLAUSE = re.compile(r"[.!?,;:]")
+_SYMBOL = re.compile(r"\{[a-z]+\}")
+_LABEL_DASH = re.compile("\\s*(?:--|-|\\u2013|\\u2014)\\s")
+"""A label's dash: hyphens, an en or an em dash (``re`` reads the escapes)."""
+_HAS_WITH = re.compile(r"\b(?:has|have|had|with|without|you|by|their)$")
+"""Clause endings that make a mention: "card with", "the next attack you"."""
+_CONDITION = re.compile(
+    r"(?:if|when|whenever|while|unless|as long as|the (?:first|next) time"
+    r"|each time)\b"
+)
+_GRANT = re.compile(r"\b(?:gets?|gains?|has|have)\b")
+_JOINER = re.compile(r"\s+(?:and|or)\s+")
+
+
+@dataclass(frozen=True, slots=True)
+class _Occurrence:
+    keyword: str
+    way: KeywordWay
+    phrase: str | None = None
+    """The clause, when it matches no reviewed phrase (listed for review)."""
+
+
+def _clause(before: str) -> str:
+    """Return the clause before a keyword, normalized for the phrase lists."""
+    sentence = _CLAUSE.split(_BOLD.sub(r"\1", before))[-1]
+    plain = _SYMBOL.sub(" ", sentence).replace("*", " ")
+    return " ".join(plain.lower().split())
+
+
+def _reviewed(clause: str) -> KeywordWay | None:
+    """Return the way the longest reviewed phrase ending ``clause`` gives."""
+    found = [
+        (len(phrase), way)
+        for phrases, way in (
+            (REFERENCE_PHRASES, KeywordWay.REFERENCE),
+            (HAVING_PHRASES, KeywordWay.CONDITIONAL),
+        )
+        for phrase in phrases
+        if clause == phrase or clause.endswith(f" {phrase}")
+    ]
+    return max(found)[1] if found else None
+
+
+def _is_own(before: str, after: str) -> bool:
+    """Whether a keyword stands on its own: no sentence around it."""
+    rest = _BOLD.sub("", before).strip(" ,")
+    if rest and not _SENTENCE.fullmatch(rest[-1]):
+        return False
+    after = after.strip(" ,")
+    return (
+        not after
+        or _SENTENCE.match(after) is not None
+        or after.startswith("**")
+        or _LABEL_DASH.match(f" {after}") is not None
+    )
+
+
+def _way_in_sentence(before: str) -> tuple[KeywordWay, str | None]:
+    """Return the way of a keyword inside a sentence, and an unreviewed phrase."""
+    clause = _clause(before)
+    mention = _HAS_WITH.search(clause) is not None or (
+        _CONDITION.match(clause) is not None and _GRANT.search(clause) is None
+    )
+    if not mention:
+        return KeywordWay.CONDITIONAL, None
+    reviewed = _reviewed(clause)
+    if reviewed is None:
+        return KeywordWay.CONDITIONAL, clause
+    return reviewed, None
+
+
+def _occurrences(text: str) -> Iterator[_Occurrence]:
+    """Yield every keyword occurrence of a textbox with its way."""
+    own_text = _REMINDER.sub(" ", text)
+    for paragraph in _PARAGRAPH.split(own_text):
+        first = _BOLD.match(paragraph.lstrip())
+        ability = (
+            first is not None
+            and to_slug(first[1]) in NON_KEYWORDS
+            and _LABEL_DASH.match(paragraph.lstrip()[first.end() :]) is not None
+        )
+        previous: tuple[int, KeywordWay, str | None] | None = None
+        for match in _BOLD.finditer(paragraph):
+            parts = [
+                part
+                for term in bold_terms(match[0])
+                for part in split_term(term)
+                if part not in NON_KEYWORDS
+            ]
+            if not parts:
+                previous = None
+                continue
+            before, after = paragraph[: match.start()], paragraph[match.end() :]
+            phrase: str | None = None
+            if previous is not None and _JOINER.fullmatch(
+                paragraph[previous[0] : match.start()]
+            ):
+                _, way, phrase = previous  # "has **go again** and **piercing 1**"
+            elif _is_own(before, after):
+                way = KeywordWay.CONDITIONAL if ability else KeywordWay.UNCONDITIONAL
+            else:
+                way, phrase = _way_in_sentence(before)
+            previous = (match.end(), way, phrase)
+            for part in parts:
+                yield _Occurrence(part, way, phrase and f"{phrase} **{part}**")
+
+
+def keyword_ways(text: str) -> dict[str, frozenset[KeywordWay]]:
+    """Return each keyword of ``text`` with the ways the text has it.
+
+    Keywords are those of ``parse_keywords``; a keyword the text only mentions
+    has just ``REFERENCE``. A keyword in an ability's own paragraph
+    (``**Instant** -- ...: **Go again**``) is conditional even on its own.
+    """
+    ways: dict[str, set[KeywordWay]] = {}
+    for found in _occurrences(text):
+        ways.setdefault(found.keyword, set()).add(found.way)
+    return {keyword: frozenset(found) for keyword, found in ways.items()}
+
+
+def unknown_keyword_phrases(text: str) -> set[str]:
+    """Return the mentions of a keyword in ``text`` no reviewed phrase decides.
+
+    Each is the clause plus the keyword (``"whenever you **boost**"``); such a
+    keyword counts as conditional until the phrase is reviewed (owner
+    decision).
+    """
+    return {found.phrase for found in _occurrences(text) if found.phrase}

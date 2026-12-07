@@ -651,3 +651,14 @@ def test_placeholder_looking_entries_are_named_placeholder(
         and not raw.front.name.startswith(PLACEHOLDER_PREFIX)
     ]
     assert not missed
+
+
+def test_map_keyword_ways() -> None:
+    text = (
+        "**Go again**{br}If it has **stealth**, it gets **go again**.{br}**Legendary**"
+    )
+    card = map_face(_face("goldfin-harpoon", textbox=text), legality=_legality())
+    assert card.keywords == {"go-again", "stealth", "legendary"}
+    assert card.unconditional_keywords == {"go-again", "legendary"}
+    assert card.conditional_keywords == {"go-again"}
+    assert card.reference_keywords == {"stealth"}

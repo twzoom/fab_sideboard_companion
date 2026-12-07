@@ -14,6 +14,8 @@ from fab_sideboard_companion.domain.tags import (
     COST,
     DEFENSE,
     KEYWORD,
+    KEYWORD_CONDITIONAL,
+    KEYWORD_UNCONDITIONAL,
     PITCH,
     POWER,
     PREFIXES,
@@ -21,7 +23,7 @@ from fab_sideboard_companion.domain.tags import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
 TOTAL_KEYWORDS: frozenset[str] = frozenset({"arcane-barrier", "spellvoid"})
 """Keyword slugs whose statistic is a total of their values."""
@@ -38,6 +40,12 @@ _PITCH_LABELS = {
 }
 _TYPE_LABELS = {"demi-hero": "Demi-Hero", "off-hand": "off-hand"}
 """Type values printed as the card text writes them."""
+
+_WAY_LABELS = {
+    KEYWORD_UNCONDITIONAL: "unconditional",
+    KEYWORD_CONDITIONAL: "conditional",
+}
+"""Keyword way prefixes and the word their labels end with."""
 
 
 def _is_inferred(tag: str) -> bool:
@@ -65,7 +73,20 @@ def stat_label(tag: str) -> str:
     words = value.split("-")
     if prefix == KEYWORD and words[-1] == "x":
         words[-1] = "X"
-    return " ".join(words)
+    way = f" ({_WAY_LABELS[prefix]})" if prefix in _WAY_LABELS else ""
+    return " ".join(words) + way
+
+
+def tag_label(tag: str, role_names: Collection[str] = ()) -> str:
+    """Return how the app shows ``tag``: its label (``stat_label``).
+
+    An inferred tag whose label equals one of ``role_names`` (the deck's role
+    tags) adds its raw tag, ``red (pitch:1)``, so the two never read alike.
+    """
+    shown = stat_label(tag)
+    if shown != tag and shown in role_names:
+        return f"{shown} ({tag})"
+    return shown
 
 
 def is_total_stat(tag: str) -> bool:

@@ -81,7 +81,11 @@ NEW_TERMS_CARD = "A Drop in the Ocean"
 
 
 def csv_with_new_terms(path: Path) -> Path:
-    """Copy the sample CSV, giving one card a new type word, bold term and rarity."""
+    """Copy the sample CSV, giving one card new terms of every kind.
+
+    A type word, a bold term, a rarity and an unreviewed keyword mention
+    (``banish a spell with **go-again**``).
+    """
     with SAMPLE_CARDS_CSV.open(encoding="utf-8", newline="") as source:
         reader = csv.DictReader(source)
         fields = reader.fieldnames or []
@@ -92,7 +96,9 @@ def csv_with_new_terms(path: Path) -> Path:
             for column in ("face_1_true_typebox", "face_1_typebox"):
                 row[column] += " Zorkword"
             for column in ("face_1_true_textbox", "face_1_rules_text"):
-                row[column] += "{br}**Frobnicate** a card."
+                row[column] += (
+                    "{br}**Frobnicate** a card.{br}Banish a spell with **Go again**."
+                )
     with path.open("w", encoding="utf-8", newline="") as target:
         writer = csv.DictWriter(target, fieldnames=fields)
         writer.writeheader()

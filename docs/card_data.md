@@ -65,7 +65,8 @@ that the code relies on:
 - Some Necromancer equipment is also Action or Instant: deck cards, like Mechanologist Evo cards (owner decision).
   `Legendary` is a keyword, not a rarity.
 - Keyword rules and the reviewed vocabularies are in `cards/keywords.py`. Reminder text is not the card's own text
-  (owner decision).
+  (owner decision). How a card has a keyword (unconditional, conditional, only mentioned) comes from the sentence
+  around it; a mention in a clause no reviewed phrase decides is listed after a fetch.
 
 Names are looked up exactly, else loosely (case, accents, quotes, hyphens, spaces) when exactly one card matches
 (owner decision).

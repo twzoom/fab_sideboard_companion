@@ -160,6 +160,9 @@ def test_rule_label() -> None:
         "-2 Ball Lightning (red), +2 A Drop in the Ocean (blue)": swap,
         "-2 tagged slow, +2 tagged anti-aggro": tag,
         "-1 tagged slow (concentrate), +1 tagged fast": conc,
+        "-2 tagged go again (conditional), +2 tagged red": TagSwap(
+            cut_tag="kw-conditional:go-again", add_tag="pitch:1", count=2
+        ),
         "+1 A (red)": AddCut(key=A, delta=1),
         "-3 Ball Lightning (red)": AddCut(key=ball, delta=-3),
         "head: Plating": ZoneChange(zone=EquipZone.HEAD, item=CardKey("Plating")),
@@ -179,6 +182,9 @@ def test_rule_label() -> None:
         "-2 tagged slow, +2 tagged anti-aggro"
     )
     assert rule_label(_rule(swap, name="Arcane plan")) == "Arcane plan"
+    clash = _rule(TagSwap(cut_tag="red", add_tag="pitch:1", count=2))
+    assert rule_label(clash) == "-2 tagged red, +2 tagged red"
+    assert rule_label(clash, {"red"}) == "-2 tagged red, +2 tagged red (pitch:1)"
 
 
 def test_protection_sides() -> None:

@@ -246,3 +246,85 @@ def test_pinned_data_keywords(pinned_card_db: CardDatabase) -> None:
         "earth-fusion",
         "lightning-flow",
     } <= kws
+
+
+def test_keyword_way_tags() -> None:
+    card = make_card(
+        keywords=frozenset(
+            {"go-again", "ward-1", "combo", "legendary", "dorinthea-specialization"}
+        ),
+        unconditional_keywords=frozenset({"go-again", "legendary"}),
+        conditional_keywords=frozenset(
+            {"go-again", "ward-1", "dorinthea-specialization"}
+        ),
+        reference_keywords=frozenset({"combo"}),
+    )
+    keyword_tags = {t for t in inferred_tags(card) if t.startswith("kw")}
+    assert keyword_tags == {
+        "kw:go-again",
+        "kw-unconditional:go-again",
+        "kw-conditional:go-again",
+        "kw:ward",
+        "kw:ward-1",
+        "kw-conditional:ward",
+    }
+
+
+_UNCONDITIONAL = "kw-unconditional:"
+_CONDITIONAL = "kw-conditional:"
+_REAL_WAYS = {
+    # name: (way tags each printing has, way tags none has)
+    "Ancestral Harmony": ({"kw-unconditional:go-again"}, {"kw-conditional:go-again"}),
+    "Channel Thunder Steppe": (
+        {"kw-unconditional:go-again", "kw-conditional:go-again"},
+        set(),
+    ),
+    "Soaring Strike": ({"kw-unconditional:go-again", "kw-conditional:go-again"}, set()),
+    "Line": ({"kw-unconditional:go-again", "kw-conditional:go-again"}, set()),
+    "Agility Stance": ({"kw-unconditional:go-again", "kw-conditional:go-again"}, set()),
+    "Barraging Big Horn": ({"kw-conditional:go-again"}, {"kw-unconditional:go-again"}),
+    "Aether Ironweave": ({"kw-conditional:go-again"}, {"kw-unconditional:go-again"}),
+    "Seeker's Gilet": ({"kw-conditional:opt"}, {"kw-unconditional:opt"}),
+    "Rage Specter": ({"kw-conditional:ward"}, {"kw-unconditional:ward"}),
+    "Amethyst Tiara": ({"kw-conditional:spellvoid"}, {"kw-unconditional:spellvoid"}),
+    "Abyssal Bite": ({"kw-unconditional:go-again"}, {"kw-conditional:go-again"}),
+    "Arcane Seeds // Life": (
+        {"kw-unconditional:go-again", "kw-unconditional:meld"},
+        {"kw-conditional:go-again", "kw-conditional:meld"},
+    ),
+    "Sunkwater Exoshell": (
+        {"kw-unconditional:blade-break"},
+        {"kw-conditional:blade-break"},
+    ),
+}
+
+
+def _stem(tag: str) -> str:
+    """Return a keyword tag's keyword without its number (``kw:ward-1``: ward)."""
+    keyword = tag.partition(":")[2]
+    name, _, last = keyword.rpartition("-")
+    return name if name and (last == "x" or last.isdigit()) else keyword
+
+
+@pytest.mark.slow
+def test_real_keyword_ways(pinned_card_db: CardDatabase) -> None:
+    """Known cards get their ways; every keyword tag comes with a way tag."""
+    seen: set[str] = set()
+    for card in pinned_card_db:
+        tags = inferred_tags(card)
+        base = {_stem(t) for t in tags if t.startswith("kw:")}
+        ways = {
+            t.partition(":")[2]
+            for t in tags
+            if t.startswith((_UNCONDITIONAL, _CONDITIONAL))
+        }
+        assert base == ways, card.key
+        if card.key.name in _REAL_WAYS:
+            seen.add(card.key.name)
+            has, lacks = _REAL_WAYS[card.key.name]
+            assert has <= tags, card.key
+            assert not lacks & tags, card.key
+    assert seen == set(_REAL_WAYS)
+    harmony = next(c for c in pinned_card_db if c.key.name == "Ancestral Harmony")
+    assert "kw:combo" not in inferred_tags(harmony)
+    assert "combo" in harmony.reference_keywords

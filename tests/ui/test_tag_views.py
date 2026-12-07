@@ -73,7 +73,10 @@ def test_ranking_options_and_labels(db: CardDatabase) -> None:
     inferred_tag_names = [o.tag for o in options[3:]]
     assert all(o.kind == "inferred" for o in options[3:])
     prefixes = [t.partition(":")[0] for t in inferred_tag_names]
-    order = ["pitch", "cost", "power", "defense", "type", "class", "talent", "kw"]
+    order = [
+        *("pitch", "cost", "power", "defense", "type", "class", "talent"),
+        *("kw", "kw-unconditional", "kw-conditional"),
+    ]
     assert prefixes == sorted(prefixes, key=order.index)
     within = [t for t in inferred_tag_names if t.startswith("pitch:")]
     assert within == sorted(within)
@@ -155,4 +158,41 @@ def test_opponent_section_order_options_and_used_by(db: CardDatabase) -> None:
         "Dorinthea Ironsong",
         "Kayo, Armed and Dangerous",
         "Legal Hero",
+    )
+
+
+def test_inferred_tags_read_as_labels(db: CardDatabase) -> None:
+    dl = decklist(db)
+    tags = DeckTags().add_role_tag(SINK, "red").sync_rankings(inferred(db, dl))
+    by_tag = {o.tag: o for o in tag_views.ranking_options(tags)}
+    assert by_tag["red"].label.startswith("red · role · ")
+    assert by_tag["pitch:1"].label.startswith("red (pitch:1) · inferred · ")
+    assert by_tag["cost:0"].label.startswith("cost 0 · inferred · ")
+    made_up = frozenset(
+        {
+            "kw-conditional:go-again", "kw:ward", "kw-unconditional:ward",
+            "kw:go-again", "type:attack", "cost:2", "pitch:1", "kw:ward-1",
+            "kw-unconditional:go-again", "type:action",
+        }
+    )  # fmt: skip
+    rows = tag_views.card_tag_rows(dl, tags, {SINK: made_up})
+    sink = next(row for row in rows if row.key == SINK).inferred
+    # PREFIXES order, then by label within a prefix
+    assert sink == (
+        "pitch:1", "cost:2", "type:action", "type:attack", "kw:go-again",
+        "kw:ward", "kw:ward-1", "kw-unconditional:go-again",
+        "kw-unconditional:ward", "kw-conditional:go-again",
+    )  # fmt: skip
+
+
+def test_used_by_labels_tags_against_role_names() -> None:
+    rule = Rule(
+        id=RULE_ID,
+        scope=GENERAL,
+        condition=Condition(opponent_tags=frozenset({"aggro"})),
+        actions=(TagSwap(cut_tag="red", add_tag="pitch:1", count=1),),
+        priority=0,
+    )
+    assert tag_views.used_by([rule], "pitch:1", {"red"}) == (
+        "-1 tagged red, +1 tagged red (pitch:1)",
     )

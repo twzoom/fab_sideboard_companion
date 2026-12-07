@@ -426,3 +426,13 @@ def test_targeted_tags_stay_selectable(db: CardDatabase) -> None:
 
 def test_hero_impact_text_names_the_opponent() -> None:
     assert "against this target" in rv.hero_impact_text(0, (), "this target")
+
+
+def test_tag_names_show_labels() -> None:
+    names = rv.tag_names(["core", "red", "pitch:1", "kw-conditional:go-again"])
+    assert names == {
+        "core": "core",
+        "red": "red",
+        "pitch:1": "red (pitch:1)",
+        "kw-conditional:go-again": "go again (conditional)",
+    }

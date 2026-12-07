@@ -246,3 +246,25 @@ def test_pinned_data_keywords(pinned_card_db: CardDatabase) -> None:
         "earth-fusion",
         "lightning-flow",
     } <= kws
+
+
+def test_keyword_way_tags() -> None:
+    card = make_card(
+        keywords=frozenset(
+            {"go-again", "ward-1", "combo", "legendary", "dorinthea-specialization"}
+        ),
+        unconditional_keywords=frozenset({"go-again", "legendary"}),
+        conditional_keywords=frozenset(
+            {"go-again", "ward-1", "dorinthea-specialization"}
+        ),
+        reference_keywords=frozenset({"combo"}),
+    )
+    keyword_tags = {t for t in inferred_tags(card) if t.startswith("kw")}
+    assert keyword_tags == {
+        "kw:go-again",
+        "kw-unconditional:go-again",
+        "kw-conditional:go-again",
+        "kw:ward",
+        "kw:ward-1",
+        "kw-conditional:ward",
+    }

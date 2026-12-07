@@ -15,6 +15,8 @@ from fab_sideboard_companion.domain.tags import (
     COST,
     DEFENSE,
     KEYWORD,
+    KEYWORD_CONDITIONAL,
+    KEYWORD_UNCONDITIONAL,
     PITCH,
     POWER,
     TALENT,
@@ -178,8 +180,12 @@ def inferred_tags(card: Card) -> frozenset[str]:
       (``unreviewed_type_words``) and for hero monikers
       the type line names; ``class:<slug>`` and ``talent:<slug>`` from the
       card's classes and talents (both sides of a hybrid; none for generic).
-    * ``kw:<slug>`` for play keywords (``is_play_keyword``); a numbered keyword
-      gives both ``kw:ward`` and ``kw:ward-x`` forms.
+    * ``kw:<slug>`` for play keywords (``is_play_keyword``) the card has or
+      gives, not those it only mentions (``Card.reference_keywords``); a
+      numbered keyword gives both ``kw:ward`` and ``kw:ward-x`` forms.
+    * ``kw-unconditional:<slug>`` and ``kw-conditional:<slug>`` for how it has
+      them (``Card.unconditional_keywords``, ``conditional_keywords``), in the
+      bare form only (``kw-conditional:ward``, never ``...:ward-1``).
     """
     tags: set[str] = {tag(PITCH, card.key.pitch.value)}
     if card.cost is not None:
@@ -197,7 +203,16 @@ def inferred_tags(card: Card) -> frozenset[str]:
     tags.update(tag(TYPE, slug) for slug in card.named_heroes)
     tags.update(tag(CLASS, slug) for slug in card.classes)
     tags.update(tag(TALENT, slug) for slug in card.talents)
-    for keyword in card.keywords:
+    for keyword in card.keywords - card.reference_keywords:
         if is_play_keyword(keyword, card.essence):
             tags.update(tag(KEYWORD, form) for form in _keyword_forms(keyword))
+    for prefix, keywords in (
+        (KEYWORD_UNCONDITIONAL, card.unconditional_keywords),
+        (KEYWORD_CONDITIONAL, card.conditional_keywords),
+    ):
+        tags.update(
+            tag(prefix, _keyword_forms(keyword)[0])
+            for keyword in keywords
+            if is_play_keyword(keyword, card.essence)
+        )
     return frozenset(tags)

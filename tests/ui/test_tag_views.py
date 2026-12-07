@@ -73,7 +73,10 @@ def test_ranking_options_and_labels(db: CardDatabase) -> None:
     inferred_tag_names = [o.tag for o in options[3:]]
     assert all(o.kind == "inferred" for o in options[3:])
     prefixes = [t.partition(":")[0] for t in inferred_tag_names]
-    order = ["pitch", "cost", "power", "defense", "type", "class", "talent", "kw"]
+    order = [
+        *("pitch", "cost", "power", "defense", "type", "class", "talent"),
+        *("kw", "kw-unconditional", "kw-conditional"),
+    ]
     assert prefixes == sorted(prefixes, key=order.index)
     within = [t for t in inferred_tag_names if t.startswith("pitch:")]
     assert within == sorted(within)

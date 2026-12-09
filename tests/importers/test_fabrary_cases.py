@@ -140,7 +140,7 @@ def test_every_case_has_expected_results() -> None:
 @pytest.mark.slow
 @pytest.mark.parametrize(("stem", "mode", "outcome"), _case_params())
 def test_case(
-    pinned_card_db: CardDatabase, stem: str, mode: str, outcome: Outcome
+    pdf_card_db: CardDatabase, stem: str, mode: str, outcome: Outcome
 ) -> None:
     """Import the case through the facade and compare it with its expected results."""
     pdf = CASES_DIR / f"{stem}.pdf"
@@ -148,8 +148,8 @@ def test_case(
     if mode == "pdf+txt":
         text = (CASES_DIR / f"{_txt_stem(stem)}.txt").read_text(encoding="utf-8")
     try:
-        parsed = parse_exports(pinned_card_db, text=text, pdf=pdf)
-        deck = build_deck(pinned_card_db, parsed)
+        parsed = parse_exports(pdf_card_db, text=text, pdf=pdf)
+        deck = build_deck(pdf_card_db, parsed)
     except ImportFailedError as error:
         messages = (str(error), *error.problems)
         if (stem, mode) in XFAILS:

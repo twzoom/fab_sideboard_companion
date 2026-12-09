@@ -8,7 +8,8 @@ them when the decklist changes, and prints matchup notes as a PDF. See `docs/spe
 Dev commands are `just` recipes (`justfile`; `just` alone lists them). Get `just` with `uv tool install rust-just`
 (or `winget install Casey.Just`, `brew install just`, your package manager). Recipes take the options of the
 script behind them (`just fetch-cards --full-products`, `just render-pdfs --out out`); on Windows they run in
-PowerShell, so no Unix shell is needed.
+PowerShell, so no Unix shell is needed. An argument with spaces needs its own inner quotes
+(`just test -k '"a or b"'`). `just` 1.47 or newer is required.
 
 ```sh
 just setup   # uv sync --all-extras, then fetch-cards

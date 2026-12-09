@@ -25,5 +25,9 @@ def test_recipes_use_uv_and_never_set_pythonpath() -> None:
     assert "PYTHONPATH" not in "\n".join(commands)
 
 
+def test_full_suite_requires_card_data() -> None:
+    assert '[env("FAB_REQUIRE_CARD_DATA", "1")]\ntest-full' in JUSTFILE
+
+
 def test_no_run_configurations_left() -> None:
     assert not (ROOT / ".idea" / "runConfigurations").exists()

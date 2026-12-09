@@ -1,5 +1,6 @@
 # Dev commands. `just` alone lists them; install it first (docs/README.md, "Setup").
 # Options pass through: `just fetch-cards --full-products`, `just render-pdfs --out out`.
+# An argument with spaces needs its own inner quotes: `just test -k '"a or b"'`.
 # The Streamlit recipes never put `src` on PYTHONPATH (see ui/__init__.py).
 
 # PowerShell on Windows, so no Unix shell is needed there.
@@ -30,6 +31,7 @@ test *args:
     uv run pytest {{ args }}
 
 # Run the full suite with card data in parallel, as before a push.
+[env("FAB_REQUIRE_CARD_DATA", "1")]
 test-full *args:
     uv run pytest -m "slow or not slow" -n auto {{ args }}
 
@@ -37,7 +39,7 @@ test-full *args:
 fetch-cards *args:
     uv run python scripts/fetch_cards.py {{ args }}
 
-# Card data: restore the OCR model (data/ocr/eng.traineddata).
+# OCR model: restore the model (data/ocr/eng.traineddata).
 fetch-ocr-model *args:
     uv run python scripts/fetch_ocr_model.py {{ args }}
 

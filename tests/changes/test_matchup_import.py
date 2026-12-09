@@ -46,6 +46,7 @@ from fab_sideboard_companion.domain.rules import (
     ZoneChange,
 )
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
+from fab_sideboard_companion.formats.validate import LEGALITY_CODES
 from fab_sideboard_companion.importers import (
     ImportedDeck,
     ParsedExports,
@@ -662,7 +663,12 @@ def test_import_from_pdf_fixture(
         )
         assert found.status is expected, name
         assert found.matchup.note == source.note, name
-        errors = [f for f in found.resolved.config.flags if f.level is FlagLevel.ERROR]
+        # Legality follows the card data (bans move), so it is no invariant.
+        errors = [
+            f
+            for f in found.resolved.config.flags
+            if f.level is FlagLevel.ERROR and f.code not in LEGALITY_CODES
+        ]
         assert errors == [], name
         assert found.resolved.config.match_deck.total() == source.deck_size, name
         assert found.matchup.turn_order is source.turn_order.preference

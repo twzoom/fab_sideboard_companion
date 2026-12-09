@@ -53,6 +53,7 @@ from fab_sideboard_companion.domain.rules import (
     ZoneChange,
     new_rule_id,
 )
+from fab_sideboard_companion.formats.validate import LEGALITY_CODES
 from fab_sideboard_companion.importers import parse_exports
 from fab_sideboard_companion.pdf.render import PrintInfo, fit_pdf
 from fab_sideboard_companion.pdf.settings import PdfSettings
@@ -332,7 +333,11 @@ def acknowledge_warnings(
         if not plan.acknowledge
     }
     for result in resolve_all(session, deck_id, cards, today=today):
-        errors = [f.message for f in result.open_flags if f.level is FlagLevel.ERROR]
+        errors = [
+            f.message
+            for f in result.open_flags
+            if f.level is FlagLevel.ERROR and f.code not in LEGALITY_CODES
+        ]
         if errors:
             msg = f"the plan against {result.matchup.hero.name} fails: {errors}"
             raise SampleError(msg)

@@ -88,31 +88,44 @@ def downloaded_hero_texts(
 
 
 CINDRA = "Cindra, Dracai of Retribution"
-"""The hero of the Cindra export fixtures (a Living Legend since 2026-11)."""
+"""The hero of the Cindra export fixtures."""
 
-CINDRA_CARDS = frozenset({CINDRA, "Kunai of Retribution"})
-"""Cindra and her signature weapon."""
+CC_FIXTURE_CARDS = frozenset(
+    {
+        CINDRA,
+        "Kunai of Retribution",
+        "Zyggy Starlight",
+        "Levia, Shadowborn Abomination",
+        "Gravy Bones, Shipwrecked Looter",
+        "Marlynn, Treasure Hunter",
+        "Puffin, Hightail",
+    }
+)
+"""The hero (and for Cindra the weapon) of every CC fixture deck."""
 
 
 @pytest.fixture(scope="session")
 def pdf_card_db(pinned_card_db: CardDatabase) -> CardDatabase:
-    """Return the downloaded card data from before Cindra became a Living Legend.
+    """Return the downloaded card data with the fixture decks' heroes in CC.
 
-    The Cindra and name-image PDF fixtures are CC Cindra decks. Since Cindra became
-    a Living Legend a decklist registration pdf alone of hers is inferred as Living
-    Legend, and her cards are no longer CC legal, which is not what those tests are
-    about. Here Cindra and her weapon are CC legal again, as in the data the
-    fixtures were exported with (so a PDF alone leaves CC or LL open).
+    The PDF fixtures are CC decks of heroes that may have become Living Legends
+    since. A decklist registration pdf alone of such a hero is inferred as Living
+    Legend, and the cards are no longer CC legal, which is not what those tests are
+    about. Here those heroes and their weapon (``CC_FIXTURE_CARDS``) are CC legal
+    again, as in the data the fixtures were exported with (so a PDF alone leaves CC
+    or LL open). Add a hero here when a new CC fixture deck's hero retires.
     """
-    cards = {card.key: card for card in pinned_card_db}
-    for name in CINDRA_CARDS:
-        for card in pinned_card_db.by_name(name):
-            cards[card.key] = card.model_copy(
-                update={
-                    "legality": card.legality | {Format.CC: True},
-                    "living_legend": False,
-                }
-            )
+    cards = {
+        card.key: card.model_copy(
+            update={
+                "legality": card.legality | {Format.CC: True},
+                "living_legend": False,
+            }
+        )
+        if card.living_legend and card.key.name in CC_FIXTURE_CARDS
+        else card
+        for card in pinned_card_db
+    }
     return CardDatabase(cards, version=pinned_card_db.version)
 
 

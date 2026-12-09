@@ -33,6 +33,7 @@ from tests.ui.app_helpers import (
     saved_deck,
     start,
     start_fork,
+    use_cards,
 )
 
 if TYPE_CHECKING:
@@ -99,7 +100,10 @@ def format_line(app: AppTest) -> str:
 
 
 @pytest.mark.slow
-def test_pdf_only_new_deck_asks_for_the_format(pinned_card_db: CardDatabase) -> None:
+def test_pdf_only_new_deck_asks_for_the_format(
+    monkeypatch: pytest.MonkeyPatch, pdf_card_db: CardDatabase
+) -> None:
+    use_cards(monkeypatch, pdf_card_db)
     data = (FABRARY / "deck1.pdf").read_bytes()
     app = click(fill_box(import_page(), dropped_pdf("deck1.pdf", data)), "Import")
     assert [t.value for t in app.title] == ["Where should this export go?"]

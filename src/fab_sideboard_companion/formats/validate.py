@@ -63,13 +63,6 @@ NOT_IN_CARD_POOL = "deck.not_in_card_pool"
 HERO_RESTRICTION = "deck.hero_restriction"
 CARDS_UNRELEASED = "deck.cards_unreleased"
 
-LEGALITY_CODES = frozenset({HERO_NOT_LEGAL, HERO_BANNED, CARD_NOT_LEGAL, CARD_BANNED})
-"""Codes that follow the card data's legality (bans move over time).
-
-Real-data tests and the sample script ignore these errors, so a ban or a hero
-reaching Living Legend never breaks them.
-"""
-
 DECKLIST_SUBJECT = "decklist"
 RESTRICTED_COPIES = 1
 

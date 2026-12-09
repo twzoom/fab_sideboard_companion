@@ -42,6 +42,11 @@ from fab_sideboard_companion.domain.pitch_warning import DEFAULT_PITCH_WARNING
 from fab_sideboard_companion.engine.config import Configuration
 from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.formats.validate import (
+    CARD_BANNED,
+    CARD_NOT_LEGAL,
+    HERO_BANNED,
+    HERO_NOT_LEGAL,
+    TOO_MANY_RESTRICTED,
     copy_limit_flag,
     legality_flags,
     restricted_flags,
@@ -68,6 +73,22 @@ MATCH_DECK_NOT_EXACT = "matchup.match_deck_not_exact"
 OVER_DECKLIST = "matchup.over_decklist"
 PITCH_SHIFT = "matchup.pitch_shift"
 MATCHUP_HERO_NOT_LEGAL = "matchup.hero_not_legal"
+
+LEGALITY_CODES = frozenset(
+    {
+        HERO_NOT_LEGAL,
+        HERO_BANNED,
+        CARD_NOT_LEGAL,
+        CARD_BANNED,
+        TOO_MANY_RESTRICTED,
+        MATCHUP_HERO_NOT_LEGAL,
+    }
+)
+"""Error codes that depend on the legality lists of the card data.
+
+Bans, restrictions and Living Legend moves change them without any change to a
+deck or a plan.
+"""
 
 MATCH_DECK_SUBJECT = "match deck"
 PITCH_SUBJECT = "pitch curve"

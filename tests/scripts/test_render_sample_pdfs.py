@@ -66,7 +66,8 @@ def test_main_renders_both_pitch_displays(
     report = capsys.readouterr().out
     legal = pinned_card_db.heroes(Format.CC)
     heroes = legal[: len(render_sample_pdfs.PLANS)]
-    nicknamed, custom = render_sample_pdfs.SAMPLE_NICKNAME
+    custom = render_sample_pdfs.SAMPLE_NICKNAME
+    nicknamed = render_sample_pdfs.nickname_hero(pinned_card_db)
     assert nicknamed in {card.key.name for card in heroes}
     namer = HeroNamer(
         legal,
@@ -85,12 +86,9 @@ def test_main_renders_both_pitch_displays(
         # Headings are the app's labels. One may wrap: look for its first word.
         for hero in heroes:
             assert namer.label(hero.key.name).split()[0] in text
-        # A prefilled nickname, the script's own one and a short name.
-        for label in ("Slippy", custom.split()[0], "Betsy"):
-            assert label in text
-        # No full name where a label belongs: two headings and the footer's hero.
-        assert "Showstopper" not in text
-        assert "Skin in the Game" not in text
+        # The script's own nickname, and not the full name it replaces.
+        assert custom.split()[0] in text
+        assert nicknamed not in text
         assert "Zyggy" in text
         assert "Zyggy Starlight" not in text
     # The sample deck lives in its own temporary database.

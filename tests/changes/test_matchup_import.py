@@ -675,7 +675,11 @@ def test_import_from_pdf_fixture(
         ]
         assert errors == [], name
         assert found.resolved.config.match_deck.total() == source.deck_size, name
-        assert found.matchup.turn_order is source.turn_order.preference
+        # A going-first or going-second plan says its turn order by its kind.
+        built_in = found.matchup.key.built_in
+        assert found.matchup.turn_order is (
+            None if built_in else source.turn_order.preference
+        )
         assert found.matchup.fat_deck is (source.deck_size > 60)
 
 

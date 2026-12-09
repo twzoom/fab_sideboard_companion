@@ -5,10 +5,16 @@ them when the decklist changes, and prints matchup notes as a PDF. See `docs/spe
 
 ## Setup
 
+Dev commands are `just` recipes (`justfile`; `just` alone lists them). Get `just` with `uv tool install rust-just`
+(or `winget install Casey.Just`, `brew install just`, your package manager). Recipes take the options of the
+script behind them (`just fetch-cards --full-products`, `just render-pdfs --out out`); on Windows they run in
+PowerShell, so no Unix shell is needed.
+
 ```sh
-uv sync --all-extras
-uv run python scripts/fetch_cards.py   # card data (vault CSV, ~34 MB) + legality lists; gitignored
+just setup   # uv sync --all-extras, then fetch-cards
 ```
+
+The card data (`just fetch-cards`, or `uv run python scripts/fetch_cards.py`): vault CSV, ~34 MB, plus legality lists; gitignored.
 
 The card data is Legend Story Studios' official card vault CSV ("Download Card Data" on cardvault.fabtcg.com).
 The URLs always serve the latest data, so nothing is pinned: each download becomes a version
@@ -37,12 +43,12 @@ Card names a Fabrary PDF prints as images (letters its font lacks, such as "ō")
 OCR: `tesserocr` is a core dependency (its wheels bundle Tesseract; about 57 MB installed on Windows),
 and the model `data/ocr/eng.traineddata` (tessdata_fast 4.1.0, Apache-2.0, 4 MB) is committed and
 pinned by `data/ocr/model.sha256`, checked before every use. To restore it:
-`uv run python scripts/fetch_ocr_model.py`.
+`just fetch-ocr-model`.
 
 PDF rendering (WeasyPrint, `pdf` extra) needs the Pango libraries. On Windows install them once:
 
 ```sh
-uv run python scripts/setup_pango.py   # --dir PATH (new or empty, or made by the script), --force to reinstall
+just setup-pango   # --dir PATH (new or empty, or made by the script), --force to reinstall
 ```
 
 The script downloads a pinned portable MSYS2 base archive from repo.msys2.org, checks its SHA-256, unpacks it into
@@ -57,7 +63,7 @@ PDF, so it needs Pango. Parallel runs and `py-check` (one command checks a workt
 The screenshots for the agent UI check need a browser, also installed once:
 
 ```sh
-uv run python scripts/ui_screenshots.py install   # --force to reinstall
+just install-browser   # --force to reinstall
 ```
 
 It is a Chromium headless shell pinned by the locked Playwright version (a dev dependency), not the system browser,
@@ -68,7 +74,7 @@ Running it and writing its step files: `docs/ui_check.md`.
 ## Updating tools and dependencies (owner)
 
 ```sh
-uv run python scripts/update.py   # --bump-requires-python, --skip-self
+just update-deps   # --bump-requires-python, --skip-self (scripts/update.py)
 ```
 
 Updates `uv` itself (a warning only if a package manager owns it), the uv-managed Pythons, pins `.python-version` to
@@ -77,7 +83,7 @@ the newest stable CPython installed, runs `uv lock --upgrade`, raises each plain
 upper bound and the project's own extras are left alone, so move those by hand. `--bump-requires-python` also sets
 `requires-python` to the pinned version (`ruff` `target-version` and `pyrefly` `python-version` stay). It never
 commits: review `git diff`, run the full suite, then commit. On Windows uv cannot replace the Python that is running
-it, so when started under a uv-managed Python (the `.venv`, the IDE "Update" run configuration) the script re-runs
+it, so when started under a uv-managed Python (the `.venv`, so `just update-deps`) the script re-runs
 itself under an installed Python outside uv's folder and stops with a message if there is none.
 
 ## Matchup sheets (`pdf/`)
@@ -102,7 +108,7 @@ The app's export goes through `ui.services` (`export_view`, `export_pdf`, the `p
 To check the layout by eye, render a made-up plan for a fixture deck, pitch as words and dots (needs the card data):
 
 ```sh
-uv run --extra pdf python scripts/render_sample_pdfs.py   # out/words.pdf, out/dots.pdf; --out PATH
+just render-pdfs   # out/words.pdf, out/dots.pdf; --out PATH
 ```
 
 ## Database
@@ -201,8 +207,8 @@ stacking only) and `matchup_status(...)` gives `MatchupStatus.READY` (no open fl
 ## Running the app
 
 ```sh
-uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py
-uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db   # try it on a throwaway database
+just run
+just run-test-db   # try it on a throwaway database (`streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db`)
 ```
 
 With `-- --test-db` (Streamlit passes what follows `--` to the app) the app runs on a new, empty database in a

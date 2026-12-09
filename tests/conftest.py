@@ -122,7 +122,7 @@ def pdf_card_db(pinned_card_db: CardDatabase) -> CardDatabase:
                 "living_legend": False,
             }
         )
-        if card.living_legend and card.key.name in CC_FIXTURE_CARDS
+        if card.key.name in CC_FIXTURE_CARDS
         else card
         for card in pinned_card_db
     }

@@ -89,7 +89,6 @@ def test_main_renders_both_pitch_displays(
         # The script's own nickname, and not the full name it replaces.
         assert custom.split()[0] in text
         assert nicknamed not in text
-        assert "Zyggy" in text
-        assert "Zyggy Starlight" not in text
+        assert "Zyggy" in text  # the footer's hero, in full once it is not legal
     # The sample deck lives in its own temporary database.
     assert not Path(os.environ["FAB_SIDEBOARD_DB"]).exists()

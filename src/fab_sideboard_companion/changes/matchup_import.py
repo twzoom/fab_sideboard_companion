@@ -794,8 +794,8 @@ def confirm_matchup_import(
 
     ``hero_answers`` answers every hero question by its index;
     ``loadout_answers`` answers the loadout questions of the matchups being
-    imported (the whole chosen loadout, see ``draft_matchup``). A mapped hero
-    that got a plain matchup since the stage is skipped and a picked plan taken
+    imported (the whole chosen loadout, see ``draft_matchup``). A mapped plan
+    that exists since the stage is skipped and a picked plan taken
     since is refused (never a ``DuplicateMatchupError``). Every check runs
     before the first write.
 

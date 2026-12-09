@@ -221,8 +221,8 @@ def test_map_names_turn_order_and_targets() -> None:
 def test_map_names_rest_not_exact() -> None:
     long = "y" * (MAX_VARIANT_NAME_LENGTH + 1)
     heroes = (*HEROES, make_card("Kano", Pitch.WHITE, classes=frozenset({"wizard"})))
-    names = [f"Dorinthea {long}", f"Wizard {long}"]
-    assert map_names(names, heroes) == HeroMapping(unmapped=(0, 1))
+    names = [f"Dorinthea {long}", f"Wizard {long}", "Dorinthea's deck", "Betsy first?"]
+    assert map_names(names, heroes) == HeroMapping(unmapped=(0, 1, 2, 3))
 
 
 def test_the_alone_names_no_hero() -> None:

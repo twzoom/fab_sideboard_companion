@@ -180,7 +180,7 @@ def _intake(
     deck: Deck,
     matchups: Sequence[FabraryMatchup],
 ) -> AutoImportResult:
-    """Create the matchups whose name maps to a hero, store the rest."""
+    """Create the matchups whose name maps to a plan, store the rest."""
     known = fabrary_inbox.skipped_names(session, deck)
     gone = tuple(
         SkippedName(m.name.strip(), (), SKIPPED_BEFORE)

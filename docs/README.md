@@ -153,7 +153,7 @@ A card data update archives and restores matchups, and suggests new heroes, in `
 
 The Fabrary matchup import goes through `changes.matchup_inbox`: `hold(session, deck, matchups)` keeps a PDF's
 resolved matchups (`matchup_import.pdf_matchups`) until `release_held` may import them (no pending review, no open
-loadout pick); it creates every matchup whose name maps to one hero and stores the rest as entries
+loadout pick); it creates every matchup whose name maps to a plan and stores the rest as entries
 (`store/fabrary_inbox.py`, migration `0018`) and returns an `AutoImportResult`. `inbox_stage` stages the entries for
 the Matchups tab, `resolve_entry(session, cards, staged, EntryAnswer)` creates one and `skip_entry` skips it for good.
 The stage itself is `changes.matchup_import.stage_matchups` (`hero_questions` with `HeroAnswer`s, `loadout_questions`,

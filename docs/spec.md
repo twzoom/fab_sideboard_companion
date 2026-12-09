@@ -279,7 +279,7 @@ this page shows.
   the pool holds several items for one slot, the item the matchup added is worn first; otherwise the default loadout's
   choice if it is still in the pool; if that still leaves a choice, you are asked once per matchup. A zone is left empty
   only when no pool item fits it.
-* **Automatic and waiting.** A matchup whose name maps to one hero (and has no open equipment question) is created
+* **Automatic and waiting.** A matchup whose name maps to a plan (and has no open equipment question) is created
   at once. Every other one (an unclear name, several candidates, a name two names reach, an equipment question, or a
   matchup that can't be read) is stored with the deck and listed in **Needs your input** at the top of the Matchups
   tab, where each entry is created (pick heroes or a class or tag target and the plan, answer the equipment
@@ -295,9 +295,10 @@ this page shows.
   custom variant named by them ("Mario: Anthony" is the variant "Anthony" against Arakni, Marionette). Anything else
   waits for you: pick one or more heroes and a plan for it (each hero gets that plan with the same rules), or skip it.
   That includes tags and archetypes, names reaching one plan twice, and a rest that can't be a variant name as written
-  (too long, or empty after trimming). A name starting with a short name several legal heroes share ("Viserai: Peter")
-  waits with nothing preselected, the plan prefilled, and the page naming the candidates. A name starting with several heroes (full or
-  short names joined by "and", "&", ",", "/" or "+", e.g. "Fai and Cindra, Draconic") preselects them all, and the
+  (too long, or starting or ending with an apostrophe, "?" or "!"). A name starting with a short name several legal heroes share ("Viserai: Peter")
+  waits with nothing preselected, the plan prefilled, and the page naming the candidates. A name starting with several
+  heroes (full or short names joined by "and", "&", ",", "/" or "+", e.g. "Fai and Cindra, Draconic") preselects them
+  all, and the
   words left over are one custom variant each of them gets. A hero is left out, and named on the page with the reason,
   when its short name is shared by several legal heroes, it isn't legal in the format, or the deck or a directly mapped
   name already fills its suggested plan; two entries may preselect the same plan, which is warned about; the first created

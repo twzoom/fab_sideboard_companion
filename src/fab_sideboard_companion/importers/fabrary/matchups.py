@@ -292,6 +292,9 @@ def suggest_target(
     return None
 
 
+_JUNK = "'\N{RIGHT SINGLE QUOTATION MARK}?!"
+
+
 def _variant_name(text: str) -> str:
     """Return ``text`` cut to a variant name's length; "" when it can't name one."""
     custom = text[:MAX_VARIANT_NAME_LENGTH].strip(_SEPARATORS)
@@ -319,7 +322,8 @@ def _plan_of(rest: str) -> _Reading:
     custom = _variant_name(rest)
     if not custom:
         return _Reading(PlanKind.PLAIN, exact=False)
-    return _Reading(PlanKind.CUSTOM, custom, exact=custom == rest)
+    junk = custom[0] in _JUNK or custom[-1] in _JUNK  # "'s deck", "first?"
+    return _Reading(PlanKind.CUSTOM, custom, exact=custom == rest and not junk)
 
 
 def _name_guess(name: str, rest: str) -> str:

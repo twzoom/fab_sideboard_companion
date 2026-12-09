@@ -139,16 +139,19 @@ def test_import_plan_pick_survives_the_nicknames_page(
     matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
     deck_id = sideboard_deck(db)
-    app = inbox_screen(deck_id, matchup_block("Bravo fatigue", *SWAP))
-    (plan_box,) = (s for s in app.selectbox if str(s.key).startswith("mi_plan_"))
-    assert plan_box.value is PlanKind.CUSTOM
-    (name,) = (t for t in app.text_input if str(t.key).startswith("mi_name_"))
+    # Two names reaching one plan are asked (a single one is created at once).
+    app = inbox_screen(
+        deck_id,
+        matchup_block("Bravo fatigue", *SWAP),
+        matchup_block("Bravo Fatigue", *SWAP),
+    )
+    assert app.selectbox(key="mi_plan_Bravo fatigue").value is PlanKind.CUSTOM
+    name = app.text_input(key="mi_name_Bravo fatigue")
     assert name.value == "fatigue"
     name.set_value("Grind").run()
     app.sidebar.button(key="nickname_open").click().run()
     app = click_key(app, "nick_back")
-    (name,) = (t for t in app.text_input if str(t.key).startswith("mi_name_"))
-    assert name.value == "Grind"
+    assert app.text_input(key="mi_name_Bravo fatigue").value == "Grind"
     app = click_key(app, "mi_create_Bravo fatigue")
     tab = services.matchups_tab(deck_id)
     assert tab is not None

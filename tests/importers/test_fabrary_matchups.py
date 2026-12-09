@@ -15,8 +15,16 @@ from fab_sideboard_companion.domain.enums import (
     PlanKind,
     TurnOrder,
 )
+from fab_sideboard_companion.domain.hero_names import (
+    DEFAULT_HERO_NICKNAMES,
+    HeroNicknames,
+)
 from fab_sideboard_companion.domain.loadout import DerivedLoadout, derive_default
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.matchup import (
+    MAX_VARIANT_NAME_LENGTH,
+    Matchup,
+    PlanKey,
+)
 from fab_sideboard_companion.domain.rules import (
     MAX_NAME_LENGTH,
     ConcreteSwap,
@@ -54,9 +62,10 @@ from fab_sideboard_companion.importers.fabrary.text import parse_text_export
 from tests.factories import make_card
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
     from pathlib import Path
 
+    from fab_sideboard_companion.domain.cards import Card
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from tests.importers.conftest import PdfExport
 
@@ -71,46 +80,70 @@ HERO_NAMES = (
 HEROES = tuple(make_card(name, Pitch.WHITE) for name in HERO_NAMES)
 
 
+NO_NICKNAMES = HeroNicknames({})
+
+
 def key(name: str) -> CardKey:
     return CardKey(name)
 
 
+def plain(name: str) -> PlanKey:
+    return PlanKey(CardKey(name))
+
+
+def map_names(
+    names: Sequence[str],
+    heroes: Sequence[Card],
+    nicknames: HeroNicknames = NO_NICKNAMES,
+) -> HeroMapping:
+    return map_matchup_names(names, heroes, nicknames=nicknames)
+
+
+def suggest(
+    name: str,
+    heroes: Sequence[Card],
+    every: Sequence[Card] = (),
+    nicknames: HeroNicknames = NO_NICKNAMES,
+) -> PlanGuess:
+    return suggest_plan(name, heroes, every, nicknames=nicknames)
+
+
 def test_full_name_maps() -> None:
-    mapping = map_matchup_names(
+    mapping = map_names(
         ["Dorinthea Ironsong", "Arakni, Huntsman", "Betsy, Skin in the Game"], HEROES
     )
     assert mapping == HeroMapping(
         mapped=(
-            (0, key("Dorinthea Ironsong")),
-            (1, key("Arakni, Huntsman")),
-            (2, key("Betsy, Skin in the Game")),
+            (0, plain("Dorinthea Ironsong")),
+            (1, plain("Arakni, Huntsman")),
+            (2, plain("Betsy, Skin in the Game")),
         ),
     )
 
 
 def test_unique_moniker_maps() -> None:
-    mapping = map_matchup_names(["Betsy", "Kayo"], HEROES)
+    mapping = map_names(["Betsy", "Kayo"], HEROES)
     assert mapping.mapped == (
-        (0, key("Betsy, Skin in the Game")),
-        (1, key("Kayo, Armed and Dangerous")),
+        (0, plain("Betsy, Skin in the Game")),
+        (1, plain("Kayo, Armed and Dangerous")),
     )
     assert mapping.unmapped == ()
 
 
 def test_shared_moniker_asked() -> None:
     """Two heroes are "Arakni": neither gets it."""
-    mapping = map_matchup_names(["Arakni", "Betsy"], HEROES)
-    assert mapping.mapped == ((1, key("Betsy, Skin in the Game")),)
+    mapping = map_names(["Arakni", "Betsy"], HEROES)
+    assert mapping.mapped == ((1, plain("Betsy, Skin in the Game")),)
     assert mapping.unmapped == (0,)
 
 
 def test_unique_first_word_maps() -> None:
     """Owner decision: a first word only one hero has maps ("Zyggy")."""
     heroes = (*HEROES, make_card("Zyggy Starlight", Pitch.WHITE))
-    mapping = map_matchup_names(["Dorinthea", "zyggy", "Skin"], heroes)
+    mapping = map_names(["Dorinthea", "zyggy", "Skin"], heroes)
     assert mapping.mapped == (
-        (0, key("Dorinthea Ironsong")),
-        (1, key("Zyggy Starlight")),
+        (0, plain("Dorinthea Ironsong")),
+        (1, plain("Zyggy Starlight")),
     )
     assert mapping.unmapped == (2,)
 
@@ -118,15 +151,15 @@ def test_unique_first_word_maps() -> None:
 def test_shared_first_word_asked() -> None:
     """Two heroes starting with "Dorinthea": the word is asked, full names map."""
     heroes = (*HEROES, make_card("Dorinthea, Quicksilver Prodigy", Pitch.WHITE))
-    mapping = map_matchup_names(["Dorinthea", "Dorinthea Ironsong"], heroes)
+    mapping = map_names(["Dorinthea", "Dorinthea Ironsong"], heroes)
     assert mapping == HeroMapping(
-        mapped=((1, key("Dorinthea Ironsong")),), unmapped=(0,)
+        mapped=((1, plain("Dorinthea Ironsong")),), unmapped=(0,)
     )
 
 
 def test_archetype_and_custom_asked() -> None:
     names = ["Aggro", "Aggro???", "Fai and Cindra, Draconic"]
-    assert map_matchup_names(names, HEROES) == HeroMapping(unmapped=(0, 1, 2))
+    assert map_names(names, HEROES) == HeroMapping(unmapped=(0, 1, 2))
 
 
 @pytest.mark.parametrize(
@@ -138,42 +171,90 @@ def test_archetype_and_custom_asked() -> None:
     ],
 )
 def test_two_names_one_hero_both_asked(names: list[str]) -> None:
-    mapping = map_matchup_names(["Dorinthea Ironsong", *names], HEROES)
-    hero = map_matchup_names([names[0]], HEROES).mapped[0][1]
+    mapping = map_names(["Dorinthea Ironsong", *names], HEROES)
+    plan = map_names([names[0]], HEROES).mapped[0][1]
     assert mapping == HeroMapping(
-        mapped=((0, key("Dorinthea Ironsong")),),
+        mapped=((0, plain("Dorinthea Ironsong")),),
         unmapped=(1, 2),
-        shared=((1, hero), (2, hero)),
+        shared=((1, plan), (2, plan)),
     )
+
+
+MARIONETTE = key("Arakni, Marionette")
+
+
+def test_map_names_by_nickname() -> None:
+    nicknames = DEFAULT_HERO_NICKNAMES
+    mapping = map_names(["Mario: Anthony"], HEROES, nicknames)
+    assert mapping.mapped == ((0, PlanKey(MARIONETTE, PlanKind.CUSTOM, "Anthony")),)
+    assert map_names(["Mario: Anthony"], HEROES) == HeroMapping(unmapped=(0,))
+
+
+def test_map_names_by_plan_slot() -> None:
+    names = ["Mario: Anthony", "Mario: John Z", "Mario: Luke"]
+    mapping = map_names(names, HEROES, DEFAULT_HERO_NICKNAMES)
+    assert [plan.name for _, plan in mapping.mapped] == ["Anthony", "John Z", "Luke"]
+    assert mapping.unmapped == ()
+    twice = map_names(["Mario", "Mario matchup"], HEROES, DEFAULT_HERO_NICKNAMES)
+    plan = PlanKey(MARIONETTE)
+    assert twice == HeroMapping(unmapped=(0, 1), shared=((0, plan), (1, plan)))
+
+
+def test_map_names_turn_order_and_targets() -> None:
+    heroes = (
+        *HEROES,
+        make_card("Kano", Pitch.WHITE, classes=frozenset({"wizard"})),
+    )
+    mapping = map_names(
+        ["Dorinthea first", "Wizard 2nd", "Wizard: Peter", "Aggro", "Betsy go 1st"],
+        heroes,
+    )
+    assert mapping.mapped == (
+        (0, PlanKey(key("Dorinthea Ironsong"), PlanKind.FIRST)),
+        (1, PlanKey(key("@class:wizard"), PlanKind.SECOND)),
+        (2, PlanKey(key("@class:wizard"), PlanKind.CUSTOM, "Peter")),
+        (4, PlanKey(key("Betsy, Skin in the Game"), PlanKind.FIRST)),
+    )
+    assert mapping.unmapped == (3,)
+
+
+def test_map_names_rest_not_exact() -> None:
+    long = "y" * (MAX_VARIANT_NAME_LENGTH + 1)
+    heroes = (*HEROES, make_card("Kano", Pitch.WHITE, classes=frozenset({"wizard"})))
+    names = [f"Dorinthea {long}", f"Wizard {long}", "Dorinthea's deck", "Betsy first?"]
+    assert map_names(names, heroes) == HeroMapping(unmapped=(0, 1, 2, 3))
+
+
+def test_the_alone_names_no_hero() -> None:
+    heroes = (*HEROES, make_card("The Librarian, Magister of History", Pitch.WHITE))
+    assert map_names(["The mirror"], heroes) == HeroMapping(unmapped=(0,))
 
 
 def test_loose_name_match() -> None:
     """Case, accents, quotes and dashes don't matter, for full names and monikers."""
     names = ["dorinthea-ironsong", "OLE", "'Betsy'", "arakni,  HUNTSMAN"]
-    assert map_matchup_names(names, HEROES).mapped == (
-        (0, key("Dorinthea Ironsong")),
-        (1, key("Olé, the Matador")),
-        (2, key("Betsy, Skin in the Game")),
-        (3, key("Arakni, Huntsman")),
+    assert map_names(names, HEROES).mapped == (
+        (0, plain("Dorinthea Ironsong")),
+        (1, plain("Olé, the Matador")),
+        (2, plain("Betsy, Skin in the Game")),
+        (3, plain("Arakni, Huntsman")),
     )
 
 
 def test_same_loose_full_name_asked() -> None:
     """Two heroes whose names match loosely: neither wins."""
     twins = (make_card("Olé", Pitch.WHITE), make_card("Ole", Pitch.WHITE))
-    assert map_matchup_names(["Ole", "olé"], twins) == HeroMapping(unmapped=(0, 1))
+    assert map_names(["Ole", "olé"], twins) == HeroMapping(unmapped=(0, 1))
 
 
 def test_no_heroes_maps_nothing() -> None:
-    assert map_matchup_names(["Betsy"], ()) == HeroMapping(unmapped=(0,))
+    assert map_names(["Betsy"], ()) == HeroMapping(unmapped=(0,))
 
 
 ASKED = frozenset(
     {
         "Aggro",
         "Fai and Cindra, Draconic",
-        "Cindra First",
-        "Cindra 2nd",
         # No CC-legal hero has these first words.
         "Kassai",
         "Dash IO",
@@ -198,6 +279,9 @@ MAPPED = {
     "Zyggy": "Zyggy Starlight",
     "Jarl": "Jarl Vetreiði",
     "Lyath": "Lyath Goldmane, Vile Savant",
+    # Different plans of one hero.
+    "Cindra First": "Cindra, Dracai of Retribution",
+    "Cindra 2nd": "Cindra, Dracai of Retribution",
 }
 """Deck 1's names that map against the card data."""
 
@@ -209,9 +293,9 @@ def test_deck1_mapping(
     names = [matchup.name for matchup in pdf_export(deck1_pdf_path).matchups]
     assert ASKED | MAPPED.keys() <= set(names)
     heroes = pdf_card_db.heroes(Format.CC)
-    mapping = map_matchup_names(names, heroes)
+    mapping = map_names(names, heroes)
     asked = {names[index] for index in mapping.unmapped}
-    mapped = {names[index]: hero.name for index, hero in mapping.mapped}
+    mapped = {names[index]: plan.hero.name for index, plan in mapping.mapped}
     assert asked >= ASKED
     # A mapped hero may leave CC (a Living Legend) and be asked; never another hero.
     assert {name: hero for name, hero in MAPPED.items() if name in mapped} == mapped
@@ -638,7 +722,8 @@ def test_deck1_matchups_drafted(
         ("Dorinthea", PlanKind.PLAIN, ""),
         ("Dorinthea Ironsong - Matchup", PlanKind.PLAIN, ""),
         ("Dorinthea First", PlanKind.FIRST, ""),
-        ("dorinthea (going 1st)", PlanKind.CUSTOM, "going 1st"),
+        ("dorinthea (going 1st)", PlanKind.FIRST, ""),
+        ("Dorinthea go 2nd", PlanKind.SECOND, ""),
         ("Dorinthea: 1st", PlanKind.FIRST, ""),
         ("Dorinthea 2nd", PlanKind.SECOND, ""),
         ("Dorinthea \N{EN DASH} Go Second", PlanKind.SECOND, ""),
@@ -648,7 +733,7 @@ def test_deck1_matchups_drafted(
     ],
 )
 def test_suggest_plan(name: str, kind: PlanKind, variant: str) -> None:
-    guess = suggest_plan(name, HEROES)
+    guess = suggest(name, HEROES)
     assert (guess.heroes, guess.kind, guess.name) == (
         (key("Dorinthea Ironsong"),),
         kind,
@@ -656,10 +741,61 @@ def test_suggest_plan(name: str, kind: PlanKind, variant: str) -> None:
     )
 
 
-@pytest.mark.parametrize("name", ["Aggro", "Dorintheas", "Arakni first", ""])
+@pytest.mark.parametrize("name", ["Aggro", "Dorintheas", ""])
 def test_suggest_plan_without_a_hero(name: str) -> None:
-    guess = suggest_plan(name, HEROES)
+    guess = suggest(name, HEROES)
     assert (guess.heroes, guess.kind, guess.name) == ((), PlanKind.PLAIN, "")
+
+
+def test_suggest_plan_shared_short_name() -> None:
+    """Two heroes are "Arakni": no hero, the plan from the rest, both candidates."""
+    guess = suggest("Arakni: Peter", HEROES)
+    assert guess.heroes == ()
+    assert (guess.kind, guess.name, guess.exact) == (PlanKind.CUSTOM, "Peter", True)
+    assert guess.listed == (
+        ListedHero(
+            "Arakni",
+            problem=ListProblem.SHARED,
+            candidates=(key("Arakni, Huntsman"), key("Arakni, Marionette")),
+        ),
+    )
+    assert suggest("Arakni first", HEROES).kind is PlanKind.FIRST
+
+
+def test_suggest_plan_by_nickname() -> None:
+    nicknames = DEFAULT_HERO_NICKNAMES
+    guess = suggest("Mario: Anthony", HEROES, nicknames=nicknames)
+    assert guess.heroes == (key("Arakni, Marionette"),)
+    assert (guess.kind, guess.name, guess.exact) == (PlanKind.CUSTOM, "Anthony", True)
+    assert suggest("Mario: Anthony", HEROES).heroes == ()
+
+
+def test_a_full_name_beats_a_nickname_beats_a_short_name() -> None:
+    heroes = (*HEROES, make_card("Mario", Pitch.WHITE))
+    nicknames = HeroNicknames({"Arakni, Huntsman": "Betsy"})
+    assert suggest("Mario", heroes, nicknames=DEFAULT_HERO_NICKNAMES).heroes == (
+        key("Mario"),
+    )
+    assert suggest("Betsy", HEROES, nicknames=nicknames).heroes == (
+        key("Arakni, Huntsman"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "guess"),
+    [
+        ("Dorinthea: Anthony", "Anthony"),
+        ("Dorinthea", "Dorinthea"),
+        ("Dorinthea " + "y" * 60, "y" * 40),
+        ("Arakni: Peter", "Peter"),
+        ("Aggro list", "Aggro list"),
+        ("Aggro " + "y" * 60, ("Aggro " + "y" * 60)[:40]),
+        ("Betsy and Dorinthea, Draconic", "Draconic"),
+        (" - ", ""),
+    ],
+)
+def test_suggest_plan_custom_guess(name: str, guess: str) -> None:
+    assert suggest(name, HEROES, HEROES).name_guess == guess
 
 
 @pytest.mark.parametrize(
@@ -727,31 +863,34 @@ KAYO = key("Kayo, Armed and Dangerous")
 def test_suggest_plan_for_a_list(
     name: str, heroes: tuple[CardKey, ...], kind: PlanKind, variant: str
 ) -> None:
-    guess = suggest_plan(name, HEROES, HEROES)
+    guess = suggest(name, HEROES, HEROES)
     assert (guess.heroes, guess.kind, guess.name) == (heroes, kind, variant)
     assert tuple(item.hero for item in guess.listed) == heroes
 
 
 def test_list_names_heroes_it_cannot_preselect() -> None:
     other = make_card("Bravo, Showstopper", Pitch.WHITE)
-    guess = suggest_plan(
-        "Arakni & Bravo and Dorinthea, Draconic", HEROES, (*HEROES, other)
-    )
+    guess = suggest("Arakni & Bravo and Dorinthea, Draconic", HEROES, (*HEROES, other))
     assert guess == PlanGuess(
         (DORI,),
         PlanKind.CUSTOM,
         "Draconic",
         (
-            ListedHero("Arakni", problem=ListProblem.SHARED),
+            ListedHero(
+                "Arakni",
+                problem=ListProblem.SHARED,
+                candidates=(key("Arakni, Huntsman"), key("Arakni, Marionette")),
+            ),
             ListedHero("Bravo, Showstopper", problem=ListProblem.ILLEGAL),
             ListedHero("Dorinthea Ironsong", DORI),
         ),
+        name_guess="Draconic",
     )
 
 
 def test_a_legal_short_name_beats_a_full_name_not_legal() -> None:
     young = make_card("Dorinthea", Pitch.WHITE)
-    guess = suggest_plan("Betsy and Dorinthea", HEROES, (*HEROES, young))
+    guess = suggest("Betsy and Dorinthea", HEROES, (*HEROES, young))
     assert guess.heroes == (BETSY, DORI)
 
 
@@ -769,26 +908,26 @@ def test_one_hero_is_suggested_as_before(
 ) -> None:
     librarian = make_card("The Librarian, Magister of History", Pitch.WHITE)
     every = (*HEROES, librarian)
-    guess = suggest_plan(name, every if legal else HEROES, every)
-    assert guess == PlanGuess((DORI,), PlanKind.CUSTOM, variant)
+    guess = suggest(name, every if legal else HEROES, every)
+    assert guess == PlanGuess((DORI,), PlanKind.CUSTOM, variant, name_guess=variant)
 
 
 @pytest.mark.parametrize("name", ["Draconic: Betsy and Dorinthea", "Aggro and Betsy"])
 def test_a_list_must_start_the_name(name: str) -> None:
-    assert suggest_plan(name, HEROES, HEROES) == PlanGuess()
+    assert suggest(name, HEROES, HEROES) == PlanGuess(name_guess=name)
 
 
 @pytest.mark.slow
 def test_the_issue_example_on_real_cards(pdf_card_db: CardDatabase) -> None:
     every = [c for c in pdf_card_db if c.is_hero and not c.is_back_face]
-    guess = suggest_plan(
-        "Fai and Cindra, Draconic", pdf_card_db.heroes(Format.CC), every
-    )
+    guess = suggest("Fai and Cindra, Draconic", pdf_card_db.heroes(Format.CC), every)
     assert [key.name.split(",")[0] for key in guess.heroes] == ["Cindra"]
     assert [item.problem for item in guess.listed] == [ListProblem.ILLEGAL, None]
     assert (guess.kind, guess.name) == (PlanKind.CUSTOM, "Draconic")
 
 
 def test_a_shared_name_listed_twice_is_named_once() -> None:
-    guess = suggest_plan("arakni and Arakni", HEROES, HEROES)
-    assert guess.listed == (ListedHero("arakni", problem=ListProblem.SHARED),)
+    guess = suggest("arakni and Arakni", HEROES, HEROES)
+    assert [(item.text, item.problem) for item in guess.listed] == [
+        ("arakni", ListProblem.SHARED)
+    ]

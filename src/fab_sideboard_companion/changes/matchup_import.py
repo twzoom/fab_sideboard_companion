@@ -8,11 +8,12 @@ hero-specific rules in the caller's transaction (never commits).
 
 Rules (spec "Matchup import from Fabrary", owner decisions):
 
-* A matchup name maps to a hero by full name, else a unique moniker or first
-  word among the heroes legal in the deck's format (``map_matchup_names``,
-  owner decision); every other
-  name, and names reaching the same hero, is a ``HeroQuestion``. Questions
-  and answers are keyed by the matchup's index in the PDF.
+* A matchup name maps to a plan when it starts with one legal hero's full
+  name, nickname (the app-wide ones) or short name, else a class or talent,
+  and the rest reads as a plan as written (``map_matchup_names``, owner
+  decisions); every other name, and names reaching the same plan, is a
+  ``HeroQuestion``. Questions and answers are keyed by the matchup's index in
+  the PDF.
 * Each matchup becomes one hero-specific rule (``draft_matchup``) plus the
   matchup's turn order, note and fat-deck mark; imported matchups are Ready
   unless a flag is open (e.g. an import warning). Several heroes picked for
@@ -22,14 +23,14 @@ Rules (spec "Matchup import from Fabrary", owner decisions):
   change is stored in ``Matchup.import_warnings`` and shows as a WARNING
   (owner decision). Only a hero mismatch, unknown cards and lines that are
   neither deck cards nor equipment stop the import.
-* Several plans per hero: a mapped name is the hero's plain matchup, a
+* Several plans per hero: a mapped name gets the plan it reads as, a
   question is answered with heroes and the plan each gets (``HeroAnswer``,
   prefilled by ``suggest_plan``: every hero a name lists). A built-in variant drops Fabrary's turn
   order. An imported plan holds exactly its own rule: the hero's other rules
   are off in it, and its rule is off in the hero's other plans.
 * A later import only fills free plans: a PDF matchup whose name a stored matchup
-  came from is skipped (naming its heroes), mapped names whose hero has a
-  plain matchup are skipped, and no answer may take a plan that exists.
+  came from is skipped (naming its heroes), mapped names whose plan exists
+  are skipped, and no answer may take a plan that exists.
 
 The stage is plain immutable data holding the deck id; ``confirm`` refuses
 it when the deck's newest version, its loadout choice, its format or the
@@ -39,6 +40,7 @@ card data moved (``StaleMatchupImportError``).
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from enum import StrEnum
+from functools import partial
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.cards.database import UnknownCardError
@@ -73,6 +75,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card
     from fab_sideboard_companion.domain.enums import Format
+    from fab_sideboard_companion.domain.hero_names import HeroNicknames
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.domain.matchup import Matchup
     from fab_sideboard_companion.importers import ParsedExports
@@ -96,16 +99,23 @@ class StaleMatchupImportError(MatchupImportError):
 
 @dataclass(frozen=True, slots=True)
 class ReadyMatchup:
-    """A matchup whose name maps to ``hero``.
+    """A matchup whose name maps to ``plan`` (its hero may be a target key).
 
     ``draft`` is ``None`` while its loadout question is open (answer it in
-    ``loadout_answers``).
+    ``loadout_answers``). ``name_guess`` is what a custom name field starts
+    with, for the question a stored entry's Ready matchup turns into.
     """
 
     index: int
     name: str
-    hero: CardKey
+    plan: PlanKey
     draft: MatchupDraft | None
+    name_guess: str = ""
+
+    @property
+    def hero(self) -> CardKey:
+        """The plan's hero or target key."""
+        return self.plan.hero
 
 
 class LeftOut(StrEnum):
@@ -126,21 +136,25 @@ class LeftOutHero:
     """A listed hero left out of a question's preselection, and why.
 
     ``name`` is the plan for ``TAKEN`` and ``READY``, else the hero's full name
-    or the short name as written. ``filled_by`` is the Ready matchup's name.
+    or the short name as written. ``filled_by`` is the Ready matchup's name,
+    ``candidates`` the heroes sharing a ``SHARED`` short name.
     """
 
     name: str
     why: LeftOut
     filled_by: str = ""
+    candidates: tuple[CardKey, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
 class HeroQuestion:
-    """A matchup name that maps to no single hero: pick heroes, or skip it.
+    """A matchup name that maps to no single plan: pick heroes, or skip it.
 
     ``preselected`` holds the hero the name suggests (``suggest_plan``; also
     the hero another name reaches too), unless the suggested plan against it
-    exists; ``kind`` and ``variant_name`` suggest the plan. A name listing
+    exists; ``kind`` and ``variant_name`` suggest the plan. ``name_guess`` is
+    what a custom name field starts with for any question (``PlanGuess``,
+    ``TargetGuess``), whatever the suggested plan. A name listing
     several heroes preselects each whose plan is free (no stored one, none a
     Ready matchup fills) and names the others in ``left_out``, in its order;
     other questions never exclude one (owner decision: both preselect, the
@@ -160,6 +174,7 @@ class HeroQuestion:
     variant_name: str = ""
     target: CardKey | None = None
     left_out: tuple[LeftOutHero, ...] = ()
+    name_guess: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,7 +212,7 @@ class SkippedMatchup:
     why: str
 
 
-ALREADY_THERE = "the deck already has a matchup against this hero"
+ALREADY_THERE = "the deck already has this plan"
 NAME_IMPORTED = "already imported from this Fabrary name"
 SKIPPED_BY_USER = "skipped"
 
@@ -397,7 +412,8 @@ def _listed_picks(
     for item in guess.listed:
         if item.hero is None:
             if item.problem is not None:
-                left_out.append(LeftOutHero(item.text, _LIST_PROBLEMS[item.problem]))
+                why = _LIST_PROBLEMS[item.problem]
+                left_out.append(LeftOutHero(item.text, why, candidates=item.candidates))
             continue
         plan = PlanKey(item.hero, guess.kind, guess.name)
         if plan.slot in taken:
@@ -414,16 +430,17 @@ class _Asking:
     """What the hero questions of one stage are prefilled from.
 
     ``heroes`` are legal in the deck's format, ``every`` all hero cards,
-    ``shared`` the hero a name shares with another by PDF index, ``taken`` the
+    ``shared`` the plan a name shares with another by PDF index, ``taken`` the
     stored plans, ``filled`` the plans of the Ready matchups with their names.
     """
 
     heroes: Sequence[Card]
     every: Sequence[Card]
-    shared: Mapping[int, CardKey]
+    shared: Mapping[int, PlanKey]
     taken: set[_Slot]
     filled: Mapping[_Slot, str]
     tags: Collection[str]
+    nicknames: HeroNicknames
 
     def question(
         self, index: int, name: str, draft: MatchupDraft | None
@@ -432,26 +449,44 @@ class _Asking:
 
         The key is also returned when its plan is taken, so it can be offered.
         """
-        guess = suggest_plan(name, self.heroes, self.every)
+        guess = suggest_plan(name, self.heroes, self.every, nicknames=self.nicknames)
+        ask = partial(
+            HeroQuestion, index, name, draft=draft, name_guess=guess.name_guess
+        )
         if guess.listed:
             picked, left_out = _listed_picks(guess, self.taken, self.filled)
-            question = HeroQuestion(
-                index, name, picked, draft, guess.kind, guess.name, left_out=left_out
-            )
-            return question, None
-        hero = self.shared.get(index, next(iter(guess.heroes), None))
-        if hero is not None:
+            return ask(
+                picked, kind=guess.kind, variant_name=guess.name, left_out=left_out
+            ), None
+        if (shared := self.shared.get(index)) is not None:
+            free = shared.slot not in self.taken
+            if parse_target(shared.hero.name) is not None:
+                target = shared.hero if free else None
+                question = ask(
+                    kind=shared.kind, variant_name=shared.name, target=target
+                )
+                return question, shared.hero
+            picked = (shared.hero,) if free else ()
+            return ask(picked, kind=shared.kind, variant_name=shared.name), None
+        if guess.heroes:
+            hero = guess.heroes[0]
             free = PlanKey(hero, guess.kind, guess.name).slot not in self.taken
             picked = (hero,) if free else ()
-            return HeroQuestion(
-                index, name, picked, draft, guess.kind, guess.name
-            ), None
+            return ask(picked, kind=guess.kind, variant_name=guess.name), None
         found = suggest_target(name, self.heroes, self.tags)
         if found is None:
-            return HeroQuestion(index, name, (), draft, guess.kind, guess.name), None
+            return ask(kind=guess.kind, variant_name=guess.name), None
         key = CardKey(found.target.name)
         target = key if PlanKey(key, found.kind).slot not in self.taken else None
-        return HeroQuestion(index, name, (), draft, found.kind, target=target), key
+        return ask(kind=found.kind, target=target, name_guess=found.name_guess), key
+
+
+def _name_guess(name: str, heroes: Sequence[Card], nicknames: HeroNicknames) -> str:
+    """Return what a custom name field starts with for a Ready matchup's name."""
+    guess = suggest_plan(name, heroes, nicknames=nicknames)
+    if not guess.heroes and (found := suggest_target(name, heroes, ())) is not None:
+        return found.name_guess
+    return guess.name_guess
 
 
 def stage_matchup_import(
@@ -519,18 +554,20 @@ def stage_matchups(
     stored = plans.list_matchups(session, loaded.deck)
     taken = {matchup.key.slot for matchup in stored}
     heroes = database.heroes(loaded.deck.format)
+    nicknames = repo.get_hero_nicknames(session)
     if mode is not StageMode.INBOX:
         skipped, open_indexes = _skip_imported_names(matchups, stored)
     else:
         skipped, open_indexes = [], list(range(len(matchups)))
-    mapping = map_matchup_names([matchups[i].name for i in open_indexes], heroes)
-    mapped = [(open_indexes[j], key) for j, key in mapping.mapped]
-    present = {index for index, key in mapped if PlanKey(key).slot in taken}
+    names = [matchups[i].name for i in open_indexes]
+    mapping = map_matchup_names(names, heroes, nicknames=nicknames)
+    mapped = [(open_indexes[j], plan) for j, plan in mapping.mapped]
+    present = {index for index, plan in mapped if plan.slot in taken}
     if mode is StageMode.INBOX:
         present = set()  # a stored entry stays listed; its taken plan blocks Create
     skipped += [
-        SkippedMatchup(index, matchups[index].name, (key,), ALREADY_THERE)
-        for index, key in mapped
+        SkippedMatchup(index, matchups[index].name, (plan.hero,), ALREADY_THERE)
+        for index, plan in mapped
         if index in present
     ]
     done = {item.index for item in skipped}
@@ -543,10 +580,11 @@ def stage_matchups(
         ReadyMatchup(
             index,
             matchups[index].name,
-            key,
+            plan,
             draft if isinstance(draft := drafts[index], MatchupDraft) else None,
+            plan.name or _name_guess(matchups[index].name, heroes, nicknames),
         )
-        for index, key in mapped
+        for index, plan in mapped
         if index not in present and index not in failed
     ]
     targets = {
@@ -559,10 +597,11 @@ def stage_matchups(
     asking = _Asking(
         heroes=heroes,
         every=[card for card in database if card.is_hero and not card.is_back_face],
-        shared={open_indexes[j]: key for j, key in mapping.shared},
+        shared={open_indexes[j]: plan for j, plan in mapping.shared},
         taken=taken,
-        filled={PlanKey(item.hero).slot: item.name for item in ready},
+        filled={item.plan.slot: item.name for item in ready},
         tags=own_tags,
+        nicknames=nicknames,
     )
     questions = []
     for index in (open_indexes[j] for j in mapping.unmapped):
@@ -684,7 +723,7 @@ def _plan_targets(
     targets: dict[int, list[PlanKey]] = {}
     skipped: list[SkippedMatchup] = []
     for item in staged.ready:
-        plan = PlanKey(item.hero)
+        plan = item.plan
         if plan.slot in taken:  # a matchup was added since the stage
             skipped.append(
                 SkippedMatchup(item.index, item.name, (item.hero,), ALREADY_THERE)
@@ -755,8 +794,8 @@ def confirm_matchup_import(
 
     ``hero_answers`` answers every hero question by its index;
     ``loadout_answers`` answers the loadout questions of the matchups being
-    imported (the whole chosen loadout, see ``draft_matchup``). A mapped hero
-    that got a plain matchup since the stage is skipped and a picked plan taken
+    imported (the whole chosen loadout, see ``draft_matchup``). A mapped plan
+    that exists since the stage is skipped and a picked plan taken
     since is refused (never a ``DuplicateMatchupError``). Every check runs
     before the first write.
 

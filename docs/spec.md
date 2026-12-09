@@ -777,6 +777,7 @@ whose output has to stay correct.
 | uv                       | Python version, dependencies, virtual env, lockfile | `uv run` for every command, so local, hooks and CI match                         |
 | ruff                     | Linting and formatting                              | One config in `pyproject.toml`                                                   |
 | pyrefly                  | Type checking                                       | Run on save in the IDE and in hooks                                              |
+| just                     | Dev commands                                        | `justfile` recipes wrap the run, test, card data, update and setup commands      |
 | prek                     | Git hooks                                           | Runs ruff, pyrefly and typos before each commit                                  |
 | pytest + pytest-cov      | Tests and coverage                                  | Keep coverage high on the engine and validator; the UI matters less              |
 | SQLModel + Alembic       | Typed tables and schema migrations                  | Required from day one, so saved sideboard state survives every data-model change |

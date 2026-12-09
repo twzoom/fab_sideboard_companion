@@ -129,7 +129,7 @@ def relaunch_outside_uv_python(argv: list[str]) -> int | None:
     """Re-run this script under a Python that uv does not manage, if needed.
 
     On Windows uv cannot replace the Python that is running it ("Access is
-    denied"), and the project's `.venv` (so the IDE run configuration) uses a
+    denied"), and the project's `.venv` (so `just update-deps`) uses a
     uv-managed one. Return the exit code of the re-run, or None to carry on here.
     """
     if os.environ.get(RELAUNCHED):

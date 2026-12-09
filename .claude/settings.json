@@ -1,15 +1,4 @@
 {
-  "extraKnownMarketplaces": {
-    "claude-mods": {
-      "source": {
-        "source": "github",
-        "repo": "twzoom/claude-mods"
-      }
-    }
-  },
-  "enabledPlugins": {
-    "py-flow@claude-mods": true
-  },
   "permissions": {
     "allow": [
       "Bash(pr-flow *)",
@@ -18,5 +7,14 @@
       "Bash(git push -u origin issue/*)",
       "Bash(gh pr create --base main --head issue/*)"
     ]
+  },
+  "enabledPlugins": {},
+  "extraKnownMarketplaces": {
+    "claude-mods": {
+      "source": {
+        "source": "github",
+        "repo": "twzoom/claude-mods"
+      }
+    }
   }
 }

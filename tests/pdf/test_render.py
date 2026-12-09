@@ -271,9 +271,9 @@ def test_meta_line_joins_visible_parts(fields: set[SheetField], expected: str) -
 )
 def test_turn_order_wording(order: TurnOrder, words: str) -> None:
     one = replace(BLANK, turn_order=order)
-    assert f'<div class="meta">{words}</div>' in _html(one)
+    assert f'<div class="meta">{words} · Deck 60</div>' in _html(one)
     variant = replace(one, preference=True)
-    assert f'<div class="meta">Prefer: {words}</div>' in _html(variant)
+    assert f'<div class="meta">Prefer: {words} · Deck 60</div>' in _html(variant)
 
 
 def test_footer_switch() -> None:
@@ -321,7 +321,7 @@ _BRAVO_BODY = """
 <main class="sheet">
 <article class="matchup" id="m0">
 <h2>Bravo</h2>
-<div class="meta">Go First</div>
+<div class="meta">Go First · Deck 60</div>
 <div class="none">No changes</div>
 <div class="note">Never block with fewer than two.</div>
 </article>
@@ -334,7 +334,7 @@ _BRAVO_BODY = """
 def test_stats_line_below_turn_order() -> None:
     one = replace(CHANGES, stats=STATS, note="Race.")
     body = _body(_html(one))
-    meta = '<div class="meta">Go First</div>'
+    meta = '<div class="meta">Go First · Deck 60</div>'
     assert f'{meta}\n{STATS_LINE}\n<div class="line">' in body
     assert body.index(STATS_LINE) < body.index('<div class="note">Race.</div>')
     assert body.count('class="stats"') == 1

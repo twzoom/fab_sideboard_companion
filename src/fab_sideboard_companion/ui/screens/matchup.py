@@ -189,7 +189,7 @@ def _settings(deck_id: int, view: mv.MatchupPageView) -> None:
             key="mu_fat",
             on_change=_save_fat,
             args=(deck_id, plan),
-            help="Acknowledges the over-60 warning; the PDF prints the card count.",
+            help="Acknowledges the over-60 warning.",
         )
     st.text_area(
         "Notes",

@@ -33,15 +33,12 @@ if TYPE_CHECKING:
 PAGE_SIZE_LABELS = {PageSize.LETTER: "Letter", PageSize.A4: "A4"}
 FIELD_LABELS = {
     SheetField.TURN_ORDER: "Turn order",
-    SheetField.DECK_SIZE: "Deck size (fat-deck or off-size matchups)",
+    SheetField.DECK_SIZE: "Deck size",
     SheetField.CARDS: "Card lines",
     SheetField.EQUIPMENT: "Equipment lines",
     SheetField.NOTE: "Note",
 }
-"""The checkbox label of each part of a matchup block.
-
-``DECK_SIZE`` has one label for both formats.
-"""
+"""The checkbox label of each part of a matchup block."""
 NOTHING_TO_PRINT = "No matchups to print yet. Create one on the Matchups tab."
 UNREADABLE_MESSAGE = "The PDF can't be made: the decklist can't be read."
 

@@ -39,12 +39,6 @@ def test_count_text_variants(matchups: int, attention: int, text: str) -> None:
     assert export_views.count_text(view) == text
 
 
-def test_deck_size_label_names_both_formats() -> None:
-    assert export_views.FIELD_LABELS[SheetField.DECK_SIZE] == (
-        "Deck size (fat-deck or off-size matchups)"
-    )
-
-
 @pytest.mark.parametrize(
     ("fmt", "name"),
     [(Format.CC, "Classic Constructed"), (Format.SAGE, "Silver Age")],

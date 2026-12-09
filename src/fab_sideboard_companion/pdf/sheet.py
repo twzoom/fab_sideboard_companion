@@ -24,7 +24,6 @@ from fab_sideboard_companion.domain.tags import KEYWORD
 from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.engine.validate import hero_legality_reason
-from fab_sideboard_companion.formats.rules import rules_for
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -74,9 +73,7 @@ class MatchupSheet:
     built-in variant: its ``turn_order`` is the one to prefer, not the one it
     is played in.
 
-    ``deck_size`` is the match deck's size when it is printed, else ``None``:
-    in CC for fat-deck matchups (marked so, or over 60 cards), in SAGE only
-    when it isn't 40 (the fat-deck marker has no effect).
+    ``deck_size`` is the resolved match deck's size, the count the app shows.
     """
 
     hero: str
@@ -86,7 +83,7 @@ class MatchupSheet:
     equipment_in: tuple[SheetLine, ...]
     equipment_out: tuple[SheetLine, ...]
     note: str
-    deck_size: int | None
+    deck_size: int
     needs_attention: bool
     stats: tuple[TagStat, ...] = ()
     preference: bool = False
@@ -139,17 +136,8 @@ def _stats(
     return tuple(stats)
 
 
-def _shown_size(size: int, fmt: Format, *, fat_deck: bool) -> int | None:
-    """Return ``size`` if a matchup with that match-deck size prints it."""
-    rules = rules_for(fmt)
-    if rules.exact_match_deck is not None:
-        return size if size != rules.exact_match_deck else None
-    return size if fat_deck or size > rules.min_match_deck else None
-
-
 def _sheet(
     result: MatchupResult,
-    fmt: Format,
     deck_default: TurnOrder,
     cards: CardDatabase,
     stat_tags: Sequence[str],
@@ -173,7 +161,7 @@ def _sheet(
         equipment_in=_lines(items_now - items_before, cards),
         equipment_out=_lines(items_before - items_now, cards),
         note=matchup.note,
-        deck_size=_shown_size(config.match_deck_count, fmt, fat_deck=matchup.fat_deck),
+        deck_size=config.match_deck_count,
         needs_attention=result.status is MatchupStatus.NEEDS_ATTENTION,
         stats=_stats(result, stat_tags, cards),
     )
@@ -293,7 +281,7 @@ def build_sheets(
     )
     return tuple(
         replace(
-            _sheet(result, fmt, deck_default, cards, stat_tags),
+            _sheet(result, deck_default, cards, stat_tags),
             hero=result.matchup.key.display(title(result.matchup.hero.name)),
             marker=_marker(result.matchup.hero.name),
         )

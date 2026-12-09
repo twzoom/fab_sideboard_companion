@@ -195,19 +195,19 @@ def test_sheet_turn_order_uses_deck_default(cards: CardDatabase) -> None:
 
 
 @pytest.mark.parametrize(
-    ("fmt", "count", "fat", "shown"),
+    ("fmt", "count", "fat"),
     [
-        (Format.CC, 60, False, None),
-        (Format.CC, 61, False, 61),
-        (Format.CC, 60, True, 60),
-        (Format.SAGE, 40, False, None),
-        (Format.SAGE, 40, True, None),
-        (Format.SAGE, 39, False, 39),
-        (Format.SAGE, 41, False, 41),
+        (Format.CC, 60, False),
+        (Format.CC, 61, False),
+        (Format.CC, 60, True),
+        (Format.SAGE, 40, False),
+        (Format.SAGE, 40, True),
+        (Format.SAGE, 39, False),
+        (Format.SAGE, 41, False),
     ],
 )
-def test_sheet_deck_size_per_format(
-    cards: CardDatabase, fmt: Format, count: int, shown: int | None, *, fat: bool
+def test_sheet_deck_size_is_always_the_match_deck_count(
+    cards: CardDatabase, fmt: Format, count: int, *, fat: bool
 ) -> None:
     hero = cards.get(HERO).model_copy(
         update={"legality": {Format.CC: True, Format.SAGE: True}}
@@ -215,7 +215,7 @@ def test_sheet_deck_size_per_format(
     db = CardDatabase({card.key: card for card in cards} | {HERO: hero})
     found = result(Matchup(hero=HERO, fat_deck=fat), start=deck({RED_A: count}))
     (only,) = build_sheets([found], fmt=fmt, deck_default=TurnOrder.FIRST, cards=db)
-    assert only.deck_size == shown
+    assert only.deck_size == count == found.resolved.config.match_deck_count
 
 
 def test_left_out_lists_illegal_heroes_with_reason() -> None:

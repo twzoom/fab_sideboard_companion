@@ -169,7 +169,7 @@ def _block(sheet: MatchupSheet, settings: PdfSettings) -> _Block:
     if SheetField.TURN_ORDER in fields:
         order = _TURN_ORDERS[sheet.turn_order]
         meta.append(f"Prefer: {order}" if sheet.preference else order)
-    if SheetField.DECK_SIZE in fields and sheet.deck_size is not None:
+    if SheetField.DECK_SIZE in fields:
         meta.append(f"Deck {sheet.deck_size}")
     changes_shown = bool(fields & {SheetField.CARDS, SheetField.EQUIPMENT})
     note = sheet.note if SheetField.NOTE in fields and sheet.note.strip() else ""

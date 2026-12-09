@@ -481,8 +481,7 @@ Every line is checked before it's applied, so nothing is ever undone later in th
 | Warning | Over 60 in CC or LL; rules stacking on one card or tag; going first or second against the opponent's tag; a skipped cut of a core card; an enabled color's count changed by at least its threshold                                            | Blocks Ready until fixed or acknowledged. An acknowledgment holds until the condition behind it changes |
 | Info    | Suggestions (rules, new sideboard cards); a general rule action skipped in this matchup                                                                                                                                                               | Never blocks                                                                                            |
 
-* Marking a matchup as fat deck (CC and LL) is how you acknowledge the over-60 warning; fat-deck matchups print their
-  card count (a Silver Age matchup, which has no fat-deck path, prints its size only when its match deck isn't 40).
+* Marking a matchup as fat deck (CC and LL) is how you acknowledge the over-60 warning.
 * Deck-level checks (decklist over the maximum is an error; below it is a warning) show on the deck, not on each
   matchup.
 * A stacking warning is acknowledged per pair of rules: once acknowledged, it stays quiet in every matchup where that
@@ -692,7 +691,7 @@ against a hero not legal or banned in the deck's format are left out, and nothin
 * Opponent hero's name per "Hero names" as the heading, matchups sorted alphabetically by it, a hero's plans after one another and named as in the lists. A class or tag matchup sorts among them by its name, followed by its marker ("class", "talent", "tag"). A Needs attention
   matchup has a NEEDS ATTENTION marker after the name (an option, on by default).
 * Turn order (Go First / Go Second / No Preference; on a going first or going second plan the preferred one, as
-  "Prefer: Go First"), and the match-deck size for fat-deck matchups (Silver Age: only when the match deck isn't 40).
+  "Prefer: Go First"), and the match-deck size ("Deck 60") of every matchup, counted as in the app.
 * The match deck statistics, when the deck has any (see below).
 * The changes, one per line, each starting with + or − (no "In" / "Out" labels): added equipment and weapons, added
   cards, a small separator (only when there are both added and removed lines), removed equipment and weapons, removed

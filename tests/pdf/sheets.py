@@ -27,7 +27,7 @@ BLANK = MatchupSheet(
     equipment_in=(),
     equipment_out=(),
     note="",
-    deck_size=None,
+    deck_size=60,
     needs_attention=False,
 )
 """A matchup without changes or notes: ``dataclasses.replace`` fills it."""

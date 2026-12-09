@@ -37,12 +37,16 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import (
     EquipZone,
     FlagLevel,
+    Format,
     PdfSplitMode,
     Pitch,
     PitchDisplay,
     TurnOrder,
 )
-from fab_sideboard_companion.domain.hero_names import HeroNamer
+from fab_sideboard_companion.domain.hero_names import (
+    DEFAULT_HERO_NICKNAMES,
+    HeroNamer,
+)
 from fab_sideboard_companion.domain.loadout import NeedsChoice
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import (
@@ -53,6 +57,7 @@ from fab_sideboard_companion.domain.rules import (
     ZoneChange,
     new_rule_id,
 )
+from fab_sideboard_companion.engine.validate import LEGALITY_CODES
 from fab_sideboard_companion.importers import parse_exports
 from fab_sideboard_companion.pdf.render import PrintInfo, fit_pdf
 from fab_sideboard_companion.pdf.settings import PdfSettings
@@ -108,7 +113,7 @@ STAT_TAGS = (
 )
 """The sample deck's statistics: a loadout total, a keyword, its ways, a role tag."""
 
-SAMPLE_NICKNAME = ("Bravo, Showstopper", "Big Stage")
+SAMPLE_NICKNAME = "Big Stage"
 """A made-up nickname for one sample opponent without a prefilled one."""
 
 
@@ -332,7 +337,11 @@ def acknowledge_warnings(
         if not plan.acknowledge
     }
     for result in resolve_all(session, deck_id, cards, today=today):
-        errors = [f.message for f in result.open_flags if f.level is FlagLevel.ERROR]
+        errors = [
+            f.message
+            for f in result.open_flags
+            if f.level is FlagLevel.ERROR and f.code not in LEGALITY_CODES
+        ]
         if errors:
             msg = f"the plan against {result.matchup.hero.name} fails: {errors}"
             raise SampleError(msg)
@@ -356,11 +365,28 @@ def add_stat_tags(session: Session, cards: CardDatabase, deck_id: int) -> None:
     session.commit()
 
 
+def nickname_hero(cards: CardDatabase) -> str:
+    """Return the sample opponent that gets ``SAMPLE_NICKNAME``.
+
+    The first one without a prefilled nickname, so the card data's bans and
+    Living Legend moves only change who it is.
+    """
+    opponents = cards.heroes(Format.CC)[: len(PLANS)]
+    return next(
+        hero.key.name
+        for hero in opponents
+        if DEFAULT_HERO_NICKNAMES.nickname(hero.key.name) is None
+    )
+
+
 def add_nickname(session: Session, cards: CardDatabase) -> None:
     """Add ``SAMPLE_NICKNAME`` to the prefilled nicknames; commit."""
     heroes = {card.key.name for card in cards if card.is_hero}
     nicknames = repo.get_hero_nicknames(session)
-    repo.set_hero_nicknames(session, nicknames.with_nickname(*SAMPLE_NICKNAME, heroes))
+    repo.set_hero_nicknames(
+        session,
+        nicknames.with_nickname(nickname_hero(cards), SAMPLE_NICKNAME, heroes),
+    )
     session.commit()
 
 

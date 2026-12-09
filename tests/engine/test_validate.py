@@ -18,6 +18,7 @@ from fab_sideboard_companion.domain.pitch_warning import (
 )
 from fab_sideboard_companion.engine.config import Configuration
 from fab_sideboard_companion.engine.validate import (
+    LEGALITY_CODES,
     MATCH_DECK_NOT_EXACT,
     MATCH_DECK_OVER,
     MATCH_DECK_SUBJECT,
@@ -174,6 +175,16 @@ def test_matchup_validation(
     assert codes(result) == sorted(expected)
     assert result.match_deck == start.match_deck
     assert result.loadout == start.loadout
+
+
+def test_legality_codes_cover_ban_flags(
+    deck_db: CardDatabase, decklist: DeckList
+) -> None:
+    """A banned card's error code is one that real-data checks may ignore."""
+    start = CASES["banned_card"][0](decklist.main)
+    errors = [f for f in run(deck_db, decklist, start).flags if f.level is ERROR]
+    assert {f.code for f in errors} & LEGALITY_CODES == {"deck.card_banned"}
+    assert MATCHUP_HERO_NOT_LEGAL in LEGALITY_CODES
 
 
 def test_matchup_restricted_copies(deck_db: CardDatabase, decklist: DeckList) -> None:

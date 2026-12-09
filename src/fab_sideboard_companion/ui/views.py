@@ -898,7 +898,7 @@ def duplicate_picks(
     Ready matchups count too: picking a Ready hero's plain matchup is a
     duplicate. Custom names are compared ignoring case.
     """
-    ready = [(item.index, PlanKey(item.hero)) for item in staged.ready]
+    ready = [(item.index, item.plan) for item in staged.ready]
     uses: dict[tuple[CardKey, PlanKind, str], list[int]] = {}
     named: dict[tuple[CardKey, PlanKind, str], PlanKey] = {}
     for index, plan in (*ready, *_picked_plans(answers)):
@@ -1033,11 +1033,20 @@ _LEFT_OUT = {
 
 
 def left_out_lines(question: HeroQuestion) -> tuple[str, ...]:
-    """Return one line per listed hero a question does not preselect, with why."""
+    """Return one line per listed hero a question does not preselect, with why.
+
+    A shared short name also names the heroes that share it.
+    """
     return tuple(
         f"{item.name}: {_LEFT_OUT[item.why].format(item.filled_by)}"
+        + (f" ({_candidates(item.candidates)})" if item.candidates else "")
         for item in question.left_out
     )
+
+
+def _candidates(keys: Sequence[CardKey]) -> str:
+    """Return the heroes sharing a name, in order, joined by " · "."""
+    return " · ".join(key.name for key in keys)
 
 
 _LISTED = 5

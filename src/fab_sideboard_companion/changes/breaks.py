@@ -6,26 +6,30 @@ handling"). ``find_breaks`` returns a ``BreakReport``.
 **Breaks.** A card a rule names has a problem in a state when it is gone from
 the decklist (``CUT``), not legal or banned in the state's format
 (``ILLEGAL``), or the rule asks for more copies than the decklist holds in all
-zones together (``SHORT``: a move between zones never breaks a rule). Deck
-actions consume copies, so their asks add up per side (cut or add); loadout
-actions state a result, so their largest ask counts. Tag swaps name no card.
-A rule and card are listed only when ``new`` has a problem and ``old`` had
-none: a rule that was already broken is not listed, even when it gets worse.
-A break needs no reviewed matchup, and never opens a review by itself.
+zones together (``SHORT``: a move between zones never breaks a rule). A card is
+on one side of a rule once, so its ask is its line's count. Tag lines name no
+card. A rule and card are listed only when ``new`` has a problem and ``old``
+had none: a rule that was already broken is not listed, even when it gets
+worse. A break needs no reviewed matchup, and never opens a review by itself.
 
 **Fixes** (at most three, in this order): ``CUT``/``ILLEGAL``: the two best
-replacements, then ``DROP``. ``SHORT``: ``CLAMP`` (ask for what is left; a
-swap whose other side is one card shrinks that by the same count), ``FILL``
-(keep what is left and take the rest from the best candidate), ``DROP``.
+replacements, then ``DROP`` (the rule goes). ``SHORT``: ``CLAMP`` (ask for what
+is left; a rule of one card per side shrinks the other side by the same count,
+and an equipment swap keeps its counts balanced), ``FILL`` (keep what is left
+and take the rest from the best candidate; not offered for a removed equipment
+item), ``DROP``.
 
 A candidate is legal, not named by the rule, and holds every copy it takes
 over in its side's pool: cards brought in from the sideboard, cards cut from
-the main deck (never ``core`` ones); zone and wear changes from the sideboard
-equipment and the default loadout's spares, removals from the worn modular
-items, hands changes from all equipment. Candidates rank by shared role tags,
-then shared keyword tags, same pitch, a shared card type, then card key.
+the main deck (never ``core`` ones); items brought in from the sideboard
+equipment and the default loadout's spares, items removed from the worn
+loadout. A replacement for an equipment or weapon must still be able to take
+the place of the item it is paired with (``domain.rule_pairs.can_replace``);
+the lines that name the replaced card then name the candidate. Candidates rank
+by shared role tags, then shared keyword tags, same pitch, a shared card type,
+then card key.
 
-A fix is offered only if the rule's actions then apply to the new default
+A fix is offered only if the rule's lines then apply to the new default
 configuration without a shortfall of the card it clamps to or brings in (other
 broken cards of the rule don't count; they have their own breaks). So a
 ``CLAMP`` to the decklist's copies is left out when the side that needs them
@@ -34,39 +38,31 @@ holds fewer, and only ``DROP`` may remain.
 Each fix changes the broken rule for one card. Apply one fix at a time: rerun
 ``analyze`` and ``find_breaks`` with the new rule in both states before
 applying another fix of the same rule.
+
+**Apply only.** A matchup whose old result differs from its new one in a way
+Ignore can't write down (an equipment difference with no swap, see
+``domain.loadout_pairs``) offers only Apply for every cause of the change.
 """
 
 import re
 from collections import Counter
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING, assert_never
+from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.enums import Choice, FixKind
-from fab_sideboard_companion.domain.loadout import (
-    Loadout,
-    NeedsChoice,
-    derive_default,
-    is_zoneless_modular,
-    validate,
+from fab_sideboard_companion.domain.loadout import NeedsChoice, derive_default
+from fab_sideboard_companion.domain.loadout_pairs import pair_loadouts
+from fab_sideboard_companion.domain.rule_pairs import (
+    ItemKind,
+    can_replace,
+    kind_of,
+    split_lines,
 )
-from fab_sideboard_companion.domain.rules import (
-    AddCut,
-    ConcreteSwap,
-    HandsChange,
-    ModularChange,
-    TagSwap,
-    ZoneChange,
-    rule_order,
-)
+from fab_sideboard_companion.domain.rules import Line, Side, rule_order
 from fab_sideboard_companion.domain.tags import KEYWORD, TYPE
 from fab_sideboard_companion.domain.targets import parse_target
-from fab_sideboard_companion.engine.actions import (
-    NOT_FULLY_APPLIED,
-    apply_add_cut,
-    apply_concrete_swap,
-    apply_tag_swap,
-)
+from fab_sideboard_companion.engine.actions import NOT_FULLY_APPLIED, apply_deck_lines
 from fab_sideboard_companion.engine.config import (
     ActionContext,
     Configuration,
@@ -76,24 +72,24 @@ from fab_sideboard_companion.engine.deck_resolution import (
     LoadoutChoiceNeededError,
     sync_tags,
 )
-from fab_sideboard_companion.engine.loadout_actions import (
-    apply_hands_change,
-    apply_modular_change,
-    apply_zone_change,
-)
+from fab_sideboard_companion.engine.loadout_actions import apply_swap
 from fab_sideboard_companion.engine.matching import applicable_rules
 from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.formats.validate import legality_flags
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping
+    from collections.abc import Callable, Collection, Iterable, Mapping
 
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.changes.causes import Cause, ReviewAnalysis
-    from fab_sideboard_companion.domain.cards import Card, CardKey
+    from fab_sideboard_companion.changes.causes import (
+        Cause,
+        MatchupChange,
+        ReviewAnalysis,
+    )
+    from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.loadout import DerivedLoadout
     from fab_sideboard_companion.domain.matchup import PlanKey
-    from fab_sideboard_companion.domain.rules import Action, Rule
+    from fab_sideboard_companion.domain.rules import Rule
     from fab_sideboard_companion.engine.deck_resolution import DeckInputs
 
 MAX_REPLACEMENTS = 2
@@ -166,52 +162,35 @@ class BreakReport:
 
 
 class _Side(StrEnum):
-    """How an action uses a card; each side has its own candidate pool."""
+    """How a line uses a card; each side has its own candidate pool."""
 
     ADD = "add"
     CUT = "cut"
-    ZONE = "zone"
-    HANDS = "hands"
     WEAR = "wear"
-    REMOVE = "remove"
+    UNWEAR = "unwear"
 
 
 _DECK_SIDES = frozenset({_Side.ADD, _Side.CUT})
 
 
-def _named(action: Action) -> list[tuple[CardKey, _Side, int]]:
-    """Return the cards ``action`` names, with side and copies."""
-    match action:
-        case ConcreteSwap():
-            return [(e.key, _Side.CUT, e.count) for e in action.outs] + [
-                (e.key, _Side.ADD, e.count) for e in action.ins
-            ]
-        case AddCut():
-            side = _Side.ADD if action.delta > 0 else _Side.CUT
-            return [(action.key, side, abs(action.delta))]
-        case ZoneChange():
-            return [] if action.item is None else [(action.item, _Side.ZONE, 1)]
-        case HandsChange():
-            counts = Counter(action.items)
-            return [(key, _Side.HANDS, n) for key, n in counts.items()]
-        case ModularChange():
-            side = _Side.WEAR if action.wear else _Side.REMOVE
-            return [(action.item, side, action.count)]
-        case TagSwap():
-            return []
-        case _:
-            assert_never(action)
+def _side_of(line: Line, cards: CardDatabase) -> _Side | None:
+    """Return the side of a card line (``None`` for a tag line)."""
+    key = line.key
+    if key is None:
+        return None
+    loadout = kind_of(key, cards) is not ItemKind.DECK
+    if line.side is Side.ADD:
+        return _Side.WEAR if loadout else _Side.ADD
+    return _Side.UNWEAR if loadout else _Side.CUT
 
 
-def _asks(rule: Rule) -> dict[CardKey, dict[_Side, int]]:
-    """Return the copies ``rule`` asks of each card per side."""
-    asks: dict[CardKey, dict[_Side, int]] = {}
-    for action in rule.actions:
-        for key, side, count in _named(action):
-            sides = asks.setdefault(key, {})
-            held = sides.get(side, 0)
-            deck = side in _DECK_SIDES
-            sides[side] = held + count if deck else max(held, count)
+def _asks(rule: Rule, cards: CardDatabase) -> dict[CardKey, tuple[_Side, int]]:
+    """Return the side and copies ``rule`` asks of each card it names."""
+    asks: dict[CardKey, tuple[_Side, int]] = {}
+    for line in rule.lines:
+        side = _side_of(line, cards)
+        if line.key is not None and side is not None:
+            asks[line.key] = (side, line.count)
     return asks
 
 
@@ -224,6 +203,21 @@ def _problem(
     if legality_flags(cards.get(key), state.format):
         return BreakKind.ILLEGAL
     return BreakKind.SHORT if asked > available else None
+
+
+def _replaced(rule: Rule, old: CardKey, new: CardKey) -> tuple[Line, ...]:
+    """Return ``rule``'s lines naming ``new`` wherever they name ``old``."""
+    lines: list[Line] = []
+    for line in rule.lines:
+        key = line.key
+        if key is None:
+            lines.append(line)
+            continue
+        replaces = new if line.replaces == old else line.replaces
+        lines.append(
+            Line.card(line.side, new if key == old else key, line.count, replaces)
+        )
+    return tuple(lines)
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,64 +245,57 @@ class _Pools:
         sides = {
             _Side.ADD: decklist.side_cards,
             _Side.CUT: main,
-            _Side.ZONE: unused,
-            _Side.HANDS: decklist.default_loadout + decklist.side_equipment,
             _Side.WEAR: unused,
-            _Side.REMOVE: Counter(derived.loadout.modular),
+            _Side.UNWEAR: Counter(derived.loadout.items),
         }
         return cls(new, cards, derived, sides)
 
     def candidates(
-        self, rule: Rule, broken: CardKey, needs: Mapping[_Side, int]
+        self, rule: Rule, broken: CardKey, side: _Side, count: int
     ) -> list[CardKey]:
-        """Return the cards that can take over ``needs``, best first."""
-        named = _asks(rule).keys()
+        """Return the cards that can take over ``count`` copies, best first."""
+        named = {line.key for line in rule.lines}
+        pool = self.sides[side]
         found = [
             key
-            for key in self.sides[next(iter(needs))]
+            for key in pool
             if key not in named
-            and all(self.sides[side][key] >= n for side, n in needs.items())
+            and pool[key] >= count
             and not legality_flags(self.cards.get(key), self.new.format)
-            and self._fits(rule, broken, key, needs)
+            and self._fits(rule, broken, key, side)
         ]
         return sorted(found, key=lambda key: self._rank(broken, key))
 
-    def _fits(
-        self, rule: Rule, broken: CardKey, key: CardKey, needs: Mapping[_Side, int]
-    ) -> bool:
-        """Whether ``key`` can stand where ``broken`` does in the loadout."""
-        if needs.keys() <= _DECK_SIDES:
+    def _fits(self, rule: Rule, broken: CardKey, key: CardKey, side: _Side) -> bool:
+        """Whether ``key`` can stand where ``broken`` does in a swap."""
+        if side in _DECK_SIDES:
             return True
-        old, card = self.cards.get(broken), self.cards.get(key)
-        for action in rule.actions:
-            match action:
-                case ZoneChange(item=item) if item == broken:
-                    if card.equip_zone != action.zone:
-                        return False
-                case HandsChange(items=items) if broken in items:
-                    if card.hand_use != old.hand_use:
-                        return False
-                    hands = tuple(
-                        key if k == broken else k
-                        for k in items
-                        if k == broken or k in self.cards
-                    )
-                    hero = self.new.decklist.hero
-                    if validate(Loadout(hands=hands), self.cards, hero):
-                        return False
-                case ModularChange(item=item) if item == broken:
-                    if not _is_modular(card):
-                        return False
-                case _:
-                    pass
+        card = self.cards.get(key)
+        for line in rule.lines:
+            if side is _Side.WEAR and line.key == broken:
+                partner = line.replaces
+            elif side is _Side.UNWEAR and line.replaces == broken:
+                partner = line.key
+            else:
+                continue
+            if partner is None or partner not in self.cards:
+                return False
+            other = self.cards.get(partner)
+            if not (
+                can_replace(card, other)
+                if side is _Side.WEAR
+                else can_replace(other, card)
+            ):
+                return False
+        return True
         return True
 
     def applies(self, rule: Rule, targets: Collection[CardKey]) -> bool:
         """Whether ``rule`` gets every copy of ``targets`` it asks for.
 
-        Its actions run on the new default configuration. Named deck actions are
-        cut down to ``targets``, and a hands change to the items the decklist
-        holds; tag swaps run as they are.
+        Its lines run on the new default configuration. Of the deck lines only
+        the card lines of ``targets`` run, and only the equipment swaps that
+        name one; tag lines are left out.
         """
         decklist = self.new.decklist
         tags = sync_tags(self.new.tags, decklist, self.cards)
@@ -316,17 +303,23 @@ class _Pools:
             decklist, self.cards, tags, "fix", rule.id, protected_cuts=tags.core
         )
         config = default_config(decklist, self.derived)
-        pool = decklist.default_loadout + decklist.side_equipment
-        for action in rule.actions:
-            probe = _probe(action, targets, pool)
-            if probe is None:
-                continue
-            unflagged = Configuration(config.match_deck, config.loadout)
-            config = _applied(unflagged, probe, ctx)
-            if any(key in targets for key, _, _ in _named(probe)) and any(
-                flag.code == NOT_FULLY_APPLIED for flag in config.flags
-            ):
+        parts = split_lines(rule, self.cards)
+        deck = [line for line in parts.deck if line.key in targets]
+        if deck:
+            config = _run(config, lambda c: apply_deck_lines(c, deck, ctx))
+            if _failed(config):
                 return False
+            config = Configuration(config.match_deck, config.loadout)
+        for swap in parts.swaps:
+            keys = {swap.key, *(line.key for line in swap.added)}
+            if not keys & set(targets):
+                continue
+            if swap.problem(self.cards) is not None:
+                return False
+            config = _run(config, lambda c, s=swap: apply_swap(c, s, ctx))
+            if _failed(config):
+                return False
+            config = Configuration(config.match_deck, config.loadout)
         return True
 
     def _rank(
@@ -349,186 +342,98 @@ class _Pools:
         )
 
 
-def _probe(
-    action: Action, targets: Collection[CardKey], pool: Counter[CardKey]
-) -> Action | None:
-    """Return what of ``action`` the check of ``targets`` runs (maybe nothing)."""
-    match action:
-        case ConcreteSwap():
-            outs = {k: n for k, n in action.out_counts.items() if k in targets}
-            ins = {k: n for k, n in action.in_counts.items() if k in targets}
-            return ConcreteSwap.of(outs, ins) if outs or ins else None
-        case AddCut():
-            return action if action.key in targets else None
-        case HandsChange():
-            held = Counter(
-                {
-                    k: n if k in targets else min(n, pool[k])
-                    for k, n in Counter(action.items).items()
-                }
-            )
-            return HandsChange(items=tuple(held.elements()))
-        case ZoneChange() | ModularChange() | TagSwap():
-            return action
-        case _:
-            assert_never(action)
-
-
-def _applied(
-    config: Configuration, action: Action, ctx: ActionContext
+def _run(
+    config: Configuration, apply: Callable[[Configuration], Configuration]
 ) -> Configuration:
-    match action:
-        case ConcreteSwap():
-            return apply_concrete_swap(config, action, ctx)
-        case AddCut():
-            return apply_add_cut(config, action, ctx)
-        case ZoneChange():
-            return apply_zone_change(config, action, ctx)
-        case HandsChange():
-            return apply_hands_change(config, action, ctx)
-        case ModularChange():
-            return apply_modular_change(config, action, ctx)
-        case TagSwap():
-            return apply_tag_swap(config, action, ctx)
-        case _:
-            assert_never(action)
+    return apply(Configuration(config.match_deck, config.loadout))
 
 
-def _is_modular(card: Card) -> bool:
-    return card.is_equipment and is_zoneless_modular(card)
+def _failed(config: Configuration) -> bool:
+    return any(flag.code == NOT_FULLY_APPLIED for flag in config.flags)
 
 
-def _replaced(action: Action, old: CardKey, new: CardKey) -> Action:
-    """Return ``action`` naming ``new`` wherever it names ``old``."""
+def _balanced(lines: Iterable[Line]) -> tuple[Line, ...]:
+    """Return ``lines`` with every swap's removed count matching its adds.
 
-    def swap(key: CardKey) -> CardKey:
-        return new if key == old else key
-
-    match action:
-        case ConcreteSwap():
-            return ConcreteSwap.of(
-                {swap(k): n for k, n in action.out_counts.items()},
-                {swap(k): n for k, n in action.in_counts.items()},
-            )
-        case AddCut():
-            return AddCut(key=swap(action.key), delta=action.delta)
-        case ZoneChange():
-            item = None if action.item is None else swap(action.item)
-            return ZoneChange(zone=action.zone, item=item)
-        case HandsChange():
-            return HandsChange(items=tuple(swap(k) for k in action.items))
-        case ModularChange():
-            return ModularChange(
-                item=swap(action.item), wear=action.wear, count=action.count
-            )
-        case TagSwap():
-            return action
-        case _:
-            assert_never(action)
-
-
-@dataclass
-class _Shortener:
-    """Lower a rule's asks of ``key`` to ``available``, action by action.
-
-    Deck sides share a budget, so the last actions lose copies first. The
-    copies taken away go to ``filler``; without one they are dropped, and a
-    swap's one-card other side shrinks with them.
+    Adds shrink, last first, to fit the count of the line they replace; a
+    removed line then takes the sum of what is left (so it shrinks when its
+    adds were short), and a swap left with nothing added goes.
     """
-
-    key: CardKey
-    available: int
-    filler: CardKey | None
-    left: Counter[_Side]
-
-    def _take(self, side: _Side, count: int) -> tuple[int, int]:
-        """Return the copies of ``count`` kept and taken away."""
-        if side not in _DECK_SIDES:
-            kept = min(count, self.available)
-        else:
-            kept = min(count, self.left[side])
-            self.left[side] -= kept
-        return kept, count - kept
-
-    def _side(
-        self, counts: dict[CardKey, int], side: _Side
-    ) -> tuple[dict[CardKey, int], int]:
-        """Return one swap side with ``key`` shortened, and the copies taken."""
-        if self.key not in counts:
-            return counts, 0
-        kept, gap = self._take(side, counts[self.key])
-        result = counts | {self.key: kept}
-        if gap and self.filler is not None:
-            result[self.filler] = gap
-        return {k: n for k, n in result.items() if n}, gap
-
-    def _swap(self, action: ConcreteSwap) -> list[Action]:
-        outs, out_gap = self._side(action.out_counts, _Side.CUT)
-        ins, in_gap = self._side(action.in_counts, _Side.ADD)
-        if self.filler is None:
-            if out_gap:
-                ins = _shrunk(ins, out_gap)
-            if in_gap:
-                outs = _shrunk(outs, in_gap)
-        return [ConcreteSwap.of(outs, ins)] if outs or ins else []
-
-    def _counted(self, action: AddCut | ModularChange) -> list[Action]:
-        ((_, side, count),) = _named(action)
-        kept, gap = self._take(side, count)
-        parts = [(self.key, kept)]
-        if self.filler is not None:
-            parts.append((self.filler, gap))
-        if isinstance(action, ModularChange):
-            return [
-                ModularChange(item=k, wear=action.wear, count=n) for k, n in parts if n
-            ]
-        sign = 1 if action.delta > 0 else -1
-        return [AddCut(key=k, delta=sign * n) for k, n in parts if n]
-
-    def shorten(self, action: Action) -> list[Action]:
-        """Return what replaces ``action`` (maybe nothing)."""
-        if self.key not in {key for key, _, _ in _named(action)}:
-            return [action]
-        match action:
-            case ConcreteSwap():
-                return self._swap(action)
-            case AddCut() | ModularChange():
-                return self._counted(action)
-            case HandsChange():
-                items = Counter(action.items)
-                kept, gap = self._take(_Side.HANDS, items[self.key])
-                items[self.key] = kept
-                if self.filler is not None:
-                    items[self.filler] += gap
-                return [HandsChange(items=tuple(items.elements()))]
-            case ZoneChange() | TagSwap():
-                return [action]  # one copy or no named card: never short
-            case _:
-                assert_never(action)
+    lines = list(lines)
+    swapped = {line.replaces for line in lines if line.replaces is not None}
+    room = {line.key: line.count for line in lines if line.key in swapped}
+    placed: Counter[CardKey] = Counter()
+    result: list[Line] = []
+    for line in lines:
+        target = line.replaces
+        if target is None:
+            if line.key not in swapped:
+                result.append(line)
+            continue
+        kept = min(line.count, room[target])
+        room[target] -= kept
+        placed[target] += kept
+        if kept and line.key is not None:
+            result.append(Line.card(Side.ADD, line.key, kept, target))
+    result.extend(Line.card(Side.REMOVE, key, n) for key, n in placed.items() if n)
+    return tuple(result)
 
 
-def _shrunk(side: dict[CardKey, int], gap: int) -> dict[CardKey, int]:
-    """Return a one-card swap side lowered by ``gap``; others stay as they are."""
-    if len(side) != 1:
-        return side
-    ((key, count),) = side.items()
-    return {key: count - gap} if count > gap else {}
+def _one_to_one(lines: list[Line], cards: CardDatabase) -> bool:
+    """Whether the deck lines are one removed and one added card, nothing else."""
+    deck = [
+        line
+        for line in lines
+        if line.key is None or _side_of(line, cards) in _DECK_SIDES
+    ]
+    sides = sorted(line.side for line in deck if line.key is not None)
+    return all(line.key is not None for line in deck) and sides == [
+        Side.ADD,
+        Side.REMOVE,
+    ]
 
 
 def _shortened(
-    rule: Rule, key: CardKey, available: int, filler: CardKey | None
-) -> Rule:
-    left = Counter(dict.fromkeys(_DECK_SIDES, available))
-    shortener = _Shortener(key, available, filler, left)
-    actions = tuple(new for a in rule.actions for new in shortener.shorten(a))
-    return rule.replace(actions=actions)
+    rule: Rule,
+    key: CardKey,
+    available: int,
+    filler: CardKey | None,
+    cards: CardDatabase,
+) -> tuple[Line, ...]:
+    """Return ``rule``'s lines with ``key`` lowered to ``available``.
+
+    The copies taken away go to ``filler``, a line of its own on the same side
+    (replacing the same item); without one they are dropped, and in a rule of one
+    removed and one added deck card the other side shrinks with them. An
+    equipment swap is then balanced again.
+    """
+    lines: list[Line] = []
+    gap = 0
+    for line in rule.lines:
+        if line.key != key or line.count <= available:
+            lines.append(line)
+            continue
+        gap = line.count - available
+        lines.append(Line.card(line.side, key, available, line.replaces))
+        if filler is not None:
+            lines.append(Line.card(line.side, filler, gap, line.replaces))
+    if filler is None and gap and _one_to_one(lines, cards):
+        lines = [
+            line
+            if line.key == key or line.key is None
+            else Line.card(line.side, line.key, line.count - gap)
+            for line in lines
+            if line.key == key or line.key is None or line.count > gap
+        ]
+    return _balanced(lines)
 
 
-def _replacements(rule: Rule, key: CardKey, pools: _Pools) -> list[Fix]:
+def _replacements(
+    rule: Rule, key: CardKey, side: _Side, count: int, pools: _Pools
+) -> list[Fix]:
     fixes: list[Fix] = []
-    for other in pools.candidates(rule, key, _asks(rule)[key]):
-        actions = tuple(_replaced(a, key, other) for a in rule.actions)
-        fixed = rule.replace(actions=actions)
+    for other in pools.candidates(rule, key, side, count):
+        fixed = rule.replace(lines=_replaced(rule, key, other))
         if pools.applies(fixed, {other}):
             fixes.append(Fix(FixKind.REPLACE, fixed, other))
         if len(fixes) == MAX_REPLACEMENTS:
@@ -536,18 +441,20 @@ def _replacements(rule: Rule, key: CardKey, pools: _Pools) -> list[Fix]:
     return fixes
 
 
-def _short_fixes(rule: Rule, key: CardKey, available: int, pools: _Pools) -> list[Fix]:
+def _short_fixes(
+    rule: Rule, key: CardKey, side: _Side, available: int, pools: _Pools
+) -> list[Fix]:
     fixes: list[Fix] = []
-    clamped = _shortened(rule, key, available, None)
+    clamped = rule.replace(lines=_shortened(rule, key, available, None, pools.cards))
     if pools.applies(clamped, {key}):
         fixes.append(Fix(FixKind.CLAMP, clamped))
-    gaps = {
-        side: asked - available
-        for side, asked in _asks(rule)[key].items()
-        if asked > available
-    }
-    for other in pools.candidates(rule, key, gaps):
-        filled = _shortened(rule, key, available, other)
+    if side is _Side.UNWEAR:
+        return fixes
+    asked = _asks(rule, pools.cards)[key][1]
+    for other in pools.candidates(rule, key, side, asked - available):
+        filled = rule.replace(
+            lines=_shortened(rule, key, available, other, pools.cards)
+        )
         if pools.applies(filled, {key, other}):
             fixes.append(Fix(FixKind.FILL, filled, other))
             break
@@ -569,17 +476,16 @@ def _breaks(old: DeckInputs, new: DeckInputs, cards: CardDatabase) -> list[RuleB
     pools: _Pools | None = None
     found: list[RuleBreak] = []
     for rule in sorted(new.rules, key=rule_order):
-        for key, sides in sorted(_asks(rule).items()):
-            asked = max(sides.values())
+        for key, (side, asked) in sorted(_asks(rule, cards).items()):
             kind = _problem(new, key, asked, cards)
             if kind is None or _problem(old, key, asked, cards) is not None:
                 continue
             pools = pools or _Pools.of(new, cards)
             available = new.decklist.total_copies(key)
             if kind is BreakKind.SHORT:
-                fixes = _short_fixes(rule, key, available, pools)
+                fixes = _short_fixes(rule, key, side, available, pools)
             else:
-                fixes = _replacements(rule, key, pools)
+                fixes = _replacements(rule, key, side, asked, pools)
             fixes.append(Fix(FixKind.DROP, None))
             plans = _plans(rule, new, cards)
             found.append(
@@ -616,7 +522,15 @@ def _follow_only(
             delta.key in missing[change.before.matchup.key]
             for delta in effect.cause.deltas
         )
+        or _unwritable(change, cards)
     )
+
+
+def _unwritable(change: MatchupChange, cards: CardDatabase) -> bool:
+    """Whether the matchup's loadout difference can't be written as swaps."""
+    before = change.before.resolved.config.loadout
+    after = change.after.resolved.config.loadout
+    return bool(pair_loadouts(before, after, cards).unpaired)
 
 
 def find_breaks(

@@ -12,18 +12,18 @@ from fab_sideboard_companion.domain.enums import Pitch, PlanKind
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
-    AddCut,
     Condition,
     HeroScope,
     Rule,
     RulePair,
+    Side,
 )
 from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.store.resolution import resolve_all
 from fab_sideboard_companion.ui import rule_views, services
-from tests.factories import FILLERS, SIDE_FILLERS, make_card
+from tests.factories import FILLERS, SIDE_FILLERS, cut, make_card, put
 from tests.ui.services_helpers import (
     BRAVO_NAME,
     KAYO_NAME,
@@ -60,7 +60,7 @@ def test_save_new_rule_goes_last(
     assert [r.title for r in rows] == ["First", "Second"]
     assert services.save_rule(deck_id, rule_views.new_draft(), None) == (
         "Add an opponent tag or a class or talent.",
-        "Add at least one action.",
+        "Add at least one line.",
     )
     assert len(services.rules_tab(deck_id)) == 2  # nothing written
 
@@ -100,7 +100,7 @@ def test_hero_rule_is_not_edited_here(
     hero_rule = Rule(
         id="01968a2e-4c1d-7a3b-9f00-0123456789aa",
         scope=HeroScope(hero=CardKey(KAYO_NAME)),
-        actions=(AddCut(key=SINK, delta=1),),
+        lines=(put(SINK),),
         priority=0,
     )
     with get_session(library.engine) as session:
@@ -172,8 +172,8 @@ def test_editor_options_service(
     (row,) = services.rules_tab(deck_id)
     options = services.editor_options(deck_id, row.rule_id)
     assert options.opponent_tags == ("aggro", "Go first", "Go second")
-    assert SINK in {o.key for o in options.cut_cards}
-    assert "core" not in options.cut_tags
+    assert SINK in {o.key for o in options.remove_cards}
+    assert "core" not in options.remove_tags
     assert row.matches.endswith("with a matchup")
 
 
@@ -187,12 +187,16 @@ def test_new_tag_rule_then_resolve_all_does_not_raise(
         plans.create_matchup(session, deck, Matchup(hero=CardKey(KAYO_NAME)))
         session.commit()
     draft = rule_views.RuleDraft(opponent_tags=("aggro",))
-    draft = rule_views.add_action(draft, "tag_swap")
-    swap = draft.actions[0]
-    assert isinstance(swap, rule_views.TagSwapDraft)
+    draft = rule_views.add_line(draft, Side.REMOVE, tag_line=True)
+    draft = rule_views.add_line(draft, Side.ADD, tag_line=True)
+    removing, adding = draft.lines
     for cut_tag in ("pitch:1", "no-card-has-this"):
-        filled = dataclasses.replace(swap, cut_tag=cut_tag, add_tag="pitch:2")
-        saved = rule_views.replace_action(draft, filled)
+        saved = rule_views.replace_line(
+            draft, dataclasses.replace(removing, tag=cut_tag)
+        )
+        saved = rule_views.replace_line(
+            saved, dataclasses.replace(adding, tag="pitch:2")
+        )
         assert services.save_rule(deck_id, saved, None) == ()
         with get_session(library.engine) as session:
             results = resolve_all(
@@ -251,7 +255,7 @@ def test_save_hero_rule_new_goes_last(
     assert stored.priority == 1
     assert services.save_rule(
         matchup_deck, rule_views.new_draft(), None, plan=pk(BRAVO_NAME)
-    ) == ("Add at least one action.",)
+    ) == ("Add at least one line.",)
     assert len(view.hero_rules) == 2
 
 
@@ -325,16 +329,14 @@ def test_hero_rule_changes_resolved_matchup(
     assert page is not None
     assert page.result is not None
     assert (page.result.outs, page.result.ins) == ((), ())
-    draft = rule_views.add_action(rule_views.new_draft(), "concrete_swap")
-    swap = draft.actions[0]
-    assert isinstance(swap, rule_views.ConcreteSwapDraft)
     out_key, in_key = FILLERS[0], SIDE_FILLERS[0]
-    filled = dataclasses.replace(
-        swap,
-        outs=(rule_views.SwapRow(90, out_key, 1),),
-        ins=(rule_views.SwapRow(91, in_key, 1),),
+    draft = rule_views.RuleDraft(
+        lines=(
+            rule_views.LineDraft(90, Side.REMOVE, key=out_key),
+            rule_views.LineDraft(91, Side.ADD, key=in_key),
+        ),
+        next_uid=92,
     )
-    draft = rule_views.replace_action(draft, filled)
     assert services.save_rule(clean_deck, draft, None, plan=pk(BRAVO_NAME)) == ()
     page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
     assert page is not None
@@ -473,22 +475,22 @@ def test_matchup_rules_of_a_hero_gone_from_the_card_data(
     bravo = CardKey(BRAVO_NAME)
     services.create_matchup(clean_deck, BRAVO_NAME)
     services.add_opponent_tag(clean_deck, "aggro", [BRAVO_NAME])
-    action = AddCut(key=FILLERS[0], delta=-1)
+    action = cut(FILLERS[0])
     ids = [f"00000000-0000-4000-8000-0000000000c{n}" for n in range(3)]
     rules = (
-        Rule(id=ids[0], scope=HeroScope(hero=bravo), actions=(action,), priority=0),
+        Rule(id=ids[0], scope=HeroScope(hero=bravo), lines=(action,), priority=0),
         Rule(
             id=ids[1],
             scope=GENERAL,
             condition=Condition(opponent_tags=frozenset({"aggro"})),
-            actions=(action,),
+            lines=(action,),
             priority=0,
         ),
         Rule(
             id=ids[2],
             scope=GENERAL,
             condition=Condition(classes_talents=frozenset({"guardian"})),
-            actions=(action,),
+            lines=(action,),
             priority=1,
         ),
     )

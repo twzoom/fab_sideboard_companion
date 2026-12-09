@@ -7,27 +7,24 @@ import pytest
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import EquipZone, Pitch
+from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
-    AddCut,
-    ConcreteSwap,
     Condition,
-    HandsChange,
     HeroScope,
-    ModularChange,
+    Line,
     Rule,
-    TagSwap,
-    ZoneChange,
+    Side,
+    TagTarget,
 )
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.ui import rule_views as rv
 from fab_sideboard_companion.ui import tag_views
+from tests.factories import cut, put, swap_lines, tag_swap
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.domain.rules import Action
 
 HERO = CardKey("Dorinthea Ironsong")
 KAYO = CardKey("Kayo, Armed and Dangerous")
@@ -46,13 +43,13 @@ ID_A = "01968a2e-4c1d-7a3b-9f00-0123456789aa"
 ID_B = "01968a2e-4c1d-7a3b-9f00-0123456789ab"
 
 
-def make_rule(*actions: Action, rule_id: str = ID_A, name: str | None = None) -> Rule:
+def make_rule(*lines: Line, rule_id: str = ID_A, name: str | None = None) -> Rule:
     return Rule(
         id=rule_id,
         name=name,
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({"aggro"})),
-        actions=actions,
+        lines=lines,
         priority=3,
     )
 
@@ -74,22 +71,20 @@ def synced(db: CardDatabase, dl: DeckList) -> DeckTags:
 
 
 def test_rule_rows_title_caption_condition_matches(db: CardDatabase) -> None:
-    named = make_rule(
-        TagSwap(cut_tag="slow", add_tag="fast", count=2), name="Anti-aggro plan"
-    )
+    named = make_rule(*tag_swap("slow", "fast", 2), name="Anti-aggro plan")
     unnamed = Rule(
         id=ID_B,
         scope=GENERAL,
         condition=Condition(
             opponent_tags=frozenset({"arcane"}), classes_talents=frozenset({"warrior"})
         ),
-        actions=(AddCut(key=SINK, delta=1),),
+        lines=(put(SINK),),
         priority=1,
     )
     hero_rule = Rule(
         id="01968a2e-4c1d-7a3b-9f00-0123456789ac",
         scope=HeroScope(hero=KAYO),
-        actions=(AddCut(key=SINK, delta=1),),
+        lines=(put(SINK),),
         priority=0,
     )
     tags = DeckTags().add_opponent_tag(KAYO, "aggro").add_opponent_tag(GRAVY, "aggro")
@@ -111,132 +106,124 @@ def test_rule_rows_title_caption_condition_matches(db: CardDatabase) -> None:
 
 def every_kind_rule() -> Rule:
     return make_rule(
-        ConcreteSwap.of({SINK: 2}, {BLOOD: 1}),
-        TagSwap(cut_tag="slow", add_tag="fast", count=2, concentrate=True),
-        AddCut(key=SINK, delta=-1),
-        ZoneChange(zone=EquipZone.HEAD, item=HEAD),
-        HandsChange(items=(TALISHAR, PARRY)),
-        ModularChange(item=PLATING, wear=True, count=1),
+        cut(SINK, 2),
+        put(BLOOD),
+        *tag_swap("slow", "fast", 2, concentrate=True),
+        *swap_lines(CHEST, PLATING),
+        *swap_lines(TALISHAR, PARRY),
         name="All kinds",
     )
 
 
-def test_draft_round_trip_every_action_kind() -> None:
+def test_draft_round_trip_every_line_kind(db: CardDatabase) -> None:
     rule = every_kind_rule()
     draft = rv.draft_from_rule(rule)
-    assert [a.kind for a in draft.actions] == [
-        "concrete_swap",
-        "tag_swap",
-        "add_cut",
-        "zone_change",
-        "hands_change",
-        "modular_change",
+    assert [(line.side, line.tag_line) for line in draft.lines] == [
+        (line.side, isinstance(line.target, TagTarget)) for line in rule.lines
     ]
-    assert rv.build_rule(draft, rule_id=rule.id, priority=rule.priority) == rule
+    assert (
+        rv.build_rule(draft, rule_id=rule.id, priority=rule.priority, cards=db) == rule
+    )
 
 
-def test_build_rule_messages() -> None:
-    empty = rv.build_rule(rv.new_draft(), rule_id=ID_A, priority=0)
+def test_build_rule_messages(db: CardDatabase) -> None:
+    empty = rv.build_rule(rv.new_draft(), rule_id=ID_A, priority=0, cards=db)
     assert empty == (
         "Add an opponent tag or a class or talent.",
-        "Add at least one action.",
+        "Add at least one line.",
     )
     draft = rv.RuleDraft(opponent_tags=("aggro",), name="x" * 61)
-    for kind in ("concrete_swap", "tag_swap", "add_cut", "modular_change"):
-        draft = rv.add_action(draft, kind)
-    result = rv.build_rule(draft, rule_id=ID_A, priority=0)
+    draft = rv.add_line(draft, Side.REMOVE)
+    draft = rv.add_line(draft, Side.ADD, tag_line=True)
+    result = rv.build_rule(draft, rule_id=ID_A, priority=0, cards=db)
     assert isinstance(result, tuple)
     assert "The name has at most 60 characters." in result
-    assert (
-        "Action 1 (Concrete swap): add at least one card to cut or bring in." in result
-    )
-    assert "Action 2 (Tag swap): pick the cut tag and the add tag." in result
-    assert "Action 3 (Add or cut): pick a card." in result
-    assert "Action 4 (Modular equipment): pick an item." in result
+    assert "Line 1: pick a card." in result
+    assert "Line 2: pick a tag." in result
     assert not any("validation" in m.lower() for m in result)
-
-    swap = rv.add_action(rv.RuleDraft(opponent_tags=("a",)), "concrete_swap")
-    swap = rv.add_swap_row(swap, swap.actions[0].uid, outs=True)
-    row_problem = rv.build_rule(swap, rule_id=ID_A, priority=0)
-    assert row_problem == ("Action 1 (Concrete swap): pick a card for every row.",)
 
     core = rv.RuleDraft(
         opponent_tags=("a",),
-        actions=(rv.TagSwapDraft(1, cut_tag="Core", add_tag="fast"),),
+        lines=(rv.LineDraft(1, Side.REMOVE, tag_line=True, tag="Core"),),
     )
-    core_problem = rv.build_rule(core, rule_id=ID_A, priority=0)
+    core_problem = rv.build_rule(core, rule_id=ID_A, priority=0, cards=db)
     assert isinstance(core_problem, tuple)
-    assert core_problem[0].startswith("Action 1 (Tag swap):")
+    assert core_problem[0].startswith("Line 1:")
     assert "core" in core_problem[0].lower()
-
-    count = rv.RuleDraft(
-        opponent_tags=("a",), actions=(rv.TagSwapDraft(1, "slow", "fast", count=500),)
-    )
-    big = rv.build_rule(count, rule_id=ID_A, priority=0)
-    assert isinstance(big, tuple)
-    assert big[0].startswith("Action 1 (Tag swap): count")
 
     blank = rv.RuleDraft(
         name="   ",
         opponent_tags=("a",),
-        actions=(rv.AddCutDraft(1, SINK, add=False, copies=2),),
+        lines=(rv.LineDraft(1, Side.REMOVE, key=SINK, count=2),),
     )
-    built = rv.build_rule(blank, rule_id=ID_A, priority=7)
+    built = rv.build_rule(blank, rule_id=ID_A, priority=7, cards=db)
     assert isinstance(built, Rule)
     assert built.name is None
-    assert built.actions == (AddCut(key=SINK, delta=-2),)
+    assert built.lines == (cut(SINK, 2),)
 
 
-def test_hands_two_copies_of_one_weapon() -> None:
-    draft = rv.RuleDraft(
-        opponent_tags=("a",), actions=(rv.HandsDraft(1, PARRY, PARRY),)
+def test_equipment_must_pair(db: CardDatabase) -> None:
+    """A lone weapon line, or a swap across kinds, gets a readable message."""
+    lone = rv.RuleDraft(
+        opponent_tags=("a",), lines=(rv.LineDraft(1, Side.ADD, key=PARRY),)
     )
-    rule = rv.build_rule(draft, rule_id=ID_A, priority=0)
-    assert isinstance(rule, Rule)
-    assert rule.actions == (HandsChange(items=(PARRY, PARRY)),)
-    assert rv.draft_from_rule(rule).actions[0] == rv.HandsDraft(1, PARRY, PARRY)
-
-
-def test_zone_leave_empty() -> None:
-    draft = rv.RuleDraft(
-        opponent_tags=("a",), actions=(rv.ZoneDraft(1, EquipZone.CHEST, None),)
+    problem = rv.build_rule(lone, rule_id=ID_A, priority=0, cards=db)
+    assert isinstance(problem, tuple)
+    assert problem
+    assert all("validation" not in m.lower() for m in problem)
+    paired = rv.RuleDraft(
+        opponent_tags=("a",),
+        lines=(
+            rv.LineDraft(1, Side.REMOVE, key=TALISHAR),
+            rv.LineDraft(2, Side.ADD, key=PARRY, replaces=TALISHAR),
+        ),
     )
-    rule = rv.build_rule(draft, rule_id=ID_A, priority=0)
+    rule = rv.build_rule(paired, rule_id=ID_A, priority=0, cards=db)
     assert isinstance(rule, Rule)
-    assert rule.actions == (ZoneChange(zone=EquipZone.CHEST, item=None),)
-    none_hands = rv.RuleDraft(opponent_tags=("a",), actions=(rv.HandsDraft(1),))
-    built = rv.build_rule(none_hands, rule_id=ID_A, priority=0)
-    assert isinstance(built, Rule)
-    assert built.actions == (HandsChange(items=()),)
+    assert rule.lines == swap_lines(TALISHAR, PARRY)
+    crossed = rv.RuleDraft(
+        opponent_tags=("a",),
+        lines=(
+            rv.LineDraft(1, Side.REMOVE, key=TALISHAR),
+            rv.LineDraft(2, Side.ADD, key=CHEST, replaces=TALISHAR),
+        ),
+    )
+    assert isinstance(rv.build_rule(crossed, rule_id=ID_A, priority=0, cards=db), tuple)
 
 
 def test_editor_options_sides_and_missing_cards(db: CardDatabase) -> None:
     dl = decklist(db)
     options = rv.editor_options(dl, db, synced(db, dl), None)
-    assert [o.key for o in options.cut_cards] == [STEELBLADE, SINK]
-    assert [o.key for o in options.add_cards] == [BLOOD]
-    assert {o.key for o in options.deck_cards} == {SINK, STEELBLADE, BLOOD}
-    assert [o.key for o in options.zone_items[EquipZone.HEAD]] == [HEAD]
-    assert [o.key for o in options.zone_items[EquipZone.CHEST]] == [CHEST]
-    assert {o.key for o in options.hands_items} == {TALISHAR, PARRY, ANOTHOS}
-    assert [o.key for o in options.modular_items] == [PLATING]
+    assert {o.key for o in options.remove_cards} == {
+        SINK,
+        STEELBLADE,
+        TALISHAR,
+        HEAD,
+    }
+    assert {o.key for o in options.add_cards} == {
+        BLOOD,
+        TALISHAR,
+        HEAD,
+        PARRY,
+        ANOTHOS,
+        CHEST,
+        PLATING,
+    }
+    assert options.loadout == {TALISHAR, HEAD, PARRY, ANOTHOS, CHEST, PLATING}
     assert options.opponent_tags == ("Go first", "Go second")
     assert "wizard" in options.classes_talents
     # A stored rule naming cards the lists lack keeps them selectable.
     stored = make_rule(
-        ConcreteSwap.of({GONE: 1}, {SINK: 1}),
-        AddCut(key=GONE, delta=1),
-        ZoneChange(zone=EquipZone.HEAD, item=CHEST),
-        TagSwap(cut_tag="old-tag", add_tag="slow", count=1),
+        cut(GONE),
+        put(SINK),
+        *tag_swap("old-tag", "slow", 1),
     )
     kept = rv.editor_options(dl, db, synced(db, dl), stored)
-    cut = {o.key: o.label for o in kept.cut_cards}
-    assert cut[GONE] == f"{GONE} (not in the decklist)"
-    assert cut[SINK] == str(SINK)
+    removed = {o.key: o.label for o in kept.remove_cards}
+    assert removed[GONE] == f"{GONE} (not in the decklist)"
+    assert removed[SINK] == str(SINK)
     adds = {o.key: o.label for o in kept.add_cards}
     assert adds[SINK] == str(SINK)  # in the decklist, just not in the sideboard
-    head = {o.key: o.label for o in kept.zone_items[EquipZone.HEAD]}
-    assert head[CHEST] == str(CHEST)
     assert "old-tag" in kept.tags
     assert kept.opponent_tags == ("aggro", "Go first", "Go second")
 
@@ -245,35 +232,31 @@ def test_cut_tag_options_exclude_core(db: CardDatabase) -> None:
     dl = decklist(db)
     options = rv.editor_options(dl, db, synced(db, dl), None)
     assert "core" in options.tags
-    assert "core" not in options.cut_tags
-    assert "slow" in options.cut_tags
-    assert set(options.cut_tags) == set(options.tags) - {"core"}
+    assert "core" not in options.remove_tags
+    assert "slow" in options.remove_tags
+    assert set(options.remove_tags) == set(options.tags) - {"core"}
 
 
-def test_action_uids_stable_on_move_and_remove() -> None:
+def test_line_uids_stable_on_remove() -> None:
     draft = rv.RuleDraft(opponent_tags=("a",))
-    for kind in ("tag_swap", "concrete_swap", "add_cut"):
-        draft = rv.add_action(draft, kind)
-    swap_uid = draft.actions[1].uid
-    draft = rv.add_swap_row(draft, swap_uid, outs=True)
-    draft = rv.add_swap_row(draft, swap_uid, outs=True)
-    swap = draft.actions[1]
-    assert isinstance(swap, rv.ConcreteSwapDraft)
-    row_uids = [r.uid for r in swap.outs]
-    uids = [a.uid for a in draft.actions]
-    moved = rv.move_action(draft, uids[2], -1)
-    assert [a.uid for a in moved.actions] == [uids[0], uids[2], uids[1]]
-    assert rv.move_action(moved, uids[0], -1) == moved  # past the end: unchanged
-    removed = rv.remove_action(moved, uids[0])
-    assert [a.uid for a in removed.actions] == [uids[2], uids[1]]
-    new = rv.add_action(removed, "zone_change")
-    assert new.actions[-1].uid not in uids + row_uids  # uids are never reused
-    trimmed = rv.remove_swap_row(draft, swap_uid, row_uids[0])
-    trimmed_swap = trimmed.actions[1]
-    assert isinstance(trimmed_swap, rv.ConcreteSwapDraft)
-    assert [r.uid for r in trimmed_swap.outs] == [row_uids[1]]
-    with pytest.raises(ValueError, match="no action"):
-        rv.remove_action(draft, 999)
+    draft = rv.add_line(draft, Side.REMOVE)
+    draft = rv.add_line(draft, Side.ADD, tag_line=True)
+    draft = rv.add_line(draft, Side.ADD)
+    uids = [line.uid for line in draft.lines]
+    removed = rv.remove_line(draft, uids[0])
+    assert [line.uid for line in removed.lines] == uids[1:]
+    new = rv.add_line(removed, Side.REMOVE)
+    assert new.lines[-1].uid not in uids  # uids are never reused
+    with pytest.raises(ValueError, match="no line"):
+        rv.remove_line(draft, 999)
+
+
+def test_removing_a_line_drops_the_replaces_pointing_at_it() -> None:
+    draft = rv.draft_from_lines(swap_lines(TALISHAR, PARRY))
+    cutting = draft.lines[0]
+    assert draft.lines[1].replaces == TALISHAR
+    removed = rv.remove_line(draft, cutting.uid)
+    assert [line.replaces for line in removed.lines] == [None]
 
 
 def test_matched_heroes(db: CardDatabase) -> None:
@@ -294,7 +277,7 @@ def test_editor_tags_follow_ranking_order(db: CardDatabase) -> None:
     dl = decklist(db)
     tags = synced(db, dl).add_role_tag(SINK, "Zed").add_role_tag(BLOOD, "alpha")
     tags = tags.sync_rankings({k: inferred_tags(db.get(k)) for k in dl.card_keys})
-    stored = make_rule(TagSwap(cut_tag="old-tag", add_tag="slow", count=1))
+    stored = make_rule(*tag_swap("old-tag", "slow", 1))
     options = rv.editor_options(dl, db, tags, stored)
     ranking_order = [o.tag for o in tag_views.ranking_options(tags)]
     assert list(options.tags) == [*ranking_order, "old-tag"]
@@ -306,7 +289,7 @@ def test_opponent_tag_options_sorted_case_insensitively(db: CardDatabase) -> Non
     dl = decklist(db)
     tags = synced(db, dl).add_opponent_tag(HERO, "beta").add_opponent_tag(HERO, "Alpha")
     tags = tags.add_opponent_tag(HERO, "gamma")
-    stored = make_rule(AddCut(key=SINK, delta=1))  # condition: aggro
+    stored = make_rule(put(SINK))  # condition: aggro
     options = rv.editor_options(dl, db, tags, stored)
     assert options.opponent_tags == (
         "aggro",
@@ -318,22 +301,18 @@ def test_opponent_tag_options_sorted_case_insensitively(db: CardDatabase) -> Non
     )
 
 
-def test_pydantic_errors_become_readable_lines() -> None:
+def test_pydantic_errors_become_readable_lines(db: CardDatabase) -> None:
     draft = rv.RuleDraft(
         opponent_tags=("a",),
-        actions=(
-            rv.TagSwapDraft(1, "slow", "fast", count=100),
-            rv.AddCutDraft(2, SINK, add=True, copies=0),
-            rv.ConcreteSwapDraft(3, outs=(rv.SwapRow(4, SINK, 0),)),
-            rv.ModularDraft(5, PLATING, count=-1),
+        lines=(
+            rv.LineDraft(1, Side.REMOVE, tag_line=True, tag="slow", count=100),
+            rv.LineDraft(2, Side.ADD, key=SINK, count=0),
         ),
     )
-    result = rv.build_rule(draft, rule_id=ID_A, priority=0)
+    result = rv.build_rule(draft, rule_id=ID_A, priority=0, cards=db)
     assert result == (
-        "Action 1 (Tag swap): count must be between 1 and 99.",
-        "Action 2 (Add or cut): copies must be between 1 and 99.",
-        "Action 3 (Concrete swap): count must be between 1 and 99.",
-        "Action 4 (Modular equipment): count must be between 1 and 99.",
+        "Line 1: count must be between 1 and 99.",
+        "Line 2: count must be between 1 and 99.",
     )
     assert isinstance(result, tuple)
     text = " ".join(result).lower()
@@ -341,48 +320,48 @@ def test_pydantic_errors_become_readable_lines() -> None:
     assert "pydantic" not in text
 
 
-def test_build_hero_rule_has_no_condition() -> None:
-    draft = rv.add_action(rv.new_draft(), "add_cut")
-    action = draft.actions[0]
-    assert isinstance(action, rv.AddCutDraft)
-    draft = rv.replace_action(draft, dataclasses.replace(action, key=SINK))
+def sink_draft(base: rv.RuleDraft | None = None) -> rv.RuleDraft:
+    draft = rv.add_line(base or rv.new_draft(), Side.REMOVE)
+    return rv.replace_line(draft, dataclasses.replace(draft.lines[0], key=SINK))
+
+
+def test_build_hero_rule_has_no_condition(db: CardDatabase) -> None:
+    draft = sink_draft()
     # No condition fields and no "Add an opponent tag..." message.
-    rule = rv.build_rule(draft, rule_id=ID_A, priority=2, hero=KAYO)
+    rule = rv.build_rule(draft, rule_id=ID_A, priority=2, cards=db, hero=KAYO)
     assert isinstance(rule, Rule)
     assert rule.scope == HeroScope(hero=KAYO)
     assert rule.condition is None
     assert rule.priority == 2
     # The general path still demands a condition.
-    general = rv.build_rule(draft, rule_id=ID_A, priority=2)
+    general = rv.build_rule(draft, rule_id=ID_A, priority=2, cards=db)
     assert general == ("Add an opponent tag or a class or talent.",)
-    # A hero rule still needs an action.
-    assert rv.build_rule(rv.new_draft(), rule_id=ID_A, priority=0, hero=KAYO) == (
-        "Add at least one action.",
+    # A hero rule still needs a line.
+    empty = rv.build_rule(rv.new_draft(), rule_id=ID_A, priority=0, cards=db, hero=KAYO)
+    assert empty == ("Add at least one line.",)
+
+
+def test_build_hero_rule_ignores_condition_fields(db: CardDatabase) -> None:
+    base = rv.RuleDraft(opponent_tags=("aggro",), classes_talents=("not-a-class",))
+    rule = rv.build_rule(
+        sink_draft(base), rule_id=ID_A, priority=0, cards=db, hero=KAYO
     )
-
-
-def test_build_hero_rule_ignores_condition_fields() -> None:
-    draft = rv.RuleDraft(opponent_tags=("aggro",), classes_talents=("not-a-class",))
-    draft = rv.add_action(draft, "add_cut")
-    action = draft.actions[0]
-    assert isinstance(action, rv.AddCutDraft)
-    draft = rv.replace_action(draft, dataclasses.replace(action, key=SINK))
-    rule = rv.build_rule(draft, rule_id=ID_A, priority=0, hero=KAYO)
     assert isinstance(rule, Rule)
     assert rule.condition is None
 
 
-def test_draft_from_hero_rule_round_trip() -> None:
+def test_draft_from_hero_rule_round_trip(db: CardDatabase) -> None:
     rule = Rule(
         id=ID_A,
         name="Plan",
         scope=HeroScope(hero=KAYO),
-        actions=(ConcreteSwap.of({SINK: 2}, {BLOOD: 1}), AddCut(key=SINK, delta=-1)),
+        lines=(cut(SINK, 2), put(BLOOD)),
         priority=4,
     )
     draft = rv.draft_from_rule(rule)
     assert (draft.opponent_tags, draft.classes_talents) == ((), ())
-    assert rv.build_rule(draft, rule_id=ID_A, priority=4, hero=KAYO) == rule
+    built = rv.build_rule(draft, rule_id=ID_A, priority=4, cards=db, hero=KAYO)
+    assert built == rule
 
 
 def test_hero_impact_text() -> None:
@@ -401,7 +380,7 @@ def test_rule_rows_count_class_and_tag_matchups(db: CardDatabase) -> None:
         condition=Condition(
             opponent_tags=frozenset({"aggro"}), classes_talents=frozenset({"warrior"})
         ),
-        actions=(AddCut(key=SINK, delta=1),),
+        lines=(put(SINK),),
         priority=0,
     )
     opponents = {

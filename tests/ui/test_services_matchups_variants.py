@@ -8,6 +8,7 @@ from fab_sideboard_companion.changes.card_update import CardUpdateSummary, Moved
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import MatchupStatus, NoticeKind, PlanKind
 from fab_sideboard_companion.domain.matchup import PlanKey
+from fab_sideboard_companion.domain.rules import Side
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.ui import rule_views, services
@@ -188,11 +189,9 @@ def test_target_rule_delete_impact(
 ) -> None:
     services.create_target(clean_deck, "@class:guardian")
     plan = PlanKey(CardKey("@class:guardian"))
-    draft = rule_views.add_action(rule_views.new_draft(), "add_cut")
-    (action,) = draft.actions
-    assert isinstance(action, rule_views.AddCutDraft)
-    draft = rule_views.replace_action(
-        draft, dataclasses.replace(action, key=FILLERS[0])
+    draft = rule_views.add_line(rule_views.new_draft(), Side.REMOVE)
+    draft = rule_views.replace_line(
+        draft, dataclasses.replace(draft.lines[0], key=FILLERS[0])
     )
     assert services.save_rule(clean_deck, draft, None, plan=plan) == ()
     (row,) = services.matchup_rules(clean_deck, plan).hero_rules

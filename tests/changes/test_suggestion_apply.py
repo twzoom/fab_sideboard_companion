@@ -14,13 +14,7 @@ from fab_sideboard_companion.changes.suggestion_apply import (
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, PlanKind
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
-from fab_sideboard_companion.domain.rules import (
-    AddCut,
-    ConcreteSwap,
-    HeroScope,
-    Rule,
-    RulePair,
-)
+from fab_sideboard_companion.domain.rules import HeroScope, Line, Rule, RulePair
 from fab_sideboard_companion.engine.suggestion_plan import (
     deck_suggestions,
     plan_suggestion,
@@ -35,6 +29,8 @@ from tests.factories import (
     cc_legal_heroes,
     clean_card_db,
     clean_decklist,
+    cut,
+    put,
 )
 
 if TYPE_CHECKING:
@@ -57,11 +53,11 @@ def db(card_db: CardDatabase) -> CardDatabase:
     return cc_legal_heroes(clean_card_db(card_db), *(h.name for h in HEROES))
 
 
-def hero_rule(number: int, hero: CardKey, *actions: object) -> Rule:
+def hero_rule(number: int, hero: CardKey, *lines: Line) -> Rule:
     return Rule(
         id=f"00000000-0000-4000-8000-{number:012d}",
         scope=HeroScope(hero=hero),
-        actions=actions,
+        lines=lines,
         priority=0,
     )
 
@@ -77,8 +73,7 @@ def deck_id(session: Session, db: CardDatabase) -> int:
     )
     for number, hero in enumerate(HEROES, 1):
         plans.create_matchup(session, deck, Matchup(hero=hero))
-        swap = ConcreteSwap.of(outs={CUT: 1}, ins={IN: 1})
-        plans.save_rule(session, deck, hero_rule(number, hero, swap))
+        plans.save_rule(session, deck, hero_rule(number, hero, cut(CUT), put(IN)))
     session.commit()
     assert deck.id is not None
     return deck.id
@@ -96,8 +91,7 @@ def shown(session: Session, db: CardDatabase, deck_id: int) -> Preview:
 def double_bravo(session: Session, deck_id: int) -> None:
     """Make Bravo's swap two copies, so it is surplus to the suggested rule."""
     deck = repo.get_deck(session, deck_id)
-    swap = ConcreteSwap.of(outs={CUT: 2}, ins={IN: 2})
-    plans.save_rule(session, deck, hero_rule(1, BRAVO, swap))
+    plans.save_rule(session, deck, hero_rule(1, BRAVO, cut(CUT, 2), put(IN, 2)))
     session.commit()
 
 
@@ -119,9 +113,7 @@ def test_apply_matches_preview(
     assert decks(session, db, deck_id) == before
     rules = plans.list_rules(session, deck)
     assert NEW_ID in {r.id for r in rules}
-    assert {r.actions[0] for r in rules if r.hero is not None} == {
-        ConcreteSwap.of(outs={CUT: 1})
-    }
+    assert {r.lines for r in rules if r.hero is not None} == {(cut(CUT),)}
     tags = plans.load_tags(session, deck)
     assert all(tags.opponent_tags(h) == {"wide"} for h in HEROES)
     inputs = load_inputs(session, deck_id, db)
@@ -181,7 +173,7 @@ def test_blocked_hero_keeps_rules_with_new_one_off(
     deck = repo.get_deck(session, deck_id)
     for number, delta in ((4, 1), (5, -1)):
         plans.save_rule(
-            session, deck, hero_rule(number, DORI, AddCut(key=IN, delta=delta))
+            session, deck, hero_rule(number, DORI, put(IN) if delta > 0 else cut(IN))
         )
     session.commit()
     seen = shown(session, db, deck_id)
@@ -209,11 +201,8 @@ def test_keep_outside_preview_refused(
 def test_split_shared_rule(session: Session, db: CardDatabase, deck_id: int) -> None:
     deck = repo.get_deck(session, deck_id)
     cut2, in2 = FILLERS[1], SIDE_FILLERS[1]
-    both = ConcreteSwap.of(outs={CUT: 1, cut2: 1}, ins={IN: 1, in2: 1})
-    shared = hero_rule(1, BRAVO, both)
-    extra = hero_rule(
-        5, BRAVO, ConcreteSwap.of(outs={FILLERS[2]: 1}, ins={IN: 1, in2: 1})
-    )
+    shared = hero_rule(1, BRAVO, cut(CUT), cut(cut2), put(IN), put(in2))
+    extra = hero_rule(5, BRAVO, cut(FILLERS[2]), put(IN), put(in2))
     plans.save_rule(session, deck, shared)
     plans.save_rule(session, deck, extra)
     plans.create_matchup(session, deck, Matchup(hero=BRAVO, kind=PlanKind.FIRST))
@@ -267,7 +256,7 @@ def test_kept_sibling_gets_the_rule_switched_off(
     session: Session, db: CardDatabase, deck_id: int
 ) -> None:
     deck = repo.get_deck(session, deck_id)
-    off = frozenset({hero_rule(1, BRAVO, ConcreteSwap.of(ins={CUT: 1})).id})
+    off = frozenset({hero_rule(1, BRAVO, put(CUT)).id})
     plans.create_matchup(
         session,
         deck,

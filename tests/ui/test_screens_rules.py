@@ -5,15 +5,16 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.rules import Side
 from fab_sideboard_companion.store import plans, repo, resolution
 from fab_sideboard_companion.store.db import get_engine, get_session
-from fab_sideboard_companion.ui import rule_views, services, state
+from fab_sideboard_companion.ui import services, state
 from tests.ui.app_helpers import (
     BLOOD_YELLOW,
     GRAVY_NAME,
     SINK_RED,
     add_opp_tag,
-    add_rule_action,
+    add_rule_line,
     by_key,
     click_dialog,
     click_key,
@@ -67,9 +68,10 @@ def test_create_tag_rule_listed_with_matches_caption(
     app = add_opp_tag(open_deck(deck_id), "aggro", [GRAVY_NAME])
     app = click_key(app, "rule_new")
     rule_multi(app, "_tags").set_value(["aggro"]).run()
-    app = add_rule_action(app, rule_views.KIND_TAG)
-    rule_select(app, "_cut").set_value("slow").run()
-    rule_select(app, "_add").set_value("fast").run()
+    app = add_rule_line(app, Side.REMOVE, tag=True)
+    app = add_rule_line(app, Side.ADD, tag=True)
+    rule_select(app, "_tag_remove").set_value("slow").run()
+    rule_select(app, "_tag_add").set_value("fast").run()
     press(app, "Save rule")
     rows = services.rules_tab(deck_id)
     assert rows[0].rule_id == first
@@ -187,52 +189,39 @@ def test_save_rule_shows_messages(
     press(app, "Save rule")
     text = "\n".join(e.value for e in app.error)
     assert "Add an opponent tag or a class or talent." in text
-    assert "Add at least one action." in text
+    assert "Add at least one line." in text
     assert rule_name(app).value == "Typed"
     assert services.rules_tab(deck_id) == []
 
 
-def test_editor_every_action_kind(
+def test_editor_every_line_kind(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
-    """One action of each kind; the sample cards have no zone-less modular item.
-
-    The modular action stays unfilled and its message is shown, so the other five
-    kinds are saved after it is removed.
-    """
+    """A card line and tag lines on both sides; an unfilled line shows its message."""
     deck_id = saved_deck(text_export())
     services.set_role_tags(deck_id, SINK_RED, ["slow"])
     services.set_role_tags(deck_id, BLOOD_YELLOW, ["fast"])
     app = open_editor(deck_id)
     rule_multi(app, "_classes").set_value(["warrior"]).run()
-    for kind in rule_views.KIND_TITLES:
-        app = add_rule_action(app, kind)
+    app = add_rule_line(app, Side.REMOVE)
+    app = add_rule_line(app, Side.REMOVE, tag=True)
+    app = add_rule_line(app, Side.ADD, tag=True)
     press(app, "Save rule")
     text = "\n".join(e.value for e in app.error)
-    assert "Action 6 (Modular equipment)" in text
-    add_card = [b.key for b in app.main.button if b.label == "+ card" and b.key]
-    click_key(app, add_card[0])
-    for box in list(app.selectbox):
-        key = box.key or ""
-        if key.endswith(("_card", "_hand1")) and len(box.options) > 1:
-            box.set_value(box.options[1])
-        elif key.endswith("_cut"):
-            box.set_value("slow")
-        elif key.endswith("_add"):
-            box.set_value("fast")
+    assert "Line 1: pick a card." in text
+    assert "Line 3: pick a tag." in text
+    rule_select(app, "_card_remove").set_value(SINK_RED)
+    rule_select(app, "_tag_remove").set_value("slow")
+    rule_select(app, "_tag_add").set_value("fast")
     app.run()
-    remove = [b.key for b in app.main.button if b.key and b.key.endswith("a6_remove")]
-    click_key(app, remove[0])
     press(app, "Save rule")
-    assert not [e.value for e in app.error if "Action" in e.value]
+    assert not [e.value for e in app.error if "Line" in e.value]
     (row,) = services.rules_tab(deck_id)
     rule = services.get_rule(deck_id, row.rule_id)
-    assert [type(a).__name__ for a in rule.actions] == [
-        "ConcreteSwap",
-        "TagSwap",
-        "AddCut",
-        "ZoneChange",
-        "HandsChange",
+    assert [(line.side, line.key) for line in rule.lines] == [
+        (Side.REMOVE, SINK_RED),
+        (Side.REMOVE, None),
+        (Side.ADD, None),
     ]
 
 

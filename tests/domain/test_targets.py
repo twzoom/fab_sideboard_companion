@@ -4,7 +4,7 @@ import pytest
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
-from fab_sideboard_companion.domain.rules import AddCut, HeroScope, Rule
+from fab_sideboard_companion.domain.rules import HeroScope, Rule
 from fab_sideboard_companion.domain.targets import (
     Target,
     TargetKind,
@@ -12,6 +12,7 @@ from fab_sideboard_companion.domain.targets import (
     parse_target,
     targeted_tags,
 )
+from tests.factories import put
 
 WIZARD = Target(TargetKind.CLASS, "wizard")
 LIGHTNING = Target(TargetKind.TALENT, "lightning")
@@ -74,7 +75,7 @@ def test_plan_and_rule_scope_take_a_target() -> None:
     rule = Rule(
         id="00000000-0000-4000-8000-000000000001",
         scope=HeroScope(hero=key),
-        actions=(AddCut(key=CardKey("A"), delta=1),),
+        lines=(put(CardKey("A")),),
         priority=0,
     )
     assert Rule.from_json(rule.to_json()) == rule

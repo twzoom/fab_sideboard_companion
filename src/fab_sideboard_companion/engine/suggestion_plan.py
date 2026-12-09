@@ -11,8 +11,8 @@ one matchup. Nothing is stored (``changes.suggestion_apply`` does that).
 **Covered swaps.** ``SharedOpponentTag`` and ``MissingTag`` cover the copies of
 their card the matchup brings in; ``SharedCardTag`` the cuts of ``cut_tag`` cards
 and the ins of ``add_tag`` cards, in a matchup that has both. All of them leave
-the matchup's enabled concrete
-swaps and add/cuts; an emptied action is dropped, a rule without actions
+the matchup's enabled rules without them: the covered deck-card lines are
+dropped (equipment swaps and tag lines stay), a rule left without lines is
 deleted. Disabled rules stay.
 
 **Shared rules.** A rule on in one matchup only is rewritten in place. A rule
@@ -46,13 +46,11 @@ from fab_sideboard_companion.domain.rules import (
     GENERAL,
     MAX_COUNT,
     MAX_PRIORITY,
-    AddCut,
-    CardCount,
-    ConcreteSwap,
     Condition,
+    Line,
     Rule,
     RulePair,
-    TagSwap,
+    Side,
 )
 from fab_sideboard_companion.domain.tags import TURN_ORDER_TAGS, opponent_tag_name
 from fab_sideboard_companion.engine.deck_resolution import (
@@ -79,7 +77,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
-    from fab_sideboard_companion.domain.rules import Action
     from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.engine.deck_resolution import (
         DeckInputs,
@@ -96,7 +93,7 @@ class PlanRewrite:
     changed: tuple[Rule, ...] = ()
     """Rules of this matchup only, without the covered swaps."""
     deleted: tuple[str, ...] = ()
-    """Ids of rules of this matchup only that are left without an action."""
+    """Ids of rules of this matchup only that are left without a line."""
     moved: tuple[tuple[str, str | None], ...] = ()
     """Shared rules switched off here, each with the copy switched on instead
     (``None``: nothing of it is left)."""
@@ -205,51 +202,52 @@ def _covered(
             assert_never(suggestion)
 
 
-def _new_action(
+def _new_lines(
     suggestion: Suggestion, swaps: Mapping[PlanKey, Swaps]
-) -> ConcreteSwap | TagSwap:
+) -> tuple[Line, ...]:
     if isinstance(suggestion, MissingTag):
         card = suggestion.card
         heroes = hero_plan_swaps(swaps)
         count = min(hero_ins(heroes[hero])[card] for hero in suggestion.heroes)
-        return ConcreteSwap.of(ins={card: min(count, MAX_COUNT)})
-    return suggestion.action
+        return (Line.card(Side.ADD, card, min(count, MAX_COUNT)),)
+    return suggestion.lines
 
 
 def _is_surplus(
-    action: ConcreteSwap | TagSwap, outs: Counter[CardKey], ins: Counter[CardKey]
+    lines: tuple[Line, ...], outs: Counter[CardKey], ins: Counter[CardKey]
 ) -> bool:
-    if isinstance(action, TagSwap):
-        return outs.total() != action.count or ins.total() != action.count
-    return ins != Counter(action.in_counts)
+    """Whether the covered copies differ from what the new rule's lines ask."""
+    added = Counter({line.key: line.count for line in lines if line.key is not None})
+    if added:
+        return ins != added
+    count = lines[0].count
+    return outs.total() != count or ins.total() != count
 
 
 def _without(
-    action: Action, outs: Collection[CardKey], ins: Collection[CardKey]
-) -> Action | None:
-    """Return ``action`` without the covered cards (``None``: nothing is left)."""
-    if isinstance(action, AddCut):
-        covered = ins if action.delta > 0 else outs
-        return None if action.key in covered else action
-    if not isinstance(action, ConcreteSwap):
-        return action
-    kept_outs: tuple[CardCount, ...] = tuple(
-        e for e in action.outs if e.key not in outs
+    rule: Rule, outs: Collection[CardKey], ins: Collection[CardKey]
+) -> tuple[Line, ...]:
+    """Return ``rule``'s lines without the covered deck cards (maybe none).
+
+    Equipment swaps and tag lines stay.
+    """
+    swapped = {line.replaces for line in rule.lines if line.replaces is not None}
+    return tuple(
+        line
+        for line in rule.lines
+        if line.key is None
+        or line.replaces is not None
+        or line.key in swapped
+        or line.key not in (ins if line.side is Side.ADD else outs)
     )
-    kept_ins: tuple[CardCount, ...] = tuple(e for e in action.ins if e.key not in ins)
-    if (kept_outs, kept_ins) == (action.outs, action.ins):
-        return action
-    if not kept_outs and not kept_ins:
-        return None
-    return ConcreteSwap(outs=kept_outs, ins=kept_ins)
 
 
 def _rewrite(
     inputs: DeckInputs,
     matchup: Matchup,
-    rule: Rule,
     tags: DeckTags,
     covered: tuple[Counter[CardKey], Counter[CardKey]],
+    cards: CardDatabase,
 ) -> PlanRewrite:
     outs, ins = covered
     changed: list[Rule] = []
@@ -258,30 +256,20 @@ def _rewrite(
     for old in matchup.hero_rules(inputs.rules):
         if not matchup.is_enabled(old):
             continue
-        actions = tuple(
-            kept for a in old.actions if (kept := _without(a, outs, ins)) is not None
-        )
-        if not actions:
+        lines = _without(old, outs, ins)
+        if not lines:
             deleted.append(old.id)
             continue
-        new = old if actions == old.actions else old.replace(actions=actions)
+        new = old if lines == old.lines else old.replace(lines=lines)
         if new != old:
             changed.append(new)
         remaining.append(new)
-    protected = protected_set(remaining, tags)
+    protected = protected_set(remaining, tags, cards)
     blocked = bool(protected.cuts & outs.keys() or protected.adds & ins.keys())
-    surplus = _is_surplus(_as_new(rule.actions[0]), outs, ins)
+
     if blocked:
-        return PlanRewrite(matchup.key, surplus=surplus, blocked=True)
-    return PlanRewrite(matchup.key, tuple(changed), tuple(deleted), surplus=surplus)
-
-
-def _as_new(action: Action) -> ConcreteSwap | TagSwap:
-    """Narrow the new rule's one action (always a swap)."""
-    if isinstance(action, ConcreteSwap | TagSwap):
-        return action
-    msg = f"a suggested rule holds a swap, not {action.kind}"
-    raise TypeError(msg)
+        return PlanRewrite(matchup.key, blocked=True)
+    return PlanRewrite(matchup.key, tuple(changed), tuple(deleted))
 
 
 def _tag_name(suggestion: Suggestion, tag_name: str | None) -> str | None:
@@ -319,7 +307,7 @@ def plan_suggestion(
         for hero in suggestion.heroes:
             tags = tags.add_opponent_tag(hero, name)
     swaps = plan_swaps(inputs.rules, inputs.matchups)
-    action = _new_action(suggestion, swaps)
+    lines = _new_lines(suggestion, swaps)
     condition = (
         Condition(opponent_tags=frozenset({name or ""}))
         if isinstance(suggestion, MissingTag)
@@ -330,14 +318,17 @@ def plan_suggestion(
         id=rule_id,
         scope=GENERAL,
         condition=condition,
-        actions=(action,),
+        lines=lines,
         priority=min(last + 1, MAX_PRIORITY),
     )
     card_tags = deck_card_tags(inputs, cards)
     synced = sync_tags(tags, inputs.decklist, cards)
     matchups = {m.key: m for m in inputs.matchups}
     rewrites = tuple(
-        _rewrite(inputs, matchups[key], rule, synced, covered)
+        replace(
+            _rewrite(inputs, matchups[key], synced, covered, cards),
+            surplus=_is_surplus(rule.lines, *covered),
+        )
         for key in sorted(swaps)
         if key.hero in suggestion.heroes
         and key.hero in cards

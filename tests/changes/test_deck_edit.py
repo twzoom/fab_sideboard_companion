@@ -22,7 +22,7 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import EquipZone, PdfSplitMode
 from fab_sideboard_companion.domain.matchup import Matchup
-from fab_sideboard_companion.domain.rules import HeroScope, Rule, ZoneChange
+from fab_sideboard_companion.domain.rules import HeroScope, Rule
 from fab_sideboard_companion.store import pending, plans, repo
 from fab_sideboard_companion.store.models import decode_choice, decode_modular_zones
 from fab_sideboard_companion.store.resolution import resolve_all
@@ -39,6 +39,7 @@ from tests.changes.sync_helpers import (
     VERSION,
     make_deck,
 )
+from tests.factories import swap_lines
 
 if TYPE_CHECKING:
     from sqlmodel import Session
@@ -188,7 +189,7 @@ def modular_deck(session: Session, db: CardDatabase) -> int:
     rule = Rule(
         id=RULE,
         scope=HeroScope(hero=gravy),
-        actions=(ZoneChange(zone=EquipZone.HEAD, item=HEAD),),
+        lines=swap_lines(DISSOLVER, HEAD),
         priority=0,
     )
     plans.save_rule(session, deck, rule)
@@ -213,9 +214,14 @@ def test_zone_only_save_applies_at_once(session: Session, db: CardDatabase) -> N
 
 
 def configs(session: Session, deck_id: int, db: CardDatabase) -> list[object]:
+    """Return what each matchup plays: the match deck and the worn items."""
     results = resolve_all(session, deck_id, db, today=TODAY)
     assert results
-    return [r.resolved.config for r in results if r.resolved is not None]
+    return [
+        (r.resolved.config.match_deck, sorted(r.resolved.config.loadout.items))
+        for r in results
+        if r.resolved is not None
+    ]
 
 
 def test_zone_swap_changes_no_matchup(session: Session, db: CardDatabase) -> None:

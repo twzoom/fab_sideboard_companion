@@ -8,6 +8,7 @@ import pytest
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import MatchupStatus
 from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
+from fab_sideboard_companion.domain.rules import Side
 from fab_sideboard_companion.domain.tags import GO_FIRST
 from fab_sideboard_companion.ui import rule_views, services, state
 from tests.factories import SAMPLE_HERO, SPARE_HEAD, clean_decklist
@@ -131,12 +132,11 @@ def test_suggestions_offered_after_matchup_import(
 ) -> None:
     deck_id = sideboard_deck(db)
     services.create_matchup(deck_id, DORI_NAME)
-    action = rule_views.ConcreteSwapDraft(
-        1,
-        outs=(rule_views.SwapRow(10, BLOOD_YELLOW, 1),),
-        ins=(rule_views.SwapRow(20, SINK_RED, 1),),
+    lines = (
+        rule_views.LineDraft(10, Side.REMOVE, key=BLOOD_YELLOW),
+        rule_views.LineDraft(20, Side.ADD, key=SINK_RED),
     )
-    draft = rule_views.RuleDraft(actions=(action,), next_uid=2)
+    draft = rule_views.RuleDraft(lines=lines, next_uid=30)
     assert services.save_rule(deck_id, draft, None, plan=pk(DORI_NAME)) == ()
     services.add_opponent_tag(deck_id, "aggro", [BRAVO_NAME, DORI_NAME])
     assert services.suggestions(deck_id) == ()  # one matchup is no pattern

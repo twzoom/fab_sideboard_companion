@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion.domain.rules import Side
 from fab_sideboard_companion.ui import services, state
 from tests.factories import SIDE_FILLERS
 from tests.ui.app_helpers import (
@@ -62,9 +63,8 @@ def test_new_card_add_rule(
     app = click_key(open_deck(deck_id), f"nc_add_{new}_{BRAVO_NAME}")
     assert app.session_state[state.OPEN_MATCHUP] == pk(BRAVO_NAME)
     editor = app.session_state[state.RULE_EDITOR]
-    (action,) = editor.draft.actions
-    assert [(row.key, row.count) for row in action.ins] == [(new, 1)]
-    assert action.outs == ()
+    (line,) = editor.draft.lines
+    assert (line.side, line.key, line.count) == (Side.ADD, new, 1)
     # No flag while the hero rule is edited.
     assert f"mu_nc_add_{new}" not in new_card_keys(app)
     assert len(services.matchup_rules(deck_id, pk(BRAVO_NAME)).hero_rules) == 1

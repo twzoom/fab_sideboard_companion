@@ -12,6 +12,7 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format, Pitch, PlanKind
 from fab_sideboard_companion.domain.matchup import PlanKey
+from fab_sideboard_companion.domain.rules import Side
 from fab_sideboard_companion.engine.suggestions import SharedOpponentTag
 from fab_sideboard_companion.importers import InputKind, ParsedExports
 from fab_sideboard_companion.importers.fabrary.pdf import (
@@ -464,7 +465,7 @@ def draft_rule(
     draft = rule_views.RuleDraft(
         name=name,
         opponent_tags=(tag,),
-        actions=(rule_views.AddCutDraft(1, key=cut, add=False),),
+        lines=(rule_views.LineDraft(1, Side.REMOVE, key=cut),),
         next_uid=2,
     )
     assert services.save_rule(deck_id, draft, None) == ()
@@ -502,10 +503,14 @@ def press(app: AppTest, label: str) -> AppTest:
     return app
 
 
-def add_rule_action(app: AppTest, kind: str) -> AppTest:
-    """Pick ``kind`` in "Add an action" and press "Add action"."""
-    rule_select(app, "_kind").set_value(kind).run()
-    return press(app, "Add action")
+def add_rule_line(app: AppTest, side: Side, *, tag: bool = False) -> AppTest:
+    """Press "+ Add line" or "+ Remove line"; ``tag``: make it a tag line."""
+    app = press(app, "+ Add line" if side is Side.ADD else "+ Remove line")
+    if tag:
+        types = [r for r in app.radio if r.key and r.key.endswith("_type")]
+        types[-1].set_value("Tag").run()
+        assert not app.exception, app.exception
+    return app
 
 
 def saved_clean_deck(
@@ -534,13 +539,12 @@ def saved_clean_deck(
 
 
 def swap_draft(outs: list[CardKey], ins: list[CardKey]) -> rule_views.RuleDraft:
-    """Return a hero draft with one concrete swap (one copy per card)."""
-    action = rule_views.ConcreteSwapDraft(
-        1,
-        outs=tuple(rule_views.SwapRow(10 + i, k, 1) for i, k in enumerate(outs)),
-        ins=tuple(rule_views.SwapRow(20 + i, k, 1) for i, k in enumerate(ins)),
+    """Return a hero draft with deck lines (one copy per card)."""
+    lines = (
+        *(rule_views.LineDraft(10 + i, Side.REMOVE, key=k) for i, k in enumerate(outs)),
+        *(rule_views.LineDraft(20 + i, Side.ADD, key=k) for i, k in enumerate(ins)),
     )
-    return rule_views.RuleDraft(actions=(action,), next_uid=2)
+    return rule_views.RuleDraft(lines=lines, next_uid=30)
 
 
 def warn(deck_id: int, hero: str) -> None:
@@ -625,12 +629,11 @@ def start_fork(app: AppTest, source: int | None) -> AppTest:
 
 def bring_in(count: int) -> rule_views.RuleDraft:
     """Return a hero draft swapping ``count`` copies of a filler for a side filler."""
-    action = rule_views.ConcreteSwapDraft(
-        1,
-        outs=(rule_views.SwapRow(10, FILLERS[0], count),),
-        ins=(rule_views.SwapRow(20, SIDE_FILLERS[1], count),),
+    lines = (
+        rule_views.LineDraft(10, Side.REMOVE, key=FILLERS[0], count=count),
+        rule_views.LineDraft(20, Side.ADD, key=SIDE_FILLERS[1], count=count),
     )
-    return rule_views.RuleDraft(actions=(action,), next_uid=2)
+    return rule_views.RuleDraft(lines=lines, next_uid=30)
 
 
 def suggesting_deck(

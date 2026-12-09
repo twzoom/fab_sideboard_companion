@@ -7,6 +7,7 @@ import pytest
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import PlanKind
 from fab_sideboard_companion.domain.matchup import PlanKey
+from fab_sideboard_companion.domain.rules import Side
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
 from fab_sideboard_companion.ui import services, state
@@ -19,7 +20,7 @@ from tests.ui.app_helpers import (
     GRAVY,
     SWAP,
     TALISHAR,
-    add_rule_action,
+    add_rule_line,
     by_key,
     click_key,
     edit_new_deck,
@@ -149,9 +150,8 @@ def test_save_new_rule_of_a_matchup_deleted_elsewhere(
     if plan.kind is not PlanKind.PLAIN:
         services.create_variant(deck_id, plan, [])
     app = click_key(open_deck(deck_id), f"mlist_open_{plan}")
-    app = add_rule_action(click_key(app, "mu_rule_new"), "add_cut")
-    card = rule_select(app, "_card")
-    card.set_value(next(o for o in card.options if FILLERS[0].name in o)).run()
+    app = add_rule_line(click_key(app, "mu_rule_new"), Side.REMOVE)
+    rule_select(app, "_card_remove").set_value(FILLERS[0]).run()
     services.delete_matchup(deck_id, plan)
     press(app, "Save rule")
     assert not app.exception, app.exception

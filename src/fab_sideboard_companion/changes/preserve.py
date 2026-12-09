@@ -14,9 +14,12 @@ Per matchup with at least one Ignore choice:
    whose result differs from its result in the target's resolution is
    switched off (a result is the match-deck and loadout change the rule made).
 3. The difference between the target and the resolution without those rules
-   is frozen as ONE new hero rule that runs last: add/cut actions for the
-   deck, then loadout actions (modular removals, zones, hands, modular
-   wear). A tag rule's picks in the target thereby become concrete.
+   is frozen as ONE new hero rule that runs last: plain lines for the deck,
+   then equipment and weapon swaps (``domain.loadout_pairs``). A tag rule's
+   picks in the target thereby become concrete. A loadout difference that
+   can't be paired (filling or emptying a slot, a hands setup of another
+   size) ends the matchup with an ERROR; ``find_breaks`` makes such a cause
+   Apply only, so a review never offers Ignore for it.
    Nothing differs once those rules are off: no rule is added.
 4. The next pass starts. From the second pass on, a pass that switches off no
    new rule ends with an ERROR on the matchup (``error`` holds the flag). Targets no rule can reach (a core card to cut, a
@@ -36,14 +39,13 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion.changes.causes import Choice, undo_causes
 from fab_sideboard_companion.domain.enums import EquipZone, FlagLevel
 from fab_sideboard_companion.domain.flags import Flag
+from fab_sideboard_companion.domain.loadout_pairs import pair_loadouts
 from fab_sideboard_companion.domain.rules import (
     MAX_PRIORITY,
-    AddCut,
-    HandsChange,
     HeroScope,
-    ModularChange,
+    Line,
     Rule,
-    ZoneChange,
+    Side,
     new_rule_id,
 )
 from fab_sideboard_companion.engine.deck_resolution import (
@@ -60,7 +62,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.causes import Cause, ReviewAnalysis
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
-    from fab_sideboard_companion.domain.rules import Action
     from fab_sideboard_companion.engine.config import Configuration
     from fab_sideboard_companion.engine.deck_resolution import (
         DeckInputs,
@@ -161,49 +162,36 @@ def _same(first: Configuration, second: Configuration) -> bool:
     return first.match_deck == second.match_deck and first.loadout == second.loadout
 
 
-def _frozen_actions(target: Configuration, now: Configuration) -> list[Action]:
-    """Return the actions that turn ``now`` into ``target`` (empty: equal)."""
-    actions: list[Action] = []
-    deck = Counter(target.match_deck)
-    deck.subtract(now.match_deck)
-    actions.extend(AddCut(key=key, delta=n) for key, n in sorted(deck.items()) if n)
-    goal, have = target.loadout, now.loadout
-    modular = Counter(goal.modular)
-    modular.subtract(have.modular)
-    actions.extend(
-        ModularChange(item=key, wear=False, count=-n)
-        for key, n in sorted(modular.items())
-        if n < 0
-    )
-    actions.extend(
-        ZoneChange(zone=zone, item=goal.zone(zone))
-        for zone in EquipZone
-        if goal.zone(zone) != have.zone(zone)
-    )
-    if goal.hands != have.hands:
-        actions.append(HandsChange(items=goal.hands))
-    wanted = Counter(goal.modular)
-    actions.extend(
-        ModularChange(item=key, wear=True, count=wanted[key])
-        for key, n in sorted(modular.items())
-        if n > 0
-    )
-    return actions
+def _frozen_lines(
+    target: Configuration, now: Configuration, cards: CardDatabase
+) -> tuple[list[Line], tuple[CardKey, ...]]:
+    """Return the lines that turn ``now`` into ``target`` and what they can't cover.
+
+    Empty lines and nothing unpaired: equal. Deck cards are plain lines;
+    equipment and weapons are swaps (``pair_loadouts``).
+    """
+    lines: list[Line] = []
+    gain = target.match_deck - now.match_deck
+    loss = now.match_deck - target.match_deck
+    lines.extend(Line.card(Side.REMOVE, key, n) for key, n in sorted(loss.items()))
+    lines.extend(Line.card(Side.ADD, key, n) for key, n in sorted(gain.items()))
+    paired = pair_loadouts(now.loadout, target.loadout, cards)
+    return [*lines, *paired.lines], paired.unpaired
 
 
 def _frozen_rule(
-    actions: list[Action],
+    lines: list[Line],
     hero: CardKey,
     rules: tuple[Rule, ...],
     new_id: Callable[[], str],
 ) -> Rule:
-    """Return the hero rule of ``actions`` that runs after ``rules``."""
+    """Return the hero rule of ``lines`` that runs after ``rules``."""
     priorities = [r.priority for r in rules if r.scope == HeroScope(hero=hero)]
     priority = min(max(priorities, default=-1) + 1, MAX_PRIORITY)
     return Rule(
         id=new_id(),
         scope=HeroScope(hero=hero),
-        actions=tuple(actions),
+        lines=tuple(lines),
         priority=priority,
     )
 
@@ -271,9 +259,14 @@ def _preserve_matchup(
             break
         disabled |= differing
         now = run.resolve(rules, disabled) if differing else found
-        # No actions: switching off alone reached the target; the next pass sees it.
-        if actions := _frozen_actions(goal, now.resolved.config):
-            frozen.append(_frozen_rule(actions, plan.hero, rules, new_id))
+        # No lines: switching off alone reached the target; the next pass sees it.
+        lines, unpaired = _frozen_lines(goal, now.resolved.config, run.cards)
+        if unpaired:
+            names = ", ".join(map(str, unpaired))
+            why = f"equipment can't be written as a swap: {names}"
+            break
+        if lines:
+            frozen.append(_frozen_rule(lines, plan.hero, rules, new_id))
     else:
         why = "too many passes"
     return PreserveResult(

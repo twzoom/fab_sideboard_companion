@@ -1,11 +1,13 @@
-"""Rule suggestions: patterns in the hero-specific swaps (spec "Rule suggestions").
+"""Rule suggestions: patterns in the hero-specific rules (spec "Rule suggestions").
 
-``suggest_rules`` looks across a deck's hero-specific concrete swaps and
-add/cuts and returns frozen suggestion values; it stores and applies nothing
+``suggest_rules`` looks across the deck-card lines of a deck's hero-specific
+rules and returns frozen suggestion values; it stores and applies nothing
 (preview: ``engine.suggestion_plan``, apply: ``changes.suggestion_apply``). Only
 enabled rules of non-archived matchups are looked at. Per matchup (plan) and
-card the copies brought in and cut are netted over those actions: its ``ins``
+card the copies brought in and cut are netted over those lines: its ``ins``
 are the cards with more in than out, its ``outs`` the opposite (``plan_swaps``).
+Tag lines and equipment swaps (an added line that replaces a removed one, and
+that removed line) are no part of a pattern.
 A hero with several plans counts once (owner decision): it brings a card
 in when any of its plans does, with the fewest copies of those that do; it has
 a tag swap only when ONE plan both cuts and adds.
@@ -13,15 +15,15 @@ Three patterns (owner decisions):
 
 * ``SharedOpponentTag``: a card is brought in against EVERY hero tagged ``T``
   that has a matchup, with at least ``MIN_TAG_HEROES`` such heroes. Proposes a
-  general concrete swap (the smallest count) for ``T``. Not offered when a
-  general rule for ``T`` already brings the card in.
+  general rule that adds the card (the smallest count) for ``T``. Not offered
+  when a general rule for ``T`` already brings the card in.
 * ``SharedCardTag``: every hero tagged ``T`` (at least ``MIN_TAG_HEROES``) cuts
-  a card tagged ``C`` and brings in a card tagged ``A``. Proposes a tag swap
-  ``C`` -> ``A`` for ``T``, counting the smallest number of cut/added cards any
-  of those heroes has. ``TagSwap`` has one count for both sides, so the count
-  is also capped by the fewest ``A`` cards any of them adds. ``C`` is never
-  ``core``; of several ``A`` the largest count wins (then the name). Not
-  offered when a general rule for ``T`` already has that tag swap.
+  a card tagged ``C`` and brings in a card tagged ``A``. Proposes a rule with a
+  removed tag line ``C`` and an added tag line ``A`` for ``T``, counting the
+  smallest number of cut/added cards any of those heroes has. Both lines have
+  the same count, also capped by the fewest ``A`` cards any of them adds. ``C``
+  is never ``core``; of several ``A`` the largest count wins (then the name).
+  Not offered when a general rule for ``T`` already has those tag lines.
 * ``MissingTag``: at least ``MIN_UNTAGGED_HEROES`` heroes bring a card in and no
   one opponent tag is on all of them. The tag name is left to the user.
 
@@ -34,10 +36,10 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.rules import (
     MAX_COUNT,
-    AddCut,
-    ConcreteSwap,
     Condition,
-    TagSwap,
+    Line,
+    Side,
+    TagTarget,
 )
 from fab_sideboard_companion.domain.tags import CORE
 from fab_sideboard_companion.domain.targets import parse_target
@@ -65,7 +67,7 @@ class SharedOpponentTag:
     card: CardKey
     heroes: tuple[CardKey, ...]
     condition: Condition
-    action: ConcreteSwap
+    lines: tuple[Line, ...]
 
 
 @dataclass(frozen=True)
@@ -77,7 +79,7 @@ class SharedCardTag:
     add_tag: str
     heroes: tuple[CardKey, ...]
     condition: Condition
-    action: TagSwap
+    lines: tuple[Line, ...]
 
 
 @dataclass(frozen=True)
@@ -99,6 +101,16 @@ class Swaps:
     outs: Counter[CardKey]
 
 
+def _deck_lines(rule: Rule) -> list[Line]:
+    """Return the card lines of ``rule`` that are not part of an equipment swap."""
+    swapped = {line.replaces for line in rule.lines if line.replaces is not None}
+    return [
+        line
+        for line in rule.lines
+        if line.key is not None and line.replaces is None and line.key not in swapped
+    ]
+
+
 def plan_swaps(
     rules: Iterable[Rule], matchups: Iterable[Matchup]
 ) -> dict[PlanKey, Swaps]:
@@ -115,12 +127,10 @@ def plan_swaps(
         for rule in matchup.hero_rules(rule_list):
             if not matchup.is_enabled(rule):
                 continue
-            for action in rule.actions:
-                if isinstance(action, ConcreteSwap):
-                    delta.update(action.in_counts)
-                    delta.subtract(action.out_counts)
-                elif isinstance(action, AddCut):
-                    delta[action.key] += action.delta
+            for line in _deck_lines(rule):
+                sign = 1 if line.side is Side.ADD else -1
+                if line.key is not None:
+                    delta[line.key] += sign * line.count
         found[matchup.key] = Swaps(+delta, -delta)
     return found
 
@@ -186,9 +196,11 @@ def _general_adds(rules: Iterable[Rule], tag: str) -> set[CardKey]:
     for rule in rules:
         if rule.condition is None or tag not in rule.condition.opponent_tags:
             continue
-        for action in rule.actions:
-            if isinstance(action, ConcreteSwap):
-                added.update(action.in_counts)
+        added.update(
+            line.key
+            for line in _deck_lines(rule)
+            if line.side is Side.ADD and line.key is not None
+        )
     return added
 
 
@@ -208,21 +220,31 @@ def _shared_opponent_tag(
                 card=card,
                 heroes=heroes,
                 condition=Condition(opponent_tags=frozenset({tag})),
-                action=ConcreteSwap.of(ins={card: min(count, MAX_COUNT)}),
+                lines=(Line.card(Side.ADD, card, min(count, MAX_COUNT)),),
             )
         )
     return found
 
 
-def _general_tag_swaps(rules: Iterable[Rule], tag: str) -> list[TagSwap]:
-    """Tag swaps of the general rules for opponent tag ``tag``."""
-    return [
-        action
-        for rule in rules
-        if rule.condition is not None and tag in rule.condition.opponent_tags
-        for action in rule.actions
-        if isinstance(action, TagSwap)
-    ]
+def _general_tag_swaps(rules: Iterable[Rule], tag: str) -> list[tuple[str, str, int]]:
+    """Return ``(cut tag, add tag, count)`` of the general rules for ``tag``.
+
+    A pair is a removed and an added tag line of one rule; its count is the
+    smaller of the two.
+    """
+    found: list[tuple[str, str, int]] = []
+    for rule in rules:
+        if rule.condition is None or tag not in rule.condition.opponent_tags:
+            continue
+        tagged = [line for line in rule.lines if isinstance(line.target, TagTarget)]
+        found.extend(
+            (cut.target.tag, add.target.tag, min(cut.count, add.count))
+            for cut in tagged
+            for add in tagged
+            if cut.side is Side.REMOVE and add.side is Side.ADD
+            if isinstance(cut.target, TagTarget) and isinstance(add.target, TagTarget)
+        )
+    return found
 
 
 def _shared_card_tag(
@@ -242,8 +264,7 @@ def _shared_card_tag(
             key=lambda choice: (-choice[0], choice[1]),
         )
         if any(
-            s.cut_tag == cut_tag and s.add_tag == add_tag and s.count >= count
-            for s in existing
+            cut == cut_tag and add == add_tag and n >= count for cut, add, n in existing
         ):
             continue
         found.append(
@@ -253,8 +274,9 @@ def _shared_card_tag(
                 add_tag=add_tag,
                 heroes=heroes,
                 condition=Condition(opponent_tags=frozenset({tag})),
-                action=TagSwap(
-                    cut_tag=cut_tag, add_tag=add_tag, count=min(count, MAX_COUNT)
+                lines=(
+                    Line.tag(Side.REMOVE, cut_tag, min(count, MAX_COUNT)),
+                    Line.tag(Side.ADD, add_tag, min(count, MAX_COUNT)),
                 ),
             )
         )

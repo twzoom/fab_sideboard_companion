@@ -25,15 +25,60 @@ from fab_sideboard_companion.domain.cards import Card, CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
 from fab_sideboard_companion.domain.loadout import Loadout
+from fab_sideboard_companion.domain.rules import Line, Side
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
 
     from fab_sideboard_companion.cards.schema import RawCard
     from fab_sideboard_companion.importers.fabrary.text import FabraryTextExport
 
 RELEASED = dt.date(2019, 10, 11)
 """The default release date of ``make_card`` cards (Welcome to Rathe): released."""
+
+
+def cut(key: CardKey, count: int = 1) -> Line:
+    """Build a line that removes ``count`` copies of a card."""
+    return Line.card(Side.REMOVE, key, count)
+
+
+def put(key: CardKey, count: int = 1, replaces: CardKey | None = None) -> Line:
+    """Build a line that adds ``count`` copies of a card (``replaces``: its swap)."""
+    return Line.card(Side.ADD, key, count, replaces)
+
+
+def cut_tag(tag: str, count: int = 1, *, concentrate: bool = False) -> Line:
+    """Build a line that removes ``count`` cards that match ``tag``."""
+    return Line.tag(Side.REMOVE, tag, count, concentrate=concentrate)
+
+
+def put_tag(tag: str, count: int = 1) -> Line:
+    """Build a line that adds ``count`` cards that match ``tag``."""
+    return Line.tag(Side.ADD, tag, count)
+
+
+def deck_swap(
+    outs: Mapping[CardKey, int] | None = None, ins: Mapping[CardKey, int] | None = None
+) -> tuple[Line, ...]:
+    """Build the deck lines that remove ``outs`` and add ``ins`` (card: count)."""
+    return tuple(cut(k, n) for k, n in sorted((outs or {}).items())) + tuple(
+        put(k, n) for k, n in sorted((ins or {}).items())
+    )
+
+
+def tag_swap(
+    cut_tag_name: str, add_tag: str, count: int = 1, *, concentrate: bool = False
+) -> tuple[Line, Line]:
+    """Build the two lines of a tag swap: ``count`` cards out, ``count`` in."""
+    return (
+        cut_tag(cut_tag_name, count, concentrate=concentrate),
+        put_tag(add_tag, count),
+    )
+
+
+def swap_lines(out: CardKey, added: CardKey, count: int = 1) -> tuple[Line, Line]:
+    """Build the two lines of a swap: ``added`` takes the place of ``out``."""
+    return (cut(out, count), put(added, count, replaces=out))
 
 
 def make_card(

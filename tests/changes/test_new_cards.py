@@ -23,15 +23,9 @@ from fab_sideboard_companion.changes.sync_stage import stage_sync
 from fab_sideboard_companion.changes.sync_target import SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Choice, EquipZone, Pitch
+from fab_sideboard_companion.domain.enums import Choice, Pitch
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
-from fab_sideboard_companion.domain.rules import (
-    AddCut,
-    HeroScope,
-    Rule,
-    TagSwap,
-    ZoneChange,
-)
+from fab_sideboard_companion.domain.rules import HeroScope, Line, Rule
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.store import new_cards as stored
@@ -50,6 +44,7 @@ from tests.changes.sync_helpers import (
     make_deck,
     text_parsed,
 )
+from tests.factories import cut, cut_tag, put, put_tag, swap_lines
 
 if TYPE_CHECKING:
     from sqlmodel import Session
@@ -79,10 +74,8 @@ def saved_deck(session: Session, db: CardDatabase) -> int:
     return deck_id
 
 
-def rule(action: object) -> Rule:
-    return Rule(
-        id=RULE_ID, scope=HeroScope(hero=OPPONENT), actions=(action,), priority=0
-    )
+def rule(*lines: Line) -> Rule:
+    return Rule(id=RULE_ID, scope=HeroScope(hero=OPPONENT), lines=lines, priority=0)
 
 
 def sync(
@@ -115,8 +108,8 @@ def recorded(session: Session, deck_id: int) -> list[CardKey]:
     return [card.key for card in stored.list_new_cards(session, deck)]
 
 
-def save_rule(session: Session, deck_id: int, action: object) -> None:
-    plans.save_rule(session, repo.get_deck(session, deck_id), rule(action))
+def save_rule(session: Session, deck_id: int, *lines: Line) -> None:
+    plans.save_rule(session, repo.get_deck(session, deck_id), rule(*lines))
     session.commit()
 
 
@@ -130,7 +123,7 @@ def test_applied_sync_records(session: Session, db: CardDatabase) -> None:
 
 def test_review_records_on_apply(session: Session, db: CardDatabase) -> None:
     deck_id = saved_deck(session, db)
-    save_rule(session, deck_id, AddCut(key=BLOOD, delta=-1))
+    save_rule(session, deck_id, cut(BLOOD))
 
     # Blood moves to the sideboard, which the rule cuts; FLARE is not involved.
     lines = DECK_CARDS + f"\n1x {FLARE}"
@@ -153,7 +146,7 @@ def test_review_records_on_apply(session: Session, db: CardDatabase) -> None:
 
 def test_discarded_review_records_nothing(session: Session, db: CardDatabase) -> None:
     deck_id = saved_deck(session, db)
-    save_rule(session, deck_id, AddCut(key=FLARE, delta=1))
+    save_rule(session, deck_id, put(FLARE))
 
     assert isinstance(sync(session, db, deck_id, {FLARE: 1}), Pending)
     discard_pending(session, deck_id)
@@ -173,7 +166,7 @@ def test_the_saved_result_decides(
     tags = DeckTags().add_role_tag(BLOOD, "slow").add_role_tag(FLARE, "wall")
     plans.save_tags(session, deck, tags)
     # Without FLARE the swap only cuts: the new card fills its shortfall.
-    save_rule(session, deck_id, TagSwap(cut_tag="slow", add_tag="wall", count=1))
+    save_rule(session, deck_id, cut_tag("slow"), put_tag("wall"))
     assert isinstance(sync(session, db, deck_id, {FLARE: 1}), Pending)
     review = open_review(session, db, deck_id, today=TODAY)
     (effect,) = [e for e in review.analysis.causes if e.matchups]
@@ -190,7 +183,7 @@ def test_replacement_not_recorded(session: Session, db: CardDatabase) -> None:
     deck = repo.get_deck(session, deck_id)
     tags = DeckTags().add_role_tag(FLARE, "wall").add_role_tag(LIGHTNING, "wall")
     plans.save_tags(session, deck, tags.add_role_tag(BLOOD, "slow"))
-    save_rule(session, deck_id, TagSwap(cut_tag="slow", add_tag="wall", count=1))
+    save_rule(session, deck_id, cut_tag("slow"), put_tag("wall"))
 
     # FLARE leaves, LIGHTNING takes its pick.
     assert isinstance(sync(session, db, deck_id, {LIGHTNING: 1}), Pending)
@@ -211,7 +204,7 @@ def test_pruned(session: Session, db: CardDatabase) -> None:
 def test_pruned_by_review(session: Session, db: CardDatabase) -> None:
     deck_id = saved_deck(session, db)
     sync(session, db, deck_id, {FLARE: 1})
-    save_rule(session, deck_id, AddCut(key=BLOOD, delta=-1))
+    save_rule(session, deck_id, cut(BLOOD))
 
     assert isinstance(sync(session, db, deck_id, {}, sink=2), Pending)
     assert recorded(session, deck_id) == [FLARE]
@@ -277,16 +270,18 @@ def test_choice_needed_records_all(
     assert recorded(session, deck_id) == [FLARE]
 
 
-def sync_head(session: Session, db: CardDatabase, deck_id: int) -> Applied | Pending:
-    """Sync the test deck with ``HEAD`` added as sideboard equipment."""
-    arena = chr(10).join((f"1x {TALISHAR}", f"1x {HEAD}"))
+def sync_head(
+    session: Session, db: CardDatabase, deck_id: int, item: CardKey = HEAD
+) -> Applied | Pending:
+    """Sync the test deck with ``item`` added as sideboard equipment."""
+    arena = chr(10).join((f"1x {TALISHAR}", f"1x {item}"))
     staged = stage_sync(session, db, text_parsed(db, arena=arena), SyncTarget(deck_id))
     final = DeckList(
         DORINTHEA,
         db,
         main={SINK: 3, STEELBLADE: 2, HALA: 1, BLOOD: 2},
         default_loadout={TALISHAR: 1},
-        side_equipment={HEAD: 1},
+        side_equipment={item: 1},
     )
     outcome = submit_sync(session, db, staged, Answers(decklist=final), today=TODAY)
     session.commit()
@@ -303,8 +298,8 @@ def test_new_equipment_recorded(session: Session, db: CardDatabase) -> None:
 
 def test_worn_equipment_not_recorded(session: Session, db: CardDatabase) -> None:
     deck_id = saved_deck(session, db)
-    save_rule(session, deck_id, ZoneChange(zone=EquipZone.HEAD, item=HEAD))
-    assert isinstance(sync_head(session, db, deck_id), Pending)
+    save_rule(session, deck_id, *swap_lines(TALISHAR, ANOTHOS))
+    assert isinstance(sync_head(session, db, deck_id, ANOTHOS), Pending)
     review = open_review(session, db, deck_id, today=TODAY)
     (effect,) = [e for e in review.analysis.causes if e.matchups]
     choose(session, review, effect.cause, PlanKey(OPPONENT), Choice.FOLLOW)

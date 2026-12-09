@@ -168,21 +168,23 @@ Fabrary name (`Matchup.fabrary_name`).
 `engine.config`: `Configuration(match_deck, loadout, flags)` (immutable, hashable; change it with `with_match_deck`,
 `with_loadout`, `with_flags`), `default_config(decklist, derived)`, `available_sideboard(config, decklist)` (deck cards
 as counts) and `ActionContext` (decklist, card data, deck tags,
-protected sets, rule id and label). Action functions take `(config, action, ctx)` and return a new `Configuration`:
-`engine.actions` has `apply_concrete_swap`, `apply_add_cut` and `apply_tag_swap` (walk rules in `engine.pickers`),
-`engine.loadout_actions` has `apply_zone_change`, `apply_hands_change` and `apply_modular_change` (checked with
-`loadout.validate`). An action is checked before it is applied; a shortfall or refusal adds an
-`action.not_fully_applied` Error flag. A zone change always applies: a worn modular item moves to another free zone
-or drops out with a `loadout.modular_dropped` Warning.
+protected sets, rule id and label). A rule is a list of add/remove `Line`s (`domain.rules`); `domain.rule_pairs`
+(`check_pairs`, `split_lines`) says which lines are deck lines and which are equipment swaps, `domain.loadout_pairs`
+turns a loadout difference into swaps. `engine.actions.apply_deck_lines(config, lines, ctx)` applies card and tag lines
+(walk rules in `engine.pickers`), `engine.loadout_actions.apply_swap(config, swap, ctx)` one equipment swap (checked
+with `loadout.validate`). Lines are checked before they are applied; a shortfall or refusal adds an
+`action.not_fully_applied` Error flag. A swap taking a zone always applies: a worn modular item moves to another free
+zone or drops out with a `loadout.modular_dropped` Warning.
 
 `engine.matching`: `applies(rule, hero, hero_tags, hero_card)` and `applicable_rules(rules, matchup, tags, cards)`
 (the enabled general rules matching the hero and the enabled hero rules, each in priority order), `rule_label(rule)`
-(the name, else an action summary; flags use it) and `protected_set(hero_rules, tags)` (a `ProtectedSet` of cards,
+(the name, else a summary of the lines; flags use it) and `protected_set(hero_rules, tags, cards)` (a `ProtectedSet` of cards,
 zones, hands and modular items general rules must leave alone; `core` protects against cuts only).
 `engine.resolve`: `resolve(start, ResolveInputs(decklist, cards, tags, rules, matchup))` runs the general rules, then
 the hero rules, from the default configuration (`resolve_phases` also returns the state after the general phase).
-General actions touching a protected item are skipped with an Info `resolve.protected_skip` flag; a hero concrete cut
-of a core card is skipped with a `resolve.core_cut_skipped` Warning. `resolve_traced` also returns an `AppliedRule`
+A general rule with a deck line on a protected card is skipped whole with an Info `resolve.protected_skip` flag (a
+swap on a protected item, as a pair); a hero rule that cuts a core card has its deck lines skipped with a
+`resolve.core_cut_skipped` Warning. `resolve_traced` also returns an `AppliedRule`
 (touched cards and tags) per applied rule; `engine.stacking.stacking_flags(applied)` gives one `resolve.stacking` Warning
 per pair of rules touching the same card or tag (fingerprint: the two rule ids; `StackingFlag` carries the `RulePair`).
 `engine.validate`: `validate_matchup(config, default, ValidationInputs(decklist, cards, fmt, today, pitch_warning))`

@@ -8,12 +8,6 @@ import pytest
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import EquipZone, Format, MatchupStatus
 from fab_sideboard_companion.domain.matchup import Matchup
-from fab_sideboard_companion.domain.rules import (
-    AddCut,
-    ConcreteSwap,
-    TagSwap,
-    ZoneChange,
-)
 from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
 from fab_sideboard_companion.engine.config import Configuration
 from fab_sideboard_companion.engine.matchup import (
@@ -25,10 +19,17 @@ from tests.engine.helpers import AGGRO, AURORA, SLOW, rule
 from tests.factories import (
     CLEAN_LOADOUT,
     FILLERS,
+    LOADOUT_HEAD,
     SIDE_FILLERS,
+    SPARE_HEAD,
     cc_legal_heroes,
     clean_card_db,
     clean_decklist,
+    cut,
+    cut_tag,
+    deck_swap,
+    put_tag,
+    swap_lines,
 )
 
 if TYPE_CHECKING:
@@ -52,34 +53,35 @@ def _rules() -> list[Rule]:
     return [
         # Aggro heroes (Aurora, Kano): two general rules stack on one card.
         rule(
-            ConcreteSwap.of({FILLERS[0]: 1}, {SIDE_FILLERS[1]: 1}),
+            *deck_swap({FILLERS[0]: 1}, {SIDE_FILLERS[1]: 1}),
             name="Anti aggro",
             rule_id=_id(1),
         ),
-        rule(AddCut(key=FILLERS[0], delta=-1), priority=1, rule_id=_id(2)),
+        rule(cut(FILLERS[0]), priority=1, rule_id=_id(2)),
         rule(
-            TagSwap(cut_tag="slow", add_tag="fast", count=1),
+            cut_tag("slow"),
+            put_tag("fast"),
             priority=2,
             rule_id=_id(3),
         ),
         # Slow heroes (Oldhim): a same-pitch swap, nothing to flag.
         rule(
-            ConcreteSwap.of({FILLERS[3]: 1}, {SIDE_FILLERS[0]: 1}),
+            *deck_swap({FILLERS[3]: 1}, {SIDE_FILLERS[0]: 1}),
             condition=SLOW,
             name="Vs slow",
             rule_id=_id(4),
         ),
         # Aurora: a hero rule protects a card a general rule would cut, and
-        # empties the head slot.
-        rule(AddCut(key=FILLERS[10], delta=-1), hero=AURORA, rule_id=_id(5)),
+        # swaps the head slot.
+        rule(cut(FILLERS[10]), hero=AURORA, rule_id=_id(5)),
         rule(
-            ZoneChange(zone=EquipZone.HEAD, item=None),
+            *swap_lines(LOADOUT_HEAD, SPARE_HEAD),
             hero=AURORA,
             priority=1,
             rule_id=_id(6),
         ),
         rule(
-            ConcreteSwap.of({FILLERS[10]: 1}, {SIDE_FILLERS[0]: 1}),
+            *deck_swap({FILLERS[10]: 1}, {SIDE_FILLERS[0]: 1}),
             condition=AGGRO,
             priority=3,
             name="Cut yellow",

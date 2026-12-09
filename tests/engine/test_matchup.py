@@ -21,11 +21,7 @@ from fab_sideboard_companion.domain.pitch_warning import (
     ColorWarning,
     PitchWarningSettings,
 )
-from fab_sideboard_companion.domain.rules import (
-    AddCut,
-    ConcreteSwap,
-    RulePair,
-)
+from fab_sideboard_companion.domain.rules import RulePair
 from fab_sideboard_companion.domain.tags import GO_FIRST, GO_SECOND, DeckTags
 from fab_sideboard_companion.engine.config import Configuration
 from fab_sideboard_companion.engine.matchup import (
@@ -57,6 +53,9 @@ from tests.factories import (
     cc_legal_heroes,
     clean_card_db,
     clean_decklist,
+    cut,
+    deck_swap,
+    put,
     sage_card_db,
     sage_decklist,
 )
@@ -98,7 +97,7 @@ def resolve_for(
 def test_resolved_matchup_keeps_applied_rules_out_of_equality(
     card_db: CardDatabase,
 ) -> None:
-    swap = rule(ConcreteSwap.of({RED_A: 1}, {BLUE_SIDE: 1}), rule_id=RULE_ID)
+    swap = rule(cut(RED_A), put(BLUE_SIDE), rule_id=RULE_ID)
     resolved, _ = resolve_for(card_db, [swap])
     assert [a.rule_id for a in resolved.applied] == [RULE_ID]
     bare = ResolvedMatchup(resolved.config, resolved.stacking)
@@ -108,7 +107,8 @@ def test_resolved_matchup_keeps_applied_rules_out_of_equality(
 
 def test_ack_holds_until_condition_changes(card_db: CardDatabase) -> None:
     swap = rule(
-        ConcreteSwap.of({RED_A: 1}, {BLUE_SIDE: 1}),
+        cut(RED_A),
+        put(BLUE_SIDE),
         rule_id=RULE_ID,
     )
     resolved, matchup = resolve_for(card_db, [swap])
@@ -119,7 +119,7 @@ def test_ack_holds_until_condition_changes(card_db: CardDatabase) -> None:
     assert matchup_status(resolved, acked, ()) is MatchupStatus.READY
     # A second swap changes the curve: the warning is back.
     again = rule(
-        ConcreteSwap.of({RED_A: 1, RED_B: 1}, {BLUE_SIDE: 2}),
+        *deck_swap({RED_A: 1, RED_B: 1}, {BLUE_SIDE: 2}),
         rule_id=swap.id,
     )
     changed, _ = resolve_for(card_db, [again])
@@ -132,7 +132,7 @@ def test_ack_holds_until_condition_changes(card_db: CardDatabase) -> None:
 def test_pitch_ack_back_when_another_color_triggers(card_db: CardDatabase) -> None:
     # One red and one yellow filler out, two blue cards in.
     swap = rule(
-        ConcreteSwap.of({RED_A: 1, FILLERS[8]: 1}, {BLUE_SIDE: 2}),
+        *deck_swap({RED_A: 1, FILLERS[8]: 1}, {BLUE_SIDE: 2}),
         rule_id=RULE_ID,
     )
     resolved, matchup = resolve_for(card_db, [swap])
@@ -148,8 +148,8 @@ def test_pitch_ack_back_when_another_color_triggers(card_db: CardDatabase) -> No
 
 
 def test_stacking_pair_ack_global(card_db: CardDatabase) -> None:
-    first = rule(AddCut(key=RED_A, delta=-1), priority=0)
-    second = rule(AddCut(key=RED_A, delta=-1), priority=1)
+    first = rule(cut(RED_A), priority=0)
+    second = rule(cut(RED_A), priority=1)
     pair = RulePair.of(first.id, second.id)
     results = [resolve_for(card_db, [first, second], hero) for hero in (AURORA, KANO)]
     for resolved, matchup in results:
@@ -161,7 +161,7 @@ def test_stacking_pair_ack_global(card_db: CardDatabase) -> None:
         )
         assert STACKING in {f.code for f in open_flags(resolved, only_print, ())}
     # Editing one rule's actions keeps the pair quiet.
-    edited = rule(AddCut(key=RED_A, delta=-2), priority=0, rule_id=first.id)
+    edited = rule(cut(RED_A, 2), priority=0, rule_id=first.id)
     resolved, matchup = resolve_for(card_db, [edited, second])
     assert STACKING in {f.code for f in resolved.config.flags}
     assert STACKING not in {f.code for f in open_flags(resolved, matchup, [pair])}
@@ -251,7 +251,7 @@ def test_import_warnings_flag(card_db: CardDatabase) -> None:
 def test_dropped_add_leaves_the_size_error(card_db: CardDatabase) -> None:
     """A cut whose add was left out: the size Error comes with the warning."""
     matchup = Matchup(hero=AURORA, note=NOTE, import_warnings=("+1x X: left out",))
-    cut_only = rule(ConcreteSwap.of({RED_A: 1}, {}), rule_id=RULE_ID, hero=AURORA)
+    cut_only = rule(*deck_swap({RED_A: 1}, {}), rule_id=RULE_ID, hero=AURORA)
     resolved = _resolve_imported(card_db, matchup, [cut_only])
     codes = {(f.level, f.code) for f in resolved.config.flags}
     assert (FlagLevel.ERROR, MATCH_DECK_TOO_SMALL) in codes

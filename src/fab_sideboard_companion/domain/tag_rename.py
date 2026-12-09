@@ -7,32 +7,29 @@ both in one transaction. An untouched rule is returned as the same object.
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.rules import (
-    Action,
     Condition,
     HeroScope,
+    Line,
     Rule,
-    TagSwap,
+    TagTarget,
 )
 from fab_sideboard_companion.domain.targets import Target, TargetKind, parse_target
 
 
-def _rename_in_action(action: Action, old: str, new: str) -> Action:
-    if not isinstance(action, TagSwap) or old not in {action.cut_tag, action.add_tag}:
-        return action
-    return TagSwap(
-        cut_tag=new if action.cut_tag == old else action.cut_tag,
-        add_tag=new if action.add_tag == old else action.add_tag,
-        count=action.count,
-        concentrate=action.concentrate,
-    )
+def _rename_in_line(line: Line, old: str, new: str) -> Line:
+    target = line.target
+    if not isinstance(target, TagTarget) or target.tag != old:
+        return line
+    renamed = TagTarget(tag=new, concentrate=target.concentrate)
+    return Line(side=line.side, target=renamed, count=line.count)
 
 
 def rename_role_tag_in_rule(rule: Rule, old: str, new: str) -> Rule:
-    """Return ``rule`` with ``old`` replaced by ``new`` in its tag swaps."""
-    actions = tuple(_rename_in_action(a, old, new) for a in rule.actions)
-    if all(a is b for a, b in zip(actions, rule.actions, strict=True)):
+    """Return ``rule`` with ``old`` replaced by ``new`` in its tag lines."""
+    lines = tuple(_rename_in_line(line, old, new) for line in rule.lines)
+    if all(a is b for a, b in zip(lines, rule.lines, strict=True)):
         return rule
-    return rule.replace(actions=actions)
+    return rule.replace(lines=lines)
 
 
 def rename_opponent_tag_in_rule(rule: Rule, old: str, new: str) -> Rule:

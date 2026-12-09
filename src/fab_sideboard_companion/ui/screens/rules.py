@@ -9,8 +9,7 @@ import streamlit as st
 
 from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.decklist import DeckListError
-from fab_sideboard_companion.domain.enums import EquipZone
-from fab_sideboard_companion.domain.rules import MAX_COUNT, MAX_NAME_LENGTH
+from fab_sideboard_companion.domain.rules import MAX_COUNT, MAX_NAME_LENGTH, Side
 from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.store.plans import MatchupNotFoundError, RuleNotFoundError
 from fab_sideboard_companion.store.repo import DeckNotFoundError, NoDeckVersionError
@@ -54,69 +53,30 @@ def _value[T](key: str, current: T) -> T:
     return current if found is _MISSING else cast("T", found)
 
 
-def _read_swap(editor: rv.EditorState, action: rv.ConcreteSwapDraft) -> rv.ActionDraft:
-    def rows(side: tuple[rv.SwapRow, ...]) -> tuple[rv.SwapRow, ...]:
-        return tuple(
-            replace(
-                row,
-                key=_value(_key(editor, f"r{row.uid}_card"), row.key),
-                count=int(_value(_key(editor, f"r{row.uid}_count"), row.count)),
-            )
-            for row in side
-        )
-
-    return replace(action, outs=rows(action.outs), ins=rows(action.ins))
-
-
-def _read_zone(editor: rv.EditorState, action: rv.ZoneDraft) -> rv.ActionDraft:
-    prefix = f"a{action.uid}_"
-    zone = _value(_key(editor, prefix + "zone"), action.zone)
-    if zone != action.zone:
-        return replace(action, zone=zone, item=None)
-    item = _value(_key(editor, prefix + f"item_{action.zone.value}"), action.item)
-    return replace(action, item=item)
-
-
-def _read_action(editor: rv.EditorState, action: rv.ActionDraft) -> rv.ActionDraft:
-    """Return ``action`` with the values of its widgets (as of the last run)."""
-    prefix = f"a{action.uid}_"
+def _read_line(editor: rv.EditorState, line: rv.LineDraft) -> rv.LineDraft:
+    """Return ``line`` with the values of its widgets (as of the last run)."""
+    prefix = f"l{line.uid}_"
 
     def get[T](field: str, current: T) -> T:
         return _value(_key(editor, prefix + field), current)
 
-    match action:
-        case rv.ConcreteSwapDraft():
-            return _read_swap(editor, action)
-        case rv.TagSwapDraft():
-            return replace(
-                action,
-                cut_tag=get("cut", action.cut_tag),
-                add_tag=get("add", action.add_tag),
-                count=int(get("count", action.count)),
-                concentrate=bool(get("concentrate", action.concentrate)),
-            )
-        case rv.AddCutDraft():
-            return replace(
-                action,
-                key=get("card", action.key),
-                add=get("mode", "Add" if action.add else "Cut") == "Add",
-                copies=int(get("copies", action.copies)),
-            )
-        case rv.ZoneDraft():
-            return _read_zone(editor, action)
-        case rv.HandsDraft():
-            return replace(
-                action,
-                hand1=get("hand1", action.hand1),
-                hand2=get("hand2", action.hand2),
-            )
-        case rv.ModularDraft():
-            return replace(
-                action,
-                item=get("item", action.item),
-                wear=get("mode", "Wear" if action.wear else "Remove") == "Wear",
-                count=int(get("count", action.count)),
-            )
+    mode = "Add" if line.side is Side.ADD else "Remove"
+    side = Side.ADD if get("side", mode) == "Add" else Side.REMOVE
+    tag_line = get("type", "Tag" if line.tag_line else "Card") == "Tag"
+    if side is not line.side or tag_line != line.tag_line:
+        # The pickers offer other choices now: start them again.
+        return replace(
+            line, side=side, tag_line=tag_line, key=None, tag=None, replaces=None
+        )
+    key = get(f"card_{side.value}", line.key)
+    return replace(
+        line,
+        key=key,
+        tag=get(f"tag_{side.value}", line.tag),
+        count=int(get("count", line.count)),
+        concentrate=bool(get("concentrate", line.concentrate)),
+        replaces=get("replaces", line.replaces) if side is Side.ADD else None,
+    )
 
 
 def _current(editor: rv.EditorState) -> rv.RuleDraft:
@@ -127,7 +87,7 @@ def _current(editor: rv.EditorState) -> rv.RuleDraft:
         name=str(_value(_key(editor, "name"), draft.name)),
         opponent_tags=tuple(_value(_key(editor, "tags"), draft.opponent_tags)),
         classes_talents=tuple(_value(_key(editor, "classes"), draft.classes_talents)),
-        actions=tuple(_read_action(editor, a) for a in draft.actions),
+        lines=tuple(_read_line(editor, line) for line in draft.lines),
     )
 
 
@@ -344,187 +304,77 @@ def _count(key: str, value: int, title: str = "Count") -> None:
     st.number_input(title, min_value=1, max_value=MAX_COUNT, step=1, key=key)
 
 
-def _header(
-    editor: rv.EditorState, number: int, action: rv.ActionDraft, *, last: bool
-) -> None:
-    left, right = st.columns([4, 3], vertical_alignment="center")
-    left.markdown(f"**{number} · {rv.KIND_TITLES[action.kind]}**")
-    up, down, remove = right.columns(3)
-    up.button(
-        "",
-        icon=":material/arrow_upward:",
-        key=_key(editor, f"a{action.uid}_up"),
-        help="Move up",
-        disabled=number == 1,
-        on_click=_edit,
-        args=(lambda d, uid=action.uid: rv.move_action(d, uid, -1),),
-    )
-    down.button(
-        "",
-        icon=":material/arrow_downward:",
-        key=_key(editor, f"a{action.uid}_down"),
-        help="Move down",
-        disabled=last,
-        on_click=_edit,
-        args=(lambda d, uid=action.uid: rv.move_action(d, uid, 1),),
-    )
-    remove.button(
+def _line_header(editor: rv.EditorState, number: int, line: rv.LineDraft) -> None:
+    left, right = st.columns([6, 1], vertical_alignment="center")
+    left.markdown(f"**Line {number}**")
+    right.button(
         "Remove",
-        key=_key(editor, f"a{action.uid}_remove"),
+        key=_key(editor, f"l{line.uid}_remove"),
         on_click=_edit,
-        args=(lambda d, uid=action.uid: rv.remove_action(d, uid),),
+        args=(lambda d, uid=line.uid: rv.remove_line(d, uid),),
     )
 
 
-def _swap_side(
+def _line_pickers(
     editor: rv.EditorState,
-    action: rv.ConcreteSwapDraft,
-    rows: tuple[rv.SwapRow, ...],
-    options: Sequence[rv.CardOption],
-    *,
-    outs: bool,
+    line: rv.LineDraft,
+    options: rv.EditorOptions,
+    removed: Mapping[CardKey, str],
 ) -> None:
-    names = _card_names(options)
-    st.caption("Cut (main-deck cards)" if outs else "Bring in (sideboard cards)")
-    for row in rows:
-        pick, count, drop = st.columns([5, 1.5, 1], vertical_alignment="bottom")
-        with pick:
-            _pick(
-                "Card",
-                _key(editor, f"r{row.uid}_card"),
-                names,
-                row.key,
-                "Pick a card",
-            )
-        with count:
-            _count(_key(editor, f"r{row.uid}_count"), row.count)
-        drop.button(
-            "",
-            icon=":material/close:",
-            key=_key(editor, f"r{row.uid}_remove"),
-            help="Remove this card",
-            on_click=_edit,
-            args=(lambda d, a=action.uid, r=row.uid: rv.remove_swap_row(d, a, r),),
+    prefix = f"l{line.uid}_"
+    adding = line.side is Side.ADD
+    if line.tag_line:
+        tags = options.tags if adding else options.remove_tags
+        _pick(
+            "Tagged",
+            _key(editor, prefix + f"tag_{line.side.value}"),
+            rv.tag_names(tags),
+            line.tag,
+            "Pick a tag",
         )
-    st.button(
-        "+ card",
-        key=_key(editor, f"a{action.uid}_add_{'out' if outs else 'in'}"),
-        on_click=_edit,
-        args=(lambda d, a=action.uid, o=outs: rv.add_swap_row(d, a, outs=o),),
+        if not adding:
+            concentrate = _key(editor, prefix + "concentrate")
+            _init(concentrate, line.concentrate)
+            st.checkbox(
+                "Concentrate (cut every copy of the top card first)", key=concentrate
+            )
+        return
+    cards = options.add_cards if adding else options.remove_cards
+    _pick(
+        "Card",
+        _key(editor, prefix + f"card_{line.side.value}"),
+        _card_names(cards),
+        line.key,
+        "Pick a card",
     )
+    if adding and line.key in options.loadout:
+        _pick(
+            "Takes the place of",
+            _key(editor, prefix + "replaces"),
+            removed,
+            line.replaces,
+            "Pick the removed item",
+        )
 
 
-def _tag_swap_fields(
-    editor: rv.EditorState, action: rv.TagSwapDraft, options: rv.EditorOptions
+def _line_fields(
+    editor: rv.EditorState,
+    line: rv.LineDraft,
+    options: rv.EditorOptions,
+    removed: Mapping[CardKey, str],
 ) -> None:
-    prefix = f"a{action.uid}_"
-    cut, add, count = st.columns(3)
-    with cut:
-        _pick(
-            "Cut tagged",
-            _key(editor, prefix + "cut"),
-            rv.tag_names(options.cut_tags),
-            action.cut_tag,
-            "Pick a tag",
-        )
-    with add:
-        _pick(
-            "Add tagged",
-            _key(editor, prefix + "add"),
-            rv.tag_names(options.tags),
-            action.add_tag,
-            "Pick a tag",
-        )
+    """Draw the fields of one line."""
+    prefix = f"l{line.uid}_"
+    side, kind, count = st.columns([2, 2, 1.5])
+    side_key = _key(editor, prefix + "side")
+    _init(side_key, "Add" if line.side is Side.ADD else "Remove")
+    side.radio("Add or remove", ["Add", "Remove"], key=side_key, horizontal=True)
+    kind_key = _key(editor, prefix + "type")
+    _init(kind_key, "Tag" if line.tag_line else "Card")
+    kind.radio("Target", ["Card", "Tag"], key=kind_key, horizontal=True)
     with count:
-        _count(_key(editor, prefix + "count"), action.count)
-    concentrate = _key(editor, prefix + "concentrate")
-    _init(concentrate, action.concentrate)
-    st.checkbox("Concentrate (cut every copy of the top card first)", key=concentrate)
-
-
-def _fields(
-    editor: rv.EditorState, action: rv.ActionDraft, options: rv.EditorOptions
-) -> None:
-    """Draw the fields of one action kind."""
-    prefix = f"a{action.uid}_"
-    match action:
-        case rv.ConcreteSwapDraft():
-            _swap_side(editor, action, action.outs, options.cut_cards, outs=True)
-            _swap_side(editor, action, action.ins, options.add_cards, outs=False)
-        case rv.TagSwapDraft():
-            _tag_swap_fields(editor, action, options)
-        case rv.AddCutDraft():
-            names = _card_names(options.deck_cards)
-            card, mode, copies = st.columns([4, 2, 1.5])
-            with card:
-                _pick(
-                    "Card",
-                    _key(editor, prefix + "card"),
-                    names,
-                    action.key,
-                    "Pick a card",
-                )
-            mode_key = _key(editor, prefix + "mode")
-            _init(mode_key, "Add" if action.add else "Cut")
-            mode.radio("Add or cut", ["Add", "Cut"], key=mode_key, horizontal=True)
-            with copies:
-                _count(_key(editor, prefix + "copies"), action.copies, "Copies")
-        case rv.ZoneDraft():
-            zone, item = st.columns(2)
-            zone_key = _key(editor, prefix + "zone")
-            _init(zone_key, action.zone)
-            zone.selectbox(
-                "Zone",
-                list(EquipZone),
-                key=zone_key,
-                format_func=lambda z: z.value.capitalize(),
-            )
-            names = _card_names(options.zone_items[action.zone])
-            with item:
-                _pick(
-                    "Item",
-                    _key(editor, prefix + f"item_{action.zone.value}"),
-                    names,
-                    action.item,
-                    "Leave empty",
-                )
-        case rv.HandsDraft():
-            names = _card_names(options.hands_items)
-            first, second = st.columns(2)
-            with first:
-                _pick(
-                    "Hand 1",
-                    _key(editor, prefix + "hand1"),
-                    names,
-                    action.hand1,
-                    "(empty)",
-                )
-            with second:
-                _pick(
-                    "Hand 2",
-                    _key(editor, prefix + "hand2"),
-                    names,
-                    action.hand2,
-                    "(empty)",
-                )
-        case rv.ModularDraft():
-            names = _card_names(options.modular_items)
-            item, mode, count = st.columns([4, 2, 1.5])
-            with item:
-                _pick(
-                    "Item",
-                    _key(editor, prefix + "item"),
-                    names,
-                    action.item,
-                    "Pick an item",
-                )
-            mode_key = _key(editor, prefix + "mode")
-            _init(mode_key, "Wear" if action.wear else "Remove")
-            mode.radio(
-                "Wear or remove", ["Wear", "Remove"], key=mode_key, horizontal=True
-            )
-            with count:
-                _count(_key(editor, prefix + "count"), action.count)
+        _count(_key(editor, prefix + "count"), line.count)
+    _line_pickers(editor, line, options, removed)
 
 
 def _condition(
@@ -582,25 +432,28 @@ def draw_editor(deck_id: int, editor: rv.EditorState) -> None:
     st.text_input(f"Name (optional, up to {MAX_NAME_LENGTH} characters)", key=name_key)
     if editor.hero is None:
         _condition(deck_id, editor, draft, options)
-    st.markdown("**Actions** (run in this order)")
-    for number, action in enumerate(draft.actions, start=1):
+    st.markdown("**Lines** (what the rule adds to and removes from the match deck)")
+    removed = {
+        line.key: str(line.key)
+        for line in draft.lines
+        if line.side is Side.REMOVE and line.key in options.loadout and line.key
+    }
+    for number, line in enumerate(draft.lines, start=1):
         with st.container(border=True):
-            _header(editor, number, action, last=number == len(draft.actions))
-            _fields(editor, action, options)
-    kind_key = _key(editor, "kind")
-    _init(kind_key, rv.KIND_CONCRETE)
-    kind_col, add_col = st.columns([3, 1], vertical_alignment="bottom")
-    kind_col.selectbox(
-        "Add an action",
-        list(rv.KIND_TITLES),
-        key=kind_key,
-        format_func=lambda k: rv.KIND_TITLES[k],
+            _line_header(editor, number, line)
+            _line_fields(editor, line, options, removed)
+    remove_col, add_col, _ = st.columns([1, 1, 4])
+    remove_col.button(
+        "+ Remove line",
+        key=_key(editor, "add_remove_line"),
+        on_click=_edit,
+        args=(lambda d: rv.add_line(d, Side.REMOVE),),
     )
     add_col.button(
-        "Add action",
-        key=_key(editor, "add_action"),
-        on_click=_add_action,
-        args=(kind_key,),
+        "+ Add line",
+        key=_key(editor, "add_add_line"),
+        on_click=_edit,
+        args=(lambda d: rv.add_line(d, Side.ADD),),
     )
     if editor.errors:
         st.error(lines(editor.errors))
@@ -626,11 +479,6 @@ def _shared_note(deck_id: int, editor: rv.EditorState) -> None:
     if on_in:
         names = label(rv.plan_names(on_in))
         st.caption(f"Changes apply to every plan that has it on: {names}.")
-
-
-def _add_action(kind_key: str) -> None:
-    kind = str(st.session_state.get(kind_key, rv.KIND_CONCRETE))
-    _edit(lambda d: rv.add_action(d, kind))
 
 
 def draw(deck_id: int) -> None:

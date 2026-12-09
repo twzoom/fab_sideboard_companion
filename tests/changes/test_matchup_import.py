@@ -29,7 +29,6 @@ from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import (
-    EquipZone,
     FlagLevel,
     Format,
     MatchupStatus,
@@ -40,12 +39,8 @@ from fab_sideboard_companion.domain.enums import (
 from fab_sideboard_companion.domain.hero_names import HeroNicknames
 from fab_sideboard_companion.domain.loadout import NeedsChoice
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
-from fab_sideboard_companion.domain.rules import (
-    ConcreteSwap,
-    HandsChange,
-    HeroScope,
-    ZoneChange,
-)
+from fab_sideboard_companion.domain.rule_pairs import ItemKind, kind_of
+from fab_sideboard_companion.domain.rules import HeroScope, Line, Side
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.engine.validate import LEGALITY_CODES
 from fab_sideboard_companion.importers import (
@@ -65,7 +60,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
 )
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.resolution import resolve_all
-from tests.factories import make_card
+from tests.factories import cut, make_card, put, swap_lines
 
 if TYPE_CHECKING:
     from sqlmodel import Session
@@ -207,7 +202,10 @@ def test_stage_and_confirm(session: Session, db: CardDatabase) -> None:
     (question,) = staged.hero_questions
     assert (question.index, question.name, question.preselected) == (1, "Aggro", ())
     assert question.draft is not None
-    assert question.draft.actions == (ConcreteSwap.of({BLOOD: 1}, {SINK: 1}),)
+    assert question.draft.lines == (
+        cut(BLOOD),
+        put(SINK),
+    )
     assert staged.loadout_questions == ()
     assert set(staged.offered) == {BRAVO, DORINTHEA, GRAVY}
     result = confirm_matchup_import(
@@ -224,8 +222,11 @@ def test_stage_and_confirm(session: Session, db: CardDatabase) -> None:
         fabrary_name="Bravo",
     )
     rules = {rule.hero: rule for rule in deck_rules(session, deck_id)}
-    assert rules[BRAVO].actions == (ConcreteSwap.of({BLOOD: 1}, {SINK: 1}),)
-    assert rules[GRAVY].actions == (HandsChange(items=(ANOTHOS,)),)
+    assert rules[BRAVO].lines == (
+        cut(BLOOD),
+        put(SINK),
+    )
+    assert rules[GRAVY].lines == swap_lines(TALISHAR, ANOTHOS)
     results = resolve_all(session, deck_id, db, today=TODAY)
     statuses = {r.matchup.hero: r.status for r in results}
     # The 7-card sample deck is too small: each has an open flag.
@@ -260,7 +261,7 @@ def test_several_heroes_copy_rules(session: Session, db: CardDatabase) -> None:
         HeroScope(hero=DORINTHEA),
         HeroScope(hero=GRAVY),
     }
-    assert rules[0].actions == rules[1].actions
+    assert rules[0].lines == rules[1].lines
     assert set(deck_matchups(session, deck_id)) == {DORINTHEA, GRAVY}
 
 
@@ -354,7 +355,10 @@ def test_change_not_in_latest_decklist_imported_with_warning(
     confirm_matchup_import(session, db, staged, hero_answers={}, loadout_answers={})
     assert deck_matchups(session, deck_id)[BRAVO].import_warnings == (warning,)
     (rule,) = deck_rules(session, deck_id)
-    assert rule.actions == (ConcreteSwap.of({BLOOD: 1}, {SINK: 1}),)
+    assert rule.lines == (
+        cut(BLOOD),
+        put(SINK),
+    )
 
 
 def test_unanswered_question_refused(session: Session, db: CardDatabase) -> None:
@@ -550,7 +554,7 @@ def test_loadout_answer_used(session: Session, db: CardDatabase) -> None:
         session, db, staged, hero_answers={}, loadout_answers={0: {BALL_BREAKER: 1}}
     )
     (rule,) = deck_rules(session, deck_id)
-    assert rule.actions == (HandsChange(items=(BALL_BREAKER,)),)
+    assert rule.lines == swap_lines(TALISHAR, BALL_BREAKER)
 
 
 def test_mapped_hero_taken_since_stage_skipped(
@@ -634,26 +638,30 @@ def test_import_from_pdf_fixture(
     assert len(result.created) == len(staged.ready) + 1
     rules = {rule.hero: rule for rule in deck_rules(session, deck_id)}
 
-    def loadout(hero: str) -> tuple[object, ...]:
+    def loadout(hero: str) -> tuple[Line, ...]:
         rule = rules.get(CardKey(hero))
-        actions = () if rule is None else rule.actions
-        return tuple(a for a in actions if not isinstance(a, ConcreteSwap))
+        found = () if rule is None else rule.lines
+        return tuple(
+            line for line in found if line.key is not None and is_loadout(line.key)
+        )
+
+    def is_loadout(key: CardKey) -> bool:
+        return kind_of(key, db) is not ItemKind.DECK
+
+    def added(lines: tuple[Line, ...]) -> set[CardKey]:
+        return {line.key for line in lines if line.side is Side.ADD and line.key}
 
     providence = CardKey("Crown of Providence")
-    betsy_head = [
-        a for a in loadout("Betsy, Skin in the Game") if isinstance(a, ZoneChange)
-    ]
-    if default_head == providence.name:
-        assert betsy_head == []
-    else:
-        assert betsy_head == [ZoneChange(zone=EquipZone.HEAD, item=providence)]
-    reflection = ZoneChange(zone=EquipZone.HEAD, item=CardKey("Crown of Reflection"))
-    assert reflection in loadout("Oscilio, Forked Continuum")
-    assert loadout(stand_in.name) == (
-        ZoneChange(zone=EquipZone.ARMS, item=None),
-        ZoneChange(zone=EquipZone.LEGS, item=CardKey("Phantasmal Footsteps")),
-        HandsChange(items=(CardKey("Iris of Reality"),)),
-    )
+    betsy = loadout("Betsy, Skin in the Game")
+    assert added(betsy) == (set() if default_head == providence.name else {providence})
+    oscilio = loadout("Oscilio, Forked Continuum")
+    assert CardKey("Crown of Reflection") in added(oscilio)
+    stand = loadout(stand_in.name)
+    # Only swaps are written: every added item takes a removed one's place.
+    assert added(stand) == {CardKey("Iris of Reality"), CardKey("Phantasmal Footsteps")}
+    for lines in (betsy, oscilio, stand):
+        for line in lines:
+            assert (line.replaces is not None) == (line.side is Side.ADD)
     by_name = {matchup.name: matchup for matchup in pdf.matchups}
     plan_names = {item.plan: item.name for item in staged.ready}
     plan_names[PlanKey(stand_in)] = "Dash IO"

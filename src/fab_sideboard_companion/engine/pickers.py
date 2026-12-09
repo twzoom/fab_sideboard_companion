@@ -1,4 +1,4 @@
-"""Tag swap pickers: which cards a ``TagSwap`` cuts and which it brings in.
+"""Tag line pickers: which cards a removed tag line cuts and an added one brings in.
 
 Both are pure functions over a ``TagRanking`` (best card first), the available
 copies and a ``protected`` set of card keys that are never picked (building the

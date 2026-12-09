@@ -7,15 +7,10 @@ from fab_sideboard_companion.domain.enums import EquipZone, Pitch
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
-    AddCut,
-    ConcreteSwap,
     Condition,
-    HandsChange,
     HeroScope,
-    ModularChange,
+    Line,
     Rule,
-    TagSwap,
-    ZoneChange,
 )
 from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
 from fab_sideboard_companion.engine.matching import (
@@ -25,12 +20,11 @@ from fab_sideboard_companion.engine.matching import (
     protected_set,
     rule_label,
 )
-from tests.factories import make_card
+from tests.factories import cut, make_card, put, swap_lines, tag_swap
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card
-    from fab_sideboard_companion.domain.rules import Action
 
 A = CardKey("A", Pitch.RED)
 B = CardKey("B", Pitch.BLUE)
@@ -46,7 +40,7 @@ _ids = iter(range(1, 1000))
 
 
 def _rule(
-    *actions: Action,
+    *lines: Line,
     hero: CardKey | None = None,
     condition: Condition | None = None,
     name: str | None = None,
@@ -59,7 +53,7 @@ def _rule(
         name=name,
         scope=GENERAL if hero is None else HeroScope(hero=hero),
         condition=(condition or _tags("x")) if hero is None else None,
-        actions=actions or (AddCut(key=A, delta=-1),),
+        lines=lines or (cut(A),),
         priority=priority,
     )
 
@@ -153,51 +147,48 @@ def test_applicable_rules(card_db: CardDatabase) -> None:
 def test_rule_label() -> None:
     ball = CardKey("Ball Lightning", Pitch.RED)
     drop = CardKey("A Drop in the Ocean", Pitch.BLUE)
-    swap = ConcreteSwap.of({ball: 2}, {drop: 2})
-    tag = TagSwap(cut_tag="slow", add_tag="anti-aggro", count=2)
-    conc = TagSwap(cut_tag="slow", add_tag="fast", count=1, concentrate=True)
-    items: dict[str, Action] = {
+    swap = (cut(ball, 2), put(drop, 2))
+    tag = tag_swap("slow", "anti-aggro", 2)
+    conc = tag_swap("slow", "fast", 1, concentrate=True)
+    items: dict[str, tuple[Line, ...]] = {
         "-2 Ball Lightning (red), +2 A Drop in the Ocean (blue)": swap,
         "-2 tagged slow, +2 tagged anti-aggro": tag,
         "-1 tagged slow (concentrate), +1 tagged fast": conc,
-        "-2 tagged go again (conditional), +2 tagged red": TagSwap(
-            cut_tag="kw-conditional:go-again", add_tag="pitch:1", count=2
+        "-2 tagged go again (conditional), +2 tagged red": tag_swap(
+            "kw-conditional:go-again", "pitch:1", 2
         ),
-        "+1 A (red)": AddCut(key=A, delta=1),
-        "-3 Ball Lightning (red)": AddCut(key=ball, delta=-3),
-        "head: Plating": ZoneChange(zone=EquipZone.HEAD, item=CardKey("Plating")),
-        "head: empty": ZoneChange(zone=EquipZone.HEAD, item=None),
-        "hands: Y": HandsChange(items=(CardKey("Y"),)),
-        "hands: empty": HandsChange(items=()),
-        "wear 1 Adaptive Plating": ModularChange(item=PLATING, wear=True, count=1),
-        "remove 2 Adaptive Plating": ModularChange(item=PLATING, wear=False, count=2),
+        "+1 A (red)": (put(A),),
+        "-3 Ball Lightning (red)": (cut(ball, 3),),
+        "-1 Teklo Base Head, +1 Adaptive Plating": swap_lines(
+            CardKey("Teklo Base Head"), PLATING
+        ),
     }
-    for text, action in items.items():
-        rule = _rule(action)
+    for text, lines in items.items():
+        rule = _rule(*lines)
         assert rule_label(rule) == text
         assert rule_label(rule) == text  # stable across calls
-    both = _rule(swap, tag)
+    both = _rule(*swap, *tag)
     assert rule_label(both) == (
-        "-2 Ball Lightning (red), +2 A Drop in the Ocean (blue); "
-        "-2 tagged slow, +2 tagged anti-aggro"
+        "-2 Ball Lightning (red), -2 tagged slow, "
+        "+2 A Drop in the Ocean (blue), +2 tagged anti-aggro"
     )
-    assert rule_label(_rule(swap, name="Arcane plan")) == "Arcane plan"
-    clash = _rule(TagSwap(cut_tag="red", add_tag="pitch:1", count=2))
+    assert rule_label(_rule(*swap, name="Arcane plan")) == "Arcane plan"
+    clash = _rule(*tag_swap("red", "pitch:1", 2))
     assert rule_label(clash) == "-2 tagged red, +2 tagged red"
     assert rule_label(clash, {"red"}) == "-2 tagged red, +2 tagged red (pitch:1)"
 
 
-def test_protection_sides() -> None:
+def test_protection_sides(card_db: CardDatabase) -> None:
     tags = DeckTags(
         core=frozenset({E}),
         rankings=frozenset(
             {TagRanking("slow", (A, B)), TagRanking("anti-aggro", (C, D))}
         ),
     )
-    assert protected_set([], tags) == ProtectedSet(cuts=frozenset({E}))
+    assert protected_set([], tags, card_db) == ProtectedSet(cuts=frozenset({E}))
 
-    tag_rule = _rule(TagSwap(cut_tag="slow", add_tag="anti-aggro", count=1), hero=HERO)
-    result = protected_set([tag_rule], tags)
+    tag_rule = _rule(*tag_swap("slow", "anti-aggro", 1), hero=HERO)
+    result = protected_set([tag_rule], tags, card_db)
     assert result.cuts == {E, A, B}
     assert result.adds == {C, D}
     assert result.modular == frozenset()
@@ -206,21 +197,24 @@ def test_protection_sides() -> None:
     ours = CardKey("Ours", Pitch.RED)
     theirs = CardKey("Theirs", Pitch.RED)
     solo = CardKey("Solo", Pitch.BLUE)
+    chest = CardKey("Alluvion Constellas")
     loadout = _rule(
-        ConcreteSwap.of({ours: 1}, {theirs: 1}),
-        AddCut(key=solo, delta=-1),
-        ZoneChange(zone=EquipZone.CHEST, item=None),
-        ZoneChange(zone=EquipZone.LEGS, item=CardKey("Boots")),
-        HandsChange(items=()),
-        ModularChange(item=PLATING, wear=True, count=1),
+        cut(ours),
+        put(theirs),
+        cut(solo),
+        *swap_lines(chest, PLATING),
         hero=HERO,
     )
-    result = protected_set([loadout], tags)
+    result = protected_set([loadout], tags, card_db)
     assert result.cuts == {E, ours, theirs, solo}
     assert result.adds == {ours, theirs, solo}
-    assert result.zones == {EquipZone.CHEST, EquipZone.LEGS}
-    assert result.hands
+    assert result.zones == {EquipZone.CHEST}
+    assert not result.hands
     assert result.modular == {PLATING}
+    weapons = _rule(
+        *swap_lines(CardKey("Anothos"), CardKey("Talishar, the Lost Prince")), hero=HERO
+    )
+    assert protected_set([weapons], tags, card_db).hands
 
 
 def test_target_rules(card_db: CardDatabase) -> None:

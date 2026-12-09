@@ -9,30 +9,25 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
+from fab_sideboard_companion.domain import rules as rules_module
 from fab_sideboard_companion.domain.cards import SUPERTYPES, CardKey
-from fab_sideboard_companion.domain.enums import EquipZone, Pitch
-from fab_sideboard_companion.domain.hero_slots import HAND_SLOTS
+from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
     MAX_COUNT,
-    MAX_HAND_ITEMS,
     MAX_NAME_LENGTH,
     MAX_PRIORITY,
     MIN_PRIORITY,
     RULE_JSON_VERSION,
-    Action,
-    AddCut,
-    CardCount,
-    ConcreteSwap,
+    CardTarget,
     Condition,
     GeneralScope,
-    HandsChange,
     HeroScope,
-    ModularChange,
+    Line,
     Rule,
     Scope,
-    TagSwap,
-    ZoneChange,
+    Side,
+    TagTarget,
     new_rule_id,
 )
 from fab_sideboard_companion.domain.tags import CORE
@@ -45,34 +40,25 @@ A_RED = CardKey("Alpha", Pitch.RED)
 A_WHITE = CardKey("Alpha")
 B_BLUE = CardKey("Bravo", Pitch.BLUE)
 HELM = CardKey("Helm of Isen's Peak")
-DAGGER = CardKey("Kunai of Retribution")
 BOW = CardKey("Death Dealer")
-QUIVER = CardKey("Quiver of Abyssal Depths")
+DAGGER = CardKey("Kunai of Retribution")
 PLATING = CardKey("Adaptive Plating")
 KANO = CardKey("Kano")
 AGGRO = Condition(opponent_tags=frozenset({"aggro"}))
 TRUE: Any = json.loads("true")  # a bool where an int belongs
 
-ACTIONS: dict[str, Action] = {
-    "concrete_swap": ConcreteSwap.of({A_RED: 2}, {B_BLUE: 2}),
-    "concrete_swap_uneven": ConcreteSwap.of({A_RED: 1}, {B_BLUE: 2, A_WHITE: 1}),
-    "concrete_swap_outs_only": ConcreteSwap.of(outs={A_RED: 1}),
-    "tag_swap": TagSwap(cut_tag="slow", add_tag="anti-aggro", count=2),
-    "tag_swap_concentrate": TagSwap(
-        cut_tag="kw:go-again", add_tag=CORE, count=1, concentrate=True
-    ),
-    "tag_swap_same_tag": TagSwap(cut_tag="slow", add_tag="slow", count=2),
-    "add": AddCut(key=A_WHITE, delta=1),
-    "cut": AddCut(key=A_RED, delta=-2),
-    "zone": ZoneChange(zone=EquipZone.HEAD, item=HELM),
-    "zone_empty": ZoneChange(zone=EquipZone.LEGS, item=None),
-    "hands_none": HandsChange(items=()),
-    "hands_one": HandsChange(items=(BOW,)),
-    "hands_two": HandsChange(items=(QUIVER, BOW)),
-    "hands_two_copies": HandsChange(items=(DAGGER, DAGGER)),
-    "modular_wear": ModularChange(item=PLATING, wear=True, count=1),
-    "modular_wear_two": ModularChange(item=PLATING, wear=True, count=2),
-    "modular_remove": ModularChange(item=PLATING, wear=False, count=1),
+LINES: dict[str, Line] = {
+    "remove_card": Line.card(Side.REMOVE, A_RED, 2),
+    "add_card": Line.card(Side.ADD, B_BLUE, 2),
+    "add_same_name": Line.card(Side.ADD, A_WHITE, 1),
+    "remove_tag": Line.tag(Side.REMOVE, "slow", 2),
+    "remove_tag_concentrate": Line.tag(Side.REMOVE, "kw:go-again", 1, concentrate=True),
+    "add_tag": Line.tag(Side.ADD, "anti-aggro", 2),
+    "add_core": Line.tag(Side.ADD, CORE, 1),
+    "remove_weapon": Line.card(Side.REMOVE, BOW, 1),
+    "add_weapon": Line.card(Side.ADD, DAGGER, 1, replaces=BOW),
+    "remove_head": Line.card(Side.REMOVE, HELM, 1),
+    "add_modular": Line.card(Side.ADD, PLATING, 1, replaces=HELM),
 }
 
 SCOPES: dict[str, tuple[Scope, Condition | None]] = {
@@ -82,7 +68,7 @@ SCOPES: dict[str, tuple[Scope, Condition | None]] = {
 
 
 def _rule(
-    *actions: Action,
+    *lines: Line,
     scope: Scope = GENERAL,
     condition: Condition | None = AGGRO,
     priority: int = 0,
@@ -93,7 +79,7 @@ def _rule(
         name=name,
         scope=scope,
         condition=condition,
-        actions=actions or (ACTIONS["add"],),
+        lines=lines or (LINES["add_card"],),
         priority=priority,
     )
 
@@ -107,10 +93,14 @@ def _load(data: object) -> Rule:
 
 
 @pytest.mark.parametrize("scope_name", SCOPES)
-@pytest.mark.parametrize("action_name", ACTIONS)
-def test_rule_json_roundtrip(action_name: str, scope_name: str) -> None:
+@pytest.mark.parametrize("line_name", LINES)
+def test_rule_json_roundtrip(line_name: str, scope_name: str) -> None:
     scope, condition = SCOPES[scope_name]
-    rule = _rule(ACTIONS[action_name], scope=scope, condition=condition, priority=-3)
+    line = LINES[line_name]
+    lines = (line,)
+    if line.replaces is not None:
+        lines = (Line.card(Side.REMOVE, line.replaces, 1), line)
+    rule = _rule(*lines, scope=scope, condition=condition, priority=-3)
 
     text = rule.to_json()
     loaded = Rule.from_json(text)
@@ -120,28 +110,62 @@ def test_rule_json_roundtrip(action_name: str, scope_name: str) -> None:
     assert loaded.to_json() == text  # stable
 
 
-def test_rule_json_roundtrip_several_actions() -> None:
+def _mixed_rule() -> Rule:
     condition = Condition(
         opponent_tags=frozenset({"go-wide", "aggro"}),
         classes_talents=frozenset({"wizard", "ice"}),
     )
-    rule = _rule(*ACTIONS.values(), condition=condition, priority=7, name="Big plan")
+    return _rule(
+        LINES["remove_card"],
+        LINES["add_card"],
+        LINES["remove_tag"],
+        LINES["add_core"],
+        LINES["remove_weapon"],
+        LINES["add_weapon"],
+        LINES["remove_head"],
+        LINES["add_modular"],
+        condition=condition,
+        priority=7,
+        name="Big plan",
+    )
+
+
+def test_rule_json_roundtrip_mixed_lines() -> None:
+    rule = _mixed_rule()
 
     loaded = Rule.from_json(rule.to_json().encode())
 
     assert loaded == rule
-    assert loaded.actions == tuple(ACTIONS.values())  # order kept
+    assert loaded.lines == rule.lines
+
+
+def test_lines_are_held_in_canonical_order() -> None:
+    """Removes come first, then adds, each by target (cards, then tags)."""
+    rule = _rule(
+        LINES["add_tag"],
+        LINES["add_card"],
+        LINES["remove_tag"],
+        LINES["remove_card"],
+        LINES["add_same_name"],
+    )
+
+    assert rule.lines == (
+        LINES["remove_card"],
+        LINES["remove_tag"],
+        LINES["add_same_name"],
+        LINES["add_card"],
+        LINES["add_tag"],
+    )
+    assert rule == _rule(*reversed(rule.lines))
 
 
 def test_json_shape() -> None:
     rule = _rule(
-        ConcreteSwap.of({B_BLUE: 1, A_RED: 2}, {A_WHITE: 1}),
-        TagSwap(cut_tag="slow", add_tag="anti-aggro", count=2),
-        AddCut(key=A_RED, delta=-1),
-        ZoneChange(zone=EquipZone.CHEST, item=HELM),
-        ZoneChange(zone=EquipZone.HEAD, item=None),
-        HandsChange(items=(QUIVER, BOW)),
-        ModularChange(item=PLATING, wear=True, count=1),
+        Line.card(Side.REMOVE, A_RED, 2),
+        Line.tag(Side.REMOVE, "slow", 1, concentrate=True),
+        Line.card(Side.ADD, B_BLUE, 1),
+        Line.card(Side.REMOVE, BOW, 1),
+        Line.card(Side.ADD, DAGGER, 1, replaces=BOW),
         condition=Condition(
             opponent_tags=frozenset({"z-tag", "aggro"}),
             classes_talents=frozenset({"wizard"}),
@@ -151,7 +175,7 @@ def test_json_shape() -> None:
     )
 
     assert _data(rule) == {
-        "version": 1,
+        "version": 2,
         "id": RULE_ID,
         "name": "Arcane plan",
         "scope": {"kind": "general"},
@@ -159,41 +183,39 @@ def test_json_shape() -> None:
             "opponent_tags": ["aggro", "z-tag"],
             "classes_talents": ["wizard"],
         },
-        "actions": [
+        "lines": [
             {
-                "kind": "concrete_swap",
-                "outs": [
-                    {"key": {"name": "Alpha", "pitch": 1}, "count": 2},
-                    {"key": {"name": "Bravo", "pitch": 3}, "count": 1},
-                ],
-                "ins": [{"key": {"name": "Alpha", "pitch": 0}, "count": 1}],
-            },
-            {
-                "kind": "tag_swap",
-                "cut_tag": "slow",
-                "add_tag": "anti-aggro",
+                "side": "remove",
+                "target": {"kind": "card", "key": {"name": "Alpha", "pitch": 1}},
                 "count": 2,
-                "concentrate": False,
-            },
-            {"kind": "add_cut", "key": {"name": "Alpha", "pitch": 1}, "delta": -1},
-            {
-                "kind": "zone_change",
-                "zone": "chest",
-                "item": {"name": "Helm of Isen's Peak", "pitch": 0},
-            },
-            {"kind": "zone_change", "zone": "head", "item": None},
-            {
-                "kind": "hands_change",
-                "items": [
-                    {"name": "Death Dealer", "pitch": 0},
-                    {"name": "Quiver of Abyssal Depths", "pitch": 0},
-                ],
+                "replaces": None,
             },
             {
-                "kind": "modular_change",
-                "item": {"name": "Adaptive Plating", "pitch": 0},
-                "wear": True,
+                "side": "remove",
+                "target": {"kind": "card", "key": {"name": "Death Dealer", "pitch": 0}},
                 "count": 1,
+                "replaces": None,
+            },
+            {
+                "side": "remove",
+                "target": {"kind": "tag", "tag": "slow", "concentrate": True},
+                "count": 1,
+                "replaces": None,
+            },
+            {
+                "side": "add",
+                "target": {"kind": "card", "key": {"name": "Bravo", "pitch": 3}},
+                "count": 1,
+                "replaces": None,
+            },
+            {
+                "side": "add",
+                "target": {
+                    "kind": "card",
+                    "key": {"name": "Kunai of Retribution", "pitch": 0},
+                },
+                "count": 1,
+                "replaces": {"name": "Death Dealer", "pitch": 0},
             },
         ],
         "priority": 2,
@@ -204,7 +226,7 @@ def test_json_shape() -> None:
         "name",
         "scope",
         "condition",
-        "actions",
+        "lines",
         "priority",
     ]
 
@@ -218,8 +240,21 @@ def test_hero_rule_json_shape() -> None:
 
 
 def test_version_constant() -> None:
-    assert RULE_JSON_VERSION == 1
+    assert RULE_JSON_VERSION == 2
     assert _rule().version == RULE_JSON_VERSION
+
+
+def test_old_action_types_are_gone() -> None:
+    for name in (
+        "ConcreteSwap",
+        "TagSwap",
+        "AddCut",
+        "ZoneChange",
+        "HandsChange",
+        "ModularChange",
+        "Action",
+    ):
+        assert not hasattr(rules_module, name), name
 
 
 # --- Condition ---------------------------------------------------------------
@@ -303,233 +338,139 @@ def test_hero_key_is_pitchless() -> None:
         HeroScope(hero=CardKey("Kano", Pitch.RED))
 
 
-# --- Concrete swap -----------------------------------------------------------
+# --- Lines -------------------------------------------------------------------
 
 
-def test_concrete_swap_counts() -> None:
-    swap = ConcreteSwap.of({B_BLUE: 1, A_RED: 2}, {A_WHITE: 3})
+def test_card_and_tag_line_builders() -> None:
+    card = Line.card(Side.ADD, B_BLUE, 3)
+    tag = Line.tag(Side.REMOVE, "slow", 2, concentrate=True)
 
-    assert swap.out_counts == {A_RED: 2, B_BLUE: 1}
-    assert swap.in_counts == {A_WHITE: 3}
-    assert [entry.key for entry in swap.outs] == [A_RED, B_BLUE]  # sorted
-    assert swap == ConcreteSwap.of({A_RED: 2, B_BLUE: 1}, {A_WHITE: 3})
-
-
-def test_concrete_swap_pitch_distinct_keys() -> None:
-    swap = ConcreteSwap.of({A_RED: 1}, {A_WHITE: 1})  # same name, other pitch
-
-    assert swap.out_counts == {A_RED: 1}
-    assert swap.in_counts == {A_WHITE: 1}
-    assert Rule.from_json(_rule(swap).to_json()).actions == (swap,)
+    assert card.target == CardTarget(key=B_BLUE)
+    assert card.key == B_BLUE
+    assert tag.target == TagTarget(tag="slow", concentrate=True)
+    assert tag.key is None
 
 
-def test_concrete_swap_same_card_both_sides_refused() -> None:
-    with pytest.raises(ValidationError, match="both cut and added"):
-        ConcreteSwap.of({A_RED: 1}, {A_RED: 2})
+def test_same_name_other_pitch_are_distinct_cards() -> None:
+    rule = _rule(Line.card(Side.REMOVE, A_RED, 1), Line.card(Side.REMOVE, A_WHITE, 1))
+
+    assert len(rule.lines) == 2
 
 
-def test_concrete_swap_both_sides_empty_refused() -> None:
-    with pytest.raises(ValidationError, match="at least one card"):
-        ConcreteSwap()
+@pytest.mark.parametrize("count", [0, -1, MAX_COUNT + 1, True])
+def test_line_count_bounds(count: int) -> None:
+    with pytest.raises(ValidationError):
+        Line.card(Side.ADD, A_RED, cast("Any", count))
+    with pytest.raises(ValidationError):
+        Line.tag(Side.ADD, "slow", cast("Any", count))
+    assert Line.card(Side.ADD, A_RED, MAX_COUNT).count == MAX_COUNT
 
 
-def test_concrete_swap_card_twice_on_one_side_refused() -> None:
-    twice = (CardCount(key=A_RED, count=1), CardCount(key=A_RED, count=2))
-    with pytest.raises(ValidationError, match="listed twice"):
-        ConcreteSwap(outs=twice)
+def test_card_on_one_side_twice_refused() -> None:
+    with pytest.raises(ValidationError, match="listed twice on one side"):
+        _rule(Line.card(Side.REMOVE, A_RED, 1), Line.card(Side.REMOVE, A_RED, 2))
+    with pytest.raises(ValidationError, match="listed twice on one side"):
+        _rule(Line.card(Side.ADD, A_RED, 1), Line.card(Side.ADD, A_RED, 2))
 
 
-@pytest.mark.parametrize("count", [0, -1])
-def test_concrete_swap_count_must_be_positive(count: int) -> None:
-    with pytest.raises(ValidationError, match="greater than or equal to 1"):
-        ConcreteSwap.of({A_RED: count})
+def test_card_both_added_and_removed_refused() -> None:
+    with pytest.raises(ValidationError, match="both removed and added"):
+        _rule(Line.card(Side.REMOVE, A_RED, 1), Line.card(Side.ADD, A_RED, 1))
 
 
-def test_count_bounds() -> None:
-    assert CardCount(key=A_RED, count=MAX_COUNT).count == MAX_COUNT
-    assert TagSwap(cut_tag="a", add_tag="b", count=MAX_COUNT).count == MAX_COUNT
-    with pytest.raises(ValidationError, match="less than or equal to 99"):
-        CardCount(key=A_RED, count=MAX_COUNT + 1)
-    with pytest.raises(ValidationError, match="less than or equal to 99"):
-        TagSwap(cut_tag="a", add_tag="b", count=MAX_COUNT + 1)
+def test_a_tag_may_be_on_both_sides() -> None:
+    rule = _rule(Line.tag(Side.REMOVE, "slow", 1), Line.tag(Side.ADD, "slow", 1))
+
+    assert len(rule.lines) == 2
 
 
-def test_delta_bounds() -> None:
-    assert AddCut(key=A_RED, delta=MAX_COUNT).delta == MAX_COUNT
-    assert AddCut(key=A_RED, delta=-MAX_COUNT).delta == -MAX_COUNT
+def test_tag_lines_of_one_side_may_repeat_a_tag_with_other_options() -> None:
+    rule = _rule(Line.tag(Side.REMOVE, "slow", 1), Line.tag(Side.REMOVE, "fast", 1))
+
+    assert len(rule.lines) == 2
 
 
-@pytest.mark.parametrize(
-    ("delta", "message"),
-    [
-        (MAX_COUNT + 1, "less than or equal to 99"),
-        (-MAX_COUNT - 1, "greater than or equal to -99"),
-    ],
-)
-def test_delta_out_of_bounds_refused(delta: int, message: str) -> None:
-    with pytest.raises(ValidationError, match=message):
-        AddCut(key=A_RED, delta=delta)
-
-
-@pytest.mark.parametrize(
-    "bad_key", [("Alpha", 1), {"name": "Alpha", "pitch": 1}, "Alpha", None]
-)
+@pytest.mark.parametrize("bad_key", [("Alpha", 1), {"name": "Alpha"}, "Alpha"])
 def test_non_card_key_refused(bad_key: object) -> None:
     key = cast("Any", bad_key)
     with pytest.raises(ValidationError, match="expected a CardKey"):
-        CardCount(key=key, count=1)
+        CardTarget(key=key)
     with pytest.raises(ValidationError, match="expected a CardKey"):
-        AddCut(key=key, delta=1)
-    with pytest.raises(ValidationError, match="expected a CardKey"):
-        ModularChange(item=key, wear=True, count=1)
-    with pytest.raises(ValidationError, match="expected a CardKey"):
-        HandsChange(items=(key,))
+        Line.card(Side.ADD, B_BLUE, 1, replaces=key)
     with pytest.raises(ValidationError, match="expected a CardKey"):
         HeroScope(hero=key)
 
 
 def test_lists_refused_for_tuples() -> None:
     with pytest.raises(ValidationError, match="valid tuple"):
-        ConcreteSwap(outs=cast("Any", [CardCount(key=A_RED, count=1)]))
-    with pytest.raises(ValidationError, match="valid tuple"):
-        HandsChange(items=cast("Any", [BOW]))
-    with pytest.raises(ValidationError, match="valid tuple"):
         Rule(
             id=RULE_ID,
             scope=GENERAL,
             condition=AGGRO,
-            actions=cast("Any", [ACTIONS["add"]]),
+            lines=cast("Any", [LINES["add_card"]]),
             priority=0,
         )
 
 
-# --- Tag swap ----------------------------------------------------------------
-
-
 @pytest.mark.parametrize("core", [CORE, "Core", "CORE", "cOrE"])
 def test_core_cut_refused_in_any_case(core: str) -> None:
-    with pytest.raises(ValidationError, match="can't be a cut tag"):
-        TagSwap(cut_tag=core, add_tag="slow", count=1)
+    with pytest.raises(ValidationError, match="can't be a removed tag"):
+        Line.tag(Side.REMOVE, core, 1)
 
 
 def test_core_add_allowed() -> None:
-    assert TagSwap(cut_tag="slow", add_tag=CORE, count=1).add_tag == CORE
+    assert Line.tag(Side.ADD, CORE, 1).target == TagTarget(tag=CORE)
 
 
-@pytest.mark.parametrize("count", [0, -2])
-def test_tag_swap_count_below_one_refused(count: int) -> None:
-    with pytest.raises(ValidationError, match="greater than or equal to 1"):
-        TagSwap(cut_tag="slow", add_tag="fast", count=count)
-
-
-def test_tag_swap_same_tag_allowed() -> None:
-    # Owner: the cut picks from the match deck, the add from the sideboard.
-    swap = TagSwap(cut_tag="slow", add_tag="slow", count=2)
-
-    assert swap.cut_tag == swap.add_tag == "slow"
-
-
-def test_tag_swap_tags_differ_by_case() -> None:
-    swap = TagSwap(cut_tag="slow", add_tag="Slow", count=1)  # exact: two tags
-
-    assert swap.cut_tag != swap.add_tag
+def test_concentrate_applies_to_removed_tags_only() -> None:
+    with pytest.raises(ValidationError, match="removed tags only"):
+        Line.tag(Side.ADD, "slow", 1, concentrate=True)
 
 
 @pytest.mark.parametrize("bad", ["", "   ", " slow", "slow\n"])
-@pytest.mark.parametrize("side", ["cut_tag", "add_tag"])
-def test_tag_swap_blank_or_untrimmed_tags_refused(side: str, bad: str) -> None:
-    tags = {"cut_tag": "slow", "add_tag": "fast", side: bad}
+@pytest.mark.parametrize("side", [Side.ADD, Side.REMOVE])
+def test_blank_or_untrimmed_tags_refused(side: Side, bad: str) -> None:
     with pytest.raises(ValidationError, match="tag must"):
-        TagSwap(cut_tag=tags["cut_tag"], add_tag=tags["add_tag"], count=1)
+        Line.tag(side, bad, 1)
 
 
-def test_tag_swap_strict_types() -> None:
-    with pytest.raises(ValidationError, match="valid integer"):
-        TagSwap(cut_tag="slow", add_tag="fast", count=TRUE)
-    with pytest.raises(ValidationError, match="valid boolean"):
-        TagSwap(cut_tag="slow", add_tag="fast", count=1, concentrate=cast("Any", 1))
+def test_tags_differ_by_case() -> None:
+    rule = _rule(Line.tag(Side.REMOVE, "Slow", 1), Line.tag(Side.REMOVE, "slow", 1))
+
+    assert len(rule.lines) == 2
 
 
-# --- Add/cut -----------------------------------------------------------------
+def test_replaces_only_on_an_added_card_line() -> None:
+    with pytest.raises(ValidationError, match="only an added card line"):
+        Line.card(Side.REMOVE, A_RED, 1, replaces=B_BLUE)
+    with pytest.raises(ValidationError, match="only an added card line"):
+        Line(
+            side=Side.ADD,
+            target=TagTarget(tag="slow"),
+            count=1,
+            replaces=B_BLUE,
+        )
 
 
-def test_zero_delta_refused() -> None:
-    with pytest.raises(ValidationError, match="must not be 0"):
-        AddCut(key=A_RED, delta=0)
+def test_replaces_must_name_a_removed_line_of_the_rule() -> None:
+    with pytest.raises(ValidationError, match="no line removes it"):
+        _rule(Line.card(Side.ADD, DAGGER, 1, replaces=BOW))
+    with pytest.raises(ValidationError, match="no line removes it"):
+        _rule(
+            Line.card(Side.REMOVE, HELM, 1),
+            Line.card(Side.ADD, DAGGER, 1, replaces=BOW),
+        )
+    rule = _rule(LINES["remove_weapon"], LINES["add_weapon"])
 
-
-def test_add_cut_pitch_distinct_keys() -> None:
-    assert AddCut(key=A_RED, delta=1) != AddCut(key=A_WHITE, delta=1)
-
-
-# --- Loadout changes ---------------------------------------------------------
-
-
-def test_zone_change_every_zone_and_empty() -> None:
-    for zone in EquipZone:
-        assert ZoneChange(zone=zone, item=HELM).zone is zone
-        assert ZoneChange(zone=zone, item=None).item is None
-
-
-def test_zone_change_needs_an_equip_zone() -> None:
-    for bad in ("head", "hands", "modular"):
-        with pytest.raises(ValidationError, match="instance of EquipZone"):
-            ZoneChange(zone=cast("Any", bad), item=HELM)
-
-
-def test_zone_change_item_is_required() -> None:
-    data = _data(_rule(ACTIONS["zone_empty"]))
-    del data["actions"][0]["item"]
-    with pytest.raises(ValidationError, match="Field required"):
-        _load(data)
-
-
-def test_hands_change_is_sorted_and_keeps_copies() -> None:
-    assert HandsChange(items=(QUIVER, BOW)).items == (BOW, QUIVER)
-    assert HandsChange(items=(QUIVER, BOW)) == HandsChange(items=(BOW, QUIVER))
-    assert HandsChange(items=(DAGGER, DAGGER)).items == (DAGGER, DAGGER)
-    assert HandsChange(items=()).items == ()
-
-
-def test_hands_change_at_most_two_items() -> None:
-    with pytest.raises(ValidationError, match="at most 2 items"):
-        HandsChange(items=(BOW, QUIVER, DAGGER))
-
-
-def test_hands_change_items_required() -> None:
-    data = _data(_rule(ACTIONS["hands_none"]))
-    assert data["actions"][0] == {"kind": "hands_change", "items": []}
-    del data["actions"][0]["items"]
-    with pytest.raises(ValidationError, match="Field required"):
-        _load(data)
-
-
-def test_modular_change_wear_and_remove() -> None:
-    assert ModularChange(item=PLATING, wear=True, count=2).count == 2
-    assert ModularChange(item=PLATING, wear=True, count=1).wear
-    assert not ModularChange(item=PLATING, wear=False, count=1).wear
-    with pytest.raises(ValidationError, match="valid boolean"):
-        ModularChange(item=PLATING, wear=cast("Any", 1), count=1)
-    for field in ("wear", "count"):
-        data = _data(_rule(ACTIONS["modular_wear"]))
-        del data["actions"][0][field]
-        with pytest.raises(ValidationError, match="Field required"):
-            _load(data)
-
-
-@pytest.mark.parametrize("count", [0, -1, MAX_COUNT + 1, True])
-def test_modular_change_count_bounds(count: int) -> None:
-    with pytest.raises(ValidationError):
-        ModularChange(item=PLATING, wear=False, count=count)
-    assert ModularChange(item=PLATING, wear=False, count=MAX_COUNT).count == MAX_COUNT
+    assert rule.lines[1].replaces == BOW
 
 
 # --- Rule --------------------------------------------------------------------
 
 
-def test_actions_must_not_be_empty() -> None:
+def test_lines_must_not_be_empty() -> None:
     with pytest.raises(ValidationError, match="at least 1 item"):
-        Rule(id=RULE_ID, scope=GENERAL, condition=AGGRO, actions=(), priority=0)
+        Rule(id=RULE_ID, scope=GENERAL, condition=AGGRO, lines=(), priority=0)
 
 
 def test_priority_is_a_strict_int() -> None:
@@ -583,10 +524,6 @@ def test_name_other_unicode_allowed() -> None:
     assert _rule(name="Gegen Ü-Helden, 2. Zug").name == "Gegen Ü-Helden, 2. Zug"
 
 
-def test_max_hand_items_is_the_hand_slot_count() -> None:
-    assert MAX_HAND_ITEMS == HAND_SLOTS == 2
-
-
 def test_new_rule_id() -> None:
     first, second = new_rule_id(), new_rule_id()
 
@@ -613,7 +550,7 @@ def test_rule_id_must_be_canonical_uuid(bad: str) -> None:
             id=bad,
             scope=GENERAL,
             condition=AGGRO,
-            actions=(ACTIONS["add"],),
+            lines=(LINES["add_card"],),
             priority=0,
         )
 
@@ -631,7 +568,7 @@ def test_replace_returns_a_validated_copy() -> None:
     renamed = rule.replace(name="Other", priority=5)
 
     assert (renamed.name, renamed.priority) == ("Other", 5)
-    assert renamed.actions == rule.actions
+    assert renamed.lines == rule.lines
     assert rule.name == "Plan"  # unchanged
     assert rule.replace() == rule
 
@@ -642,7 +579,7 @@ def test_replace_returns_a_validated_copy() -> None:
         {"condition": None},  # a general rule needs one
         {"scope": HeroScope(hero=KANO)},  # a hero rule has none
         {"name": " padded"},
-        {"actions": ()},
+        {"lines": ()},
         {"priority": MAX_PRIORITY + 1},
         {"note": "x"},  # unknown field
     ],
@@ -654,11 +591,9 @@ def test_replace_validates(changes: dict[str, object]) -> None:
 
 def test_nested_instances_are_revalidated() -> None:
     # model_copy(update=...) skips validation; the rule re-checks the copy.
-    zero = TagSwap(cut_tag="slow", add_tag="fast", count=1).model_copy(
-        update={"count": 0}
-    )
-    core_cut = TagSwap(cut_tag="slow", add_tag="fast", count=1).model_copy(
-        update={"cut_tag": CORE}
+    zero = Line.card(Side.ADD, A_RED, 1).model_copy(update={"count": 0})
+    core_cut = Line.tag(Side.REMOVE, "slow", 1).model_copy(
+        update={"target": TagTarget(tag=CORE)}
     )
     red_hero = HeroScope(hero=KANO).model_copy(
         update={"hero": CardKey("Kano", Pitch.RED)}
@@ -666,16 +601,14 @@ def test_nested_instances_are_revalidated() -> None:
 
     with pytest.raises(ValidationError, match="greater than or equal to 1"):
         _rule(zero)
-    with pytest.raises(ValidationError, match="can't be a cut tag"):
-        _rule().replace(actions=(core_cut,))
+    with pytest.raises(ValidationError, match="can't be a removed tag"):
+        _rule().replace(lines=(core_cut,))
     with pytest.raises(ValidationError, match="pitchless"):
         _rule(scope=red_hero, condition=None)
-    with pytest.raises(ValidationError, match="at most 2 items"):
-        _rule(HandsChange(items=()).model_copy(update={"items": (BOW, BOW, BOW)}))
 
 
 def test_revalidated_rule_equals_original() -> None:
-    rule = _rule(*ACTIONS.values(), name="Plan")
+    rule = _mixed_rule()
 
     assert rule.replace() == rule
     assert Rule(**{name: getattr(rule, name) for name in Rule.model_fields}) == rule
@@ -692,45 +625,50 @@ def _add_note(data: dict[str, Any]) -> None:
     data["note"] = "x"
 
 
-def _add_action_field(data: dict[str, Any]) -> None:
-    data["actions"][0]["extra"] = 1
+def _add_line_field(data: dict[str, Any]) -> None:
+    data["lines"][0]["extra"] = 1
 
 
 def _add_card_key_field(data: dict[str, Any]) -> None:
     data["scope"]["hero"]["set"] = "WTR"
 
 
-def _unknown_action_kind(data: dict[str, Any]) -> None:
-    data["actions"][0]["kind"] = "loadout_change"
+def _unknown_target_kind(data: dict[str, Any]) -> None:
+    data["lines"][0]["target"]["kind"] = "loadout"
 
 
-def _missing_action_kind(data: dict[str, Any]) -> None:
-    del data["actions"][0]["kind"]
+def _missing_target_kind(data: dict[str, Any]) -> None:
+    del data["lines"][0]["target"]["kind"]
 
 
 def _unknown_scope_kind(data: dict[str, Any]) -> None:
     data["scope"]["kind"] = "class"
 
 
+def _old_actions_field(data: dict[str, Any]) -> None:
+    data["actions"] = data.pop("lines")
+
+
 @pytest.mark.parametrize(
     ("mutate", "message"),
     [
         pytest.param(_add_note, "Extra inputs", id="unknown-top-level-field"),
-        pytest.param(_add_action_field, "Extra inputs", id="unknown-action-field"),
+        pytest.param(_add_line_field, "Extra inputs", id="unknown-line-field"),
         pytest.param(_add_card_key_field, "Extra inputs", id="unknown-card-key-field"),
         pytest.param(
-            _unknown_action_kind,
+            _unknown_target_kind,
             "does not match any of the expected",
-            id="unknown-action-kind",
+            id="unknown-target-kind",
         ),
         pytest.param(
-            _missing_action_kind, "Unable to extract tag", id="missing-action-kind"
+            _missing_target_kind, "Unable to extract tag", id="missing-target-kind"
         ),
         pytest.param(
             _unknown_scope_kind,
             "does not match any of the expected",
             id="unknown-scope-kind",
         ),
+        pytest.param(_old_actions_field, "Extra inputs", id="old-actions-field"),
     ],
 )
 def test_malformed_structure_fails(
@@ -749,13 +687,13 @@ def test_missing_version_fails() -> None:
         _load(data)
 
 
-@pytest.mark.parametrize("version", [0, 2, True, "1"])
+@pytest.mark.parametrize("version", [0, 1, 3, True, "2"])
 def test_other_version_fails(version: object) -> None:
     with pytest.raises(ValidationError, match="version"):
         _load(_hero_data() | {"version": version})
 
 
-@pytest.mark.parametrize("field", ["id", "scope", "actions", "priority"])
+@pytest.mark.parametrize("field", ["id", "scope", "lines", "priority"])
 def test_missing_required_field_fails(field: str) -> None:
     data = _hero_data()
     del data[field]
@@ -764,16 +702,21 @@ def test_missing_required_field_fails(field: str) -> None:
 
 
 def test_fields_with_defaults_may_be_left_out() -> None:
-    rule = _rule(ACTIONS["tag_swap"], scope=HeroScope(hero=KANO), condition=None)
+    rule = _rule(
+        LINES["remove_tag_concentrate"], scope=HeroScope(hero=KANO), condition=None
+    )
     data = _data(rule)
-    del data["name"], data["condition"], data["actions"][0]["concentrate"]
+    del data["name"], data["condition"]
+    del data["lines"][0]["replaces"], data["lines"][0]["target"]["concentrate"]
 
-    assert _load(data) == rule
+    loaded = _load(data)
+    assert loaded.lines[0].target == TagTarget(tag="kw:go-again")
+    assert loaded.lines[0].replaces is None
 
 
 def test_missing_pitch_fails() -> None:
     data = _hero_data()
-    del data["actions"][0]["key"]["pitch"]
+    del data["lines"][0]["target"]["key"]["pitch"]
     with pytest.raises(ValidationError, match="Field required"):
         _load(data)
 
@@ -781,22 +724,30 @@ def test_missing_pitch_fails() -> None:
 @pytest.mark.parametrize("pitch", [True, 1.0, "1", 5, -1, None])
 def test_bad_pitch_fails(pitch: object) -> None:
     data = _hero_data()
-    data["actions"][0]["key"]["pitch"] = pitch
+    data["lines"][0]["target"]["key"]["pitch"] = pitch
     with pytest.raises(ValidationError, match="pitch"):
         _load(data)
 
 
-@pytest.mark.parametrize("delta", [True, 1.0, "1", 0, None, 100])
-def test_bad_delta_fails(delta: object) -> None:
+@pytest.mark.parametrize("count", [True, 1.0, "1", 0, None, 100])
+def test_bad_count_fails(count: object) -> None:
     data = _hero_data()
-    data["actions"][0]["delta"] = delta
-    with pytest.raises(ValidationError, match="delta"):
+    data["lines"][0]["count"] = count
+    with pytest.raises(ValidationError, match="count"):
+        _load(data)
+
+
+@pytest.mark.parametrize("side", ["ADD", "swap", None, 1])
+def test_bad_side_fails(side: object) -> None:
+    data = _hero_data()
+    data["lines"][0]["side"] = side
+    with pytest.raises(ValidationError, match="side"):
         _load(data)
 
 
 def test_card_key_not_an_object_fails() -> None:
     data = _hero_data()
-    data["actions"][0]["key"] = ["Alpha", 1]
+    data["lines"][0]["target"]["key"] = ["Alpha", 1]
     with pytest.raises(ValidationError, match="key"):
         _load(data)
 
@@ -822,22 +773,30 @@ def test_general_rule_without_condition_fails_to_load() -> None:
 
 
 def test_core_cut_fails_to_load() -> None:
-    data = _data(_rule(ACTIONS["tag_swap"]))
-    data["actions"][0]["cut_tag"] = "Core"
-    with pytest.raises(ValidationError, match="can't be a cut tag"):
+    data = _data(_rule(LINES["remove_tag"]))
+    data["lines"][0]["target"]["tag"] = "Core"
+    with pytest.raises(ValidationError, match="can't be a removed tag"):
+        _load(data)
+
+
+def test_unpaired_replaces_fails_to_load() -> None:
+    data = _data(_rule(LINES["remove_weapon"], LINES["add_weapon"]))
+    data["lines"][1]["replaces"] = {"name": "Nobody", "pitch": 0}
+    with pytest.raises(ValidationError, match="no line removes it"):
         _load(data)
 
 
 def test_order_does_not_matter_on_load() -> None:
     rule = _rule(
-        ConcreteSwap.of({A_RED: 1, B_BLUE: 1}, {A_WHITE: 1}),
-        HandsChange(items=(BOW, QUIVER)),
+        LINES["remove_card"],
+        LINES["add_card"],
+        LINES["remove_weapon"],
+        LINES["add_weapon"],
         condition=Condition(opponent_tags=frozenset({"a", "b"})),
     )
     data = _data(rule)
     data["condition"]["opponent_tags"].reverse()
-    data["actions"][0]["outs"].reverse()
-    data["actions"][1]["items"].reverse()
+    data["lines"].reverse()
 
     assert _load(data) == rule
 
@@ -861,32 +820,33 @@ _rule_names = (
 
 
 @st.composite
-def _swaps(draw: st.DrawFn) -> ConcreteSwap:
-    keys = draw(st.lists(_keys, min_size=1, max_size=6, unique=True))
-    split = draw(st.integers(min_value=0, max_value=len(keys)))
-    outs = {key: draw(_counts) for key in keys[:split]}
-    ins = {key: draw(_counts) for key in keys[split:]}
-    return ConcreteSwap.of(outs, ins)
-
-
-_actions: st.SearchStrategy[Action] = st.one_of(
-    _swaps(),
-    st.builds(
-        TagSwap,
-        cut_tag=_tags.filter(lambda t: t.casefold() != CORE),
-        add_tag=_tags,
-        count=_counts,
-        concentrate=st.booleans(),
-    ),
-    st.builds(
-        AddCut,
-        key=_keys,
-        delta=st.integers(min_value=-MAX_COUNT, max_value=MAX_COUNT).filter(bool),
-    ),
-    st.builds(ZoneChange, zone=st.sampled_from(EquipZone), item=st.none() | _keys),
-    st.builds(HandsChange, items=st.lists(_keys, max_size=2).map(tuple)),
-    st.builds(ModularChange, item=_keys, wear=st.booleans(), count=_counts),
-)
+def _lines(draw: st.DrawFn) -> tuple[Line, ...]:
+    """Draw card lines (distinct cards, each on one side) and tag lines."""
+    keys = draw(st.lists(_keys, max_size=6, unique=True))
+    made = [
+        Line.card(draw(st.sampled_from(list(Side))), key, draw(_counts)) for key in keys
+    ]
+    removed = [line for line in made if line.side is Side.REMOVE]
+    # An added card may take the place of a removed one.
+    if removed:
+        made = [
+            Line.card(
+                Side.ADD,
+                line.key,
+                line.count,
+                replaces=draw(st.none() | st.sampled_from([r.key for r in removed])),
+            )
+            if line.side is Side.ADD and line.key is not None
+            else line
+            for line in made
+        ]
+    for tag in draw(st.lists(_tags, max_size=3, unique=True)):
+        side = draw(st.sampled_from(list(Side)))
+        if side is Side.REMOVE and tag.casefold() == CORE:
+            continue
+        concentrate = side is Side.REMOVE and draw(st.booleans())
+        made.append(Line.tag(side, tag, draw(_counts), concentrate=concentrate))
+    return tuple(made) or (Line.card(Side.ADD, A_RED, 1),)
 
 
 @st.composite
@@ -903,7 +863,7 @@ def _rules(draw: st.DrawFn) -> Rule:
         condition=None
         if hero
         else Condition(opponent_tags=tags, classes_talents=supertypes),
-        actions=tuple(draw(st.lists(_actions, min_size=1, max_size=4))),
+        lines=draw(_lines()),
         priority=draw(st.integers(min_value=MIN_PRIORITY, max_value=MAX_PRIORITY)),
     )
 

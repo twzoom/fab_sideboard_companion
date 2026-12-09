@@ -17,12 +17,7 @@ from fab_sideboard_companion.domain.enums import (
 from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
-from fab_sideboard_companion.domain.rules import (
-    GENERAL,
-    ConcreteSwap,
-    Condition,
-    Rule,
-)
+from fab_sideboard_companion.domain.rules import GENERAL, Condition, Rule
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.deck_resolution import (
     HERO_NOT_IN_DATA,
@@ -39,6 +34,9 @@ from tests.factories import (
     cc_legal_heroes,
     clean_card_db,
     clean_decklist,
+    cut,
+    deck_swap,
+    put,
 )
 
 if TYPE_CHECKING:
@@ -77,7 +75,10 @@ def deck_inputs(
         id="00000000-0000-4000-8000-0000000000a1",
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({"aggro"})),
-        actions=(ConcreteSwap.of({OUT: 1}, {IN: 1}),),
+        lines=(
+            cut(OUT),
+            put(IN),
+        ),
         priority=0,
     )
     return DeckInputs(
@@ -106,9 +107,7 @@ def test_pitch_warning_from_inputs(cards: CardDatabase) -> None:
     matchup = Matchup(hero=AURORA)
     inputs = deck_inputs(cards, matchup)
     # One red filler out, one blue card in.
-    blue = inputs.rules[0].replace(
-        actions=(ConcreteSwap.of({OUT: 1}, {SIDE_FILLERS[1]: 1}),)
-    )
+    blue = inputs.rules[0].replace(lines=(*deck_swap({OUT: 1}, {SIDE_FILLERS[1]: 1}),))
     inputs = replace(inputs, rules=(blue,))
     (warned,) = resolve_deck(inputs, cards, today=TODAY)
     assert [f.code for f in warned.open_flags] == [PITCH_SHIFT]

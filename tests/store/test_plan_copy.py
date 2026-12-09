@@ -10,7 +10,6 @@ from fab_sideboard_companion.domain.enums import Format, Pitch, PlanKind, TurnOr
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
-    AddCut,
     Condition,
     HeroScope,
     Rule,
@@ -19,6 +18,7 @@ from fab_sideboard_companion.domain.rules import (
 from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.plan_copy import copy_plan
+from tests.factories import cut, put
 
 if TYPE_CHECKING:
     from sqlmodel import Session
@@ -58,7 +58,7 @@ def general(rule_id: str, priority: int) -> Rule:
         name=f"General {priority}",
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({"aggro"})),
-        actions=(AddCut(key=BALL_LIGHTNING, delta=1),),
+        lines=(put(BALL_LIGHTNING),),
         priority=priority,
     )
 
@@ -87,7 +87,7 @@ def source_deck(session: Session, db: CardDatabase, fmt: Format = Format.CC) -> 
         Rule(
             id=RULE_IDS[2],
             scope=HeroScope(hero=KANO),
-            actions=(AddCut(key=SINGULARITY, delta=-1),),
+            lines=(cut(SINGULARITY),),
             priority=0,
         ),
     )
@@ -247,7 +247,7 @@ def test_copy_plan_copies_target_matchups(
     rule = Rule(
         id=RULE_IDS[0],
         scope=HeroScope(hero=target),
-        actions=(AddCut(key=SINGULARITY, delta=-1),),
+        lines=(cut(SINGULARITY),),
         priority=0,
     )
     plans.save_rule(session, source, rule)
@@ -256,4 +256,4 @@ def test_copy_plan_copies_target_matchups(
     copy_plan(session, source, fork)
     assert plans.list_matchups(session, fork) == [Matchup(hero=target, note="Block")]
     (copied,) = plans.list_hero_rules(session, fork, target)
-    assert copied.actions == rule.actions
+    assert copied.lines == rule.lines

@@ -8,11 +8,9 @@ from typing import TYPE_CHECKING, TypedDict, Unpack
 import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase
-from fab_sideboard_companion.domain import hero_slots
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import (
-    EquipZone,
     Format,
     HandUse,
     Pitch,
@@ -21,15 +19,10 @@ from fab_sideboard_companion.domain.enums import (
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
-    AddCut,
-    ConcreteSwap,
     Condition,
-    HandsChange,
     HeroScope,
-    ModularChange,
+    Line,
     Rule,
-    TagSwap,
-    ZoneChange,
 )
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.deck_resolution import DeckInputs, resolve_deck
@@ -37,6 +30,7 @@ from fab_sideboard_companion.engine.new_cards import new_card_matches
 from tests.factories import (
     FILLERS,
     FUTURE,
+    FUTURE_HEAD,
     LOADOUT_BLADE_A,
     LOADOUT_BLADE_B,
     LOADOUT_CHEST,
@@ -47,7 +41,12 @@ from tests.factories import (
     cc_legal_heroes,
     clean_card_db,
     clean_decklist,
+    cut,
+    deck_swap,
     make_card,
+    put,
+    swap_lines,
+    tag_swap,
 )
 
 if TYPE_CHECKING:
@@ -92,13 +91,13 @@ def db(card_db: CardDatabase) -> CardDatabase:
 
 
 def rule(
-    number: int, *actions: object, hero: CardKey | None = None, tag: str = "aggro"
+    number: int, *lines: Line, hero: CardKey | None = None, tag: str = "aggro"
 ) -> Rule:
     return Rule(
         id=f"00000000-0000-4000-8000-{number:012d}",
         scope=GENERAL if hero is None else HeroScope(hero=hero),
         condition=None if hero else Condition(opponent_tags=frozenset({tag})),
-        actions=actions,
+        lines=lines,
         priority=number,
     )
 
@@ -166,8 +165,8 @@ def matches(
     return new_card_matches(inputs, results, db, key, dismissed)
 
 
-def tag_swap(count: int = 1, add: str = "wall") -> TagSwap:
-    return TagSwap(cut_tag="slow", add_tag=add, count=count)
+def slow_swap(count: int = 1, add: str = "wall") -> tuple[Line, ...]:
+    return tag_swap("slow", add, count)
 
 
 # OTHER ranks above NEW (CardKey order), so a one-copy tag swap never picks NEW.
@@ -177,7 +176,7 @@ def ranked(add: str = "wall") -> DeckTags:
 
 
 def test_tag_swap_add_tag(db: CardDatabase) -> None:
-    (found,) = matches(db, NEW, [rule(1, tag_swap())], ranked())
+    (found,) = matches(db, NEW, [rule(1, *slow_swap())], ranked())
 
     assert found.plan.hero == BRAVO
     (reason,) = found.reasons
@@ -186,9 +185,9 @@ def test_tag_swap_add_tag(db: CardDatabase) -> None:
 
 
 def test_inferred_add_tag(db: CardDatabase) -> None:
-    swap = TagSwap(cut_tag="slow", add_tag="kw:dash", count=1)
+    swap = tag_swap("slow", "kw:dash", 1)
 
-    (found,) = matches(db, NEW, [rule(1, swap)], roles((CUT, "slow")))
+    (found,) = matches(db, NEW, [rule(1, *swap)], roles((CUT, "slow")))
 
     assert found.reasons[0].tags == ("kw:dash",)
 
@@ -196,75 +195,74 @@ def test_inferred_add_tag(db: CardDatabase) -> None:
 def test_cut_tag_ignored(db: CardDatabase) -> None:
     tags = roles((NEW, "slow"), (OTHER, "wall"), (CUT, "slow"))
 
-    assert matches(db, NEW, [rule(1, tag_swap())], tags) == ()
+    assert matches(db, NEW, [rule(1, *slow_swap())], tags) == ()
 
 
 def test_tag_swap_count(db: CardDatabase) -> None:
     tags = ranked()
 
-    (one,) = matches(db, NEW, [rule(1, tag_swap(1))], tags)
+    (one,) = matches(db, NEW, [rule(1, *slow_swap(1))], tags)
     # NEW joins below three other sideboard copies, so a swap of three never
     # picks it; it has two sideboard copies itself.
     others = roles((OTHER, "wall"), (FUTURE, "wall"), (UNDATED, "wall"), (CUT, "slow"))
     others = others.sync_rankings({key: frozenset() for key in decklist(db).card_keys})
     (capped,) = matches(
-        db, NEW, [rule(1, tag_swap(3))], others.add_role_tag(NEW, "wall")
+        db, NEW, [rule(1, *slow_swap(3))], others.add_role_tag(NEW, "wall")
     )
 
-    assert one.reasons[0].action == ConcreteSwap.of(ins={NEW: 1})
-    assert capped.reasons[0].action == ConcreteSwap.of(ins={NEW: 2})
+    assert one.reasons[0].lines == deck_swap(ins={NEW: 1})
+    assert capped.reasons[0].lines == deck_swap(ins={NEW: 2})
 
 
 @pytest.mark.parametrize(
-    "action",
-    [ConcreteSwap.of(outs={CUT: 3}, ins={TWIN: 3}), AddCut(key=TWIN, delta=3)],
+    "lines",
+    [deck_swap(outs={CUT: 3}, ins={TWIN: 3}), (put(TWIN, 3),)],
 )
-def test_role_twin(db: CardDatabase, action: object) -> None:
+def test_role_twin(db: CardDatabase, lines: tuple[Line, ...]) -> None:
     tags = roles((TWIN, "wall"), (NEW, "wall"))
 
-    (found,) = matches(db, NEW, [rule(1, action)], tags)
+    (found,) = matches(db, NEW, [rule(1, *lines)], tags)
 
     (reason,) = found.reasons
     assert (reason.twin, reason.tags) == (TWIN, ("wall",))
     # NEW has two sideboard copies.
-    assert reason.action == ConcreteSwap.of(ins={NEW: 2})
+    assert reason.lines == deck_swap(ins={NEW: 2})
 
 
 def test_inferred_twin_ignored(db: CardDatabase) -> None:
-    swap = ConcreteSwap.of(outs={CUT: 1}, ins={OTHER: 1})
+    swap = deck_swap(outs={CUT: 1}, ins={OTHER: 1})
 
-    assert matches(db, NEW, [rule(1, swap)], aggro()) == ()
+    assert matches(db, NEW, [rule(1, *swap)], aggro()) == ()
 
 
 def test_a_cut_card_is_no_twin(db: CardDatabase) -> None:
     tags = roles((TWIN, "wall"), (NEW, "wall"))
 
-    assert matches(db, NEW, [rule(1, AddCut(key=TWIN, delta=-1))], tags) == ()
+    assert matches(db, NEW, [rule(1, cut(TWIN))], tags) == ()
 
 
 def test_reason_order(db: CardDatabase) -> None:
     tags = ranked().add_role_tag(TWIN, "wall").add_role_tag(CUT, "wall")
-    later = rule(2, AddCut(key=TWIN, delta=1))
+    later = rule(2, put(TWIN))
     first = rule(
         1,
-        ConcreteSwap.of(ins={TWIN: 1, CUT: 2}),
-        AddCut(key=TWIN, delta=1),
+        *deck_swap(ins={TWIN: 1, CUT: 2}),
     )
-    own = rule(3, tag_swap(), hero=BRAVO)
+    own = rule(3, *slow_swap(), hero=BRAVO)
 
     (found,) = matches(db, NEW, [own, later, first], tags)
 
     assert [r.rule for r in found.reasons] == [first, later, own]
     low = min(CUT, TWIN)
     assert found.reasons[0].twin == low
-    assert found.reasons[0].action == ConcreteSwap.of(ins={NEW: 2 if low == CUT else 1})
+    assert found.reasons[0].lines == deck_swap(ins={NEW: 2 if low == CUT else 1})
 
 
 def test_excluded(db: CardDatabase) -> None:
     tags = ranked().add_role_tag(TWIN, "wall")
     tags = aggro(BRAVO, DORI, GRAVY, tags=tags)
-    general = rule(1, AddCut(key=TWIN, delta=1))
-    naming = rule(2, AddCut(key=NEW, delta=-1), hero=GRAVY)
+    general = rule(1, put(TWIN))
+    naming = rule(2, cut(NEW), hero=GRAVY)
     matchups = (
         Matchup(hero=BRAVO, archived=True),
         Matchup(hero=DORI, disabled_rule_ids=frozenset({general.id})),
@@ -277,8 +275,8 @@ def test_excluded(db: CardDatabase) -> None:
 
 def test_dismissed_and_held(db: CardDatabase) -> None:
     tags = aggro(BRAVO, DORI, tags=ranked().add_role_tag(TWIN, "wall"))
-    general = rule(1, AddCut(key=TWIN, delta=1))
-    brings = rule(2, ConcreteSwap.of(outs={CUT: 1}, ins={NEW: 1}), tag="go")
+    general = rule(1, put(TWIN))
+    brings = rule(2, *deck_swap(outs={CUT: 1}, ins={NEW: 1}), tag="go")
     tags = tags.add_opponent_tag(DORI, "go")
 
     assert matches(db, NEW, [general, brings], tags, dismissed=(PlanKey(BRAVO),)) == ()
@@ -287,140 +285,86 @@ def test_dismissed_and_held(db: CardDatabase) -> None:
 def test_a_card_outside_the_sideboard_matches_nothing(db: CardDatabase) -> None:
     tags = roles((TWIN, "wall"), (CUT, "wall"))
 
-    assert matches(db, CUT, [rule(1, AddCut(key=TWIN, delta=1))], tags) == ()
+    assert matches(db, CUT, [rule(1, put(TWIN))], tags) == ()
 
 
 def test_gone_hero_skipped(db: CardDatabase) -> None:
     tags = aggro(BRAVO, GONE, tags=ranked().add_role_tag(TWIN, "wall"))
     matchups = (Matchup(hero=GONE), Matchup(hero=BRAVO))
 
-    found = matches(
-        db, NEW, [rule(1, AddCut(key=TWIN, delta=1))], tags, matchups=matchups
-    )
+    found = matches(db, NEW, [rule(1, put(TWIN))], tags, matchups=matchups)
 
     assert [m.plan.hero for m in found] == [BRAVO]
 
 
+FUTURE_TWIN = swap_lines(LOADOUT_HEAD, FUTURE_HEAD)
+"""A rule that wears a head piece the new head piece shares a role with."""
+
+
 def test_equipment_zone(db: CardDatabase) -> None:
-    tags = roles((SPARE_HEAD, "wall"), (LOADOUT_HEAD, "wall"))
-    # The rule empties nothing new: LOADOUT_HEAD is already worn.
-    zone = ZoneChange(zone=EquipZone.HEAD, item=LOADOUT_HEAD)
+    tags = roles((SPARE_HEAD, "wall"), (FUTURE_HEAD, "wall"))
 
-    (found,) = matches(db, SPARE_HEAD, [rule(1, zone)], tags)
+    (found,) = matches(db, SPARE_HEAD, [rule(1, *FUTURE_TWIN)], tags)
 
-    assert found.reasons[0].action == ZoneChange(zone=EquipZone.HEAD, item=SPARE_HEAD)
+    assert found.reasons[0].lines == swap_lines(LOADOUT_HEAD, SPARE_HEAD)
+    assert found.reasons[0].twin == FUTURE_HEAD
 
 
 def test_pitchless_equipment(db: CardDatabase) -> None:
     assert SPARE_HEAD.pitch is Pitch.WHITE
-    tags = roles((SPARE_HEAD, "wall"), (LOADOUT_HEAD, "wall"))
-    zone = ZoneChange(zone=EquipZone.HEAD, item=LOADOUT_HEAD)
+    tags = roles((SPARE_HEAD, "wall"), (FUTURE_HEAD, "wall"))
 
-    assert matches(db, SPARE_HEAD, [rule(1, zone)], tags)
-
-
-def test_equipment_wrong_zone(db: CardDatabase) -> None:
-    tags = roles((SPARE_HEAD, "wall"), (LOADOUT_CHEST, "wall"))
-    chest = ZoneChange(zone=EquipZone.CHEST, item=LOADOUT_CHEST)
-    swap = tag_swap()
-
-    assert matches(db, SPARE_HEAD, [rule(1, chest), rule(2, swap)], tags) == ()
+    assert matches(db, SPARE_HEAD, [rule(1, *FUTURE_TWIN)], tags)
 
 
-def test_equipment_hands(db: CardDatabase) -> None:
-    tags = roles((SPARE_BLADE, "wall"), (LOADOUT_BLADE_A, "wall"))
-    hands = HandsChange(items=(LOADOUT_BLADE_A, LOADOUT_BLADE_B))
+def test_equipment_that_cannot_take_the_place(db: CardDatabase) -> None:
+    tags = roles((SPARE_HEAD, "wall"), (SPARE_BLADE, "wall"))
+    blade = swap_lines(LOADOUT_BLADE_A, SPARE_BLADE)
 
-    (found,) = matches(
-        db, SPARE_BLADE, [rule(1, hands)], tags, decklist=decklist(db, blade=1)
-    )
-
-    assert found.reasons[0].action == HandsChange(items=(SPARE_BLADE, LOADOUT_BLADE_B))
+    # A head piece can't take a weapon's place; a tag line names no item.
+    assert matches(db, SPARE_HEAD, [rule(1, *blade), rule(2, *slow_swap())], tags) == ()
 
 
-def test_hands_fallback(db: CardDatabase) -> None:
-    tags = roles((GREAT_BLADE, "wall"), (LOADOUT_BLADE_A, "wall"))
-    hands = HandsChange(items=(LOADOUT_BLADE_A, LOADOUT_BLADE_B))
+def test_equipment_weapon(db: CardDatabase) -> None:
+    tags = roles((SPARE_BLADE, "wall"), (GREAT_BLADE, "wall"))
+    great = swap_lines(LOADOUT_BLADE_B, GREAT_BLADE)
 
     (found,) = matches(
-        db, GREAT_BLADE, [rule(1, hands)], tags, decklist=decklist(db, great=1)
+        db, SPARE_BLADE, [rule(1, *great)], tags, decklist=decklist(db, blade=1)
     )
 
-    assert found.reasons[0].action == HandsChange(items=(GREAT_BLADE,))
+    assert found.reasons[0].lines == swap_lines(LOADOUT_BLADE_B, SPARE_BLADE)
 
 
-def test_hands_held_twice(db: CardDatabase) -> None:
-    tags = roles((SPARE_BLADE, "wall"), (LOADOUT_BLADE_A, "wall"))
-    hands = HandsChange(items=(LOADOUT_BLADE_A, LOADOUT_BLADE_A))
+def test_equipment_count_is_capped_by_the_copies(db: CardDatabase) -> None:
+    tags = roles((SPARE_BLADE, "wall"), (GREAT_BLADE, "wall"))
+    two = swap_lines(LOADOUT_BLADE_B, GREAT_BLADE, 2)
 
     (found,) = matches(
-        db, SPARE_BLADE, [rule(1, hands)], tags, decklist=decklist(db, blade=1)
+        db, SPARE_BLADE, [rule(1, *two)], tags, decklist=decklist(db, blade=1)
     )
 
-    assert found.reasons[0].action == HandsChange(items=(SPARE_BLADE, LOADOUT_BLADE_A))
+    assert found.reasons[0].lines == swap_lines(LOADOUT_BLADE_B, SPARE_BLADE, 1)
 
 
 def test_equipment_modular(db: CardDatabase) -> None:
     tags = roles((PLATE, "wall"), (WORN_PLATE, "wall"))
-    wear = ModularChange(item=WORN_PLATE, wear=True, count=2)
-    remove = ModularChange(item=WORN_PLATE, wear=False, count=1)
+    wear = swap_lines(LOADOUT_CHEST, WORN_PLATE)
 
     (found,) = matches(
-        db,
-        PLATE,
-        [rule(1, remove), rule(2, wear)],
-        tags,
-        decklist=decklist(db, plate=1),
+        db, PLATE, [rule(1, *wear)], tags, decklist=decklist(db, plate=1)
     )
 
     (reason,) = found.reasons
-    assert reason.action == ModularChange(item=PLATE, wear=True, count=1)
-
-
-@pytest.mark.parametrize("second", [CardKey("Gone Blade"), LOADOUT_CHEST, SPARE_BLADE])
-def test_hands_the_decklist_cannot_supply(db: CardDatabase, second: CardKey) -> None:
-    # A card gone from the data, one that is no weapon, and the new item itself
-    # (one copy): the replaced setup is out, the new item alone remains.
-    tags = roles((SPARE_BLADE, "wall"), (LOADOUT_BLADE_A, "wall"))
-    hands = HandsChange(items=(LOADOUT_BLADE_A, second))
-    # The hero's own hands rule keeps the general one from wearing anything.
-    own = rule(2, HandsChange(items=(LOADOUT_BLADE_B,)), hero=BRAVO)
-
-    (found,) = matches(
-        db, SPARE_BLADE, [rule(1, hands), own], tags, decklist=decklist(db, blade=1)
-    )
-
-    assert found.reasons[0].action == HandsChange(items=(SPARE_BLADE,))
-
-
-def test_hands_nothing_fits(db: CardDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
-    full = decklist(db, blade=1)
-    monkeypatch.setattr(
-        hero_slots,
-        "HERO_SLOT_EXCEPTIONS",
-        {full.hero.name: hero_slots.SlotRules(weapons_allowed=False)},
-    )
-    # No weapon in the default loadout, which this hero could not hold either.
-    unarmed = DeckList(
-        full.hero,
-        db,
-        main=full.main,
-        side_cards=full.side_cards,
-        side_equipment=full.side_equipment,
-    )
-    tags = roles((SPARE_BLADE, "wall"), (LOADOUT_BLADE_A, "wall"))
-    hands = HandsChange(items=(LOADOUT_BLADE_A,))
-
-    assert matches(db, SPARE_BLADE, [rule(1, hands)], tags, decklist=unarmed) == ()
+    assert reason.lines == swap_lines(LOADOUT_CHEST, PLATE)
 
 
 def test_a_loadout_holding_the_item_is_not_suggested(db: CardDatabase) -> None:
-    # General rules: the hero-rule exclusion does not mask the held check.
-    tags = roles((SPARE_HEAD, "wall"), (LOADOUT_HEAD, "wall"))
-    worn = ZoneChange(zone=EquipZone.HEAD, item=SPARE_HEAD)
-    twin = ZoneChange(zone=EquipZone.HEAD, item=LOADOUT_HEAD)
+    # A general rule: the hero-rule exclusion does not mask the held check.
+    tags = roles((SPARE_HEAD, "wall"), (FUTURE_HEAD, "wall"))
+    worn = swap_lines(LOADOUT_HEAD, SPARE_HEAD)
 
-    assert matches(db, SPARE_HEAD, [rule(1, twin), rule(2, worn)], tags) == ()
+    assert matches(db, SPARE_HEAD, [rule(1, *worn), rule(2, *FUTURE_TWIN)], tags) == ()
 
 
 def test_spare_equipment_is_in_the_sideboard(db: CardDatabase) -> None:
@@ -434,19 +378,18 @@ def test_spare_equipment_is_in_the_sideboard(db: CardDatabase) -> None:
         side_cards=clean.side_cards,
         default_loadout=clean.default_loadout + Counter([SPARE_HEAD]),
     )
-    tags = roles((SPARE_HEAD, "wall"), (LOADOUT_HEAD, "wall"))
-    twin = ZoneChange(zone=EquipZone.HEAD, item=LOADOUT_HEAD)
+    tags = roles((SPARE_HEAD, "wall"), (FUTURE_HEAD, "wall"))
 
     (found,) = matches(
         db,
         SPARE_HEAD,
-        [rule(1, twin)],
+        [rule(1, *FUTURE_TWIN)],
         tags,
         decklist=spare,
         loadout_choice=clean.default_loadout,
     )
 
-    assert found.reasons[0].action == ZoneChange(zone=EquipZone.HEAD, item=SPARE_HEAD)
+    assert found.reasons[0].lines == swap_lines(LOADOUT_HEAD, SPARE_HEAD)
 
 
 PLAIN_BRAVO = Matchup(hero=BRAVO)
@@ -455,7 +398,7 @@ FIRST_BRAVO = Matchup(hero=BRAVO, kind=PlanKind.FIRST)
 
 def test_plans_are_matched_and_dismissed_one_by_one(db: CardDatabase) -> None:
     both = (PLAIN_BRAVO, FIRST_BRAVO)
-    rules = [rule(1, tag_swap())]
+    rules = [rule(1, *slow_swap())]
     found = matches(db, NEW, rules, ranked(), matchups=both)
     assert [m.plan for m in found] == [PLAIN_BRAVO.key, FIRST_BRAVO.key]
     (left,) = matches(
@@ -470,12 +413,12 @@ def test_plans_rule_off_here_and_on_elsewhere_does_not_suppress(
     own = Rule(
         id="00000000-0000-4000-8000-000000000077",
         scope=HeroScope(hero=BRAVO),
-        actions=(ConcreteSwap.of(ins={NEW: 1}),),
+        lines=(put(NEW),),
         priority=0,
     )
     plain = PLAIN_BRAVO.replace(disabled_rule_ids=frozenset({own.id}))
     found = matches(
-        db, NEW, [rule(1, tag_swap()), own], ranked(), matchups=(plain, FIRST_BRAVO)
+        db, NEW, [rule(1, *slow_swap()), own], ranked(), matchups=(plain, FIRST_BRAVO)
     )
     assert [m.plan for m in found] == [plain.key]
 
@@ -484,7 +427,7 @@ def test_target_matchup_is_suggested(db: CardDatabase) -> None:
     target = CardKey("@tag:aggro")
 
     (found,) = matches(
-        db, NEW, [rule(1, tag_swap())], ranked(), matchups=(Matchup(hero=target),)
+        db, NEW, [rule(1, *slow_swap())], ranked(), matchups=(Matchup(hero=target),)
     )
 
     assert found.plan.hero == target

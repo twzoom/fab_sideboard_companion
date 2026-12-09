@@ -10,11 +10,12 @@ are compared with ``cards.names.loose_name``. Questions and answers are keyed
 by the matchup's index in the PDF; names are only labels.
 
 ``draft_matchup`` turns one resolved matchup (``ImportedDeck.matchups``)
-into a hero-agnostic draft: one concrete swap for the deck-card lines and
-loadout actions for the equipment and weapon lines. Those lines change the
-matchup's equipment pool (the main equipment plus adds minus cuts), not what
-is worn: the pool's loadout is derived as the default loadout is, and only
-its differences from the default loadout become actions.
+into a hero-agnostic draft: deck-card lines and equipment swaps for the
+equipment and weapon lines. Those lines change the matchup's equipment pool
+(the main equipment plus adds minus cuts), not what is worn: the pool's
+loadout is derived as the default loadout is, and only its differences from
+the default loadout become swaps; a difference with no swap partner is left
+out with a warning (equipment only ever swaps).
 """
 
 import re
@@ -34,6 +35,7 @@ from fab_sideboard_companion.domain.loadout import (
     derive_default,
     maximal_selections,
 )
+from fab_sideboard_companion.domain.loadout_pairs import pair_loadouts
 from fab_sideboard_companion.domain.matchup import (
     MAX_VARIANT_NAME_LENGTH,
     Matchup,
@@ -42,12 +44,10 @@ from fab_sideboard_companion.domain.matchup import (
 )
 from fab_sideboard_companion.domain.rules import (
     MAX_NAME_LENGTH,
-    ConcreteSwap,
-    HandsChange,
     HeroScope,
-    ModularChange,
+    Line,
     Rule,
-    ZoneChange,
+    Side,
 )
 from fab_sideboard_companion.domain.tags import TURN_ORDER_TAGS
 from fab_sideboard_companion.domain.targets import Target, TargetKind
@@ -63,7 +63,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.enums import TurnOrder
     from fab_sideboard_companion.domain.hero_names import HeroNicknames
     from fab_sideboard_companion.domain.loadout import Loadout, LoadoutChoice
-    from fab_sideboard_companion.domain.rules import Action
     from fab_sideboard_companion.importers.fabrary.pdf import (
         FabraryMatchup,
         MatchupChange,
@@ -554,8 +553,8 @@ def rule_name(name: str) -> str | None:
 class MatchupDraft:
     """One Fabrary matchup as a hero-agnostic rule and matchup settings.
 
-    ``actions`` are ``[swap?, zone changes in zone order, hands change?,
-    modular changes by key]``; empty when the matchup changes nothing.
+    ``lines`` are the deck-card lines (cuts, then adds) and the equipment swaps;
+    empty when the matchup changes nothing.
     ``turn_order`` is ``None`` for "No preference". ``note`` is the
     matchup's note.
     ``warnings`` are the lines imported with changes (owner decision), stored
@@ -564,21 +563,21 @@ class MatchupDraft:
     """
 
     name: str
-    actions: tuple[Action, ...]
+    lines: tuple[Line, ...]
     turn_order: TurnOrder | None
     note: str
     fat_deck: bool
     warnings: tuple[str, ...] = ()
 
     def rule(self, hero: CardKey, rule_id: str) -> Rule | None:
-        """Return the hero-specific rule (priority 0), ``None`` without actions."""
-        if not self.actions:
+        """Return the hero-specific rule (priority 0), ``None`` without lines."""
+        if not self.lines:
             return None
         return Rule(
             id=rule_id,
             name=rule_name(self.name),
             scope=HeroScope(hero=hero),
-            actions=self.actions,
+            lines=self.lines,
             priority=0,
         )
 
@@ -686,10 +685,12 @@ def _fit(
     return fitted
 
 
-def _swap(deltas: Counter[CardKey]) -> ConcreteSwap | None:
-    outs = {key: -delta for key, delta in sorted(deltas.items()) if delta < 0}
-    ins = {key: delta for key, delta in sorted(deltas.items()) if delta > 0}
-    return ConcreteSwap.of(outs, ins) if outs or ins else None
+def _deck_lines(deltas: Counter[CardKey]) -> list[Line]:
+    """Return the deck-card lines of the net ``deltas``: cuts, then adds."""
+    items = sorted(deltas.items())
+    cuts = [Line.card(Side.REMOVE, key, -delta) for key, delta in items if delta < 0]
+    adds = [Line.card(Side.ADD, key, delta) for key, delta in items if delta > 0]
+    return cuts + adds
 
 
 def _pool(deltas: Counter[CardKey], decklist: DeckList) -> Counter[CardKey]:
@@ -880,32 +881,21 @@ def _answered(
     raise ValueError(msg)
 
 
-def _loadout_actions(new: Loadout, default: Loadout) -> list[Action]:
-    """Return the actions turning ``default`` into ``new``.
+def _loadout_lines(
+    new: Loadout, default: Loadout, cards: CardDatabase, warnings: list[str]
+) -> list[Line]:
+    """Return the swap lines turning ``default`` into ``new``.
 
-    Order: modular removals, zone changes in zone order, the
-    hands, modular wears. Removing first keeps a zone change from pushing out
-    a modular item that a later removal would then not find.
+    Equipment and weapons only swap (``domain.loadout_pairs``): an item with no
+    partner (a slot filled or emptied, a hands setup of another size) is left
+    out, each named in ``warnings``.
     """
-    worn, before = Counter(new.modular), Counter(default.modular)
-    actions: list[Action] = [
-        ModularChange(item=key, wear=False, count=before[key] - worn[key])
-        for key in sorted(before)
-        if worn[key] < before[key]
-    ]
-    actions.extend(
-        ZoneChange(zone=zone, item=new.zone(zone))
-        for zone in EquipZone
-        if new.zone(zone) != default.zone(zone)
+    paired = pair_loadouts(default, new, cards)
+    warnings.extend(
+        f"{key}: the loadout change has no item to swap it with; left out"
+        for key in paired.unpaired
     )
-    if new.hands != default.hands:
-        actions.append(HandsChange(items=new.hands))
-    actions.extend(
-        ModularChange(item=key, wear=True, count=worn[key])
-        for key in sorted(worn)
-        if worn[key] > before[key]
-    )
-    return actions
+    return list(paired.lines)
 
 
 def draft_matchup(
@@ -915,7 +905,7 @@ def draft_matchup(
 ) -> MatchupDraft | LoadoutQuestion:
     """Turn one resolved Fabrary matchup into a rule draft, or ask for its loadout.
 
-    Deck-card lines form one ``ConcreteSwap`` (cuts out, adds in; the counts
+    Deck-card lines are plain lines (cuts out, adds in; the counts
     may differ). Equipment and weapon lines change the pool (main equipment
     plus adds minus cuts), and its loadout starts from ``deck.default`` (the
     deck's derived default, saved choice applied): a slot keeps the default's
@@ -924,8 +914,8 @@ def draft_matchup(
     stays empty unless an item was added for it; the hands follow the same
     rule as one set (owner decision). Two equal
     candidates give a ``LoadoutQuestion``. Only differences from the default
-    become loadout actions; a zone left empty gets ``ZoneChange(item=None)``.
-    A matchup without equipment lines has no loadout actions.
+    become swaps (``_loadout_lines``); one with no partner is left out with a
+    warning. A matchup without equipment lines has no swaps.
     Over 60 cards in CC marks a fat deck; nothing is fat in SAGE.
 
     A matchup that no longer fits the deck imports as far as it can (owner
@@ -953,9 +943,7 @@ def draft_matchup(
         pool_deltas, decklist.default_loadout, decklist.side_equipment, keys, warnings
     )
     pool = _pool(pool_deltas, decklist)
-    actions: list[Action] = []
-    if (swap := _swap(deck_deltas)) is not None:
-        actions.append(swap)
+    lines = _deck_lines(deck_deltas)
     if pool_deltas:
         hero = deck.decklist.hero
         if choice is not None:
@@ -965,12 +953,12 @@ def draft_matchup(
             if isinstance(found, LoadoutQuestion):
                 return replace(found, name=matchup.name)
             loadout = found
-        actions.extend(_loadout_actions(loadout, default))
+        lines.extend(_loadout_lines(loadout, default, cards, warnings))
     rules = rules_for(deck.fmt)
     fat = rules.allows_fat_deck and matchup.deck_size > rules.min_match_deck
     return MatchupDraft(
         name=matchup.name,
-        actions=tuple(actions),
+        lines=tuple(lines),
         turn_order=matchup.turn_order.preference,
         note=matchup.note,
         fat_deck=fat,

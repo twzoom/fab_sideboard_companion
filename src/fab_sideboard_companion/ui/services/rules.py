@@ -153,7 +153,7 @@ def save_rule(
         deck = repo.get_deck(session, deck_id)
         if rule_id is None:
             built = rule_views.build_rule(
-                draft, rule_id=new_rule_id(), priority=0, hero=key
+                draft, rule_id=new_rule_id(), priority=0, cards=_cards(), hero=key
             )
             if isinstance(built, tuple):
                 return built
@@ -168,7 +168,7 @@ def save_rule(
                     return ("Hero-specific rules are edited on the matchup page.",)
                 return ("This rule belongs to another scope.",)
             built = rule_views.build_rule(
-                draft, rule_id=old.id, priority=old.priority, hero=key
+                draft, rule_id=old.id, priority=old.priority, cards=_cards(), hero=key
             )
             if isinstance(built, tuple):
                 return built

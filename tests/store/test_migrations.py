@@ -1247,3 +1247,33 @@ def test_0017_keeps_versions_and_drops_the_log(tmp_path: Path) -> None:
     assert _count(target, "changelogrow") == 0
     assert "imported_at" in _columns(target, "deckversion")
     db.dispose_engines()
+
+
+def test_0019_drops_rules(tmp_path: Path) -> None:
+    target = tmp_path / "lines.db"
+    _matchups_at_0008(target)
+    config = db.alembic_config(target)
+    command.upgrade(config, "0018")
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute(
+            "INSERT INTO rulerow (id, deck_id, rule_json) VALUES ('s', 1, '{}')"
+        )
+        connection.execute(
+            "INSERT INTO pairackrow (deck_id, first_rule_id, second_rule_id)"
+            " VALUES (1, 'r', 's')"
+        )
+        connection.execute(
+            "INSERT INTO pendingfixrow (deck_id, rule_id, card_name, card_pitch,"
+            " fix) VALUES (1, 'r', 'A', 1, 'drop')"
+        )
+        connection.commit()
+    tables = ("rulerow", "disabledrulerow", "pairackrow", "pendingfixrow")
+    assert [_count(target, table) for table in tables] == [2, 1, 1, 1]
+    command.upgrade(config, "0019")
+    assert [_count(target, table) for table in tables] == [0, 0, 0, 0]
+    assert _count(target, "matchuprow") > 0
+    assert _count(target, "ackfingerprintrow") == 1  # stale, inert
+    db.dispose_engines()
+    command.downgrade(config, "0018")
+    assert [_count(target, table) for table in tables] == [0, 0, 0, 0]
+    db.dispose_engines()

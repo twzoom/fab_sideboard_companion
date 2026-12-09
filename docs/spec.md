@@ -111,7 +111,7 @@ decklist every time. Nothing stored points at a specific deck version, so nothin
 | Card                   | Identified by name and pitch, or by name alone for cards without pitch; cost, power, defense, types, keywords, class/talent, Legendary, equipment zone or hand use, legality per format                                                                                                   | From the pinned card database, never edited by hand                                                                                                                                                                                                                                                                                                            |
 | Card tag               | Inferred tags and your role tags, including the `core` lock. Every tag keeps a ranked list of its cards                                                                                                                                                                                   | Per deck. New cards join the bottom of a ranking (several at once in alphabetical order)                                                                                                                                                                                                                                                                       |
 | Opponent hero          | Hero and legality per format (from the card database), plus your tags (e.g. "arcane-heavy", "Go first")                                                                                                                                                                                   | Tags are per deck: which traits matter depends on the deck you're playing, and they change over time                                                                                                                                                                                                                                                           |
-| Rule                   | Optional short name, condition, actions, scope (general or one hero), priority within its scope, per-matchup on/off                                                                                                                                                                       | Per deck. Lists and flags show the name when set, else a summary of the actions. A hero's rules are shared by its plans, each switching them on or off                                                                                                                                                                                                         |
+| Rule                   | Optional short name, condition, lines, scope (general or one hero), priority within its scope, per-matchup on/off                                                                                                                                                                       | Per deck. Lists and flags show the name when set, else a summary of the lines. A hero's rules are shared by its plans, each switching them on or off                                                                                                                                                                                                         |
 | Matchup                | One plan against one opponent (a hero, or a class, talent or opponent tag) for one deck: plan kind (plain, going first, going second or a named variant), its rules, turn order, notes, fat-deck marker, acknowledged warnings (stacking ones per deck), status                                                                   | Exists only once created (see Matchup lifecycle). A hero can have several (see Several plans per hero)                                                                                                                                                                                                                                                         |
 | Resolved configuration | The computed match deck and loadout for one matchup, plus flags                                                                                                                                                                                                                           | Regenerated on demand, never the source of truth                                                                                                                                                                                                                                                                                                               |
 
@@ -273,12 +273,13 @@ this page shows.
 
 **Matchup import from Fabrary (decklist registration pdf)**
 
-* Each Fabrary matchup's added and removed cards become concrete swap rules; equipment and weapon lines change the
+* Each Fabrary matchup's added and removed cards become the lines of one hero rule; equipment and weapon lines change the
   matchup's equipment pool (main equipment plus or minus those lines), not what is worn: the matchup wears that pool's
-  loadout, derived like the default loadout, and only differences from the default loadout become loadout changes. Where
+  loadout, derived like the default loadout, and only differences from the default loadout become lines, and only as
+  swaps (an item that has no partner to swap with is left out, with a warning on the matchup). Where
   the pool holds several items for one slot, the item the matchup added is worn first; otherwise the default loadout's
   choice if it is still in the pool; if that still leaves a choice, you are asked once per matchup. A zone is left empty
-  only when no pool item fits it.
+  only when no pool item fits it; a rule never empties or fills a slot.
 * **Automatic and waiting.** A matchup whose name maps to a plan (and has no open equipment question) is created
   at once. Every other one (an unclear name, several candidates, a name two names reach, an equipment question, or a
   matchup that can't be read) is stored with the deck and listed in **Needs your input** at the top of the Matchups
@@ -320,7 +321,7 @@ this page shows.
   good: there is no undo) and every name that maps to a plan the deck already has; it never overwrites a matchup.
   A matchup you deleted after its import returns with the next sync whose PDF has its name.
 * Rule suggestions run after the import, so repeated patterns can become general rules. When there are any, the deck
-  page says so and offers to review them; imported plans stay as concrete swaps until you apply one.
+  page says so and offers to review them; imported plans stay as hero rules until you apply one.
 
 **Import target (forked or copied decks).** The Import Deck page decides where an import goes; the open deck never does.
 
@@ -411,18 +412,26 @@ strategic ones are yours.
 A matchup's configuration is the default configuration (main deck plus default loadout) with general rules applied in
 your priority order, then hero-specific rules, then validation. The same inputs always produce the same output.
 
-**Rule types**
+**Rule lines**
 
-| Type           | Example                                                                                                                                                                           | Effect on match-deck size                                                                                                                                                             |
-|----------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Concrete swap  | "−2 Card A, +2 Card B"                                                                                                                                                            | Unchanged unless the in and out counts differ                                                                                                                                         |
-| Tag swap       | "−2 tagged slow, +2 tagged anti-aggro"                                                                                                                                            | Unchanged: one count for both sides. The cut tag can't be `core` (in any letter case). Both sides may use the same tag ("−2 slow, +2 slow" swaps match-deck cards for sideboard ones) |
-| Add or cut     | "+1 Card A" or "−1 Card A"                                                                                                                                                        | Changes by exactly its count. Used for count changes, fat decks, and Ignore choices in a sync review                                                                                  |
-| Loadout change | "Equipment X in chest", "no head piece", "hands: Weapon Y" (the full hands setup: up to two items, or none), "wear N modular Z" / "remove N modular Z" (worn copies count)        | None: equipment and weapons aren't deck cards                                                                                                                                         |
+A rule is a list of lines. Each line adds or removes a count of one target: a card (name and pitch) or "cards tagged
+X". Examples: "−2 Card A, +2 Card B", "−2 tagged slow, +2 tagged anti-aggro", "+1 Card A". The match-deck size changes
+by the added counts minus the removed ones. Lines are kept in one order: removes first, then adds, each by target; the
+order you typed them in is not kept. Rules:
 
-What the Fabrary matchup import creates: concrete swaps, plus loadout changes for equipment and weapon lines.
+* A card is on one side of a rule once, and never on both sides. A tag may be on both ("−2 slow, +2 slow" swaps
+  match-deck cards for sideboard ones). A removed tag can't be `core` (in any letter case); adding `core` is fine.
+* **Equipment and weapons** go in and out only as swaps. Every added equipment or weapon line names the removed line
+  whose place it takes, and every removed one is replaced in full. Pairing is same kind only (equipment with equipment
+  of the same zone, a weapon with a weapon, an off-hand or quiver with one); a modular item may also swap with any
+  equipment piece whose slot it could fill, and the reverse. Filling an empty slot, emptying one, wearing a spare
+  modular item or changing the size of a hands setup are not rules; so a rule that would need one can't be saved, and
+  the Fabrary import leaves such a part out with a warning.
+* Tag lines pick deck cards only. A rule may mix tag lines with equipment swaps; protection (below) works per line.
 
-A loadout change that fills a zone a worn modular item sits in always applies: the modular item moves to another free
+What the Fabrary matchup import creates: card lines and equipment swaps in one hero rule.
+
+An equipment swap that takes a zone a worn modular item sits in always applies: the modular item moves to another free
 zone, or drops out of the loadout with a Warning when none is free. A protected modular item does not protect the zone
 it sits in (owner decision 2026-11-20).
 
@@ -440,18 +449,20 @@ it sits in (owner decision 2026-11-20).
 **Resolution order**
 
 1. Start from the default configuration.
-2. Collect the protected set: `core` cards; every card, equipment zone, hand slot and modular item named by a
-   hero-specific concrete rule or loadout change; and the ranked list of any tag a hero-specific tag rule uses, by side:
-   a tag it cuts from is protected only from general cuts, and a tag it adds from only from general adds.
-3. Apply general rules in priority order. Actions on protected cards or slots are skipped with an info flag naming the
-   rule, so a general rule never quietly does nothing. Tag picks choose only unprotected cards.
-4. Apply hero-specific rules in priority order. A concrete cut of a `core` card is skipped with a warning; adding copies
-   of a core card is allowed.
+2. Collect the protected set: `core` cards; every card named by a hero-specific rule's card lines, where a
+   named equipment piece also protects its zone, a weapon the hands and a modular item itself; and the ranked list of any tag a
+   hero-specific rule's tag lines use, by side: a tag it removes from is protected only from general removes, and a tag
+   it adds from only from general adds.
+3. Apply general rules in priority order. A general rule whose deck lines name a protected card is skipped whole, with
+   an info flag naming the rule, so it never quietly does nothing or half of its job; an equipment swap on a protected
+   item is skipped as a pair. Tag picks choose only unprotected cards.
+4. Apply hero-specific rules in priority order. A hero rule that removes a `core` card has its deck lines skipped with
+   a warning; adding copies of a core card is allowed.
 5. Validate and attach flags.
 
-Every action is checked before it's applied, so nothing is ever undone later in the pass.
+Every line is checked before it's applied, so nothing is ever undone later in the pass.
 
-**How tag swaps pick cards**
+**How tag lines pick cards**
 
 * Every tag, inferred or role, has a ranked card list you can reorder. New cards join at the bottom, several at once in
   alphabetical order; a card that leaves and returns counts as new.
@@ -505,7 +516,7 @@ with fixes.
 **Breaks: rules that no longer resolve**
 
 A rule breaks when a card it names is cut from the decklist, is not legal or banned in the deck's format, or the rule
-asks for more copies than the decklist holds in all zones together (a move between zones is no break; tag swaps name
+asks for more copies than the decklist holds in all zones together (a move between zones is no break; tag lines name
 no card). The review lists only the rules this sync newly breaks: a rule already broken before it is not listed, even
 when it gets worse. A broken rule alone never opens a review; its matchups keep their error flags.
 
@@ -515,12 +526,12 @@ when it gets worse. A broken rule alone never opens a review; its matchups keep 
 | Copy count reduced                | Rules asking for more copies than exist      | Clamp; fill the gap with the best card; drop     |
 | Card illegal in a new format      | The card is illegal in the deck and in rules | Two best replacements; drop the rule             |
 
-* **Clamp** asks only for the copies left. Both sides of a swap shrink together; when the other side has several
-  different cards, only the short card is lowered.
+* **Clamp** asks only for the copies left. Both sides of an equipment swap shrink together, so it stays balanced; for
+  deck lines only the short card's line is lowered.
 * **Replacements** rank by shared role tags, then shared card keywords, then same pitch (white included), then same
-  card type. A card brought in is replaced from the sideboard, a card cut from the main deck (never a `core` card); a
-  hands change may take any equipment of the decklist. A replacement holds every copy it takes over.
-  Zone and wear changes take sideboard equipment or the default loadout's spares, removals a worn modular item.
+  card type. A card brought in is replaced from the sideboard, a card cut from the main deck (never a `core` card); an
+  equipment or weapon replacement keeps the swap valid (same kind, or the modular crossing). A replacement holds every
+  copy it takes over.
 * A fix that would still not apply is left out (e.g. a clamp when the copies left sit in the other zone).
 
 **Apply or Ignore**
@@ -548,23 +559,25 @@ cause out of the new state changes it), and if there is none, under every cause.
 
 **When Ignore isn't offered.** If a matchup's old result needs a card the new decklist can't give (cut, too few
 copies left, banned or made illegal), that card's causes are Apply only for that matchup. Its other causes can still
-be ignored. Rules naming the card show in the breaks table when the sync newly breaks them.
+be ignored. Rules naming the card show in the breaks table when the sync newly breaks them. A change of the default
+loadout that a matchup could keep only with an unpaired loadout form (a slot filled or emptied, a hands setup of
+another size) makes every cause of that matchup Apply only, since a rule can't express it.
 
 **How Ignore works**
 
 1. The target is the matchup resolved against the new state with every ignored cause undone; causes set to Apply stay
    applied.
-2. Every rule in that matchup whose result differs from the target is switched off there and replaced by concrete rules
-   that reproduce the target result. For a tag rule, that means its picks in the target.
-3. Any remaining difference from the new default is frozen as add and cut rules (loadout differences as zone, hands
-   and modular rules), in one new hero rule that runs last. If switching the rules off already gives the target, no
+2. Every rule in that matchup whose result differs from the target is switched off there and replaced by plain card
+   lines that reproduce the target result. For a tag line, that means its picks in the target.
+3. Any remaining difference from the new default is frozen as card lines (a loadout difference as equipment swaps),
+   in one new hero rule that runs last. If switching the rules off already gives the target, no
    rule is added.
 4. The tool re-resolves and compares, repeating steps 2 and 3 for rules that still differ. The loop stops when the deck
    matches the target, or when a pass after the first switches off no new rule. In the second case the matchup gets an
    error and stays in the review.
 
 So Ignore's promise, that the causes you ignored don't change the deck, is enforced by the tool on every review, not
-just checked in tests. Freezing writes concrete rules, which is a deliberate compromise on "store intent"; afterwards,
+just checked in tests. Freezing writes plain card lines, which is a deliberate compromise on "store intent"; afterwards,
 the suggestion engine offers to fold frozen rules back into tag rules where a pattern fits.
 
 **Open loadout picks.** When a sync or an edit leaves a default-loadout slot open (and the saved deck needed no pick),
@@ -581,24 +594,25 @@ existing rules.
 
 * **New** is a card that was in no zone of the deck before the sync and is in the sideboard after it, held by no
   matchup in the saved result (also after a review; a card that Ignore kept out counts).
-* **Matching:** an enabled rule applying to the matchup is a tag swap whose add tag the card has (role or inferred),
-  or brings in a named card sharing a role tag with it (inferred tags don't count there). For new equipment and
-  weapons: a loadout action naming an item that shares a role tag, where the new item can take its place.
+* **Matching:** an enabled rule applying to the matchup has an added tag line whose tag the card has (role or
+  inferred), or brings in a named card sharing a role tag with it (inferred tags don't count there). For new equipment
+  and weapons: an added equipment or weapon line naming an item that shares a role tag, where the new item can take
+  its place.
 * **Where:** a box on the deck's Matchups tab (card, matchups, why) and an Info flag on those matchup pages. A
   matchup whose deck already holds the card or whose hero rules name it is not suggested.
-* **Add rule** opens the matchup with a new hero rule prefilled (the card on the In side, or the loadout change);
+* **Add rule** opens the matchup with a new hero rule prefilled (the card as an added line, or an equipment swap);
   nothing changes until you save it. **Dismiss** drops the card (in the box) or hides it for that matchup (on its
   page). A suggestion also goes when the card leaves the sideboard.
 
 ## Rule suggestions from observed patterns
 
-The tool looks across your hero-specific swaps (concrete swaps and add/cut actions, netted per card and plan; a
+The tool looks across your hero-specific card lines (added and removed counts, netted per card and plan; a
 hero counts once however many of its plans show the swap) for repeated patterns and offers to turn them into general rules, so imported or hand-made plans gradually become
 reusable.
 
 * **Shared opponent tag:** "You bring in Card X against all 4 heroes tagged arcane-heavy. Make it a general rule for
   arcane-heavy?"
-* **Shared card tag:** "Every aggro matchup cuts 2 cards tagged slow. Replace those 5 concrete swaps with one tag rule?"
+* **Shared card tag:** "Every aggro matchup cuts 2 cards tagged slow. Replace those 5 hero rules' lines with one tag rule?"
 * **Suggest a missing tag:** "Card X is brought in against Heroes A, B and C, which share no tag. Tag them together?"
 
 An accepted rule goes last in the general order, carries the smallest count of the pattern and replaces the
@@ -774,7 +788,7 @@ whose output has to stay correct.
 | Tool           | Why it fits this project                                                                                                                                                                                                                                                                                     |
 |----------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | pydantic       | Validates parsed Fabrary exports and card-database JSON on the way in, so a format change fails loudly at import instead of deep in the engine                                                                                                                                                               |
-| hypothesis     | Property-based tests for per-rule invariants: fully applied tag swaps keep match-deck size; concrete swaps and add/cut rules change it by exactly their stated counts; tag picks never choose protected cards; loadouts never exceed their slots; Ignore either reaches its target deck or raises an error   |
+| hypothesis     | Property-based tests for per-rule invariants: fully applied lines change the match-deck size by exactly their added minus removed counts; tag picks never choose protected cards; loadouts never exceed their slots; Ignore either reaches its target deck or raises an error   |
 | syrupy         | Snapshot tests for resolved matchups and for the rendered PDF HTML, so layout or logic changes show up as reviewable diffs                                                                                                                                                                                   |
 | GitHub Actions | Runs the same prek hooks and tests on every push                                                                                                                                                                                                                                                             |
 
@@ -822,7 +836,7 @@ review arrives in M5.
 | Milestone          | Includes                                                                                                                                                                                                                                                          | Usable result                                                             |
 |--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
 | M1 Foundations     | Pinned card database, Fabrary deck import from the card list txt, the decklist registration pdf or both (main/sideboard inferred from the decklist registration pdf), deck store with migrations, CC decklist validation                                          | Decks load and validate                                                   |
-| M2 Matchups        | All rule types, tags and rankings, core lock, resolution, flags with acknowledge, turn order, statuses, Fabrary matchup import (decklist registration pdf) as concrete swaps                                                                             | Plans can be built and checked in the UI                                  |
+| M2 Matchups        | All rule types, tags and rankings, core lock, resolution, flags with acknowledge, turn order, statuses, Fabrary matchup import (decklist registration pdf) as rule lines                                                                             | Plans can be built and checked in the UI                                  |
 | M3 PDF             | Full-notes and compact versions, shrink-to-fit                                                                                                                                                                                                                    | First tournament use                                                      |
 | M4 Silver Age      | SAGE and Living Legend format rules, copy limits and legality checks (an illegal hero's matchup is flagged)                                                                                                                                                       | SAGE and LL decks supported; archiving and season sit-outs arrived with M5 (#33) |
 | M5 Change handling | Outcome-based review for syncs with Apply and Ignore, breaks and fixes, new-hero suggestions, automatic archiving for Living Legend, bans and SAGE season sit-outs, forked decks                                                                                  | Deck edits and meta shifts are cheap                                      |

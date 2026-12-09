@@ -3,15 +3,7 @@
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch, PlanKind
 from fab_sideboard_companion.domain.matchup import Matchup
-from fab_sideboard_companion.domain.rules import (
-    GENERAL,
-    AddCut,
-    ConcreteSwap,
-    Condition,
-    HeroScope,
-    Rule,
-    TagSwap,
-)
+from fab_sideboard_companion.domain.rules import GENERAL, Condition, HeroScope, Rule
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.suggestions import (
     MissingTag,
@@ -19,6 +11,7 @@ from fab_sideboard_companion.engine.suggestions import (
     SharedOpponentTag,
     suggest_rules,
 )
+from tests.factories import cut, deck_swap, put, tag_swap
 
 H1, H2, H3, H4 = (CardKey(f"Hero {n}") for n in "1234")
 IN = CardKey("In Card", Pitch.RED)
@@ -42,7 +35,7 @@ def _hero_rule(
     return Rule(
         id=f"00000000-0000-4000-8000-{next(_ids):012d}",
         scope=HeroScope(hero=hero),
-        actions=(ConcreteSwap.of(outs=outs, ins=ins),),
+        lines=(*deck_swap(outs=outs, ins=ins),),
         priority=0,
     )
 
@@ -69,7 +62,7 @@ def test_arcane_heavy_pattern() -> None:
     assert shared[0].card == IN
     assert shared[0].heroes == (H1, H2, H3)
     assert shared[0].condition == Condition(opponent_tags=frozenset({"arcane-heavy"}))
-    assert shared[0].action == ConcreteSwap.of(ins={IN: 2})
+    assert shared[0].lines == deck_swap(ins={IN: 2})
 
 
 def test_partial_pattern_gives_no_suggestion() -> None:
@@ -84,7 +77,7 @@ def test_existing_general_rule_suppresses_suggestion() -> None:
         id="00000000-0000-4000-8000-999999999999",
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({"arcane-heavy"})),
-        actions=(ConcreteSwap.of(ins={IN: 1}),),
+        lines=(*deck_swap(ins={IN: 1}),),
         priority=0,
     )
     rules = [general, *(_hero_rule(h, {IN: 1}, {}) for h in (H1, H2))]
@@ -103,7 +96,7 @@ def test_slow_cuts_pattern() -> None:
     found = suggest_rules(rules, _matchups(H1, H2), tags, CARD_TAGS)
     shared = [s for s in found if isinstance(s, SharedCardTag)]
     assert [(s.cut_tag, s.add_tag) for s in shared] == [("slow", "anti-aggro")]
-    assert shared[0].action == TagSwap(cut_tag="slow", add_tag="anti-aggro", count=2)
+    assert shared[0].lines == tag_swap("slow", "anti-aggro", 2)
     assert shared[0].heroes == (H1, H2)
 
 
@@ -173,9 +166,9 @@ def test_counts_are_the_smallest_across_heroes_and_summed_per_hero() -> None:
     ]
     found = suggest_rules(rules, _matchups(H1, H2), _tags(aggro=[H1, H2]), CARD_TAGS)
     card = next(s for s in found if isinstance(s, SharedOpponentTag))
-    assert card.action == ConcreteSwap.of(ins={IN: 2})
+    assert card.lines == deck_swap(ins={IN: 2})
     swap = next(s for s in found if isinstance(s, SharedCardTag))
-    assert swap.action.count == 1
+    assert {line.count for line in swap.lines} == {1}
 
 
 def test_existing_tag_swap_suppresses_card_tag_suggestion() -> None:
@@ -183,7 +176,7 @@ def test_existing_tag_swap_suppresses_card_tag_suggestion() -> None:
         id="00000000-0000-4000-8000-999999999998",
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({"aggro"})),
-        actions=(TagSwap(cut_tag="slow", add_tag="anti-aggro", count=1),),
+        lines=(*tag_swap("slow", "anti-aggro", 1),),
         priority=0,
     )
     rules = [general, *(_hero_rule(h, {IN: 1}, {OUT1: 1}) for h in (H1, H2))]
@@ -196,7 +189,7 @@ def test_other_tags_general_rule_does_not_suppress() -> None:
         id="00000000-0000-4000-8000-999999999997",
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({"slow"})),
-        actions=(ConcreteSwap.of(ins={IN: 1}),),
+        lines=(*deck_swap(ins={IN: 1}),),
         priority=0,
     )
     rules = [general, *(_hero_rule(h, {IN: 1}, {}) for h in (H1, H2))]
@@ -212,18 +205,18 @@ def test_result_order_is_fixed() -> None:
     assert [s.card for s in found if isinstance(s, SharedOpponentTag)] == [IN, IN2]
 
 
-def test_add_cut_counts_as_swap() -> None:
+def test_added_and_cut_copies_net_over_rules() -> None:
     def add_cut(hero: CardKey, *deltas: tuple[CardKey, int]) -> Rule:
         return Rule(
             id=f"00000000-0000-4000-8000-{next(_ids):012d}",
             scope=HeroScope(hero=hero),
-            actions=tuple(AddCut(key=k, delta=d) for k, d in deltas),
+            lines=tuple(put(k, d) if d > 0 else cut(k, -d) for k, d in deltas),
             priority=0,
         )
 
     rules = [add_cut(h, (IN, 2), (OUT1, -1)) for h in (H1, H2)]
-    # A card added and cut again nets to nothing.
-    rules += [add_cut(h, (IN2, 1), (IN2, -1)) for h in (H1, H2)]
+    # A card one rule adds and another cuts again nets to nothing.
+    rules += [add_cut(h, (IN2, d)) for h in (H1, H2) for d in (1, -1)]
     tags = _tags(arcane_heavy=[H1, H2])
     found = suggest_rules(rules, _matchups(H1, H2), tags, CARD_TAGS)
     assert [s.card for s in found if isinstance(s, SharedOpponentTag)] == [IN]

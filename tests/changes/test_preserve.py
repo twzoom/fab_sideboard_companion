@@ -9,14 +9,8 @@ from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.changes.causes import CauseKind, Choice
 from fab_sideboard_companion.changes.preserve import NO_PROGRESS, preserve
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import EquipZone, Format
+from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
-from fab_sideboard_companion.domain.rules import (
-    AddCut,
-    HandsChange,
-    TagSwap,
-    ZoneChange,
-)
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.actions import NOT_FULLY_APPLIED
 from tests.changes.causes_helpers import (
@@ -42,13 +36,16 @@ from tests.changes.preserve_helpers import (
     target_of,
 )
 from tests.factories import (
-    LOADOUT_BLADE_A,
     LOADOUT_BLADE_B,
     LOADOUT_HEAD,
     OUTSIDER,
     SPARE_HEAD,
     cc_legal_heroes,
     clean_card_db,
+    cut_tag,
+    put,
+    put_tag,
+    swap_lines,
 )
 
 if TYPE_CHECKING:
@@ -107,7 +104,7 @@ def test_moved_card_without_rules_is_frozen(cards: CardDatabase) -> None:
         assert result.disabled == frozenset()
         (frozen,) = result.rules
         assert frozen.hero == result.plan.hero
-        assert frozen.actions == (AddCut(key=F0, delta=1),)
+        assert frozen.lines == (put(F0),)
         assert target_of(inputs, result).match_deck[F0] == 3
 
 
@@ -130,8 +127,8 @@ def test_target_mixes_follow_and_preserve(cards: CardDatabase) -> None:
 
 
 def test_tag_rule_frozen_to_picks(cards: CardDatabase) -> None:
-    tag_rule = rule(1, "aggro", TagSwap(cut_tag="slow", add_tag="fast", count=1))
-    other = rule(2, "aggro", swap((F1,), (OUTSIDER,)))
+    tag_rule = rule(1, "aggro", cut_tag("slow"), put_tag("fast"))
+    other = rule(2, "aggro", *swap((F1,), (OUTSIDER,)))
     # Every copy of F0 leaves the main deck: the tag swap would cut F1 now.
     gone = {(MAIN, F0): -3, (SIDE, F0): 3, (SIDE, OUTSIDER): 1}
     inputs = setup(cards, gone, tag_rule, other, tags=slow_fast_tags())
@@ -141,14 +138,14 @@ def test_tag_rule_frozen_to_picks(cards: CardDatabase) -> None:
     assert tag_rule.id in result.disabled
     # The ignored sideboard change (no Outsider) also differs for this rule.
     assert other.id in result.disabled
-    assert all(isinstance(a, AddCut) for frozen in result.rules for a in frozen.actions)
+    assert all(line.key is not None for frozen in result.rules for line in frozen.lines)
     assert target_of(inputs, result).match_deck[F0] == 2
     assert target_of(inputs, result).match_deck[S0] == 1
 
 
 def test_disabled_holds_only_new_ids(cards: CardDatabase) -> None:
-    tag_rule = rule(1, "aggro", TagSwap(cut_tag="slow", add_tag="fast", count=1))
-    mine = rule(2, "aggro", swap((F1,), (OUTSIDER,)))
+    tag_rule = rule(1, "aggro", cut_tag("slow"), put_tag("fast"))
+    mine = rule(2, "aggro", *swap((F1,), (OUTSIDER,)))
     gone = {(MAIN, F0): -3, (SIDE, F0): 3}
     old, new = states(cards, gone, tag_rule, mine, before={(SIDE, OUTSIDER): 1})
     matchups = (Matchup(hero=AURORA, disabled_rule_ids=frozenset({mine.id})),)
@@ -162,7 +159,7 @@ def test_disabled_holds_only_new_ids(cards: CardDatabase) -> None:
 
 def test_switching_off_alone_reaches_the_target(cards: CardDatabase) -> None:
     # "+1 Outsider" did nothing while Outsider wasn't in the deck.
-    adds = rule(1, "aggro", AddCut(key=OUTSIDER, delta=1))
+    adds = rule(1, "aggro", put(OUTSIDER))
     inputs = setup(cards, {(SIDE, OUTSIDER): 1}, adds)
     (result,) = preserve(inputs, {})
     assert_reached(inputs, result)
@@ -179,7 +176,7 @@ def test_switching_off_alone_reaches_the_target(cards: CardDatabase) -> None:
     ],
 )
 def test_reaches_target(cards: CardDatabase, deltas: Deltas) -> None:
-    general = rule(1, "aggro", swap((F0,), (S0,)))
+    general = rule(1, "aggro", *swap((F0,), (S0,)))
     inputs = setup(cards, deltas, general)
     every = {
         (e.cause, c.before.matchup.key): Choice.PRESERVE
@@ -193,7 +190,7 @@ def test_reaches_target(cards: CardDatabase, deltas: Deltas) -> None:
         assert_reached(inputs, result, every)
 
 
-def test_loadout_cause_is_frozen_with_loadout_actions(cards: CardDatabase) -> None:
+def test_loadout_cause_is_frozen_as_an_equipment_swap(cards: CardDatabase) -> None:
     inputs = setup(cards, HEAD_SWAP)
     loadout = cause_of(inputs, CauseKind.LOADOUT)
     choices = {
@@ -206,7 +203,7 @@ def test_loadout_cause_is_frozen_with_loadout_actions(cards: CardDatabase) -> No
         assert_reached(inputs, result, choices)
         assert target_of(inputs, result, choices).loadout.head == LOADOUT_HEAD
         (frozen,) = result.rules
-        assert frozen.actions == (ZoneChange(zone=EquipZone.HEAD, item=LOADOUT_HEAD),)
+        assert frozen.lines == swap_lines(SPARE_HEAD, LOADOUT_HEAD)
 
 
 def test_no_progress_errors(cards: CardDatabase) -> None:
@@ -235,7 +232,7 @@ def _reviewed(inputs: PreserveInputs) -> tuple[MatchupChange, ...]:
 
 
 def test_choices(cards: CardDatabase) -> None:
-    rules = (rule(1, "aggro", swap((F0,), (OUTSIDER,))),)
+    rules = (rule(1, "aggro", *swap((F0,), (OUTSIDER,))),)
     inputs = setup(cards, {(SIDE, OUTSIDER): -1}, *rules, before={(SIDE, OUTSIDER): 1})
     cut = next(e.cause for e in inputs.analysis.causes if e.matchups)
     # Ignore isn't offered: the old result needs the cut card.
@@ -272,7 +269,7 @@ def test_unreachable_target_stops_without_repeating_rules(
     cards: CardDatabase,
 ) -> None:
     tags = DeckTags(core=frozenset({F0})).add_opponent_tag(AURORA, "aggro")
-    brings = rule(4, "aggro", swap((F1,), (OUTSIDER,)))
+    brings = rule(4, "aggro", *swap((F1,), (OUTSIDER,)))
     deltas = {(SIDE, F0): -1, (MAIN, F0): 1, (MAIN, F1): -3, (SIDE, F1): 3}
     inputs = setup(
         cards, deltas, brings, before={(MAIN, F0): -1, (SIDE, F0): 1}, tags=tags
@@ -288,7 +285,7 @@ def test_unreachable_target_stops_without_repeating_rules(
 def test_frozen_rule_can_change_other_rules_results(cards: CardDatabase) -> None:
     # The swap's result is the same in both states, until the frozen add of F0
     # protects F0 from it: the loop needs a second pass.
-    cuts = rule(2, "aggro", swap((F0,), (S0,)))
+    cuts = rule(2, "aggro", *swap((F0,), (S0,)))
     inputs = setup(cards, MOVE_F0, cuts)
     result = by_hero(preserve(inputs, {}))[AURORA]
     assert_reached(inputs, result)
@@ -296,7 +293,8 @@ def test_frozen_rule_can_change_other_rules_results(cards: CardDatabase) -> None
     assert [r.priority for r in result.rules] == [0, 1]
 
 
-def test_hands_are_frozen(cards: CardDatabase) -> None:
+def test_loadout_difference_without_a_pair_is_apply_only(cards: CardDatabase) -> None:
+    """A hand item that just leaves the loadout has no swap: Ignore isn't offered."""
     deltas = {(GEAR, LOADOUT_BLADE_B): -1, (SIDE_GEAR, LOADOUT_BLADE_B): 1}
     inputs = setup(cards, deltas)
     loadout = cause_of(inputs, CauseKind.LOADOUT)
@@ -304,14 +302,8 @@ def test_hands_are_frozen(cards: CardDatabase) -> None:
         (loadout, c.before.matchup.key): Choice.PRESERVE
         for c in inputs.analysis.reviewed
     }
-    for result in preserve(inputs, choices):
-        assert_reached(inputs, result, choices)
-        loadout_hands = target_of(inputs, result, choices).loadout.hands
-        assert loadout_hands == (LOADOUT_BLADE_A, LOADOUT_BLADE_B)
-        (frozen,) = result.rules
-        assert frozen.actions == (
-            HandsChange(items=(LOADOUT_BLADE_A, LOADOUT_BLADE_B)),
-        )
+    with pytest.raises(ValueError, match="not offered"):
+        preserve(inputs, choices)
 
 
 def test_target_matchup_is_preserved(cards: CardDatabase) -> None:

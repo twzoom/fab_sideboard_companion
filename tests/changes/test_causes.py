@@ -23,7 +23,6 @@ from fab_sideboard_companion.changes.causes import (
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
 from fab_sideboard_companion.domain.enums import Format, Pitch
-from fab_sideboard_companion.domain.rules import TagSwap
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.deck_resolution import (
     LoadoutChoiceNeededError,
@@ -61,7 +60,9 @@ from tests.factories import (
     SPARE_HEAD,
     cc_legal_heroes,
     clean_card_db,
+    cut_tag,
     make_card,
+    put_tag,
 )
 
 if TYPE_CHECKING:
@@ -315,7 +316,7 @@ def deck_of(result: MatchupResult) -> Counter[CardKey]:
 
 
 def test_only_changed_matchups_in_review(cards: CardDatabase) -> None:
-    brings = rule(1, "aggro", swap((F0,), (OUTSIDER,)))
+    brings = rule(1, "aggro", *swap((F0,), (OUTSIDER,)))
     old, new = states(cards, {(SIDE, OUTSIDER): 1}, brings)
     analysis = analyze(old, new, cards, today=TODAY)
     assert [c.before.matchup.hero for c in analysis.reviewed] == [AURORA]
@@ -359,8 +360,8 @@ def test_noop_addition_skips_review(cards: CardDatabase) -> None:
 
 
 def test_cause_matchup_mapping(cards: CardDatabase) -> None:
-    brings = rule(1, "aggro", swap((F0,), (OUTSIDER,)))
-    loses = rule(2, "slow", swap((F1,), (S0,)))
+    brings = rule(1, "aggro", *swap((F0,), (OUTSIDER,)))
+    loses = rule(2, "slow", *swap((F1,), (S0,)))
     old, new = states(cards, {(SIDE, OUTSIDER): 1, (SIDE, S0): -2}, brings, loses)
     analysis = analyze(old, new, cards, today=TODAY)
     added, cut = analysis.causes
@@ -542,7 +543,7 @@ def test_causes_that_do_not_fit_are_refused(cards: CardDatabase) -> None:
 
 def test_rankings_follow_old_deck(cards: CardDatabase) -> None:
     """With no saved rankings, a card joining in the sync still goes to the bottom."""
-    picks = rule(1, "aggro", TagSwap(cut_tag="x", add_tag="y", count=1))
+    picks = rule(1, "aggro", cut_tag("x", 1), put_tag("y", 1))
     old, new = states(cards, {(SIDE, OUTSIDER): 1}, picks)
     tags = old.tags.add_role_tag(F0, "x")
     for key in (S0, S1, OUTSIDER):
@@ -554,7 +555,7 @@ def test_rankings_follow_old_deck(cards: CardDatabase) -> None:
 
 
 def test_restored_card_keeps_its_rank(cards: CardDatabase) -> None:
-    picks = rule(1, "aggro", TagSwap(cut_tag="x", add_tag="y", count=1))
+    picks = rule(1, "aggro", cut_tag("x", 1), put_tag("y", 1))
     old, new = states(cards, {(SIDE, S0): -2}, picks)
     tags = old.tags.add_role_tag(F0, "x")
     for key in (S0, S1):
@@ -573,7 +574,7 @@ def test_restored_card_keeps_its_rank(cards: CardDatabase) -> None:
 
 
 def test_partial_states_use_the_new_format(cards: CardDatabase) -> None:
-    brings = rule(1, "aggro", swap((F0,), (OUTSIDER,)))
+    brings = rule(1, "aggro", *swap((F0,), (OUTSIDER,)))
     old, new = states(cards, {(SIDE, OUTSIDER): 1}, brings)
     new = replace(new, format=Format.LL)
     analysis = analyze(old, new, cards, today=TODAY)
@@ -598,7 +599,7 @@ def test_analyze_refuses_other_inputs(cards: CardDatabase, field: str) -> None:
         "deck": replace(new, deck_id=2),
         "hero": replace(new, decklist=other_hero),
         "tags": replace(new, tags=DeckTags()),
-        "rules": replace(new, rules=(rule(1, "aggro", swap((F0,), (S0,))),)),
+        "rules": replace(new, rules=(rule(1, "aggro", *swap((F0,), (S0,))),)),
         "matchups": replace(new, matchups=()),
     }
     with pytest.raises(ValueError, match=f"differ: {field}$"):

@@ -18,15 +18,10 @@ from fab_sideboard_companion.domain.loadout import (
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
-    AddCut,
-    ConcreteSwap,
     Condition,
-    HandsChange,
     HeroScope,
-    ModularChange,
+    Line,
     Rule,
-    TagSwap,
-    ZoneChange,
 )
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.actions import NOT_FULLY_APPLIED
@@ -40,11 +35,11 @@ from fab_sideboard_companion.engine.resolve import (
     resolve_phases,
 )
 from fab_sideboard_companion.engine.tags import inferred_tags
+from tests.factories import cut, cut_tag, deck_swap, put, put_tag, swap_lines, tag_swap
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.flags import Flag
-    from fab_sideboard_companion.domain.rules import Action
     from fab_sideboard_companion.engine.config import Configuration
 
 HERO = CardKey("Dorinthea Ironsong")
@@ -98,11 +93,10 @@ def draw_counts(
     )
 
 
-def draw_action(
+def draw_group(
     data: Data, deck: list[CardKey], db: CardDatabase, kinds: tuple[int, ...]
-) -> Action:
-    """Draw one action of any of the six kinds."""
-    zones, hand_gear, modular_gear = gear_groups(db)
+) -> tuple[Line, ...]:
+    """Draw lines that belong together: a deck change, a tag change or a swap."""
     kind = data.draw(st.sampled_from(kinds), label="kind")
     if kind == 0:
         outs = draw_counts(data, deck, 3, "outs")
@@ -110,30 +104,55 @@ def draw_action(
             k: n for k, n in draw_counts(data, deck, 3, "ins").items() if k not in outs
         }
         assume(outs or ins)
-        return ConcreteSwap.of(outs, ins)
+        return deck_swap(outs, ins)
     if kind == 1:
-        cut = data.draw(st.sampled_from(ROLE_TAGS), label="cut tag")
+        cut_name = data.draw(st.sampled_from(ROLE_TAGS), label="cut tag")
         add = data.draw(st.sampled_from((*ROLE_TAGS, "core")), label="add tag")
         count = data.draw(st.integers(1, 3), label="count")
         concentrate = data.draw(st.booleans(), label="concentrate")
-        return TagSwap(cut_tag=cut, add_tag=add, count=count, concentrate=concentrate)
+        return tag_swap(cut_name, add, count, concentrate=concentrate)
     if kind == 2:
-        delta = data.draw(st.integers(-3, 3).filter(bool), label="delta")
-        return AddCut(key=data.draw(st.sampled_from(deck), label="key"), delta=delta)
+        count = data.draw(st.integers(1, 3), label="count")
+        key = data.draw(st.sampled_from(deck), label="key")
+        return (put(key, count),) if data.draw(st.booleans()) else (cut(key, count),)
+    return draw_swap(data, db, kind)
+
+
+def draw_swap(data: Data, db: CardDatabase, kind: int) -> tuple[Line, ...]:
+    """Draw an equipment swap: zone pieces (3), hands items (4) or modular (5)."""
+    zones, hand_gear, modular_gear = gear_groups(db)
     if kind == 3:
-        zone = data.draw(st.sampled_from(list(EquipZone)), label="zone")
-        item = data.draw(st.sampled_from([None, *zones[zone]]), label="item")
-        return ZoneChange(zone=zone, item=item)
-    if kind == 4:
-        items = data.draw(
-            st.lists(st.sampled_from(hand_gear), max_size=2), label="hands"
+        roomy = [zone for zone in EquipZone if len(zones[zone]) >= 2]
+        zone = data.draw(st.sampled_from(roomy), label="zone")
+        out, into = data.draw(
+            st.lists(st.sampled_from(zones[zone]), min_size=2, max_size=2, unique=True)
         )
-        return HandsChange(items=tuple(items))
-    return ModularChange(
-        item=data.draw(st.sampled_from(modular_gear), label="modular"),
-        wear=data.draw(st.booleans(), label="wear"),
-        count=data.draw(st.integers(1, 2), label="wear count"),
-    )
+        return swap_lines(out, into)
+    if kind == 4:
+        out, into = data.draw(
+            st.lists(st.sampled_from(hand_gear), min_size=2, max_size=2, unique=True)
+        )
+        return swap_lines(out, into)
+    pieces = [key for zone in EquipZone for key in zones[zone]]
+    item = data.draw(st.sampled_from(modular_gear), label="modular")
+    other = data.draw(st.sampled_from([*pieces, *modular_gear]), label="partner")
+    assume(item != other)
+    if data.draw(st.booleans(), label="wear"):
+        return swap_lines(other, item)
+    return swap_lines(item, other)
+
+
+def merged(groups: list[tuple[Line, ...]]) -> tuple[Line, ...]:
+    """Join line groups, leaving out a group that names a card an earlier one has."""
+    used: set[CardKey] = set()
+    lines: list[Line] = []
+    for group in groups:
+        keys = {line.key for line in group if line.key is not None}
+        if keys & used:
+            continue
+        used |= keys
+        lines.extend(group)
+    return tuple(lines)
 
 
 def draw_rules(
@@ -145,9 +164,11 @@ def draw_rules(
     """Draw up to six general and hero rules with random priorities."""
     rules = []
     for i in range(data.draw(st.integers(1, 6), label="rule count")):
-        actions = tuple(
-            draw_action(data, deck, db, kinds)
-            for _ in range(data.draw(st.integers(1, 3), label="action count"))
+        lines = merged(
+            [
+                draw_group(data, deck, db, kinds)
+                for _ in range(data.draw(st.integers(1, 3), label="line groups"))
+            ]
         )
         is_hero = data.draw(st.booleans(), label="hero rule")
         rules.append(
@@ -155,7 +176,7 @@ def draw_rules(
                 id=f"00000000-0000-4000-8000-{i:012d}",
                 scope=HeroScope(hero=OPPONENTS[0]) if is_hero else GENERAL,
                 condition=None if is_hero else AGGRO,
-                actions=actions,
+                lines=lines,
                 priority=data.draw(st.integers(-3, 3), label="priority"),
             )
         )
@@ -226,25 +247,33 @@ def clean(result: Configuration, start: Configuration) -> bool:
 @pytest.mark.slow
 @SETTINGS
 @given(data=st.data())
-def test_tag_swap_keeps_size(card_db: CardDatabase, data: Data) -> None:
-    """A fully applied tag swap leaves the match-deck count unchanged."""
+def test_tag_lines_change_size_by_counts(card_db: CardDatabase, data: Data) -> None:
+    """Fully applied tag lines change the match-deck count by their difference."""
     decklist, tags, start, matchup = draw_world(data, card_db)
-    action = TagSwap(
-        cut_tag=data.draw(st.sampled_from(ROLE_TAGS)),
-        add_tag=data.draw(st.sampled_from(ROLE_TAGS)),
-        count=data.draw(st.integers(1, 3)),
-        concentrate=data.draw(st.booleans()),
-    )
+    out = data.draw(st.integers(0, 3), label="out count")
+    into = data.draw(st.integers(0, 3), label="in count")
+    assume(out or into)
+    lines = []
+    if out:
+        lines.append(
+            cut_tag(
+                data.draw(st.sampled_from(ROLE_TAGS)),
+                out,
+                concentrate=data.draw(st.booleans()),
+            )
+        )
+    if into:
+        lines.append(put_tag(data.draw(st.sampled_from(ROLE_TAGS)), into))
     rule = Rule(
         id="00000000-0000-4000-8000-000000000001",
         scope=GENERAL,
         condition=AGGRO,
-        actions=(action,),
+        lines=tuple(lines),
         priority=0,
     )
     result = resolve(start, ResolveInputs(decklist, card_db, tags, (rule,), matchup))
     if clean(result, start):
-        assert result.match_deck_count == start.match_deck_count
+        assert result.match_deck_count - start.match_deck_count == into - out
     else:
         assert all(f.code == NOT_FULLY_APPLIED for f in new_flags(result, start))
 
@@ -252,41 +281,30 @@ def test_tag_swap_keeps_size(card_db: CardDatabase, data: Data) -> None:
 @pytest.mark.slow
 @SETTINGS
 @given(data=st.data())
-def test_concrete_and_add_cut_change_size_by_counts(
-    card_db: CardDatabase, data: Data
-) -> None:
-    """A fully applied swap or add/cut changes the size by its stated counts."""
+def test_card_lines_change_size_by_counts(card_db: CardDatabase, data: Data) -> None:
+    """Fully applied card lines change the size by their added minus cut counts."""
     decklist, tags, start, matchup = draw_world(data, card_db)
     main = start.match_deck
     side = available_sideboard(start, decklist)
     assume(main or side)
-    if data.draw(st.booleans(), label="swap"):
-        outs = {
-            k: data.draw(st.integers(0, n), label=f"out {k}") for k, n in main.items()
-        }
-        ins = {
-            k: data.draw(st.integers(0, n), label=f"in {k}")
-            for k, n in side.items()
-            if k not in outs or not outs[k]
-        }
-        outs = {k: n for k, n in outs.items() if n}
-        ins = {k: n for k, n in ins.items() if n and k not in outs}
-        assume(outs or ins)
-        action: Action = ConcreteSwap.of(outs, ins)
-        expected = sum(ins.values()) - sum(outs.values())
-    else:
-        key = data.draw(st.sampled_from(sorted(main.keys() | side.keys())))
-        delta = data.draw(st.integers(-main[key], side[key]).filter(bool))
-        action = AddCut(key=key, delta=delta)
-        expected = delta
+    outs = {k: data.draw(st.integers(0, n), label=f"out {k}") for k, n in main.items()}
+    outs = {k: n for k, n in outs.items() if n}
+    ins = {
+        k: data.draw(st.integers(0, n), label=f"in {k}")
+        for k, n in side.items()
+        if k not in outs
+    }
+    ins = {k: n for k, n in ins.items() if n}
+    assume(outs or ins)
     rule = Rule(
         id="00000000-0000-4000-8000-000000000001",
         scope=GENERAL,
         condition=AGGRO,
-        actions=(action,),
+        lines=deck_swap(outs, ins),
         priority=0,
     )
     result = resolve(start, ResolveInputs(decklist, card_db, tags, (rule,), matchup))
+    expected = sum(ins.values()) - sum(outs.values())
     if clean(result, start):
         assert result.match_deck_count - start.match_deck_count == expected
     else:
@@ -305,7 +323,7 @@ def test_protected_never_picked(card_db: CardDatabase, data: Data) -> None:
     rules = tuple(draw_rules(data, deck_pool(card_db), card_db))
     inputs = ResolveInputs(decklist, card_db, tags, rules, matchup)
     _, hero = applicable_rules(rules, matchup, tags, card_db)
-    protected = protected_set(hero, tags)
+    protected = protected_set(hero, tags, card_db)
     after_general, final = resolve_phases(start, inputs)
     before = start.match_deck
     for key in protected.cuts:
@@ -323,7 +341,7 @@ def test_loadout_within_slots(card_db: CardDatabase, data: Data) -> None:
     """Whatever the rules do, the loadout stays legal for the deck's hero."""
     decklist, tags, start, matchup = draw_world(data, card_db, tight=True)
     rules = tuple(
-        draw_rules(data, deck_pool(card_db), card_db, kinds=(2, 3, 3, 3, 4, 5))
+        draw_rules(data, deck_pool(card_db), card_db, kinds=(2, 3, 3, 3, 4, 5, 5))
     )
     inputs = ResolveInputs(decklist, card_db, tags, rules, matchup)
     final = resolve(start, inputs)

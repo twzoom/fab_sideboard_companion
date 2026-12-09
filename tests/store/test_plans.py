@@ -12,12 +12,10 @@ from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
     MAX_PRIORITY,
-    AddCut,
     Condition,
     HeroScope,
     Rule,
     RulePair,
-    TagSwap,
 )
 from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
 from fab_sideboard_companion.store import new_cards, pending, repo
@@ -72,6 +70,7 @@ from fab_sideboard_companion.store.plans import (
     withdraw_pair,
 )
 from fab_sideboard_companion.store.repo import delete_deck, get_deck
+from tests.factories import cut, put, tag_swap
 from tests.store.plans_helpers import (
     BALL_LIGHTNING,
     BATTERY_PACK,
@@ -114,7 +113,7 @@ def general_rule(rule_id: str = RULE_A, priority: int = 0) -> Rule:
         name="Vs aggro",
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({"aggro"})),
-        actions=(AddCut(key=BALL_LIGHTNING, delta=1),),
+        lines=(put(BALL_LIGHTNING),),
         priority=priority,
     )
 
@@ -123,7 +122,7 @@ def hero_rule(rule_id: str = RULE_B, priority: int = 0) -> Rule:
     return Rule(
         id=rule_id,
         scope=HeroScope(hero=KANO),
-        actions=(AddCut(key=SINGULARITY, delta=-1),),
+        lines=(cut(SINGULARITY),),
         priority=priority,
     )
 
@@ -527,7 +526,7 @@ def swap_rule(rule_id: str, cut: str, add: str, tag: str, priority: int = 0) -> 
         id=rule_id,
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({tag})),
-        actions=(TagSwap(cut_tag=cut, add_tag=add, count=1),),
+        lines=(*tag_swap(cut, add, 1),),
         priority=priority,
     )
 
@@ -548,9 +547,7 @@ def test_rename_role_tag_updates_tags_rankings_and_rules(
     assert loaded.ranking("closer").order == tags.ranking("finisher").order
     assert loaded.ranking("finisher").order == ()
     renamed, hero = list_rules(session, deck)
-    assert renamed.actions == (
-        TagSwap(cut_tag="closer", add_tag="anti-aggro", count=1),
-    )
+    assert renamed.lines == (*tag_swap("closer", "anti-aggro", 1),)
     assert hero == hero_rule()
 
 
@@ -937,7 +934,7 @@ def test_rename_opponent_tag_moves_its_target_matchups(
     own = Rule(
         id=RULE_A,
         scope=HeroScope(hero=target),
-        actions=(AddCut(key=SINGULARITY, delta=-1),),
+        lines=(cut(SINGULARITY),),
         priority=0,
     )
     save_rule(session, deck, own)

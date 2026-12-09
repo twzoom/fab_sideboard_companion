@@ -3,10 +3,11 @@
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.rules import GENERAL, AddCut, Condition, Rule
+from fab_sideboard_companion.domain.rules import GENERAL, Condition, Rule
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
 from fab_sideboard_companion.ui import services, state
+from tests.factories import put
 from tests.ui.app_helpers import (
     GRAVY_NAME,
     SINK_RED,
@@ -215,7 +216,7 @@ def test_rename_opponent_tag_updates_rule_condition(
         id="01968a2e-4c1d-7a3b-9f00-0123456789aa",
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({"aggro"})),
-        actions=(AddCut(key=SINK_RED, delta=1),),
+        lines=(put(SINK_RED),),
         priority=0,
     )
     with get_session(get_engine(services.db_path())) as session:

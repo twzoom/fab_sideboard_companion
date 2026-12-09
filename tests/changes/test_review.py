@@ -35,7 +35,7 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Choice, FlagLevel
 from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
-from fab_sideboard_companion.domain.rules import GENERAL, AddCut, Condition, Rule
+from fab_sideboard_companion.domain.rules import GENERAL, Condition, Rule
 from fab_sideboard_companion.store import pending, plans, repo, resolution
 from fab_sideboard_companion.store.pending import StoredFix
 from tests.changes.review_helpers import (
@@ -50,6 +50,7 @@ from tests.changes.review_helpers import (
     three_plans,
 )
 from tests.changes.sync_helpers import BLOOD, DECK_CARDS, SINK, VERSION, text_parsed
+from tests.factories import cut
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.changes.causes import Cause
@@ -232,7 +233,7 @@ def broken_rule() -> Rule:
         name="Cut Blood",
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({"aggro"})),
-        actions=(AddCut(key=BLOOD, delta=-1),),
+        lines=(cut(BLOOD),),
         priority=0,
     )
 

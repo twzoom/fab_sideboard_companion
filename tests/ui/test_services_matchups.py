@@ -603,7 +603,7 @@ def test_tags_and_matchups_tabs_work_with_a_missing_card(
     assert gone not in {row.key for row in tags.rows}
     services.set_role_tags(clean_deck, FILLERS[1], ["fast"])
     services.rename_role_tag(clean_deck, "slow", "slower")
-    assert services.editor_options(clean_deck, None).deck_cards
+    assert services.editor_options(clean_deck, None).remove_cards
     assert services.rules_tab(clean_deck) == []
     assert services.stats_view(clean_deck) is not None
     tab = services.matchups_tab(clean_deck)

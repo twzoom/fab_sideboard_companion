@@ -4,18 +4,19 @@
 matchup, why its rules could use the card. It changes and stores nothing.
 
 A matchup's enabled rules that apply to it (general before hero, each in rule
-order) give at most one ``Reason`` each, from the rule's first matching action:
+order) give at most one ``Reason`` each, from the rule's first matching line:
 
-* a deck card: a tag swap whose add tag the card has (role or inferred), or a
-  concrete swap or add that brings in a card sharing a role tag with it (of
+* a deck card: an added tag line whose tag the card has (role or inferred), or
+  an added card line that brings in a card sharing a role tag with it (of
   several, the first in ``CardKey`` order);
-* equipment or a weapon: a zone, hands or modular action naming an item that
-  shares a role tag with it, where the new item can take that item's place.
+* equipment or a weapon: an added equipment or weapon line whose item shares a
+  role tag with it, where the new item can take that item's place; the new
+  swap removes what that line replaced.
 
 The sideboard is ``DeckList.side_cards`` and ``side_equipment`` plus the spares
 of the default loadout (arena equipment nobody wears, ``sideboard``).
 
-``Reason.action`` is what a new hero rule would start from. A matchup is left
+``Reason.lines`` is what a new hero rule would start from. A matchup is left
 out when it is archived, its hero is not in the card data, the card was
 dismissed for it, its deck or loadout already holds the card, or one of its hero
 rules (switched off or not) names the card.
@@ -23,23 +24,11 @@ rules (switched off or not) names the card.
 
 from collections import Counter
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, assert_never
+from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.domain.loadout import (
-    DerivedLoadout,
-    Loadout,
-    derive_default,
-    is_zoneless_modular,
-    validate,
-)
-from fab_sideboard_companion.domain.rules import (
-    AddCut,
-    ConcreteSwap,
-    HandsChange,
-    ModularChange,
-    TagSwap,
-    ZoneChange,
-)
+from fab_sideboard_companion.domain.loadout import DerivedLoadout, derive_default
+from fab_sideboard_companion.domain.rule_pairs import ItemKind, can_replace, kind_of
+from fab_sideboard_companion.domain.rules import Line, Side, TagTarget
 from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.engine.matching import applicable_rules
 
@@ -51,7 +40,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
-    from fab_sideboard_companion.domain.rules import Action, Rule
+    from fab_sideboard_companion.domain.rules import Rule
     from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.engine.deck_resolution import (
         DeckInputs,
@@ -64,13 +53,13 @@ class Reason:
     """Why ``rule`` could use the new card.
 
     ``twin`` is the named card sharing the role ``tags`` with it, ``None`` for a
-    tag swap (``tags`` is then its add tag). ``action`` brings the new card in.
+    tag line (``tags`` is then its tag). ``lines`` bring the new card in.
     """
 
     rule: Rule
     tags: tuple[str, ...]
     twin: CardKey | None
-    action: Action
+    lines: tuple[Line, ...]
 
 
 @dataclass(frozen=True)
@@ -107,107 +96,53 @@ class _NewCard:
         return None
 
 
-def _brought_in(count: int, new: _NewCard) -> ConcreteSwap:
-    return ConcreteSwap.of(ins={new.key: min(count, new.copies)})
+def _brought_in(count: int, new: _NewCard) -> tuple[Line, ...]:
+    return (Line.card(Side.ADD, new.key, min(count, new.copies)),)
 
 
-def _deck_reason(rule: Rule, action: Action, new: _NewCard) -> Reason | None:
-    match action:
-        case TagSwap():
-            if new.key not in new.tags.ranking(action.add_tag).order:
-                return None
-            return Reason(rule, (action.add_tag,), None, _brought_in(action.count, new))
-        case ConcreteSwap():
-            counts = action.in_counts
-        case AddCut():
-            counts = {action.key: action.delta} if action.delta > 0 else {}
-        case ZoneChange() | HandsChange() | ModularChange():
+def _deck_reason(rule: Rule, line: Line, new: _NewCard) -> Reason | None:
+    if line.side is not Side.ADD:
+        return None
+    target = line.target
+    if isinstance(target, TagTarget):
+        if new.key not in new.tags.ranking(target.tag).order:
             return None
-        case _:
-            assert_never(action)
-    found = new.twin(counts)
+        return Reason(rule, (target.tag,), None, _brought_in(line.count, new))
+    if kind_of(target.key, new.cards) is not ItemKind.DECK:
+        return None
+    found = new.twin([target.key])
     if found is None:
         return None
     twin, tags = found
-    return Reason(rule, tags, twin, _brought_in(counts[twin], new))
+    return Reason(rule, tags, twin, _brought_in(line.count, new))
 
 
-def _hands(action: HandsChange, twin: CardKey, new: _NewCard) -> HandsChange | None:
-    """Return ``action`` with one ``twin`` replaced, else the new item alone.
-
-    Only a setup the decklist can supply counts (the rule may name a card that
-    left it, or the new item once already), and that the hero can hold.
-    """
-    items = list(action.items)
-    items[items.index(twin)] = new.key
-    for hands in (tuple(items), (new.key,)):
-        # Supply first: ``validate`` raises on a card gone from the card data.
-        if Counter(hands) <= new.equipment_pool and not validate(
-            Loadout(hands=hands), new.cards, new.hero
-        ):
-            return HandsChange(items=hands)
-    return None
-
-
-def _equipment_reason(rule: Rule, action: Action, new: _NewCard) -> Reason | None:
-    card = new.cards.get(new.key)
-    match action:
-        case ZoneChange():
-            named = () if action.item is None else (action.item,)
-            fits = card.hand_use is None and card.equip_zone is action.zone
-        case HandsChange():
-            named = action.items
-            fits = card.hand_use is not None
-        case ModularChange():
-            named = (action.item,) if action.wear else ()
-            fits = is_zoneless_modular(card)
-        case ConcreteSwap() | AddCut() | TagSwap():
-            return None
-        case _:
-            assert_never(action)
-    found = new.twin(named) if fits else None
+def _equipment_reason(rule: Rule, line: Line, new: _NewCard) -> Reason | None:
+    key, replaced = line.key, line.replaces
+    if line.side is not Side.ADD or key is None or replaced is None:
+        return None
+    if not can_replace(new.cards.get(new.key), new.cards.get(key)):
+        return None
+    found = new.twin([key])
     if found is None:
         return None
     twin, tags = found
-    made: Action | None
-    if isinstance(action, HandsChange):
-        made = _hands(action, twin, new)
-    elif isinstance(action, ZoneChange):
-        made = ZoneChange(zone=action.zone, item=new.key)
-    else:
-        made = ModularChange(
-            item=new.key, wear=True, count=min(action.count, new.copies)
-        )
-    return None if made is None else Reason(rule, tags, twin, made)
+    count = min(line.count, new.copies)
+    made = (
+        Line.card(Side.REMOVE, replaced, count),
+        Line.card(Side.ADD, new.key, count, replaced),
+    )
+    return Reason(rule, tags, twin, made)
 
 
 def _rule_reason(rule: Rule, new: _NewCard) -> Reason | None:
     find = _equipment_reason if new.equipment else _deck_reason
-    found = (find(rule, action, new) for action in rule.actions)
+    found = (find(rule, line, new) for line in rule.lines)
     return next((reason for reason in found if reason is not None), None)
 
 
-def _named(action: Action) -> tuple[CardKey, ...]:
-    """Return the cards ``action`` names."""
-    match action:
-        case ConcreteSwap():
-            return (*action.out_counts, *action.in_counts)
-        case AddCut():
-            return (action.key,)
-        case ModularChange():
-            return (action.item,)
-        case ZoneChange():
-            return () if action.item is None else (action.item,)
-        case HandsChange():
-            return action.items
-        case TagSwap():
-            return ()
-        case _:
-            assert_never(action)
-
-
 def _names(rule: Rule, key: CardKey) -> bool:
-    return any(key in _named(action) for action in rule.actions)
+    return any(line.key == key for line in rule.lines)
 
 
 def _holds(result: MatchupResult, key: CardKey) -> bool:

@@ -6,7 +6,6 @@ Texts are Markdown with card, tag and hero names escaped (``markup.label``).
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
-from fab_sideboard_companion.domain.rules import TagSwap
 from fab_sideboard_companion.domain.tag_stats import tag_label
 from fab_sideboard_companion.engine.matching import rule_label
 from fab_sideboard_companion.engine.suggestions import (
@@ -96,7 +95,7 @@ def suggestion_text(suggestion: Suggestion, role_names: Collection[str] = ()) ->
                 f"**{label(suggestion.tag)}**. Make it a general rule?"
             )
         case SharedCardTag():
-            count = suggestion.action.count
+            count = suggestion.lines[0].count
             cut = tag_label(suggestion.cut_tag, role_names)
             add = tag_label(suggestion.add_tag, role_names)
             return (
@@ -141,12 +140,7 @@ def plan_title(plan: SuggestionPlan, role_names: Collection[str] = ()) -> str:
     rule = plan.rule
     condition = rule.condition
     tags = ", ".join(sorted(condition.opponent_tags)) if condition else ""
-    action = rule.actions[0]
     what = rule_label(rule, role_names)
-    if isinstance(action, TagSwap):
-        cut = tag_label(action.cut_tag, role_names)
-        add = tag_label(action.add_tag, role_names)
-        what = f"-{action.count} {cut}, +{action.count} {add}"
     if isinstance(plan.suggestion, MissingTag):
         count = len(plan.suggestion.heroes)
         return label(f"Tag {count} heroes together, then: {what}")

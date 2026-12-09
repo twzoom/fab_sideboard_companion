@@ -24,7 +24,7 @@ def _add(deck_id: int, suggestion: nv.MatchupSuggestion) -> None:
     """Open the matchup with a new hero rule started from the suggestion."""
     # The page first: opening it drops a hero editor.
     state.open_matchup(suggestion.plan)
-    start = rule_views.draft_from_actions((suggestion.action,))
+    start = rule_views.draft_from_lines(suggestion.lines)
     rules.open_editor(deck_id, None, suggestion.plan, start=start)
 
 

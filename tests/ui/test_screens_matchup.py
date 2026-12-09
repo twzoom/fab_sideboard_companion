@@ -7,6 +7,7 @@ import pytest
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import TurnOrder
+from fab_sideboard_companion.domain.rules import Side
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
 from fab_sideboard_companion.ui import (
@@ -19,7 +20,7 @@ from fab_sideboard_companion.ui import (
 from tests.factories import FILLERS, SIDE_FILLERS
 from tests.ui.app_helpers import (
     BRAVO_NAME,
-    add_rule_action,
+    add_rule_line,
     by_key,
     click_dialog,
     click_key,
@@ -33,6 +34,7 @@ from tests.ui.app_helpers import (
     pk,
     press,
     rule_name,
+    rule_select,
     saved_clean_deck,
     saved_deck,
     swap_draft,
@@ -41,13 +43,6 @@ from tests.ui.app_helpers import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-
-    from streamlit.testing.v1 import AppTest
-
-
-def keys(app: AppTest, label: str) -> list[str]:
-    """Return the widget keys of the main-area buttons labeled ``label``."""
-    return [b.key for b in app.main.button if b.label == label and b.key]
 
 
 # --- Matchup page: settings, result, flags, delete ------------------------------------
@@ -350,9 +345,7 @@ def add_hero_rule(
 ) -> str:
     """Save a named swap rule of Bravo; return its id."""
     draft = swap_draft(outs, ins)
-    draft = rule_views.RuleDraft(
-        name=name, actions=draft.actions, next_uid=draft.next_uid
-    )
+    draft = rule_views.RuleDraft(name=name, lines=draft.lines, next_uid=draft.next_uid)
     assert services.save_rule(deck_id, draft, None, plan=pk(BRAVO_NAME)) == ()
     return hero_rule_ids(deck_id)[-1]
 
@@ -417,17 +410,10 @@ def test_new_hero_rule_from_matchup_page(
     assert not [w for w in app.multiselect if w.key and w.key.endswith("_tags")]
     assert not any("Matches a hero" in c.value for c in app.caption)
     assert any(s.value == "New hero rule" for s in app.subheader)
-    app = add_rule_action(app, rule_views.KIND_CONCRETE)
-    for side in ("out", "in"):
-        add = next(k for k in keys(app, "+ card") if k.endswith(f"_add_{side}"))
-        click_key(app, add)
-    cards = [w for w in app.selectbox if w.key and w.key.endswith("_card")]
-    assert len(cards) == 2
-    first = next(o for o in cards[0].options if FILLERS[0].name in o)
-    cards[0].set_value(first).run()
-    cards = [w for w in app.selectbox if w.key and w.key.endswith("_card")]
-    second = next(o for o in cards[1].options if SIDE_FILLERS[1].name in o)
-    cards[1].set_value(second).run()
+    app = add_rule_line(app, Side.REMOVE)
+    app = add_rule_line(app, Side.ADD)
+    rule_select(app, "_card_remove").set_value(FILLERS[0]).run()
+    rule_select(app, "_card_add").set_value(SIDE_FILLERS[1]).run()
     press(app, "Save rule")
     assert len(hero_rule_ids(deck_id)) == 1
     assert "mu_rule_new" in {b.key for b in app.main.button}

@@ -9,7 +9,6 @@ from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import (
-    EquipZone,
     Format,
     Pitch,
     PlanKind,
@@ -25,14 +24,13 @@ from fab_sideboard_companion.domain.matchup import (
     Matchup,
     PlanKey,
 )
+from fab_sideboard_companion.domain.rule_pairs import ItemKind, check_pairs, kind_of
 from fab_sideboard_companion.domain.rules import (
     MAX_NAME_LENGTH,
-    ConcreteSwap,
-    HandsChange,
     HeroScope,
-    ModularChange,
+    Line,
     Rule,
-    ZoneChange,
+    Side,
     new_rule_id,
 )
 from fab_sideboard_companion.importers.fabrary.deck import (
@@ -59,7 +57,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     PdfTurnOrder,
 )
 from fab_sideboard_companion.importers.fabrary.text import parse_text_export
-from tests.factories import make_card
+from tests.factories import cut, deck_swap, make_card, put, swap_lines
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -409,32 +407,35 @@ def test_matchup_loadout_from_pool(
     )
     betsy = drafted(deck, change(-1, balance))
     if default_head == providence.name:
-        assert betsy.actions == ()
+        assert betsy.lines == ()
     else:
-        assert betsy.actions == (ZoneChange(zone=EquipZone.HEAD, item=providence),)
+        assert betsy.lines == swap_lines(balance, providence)
+    # Emptying the arms has no item to swap with: left out, with a warning.
     dash = drafted(deck, change(-1, gesture))
-    assert dash.actions == (ZoneChange(zone=EquipZone.ARMS, item=None),)
+    assert dash.lines == ()
+    assert [w for w in dash.warnings if str(gesture) in w]
     oscilio = drafted(deck, change(+1, reflection))
-    assert oscilio.actions == (ZoneChange(zone=EquipZone.HEAD, item=reflection),)
-    for draft in (dash, oscilio):
-        round_trips(draft)
+    assert oscilio.lines == swap_lines(CardKey(default_head), reflection)
+    round_trips(oscilio)
 
 
-def test_hands_change_full_setup(draft_db: CardDatabase) -> None:
+def test_hands_setup_pairs_what_it_can(draft_db: CardDatabase) -> None:
     deck = draft_deck(draft_db, {ANOTHOS: 1}, {BALL_BREAKER: 1, LANTERN: 1})
     lines = (change(+1, BALL_BREAKER), change(+1, LANTERN))
     draft = drafted(deck, change(-1, ANOTHOS), *lines)
-    assert draft.actions == (HandsChange(items=(BALL_BREAKER, LANTERN)),)
-    # Without the cut the pool holds both: the added items are worn.
+    # One weapon takes the Anothos' place; the off-hand has nothing to swap with.
+    assert draft.lines == swap_lines(ANOTHOS, BALL_BREAKER)
+    assert [w for w in draft.warnings if str(LANTERN) in w]
+    # Without the cut the pool holds both: the same pairing.
     draft = drafted(deck, *lines)
-    assert draft.actions == (HandsChange(items=(BALL_BREAKER, LANTERN)),)
+    assert draft.lines == swap_lines(ANOTHOS, BALL_BREAKER)
     round_trips(draft)
 
 
 def test_added_2h_weapon_replaces_the_default(draft_db: CardDatabase) -> None:
     deck = draft_deck(draft_db, {ANOTHOS: 1, HEAD: 1}, {TALISHAR: 1})
     draft = drafted(deck, change(+1, TALISHAR))
-    assert draft.actions == (HandsChange(items=(TALISHAR,)),)
+    assert draft.lines == swap_lines(ANOTHOS, TALISHAR)
 
 
 def test_default_items_kept_when_nothing_is_added(draft_db: CardDatabase) -> None:
@@ -446,7 +447,7 @@ def test_default_items_kept_when_nothing_is_added(draft_db: CardDatabase) -> Non
         choice={BALL_BREAKER: 1, LANTERN: 1, HEAD: 1},
     )
     draft = drafted(deck, change(-1, HEAD), change(+1, HEAD_B))
-    assert draft.actions == (ZoneChange(zone=EquipZone.HEAD, item=HEAD_B),)
+    assert draft.lines == swap_lines(HEAD, HEAD_B)
 
 
 def test_two_added_heads_asks(draft_db: CardDatabase) -> None:
@@ -458,7 +459,7 @@ def test_two_added_heads_asks(draft_db: CardDatabase) -> None:
     assert [conflict.subject for conflict in question.conflicts] == ["head"]
     assert question.fixed == (CHEST,)
     draft = drafted(deck, *lines, choice={HEAD_C: 1, CHEST: 1})
-    assert draft.actions == (ZoneChange(zone=EquipZone.HEAD, item=HEAD_C),)
+    assert draft.lines == swap_lines(HEAD, HEAD_C)
     with pytest.raises(ValueError, match="does not fit the slots"):
         draft_matchup(fabrary_matchup(*lines), deck, {HEAD_B: 1, HEAD_C: 1})
     with pytest.raises(ValueError, match="not in its pool: Ball Breaker"):
@@ -478,26 +479,25 @@ def test_slot_the_default_left_empty_stays_empty(draft_db: CardDatabase) -> None
         choice={HEAD: 1, CHEST: 1},
     )
     draft = drafted(deck, change(-1, HEAD))
-    assert draft.actions == (ZoneChange(zone=EquipZone.HEAD, item=HEAD_B),)
+    assert draft.lines == swap_lines(HEAD, HEAD_B)
     # Cutting an unworn spare changes nothing.
-    assert drafted(deck, change(-1, HEAD_B)).actions == ()
+    assert drafted(deck, change(-1, HEAD_B)).lines == ()
 
 
-def test_added_item_for_an_empty_slot_is_worn(draft_db: CardDatabase) -> None:
+def test_added_item_for_an_empty_slot_is_left_out(draft_db: CardDatabase) -> None:
+    """Filling a slot has nothing to swap with: left out, with a warning."""
     deck = draft_deck(draft_db, {HEAD: 1, CHEST: 1}, {LEGS: 1}, choice={HEAD: 1})
     draft = drafted(deck, change(+1, LEGS))
-    assert draft.actions == (ZoneChange(zone=EquipZone.LEGS, item=LEGS),)
+    assert draft.lines == ()
+    assert [w for w in draft.warnings if str(LEGS) in w]
 
 
-def test_modular_removal_comes_before_zone_changes(draft_db: CardDatabase) -> None:
+def test_zone_piece_takes_the_place_of_a_modular_item(draft_db: CardDatabase) -> None:
     """An added legs piece pushes out the modular item that sat in the legs."""
     deck = draft_deck(draft_db, {HEAD: 1, CHEST: 1, ARMS: 1, PLATING: 1}, {LEGS: 1})
     assert deck.default.modular == (PLATING,)
     draft = drafted(deck, change(+1, LEGS))
-    assert draft.actions == (
-        ModularChange(item=PLATING, wear=False, count=1),
-        ZoneChange(zone=EquipZone.LEGS, item=LEGS),
-    )
+    assert draft.lines == swap_lines(PLATING, LEGS)
     round_trips(draft)
 
 
@@ -509,33 +509,36 @@ def test_tied_modular_pick_asks(draft_db: CardDatabase) -> None:
     assert [conflict.subject for conflict in question.conflicts] == ["modular"]
     answer = {HEAD: 1, CHEST: 1, ARMS: 1, PLATING: 1}
     draft = drafted(deck, change(+1, PLATING), choice=answer)
-    assert draft.actions == (
-        ZoneChange(zone=EquipZone.LEGS, item=None),
-        ModularChange(item=PLATING, wear=True, count=1),
-    )
+    assert draft.lines == swap_lines(LEGS, PLATING)
 
 
 def test_no_loadout_action_when_unchanged(draft_db: CardDatabase) -> None:
     # A saved choice leaves the chest out; deck-card lines touch no equipment.
     deck = draft_deck(draft_db, {HEAD: 1, CHEST: 1}, {HEAD_B: 1}, choice={HEAD: 1})
     draft = drafted(deck, change(-1, SINK), change(+1, BLOOD))
-    assert draft.actions == (ConcreteSwap.of({SINK: 1}, {BLOOD: 1}),)
+    assert draft.lines == (
+        cut(SINK),
+        put(BLOOD),
+    )
     # An equipment add and cut that cancel out leave no pool line either.
-    assert drafted(deck, change(+1, HEAD_B), change(-1, HEAD_B)).actions == ()
+    assert drafted(deck, change(+1, HEAD_B), change(-1, HEAD_B)).lines == ()
     # Cutting an unworn spare head: the default head stays worn.
     deck = draft_deck(
         draft_db, {HEAD: 1, HEAD_B: 1, CHEST: 1}, choice={HEAD: 1, CHEST: 1}
     )
-    assert drafted(deck, change(-1, HEAD_B)).actions == ()
+    assert drafted(deck, change(-1, HEAD_B)).lines == ()
     nothing = drafted(deck)
-    assert nothing.actions == ()
+    assert nothing.lines == ()
     assert nothing.rule(OPPONENT, new_rule_id()) is None
 
 
 def test_deck_card_lines_one_swap(draft_db: CardDatabase) -> None:
     deck = draft_deck(draft_db, {HEAD: 1})
     draft = drafted(deck, change(-3, SINK), change(+1, BLOOD), change(+1, SINK))
-    assert draft.actions == (ConcreteSwap.of({SINK: 2}, {BLOOD: 1}),)
+    assert draft.lines == (
+        cut(SINK, 2),
+        put(BLOOD),
+    )
     rule = round_trips(draft)
     assert rule.scope == HeroScope(hero=OPPONENT)
     assert (rule.priority, rule.name, rule.condition) == (0, "Kano", None)
@@ -546,7 +549,10 @@ def test_missing_card_line_left_out_with_warning(draft_db: CardDatabase) -> None
     deck = draft_deck(draft_db, {HEAD: 1})
     lines = (change(-1, SINK), change(+1, BLOOD), change(-1, STEELBLADE))
     draft = drafted(deck, *lines, change(+1, LANTERN))
-    assert draft.actions == (ConcreteSwap.of({SINK: 1}, {BLOOD: 1}),)
+    assert draft.lines == (
+        cut(SINK),
+        put(BLOOD),
+    )
     assert draft.warnings == (
         f"-1x {STEELBLADE}: {STEELBLADE} is no longer in the decklist; left out",
         f"+1x {LANTERN}: {LANTERN} is no longer in the decklist; left out",
@@ -559,7 +565,10 @@ def test_missing_card_line_left_out_with_warning(draft_db: CardDatabase) -> None
 def test_cut_beyond_main_reduced_with_warning(draft_db: CardDatabase) -> None:
     deck = draft_deck(draft_db, {HEAD: 1}, {HEAD_B: 1})
     draft = drafted(deck, change(-4, SINK), change(+2, BLOOD), change(-1, HEAD_B))
-    assert draft.actions == (ConcreteSwap.of({SINK: 3}, {BLOOD: 2}),)
+    assert draft.lines == (
+        cut(SINK, 3),
+        put(BLOOD, 2),
+    )
     assert draft.warnings == (
         f"-4x {SINK}: main has only 3; cuts 3 instead",
         f"-1x {HEAD_B}: main has no {HEAD_B}; left out",
@@ -570,26 +579,27 @@ def test_add_beyond_sideboard_reduced_with_warning(draft_db: CardDatabase) -> No
     deck = draft_deck(draft_db, {ANOTHOS: 1}, {LANTERN: 1, BALL_BREAKER: 1})
     lines = (change(+3, BLOOD), change(-1, ANOTHOS), change(+2, LANTERN))
     draft = drafted(deck, *lines, change(+1, BALL_BREAKER))
-    assert draft.actions == (
-        ConcreteSwap.of({}, {BLOOD: 2}),
-        HandsChange(items=(BALL_BREAKER, LANTERN)),
-    )
-    assert draft.warnings == (
+    assert set(draft.lines) == {
+        *deck_swap({}, {BLOOD: 2}),
+        *swap_lines(ANOTHOS, BALL_BREAKER),
+    }
+    assert draft.warnings[:2] == (
         f"+3x {BLOOD}: the sideboard has only 2; adds 2 instead",
         f"+2x {LANTERN}: the sideboard has only 1; adds 1 instead",
     )
+    assert [w for w in draft.warnings[2:] if str(LANTERN) in w]
     assert drafted(deck, change(+1, BLOOD)).warnings == ()
 
 
-def test_modular_change(draft_db: CardDatabase) -> None:
-    deck = draft_deck(draft_db, {HEAD: 1}, {PLATING: 2})
-    worn = drafted(deck, change(+2, PLATING))
-    assert worn.actions == (ModularChange(item=PLATING, wear=True, count=2),)
-    round_trips(worn)
-    deck = draft_deck(draft_db, {HEAD: 1, PLATING: 2})
-    removed = drafted(deck, change(-1, PLATING))
-    assert removed.actions == (ModularChange(item=PLATING, wear=False, count=1),)
-    round_trips(removed)
+def test_modular_item_swaps_with_a_zone_piece(draft_db: CardDatabase) -> None:
+    deck = draft_deck(draft_db, {HEAD: 1}, {PLATING: 1})
+    swapped = drafted(deck, change(-1, HEAD), change(+1, PLATING))
+    assert swapped.lines == swap_lines(HEAD, PLATING)
+    round_trips(swapped)
+    # Wearing a spare modular item fills a slot: nothing to swap with.
+    spare = drafted(deck, change(+1, PLATING))
+    assert spare.lines == ()
+    assert [w for w in spare.warnings if str(PLATING) in w]
 
 
 @pytest.mark.parametrize(
@@ -689,31 +699,40 @@ def test_deck1_matchups_drafted(
         drafts[matchup.name] = draft
         if (rule := draft.rule(OPPONENT, new_rule_id())) is not None:
             assert Rule.from_json(rule.to_json()) == rule
+            check_pairs(rule, pdf_card_db)  # the import writes only paired swaps
 
-    def loadout_actions(name: str) -> tuple[object, ...]:
-        return tuple(a for a in drafts[name].actions if not isinstance(a, ConcreteSwap))
+    def loadout_lines(name: str) -> tuple[Line, ...]:
+        return tuple(
+            line
+            for line in drafts[name].lines
+            if line.key is not None
+            and kind_of(line.key, pdf_card_db) is not ItemKind.DECK
+        )
+
+    def added(name: str) -> set[CardKey]:
+        return {
+            line.key
+            for line in loadout_lines(name)
+            if line.side is Side.ADD and line.key
+        }
 
     providence = CardKey("Crown of Providence")
-    betsy = loadout_actions("Betsy")
-    if default_head == providence.name:
-        assert betsy == ()
-    else:
-        assert betsy == (ZoneChange(zone=EquipZone.HEAD, item=providence),)
-    assert ZoneChange(zone=EquipZone.ARMS, item=None) in loadout_actions("Dash IO")
-    assert ZoneChange(
-        zone=EquipZone.HEAD, item=CardKey("Crown of Reflection")
-    ) in loadout_actions("Oscilio")
-    assert loadout_actions("Gravy Bones") == (HandsChange(items=(iris,)),)
-    # The Greaves stay out unless a matchup adds a legs piece.
+    assert added("Betsy") == (
+        set() if default_head == providence.name else {providence}
+    )
+    assert CardKey("Crown of Reflection") in added("Oscilio")
+    assert added("Gravy Bones") == {iris}
+    # Only swaps are written: every added item replaces a removed one.
+    for name in drafts:
+        for line in loadout_lines(name):
+            assert (line.replaces is not None) == (line.side is Side.ADD), name
+    # The default leaves the legs empty, so a legs piece has nothing to swap
+    # with: left out, with a warning.
     footsteps = CardKey("Phantasmal Footsteps")
     for name, draft in drafts.items():
-        legs = [
-            a
-            for a in draft.actions
-            if isinstance(a, ZoneChange) and a.zone is EquipZone.LEGS
-        ]
-        expected = [ZoneChange(zone=EquipZone.LEGS, item=footsteps)]
-        assert legs == (expected if name in {"Dash IO", "Vynnset"} else []), name
+        assert footsteps not in added(name), name
+        warned = any(str(footsteps) in w for w in draft.warnings)
+        assert warned == (name in {"Dash IO", "Vynnset"}), name
 
 
 @pytest.mark.parametrize(

@@ -8,7 +8,9 @@
       "Bash(gh pr create --base main --head issue/*)"
     ]
   },
-  "enabledPlugins": {},
+  "enabledPlugins": {
+    "py-flow@claude-mods": true
+  },
   "extraKnownMarketplaces": {
     "claude-mods": {
       "source": {

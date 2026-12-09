@@ -12,7 +12,6 @@ from fab_sideboard_companion.domain.flags import fingerprint_of
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
-    AddCut,
     Condition,
     HeroScope,
     Rule,
@@ -20,6 +19,7 @@ from fab_sideboard_companion.domain.rules import (
     Scope,
     new_rule_id,
 )
+from tests.factories import put
 
 KANO = CardKey("Kano")
 DORI = CardKey("Dori")
@@ -34,7 +34,7 @@ def _rule(scope: Scope, priority: int = 0, rule_id: str | None = None) -> Rule:
         condition=Condition(opponent_tags=frozenset({"aggro"}))
         if scope == GENERAL
         else None,
-        actions=(AddCut(key=CARD, delta=1),),
+        lines=(put(CARD),),
         priority=priority,
     )
 

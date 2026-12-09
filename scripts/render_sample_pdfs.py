@@ -35,7 +35,6 @@ from fab_sideboard_companion.changes.sync_stage import stage_sync
 from fab_sideboard_companion.changes.sync_target import NEW_DECK, SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import (
-    EquipZone,
     FlagLevel,
     Format,
     PdfSplitMode,
@@ -50,11 +49,10 @@ from fab_sideboard_companion.domain.hero_names import (
 from fab_sideboard_companion.domain.loadout import NeedsChoice
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import (
-    ConcreteSwap,
-    HandsChange,
     HeroScope,
+    Line,
     Rule,
-    ZoneChange,
+    Side,
     new_rule_id,
 )
 from fab_sideboard_companion.engine.validate import LEGALITY_CODES
@@ -76,7 +74,6 @@ if TYPE_CHECKING:
 
     from sqlmodel import Session
 
-    from fab_sideboard_companion.domain.rules import Action
     from fab_sideboard_companion.pdf.sheet import MatchupSheet
 
 FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "fabrary"
@@ -102,6 +99,24 @@ MIRAGE = _blue("Shimmering Mirage")
 CROWN = CardKey("Crown of Reflection")
 FOOTSTEPS = CardKey("Phantasmal Footsteps")
 REFRACTOR = CardKey("Reality Refractor")
+BALANCE = CardKey("Balance of Justice")
+GREAVES = CardKey("Lightning Greaves")
+IRIS = CardKey("Iris of Reality")
+
+
+def _swap(
+    outs: dict[CardKey, int], ins: dict[CardKey, int] | None = None
+) -> tuple[Line, ...]:
+    """Return the deck-card lines that cut ``outs`` and bring in ``ins``."""
+    cuts = [Line.card(Side.REMOVE, key, n) for key, n in outs.items()]
+    adds = [Line.card(Side.ADD, key, n) for key, n in (ins or {}).items()]
+    return (*cuts, *adds)
+
+
+def _item_swap(old: CardKey, new: CardKey) -> tuple[Line, ...]:
+    """Return the lines that swap the worn ``old`` item for ``new``."""
+    return (Line.card(Side.REMOVE, old, 1), Line.card(Side.ADD, new, 1, old))
+
 
 ROLE = "finisher"
 STAT_TAGS = (
@@ -119,13 +134,13 @@ SAMPLE_NICKNAME = "Big Stage"
 
 @dataclass(frozen=True, slots=True)
 class _Plan:
-    """One sample matchup: its note and its hero rule's actions.
+    """One sample matchup: its note and its hero rule's lines.
 
     ``acknowledge`` False leaves its warnings open.
     """
 
     note: str
-    actions: tuple[Action, ...] = ()
+    lines: tuple[Line, ...] = ()
     turn_order: TurnOrder | None = None
     fat_deck: bool = False
     acknowledge: bool = True
@@ -141,11 +156,11 @@ PLANS = (
         "Pitch blue early so the second cycle holds the red attacks.\n"
         "Keep one defense reaction for the turn they go wide.",
         (
-            ConcreteSwap.of(
+            *_swap(
                 {_red("Sigil of Solace"): 3, _red("Sink Below"): 2},
                 {ASTRAL: 2},
             ),
-            ZoneChange(zone=EquipZone.HEAD, item=CROWN),
+            *_item_swap(BALANCE, CROWN),
         ),
         turn_order=TurnOrder.FIRST,
     ),
@@ -155,10 +170,8 @@ PLANS = (
         "an effect, otherwise take it and build auras.\n"
         "Do not leave Spectra attacks open into an empty hand.",
         (
-            ConcreteSwap.of(
-                {_red("Gone in a Flash"): 3, _blue("Ripple Away"): 3}, {CHIMERA: 3}
-            ),
-            ZoneChange(zone=EquipZone.LEGS, item=FOOTSTEPS),
+            *_swap({_red("Gone in a Flash"): 3, _blue("Ripple Away"): 3}, {CHIMERA: 3}),
+            *_item_swap(GREAVES, FOOTSTEPS),
         ),
     ),
     _Plan(
@@ -167,15 +180,15 @@ PLANS = (
         "keep the resource curve low.\n\n"
         "Turn plan: one aura per turn, attack only when it costs them a card.",
         (
-            ConcreteSwap.of({_red("Sigil of Solace"): 3}),
-            HandsChange(items=(REFRACTOR,)),
+            *_swap({_red("Sigil of Solace"): 3}),
+            *_item_swap(IRIS, REFRACTOR),
         ),
         turn_order=TurnOrder.SECOND,
     ),
     _Plan(
         "Save defense reactions for the combo turn.",
         (
-            ConcreteSwap.of(
+            *_swap(
                 {_red("Sigil of Solace"): 3, _blue("Warmonger's Diplomacy"): 3},
                 {MIRAGE: 3},
             ),
@@ -185,7 +198,7 @@ PLANS = (
     # attention and prints the marker.
     _Plan(
         "Not tested yet.",
-        (ConcreteSwap.of({_red("Sink Below"): 2}),),
+        (*_swap({_red("Sink Below"): 2}),),
         acknowledge=False,
     ),
     # Only cards come in: a fat deck.
@@ -193,7 +206,7 @@ PLANS = (
         "Fatigue: bring everything blue.\n"
         "Go to fatigue. Every card that blocks for three comes in; do not draw "
         "faster than needed and count their remaining attacks each cycle.",
-        (ConcreteSwap.of({}, {CHIMERA: 3, MIRAGE: 3}),),
+        (*_swap({}, {CHIMERA: 3, MIRAGE: 3}),),
         turn_order=TurnOrder.SECOND,
         fat_deck=True,
     ),
@@ -211,7 +224,7 @@ PLANS = (
         "Phantasm matters: lead with the attack they cannot pop.\n"
         "Hold the Tunic counter for the turn you play two auras.",
         (
-            ConcreteSwap.of(
+            *_swap(
                 {_red("Shelter from the Storm"): 3, _red("Fate Foreseen"): 2},
                 {ASTRAL: 2},
             ),
@@ -223,19 +236,19 @@ PLANS = (
         "Keep two blocking cards for dominate turns. Sink Below fixes the hand "
         "afterwards.\nAttack with one card when the rest has to block.",
         (
-            ConcreteSwap.of(
+            *_swap(
                 {_blue("Warmonger's Diplomacy"): 3, _red("Sigil of Solace"): 3},
                 {CHIMERA: 3},
             ),
-            ZoneChange(zone=EquipZone.HEAD, item=CROWN),
-            ZoneChange(zone=EquipZone.LEGS, item=FOOTSTEPS),
+            *_item_swap(BALANCE, CROWN),
+            *_item_swap(GREAVES, FOOTSTEPS),
         ),
     ),
     _Plan(
         "Pressure the arsenal.\n"
         "Their best turns start from arsenal. Force blocks early so they have to "
         "use it for defense.",
-        (ConcreteSwap.of({_red("Fate Foreseen"): 3}),),
+        (*_swap({_red("Fate Foreseen"): 3}),),
     ),
     _Plan(
         "Illusion mirror: pop first.\n"
@@ -244,11 +257,11 @@ PLANS = (
         "If they hold four cards, expect the pop and attack with the smallest "
         "threat first.",
         (
-            ConcreteSwap.of(
+            *_swap(
                 {_red("Phantasmaclasm"): 3, _blue("Ripple Away"): 3},
                 {MIRAGE: 3},
             ),
-            HandsChange(items=(REFRACTOR,)),
+            *_item_swap(IRIS, REFRACTOR),
         ),
         turn_order=TurnOrder.SECOND,
     ),
@@ -256,7 +269,7 @@ PLANS = (
         "Count their damage, then race.\n"
         "Take small hits freely above twenty life. Below that, block fully and "
         "finish with Stardust Spike turns.",
-        (ConcreteSwap.of({_red("Enlightened Strike"): 3}),),
+        (*_swap({_red("Enlightened Strike"): 3}),),
     ),
 )
 """The sample matchups, against the format's first heroes in card key order."""
@@ -307,11 +320,11 @@ def add_matchups(session: Session, cards: CardDatabase, deck_id: int) -> None:
                 fat_deck=plan.fat_deck,
             ),
         )
-        if plan.actions:
+        if plan.lines:
             rule = Rule(
                 id=new_rule_id(),
                 scope=HeroScope(hero=hero.key),
-                actions=plan.actions,
+                lines=plan.lines,
                 priority=0,
             )
             plans.add_rule_last(session, deck, rule)

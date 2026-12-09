@@ -7,11 +7,12 @@ import pytest
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import PlanKind
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
-from fab_sideboard_companion.domain.rules import HandsChange, HeroScope, Rule
+from fab_sideboard_companion.domain.rules import HeroScope, Rule
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.store import new_cards, plans, repo
 from fab_sideboard_companion.store.repo import DeckNotFoundError
 from fab_sideboard_companion.ui import services
+from tests.factories import swap_lines
 
 if TYPE_CHECKING:
     from sqlmodel import Session
@@ -39,7 +40,7 @@ def deck_id(library: services.core.Library, session: Session, matchup_deck: int)
         rule = Rule(
             id=f"00000000-0000-4000-8000-{number:012d}",
             scope=HeroScope(hero=hero),
-            actions=(HandsChange(items=(TWIN,)),),
+            lines=swap_lines(CardKey("Ball Breaker"), TWIN),
             priority=0,
         )
         plans.save_rule(session, deck, rule)

@@ -7,7 +7,6 @@ import pytest
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import (
-    EquipZone,
     FlagLevel,
     Format,
     MatchupStatus,
@@ -24,12 +23,11 @@ from fab_sideboard_companion.domain.loadout import (
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
-    ConcreteSwap,
     Condition,
     HeroScope,
+    Line,
     Rule,
     RulePair,
-    ZoneChange,
 )
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine import matchup as engine_matchup
@@ -49,7 +47,11 @@ from tests.factories import (
     cc_legal_heroes,
     clean_card_db,
     clean_decklist,
+    cut,
+    deck_swap,
     make_card,
+    put,
+    swap_lines,
 )
 
 if TYPE_CHECKING:
@@ -71,8 +73,8 @@ def cards(card_db: CardDatabase) -> CardDatabase:
     return cc_legal_heroes(clean_card_db(card_db), HERO.name)
 
 
-def hero_rule(*actions: ConcreteSwap | ZoneChange) -> Rule:
-    return Rule(id=RULE_ID, scope=HeroScope(hero=HERO), actions=actions, priority=0)
+def hero_rule(*lines: Line) -> Rule:
+    return Rule(id=RULE_ID, scope=HeroScope(hero=HERO), lines=lines, priority=0)
 
 
 def resolve(cards: CardDatabase, matchup: Matchup, *rules: Rule) -> MatchupResult:
@@ -119,8 +121,9 @@ def flag(level: FlagLevel, code: str, text: str) -> Flag:
 
 def test_list_row_changes_and_default_turn_order(cards: CardDatabase) -> None:
     rule = hero_rule(
-        ConcreteSwap.of({RED_A: 3}, {RED_SIDE: 2}),
-        ZoneChange(zone=EquipZone.HEAD, item=SPARE_HEAD),
+        cut(RED_A, 3),
+        put(RED_SIDE, 2),
+        *swap_lines(LOADOUT_HEAD, SPARE_HEAD),
     )
     result = resolve(cards, Matchup(hero=HERO, note=f"{NOTE}\nThen race."), rule)
     row = mv.list_row(result, TurnOrder.SECOND, "Aurora")
@@ -164,7 +167,7 @@ def test_note_preview(note: str, preview: str) -> None:
 def test_status_reasons_ignore_a_blank_note(cards: CardDatabase, note: str) -> None:
     ready = resolve(cards, Matchup(hero=HERO, note=note))
     assert mv.status_reasons(ready) == ()
-    shift = hero_rule(ConcreteSwap.of({RED_B: 1}, {BLUE_SIDE: 1}))
+    shift = hero_rule(cut(RED_B), put(BLUE_SIDE))
     warned = resolve(cards, Matchup(hero=HERO, note=note), shift)
     assert mv.status_reasons(warned) == ("1 unacknowledged warning",)
 
@@ -174,17 +177,17 @@ def test_status_reasons(cards: CardDatabase) -> None:
     assert ready.status is MatchupStatus.READY
     assert mv.status_reasons(ready) == ()
     # Three cards out and none in: the match deck is too small (an error).
-    bad = resolve(cards, Matchup(hero=HERO), hero_rule(ConcreteSwap.of({RED_A: 3})))
+    bad = resolve(cards, Matchup(hero=HERO), hero_rule(*deck_swap({RED_A: 3})))
     assert mv.status_reasons(bad) == ("1 error",)
-    shift = hero_rule(ConcreteSwap.of({RED_B: 1}, {BLUE_SIDE: 1}))
+    shift = hero_rule(cut(RED_B), put(BLUE_SIDE))
     warned = resolve(cards, Matchup(hero=HERO, note=NOTE), shift)
     assert mv.status_reasons(warned) == ("1 unacknowledged warning",)
 
 
 def test_result_view_out_in_and_changed_zone(cards: CardDatabase) -> None:
     rule = hero_rule(
-        ConcreteSwap.of({RED_A: 2, RED_B: 1}, {RED_SIDE: 2, BLUE_SIDE: 1}),
-        ZoneChange(zone=EquipZone.HEAD, item=SPARE_HEAD),
+        *deck_swap({RED_A: 2, RED_B: 1}, {RED_SIDE: 2, BLUE_SIDE: 1}),
+        *swap_lines(LOADOUT_HEAD, SPARE_HEAD),
     )
     result = resolve(cards, Matchup(hero=HERO), rule)
     view = mv.result_view(result, cards, TurnOrder.FIRST)
@@ -283,7 +286,10 @@ def general_rule(
         name=name,
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({tag})),
-        actions=(ConcreteSwap.of({RED_A: 1}, {RED_SIDE: 1}),),
+        lines=(
+            cut(RED_A),
+            put(RED_SIDE),
+        ),
         priority=priority,
     )
 
@@ -293,14 +299,14 @@ def test_rule_rows_hero_rules_in_order(cards: CardDatabase) -> None:
         id=RULE_A,
         name="Second",
         scope=HeroScope(hero=HERO),
-        actions=(ZoneChange(zone=EquipZone.HEAD, item=SPARE_HEAD),),
+        lines=swap_lines(LOADOUT_HEAD, SPARE_HEAD),
         priority=5,
     )
-    first = hero_rule(ConcreteSwap.of({RED_A: 1}, {RED_SIDE: 1}))
+    first = hero_rule(cut(RED_A), put(RED_SIDE))
     other = Rule(
         id=RULE_B,
         scope=HeroScope(hero=CardKey("Bravo, Star of the Show")),
-        actions=(ZoneChange(zone=EquipZone.HEAD, item=SPARE_HEAD),),
+        lines=swap_lines(LOADOUT_HEAD, SPARE_HEAD),
         priority=0,
     )
     view = mv.rule_rows(
@@ -339,7 +345,7 @@ def test_rule_rows_general_matching_only_with_deck_numbers(
 
 
 def test_rule_rows_disabled_flags(cards: CardDatabase) -> None:
-    mine = hero_rule(ConcreteSwap.of({RED_A: 1}, {RED_SIDE: 1}))
+    mine = hero_rule(cut(RED_A), put(RED_SIDE))
     general = general_rule(RULE_A, 0, "aggro")
     tags = DeckTags().add_opponent_tag(HERO, "aggro")
     matchup = Matchup(hero=HERO, disabled_rule_ids=frozenset({RULE_ID}))

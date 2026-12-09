@@ -7,7 +7,6 @@ captions, ``markup.plain`` in alerts).
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.domain.rules import ConcreteSwap
 from fab_sideboard_companion.domain.tag_stats import tag_label
 from fab_sideboard_companion.engine.matching import rule_label
 
@@ -17,18 +16,18 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.hero_names import HeroNamer
     from fab_sideboard_companion.domain.matchup import PlanKey
-    from fab_sideboard_companion.domain.rules import Action
+    from fab_sideboard_companion.domain.rules import Line
     from fab_sideboard_companion.engine.new_cards import PlanMatch, Reason
 
 
 @dataclass(frozen=True)
 class MatchupSuggestion:
-    """A matchup suggested for a card; ``action`` prefills its new hero rule."""
+    """A matchup suggested for a card; ``lines`` prefill its new hero rule."""
 
     plan: PlanKey
     label: str
     reasons: tuple[str, ...]
-    action: Action
+    lines: tuple[Line, ...]
 
 
 @dataclass(frozen=True)
@@ -45,7 +44,8 @@ def reason_text(reason: Reason, role_names: Collection[str] = ()) -> str:
     tags = ", ".join(tag_label(tag, role_names) for tag in reason.tags)
     if reason.twin is None:
         return f"{name} adds cards tagged {tags}"
-    verb = "brings in" if isinstance(reason.action, ConcreteSwap) else "equips"
+    equips = any(line.replaces is not None for line in reason.lines)
+    verb = "equips" if equips else "brings in"
     return f"{name} {verb} {reason.twin}, also tagged {tags}"
 
 
@@ -66,7 +66,7 @@ def card_view(
                 match.plan,
                 match.plan.display(namer.label(match.plan.hero.name)),
                 tuple(reason_text(r, role_names) for r in match.reasons),
-                match.reasons[0].action,
+                match.reasons[0].lines,
             )
             for match in found
         ),

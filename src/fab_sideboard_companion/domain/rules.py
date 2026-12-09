@@ -3,44 +3,44 @@
 A ``Rule`` is stored intent (spec "Rules engine & live resolution"): the
 engine re-resolves it against the current decklist every time. It holds an
 id, an optional short name, a ``Scope`` (general, or one opponent hero), a
-``Condition`` (general rules only), one or more actions and a priority. Every
+``Condition`` (general rules only), one or more lines and a priority. Every
 value is an immutable pydantic model (``frozen``, ``strict``,
 ``extra="forbid"``, like ``Card``): construction validates everything,
 equality and hash are by value, and a rule is replaced (``Rule.replace``),
 never edited.
 
+A ``Line`` adds or removes a count of one target: a card (name + pitch, which
+may be equipment or a weapon) or "a card tagged X". An added equipment or weapon
+line names the removed one it takes the place of (``replaces``).
+
 **JSON form** (what the store saves; ``Rule.to_json`` / ``Rule.from_json``)::
 
-    {"version": 1,
+    {"version": 2,
      "id": "0196f0c2-...",                        # canonical UUID string
      "name": "Arcane plan",                       # or null
      "scope": {"kind": "general"}                 # or
               {"kind": "hero", "hero": {"name": "Kano", "pitch": 0}},
      "condition": {"opponent_tags": ["aggro"],    # sorted
                    "classes_talents": ["wizard"]},  # null: hero rules
-     "actions": [
-       {"kind": "concrete_swap",
-        "outs": [{"key": {"name": "A", "pitch": 1}, "count": 2}],
-        "ins":  [{"key": {"name": "B", "pitch": 1}, "count": 2}]},
-       {"kind": "tag_swap", "cut_tag": "slow", "add_tag": "anti-aggro",
-        "count": 2, "concentrate": false},
-       {"kind": "add_cut", "key": {"name": "A", "pitch": 1}, "delta": -1},
-       {"kind": "zone_change", "zone": "chest",
-        "item": {"name": "X", "pitch": 0}},         # item null: zone empty
-       {"kind": "hands_change", "items": [{"name": "Y", "pitch": 0}]},
-       {"kind": "modular_change", "item": {"name": "Z", "pitch": 0},
-        "wear": true, "count": 1}],
+     "lines": [
+       {"side": "remove", "count": 2, "replaces": null,
+        "target": {"kind": "card", "key": {"name": "A", "pitch": 1}}},
+       {"side": "remove", "count": 2, "replaces": null,
+        "target": {"kind": "tag", "tag": "slow", "concentrate": false}},
+       {"side": "add", "count": 1, "replaces": {"name": "X", "pitch": 0},
+        "target": {"kind": "card", "key": {"name": "Y", "pitch": 0}}}],
      "priority": 0}
 
-``kind`` is the discriminator of scopes and actions. ``version`` is
+``kind`` is the discriminator of scopes and targets. ``version`` is
 ``RULE_JSON_VERSION``; a stored rule must carry it, and any other value fails
 to load (a future format bump migrates stored rules). Loading is strict: an
 unknown field, a missing required field, an unknown kind, a wrong type
 (``true`` for a pitch or count, ``1.5``, a string number) or a duplicate set
 entry raises ``pydantic.ValidationError`` (a ``ValueError``). Fields with a
-default (``name``, ``condition``, ``concentrate``, a swap side, a condition
-set) may be left out and then take it. The output is stable: every field is
-written, in a fixed order, and sets, swap sides and hand items are sorted.
+default (``name``, ``condition``, ``concentrate``, a condition set) may be left
+out and then take it. The output is stable: every field is written, in a fixed
+order, sets are sorted and lines are held in canonical order (removes, then
+adds, each by target).
 
 Building values in code (the UI) is strict too: pass tuples (not
 lists), frozensets (not sets), ``CardKey`` instances (not dicts or tuples),
@@ -52,7 +52,8 @@ validation. Use ``Rule.replace``.
 
 import unicodedata
 import uuid
-from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
+from enum import StrEnum
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
     AfterValidator,
@@ -67,18 +68,14 @@ from pydantic import (
 )
 
 from fab_sideboard_companion.domain.cards import SUPERTYPES, CardKey
-from fab_sideboard_companion.domain.enums import EquipZone, Pitch
-from fab_sideboard_companion.domain.hero_slots import HAND_SLOTS
+from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.tags import CORE
 
-if TYPE_CHECKING:
-    from collections.abc import Mapping
-
-RULE_JSON_VERSION = 1
+RULE_JSON_VERSION = 2
 """Version of the stored rule JSON; bump it (and migrate) on a format change."""
 
 MAX_COUNT = 99
-"""Largest count of copies in an action (swap counts, tag-swap count, |delta|)."""
+"""Largest count of copies in a line."""
 
 MIN_PRIORITY = -(2**63)
 MAX_PRIORITY = 2**63 - 1
@@ -86,9 +83,6 @@ MAX_PRIORITY = 2**63 - 1
 
 MAX_NAME_LENGTH = 60
 """Longest rule name, in characters."""
-
-MAX_HAND_ITEMS = HAND_SLOTS
-"""A hands change names at most this many items (a hero's usual hand slots)."""
 
 MODEL_CONFIG = ConfigDict(
     frozen=True, strict=True, extra="forbid", revalidate_instances="always"
@@ -343,193 +337,140 @@ GENERAL = GeneralScope()
 """The general scope (a value; ``GeneralScope()`` equals it)."""
 
 
-class CardCount(BaseModel):
-    """``count`` copies of one card (one side of a concrete swap)."""
+class Side(StrEnum):
+    """Which way a line moves its target: into the match deck or out of it."""
+
+    ADD = "add"
+    REMOVE = "remove"
+
+
+class CardTarget(BaseModel):
+    """A line's target: one specific card, equipment piece or weapon."""
 
     model_config = MODEL_CONFIG
 
+    kind: Literal["card"] = "card"
     key: StoredKey
-    count: Count
 
 
-def _counts(side: Mapping[CardKey, int]) -> tuple[CardCount, ...]:
-    return tuple(CardCount(key=key, count=count) for key, count in side.items())
+class TagTarget(BaseModel):
+    """A line's target: cards that match a tag, picked by the tag's ranking.
 
-
-class ConcreteSwap(BaseModel):
-    """Cut ``outs`` and bring in ``ins`` (named cards with positive counts).
-
-    One side may be empty, not both, and a card can't be on both sides. The
-    counts may differ, which changes the match-deck size by the difference.
-    Each side is held sorted by card key with each card once; build one from
-    mappings with ``ConcreteSwap.of``.
+    Tags are inferred (``kw:go-again``) or role tags, matched exactly as
+    typed. ``concentrate`` (remove lines only) cuts every copy of the top card
+    before moving on (spec "How tag swaps pick cards").
     """
 
     model_config = MODEL_CONFIG
 
-    kind: Literal["concrete_swap"] = "concrete_swap"
-    outs: tuple[CardCount, ...] = ()
-    ins: tuple[CardCount, ...] = ()
+    kind: Literal["tag"] = "tag"
+    tag: Tag
+    concentrate: bool = False
 
-    @classmethod
-    def of(
-        cls,
-        outs: Mapping[CardKey, int] | None = None,
-        ins: Mapping[CardKey, int] | None = None,
-    ) -> ConcreteSwap:
-        """Build a swap from ``CardKey -> count`` mappings."""
-        return cls(outs=_counts(outs or {}), ins=_counts(ins or {}))
 
-    @field_validator("outs", "ins")
-    @classmethod
-    def _sorted_unique(cls, side: tuple[CardCount, ...]) -> tuple[CardCount, ...]:
-        keys = [entry.key for entry in side]
-        dupes = sorted({key for key in keys if keys.count(key) > 1})
-        if dupes:
-            msg = f"a card is listed twice on one side: {[str(k) for k in dupes]}"
-            raise ValueError(msg)
-        return tuple(sorted(side, key=lambda entry: entry.key))
+type LineTarget = Annotated[CardTarget | TagTarget, Field(discriminator="kind")]
+
+
+def _target_order(target: CardTarget | TagTarget) -> tuple[int, str, int]:
+    """Sort key of targets: cards by key, then tags by name."""
+    if isinstance(target, CardTarget):
+        return (0, target.key.name, int(target.key.pitch))
+    return (1, target.tag, 0)
+
+
+class Line(BaseModel):
+    """Add or remove ``count`` copies of one target.
+
+    A card target names one card (name + pitch). A tag target picks cards the
+    way tag swaps always did. ``core`` (any letter case) can't be a removed tag:
+    every core card is protected; adding ``core`` is fine. ``replaces`` is set
+    on an added card line only, and names the removed card whose place it
+    takes: that is how equipment and weapons swap (the pairing rules need card
+    data and live in ``domain/rule_pairs.py``).
+    """
+
+    model_config = MODEL_CONFIG
+
+    side: Side
+    target: LineTarget
+    count: Count
+    replaces: StoredKey | None = None
 
     @model_validator(mode="after")
-    def _sides(self) -> Self:
-        if not self.outs and not self.ins:
-            msg = "a concrete swap needs at least one card in or out"
-            raise ValueError(msg)
-        both = sorted(self.out_counts.keys() & self.in_counts.keys())
-        if both:
-            msg = f"a card can't be both cut and added: {[str(k) for k in both]}"
+    def _shape(self) -> Self:
+        target = self.target
+        if isinstance(target, TagTarget):
+            if self.side is Side.REMOVE and target.tag.casefold() == CORE:
+                msg = f"{target.tag!r} can't be a removed tag: core cards are never cut"
+                raise ValueError(msg)
+            if target.concentrate and self.side is not Side.REMOVE:
+                msg = "concentrate applies to removed tags only"
+                raise ValueError(msg)
+        if self.replaces is not None and not (
+            self.side is Side.ADD and isinstance(target, CardTarget)
+        ):
+            msg = "only an added card line can replace a removed card"
             raise ValueError(msg)
         return self
 
+    @classmethod
+    def card(
+        cls,
+        side: Side,
+        key: CardKey,
+        count: int,
+        replaces: CardKey | None = None,
+    ) -> Line:
+        """Build a card line."""
+        return cls(
+            side=side, target=CardTarget(key=key), count=count, replaces=replaces
+        )
+
+    @classmethod
+    def tag(
+        cls, side: Side, tag: str, count: int, *, concentrate: bool = False
+    ) -> Line:
+        """Build a tag line."""
+        target = TagTarget(tag=tag, concentrate=concentrate)
+        return cls(side=side, target=target, count=count)
+
     @property
-    def out_counts(self) -> dict[CardKey, int]:
-        """The cut cards and counts, as a new dict."""
-        return {entry.key: entry.count for entry in self.outs}
-
-    @property
-    def in_counts(self) -> dict[CardKey, int]:
-        """The added cards and counts, as a new dict."""
-        return {entry.key: entry.count for entry in self.ins}
+    def key(self) -> CardKey | None:
+        """The card of a card line; ``None`` for a tag line."""
+        return self.target.key if isinstance(self.target, CardTarget) else None
 
 
-class TagSwap(BaseModel):
-    """Cut ``count`` cards tagged ``cut_tag``, add ``count`` tagged ``add_tag``.
+def line_order(line: Line) -> tuple[int, tuple[int, str, int]]:
+    """Canonical order of lines: removes, then adds, each by target."""
+    return (0 if line.side is Side.REMOVE else 1, _target_order(line.target))
 
-    One count for both sides (owner decision), so a fully applied
-    tag swap keeps the match-deck size; size changes are ``AddCut`` actions.
-    Tags are inferred (``kw:go-again``) or role tags, matched exactly as typed.
-    ``core`` (in any letter case, like role tags) can't be the cut tag: every
-    core card is protected; ``+N tagged core`` is fine. Both sides may use the
-    same tag (owner decision): the cut picks from the match deck, the add from
-    the sideboard, so "-2 slow, +2 slow" is an upgrade swap. ``concentrate``
-    cuts every copy of the top card before moving on (spec "How tag swaps pick
-    cards").
+
+def check_lines(lines: tuple[Line, ...]) -> None:
+    """Refuse lines that contradict each other (structure only, no card data).
+
+    A card is on one side once, and never on both sides; ``replaces`` names a
+    removed card line of the same rule.
     """
-
-    model_config = MODEL_CONFIG
-
-    kind: Literal["tag_swap"] = "tag_swap"
-    cut_tag: Tag
-    add_tag: Tag
-    count: Count
-    concentrate: bool = False
-
-    @field_validator("cut_tag")
-    @classmethod
-    def _not_core(cls, tag: str) -> str:
-        if tag.casefold() == CORE:
-            msg = f"{tag!r} can't be a cut tag: core cards are never cut by a tag"
+    seen: dict[tuple[Side, CardKey], int] = {}
+    for line in lines:
+        if line.key is not None:
+            slot = (line.side, line.key)
+            if slot in seen:
+                msg = f"a card is listed twice on one side: {line.key}"
+                raise ValueError(msg)
+            seen[slot] = line.count
+    both = sorted(
+        {key for side, key in seen if side is Side.ADD}
+        & {key for side, key in seen if side is Side.REMOVE}
+    )
+    if both:
+        msg = f"a card can't be both removed and added: {[str(k) for k in both]}"
+        raise ValueError(msg)
+    removed = {key for side, key in seen if side is Side.REMOVE}
+    for line in lines:
+        if line.replaces is not None and line.replaces not in removed:
+            msg = f"{line.replaces} is replaced but no line removes it"
             raise ValueError(msg)
-        return tag
-
-
-class AddCut(BaseModel):
-    """Add (``delta > 0``) or cut (``delta < 0``) copies of one card.
-
-    Changes the match-deck size by exactly ``delta``; never zero, at most
-    ``MAX_COUNT`` either way.
-    """
-
-    model_config = MODEL_CONFIG
-
-    kind: Literal["add_cut"] = "add_cut"
-    key: StoredKey
-    delta: Annotated[int, Field(ge=-MAX_COUNT, le=MAX_COUNT)]
-
-    @field_validator("delta")
-    @classmethod
-    def _nonzero(cls, delta: int) -> int:
-        if delta == 0:
-            msg = "an add/cut delta must not be 0"
-            raise ValueError(msg)
-        return delta
-
-
-class ZoneChange(BaseModel):
-    """Equip ``item`` in an equipment ``zone``, or leave the zone empty.
-
-    ``item=None`` empties the zone ("no head piece vs. X"; owner decision); it
-    is a required field, so JSON spells out ``"item": null``. The Fabrary
-    import emits it only when no item of the matchup's equipment pool
-    fits the zone, not for every removed piece. Whether the item
-    fits the zone and is in the decklist is checked with card data when the
-    rule is applied. Zone-less modular items use ``ModularChange``.
-    """
-
-    model_config = MODEL_CONFIG
-
-    kind: Literal["zone_change"] = "zone_change"
-    zone: EquipZone
-    item: StoredKey | None
-
-
-class HandsChange(BaseModel):
-    """Set the full hands setup to ``items`` (subject ``loadout.HANDS_SUBJECT``).
-
-    States the whole result, never "replace X with Y": 0 to ``MAX_HAND_ITEMS``
-    keys, held sorted like ``Loadout.hands``; a repeated key is two copies
-    (two identical daggers); empty means no weapon or off-hand. Only this
-    structure is checked here: whether the items fit together (a 2H weapon
-    alone, a 2H bow plus a quiver, 1H + 1H, weapon + off-hand, a perched
-    companion) and the hero's hand slots is checked later, with card data.
-    """
-
-    model_config = MODEL_CONFIG
-
-    kind: Literal["hands_change"] = "hands_change"
-    items: Annotated[tuple[StoredKey, ...], Field(max_length=MAX_HAND_ITEMS)]
-
-    @field_validator("items")
-    @classmethod
-    def _sorted(cls, items: tuple[CardKey, ...]) -> tuple[CardKey, ...]:
-        return tuple(sorted(items))
-
-
-class ModularChange(BaseModel):
-    """Wear (``wear=True``) or remove (``wear=False``) ``count`` copies of a modular item.
-
-    ``count`` is required for both. Wear means at least ``count`` copies worn
-    (copies already worn count toward it); remove takes out exactly ``count``
-    worn copies, never every copy implicitly. The tool places worn copies into
-    free zones exactly as the default loadout does (``loadout.assign_modular``);
-    when too few are free the action is refused with a flag (subject
-    ``loadout.MODULAR_SUBJECT``). Whether ``item`` is zone-less modular
-    equipment in the decklist is checked with card data.
-    """
-
-    model_config = MODEL_CONFIG
-
-    kind: Literal["modular_change"] = "modular_change"
-    item: StoredKey
-    wear: bool
-    count: Count
-
-
-type Action = Annotated[
-    ConcreteSwap | TagSwap | AddCut | ZoneChange | HandsChange | ModularChange,
-    Field(discriminator="kind"),
-]
-"""One rule action; ``kind`` tells the variants apart (also in JSON)."""
 
 
 class Rule(BaseModel):
@@ -538,10 +479,11 @@ class Rule(BaseModel):
     ``id`` is a canonical UUID string (``new_rule_id``); matchups refer to
     rules by it. ``name`` is an optional short label (trimmed, non-blank, at
     most ``MAX_NAME_LENGTH`` characters); flags and lists show it when set and
-    fall back to a summary of the actions otherwise. A general rule
+    fall back to a summary of the lines otherwise. A general rule
     (``GENERAL`` scope) needs a ``condition``; a hero-specific rule
     (``HeroScope``) has none (``None``): its scope already names the one hero.
-    ``actions`` run in order (at least one).
+    ``lines`` (at least one) are held in canonical order: removes, then adds,
+    each by target; the user-chosen order is not kept.
 
     ``priority`` is the only source of rule order, for general and hero rules
     alike: within a scope (all general rules of the deck, or one hero's
@@ -558,8 +500,14 @@ class Rule(BaseModel):
     name: Annotated[str, AfterValidator(_check_name)] | None = None
     scope: Scope
     condition: Condition | None = None
-    actions: Annotated[tuple[Action, ...], Field(min_length=1)]
+    lines: Annotated[tuple[Line, ...], Field(min_length=1)]
     priority: Annotated[int, Field(ge=MIN_PRIORITY, le=MAX_PRIORITY)]
+
+    @field_validator("lines")
+    @classmethod
+    def _canonical_lines(cls, lines: tuple[Line, ...]) -> tuple[Line, ...]:
+        check_lines(lines)
+        return tuple(sorted(lines, key=line_order))
 
     @field_validator("version")
     @classmethod

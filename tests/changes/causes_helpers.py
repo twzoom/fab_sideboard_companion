@@ -10,15 +10,13 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
 from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.domain.matchup import Matchup
-from fab_sideboard_companion.domain.rules import GENERAL, ConcreteSwap, Condition, Rule
+from fab_sideboard_companion.domain.rules import GENERAL, Condition, Line, Rule
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.deck_resolution import DeckInputs
-from tests.factories import FILLERS, SIDE_FILLERS, clean_decklist
+from tests.factories import FILLERS, SIDE_FILLERS, clean_decklist, cut, put
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-
-    from fab_sideboard_companion.domain.rules import Action
 
 
 TODAY = dt.date(2026, 11, 20)
@@ -30,7 +28,7 @@ AURORA = CardKey("Aurora, Shooting Star")
 DORINTHEA = CardKey("Dorinthea Ironsong")
 
 
-F0, F1, F2 = FILLERS[:3]
+F0, F1 = FILLERS[:2]
 
 
 S0, S1 = SIDE_FILLERS
@@ -75,19 +73,22 @@ def changed(deck: DeckList, cards: CardDatabase, deltas: Deltas) -> DeckList:
     )
 
 
-def rule(n: int, tag: str, *actions: Action) -> Rule:
+def rule(n: int, tag: str, *lines: Line) -> Rule:
     """Return a general rule for opponents tagged ``tag``."""
     return Rule(
         id=f"00000000-0000-4000-8000-{n:012d}",
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({tag})),
-        actions=actions,
+        lines=lines,
         priority=n,
     )
 
 
-def swap(out: tuple[CardKey, ...], into: tuple[CardKey, ...]) -> ConcreteSwap:
-    return ConcreteSwap.of(Counter(out), Counter(into))
+def swap(out: tuple[CardKey, ...], into: tuple[CardKey, ...]) -> tuple[Line, ...]:
+    """Return the lines that remove ``out`` and add ``into`` (deck cards)."""
+    return tuple(cut(k, n) for k, n in sorted(Counter(out).items())) + tuple(
+        put(k, n) for k, n in sorted(Counter(into).items())
+    )
 
 
 def states(

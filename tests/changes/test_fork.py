@@ -25,7 +25,6 @@ from fab_sideboard_companion.domain.enums import Format, Pitch, TurnOrder
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
-    AddCut,
     Condition,
     HeroScope,
     Rule,
@@ -43,6 +42,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     SheetColumn,
 )
 from fab_sideboard_companion.store import plans, repo
+from tests.factories import cut, put
 
 if TYPE_CHECKING:
     from sqlmodel import Session
@@ -131,7 +131,7 @@ def make_source(session: Session, db: CardDatabase, hero: CardKey = DORINTHEA) -
             id=RULE_GENERAL,
             scope=GENERAL,
             condition=Condition(opponent_tags=frozenset({"control"})),
-            actions=(AddCut(key=SINK, delta=1),),
+            lines=(put(SINK),),
             priority=0,
         ),
     )
@@ -141,7 +141,7 @@ def make_source(session: Session, db: CardDatabase, hero: CardKey = DORINTHEA) -
         Rule(
             id=RULE_HERO,
             scope=HeroScope(hero=KANO),
-            actions=(AddCut(key=KEY_NOT_IN_DECK, delta=-1),),
+            lines=(cut(KEY_NOT_IN_DECK),),
             priority=0,
         ),
     )
@@ -225,7 +225,7 @@ def test_fork_keeps_a_plan_that_does_not_fit(
     assert len(plans.list_matchups(session, new)) == 1
     assert plans.load_tags(session, new) == plans.load_tags(session, source)
     hero_rules = [r for r in plans.list_rules(session, new) if r.hero == KANO]
-    assert [r.actions for r in hero_rules] == [(AddCut(key=KEY_NOT_IN_DECK, delta=-1),)]
+    assert [r.lines for r in hero_rules] == [(cut(KEY_NOT_IN_DECK),)]
 
 
 def test_new_deck_without_a_source_copies_nothing(

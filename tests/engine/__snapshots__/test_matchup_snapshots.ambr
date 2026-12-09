@@ -10,12 +10,6 @@
       ),
       tuple(
         'warning',
-        'loadout.empty_slot',
-        'head',
-        'head slot is left empty, but Banned Head, Filler Head, Future Head or Spare Head could fill it',
-      ),
-      tuple(
-        'warning',
         'matchup.pitch_shift',
         'pitch curve',
         'Pitch counts changed: blue 18 before, 19 now',
@@ -40,7 +34,7 @@
         'Filler Blade A',
         'Filler Blade B',
       ]),
-      'head': None,
+      'head': 'Spare Head',
       'legs': 'Filler Legs',
       'modular': list([
       ]),

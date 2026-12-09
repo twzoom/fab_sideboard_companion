@@ -5,16 +5,11 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Pitch
-from fab_sideboard_companion.domain.rules import (
-    GENERAL,
-    AddCut,
-    Condition,
-    Rule,
-    TagSwap,
-)
+from fab_sideboard_companion.domain.rules import GENERAL, Condition, Rule
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.ui import tag_views
+from tests.factories import cut_tag, put, put_tag, tag_swap
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
@@ -98,13 +93,16 @@ def test_used_by_text() -> None:
         name="Anti-aggro",
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({"aggro"})),
-        actions=(TagSwap(cut_tag="slow", add_tag="fast", count=1),),
+        lines=(
+            cut_tag("slow"),
+            put_tag("fast"),
+        ),
         priority=0,
     )
     plain = swap.replace(
         id="01968a2e-4c1d-7a3b-9f00-0123456789ab",
         name=None,
-        actions=(AddCut(key=SINK, delta=1),),
+        lines=(put(SINK),),
     )
     rules = (swap, plain)
     assert tag_views.used_by(rules, "slow") == ("Anti-aggro",)
@@ -130,7 +128,7 @@ def test_opponent_section_order_options_and_used_by(db: CardDatabase) -> None:
         id=RULE_ID,
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({"aggro", "Zeta"})),
-        actions=(AddCut(key=SINK, delta=1),),
+        lines=(put(SINK),),
         priority=0,
     )
     section = tag_views.opponent_section(
@@ -190,7 +188,7 @@ def test_used_by_labels_tags_against_role_names() -> None:
         id=RULE_ID,
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({"aggro"})),
-        actions=(TagSwap(cut_tag="red", add_tag="pitch:1", count=1),),
+        lines=(*tag_swap("red", "pitch:1", 1),),
         priority=0,
     )
     assert tag_views.used_by([rule], "pitch:1", {"red"}) == (

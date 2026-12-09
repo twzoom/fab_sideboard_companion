@@ -11,12 +11,10 @@ from fab_sideboard_companion.domain.enums import FlagLevel, Format, PlanKind
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
-    AddCut,
-    ConcreteSwap,
     Condition,
     HeroScope,
+    Line,
     Rule,
-    TagSwap,
 )
 from fab_sideboard_companion.domain.tags import GO_FIRST, DeckTags
 from fab_sideboard_companion.engine.deck_resolution import (
@@ -40,6 +38,10 @@ from tests.factories import (
     cc_legal_heroes,
     clean_card_db,
     clean_decklist,
+    cut,
+    deck_swap,
+    put,
+    tag_swap,
 )
 
 if TYPE_CHECKING:
@@ -68,25 +70,25 @@ def rule_id(number: int) -> str:
     return f"00000000-0000-4000-8000-{number:012d}"
 
 
-def hero_rule(number: int, hero: CardKey, *actions: object) -> Rule:
+def hero_rule(number: int, hero: CardKey, *lines: object) -> Rule:
     return Rule(
         id=rule_id(number),
         scope=HeroScope(hero=hero),
-        actions=actions,
+        lines=lines,
         priority=number,
     )
 
 
-def swap(count: int = 1) -> ConcreteSwap:
-    return ConcreteSwap.of(outs={CUT: count}, ins={IN: count})
+def swap(count: int = 1) -> tuple[Line, ...]:
+    return deck_swap(outs={CUT: count}, ins={IN: count})
 
 
-def general(number: int, tag: str, *actions: object) -> Rule:
+def general(number: int, tag: str, *lines: object) -> Rule:
     return Rule(
         id=rule_id(number),
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({tag})),
-        actions=actions,
+        lines=lines,
         priority=0,
     )
 
@@ -124,8 +126,8 @@ def only[S](found: Iterable[Suggestion], kind: type[S]) -> S:
 
 def missing_case(db: CardDatabase) -> DeckInputs:
     """Three heroes bring ``IN``; ``KAYO`` is "wide", which adds ``IN2``."""
-    rules = [hero_rule(n, h, swap()) for n, h in enumerate((BRAVO, DORI, GRAVY), 1)]
-    rules.append(general(9, "wide", AddCut(key=IN2, delta=1)))
+    rules = [hero_rule(n, h, *swap()) for n, h in enumerate((BRAVO, DORI, GRAVY), 1)]
+    rules.append(general(9, "wide", put(IN2)))
     return inputs(db, rules, tagged("wide", KAYO))
 
 
@@ -170,17 +172,15 @@ def test_keep_disables_newly_matching_rules(db: CardDatabase) -> None:
 
 def test_accept_replaces_covered_swaps(db: CardDatabase) -> None:
     rules = [
-        hero_rule(1, BRAVO, swap()),
-        hero_rule(2, DORI, AddCut(key=IN, delta=1)),
-        hero_rule(3, DORI, AddCut(key=CUT, delta=-1)),
+        hero_rule(1, BRAVO, *swap()),
+        hero_rule(2, DORI, put(IN)),
+        hero_rule(3, DORI, cut(CUT)),
     ]
     deck = inputs(db, rules, tagged("arc", BRAVO, DORI), (BRAVO, DORI))
     suggestion = only(deck_suggestions(deck, db), SharedOpponentTag)
     plan = plan_suggestion(deck, suggestion, db, rule_id=NEW_ID)
     bravo, dori = plan.rewrites
-    assert bravo.changed == (
-        rules[0].replace(actions=(ConcreteSwap.of(outs={CUT: 1}),)),
-    )
+    assert bravo.changed == (rules[0].replace(lines=(*deck_swap(outs={CUT: 1}),)),)
     assert bravo.deleted == ()
     assert dori.changed == ()
     assert dori.deleted == (rule_id(2),)
@@ -191,8 +191,8 @@ def test_accept_replaces_covered_swaps(db: CardDatabase) -> None:
 
 def test_surplus_hero_defaults_to_keep(db: CardDatabase) -> None:
     rules = [
-        hero_rule(1, BRAVO, swap()),
-        hero_rule(2, DORI, swap(2)),
+        hero_rule(1, BRAVO, *swap()),
+        hero_rule(2, DORI, *swap(2)),
     ]
     deck = inputs(db, rules, tagged("arc", BRAVO, DORI), (BRAVO, DORI))
     suggestion = only(deck_suggestions(deck, db), SharedOpponentTag)
@@ -206,19 +206,16 @@ def test_surplus_hero_defaults_to_keep(db: CardDatabase) -> None:
 
 @pytest.mark.parametrize(
     "extra",
-    [
-        AddCut(key=IN, delta=-1),
-        TagSwap(cut_tag="x", add_tag="y", count=1),
-    ],
+    [(cut(IN),), tag_swap("x", "y", 1)],
     ids=["leftover add/cut", "hero tag swap"],
 )
 def test_hero_still_protecting_card_is_not_rewritten(
-    db: CardDatabase, extra: object
+    db: CardDatabase, extra: tuple[Line, ...]
 ) -> None:
     rules = [
-        hero_rule(1, BRAVO, ConcreteSwap.of(ins={IN: 2})),
-        hero_rule(2, DORI, ConcreteSwap.of(ins={IN: 2})),
-        hero_rule(3, DORI, extra),
+        hero_rule(1, BRAVO, *deck_swap(ins={IN: 2})),
+        hero_rule(2, DORI, *deck_swap(ins={IN: 2})),
+        hero_rule(3, DORI, *extra),
     ]
     tags = tagged("arc", BRAVO, DORI).add_role_tag(IN, "y").add_role_tag(CUT2, "x")
     deck = inputs(db, rules, tags, (BRAVO, DORI))
@@ -234,17 +231,17 @@ def test_hero_still_protecting_card_is_not_rewritten(
 @pytest.mark.parametrize(
     "extra",
     [
-        (TagSwap(cut_tag="x", add_tag="anti", count=1),),
-        (TagSwap(cut_tag="slow", add_tag="other", count=1),),
-        (AddCut(key=IN, delta=1), AddCut(key=IN, delta=-1)),
+        (tag_swap("x", "anti", 1),),
+        (tag_swap("slow", "other", 1),),
+        ((put(IN),), (cut(IN),)),
     ],
     ids=["add side protected", "cut side protected", "leftover add/cut"],
 )
 def test_tag_rule_never_rewrites_a_protecting_hero(
-    db: CardDatabase, extra: tuple[object, ...]
+    db: CardDatabase, extra: tuple[tuple[Line, ...], ...]
 ) -> None:
-    rules = [hero_rule(n, h, swap()) for n, h in enumerate((BRAVO, DORI), 1)]
-    rules.extend(hero_rule(n, DORI, a) for n, a in enumerate(extra, 3))
+    rules = [hero_rule(n, h, *swap()) for n, h in enumerate((BRAVO, DORI), 1)]
+    rules.extend(hero_rule(n, DORI, *a) for n, a in enumerate(extra, 3))
     tags = (
         tagged("arc", BRAVO, DORI)
         .add_role_tag(CUT, "slow")
@@ -266,7 +263,7 @@ def test_tag_rule_never_rewrites_a_protecting_hero(
 
 
 def test_shared_card_tag_replaces_swaps(db: CardDatabase) -> None:
-    rules = [hero_rule(n, h, swap()) for n, h in enumerate((BRAVO, DORI), 1)]
+    rules = [hero_rule(n, h, *swap()) for n, h in enumerate((BRAVO, DORI), 1)]
     tags = tagged("arc", BRAVO, DORI).add_role_tag(CUT, "slow").add_role_tag(IN, "anti")
     deck = inputs(db, rules, tags, (BRAVO, DORI))
     suggestion = next(
@@ -307,8 +304,8 @@ def test_sibling_without_the_swap_starts_on_keep(db: CardDatabase) -> None:
 
 
 def test_sibling_with_half_a_tag_swap_is_not_rewritten(db: CardDatabase) -> None:
-    cut_only = hero_rule(7, BRAVO, AddCut(key=CUT, delta=-1))
-    rules = [hero_rule(n, h, swap()) for n, h in enumerate((BRAVO, DORI), 1)]
+    cut_only = hero_rule(7, BRAVO, cut(CUT))
+    rules = [hero_rule(n, h, *swap()) for n, h in enumerate((BRAVO, DORI), 1)]
     off = frozenset({cut_only.id})
     sibling = Matchup(
         hero=BRAVO, kind=PlanKind.FIRST, disabled_rule_ids=frozenset({rule_id(1)})

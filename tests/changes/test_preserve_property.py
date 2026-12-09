@@ -1,5 +1,7 @@
 """Property test: Ignore reaches its target or puts an error on the matchup."""
 
+from typing import TYPE_CHECKING
+
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
@@ -7,7 +9,6 @@ from hypothesis import strategies as st
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.changes.causes import Choice
 from fab_sideboard_companion.changes.preserve import NO_PROGRESS, preserve
-from fab_sideboard_companion.domain.rules import AddCut, Rule, TagSwap
 from tests.changes.causes_helpers import F0, F1, MAIN, S0, SIDE, rule, swap
 from tests.changes.preserve_helpers import (
     applied,
@@ -15,14 +16,25 @@ from tests.changes.preserve_helpers import (
     slow_fast_tags,
     target_of,
 )
-from tests.factories import OUTSIDER, cc_legal_heroes, clean_card_db
+from tests.factories import (
+    OUTSIDER,
+    cc_legal_heroes,
+    clean_card_db,
+    cut,
+    cut_tag,
+    put,
+    put_tag,
+)
+
+if TYPE_CHECKING:
+    from fab_sideboard_companion.domain.rules import Rule
 
 RULES = (
-    rule(1, "aggro", TagSwap(cut_tag="slow", add_tag="fast", count=1)),
-    rule(2, "aggro", swap((F0,), (S0,))),
-    rule(3, "slow", AddCut(key=F1, delta=-1)),
-    rule(4, "aggro", swap((F1,), (OUTSIDER,))),
-    rule(5, "slow", AddCut(key=S0, delta=1)),
+    rule(1, "aggro", cut_tag("slow"), put_tag("fast")),
+    rule(2, "aggro", *swap((F0,), (S0,))),
+    rule(3, "slow", cut(F1)),
+    rule(4, "aggro", *swap((F1,), (OUTSIDER,))),
+    rule(5, "slow", put(S0)),
 )
 
 

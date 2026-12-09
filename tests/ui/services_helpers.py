@@ -10,11 +10,18 @@ from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.domain.matchup import PlanKey
-from fab_sideboard_companion.domain.rules import AddCut, ConcreteSwap, HeroScope, Rule
+from fab_sideboard_companion.domain.rules import HeroScope, Rule, Side
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.ui import rule_views, services
-from tests.factories import FILLERS, SIDE_FILLERS, clean_decklist, sage_decklist
+from tests.factories import (
+    FILLERS,
+    SIDE_FILLERS,
+    clean_decklist,
+    deck_swap,
+    put,
+    sage_decklist,
+)
 
 if TYPE_CHECKING:
     import pytest
@@ -97,10 +104,8 @@ def import_new(text: str, **confirm: object) -> int:
 
 def tag_rule_draft(name: str = "", tag: str = "aggro") -> rule_views.RuleDraft:
     draft = rule_views.RuleDraft(name=name, opponent_tags=(tag,))
-    draft = rule_views.add_action(draft, "add_cut")
-    action = draft.actions[0]
-    assert isinstance(action, rule_views.AddCutDraft)
-    return rule_views.replace_action(draft, dataclasses.replace(action, key=SINK))
+    draft = rule_views.add_line(draft, Side.REMOVE)
+    return rule_views.replace_line(draft, dataclasses.replace(draft.lines[0], key=SINK))
 
 
 BRAVO_NAME = "Bravo, Star of the Show"
@@ -116,7 +121,7 @@ def _hero_rule(rule_id: str, hero: str, priority: int = 0) -> Rule:
     return Rule(
         id=rule_id,
         scope=HeroScope(hero=CardKey(hero)),
-        actions=(AddCut(key=SINK, delta=1),),
+        lines=(put(SINK),),
         priority=priority,
     )
 
@@ -134,7 +139,7 @@ def _warn(library: services.core.Library, deck_id: int, hero: str) -> None:
     rule = Rule(
         id=HERO_RULE_A,
         scope=HeroScope(hero=CardKey(hero)),
-        actions=(ConcreteSwap.of({FILLERS[0]: 1}, {SIDE_FILLERS[1]: 1}),),
+        lines=(*deck_swap({FILLERS[0]: 1}, {SIDE_FILLERS[1]: 1}),),
         priority=0,
     )
     _store(library, deck_id, rule)
@@ -174,11 +179,9 @@ def _tab(deck_id: int) -> matchup_views.MatchupsTabView:
 
 
 def _hero_draft(name: str = "") -> rule_views.RuleDraft:
-    """Return a hero draft: no condition, one add/cut action."""
-    draft = rule_views.add_action(rule_views.RuleDraft(name=name), "add_cut")
-    action = draft.actions[0]
-    assert isinstance(action, rule_views.AddCutDraft)
-    return rule_views.replace_action(draft, dataclasses.replace(action, key=SINK))
+    """Return a hero draft: no condition, one cut line."""
+    draft = rule_views.add_line(rule_views.RuleDraft(name=name), Side.REMOVE)
+    return rule_views.replace_line(draft, dataclasses.replace(draft.lines[0], key=SINK))
 
 
 def _hero_ids(deck_id: int, plan: PlanKey) -> list[str]:

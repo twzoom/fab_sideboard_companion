@@ -28,16 +28,10 @@ from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
-    AddCut,
-    ConcreteSwap,
     Condition,
-    HandsChange,
     HeroScope,
-    ModularChange,
     Rule,
     RulePair,
-    TagSwap,
-    ZoneChange,
 )
 from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
 from fab_sideboard_companion.engine import matchup as engine_matchup
@@ -92,6 +86,7 @@ from fab_sideboard_companion.store.resolution import (
 from tests.factories import (
     FILLERS,
     LOADOUT_BLADE_A,
+    LOADOUT_BLADE_B,
     LOADOUT_CHEST,
     LOADOUT_HEAD,
     SIDE_FILLERS,
@@ -99,6 +94,10 @@ from tests.factories import (
     cc_legal_heroes,
     clean_card_db,
     clean_decklist,
+    cut,
+    put,
+    swap_lines,
+    tag_swap,
 )
 
 if TYPE_CHECKING:
@@ -135,7 +134,10 @@ def swap_rule(rule_id: str, priority: int) -> Rule:
         id=rule_id,
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({"aggro"})),
-        actions=(ConcreteSwap.of({RED_A: 1}, {RED_SIDE: 1}),),
+        lines=(
+            cut(RED_A),
+            put(RED_SIDE),
+        ),
         priority=priority,
     )
 
@@ -145,7 +147,10 @@ def bravo_rule() -> Rule:
     return Rule(
         id=HERO_RULE,
         scope=HeroScope(hero=BRAVO),
-        actions=(ConcreteSwap.of({RED_B: 1}, {BLUE_SIDE: 1}),),
+        lines=(
+            cut(RED_B),
+            put(BLUE_SIDE),
+        ),
         priority=0,
     )
 
@@ -421,7 +426,7 @@ def top_red_cut() -> Rule:
         id=GENERAL_1,
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({"aggro"})),
-        actions=(TagSwap(cut_tag="pitch:1", add_tag="pitch:3", count=1),),
+        lines=(*tag_swap("pitch:1", "pitch:3", 1),),
         priority=0,
     )
 
@@ -488,7 +493,7 @@ def test_load_inputs_then_resolve_changed_rules(
         id=GENERAL_2,
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({"aggro"})),
-        actions=(AddCut(key=RED_A, delta=-2),),
+        lines=(cut(RED_A, 2),),
         priority=1,
     )
     rules = tuple(changed if r.id == GENERAL_2 else r for r in inputs.rules)
@@ -585,7 +590,7 @@ def test_new_general_tag_rule_resolves(
         id=GENERAL_1,
         scope=GENERAL,
         condition=Condition(opponent_tags=frozenset({"aggro"})),
-        actions=(TagSwap(cut_tag=cut_tag, add_tag="pitch:3", count=1),),
+        lines=(*tag_swap(cut_tag, "pitch:3", 1),),
         priority=0,
     )
     add_rule_last(session, deck, rule)
@@ -709,18 +714,17 @@ def test_rule_naming_a_left_out_card_resolves(
         card_db_version="v1",
     )
     save_tags(session, deck, stored_tags())
-    actions = (
-        ConcreteSwap.of({RED_A: 1}, {RED_SIDE: 1}),
-        AddCut(key=RED_A, delta=-1),
-        ZoneChange(zone=EquipZone.HEAD, item=SPARE_HEAD),
-        HandsChange(items=(LOADOUT_BLADE_A,)),
-        ModularChange(item=SPARE_HEAD, wear=True, count=1),
+    lines = (
+        cut(RED_A),
+        put(RED_SIDE),
+        *swap_lines(LOADOUT_HEAD, SPARE_HEAD),
+        *swap_lines(LOADOUT_BLADE_B, LOADOUT_BLADE_A),
     )
     rule = Rule(
         id=GENERAL_1,
         scope=HeroScope(hero=AURORA) if hero_rule else GENERAL,
         condition=None if hero_rule else Condition(opponent_tags=frozenset({"aggro"})),
-        actions=actions,
+        lines=lines,
         priority=0,
     )
     save_rule(session, deck, rule)

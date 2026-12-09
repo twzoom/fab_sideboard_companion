@@ -9,7 +9,7 @@ its main-deck or default-loadout copies, its Side count its sideboard copies
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.domain.rules import TagSwap
+from fab_sideboard_companion.domain.rules import TagTarget
 from fab_sideboard_companion.domain.tag_stats import stat_label, tag_label
 from fab_sideboard_companion.domain.tags import CORE, PREFIXES, TURN_ORDER_TAGS
 from fab_sideboard_companion.engine.matching import rule_label
@@ -195,8 +195,8 @@ def used_by(
         rule_label(rule, role_names)
         for rule in rules
         if any(
-            isinstance(action, TagSwap) and tag in {action.cut_tag, action.add_tag}
-            for action in rule.actions
+            isinstance(line.target, TagTarget) and line.target.tag == tag
+            for line in rule.lines
         )
     )
 

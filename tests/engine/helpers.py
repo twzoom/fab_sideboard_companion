@@ -8,12 +8,7 @@ from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.loadout import Loadout
 from fab_sideboard_companion.domain.matchup import Matchup
-from fab_sideboard_companion.domain.rules import (
-    GENERAL,
-    Condition,
-    HeroScope,
-    Rule,
-)
+from fab_sideboard_companion.domain.rules import GENERAL, Condition, HeroScope, Rule
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.config import Configuration
 from fab_sideboard_companion.engine.resolve import (
@@ -24,7 +19,7 @@ from fab_sideboard_companion.engine.resolve import (
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.domain.rules import Action
+    from fab_sideboard_companion.domain.rules import Line
 
 HERO = CardKey("Dorinthea Ironsong")
 AURORA = CardKey("Aurora, Shooting Star")
@@ -44,7 +39,7 @@ _ids = iter(range(1, 10_000))
 
 
 def rule(
-    *actions: Action,
+    *lines: Line,
     hero: CardKey | None = None,
     priority: int = 0,
     name: str | None = None,
@@ -58,7 +53,7 @@ def rule(
         name=name,
         scope=GENERAL if hero is None else HeroScope(hero=hero),
         condition=condition if hero is None else None,
-        actions=actions,
+        lines=lines,
         priority=priority,
     )
 

@@ -57,6 +57,7 @@ from fab_sideboard_companion.domain.rule_pairs import (
     ItemKind,
     can_replace,
     kind_of,
+    pair_problems,
     split_lines,
 )
 from fab_sideboard_companion.domain.rules import Line, Side, rule_order
@@ -288,15 +289,17 @@ class _Pools:
             ):
                 return False
         return True
-        return True
 
     def applies(self, rule: Rule, targets: Collection[CardKey]) -> bool:
         """Whether ``rule`` gets every copy of ``targets`` it asks for.
 
         Its lines run on the new default configuration. Of the deck lines only
         the card lines of ``targets`` run, and only the equipment swaps that
-        name one; tag lines are left out.
+        name one; tag lines are left out. A rule whose equipment lines no longer
+        pair up never applies, so no fix is offered that could store one.
         """
+        if pair_problems(rule, self.cards):
+            return False
         decklist = self.new.decklist
         tags = sync_tags(self.new.tags, decklist, self.cards)
         ctx = ActionContext(
@@ -393,6 +396,15 @@ def _one_to_one(lines: list[Line], cards: CardDatabase) -> bool:
     ]
 
 
+def _is_other_deck_card(line: Line, key: CardKey, cards: CardDatabase) -> bool:
+    """Whether ``line`` is a deck card line of a card other than ``key``."""
+    return (
+        line.key is not None
+        and line.key != key
+        and _side_of(line, cards) in _DECK_SIDES
+    )
+
+
 def _shortened(
     rule: Rule,
     key: CardKey,
@@ -418,13 +430,14 @@ def _shortened(
         if filler is not None:
             lines.append(Line.card(line.side, filler, gap, line.replaces))
     if filler is None and gap and _one_to_one(lines, cards):
-        lines = [
-            line
-            if line.key == key or line.key is None
-            else Line.card(line.side, line.key, line.count - gap)
-            for line in lines
-            if line.key == key or line.key is None or line.count > gap
-        ]
+        # Only the other deck card shrinks; tag lines and equipment swaps stay.
+        shrunk: list[Line] = []
+        for line in lines:
+            if line.key is None or not _is_other_deck_card(line, key, cards):
+                shrunk.append(line)
+            elif line.count > gap:
+                shrunk.append(Line.card(line.side, line.key, line.count - gap))
+        lines = shrunk
     return _balanced(lines)
 
 

@@ -561,7 +561,7 @@ cause out of the new state changes it), and if there is none, under every cause.
 copies left, banned or made illegal), that card's causes are Apply only for that matchup. Its other causes can still
 be ignored. Rules naming the card show in the breaks table when the sync newly breaks them. A change of the default
 loadout that a matchup could keep only with an unpaired loadout form (a slot filled or emptied, a hands setup of
-another size) is Apply only for that matchup, since a rule can't express it.
+another size) makes every cause of that matchup Apply only, since a rule can't express it.
 
 **How Ignore works**
 

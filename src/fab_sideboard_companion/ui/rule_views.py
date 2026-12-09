@@ -410,7 +410,8 @@ def build_rule(
     Without ``hero`` it is a general rule (a condition is required); with one it
     is that hero's rule: no condition, the draft's condition fields are ignored.
     A blank name means no name. Equipment and weapon lines must pair up
-    (``domain.rule_pairs.check_pairs``); messages name a line by its number.
+    (``domain.rule_pairs.pair_problems``); structural messages name a line by its number,
+    pairing messages name the cards.
     """
     messages: list[str] = []
     problem = _name_problem(draft.name)

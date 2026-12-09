@@ -451,6 +451,22 @@ def test_cut_side_replacement_comes_from_main_without_core(
         assert_valid(new, cards, fix)
 
 
+def test_clamp_keeps_the_equipment_swaps_of_a_mixed_rule(
+    cards: CardDatabase,
+) -> None:
+    """Clamping the deck pair leaves the rule's equipment swap whole and paired."""
+    mixed = (*swap(outs={F0: 3}, ins={S0: 2}), *swap_lines(LOADOUT_HEAD, SPARE_HEAD))
+    _, new, (item,) = broken(cards, {(MAIN, F0): -2}, one(*mixed))
+    clamp = item.fixes[0]
+    assert clamp.kind is FixKind.CLAMP
+    assert set(fixed_rule(clamp).lines) == {
+        *swap(outs={F0: 1}),
+        *swap_lines(LOADOUT_HEAD, SPARE_HEAD),
+    }
+    check_pairs(fixed_rule(clamp), cards)
+    assert_valid(new, cards, clamp)
+
+
 @pytest.mark.parametrize(
     ("lines", "deltas", "clamped"),
     [

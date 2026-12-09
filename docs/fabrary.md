@@ -72,8 +72,9 @@ Always A4. It has no deck link, deck name or format.
 
 Fabrary offers a hero, a class, an archetype ("Aggro" / "Fatigue") or a custom name; the pdf only has the name. Seen:
 full and short hero names, several heroes plus a talent ("Fai and Cindra, Draconic"), turn-order variants ("Cindra
-2nd"), archetypes printed with `???` (probably an icon the font can't print). Owner decision: map what clearly names
-one hero legal in the deck's format and ask for the rest (`importers/fabrary/matchups.py`).
+2nd"), nicknames with a custom name ("Mario: Anthony"), archetypes printed with `???` (probably an icon the font can't
+print). Owner decision: read what clearly starts with one hero legal in the deck's format (or a class or talent) as a
+plan, and ask for the rest (`importers/fabrary/matchups.py`).
 
 ## Main vs sideboard
 

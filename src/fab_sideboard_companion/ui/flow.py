@@ -384,7 +384,7 @@ def entry_answer(question: HeroQuestion) -> HeroAnswer:
     custom = ""
     if kind is PlanKind.CUSTOM:
         typed = state.get(state.inbox_key("name", name))
-        custom = (question.variant_name if typed is None else str(typed)).strip()
+        custom = (question.name_guess if typed is None else str(typed)).strip()
     return HeroAnswer(heroes, kind, custom)
 
 

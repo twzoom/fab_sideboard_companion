@@ -11,6 +11,7 @@ from fab_sideboard_companion.changes.matchup_import import (
 )
 from fab_sideboard_companion.changes.matchup_inbox import EntryAnswer
 from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import PlanKind
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.store import fabrary_inbox, pending, plans
 from tests.changes.matchup_inbox_helpers import (
@@ -254,3 +255,23 @@ def test_entry_with_a_taken_plan_stays_listed(
     assert question.name == "Bravo, Star of the Show"
     assert question.preselected == ()
     assert inbox.count == 1
+
+
+def test_inbox_keeps_mapped_variant_as_question(
+    session: Session, db: CardDatabase
+) -> None:
+    deck = make_deck(session, db)
+    arrive(session, db, deck, "Bravo: Anthony", "Bravo anthony")
+    matchup_inbox.skip_entry(session, deck, "Bravo anthony")
+
+    inbox = matchup_inbox.inbox_stage(session, db, deck)
+
+    assert heroes(session, deck) == set()
+    assert inbox.staged is not None
+    (question,) = inbox.staged.hero_questions
+    assert question.preselected == (BRAVO,)
+    assert (question.kind, question.variant_name, question.name_guess) == (
+        PlanKind.CUSTOM,
+        "Anthony",
+        "Anthony",
+    )

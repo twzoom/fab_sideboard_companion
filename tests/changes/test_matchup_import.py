@@ -37,6 +37,7 @@ from fab_sideboard_companion.domain.enums import (
     PlanKind,
     TurnOrder,
 )
+from fab_sideboard_companion.domain.hero_names import HeroNicknames
 from fab_sideboard_companion.domain.loadout import NeedsChoice
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
@@ -572,13 +573,11 @@ def test_mapped_hero_taken_since_stage_skipped(
 DECK1_ASKED = {
     "Aggro",
     "Fai and Cindra, Draconic",
-    "Cindra First",
-    "Cindra 2nd",
     "Kassai",
     "Dash IO",
     "Arakni, Marionette",
 }
-"""Deck 1's matchup names that map to no single hero (plans 1 and 4)."""
+"""Deck 1's matchup names that map to no single plan (plans 1 and 4)."""
 
 
 def _new_deck(
@@ -650,12 +649,12 @@ def test_import_from_pdf_fixture(
         HandsChange(items=(CardKey("Iris of Reality"),)),
     )
     by_name = {matchup.name: matchup for matchup in pdf.matchups}
-    hero_names = {item.hero: item.name for item in staged.ready}
-    hero_names[stand_in] = "Dash IO"
+    plan_names = {item.plan: item.name for item in staged.ready}
+    plan_names[PlanKey(stand_in)] = "Dash IO"
     results = resolve_all(session, deck_id, db, today=TODAY)
     assert {r.matchup.hero for r in results} == {plan.hero for plan in result.created}
     for found in results:
-        name = hero_names[found.matchup.hero]
+        name = plan_names[found.matchup.key]
         source = by_name[name]
         expected = (
             MatchupStatus.NEEDS_ATTENTION if found.open_flags else MatchupStatus.READY
@@ -766,8 +765,8 @@ def test_variant_slots(session: Session, db: CardDatabase) -> None:
         session,
         db,
         deck_id,
-        block("Bravo fatigue", *SWAP),
-        block("Bravo Fatigue!", *SWAP),
+        block("Bravo slow", *SWAP),
+        block("Bravo SLOW", *SWAP),
     )
     assert PlanKey(BRAVO) in staged.taken
     same = {
@@ -894,10 +893,83 @@ def test_a_list_names_the_heroes_left_out(session: Session, db: CardDatabase) ->
     (question,) = staged.hero_questions
     assert question.preselected == (GRAVY,)
     assert question.left_out == (
-        LeftOutHero("Zed", LeftOut.SHARED),
+        LeftOutHero(
+            "Zed", LeftOut.SHARED, candidates=(CardKey("Zed, One"), CardKey("Zed, Two"))
+        ),
         LeftOutHero("Nope, Nowhere", LeftOut.ILLEGAL),
         LeftOutHero(f"{BRAVO} — Wide", LeftOut.TAKEN),
     )
+
+
+def test_stage_uses_stored_nicknames(session: Session, db: CardDatabase) -> None:
+    repo.set_hero_nicknames(session, HeroNicknames({str(BRAVO.name): "Brav"}))
+    deck_id = make_deck(session, db)
+    staged = stage(
+        session, db, deck_id, block("Brav: Anthony", *SWAP), block("Brav: Luke", *SWAP)
+    )
+    assert staged.hero_questions == ()
+    assert [item.plan for item in staged.ready] == [
+        PlanKey(BRAVO, PlanKind.CUSTOM, "Anthony"),
+        PlanKey(BRAVO, PlanKind.CUSTOM, "Luke"),
+    ]
+    result = confirm_matchup_import(
+        session, db, staged, hero_answers={}, loadout_answers={}
+    )
+    session.commit()
+    assert result.created == tuple(item.plan for item in staged.ready)
+    plans_made = plans.list_matchups(session, repo.get_deck(session, deck_id))
+    assert {m.key for m in plans_made} == set(result.created)
+
+
+def test_stage_asks_shared_short_name(session: Session, db: CardDatabase) -> None:
+    db = with_heroes(db)
+    deck_id = make_deck(session, db)
+    staged = stage(session, db, deck_id, block("Zed: Peter", *SWAP))
+    (question,) = staged.hero_questions
+    assert question.preselected == ()
+    assert (question.kind, question.variant_name, question.name_guess) == (
+        PlanKind.CUSTOM,
+        "Peter",
+        "Peter",
+    )
+    (item,) = question.left_out
+    assert (item.why, item.candidates) == (
+        LeftOut.SHARED,
+        (CardKey("Zed, One"), CardKey("Zed, Two")),
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "guess"),
+    [
+        ("Aggro first", "first"),  # a target question: the words after it
+        ("Aggro", "Aggro"),
+        ("Zed: Peter", "Peter"),
+        ("Bravo and Zed, Wide", "Wide"),
+        ("Some other name", "Some other name"),
+    ],
+)
+def test_every_question_prefills_the_custom_name(
+    session: Session, db: CardDatabase, name: str, guess: str
+) -> None:
+    db = with_heroes(db)
+    deck_id = make_deck(session, db)
+    staged = stage(session, db, deck_id, block(name, *SWAP))
+    (question,) = staged.hero_questions
+    assert question.name_guess == guess
+
+
+def test_stage_skips_existing_variant(session: Session, db: CardDatabase) -> None:
+    deck_id = make_deck(session, db)
+    plans.create_matchup(
+        session,
+        repo.get_deck(session, deck_id),
+        Matchup(hero=BRAVO, kind=PlanKind.CUSTOM, variant_name="wide"),
+    )
+    session.commit()
+    staged = stage(session, db, deck_id, block("Bravo: Wide", *SWAP))
+    assert staged.ready == ()
+    assert [(s.name, s.why) for s in staged.skipped] == [("Bravo: Wide", ALREADY_THERE)]
 
 
 def test_a_ready_name_fills_only_the_plain_plan(
@@ -933,11 +1005,8 @@ def test_a_list_with_nothing_free(session: Session, db: CardDatabase) -> None:
     assert [item.why for item in question.left_out] == [LeftOut.READY] * 2
 
 
-@pytest.mark.parametrize(
-    "other", ["Gravy and Bravo, Wide", "Bravo Wide"], ids=["list", "one hero"]
-)
 def test_names_to_confirm_may_preselect_the_same_plan(
-    session: Session, db: CardDatabase, other: str
+    session: Session, db: CardDatabase
 ) -> None:
     deck_id = make_deck(session, db)
     staged = stage(
@@ -945,7 +1014,7 @@ def test_names_to_confirm_may_preselect_the_same_plan(
         db,
         deck_id,
         block("Bravo and Gravy, Wide", *SWAP),
-        block(other, *SWAP),
+        block("Gravy and Bravo, Wide", *SWAP),
     )
     first, second = staged.hero_questions
     assert BRAVO in first.preselected

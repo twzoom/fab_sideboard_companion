@@ -1,7 +1,7 @@
 """Fabrary matchups that import by themselves, and the ones that wait for you.
 
 A decklist registration pdf's matchups arrive with a new deck or a sync. Each
-one whose name maps to one hero is created at once (``matchup_import``); the
+one whose name maps to a plan is created at once (``matchup_import``); the
 rest are stored as entries of the deck (``store/fabrary_inbox.py``) and shown
 on the Matchups tab until you resolve or skip them.
 
@@ -13,7 +13,7 @@ Rules (spec "Matchup import from Fabrary", owner decisions):
   drops them (``drop_held``).
 * Stored entries are frozen: only matchups arriving in a run are evaluated.
   An entry is never created automatically later, even when its name now maps
-  to one hero; the tab asks (``inbox_stage``, Create is disabled for a taken
+  to a plan; the tab asks (``inbox_stage``, Create is disabled for a taken
   plan).
 * The automatic step never raises into a deck's creation or a sync: a matchup
   that can't be drafted is stored with its problem (Skip only), and so is the
@@ -35,7 +35,7 @@ from fab_sideboard_companion.changes.matchup_import import (
     narrow,
 )
 from fab_sideboard_companion.domain.enums import PdfSplitMode
-from fab_sideboard_companion.domain.matchup import PlanKey
+from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
 from fab_sideboard_companion.store import fabrary_inbox, pending, repo
@@ -43,6 +43,7 @@ from fab_sideboard_companion.store.fabrary_inbox import StoredEntry
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Set as AbstractSet
 
     from sqlmodel import Session
 
@@ -50,10 +51,13 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.matchup_import import (
         HeroAnswer,
         MatchupImportResult,
+        ReadyMatchup,
     )
     from fab_sideboard_companion.changes.sync_stage import StagedChange
     from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.enums import PlanKind
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.store.models import Deck
 
 SKIPPED_BEFORE = "skipped by you before"
@@ -238,12 +242,32 @@ def _intake(
     return AutoImportResult(created, (*gone, *skipped), names)
 
 
+def _ready_question(
+    item: ReadyMatchup, taken: AbstractSet[tuple[CardKey, PlanKind, str]]
+) -> HeroQuestion:
+    """Return a stored entry's mapped plan as a question preselecting it."""
+    plan = item.plan
+    free = plan.slot not in taken
+    is_target = parse_target(plan.hero.name) is not None
+    return HeroQuestion(
+        item.index,
+        item.name,
+        (plan.hero,) if free and not is_target else (),
+        item.draft,
+        plan.kind,
+        plan.name,
+        target=plan.hero if free and is_target else None,
+        name_guess=item.name_guess,
+    )
+
+
 def inbox_stage(session: Session, database: CardDatabase, deck: Deck) -> Inbox:
     """Stage the deck's stored entries for the Matchups tab; save nothing.
 
     Every entry that can be drafted becomes a hero question (a name that maps
-    to one hero preselects it unless that plan is taken). The matchups one
-    ``resolve_entry`` call writes are those of one entry.
+    to a plan preselects its hero or target and kind unless that plan is
+    taken). The matchups one ``resolve_entry`` call writes are those of one
+    entry.
     """
     entries = fabrary_inbox.list_entries(session, deck)
     problems = [(e.name, e.problem) for e in entries if e.problem is not None]
@@ -265,15 +289,7 @@ def inbox_stage(session: Session, database: CardDatabase, deck: Deck) -> Inbox:
         problems += [(m.name, reason) for m in matchups]
         return Inbox(None, tuple(problems))
     taken = {key.slot for key in staged.taken}
-    asked = [
-        HeroQuestion(
-            item.index,
-            item.name,
-            () if PlanKey(item.hero).slot in taken else (item.hero,),
-            item.draft,
-        )
-        for item in staged.ready
-    ]
+    asked = [_ready_question(item, taken) for item in staged.ready]
     questions = sorted((*staged.hero_questions, *asked), key=lambda q: q.index)
     problems += [(failure.name, failure.problem) for failure in staged.failed]
     return Inbox(

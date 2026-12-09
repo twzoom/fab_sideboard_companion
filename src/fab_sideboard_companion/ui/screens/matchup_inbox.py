@@ -88,7 +88,7 @@ def _plan_pick(
         return
     key = state.inbox_key("name", question.name)
     if key not in st.session_state:
-        st.session_state[key] = question.variant_name
+        st.session_state[key] = question.name_guess
     name_col.text_input("Name", key=key, max_chars=MAX_VARIANT_NAME_LENGTH)
 
 

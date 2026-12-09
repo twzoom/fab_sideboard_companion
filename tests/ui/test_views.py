@@ -953,6 +953,16 @@ def test_left_out_lines_name_each_reason() -> None:
     )
 
 
+def test_left_out_lines_names_candidates() -> None:
+    zed = (CardKey("Zed, One"), CardKey("Zed, Two"))
+    question = HeroQuestion(
+        0, "Zed: Peter", left_out=(LeftOutHero("Zed", LeftOut.SHARED, candidates=zed),)
+    )
+    assert views.left_out_lines(question) == (
+        "Zed: several heroes have this name (Zed, One · Zed, Two)",
+    )
+
+
 def test_equipment_question_blocks_until_picked(
     session: Session,
     db: CardDatabase,

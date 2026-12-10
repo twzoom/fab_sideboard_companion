@@ -151,13 +151,15 @@ def delete_choices(session: Session, deck: Deck, key: PlanKey) -> None:
 
 
 def rename_choices(session: Session, deck: Deck, key: PlanKey, new: PlanKey) -> None:
-    """Move the saved choices of a renamed variant to its new key; flush.
+    """Move the saved choices of a plan to its new key (renamed or reassigned); flush.
 
     Choices left under the new key (not another spelling of ``key``) go first.
     """
     if new != key:
         delete_choices(session, deck, new)
     for row in _choice_rows(session, _deck_id(session, deck), key):
+        row.hero_name = new.hero.name
+        row.kind = new.kind
         row.variant_name = new.name
         session.add(row)
     session.flush()

@@ -14,10 +14,11 @@ from fab_sideboard_companion.changes.sync_stage import FormatNeededError, StaleS
 from fab_sideboard_companion.changes.sync_target import NEW_DECK, DeckChoice, SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, Pitch
-from fab_sideboard_companion.importers import ImportFailedError
+from fab_sideboard_companion.importers import ImportFailedError, InputKind
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.ui import services
+from fab_sideboard_companion.ui.import_box import ImportItem
 from fab_sideboard_companion.ui.models import DroppedFile
 from tests.ui.services_helpers import LINK, SINK, import_new
 
@@ -138,6 +139,26 @@ def test_dropped_text_file_is_the_card_list_txt(
     )
     assert parsed.text is not None
     assert parsed.pdf is None
+
+
+def test_parse_items_passes_pdf_file_name(
+    monkeypatch: pytest.MonkeyPatch, library: services.core.Library
+) -> None:
+    """Only the PDF's file name is passed on; pasted text has none."""
+    calls: list[dict[str, object]] = []
+
+    def capture(_cards: object, *_inputs: object, **kwargs: object) -> None:
+        calls.append(kwargs)
+
+    monkeypatch.setattr(services.importing, "parse_export_inputs", capture)
+    pasted = ImportItem(InputKind.TEXT, None, 4, "text")
+    dropped = ImportItem(InputKind.PDF, "Test Deck deck list.pdf", 5, b"%PDF-")
+    services.importing.parse_items((pasted, dropped))
+    services.importing.parse_items((pasted,))
+    assert calls == [
+        {"pdf_file_name": "Test Deck deck list.pdf"},
+        {"pdf_file_name": None},
+    ]
 
 
 def test_dropped_file_over_two_megabytes_is_refused_unread(

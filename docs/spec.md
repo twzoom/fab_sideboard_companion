@@ -228,8 +228,10 @@ this page shows.
 * **Decklist registration pdf only:** a new deck whose hero is legal in exactly one format, ignoring bans, takes that
   format (a SAGE-banned hero still means SAGE; a Living Legend means LL). A hero legal in several formats (every adult
   CC hero is also LL legal) leaves you to pick one of those; a hero legal in none, any format (the deck then shows
-  the legality errors). A sync into an existing deck keeps that deck's format. The deck name defaults to the hero's
-  name. The PDF's
+  the legality errors). A sync into an existing deck keeps that deck's format. The PDF's file name is Fabrary's deck
+  name ("<name> deck list.pdf"; the suffix is dropped in any case or spacing, with a browser's " (1)" after it): it
+  becomes the Fabrary name, and a new deck's own name. Without a usable file name a new deck is named after its
+  hero. The PDF's
   "Pitch 0 / Pitch 1 (Red)" column doesn't tell pitchless from red cards, and long names may be cut short with "...";
   both are resolved with card data (the pitchless-or-red version that is not a token, or the token when every version is
   one, which is then dropped like any token; a cut name matches the exact name first, then the one card whose name
@@ -338,8 +340,9 @@ this page shows.
   When the picked deck already has another Fabrary link, the review warns that its link will change.
 
 **Link rule.** A deck updated or created from an export that carries a link takes that link, replacing its own. Other
-decks keep theirs: several decks may share a link. A sync updates the deck's Fabrary name from a card list txt and
-never changes its own name (a new deck's own name starts as the Fabrary name).
+decks keep theirs: several decks may share a link. A sync updates the deck's Fabrary name from a card list txt (else from the
+PDF's file name) and never changes its own name. A new deck's own name starts as the PDF's file name, else the card
+list txt's name, else the hero's.
 
 A new deck starts empty, but when you choose "Create a new deck" on the target page, a "Copy plan from" list offers
 every saved deck with the export's hero, in any format (most recently modified first; default: none). The copy is

@@ -872,6 +872,56 @@ def test_new_deck_name_starts_as_fabrary_name(
     assert (deck.name, deck.fabrary_name) == ("Their deck", "Their deck")
 
 
+FILE_NAME = "Test Deck"
+"""A made-up deck name, as read from a decklist registration pdf's file name."""
+
+
+def named_pdf(*matchups: FabraryMatchup) -> ParsedExports:
+    """Return ``pdf_parsed`` of the matchups with ``FILE_NAME`` from its file name."""
+    return dataclasses.replace(pdf_parsed(*matchups), pdf_deck_name=FILE_NAME)
+
+
+def text_and_pdf(db: CardDatabase, name: str) -> ParsedExports:
+    """Return a card list txt named ``name`` plus a PDF whose file name gives ``FILE_NAME``."""
+    return dataclasses.replace(
+        text_parsed(db, name=name), pdf=named_pdf().pdf, pdf_deck_name=FILE_NAME
+    )
+
+
+def test_new_pdf_deck_takes_the_file_name(session: Session, db: CardDatabase) -> None:
+    staged = stage_sync(session, db, named_pdf(), NEW_DECK, fmt=Format.CC)
+    assert (staged.name, staged.fabrary_name) == (FILE_NAME, FILE_NAME)
+    deck = get_deck(session, confirm_sync(session, db, staged).deck_id)
+    assert (deck.name, deck.fabrary_name) == (FILE_NAME, FILE_NAME)
+
+
+def test_pdf_file_name_wins_over_text_name(session: Session, db: CardDatabase) -> None:
+    staged = stage_sync(session, db, text_and_pdf(db, "Their deck"), NEW_DECK)
+    assert (staged.name, staged.fabrary_name) == (FILE_NAME, "Their deck")
+
+
+def test_pdf_only_sync_updates_fabrary_name_from_file(
+    session: Session, db: CardDatabase
+) -> None:
+    deck_id = name_at_fabrary(session, make_deck(session, db, "Own", link=LINK), "Old")
+    staged = stage_sync(session, db, named_pdf(SINK_SIDE), SyncTarget(deck_id))
+    assert staged.name == "Own"
+    assert staged.fabrary_name_change == ("Old", FILE_NAME)
+    confirm_sync(session, db, staged)
+    session.commit()
+    deck = get_deck(session, deck_id)
+    assert (deck.name, deck.fabrary_name) == ("Own", FILE_NAME)
+
+
+def test_text_and_pdf_sync_keeps_own_name_and_takes_text_name(
+    session: Session, db: CardDatabase
+) -> None:
+    deck_id = name_at_fabrary(session, make_deck(session, db, "Own", link=LINK), "Old")
+    staged = stage_sync(session, db, text_and_pdf(db, "New"), SyncTarget(deck_id))
+    assert staged.name == "Own"
+    assert staged.fabrary_name_change == ("Old", "New")
+
+
 def test_sync_updates_fabrary_name_not_own_name(
     session: Session, db: CardDatabase
 ) -> None:

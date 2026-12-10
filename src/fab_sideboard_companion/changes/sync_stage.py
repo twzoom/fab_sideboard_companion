@@ -31,11 +31,13 @@ Rules (spec "Deck import & sync", owner decisions):
   ``SIZE_MISMATCH`` are kept (the diff repeats the others; ``KEEP`` gives
   none of the two, the matchups don't judge a kept split).
 * **Deck facts**: a card list txt's name becomes the deck's Fabrary name and
-  its format replaces the deck's; the deck's own name never changes on a sync
-  (a new deck's own name starts as the import's name). A registration-pdf-only
-  sync keeps the Fabrary name and format (a new deck from a PDF alone gets the
-  hero's name and no Fabrary name; its format is the hero's one legal format,
-  else the user's pick, ``FormatNeededError``).
+  its format replaces the deck's; without a txt the decklist registration
+  pdf's file name (``ParsedExports.pdf_deck_name``) is the Fabrary name, and
+  without either the deck keeps its own. The deck's own name never changes on
+  a sync; a new deck's starts as the pdf's file name, else the txt's name,
+  else the hero's (owner decision). A registration-pdf-only sync keeps the
+  format (a new deck's is the hero's one legal format, else the user's pick,
+  ``FormatNeededError``).
   Fabrary name and format changes are staged and applied on confirm.
 * **Link rule**: the deck updated or created takes the export's link,
   replacing its own; other decks keep theirs (several decks may share a link).
@@ -219,8 +221,8 @@ class StagedChange:
     ``before`` is the target deck as staged (``None`` only for a ``StagedSync``
     of a new deck) and ``previous`` its last approved decklist; ``name`` (the
     own name: a new deck's starts as the import's name, an existing deck's
-    never changes), ``fabrary_name`` (the card list txt's name; unchanged
-    without one), ``format`` and ``decklist`` are the deck after the change.
+    never changes), ``fabrary_name`` (the card list txt's name, else the
+    PDF's file name; unchanged without either), ``format`` and ``decklist`` are the deck after the change.
     ``split_mode`` is how a sync with a PDF set the split and what
     ``confirm_sync`` saves: the review's choice, else the target deck's
     ``pdf_split_mode`` (``INFER`` for a new deck, which ``confirm_sync`` saves
@@ -514,8 +516,9 @@ def stage_sync(
         database, parsed, previous, keep_split=keep_split, fmt=deck_format
     )
     decklist = imported.decklist
-    name = imported.name
+    name = parsed.pdf_deck_name or imported.name
     fabrary_name = None if parsed.text is None else parsed.text.name.strip() or None
+    fabrary_name = fabrary_name or parsed.pdf_deck_name
     if before is not None:
         name = before.name
         if fabrary_name is None:

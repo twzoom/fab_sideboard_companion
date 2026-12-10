@@ -94,10 +94,10 @@ def test_text_and_pdf_import(pinned_card_db: CardDatabase) -> None:
     """Both exports in the box (AppTest can't drive the component)."""
     data = (FABRARY / "deck1.pdf").read_bytes()
     text = (FABRARY / "deck1.txt").read_text(encoding="utf-8")
-    app = fill_box(start(), pasted(text), dropped_pdf("deck1.pdf", data))
+    app = fill_box(start(), pasted(text), dropped_pdf("Test Deck deck list.pdf", data))
     app = click(app, "Import")
     (created,) = (s.value for s in app.success)
-    assert created.startswith("Created Current.")
+    assert created.startswith("Created Test Deck.")
     assert any(
         "Split: inferred from Fabrary's matchups" in m.value for m in app.markdown
     )

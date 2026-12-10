@@ -698,7 +698,8 @@ left out, and nothing is dropped to save space.
 * The match deck statistics, when the deck has any (see below).
 * The changes, one per line, each starting with + or − (no "In" / "Out" labels): added equipment and weapons, added
   cards, a small separator (only when there are both added and removed lines), removed equipment and weapons, removed
-  cards. Every line shows its count. Equipment and weapons show their icon after the name (and pitch); deck equipment
+  cards. Every line shows its count. Equipment and weapons are listed weapons first, then off-hand, quiver, head,
+  chest, arms, legs and zone-less Modular equipment, each by name (as everywhere they are listed); they show their icon after the name (and pitch); deck equipment
   is listed with the cards, with its icon. Icons are as large as the text, never under 11 pt. A matchup without changes
   says "No changes". The separator spans 75% of the column.
 * The note, as typed.

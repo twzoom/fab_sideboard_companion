@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, TypedDict, Unpack
 
 from fab_sideboard_companion.domain.enums import MatchupStatus
 from fab_sideboard_companion.domain.icons import icon_for
+from fab_sideboard_companion.domain.loadout_order import loadout_order
 from fab_sideboard_companion.domain.loadout_totals import loadout_total
 from fab_sideboard_companion.domain.tag_stats import is_total_stat, stat_label
 from fab_sideboard_companion.domain.tags import KEYWORD
@@ -63,7 +64,10 @@ class TagStat:
 
 @dataclass(frozen=True, slots=True)
 class MatchupSheet:
-    """What one matchup block prints; the line tuples are sorted by card key.
+    """What one matchup block prints.
+
+    Card lines are sorted by card key, equipment lines in ``loadout_order``
+    (weapons first, then by slot and name).
 
     ``hero`` is the block's heading: the opponent hero's printed name, followed
     by the variant's name (see ``build_sheets``); ``marker`` is "class",
@@ -95,10 +99,16 @@ class MatchupSheet:
         )
 
 
-def _lines(counts: Counter[CardKey], cards: CardDatabase) -> tuple[SheetLine, ...]:
+def _lines(
+    counts: Counter[CardKey], cards: CardDatabase, *, equipment: bool = False
+) -> tuple[SheetLine, ...]:
+    """Return the lines by card key; ``equipment`` in ``loadout_order``."""
+    found = [(cards.get(key), count) for key, count in sorted(counts.items())]
+    if equipment:
+        found.sort(key=lambda item: loadout_order(item[0]))
     lines: list[SheetLine] = []
-    for key, count in sorted(counts.items()):
-        card = cards.get(key)
+    for card, count in found:
+        key = card.key
         has_icon = card.is_equipment or card.is_weapon or card.is_deck_equipment
         lines.append(SheetLine(count, key, icon_for(card) if has_icon else ""))
     return tuple(lines)
@@ -156,8 +166,8 @@ def _sheet(
         preference=matchup.key.built_in,
         cards_in=_lines(deck_now - deck_before, cards),
         cards_out=_lines(deck_before - deck_now, cards),
-        equipment_in=_lines(items_now - items_before, cards),
-        equipment_out=_lines(items_before - items_now, cards),
+        equipment_in=_lines(items_now - items_before, cards, equipment=True),
+        equipment_out=_lines(items_before - items_now, cards, equipment=True),
         note=matchup.note,
         deck_size=config.match_deck_count,
         needs_attention=result.status is MatchupStatus.NEEDS_ATTENTION,

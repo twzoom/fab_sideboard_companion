@@ -95,6 +95,7 @@ results (`resolve_deck` of `load_inputs`) into one `MatchupSheet` per printed ma
 `MatchupSheet.stats` with one `TagStat` per tag: match-deck copies and percent, or for arcane barrier and spellvoid the
 equipped loadout's total (`domain.loadout_totals.loadout_total`). Matchups against a hero not legal or banned in
 `fmt`, or gone from the card data, get no sheet; `left_out(results, fmt=, cards=)` lists them as `LeftOut(hero, reason)`.
+Equipment lines follow `domain.loadout_order.loadout_order`, the one sort key for listing equipment and weapons.
 `pdf.settings.PdfSettings.defaults()` gives the default settings (page size, columns, margins, font sizes, fields, pitch
 display, marker, footer). `PdfSettings.layout_json()` is the saved form of a layout (all but pitch display and marker);
 `PdfSettings.from_layout_json(text, pitch_display=, needs_attention=)` reads it back, and `pdf.settings.load_layout`

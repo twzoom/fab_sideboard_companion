@@ -24,6 +24,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.cards.names import loose_name
 from fab_sideboard_companion.domain.cards import CardKey, type_targets
 from fab_sideboard_companion.domain.enums import EquipZone, Format, PlanKind
@@ -52,7 +53,6 @@ from fab_sideboard_companion.domain.rules import (
 from fab_sideboard_companion.domain.tags import TURN_ORDER_TAGS
 from fab_sideboard_companion.domain.targets import Target, TargetKind
 from fab_sideboard_companion.formats.rules import rules_for
-from fab_sideboard_companion.importers.fabrary.deck import FabraryDeckError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
@@ -628,21 +628,30 @@ def _change_text(change: MatchupChange) -> str:
 
 
 def _split_lines(
-    matchup: FabraryMatchup, cards: CardDatabase, errors: list[str]
+    matchup: FabraryMatchup, cards: CardDatabase, warnings: list[str]
 ) -> tuple[Counter[CardKey], Counter[CardKey]]:
-    """Return the net deck-card and equipment deltas of the change lines."""
+    """Return the net deck-card and equipment deltas of the change lines.
+
+    A line naming a card gone from the card data (a matchup read before a card
+    data update) or neither a deck card nor loadout equipment is left out,
+    named in ``warnings`` (owner decision).
+    """
     deck: Counter[CardKey] = Counter()
     pool: Counter[CardKey] = Counter()
     for change in matchup.changes:
-        card = cards.get(change.key)
+        where = f"matchup {matchup.name!r}: {_change_text(change)}"
+        try:
+            card = cards.get(change.key)
+        except UnknownCardError as error:
+            warnings.append(f"{where}: {error}; left out")
+            continue
         if card.counts_in_match_deck:
             deck[change.key] += change.delta
         elif card.is_equipment or card.is_weapon:
             pool[change.key] += change.delta
         else:
-            errors.append(
-                f"matchup {matchup.name!r}: {_change_text(change)}: neither a deck "
-                "card nor loadout equipment"
+            warnings.append(
+                f"{where}: neither a deck card nor loadout equipment; left out"
             )
     return (
         Counter({key: delta for key, delta in deck.items() if delta}),
@@ -921,23 +930,20 @@ def draft_matchup(
     A matchup that no longer fits the deck imports as far as it can (owner
     decision): on net deltas per card, a line naming a card not in the
     decklist is left out, and a cut beyond main or an add beyond the
-    sideboard is reduced; each change is one message in ``warnings``.
+    sideboard is reduced; each change is one message in ``warnings``, after
+    the matchup's own (lines the import already left out) and the unreadable
+    ones (``_split_lines``).
 
     Raises:
-        FabraryDeckError: a line naming neither a deck card nor loadout
-            equipment.
         ValueError: a ``choice`` that is not a fitting sub-multiset of the
             pool.
 
     """
     cards, default = deck.cards, deck.default
-    errors: list[str] = []
-    deck_deltas, pool_deltas = _split_lines(matchup, cards, errors)
-    if errors:
-        raise FabraryDeckError(errors)
+    warnings = list(matchup.warnings)
+    deck_deltas, pool_deltas = _split_lines(matchup, cards, warnings)
     decklist = deck.decklist
     keys = decklist.card_keys
-    warnings: list[str] = []
     deck_deltas = _fit(deck_deltas, decklist.main, decklist.side_cards, keys, warnings)
     pool_deltas = _fit(
         pool_deltas, decklist.default_loadout, decklist.side_equipment, keys, warnings

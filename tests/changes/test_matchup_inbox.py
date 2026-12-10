@@ -17,7 +17,7 @@ from fab_sideboard_companion.store import fabrary_inbox, pending, plans
 from tests.changes.matchup_inbox_helpers import (
     BRAVO,
     GRAVY,
-    SINK,
+    SWAP,
     block,
     change,
     make_deck,
@@ -216,25 +216,20 @@ def test_entry_replaced_not_dropped(session: Session, db: CardDatabase) -> None:
     assert "newer" in entries["Aggro"].matchup_json
 
 
-def test_failed_matchup_becomes_problem_entry(
-    session: Session, db: CardDatabase
-) -> None:
+def test_missing_card_is_a_warning(session: Session, db: CardDatabase) -> None:
+    """A held line naming a card gone from the card data is left out, named."""
     deck = make_deck(session, db)
-    broken = block("Aggro", change(+1, CardKey("Not In This Deck")))
-    matchup_inbox.hold(session, deck, [broken, block("Bravo")])
+    gone = change(+1, CardKey("Not In This Deck"))
+    matchup_inbox.hold(session, deck, [block("Bravo", gone, *SWAP)])
 
     result = matchup_inbox.release_held(session, db, deck)
 
     assert result is not None
     assert result.created == (PlanKey(BRAVO),)
-    assert result.waiting == ("Aggro",)
-    (entry,) = fabrary_inbox.list_entries(session, deck)
-    assert entry.name == "Aggro"
-    assert entry.problem
-    inbox = matchup_inbox.inbox_stage(session, db, deck)
-    assert inbox.staged is None
-    assert [name for name, _ in inbox.problems] == ["Aggro"]
-    assert SINK  # the swap lines are valid; only the unknown card is not
+    (matchup,) = plans.list_matchups(session, deck)
+    (warning,) = matchup.import_warnings
+    assert "Not In This Deck" in warning
+    assert warning.endswith("left out")
 
 
 def test_entry_with_a_taken_plan_stays_listed(

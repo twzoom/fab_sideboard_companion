@@ -239,6 +239,10 @@ this page shows.
 * **Unknown cards:** a card missing from the pinned card database (for example from a set the pinned data doesn't have
   yet) fails the import with a clear message naming it. A card of a saved deck that leaves the card data later does
   not block the deck: it shows as an Error (see Matchup lifecycle), and the next sync or edit drops it, listing it first.
+* **Matchup lines that can't be read** never fail the import: a line naming an unknown card, a card the decklist
+  doesn't hold, a card that can't be sideboarded, or a name image or cut name that matches no card or several, is left
+  out; one adding or cutting more copies than fit keeps what fits. Each such line is a warning on its matchup, and the
+  rest of the matchup imports. Such a matchup is not used to cross-check the split.
 
 1. **First import of a deck.** Give the card list txt, the decklist registration pdf, or both. The deck is created at
    once, without a review, and opens on its Deck tab with a dismissible "About this import" box (the split line, split

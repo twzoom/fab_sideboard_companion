@@ -407,7 +407,7 @@ def test_matchup_blocks() -> None:
         (CardKey("Sigil", Pitch.RED), 1),
         (CardKey("Helm"), -2),
     ]
-    assert boltyn.note == "note first +3x looks like a change but is note text"
+    assert boltyn.note == "note first\n+3x looks like a change but is note text"
     assert arakni.turn_order is PdfTurnOrder.SECOND
     assert arakni.note == "a note"
     assert kano.changes == ()
@@ -418,12 +418,19 @@ def test_matchup_blocks() -> None:
 def test_block_continued_on_next_page() -> None:
     first = matchup_page(["# Boltyn", "Go first", "60 cards in deck", "+1x Sigil"])
     second = matchup_page(
-        ["-1x Helm", "wrapped", "note", "# Kano", "Go first", "60 cards in deck"],
+        [
+            "-1x Helm",
+            "short line",
+            "kept apart",
+            "# Kano",
+            "Go first",
+            "60 cards in deck",
+        ],
         heading=False,
     )
     boltyn, kano = parse_pdf_pages([sheet(), first, second]).matchups
     assert [change.delta for change in boltyn.changes] == [1, -1]
-    assert boltyn.note == "wrapped note"
+    assert boltyn.note == "short line\nkept apart"
     assert kano.name == "Kano"
 
 
@@ -588,7 +595,7 @@ def test_cards_unchanged_line_dropped(
     )
     boltyn, kano = parse_pdf_pages([sheet(), page]).matchups
     assert boltyn.changes == ()
-    assert boltyn.note == "a note Cards unchanged"
+    assert boltyn.note == "a note\nCards unchanged"
     assert kano.note == "Cards unchanged"
 
 
@@ -1610,8 +1617,8 @@ def test_dense_grid() -> None:
             "67 cards in deck",
             "+1x Enigma Chimera",
             "-2x Enlightened Strike",
-            "You want to go 2nd. Block",
-            "out Mask of momentum.",
+            "You want to go 2nd. Block them on",
+            "turn one. Mask of momentum.",
         ],
         [
             "# Arakni,",
@@ -1649,7 +1656,10 @@ def test_dense_grid() -> None:
         (CardKey("Enigma Chimera", Pitch.BLUE), 1),
         (CardKey("Enlightened Strike", Pitch.RED), -2),
     ]
-    assert huntsman.note == "You want to go 2nd. Block out Mask of momentum."
+    # The first line is full: the next word would pass the 168.2 pt column.
+    assert (
+        huntsman.note == "You want to go 2nd. Block them on turn one. Mask of momentum."
+    )
     assert [(change.key, change.delta) for change in marionette.changes] == [
         (CardKey("Enigma Chimera", Pitch.BLUE), 1),
         (CardKey("Iris of Reality"), -1),
@@ -1661,6 +1671,17 @@ def test_dense_grid() -> None:
         (CardKey("Balance of Justice"), -1),
     ]
     assert zyggy.changes[0].key == CardKey("Pierce Reality", Pitch.BLUE)
+
+
+def test_dense_grid_with_one_column_wraps_notes_at_its_width() -> None:
+    """Only the first column has names: the 9 pt body still means the dense grid."""
+    note = ["You want to go 2nd. Block them on", "turn one. Mask of momentum."]
+    head = ["# Arakni, Huntsman", "Go second", "60 cards in deck"]
+    (huntsman,) = parse_pdf_pages([sheet(), dense_page([*head, *note])]).matchups
+    assert huntsman.note == " ".join(note)
+    # The same lines at the normal grid's 10 pt keep the short line's break.
+    (normal,) = parse_pdf_pages([sheet(), matchup_page([*head, *note])]).matchups
+    assert normal.note == "\n".join(note)
 
 
 def test_dense_grid_errors_name_the_column() -> None:

@@ -61,6 +61,9 @@ Always A4. It has no deck link, deck name or format.
 
 - Colors are capitalized here, lowercase in the txt; equipment has none. A matchup without changes has the line
   `Cards unchanged`. A note whose first line starts like a change can't be told apart from a change line.
+- A note keeps its typed line breaks (a blank line is a double gap), and Fabrary wraps long lines greedily at the
+  column width (normal grid 10 pt text, dense grid 9 pt and narrower columns). The importer joins those wraps and
+  keeps the typed breaks (`importers/fabrary/pdf/notes.py`).
 - Changes are against the default configuration (main deck + default loadout).
 - Grid geometry, wrapped and cut lines, pitch printed as dots, and names jsPDF draws as images (letters outside
   Windows-1252; read with OCR, never guessed: owner decision) are documented in `importers/fabrary/`.
@@ -100,6 +103,9 @@ size is free:** only resolved matchup decks are size-checked, never the default.
   the other images are rendered in Liberation Serif. Checked before committing, as for any such file: none of the
   source export's personal values occur in its text, streams or metadata, and no links or ids.
 - `cases/dromai*` is the Living Legend case: the PDF alone infers the format.
+- `long_notes.pdf` is an owner's export (profile fields blank, normal grid) whose notes hold typed line breaks, blank
+  lines and card lists beside Fabrary's own wraps: the note-joining tests read it. The players' names in its matchup
+  names were replaced in the file's text with placeholders of the same length (`P01xxxx`, ...), so its offsets hold.
 - `cases/` holds real exports of the owner's decks (`<deck>_<grid>_<pitch style>.pdf` plus `<deck>.txt`), exported
   with the profile fields blank. Each PDF has `<pdf stem>.expected.json` with an outcome for `pdf` and `pdf+txt`: hero,
   format (`null` with `format_options` when open), card total (taken from the txt, never from the parser), matchup

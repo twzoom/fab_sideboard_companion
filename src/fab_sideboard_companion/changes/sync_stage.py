@@ -222,7 +222,8 @@ class StagedChange:
     of a new deck) and ``previous`` its last approved decklist; ``name`` (the
     own name: a new deck's starts as the import's name, an existing deck's
     never changes), ``fabrary_name`` (the card list txt's name, else the
-    PDF's file name; unchanged without either), ``format`` and ``decklist`` are the deck after the change.
+    PDF's file name; unchanged without either), ``format`` and ``decklist``
+    are the deck after the change.
     ``split_mode`` is how a sync with a PDF set the split and what
     ``confirm_sync`` saves: the review's choice, else the target deck's
     ``pdf_split_mode`` (``INFER`` for a new deck, which ``confirm_sync`` saves

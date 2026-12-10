@@ -8,7 +8,9 @@ import pytest
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import (
+    EquipZone,
     Format,
+    HandUse,
     MatchupStatus,
     Pitch,
     PlanKind,
@@ -188,6 +190,36 @@ def test_sheet_icons(cards: CardDatabase) -> None:
     evo_icon = icon_for(cards.get(EVO))
     assert evo_icon
     assert found.cards_in == (SheetLine(2, EVO, evo_icon), SheetLine(1, RED_A, ""))
+
+
+def test_sheet_equipment_weapons_first_then_by_slot() -> None:
+    hero = make_card(HERO.name, Pitch.WHITE, types=frozenset({"hero"}))
+    helm = make_card(
+        "Alpha Helm",
+        Pitch.WHITE,
+        types=frozenset({"equipment", "head"}),
+        equip_zone=EquipZone.HEAD,
+    )
+    shield = make_card(
+        "Mid Shield",
+        Pitch.WHITE,
+        types=frozenset({"equipment", "off-hand"}),
+        hand_use=HandUse.OFF_HAND,
+    )
+    sword = make_card(
+        "Zeta Sword",
+        Pitch.WHITE,
+        types=frozenset({"weapon", "sword", "1h"}),
+        hand_use=HandUse.ONE_HANDED,
+    )
+    db = CardDatabase({card.key: card for card in (hero, helm, shield, sword)})
+    loadout = Loadout(head=helm.key, hands=(sword.key, shield.key))
+    found = sheet(result(start=deck({}, loadout), now=deck({})), db)
+    assert [line.key for line in found.equipment_out] == [
+        sword.key,
+        shield.key,
+        helm.key,
+    ]
 
 
 def test_sheet_turn_order_uses_deck_default(cards: CardDatabase) -> None:

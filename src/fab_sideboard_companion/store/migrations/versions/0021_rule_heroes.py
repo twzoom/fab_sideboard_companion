@@ -26,6 +26,9 @@ down_revision: str | None = "0020"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
+_OLD = 2
+_NEW = 3
+
 
 def _dump(data: dict[str, Any]) -> str:
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
@@ -43,7 +46,11 @@ def _rewrite(change: Callable[[dict[str, Any]], dict[str, Any]]) -> None:
 
 
 def _to_v3(data: dict[str, Any]) -> dict[str, Any]:
-    data["version"] = 3
+    if data.get("version") != _OLD:
+        version = data.get("version")
+        msg = f"rule {data.get('id')!r} has version {version!r}, not {_OLD}"
+        raise ValueError(msg)
+    data["version"] = _NEW
     condition = data.get("condition")
     if isinstance(condition, dict):
         condition["heroes"] = []
@@ -51,7 +58,7 @@ def _to_v3(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _to_v2(data: dict[str, Any]) -> dict[str, Any]:
-    data["version"] = 2
+    data["version"] = _OLD
     condition = data.get("condition")
     if isinstance(condition, dict):
         condition.pop("heroes", None)

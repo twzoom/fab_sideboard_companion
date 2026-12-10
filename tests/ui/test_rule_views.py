@@ -415,3 +415,40 @@ def test_tag_names_show_labels() -> None:
         "pitch:1": "red (pitch:1)",
         "kw-conditional:go-again": "go again (conditional)",
     }
+
+
+def test_condition_text_heroes(db: CardDatabase) -> None:
+    condition = Condition(
+        opponent_tags=frozenset({"aggro"}),
+        classes_talents=frozenset({"ice"}),
+        heroes=frozenset({KAYO, CardKey("@class:warrior")}),
+    )
+    assert rv.condition_text(condition) == (
+        f"vs. aggro or Ice or {KAYO.name} or Warrior (class)"
+    )
+    rule = make_rule(put(SINK)).replace(condition=condition)
+    opponents = {KAYO, CardKey("@class:warrior"), CardKey("@class:brute")}
+    (row,) = rv.rule_rows([rule], DeckTags(), [db.get(HERO), db.get(KAYO)], opponents)
+    assert row.condition == rv.condition_text(condition)
+    assert row.matches == "matches 1 hero, 1 with a matchup · 1 class/tag matchup"
+
+
+def test_draft_keeps_listed_heroes(db: CardDatabase) -> None:
+    listed = Condition(heroes=frozenset({KAYO}))
+    rule = make_rule(put(SINK)).replace(condition=listed)
+    draft = rv.draft_from_rule(rule)
+    assert draft.heroes == frozenset({KAYO})
+    assert (
+        rv.build_rule(draft, rule_id=rule.id, priority=rule.priority, cards=db) == rule
+    )
+    heroes = [db.get(k) for k in (HERO, KAYO, GRAVY)]
+    assert rv.matched_heroes(draft, DeckTags(), heroes) == (KAYO.name,)
+
+
+def test_tag_usage_counts_a_listed_tag_matchup() -> None:
+    rule = make_rule(put(SINK)).replace(
+        condition=Condition(heroes=frozenset({CardKey("@tag:slow")}))
+    )
+    section = tag_views.opponent_section(DeckTags(), [], [rule], frozenset({"slow"}))
+    (slow,) = [tag for tag in section.tags if tag.tag == "slow"]
+    assert slow.rules == 1

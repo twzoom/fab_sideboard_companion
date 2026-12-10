@@ -89,7 +89,7 @@ def matched_targets(deck_id: int, draft: rule_views.RuleDraft) -> str:
         deck = repo.get_deck(session, deck_id)
         opponents = {m.hero for m in plans.list_matchups(session, deck)}
     return rule_views.target_count_text(
-        draft.opponent_tags, draft.classes_talents, opponents
+        draft.opponent_tags, draft.classes_talents, opponents, draft.heroes
     )
 
 

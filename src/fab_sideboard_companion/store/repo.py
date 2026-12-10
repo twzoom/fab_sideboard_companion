@@ -80,6 +80,9 @@ PRINT_NEEDS_ATTENTION_SETTING = "pdf_needs_attention"
 SHOW_UNRELEASED_SETTING = "show_unreleased_heroes"
 """``AppSetting.name`` of the Unreleased list's switch (``true``/``false``)."""
 
+AUTO_ARCHIVE_SETTING = "auto_archive"
+"""``AppSetting.name`` of the card update's automatic archiving (``true``/``false``)."""
+
 CARD_DATA_APPLIED_SETTING = "card_data_applied"
 """App setting: the card data version every deck was last moved to."""
 
@@ -821,6 +824,34 @@ def set_show_unreleased(session: Session, *, on: bool) -> None:
         msg = f"on must be a bool, got {on!r}"
         raise TypeError(msg)
     _set_setting(session, SHOW_UNRELEASED_SETTING, "true" if on else "false")
+
+
+def get_auto_archive(session: Session) -> bool:
+    """Return whether a card update archives illegal heroes itself; ``False`` until on.
+
+    An unknown stored value is logged and read as ``False``: archiving is never
+    done without the user's say.
+    """
+    stored = _setting(session, AUTO_ARCHIVE_SETTING)
+    if stored is None or stored == "false":
+        return False
+    if stored == "true":
+        return True
+    _LOG.warning("Unknown automatic archiving setting %r, using off", stored)
+    return False
+
+
+def set_auto_archive(session: Session, *, on: bool) -> None:
+    """Store whether a card update archives illegal heroes; flush, never commit.
+
+    Raises:
+        TypeError: ``on`` is not a ``bool``.
+
+    """
+    if not isinstance(on, bool):
+        msg = f"on must be a bool, got {on!r}"
+        raise TypeError(msg)
+    _set_setting(session, AUTO_ARCHIVE_SETTING, "true" if on else "false")
 
 
 def get_pdf_layout(session: Session) -> str | None:

@@ -1,4 +1,4 @@
-"""Tests for a sync that leaves the default loadout pick open."""
+"""Tests for the default loadout pick: open in a review, or picked by an import."""
 
 from collections import Counter
 from datetime import date
@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.changes.loadout_pick import pick_default
 from fab_sideboard_companion.changes.review import (
     Answers,
     Applied,
@@ -29,8 +30,14 @@ from fab_sideboard_companion.changes.sync_target import SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import EquipZone, HandUse, PdfSplitMode
-from fab_sideboard_companion.domain.loadout import NeedsChoice
+from fab_sideboard_companion.domain.loadout import NeedsChoice, choice_conflicts
 from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.importers.fabrary.pdf import (
+    ChangeAction,
+    FabraryMatchup,
+    MatchupChange,
+    PdfTurnOrder,
+)
 from fab_sideboard_companion.store import pending, plans, repo
 from fab_sideboard_companion.store.models import (
     decode_choice,
@@ -294,3 +301,77 @@ def test_answer_pick_needs_a_choice(session: Session, db: CardDatabase) -> None:
     with pytest.raises(SyncError, match="needs a choice"):
         answer_pick(session, db, deck_id, Answers(), today=TODAY)
     assert pending_pick(session, db, deck_id) is not None
+
+
+# --- The pick an import makes (pick_default) ---------------------------------
+
+HEAD = CardKey("Teklo Base Head")
+HEAD_B = CardKey("Second Head")
+HEAD_C = CardKey("Third Head")
+CHEST = CardKey("Alluvion Constellas")
+ANOTHOS = CardKey("Anothos")  # two-handed
+BALL_BREAKER = CardKey("Ball Breaker")  # one-handed
+
+
+@pytest.fixture(scope="module")
+def heads(card_db: CardDatabase) -> CardDatabase:
+    """Return the sample cards plus two more head pieces (copies of Teklo Base Head)."""
+    head = card_db.get(HEAD)
+    extra = {key: head.model_copy(update={"key": key}) for key in (HEAD_B, HEAD_C)}
+    return CardDatabase({card.key: card for card in card_db} | extra)
+
+
+def equipped(db: CardDatabase, *keys: CardKey) -> DeckList:
+    return DeckList(DORINTHEA, db, main={SINK: 3}, default_loadout=Counter(keys))
+
+
+def cutting(*keys: CardKey) -> FabraryMatchup:
+    changes = tuple(
+        MatchupChange(key=key, count=1, action=ChangeAction.REMOVE) for key in keys
+    )
+    return FabraryMatchup(
+        name="Kano",
+        turn_order=PdfTurnOrder.NO_PREFERENCE,
+        deck_size=60,
+        changes=changes,
+        note="",
+    )
+
+
+def test_most_used_then_alphabetical(heads: CardDatabase) -> None:
+    decklist = equipped(heads, HEAD, HEAD_B, HEAD_C)
+    matchups = [cutting(HEAD, HEAD_B), cutting(HEAD), cutting(HEAD_B)]
+    pick = pick_default(decklist, matchups, heads, None)
+    assert pick is not None
+    assert pick.choice == {HEAD_C: 1}
+    assert "head: Third Head (left out: Second Head, Teklo Base Head)" in pick.warning
+    tie = pick_default(decklist, [cutting(HEAD)], heads, None)
+    assert tie is not None
+    assert tie.choice == {HEAD_B: 1}
+
+
+def test_no_matchups_picks_by_name(heads: CardDatabase) -> None:
+    pick = pick_default(equipped(heads, HEAD, HEAD_C), [], heads, None)
+    assert pick is not None
+    assert pick.choice == {HEAD: 1}
+    assert pick.warning.startswith("The default loadout was picked for you, by name:")
+    assert "Deck tab" in pick.warning
+
+
+def test_overlapping_slots(heads: CardDatabase) -> None:
+    """Two-handed weapons and a one-handed one are settled together, legally."""
+    decklist = equipped(heads, TALISHAR, ANOTHOS, BALL_BREAKER, CHEST)
+    matchups = [cutting(TALISHAR, ANOTHOS), cutting(ANOTHOS)]
+    pick = pick_default(decklist, matchups, heads, None)
+    assert pick is not None
+    assert pick.choice == {BALL_BREAKER: 1, CHEST: 1}
+    assert not choice_conflicts(pick.choice, heads, DORINTHEA)
+
+
+def test_stored_choice_wins(heads: CardDatabase) -> None:
+    decklist = equipped(heads, HEAD, HEAD_B)
+    assert pick_default(decklist, [cutting(HEAD)], heads, {HEAD: 1}) is None
+
+
+def test_unambiguous_has_no_warning(heads: CardDatabase) -> None:
+    assert pick_default(equipped(heads, HEAD, CHEST), [], heads, None) is None

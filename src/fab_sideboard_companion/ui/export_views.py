@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
-from fab_sideboard_companion.domain.enums import Format, PitchDisplay
+from fab_sideboard_companion.domain.enums import PitchDisplay
 from fab_sideboard_companion.domain.tag_stats import (
     is_offered_stat,
     is_role_stat,
@@ -20,15 +20,12 @@ from fab_sideboard_companion.domain.tag_stats import (
     stat_label,
 )
 from fab_sideboard_companion.pdf.settings import PageSize, PdfSettings, SheetField
-from fab_sideboard_companion.pdf.sheet import NOT_IN_CARD_DATA
 from fab_sideboard_companion.ui import tag_views
-from fab_sideboard_companion.ui.models import format_title
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from fab_sideboard_companion.domain.tags import DeckTags
-    from fab_sideboard_companion.pdf.sheet import LeftOut
 
 PAGE_SIZE_LABELS = {PageSize.LETTER: "Letter", PageSize.A4: "A4"}
 FIELD_LABELS = {
@@ -58,9 +55,6 @@ class ExportView:
     needs_attention: int = 0
     """How many of the printed matchups need attention."""
     message: str | None = None
-    left_out: tuple[LeftOut, ...] = ()
-    """The matchups that don't print because of their hero."""
-    format: Format = Format.CC
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,24 +126,6 @@ def count_text(view: ExportView) -> str:
     if view.needs_attention:
         counted += f" ({view.needs_attention} Needs attention)"
     return f"{counted}. Not started heroes are left out."
-
-
-def left_out_heading(view: ExportView) -> str:
-    """Return the heading of the list of matchups left off the PDF."""
-    return f"Left off the PDF ({len(view.left_out)})"
-
-
-def left_out_lines(view: ExportView) -> tuple[str, ...]:
-    """Return one line per matchup left off the PDF: the hero and the reason."""
-    return tuple(f"{entry.hero}: {entry.reason}" for entry in view.left_out)
-
-
-def left_out_caption(view: ExportView) -> str:
-    """Return why the listed matchups don't print."""
-    why = f"not legal or banned in {format_title(view.format)}"
-    if any(entry.reason == NOT_IN_CARD_DATA for entry in view.left_out):
-        why = f"{NOT_IN_CARD_DATA}, or {why},"
-    return f"Matchups against a hero who is {why} don't print."
 
 
 def app_settings_text(settings: PdfSettings) -> str:

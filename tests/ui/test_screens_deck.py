@@ -275,6 +275,18 @@ def test_about_this_import(sample_app: None, text_export: Callable[..., str]) ->
     assert "ai_dismiss" not in {b.key for b in app.main.button}
 
 
+def test_picked_loadout_shows_in_message_and_notes(
+    sample_app: None, text_export: Callable[..., str]
+) -> None:
+    """An import that picks the default loadout says so twice."""
+    overflow = "1x Talishar, the Lost Prince\n1x Parry Blade"
+    app = paste(start(), text_export(arena=overflow))
+    (message,) = [s.value for s in app.success]
+    assert "Parry Blade" in message
+    notes = app.session_state[state.IMPORT_NOTES]
+    assert any("Parry Blade" in w for w in notes.warnings)
+
+
 def test_about_this_import_goes_with_another_deck(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:

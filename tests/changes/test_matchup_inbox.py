@@ -1,23 +1,26 @@
-"""Tests for the automatic Fabrary matchup import and its stored entries."""
+"""Tests for the automatic Fabrary matchup import and its stored rows."""
 
 from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.changes import matchup_inbox
-from fab_sideboard_companion.changes.matchup_import import (
-    HeroAnswer,
-    MatchupImportError,
-)
-from fab_sideboard_companion.changes.matchup_inbox import EntryAnswer
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import PlanKind
+from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.matchup import PlanKey
-from fab_sideboard_companion.store import fabrary_inbox, pending, plans
+from fab_sideboard_companion.domain.targets import name_target
+from fab_sideboard_companion.store import fabrary_inbox, pending, plans, repo
+from fab_sideboard_companion.store.fabrary_inbox import StoredEntry
+from fab_sideboard_companion.store.models import SkippedFabraryRow
 from tests.changes.matchup_inbox_helpers import (
+    ANOTHOS,
     BRAVO,
+    DORINTHEA,
     GRAVY,
     SINK,
+    SWAP,
+    TALISHAR,
     block,
     change,
     make_deck,
@@ -27,7 +30,6 @@ from tests.changes.matchup_inbox_helpers import (
 if TYPE_CHECKING:
     from sqlmodel import Session
 
-    from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.changes.matchup_inbox import AutoImportResult
     from fab_sideboard_companion.store.models import Deck
 
@@ -48,109 +50,41 @@ def arrive(
     return matchup_inbox.release_held(session, db, deck)
 
 
-def entry_names(session: Session, deck: Deck) -> list[str]:
+def row_names(session: Session, deck: Deck) -> list[str]:
     return [e.name for e in fabrary_inbox.list_entries(session, deck)]
 
 
-def test_new_deck_imports_mapped(session: Session, db: CardDatabase) -> None:
+def wait(session: Session, deck: Deck, name: str, note: str = "") -> None:
+    """Store a row waiting for release (as migrated from the old inbox)."""
+    matchup = block(name, note=note)
+    fabrary_inbox.put(session, deck, StoredEntry(name, matchup.model_dump_json()))
+
+
+def test_every_matchup_imports(session: Session, db: CardDatabase) -> None:
     deck = make_deck(session, db)
 
-    result = arrive(session, db, deck, "Bravo", "Gravy Bones")
+    result = arrive(session, db, deck, "Bravo", "Aggro", "Gravy Bones")
 
     assert result is not None
-    assert set(result.created) == {PlanKey(BRAVO), PlanKey(GRAVY)}
-    assert result.waiting == ()
-    assert heroes(session, deck) == {BRAVO, GRAVY}
-    assert fabrary_inbox.list_entries(session, deck, held=True) == []
-
-
-def test_unclear_matchups_wait(session: Session, db: CardDatabase) -> None:
-    deck = make_deck(session, db)
-
-    result = arrive(session, db, deck, "Bravo", "Aggro")
-
-    assert result is not None
-    assert result.created == (PlanKey(BRAVO),)
-    assert result.waiting == ("Aggro",)
-    assert entry_names(session, deck) == ["Aggro"]
-    assert heroes(session, deck) == {BRAVO}
-
-
-def test_clash_names_both_wait(session: Session, db: CardDatabase) -> None:
-    deck = make_deck(session, db)
-
-    result = arrive(session, db, deck, "Bravo", "Bravo, Star of the Show")
-
-    assert result is not None
-    assert result.created == ()
-    assert set(result.waiting) == {"Bravo", "Bravo, Star of the Show"}
-    assert heroes(session, deck) == set()
-
-
-def test_stored_entry_not_auto_created(session: Session, db: CardDatabase) -> None:
-    deck = make_deck(session, db)
-    arrive(session, db, deck, "Bravo", "Bravo, Star of the Show")
-    matchup_inbox.skip_entry(session, deck, "Bravo, Star of the Show")
-
-    inbox = matchup_inbox.inbox_stage(session, db, deck)
-
-    assert heroes(session, deck) == set()
-    assert inbox.staged is not None
-    (question,) = inbox.staged.hero_questions
-    assert question.name == "Bravo"
-    assert question.preselected == (BRAVO,)
-
-
-def test_resolve_entry(session: Session, db: CardDatabase) -> None:
-    deck = make_deck(session, db)
-    arrive(session, db, deck, "Aggro")
-    inbox = matchup_inbox.inbox_stage(session, db, deck)
-    assert inbox.staged is not None
-
-    result = matchup_inbox.resolve_entry(
-        session,
-        db,
-        inbox.staged,
-        EntryAnswer("Aggro", HeroAnswer(heroes=(BRAVO, GRAVY)), {}),
-    )
-
-    assert set(result.created) == {PlanKey(BRAVO), PlanKey(GRAVY)}
-    assert entry_names(session, deck) == []
-    assert heroes(session, deck) == {BRAVO, GRAVY}
-
-
-def test_resolve_needs_heroes(session: Session, db: CardDatabase) -> None:
-    deck = make_deck(session, db)
-    arrive(session, db, deck, "Aggro")
-    inbox = matchup_inbox.inbox_stage(session, db, deck)
-    assert inbox.staged is not None
-
-    with pytest.raises(MatchupImportError):
-        matchup_inbox.resolve_entry(
-            session, db, inbox.staged, EntryAnswer("Aggro", HeroAnswer(), {})
-        )
-
-
-def test_skip_entry(session: Session, db: CardDatabase) -> None:
-    deck = make_deck(session, db)
-    arrive(session, db, deck, "Aggro")
-
-    matchup_inbox.skip_entry(session, deck, "Aggro")
-
-    assert entry_names(session, deck) == []
+    aggro = CardKey(name_target("Aggro").name)
+    assert result.created == (PlanKey(BRAVO), PlanKey(aggro), PlanKey(GRAVY))
+    assert heroes(session, deck) == {BRAVO, aggro, GRAVY}
+    assert row_names(session, deck) == []
 
 
 def test_skipped_name_stays_skipped(session: Session, db: CardDatabase) -> None:
     deck = make_deck(session, db)
-    arrive(session, db, deck, "Aggro")
-    matchup_inbox.skip_entry(session, deck, "Aggro")
+    session.add(SkippedFabraryRow(deck_id=deck.id or 0, name="Aggro"))
+    session.flush()
 
     result = arrive(session, db, deck, "Aggro", "Bravo")
 
     assert result is not None
-    assert [s.name for s in result.skipped] == ["Aggro"]
+    assert [(s.name, s.why) for s in result.skipped] == [
+        ("Aggro", matchup_inbox.SKIPPED_BEFORE)
+    ]
     assert result.created == (PlanKey(BRAVO),)
-    assert entry_names(session, deck) == []
+    assert row_names(session, deck) == []
 
 
 def test_sync_adds_only_missing(session: Session, db: CardDatabase) -> None:
@@ -184,94 +118,124 @@ def test_pending_review_keeps_matchups_held(session: Session, db: CardDatabase) 
     assert arrive(session, db, deck, "Bravo") is None
 
     assert heroes(session, deck) == set()
-    assert len(fabrary_inbox.list_entries(session, deck, held=True)) == 1
+    assert row_names(session, deck) == ["Bravo"]
     pending.delete_pending(session, deck)
     result = matchup_inbox.release_held(session, db, deck)
     assert result is not None
     assert result.created == (PlanKey(BRAVO),)
 
 
-def test_discard_drops_held_keeps_entry(session: Session, db: CardDatabase) -> None:
+def test_discard_drops_held_keeps_waiting(session: Session, db: CardDatabase) -> None:
+    """A row of the old inbox outlives a review that was pending at the upgrade."""
     deck = make_deck(session, db)
-    arrive(session, db, deck, "Aggro")
-    before = fabrary_inbox.list_entries(session, deck)
     pending.save_pending(session, deck, "{}")
+    wait(session, deck, "Aggro")
+    matchup_inbox.hold(session, deck, [block("Bravo")])
+
+    matchup_inbox.drop_held(session, deck)
+    pending.delete_pending(session, deck)
+
+    assert row_names(session, deck) == ["Aggro"]
+    result = matchup_inbox.release_held(session, db, deck)
+    assert result is not None
+    assert result.created == (PlanKey(CardKey(name_target("Aggro").name)),)
+
+
+def test_newer_pdf_replaces_a_waiting_row(session: Session, db: CardDatabase) -> None:
+    deck = make_deck(session, db)
+    pending.save_pending(session, deck, "{}")
+    wait(session, deck, "Aggro", note="older")
+    wait(session, deck, "Zyx")
+    matchup_inbox.hold(session, deck, [block(" Aggro", note="newer")])
+    assert row_names(session, deck) == ["Aggro", "Zyx", "Aggro"]
+
+    pending.delete_pending(session, deck)  # the review is applied
+    fabrary_inbox.release(session, deck)
+
+    entries = fabrary_inbox.list_entries(session, deck)
+    assert [e.name for e in entries] == ["Zyx", "Aggro"]
+    assert "newer" in entries[1].matchup_json
+
+
+def test_discard_keeps_the_older_row_of_a_name(
+    session: Session, db: CardDatabase
+) -> None:
+    deck = make_deck(session, db)
+    pending.save_pending(session, deck, "{}")
+    wait(session, deck, "Aggro", note="older")
     matchup_inbox.hold(session, deck, [block("Aggro", note="newer")])
 
     matchup_inbox.drop_held(session, deck)
 
-    assert fabrary_inbox.list_entries(session, deck) == before
-    assert fabrary_inbox.list_entries(session, deck, held=True) == []
+    entries = fabrary_inbox.list_entries(session, deck)
+    assert [e.name for e in entries] == ["Aggro"]
+    assert "older" in entries[0].matchup_json
 
 
-def test_entry_replaced_not_dropped(session: Session, db: CardDatabase) -> None:
-    deck = make_deck(session, db)
-    arrive(session, db, deck, "Aggro", "Zyx")
-
-    matchup_inbox.hold(session, deck, [block("Aggro", note="newer")])
-    matchup_inbox.release_held(session, db, deck)
-
-    entries = {e.name: e for e in fabrary_inbox.list_entries(session, deck)}
-    assert set(entries) == {"Aggro", "Zyx"}
-    assert "newer" in entries["Aggro"].matchup_json
-
-
-def test_failed_matchup_becomes_problem_entry(
+def test_rows_a_release_could_not_import_outlive_a_discard(
     session: Session, db: CardDatabase
 ) -> None:
+    """An applied review whose release failed keeps its rows through a discarded sync."""
     deck = make_deck(session, db)
-    broken = block("Aggro", change(+1, CardKey("Not In This Deck")))
-    matchup_inbox.hold(session, deck, [broken, block("Bravo")])
+    matchup_inbox.hold(session, deck, [block("Bravo")])
+    other = CardDatabase({card.key: card for card in db}, version="sample-2")
+    assert matchup_inbox.release_held(session, other, deck) is None
+
+    pending.save_pending(session, deck, "{}")
+    matchup_inbox.hold(session, deck, [block("Gravy Bones")])
+    matchup_inbox.drop_held(session, deck)
+
+    assert row_names(session, deck) == ["Bravo"]
+
+
+def test_open_loadout_pick_keeps_rows(session: Session, db: CardDatabase) -> None:
+    """Owner decision: releasing never picks the default loadout; the rows wait."""
+    deck = make_deck(session, db)
+    two_weapons = DeckList(
+        DORINTHEA, db, main={SINK: 2}, default_loadout={TALISHAR: 1, ANOTHOS: 1}
+    )
+    repo.add_version(session, deck, two_weapons)
+
+    assert arrive(session, db, deck, "Bravo") is None
+
+    assert row_names(session, deck) == ["Bravo"]
+
+
+def test_other_card_data_keeps_rows(session: Session, db: CardDatabase) -> None:
+    deck = make_deck(session, db)
+    other = CardDatabase({card.key: card for card in db}, version="sample-2")
+    matchup_inbox.hold(session, deck, [block("Bravo")])
+
+    assert matchup_inbox.release_held(session, other, deck) is None
+
+    assert row_names(session, deck) == ["Bravo"]
+
+
+def test_deck_hero_gone_keeps_rows(session: Session, db: CardDatabase) -> None:
+    """A release never raises when the deck's own hero left the card data."""
+    deck = make_deck(session, db)
+    hero = repo.load_latest(session, deck, db).decklist.hero
+    without = CardDatabase(
+        {card.key: card for card in db if card.key != hero}, version=db.version
+    )
+    matchup_inbox.hold(session, deck, [block("Bravo")])
+
+    assert matchup_inbox.release_held(session, without, deck) is None
+
+    assert row_names(session, deck) == ["Bravo"]
+
+
+def test_missing_card_is_a_warning(session: Session, db: CardDatabase) -> None:
+    """A held line naming a card gone from the card data is left out, named."""
+    deck = make_deck(session, db)
+    gone = change(+1, CardKey("Not In This Deck"))
+    matchup_inbox.hold(session, deck, [block("Bravo", gone, *SWAP)])
 
     result = matchup_inbox.release_held(session, db, deck)
 
     assert result is not None
     assert result.created == (PlanKey(BRAVO),)
-    assert result.waiting == ("Aggro",)
-    (entry,) = fabrary_inbox.list_entries(session, deck)
-    assert entry.name == "Aggro"
-    assert entry.problem
-    inbox = matchup_inbox.inbox_stage(session, db, deck)
-    assert inbox.staged is None
-    assert [name for name, _ in inbox.problems] == ["Aggro"]
-    assert SINK  # the swap lines are valid; only the unknown card is not
-
-
-def test_entry_with_a_taken_plan_stays_listed(
-    session: Session, db: CardDatabase
-) -> None:
-    deck = make_deck(session, db)
-    arrive(session, db, deck, "Bravo", "Bravo, Star of the Show")
-    first = matchup_inbox.inbox_stage(session, db, deck)
-    assert first.staged is not None
-    matchup_inbox.resolve_entry(
-        session, db, first.staged, EntryAnswer("Bravo", HeroAnswer((BRAVO,)), {})
-    )
-
-    inbox = matchup_inbox.inbox_stage(session, db, deck)
-
-    assert inbox.staged is not None
-    (question,) = inbox.staged.hero_questions
-    assert question.name == "Bravo, Star of the Show"
-    assert question.preselected == ()
-    assert inbox.count == 1
-
-
-def test_inbox_keeps_mapped_variant_as_question(
-    session: Session, db: CardDatabase
-) -> None:
-    deck = make_deck(session, db)
-    arrive(session, db, deck, "Bravo: Anthony", "Bravo anthony")
-    matchup_inbox.skip_entry(session, deck, "Bravo anthony")
-
-    inbox = matchup_inbox.inbox_stage(session, db, deck)
-
-    assert heroes(session, deck) == set()
-    assert inbox.staged is not None
-    (question,) = inbox.staged.hero_questions
-    assert question.preselected == (BRAVO,)
-    assert (question.kind, question.variant_name, question.name_guess) == (
-        PlanKind.CUSTOM,
-        "Anthony",
-        "Anthony",
-    )
+    (matchup,) = plans.list_matchups(session, deck)
+    (warning,) = matchup.import_warnings
+    assert "Not In This Deck" in warning
+    assert warning.endswith("left out")

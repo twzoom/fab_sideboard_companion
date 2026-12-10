@@ -745,12 +745,11 @@ def test_matchup_of_a_hero_gone_from_the_card_data(
     aurora, bravo = resolve_all(session, saved_id, gone, today=TODAY)
     assert aurora.resolved.config.match_deck[RED_A] == 1
     flags = tuple(bravo.resolved.config.flags)
-    assert sorted(f.code for f in flags) == [CARD_NOT_IN_DATA, HERO_NOT_IN_DATA]
+    # Resolved like any matchup (it prints its swaps), with both Errors.
+    assert {CARD_NOT_IN_DATA, HERO_NOT_IN_DATA} <= {f.code for f in flags}
     hero_flag = next(f for f in flags if f.code == HERO_NOT_IN_DATA)
     assert hero_flag.message == f"{BRAVO.name} is not in the card data v1"
     assert hero_flag.level is FlagLevel.ERROR
-    assert bravo.resolved.stacking == ()
-    assert bravo.resolved.config.match_deck == bravo.start.match_deck
     assert bravo.status is MatchupStatus.NEEDS_ATTENTION
     assert (
         resolve_matchup(session, saved_id, PlanKey(BRAVO), gone, today=TODAY) == bravo

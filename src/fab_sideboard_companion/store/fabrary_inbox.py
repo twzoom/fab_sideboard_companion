@@ -1,17 +1,17 @@
-"""Fabrary matchups waiting for an import or an answer, and skipped names.
+"""Fabrary matchups waiting to import, and the names skipped for good.
 
 Same conventions as ``store/new_cards.py``: the ``Session`` comes first,
 functions flush but never commit, and a ``deck`` must be loaded in that
-session. The matchup JSON is opaque here (``changes/matchup_import.py`` owns
-it). Names are stored stripped and compared exactly. A held row never touches
-the visible (unresolved) entry of the same name, so dropping the held rows of a
-discarded review keeps the entry. Nothing here stamps ``Deck.modified_at``.
+session. The matchup JSON is opaque here (``changes/matchup_inbox.py`` owns
+it). Rows keep their order (``id``) and a name may repeat: one PDF can hold
+the same matchup name twice. Names are stored stripped. Nothing here stamps
+``Deck.modified_at``.
 """
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 from sqlmodel import col, select
 
 from fab_sideboard_companion.store._session import check_session, flushed_id
@@ -25,11 +25,10 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class StoredEntry:
-    """A stored Fabrary matchup: its name, JSON and why it can't be drafted."""
+    """A stored Fabrary matchup: its name and JSON."""
 
     name: str
     matchup_json: str
-    problem: str | None = None
 
 
 def _deck_id(session: Session, deck: Deck) -> int:
@@ -37,89 +36,86 @@ def _deck_id(session: Session, deck: Deck) -> int:
     return flushed_id(deck)
 
 
-def _entries(session: Session, deck: Deck, *, held: bool) -> list[FabraryMatchupRow]:
-    deck_id = _deck_id(session, deck)
-    query = (
-        select(FabraryMatchupRow)
-        .where(FabraryMatchupRow.deck_id == deck_id, FabraryMatchupRow.held == held)
-        .order_by(col(FabraryMatchupRow.id))
-    )
-    return list(session.exec(query).all())
-
-
 def put(
     session: Session, deck: Deck, entry: StoredEntry, *, held: bool = False
 ) -> None:
-    """Store ``entry`` (held or visible), replacing the same name's row; flush."""
-    name = entry.name.strip()
-    for row in _entries(session, deck, held=held):
-        if row.name == name:
-            row.matchup_json = entry.matchup_json
-            row.problem = entry.problem
-            session.add(row)
-            session.flush()
-            return
+    """Append ``entry``, held for a pending review or waiting for release; flush."""
     session.add(
         FabraryMatchupRow(
             deck_id=_deck_id(session, deck),
-            name=name,
+            name=entry.name.strip(),
             matchup_json=entry.matchup_json,
             held=held,
-            problem=entry.problem,
         )
     )
     session.flush()
 
 
-def list_entries(
-    session: Session, deck: Deck, *, held: bool = False
-) -> list[StoredEntry]:
-    """Return the deck's visible (or held) entries in storage order."""
+def list_entries(session: Session, deck: Deck) -> list[StoredEntry]:
+    """Return the deck's entries, held or not, in storage order."""
+    query = (
+        select(FabraryMatchupRow)
+        .where(FabraryMatchupRow.deck_id == _deck_id(session, deck))
+        .order_by(col(FabraryMatchupRow.id))
+    )
     return [
-        StoredEntry(row.name, row.matchup_json, row.problem)
-        for row in _entries(session, deck, held=held)
+        StoredEntry(row.name, row.matchup_json) for row in session.exec(query).all()
     ]
 
 
-def remove(session: Session, deck: Deck, name: str) -> None:
-    """Delete the visible entry ``name`` (resolved or skipped); flush."""
+def release(session: Session, deck: Deck) -> None:
+    """Make the deck's held entries wait for release; flush.
+
+    They are newer than the waiting ones: a waiting entry with the name of a
+    held one is deleted.
+    """
     deck_id = _deck_id(session, deck)
+    mine = col(FabraryMatchupRow.deck_id) == deck_id
+    held = col(FabraryMatchupRow.held).is_(True)
+    names = select(FabraryMatchupRow.name).where(mine, held)
     session.exec(
         delete(FabraryMatchupRow).where(
-            col(FabraryMatchupRow.deck_id) == deck_id,
-            col(FabraryMatchupRow.name) == name.strip(),
+            mine,
             col(FabraryMatchupRow.held).is_(False),
+            col(FabraryMatchupRow.name).in_(names),
         )
     )
+    session.exec(update(FabraryMatchupRow).where(mine, held).values(held=False))
     session.flush()
 
 
 def drop_held(session: Session, deck: Deck) -> None:
-    """Delete the deck's held entries; flush."""
-    deck_id = _deck_id(session, deck)
+    """Delete the deck's held entries (its review is gone); keep the waiting ones; flush."""
     session.exec(
         delete(FabraryMatchupRow).where(
-            col(FabraryMatchupRow.deck_id) == deck_id,
+            col(FabraryMatchupRow.deck_id) == _deck_id(session, deck),
             col(FabraryMatchupRow.held).is_(True),
         )
     )
     session.flush()
 
 
-def skip(session: Session, deck: Deck, name: str) -> None:
-    """Skip ``name`` for good: remember it and drop its visible entry; flush."""
-    deck_id = _deck_id(session, deck)
-    stripped = name.strip()
-    if stripped not in skipped_names(session, deck):
-        session.add(SkippedFabraryRow(deck_id=deck_id, name=stripped))
-    remove(session, deck, stripped)
+def drop_all(session: Session, deck: Deck) -> None:
+    """Delete every entry of the deck (they were imported); flush."""
+    session.exec(
+        delete(FabraryMatchupRow).where(
+            col(FabraryMatchupRow.deck_id) == _deck_id(session, deck)
+        )
+    )
     session.flush()
 
 
+def waiting_deck_ids(session: Session) -> tuple[int, ...]:
+    """Return the ids of the decks with entries, ascending."""
+    rows = session.exec(select(FabraryMatchupRow.deck_id).distinct())
+    return tuple(sorted(rows))
+
+
 def skipped_names(session: Session, deck: Deck) -> frozenset[str]:
-    """Return the names the user skipped."""
-    deck_id = _deck_id(session, deck)
+    """Return the names the user skipped for good (no new ones are added)."""
     rows = session.exec(
-        select(SkippedFabraryRow.name).where(SkippedFabraryRow.deck_id == deck_id)
+        select(SkippedFabraryRow.name).where(
+            SkippedFabraryRow.deck_id == _deck_id(session, deck)
+        )
     )
     return frozenset(rows)

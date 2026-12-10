@@ -155,8 +155,10 @@ def dismiss_for_plan(session: Session, deck: Deck, key: CardKey, plan: PlanKey) 
 def rename_dismissals(
     session: Session, deck: Deck, plan: PlanKey, new: PlanKey
 ) -> None:
-    """Move the dismissals of a renamed variant to its new key; flush."""
+    """Move the dismissals of a plan to its new key (renamed or reassigned); flush."""
     for row in _dismissals(session, _deck_id(session, deck), plan):
+        row.hero_name = new.hero.name
+        row.kind = new.kind
         row.variant_name = new.name
         session.add(row)
     session.flush()

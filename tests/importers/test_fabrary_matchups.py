@@ -1,6 +1,6 @@
 """Tests for mapping Fabrary matchup names to heroes and drafting their rules."""
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -41,7 +41,6 @@ from fab_sideboard_companion.importers.fabrary.matchups import (
     HeroMapping,
     ListedHero,
     ListProblem,
-    LoadoutQuestion,
     MatchupDraft,
     PlanGuess,
     draft_matchup,
@@ -313,6 +312,8 @@ CHEST = CardKey("Alluvion Constellas")
 ARMS = CardKey("Aether Bindings of the Third Age")
 LEGS = CardKey("Achilles Accelerator")
 PLATING = CardKey("Adaptive Plating")  # modular
+PLATING_B = CardKey("Adaptable Plating")  # modular, a copy of Adaptive Plating
+PLATING_Z = CardKey("Zeta Plating")  # modular, a copy of Adaptive Plating
 ANOTHOS = CardKey("Anothos")  # 2H
 TALISHAR = CardKey("Talishar, the Lost Prince")  # 2H
 BALL_BREAKER = CardKey("Ball Breaker")  # 1H
@@ -324,9 +325,12 @@ STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
 
 @pytest.fixture
 def draft_db(card_db: CardDatabase) -> CardDatabase:
-    """Return the sample cards plus two more head pieces (copies of Teklo Base Head)."""
-    head = card_db.get(HEAD)
+    """Return the sample cards plus copies of Teklo Base Head and Adaptive Plating."""
+    head, plating = card_db.get(HEAD), card_db.get(PLATING)
     extra = {key: head.model_copy(update={"key": key}) for key in (HEAD_B, HEAD_C)}
+    extra |= {
+        key: plating.model_copy(update={"key": key}) for key in (PLATING_B, PLATING_Z)
+    }
     return CardDatabase({card.key: card for card in card_db} | extra)
 
 
@@ -371,13 +375,9 @@ def draft_deck(
     return DraftDeck(decklist, derived.loadout, cards, Format.CC)
 
 
-def drafted(
-    deck: DraftDeck, *changes: MatchupChange, choice: LoadoutChoice | None = None
-) -> MatchupDraft:
-    """Draft a matchup that must not ask."""
-    draft = draft_matchup(fabrary_matchup(*changes), deck, choice)
-    assert isinstance(draft, MatchupDraft), draft
-    return draft
+def drafted(deck: DraftDeck, *changes: MatchupChange) -> MatchupDraft:
+    """Draft a matchup."""
+    return draft_matchup(fabrary_matchup(*changes), deck)
 
 
 def round_trips(draft: MatchupDraft) -> Rule:
@@ -450,25 +450,82 @@ def test_default_items_kept_when_nothing_is_added(draft_db: CardDatabase) -> Non
     assert draft.lines == swap_lines(HEAD, HEAD_B)
 
 
-def test_two_added_heads_asks(draft_db: CardDatabase) -> None:
-    deck = draft_deck(draft_db, {HEAD: 1, CHEST: 1}, {HEAD_B: 1, HEAD_C: 1})
-    lines = (change(+1, HEAD_B), change(+1, HEAD_C))
-    question = draft_matchup(fabrary_matchup(*lines), deck)
-    assert isinstance(question, LoadoutQuestion)
-    assert question.name == "Kano"
-    assert [conflict.subject for conflict in question.conflicts] == ["head"]
-    assert question.fixed == (CHEST,)
-    draft = drafted(deck, *lines, choice={HEAD_C: 1, CHEST: 1})
-    assert draft.lines == swap_lines(HEAD, HEAD_C)
-    with pytest.raises(ValueError, match="does not fit the slots"):
-        draft_matchup(fabrary_matchup(*lines), deck, {HEAD_B: 1, HEAD_C: 1})
-    with pytest.raises(ValueError, match="not in its pool: Ball Breaker"):
-        draft_matchup(fabrary_matchup(*lines), deck, {HEAD_B: 1, BALL_BREAKER: 1})
-    # An answer is the whole loadout and must pick in every conflict.
-    with pytest.raises(ValueError, match="picks nothing for head"):
-        draft_matchup(fabrary_matchup(*lines), deck, {})
-    with pytest.raises(ValueError, match="picks nothing for head"):
-        draft_matchup(fabrary_matchup(*lines), deck, {CHEST: 1})
+@dataclass(frozen=True)
+class OpenSlot:
+    """A deck, a matchup leaving a slot open, and what it wears instead."""
+
+    main: dict[CardKey, int]
+    side: dict[CardKey, int]
+    changes: tuple[MatchupChange, ...]
+    swap: tuple[CardKey, CardKey]
+    warning: str
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(
+            OpenSlot(
+                {HEAD: 1, CHEST: 1},
+                {HEAD_B: 1, HEAD_C: 1},
+                (change(+1, HEAD_C), change(+1, HEAD_B)),
+                (HEAD, HEAD_B),
+                "head: several items fit (Second Head, Third Head); picked Second Head",
+            ),
+            id="two added for one zone",
+        ),
+        pytest.param(
+            OpenSlot(
+                {HEAD: 1, HEAD_B: 1, HEAD_C: 1, CHEST: 1},
+                {},
+                (change(-1, HEAD),),
+                (HEAD, HEAD_B),
+                "head: several items fit (Second Head, Third Head); picked Second Head",
+            ),
+            id="refill after a cut",
+        ),
+        pytest.param(
+            OpenSlot(
+                {HEAD: 1, CHEST: 1, ARMS: 1, LEGS: 1},
+                {PLATING: 1},
+                (change(+1, PLATING),),
+                (HEAD, PLATING),  # the zone piece last by name makes room
+                f"modular: not every item fits ({LEGS}, {PLATING}, {ARMS}, {CHEST}, "
+                f"{HEAD}); left out {HEAD}",
+            ),
+            id="modular, the added item first",
+        ),
+        pytest.param(
+            OpenSlot(
+                {HEAD: 1, CHEST: 1, PLATING: 1, PLATING_B: 1},
+                {PLATING_Z: 1},
+                (change(+1, PLATING_Z),),
+                (PLATING, PLATING_Z),  # the zone pieces stay; a kept modular item goes
+                f"modular: not every item fits ({PLATING_B}, {PLATING}, {CHEST}, "
+                f"{HEAD}, {PLATING_Z}); left out {PLATING}",
+            ),
+            id="modular, kept zone pieces before kept modular items",
+        ),
+        pytest.param(
+            OpenSlot(
+                {ANOTHOS: 1},
+                {TALISHAR: 1, BALL_BREAKER: 1},
+                (change(+1, TALISHAR), change(+1, BALL_BREAKER)),
+                (ANOTHOS, BALL_BREAKER),
+                f"hands: several setups fit ({BALL_BREAKER}, {TALISHAR}); picked "
+                f"{BALL_BREAKER}",
+            ),
+            id="hands tie",
+        ),
+    ],
+)
+def test_open_slot_is_picked(draft_db: CardDatabase, case: OpenSlot) -> None:
+    """Several fitting items: an added one first, then by name and pitch (owner decision)."""
+    choice = {key: 1 for key in case.main if key not in {HEAD_B, HEAD_C}}
+    deck = draft_deck(draft_db, case.main, case.side, choice=choice)
+    draft = drafted(deck, *case.changes)
+    assert draft.lines == swap_lines(*case.swap)
+    assert case.warning in draft.warnings
 
 
 def test_slot_the_default_left_empty_stays_empty(draft_db: CardDatabase) -> None:
@@ -499,17 +556,6 @@ def test_zone_piece_takes_the_place_of_a_modular_item(draft_db: CardDatabase) ->
     draft = drafted(deck, change(+1, LEGS))
     assert draft.lines == swap_lines(PLATING, LEGS)
     round_trips(draft)
-
-
-def test_tied_modular_pick_asks(draft_db: CardDatabase) -> None:
-    """An added modular item could replace any of four zoned items: asked."""
-    deck = draft_deck(draft_db, {HEAD: 1, CHEST: 1, ARMS: 1, LEGS: 1}, {PLATING: 1})
-    question = draft_matchup(fabrary_matchup(change(+1, PLATING)), deck)
-    assert isinstance(question, LoadoutQuestion)
-    assert [conflict.subject for conflict in question.conflicts] == ["modular"]
-    answer = {HEAD: 1, CHEST: 1, ARMS: 1, PLATING: 1}
-    draft = drafted(deck, change(+1, PLATING), choice=answer)
-    assert draft.lines == swap_lines(LEGS, PLATING)
 
 
 def test_no_loadout_action_when_unchanged(draft_db: CardDatabase) -> None:

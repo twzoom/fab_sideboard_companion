@@ -65,6 +65,7 @@ def _open_library() -> None:
     except services.CARD_DATA_ERRORS as error:
         draw_card_data_error(error, upgraded)
     _apply_card_data(upgraded)
+    services.release_waiting()
     backup = services.upgrade_notice()
     if backup is not None:
         st.toast(

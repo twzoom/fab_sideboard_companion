@@ -109,7 +109,8 @@ def applicable_rules(
     rules = list(rules)
     hero = matchup.hero
     hero_tags = tags.opponent_tags(hero)
-    hero_card = None if parse_target(hero.name) else cards.get(hero)
+    known = parse_target(hero.name) is None and hero in cards
+    hero_card = cards.get(hero) if known else None
     general = [
         r
         for r in rules

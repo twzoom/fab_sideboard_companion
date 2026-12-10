@@ -56,6 +56,7 @@ from fab_sideboard_companion.store.repo import (
     delete_deck,
     delete_pdf_layout,
     find_decks_by_link,
+    get_auto_archive,
     get_card_data_applied,
     get_card_update_summary,
     get_deck,
@@ -71,6 +72,7 @@ from fab_sideboard_companion.store.repo import (
     list_decks,
     load_latest,
     newest_deck_id,
+    set_auto_archive,
     set_card_data_applied,
     set_card_db_version,
     set_card_update_summary,
@@ -954,6 +956,27 @@ def test_set_show_unreleased_type_checked(session: Session) -> None:
     with pytest.raises(TypeError, match="bool"):
         set_show_unreleased(session, on=cast("bool", "false"))
     assert get_show_unreleased(session) is True
+
+
+def test_auto_archive_defaults_off_and_round_trips(session: Session) -> None:
+    assert get_auto_archive(session) is False
+    for on in (True, False):
+        set_auto_archive(session, on=on)
+        session.commit()
+        assert get_auto_archive(session) is on
+    row = session.exec(select(AppSetting)).one()
+    assert (row.name, row.value) == ("auto_archive", "false")
+    with pytest.raises(TypeError, match="bool"):
+        set_auto_archive(session, on=cast("bool", "true"))
+
+
+def test_auto_archive_unknown_value_reads_off(
+    session: Session, caplog: pytest.LogCaptureFixture
+) -> None:
+    session.add(AppSetting(name="auto_archive", value="maybe"))
+    session.flush()
+    assert get_auto_archive(session) is False
+    assert "maybe" in caplog.text
 
 
 @pytest.mark.parametrize("order", [TurnOrder.FIRST, TurnOrder.NO_PREFERENCE])

@@ -1,14 +1,17 @@
 """Services: deck and matchup import."""
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.changes import (
+    loadout_pick,
     matchup_import,
     matchup_inbox,
     review,
     sync_stage,
     sync_target,
 )
+from fab_sideboard_companion.changes.sync_stage import ExportFacts
 from fab_sideboard_companion.importers import ImportFailedError, InputKind
 from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
 from fab_sideboard_companion.store import repo
@@ -22,18 +25,12 @@ from fab_sideboard_companion.ui.models import (
 from fab_sideboard_companion.ui.services import core
 from fab_sideboard_companion.ui.services.core import _cards, _session
 from fab_sideboard_companion.ui.services.decks import option_label
-lazy from fab_sideboard_companion.domain.cards import CardKey
 lazy from fab_sideboard_companion.domain.decklist import DeckList
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
 
-    from fab_sideboard_companion.changes.matchup_import import (
-        HeroAnswer,
-        MatchupImportResult,
-        StagedMatchupImport,
-    )
-    from fab_sideboard_companion.changes.matchup_inbox import EntryAnswer, Inbox
+    from fab_sideboard_companion.changes.loadout_pick import DefaultPick
     from fab_sideboard_companion.changes.sync_stage import StagedChange, StagedSync
     from fab_sideboard_companion.changes.sync_target import (
         DeckChoice,
@@ -48,7 +45,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.ui.import_box import ImportItem
     from fab_sideboard_companion.ui.models import (
         DroppedFile,
-        MatchupImportView,
         ParsedSummary,
     )
 
@@ -174,7 +170,18 @@ def confirm_sync(
         ReviewPendingError: the deck already has a pending review.
         SyncError: a bad correction or a missing loadout choice.
 
+    An import (``parsed`` given) with no ``loadout_choice`` whose main
+    equipment overflows the slots picks the default loadout itself
+    (``loadout_pick``; owner decision): its warning goes into the sync's
+    warnings and ``Confirmed.loadout_warning``.
     """
+    pick = None
+    if parsed is not None and loadout_choice is None:
+        pick = _loadout_pick(staged, decklist, modular_zones, parsed)
+    if pick is not None:
+        loadout_choice = pick.choice
+        staged = _with_warning(staged, pick.warning)
+    warning = None if pick is None else pick.warning
     with _session() as session:
         outcome = review.submit_sync(
             session,
@@ -206,10 +213,44 @@ def confirm_sync(
             version_added=False,
             pending=True,
             matchups=auto,
+            loadout_warning=warning,
         )
     return Confirmed(
-        deck_id, name, staged.is_new, outcome.result.version_added, matchups=auto
+        deck_id,
+        name,
+        staged.is_new,
+        outcome.result.version_added,
+        matchups=auto,
+        loadout_warning=warning,
     )
+
+
+def _loadout_pick(
+    staged: StagedChange,
+    decklist: DeckList | None,
+    zones: ModularZones | None,
+    parsed: ParsedExports,
+) -> DefaultPick | None:
+    """Return the default loadout the import picks (``loadout_pick``), if any."""
+    final = staged.decklist if decklist is None else decklist
+    try:
+        found = matchup_import.pdf_matchups(_cards(), parsed, staged.format)
+    except matchup_import.MatchupImportError:
+        found = ()
+    return loadout_pick.pick_default(
+        final,
+        found,
+        _cards(),
+        staged.kept_choice,
+        staged.kept_zones if zones is None else zones,
+    )
+
+
+def _with_warning(staged: StagedChange, warning: str) -> StagedChange:
+    """Return ``staged`` with ``warning`` among its export's warnings."""
+    export = staged.export or ExportFacts()
+    export = replace(export, warnings=(*export.warnings, warning))
+    return replace(staged, export=export)
 
 
 # --- Fabrary matchup entries -------------------------------------------------------------
@@ -224,58 +265,6 @@ def deck_name(deck_id: int) -> str:
     """
     with _session() as session:
         return repo.get_deck(session, deck_id).name
-
-
-def fabrary_entries(deck_id: int) -> Inbox:
-    """Return the deck's Fabrary matchup entries (``inbox_stage``).
-
-    Raises:
-        DeckNotFoundError: no such deck.
-
-    """
-    with _session() as session:
-        deck = repo.get_deck(session, deck_id)
-        return matchup_inbox.inbox_stage(session, _cards(), deck)
-
-
-def fabrary_entries_view(
-    deck_id: int,
-    staged: StagedMatchupImport,
-    answers: Mapping[int, HeroAnswer],
-    loadout_picks: Mapping[int, Mapping[str, CardKey]],
-) -> MatchupImportView:
-    """Return what the entries show and whether each can be created.
-
-    Raises:
-        DeckNotFoundError: the deck was deleted.
-
-    """
-    with _session() as session:
-        hero = repo.get_deck(session, deck_id).hero_key
-    return views.matchup_import_view(staged, answers, loadout_picks, _cards(), hero)
-
-
-def resolve_entry(
-    staged: StagedMatchupImport, answer: EntryAnswer
-) -> MatchupImportResult:
-    """Create the matchups of one entry, then commit (``resolve_entry``).
-
-    Raises:
-        MatchupImportError: an answer the service refuses.
-
-    """
-    with _session() as session:
-        result = matchup_inbox.resolve_entry(session, _cards(), staged, answer)
-        session.commit()
-    return result
-
-
-def skip_entry(deck_id: int, name: str) -> None:
-    """Skip an entry for good, then commit (``skip_entry``)."""
-    with _session() as session:
-        deck = repo.get_deck(session, deck_id)
-        matchup_inbox.skip_entry(session, deck, name)
-        session.commit()
 
 
 def deck_format(deck_id: int) -> Format:

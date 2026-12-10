@@ -18,14 +18,12 @@ from tests.ui.app_helpers import (
     BRAVO_NAME,
     DORI_NAME,
     FIRST_BRAVO,
-    SWAP,
     TIMEOUT,
     by_key,
     click_dialog,
     click_key,
     fork_page,
     fork_source,
-    inbox_screen,
     matchup_with_swap,
     new_card_deck,
     new_card_keys,
@@ -34,7 +32,6 @@ from tests.ui.app_helpers import (
     pitch_swap,
     pk,
     saved_clean_deck,
-    sideboard_deck,
     start_fork,
     suggesting_deck,
     swap_draft,
@@ -47,7 +44,6 @@ if TYPE_CHECKING:
     import pytest
 
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
 
 
 # --- Matchup variants ----------------------------------------------------------------
@@ -130,32 +126,6 @@ def test_archived_plans_of_one_hero_are_listed(
     } <= keys
     app = click_key(app, f"mlist_archived_open_{BRAVO_NAME}")
     assert by_key(app, "mu_variant").disabled
-
-
-def test_import_plan_pick_survives_the_nicknames_page(
-    sample_app: None,
-    monkeypatch: pytest.MonkeyPatch,
-    db: CardDatabase,
-    matchup_block: Callable[..., FabraryMatchup],
-) -> None:
-    deck_id = sideboard_deck(db)
-    # Two names reaching one plan are asked (a single one is created at once).
-    app = inbox_screen(
-        deck_id,
-        matchup_block("Bravo fatigue", *SWAP),
-        matchup_block("Bravo Fatigue", *SWAP),
-    )
-    assert app.selectbox(key="mi_plan_Bravo fatigue").value is PlanKind.CUSTOM
-    name = app.text_input(key="mi_name_Bravo fatigue")
-    assert name.value == "fatigue"
-    name.set_value("Grind").run()
-    app.sidebar.button(key="nickname_open").click().run()
-    app = click_key(app, "nick_back")
-    assert app.text_input(key="mi_name_Bravo fatigue").value == "Grind"
-    app = click_key(app, "mi_create_Bravo fatigue")
-    tab = services.matchups_tab(deck_id)
-    assert tab is not None
-    assert [r.plan.name for r in tab.rows] == ["Grind"]
 
 
 def test_rename_closes_the_rule_editor(clean_app: None, clean_db: CardDatabase) -> None:

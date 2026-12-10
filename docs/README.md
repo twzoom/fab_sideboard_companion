@@ -155,20 +155,18 @@ also resolve, with the card data of the deck's `card_db_version`. A loadout that
 that have no matchup; `current_tags` returns the stored tags with rankings synced to a decklist. Stored cards the
 card data can't read are left out (`store.repo.load_latest`) and flagged (`deck_checks` for the deck's own flags).
 
-A card data update archives and restores matchups, and suggests new heroes, in `changes.matchup_lifecycle`
-(`sync_archive`, `suggest_new_heroes`, `create_matchups`, `create_variant`); the hints live in `matchupnoticerow` (`plans.add_notices`).
+`changes.matchup_lifecycle` suggests archiving (`archive_suggestions`, `archive_illegal`), restores on a card data
+update (`sync_archive`; archives too only with `repo.get_auto_archive`), suggests new heroes (`suggest_new_heroes`,
+`create_matchups`, `create_variant`); the hints live in `matchupnoticerow` (`plans.add_notices`).
+`changes.matchup_assign.assign_matchup` picks the hero, class or tag of a matchup imported without one.
 
 The Fabrary matchup import goes through `changes.matchup_inbox`: `hold(session, deck, matchups)` keeps a PDF's
-resolved matchups (`matchup_import.pdf_matchups`) until `release_held` may import them (no pending review, no open
-loadout pick); it creates every matchup whose name maps to a plan and stores the rest as entries
-(`store/fabrary_inbox.py`, migration `0018`) and returns an `AutoImportResult`. `inbox_stage` stages the entries for
-the Matchups tab, `resolve_entry(session, cards, staged, EntryAnswer)` creates one and `skip_entry` skips it for good.
-The stage itself is `changes.matchup_import.stage_matchups` (`hero_questions` with `HeroAnswer`s, `loadout_questions`,
-`skipped`, `failed`; keyed by index) and `confirm_matchup_import(session, cards, staged, hero_answers=...,
-loadout_answers=...)` writes matchups and rules in the caller's transaction; errors are `MatchupImportError`
-(`.problems`), a moved deck or card data `StaleMatchupImportError`. Lines that no longer fit the deck import as far
-as possible with warnings (`Matchup.import_warnings`, shown as WARNING flags); every imported matchup keeps its
-Fabrary name (`Matchup.fabrary_name`).
+resolved matchups (`matchup_import.pdf_matchups`) in `store/fabrary_inbox.py` until `release_held` may import them
+(no pending review, no open loadout pick; `services.release_waiting` also runs it at app start) and returns an
+`AutoImportResult`. `changes.matchup_import.import_matchups(session, cards, deck, matchups)` writes every matchup and
+its rule in the caller's transaction: a name with no single plan gets a name target (`domain.targets.name_target`,
+no hero yet). Errors are `MatchupImportError` (`.problems`). Lines that don't fit import as far as possible with
+warnings (`Matchup.import_warnings`); every imported matchup keeps its Fabrary name (`Matchup.fabrary_name`).
 
 ## Rules engine (`engine/`)
 

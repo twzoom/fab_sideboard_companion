@@ -395,29 +395,35 @@ def _resolve_pictured(
 ) -> FabraryPdfExport:
     """Return ``pdf`` with its pictured change lines resolved to ordinary changes.
 
-    Raises:
-        FabraryDeckError: every pictured change line that can't be resolved.
-
+    A line that can't be resolved is left out with a warning on its matchup.
     """
-    errors: list[str] = []
     matchups = []
     for matchup in pdf.matchups:
         changes = list(matchup.changes)
+        warnings = list(matchup.warnings)
         for pictured in matchup.pictured:
             try:
                 key = _pictured_key(pictured, matchup, totals)
             except FabraryDeckError as error:
-                errors.extend(error.errors)
+                warnings.extend(_left_out(problem) for problem in error.errors)
                 continue
             changes.append(
                 MatchupChange(key=key, count=pictured.count, action=pictured.action)
             )
         matchups.append(
-            matchup.model_copy(update={"changes": tuple(changes), "pictured": ()})
+            matchup.model_copy(
+                update={
+                    "changes": tuple(changes),
+                    "pictured": (),
+                    "warnings": tuple(warnings),
+                }
+            )
         )
-    if errors:
-        raise FabraryDeckError(errors)
     return pdf.model_copy(update={"matchups": tuple(matchups)})
+
+
+def _left_out(problem: str) -> str:
+    return f"{problem}; the line is left out"
 
 
 def _resolve_cut_changes(
@@ -431,16 +437,13 @@ def _resolve_cut_changes(
     the one decklist card whose name starts with the visible prefix (as
     ``_sheet_versions`` does for sheet names) and whose pitch is the line's.
     Plain prefix (trailing space kept) and exact pitch: no folding, never a
-    guess. A cut purple name gets no ``PURPLE_CARD_NAMES`` mapping.
-
-    Raises:
-        FabraryDeckError: every cut name matching no decklist card or several.
-
+    guess. A cut purple name gets no ``PURPLE_CARD_NAMES`` mapping. A cut name
+    matching no decklist card or several is left out with a warning.
     """
-    errors: list[str] = []
     matchups = []
     for matchup in pdf.matchups:
         changes = []
+        errors: list[str] = []
         for change in matchup.changes:
             name = change.key.name
             if not name.endswith(_ELLIPSES) or _known(change.key, database):
@@ -466,10 +469,16 @@ def _resolve_cut_changes(
                     f"{where}: looks cut short, but no card of the deck starts "
                     f"with {prefix!r}; {_NOTE_HINT}"
                 )
-        matchups.append(matchup.model_copy(update={"changes": tuple(changes)}))
-    if errors:
-        raise FabraryDeckError(errors)
+        matchups.append(_dropping(matchup, changes, errors))
     return pdf.model_copy(update={"matchups": tuple(matchups)})
+
+
+def _dropping(
+    matchup: FabraryMatchup, changes: Iterable[MatchupChange], problems: list[str]
+) -> FabraryMatchup:
+    """Return ``matchup`` with ``changes`` and a warning per left-out line."""
+    warnings = (*matchup.warnings, *map(_left_out, problems))
+    return matchup.model_copy(update={"changes": tuple(changes), "warnings": warnings})
 
 
 def _known(key: CardKey, database: CardDatabase) -> bool:
@@ -583,33 +592,30 @@ def _change_text(change: MatchupChange) -> str:
     return f"'{change.action}{change.count}x {change.key}'"
 
 
-def _check_changes(
-    matchup: FabraryMatchup,
-    totals: Mapping[CardKey, int],
-    database: CardDatabase,
-    errors: list[str],
-) -> bool:
-    """Check every change line names a sideboardable card of the decklist.
+def _checked(
+    matchup: FabraryMatchup, totals: Mapping[CardKey, int], database: CardDatabase
+) -> FabraryMatchup:
+    """Return ``matchup`` with only the lines naming a sideboardable decklist card.
 
-    A Demi-Hero is no move (``_without_demi_heroes``), so it only has to be
-    known and in the decklist.
+    Every other line is left out with a warning. A Demi-Hero is no move
+    (``_without_demi_heroes``), so it only has to be known and in the decklist.
     """
-    ok = True
+    kept: list[MatchupChange] = []
+    problems: list[str] = []
     for change in matchup.changes:
         where = f"matchup {matchup.name!r}: {_change_text(change)}"
         try:
             card = database.get(change.key)
         except UnknownCardError as error:
-            errors.append(f"{where}: {error}; {_NOTE_HINT}")
-            ok = False
+            problems.append(f"{where}: {error}; {_NOTE_HINT}")
             continue
         if change.key not in totals:
-            errors.append(f"{where}: the card is not in the decklist; {_NOTE_HINT}")
-            ok = False
+            problems.append(f"{where}: the card is not in the decklist; {_NOTE_HINT}")
         elif not card.sideboardable and not card.is_demi_hero:
-            errors.append(f"{where}: the card can't be sideboarded")
-            ok = False
-    return ok
+            problems.append(f"{where}: the card can't be sideboarded")
+        else:
+            kept.append(change)
+    return _dropping(matchup, kept, problems)
 
 
 def _without_demi_heroes(
@@ -648,33 +654,63 @@ def _per_matchup(
     return adds, removes
 
 
+def _clamp(
+    matchup: FabraryMatchup, action: ChangeAction, room: Mapping[CardKey, int]
+) -> FabraryMatchup:
+    """Return ``matchup`` with its ``action`` lines cut to ``room`` copies per key.
+
+    A line beyond the room keeps what fits, with a warning (left out when
+    nothing fits).
+    """
+    used: Counter[CardKey] = Counter()
+    kept: list[MatchupChange] = []
+    warnings = list(matchup.warnings)
+    for change in matchup.changes:
+        if change.action is not action:
+            kept.append(change)
+            continue
+        fits = min(change.count, room[change.key] - used[change.key])
+        used[change.key] += fits
+        if fits == change.count:
+            kept.append(change)
+            continue
+        verb, limit = (
+            ("adds", "the decklist has")
+            if action is ChangeAction.ADD
+            else ("cuts", "the main deck can hold")
+        )
+        problem = (
+            f"matchup {matchup.name!r}: {verb} {change.count}x {change.key}, but "
+            f"{limit} {room[change.key]}; {_NOTE_HINT}"
+        )
+        if fits:
+            kept.append(change.model_copy(update={"count": fits}))
+            warnings.append(f"{problem}; {fits} kept")
+        else:
+            warnings.append(_left_out(problem))
+    return matchup.model_copy(
+        update={"changes": tuple(kept), "warnings": tuple(warnings)}
+    )
+
+
 def _infer_sides(
-    matchups: tuple[FabraryMatchup, ...],
-    totals: Mapping[CardKey, int],
-    errors: list[str],
-) -> Counter[CardKey]:
-    """Return side = the most copies any one matchup adds, per key."""
+    matchups: tuple[FabraryMatchup, ...], totals: Mapping[CardKey, int]
+) -> tuple[tuple[FabraryMatchup, ...], Counter[CardKey]]:
+    """Return the matchups and side = the most copies any one matchup adds, per key.
+
+    Clamped first, so a bad line never shapes the split: a matchup adds at most
+    the decklist's copies, and cuts at most what the inferred side leaves in
+    main (``_clamp``).
+    """
+    matchups = tuple(_clamp(m, ChangeAction.ADD, totals) for m in matchups)
     side: Counter[CardKey] = Counter()
     for matchup in matchups:
         adds, _ = _per_matchup(matchup)
         for key, count in adds.items():
             side[key] = max(side[key], count)
-            if count > totals[key]:
-                errors.append(
-                    f"matchup {matchup.name!r}: adds {count}x {key}, but the "
-                    f"decklist has {totals[key]}; {_NOTE_HINT}"
-                )
-    for matchup in matchups:
-        _, removes = _per_matchup(matchup)
-        for key, count in removes.items():
-            main = totals[key] - side[key]
-            if count > main:
-                errors.append(
-                    f"matchup {matchup.name!r}: cuts {count}x {key}, but only "
-                    f"{main} can be in the main deck (other matchups add "
-                    f"{side[key]}); {_NOTE_HINT}"
-                )
-    return side
+    main = Counter({key: count - side[key] for key, count in totals.items()})
+    matchups = tuple(_clamp(m, ChangeAction.REMOVE, main) for m in matchups)
+    return matchups, side
 
 
 def _size_notes(
@@ -683,7 +719,11 @@ def _size_notes(
     side: Mapping[CardKey, int],
     database: CardDatabase,
 ) -> list[SplitNote]:
-    """Cross-check the split with the matchup sizes (``docs/fabrary.md``)."""
+    """Cross-check the split with the matchup sizes (``docs/fabrary.md``).
+
+    A matchup that lost a line (it has warnings) is not judged: Fabrary's size
+    still counts the line, and the warning already names it.
+    """
 
     def is_deck(key: CardKey) -> bool:
         return database.get(key).counts_in_match_deck
@@ -693,12 +733,14 @@ def _size_notes(
     )
     defaults: list[tuple[str, int]] = []
     for matchup in matchups:
+        if matchup.warnings:
+            continue
         adds, removes = _per_matchup(matchup)
         added = sum(count for key, count in adds.items() if is_deck(key))
         removed = sum(count for key, count in removes.items() if is_deck(key))
         defaults.append((matchup.name, matchup.deck_size - added + removed))
     sizes = {size for _, size in defaults}
-    if sizes == {main}:
+    if not sizes or sizes == {main}:
         return []
     if len(sizes) == 1 and (default := sizes.pop()) < main:
         gap = main - default
@@ -863,14 +905,18 @@ def deck_from_exports(
     decklist) its sideboard counts carry over and new or changed keys are
     reported in ``split_notes``. ``keep_split`` (a deck whose PDF split mode
     is ``KEEP``) carries ``previous`` over with a PDF too: the matchup lines
-    are still checked, so the same exports fail the same way, but they don't
-    set the split and give no size notes (they would judge a split the user
-    chose to keep).
+    are still checked, so the same exports give the same warnings, but they
+    don't set the split and give no size notes (they would judge a split the
+    user chose to keep).
+
+    A matchup line the decklist can't account for (unknown, unreadable or not
+    in the decklist, not sideboardable, more copies than fit) is left out or
+    cut to what fits, with a warning in its ``FabraryMatchup.warnings``; the
+    rest of the matchup imports.
 
     Raises:
-        FabraryDeckError: every problem found (unknown cards, unresolvable
-            sheet lines, an unknown hero, matchup lines naming
-            cards the decklist can't account for).
+        FabraryDeckError: every problem of the decklist itself (unknown cards,
+            unresolvable sheet lines, an unknown hero).
         ValueError: ``keep_split`` without ``previous``.
 
     """
@@ -893,17 +939,8 @@ def deck_from_exports(
     side: Counter[CardKey] = Counter()
     matchups: tuple[FabraryMatchup, ...] = ()
     if pdf is not None:
-        errors: list[str] = []
-        checked = [
-            _check_changes(matchup, totals, database, errors)
-            for matchup in pdf.matchups
-        ]
-        if not all(checked):
-            raise FabraryDeckError(errors)
-        matchups = _without_demi_heroes(pdf.matchups, database)
-        side = _infer_sides(matchups, totals, errors)
-        if errors:
-            raise FabraryDeckError(errors)
+        checked = tuple(_checked(m, totals, database) for m in pdf.matchups)
+        matchups, side = _infer_sides(_without_demi_heroes(checked, database), totals)
         if matchups and not keep_split:
             notes = _size_notes(matchups, totals, side, database)
     if previous is not None and (pdf is None or keep_split):

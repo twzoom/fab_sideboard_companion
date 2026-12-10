@@ -142,8 +142,9 @@ def resolve_matchup(
     config = validated.with_flags(found.flag for found in stacking)
     config = config.with_flags(import_flags(inputs.matchup))
     config = config.with_flags(turn_order_flags(inputs.matchup, inputs.tags))
-    if parse_target(inputs.matchup.hero.name) is None:
-        hero_flag = hero_legality_flag(inputs.cards.get(inputs.matchup.hero), fmt)
+    hero = inputs.matchup.hero
+    if parse_target(hero.name) is None and hero in inputs.cards:
+        hero_flag = hero_legality_flag(inputs.cards.get(hero), fmt)
         if hero_flag is not None:
             config = config.with_flags([hero_flag])
     return ResolvedMatchup(config, stacking, traced.applied)

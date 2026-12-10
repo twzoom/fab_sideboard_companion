@@ -20,20 +20,19 @@ out with a warning (equipment only ever swaps).
 
 import re
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.cards.names import loose_name
 from fab_sideboard_companion.domain.cards import CardKey, type_targets
 from fab_sideboard_companion.domain.enums import EquipZone, Format, PlanKind
 from fab_sideboard_companion.domain.loadout import (
-    DerivedLoadout,
-    LoadoutConflict,
-    NeedsChoice,
+    Loadout,
     choice_conflicts,
-    derive_default,
     maximal_selections,
+    place,
 )
 from fab_sideboard_companion.domain.loadout_pairs import pair_loadouts
 from fab_sideboard_companion.domain.matchup import (
@@ -52,7 +51,6 @@ from fab_sideboard_companion.domain.rules import (
 from fab_sideboard_companion.domain.tags import TURN_ORDER_TAGS
 from fab_sideboard_companion.domain.targets import Target, TargetKind
 from fab_sideboard_companion.formats.rules import rules_for
-from fab_sideboard_companion.importers.fabrary.deck import FabraryDeckError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
@@ -62,7 +60,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import TurnOrder
     from fab_sideboard_companion.domain.hero_names import HeroNicknames
-    from fab_sideboard_companion.domain.loadout import Loadout, LoadoutChoice
     from fab_sideboard_companion.importers.fabrary.pdf import (
         FabraryMatchup,
         MatchupChange,
@@ -594,22 +591,6 @@ class MatchupDraft:
 
 
 @dataclass(frozen=True, slots=True)
-class LoadoutQuestion:
-    """The matchup's equipment pool has slot groups the import can't settle.
-
-    ``conflicts`` are the pool's (as in ``NeedsChoice``); ``fixed`` holds what
-    the import would wear outside them (the default's choice kept). Answer by
-    calling ``draft_matchup`` again with ``choice``: the whole chosen pool
-    loadout (a sub-multiset of the pool that fits the slots and picks at least
-    one candidate of every conflict).
-    """
-
-    name: str
-    conflicts: tuple[LoadoutConflict, ...]
-    fixed: tuple[CardKey, ...]
-
-
-@dataclass(frozen=True, slots=True)
 class DraftDeck:
     """The deck facts every matchup draft of one import needs.
 
@@ -628,21 +609,30 @@ def _change_text(change: MatchupChange) -> str:
 
 
 def _split_lines(
-    matchup: FabraryMatchup, cards: CardDatabase, errors: list[str]
+    matchup: FabraryMatchup, cards: CardDatabase, warnings: list[str]
 ) -> tuple[Counter[CardKey], Counter[CardKey]]:
-    """Return the net deck-card and equipment deltas of the change lines."""
+    """Return the net deck-card and equipment deltas of the change lines.
+
+    A line naming a card gone from the card data (a matchup read before a card
+    data update) or neither a deck card nor loadout equipment is left out,
+    named in ``warnings`` (owner decision).
+    """
     deck: Counter[CardKey] = Counter()
     pool: Counter[CardKey] = Counter()
     for change in matchup.changes:
-        card = cards.get(change.key)
+        where = f"matchup {matchup.name!r}: {_change_text(change)}"
+        try:
+            card = cards.get(change.key)
+        except UnknownCardError as error:
+            warnings.append(f"{where}: {error}; left out")
+            continue
         if card.counts_in_match_deck:
             deck[change.key] += change.delta
         elif card.is_equipment or card.is_weapon:
             pool[change.key] += change.delta
         else:
-            errors.append(
-                f"matchup {matchup.name!r}: {_change_text(change)}: neither a deck "
-                "card nor loadout equipment"
+            warnings.append(
+                f"{where}: neither a deck card nor loadout equipment; left out"
             )
     return (
         Counter({key: delta for key, delta in deck.items() if delta}),
@@ -709,22 +699,39 @@ def _is_zoned(card: Card) -> bool:
     return card.hand_use is None and card.equip_zone is not None
 
 
+def _order(added: Counter[CardKey]) -> Callable[[CardKey], tuple[bool, CardKey]]:
+    """Return the sort key of an open slot's pick (owner decision).
+
+    An item the matchup adds comes before one it keeps; then by name, then pitch.
+    """
+    return lambda key: (not added[key], key)
+
+
+def _listed(keys: Iterable[CardKey]) -> str:
+    return ", ".join(map(str, keys))
+
+
 def _pick(
     options: Sequence[Counter[CardKey]],
     added: Counter[CardKey],
     kept: Counter[CardKey],
-) -> Counter[CardKey] | None:
-    """Return the one option wearing most added, then most default items.
+) -> tuple[Counter[CardKey], tuple[Counter[CardKey], ...]]:
+    """Return the option wearing most added, then most default items, and the ties.
 
-    ``None`` when two options tie (never a guess between equal candidates).
+    Equal options are ordered by ``_order`` on their sorted items; the first is
+    picked, and every tied option is returned so the caller can warn.
     """
 
     def score(option: Counter[CardKey]) -> tuple[int, int]:
         return ((option & added).total(), (option & kept).total())
 
     best = max(map(score, options))
-    top = [option for option in options if score(option) == best]
-    return top[0] if len(top) == 1 else None
+    order = _order(added)
+    top = sorted(
+        (option for option in options if score(option) == best),
+        key=lambda option: sorted(map(order, option.elements())),
+    )
+    return top[0], tuple(top)
 
 
 @dataclass(slots=True)
@@ -734,8 +741,9 @@ class _Settler:
     A slot keeps the default's item while it is in the pool; the matchup's
     added items come first; a slot is refilled from the pool only when the
     default's item was cut; a slot the default left empty stays empty unless
-    an item was added for it. ``chosen`` collects what is worn; ``settled``
-    turns false when a slot has two equal candidates (asked).
+    an item was added for it. Several fitting items: the first by ``_order``
+    is worn, with a message in ``warnings`` (owner decision). ``chosen``
+    collects what is worn.
     """
 
     pool: Counter[CardKey]
@@ -744,10 +752,18 @@ class _Settler:
     cards: CardDatabase
     hero: CardKey
     chosen: Counter[CardKey] = field(default_factory=Counter)
-    settled: bool = True
+    warnings: list[str] = field(default_factory=list)
 
     def _keys(self, test: Callable[[Card], bool]) -> list[CardKey]:
         return sorted(key for key in self.pool if test(self.cards.get(key)))
+
+    def _first(self, slot: str, candidates: list[CardKey]) -> CardKey:
+        """Return the first of ``candidates`` by ``_order``, with a warning."""
+        ordered = sorted(candidates, key=_order(self.added))
+        self.warnings.append(
+            f"{slot}: several items fit ({_listed(ordered)}); picked {ordered[0]}"
+        )
+        return ordered[0]
 
     def zones(self) -> int:
         """Settle the zone slots; return how many stay free for modular items."""
@@ -765,16 +781,22 @@ class _Settler:
                 candidates = fits  # the default's item was cut: refill
             else:
                 candidates = []
-            if len(candidates) == 1:
+            if len(candidates) > 1:
+                candidates = [self._first(zone.value, candidates)]
+            if candidates:
                 self.chosen[candidates[0]] += 1
-            elif candidates:
-                self.settled = False
             else:
                 free += 1
         return free
 
     def modular(self, free: int) -> None:
-        """Wear the added modular items, then the default's, in the free zones."""
+        """Wear the added modular items, then the default's, in the free zones.
+
+        When they don't all fit, the zone pieces worn so far compete too: every
+        one is taken while it still fits (``_fitting``), the added items first,
+        then the zone pieces (their slot was never open), then the default's
+        modular items, each group by name and pitch.
+        """
         keys = self._keys(lambda card: not _is_zoned(card) and not _in_hands(card))
         new = Counter({key: self.pool[key] for key in keys if self.added[key]})
         kept = (
@@ -783,18 +805,23 @@ class _Settler:
             )
             & self.pool
         )
-        if new.total() > free:
-            self.settled = False
+        if (new + kept).total() <= free:
+            self.chosen += new + kept
             return
-        self.chosen += new
-        room = free - new.total()
-        if kept.total() <= room:
-            self.chosen += kept
-        elif len(kept) == 1:
+        if new.total() <= free and len(kept) == 1:  # copies of one item: no choice
             (key,) = kept
-            self.chosen[key] += room
-        else:
-            self.settled = False
+            self.chosen += new
+            self.chosen[key] += free - new.total()
+            return
+        before = self.chosen + new + kept
+        self.chosen = _fitting(
+            before, self.added, self.cards, self.hero, zoned=self.chosen
+        )
+        listed = _listed(sorted(before))
+        left = _listed(sorted((before - self.chosen).elements()))
+        self.warnings.append(
+            f"modular: not every item fits ({listed}); left out {left}"
+        )
 
     def hands(self) -> None:
         """Settle the hands as one set: keep, else added first, then the default's."""
@@ -807,78 +834,58 @@ class _Settler:
             return
         # Only a cut opens the hands to the pool's other items.
         base = items if kept != before else kept | new
-        pick = _pick(maximal_selections(base, self.cards, self.hero), new, before)
-        if pick is None:
-            self.settled = False
-        else:
-            self.chosen += pick
+        pick, ties = _pick(maximal_selections(base, self.cards, self.hero), new, before)
+        if len(ties) > 1:
+            listed = ", ".join(" + ".join(map(str, sorted(t.elements()))) for t in ties)
+            worn = " + ".join(map(str, sorted(pick.elements())))
+            self.warnings.append(f"hands: several setups fit ({listed}); picked {worn}")
+        self.chosen += pick
+
+
+def _fitting(
+    chosen: Counter[CardKey],
+    added: Counter[CardKey],
+    cards: CardDatabase,
+    hero: CardKey,
+    *,
+    zoned: Counter[CardKey] | None = None,
+) -> Counter[CardKey]:
+    """Return ``chosen`` cut down, item by item, to what fits at once.
+
+    The order is ``_order``, except that the ``zoned`` items come right after
+    the added ones.
+    """
+    first = zoned or Counter()
+    order = _order(added)
+    kept: Counter[CardKey] = Counter()
+    for key in sorted(
+        chosen.elements(), key=lambda k: (not added[k], not first[k], order(k))
+    ):
+        trial = kept + Counter({key: 1})
+        if not choice_conflicts(trial, cards, hero):
+            kept = trial
+    return kept
 
 
 def _pool_loadout(
     pool: Counter[CardKey],
     added: Counter[CardKey],
-    default: Loadout,
-    cards: CardDatabase,
-    hero: CardKey,
-) -> Loadout | LoadoutQuestion:
-    """Settle the pool's loadout from the default (``_Settler``), else ask.
+    deck: DraftDeck,
+    warnings: list[str],
+) -> Loadout:
+    """Settle the pool's loadout from the deck's default (``_Settler``); never asks.
 
-    The question's ``fixed`` holds what the import would wear outside the
-    conflicts (the default's choice kept), so a picker can start from it.
+    Exactly what the settler picked is worn: its picks always fit together.
     """
-    settler = _Settler(pool, added, default, cards, hero)
+    cards, hero = deck.cards, deck.decklist.hero
+    settler = _Settler(pool, added, deck.default, cards, hero)
     settler.modular(settler.zones())
     settler.hands()
-    if settler.settled:
-        derived = derive_default(pool, cards, hero, settler.chosen)
-        if isinstance(derived, DerivedLoadout) and not derived.dropped:
-            return derived.loadout
-    match derive_default(pool, cards, hero):
-        case NeedsChoice() as result:
-            pass
-        case _:  # a tie in a slot always means a conflict in the pool
-            msg = "a slot tie without a conflict in the pool"
-            raise AssertionError(msg)
-    contested = {key for conflict in result.options for key in conflict.candidates}
-    fixed = tuple(k for k in sorted(settler.chosen.elements()) if k not in contested)
-    return LoadoutQuestion("", result.options, fixed)
-
-
-def _answered(
-    name: str,
-    pool: Counter[CardKey],
-    choice: LoadoutChoice,
-    cards: CardDatabase,
-    hero: CardKey,
-) -> Loadout:
-    """Return the loadout of an answer to a ``LoadoutQuestion``.
-
-    The answer is the whole loadout: a sub-multiset of the pool that fits the
-    slots and picks at least one candidate of every conflict of the pool
-    (so an empty answer never settles a question).
-    """
-    chosen = Counter(choice)
-    extra = chosen - pool
-    if extra:
-        listed = ", ".join(map(str, sorted(extra.elements())))
-        msg = f"matchup {name!r}: the choice holds items not in its pool: {listed}"
-        raise ValueError(msg)
-    if choice_conflicts(chosen, cards, hero):
-        msg = f"matchup {name!r}: the chosen loadout does not fit the slots"
-        raise ValueError(msg)
-    result = derive_default(pool, cards, hero)
-    if isinstance(result, NeedsChoice):
-        for conflict in result.options:
-            if not any(chosen[key] for key in conflict.candidates):
-                msg = (
-                    f"matchup {name!r}: the choice picks nothing for {conflict.subject}"
-                )
-                raise ValueError(msg)
-    derived = derive_default(pool, cards, hero, chosen)
-    if isinstance(derived, DerivedLoadout):
-        return derived.loadout
-    msg = f"matchup {name!r}: the chosen loadout does not settle the pool"
-    raise ValueError(msg)
+    warnings.extend(settler.warnings)
+    loadout = Loadout()
+    for key in sorted(settler.chosen.elements()):
+        loadout = place(loadout, key, cards)
+    return loadout
 
 
 def _loadout_lines(
@@ -898,12 +905,8 @@ def _loadout_lines(
     return list(paired.lines)
 
 
-def draft_matchup(
-    matchup: FabraryMatchup,
-    deck: DraftDeck,
-    choice: LoadoutChoice | None = None,
-) -> MatchupDraft | LoadoutQuestion:
-    """Turn one resolved Fabrary matchup into a rule draft, or ask for its loadout.
+def draft_matchup(matchup: FabraryMatchup, deck: DraftDeck) -> MatchupDraft:
+    """Turn one resolved Fabrary matchup into a rule draft.
 
     Deck-card lines are plain lines (cuts out, adds in; the counts
     may differ). Equipment and weapon lines change the pool (main equipment
@@ -912,8 +915,9 @@ def draft_matchup(
     item while it is in the pool, added items come first, a slot whose item
     was cut is refilled from the pool, and a slot the default left empty
     stays empty unless an item was added for it; the hands follow the same
-    rule as one set (owner decision). Two equal
-    candidates give a ``LoadoutQuestion``. Only differences from the default
+    rule as one set (owner decision). Of several fitting items, one the
+    matchup adds comes first, then name, then pitch, with a warning (owner
+    decision). Only differences from the default
     become swaps (``_loadout_lines``); one with no partner is left out with a
     warning. A matchup without equipment lines has no swaps.
     Over 60 cards in CC marks a fat deck; nothing is fat in SAGE.
@@ -921,23 +925,15 @@ def draft_matchup(
     A matchup that no longer fits the deck imports as far as it can (owner
     decision): on net deltas per card, a line naming a card not in the
     decklist is left out, and a cut beyond main or an add beyond the
-    sideboard is reduced; each change is one message in ``warnings``.
-
-    Raises:
-        FabraryDeckError: a line naming neither a deck card nor loadout
-            equipment.
-        ValueError: a ``choice`` that is not a fitting sub-multiset of the
-            pool.
-
+    sideboard is reduced; each change is one message in ``warnings``, after
+    the matchup's own (lines the import already left out) and the unreadable
+    ones (``_split_lines``).
     """
     cards, default = deck.cards, deck.default
-    errors: list[str] = []
-    deck_deltas, pool_deltas = _split_lines(matchup, cards, errors)
-    if errors:
-        raise FabraryDeckError(errors)
+    warnings = list(matchup.warnings)
+    deck_deltas, pool_deltas = _split_lines(matchup, cards, warnings)
     decklist = deck.decklist
     keys = decklist.card_keys
-    warnings: list[str] = []
     deck_deltas = _fit(deck_deltas, decklist.main, decklist.side_cards, keys, warnings)
     pool_deltas = _fit(
         pool_deltas, decklist.default_loadout, decklist.side_equipment, keys, warnings
@@ -945,14 +941,7 @@ def draft_matchup(
     pool = _pool(pool_deltas, decklist)
     lines = _deck_lines(deck_deltas)
     if pool_deltas:
-        hero = deck.decklist.hero
-        if choice is not None:
-            loadout = _answered(matchup.name, pool, choice, cards, hero)
-        else:
-            found = _pool_loadout(pool, +pool_deltas, default, cards, hero)
-            if isinstance(found, LoadoutQuestion):
-                return replace(found, name=matchup.name)
-            loadout = found
+        loadout = _pool_loadout(pool, +pool_deltas, deck, warnings)
         lines.extend(_loadout_lines(loadout, default, cards, warnings))
     rules = rules_for(deck.fmt)
     fat = rules.allows_fat_deck and matchup.deck_size > rules.min_match_deck

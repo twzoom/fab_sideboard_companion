@@ -14,13 +14,6 @@ from fab_sideboard_companion.cards.overrides import (
     LegalityOverrides,
 )
 from fab_sideboard_companion.changes.diff import diff
-from fab_sideboard_companion.changes.matchup_import import (
-    HeroAnswer,
-    HeroQuestion,
-    LeftOut,
-    LeftOutHero,
-    stage_matchup_import,
-)
 from fab_sideboard_companion.changes.matchup_inbox import (
     AutoImportResult,
     SkippedName,
@@ -39,7 +32,6 @@ from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.importers import parse_exports
 from fab_sideboard_companion.importers.fabrary.pdf import (
     FabraryPdfExport,
-    PdfTurnOrder,
 )
 from fab_sideboard_companion.ui import views
 from fab_sideboard_companion.ui.icons import ICONS
@@ -59,9 +51,6 @@ from tests.factories import SAMPLE_CARDS_CSV
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from sqlmodel import Session
-
-    from fab_sideboard_companion.changes.matchup_import import StagedMatchupImport
     from fab_sideboard_companion.domain.decklist import ZoneCounts
     from fab_sideboard_companion.importers import ParsedExports
     from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
@@ -821,14 +810,6 @@ def test_option_label_marks_link_matches_and_shows_time() -> None:
 
 # --- Matchup import -------------------------------------------------------------
 
-
-def staged_import(
-    session: Session, db: CardDatabase, deck_id: int, parsed: ParsedExports
-) -> StagedMatchupImport:
-    """Stage the PDF's matchups into the saved deck."""
-    return stage_matchup_import(session, db, deck_id, parsed)
-
-
 SWAP = ((+1, SINK), (-1, BLOOD))
 
 
@@ -847,191 +828,15 @@ def test_matchup_line_marks_fat_decks_in_cc(
     assert views.matchup_line(sixty, Format.LL).cards == "60 cards"
 
 
-def test_matchup_import_view_counts_and_ready_rows(
-    session: Session,
-    db: CardDatabase,
-    matchup_deck: int,
-    matchup_pdf: Callable[..., ParsedExports],
-    matchup_block: Callable[..., FabraryMatchup],
-) -> None:
-    staged = staged_import(
-        session,
-        db,
-        matchup_deck,
-        matchup_pdf(
-            matchup_block("Bravo", *SWAP, turn_order=PdfTurnOrder.FIRST),
-            matchup_block("Aggro", *SWAP),
-            matchup_block("Gravy Bones", (+1, ANOTHOS)),
-        ),
-    )
-    view = views.matchup_import_view(staged, {1: HeroAnswer()}, {}, db, HERO)
-    assert view.caption == "3 Fabrary matchups: 2 ready · 1 need a hero or target"
-    assert view.import_count == 2
-    assert view.can_import
-    assert not view.nothing_new
-    picked = views.matchup_import_view(staged, {1: HeroAnswer((HERO,))}, {}, db, HERO)
-    assert picked.import_count == 3
-
-
-def test_duplicate_hero_blocks_import(
-    session: Session,
-    db: CardDatabase,
-    matchup_deck: int,
-    matchup_pdf: Callable[..., ParsedExports],
-    matchup_block: Callable[..., FabraryMatchup],
-) -> None:
-    staged = staged_import(
-        session,
-        db,
-        matchup_deck,
-        matchup_pdf(matchup_block("Aggro", *SWAP), matchup_block("Fast", *SWAP)),
-    )
-    assert [q.index for q in staged.hero_questions] == [0, 1]
-    twice = views.matchup_import_view(
-        staged, {0: HeroAnswer((HERO,)), 1: HeroAnswer((HERO,))}, {}, db, HERO
-    )
-    assert set(twice.warnings) == {0, 1}
-    assert "Dorinthea" in twice.warnings[0]
-    assert not twice.can_import
-    assert twice.blockers == ("A plan is picked for more than one name.",)
-    once = views.matchup_import_view(
-        staged, {0: HeroAnswer((HERO,)), 1: HeroAnswer()}, {}, db, HERO
-    )
-    assert once.warnings == {}
-    assert once.can_import
-    empty = views.matchup_import_view(
-        staged, {0: HeroAnswer(), 1: HeroAnswer()}, {}, db, HERO
-    )
-    assert empty.import_count == 0
-    assert not empty.can_import
-
-
-def test_listed_heroes_left_out_and_shared_picks(
-    session: Session,
-    db: CardDatabase,
-    matchup_deck: int,
-    matchup_pdf: Callable[..., ParsedExports],
-    matchup_block: Callable[..., FabraryMatchup],
-) -> None:
-    staged = staged_import(
-        session,
-        db,
-        matchup_deck,
-        matchup_pdf(
-            matchup_block("Gravy Bones", *SWAP),
-            matchup_block("Bravo and Gravy", *SWAP),
-            matchup_block("Bravo & Gravy", *SWAP),
-        ),
-    )
-    first, second = staged.hero_questions
-    assert views.left_out_lines(first) == (
-        "Gravy Bones, Shipwrecked Looter: filled by the name “Gravy Bones”",
-    )
-    answers = {q.index: HeroAnswer(q.preselected) for q in (first, second)}
-    view = views.matchup_import_view(staged, answers, {}, db, HERO)
-    assert set(view.warnings) == {1, 2}
-    assert "picked for 2 names" in view.warnings[1]
-    assert not view.can_import
-
-
-def test_left_out_lines_name_each_reason() -> None:
-    question = HeroQuestion(
-        0,
-        "Zed, Nope, Bravo and Gravy",
-        left_out=(
-            LeftOutHero("Zed", LeftOut.SHARED),
-            LeftOutHero("Nope, Nowhere", LeftOut.ILLEGAL),
-            LeftOutHero("Bravo — Wide", LeftOut.TAKEN),
-            LeftOutHero("Gravy", LeftOut.READY, "Gravy Bones"),
-        ),
-    )
-    assert views.left_out_lines(question) == (
-        "Zed: several heroes have this name",
-        "Nope, Nowhere: not legal in this format",
-        "Bravo — Wide: the deck already has this plan",
-        "Gravy: filled by the name “Gravy Bones”",
-    )
-
-
-def test_left_out_lines_names_candidates() -> None:
-    zed = (CardKey("Zed, One"), CardKey("Zed, Two"))
-    question = HeroQuestion(
-        0, "Zed: Peter", left_out=(LeftOutHero("Zed", LeftOut.SHARED, candidates=zed),)
-    )
-    assert views.left_out_lines(question) == (
-        "Zed: several heroes have this name (Zed, One · Zed, Two)",
-    )
-
-
-def test_equipment_question_blocks_until_picked(
-    session: Session,
-    db: CardDatabase,
-    matchup_deck: int,
-    matchup_pdf: Callable[..., ParsedExports],
-    matchup_block: Callable[..., FabraryMatchup],
-) -> None:
-    staged = staged_import(
-        session,
-        db,
-        matchup_deck,
-        matchup_pdf(matchup_block("Bravo", (+1, ANOTHOS), (+1, BALL))),
-    )
-    open_view = views.matchup_import_view(staged, {}, {}, db, HERO)
-    assert open_view.caption.endswith("1 need equipment")
-    assert not open_view.can_import
-    assert open_view.blockers == ("Pick the equipment for Bravo.",)
-    answered = views.matchup_import_view(staged, {}, {0: {"hands": BALL}}, db, HERO)
-    assert answered.can_import
-    (pick,) = answered.picks
-    assert pick.choice is not None
-    assert pick.choice[BALL] == 1
-
-
-def test_equipment_question_of_a_skipped_name_does_not_block(
-    session: Session,
-    db: CardDatabase,
-    matchup_deck: int,
-    matchup_pdf: Callable[..., ParsedExports],
-    matchup_block: Callable[..., FabraryMatchup],
-) -> None:
-    staged = staged_import(
-        session,
-        db,
-        matchup_deck,
-        matchup_pdf(
-            matchup_block("Aggro", (+1, ANOTHOS), (+1, BALL)),
-            matchup_block("Bravo", *SWAP),
-        ),
-    )
-    skipped = views.matchup_import_view(staged, {0: HeroAnswer()}, {}, db, HERO)
-    assert skipped.can_import
-    wanted = views.matchup_import_view(staged, {0: HeroAnswer((HERO,))}, {}, db, HERO)
-    assert not wanted.can_import
-
-
-def test_nothing_new_to_import(
-    session: Session,
-    db: CardDatabase,
-    matchup_deck: int,
-    matchup_pdf: Callable[..., ParsedExports],
-) -> None:
-    staged = staged_import(session, db, matchup_deck, matchup_pdf())
-    view = views.matchup_import_view(staged, {}, {}, db, HERO)
-    assert view.nothing_new
-    assert not view.can_import
-
-
-def test_matchups_message_tells_imported_skipped_and_waiting() -> None:
+def test_matchups_message_tells_imported_and_skipped() -> None:
     result = AutoImportResult(
         created=(PlanKey(CardKey("Bravo, Star of the Show")),),
         skipped=(SkippedName("Oldhim", (), "skipped by you before"),),
-        waiting=("Aggro",),
     )
     assert views.matchups_message(result) == (
-        "Fabrary matchups: 1 imported, 1 skipped, 1 need your input (Matchups tab)."
+        "Fabrary matchups: 1 imported, 1 skipped."
         " Imported: Bravo, Star of the Show."
         " Skipped: Oldhim (skipped by you before)."
-        " Needs your input: Aggro."
     )
     assert views.matchups_message(AutoImportResult()) == (
         "Fabrary matchups: nothing new to import."

@@ -148,6 +148,17 @@ def errors_of(
     return info.value.errors
 
 
+def dropped_of(
+    card_db: CardDatabase,
+    *,
+    text: FabraryTextExport | None = None,
+    pdf: FabraryPdfExport | None = None,
+) -> tuple[str, ...]:
+    """Return the matchup warnings of exports that import with lines left out."""
+    deck = deck_from_exports(card_db, text=text, pdf=pdf)
+    return tuple(warning for m in deck.matchups for warning in m.warnings)
+
+
 def zones(deck: DeckList) -> dict[str, list[tuple[str, int]]]:
     """Return the decklist's zones as sorted (key, count) lists."""
     return {
@@ -354,7 +365,7 @@ def test_loose_names_take_the_card_key(card_db: CardDatabase) -> None:
     assert deck.decklist.total_copies(CardKey("Hala Goldenhelm")) == 1
 
 
-def test_unknown_card_named(card_db: CardDatabase) -> None:
+def test_unknown_decklist_card_still_fails(card_db: CardDatabase) -> None:
     text = TEXT.replace("1x Hala Goldenhelm", "1x Shadow of Nonexistence (purple)")
     (error,) = errors_of(card_db, text=parse_text_export(text))
     assert error.startswith("line 13: unknown card: Shadow of Nonexistence (purple)")
@@ -570,28 +581,50 @@ def test_pdf_without_matchups_all_main(card_db: CardDatabase) -> None:
         ),
         (
             [change(+1, SINK), change(-3, SINK)],
-            (
-                "matchup 'Kano': cuts 3x Sink Below (red), but only 2 can be in the "
-                "main deck (other matchups add 1)"
-            ),
+            ("matchup 'Kano': cuts 3x Sink Below (red), but the main deck can hold 2"),
         ),
     ],
 )
-def test_bad_change_lines_may_be_notes(
+def test_bad_change_line_is_dropped_with_a_warning(
     card_db: CardDatabase, changes: list[MatchupChange], expected: str
 ) -> None:
-    (error,) = errors_of(card_db, pdf=pdf_export(matchup("Kano", 8, *changes)))
-    assert error.startswith(expected)
-    assert "start of the matchup's note" in error
+    """The line is left out or cut to what fits; the rest of the matchup imports."""
+    pdf = pdf_export(matchup("Kano", 8, change(-1, HALA), *changes))
+    deck = deck_from_exports(card_db, pdf=pdf)
+    (kano,) = deck.matchups
+    (warning,) = kano.warnings
+    assert warning.startswith(expected)
+    assert "start of the matchup's note" in warning
+    assert change(-1, HALA) in kano.changes
+    assert not deck.split_notes  # a matchup that lost a line is not size-checked
 
 
 def test_change_on_unsideboardable_card(card_db: CardDatabase) -> None:
     """A token in the decklist can't be sideboarded."""
     lines = [*SHEET, (1, "Agility", SheetColumn.WHITE_OR_RED)]
     pdf = pdf_export(matchup("Kano", 8, change(-1, CardKey("Agility"))), lines=lines)
-    assert errors_of(card_db, pdf=pdf) == (
-        "matchup 'Kano': '-1x Agility': the card can't be sideboarded",
+    assert dropped_of(card_db, pdf=pdf) == (
+        (
+            "matchup 'Kano': '-1x Agility': the card can't be sideboarded; the line is "
+            "left out"
+        ),
     )
+
+
+def test_dropped_line_does_not_shape_the_split(card_db: CardDatabase) -> None:
+    """Lines left out or cut down give the split of the matchups without them."""
+    good = (change(+1, SINK), change(-1, HALA))
+    bad = (
+        change(+1, CardKey("Foo Bar", Pitch.RED)),
+        change(+1, CardKey("Ball Lightning", Pitch.RED)),
+        change(-3, SINK),
+    )
+    with_bad = deck_from_exports(
+        card_db, pdf=pdf_export(matchup("Kano", 5, *good, *bad))
+    )
+    plain = deck_from_exports(card_db, pdf=pdf_export(matchup("Kano", 5, *good)))
+    assert with_bad.decklist == plain.decklist
+    assert len(with_bad.matchups[0].warnings) == len(bad)
 
 
 LEVIA = CardKey("Levia, Redeemed")
@@ -620,11 +653,11 @@ def test_demi_hero_change_is_no_move(card_db: CardDatabase, delta: int) -> None:
     assert not deck.decklist.side_cards.get(LEVIA)
 
 
-def test_demi_hero_change_missing_from_the_decklist_fails(
+def test_demi_hero_change_missing_from_the_decklist_is_dropped(
     card_db: CardDatabase,
 ) -> None:
     pdf = pdf_export(matchup("Kano", 5, change(-1, LEVIA)))
-    (error,) = errors_of(card_db, pdf=pdf)
+    (error,) = dropped_of(card_db, pdf=pdf)
     assert error.startswith(
         "matchup 'Kano': '-1x Levia, Redeemed': the card is not in the decklist; "
     )
@@ -703,8 +736,10 @@ def test_keep_split_carries_previous_with_a_pdf(card_db: CardDatabase) -> None:
 def test_keep_split_still_checks_the_matchups(card_db: CardDatabase) -> None:
     previous = DeckList(DORINTHEA, card_db, side_cards={SINK: 3})
     bad = pdf_export(matchup("Kano", 8, change(+5, SINK)))
-    with pytest.raises(FabraryDeckError, match="adds 5x"):
-        deck_from_exports(card_db, pdf=bad, previous=previous, keep_split=True)
+    kept = deck_from_exports(card_db, pdf=bad, previous=previous, keep_split=True)
+    (warning,) = kept.matchups[0].warnings
+    assert "adds 5x" in warning
+    assert kept.decklist.side_cards == Counter({SINK: 3})
     with pytest.raises(ValueError, match="keep_split needs the previous"):
         deck_from_exports(card_db, pdf=bad, keep_split=True)
 
@@ -1054,11 +1089,11 @@ def pictured_exports(
     return parse_text_export(text), pdf_export(block)
 
 
-def pictured_errors(
+def pictured_dropped(
     image_db: CardDatabase, *extra_cards: str, pictured: PicturedChange
 ) -> tuple[str, ...]:
     text, pdf = pictured_exports(*extra_cards, pictured=pictured)
-    return errors_of(image_db, text=text, pdf=pdf)
+    return dropped_of(image_db, text=text, pdf=pdf)
 
 
 RICHES_LINE = "1x Riches of Trōpal-Dhani (yellow)"
@@ -1093,21 +1128,23 @@ def test_pictured_change_reads_a_trailing_color_word(image_db: CardDatabase) -> 
         ("Riches of Tropal-Dhani", Pitch.BLUE),  # the pitch must fit
     ],
 )
-def test_pictured_change_matching_nothing_fails(
+def test_pictured_change_matching_nothing_is_dropped(
     image_db: CardDatabase, reading: str, pitch: Pitch
 ) -> None:
-    errors = pictured_errors(
+    errors = pictured_dropped(
         image_db, RICHES_LINE, pictured=pictured_change(reading, pitch=pitch)
     )
     message = (
         f"{CHANGE_START} that reads {reading!r}, which matches no decklist card "
-        "of that pitch"
+        "of that pitch; the line is left out"
     )
     assert errors == (message,)
 
 
-def test_pictured_change_matching_two_cards_fails(image_db: CardDatabase) -> None:
-    errors = pictured_errors(
+def test_pictured_change_matching_two_cards_is_dropped(
+    image_db: CardDatabase,
+) -> None:
+    errors = pictured_dropped(
         image_db,
         "1x Ōna (yellow)",
         "1x Ŏna (yellow)",
@@ -1115,19 +1152,22 @@ def test_pictured_change_matching_two_cards_fails(image_db: CardDatabase) -> Non
     )
     message = (
         f"{CHANGE_START} that reads 'Ona', which matches several decklist cards "
-        "('Ōna (yellow)', 'Ŏna (yellow)')"
+        "('Ōna (yellow)', 'Ŏna (yellow)'); the line is left out"
     )
     assert errors == (message,)
 
 
-def test_unread_pictured_change_fails(image_db: CardDatabase) -> None:
-    errors = pictured_errors(
+def test_unread_pictured_change_is_dropped(image_db: CardDatabase) -> None:
+    errors = pictured_dropped(
         image_db,
         RICHES_LINE,
         pictured=pictured_change(None, "no text could be read in it"),
     )
     assert errors == (
-        f"{CHANGE_START} that can't be read (no text could be read in it)",
+        (
+            f"{CHANGE_START} that can't be read (no text could be read in it); the "
+            "line is left out"
+        ),
     )
 
 
@@ -1298,10 +1338,10 @@ def test_cut_change_name_resolves(
         ),
     ],
 )
-def test_cut_change_name_without_one_match_fails(
+def test_cut_change_name_without_one_match_is_dropped(
     cut_db: CardDatabase, name: str, pitch: Pitch, message: str
 ) -> None:
-    (error,) = errors_of(cut_db, pdf=cut_pdf(name, pitch))
+    (error,) = dropped_of(cut_db, pdf=cut_pdf(name, pitch))
     assert error.startswith(f"matchup 'Kano': '+1x {name}")
     assert message in error
 
@@ -1314,15 +1354,18 @@ def test_cut_change_name_keeps_the_space_before_the_dots(
     assert deck_from_exports(card_db, pdf=pdf).decklist.side_cards[SINK] == 1
 
 
-def test_cut_change_name_of_an_unsideboardable_card_still_fails(
+def test_cut_change_name_of_an_unsideboardable_card_is_dropped(
     card_db: CardDatabase,
 ) -> None:
     lines = [*SHEET, (1, "Agility", SheetColumn.WHITE_OR_RED)]
     pdf = pdf_export(
         matchup("Kano", 8, change(+1, CardKey("Agil...", Pitch.WHITE))), lines=lines
     )
-    assert errors_of(card_db, pdf=pdf) == (
-        "matchup 'Kano': '+1x Agility': the card can't be sideboarded",
+    assert dropped_of(card_db, pdf=pdf) == (
+        (
+            "matchup 'Kano': '+1x Agility': the card can't be sideboarded; the line is "
+            "left out"
+        ),
     )
 
 

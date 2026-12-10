@@ -1,10 +1,14 @@
-"""Matchup targets: a class, a talent or an opponent tag instead of one hero.
+"""Matchup targets: a class, a talent, an opponent tag or a name instead of one hero.
 
 A target takes the place of the opponent hero: its key is a pitchless
 ``CardKey(target.name)``, so rule scopes, plans and every stored table work for
 it as for a hero. The name is ``"@class:wizard"``, ``"@talent:draconic"`` (class
-and talent slugs) or ``"@tag:Aggro"`` (the opponent tag as typed); no card name
-starts with ``"@"``.
+and talent slugs), ``"@tag:Aggro"`` (the opponent tag as typed) or
+``"@name:Fatigue: slow"`` (a Fabrary matchup name no hero was picked for yet,
+stripped, colons and all); no card name starts with ``"@"``.
+
+A name target stands for no hero: it covers nobody and no general rule names
+it (owner decision), so its matchup holds only its own rules.
 
 A leaf module: ``domain.cards`` imports it, so it imports nothing of the app.
 """
@@ -25,13 +29,15 @@ class TargetKind(StrEnum):
     CLASS = "class"
     TALENT = "talent"
     TAG = "tag"
+    NAME = "name"
+    """A matchup without a hero yet, under its Fabrary name."""
 
 
 @dataclass(frozen=True, slots=True)
 class Target:
-    """One class, talent or opponent tag.
+    """One class, talent, opponent tag or matchup name.
 
-    ``value`` is the class or talent slug, or the tag as typed.
+    ``value`` is the class or talent slug, or the tag or name as typed.
     """
 
     kind: TargetKind
@@ -50,20 +56,20 @@ class Target:
 
     @property
     def title(self) -> str:
-        """The name as shown: "Wizard", "Light", a tag as typed."""
-        if self.kind is TargetKind.TAG:
+        """The name as shown: "Wizard", "Light", a tag or name as typed."""
+        if self.kind in {TargetKind.TAG, TargetKind.NAME}:
             return self.value
         return " ".join(word.capitalize() for word in self.value.split("-"))
 
     @property
     def marker(self) -> str:
-        """Which kind of target, as shown next to the title."""
-        return self.kind.value
+        """Which kind of target, as shown next to the title ("" for a name)."""
+        return "" if self.kind is TargetKind.NAME else self.kind.value
 
     @property
     def label(self) -> str:
-        """The title with its marker: "Wizard (class)"."""
-        return f"{self.title} ({self.marker})"
+        """The title with its marker: "Wizard (class)"; a name alone."""
+        return f"{self.title} ({self.marker})" if self.marker else self.title
 
 
 def parse_target(name: str) -> Target | None:
@@ -86,8 +92,10 @@ def covers(
     """Whether the target covers a hero with these facts.
 
     A class or talent covers the heroes that have it or its Essence; a tag the
-    heroes tagged with it.
+    heroes tagged with it; a name nobody.
     """
+    if target.kind is TargetKind.NAME:
+        return False
     if target.kind is TargetKind.TAG:
         return target.value in opponent_tags
     return target.value in supertypes or target.value in essence
@@ -99,7 +107,13 @@ def named_by(
     opponent_tags: frozenset[str],
     classes_talents: frozenset[str],
 ) -> bool:
-    """Whether a rule condition with these entries names the target."""
+    """Whether a rule condition with these entries names the target.
+
+    Never a name target, even one spelled like a class (owner decision: no
+    general rule applies to a matchup without a hero).
+    """
+    if target.kind is TargetKind.NAME:
+        return False
     if target.kind is TargetKind.TAG:
         return target.value in opponent_tags
     return target.value in classes_talents
@@ -115,3 +129,12 @@ def targeted_tags(matchup_names: Iterable[str]) -> frozenset[str]:
     return frozenset(
         t.value for t in targets if t is not None and t.kind is TargetKind.TAG
     )
+
+
+UNNAMED = "Unnamed matchup"
+"""The name target of a Fabrary matchup with a blank name."""
+
+
+def name_target(fabrary_name: str) -> Target:
+    """Return the name target of a Fabrary matchup name (stripped; blank: ``UNNAMED``)."""
+    return Target(TargetKind.NAME, fabrary_name.strip() or UNNAMED)

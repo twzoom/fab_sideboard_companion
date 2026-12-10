@@ -7,9 +7,8 @@ import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.changes.matchup_import import (
-    HeroAnswer,
-    confirm_matchup_import,
-    stage_matchup_import,
+    import_matchups,
+    pdf_matchups,
 )
 from fab_sideboard_companion.changes.review import Applied, submit_sync
 from fab_sideboard_companion.changes.sync_confirm import confirm_sync
@@ -31,6 +30,7 @@ from fab_sideboard_companion.domain.rules import (
     RulePair,
 )
 from fab_sideboard_companion.domain.tags import DeckTags
+from fab_sideboard_companion.domain.targets import name_target
 from fab_sideboard_companion.importers import ParsedExports, parse_exports
 from fab_sideboard_companion.importers.fabrary.pdf import (
     ChangeAction,
@@ -311,15 +311,15 @@ def test_matchup_import_after_a_copy_fills_only_new_heroes(
         format=None,
         format_options=(Format.CC, Format.LL),
     )
-    staged = stage_matchup_import(session, db, new.id or 0, parsed_pdf)
-    assert [r.hero for r in staged.ready] == [BRAVO]
-    assert KANO not in staged.offered  # the copy already has that matchup
-    assert len(staged.hero_questions) == 1  # "Kano" is not a hero name: asked
-    result = confirm_matchup_import(
-        session, db, staged, hero_answers={0: HeroAnswer()}, loadout_answers={}
-    )
+    matchups = pdf_matchups(db, parsed_pdf, new.format)
+    result = import_matchups(session, db, new, matchups)
     session.commit()
-    assert result.created == (PlanKey(BRAVO),)
+    # "Kano" is no hero name of the format: it imports without a hero, and the
+    # copied Kano matchup stays as it was.
+    assert result.created == (
+        PlanKey(CardKey(name_target("Kano").name)),
+        PlanKey(BRAVO),
+    )
     kano = plans.get_matchup(session, new, PlanKey(KANO))
     assert kano is not None
     assert kano.note == "Race him."

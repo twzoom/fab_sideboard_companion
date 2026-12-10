@@ -16,7 +16,6 @@ from fab_sideboard_companion.domain.pitch_warning import (
 )
 from fab_sideboard_companion.pdf.render import FittedPdf, PrintInfo
 from fab_sideboard_companion.pdf.settings import PdfSettings
-from fab_sideboard_companion.pdf.sheet import LeftOut
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.ui import export_views, services
@@ -119,7 +118,10 @@ def test_export_view_leaves_out_archived(
 ) -> None:
     services.create_matchup(clean_deck, BRAVO_NAME)
     services.create_matchup(clean_deck, DORI_NAME)
-    _illegal_in_cc(monkeypatch, clean_library, DORI_NAME)
+    with get_session(clean_library.engine) as session:
+        deck = repo.get_deck(session, clean_deck)
+        plans.set_archived(session, deck, CardKey(DORI_NAME), archived=True)
+        session.commit()
     view = services.export_view(clean_deck)
     assert view is not None
     assert view.matchups == 1
@@ -137,9 +139,7 @@ def test_sage_export_view_counts(
     deck_id = _sage_deck(sage_library)
     services.create_matchup(deck_id, KANO_NAME)
     services.set_note(deck_id, pk(KANO_NAME), "Block early.")
-    assert services.export_view(deck_id) == export_views.ExportView(
-        "Young", 1, format=Format.SAGE
-    )
+    assert services.export_view(deck_id) == export_views.ExportView("Young", 1)
     printed: list[tuple[MatchupSheet, ...]] = []
 
     def fit(sheets: tuple[MatchupSheet, ...], *_args: object) -> FittedPdf:
@@ -153,7 +153,7 @@ def test_sage_export_view_counts(
 
 
 @pytest.mark.parametrize("left", [1, 2])
-def test_export_view_lists_left_out_matchups(
+def test_banned_heroes_still_print(
     monkeypatch: pytest.MonkeyPatch, sage_library: services.core.Library, left: int
 ) -> None:
     deck_id = _sage_deck(sage_library)
@@ -164,11 +164,7 @@ def test_export_view_lists_left_out_matchups(
         _banned(monkeypatch, services.core.library(), hero, Format.SAGE)
     view = services.export_view(deck_id)
     assert view is not None
-    assert view.matchups == len(heroes) - left
-    assert view.format is Format.SAGE
-    assert view.left_out == tuple(
-        LeftOut(hero, "banned in SAGE") for hero in heroes[:left]
-    )
+    assert view.matchups == len(heroes)
 
 
 def test_export_view_choice_message(
@@ -258,7 +254,8 @@ def test_export_pdf_passes_sheets_settings_and_footer(
     settings = services.pdf_settings()
     result = services.export_pdf(clean_deck, settings)
     info = PrintInfo("Gravy", "Gravy Bones", dt.date(2026, 11, 25))
-    assert calls == [(["Bravo"], settings, info)]
+    # An illegal hero prints (owner decision), under its full name.
+    assert calls == [(["Bravo", "Dorinthea Ironsong"], settings, info)]
     assert settings.needs_attention is False
     assert result == export_views.ExportResult(
         pdf=b"%PDF fake",
@@ -431,11 +428,6 @@ def test_export_with_a_gone_hero_matchup(
     monkeypatch.setattr(services.pdf_export, "fit_pdf", fake_fit)
     view = services.export_view(clean_deck)
     assert view is not None
-    assert view.matchups == 1
-    assert view.left_out == (LeftOut(BRAVO_NAME, "not in the card data"),)
-    assert export_views.left_out_caption(view) == (
-        "Matchups against a hero who is not in the card data, or not legal or "
-        "banned in Classic Constructed, don't print."
-    )
+    assert view.matchups == 2
     services.export_pdf(clean_deck, PdfSettings.defaults())
-    assert printed == ["Dorinthea"]
+    assert printed == [BRAVO_NAME, "Dorinthea"]

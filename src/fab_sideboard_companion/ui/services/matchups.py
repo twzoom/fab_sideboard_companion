@@ -11,7 +11,7 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.enums import NoticeKind
 from fab_sideboard_companion.domain.rules import RulePair
-from fab_sideboard_companion.domain.targets import parse_target
+from fab_sideboard_companion.domain.targets import TargetKind, parse_target
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.engine.matching import target_covers
 from fab_sideboard_companion.formats.rules import rules_for
@@ -452,7 +452,7 @@ def _row(
     name = result.matchup.hero.name
     row = matchup_views.list_row(result, default, namer.title(name))
     target = parse_target(name)
-    if target is None:
+    if target is None or target.kind is TargetKind.NAME:
         return row
     count = sum(target_covers(target, card, tags) for card in heroes)
     return replace(row, covers=matchup_views.covers_text(count))
@@ -599,7 +599,7 @@ def matchup_page(deck_id: int, plan: PlanKey) -> matchup_views.MatchupPageView |
         target = parse_target(hero)
         full_name = hero if target is None and shown != hero else None
         page = None
-        if target is not None:
+        if target is not None and target.kind is not TargetKind.NAME:
             own = {m.hero for m in plans.list_matchups(session, deck)}
             tags = plans.load_tags(session, deck)
             found = _covered_labels(target, cards.heroes(deck.format), tags, namer)

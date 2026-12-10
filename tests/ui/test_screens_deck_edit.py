@@ -32,12 +32,10 @@ from tests.ui.app_helpers import (
     open_deck,
     paste,
     pdf_with,
-    pick_loadout,
     read_pdf,
     saved_deck,
     sink,
     start,
-    subheaders,
     wear,
     worn,
 )
@@ -56,16 +54,22 @@ if TYPE_CHECKING:
 OVERFLOW_ARENA = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Teklo Base Head"
 
 
+def sync_open(deck_id: int, text: str) -> None:
+    """Sync ``text`` into the deck without exports: an open pick is held back.
+
+    An import with exports would pick the loadout itself (owner decision).
+    """
+    parsed = services.importing.parse_inputs(text, None)
+    assert services.confirm_sync(
+        services.stage_sync(parsed, SyncTarget(deck_id))
+    ).pending
+
+
 def pending_pick_app(text_export: Callable[..., str]) -> tuple[AppTest, int]:
-    """Sync an export that leaves the hands open into a saved deck and confirm."""
+    """Hold a sync that leaves the hands open for a saved deck; open the deck."""
     deck_id = saved_deck(text_export(arena=FIT_ARENA))
-    app = open_deck(deck_id)
-    app.sidebar.button[0].click().run()
-    app = paste(app, text_export(arena=OVERFLOW_ARENA))
-    assert "Default loadout" not in subheaders(app)
-    app = click(app, "Confirm sync")
-    assert app.success[0].value.startswith("Saved for review: pick Test deck's")
-    return app, deck_id
+    sync_open(deck_id, text_export(arena=OVERFLOW_ARENA))
+    return open_deck(deck_id), deck_id
 
 
 def test_open_slot_waits_on_the_deck_tab(
@@ -113,7 +117,7 @@ def test_stale_pending_pick_leads_to_the_review_page(
     assert "cr_open" in {b.key for b in app.main.button}
 
 
-def test_matchups_import_once_the_pick_is_saved(
+def test_import_picks_the_loadout_and_imports_the_matchups(
     sample_app: None,
     monkeypatch: pytest.MonkeyPatch,
     matchup_block: Callable[..., FabraryMatchup],
@@ -131,12 +135,9 @@ def test_matchups_import_once_the_pick_is_saved(
     read_pdf(monkeypatch, dataclasses.replace(parsed, pdf=pdf))
     app = new_deck_as_cc(paste(start(), "pdf"))
     deck_id = int(str(app.session_state[state.OPEN_DECK]))
-    assert matchup_names(deck_id) == []
-    assert any(
-        "imported once the default loadout is picked" in s.value for s in app.success
-    )
-    app = pick_loadout(app)
     assert matchup_names(deck_id) == ["Bravo"]
+    assert any("The default loadout was picked for you" in s.value for s in app.success)
+    assert services.deck_view(deck_id).loadout_pick is None
 
 
 def test_save_bar_is_below_every_editor_control(
@@ -187,10 +188,9 @@ def test_pick_takes_a_second_item_of_the_group(
     sample_app: None, text_export: Callable[..., str]
 ) -> None:
     deck_id = saved_deck(text_export())
-    app = open_deck(deck_id)
-    app.sidebar.button[0].click().run()
     arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Arcane Lantern"
-    app = click(paste(app, text_export(arena=arena)), "Confirm sync")
+    sync_open(deck_id, text_export(arena=arena))
+    app = open_deck(deck_id)
     app = wear(app, "Hands", "Parry Blade")
     app = wear(app, "Hands", "Arcane Lantern")
     assert worn(app, "Hands") == ["Arcane Lantern", "Parry Blade"]

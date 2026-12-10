@@ -83,8 +83,11 @@ worn item first. An item the hero can't use is greyed out and says why. Wearing 
 main deck; an item that stays in main but is taken off remains there as a spare. If the main deck holds more than the
 slots allow, the contested groups start empty and each must be worn or left empty (for the hands: no weapon or
 off-hand), as long as something stays equipped; a warning names them until then. An open pick never holds up an import
-or a sync (see Deck import & sync). The worn set is stored as the deck's default-loadout choice when it differs from
-what the main equipment gives by itself.
+or a sync (see Deck import & sync). An import or sync with no pick of yours (none now, none stored that settles it)
+picks by itself (owner decision): per slot group the item most of the PDF's matchups use (a main copy no matchup cuts,
+plus what a matchup brings in), then the first by name and pitch, keeping only what fits beside the rest; the deck says
+what it picked, with a warning to check it on the Deck tab. Deck edits and card data updates still ask. The worn set
+is stored as the deck's default-loadout choice when it differs from what the main equipment gives by itself.
 
 Clicking another item over a Modular copy you put in a slot takes that copy off; an automatically placed copy moves
 to a free slot instead, and comes off only when none is free.
@@ -129,22 +132,28 @@ matchups).
 |-----------------|-----------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
 | Ready           | No errors, no unacknowledged warnings                                                                     | Printed                                                                                 |
 | Needs attention | Errors (a card or the hero gone from the card data is one) or unacknowledged warnings                     | Printed with a NEEDS ATTENTION marker (an option, on by default)                        |
-| Archived        | Hero not legal in the deck's format                                                                       | Never printed. Restored automatically, with a notice, when the hero becomes legal again |
+| Archived        | Archived by you (suggested when the hero is not legal in the deck's format)                               | Never printed. Restored automatically, with a notice, when the hero becomes legal again |
 
 * **New-hero suggestion:** when a card-database update makes new heroes legal, the tool offers to create their matchups
   in one click. Heroes you skip stay in Not started, or in Unreleased until their release date.
-* A card data update archives the matchups whose hero is no longer legal or is banned in the deck's format and restores
-  archived ones whose hero is legal again (#33): the deck's Matchups tab shows a dismissible notice and the update
-  summary lists them; an Archived (n) list holds them (Open; delete from the matchup page). Their rules stay and a
-  sync review leaves them alone. A matchup that becomes illegal any other way (import, deck format change) is Needs
-  attention with that error and is left off the PDF until the next card data update; a matchup archived when its
-  hero was illegal stays archived after a deck format change until then.
+* **Archiving is a suggestion (owner decision).** A matchup whose hero is not legal or is banned in the deck's format
+  is Needs attention with that error and still prints; the app suggests archiving it, however it became illegal (card
+  data update, import, deck format change). Archived matchups are in an Archived (n) list (Open; delete from the
+  matchup page); their rules stay and a sync review leaves them alone. A card data update restores archived matchups
+  whose hero is legal again (#33); the deck's Matchups tab shows a dismissible notice and the update summary lists
+  them. The app setting "Archive illegal heroes automatically" (off by default) makes a card data update archive them
+  itself, with the same notice and summary, as before.
+* **Matchups without a hero.** The Fabrary import creates a matchup it can't map to one plan under its Fabrary name,
+  with no hero (see Deck import & sync). No general rule applies to it; it holds only its own rules and prints under
+  that name, with no marker. It never covers a hero, gets no suggestions and is never archived. Picking its hero (one
+  or several), class or tag later keeps its notes, turn order, swaps and acknowledgments; with several heroes the
+  others get copies. Rules the picked hero already has stay off in it, and its own stay off in the hero's other plans.
 * The new-hero suggestion is per deck: a banner on the Matchups tab lists the released new heroes legal in the deck's
   format (all ticked) with "Create selected" and "Skip"; it stays until used or skipped.
 * A deck card missing from the card data (or no longer fitting its zone) is left out of the decklist and is an Error on
   the deck and on every matchup of the deck; it returns by itself if the card data has it again. A matchup whose
-  opponent hero is missing from the card data has that Error, resolves no changes, is Needs attention and is left off
-  the PDF ("not in the card data").
+  opponent hero is missing from the card data has that Error, is Needs attention and still prints: its own rules and
+  the rules of its tags apply, as for a hero with no card.
 * An unset turn order never causes Needs attention, because the deck default fills it.
 * A pending sync is shown on the deck, not as a matchup status: matchups keep resolving against the last approved deck
   version until the sync review is done.
@@ -239,6 +248,10 @@ this page shows.
 * **Unknown cards:** a card missing from the pinned card database (for example from a set the pinned data doesn't have
   yet) fails the import with a clear message naming it. A card of a saved deck that leaves the card data later does
   not block the deck: it shows as an Error (see Matchup lifecycle), and the next sync or edit drops it, listing it first.
+* **Matchup lines that can't be read** never fail the import: a line naming an unknown card, a card the decklist
+  doesn't hold, a card that can't be sideboarded, or a name image or cut name that matches no card or several, is left
+  out; one adding or cutting more copies than fit keeps what fits. Each such line is a warning on its matchup, and the
+  rest of the matchup imports. Such a matchup is not used to cross-check the split.
 
 1. **First import of a deck.** Give the card list txt, the decklist registration pdf, or both. The deck is created at
    once, without a review, and opens on its Deck tab with a dismissible "About this import" box (the split line, split
@@ -279,35 +292,22 @@ this page shows.
   loadout, derived like the default loadout, and only differences from the default loadout become lines, and only as
   swaps (an item that has no partner to swap with is left out, with a warning on the matchup). Where
   the pool holds several items for one slot, the item the matchup added is worn first; otherwise the default loadout's
-  choice if it is still in the pool; if that still leaves a choice, you are asked once per matchup. A zone is left empty
-  only when no pool item fits it; a rule never empties or fills a slot.
-* **Automatic and waiting.** A matchup whose name maps to a plan (and has no open equipment question) is created
-  at once. Every other one (an unclear name, several candidates, a name two names reach, an equipment question, or a
-  matchup that can't be read) is stored with the deck and listed in **Needs your input** at the top of the Matchups
-  tab, where each entry is created (pick heroes or a class or tag target and the plan, answer the equipment
-  question) or skipped on its own. Entries survive leaving the page and restarting, and are never created
-  automatically later, even when their name would now map to a plan; a plan the deck already has disables Create
-  for it. A newer PDF's matchup of the same name replaces the entry's data; an entry stays when a later PDF lacks its
-  name. A matchup that can't be read (a card gone from the card data, a line that is neither a deck card nor
-  equipment) offers Skip only. The result says what was imported, skipped and left waiting.
+  choice if it is still in the pool. If that still leaves several, nothing is asked: an item the matchup adds comes
+  before one it keeps, then the first by name, then pitch, with a warning on the matchup (owner decision). A zone is
+  left empty only when no pool item fits it; a rule never empties or fills a slot.
+* **Every matchup imports at once (owner decision).** A matchup whose name maps to a plan is created for it. Every
+  other one (an unclear name, several heroes, a later name reaching a plan an earlier name of the PDF took) is created
+  **without a hero**, under its Fabrary name: no general rule applies to it, even when the name reads like a class or
+  tag; it holds only its own rule, so it prints what Fabrary had. The same name twice gets " (2)" on the second; a blank
+  name is "Unnamed matchup". A hero, class or tag is picked for it later (see Matchup lifecycle). The result says what
+  was imported and skipped.
 * Fabrary matchup names are free text: a hero, a class, an archetype ("Aggro", "Fatigue") or a custom name. A name that
   starts with the full name, nickname or short name (moniker, or first word: "Zyggy") of exactly one hero legal in the
-  format, or with a class or talent, is created at once, the rest picking the plan: nothing (or "matchup") the plain
-  matchup, a turn-order word ("first", "2nd", "going 1st", "go second", ...) Going first or second, any other words a
-  custom variant named by them ("Mario: Anthony" is the variant "Anthony" against Arakni, Marionette). Anything else
-  waits for you: pick one or more heroes and a plan for it (each hero gets that plan with the same rules), or skip it.
-  That includes tags and archetypes, names reaching one plan twice, and a rest that can't be a variant name as written
-  (too long, or starting or ending with an apostrophe, "?" or "!"). A name starting with a short name several legal heroes share ("Viserai: Peter")
-  waits with nothing preselected, the plan prefilled, and the page naming the candidates. A name starting with several
-  heroes (full or short names joined by "and", "&", ",", "/" or "+", e.g. "Fai and Cindra, Draconic") preselects them
-  all, and the
-  words left over are one custom variant each of them gets. A hero is left out, and named on the page with the reason,
-  when its short name is shared by several legal heroes, it isn't legal in the format, or the deck or a directly mapped
-  name already fills its suggested plan; two entries may preselect the same plan, which is warned about; the first created
-  takes it and Create is disabled for the other. The plan is prefilled from the rest of the
-  name ("first", "2nd", "going first" and the like give the built-in plans, other words a custom variant) and can be
-  changed; two names can't take one plan. Picking Custom always prefills its name: the words after the hero (or list,
-  or class, talent or tag), else the whole matchup name cut to 40 characters, empty only when that can't name a variant.
+  format, or with a class or talent, maps to a plan, the rest picking it: nothing (or "matchup") the plain matchup, a
+  turn-order word ("first", "2nd", "going 1st", "go second", ...) Going first or second, any other words a custom
+  variant named by them ("Mario: Anthony" is the variant "Anthony" against Arakni, Marionette). Anything else (tags and
+  archetypes, a short name several legal heroes share, a list of heroes, a rest that can't be a variant name as
+  written) has no hero yet.
 * Notes go into the matchup's notes.
 * Turn order comes from Fabrary: "Go first" and "Go second" set the matchup's turn order; "No preference" leaves it
   unset, so the opponent's turn-order tag or the deck default applies. Going first and going second plans don't take
@@ -317,9 +317,9 @@ this page shows.
   the deck (a card no longer in the decklist, more copies cut than main has, more added than the sideboard has) is
   imported as far as possible: those lines are left out or reduced, and the matchup carries a Warning for each, to
   review and acknowledge.
-* Each imported matchup remembers the Fabrary name it came from. A later import skips every Fabrary
-  matchup whose name a stored matchup came from (also names you resolved by hand), every name you skipped (for
-  good: there is no undo) and every name that maps to a plan the deck already has; it never overwrites a matchup.
+* Each imported matchup remembers the Fabrary name it came from, also after its hero is picked. A later import skips
+  every Fabrary matchup whose name a stored matchup came from, every name skipped in older versions (for good) and
+  every name that maps to a plan the deck already has; it never overwrites or duplicates a matchup.
   A matchup you deleted after its import returns with the next sync whose PDF has its name.
 * Rule suggestions run after the import, so repeated patterns can become general rules. When there are any, the deck
   page says so and offers to review them; imported plans stay as hero rules until you apply one.
@@ -581,12 +581,12 @@ So Ignore's promise, that the causes you ignored don't change the deck, is enfor
 just checked in tests. Freezing writes plain card lines, which is a deliberate compromise on "store intent"; afterwards,
 the suggestion engine offers to fold frozen rules back into tag rules where a pattern fits.
 
-**Open loadout picks.** When a sync or an edit leaves a default-loadout slot open (and the saved deck needed no pick),
-it is stored as pending without a review. The Deck tab's editor then shows the pending decklist with a warning naming
-the open slots; everything is editable, and "Save" (once every group is worn or left empty) applies the sync and the
-edits together. "Discard sync" drops it. After Save, matchups that change go to Apply or Ignore, otherwise it applies
-at once. A saved deck that
-already needs a pick has nothing to compare against, so a sync of it applies at once.
+**Open loadout picks.** When a sync the import did not pick for (nothing fits; see Editing the loadout) or an edit
+leaves a default-loadout slot open (and the saved deck needed no pick), it is stored as pending without a review. The
+Deck tab's editor then shows the pending decklist with a warning naming the open slots; everything is editable, and
+"Save" (once every group is worn or left empty) applies the sync and the edits together. "Discard sync" drops it.
+After Save, matchups that change go to Apply or Ignore, otherwise it applies at once. A saved deck that already needs
+a pick has nothing to compare against, so a sync of it applies at once.
 
 **Additions**
 
@@ -659,8 +659,8 @@ Meta shifts reach the tool through card-database updates, which apply to every d
 |----------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | New set released                                   | A new-hero suggestion offers to create matchups for the new heroes in one click; skipped heroes stay in Not started, or in Unreleased until their release date. Once a matchup exists, class/talent rules apply immediately and tag rules apply as soon as you tag the hero. New sideboard cards can be suggested for matchups via tag matches. |
 | Card banned                                        | Flagged in your decklist and in every rule naming it, with tag-matched replacements suggested. Bans are per format.                                                                                                                                                                                  |
-| CC: hero hits Living Legend, or is banned outright | Matchup archived, not deleted. Restored automatically, with a notice, if the hero becomes legal again.                                                                                                                                                                                               |
-| SAGE: hero sits out a season                       | Matchup archived for that season and restored automatically, with a notice, when the hero returns. In Silver Age, community votes and a development pick remove some heroes for one season ([StarCityGames](https://articles.starcitygames.com/?p=189903)).                                          |
+| CC: hero hits Living Legend, or is banned outright | Archiving suggested (automatic with the app setting), never deleted. Restored automatically, with a notice, if the hero becomes legal again.                                                                                                                                                                                               |
+| SAGE: hero sits out a season                       | Archiving suggested for that season (automatic with the app setting) and restored automatically, with a notice, when the hero returns. In Silver Age, community votes and a development pick remove some heroes for one season ([StarCityGames](https://articles.starcitygames.com/?p=189903)).                                          |
 
 Legality and bans are built at setup, with the card data, from Legend Story Studios' card legality policy pages
 (Living Legends, ban lists, the Living Legend restricted list, benched heroes, special use promos) and card rarities; release dates come from the
@@ -685,8 +685,9 @@ Every matchup has a turn order: go first, go second or no preference.
 ## PDF output
 
 The PDF is read between games, after you know the opponent's hero, so it is laid out for finding a hero fast and reading
-the swaps at a glance. It always includes every Ready and Needs attention matchup; only Archived matchups and matchups
-against a hero not legal or banned in the deck's format are left out, and nothing is dropped to save space.
+the swaps at a glance. It always includes every Ready and Needs attention matchup, including those against a hero not
+legal or banned in the deck's format or missing from the card data and those without a hero; only Archived matchups are
+left out, and nothing is dropped to save space.
 
 **Each matchup shows**, in this order
 
@@ -841,7 +842,7 @@ review arrives in M5.
 | M2 Matchups        | All rule types, tags and rankings, core lock, resolution, flags with acknowledge, turn order, statuses, Fabrary matchup import (decklist registration pdf) as rule lines                                                                             | Plans can be built and checked in the UI                                  |
 | M3 PDF             | Full-notes and compact versions, shrink-to-fit                                                                                                                                                                                                                    | First tournament use                                                      |
 | M4 Silver Age      | SAGE and Living Legend format rules, copy limits and legality checks (an illegal hero's matchup is flagged)                                                                                                                                                       | SAGE and LL decks supported; archiving and season sit-outs arrived with M5 (#33) |
-| M5 Change handling | Outcome-based review for syncs with Apply and Ignore, breaks and fixes, new-hero suggestions, automatic archiving for Living Legend, bans and SAGE season sit-outs, forked decks                                                                                  | Deck edits and meta shifts are cheap                                      |
+| M5 Change handling | Outcome-based review for syncs with Apply and Ignore, breaks and fixes, new-hero suggestions, archiving suggestions for Living Legend, bans and SAGE season sit-outs, forked decks                                                                                | Deck edits and meta shifts are cheap                                      |
 | M6 Suggestions     | Rule suggestions from patterns (including after import), turn-order suggestions                                                                                                                                                                                   | Plans get smarter over time                                               |
 | v2                 | Meta data from fablazing to suggest opponent tags and sideboard inclusions; fabtcg.com import                                                                                                                                                                     |                                                                           |
 | Later              | Sharing with other players; a hosted web app (FastAPI or Django); live Fabrary sync and writing back to Fabrary if the developer agrees |                                                                           |

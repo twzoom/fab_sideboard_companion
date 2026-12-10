@@ -12,17 +12,13 @@ from fab_sideboard_companion.domain.hero_names import (
 from fab_sideboard_companion.ui import services, state
 from tests.ui.app_helpers import (
     BRAVO_NAME,
-    GRAVY,
-    SWAP,
     _share_link,
     button,
     click,
     click_key,
     fill_box,
     format_box,
-    heroes_of,
     import_page,
-    inbox_screen,
     markdown_values,
     open_deck,
     open_page,
@@ -33,7 +29,6 @@ from tests.ui.app_helpers import (
     pk,
     saved_clean_deck,
     saved_deck,
-    sideboard_deck,
     start,
 )
 
@@ -43,7 +38,6 @@ if TYPE_CHECKING:
     from streamlit.testing.v1 import AppTest
 
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
 
 
 # --- Hero nicknames ------------------------------------------------------------------
@@ -225,19 +219,3 @@ def test_nickname_back_keeps_picked_format(
     click_key(app, "nick_back")
     assert format_box(app).value is Format.LL
     assert not button(app, "Create a new deck").disabled
-
-
-def test_nickname_back_keeps_the_matchup_entry_picks(
-    sample_app: None,
-    monkeypatch: pytest.MonkeyPatch,
-    db: CardDatabase,
-    matchup_block: Callable[..., FabraryMatchup],
-) -> None:
-    deck_id = sideboard_deck(db)
-    app = inbox_screen(deck_id, matchup_block("Wide", *SWAP))
-    heroes_of(app, "Wide").select(GRAVY).run()
-    picked = heroes_of(app, "Wide").value
-    open_nickname_page(app)
-    app.run()
-    click_key(app, "nick_back")
-    assert heroes_of(app, "Wide").value == picked

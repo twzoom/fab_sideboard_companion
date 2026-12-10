@@ -13,6 +13,7 @@ from fab_sideboard_companion.domain.rules import (
     Rule,
 )
 from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
+from fab_sideboard_companion.domain.targets import name_target
 from fab_sideboard_companion.engine.matching import (
     ProtectedSet,
     applicable_rules,
@@ -234,3 +235,19 @@ def test_target_rules(card_db: CardDatabase) -> None:
 
     assert found(aggro) == ([by_tag], [own])
     assert found(wizard) == ([by_class], [])
+
+
+def test_general_rules_skip_a_matchup_without_a_hero(card_db: CardDatabase) -> None:
+    """Owner decision: even a name spelled like a class or tag gets its own rules only."""
+    warrior = CardKey(name_target("Warrior").name)
+    by_class = _rule(condition=_supers("warrior"))
+    by_tag = _rule(condition=_tags("Warrior"))
+    general = _rule()
+    own = _rule(hero=warrior)
+    tags = DeckTags().add_opponent_tag(HERO, "Warrior")
+
+    found = applicable_rules(
+        (by_class, by_tag, general, own), Matchup(hero=warrior), tags, card_db
+    )
+
+    assert found == ([], [own])

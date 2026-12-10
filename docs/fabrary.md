@@ -13,8 +13,9 @@ deck id `01ARZ3NDEKTSV4RRFFQ69G5FAV`; real deck links are never recorded.
 - Either export alone is enough; both together whose decklists differ stop the import. The target pick, the link rule
   and the split rules of a sync are in `changes/sync_target.py` and `changes/sync_stage.py`; the user flow is in
   `docs/spec.md`.
-- A card missing from the card data fails the import; no provisional fallback. An off-class card still imports (only a
-  hand-edited list has one) and shows the card-pool error.
+- A decklist card missing from the card data fails the import; no provisional fallback (a matchup line naming one is
+  left out, with a warning). An off-class card still imports (only a hand-edited list has one) and shows the card-pool
+  error.
 
 ## Card list txt
 

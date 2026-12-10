@@ -133,11 +133,14 @@ def test_resolve_deck_needs_loadout_choice(cards: CardDatabase) -> None:
         resolve_deck_matchup(inputs, Matchup(hero=AURORA), cards, today=TODAY)
 
 
-def test_gone_hero_keeps_start_configuration(cards: CardDatabase) -> None:
-    inputs = replace(deck_inputs(cards, Matchup(hero=GONE_HERO)), left_out=(LEFT_OUT,))
+def test_gone_hero_still_resolves_its_swaps(cards: CardDatabase) -> None:
+    """Without its card, the hero's tags still pick rules, so it prints its swaps."""
+    inputs = deck_inputs(cards, Matchup(hero=GONE_HERO))
+    tags = inputs.tags.add_opponent_tag(GONE_HERO, "aggro")
+    inputs = replace(inputs, tags=tags, left_out=(LEFT_OUT,))
     (result,) = resolve_deck(inputs, cards, today=TODAY)
-    assert result.resolved.config.match_deck == result.start.match_deck
-    assert result.resolved.config.loadout == result.start.loadout
+    assert result.resolved.config.match_deck[IN] == 1
+    assert result.resolved.config.match_deck[OUT] == result.start.match_deck[OUT] - 1
     codes = sorted(f.code for f in result.resolved.config.flags)
     assert codes == [LEFT_OUT.code, HERO_NOT_IN_DATA]
     assert result.status is MatchupStatus.NEEDS_ATTENTION

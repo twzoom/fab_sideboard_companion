@@ -5,29 +5,29 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from fab_sideboard_companion.changes import matchup_inbox
-from fab_sideboard_companion.changes.matchup_import import (
-    HeroAnswer,
-)
-from fab_sideboard_companion.changes.matchup_inbox import EntryAnswer
+from fab_sideboard_companion.changes import matchup_inbox, review
 from fab_sideboard_companion.changes.sync_stage import FormatNeededError, StaleSyncError
 from fab_sideboard_companion.changes.sync_target import NEW_DECK, DeckChoice, SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, Pitch
 from fab_sideboard_companion.importers import ImportFailedError, InputKind
-from fab_sideboard_companion.store import plans, repo
+from fab_sideboard_companion.store import fabrary_inbox, pending, plans, repo
 from fab_sideboard_companion.store.db import get_session
+from fab_sideboard_companion.store.fabrary_inbox import StoredEntry
 from fab_sideboard_companion.ui import services
 from fab_sideboard_companion.ui.import_box import ImportItem
 from fab_sideboard_companion.ui.models import DroppedFile
 from tests.ui.services_helpers import LINK, SINK, import_new
 
 if TYPE_CHECKING:
+    import datetime as dt
     from collections.abc import Callable
 
     from sqlalchemy import Engine
+    from sqlmodel import Session
 
     from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.changes.sync_stage import StagedChange
     from fab_sideboard_companion.importers import ParsedExports
     from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
 
@@ -222,7 +222,7 @@ def test_dropped_pdf_with_name_images_parses(
 # --- Matchup import -------------------------------------------------------------
 
 
-def test_matchup_entries_through_the_services(
+def test_every_matchup_imports_through_the_services(
     library: services.core.Library,
     matchup_deck: int,
     matchup_block: Callable[..., FabraryMatchup],
@@ -241,40 +241,139 @@ def test_matchup_entries_through_the_services(
         result = matchup_inbox.release_held(session, library.cards, deck)
         session.commit()
     assert result is not None
-    assert [plan.hero.name for plan in result.created] == ["Bravo, Star of the Show"]
-    assert result.waiting == ("Aggro",)
-    box = services.fabrary_entries(matchup_deck)
-    assert box.count == 1
-    assert box.staged is not None
-    view = services.fabrary_entries_view(
-        matchup_deck, box.staged, {0: HeroAnswer()}, {}
-    )
-    assert not view.warnings
-    gravy = CardKey("Gravy Bones, Shipwrecked Looter")
-    answer = EntryAnswer("Aggro", HeroAnswer((gravy,)), {})
-    created = services.resolve_entry(box.staged, answer)
-    assert [plan.hero for plan in created.created] == [gravy]
-    assert services.fabrary_entries(matchup_deck).count == 0
-    with get_session(library.engine) as session:
-        deck = repo.get_deck(session, matchup_deck)
-        found = sorted(m.fabrary_name or "" for m in plans.list_matchups(session, deck))
-    assert found == ["Aggro", "Bravo"]
+    assert [str(plan.hero) for plan in result.created] == [
+        "Bravo, Star of the Show",
+        "Aggro",
+    ]
 
 
-def test_skipping_an_entry_through_the_services(
+def test_release_waiting(
     library: services.core.Library,
     matchup_deck: int,
     matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
+    """Rows of the old inbox import at app start; a pending review holds them."""
     with get_session(library.engine) as session:
         deck = repo.get_deck(session, matchup_deck)
-        matchup_inbox.hold(session, deck, [matchup_block("Aggro")])
-        matchup_inbox.release_held(session, library.cards, deck)
+        entry = StoredEntry("Aggro", matchup_block("Aggro").model_dump_json())
+        fabrary_inbox.put(session, deck, entry)
+        pending.save_pending(session, deck, "{}")
         session.commit()
-    services.skip_entry(matchup_deck, "Aggro")
-    assert services.fabrary_entries(matchup_deck).count == 0
+    services.release_waiting()
+    with get_session(library.engine) as session:
+        deck = repo.get_deck(session, matchup_deck)
+        assert plans.list_matchups(session, deck) == []
+        pending.delete_pending(session, deck)
+        session.commit()
+    services.release_waiting()
+    with get_session(library.engine) as session:
+        deck = repo.get_deck(session, matchup_deck)
+        assert [m.fabrary_name for m in plans.list_matchups(session, deck)] == ["Aggro"]
+        assert fabrary_inbox.list_entries(session, deck) == []
 
 
 def test_matchup_import_of_a_deleted_deck(library: services.core.Library) -> None:
     with pytest.raises(repo.DeckNotFoundError):
         services.importing.deck_name(999)
+
+
+# --- Default loadout pick ----------------------------------------------------------
+
+TALISHAR = CardKey("Talishar, the Lost Prince")
+PARRY = CardKey("Parry Blade")
+OVERFLOW = "1x Talishar, the Lost Prince\n1x Parry Blade"
+
+
+def test_picked_loadout_warns(
+    library: services.core.Library, text_export: Callable[..., str]
+) -> None:
+    """An import whose equipment overflows picks the default loadout and says so."""
+    parsed = services.importing.parse_inputs(text_export(arena=OVERFLOW), None)
+    staged = services.stage_sync(parsed, NEW_DECK)
+    confirmed = services.confirm_sync(staged, parsed=parsed)
+    assert confirmed.loadout_warning is not None
+    assert "hands: Parry Blade (left out: Talishar, the Lost Prince)" in (
+        confirmed.loadout_warning
+    )
+    assert services.deck_view(confirmed.deck_id).loadout_pick is None
+    assert services.stage_edit(confirmed.deck_id).kept_choice == {PARRY: 1}
+
+
+def test_picked_loadout_warning_reaches_the_review(
+    library: services.core.Library,
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The pick's warning is among the sync's warnings, which a pending review shows."""
+    seen: list[StagedChange] = []
+    submit = review.submit_sync
+
+    def spy(
+        session: Session,
+        database: CardDatabase,
+        staged: StagedChange,
+        answers: review.Answers,
+        *,
+        today: dt.date,
+    ) -> review.Applied | review.Pending:
+        seen.append(staged)
+        return submit(session, database, staged, answers, today=today)
+
+    monkeypatch.setattr(review, "submit_sync", spy)
+    parsed = services.importing.parse_inputs(text_export(arena=OVERFLOW), None)
+    confirmed = services.confirm_sync(
+        services.stage_sync(parsed, NEW_DECK), parsed=parsed
+    )
+    assert confirmed.loadout_warning is not None
+    (staged,) = seen
+    assert staged.export is not None
+    assert confirmed.loadout_warning in staged.export.warnings
+
+
+def test_own_loadout_pick_wins(
+    library: services.core.Library, text_export: Callable[..., str]
+) -> None:
+    """The user's pick, now or stored, is never replaced by the import's."""
+    parsed = services.importing.parse_inputs(text_export(arena=OVERFLOW), None)
+    staged = services.stage_sync(parsed, NEW_DECK)
+    own = services.confirm_sync(staged, loadout_choice={TALISHAR: 1}, parsed=parsed)
+    assert own.loadout_warning is None
+    again = services.stage_sync(parsed, SyncTarget(own.deck_id))
+    resynced = services.confirm_sync(again, parsed=parsed)
+    assert resynced.loadout_warning is None
+    assert services.stage_edit(own.deck_id).kept_choice == {TALISHAR: 1}
+
+
+def test_without_exports_the_pick_stays_open(
+    library: services.core.Library, text_export: Callable[..., str]
+) -> None:
+    """Owner decision: only an import picks; a deck edit (no exports) still asks."""
+    parsed = services.importing.parse_inputs(text_export(arena=OVERFLOW), None)
+    confirmed = services.confirm_sync(services.stage_sync(parsed, NEW_DECK))
+    assert confirmed.loadout_warning is None
+    assert services.deck_view(confirmed.deck_id).loadout_pick is not None
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", ["deck1.pdf", "cindra_dots.pdf"])
+def test_cc_fixtures_import_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+    engine: Engine,
+    pdf_card_db: CardDatabase,
+    name: str,
+) -> None:
+    """Every matchup of a real PDF imports with the deck; nothing is left to answer."""
+    found = services.core.Library(engine, pdf_card_db)
+    monkeypatch.setattr(services.core, "library", lambda: found)
+    data = (FABRARY / name).read_bytes()
+    parsed = services.importing.parse_inputs(None, DroppedFile(name, len(data), data))
+    assert parsed.pdf is not None
+    staged = services.stage_sync(parsed, NEW_DECK, fmt=Format.CC)
+    confirmed = services.confirm_sync(staged, parsed=parsed)
+    assert not confirmed.pending
+    assert confirmed.matchups is not None
+    assert len(confirmed.matchups.created) == len(parsed.pdf.matchups)
+    assert services.deck_view(confirmed.deck_id).loadout_pick is None
+    with get_session(engine) as session:
+        deck = repo.get_deck(session, confirmed.deck_id)
+        assert fabrary_inbox.list_entries(session, deck) == []

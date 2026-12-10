@@ -419,13 +419,14 @@ def _move_decks(
     """Move ``decks`` to the update's data; return those with something new."""
     new, old_data, today = update.new, update.old_data, update.today
     new_heroes = update.new_heroes
+    auto_archive = repo.get_auto_archive(session)
     flagged: list[FlaggedDeck] = []
     unflagged: list[MovedDeck] = []
     for deck in decks:
         deck_id = _deck_id(deck)
         old = old_data(deck.card_db_version)
         before = None if old is None else _deck_state(session, deck, old, today)
-        lifecycle = sync_archive(session, deck, new)
+        lifecycle = sync_archive(session, deck, new, auto_archive=auto_archive)
         suggest_new_heroes(session, deck, new_heroes, new, today)
         after = _deck_state(session, deck, new, today)
         repo.set_card_db_version(session, deck, new.version or "")

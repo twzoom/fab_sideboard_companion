@@ -1,9 +1,9 @@
 """What one matchup block of the PDF prints (``MatchupSheet``), no rendering.
 
 ``build_sheets`` turns resolved matchups into sheets sorted by the printed hero
-name (a ``HeroNamer``'s label, else the full name). Matchups
-against a hero that is not legal (or banned) in the deck's format, or is gone
-from the card data, are left out; ``left_out`` lists them with the reason.
+name (a ``HeroNamer``'s label, else the full name). Every matchup
+prints except an archived one (owner decision): a hero that is not legal or is
+banned in the deck's format, or gone from the card data, prints with its Error.
 Changes are the difference to the start configuration: card lines from the match
 deck (deck equipment is a deck card), equipment lines from the loadout. Lines keep card keys, so the template formats pitch and draws icons.
 

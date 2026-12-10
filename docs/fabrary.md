@@ -75,12 +75,12 @@ Fabrary offers a hero, a class, an archetype ("Aggro" / "Fatigue") or a custom n
 full and short hero names, several heroes plus a talent ("Fai and Cindra, Draconic"), turn-order variants ("Cindra
 2nd"), nicknames with a custom name ("Mario: Anthony"), archetypes printed with `???` (probably an icon the font can't
 print). Owner decision: read what clearly starts with one hero legal in the deck's format (or a class or talent) as a
-plan, and ask for the rest (`importers/fabrary/matchups.py`).
+plan; the rest import without a hero, under their Fabrary name (`changes/matchup_import.py`). Nothing is asked.
 
 ## Main vs sideboard
 
-Neither export marks the sideboard. The first import infers it from the PDF matchups and shows it for confirmation
-(owner decision): per card, `side` is the most copies any matchup adds; the matchup sizes then check the main count.
+Neither export marks the sideboard. The first import infers it from the PDF matchups and saves the deck without a
+review: per card, `side` is the most copies any matchup adds; the matchup sizes then check the main count.
 Sideboard equipment no matchup brings in can't be detected. Without matchups everything starts in main. A txt sync
 keeps the approved split (added copies go to main, removed ones leave the sideboard first; owner decision). **Main-deck
 size is free:** only resolved matchup decks are size-checked, never the default.

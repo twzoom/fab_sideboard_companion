@@ -27,7 +27,7 @@ version folders are kept. After a fetch the script applies the data to every dec
 picks the library, `--no-apply` only downloads; exit 3: fetched, decks not updated). The app also applies it at start.
 `docs/card_data.md` describes the data. Fast tests do not need the download; slow
 tests use it when it is there and skip without it (`FAB_REQUIRE_CARD_DATA=1` makes them fail instead). CI has
-no card data: fabtcg.com refuses GitHub's runners (403), so the real-data tests run only locally (owner, 2026-11-17).
+no card data: fabtcg.com refuses GitHub's runners (403), so the real-data tests run only locally (owner decision).
 
 The same run builds legality: it reads Legend Story Studios' card legality policy and special use promos pages on
 fabtcg.com (with a browser User-Agent: the site refuses plain clients) and the vault's products list (release dates:
@@ -35,7 +35,7 @@ all of about 68 pages at first, then only changes, cached in `data/cards/product
 `SHA256SUMS`). `cards/legality.py` applies the rules: CC is every card except young heroes, Living Legend heroes and
 their signature weapons and special use promos; SAGE needs a common, rare, basic or token printing and young heroes;
 LL all but young heroes and promos; bans and benched heroes make cards "legal but banned"; LL also restricts (1 copy).
-Code exceptions (#94): Pit-Fighter, Adjudicator and Merchant heroes and some promos are legal nowhere. Unreleased
+Code exceptions (owner decision): Pit-Fighter, Adjudicator and Merchant heroes and some promos are legal nowhere. Unreleased
 cards are legal; deck validation warns about them until their release date (`validate_deck(..., today=...)`). Any
 failure (a site down, a page section missing, a listed name that matches no card) fails the fetch and keeps the data
 already on disk. A local `data/legality_overrides.toml` wins over the built legality. Details: `docs/card_data.md`.
@@ -89,12 +89,12 @@ itself under an installed Python outside uv's folder and stops with a message if
 
 ## Matchup sheets (`pdf/`)
 
-`pdf.sheet.build_sheets(results, fmt=, deck_default=, cards=, stat_tags=(), names=None)` turns `engine.deck_resolution`
+`pdf.sheet.build_sheets(results, deck_default=, cards=, stat_tags=(), names=None)` turns `engine.deck_resolution`
 results (`resolve_deck` of `load_inputs`) into one `MatchupSheet` per printed matchup, sorted by its printed `hero`
 (`names`, a `domain.hero_names.HeroNamer`, labels it; without one the full name). `stat_tags` (`load_stat_tags`) fills
 `MatchupSheet.stats` with one `TagStat` per tag: match-deck copies and percent, or for arcane barrier and spellvoid the
-equipped loadout's total (`domain.loadout_totals.loadout_total`). Matchups against a hero not legal or banned in
-`fmt`, or gone from the card data, get no sheet; `left_out(results, fmt=, cards=)` lists them as `LeftOut(hero, reason)`.
+equipped loadout's total (`domain.loadout_totals.loadout_total`). Every matchup prints except an archived one; a hero
+not legal, banned or gone from the card data prints with its Error.
 Equipment lines follow `domain.loadout_order.loadout_order`, the one sort key for listing equipment and weapons.
 `pdf.settings.PdfSettings.defaults()` gives the default settings (page size, columns, margins, font sizes, fields, pitch
 display, marker, footer). `PdfSettings.layout_json()` is the saved form of a layout (all but pitch display and marker);

@@ -16,7 +16,8 @@ plugin (public `twzoom/claude-mods`: issues and changes to them go there).
 
 - **Python changes:** while coding run `py-check`; once per issue, before the push, the full suite with card data
   (`docs/testing.md`). Never `--no-verify`; no `# noqa` or `# pyrefly: ignore` unless the owner prescribes it. New
-  behavior gets tests, bug fixes regression tests. Keep docs and `CLAUDE.md` under 75 lines.
+  behavior gets tests, bug fixes regression tests. Keep docs and `CLAUDE.md` under 75 lines
+  (except `docs/README.md`, `docs/spec.md`, `docs/card_data.md` and `docs/fabrary.md`).
 - **uv only:** the plugin's `enforce_uv` hook blocks any shell segment starting with pip, python, pytest, ruff, pyrefly
   or prek, even in quotes or heredocs: write such a commit message to a file and use `git commit -F <file>`. Its
   `ruff_after_edit` hook neither fixes nor reports F401, F821 and F841; `py-check` and prek still fail on them. Its

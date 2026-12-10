@@ -5,7 +5,7 @@ Fabrary's matchup names are free text ("Betsy", "Aggro", "Cindra First",
 nickname or short name of exactly one of the given heroes (the format's legal
 heroes), else with one of their classes or talents, and the rest reads as a
 plan as written: nothing, a turn-order word or a custom variant's name
-(``map_matchup_names``); every other name is asked (owner decisions). Names
+(``map_matchup_names``); every other name stays unmapped (owner decisions). Names
 are compared with ``cards.names.loose_name``. Questions and answers are keyed
 by the matchup's index in the PDF; names are only labels.
 
@@ -68,11 +68,11 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class HeroMapping:
-    """Matchup names split into mapped and asked ones, by input index.
+    """Matchup names split into mapped and unmapped ones, by input index.
 
     ``mapped`` holds ``(index, plan)`` pairs (a plan's hero may be a class or
-    talent target key), ``unmapped`` the indexes of the names the user has to
-    pick heroes for (or skip); both in input order. ``shared`` holds
+    talent target key), ``unmapped`` the indexes of the names that import
+    without a hero; both in input order. ``shared`` holds
     ``(index, plan)`` for the unmapped names that reach a plan another name
     reaches too, so a picker can preselect it.
     """

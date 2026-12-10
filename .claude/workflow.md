@@ -43,8 +43,8 @@ and `domain/icon_art/`. A change to what is printed is a visible change.
   run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db`, never `pr-flow review`), fill it
   like the App check, export with them and read that PDF; stop the app afterwards. For `checked`, the sha is the
   worktree HEAD the PDF was rendered at.
-- Browser not installed: relabel and report `uv run python scripts/ui_screenshots.py install`; don't download it
-  yourself.
+- Browser not installed: relabel the issue (`pr-flow relabel <n>`) and report
+  `uv run python scripts/ui_screenshots.py install`; don't download it yourself.
 
 ## Stacked PR
 

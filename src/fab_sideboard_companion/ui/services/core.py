@@ -23,10 +23,11 @@ from fab_sideboard_companion.cards.legality import LegalityError
 from fab_sideboard_companion.cards.overrides import load_default_overrides
 from fab_sideboard_companion.changes import (
     card_update,
+    matchup_inbox,
 )
 from fab_sideboard_companion.domain.hero_names import canonical_hero
 from fab_sideboard_companion.pdf.settings import load_layout
-from fab_sideboard_companion.store import repo, throwaway_db
+from fab_sideboard_companion.store import fabrary_inbox, repo, throwaway_db
 from fab_sideboard_companion.store.db import (
     get_engine,
     get_session,
@@ -246,6 +247,20 @@ def apply_card_data() -> None:
         card_update.apply_card_data(
             session, cards, load_old=load_old_card_data, today=today()
         )
+        session.commit()
+
+
+def release_waiting() -> None:
+    """Import the Fabrary matchups waiting for release (``matchup_inbox``).
+
+    Every run calls it: a cheap no-op without stored matchups. A deck that
+    can't release them yet (pending review, open loadout pick, other card
+    data) keeps them; nothing is shown (they appear on the deck's page).
+    """
+    cards = _cards()
+    with _session() as session:
+        for deck_id in fabrary_inbox.waiting_deck_ids(session):
+            matchup_inbox.release_held(session, cards, repo.get_deck(session, deck_id))
         session.commit()
 
 

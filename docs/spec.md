@@ -283,35 +283,22 @@ this page shows.
   loadout, derived like the default loadout, and only differences from the default loadout become lines, and only as
   swaps (an item that has no partner to swap with is left out, with a warning on the matchup). Where
   the pool holds several items for one slot, the item the matchup added is worn first; otherwise the default loadout's
-  choice if it is still in the pool; if that still leaves a choice, you are asked once per matchup. A zone is left empty
-  only when no pool item fits it; a rule never empties or fills a slot.
-* **Automatic and waiting.** A matchup whose name maps to a plan (and has no open equipment question) is created
-  at once. Every other one (an unclear name, several candidates, a name two names reach, an equipment question, or a
-  matchup that can't be read) is stored with the deck and listed in **Needs your input** at the top of the Matchups
-  tab, where each entry is created (pick heroes or a class or tag target and the plan, answer the equipment
-  question) or skipped on its own. Entries survive leaving the page and restarting, and are never created
-  automatically later, even when their name would now map to a plan; a plan the deck already has disables Create
-  for it. A newer PDF's matchup of the same name replaces the entry's data; an entry stays when a later PDF lacks its
-  name. A matchup that can't be read (a card gone from the card data, a line that is neither a deck card nor
-  equipment) offers Skip only. The result says what was imported, skipped and left waiting.
+  choice if it is still in the pool. If that still leaves several, nothing is asked: an item the matchup adds comes
+  before one it keeps, then the first by name, then pitch, with a warning on the matchup (owner decision). A zone is
+  left empty only when no pool item fits it; a rule never empties or fills a slot.
+* **Every matchup imports at once (owner decision).** A matchup whose name maps to a plan is created for it. Every
+  other one (an unclear name, several heroes, a later name reaching a plan an earlier name of the PDF took) is created
+  **without a hero**, under its Fabrary name: no general rule applies to it, even when the name reads like a class or
+  tag; it holds only its own rule, so it prints what Fabrary had. The same name twice gets " (2)" on the second; a blank
+  name is "Unnamed matchup". A hero, class or tag is picked for it later (see Matchup lifecycle). The result says what
+  was imported and skipped.
 * Fabrary matchup names are free text: a hero, a class, an archetype ("Aggro", "Fatigue") or a custom name. A name that
   starts with the full name, nickname or short name (moniker, or first word: "Zyggy") of exactly one hero legal in the
-  format, or with a class or talent, is created at once, the rest picking the plan: nothing (or "matchup") the plain
-  matchup, a turn-order word ("first", "2nd", "going 1st", "go second", ...) Going first or second, any other words a
-  custom variant named by them ("Mario: Anthony" is the variant "Anthony" against Arakni, Marionette). Anything else
-  waits for you: pick one or more heroes and a plan for it (each hero gets that plan with the same rules), or skip it.
-  That includes tags and archetypes, names reaching one plan twice, and a rest that can't be a variant name as written
-  (too long, or starting or ending with an apostrophe, "?" or "!"). A name starting with a short name several legal heroes share ("Viserai: Peter")
-  waits with nothing preselected, the plan prefilled, and the page naming the candidates. A name starting with several
-  heroes (full or short names joined by "and", "&", ",", "/" or "+", e.g. "Fai and Cindra, Draconic") preselects them
-  all, and the
-  words left over are one custom variant each of them gets. A hero is left out, and named on the page with the reason,
-  when its short name is shared by several legal heroes, it isn't legal in the format, or the deck or a directly mapped
-  name already fills its suggested plan; two entries may preselect the same plan, which is warned about; the first created
-  takes it and Create is disabled for the other. The plan is prefilled from the rest of the
-  name ("first", "2nd", "going first" and the like give the built-in plans, other words a custom variant) and can be
-  changed; two names can't take one plan. Picking Custom always prefills its name: the words after the hero (or list,
-  or class, talent or tag), else the whole matchup name cut to 40 characters, empty only when that can't name a variant.
+  format, or with a class or talent, maps to a plan, the rest picking it: nothing (or "matchup") the plain matchup, a
+  turn-order word ("first", "2nd", "going 1st", "go second", ...) Going first or second, any other words a custom
+  variant named by them ("Mario: Anthony" is the variant "Anthony" against Arakni, Marionette). Anything else (tags and
+  archetypes, a short name several legal heroes share, a list of heroes, a rest that can't be a variant name as
+  written) has no hero yet.
 * Notes go into the matchup's notes.
 * Turn order comes from Fabrary: "Go first" and "Go second" set the matchup's turn order; "No preference" leaves it
   unset, so the opponent's turn-order tag or the deck default applies. Going first and going second plans don't take
@@ -321,9 +308,9 @@ this page shows.
   the deck (a card no longer in the decklist, more copies cut than main has, more added than the sideboard has) is
   imported as far as possible: those lines are left out or reduced, and the matchup carries a Warning for each, to
   review and acknowledge.
-* Each imported matchup remembers the Fabrary name it came from. A later import skips every Fabrary
-  matchup whose name a stored matchup came from (also names you resolved by hand), every name you skipped (for
-  good: there is no undo) and every name that maps to a plan the deck already has; it never overwrites a matchup.
+* Each imported matchup remembers the Fabrary name it came from, also after its hero is picked. A later import skips
+  every Fabrary matchup whose name a stored matchup came from, every name skipped in older versions (for good) and
+  every name that maps to a plan the deck already has; it never overwrites or duplicates a matchup.
   A matchup you deleted after its import returns with the next sync whose PDF has its name.
 * Rule suggestions run after the import, so repeated patterns can become general rules. When there are any, the deck
   page says so and offers to review them; imported plans stay as hero rules until you apply one.

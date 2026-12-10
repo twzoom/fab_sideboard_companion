@@ -19,6 +19,7 @@ from fab_sideboard_companion.domain.icons import icon_for
 from fab_sideboard_companion.domain.loadout import Loadout
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.tags import CORE, GO_FIRST, DeckTags
+from fab_sideboard_companion.domain.targets import name_target
 from fab_sideboard_companion.engine.config import Configuration
 from fab_sideboard_companion.engine.deck_resolution import MatchupResult
 from fab_sideboard_companion.engine.matchup import ResolvedMatchup
@@ -473,3 +474,16 @@ def test_target_sheets_mix_by_title_with_a_marker(*, with_namer: bool) -> None:
         ("Wizard — Going first", "class"),
     ]
     assert left_out(results, fmt=Format.CC, cards=db) == ()
+
+
+def test_matchup_without_a_hero_prints() -> None:
+    """Under its Fabrary name, with no marker, like Fabrary's own print."""
+    nameless = Matchup(hero=CardKey(name_target("Fatigue: slow").name))
+    (sheet,) = build_sheets(
+        [result(nameless)],
+        fmt=Format.CC,
+        deck_default=TurnOrder.FIRST,
+        cards=CardDatabase({}),
+    )
+    assert (sheet.hero, sheet.marker) == ("Fatigue: slow", "")
+    assert left_out([result(nameless)], fmt=Format.CC, cards=CardDatabase({})) == ()

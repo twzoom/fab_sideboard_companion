@@ -7,7 +7,9 @@ import pytest
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import TurnOrder
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import Side
+from fab_sideboard_companion.domain.targets import name_target
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
 from fab_sideboard_companion.ui import (
@@ -594,3 +596,25 @@ def test_open_matchup_of_a_gone_hero(
     tab = services.matchups_tab(deck_id)
     assert tab is not None
     assert tab.rows == ()
+
+
+def test_matchup_without_a_hero_opens(clean_app: None, clean_db: CardDatabase) -> None:
+    """An imported matchup with an unclear name lists and opens like any other."""
+    deck_id = saved_clean_deck(clean_db)
+    key = CardKey(name_target("Fatigue: slow").name)
+    with get_session(get_engine(services.db_path())) as session:
+        deck = repo.get_deck(session, deck_id)
+        plans.create_matchup(
+            session, deck, Matchup(hero=key, fabrary_name="Fatigue: slow")
+        )
+        session.commit()
+    app = open_deck(deck_id)
+    app = click_key(app, f"mlist_open_{PlanKey(key)}")
+    assert not app.exception, app.exception
+    texts = [
+        *markdown_values(app),
+        *(t.value for t in app.title),
+        *(h.value for h in app.header),
+        *(s.value for s in app.subheader),
+    ]
+    assert any("Fatigue: slow" in text for text in texts), texts

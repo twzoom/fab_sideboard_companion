@@ -8,37 +8,26 @@ import pytest
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import MatchupStatus
 from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
-from fab_sideboard_companion.domain.rules import Side
 from fab_sideboard_companion.domain.tags import GO_FIRST
-from fab_sideboard_companion.ui import rule_views, services, state
+from fab_sideboard_companion.ui import services, state
 from tests.factories import SAMPLE_HERO, SPARE_HEAD, clean_decklist
 from tests.ui.app_helpers import (
-    BLOOD_YELLOW,
-    BRAVO,
     BRAVO_NAME,
     DORI_NAME,
     GRAVY_NAME,
-    SINK_RED,
-    SWAP,
     bring_in,
     click_key,
-    heroes_of,
-    inbox_screen,
     open_deck,
     pk,
     saved_clean_deck,
-    sideboard_deck,
     suggesting_deck,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from streamlit.testing.v1 import AppTest
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.engine.suggestions import Suggestion
-    from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
     from fab_sideboard_companion.ui import suggestion_views
 
 
@@ -120,34 +109,6 @@ def test_suggestion_needs_loadout_choice(
     app = click_key(open_deck(deck_id), f"sg_preview_{row}")
     assert any("Pick the default loadout" in i.value for i in app.info)
     assert "sg_apply" not in {b.key for b in app.main.button}
-
-
-@pytest.mark.parametrize("button", ["sg_offer_review", "sg_offer_dismiss"])
-def test_suggestions_offered_after_matchup_import(
-    sample_app: None,
-    monkeypatch: pytest.MonkeyPatch,
-    db: CardDatabase,
-    matchup_block: Callable[..., FabraryMatchup],
-    button: str,
-) -> None:
-    deck_id = sideboard_deck(db)
-    services.create_matchup(deck_id, DORI_NAME)
-    lines = (
-        rule_views.LineDraft(10, Side.REMOVE, key=BLOOD_YELLOW),
-        rule_views.LineDraft(20, Side.ADD, key=SINK_RED),
-    )
-    draft = rule_views.RuleDraft(lines=lines, next_uid=30)
-    assert services.save_rule(deck_id, draft, None, plan=pk(DORI_NAME)) == ()
-    services.add_opponent_tag(deck_id, "aggro", [BRAVO_NAME, DORI_NAME])
-    assert services.suggestions(deck_id) == ()  # one matchup is no pattern
-    app = inbox_screen(deck_id, matchup_block("Wide", *SWAP))
-    heroes_of(app, "Wide").select(BRAVO).run()
-    app = click_key(app, "mi_create_Wide")
-    assert any("found in your matchups" in m.value for m in app.markdown)
-    app = click_key(app, button)
-    assert not any("found in your matchups" in m.value for m in app.markdown)
-    opened = next(e for e in app.expander if e.label.startswith("Suggestions"))
-    assert opened.proto.expanded is (button == "sg_offer_review")
 
 
 def matchup_flags(app: AppTest) -> list[str]:

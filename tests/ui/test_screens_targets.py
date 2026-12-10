@@ -17,17 +17,11 @@ from tests.ui.app_helpers import (
     BRAVO,
     BRAVO_NAME,
     FIRST_BRAVO,
-    GRAVY,
-    SWAP,
     TALISHAR,
     add_rule_line,
-    by_key,
     click_key,
     edit_new_deck,
     has_key,
-    heroes_of,
-    inbox_screen,
-    matchup_names,
     open_deck,
     press,
     rule_select,
@@ -40,7 +34,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
 
 
 # --- Class and tag matchups -----------------------------------------------------
@@ -67,62 +60,6 @@ def test_new_target_matchup_dialog(
     app = click_key(open_deck(deck_id), "mlist_target")
     assert "Wall (tag)" not in app.selectbox(key="tgt_target").options
     assert "Covered (1)" in [e.label for e in app.expander]
-
-
-def test_import_preselects_a_tag_target(
-    sample_app: None,
-    monkeypatch: pytest.MonkeyPatch,
-    db: CardDatabase,
-    matchup_block: Callable[..., FabraryMatchup],
-) -> None:
-    deck_id = sideboard_deck(db)
-    app = inbox_screen(deck_id, matchup_block("Aggro???", *SWAP))
-    (target,) = (s for s in app.selectbox if str(s.key).startswith("mi_target_"))
-    assert str(target.value) == "Aggro (tag)"
-    assert "Aggro (new tag)" in target.options
-    assert not [m for m in app.multiselect if str(m.key).startswith("mi_")]
-    app = click_key(app, "mi_create_Aggro???")
-    assert matchup_names(deck_id) == ["Aggro???"]
-    view = services.tags_view(deck_id)
-    assert view is not None
-    assert "Aggro" in [t.tag for t in view.opponent.tags]
-
-
-def test_import_target_switched_to_heroes(
-    sample_app: None,
-    monkeypatch: pytest.MonkeyPatch,
-    db: CardDatabase,
-    matchup_block: Callable[..., FabraryMatchup],
-) -> None:
-    deck_id = sideboard_deck(db)
-    app = inbox_screen(deck_id, matchup_block("Aggro", *SWAP))
-    (use,) = (r for r in app.radio if str(r.key).startswith("mi_use_"))
-    use.set_value(state.USE_HEROES).run()
-    assert not app.exception, app.exception
-    assert heroes_of(app, "Aggro").value == []
-    assert by_key(app, "mi_create_Aggro").disabled
-
-
-def test_import_use_as_toggle_keeps_the_picks(
-    sample_app: None,
-    monkeypatch: pytest.MonkeyPatch,
-    db: CardDatabase,
-    matchup_block: Callable[..., FabraryMatchup],
-) -> None:
-    deck_id = sideboard_deck(db)
-    app = inbox_screen(deck_id, matchup_block("Aggro", *SWAP))
-    (use,) = (r for r in app.radio if str(r.key).startswith("mi_use_"))
-    use.set_value(state.USE_HEROES).run()
-    heroes_of(app, "Aggro").select(GRAVY).run()
-    picked = heroes_of(app, "Aggro").value
-    for _ in range(2):
-        (use,) = (r for r in app.radio if str(r.key).startswith("mi_use_"))
-        use.set_value(state.USE_TARGET).run()
-        (target,) = (s for s in app.selectbox if str(s.key).startswith("mi_target_"))
-        assert str(target.value) == "Aggro (tag)"
-        (use,) = (r for r in app.radio if str(r.key).startswith("mi_use_"))
-        use.set_value(state.USE_HEROES).run()
-        assert heroes_of(app, "Aggro").value == picked
 
 
 @pytest.mark.parametrize(

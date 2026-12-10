@@ -22,18 +22,11 @@ from fab_sideboard_companion.ui.models import (
 from fab_sideboard_companion.ui.services import core
 from fab_sideboard_companion.ui.services.core import _cards, _session
 from fab_sideboard_companion.ui.services.decks import option_label
-lazy from fab_sideboard_companion.domain.cards import CardKey
 lazy from fab_sideboard_companion.domain.decklist import DeckList
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
 
-    from fab_sideboard_companion.changes.matchup_import import (
-        HeroAnswer,
-        MatchupImportResult,
-        StagedMatchupImport,
-    )
-    from fab_sideboard_companion.changes.matchup_inbox import EntryAnswer, Inbox
     from fab_sideboard_companion.changes.sync_stage import StagedChange, StagedSync
     from fab_sideboard_companion.changes.sync_target import (
         DeckChoice,
@@ -48,7 +41,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.ui.import_box import ImportItem
     from fab_sideboard_companion.ui.models import (
         DroppedFile,
-        MatchupImportView,
         ParsedSummary,
     )
 
@@ -224,58 +216,6 @@ def deck_name(deck_id: int) -> str:
     """
     with _session() as session:
         return repo.get_deck(session, deck_id).name
-
-
-def fabrary_entries(deck_id: int) -> Inbox:
-    """Return the deck's Fabrary matchup entries (``inbox_stage``).
-
-    Raises:
-        DeckNotFoundError: no such deck.
-
-    """
-    with _session() as session:
-        deck = repo.get_deck(session, deck_id)
-        return matchup_inbox.inbox_stage(session, _cards(), deck)
-
-
-def fabrary_entries_view(
-    deck_id: int,
-    staged: StagedMatchupImport,
-    answers: Mapping[int, HeroAnswer],
-    loadout_picks: Mapping[int, Mapping[str, CardKey]],
-) -> MatchupImportView:
-    """Return what the entries show and whether each can be created.
-
-    Raises:
-        DeckNotFoundError: the deck was deleted.
-
-    """
-    with _session() as session:
-        hero = repo.get_deck(session, deck_id).hero_key
-    return views.matchup_import_view(staged, answers, loadout_picks, _cards(), hero)
-
-
-def resolve_entry(
-    staged: StagedMatchupImport, answer: EntryAnswer
-) -> MatchupImportResult:
-    """Create the matchups of one entry, then commit (``resolve_entry``).
-
-    Raises:
-        MatchupImportError: an answer the service refuses.
-
-    """
-    with _session() as session:
-        result = matchup_inbox.resolve_entry(session, _cards(), staged, answer)
-        session.commit()
-    return result
-
-
-def skip_entry(deck_id: int, name: str) -> None:
-    """Skip an entry for good, then commit (``skip_entry``)."""
-    with _session() as session:
-        deck = repo.get_deck(session, deck_id)
-        matchup_inbox.skip_entry(session, deck, name)
-        session.commit()
 
 
 def deck_format(deck_id: int) -> Format:

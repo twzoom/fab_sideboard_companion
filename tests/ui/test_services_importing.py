@@ -6,17 +6,14 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fab_sideboard_companion.changes import matchup_inbox
-from fab_sideboard_companion.changes.matchup_import import (
-    HeroAnswer,
-)
-from fab_sideboard_companion.changes.matchup_inbox import EntryAnswer
 from fab_sideboard_companion.changes.sync_stage import FormatNeededError, StaleSyncError
 from fab_sideboard_companion.changes.sync_target import NEW_DECK, DeckChoice, SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, Pitch
 from fab_sideboard_companion.importers import ImportFailedError, InputKind
-from fab_sideboard_companion.store import plans, repo
+from fab_sideboard_companion.store import fabrary_inbox, pending, plans, repo
 from fab_sideboard_companion.store.db import get_session
+from fab_sideboard_companion.store.fabrary_inbox import StoredEntry
 from fab_sideboard_companion.ui import services
 from fab_sideboard_companion.ui.import_box import ImportItem
 from fab_sideboard_companion.ui.models import DroppedFile
@@ -222,7 +219,7 @@ def test_dropped_pdf_with_name_images_parses(
 # --- Matchup import -------------------------------------------------------------
 
 
-def test_matchup_entries_through_the_services(
+def test_every_matchup_imports_through_the_services(
     library: services.core.Library,
     matchup_deck: int,
     matchup_block: Callable[..., FabraryMatchup],
@@ -241,38 +238,35 @@ def test_matchup_entries_through_the_services(
         result = matchup_inbox.release_held(session, library.cards, deck)
         session.commit()
     assert result is not None
-    assert [plan.hero.name for plan in result.created] == ["Bravo, Star of the Show"]
-    assert result.waiting == ("Aggro",)
-    box = services.fabrary_entries(matchup_deck)
-    assert box.count == 1
-    assert box.staged is not None
-    view = services.fabrary_entries_view(
-        matchup_deck, box.staged, {0: HeroAnswer()}, {}
-    )
-    assert not view.warnings
-    gravy = CardKey("Gravy Bones, Shipwrecked Looter")
-    answer = EntryAnswer("Aggro", HeroAnswer((gravy,)), {})
-    created = services.resolve_entry(box.staged, answer)
-    assert [plan.hero for plan in created.created] == [gravy]
-    assert services.fabrary_entries(matchup_deck).count == 0
-    with get_session(library.engine) as session:
-        deck = repo.get_deck(session, matchup_deck)
-        found = sorted(m.fabrary_name or "" for m in plans.list_matchups(session, deck))
-    assert found == ["Aggro", "Bravo"]
+    assert [str(plan.hero) for plan in result.created] == [
+        "Bravo, Star of the Show",
+        "Aggro",
+    ]
 
 
-def test_skipping_an_entry_through_the_services(
+def test_release_waiting(
     library: services.core.Library,
     matchup_deck: int,
     matchup_block: Callable[..., FabraryMatchup],
 ) -> None:
+    """Rows of the old inbox import at app start; a pending review holds them."""
     with get_session(library.engine) as session:
         deck = repo.get_deck(session, matchup_deck)
-        matchup_inbox.hold(session, deck, [matchup_block("Aggro")])
-        matchup_inbox.release_held(session, library.cards, deck)
+        entry = StoredEntry("Aggro", matchup_block("Aggro").model_dump_json())
+        fabrary_inbox.put(session, deck, entry)
+        pending.save_pending(session, deck, "{}")
         session.commit()
-    services.skip_entry(matchup_deck, "Aggro")
-    assert services.fabrary_entries(matchup_deck).count == 0
+    services.release_waiting()
+    with get_session(library.engine) as session:
+        deck = repo.get_deck(session, matchup_deck)
+        assert plans.list_matchups(session, deck) == []
+        pending.delete_pending(session, deck)
+        session.commit()
+    services.release_waiting()
+    with get_session(library.engine) as session:
+        deck = repo.get_deck(session, matchup_deck)
+        assert [m.fabrary_name for m in plans.list_matchups(session, deck)] == ["Aggro"]
+        assert fabrary_inbox.list_entries(session, deck) == []
 
 
 def test_matchup_import_of_a_deleted_deck(library: services.core.Library) -> None:

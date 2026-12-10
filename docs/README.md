@@ -159,16 +159,12 @@ A card data update archives and restores matchups, and suggests new heroes, in `
 (`sync_archive`, `suggest_new_heroes`, `create_matchups`, `create_variant`); the hints live in `matchupnoticerow` (`plans.add_notices`).
 
 The Fabrary matchup import goes through `changes.matchup_inbox`: `hold(session, deck, matchups)` keeps a PDF's
-resolved matchups (`matchup_import.pdf_matchups`) until `release_held` may import them (no pending review, no open
-loadout pick); it creates every matchup whose name maps to a plan and stores the rest as entries
-(`store/fabrary_inbox.py`, migration `0018`) and returns an `AutoImportResult`. `inbox_stage` stages the entries for
-the Matchups tab, `resolve_entry(session, cards, staged, EntryAnswer)` creates one and `skip_entry` skips it for good.
-The stage itself is `changes.matchup_import.stage_matchups` (`hero_questions` with `HeroAnswer`s, `loadout_questions`,
-`skipped`, `failed`; keyed by index) and `confirm_matchup_import(session, cards, staged, hero_answers=...,
-loadout_answers=...)` writes matchups and rules in the caller's transaction; errors are `MatchupImportError`
-(`.problems`), a moved deck or card data `StaleMatchupImportError`. Lines that no longer fit the deck import as far
-as possible with warnings (`Matchup.import_warnings`, shown as WARNING flags); every imported matchup keeps its
-Fabrary name (`Matchup.fabrary_name`).
+resolved matchups (`matchup_import.pdf_matchups`) in `store/fabrary_inbox.py` until `release_held` may import them
+(no pending review, no open loadout pick; `services.release_waiting` also runs it at app start) and returns an
+`AutoImportResult`. `changes.matchup_import.import_matchups(session, cards, deck, matchups)` writes every matchup and
+its rule in the caller's transaction: a name with no single plan gets a name target (`domain.targets.name_target`,
+no hero yet). Errors are `MatchupImportError` (`.problems`). Lines that don't fit import as far as possible with
+warnings (`Matchup.import_warnings`); every imported matchup keeps its Fabrary name (`Matchup.fabrary_name`).
 
 ## Rules engine (`engine/`)
 

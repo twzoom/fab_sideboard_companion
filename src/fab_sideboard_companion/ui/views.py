@@ -13,9 +13,8 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
-from fab_sideboard_companion.changes.matchup_import import LeftOut
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
-from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, PlanKind
+from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse
 from fab_sideboard_companion.domain.icons import VIEW_BOX
 from fab_sideboard_companion.domain.loadout import (
     HANDS_SUBJECT,
@@ -32,7 +31,6 @@ from fab_sideboard_companion.domain.loadout import (
     sorted_zones,
     validate,
 )
-from fab_sideboard_companion.domain.matchup import PlanKey, variant_name_problem
 from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.formats.validate import card_pool_flags
 from fab_sideboard_companion.importers.fabrary.deck import hero_formats
@@ -40,14 +38,12 @@ from fab_sideboard_companion.ui.icons import HANDS, ICONS, icon_for
 from fab_sideboard_companion.ui.models import (
     PAIRS,
     ConflictView,
-    EquipmentPick,
     EquipmentView,
     ImportNotes,
     ItemChip,
     LoadoutAnswer,
     LoadoutLine,
     LoadoutPick,
-    MatchupImportView,
     MatchupLine,
     Metric,
     ParsedSummary,
@@ -64,20 +60,12 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.changes.diff import DecklistDiff
-    from fab_sideboard_companion.changes.matchup_import import (
-        HeroAnswer,
-        HeroQuestion,
-        StagedMatchupImport,
-    )
     from fab_sideboard_companion.changes.matchup_inbox import AutoImportResult
     from fab_sideboard_companion.changes.sync_stage import StagedSync
     from fab_sideboard_companion.changes.sync_target import TargetOption
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
     from fab_sideboard_companion.importers import ParsedExports
-    from fab_sideboard_companion.importers.fabrary.matchups import (
-        LoadoutQuestion,
-    )
     from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
     from fab_sideboard_companion.ui.models import Counts
 
@@ -847,13 +835,6 @@ def option_label(
 
 # --- Matchup import -------------------------------------------------------------
 
-_TWICE = 2
-
-
-def counted(count: int, word: str) -> str:
-    """Return "1 matchup" / "2 matchups"."""
-    return f"{count} {word}{'' if count == 1 else 's'}"
-
 
 def _cards_text(deck_size: int, *, fat: bool) -> str:
     return f"{deck_size}{' (fat deck)' if fat else ''}"
@@ -871,184 +852,6 @@ def matchup_line(matchup: FabraryMatchup, fmt: Format) -> MatchupLine:
     )
 
 
-def _picked_plans(
-    answers: Mapping[int, HeroAnswer],
-) -> list[tuple[int, PlanKey]]:
-    """Return the plans the answers fill, with the question's index.
-
-    An answer without a valid custom name fills none.
-    """
-    found = []
-    for index, answer in answers.items():
-        custom = answer.name if answer.kind is PlanKind.CUSTOM else ""
-        if answer.kind is PlanKind.CUSTOM and variant_name_problem(custom):
-            continue
-        found.extend(
-            (index, PlanKey(hero, answer.kind, custom))
-            for hero in dict.fromkeys(answer.heroes)
-        )
-    return found
-
-
-def duplicate_picks(
-    staged: StagedMatchupImport, answers: Mapping[int, HeroAnswer]
-) -> dict[int, str]:
-    """Return the warning for each hero question whose plan is picked twice.
-
-    Ready matchups count too: picking a Ready hero's plain matchup is a
-    duplicate. Custom names are compared ignoring case.
-    """
-    ready = [(item.index, item.plan) for item in staged.ready]
-    uses: dict[tuple[CardKey, PlanKind, str], list[int]] = {}
-    named: dict[tuple[CardKey, PlanKind, str], PlanKey] = {}
-    for index, plan in (*ready, *_picked_plans(answers)):
-        uses.setdefault(plan.slot, []).append(index)
-        named.setdefault(plan.slot, plan)
-    warnings: dict[int, list[str]] = {}
-    for slot, indexes in uses.items():
-        if len(indexes) < _TWICE:
-            continue
-        message = f"{named[slot]} is picked for {len(indexes)} names: keep it on one."
-        for index in indexes:
-            if index in answers:
-                warnings.setdefault(index, []).append(message)
-    return {index: " ".join(found) for index, found in sorted(warnings.items())}
-
-
-def taken_picks(
-    staged: StagedMatchupImport, answers: Mapping[int, HeroAnswer]
-) -> dict[int, str]:
-    """Return the warning for each hero question picking a plan the deck has."""
-    taken = {plan.slot for plan in staged.taken}
-    warnings: dict[int, list[str]] = {}
-    for index, plan in _picked_plans(answers):
-        if plan.slot in taken:
-            message = f"{plan} already exists: pick another plan."
-            warnings.setdefault(index, []).append(message)
-    return {index: " ".join(found) for index, found in sorted(warnings.items())}
-
-
-def name_problems(answers: Mapping[int, HeroAnswer]) -> dict[int, str]:
-    """Return what is wrong with the custom name of each answer that needs one."""
-    found = {}
-    for index, answer in sorted(answers.items()):
-        if answer.heroes and answer.kind is PlanKind.CUSTOM:
-            problem = variant_name_problem(answer.name)
-            if problem is not None:
-                found[index] = problem
-    return found
-
-
-def equipment_pick(
-    index: int,
-    question: LoadoutQuestion,
-    picks: Mapping[str, CardKey],
-    cards: CardDatabase,
-    hero: CardKey,
-) -> EquipmentPick:
-    """Return the whole pool loadout of a loadout answer, or why it doesn't fit.
-
-    The answer is the question's fixed items plus one pick per conflict; it is
-    complete once every conflict has a pick.
-    """
-    if any(conflict.subject not in picks for conflict in question.conflicts):
-        return EquipmentPick(index)
-    # Fixed items plus one copy of each picked card (a sum: a pick that is also
-    # fixed counts twice, so the fit check sees both copies).
-    choice = Counter(question.fixed) + Counter(set(picks.values()))
-    problems = choice_conflicts(choice, cards, hero)
-    if problems:
-        reason = "; ".join(
-            flag.message for conflict in problems for flag in conflict.flags
-        )
-        return EquipmentPick(index, problem=f"These picks don't fit: {reason}")
-    return EquipmentPick(index, choice=dict(choice))
-
-
-def matchup_import_view(
-    staged: StagedMatchupImport,
-    answers: Mapping[int, HeroAnswer],
-    loadout_picks: Mapping[int, Mapping[str, CardKey]],
-    cards: CardDatabase,
-    hero: CardKey,
-) -> MatchupImportView:
-    """Return the import screen's state: caption, Ready rows, warnings, Import.
-
-    Import waits for the equipment picks of matchups that will be imported
-    (Ready ones, or with a hero picked), a valid name for every custom plan, and
-    for no plan picked twice or already there.
-    """
-    questions = {item.index: item.question for item in staged.loadout_questions}
-    wanted = {item.index for item in staged.ready}
-    wanted |= {index for index, answer in answers.items() if answer.heroes}
-    picks = tuple(
-        equipment_pick(
-            index, questions[index], loadout_picks.get(index, {}), cards, hero
-        )
-        for index in sorted(questions)
-    )
-    found = (
-        (duplicate_picks(staged, answers), "A plan is picked for more than one name."),
-        (taken_picks(staged, answers), "A picked plan already exists."),
-        (name_problems(answers), "A custom plan needs a valid name."),
-    )
-    warnings: dict[int, str] = {}
-    blockers: list[str] = []
-    for problems, blocker in found:
-        if problems:
-            blockers.append(blocker)
-        for index, message in problems.items():
-            warnings[index] = f"{warnings.get(index, '')} {message}".strip()
-    for pick in picks:
-        if pick.index in wanted and pick.choice is None:
-            name = staged.matchups[pick.index].name
-            blockers.append(pick.problem or f"Pick the equipment for {name}.")
-    count = len(staged.ready) + sum(len(set(a.heroes)) for a in answers.values())
-    parts = [f"{len(staged.ready)} ready"]
-    if staged.hero_questions:
-        parts.append(f"{len(staged.hero_questions)} need a hero or target")
-    if questions:
-        parts.append(f"{len(questions)} need equipment")
-    if staged.skipped:
-        parts.append(f"{len(staged.skipped)} skipped")
-    caption = f"{counted(len(staged.matchups), 'Fabrary matchup')}: " + " · ".join(
-        parts
-    )
-    return MatchupImportView(
-        caption=caption,
-        warnings=dict(sorted(warnings.items())),
-        picks=picks,
-        import_count=count,
-        blockers=tuple(blockers),
-        nothing_new=not staged.ready and not staged.hero_questions,
-    )
-
-
-_LEFT_OUT = {
-    LeftOut.SHARED: "several heroes have this name",
-    LeftOut.ILLEGAL: "not legal in this format",
-    LeftOut.TAKEN: "the deck already has this plan",
-    LeftOut.READY: "filled by the name “{}”",
-}
-
-
-def left_out_lines(question: HeroQuestion) -> tuple[str, ...]:
-    """Return one line per listed hero a question does not preselect, with why.
-
-    A shared short name also names the heroes that share it.
-    """
-    return tuple(
-        f"{item.name}: {_LEFT_OUT[item.why].format(item.filled_by)}"
-        + (f" ({_candidates(item.candidates)})" if item.candidates else "")
-        for item in question.left_out
-    )
-
-
-def _candidates(keys: Sequence[CardKey]) -> str:
-    """Return the heroes sharing a name, in order, joined by " · "."""
-    return " · ".join(key.name for key in keys)
-
-
 _LISTED = 5
 
 
@@ -1060,20 +863,16 @@ def _listed(names: Sequence[str]) -> str:
 
 def matchups_message(result: AutoImportResult) -> str:
     """Return what the automatic Fabrary matchup import did, as one plain paragraph."""
-    if not (result.created or result.skipped or result.waiting):
+    if not (result.created or result.skipped):
         return "Fabrary matchups: nothing new to import."
     text = (
         f"Fabrary matchups: {len(result.created)} imported, "
         f"{len(result.skipped)} skipped"
     )
-    if result.waiting:
-        text += f", {len(result.waiting)} need your input (Matchups tab)"
     text += "."
     if result.created:
         text += f" Imported: {_listed([str(plan) for plan in result.created])}."
     if result.skipped:
         skipped = [f"{item.name} ({item.why})" for item in result.skipped]
         text += f" Skipped: {_listed(skipped)}."
-    if result.waiting:
-        text += f" Needs your input: {_listed(result.waiting)}."
     return text

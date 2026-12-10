@@ -21,7 +21,6 @@ from fab_sideboard_companion.ui.models import ImportNotes, WornState
 from fab_sideboard_companion.ui.rule_views import EditorState
 
 if TYPE_CHECKING:
-    from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.engine.suggestion_plan import Preview
     from fab_sideboard_companion.engine.suggestions import Suggestion
     from fab_sideboard_companion.ui.card_update_views import FetchOutcome
@@ -131,10 +130,6 @@ OPEN_MATCHUP = "open_matchup"
 MATCHUP_PAGE_PREFIX = "mu_"
 """Prefix of the matchup page's widget keys (dropped with the page)."""
 MATCHUP_FILTER = "mlist_filter"
-_IMPORT_PICKS = ("heroes", "plan", "name", "use", "target")
-USE_HEROES = "heroes"
-USE_TARGET = "target"
-"""What the matchup import's "Use as" radio holds per asked name."""
 TARGET_DIALOG = "target_dialog"
 """Set while the "new class/tag matchup" dialog is open (Matchups tab)."""
 TARGET_WIDGET_PREFIX = "tgt_"
@@ -227,11 +222,6 @@ FORMAT_CHOICE = "format_choice"
 COPY_CHOICE = "copy_choice"
 """The id of the saved deck the new deck copies its plan from (kept for re-stages)."""
 
-INBOX_KEYS = "inbox_keys"
-"""The widget keys written per entry name: ``{name: {key}}``."""
-INBOX_PICKS = "inbox_picks"
-"""Equipment picks per Fabrary matchup entry: ``{name: {subject: CardKey}}``."""
-MATCHUP_WIDGET_PREFIX = "mi_"
 
 CHOICE_ANSWER = "choice_answer"
 """The target page's radio (new deck or sync)."""
@@ -487,13 +477,11 @@ def keep_import_widgets() -> None:
     """Keep the import flows' typed values while their page is not drawn.
 
     Streamlit forgets the state of a widget a run doesn't draw; writing a value
-    back keeps it. These are the target page's picks and the matchup import's hero
-    and plan picks, which are stored nowhere else.
+    back keeps it. These are the target page's picks, which are stored nowhere
+    else.
     """
-    picked = tuple(f"{MATCHUP_WIDGET_PREFIX}{name}_" for name in _IMPORT_PICKS)
-    kept = _CHOICE_WIDGETS
     for key in list(st.session_state):
-        if str(key) in kept or str(key).startswith(picked):
+        if str(key) in _CHOICE_WIDGETS:
             st.session_state[key] = st.session_state[key]
 
 
@@ -573,35 +561,6 @@ def review_suggestions() -> None:
     st.session_state.pop(SUGGESTION_OFFER, None)
     st.session_state[SUGGESTIONS_EXPANDED] = True
     st.session_state[DECK_TABS] = "Rules"
-
-
-def inbox_key(kind: str, name: str, *parts: object) -> str:
-    """Return the ``mi_`` widget key of a Fabrary matchup entry's widget.
-
-    The key is remembered under the entry's name, so ``drop_inbox_entry`` finds
-    its widgets without matching the free-text name inside other keys.
-    """
-    key = "_".join([f"{MATCHUP_WIDGET_PREFIX}{kind}", name, *map(str, parts)])
-    known = st.session_state.setdefault(INBOX_KEYS, {})
-    known.setdefault(name, set()).add(key)
-    return key
-
-
-def inbox_picks() -> dict[str, dict[str, CardKey]]:
-    """Return the equipment picks of the entries (editable)."""
-    picks = _typed(INBOX_PICKS, dict)
-    if picks is None:
-        picks = {}
-        put(INBOX_PICKS, picks)
-    return picks
-
-
-def drop_inbox_entry(name: str) -> None:
-    """Forget an entry's picks and widgets (it was resolved or skipped)."""
-    inbox_picks().pop(name, None)
-    known = st.session_state.get(INBOX_KEYS, {})
-    for key in known.pop(name, ()):
-        st.session_state.pop(key, None)
 
 
 def flash(kind: Flash, message: str) -> None:

@@ -7,22 +7,13 @@ errors and leaves the next screen and its message in the session state.
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-import streamlit as st
-
 from fab_sideboard_companion.changes import matchup_inbox
-from fab_sideboard_companion.changes.matchup_import import (
-    HeroAnswer,
-    MatchupImportError,
-)
-from fab_sideboard_companion.changes.matchup_inbox import EntryAnswer
 from fab_sideboard_companion.changes.sync_stage import (
     FormatNeededError,
     StaleSyncError,
     SyncError,
 )
 from fab_sideboard_companion.changes.sync_target import NEW_DECK, DeckChoice
-from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import PlanKind
 from fab_sideboard_companion.importers import ImportFailedError, ParsedExports
 from fab_sideboard_companion.ui import services, state, views
 from fab_sideboard_companion.ui.state import Flash, Page
@@ -30,10 +21,6 @@ from fab_sideboard_companion.ui.state import Flash, Page
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from fab_sideboard_companion.changes.matchup_import import (
-        HeroQuestion,
-        StagedMatchupImport,
-    )
     from fab_sideboard_companion.changes.sync_stage import StagedChange, StagedSync
     from fab_sideboard_companion.changes.sync_target import SyncTarget
     from fab_sideboard_companion.domain.enums import Format, PdfSplitMode
@@ -42,7 +29,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.ui.models import (
         Confirmed,
         LoadoutAnswer,
-        MatchupImportView,
     )
 
 
@@ -347,79 +333,3 @@ def cancel() -> None:
     state.drop_flow()
     state.drop_import_box()
     state.go(Page.HOME)
-
-
-# --- Fabrary matchup entries ----------------------------------------------------
-
-
-def _seed_entry(staged: StagedMatchupImport, question: HeroQuestion) -> None:
-    """Write an entry's preselection to the session once (never as a widget default)."""
-    key = state.inbox_key("heroes", question.name)
-    if key in st.session_state:
-        return
-    state.put(key, [hero for hero in question.preselected if hero in staged.offered])
-    state.put(state.inbox_key("plan", question.name), question.kind)
-    if question.target is not None:
-        state.put(state.inbox_key("use", question.name), state.USE_TARGET)
-        state.put(state.inbox_key("target", question.name), question.target)
-
-
-def seed_entries(staged: StagedMatchupImport) -> None:
-    """Preselect every entry of the stage that has no picks yet."""
-    for question in staged.hero_questions:
-        _seed_entry(staged, question)
-
-
-def entry_answer(question: HeroQuestion) -> HeroAnswer:
-    """Return the heroes (or target) and plan picked for an entry (none: not yet)."""
-    name = question.name
-    if state.get(state.inbox_key("use", name)) == state.USE_TARGET:
-        value = state.get(state.inbox_key("target", name))
-        heroes = (value,) if isinstance(value, CardKey) else ()
-    else:
-        value = state.get(state.inbox_key("heroes", name))
-        heroes = tuple(value) if isinstance(value, list) else ()
-    kind = state.get(state.inbox_key("plan", name))
-    kind = kind if isinstance(kind, PlanKind) else question.kind
-    custom = ""
-    if kind is PlanKind.CUSTOM:
-        typed = state.get(state.inbox_key("name", name))
-        custom = (question.name_guess if typed is None else str(typed)).strip()
-    return HeroAnswer(heroes, kind, custom)
-
-
-def pick_equipment(name: str, subject: str, key: CardKey) -> None:
-    """Answer one conflict of an entry's loadout question."""
-    state.inbox_picks().setdefault(name, {})[subject] = key
-
-
-def create_entry(
-    deck_id: int,
-    staged: StagedMatchupImport,
-    question: HeroQuestion,
-    view: MatchupImportView,
-) -> None:
-    """Create the matchups of one entry from its picks; stay on the Matchups tab."""
-    state.put(state.inbox_key("error", question.name), None)
-    loadout = {
-        pick.index: pick.choice
-        for pick in view.picks
-        if pick.index == question.index and pick.choice is not None
-    }
-    answer = EntryAnswer(question.name, entry_answer(question), loadout)
-    try:
-        result = services.resolve_entry(staged, answer)
-    except MatchupImportError as error:
-        state.put(state.inbox_key("error", question.name), "; ".join(error.problems))
-        return
-    state.drop_inbox_entry(question.name)
-    count = views.counted(len(result.created), "matchup")
-    state.flash(Flash.INFO, f"Created {count} from Fabrary matchup {question.name}.")
-    if result.created and services.suggestions(deck_id):
-        state.put(state.SUGGESTION_OFFER, deck_id)
-
-
-def skip_entry(deck_id: int, name: str) -> None:
-    """Skip an entry for good: its name never comes back."""
-    services.skip_entry(deck_id, name)
-    state.drop_inbox_entry(name)

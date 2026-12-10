@@ -354,38 +354,3 @@ class MatchupLine:
     cards: str
     changes: tuple[tuple[int, CardKey], ...]
     note: str
-
-
-@dataclass(frozen=True)
-class EquipmentPick:
-    """The answer state of one matchup's loadout question.
-
-    ``choice`` is the whole pool loadout (fixed items + one pick per conflict)
-    once every conflict is picked and it fits; ``problem`` says why it doesn't.
-    """
-
-    index: int
-    choice: dict[CardKey, int] | None = None
-    problem: str | None = None
-
-
-@dataclass(frozen=True)
-class MatchupImportView:
-    """What a Fabrary matchup entry shows and whether it can be created.
-
-    ``warnings`` maps a question's index to the warning under it (a plan picked
-    twice or already there, a bad custom name); ``blockers`` say why Import is
-    disabled.
-    """
-
-    caption: str
-    warnings: dict[int, str]
-    picks: tuple[EquipmentPick, ...]
-    import_count: int
-    blockers: tuple[str, ...]
-    nothing_new: bool
-
-    @property
-    def can_import(self) -> bool:
-        """Return whether "Import N matchups" is enabled."""
-        return not self.blockers and self.import_count > 0

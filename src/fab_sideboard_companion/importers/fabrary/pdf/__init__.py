@@ -21,7 +21,8 @@ circles after the name (1 red, 2 yellow, 3 blue) instead of writing
 
 The public names are this package's (``__all__``). Submodules: ``models`` (the
 data), ``reader`` (pdfplumber), ``sheet`` (the decklist), ``grid`` and
-``blocks`` (the matchup pages' lines and blocks), ``compare`` (against a card
+``blocks`` (the matchup pages' lines and blocks), ``notes`` (a note's
+wraps and line breaks), ``compare`` (against a card
 list txt), ``file_name`` (the deck name in the file name) and ``words`` (text
 lines and errors they share).
 """

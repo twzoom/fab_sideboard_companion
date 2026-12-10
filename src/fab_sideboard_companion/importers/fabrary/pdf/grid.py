@@ -52,10 +52,16 @@ _BODY_PHRASES = (
 
 
 class _Grid(NamedTuple):
-    """The matchup columns of the matchup pages: where each starts (x)."""
+    """The matchup columns of the matchup pages: where each starts (x).
+
+    ``count`` is the grid's number of columns (2 or 3), which may be more than
+    the starts found; ``page_width`` is the matchup pages' width.
+    """
 
     starts: tuple[float, ...]
     labels: tuple[str, ...]
+    count: int
+    page_width: float
 
     def column(self, x: float) -> int:
         """Return the column of a word, dot or image starting at ``x``."""
@@ -64,6 +70,23 @@ class _Grid(NamedTuple):
     def end(self, column: int) -> float:
         """Return where the next column starts (infinity for the last one)."""
         return self.starts[column + 1] if column + 1 < len(self.starts) else math.inf
+
+    def wrap_width(self) -> float:
+        """Return a column's width, where Fabrary wraps a note's lines.
+
+        Measured: 260.8 pt in the 2-column grid (10 pt text), 168.2 pt in the
+        3-column one (9 pt text); a printed line may reach up to 0.8 pt past it.
+        """
+        step = (self.page_width - 2 * self.starts[0] + _COLUMN_GUTTER) / self.count
+        return step - _COLUMN_GUTTER
+
+
+class MatchupColumn(NamedTuple):
+    """One matchup column's lines, page after page, with its start and wrap width (x, points)."""
+
+    lines: list[Line]
+    start: float
+    wrap_width: float
 
 
 _GRID_LABELS = {
@@ -171,7 +194,8 @@ def _grid(
         count = size
         earlier.append(f"x = {places} pt on page {page_number}")
     starts = starts or [0.0]
-    return _Grid(tuple(starts), _GRID_LABELS[count][: len(starts)])
+    width = pages[0][1].width
+    return _Grid(tuple(starts), _GRID_LABELS[count][: len(starts)], count, width)
 
 
 def _on_row(
@@ -209,8 +233,8 @@ def _check_placed(
 
 def matchup_lines(
     pages: Sequence[PdfPage], first: int, errors: Errors
-) -> tuple[list[list[Line]], float]:
-    """Return the lines of each matchup column, page after page, and the name size.
+) -> tuple[list[MatchupColumn], float]:
+    """Return each matchup column (its lines, page after page) and the name size.
 
     ``first`` is the page number of ``pages[0]``, which must carry the
     "Matchup configurations" heading. Words go to the column (``_grid``)
@@ -239,11 +263,12 @@ def matchup_lines(
     grid = _grid(read, name_size, errors)
     if grid is None:
         return [], name_size
-    columns: list[list[Line]] = [[] for _ in grid.starts]
+    wrap_width = grid.wrap_width()
+    columns = [MatchupColumn([], start, wrap_width) for start in grid.starts]
     for page_number, page, words in read:
         placed: set[PdfDot] = set()
         pictured: set[PdfImage] = set()
-        for column, lines in enumerate(columns):
+        for column, (lines, _, _) in enumerate(columns):
             mine = [word for word in words if grid.column(word.x0) == column]
             for number, row in enumerate(word_rows(mine), 1):
                 size = max(word.size for word in row)
@@ -268,6 +293,8 @@ def matchup_lines(
                     row[-1].x0,
                     dots,
                     images,
+                    row[0].x0,
+                    row[-1].x1,
                 )
                 lines.append(line)
                 if max(

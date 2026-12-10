@@ -20,12 +20,14 @@ from fab_sideboard_companion.importers.fabrary.pdf.models import (
     MatchupChange,
     PicturedChange,
 )
+from fab_sideboard_companion.importers.fabrary.pdf.notes import join_note_lines
 from fab_sideboard_companion.importers.fabrary.pdf.words import DOT_ROUNDNESS
 from fab_sideboard_companion.importers.fabrary.text import PITCH_WORDS
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from fab_sideboard_companion.importers.fabrary.pdf.grid import MatchupColumn
     from fab_sideboard_companion.importers.fabrary.pdf.models import (
         PdfPage,
         PdfTurnOrder,
@@ -60,14 +62,15 @@ _PICTURED_CHANGE = re.compile(
 class _Block:
     """A matchup block being read."""
 
-    def __init__(self, first: Line, name: str) -> None:
+    def __init__(self, first: Line, name: str, column: MatchupColumn) -> None:
         self.first = first
         self.name = name
+        self.column = column
         self.turn_order: PdfTurnOrder | None = None
         self.deck_size: int | None = None
         self.changes: list[MatchupChange] = []
         self.pictured: list[PicturedChange] = []
-        self.note: list[str] = []
+        self.note: list[Line] = []
 
     def matchup(self) -> FabraryMatchup | None:
         if self.turn_order is None or self.deck_size is None:
@@ -77,7 +80,7 @@ class _Block:
             turn_order=self.turn_order,
             deck_size=self.deck_size,
             changes=tuple(self.changes),
-            note=" ".join(self.note),
+            note=join_note_lines(self.note, self.column.start, self.column.wrap_width),
             pictured=tuple(self.pictured),
         )
 
@@ -85,8 +88,9 @@ class _Block:
 class _MatchupParser:
     """Reads the matchup blocks of one column (all pages, top to bottom)."""
 
-    def __init__(self, lines: list[Line], name_size: float, errors: Errors) -> None:
-        self.lines = lines
+    def __init__(self, column: MatchupColumn, name_size: float, errors: Errors) -> None:
+        self.column = column
+        self.lines = column.lines
         self.name_size = name_size
         self.errors = errors
         self.index = 0
@@ -132,7 +136,7 @@ class _MatchupParser:
         while self.is_name(self.index):
             names.append(self.lines[self.index].text)
             self.index += 1
-        block = _Block(first, " ".join(names))
+        block = _Block(first, " ".join(names), self.column)
         self.blocks.append(block)
         self.header(block)
         notes = unchanged = False
@@ -156,7 +160,7 @@ class _MatchupParser:
                 unchanged = True
             else:
                 notes = True
-                block.note.append(line.text.strip())
+                block.note.append(line)
         return changes
 
     def header(self, block: _Block) -> None:

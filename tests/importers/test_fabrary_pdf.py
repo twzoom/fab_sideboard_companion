@@ -407,7 +407,7 @@ def test_matchup_blocks() -> None:
         (CardKey("Sigil", Pitch.RED), 1),
         (CardKey("Helm"), -2),
     ]
-    assert boltyn.note == "note first +3x looks like a change but is note text"
+    assert boltyn.note == "note first\n+3x looks like a change but is note text"
     assert arakni.turn_order is PdfTurnOrder.SECOND
     assert arakni.note == "a note"
     assert kano.changes == ()
@@ -418,12 +418,19 @@ def test_matchup_blocks() -> None:
 def test_block_continued_on_next_page() -> None:
     first = matchup_page(["# Boltyn", "Go first", "60 cards in deck", "+1x Sigil"])
     second = matchup_page(
-        ["-1x Helm", "wrapped", "note", "# Kano", "Go first", "60 cards in deck"],
+        [
+            "-1x Helm",
+            "short line",
+            "kept apart",
+            "# Kano",
+            "Go first",
+            "60 cards in deck",
+        ],
         heading=False,
     )
     boltyn, kano = parse_pdf_pages([sheet(), first, second]).matchups
     assert [change.delta for change in boltyn.changes] == [1, -1]
-    assert boltyn.note == "wrapped note"
+    assert boltyn.note == "short line\nkept apart"
     assert kano.name == "Kano"
 
 
@@ -588,7 +595,7 @@ def test_cards_unchanged_line_dropped(
     )
     boltyn, kano = parse_pdf_pages([sheet(), page]).matchups
     assert boltyn.changes == ()
-    assert boltyn.note == "a note Cards unchanged"
+    assert boltyn.note == "a note\nCards unchanged"
     assert kano.note == "Cards unchanged"
 
 
@@ -1610,8 +1617,8 @@ def test_dense_grid() -> None:
             "67 cards in deck",
             "+1x Enigma Chimera",
             "-2x Enlightened Strike",
-            "You want to go 2nd. Block",
-            "out Mask of momentum.",
+            "You want to go 2nd. Block them on",
+            "turn one. Mask of momentum.",
         ],
         [
             "# Arakni,",
@@ -1649,7 +1656,10 @@ def test_dense_grid() -> None:
         (CardKey("Enigma Chimera", Pitch.BLUE), 1),
         (CardKey("Enlightened Strike", Pitch.RED), -2),
     ]
-    assert huntsman.note == "You want to go 2nd. Block out Mask of momentum."
+    # The first line is full: the next word would pass the 168.2 pt column.
+    assert (
+        huntsman.note == "You want to go 2nd. Block them on turn one. Mask of momentum."
+    )
     assert [(change.key, change.delta) for change in marionette.changes] == [
         (CardKey("Enigma Chimera", Pitch.BLUE), 1),
         (CardKey("Iris of Reality"), -1),

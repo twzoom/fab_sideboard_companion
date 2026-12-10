@@ -58,7 +58,7 @@ class Line(NamedTuple):
 
     ``column`` counts from 0 (left); ``label`` names it ("left column").
     ``first_end`` is where its first word ends and ``last_word`` where its
-    last word starts (x).
+    last word starts (x); ``x0`` is where it starts and ``x1`` where it ends.
     """
 
     page: int
@@ -72,6 +72,8 @@ class Line(NamedTuple):
     last_word: float
     dots: tuple[PdfDot, ...]
     images: tuple[PdfImage, ...]
+    x0: float
+    x1: float
 
     def __str__(self) -> str:
         """Return the line's place, as errors name it."""

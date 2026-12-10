@@ -13,6 +13,7 @@ compared by name, not order: a batch ``add_column`` appends). A raw SQL insert
 into ``deck`` needs ``modified_at``.
 """
 
+import json
 import logging
 import shutil
 import sqlite3
@@ -29,6 +30,16 @@ from alembic.runtime.migration import MigrationContext
 from sqlalchemy.exc import DBAPIError, OperationalError
 from sqlmodel import Session, SQLModel, select
 
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.domain.rules import (
+    GENERAL,
+    Condition,
+    HeroScope,
+    Line,
+    Rule,
+    Side,
+)
 from fab_sideboard_companion.store import db
 from fab_sideboard_companion.store.models import Deck
 
@@ -1318,4 +1329,67 @@ def test_0020_keeps_waiting_matchups(tmp_path: Path) -> None:
         ("Bravo", '{"new": 1}', 1),
     ]
     assert "problem" in _columns(target, "fabrarymatchuprow")
+    db.dispose_engines()
+
+
+def _v2_json(rule: Rule) -> str:
+    """Return ``rule`` as version 2 stored it (no listed heroes)."""
+    data = json.loads(rule.to_json())
+    data["version"] = 2
+    if data["condition"] is not None:
+        del data["condition"]["heroes"]
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
+def test_0021_rule_json_version_3(tmp_path: Path) -> None:
+    target = tmp_path / "heroes.db"
+    _matchups_at_0008(target)
+    config = db.alembic_config(target)
+    command.upgrade(config, "0020")
+    general = Rule(
+        id="01968a2e-4c1d-7a3b-9f00-0123456789a1",
+        name="Ira's Ü plan",
+        scope=GENERAL,
+        condition=Condition(opponent_tags=frozenset({"aggro"})),
+        lines=(Line.card(Side.ADD, CardKey("Ira's Ü", Pitch.RED), 2),),
+        priority=0,
+    )
+    hero = Rule(
+        id="01968a2e-4c1d-7a3b-9f00-0123456789a2",
+        scope=HeroScope(hero=CardKey("Kano")),
+        lines=(Line.card(Side.REMOVE, CardKey("A", Pitch.BLUE), 1),),
+        priority=0,
+    )
+    old = [(r.id, _v2_json(r)) for r in (general, hero)]
+    with closing(sqlite3.connect(target)) as connection:
+        connection.executemany(
+            "INSERT INTO rulerow (id, deck_id, rule_json) VALUES (?, 1, ?)", old
+        )
+        connection.commit()
+    command.upgrade(config, "0021")
+    sql = "SELECT id, rule_json FROM rulerow ORDER BY id"
+    assert _rows(target, sql) == [
+        (general.id, general.to_json()),
+        (hero.id, hero.to_json()),
+    ]
+
+    listed = general.replace(
+        id="01968a2e-4c1d-7a3b-9f00-0123456789a3",
+        condition=Condition(heroes=frozenset({CardKey("Kano")})),
+    )
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute(
+            "INSERT INTO rulerow (id, deck_id, rule_json) VALUES (?, 1, ?)",
+            (listed.id, listed.to_json()),
+        )
+        connection.execute(
+            "INSERT INTO disabledrulerow (matchup_id, rule_id) VALUES (1, ?)",
+            (listed.id,),
+        )
+        connection.commit()
+    db.dispose_engines()
+    command.downgrade(config, "0020")
+    assert _rows(target, sql) == old
+    disabled = "SELECT rule_id FROM disabledrulerow"
+    assert _rows(target, disabled) == []
     db.dispose_engines()

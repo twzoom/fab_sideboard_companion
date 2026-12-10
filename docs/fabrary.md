@@ -61,6 +61,9 @@ Always A4. It has no deck link, deck name or format.
 
 - Colors are capitalized here, lowercase in the txt; equipment has none. A matchup without changes has the line
   `Cards unchanged`. A note whose first line starts like a change can't be told apart from a change line.
+- A note keeps its typed line breaks (a blank line is a double gap), and Fabrary wraps long lines greedily at the
+  column width (normal grid 10 pt text, dense grid 9 pt and narrower columns). The importer joins those wraps and
+  keeps the typed breaks (`importers/fabrary/pdf/notes.py`).
 - Changes are against the default configuration (main deck + default loadout).
 - Grid geometry, wrapped and cut lines, pitch printed as dots, and names jsPDF draws as images (letters outside
   Windows-1252; read with OCR, never guessed: owner decision) are documented in `importers/fabrary/`.

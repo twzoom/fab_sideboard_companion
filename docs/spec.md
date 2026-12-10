@@ -308,7 +308,8 @@ this page shows.
   variant named by them ("Mario: Anthony" is the variant "Anthony" against Arakni, Marionette). Anything else (tags and
   archetypes, a short name several legal heroes share, a list of heroes, a rest that can't be a variant name as
   written) has no hero yet.
-* Notes go into the matchup's notes.
+* Notes go into the matchup's notes with their line breaks; Fabrary's own wraps are joined back into flowing text
+  (a break is kept at a blank line, when the next word would have fit, or before a list item or indented line).
 * Turn order comes from Fabrary: "Go first" and "Go second" set the matchup's turn order; "No preference" leaves it
   unset, so the opponent's turn-order tag or the deck default applies. Going first and going second plans don't take
   it.

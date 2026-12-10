@@ -380,3 +380,11 @@ def test_target_marker_follows_the_heading() -> None:
     html = _body(_html(replace(BLANK, hero="Wizard", marker="class"), BLANK))
     assert '<h2>Wizard<span class="marker">(class)</span>' in html
     assert html.count('class="marker"') == 1
+
+
+def test_note_keeps_whitespace() -> None:
+    """A typed note keeps its line breaks, blank lines and indentation."""
+    note = "Plan:\n\n  - block early\n\tthen race"
+    html = _html(replace(BLANK, note=note))
+    assert f'<div class="note">{note}</div>' in _body(html)
+    assert re.search(r"\.note \{[^}]*white-space: pre-wrap", html)

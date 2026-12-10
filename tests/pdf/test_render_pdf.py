@@ -495,3 +495,22 @@ def test_wide_icon_label_stays_in_its_column(size: int) -> None:
     key = replace(ROBE, name="Robe of Resourcefulness")
     sheet = replace(BLANK, equipment_in=(SheetLine(1, key, "chest"),))
     assert_words_inside(_render([sheet], settings), settings)
+
+
+def test_note_breaks_add_lines() -> None:
+    """Breaks, blank lines and indentation print; a long line still wraps."""
+    flat = _render([replace(BLANK, note="alpha beta gamma")])
+    broken = _render([replace(BLANK, note="alpha\n\nbeta\n    gamma")])
+    _, _, alpha = position(broken, PINNED, "alpha")
+    _, _, beta = position(broken, PINNED, "beta")
+    _, _, gamma = position(broken, PINNED, "gamma")
+    # A blank line between alpha and beta: two line heights down.
+    assert beta.top - alpha.top > 1.8 * (gamma.top - beta.top)
+    assert gamma.x0 > beta.x0 + TOLERANCE
+    assert gamma.top > position(flat, PINNED, "gamma")[2].top
+    words = [f"w{number:03d}" for number in range(120)]
+    long = _render([replace(BLANK, note=" ".join(words))])
+    assert_words_inside(long, PINNED)
+    assert printed_words(long, PINNED, words) == words
+    tops = {position(long, PINNED, word)[2].top for word in words}
+    assert len(tops) > 5

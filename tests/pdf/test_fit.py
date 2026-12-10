@@ -223,3 +223,23 @@ def test_fit_lays_out_each_size_once(
     )
     assert probed == rendered == [minimum, *tried]
     assert len(documents) == len(probed)
+
+
+def test_fit_shrinks_note_with_breaks() -> None:
+    """Notes with breaks, blank lines and indentation shrink like any other."""
+    sheets, ends = mid_sized(24)
+    broken = []
+    for sheet in sheets:
+        words = sheet.note.split()
+        groups = [
+            " ".join(words[start : start + 4]) for start in range(0, len(words), 4)
+        ]
+        broken.append(replace(sheet, note="\n\n  ".join(groups)))
+    smallest = _pages(broken, PINNED, PINNED.min_font_pt)
+    assert _pages(broken, PINNED, PINNED.base_font_pt) > smallest
+    fit = fit_pdf(broken, PINNED, INFO)
+    assert PINNED.min_font_pt <= fit.font_pt < PINNED.base_font_pt
+    assert fit.page_count == smallest
+    assert split_matchups(fit.pdf, PINNED, ends) == []
+    last = [end for _, end in ends]
+    assert printed_words(fit.pdf, PINNED, last) == sorted(last)

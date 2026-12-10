@@ -16,7 +16,7 @@ from fab_sideboard_companion.domain.pitch_warning import (
 )
 from fab_sideboard_companion.pdf.render import FittedPdf
 from fab_sideboard_companion.pdf.settings import PageSize, SheetField
-from fab_sideboard_companion.store import repo
+from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
 from fab_sideboard_companion.ui import (
     export_views,
@@ -329,7 +329,7 @@ def test_sage_export_page_shows_form(sage_app: None, sage_db: CardDatabase) -> N
 
 
 @pytest.mark.parametrize("left", [1, 2])
-def test_export_page_lists_left_out_matchups(
+def test_export_page_prints_banned_heroes(
     monkeypatch: pytest.MonkeyPatch,
     sage_app: None,
     sage_db: CardDatabase,
@@ -346,19 +346,9 @@ def test_export_page_lists_left_out_matchups(
         cards[key] = cards[key].model_copy(update={"banned": banned})
     use_cards(monkeypatch, CardDatabase(cards, version=sage_db.version))
     app = open_export_page(deck_id)
-    markdown = [m.value for m in app.main.markdown]
-    assert f"**Left off the PDF ({left})**" in markdown
-    lines = "\n".join(f"- {hero}: banned in SAGE" for hero in heroes[:left])
-    assert lines in markdown
-    captions = [c.value for c in app.main.caption]
-    assert (
-        "Matchups against a hero who is not legal or banned in Silver Age don't "
-        "print." in captions
-    )
-    nothing = left == len(heroes)
-    assert download_disabled(app) == nothing
-    infos = [i.value for i in app.main.info]
-    assert infos == ([export_views.NOTHING_TO_PRINT] if nothing else [])
+    assert not [m for m in app.main.markdown if "Left off" in m.value]
+    assert not download_disabled(app)
+    assert not [i.value for i in app.main.info]
 
 
 def test_export_page_choice_message(clean_app: None, clean_db: CardDatabase) -> None:
@@ -403,13 +393,12 @@ def test_export_page_nothing_prints_disables_generate(
 ) -> None:
     deck_id = saved_clean_deck(clean_db)
     services.create_matchup(deck_id, DORI_NAME)
-    # Dorinthea turns illegal, as with new card data: the matchup doesn't print.
-    cards = {card.key: card for card in clean_db}
-    key = CardKey(DORI_NAME)
-    legality = cards[key].legality | {Format.CC: False}
-    cards[key] = cards[key].model_copy(update={"legality": legality})
-    use_cards(monkeypatch, CardDatabase(cards, version=clean_db.version))
-    app = open_export(deck_id)
+    # The only matchup is archived: nothing prints.
+    with get_session(get_engine(services.db_path())) as session:
+        deck = repo.get_deck(session, deck_id)
+        plans.set_archived(session, deck, CardKey(DORI_NAME), archived=True)
+        session.commit()
+    app = open_export_page(deck_id)
     assert [i.value for i in app.main.info] == [export_views.NOTHING_TO_PRINT]
     assert download_disabled(app)
     assert app.number_input(key="pdf_columns").value == 3

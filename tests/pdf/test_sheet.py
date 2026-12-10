@@ -24,13 +24,10 @@ from fab_sideboard_companion.engine.config import Configuration
 from fab_sideboard_companion.engine.deck_resolution import MatchupResult
 from fab_sideboard_companion.engine.matchup import ResolvedMatchup
 from fab_sideboard_companion.pdf.sheet import (
-    NOT_IN_CARD_DATA,
-    LeftOut,
     MatchupSheet,
     SheetLine,
     TagStat,
     build_sheets,
-    left_out,
     percent,
 )
 from tests.factories import (
@@ -99,11 +96,12 @@ def result(
 def sheet(
     found: MatchupResult, cards: CardDatabase, default: TurnOrder = TurnOrder.FIRST
 ) -> MatchupSheet:
-    (only,) = build_sheets([found], fmt=Format.CC, deck_default=default, cards=cards)
+    (only,) = build_sheets([found], deck_default=default, cards=cards)
     return only
 
 
-def test_sheet_sorting_and_exclusion() -> None:
+def test_illegal_and_banned_heroes_print() -> None:
+    """Owner decision: only archiving leaves a matchup off the PDF."""
     heroes = [
         make_card(name, Pitch.WHITE, types=frozenset({"hero"}), **extra)
         for name, extra in (
@@ -117,11 +115,16 @@ def test_sheet_sorting_and_exclusion() -> None:
     db = CardDatabase({card.key: card for card in heroes})
     sheets = build_sheets(
         [result(Matchup(hero=card.key)) for card in heroes],
-        fmt=Format.CC,
         deck_default=TurnOrder.FIRST,
         cards=db,
     )
-    assert [found.hero for found in sheets] == ["alpha", "Beta", "Zed"]
+    assert [found.hero for found in sheets] == [
+        "alpha",
+        "Banned",
+        "Beta",
+        "Illegal",
+        "Zed",
+    ]
 
 
 def _named(
@@ -134,7 +137,6 @@ def _named(
         namer = HeroNamer(heroes, HeroNicknames(nicknames), TODAY)
     sheets = build_sheets(
         [result(Matchup(hero=card.key)) for card in heroes],
-        fmt=Format.CC,
         deck_default=TurnOrder.FIRST,
         cards=CardDatabase({card.key: card for card in heroes}),
         names=namer,
@@ -215,31 +217,26 @@ def test_sheet_deck_size_is_always_the_match_deck_count(
     )
     db = CardDatabase({card.key: card for card in cards} | {HERO: hero})
     found = result(Matchup(hero=HERO, fat_deck=fat), start=deck({RED_A: count}))
-    (only,) = build_sheets([found], fmt=fmt, deck_default=TurnOrder.FIRST, cards=db)
+    (only,) = build_sheets([found], deck_default=TurnOrder.FIRST, cards=db)
     assert only.deck_size == count == found.resolved.config.match_deck_count
 
 
-def test_left_out_lists_illegal_heroes_with_reason() -> None:
+def test_only_archived_matchups_are_left_out() -> None:
     heroes = [
         make_card(name, Pitch.WHITE, types=frozenset({"hero"}), **extra)
         for name, extra in (
             ("Zed", {"banned": {Format.CC: True}}),
             ("Fine", {}),
-            ("alpha", {"legality": {Format.CC: False}}),
             ("Beta", {"legality": {Format.CC: False}, "living_legend": True}),
         )
     ]
     db = CardDatabase({card.key: card for card in heroes})
-    results = [result(Matchup(hero=card.key)) for card in heroes]
-    assert left_out(results, fmt=Format.CC, cards=db) == (
-        LeftOut("alpha", "not legal in CC"),
-        LeftOut("Beta", "not legal in CC (Living Legend)"),
-        LeftOut("Zed", "banned in CC"),
-    )
-    sheets = build_sheets(
-        results, fmt=Format.CC, deck_default=TurnOrder.FIRST, cards=db
-    )
-    assert [found.hero for found in sheets] == ["Fine"]
+    results = [
+        result(Matchup(hero=card.key, archived=card.key.name == "Zed"))
+        for card in heroes
+    ]
+    sheets = build_sheets(results, deck_default=TurnOrder.FIRST, cards=db)
+    assert [found.hero for found in sheets] == ["Beta", "Fine"]
 
 
 def test_sheet_marks_needs_attention(cards: CardDatabase) -> None:
@@ -309,7 +306,6 @@ def stat_sheet(
     found = result(Matchup(hero=STAT_HERO), now=deck(counts, loadout), tags=tags)
     (only,) = build_sheets(
         [found],
-        fmt=Format.CC,
         deck_default=TurnOrder.FIRST,
         cards=db,
         stat_tags=stat_tags,
@@ -388,18 +384,13 @@ def test_stats_total_over_equipped_loadout_only(stat_cards: CardDatabase) -> Non
     )
 
 
-def test_gone_hero_is_left_out(cards: CardDatabase) -> None:
+def test_gone_hero_prints(cards: CardDatabase) -> None:
     gone = Matchup(hero=CardKey("Gone Hero"))
     kept = Matchup(hero=HERO)
     results = [result(gone), result(kept)]
     legal = cc_legal_heroes(cards, HERO.name)
-    (only,) = build_sheets(
-        results, fmt=Format.CC, deck_default=TurnOrder.FIRST, cards=legal
-    )
-    assert only.hero == HERO.name
-    assert left_out(results, fmt=Format.CC, cards=legal) == (
-        LeftOut("Gone Hero", NOT_IN_CARD_DATA),
-    )
+    sheets = build_sheets(results, deck_default=TurnOrder.FIRST, cards=legal)
+    assert [found.hero for found in sheets] == [HERO.name, "Gone Hero"]
 
 
 def test_archived_not_printed() -> None:
@@ -408,17 +399,15 @@ def test_archived_not_printed() -> None:
     found = [
         result(Matchup(hero=hero.key, archived=True), status=MatchupStatus.ARCHIVED)
     ]
-    options = {"fmt": Format.CC, "deck_default": TurnOrder.FIRST, "cards": db}
-    assert build_sheets(found, **options) == ()
-    assert left_out(found, fmt=Format.CC, cards=db) == ()
+    assert build_sheets(found, deck_default=TurnOrder.FIRST, cards=db) == ()
 
 
 def test_restored_matchup_prints_again() -> None:
     hero = make_card("Back Again", Pitch.WHITE, types=frozenset({"hero"}))
     db = CardDatabase({hero.key: hero})
     found = [result(Matchup(hero=hero.key))]
-    options = {"fmt": Format.CC, "deck_default": TurnOrder.FIRST, "cards": db}
-    assert [s.hero for s in build_sheets(found, **options)] == ["Back Again"]
+    sheets = build_sheets(found, deck_default=TurnOrder.FIRST, cards=db)
+    assert [s.hero for s in sheets] == ["Back Again"]
 
 
 def test_turn_order_from_tag(cards: CardDatabase) -> None:
@@ -435,19 +424,13 @@ def test_variant_sheets(cards: CardDatabase) -> None:
         result(Matchup(hero=HERO, kind=PlanKind.FIRST)),
         result(Matchup(hero=HERO)),
     ]
-    sheets = build_sheets(
-        found, fmt=Format.CC, deck_default=TurnOrder.SECOND, cards=cards
-    )
+    sheets = build_sheets(found, deck_default=TurnOrder.SECOND, cards=cards)
     assert [(s.hero, s.preference) for s in sheets] == [
         (HERO.name, False),
         (f"{HERO.name} — Going first", True),
         (f"{HERO.name} — Fatigue", False),
     ]
     assert {s.turn_order for s in sheets} == {TurnOrder.SECOND}
-    gone = CardDatabase({})
-    assert left_out(found, fmt=Format.CC, cards=gone) == (
-        LeftOut(HERO.name, left_out(found[:1], fmt=Format.CC, cards=gone)[0].reason),
-    )
 
 
 @pytest.mark.parametrize("with_namer", [False, True])
@@ -463,9 +446,7 @@ def test_target_sheets_mix_by_title_with_a_marker(*, with_namer: bool) -> None:
     results = [result(matchup) for matchup in matchups]
     db = CardDatabase({card.key: card for card in heroes})
     namer = HeroNamer(heroes, HeroNicknames({}), TODAY) if with_namer else None
-    sheets = build_sheets(
-        results, fmt=Format.CC, deck_default=TurnOrder.FIRST, cards=db, names=namer
-    )
+    sheets = build_sheets(results, deck_default=TurnOrder.FIRST, cards=db, names=namer)
     assert [(s.hero, s.marker) for s in sheets] == [
         ("Aggro", "tag"),
         ("Azalea", ""),
@@ -473,7 +454,6 @@ def test_target_sheets_mix_by_title_with_a_marker(*, with_namer: bool) -> None:
         ("Wizard", "class"),
         ("Wizard — Going first", "class"),
     ]
-    assert left_out(results, fmt=Format.CC, cards=db) == ()
 
 
 def test_matchup_without_a_hero_prints() -> None:
@@ -481,9 +461,7 @@ def test_matchup_without_a_hero_prints() -> None:
     nameless = Matchup(hero=CardKey(name_target("Fatigue: slow").name))
     (sheet,) = build_sheets(
         [result(nameless)],
-        fmt=Format.CC,
         deck_default=TurnOrder.FIRST,
         cards=CardDatabase({}),
     )
     assert (sheet.hero, sheet.marker) == ("Fatigue: slow", "")
-    assert left_out([result(nameless)], fmt=Format.CC, cards=CardDatabase({})) == ()

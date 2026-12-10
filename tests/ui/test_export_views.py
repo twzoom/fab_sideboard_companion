@@ -3,10 +3,9 @@
 import pytest
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Format, Pitch
+from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.pdf.settings import PdfSettings, SheetField
-from fab_sideboard_companion.pdf.sheet import LeftOut
 from fab_sideboard_companion.ui import export_views
 
 DEFAULTS = PdfSettings.defaults()
@@ -37,26 +36,6 @@ def test_file_name_empty_falls_back(deck_name: str) -> None:
 def test_count_text_variants(matchups: int, attention: int, text: str) -> None:
     view = export_views.ExportView("Dori", matchups, attention)
     assert export_views.count_text(view) == text
-
-
-@pytest.mark.parametrize(
-    ("fmt", "name"),
-    [(Format.CC, "Classic Constructed"), (Format.SAGE, "Silver Age")],
-)
-def test_left_out_texts(fmt: Format, name: str) -> None:
-    entries = (
-        LeftOut("Chane", f"banned in {fmt.value}"),
-        LeftOut("Lexi", f"not legal in {fmt.value}"),
-    )
-    view = export_views.ExportView("Dori", left_out=entries, format=fmt)
-    assert export_views.left_out_heading(view) == "Left off the PDF (2)"
-    assert export_views.left_out_lines(view) == (
-        f"Chane: banned in {fmt.value}",
-        f"Lexi: not legal in {fmt.value}",
-    )
-    assert export_views.left_out_caption(view) == (
-        f"Matchups against a hero who is not legal or banned in {name} don't print."
-    )
 
 
 def test_change_setting_valid() -> None:

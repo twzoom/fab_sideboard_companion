@@ -16,9 +16,9 @@ matchup.
 
 Every result carries the Errors of the cards the decklist leaves out
 (``DeckInputs.left_out``). A matchup whose opponent hero is missing from
-``cards`` is not resolved: it keeps the start configuration with the
-``HERO_NOT_IN_DATA`` Error and the left-out Errors (archiving handles
-heroes that leave). A matchup target (``domain.targets``) is no card and
+``cards`` resolves without the hero card (its own rules and the rules of its
+opponent tags apply) and carries the ``HERO_NOT_IN_DATA`` Error, so it still
+prints its swaps. A matchup target (``domain.targets``) is no card and
 resolves like any matchup.
 
 Rankings: the stored rankings may be stale against the decklist, so the tags
@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.enums import FlagLevel, MatchupStatus, PlanKind
-from fab_sideboard_companion.domain.flags import Flag, FlagSet
+from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.domain.loadout import NeedsChoice, derive_default
 from fab_sideboard_companion.domain.pitch_warning import DEFAULT_PITCH_WARNING
 from fab_sideboard_companion.domain.targets import parse_target
@@ -185,45 +185,38 @@ def _prepare(inputs: DeckInputs, cards: CardDatabase) -> _Prepared:
     )
 
 
-def _unresolved(
-    prepared: _Prepared, matchup: Matchup
-) -> engine_matchup.ResolvedMatchup:
-    """Return the start configuration with the gone hero's Error."""
+def _gone_hero(prepared: _Prepared, matchup: Matchup) -> Flag:
+    """Return the Error of a hero missing from the card data."""
     name = matchup.hero.name
     version = prepared.cards.version
     data = "the card data"
     if version is not None:
         data += f" {version}"
-    flag = Flag.create(
+    return Flag.create(
         FlagLevel.ERROR,
         HERO_NOT_IN_DATA,
         f"{name} is not in {data}",
         str(matchup.hero),
         condition={"hero": name, "version": version},
     )
-    start = prepared.start
-    config = Configuration(
-        start.match_deck, start.loadout, FlagSet([flag, *prepared.inputs.left_out])
-    )
-    return engine_matchup.ResolvedMatchup(config, ())
 
 
 def _resolve(prepared: _Prepared, matchup: Matchup, today: dt.date) -> MatchupResult:
     inputs = prepared.inputs
     cards = prepared.cards
+    found = engine_matchup.resolve_matchup(
+        prepared.start,
+        ResolveInputs(inputs.decklist, cards, prepared.tags, inputs.rules, matchup),
+        fmt=inputs.format,
+        today=today,
+        pitch_warning=inputs.pitch_warning,
+    )
+    flags = list(inputs.left_out)
     if parse_target(matchup.hero.name) is None and matchup.hero not in cards:
-        resolved = _unresolved(prepared, matchup)
-    else:
-        found = engine_matchup.resolve_matchup(
-            prepared.start,
-            ResolveInputs(inputs.decklist, cards, prepared.tags, inputs.rules, matchup),
-            fmt=inputs.format,
-            today=today,
-            pitch_warning=inputs.pitch_warning,
-        )
-        resolved = engine_matchup.ResolvedMatchup(
-            found.config.with_flags(inputs.left_out), found.stacking, found.applied
-        )
+        flags.insert(0, _gone_hero(prepared, matchup))
+    resolved = engine_matchup.ResolvedMatchup(
+        found.config.with_flags(flags), found.stacking, found.applied
+    )
     return MatchupResult(
         matchup=matchup,
         resolved=resolved,

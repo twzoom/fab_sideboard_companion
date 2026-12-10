@@ -11,7 +11,7 @@ from fab_sideboard_companion.domain.hero_names import HeroNamer
 from fab_sideboard_companion.domain.tag_stats import add_stat, move_stat, remove_stat
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.pdf.render import PrintInfo, fit_pdf, load_weasyprint
-from fab_sideboard_companion.pdf.sheet import build_sheets, left_out
+from fab_sideboard_companion.pdf.sheet import build_sheets
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.resolution import (
     resolve_all,
@@ -39,7 +39,7 @@ if TYPE_CHECKING:
         Format,
     )
     from fab_sideboard_companion.pdf.settings import PdfSettings
-    from fab_sideboard_companion.pdf.sheet import LeftOut, MatchupSheet
+    from fab_sideboard_companion.pdf.sheet import MatchupSheet
     from fab_sideboard_companion.store.models import Deck
 
 
@@ -53,8 +53,6 @@ class _Printed(NamedTuple):
     message: str | None = None
     stat_tags: tuple[str, ...] = ()
     """The statistic list the sheets were built from."""
-    left_out: tuple[LeftOut, ...] = ()
-    """The matchups the sheets leave out, with the reason."""
 
 
 def _hero_namer(session: Session, fmt: Format, cards: CardDatabase) -> HeroNamer:
@@ -76,14 +74,12 @@ def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | No
         stat_tags = plans.load_stat_tags(session, deck)
         sheets = build_sheets(
             results,
-            fmt=deck.format,
             deck_default=deck.turn_order_default,
             cards=cards,
             stat_tags=stat_tags,
             names=_hero_namer(session, deck.format, cards),
         )
-        skipped = left_out(results, fmt=deck.format, cards=cards)
-        return _Printed(sheets, stat_tags=stat_tags, left_out=skipped)
+        return _Printed(sheets, stat_tags=stat_tags)
     except LoadoutChoiceNeededError:
         return _Printed(message=matchup_views.CHOICE_MESSAGE)
     except DeckListError, UnknownCardError, repo.NoDeckVersionError:
@@ -91,7 +87,7 @@ def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | No
 
 
 def export_view(deck_id: int) -> export_views.ExportView | None:
-    """Return the export page's view: what would print and what is left off.
+    """Return the export page's view: what would print.
 
     A default loadout that needs a choice gives a view with a ``message``.
     ``None`` when the decklist can't be read (like ``matchups_tab``).
@@ -103,7 +99,7 @@ def export_view(deck_id: int) -> export_views.ExportView | None:
     cards = _cards()
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        name, fmt = deck.name, deck.format
+        name = deck.name
         found = _printed(session, deck, cards)
     if found is None:
         return None
@@ -113,8 +109,6 @@ def export_view(deck_id: int) -> export_views.ExportView | None:
         len(found.sheets),
         attention,
         found.message,
-        left_out=found.left_out,
-        format=fmt,
     )
 
 

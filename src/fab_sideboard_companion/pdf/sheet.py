@@ -15,7 +15,6 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, TypedDict, Unpack
 
-from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.enums import MatchupStatus
 from fab_sideboard_companion.domain.icons import icon_for
 from fab_sideboard_companion.domain.loadout_totals import loadout_total
@@ -23,14 +22,13 @@ from fab_sideboard_companion.domain.tag_stats import is_total_stat, stat_label
 from fab_sideboard_companion.domain.tags import KEYWORD
 from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.engine.tags import inferred_tags
-from fab_sideboard_companion.engine.validate import hero_legality_reason
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import CardKey
-    from fab_sideboard_companion.domain.enums import Format, TurnOrder
+    from fab_sideboard_companion.domain.enums import TurnOrder
     from fab_sideboard_companion.domain.hero_names import HeroNamer
     from fab_sideboard_companion.engine.deck_resolution import MatchupResult
 
@@ -185,52 +183,6 @@ def _hero_order(name: str) -> tuple[str, str, str]:
     return title.casefold(), title, name
 
 
-NOT_IN_CARD_DATA = "not in the card data"
-"""The ``LeftOut.reason`` of a hero that is gone from the card data."""
-
-
-@dataclass(frozen=True, slots=True)
-class LeftOut:
-    """A matchup the PDF leaves out: the hero's name and the reason.
-
-    ``reason`` is ``engine.validate.hero_legality_reason``'s text, or
-    ``NOT_IN_CARD_DATA``.
-    """
-
-    hero: str
-    reason: str
-
-
-def _skip_reason(hero: CardKey, fmt: Format, cards: CardDatabase) -> str | None:
-    """Return why a matchup against ``hero`` doesn't print, or ``None``."""
-    if parse_target(hero.name) is not None:
-        return None
-    try:
-        card = cards.get(hero)
-    except UnknownCardError:
-        return NOT_IN_CARD_DATA
-    return hero_legality_reason(card, fmt)
-
-
-def left_out(
-    results: Iterable[MatchupResult], *, fmt: Format, cards: CardDatabase
-) -> tuple[LeftOut, ...]:
-    """Return what ``build_sheets`` leaves out, once per hero.
-
-    A matchup is left out for its hero, so a hero's plans share one entry.
-    They are sorted by full hero name (ignoring case).
-    """
-    found: set[LeftOut] = set()
-    for result in results:
-        if result.matchup.archived:
-            continue
-        hero = result.matchup.hero
-        reason = _skip_reason(hero, fmt, cards)
-        if reason is not None:
-            found.add(LeftOut(hero.name, reason))
-    return tuple(sorted(found, key=lambda entry: _hero_order(entry.hero)))
-
-
 class SheetOptions(TypedDict, total=False):
     """The optional keywords of ``build_sheets``.
 
@@ -245,7 +197,6 @@ class SheetOptions(TypedDict, total=False):
 def build_sheets(
     results: Iterable[MatchupResult],
     *,
-    fmt: Format,
     deck_default: TurnOrder,
     cards: CardDatabase,
     **options: Unpack[SheetOptions],
@@ -255,9 +206,8 @@ def build_sheets(
     A sheet's ``hero`` is the label ``names`` gives the opponent hero, without
     ``names`` its full name, followed by a variant's name; the order ignores
     case and lists a hero's plans plain, going first, going second, custom.
-    An archived matchup is never printed and not listed in ``left_out``.
-    A matchup whose hero is not legal in ``fmt`` (or is banned, or is not in
-    ``cards``) is left out (see ``left_out``).
+    Every matchup prints except an archived one (owner decision): a hero not
+    legal in ``fmt``, banned or gone from ``cards`` prints with its Error.
     ``stat_tags`` is the deck's statistic list; each sheet gets one ``TagStat``
     per entry, in that order.
 
@@ -271,12 +221,7 @@ def build_sheets(
     order = _hero_order if names is None else names.sort_key
     title = _plain_title if names is None else names.title
     printed = sorted(
-        (
-            r
-            for r in results
-            if not r.matchup.archived
-            and _skip_reason(r.matchup.hero, fmt, cards) is None
-        ),
+        (r for r in results if not r.matchup.archived),
         key=lambda r: (order(r.matchup.hero.name), r.matchup.key),
     )
     return tuple(

@@ -421,7 +421,6 @@ def sample_sheets(
         )
         sheets = build_sheets(
             resolve_all(session, deck_id, cards, today=today),
-            fmt=deck.format,
             deck_default=deck.turn_order_default,
             cards=cards,
             stat_tags=plans.load_stat_tags(session, deck),

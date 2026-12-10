@@ -119,7 +119,7 @@ def test_import_reports_unsided_cards(
     parsed = matchup_pdf(matchup_block("Kano", (+2, SINK), (-2, steelblade), size=5))
     staged = services.stage_sync(parsed, NEW_DECK, fmt=Format.CC)
     confirmed = services.confirm_sync(staged, parsed=parsed)
-    assert confirmed.unsided == UnsidedReport(1, ((blood, 2), (hala, 1)))
+    assert confirmed.unsided == UnsidedReport(1, 5, ((blood, 2), (hala, 1)))
     main = services.stage_edit(confirmed.deck_id).decklist.main
     assert (main[blood], main[hala]) == (2, 1)
 

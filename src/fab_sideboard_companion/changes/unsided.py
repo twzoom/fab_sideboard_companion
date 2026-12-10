@@ -34,8 +34,8 @@ def current_report(
     """Return what is left of ``report`` with ``decklist`` (the deck as it is now).
 
     Each card keeps at most its copies in main, a card gone from main is
-    dropped, and ``surplus`` falls by the listed copies that left main (never
-    below 0). ``None`` once nothing is left to say.
+    dropped, and ``surplus`` is what main now holds beyond ``default_size``
+    (never below 0), whichever cards moved. ``None`` once nothing is left to say.
     """
     if report is None:
         return None
@@ -45,13 +45,11 @@ def current_report(
         for key, copies in report.cards
         if (left := min(copies, main[key])) > 0
     )
-    surplus = report.surplus
-    if surplus is not None:
-        moved = sum(c for _, c in report.cards) - sum(c for _, c in cards)
-        surplus = max(0, surplus - moved)
+    default = report.default_size
+    surplus = None if default is None else max(0, decklist.match_deck_count - default)
     if not cards and not surplus:
         return None
-    return UnsidedReport(surplus, cards)
+    return UnsidedReport(surplus, default, cards)
 
 
 def _refusals(moves: Mapping[CardKey, int], main: Counter[CardKey]) -> list[str]:
@@ -83,7 +81,9 @@ def move_to_sideboard(
     submitted with ``review.submit_sync``: saved at once, or stored as a pending
     review when it changes a matchup. Flush, never commit. Trap: like the split
     editor, it sets the PDF split mode to ``KEEP`` (``deck_edit.edited``), so a
-    later PDF neither infers the split nor gives an ``UnsidedReport``.
+    later PDF neither infers the split nor gives an ``UnsidedReport``. The
+    caller then runs ``matchup_inbox.release_held``, as the split editor's save
+    does.
 
     Raises:
         MoveRefusedError: no moves, a count below 1, more copies than main has,
@@ -102,7 +102,7 @@ def move_to_sideboard(
     final = DeckList(
         before.hero,
         database,
-        main=+(main - moved),
+        main=main - moved,
         default_loadout=before.default_loadout,
         side_cards=before.side_cards + moved,
         side_equipment=before.side_equipment,

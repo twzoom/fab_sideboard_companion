@@ -80,7 +80,7 @@ def db(card_db: CardDatabase) -> CardDatabase:
 SYNC_STAGE_WITH_REPORT = (
     SYNC_STAGE.removesuffix("}")
     + """,
-"unsided": {"surplus": 1,
+"unsided": {"surplus": 1, "default_size": 6,
   "cards": [[{"name": "Blood on Her Hands", "pitch": 2}, 2]]}}"""
 )
 """``SYNC_STAGE`` of an import that gave an ``UnsidedReport``."""
@@ -189,7 +189,7 @@ def test_unsided_report_round_trip(session: Session, db: CardDatabase) -> None:
     deck_id = stored_sync(session, db, SYNC_STAGE_WITH_REPORT)
     staged = open_review(session, db, deck_id, today=TODAY).staged
     assert staged.export is not None
-    assert staged.export.unsided == UnsidedReport(1, ((BLOOD, 2),))
+    assert staged.export.unsided == UnsidedReport(1, 6, ((BLOOD, 2),))
     assert restaged(session, db, deck_id) == moved_to_newer(SYNC_STAGE_WITH_REPORT)
 
 

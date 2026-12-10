@@ -567,7 +567,7 @@ mentions Blood on Her Hands."""
 def test_unsided_report(card_db: CardDatabase) -> None:
     """The surplus and the main deck cards no matchup mentions; nothing moves."""
     deck = deck_from_exports(card_db, pdf=pdf_export(*GAP))
-    assert deck.unsided == UnsidedReport(1, ((BLOOD, 2),))
+    assert deck.unsided == UnsidedReport(1, 5, ((BLOOD, 2),))
     assert deck.decklist.main[BLOOD] == 2
 
 
@@ -597,7 +597,7 @@ def test_unsided_report_claims_no_surplus_when_sizes_disagree(
     card_db: CardDatabase, matchups: tuple[FabraryMatchup, ...]
 ) -> None:
     deck = deck_from_exports(card_db, pdf=pdf_export(*matchups))
-    assert deck.unsided == UnsidedReport(None, ((BLOOD, 2),))
+    assert deck.unsided == UnsidedReport(None, None, ((BLOOD, 2),))
 
 
 @pytest.mark.parametrize(
@@ -650,7 +650,7 @@ def test_unsided_report_lists_match_deck_cards_only(card_db: CardDatabase) -> No
     every_deck_card = (change(-2, STEELBLADE), change(-1, HALA), change(-1, BLOOD))
     kano = matchup("Kano", 4, change(+2, SINK), *every_deck_card)
     deck = deck_from_exports(card_db, pdf=pdf_export(kano, lines=lines))
-    assert deck.unsided == UnsidedReport(1, ((EVO, 1),))
+    assert deck.unsided == UnsidedReport(1, 6, ((EVO, 1),))
 
 
 def test_pdf_without_matchups_all_main(card_db: CardDatabase) -> None:

@@ -151,6 +151,7 @@ class StoredUnsided(_Stored):
     """The import's ``UnsidedReport``."""
 
     surplus: int | None
+    default_size: int | None
     cards: tuple[tuple[CardKey, int], ...]
 
 
@@ -236,7 +237,9 @@ def _stage_of(staged: StagedChange, final: DeckList, answers: Answers) -> Pendin
             None
             if export.unsided is None
             else StoredUnsided(
-                surplus=export.unsided.surplus, cards=export.unsided.cards
+                surplus=export.unsided.surplus,
+                default_size=export.unsided.default_size,
+                cards=export.unsided.cards,
             )
         ),
     )
@@ -276,7 +279,9 @@ def _export_of(stage: PendingStage) -> ExportFacts | None:
         unsided=(
             None
             if stage.unsided is None
-            else UnsidedReport(stage.unsided.surplus, stage.unsided.cards)
+            else UnsidedReport(
+                stage.unsided.surplus, stage.unsided.default_size, stage.unsided.cards
+            )
         ),
     )
     return None if facts == ExportFacts() else facts

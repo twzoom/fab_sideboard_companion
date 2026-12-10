@@ -127,15 +127,18 @@ class UnsidedReport:
     """Main deck cards that may be sideboard cards no matchup brings in.
 
     The PDF doesn't mark the sideboard, so such a card is inferred as main.
-    ``surplus`` is how many deck cards main holds beyond the default size all
-    matchups agree on; ``None`` when the sizes disagree or a matchup lost a line,
-    so no number is claimed. ``cards`` are the main deck cards (copies in main)
-    no matchup adds or cuts, sorted; equipment is left out (the matchups don't
-    tell; deck equipment is a deck card). The two need not match: the surplus may also hold copies of cards a
-    matchup mentions, and an unmentioned card may be a real main card.
+    ``default_size`` is the default deck size all matchups agree on and
+    ``surplus`` how many deck cards main holds beyond it; both ``None`` when
+    the sizes disagree or a matchup lost a line, so no number is claimed.
+    ``cards`` are the main deck cards (copies in main) no matchup adds or cuts,
+    sorted; loadout equipment and weapons are left out (the matchups don't
+    tell), deck equipment is a deck card. The two need not match: the surplus
+    may also hold copies of cards a matchup mentions, and an unmentioned card
+    may be a real main card.
     """
 
     surplus: int | None
+    default_size: int | None
     cards: tuple[tuple[CardKey, int], ...]
 
 
@@ -771,7 +774,7 @@ def _unsided_report(
     main, defaults = _sizes(matchups, totals, side, database)
     sizes = {size for _, size in defaults}
     lost_a_line = len(defaults) < len(matchups)
-    surplus = None
+    surplus = default = None
     if len(sizes) == 1 and not lost_a_line:
         if (default := sizes.pop()) >= main:
             return None
@@ -786,7 +789,7 @@ def _unsided_report(
     )
     if surplus is None and not cards:
         return None
-    return UnsidedReport(surplus, cards)
+    return UnsidedReport(surplus, default, cards)
 
 
 def _size_notes(

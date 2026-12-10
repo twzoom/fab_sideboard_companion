@@ -23,7 +23,14 @@ from fab_sideboard_companion.domain.enums import PdfSplitMode
 from fab_sideboard_companion.importers.fabrary.deck import UnsidedReport
 from fab_sideboard_companion.store import pending, repo
 from tests.changes.deck_edit_helpers import saved_deck
-from tests.changes.sync_helpers import BLOOD, HALA, SINK, TALISHAR, VERSION
+from tests.changes.sync_helpers import (
+    BLOOD,
+    HALA,
+    SINK,
+    STEELBLADE,
+    TALISHAR,
+    VERSION,
+)
 
 if TYPE_CHECKING:
     from sqlmodel import Session
@@ -71,22 +78,35 @@ def test_a_pending_review_blocks_a_move(session: Session, db: CardDatabase) -> N
     assert staged.decklist.side_cards == Counter({BLOOD: 1})
 
 
-@pytest.mark.parametrize("surplus", [2, None])
+@pytest.mark.parametrize("default", [6, None])
 def test_report_after_a_move(
-    session: Session, db: CardDatabase, surplus: int | None
+    session: Session, db: CardDatabase, default: int | None
 ) -> None:
-    """Moved copies leave the report; the surplus falls by them."""
-    report = UnsidedReport(surplus, ((BLOOD, 2), (HALA, 1)))
+    """Moved copies leave the report; the surplus falls by every card moved.
+
+    The saved deck has 8 deck cards in main; Glistening Steelblade is a card
+    some matchup mentions.
+    """
+
+    def surplus(left: int) -> int | None:
+        return None if default is None else left
+
+    report = UnsidedReport(surplus(2), default, ((BLOOD, 2), (HALA, 1)))
     deck_id = saved_deck(session, db)
     deck = repo.get_deck(session, deck_id)
-    assert current_report(report, repo.latest_version(session, deck, db)) == report
+
+    def now() -> UnsidedReport | None:
+        return current_report(report, repo.latest_version(session, deck, db))
+
+    assert now() == report
     move_to_sideboard(session, db, deck_id, {BLOOD: 1}, today=TODAY)
-    after = repo.latest_version(session, deck, db)
-    left = None if surplus is None else surplus - 1
-    assert current_report(report, after) == UnsidedReport(left, ((BLOOD, 1), (HALA, 1)))
+    left = ((BLOOD, 1), (HALA, 1))
+    assert now() == UnsidedReport(surplus(1), default, left)
+    move_to_sideboard(session, db, deck_id, {STEELBLADE: 1}, today=TODAY)
+    assert now() == UnsidedReport(surplus(0), default, left)
     move_to_sideboard(session, db, deck_id, {BLOOD: 1, HALA: 1}, today=TODAY)
-    assert current_report(report, repo.latest_version(session, deck, db)) is None
-    assert current_report(None, after) is None
+    assert now() is None
+    assert current_report(None, repo.latest_version(session, deck, db)) is None
 
 
 @pytest.mark.parametrize(

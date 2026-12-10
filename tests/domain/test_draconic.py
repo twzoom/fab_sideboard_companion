@@ -9,9 +9,11 @@ from fab_sideboard_companion.domain.draconic import (
     WANTS_DRACONIC,
     wants_draconic,
 )
+from fab_sideboard_companion.engine.tags import inferred_tags
 from tests.factories import make_card
 
 if TYPE_CHECKING:
+    from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.cards.schema import RawCard
 
 
@@ -36,3 +38,13 @@ def test_table_matches_card_data(downloaded_raw_cards: tuple[RawCard, ...]) -> N
         if DRACONIC_PHRASE in face.textbox and "Draconic" not in face.typebox
     }
     assert found == set(WANTS_DRACONIC)
+
+
+@pytest.mark.slow
+def test_real_cards_use_fealty(pinned_card_db: CardDatabase) -> None:
+    """Every printing of a listed card gets ``token-uses:fealty``."""
+    for name in WANTS_DRACONIC:
+        cards = pinned_card_db.by_name(name)
+        assert cards, name
+        for card in cards:
+            assert "token-uses:fealty" in inferred_tags(card), card.key

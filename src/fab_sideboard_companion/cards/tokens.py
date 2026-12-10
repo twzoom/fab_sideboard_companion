@@ -149,7 +149,7 @@ def _making_ranges(text: str, mentions: Sequence[int]) -> list[Span]:
         repeat = _REPEAT.search(sentence)
         if repeat and (found or previous_creates):
             ranges.append((start + repeat.end(), end))
-        # equip: the names before "token"; counts as, transform: after the phrase
+        # equip: from the verb to the sentence end; counts as, transform: after it
         ranges += [(start + m.start(), end) for m in _EQUIP.finditer(sentence)]
         for pattern in (_COUNTS_AS, _TRANSFORM_INTO):
             ranges += [(start + m.end(), end) for m in pattern.finditer(sentence)]

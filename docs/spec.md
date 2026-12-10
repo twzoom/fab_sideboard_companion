@@ -285,6 +285,13 @@ this page shows.
    pending review is stored per deck and survives restarts; a card-database update re-stages it against the new card
    data.
 
+**Cards no matchup mentions.** The PDF doesn't mark the sideboard, so a sideboard card no matchup brings in is
+inferred as main. After an import with an inferred split, the tool reports how many deck cards main holds beyond the
+default size all matchups agree on (no number when the sizes disagree or a matchup lost a line) and the main deck cards
+no matchup adds or cuts (equipment is left out: the matchups don't tell). Nothing moves by itself and nothing blocks
+the import or the PDF. You choose copies to move to the sideboard; the move is saved like a split editor Save (a
+matchup that changes is reviewed first, the PDF split mode becomes *keep*), and the report then shows what is left.
+
 **Matchup import from Fabrary (decklist registration pdf)**
 
 * Each Fabrary matchup's added and removed cards become the lines of one hero rule; equipment and weapon lines change the

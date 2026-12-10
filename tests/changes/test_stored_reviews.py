@@ -14,10 +14,14 @@ from fab_sideboard_companion.changes.review import open_review
 from fab_sideboard_companion.changes.review_apply import apply_review
 from fab_sideboard_companion.changes.sync_stage import ExportFacts, StagedChange
 from fab_sideboard_companion.domain.enums import PdfSplitMode
-from fab_sideboard_companion.importers.fabrary.deck import SplitNote, SplitNoteKind
+from fab_sideboard_companion.importers.fabrary.deck import (
+    SplitNote,
+    SplitNoteKind,
+    UnsidedReport,
+)
 from fab_sideboard_companion.store import pending, repo
 from tests.changes import deck_edit_helpers, review_helpers
-from tests.changes.sync_helpers import OTHER_LINK, SINK, VERSION
+from tests.changes.sync_helpers import BLOOD, OTHER_LINK, SINK, VERSION
 
 if TYPE_CHECKING:
     from sqlmodel import Session
@@ -73,12 +77,21 @@ def db(card_db: CardDatabase) -> CardDatabase:
     return CardDatabase({card.key: card for card in card_db}, version=VERSION)
 
 
-def stored_sync(session: Session, db: CardDatabase) -> int:
-    """Save a deck and give it ``SYNC_STAGE`` as its pending review."""
+SYNC_STAGE_WITH_REPORT = (
+    SYNC_STAGE.removesuffix("}")
+    + """,
+"unsided": {"surplus": 1,
+  "cards": [[{"name": "Blood on Her Hands", "pitch": 2}, 2]]}}"""
+)
+"""``SYNC_STAGE`` of an import that gave an ``UnsidedReport``."""
+
+
+def stored_sync(session: Session, db: CardDatabase, stage: str = SYNC_STAGE) -> int:
+    """Save a deck and give it ``stage`` as its pending review."""
     deck_id = review_helpers.saved_deck(session, db)
     deck = repo.get_deck(session, deck_id)
     repo.set_pdf_split_mode(session, deck, PdfSplitMode.KEEP)
-    pending.save_pending(session, deck, SYNC_STAGE)
+    pending.save_pending(session, deck, stage)
     session.commit()
     return deck_id
 
@@ -170,3 +183,20 @@ def test_a_reloaded_edit_has_no_export_facts(
     staged = open_review(session, db, stored_edit(session, db), today=TODAY).staged
     assert type(staged) is StagedChange
     assert staged.export is None
+
+
+def test_unsided_report_round_trip(session: Session, db: CardDatabase) -> None:
+    deck_id = stored_sync(session, db, SYNC_STAGE_WITH_REPORT)
+    staged = open_review(session, db, deck_id, today=TODAY).staged
+    assert staged.export is not None
+    assert staged.export.unsided == UnsidedReport(1, ((BLOOD, 2),))
+    assert restaged(session, db, deck_id) == moved_to_newer(SYNC_STAGE_WITH_REPORT)
+
+
+def test_review_without_a_report_loads(session: Session, db: CardDatabase) -> None:
+    """A stage stored before the report existed has none, and stores none again."""
+    deck_id = stored_sync(session, db)
+    staged = open_review(session, db, deck_id, today=TODAY).staged
+    assert staged.export is not None
+    assert staged.export.unsided is None
+    assert "unsided" not in json.dumps(restaged(session, db, deck_id))

@@ -87,7 +87,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.enums import Format
     from fab_sideboard_companion.domain.loadout import ModularZones
     from fab_sideboard_companion.importers import ParsedExports
-    from fab_sideboard_companion.importers.fabrary.deck import SplitNote
+    from fab_sideboard_companion.importers.fabrary.deck import SplitNote, UnsidedReport
     from fab_sideboard_companion.store.models import Deck
     from fab_sideboard_companion.store.plan_copy import PlanCopy
     from fab_sideboard_companion.store.repo import LeftOutCard, StoredDeckList
@@ -205,13 +205,15 @@ class ExportFacts:
 
     ``deck_link`` is the export's link. ``pdf_has_matchups`` is whether a
     decklist registration pdf has any (False without one). ``split_notes`` keeps
-    only ``KEPT_SPLIT_NOTES``; ``warnings`` are the import's.
+    only ``KEPT_SPLIT_NOTES``; ``warnings`` are the import's. ``unsided`` is the
+    import's ``UnsidedReport`` (read it with ``unsided.current_report``).
     """
 
     deck_link: str | None = None
     pdf_has_matchups: bool = False
     warnings: tuple[str, ...] = ()
     split_notes: tuple[SplitNote, ...] = ()
+    unsided: UnsidedReport | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -542,6 +544,7 @@ def stage_sync(
             split_notes=tuple(
                 note for note in imported.split_notes if note.kind in KEPT_SPLIT_NOTES
             ),
+            unsided=imported.unsided,
         ),
         loadout=derive_default(
             decklist.default_loadout,

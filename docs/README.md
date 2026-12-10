@@ -126,6 +126,9 @@ picks "new deck" or a deck with the same hero), then `sync_stage.stage_sync` (no
 `changes.deck_edit` stages a deck page edit as a plain `StagedChange`), then `sync_confirm.confirm_sync` (caller's transaction). `store.repo.delete_deck` deletes a
 deck with everything stored for it; deck ids are never reused (a migration recreating the table keeps its sequence).
 `changes.review.submit_sync` saves a sync at once or as a pending review (`open_review`, `review_apply.apply_review`; the app's deck page shows a pending review and `ui/screens/change_review.py` is its screen).
+An import with an inferred split carries an `UnsidedReport` (`ExportFacts.unsided`, `Confirmed.unsided`): main deck
+cards no Fabrary matchup mentions. `changes.unsided.current_report` reads it against the deck as it is now and
+`move_to_sideboard` moves chosen copies like a split editor Save (flush, never commit).
 New card data goes through `changes.card_update`: `apply_card_data(session, cards, load_old=..., today=...)` moves
 every deck, `pending_summary`/`dismiss_summary` hold it (the app drops an unflagged one), `summary_lines` is its text.
 

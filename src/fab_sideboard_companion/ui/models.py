@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.enums import Format, PdfSplitMode
     from fab_sideboard_companion.domain.flags import Flag
     from fab_sideboard_companion.domain.loadout import ModularZones
+    from fab_sideboard_companion.importers.fabrary.deck import UnsidedReport
 
 type Counts = dict[CardKey, int]
 
@@ -322,6 +323,8 @@ class Confirmed:
     """What the automatic Fabrary matchup import did in this step, if it ran."""
     loadout_warning: str | None = None
     """The default loadout the import picked, when the slots left a choice."""
+    unsided: UnsidedReport | None = None
+    """Main deck cards no Fabrary matchup mentions, as the confirmed split left them."""
 
 
 @dataclass(frozen=True)

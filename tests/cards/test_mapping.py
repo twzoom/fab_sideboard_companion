@@ -23,6 +23,7 @@ from fab_sideboard_companion.cards.mapping import (
     map_named_heroes,
     map_pitch,
     map_stat,
+    token_names,
     type_words,
 )
 from fab_sideboard_companion.cards.schema import (
@@ -31,6 +32,7 @@ from fab_sideboard_companion.cards.schema import (
     RawFace,
     load_raw_cards,
 )
+from fab_sideboard_companion.cards.tokens import TokenNames
 from fab_sideboard_companion.domain.cards import (
     CLASSES,
     SUPERTYPES,
@@ -662,3 +664,33 @@ def test_map_keyword_ways() -> None:
     assert card.unconditional_keywords == {"go-again", "legendary"}
     assert card.conditional_keywords == {"go-again"}
     assert card.reference_keywords == {"stealth"}
+
+
+def test_token_names() -> None:
+    """Faces with Token in the type line; Ash also matches in lowercase."""
+    base = _face("sticky-fingers")
+    gold = base.model_copy(update={"name": "Gold", "typebox": "Generic Token - Item"})
+    ash = base.model_copy(update={"name": "Ash", "typebox": "Draconic Token - Ash"})
+    gate = base.model_copy(
+        update={"name": "Gate to i'Arathael", "typebox": "Shadow Token - Aura"}
+    )
+    names = token_names([base, gold, ash, gate])
+    assert names == TokenNames(
+        {"Gold": "gold", "Ash": "ash", "Gate to i'Arathael": "gate-to-iarathael"},
+        frozenset({"Ash"}),
+    )
+
+
+def test_token_facts() -> None:
+    """``map_face`` fills the token facts, except on token cards."""
+    tokens = TokenNames({"Gold": "gold", "Silver": "silver"})
+    text = "Create a Gold token. Destroy a Silver you control."
+    face = _face("sticky-fingers", textbox=text)
+    card = map_face(face, legality=_legality(), tokens=tokens)
+    assert card.tokens_made == {"gold"}
+    assert card.tokens_used == {"silver"}
+    token = face.model_copy(update={"typebox": "Generic Token - Item"})
+    token_card = map_face(token, legality=_legality(), tokens=tokens)
+    assert token_card.tokens_made == token_card.tokens_used == frozenset()
+    plain = map_face(face, legality=_legality())
+    assert plain.tokens_made == plain.tokens_used == frozenset()

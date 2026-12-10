@@ -67,6 +67,9 @@ that the code relies on:
 - Keyword rules and the reviewed vocabularies are in `cards/keywords.py`. Reminder text is not the card's own text
   (owner decision). How a card has a keyword (unconditional, conditional, only mentioned) comes from the sentence
   around it; a mention in a clause no reviewed phrase decides is listed after a fetch.
+- Tokens are the entries with `Token` in the type line. Which tokens a card's text makes (create, equip, counts as,
+  transform into) and which it otherwise mentions is read from its sentences (`cards/tokens.py`); the phrasings found
+  are checked by a slow test against the card data, so a new phrasing fails it after a fetch.
 
 Names are looked up exactly, else loosely (case, accents, quotes, hyphens, spaces) when exactly one card matches
 (owner decision).

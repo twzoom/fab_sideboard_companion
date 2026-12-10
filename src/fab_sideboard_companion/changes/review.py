@@ -33,7 +33,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.changes import new_cards
@@ -66,7 +66,11 @@ from fab_sideboard_companion.domain.enums import (
 )
 from fab_sideboard_companion.domain.loadout import NeedsChoice, derive_default
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
-from fab_sideboard_companion.importers.fabrary.deck import SplitNote, SplitNoteKind
+from fab_sideboard_companion.importers.fabrary.deck import (
+    SplitNote,
+    SplitNoteKind,
+    UnsidedReport,
+)
 from fab_sideboard_companion.store import fabrary_inbox, pending, plans
 from fab_sideboard_companion.store.pending import StoredFix
 from fab_sideboard_companion.store.resolution import load_inputs
@@ -143,6 +147,18 @@ class StoredNote(_Stored):
     count: int = 0
 
 
+class StoredUnsided(_Stored):
+    """The import's ``UnsidedReport``."""
+
+    surplus: int | None
+    default_size: int | None
+    cards: tuple[tuple[CardKey, int], ...]
+
+
+def _is_none(value: object) -> bool:
+    return value is None
+
+
 class PendingStage(_Stored):
     """A staged sync of an existing deck, as stored.
 
@@ -150,7 +166,8 @@ class PendingStage(_Stored):
     ``loadout_choice`` the final default loadout choice and ``modular_zones``
     the final modular slots (``None`` keeps the stored ones). Everything else of a ``StagedChange`` is rebuilt on opening.
     Stored rows of this shape exist: ``tests/changes/test_stored_reviews.py``
-    pins it.
+    pins it, so a new field needs a default (rows without ``unsided`` load), and
+    ``unsided`` is left out when ``None`` (a stage without a report keeps its shape).
     """
 
     before: StoredBefore
@@ -167,6 +184,7 @@ class PendingStage(_Stored):
     split_notes: tuple[StoredNote, ...]
     loadout_choice: tuple[tuple[CardKey, int], ...] | None
     modular_zones: tuple[tuple[EquipZone, CardKey], ...] | None = None
+    unsided: StoredUnsided | None = Field(default=None, exclude_if=_is_none)
 
 
 def _cards(decklist: DeckList) -> tuple[StoredCard, ...]:
@@ -215,6 +233,15 @@ def _stage_of(staged: StagedChange, final: DeckList, answers: Answers) -> Pendin
             None if loadout_choice is None else tuple(sorted(loadout_choice.items()))
         ),
         modular_zones=answers.modular_zones,
+        unsided=(
+            None
+            if export.unsided is None
+            else StoredUnsided(
+                surplus=export.unsided.surplus,
+                default_size=export.unsided.default_size,
+                cards=export.unsided.cards,
+            )
+        ),
     )
 
 
@@ -248,6 +275,13 @@ def _export_of(stage: PendingStage) -> ExportFacts | None:
         warnings=stage.warnings,
         split_notes=tuple(
             SplitNote(n.kind, n.message, n.key, n.count) for n in stage.split_notes
+        ),
+        unsided=(
+            None
+            if stage.unsided is None
+            else UnsidedReport(
+                stage.unsided.surplus, stage.unsided.default_size, stage.unsided.cards
+            )
         ),
     )
     return None if facts == ExportFacts() else facts

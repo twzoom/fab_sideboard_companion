@@ -10,6 +10,7 @@ from fab_sideboard_companion.changes import (
     review,
     sync_stage,
     sync_target,
+    unsided,
 )
 from fab_sideboard_companion.changes.sync_stage import ExportFacts
 from fab_sideboard_companion.importers import ImportFailedError, InputKind
@@ -173,7 +174,8 @@ def confirm_sync(
     An import (``parsed`` given) with no ``loadout_choice`` whose main
     equipment overflows the slots picks the default loadout itself
     (``loadout_pick``; owner decision): its warning goes into the sync's
-    warnings and ``Confirmed.loadout_warning``.
+    warnings and ``Confirmed.loadout_warning``. ``Confirmed.unsided`` is the
+    import's ``UnsidedReport`` as the confirmed split leaves it; nothing moves.
     """
     pick = None
     if parsed is not None and loadout_choice is None:
@@ -182,6 +184,9 @@ def confirm_sync(
         loadout_choice = pick.choice
         staged = _with_warning(staged, pick.warning)
     warning = None if pick is None else pick.warning
+    export = staged.export or ExportFacts()
+    final = staged.decklist if decklist is None else decklist
+    report = unsided.current_report(export.unsided, final)
     with _session() as session:
         outcome = review.submit_sync(
             session,
@@ -214,6 +219,7 @@ def confirm_sync(
             pending=True,
             matchups=auto,
             loadout_warning=warning,
+            unsided=report,
         )
     return Confirmed(
         deck_id,
@@ -222,6 +228,7 @@ def confirm_sync(
         outcome.result.version_added,
         matchups=auto,
         loadout_warning=warning,
+        unsided=report,
     )
 
 

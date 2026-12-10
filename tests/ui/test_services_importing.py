@@ -11,6 +11,7 @@ from fab_sideboard_companion.changes.sync_target import NEW_DECK, DeckChoice, Sy
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, Pitch
 from fab_sideboard_companion.importers import ImportFailedError, InputKind
+from fab_sideboard_companion.importers.fabrary.deck import UnsidedReport
 from fab_sideboard_companion.store import fabrary_inbox, pending, plans, repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.store.fabrary_inbox import StoredEntry
@@ -104,6 +105,23 @@ def test_stage_sync_passes_split_mode(
     assert inferred.split_mode is PdfSplitMode.INFER
     staged = services.stage_sync(parsed, NEW_DECK, PdfSplitMode.KEEP, fmt=Format.CC)
     assert staged.split_mode is PdfSplitMode.INFER  # a new deck has no choice
+
+
+def test_import_reports_unsided_cards(
+    library: services.core.Library,
+    matchup_pdf: Callable[..., ParsedExports],
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    """The matchup gives a default of 5, but 6 deck cards look like main."""
+    steelblade = CardKey("Glistening Steelblade", Pitch.YELLOW)
+    blood = CardKey("Blood on Her Hands", Pitch.YELLOW)
+    hala = CardKey("Hala Goldenhelm")
+    parsed = matchup_pdf(matchup_block("Kano", (+2, SINK), (-2, steelblade), size=5))
+    staged = services.stage_sync(parsed, NEW_DECK, fmt=Format.CC)
+    confirmed = services.confirm_sync(staged, parsed=parsed)
+    assert confirmed.unsided == UnsidedReport(1, 5, ((blood, 2), (hala, 1)))
+    main = services.stage_edit(confirmed.deck_id).decklist.main
+    assert (main[blood], main[hala]) == (2, 1)
 
 
 def test_confirm_twice_is_stale(

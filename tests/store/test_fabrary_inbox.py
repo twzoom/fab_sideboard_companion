@@ -75,15 +75,21 @@ def test_drop_held_keeps_the_waiting_rows(
     assert fabrary_inbox.waiting_deck_ids(session) == ()
 
 
-def test_remove_names(session: Session, card_db: CardDatabase) -> None:
+def test_release_replaces_waiting_rows_of_held_names(
+    session: Session, card_db: CardDatabase
+) -> None:
     deck = new_deck(session, card_db)
+    newer = StoredEntry("Aggro", '{"v": 2}')
+    fai = StoredEntry("Fai", "{}")
     fabrary_inbox.put(session, deck, AGGRO)
-    fabrary_inbox.put(session, deck, AGGRO, held=True)
-    fabrary_inbox.put(session, deck, StoredEntry("Fai", "{}"))
+    fabrary_inbox.put(session, deck, fai)
+    fabrary_inbox.put(session, deck, newer, held=True)
 
-    fabrary_inbox.remove_names(session, deck, {" Aggro"})
+    fabrary_inbox.release(session, deck)
 
-    assert fabrary_inbox.list_entries(session, deck) == [StoredEntry("Fai", "{}")]
+    assert fabrary_inbox.list_entries(session, deck) == [fai, newer]
+    fabrary_inbox.drop_held(session, deck)  # nothing is held any more
+    assert fabrary_inbox.list_entries(session, deck) == [fai, newer]
 
 
 def test_deleting_the_deck_deletes_its_rows(

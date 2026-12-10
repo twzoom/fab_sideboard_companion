@@ -793,7 +793,9 @@ class _Settler:
         """Wear the added modular items, then the default's, in the free zones.
 
         When they don't all fit, the zone pieces worn so far compete too: every
-        one is taken in ``_order`` while it still fits (``_fitting``).
+        one is taken while it still fits (``_fitting``), the added items first,
+        then the zone pieces (their slot was never open), then the default's
+        modular items, each group by name and pitch.
         """
         keys = self._keys(lambda card: not _is_zoned(card) and not _in_hands(card))
         new = Counter({key: self.pool[key] for key in keys if self.added[key]})
@@ -812,7 +814,9 @@ class _Settler:
             self.chosen[key] += free - new.total()
             return
         before = self.chosen + new + kept
-        self.chosen = _fitting(before, self.added, self.cards, self.hero)
+        self.chosen = _fitting(
+            before, self.added, self.cards, self.hero, zoned=self.chosen
+        )
         listed = _listed(sorted(before))
         left = _listed(sorted((before - self.chosen).elements()))
         self.warnings.append(
@@ -843,10 +847,20 @@ def _fitting(
     added: Counter[CardKey],
     cards: CardDatabase,
     hero: CardKey,
+    *,
+    zoned: Counter[CardKey] | None = None,
 ) -> Counter[CardKey]:
-    """Return ``chosen`` cut down, item by item in ``_order``, to what fits at once."""
+    """Return ``chosen`` cut down, item by item, to what fits at once.
+
+    The order is ``_order``, except that the ``zoned`` items come right after
+    the added ones.
+    """
+    first = zoned or Counter()
+    order = _order(added)
     kept: Counter[CardKey] = Counter()
-    for key in sorted(chosen.elements(), key=_order(added)):
+    for key in sorted(
+        chosen.elements(), key=lambda k: (not added[k], not first[k], order(k))
+    ):
         trial = kept + Counter({key: 1})
         if not choice_conflicts(trial, cards, hero):
             kept = trial

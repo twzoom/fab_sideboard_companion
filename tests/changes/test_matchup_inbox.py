@@ -146,12 +146,46 @@ def test_newer_pdf_replaces_a_waiting_row(session: Session, db: CardDatabase) ->
     pending.save_pending(session, deck, "{}")
     wait(session, deck, "Aggro", note="older")
     wait(session, deck, "Zyx")
-
     matchup_inbox.hold(session, deck, [block(" Aggro", note="newer")])
+    assert row_names(session, deck) == ["Aggro", "Zyx", "Aggro"]
+
+    pending.delete_pending(session, deck)  # the review is applied
+    fabrary_inbox.release(session, deck)
 
     entries = fabrary_inbox.list_entries(session, deck)
     assert [e.name for e in entries] == ["Zyx", "Aggro"]
     assert "newer" in entries[1].matchup_json
+
+
+def test_discard_keeps_the_older_row_of_a_name(
+    session: Session, db: CardDatabase
+) -> None:
+    deck = make_deck(session, db)
+    pending.save_pending(session, deck, "{}")
+    wait(session, deck, "Aggro", note="older")
+    matchup_inbox.hold(session, deck, [block("Aggro", note="newer")])
+
+    matchup_inbox.drop_held(session, deck)
+
+    entries = fabrary_inbox.list_entries(session, deck)
+    assert [e.name for e in entries] == ["Aggro"]
+    assert "older" in entries[0].matchup_json
+
+
+def test_rows_a_release_could_not_import_outlive_a_discard(
+    session: Session, db: CardDatabase
+) -> None:
+    """An applied review whose release failed keeps its rows through a discarded sync."""
+    deck = make_deck(session, db)
+    matchup_inbox.hold(session, deck, [block("Bravo")])
+    other = CardDatabase({card.key: card for card in db}, version="sample-2")
+    assert matchup_inbox.release_held(session, other, deck) is None
+
+    pending.save_pending(session, deck, "{}")
+    matchup_inbox.hold(session, deck, [block("Gravy Bones")])
+    matchup_inbox.drop_held(session, deck)
+
+    assert row_names(session, deck) == ["Bravo"]
 
 
 def test_open_loadout_pick_keeps_rows(session: Session, db: CardDatabase) -> None:
@@ -173,6 +207,20 @@ def test_other_card_data_keeps_rows(session: Session, db: CardDatabase) -> None:
     matchup_inbox.hold(session, deck, [block("Bravo")])
 
     assert matchup_inbox.release_held(session, other, deck) is None
+
+    assert row_names(session, deck) == ["Bravo"]
+
+
+def test_deck_hero_gone_keeps_rows(session: Session, db: CardDatabase) -> None:
+    """A release never raises when the deck's own hero left the card data."""
+    deck = make_deck(session, db)
+    hero = repo.load_latest(session, deck, db).decklist.hero
+    without = CardDatabase(
+        {card.key: card for card in db if card.key != hero}, version=db.version
+    )
+    matchup_inbox.hold(session, deck, [block("Bravo")])
+
+    assert matchup_inbox.release_held(session, without, deck) is None
 
     assert row_names(session, deck) == ["Bravo"]
 

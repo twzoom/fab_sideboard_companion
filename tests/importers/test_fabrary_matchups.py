@@ -312,6 +312,8 @@ CHEST = CardKey("Alluvion Constellas")
 ARMS = CardKey("Aether Bindings of the Third Age")
 LEGS = CardKey("Achilles Accelerator")
 PLATING = CardKey("Adaptive Plating")  # modular
+PLATING_B = CardKey("Adaptable Plating")  # modular, a copy of Adaptive Plating
+PLATING_Z = CardKey("Zeta Plating")  # modular, a copy of Adaptive Plating
 ANOTHOS = CardKey("Anothos")  # 2H
 TALISHAR = CardKey("Talishar, the Lost Prince")  # 2H
 BALL_BREAKER = CardKey("Ball Breaker")  # 1H
@@ -323,9 +325,12 @@ STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
 
 @pytest.fixture
 def draft_db(card_db: CardDatabase) -> CardDatabase:
-    """Return the sample cards plus two more head pieces (copies of Teklo Base Head)."""
-    head = card_db.get(HEAD)
+    """Return the sample cards plus copies of Teklo Base Head and Adaptive Plating."""
+    head, plating = card_db.get(HEAD), card_db.get(PLATING)
     extra = {key: head.model_copy(update={"key": key}) for key in (HEAD_B, HEAD_C)}
+    extra |= {
+        key: plating.model_copy(update={"key": key}) for key in (PLATING_B, PLATING_Z)
+    }
     return CardDatabase({card.key: card for card in card_db} | extra)
 
 
@@ -489,6 +494,17 @@ class OpenSlot:
                 f"{HEAD}); left out {HEAD}",
             ),
             id="modular, the added item first",
+        ),
+        pytest.param(
+            OpenSlot(
+                {HEAD: 1, CHEST: 1, PLATING: 1, PLATING_B: 1},
+                {PLATING_Z: 1},
+                (change(+1, PLATING_Z),),
+                (PLATING, PLATING_Z),  # the zone pieces stay; a kept modular item goes
+                f"modular: not every item fits ({PLATING_B}, {PLATING}, {CHEST}, "
+                f"{HEAD}, {PLATING_Z}); left out {PLATING}",
+            ),
+            id="modular, kept zone pieces before kept modular items",
         ),
         pytest.param(
             OpenSlot(

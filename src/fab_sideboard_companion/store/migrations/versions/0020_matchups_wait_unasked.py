@@ -7,8 +7,9 @@ Create Date: 2026-12-10
 ``fabrarymatchuprow`` loses ``problem`` and its unique name: one PDF can hold
 a name twice, and every row imports in ``id`` order. ``held`` now means "held
 for the pending review" (a discard drops it); the former visible entries
-(``held = 0``) become rows waiting for release, unless a held row of the same
-deck and name exists (it is newer: the visible one is deleted). Hand-written
+(``held = 0``) become rows waiting for release, all kept: a held row of the
+same name replaces one only once its review is done
+(``fabrary_inbox.release``). Hand-written
 batch migration (``0015``); foreign keys are off, so nothing cascades. The
 downgrade keeps the first row per deck, name and flag and restores
 ``problem`` (empty) and the unique key.
@@ -31,13 +32,7 @@ _KEY = "uq_fabrarymatchuprow_key"
 
 
 def upgrade() -> None:
-    """Drop the visible rows a held one replaces, then ``problem`` and the key."""
-    op.execute(
-        "DELETE FROM fabrarymatchuprow WHERE held = 0 AND EXISTS ("
-        "SELECT 1 FROM fabrarymatchuprow AS newer WHERE newer.held = 1 "
-        "AND newer.deck_id = fabrarymatchuprow.deck_id "
-        "AND newer.name = fabrarymatchuprow.name)"
-    )
+    """Drop ``problem`` and the unique key."""
     with op.batch_alter_table("fabrarymatchuprow", recreate="always") as batch_op:
         batch_op.drop_constraint(op.f(_KEY), type_="unique")
         batch_op.drop_column("problem")

@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from fab_sideboard_companion.changes import matchup_inbox
+from fab_sideboard_companion.changes import matchup_inbox, review
 from fab_sideboard_companion.changes.sync_stage import FormatNeededError, StaleSyncError
 from fab_sideboard_companion.changes.sync_target import NEW_DECK, DeckChoice, SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
@@ -20,11 +20,14 @@ from fab_sideboard_companion.ui.models import DroppedFile
 from tests.ui.services_helpers import LINK, SINK, import_new
 
 if TYPE_CHECKING:
+    import datetime as dt
     from collections.abc import Callable
 
     from sqlalchemy import Engine
+    from sqlmodel import Session
 
     from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.changes.sync_stage import StagedChange
     from fab_sideboard_companion.importers import ParsedExports
     from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
 
@@ -294,6 +297,37 @@ def test_picked_loadout_warns(
     )
     assert services.deck_view(confirmed.deck_id).loadout_pick is None
     assert services.stage_edit(confirmed.deck_id).kept_choice == {PARRY: 1}
+
+
+def test_picked_loadout_warning_reaches_the_review(
+    library: services.core.Library,
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The pick's warning is among the sync's warnings, which a pending review shows."""
+    seen: list[StagedChange] = []
+    submit = review.submit_sync
+
+    def spy(
+        session: Session,
+        database: CardDatabase,
+        staged: StagedChange,
+        answers: review.Answers,
+        *,
+        today: dt.date,
+    ) -> review.Applied | review.Pending:
+        seen.append(staged)
+        return submit(session, database, staged, answers, today=today)
+
+    monkeypatch.setattr(review, "submit_sync", spy)
+    parsed = services.importing.parse_inputs(text_export(arena=OVERFLOW), None)
+    confirmed = services.confirm_sync(
+        services.stage_sync(parsed, NEW_DECK), parsed=parsed
+    )
+    assert confirmed.loadout_warning is not None
+    (staged,) = seen
+    assert staged.export is not None
+    assert confirmed.loadout_warning in staged.export.warnings
 
 
 def test_own_loadout_pick_wins(

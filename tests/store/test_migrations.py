@@ -1280,7 +1280,7 @@ def test_0019_drops_rules(tmp_path: Path) -> None:
 
 
 def test_0020_keeps_waiting_matchups(tmp_path: Path) -> None:
-    """The old inbox's entries wait for release; a held row of the same name wins."""
+    """The old inbox's entries wait for release, also beside a held row of their name."""
     target = tmp_path / "unasked.db"
     _matchups_at_0008(target)
     config = db.alembic_config(target)
@@ -1298,7 +1298,11 @@ def test_0020_keeps_waiting_matchups(tmp_path: Path) -> None:
         connection.commit()
     command.upgrade(config, "0020")
     sql = "SELECT name, matchup_json, held FROM fabrarymatchuprow ORDER BY id"
-    assert _rows(target, sql) == [("Aggro", "{}", 0), ("Bravo", '{"new": 1}', 1)]
+    assert _rows(target, sql) == [
+        ("Aggro", "{}", 0),
+        ("Bravo", '{"old": 1}', 0),
+        ("Bravo", '{"new": 1}', 1),
+    ]
     assert "problem" not in _columns(target, "fabrarymatchuprow")
     with closing(sqlite3.connect(target)) as connection:
         connection.execute(
@@ -1308,6 +1312,10 @@ def test_0020_keeps_waiting_matchups(tmp_path: Path) -> None:
         connection.commit()
     db.dispose_engines()
     command.downgrade(config, "0019")
-    assert _rows(target, sql) == [("Aggro", "{}", 0), ("Bravo", '{"new": 1}', 1)]
+    assert _rows(target, sql) == [
+        ("Aggro", "{}", 0),
+        ("Bravo", '{"old": 1}', 0),
+        ("Bravo", '{"new": 1}', 1),
+    ]
     assert "problem" in _columns(target, "fabrarymatchuprow")
     db.dispose_engines()

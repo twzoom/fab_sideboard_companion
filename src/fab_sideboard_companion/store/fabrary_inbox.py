@@ -11,15 +11,13 @@ the same matchup name twice. Names are stored stripped. Nothing here stamps
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 from sqlmodel import col, select
 
 from fab_sideboard_companion.store._session import check_session, flushed_id
 from fab_sideboard_companion.store.models import FabraryMatchupRow, SkippedFabraryRow
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
-
     from sqlmodel import Session
 
     from fab_sideboard_companion.store.models import Deck
@@ -65,14 +63,24 @@ def list_entries(session: Session, deck: Deck) -> list[StoredEntry]:
     ]
 
 
-def remove_names(session: Session, deck: Deck, names: Collection[str]) -> None:
-    """Delete the deck's entries with these (stripped) names; flush."""
+def release(session: Session, deck: Deck) -> None:
+    """Make the deck's held entries wait for release; flush.
+
+    They are newer than the waiting ones: a waiting entry with the name of a
+    held one is deleted.
+    """
+    deck_id = _deck_id(session, deck)
+    mine = col(FabraryMatchupRow.deck_id) == deck_id
+    held = col(FabraryMatchupRow.held).is_(True)
+    names = select(FabraryMatchupRow.name).where(mine, held)
     session.exec(
         delete(FabraryMatchupRow).where(
-            col(FabraryMatchupRow.deck_id) == _deck_id(session, deck),
-            col(FabraryMatchupRow.name).in_([name.strip() for name in names]),
+            mine,
+            col(FabraryMatchupRow.held).is_(False),
+            col(FabraryMatchupRow.name).in_(names),
         )
     )
+    session.exec(update(FabraryMatchupRow).where(mine, held).values(held=False))
     session.flush()
 
 

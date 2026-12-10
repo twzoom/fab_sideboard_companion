@@ -117,9 +117,13 @@ def _move(
 def _copy(
     session: Session, deck: Deck, old: Matchup, own: Sequence[Rule], key: PlanKey
 ) -> None:
-    """Create a copy of ``old`` at ``key``, its rules ``own`` with new ids."""
+    """Create a copy of ``old`` at ``key``, its rules ``own`` with new ids.
+
+    Like ``_move`` it keeps the switched-off rules that are not its own.
+    """
     existing = _ids(plans.list_hero_rules(session, deck, key.hero))
-    plans.create_matchup(session, deck, _moved(old, key, existing))
+    others = old.disabled_rule_ids - _ids(own)
+    plans.create_matchup(session, deck, _moved(old, key, others | existing))
     off = set()
     for rule in own:
         copy = rule.replace(id=new_rule_id(), scope=HeroScope(hero=key.hero))
@@ -148,7 +152,9 @@ def assign_matchup(
         The new plans, the moved one first.
 
     Raises:
-        AssignError: ``plan`` is not a matchup without a hero, or ``answer``
+        AssignError: ``plan`` is not a matchup without a hero or has other
+            plans (rules are shared by hero: moving one plan's would take
+            theirs), or ``answer``
             names no hero, one twice, one not legal in the deck's format,
             another matchup name, a bad variant name or a plan the deck has.
             Nothing is written then.
@@ -161,6 +167,12 @@ def assign_matchup(
     old = plans.get_matchup(session, deck, plan)
     if old is None:
         msg = f"The deck has no matchup {str(plan)!r}"
+        raise AssignError(msg)
+    if any(
+        m.hero == plan.hero and m.key != plan
+        for m in plans.list_matchups(session, deck)
+    ):
+        msg = f"{plan.hero.name} has other plans: delete them first"
         raise AssignError(msg)
     keys = _keys(session, database, deck, answer)
     own = plans.list_hero_rules(session, deck, plan.hero)

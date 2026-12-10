@@ -207,7 +207,7 @@ def build_sheets(
     ``names`` its full name, followed by a variant's name; the order ignores
     case and lists a hero's plans plain, going first, going second, custom.
     Every matchup prints except an archived one (owner decision): a hero not
-    legal in ``fmt``, banned or gone from ``cards`` prints with its Error.
+    legal in the deck's format, banned or gone from ``cards`` prints with its Error.
     ``stat_tags`` is the deck's statistic list; each sheet gets one ``TagStat``
     per entry, in that order.
 

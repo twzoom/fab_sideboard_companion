@@ -194,6 +194,18 @@ def test_refusals(
     assert (by_key(session, deck), plans.list_rules(session, deck)) == before
 
 
+def test_assign_refuses_a_name_with_other_plans(
+    session: Session, db: CardDatabase
+) -> None:
+    """Rules are shared by hero: one plan of several can't take them along."""
+    deck = imported(session, db, block("Aggro"))
+    plans.create_matchup(session, deck, Matchup(hero=AGGRO, kind=PlanKind.FIRST))
+    before = (by_key(session, deck), plans.list_rules(session, deck))
+    with pytest.raises(AssignError, match="other plans"):
+        assign_matchup(session, db, deck, PlanKey(AGGRO), HeroAnswer((BRAVO,)))
+    assert (by_key(session, deck), plans.list_rules(session, deck)) == before
+
+
 def test_assign_moves_the_review_choices(session: Session, db: CardDatabase) -> None:
     """A pending review's choice for the matchup follows it to its new plan."""
     deck = imported(session, db, block("Aggro"))

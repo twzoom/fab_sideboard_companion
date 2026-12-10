@@ -86,8 +86,8 @@ off-hand), as long as something stays equipped; a warning names them until then.
 or a sync (see Deck import & sync). An import or sync with no pick of yours (none now, none stored that settles it)
 picks by itself (owner decision): per slot group the item most of the PDF's matchups use (a main copy no matchup cuts,
 plus what a matchup brings in), then the first by name and pitch, keeping only what fits beside the rest; the deck says
-what it picked, with a warning to check it on the Deck tab. Deck edits and card data updates still ask. The worn set is stored as the deck's default-loadout choice when it differs from
-what the main equipment gives by itself.
+what it picked, with a warning to check it on the Deck tab. Deck edits and card data updates still ask. The worn set
+is stored as the deck's default-loadout choice when it differs from what the main equipment gives by itself.
 
 Clicking another item over a Modular copy you put in a slot takes that copy off; an automatically placed copy moves
 to a free slot instead, and comes off only when none is free.
@@ -582,12 +582,11 @@ just checked in tests. Freezing writes plain card lines, which is a deliberate c
 the suggestion engine offers to fold frozen rules back into tag rules where a pattern fits.
 
 **Open loadout picks.** When a sync the import did not pick for (nothing fits; see Editing the loadout) or an edit
-leaves a default-loadout slot open (and the saved deck needed no pick),
-it is stored as pending without a review. The Deck tab's editor then shows the pending decklist with a warning naming
-the open slots; everything is editable, and "Save" (once every group is worn or left empty) applies the sync and the
-edits together. "Discard sync" drops it. After Save, matchups that change go to Apply or Ignore, otherwise it applies
-at once. A saved deck that
-already needs a pick has nothing to compare against, so a sync of it applies at once.
+leaves a default-loadout slot open (and the saved deck needed no pick), it is stored as pending without a review. The
+Deck tab's editor then shows the pending decklist with a warning naming the open slots; everything is editable, and
+"Save" (once every group is worn or left empty) applies the sync and the edits together. "Discard sync" drops it.
+After Save, matchups that change go to Apply or Ignore, otherwise it applies at once. A saved deck that already needs
+a pick has nothing to compare against, so a sync of it applies at once.
 
 **Additions**
 

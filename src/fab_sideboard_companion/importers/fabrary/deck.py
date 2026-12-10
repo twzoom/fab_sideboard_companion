@@ -123,6 +123,23 @@ class SplitNote:
 
 
 @dataclass(frozen=True, slots=True)
+class UnsidedReport:
+    """Main deck cards that may be sideboard cards no matchup brings in.
+
+    The PDF doesn't mark the sideboard, so such a card is inferred as main.
+    ``surplus`` is how many deck cards main holds beyond the default size all
+    matchups agree on; ``None`` when the sizes disagree or a matchup lost a line,
+    so no number is claimed. ``cards`` are the main deck cards (copies in main)
+    no matchup adds or cuts, sorted; equipment is left out (the matchups don't
+    tell; deck equipment is a deck card). The two need not match: the surplus may also hold copies of cards a
+    matchup mentions, and an unmentioned card may be a real main card.
+    """
+
+    surplus: int | None
+    cards: tuple[tuple[CardKey, int], ...]
+
+
+@dataclass(frozen=True, slots=True)
 class ImportedDeck:
     """A deck built from Fabrary exports, before the user confirms the split.
 
@@ -137,7 +154,8 @@ class ImportedDeck:
     PDF's matchups in PDF order, resolved as the split inference sees them
     (real card keys, pictured and cut names resolved into ``changes``,
     Demi-Hero lines dropped, ``pictured`` empty), also with ``keep_split``;
-    ``()`` without a PDF.
+    ``()`` without a PDF. ``unsided`` is set only for a split inferred from
+    matchups, when there is something to report (``UnsidedReport``).
     The main deck is not size-checked.
     """
 
@@ -149,6 +167,7 @@ class ImportedDeck:
     warnings: tuple[str, ...] = ()
     matchups: tuple[FabraryMatchup, ...] = ()
     format_options: tuple[Format, ...] = ()
+    unsided: UnsidedReport | None = None
 
 
 def _visible(name: str) -> str:
@@ -713,16 +732,16 @@ def _infer_sides(
     return matchups, side
 
 
-def _size_notes(
+def _sizes(
     matchups: tuple[FabraryMatchup, ...],
     totals: Mapping[CardKey, int],
     side: Mapping[CardKey, int],
     database: CardDatabase,
-) -> list[SplitNote]:
-    """Cross-check the split with the matchup sizes (``docs/fabrary.md``).
+) -> tuple[int, list[tuple[str, int]]]:
+    """Return the main deck-card count and each matchup's default size.
 
-    A matchup that lost a line (it has warnings) is not judged: Fabrary's size
-    still counts the line, and the warning already names it.
+    Default size: size - added + cut deck cards. A matchup that lost a line (it
+    has warnings) gives none: Fabrary's size still counts the line.
     """
 
     def is_deck(key: CardKey) -> bool:
@@ -739,6 +758,49 @@ def _size_notes(
         added = sum(count for key, count in adds.items() if is_deck(key))
         removed = sum(count for key, count in removes.items() if is_deck(key))
         defaults.append((matchup.name, matchup.deck_size - added + removed))
+    return main, defaults
+
+
+def _unsided_report(
+    matchups: tuple[FabraryMatchup, ...],
+    totals: Mapping[CardKey, int],
+    side: Mapping[CardKey, int],
+    database: CardDatabase,
+) -> UnsidedReport | None:
+    """Return the ``UnsidedReport`` of an inferred split, ``None`` with nothing to say."""
+    main, defaults = _sizes(matchups, totals, side, database)
+    sizes = {size for _, size in defaults}
+    lost_a_line = len(defaults) < len(matchups)
+    surplus = None
+    if len(sizes) == 1 and not lost_a_line:
+        if (default := sizes.pop()) >= main:
+            return None
+        surplus = main - default
+    mentioned = {change.key for m in matchups for change in m.changes}
+    cards = tuple(
+        (key, count - side.get(key, 0))
+        for key, count in sorted(totals.items())
+        if key not in mentioned
+        and count > side.get(key, 0)
+        and database.get(key).counts_in_match_deck
+    )
+    if surplus is None and not cards:
+        return None
+    return UnsidedReport(surplus, cards)
+
+
+def _size_notes(
+    matchups: tuple[FabraryMatchup, ...],
+    totals: Mapping[CardKey, int],
+    side: Mapping[CardKey, int],
+    database: CardDatabase,
+) -> list[SplitNote]:
+    """Cross-check the split with the matchup sizes (``docs/fabrary.md``).
+
+    A matchup that lost a line (it has warnings) is not judged: Fabrary's size
+    still counts the line, and the warning already names it.
+    """
+    main, defaults = _sizes(matchups, totals, side, database)
     sizes = {size for _, size in defaults}
     if not sizes or sizes == {main}:
         return []
@@ -938,11 +1000,13 @@ def deck_from_exports(
     notes: list[SplitNote] = []
     side: Counter[CardKey] = Counter()
     matchups: tuple[FabraryMatchup, ...] = ()
+    unsided = None
     if pdf is not None:
         checked = tuple(_checked(m, totals, database) for m in pdf.matchups)
         matchups, side = _infer_sides(_without_demi_heroes(checked, database), totals)
         if matchups and not keep_split:
             notes = _size_notes(matchups, totals, side, database)
+            unsided = _unsided_report(matchups, totals, side, database)
     if previous is not None and (pdf is None or keep_split):
         side, notes = _carry_over(totals, previous, database)
     decklist = _route(hero.key, totals, side, database, warnings)
@@ -955,4 +1019,5 @@ def deck_from_exports(
         warnings=tuple(warnings),
         matchups=matchups,
         format_options=options,
+        unsided=unsided,
     )

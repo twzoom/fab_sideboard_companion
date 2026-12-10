@@ -13,6 +13,7 @@ from fab_sideboard_companion.importers.fabrary.deck import (
     FabraryDeckError,
     ImportedDeck,
     SplitNoteKind,
+    UnsidedReport,
     deck_from_exports,
     format_options,
     hero_formats,
@@ -553,6 +554,103 @@ def test_size_mismatch_reported(card_db: CardDatabase) -> None:
     (note,) = deck_from_exports(card_db, pdf=pdf).split_notes
     assert note.kind is SplitNoteKind.SIZE_MISMATCH
     assert "'Kano' 6, 'Chane' 5" in note.message
+
+
+GAP = (
+    matchup("Kano", 5, change(+2, SINK), change(-2, STEELBLADE)),
+    matchup("Chane", 4, change(-1, HALA)),
+)
+"""Both give a default size of 5, but 6 deck cards are in main; no matchup
+mentions Blood on Her Hands."""
+
+
+def test_unsided_report(card_db: CardDatabase) -> None:
+    """The surplus and the main deck cards no matchup mentions; nothing moves."""
+    deck = deck_from_exports(card_db, pdf=pdf_export(*GAP))
+    assert deck.unsided == UnsidedReport(1, ((BLOOD, 2),))
+    assert deck.decklist.main[BLOOD] == 2
+
+
+@pytest.mark.parametrize(
+    "matchups",
+    [
+        pytest.param(
+            (matchup("Kano", 6, change(+2, SINK), change(-2, STEELBLADE)), GAP[1]),
+            id="sizes disagree",
+        ),
+        pytest.param(
+            (
+                matchup(
+                    "Kano",
+                    5,
+                    change(+2, SINK),
+                    change(-2, STEELBLADE),
+                    change(+1, CardKey("Foo Bar", Pitch.RED)),
+                ),
+                GAP[1],
+            ),
+            id="a matchup lost a line",
+        ),
+    ],
+)
+def test_unsided_report_claims_no_surplus_when_sizes_disagree(
+    card_db: CardDatabase, matchups: tuple[FabraryMatchup, ...]
+) -> None:
+    deck = deck_from_exports(card_db, pdf=pdf_export(*matchups))
+    assert deck.unsided == UnsidedReport(None, ((BLOOD, 2),))
+
+
+@pytest.mark.parametrize(
+    ("matchups", "keep_split"),
+    [
+        pytest.param((), False, id="no matchups"),
+        pytest.param(
+            (
+                matchup("Kano", 6, change(+2, SINK), change(-1, HALA)),
+                matchup(
+                    "Chane",
+                    5,
+                    change(+1, SINK),
+                    change(+1, BLOOD),
+                    change(-2, STEELBLADE),
+                ),
+            ),
+            False,
+            id="no surplus",
+        ),
+        pytest.param(
+            (matchup("Kano", 9, change(+2, SINK), change(-2, STEELBLADE)),),
+            False,
+            id="main smaller than the default",
+        ),
+        pytest.param(GAP, True, id="kept split"),
+    ],
+)
+def test_no_unsided_report(
+    card_db: CardDatabase, matchups: tuple[FabraryMatchup, ...], *, keep_split: bool
+) -> None:
+    previous = DeckList(DORINTHEA, card_db, main={SINK: 1}, side_cards={SINK: 2})
+    deck = deck_from_exports(
+        card_db,
+        pdf=pdf_export(*matchups),
+        previous=previous,
+        keep_split=keep_split,
+    )
+    assert deck.unsided is None
+
+
+def test_unsided_report_lists_match_deck_cards_only(card_db: CardDatabase) -> None:
+    """Loadout equipment, a Demi-Hero and a token are never listed; deck equipment is."""
+    lines = [
+        *LEVIA_LINES,
+        (1, "Agility", SheetColumn.WHITE_OR_RED),
+        (1, POLLY.name, SheetColumn.EQUIPMENT),
+        (1, EVO.name, SheetColumn.YELLOW),
+    ]
+    every_deck_card = (change(-2, STEELBLADE), change(-1, HALA), change(-1, BLOOD))
+    kano = matchup("Kano", 4, change(+2, SINK), *every_deck_card)
+    deck = deck_from_exports(card_db, pdf=pdf_export(kano, lines=lines))
+    assert deck.unsided == UnsidedReport(1, ((EVO, 1),))
 
 
 def test_pdf_without_matchups_all_main(card_db: CardDatabase) -> None:

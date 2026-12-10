@@ -20,6 +20,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     FabraryPdfError,
     FabraryPdfExport,
     compare_decklists,
+    deck_name_from_file_name,
     parse_pdf_export,
 )
 from fab_sideboard_companion.importers.fabrary.text import (
@@ -127,8 +128,10 @@ class ParsedExports:
     ``hero_key`` the hero card it resolves to; ``deck_link`` is the text
     export's deck id, ``None`` without one. ``format`` is the stated format,
     else the one inferred from the hero, ``None`` when the user has to pick it
-    from ``format_options`` (else ``()``). The PDF's page-1 personal data is
-    never kept: the parsed export drops it.
+    from ``format_options`` (else ``()``). ``pdf_deck_name`` is Fabrary's deck
+    name read from the decklist registration pdf's file name
+    (``deck_name_from_file_name``), ``None`` without one. The PDF's page-1
+    personal data is never kept: the parsed export drops it.
     """
 
     text: FabraryTextExport | None
@@ -138,6 +141,7 @@ class ParsedExports:
     hero_key: CardKey
     format: Format | None
     format_options: tuple[Format, ...]
+    pdf_deck_name: str | None = None
 
     @property
     def stated_format(self) -> Format | None:
@@ -242,8 +246,13 @@ def parse_exports(
     database: CardDatabase,
     text: str | bytes | None = None,
     pdf: bytes | Path | None = None,
+    *,
+    pdf_file_name: str | None = None,
 ) -> ParsedExports:
     """Parse a card list txt, a decklist registration pdf or both (at least one).
+
+    ``pdf_file_name`` is the decklist registration pdf's file name; it gives
+    ``ParsedExports.pdf_deck_name`` (ignored without a PDF).
 
     Parsing validates fully: the card list txt is checked against the card
     database (``check_cards``), with both their decklists must agree
@@ -295,14 +304,22 @@ def parse_exports(
         hero_key=built.decklist.hero,
         format=built.format,
         format_options=built.format_options,
+        pdf_deck_name=(
+            None
+            if pdf_export is None or pdf_file_name is None
+            else deck_name_from_file_name(pdf_file_name)
+        ),
     )
 
 
-def parse_inputs(database: CardDatabase, *inputs: str | bytes) -> ParsedExports:
+def parse_inputs(
+    database: CardDatabase, *inputs: str | bytes, pdf_file_name: str | None = None
+) -> ParsedExports:
     """Parse the contents of one import box: one or two inputs, any order.
 
     Each input is told apart by content (``input_kind``); one of each kind at
-    most. Empty inputs (a blank paste box) are skipped.
+    most. Empty inputs (a blank paste box) are skipped. ``pdf_file_name`` is
+    the PDF's file name (``parse_exports``).
 
     Raises:
         ImportFailedError: as ``parse_exports``, or two inputs of one kind.
@@ -324,7 +341,10 @@ def parse_inputs(database: CardDatabase, *inputs: str | bytes) -> ParsedExports:
         msg = "Give at most one card list txt and one decklist registration pdf."
         raise ImportFailedError(msg)
     return parse_exports(
-        database, text=text[0] if text else None, pdf=pdf[0] if pdf else None
+        database,
+        text=text[0] if text else None,
+        pdf=pdf[0] if pdf else None,
+        pdf_file_name=pdf_file_name,
     )
 
 

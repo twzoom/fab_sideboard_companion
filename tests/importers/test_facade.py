@@ -236,6 +236,61 @@ def test_parse_inputs_single_text(card_db: CardDatabase) -> None:
     assert parse_inputs(card_db, TEXT).text is not None
 
 
+def test_pdf_file_name_needs_a_pdf(card_db: CardDatabase) -> None:
+    """A file name given with a card list txt alone names nothing."""
+    name = "Test Deck deck list.pdf"
+    assert parse_exports(card_db, text=TEXT, pdf_file_name=name).pdf_deck_name is None
+    assert parse_inputs(card_db, TEXT, pdf_file_name=name).pdf_deck_name is None
+    assert parse_inputs(card_db, TEXT).pdf_deck_name is None
+
+
+def test_pdf_file_name_names_the_deck(
+    monkeypatch: pytest.MonkeyPatch, card_db: CardDatabase
+) -> None:
+    """The PDF's file name gives the deck name, alone or with the card list txt."""
+    lines = (
+        PdfCardLine(
+            name="Talishar, the Lost Prince",
+            count=1,
+            column=SheetColumn.EQUIPMENT,
+            page=1,
+            line=1,
+        ),
+        PdfCardLine(
+            name="Parry Blade",
+            count=1,
+            column=SheetColumn.EQUIPMENT,
+            page=1,
+            line=2,
+        ),
+        PdfCardLine(
+            name="Sink Below",
+            count=3,
+            column=SheetColumn.WHITE_OR_RED,
+            page=1,
+            line=3,
+        ),
+        PdfCardLine(
+            name="Glistening Steelblade",
+            count=2,
+            column=SheetColumn.YELLOW,
+            page=1,
+            line=4,
+        ),
+    )
+    export = FabraryPdfExport(hero=DORINTHEA.name, lines=lines, matchups=())
+    monkeypatch.setattr(importers, "parse_pdf_export", lambda _data: export)
+    pdf = b"%PDF-1.7"
+    name = "Test Deck deck list.pdf"
+    alone = parse_exports(card_db, pdf=pdf, pdf_file_name=name)
+    both = parse_inputs(card_db, TEXT, pdf, pdf_file_name=name)
+    assert alone.pdf_deck_name == both.pdf_deck_name == "Test Deck"
+    assert both.text is not None
+    unusable = parse_exports(card_db, pdf=pdf, pdf_file_name="deck list.pdf")
+    assert unusable.pdf_deck_name is None
+    assert parse_exports(card_db, pdf=pdf).pdf_deck_name is None
+
+
 def test_previous_carries_split_for_text_only(card_db: CardDatabase) -> None:
     previous = DeckList(DORINTHEA, card_db, side_cards={SINK: 3})
     deck = build_deck(card_db, parse_exports(card_db, text=TEXT), previous)
@@ -278,6 +333,7 @@ def test_parse_inputs_detects_by_content(
     parsed = parse_inputs(pinned_card_db, deck1_pdf_path.read_bytes(), deck1_text)
     assert parsed.text is not None
     assert parsed.pdf is not None
+    assert parsed.pdf_deck_name is None
 
 
 @pytest.mark.slow

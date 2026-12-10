@@ -22,7 +22,8 @@ circles after the name (1 red, 2 yellow, 3 blue) instead of writing
 The public names are this package's (``__all__``). Submodules: ``models`` (the
 data), ``reader`` (pdfplumber), ``sheet`` (the decklist), ``grid`` and
 ``blocks`` (the matchup pages' lines and blocks), ``compare`` (against a card
-list txt) and ``words`` (text lines and errors they share).
+list txt), ``file_name`` (the deck name in the file name) and ``words`` (text
+lines and errors they share).
 """
 
 from typing import TYPE_CHECKING
@@ -37,6 +38,9 @@ from fab_sideboard_companion.importers.fabrary.pdf.compare import (
     DecklistComparison,
     DecklistDifference,
     compare_decklists,
+)
+from fab_sideboard_companion.importers.fabrary.pdf.file_name import (
+    deck_name_from_file_name,
 )
 from fab_sideboard_companion.importers.fabrary.pdf.models import (
     PURPLE_CARD_NAMES,
@@ -90,6 +94,7 @@ __all__ = [
     "PicturedChange",
     "SheetColumn",
     "compare_decklists",
+    "deck_name_from_file_name",
     "parse_pdf_export",
     "parse_pdf_pages",
     "read_pdf_pages",

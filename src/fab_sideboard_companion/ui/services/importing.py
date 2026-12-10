@@ -9,7 +9,7 @@ from fab_sideboard_companion.changes import (
     sync_stage,
     sync_target,
 )
-from fab_sideboard_companion.importers import ImportFailedError
+from fab_sideboard_companion.importers import ImportFailedError, InputKind
 from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.ui import (
@@ -78,11 +78,18 @@ def parse_inputs(text: str | None, dropped: DroppedFile | None) -> ParsedExports
 def parse_items(items: Sequence[ImportItem]) -> ParsedExports:
     """Read what the Import Deck page's box holds (``parse_inputs``).
 
+    A dropped PDF's file name gives the deck name (``pdf_deck_name``).
+
     Raises:
         ImportFailedError: with ``reason`` and ``problems``.
 
     """
-    return parse_export_inputs(_cards(), *(item.data for item in items))
+    pdf_file_name = next(
+        (item.name for item in items if item.kind is InputKind.PDF), None
+    )
+    return parse_export_inputs(
+        _cards(), *(item.data for item in items), pdf_file_name=pdf_file_name
+    )
 
 
 def parsed_summary(parsed: ParsedExports) -> ParsedSummary:

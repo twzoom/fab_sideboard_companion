@@ -25,6 +25,7 @@ def test_public_names() -> None:
         "PicturedChange",
         "SheetColumn",
         "compare_decklists",
+        "deck_name_from_file_name",
         "parse_pdf_export",
         "parse_pdf_pages",
         "read_pdf_pages",

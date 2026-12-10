@@ -37,15 +37,13 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.changes.causes import Choice, undo_causes
+from fab_sideboard_companion.changes.config_lines import lines_between, same_config
 from fab_sideboard_companion.domain.enums import EquipZone, FlagLevel
 from fab_sideboard_companion.domain.flags import Flag
-from fab_sideboard_companion.domain.loadout_pairs import pair_loadouts
 from fab_sideboard_companion.domain.rules import (
     MAX_PRIORITY,
     HeroScope,
-    Line,
     Rule,
-    Side,
     new_rule_id,
 )
 from fab_sideboard_companion.engine.deck_resolution import (
@@ -62,7 +60,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.causes import Cause, ReviewAnalysis
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
-    from fab_sideboard_companion.engine.config import Configuration
+    from fab_sideboard_companion.domain.rules import Line
     from fab_sideboard_companion.engine.deck_resolution import (
         DeckInputs,
         MatchupResult,
@@ -158,27 +156,6 @@ def _results(found: MatchupResult) -> dict[str, _Result]:
     return {applied.rule_id: _result(applied) for applied in found.resolved.applied}
 
 
-def _same(first: Configuration, second: Configuration) -> bool:
-    return first.match_deck == second.match_deck and first.loadout == second.loadout
-
-
-def _frozen_lines(
-    target: Configuration, now: Configuration, cards: CardDatabase
-) -> tuple[list[Line], tuple[CardKey, ...]]:
-    """Return the lines that turn ``now`` into ``target`` and what they can't cover.
-
-    Empty lines and nothing unpaired: equal. Deck cards are plain lines;
-    equipment and weapons are swaps (``pair_loadouts``).
-    """
-    lines: list[Line] = []
-    gain = target.match_deck - now.match_deck
-    loss = now.match_deck - target.match_deck
-    lines.extend(Line.card(Side.REMOVE, key, n) for key, n in sorted(loss.items()))
-    lines.extend(Line.card(Side.ADD, key, n) for key, n in sorted(gain.items()))
-    paired = pair_loadouts(now.loadout, target.loadout, cards)
-    return [*lines, *paired.lines], paired.unpaired
-
-
 def _frozen_rule(
     lines: list[Line],
     hero: CardKey,
@@ -238,7 +215,7 @@ def _preserve_matchup(
     for number in range(1, len(base) + 3):
         rules = (*base, *frozen)
         found = run.resolve(rules, disabled)
-        if _same(found.resolved.config, goal):
+        if same_config(found.resolved.config, goal):
             return PreserveResult(
                 plan=plan,
                 disabled=disabled,
@@ -260,7 +237,7 @@ def _preserve_matchup(
         disabled |= differing
         now = run.resolve(rules, disabled) if differing else found
         # No lines: switching off alone reached the target; the next pass sees it.
-        lines, unpaired = _frozen_lines(goal, now.resolved.config, run.cards)
+        lines, unpaired = lines_between(goal, now.resolved.config, run.cards)
         if unpaired:
             names = ", ".join(map(str, unpaired))
             why = f"equipment can't be written as a swap: {names}"

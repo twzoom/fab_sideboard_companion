@@ -473,6 +473,20 @@ it sits in (owner decision 2026-11-20).
 
 Every line is checked before it's applied, so nothing is ever undone later in the pass.
 
+**Direct edits**
+
+Instead of writing a rule you can set how many copies of a card one plan plays, or what it wears in a slot. The tool
+keeps a hero-specific rule behind it that is on in that plan only.
+
+* The plan's own number wins for that card only: no other card of the plan moves, and no other plan changes. A shared
+  hero rule that touches the card is switched off in this plan, and what else it did goes into the plan's own rule.
+* The same happens to a general rule that the edit would keep from running in full: its other swaps go into the own
+  rule, and this plan no longer follows later edits of that general rule. A general rule is switched off in the plan
+  only when no line can do it, as when the card is set back to the default the rule moves it away from (owner decision).
+* If another rule of the plan then can't apply in full, the edit still holds and that rule raises its usual error.
+* Setting a card back to what it would be without the edit removes its line; a rule without lines is deleted.
+* Refused with the reason: more copies than the decklist holds, cutting a `core` card, an item of another slot.
+
 **How tag lines pick cards**
 
 * Every tag, inferred or role, has a ranked card list you can reorder. New cards join at the bottom, several at once in

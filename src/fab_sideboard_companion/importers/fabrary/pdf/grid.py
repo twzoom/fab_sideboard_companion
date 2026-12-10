@@ -35,6 +35,9 @@ columns are 17 pt apart)."""
 _GRID_COLUMNS = (2, 3)
 """Matchup blocks flow in 2 columns (starting at x 28.3 and 306.1 pt) or, with
 Fabrary's "denser matchup grid" option, in 3 (28.3, 213.5 and 398.7 pt)."""
+_DENSE_BODY_MAX = 9.5
+"""A body font up to this size is the denser grid's (9 pt; the normal one's is
+10 pt): it tells the grids apart when only the first column has names."""
 _COLUMN_GUTTER = 17.0
 """The gap between two matchup columns (both grids). Columns have equal widths
 and the page equal margins (the first column's x), so the column starts of
@@ -170,7 +173,8 @@ def _grid(
     names at all give one column (its lines are then errors). Columns are never
     split at a fixed x. A matchup name drawn entirely as an image gives no
     name-size word, so its column start can be missed (the parse still fails,
-    with a less clear message).
+    with a less clear message). One start fits both grids: the body size
+    (``_DENSE_BODY_MAX``) picks the grid, whose width the notes need.
     """
     starts: list[float] = []
     count = _GRID_COLUMNS[0]
@@ -193,6 +197,8 @@ def _grid(
             return None
         count = size
         earlier.append(f"x = {places} pt on page {page_number}")
+    if len(starts) == 1:
+        count = 3 if name_size - _NAME_SIZE_STEP <= _DENSE_BODY_MAX else 2
     starts = starts or [0.0]
     width = pages[0][1].width
     return _Grid(tuple(starts), _GRID_LABELS[count][: len(starts)], count, width)

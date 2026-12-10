@@ -226,9 +226,10 @@ class FabraryMatchup(BaseModel):
     resolved (they are not in ``changes``; only ``deck_from_exports``
     resolves them, so a parsed export keeps them as read). ``note`` is the note
     with Fabrary's wraps joined and the owner's line breaks kept
-    (``pdf/notes.py``), or ``""`` when the matchup has none. ``warnings`` name the change lines left
-    out because they couldn't be read (the rest of the matchup imports); the
-    default keeps matchups stored before it existed loadable.
+    (``pdf/notes.py``), or ``""`` when the matchup has none. ``warnings`` name
+    the change lines left out because they couldn't be read (the rest of the
+    matchup imports); the default keeps matchups stored before it existed
+    loadable.
     """
 
     model_config = ConfigDict(frozen=True, strict=True)

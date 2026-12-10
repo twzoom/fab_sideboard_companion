@@ -1673,6 +1673,17 @@ def test_dense_grid() -> None:
     assert zyggy.changes[0].key == CardKey("Pierce Reality", Pitch.BLUE)
 
 
+def test_dense_grid_with_one_column_wraps_notes_at_its_width() -> None:
+    """Only the first column has names: the 9 pt body still means the dense grid."""
+    note = ["You want to go 2nd. Block them on", "turn one. Mask of momentum."]
+    head = ["# Arakni, Huntsman", "Go second", "60 cards in deck"]
+    (huntsman,) = parse_pdf_pages([sheet(), dense_page([*head, *note])]).matchups
+    assert huntsman.note == " ".join(note)
+    # The same lines at the normal grid's 10 pt keep the short line's break.
+    (normal,) = parse_pdf_pages([sheet(), matchup_page([*head, *note])]).matchups
+    assert normal.note == "\n".join(note)
+
+
 def test_dense_grid_errors_name_the_column() -> None:
     page = dense_page(
         ["# Aggro", "No preference", "63 cards in deck"],

@@ -6,14 +6,13 @@ columns) and the dense one (9 pt, 168.2 pt). The fixture tests read real
 exports of both modes.
 """
 
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
-from fab_sideboard_companion.importers.fabrary.pdf import (
-    read_pdf_pages,
-)
+from fab_sideboard_companion.importers.fabrary.pdf import read_pdf_pages
 from fab_sideboard_companion.importers.fabrary.pdf.grid import matchup_lines
 from fab_sideboard_companion.importers.fabrary.pdf.notes import join_note_lines
 from fab_sideboard_companion.importers.fabrary.pdf.words import (
@@ -33,6 +32,7 @@ START = 28.35
 GRIDS = {"normal": (10.0, 260.84), "dense": (9.0, 168.23)}
 """Font size and wrap width of each grid."""
 FABRARY_DIR = Path(__file__).parents[1] / "fixtures" / "fabrary"
+CHANGE = re.compile(r"[+-][0-9]+\s*x", re.IGNORECASE)
 
 
 def line(
@@ -168,8 +168,10 @@ PDFS = sorted(
 def test_note_lines_within_wrap_width(name: str, pdf_export: PdfExport) -> None:
     """Fabrary wraps at the computed width in both grids; no note gets a false indent."""
     for lines, start, width in matchup_columns(FABRARY_DIR / name):
+        # Change lines are not wrapped (a long card name runs past the width).
         for found in lines:
-            assert found.x1 - start <= width + 1.0, (name, str(found))
+            if not CHANGE.match(found.text):
+                assert found.x1 - start <= width + 1.0, (name, str(found))
     for matchup in pdf_export(FABRARY_DIR / name).matchups:
         assert all(not text.startswith(" ") for text in matchup.note.splitlines())
 

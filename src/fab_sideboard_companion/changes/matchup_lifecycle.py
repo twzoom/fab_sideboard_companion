@@ -1,8 +1,10 @@
 """Matchup lifecycle: archive and restore, new-hero suggestions, creation.
 
-``sync_archive`` archives a deck's matchups whose hero is no longer legal (or
-is banned) in the deck's format and restores archived ones whose hero is legal
-again, leaving a notice for each. Nothing is ever deleted. ``suggest_new_heroes``
+``archive_suggestions`` lists the deck's live matchups whose hero is no longer
+legal (or is banned) in the deck's format; ``archive_illegal`` archives the ones
+the user accepts. ``sync_archive`` restores archived matchups whose hero is
+legal again and, only with the ``auto_archive`` app setting, archives the
+suggested ones itself, leaving a notice for each. Nothing is ever deleted. ``suggest_new_heroes``
 leaves a ``suggested`` notice per released new hero; ``create_matchups`` creates
 the chosen ones. Same conventions as ``store/repo.py``: the ``Session`` comes
 first, writes flush and never commit, ``modified_at`` is not stamped.
@@ -52,10 +54,66 @@ class Lifecycle:
     restored: tuple[CardKey, ...] = ()
 
 
-def sync_archive(session: Session, deck: Deck, cards: CardDatabase) -> Lifecycle:
-    """Archive and restore the deck's matchups to match ``cards``; flush.
+@dataclass(frozen=True, slots=True)
+class ArchiveSuggestion:
+    """A hero whose live matchups could be archived, and why (computed, never stored)."""
 
-    A hero's plans are archived and restored together; they change when any of
+    hero: CardKey
+    reason: str
+    plans: tuple[PlanKey, ...]
+
+
+class NotSuggestedError(ValueError):
+    """A hero to archive has no archive suggestion."""
+
+
+def archive_suggestions(
+    session: Session, deck: Deck, cards: CardDatabase
+) -> tuple[ArchiveSuggestion, ...]:
+    """Return the heroes of the deck's live matchups that are illegal now, sorted.
+
+    A hero missing from the card data and a target are never suggested.
+    """
+    live: dict[CardKey, list[PlanKey]] = {}
+    for matchup in plans.list_matchups(session, deck):
+        if not matchup.archived:
+            live.setdefault(matchup.hero, []).append(matchup.key)
+    found: list[ArchiveSuggestion] = []
+    for hero, keys in sorted(live.items()):
+        reason = archive_reason(cards, hero, deck)
+        if reason is not None:
+            found.append(ArchiveSuggestion(hero, reason, tuple(keys)))
+    return tuple(found)
+
+
+def archive_illegal(
+    session: Session, deck: Deck, heroes: Iterable[CardKey], cards: CardDatabase
+) -> tuple[CardKey, ...]:
+    """Archive every plan of the suggested ``heroes``; flush. Returns them sorted.
+
+    Raises:
+        NotSuggestedError: a hero has no archive suggestion; nothing is written.
+
+    """
+    wanted = sorted(set(heroes))
+    offered = {s.hero for s in archive_suggestions(session, deck, cards)}
+    missing = [key.name for key in wanted if key not in offered]
+    if missing:
+        msg = f"No archive suggestion for: {', '.join(missing)}"
+        raise NotSuggestedError(msg)
+    for hero in wanted:
+        _move(session, deck, hero, archived=True)
+    return tuple(wanted)
+
+
+def sync_archive(
+    session: Session, deck: Deck, cards: CardDatabase, *, auto_archive: bool = False
+) -> Lifecycle:
+    """Restore the deck's matchups whose hero is legal under ``cards``; flush.
+
+    With ``auto_archive`` (the app setting, off by default) it also archives
+    those whose hero is illegal; without it they stay live, as suggestions. A
+    hero's plans are archived and restored together; they change when any of
     them differs from the hero's legality.
     """
     archived: list[CardKey] = []
@@ -69,18 +127,23 @@ def sync_archive(session: Session, deck: Deck, cards: CardDatabase) -> Lifecycle
         except UnknownCardError:
             continue
         illegal = hero_legality_reason(card, deck.format) is not None
-        if found == {illegal}:
+        if found == {illegal} or (illegal and not auto_archive):
             continue
-        plans.set_archived(session, deck, hero, archived=illegal)
-        now, gone = (
-            (NoticeKind.ARCHIVED, NoticeKind.RESTORED)
-            if illegal
-            else (NoticeKind.RESTORED, NoticeKind.ARCHIVED)
-        )
-        plans.delete_notices(session, deck, (gone,), hero)
-        plans.add_notices(session, deck, now, [hero])
+        _move(session, deck, hero, archived=illegal)
         (archived if illegal else restored).append(hero)
     return Lifecycle(tuple(archived), tuple(restored))
+
+
+def _move(session: Session, deck: Deck, hero: CardKey, *, archived: bool) -> None:
+    """Archive or restore every plan of ``hero`` and swap its notice; flush."""
+    plans.set_archived(session, deck, hero, archived=archived)
+    now, gone = (
+        (NoticeKind.ARCHIVED, NoticeKind.RESTORED)
+        if archived
+        else (NoticeKind.RESTORED, NoticeKind.ARCHIVED)
+    )
+    plans.delete_notices(session, deck, (gone,), hero)
+    plans.add_notices(session, deck, now, [hero])
 
 
 def archive_reason(cards: CardDatabase, hero: CardKey, deck: Deck) -> str | None:

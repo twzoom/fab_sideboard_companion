@@ -15,6 +15,9 @@ from fab_sideboard_companion.changes.card_update import (
     summary_lines,
 )
 from fab_sideboard_companion.changes.matchup_lifecycle import (
+    NotSuggestedError,
+    archive_illegal,
+    archive_suggestions,
     create_matchups,
     create_target,
     create_variant,
@@ -88,7 +91,11 @@ def apply(session: Session, new: CardDatabase, *known: CardDatabase) -> None:
     apply_card_data(session, new, load_old=load_old, today=TODAY)
 
 
-def saved(session: Session, cards: CardDatabase, *heroes: CardKey) -> Deck:
+def saved(
+    session: Session, cards: CardDatabase, *heroes: CardKey, auto: bool = True
+) -> Deck:
+    """Save a deck with a matchup per hero; ``auto`` sets the auto-archive setting."""
+    repo.set_auto_archive(session, on=auto)
     deck = repo.create_deck(
         session,
         name="Dash",
@@ -136,6 +143,60 @@ def test_skip_clears_only_that_deck(session: Session, v1: CardDatabase) -> None:
     skip_suggestion(session, first)
     assert plans.list_notices(session, first) == []
     assert plans.list_notices(session, second) == [NEW_A]
+
+
+BANNED: dict[str, object] = {"banned": {Format.CC: True}}
+
+
+def test_update_suggests(session: Session, v1: CardDatabase) -> None:
+    deck = saved(session, v1, AURORA, auto=False)
+    v2 = versioned(v1, "v2", aurora=BANNED)
+    apply(session, v2, v1)
+    matchup = plans.get_matchup(session, deck, PlanKey(AURORA))
+    assert matchup is not None
+    assert not matchup.archived
+    assert plans.list_notices(session, deck, NoticeKind.ARCHIVED) == []
+    [found] = archive_suggestions(session, deck, v2)
+    assert (found.hero, found.plans) == (AURORA, (PlanKey(AURORA),))
+    assert found.reason
+    assert archive_suggestions(session, deck, v1) == ()
+
+
+def test_archive_illegal_archives_what_is_suggested(
+    session: Session, v1: CardDatabase
+) -> None:
+    deck = saved(session, v1, AURORA, NEW_A, auto=False)
+    v2 = versioned(v1, "v2", aurora=BANNED)
+    with pytest.raises(NotSuggestedError):
+        archive_illegal(session, deck, [AURORA, NEW_A], v2)
+    assert not any(m.archived for m in plans.list_matchups(session, deck))
+    assert archive_illegal(session, deck, [AURORA], v2) == (AURORA,)
+    matchup = plans.get_matchup(session, deck, PlanKey(AURORA))
+    assert matchup is not None
+    assert matchup.archived
+    assert plans.list_notices(session, deck, NoticeKind.ARCHIVED) == [AURORA]
+    assert archive_suggestions(session, deck, v2) == ()
+
+
+def test_restore_ignores_the_setting(session: Session, v1: CardDatabase) -> None:
+    deck = saved(session, v1, AURORA, auto=False)
+    v2 = versioned(v1, "v2", aurora=BANNED)
+    apply(session, v2, v1)
+    archive_illegal(session, deck, [AURORA], v2)
+    session.commit()
+    apply(session, versioned(v1, "v3"), v1, v2)  # legal again
+    matchup = plans.get_matchup(session, deck, PlanKey(AURORA))
+    assert matchup is not None
+    assert not matchup.archived
+    assert plans.list_notices(session, deck, NoticeKind.RESTORED) == [AURORA]
+
+
+def test_update_archives_when_set(session: Session, v1: CardDatabase) -> None:
+    deck = saved(session, v1, AURORA)
+    apply(session, versioned(v1, "v2", aurora=BANNED), v1)
+    matchup = plans.get_matchup(session, deck, PlanKey(AURORA))
+    assert matchup is not None
+    assert matchup.archived
 
 
 def test_archive_then_restore_with_notice(session: Session, v1: CardDatabase) -> None:

@@ -328,6 +328,7 @@ def _apply(target: EditTarget, edit: _Edit, write: _Writer, what: str) -> Matchu
     """Find the lines, store them and return the plan as stored."""
     found = edit.find(write)
     if found is None:
+        # No known input gets here; a goal the rules can't reach is never written.
         msg = f"Can't {what} here: the matchup's rules don't allow it"
         raise PlanEditError(msg)
     session, deck, own = target.session, target.deck, edit.own

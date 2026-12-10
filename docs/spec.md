@@ -483,6 +483,7 @@ keeps a hero-specific rule behind it that is on in that plan only.
 * The same happens to a general rule that the edit would keep from running in full: its other swaps go into the own
   rule, and this plan no longer follows later edits of that general rule. A general rule is switched off in the plan
   only when no line can do it, as when the card is set back to the default the rule moves it away from (owner decision).
+* If another rule of the plan then can't apply in full, the edit still holds and that rule raises its usual error.
 * Setting a card back to what it would be without the edit removes its line; a rule without lines is deleted.
 * Refused with the reason: more copies than the decklist holds, cutting a `core` card, an item of another slot.
 

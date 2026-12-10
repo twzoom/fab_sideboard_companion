@@ -11,6 +11,7 @@ from hypothesis import strategies as st
 from sqlmodel import Session
 
 from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.changes import plan_edit
 from fab_sideboard_companion.changes.plan_edit import (
     EditTarget,
     PlanEditError,
@@ -266,6 +267,19 @@ def test_general_rule_the_shared_rule_held_back_stays_without_effect(
     check_copies(target, F0, 0)
 
 
+def test_number_wins_even_if_another_rule_falls_short(
+    session: Session, db: CardDatabase
+) -> None:
+    """A rule of this plan cuts what only the switched-off shared rule brought in."""
+    target = make_target(session, db, PLAIN, FIRST)
+    hero_rule(target, put(S0), shared=True)
+    hero_rule(target, cut_tag("fast"))
+    hero_rule(target, cut(F2))
+    result = set_copies(target, S0, 2)
+    assert deck_of(result)[S0] == 2
+    assert NOT_FULLY_APPLIED in codes(result)
+
+
 def test_shared_rule_about_other_cards_stays_on(
     session: Session, db: CardDatabase
 ) -> None:
@@ -453,6 +467,16 @@ def test_no_such_plan_is_refused(target: EditTarget) -> None:
         set_equipment(gone, LOADOUT_HEAD, SPARE_HEAD)
 
 
+def test_goal_no_rule_reaches_is_refused(
+    target: EditTarget, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(plan_edit._Edit, "find", lambda _edit, _write: None)
+    with pytest.raises(PlanEditError, match="Can't play 1"):
+        set_copies(target, F0, 1)
+    assert own_rules(target) == []
+    assert off_in(target) == frozenset()
+
+
 def test_core_card_can_go_above_and_back(session: Session, db: CardDatabase) -> None:
     target = make_target(session, db, tags=TAGS.lock(HARPOON))
     check_copies(target, HARPOON, 3)
@@ -480,6 +504,18 @@ def test_targets_without_a_hero(
     assert rule.id not in off_in(target)
 
 
+def check_head_swap(target: EditTarget) -> None:
+    """Wear the other head item; check that nothing else changed."""
+    before = resolved(target)
+    heads = (LOADOUT_HEAD, SPARE_HEAD)
+    out, into = heads if LOADOUT_HEAD in worn(before) else heads[::-1]
+    result = set_equipment(target, out, into)
+    assert Counter(worn(result)) == Counter(worn(before)) - Counter([out]) + Counter(
+        [into]
+    )
+    assert deck_of(result) == deck_of(before)
+
+
 @pytest.fixture
 def make_session(engine: Engine) -> Iterator[Session]:
     """Return a session whose work each example rolls back."""
@@ -493,6 +529,7 @@ GENERAL_RULES: tuple[tuple[Line, ...], ...] = (
     (put(S0),),
     (cut(F1), cut(F2), put(S1, 2)),
     (cut(S0), put(S1)),
+    (*swap_lines(LOADOUT_HEAD, SPARE_HEAD), put(S0)),
 )
 SHARED_RULES: tuple[tuple[Line, ...], ...] = (
     (cut(F0), put(S1)),
@@ -514,7 +551,7 @@ SHARED_RULES: tuple[tuple[Line, ...], ...] = (
     edits=st.lists(
         st.tuples(
             st.sampled_from([FIRST, PLAIN]),
-            st.sampled_from([F0, F1, F2, HARPOON, S0, S1]),
+            st.sampled_from([F0, F1, F2, HARPOON, S0, S1, None]),
             st.integers(0, 2),
         ),
         min_size=1,
@@ -526,7 +563,7 @@ def test_only_the_edited_card_changes(
     db: CardDatabase,
     general_rules: list[tuple[Line, ...]],
     shared: list[tuple[Line, ...]],
-    edits: list[tuple[PlanKey, CardKey, int]],
+    edits: list[tuple[PlanKey, CardKey | None, int]],
 ) -> None:
     make_session.rollback()  # the example before
     base = make_target(make_session, db, PLAIN, FIRST)
@@ -538,5 +575,8 @@ def test_only_the_edited_card_changes(
         target = replace(base, plan=plan)
         other = FIRST if plan == PLAIN else PLAIN
         before = resolved(target, other)
-        check_copies(target, key, count)
+        if key is None:
+            check_head_swap(target)
+        else:
+            check_copies(target, key, count)
         assert resolved(target, other).resolved == before.resolved

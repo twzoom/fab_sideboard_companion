@@ -155,6 +155,18 @@ def test_stat_label_keyword_ways(tag: str, label: str) -> None:
     assert stat_label(tag) == label
 
 
+@pytest.mark.parametrize(
+    ("tag", "label"),
+    [
+        ("token-makes:gold", "makes gold"),
+        ("token-uses:gold", "uses gold"),
+        ("token-uses:gate-to-iarathael", "uses gate to iarathael"),
+    ],
+)
+def test_token_labels(tag: str, label: str) -> None:
+    assert stat_label(tag) == label
+
+
 def test_tag_label_role_clash() -> None:
     assert tag_label("pitch:1") == "red"
     assert tag_label("pitch:1", {"red", "slow"}) == "red (pitch:1)"

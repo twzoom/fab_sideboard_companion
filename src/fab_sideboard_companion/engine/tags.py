@@ -10,6 +10,7 @@ cards matter (heroes, tokens and equipment are tagged like any other card).
 
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.domain.draconic import FEALTY, wants_draconic
 from fab_sideboard_companion.domain.tags import (
     CLASS,
     COST,
@@ -17,10 +18,12 @@ from fab_sideboard_companion.domain.tags import (
     KEYWORD,
     KEYWORD_CONDITIONAL,
     KEYWORD_UNCONDITIONAL,
+    MAKES,
     PITCH,
     POWER,
     TALENT,
     TYPE,
+    USES,
 )
 
 if TYPE_CHECKING:
@@ -186,6 +189,10 @@ def inferred_tags(card: Card) -> frozenset[str]:
     * ``kw-unconditional:<slug>`` and ``kw-conditional:<slug>`` for how it has
       them (``Card.unconditional_keywords``, ``conditional_keywords``), in the
       bare form only (``kw-conditional:ward``, never ``...:ward-1``).
+    * ``token-makes:<slug>`` and ``token-uses:<slug>`` for the tokens the text
+      makes and those it otherwise mentions (``Card.tokens_made``,
+      ``tokens_used``), plus ``token-uses:fealty`` for a card that wants to be
+      Draconic (``domain.draconic``).
     """
     tags: set[str] = {tag(PITCH, card.key.pitch.value)}
     if card.cost is not None:
@@ -215,4 +222,8 @@ def inferred_tags(card: Card) -> frozenset[str]:
             for keyword in keywords
             if is_play_keyword(keyword, card.essence)
         )
+    tags.update(tag(MAKES, slug) for slug in card.tokens_made)
+    tags.update(tag(USES, slug) for slug in card.tokens_used)
+    if wants_draconic(card):
+        tags.add(tag(USES, FEALTY))
     return frozenset(tags)

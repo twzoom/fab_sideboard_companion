@@ -176,6 +176,10 @@ class Card(BaseModel):
     (``Sticky Fingers``, ``"Scurv Companion"``: ``{"scurv"}``); like a
     Specialization, only those heroes may have the card (owner decision).
 
+    ``tokens_made`` and ``tokens_used`` hold the slugs of the tokens the
+    card's text makes and those it otherwise mentions (``cards.tokens``);
+    both are empty on token cards (owner decision).
+
     ``legality`` and ``banned`` are per format; a format missing from a dict
     means not legal / not banned. A banned card keeps ``legality`` True; a card
     that is not legal (e.g. a young hero in CC, a Living Legend) is not also
@@ -210,6 +214,8 @@ class Card(BaseModel):
     hybrid_supertypes: tuple[SlugSet, ...]
     essence: SlugSet
     named_heroes: SlugSet
+    tokens_made: SlugSet = frozenset()
+    tokens_used: SlugSet = frozenset()
     legendary: bool
     equip_zone: EquipZone | None
     hand_use: HandUse | None

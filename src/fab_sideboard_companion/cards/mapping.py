@@ -28,6 +28,7 @@ from fab_sideboard_companion.cards.keywords import (
 )
 from fab_sideboard_companion.cards.legality import CardFacts, combine, decide
 from fab_sideboard_companion.cards.schema import CardDataError
+from fab_sideboard_companion.cards.tokens import TokenNames, token_slug, token_ways
 from fab_sideboard_companion.domain.cards import (
     CLASSES,
     SUPERTYPES,
@@ -234,6 +235,23 @@ def hero_monikers(faces: Iterable[RawFace]) -> frozenset[str]:
     return frozenset(monikers)
 
 
+def token_names(faces: Iterable[RawFace]) -> TokenNames:
+    """Return the tokens of the card data: every face whose type line has ``Token``.
+
+    A token whose name is one of its own type words (Ash: ``... Token - Ash``)
+    also matches in lowercase.
+    """
+    slugs: dict[str, str] = {}
+    lowercase: set[str] = set()
+    for face in faces:
+        words = type_words(face.typebox)
+        if "token" in words:
+            slugs[face.name] = token_slug(face.name)
+            if to_slug(face.name) in words:
+                lowercase.add(face.name)
+    return TokenNames(slugs, frozenset(lowercase))
+
+
 def map_named_heroes(face: RawFace, monikers: frozenset[str]) -> frozenset[str]:
     """Return the hero monikers that the card's type line names, as slugs.
 
@@ -260,15 +278,18 @@ def map_face(
     legality: CardLegality,
     is_back_face: bool = False,
     monikers: frozenset[str] = frozenset(),
+    tokens: TokenNames | None = None,
 ) -> Card:
     """Map one raw face to a ``Card``.
 
     ``legality`` is the card's status (a back face: its fronts' combined
     status). It, the double-faced card fields and the hero ``monikers`` (for
     ``Card.named_heroes``) need the whole card set, so they are passed in
-    (``map_cards`` works them out). A ``banned`` status is legal and banned;
-    ``Card.living_legend`` is set for Living Legend heroes only,
-    ``Card.restricted`` for the Living Legend format.
+    (``map_cards`` works them out), like the ``tokens`` for
+    ``Card.tokens_made`` and ``tokens_used`` (none for token cards). A
+    ``banned`` status is legal and banned; ``Card.living_legend`` is set for
+    Living Legend heroes only, ``Card.restricted`` for the Living Legend
+    format.
 
     Raises:
         CardDataError: if the card names more than one equipment zone or hand
@@ -284,6 +305,9 @@ def map_face(
     ways = {k: w for k, w in keyword_ways(face.textbox).items() if k in keywords}
     zones = [zone for slug, zone in _EQUIP_ZONES.items() if slug in types]
     hands = [hand for slug, hand in _HAND_USES.items() if slug in types]
+    made, used = frozenset[str](), frozenset[str]()
+    if tokens is not None and "token" not in types:
+        made, used = token_ways(face.textbox, tokens)
     return Card(
         key=key,
         cost=map_stat(face.cost),
@@ -301,6 +325,8 @@ def map_face(
         hybrid_supertypes=map_hybrid(key.name, face.typebox),
         essence=map_essence(keywords),
         named_heroes=map_named_heroes(face, monikers),
+        tokens_made=made,
+        tokens_used=used,
         legendary="legendary" in keywords,
         equip_zone=_single(key.name, zones, "equipment zone"),
         hand_use=_single(key.name, hands, "hand use"),
@@ -362,12 +388,14 @@ def map_cards(
             backs.setdefault(face_key(raw.back), []).append(raw)
     faces = [raw.front for raw in raws] + [raw.back for raw in raws if raw.back]
     monikers = hero_monikers(faces)
+    tokens = token_names(faces)
     cards: dict[CardKey, Card] = {}
     for raw in raws:
         card = map_face(
             raw.front,
             legality=status[raw.card_id],
             monikers=monikers,
+            tokens=tokens,
         )
         _put(cards, card, "cards")
     for key, fronts in sorted(backs.items()):
@@ -383,6 +411,7 @@ def map_cards(
             legality=combine([status[front.card_id] for front in fronts]),
             is_back_face=True,
             monikers=monikers,
+            tokens=tokens,
         )
         _put(cards, card, "back faces")
     return cards

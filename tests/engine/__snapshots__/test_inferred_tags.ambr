@@ -266,6 +266,7 @@
       'kw:negate',
       'kw:transform',
       'pitch:2',
+      'token-uses:hyper-driver',
       'type:action',
     ]),
     'Copper Cog (blue)': list([
@@ -341,6 +342,7 @@
       'kw-conditional:transform',
       'kw:transform',
       'pitch:1',
+      'token-uses:hyper-driver',
       'type:chest',
       'type:equipment',
       'type:instant',
@@ -435,6 +437,7 @@
       'kw:go-again',
       'pitch:3',
       'power:2',
+      'token-uses:hyper-driver',
       'type:action',
       'type:attack',
     ]),

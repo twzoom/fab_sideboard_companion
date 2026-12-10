@@ -16,10 +16,12 @@ from fab_sideboard_companion.domain.tags import (
     KEYWORD,
     KEYWORD_CONDITIONAL,
     KEYWORD_UNCONDITIONAL,
+    MAKES,
     PITCH,
     POWER,
     PREFIXES,
     TYPE,
+    USES,
 )
 
 if TYPE_CHECKING:
@@ -47,6 +49,9 @@ _WAY_LABELS = {
 }
 """Keyword way prefixes and the word their labels end with."""
 
+_TOKEN_LABELS = {MAKES: "makes", USES: "uses"}
+"""Token prefixes and the word their labels start with (``makes gold``)."""
+
 
 def _is_inferred(tag: str) -> bool:
     return any(tag.startswith(f"{prefix}:") for prefix in PREFIXES)
@@ -73,6 +78,8 @@ def stat_label(tag: str) -> str:
     words = value.split("-")
     if prefix == KEYWORD and words[-1] == "x":
         words[-1] = "X"
+    if prefix in _TOKEN_LABELS:
+        words.insert(0, _TOKEN_LABELS[prefix])
     way = f" ({_WAY_LABELS[prefix]})" if prefix in _WAY_LABELS else ""
     return " ".join(words) + way
 

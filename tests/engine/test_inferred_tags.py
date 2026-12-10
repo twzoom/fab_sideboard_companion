@@ -328,3 +328,18 @@ def test_real_keyword_ways(pinned_card_db: CardDatabase) -> None:
     harmony = next(c for c in pinned_card_db if c.key.name == "Ancestral Harmony")
     assert "kw:combo" not in inferred_tags(harmony)
     assert "combo" in harmony.reference_keywords
+
+
+def test_token_tags() -> None:
+    card = make_card(
+        tokens_made=frozenset({"gold"}), tokens_used=frozenset({"gold", "silver"})
+    )
+    tags = inferred_tags(card)
+    assert {"token-makes:gold", "token-uses:gold", "token-uses:silver"} <= tags
+    assert not {t for t in inferred_tags(make_card()) if t.startswith("token-")}
+
+
+def test_wants_draconic_uses_fealty() -> None:
+    assert "token-uses:fealty" in inferred_tags(make_card("Dragon Power"))
+    assert "token-uses:fealty" in inferred_tags(make_card("Silver Talons", Pitch.BLUE))
+    assert "token-uses:fealty" not in inferred_tags(make_card("Grow Wings"))

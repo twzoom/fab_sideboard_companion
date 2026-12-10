@@ -320,6 +320,8 @@ class Confirmed:
     """The sync was stored as a pending review, nothing of the deck changed."""
     matchups: AutoImportResult | None = None
     """What the automatic Fabrary matchup import did in this step, if it ran."""
+    loadout_warning: str | None = None
+    """The default loadout the import picked, when the slots left a choice."""
 
 
 @dataclass(frozen=True)

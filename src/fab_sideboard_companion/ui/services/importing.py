@@ -1,14 +1,17 @@
 """Services: deck and matchup import."""
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.changes import (
+    loadout_pick,
     matchup_import,
     matchup_inbox,
     review,
     sync_stage,
     sync_target,
 )
+from fab_sideboard_companion.changes.sync_stage import ExportFacts
 from fab_sideboard_companion.importers import ImportFailedError, InputKind
 from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
 from fab_sideboard_companion.store import repo
@@ -27,6 +30,7 @@ lazy from fab_sideboard_companion.domain.decklist import DeckList
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from fab_sideboard_companion.changes.loadout_pick import DefaultPick
     from fab_sideboard_companion.changes.sync_stage import StagedChange, StagedSync
     from fab_sideboard_companion.changes.sync_target import (
         DeckChoice,
@@ -166,7 +170,18 @@ def confirm_sync(
         ReviewPendingError: the deck already has a pending review.
         SyncError: a bad correction or a missing loadout choice.
 
+    An import (``parsed`` given) with no ``loadout_choice`` whose main
+    equipment overflows the slots picks the default loadout itself
+    (``loadout_pick``; owner decision): its warning goes into the sync's
+    warnings and ``Confirmed.loadout_warning``.
     """
+    pick = None
+    if parsed is not None and loadout_choice is None:
+        pick = _loadout_pick(staged, decklist, modular_zones, parsed)
+    if pick is not None:
+        loadout_choice = pick.choice
+        staged = _with_warning(staged, pick.warning)
+    warning = None if pick is None else pick.warning
     with _session() as session:
         outcome = review.submit_sync(
             session,
@@ -198,10 +213,44 @@ def confirm_sync(
             version_added=False,
             pending=True,
             matchups=auto,
+            loadout_warning=warning,
         )
     return Confirmed(
-        deck_id, name, staged.is_new, outcome.result.version_added, matchups=auto
+        deck_id,
+        name,
+        staged.is_new,
+        outcome.result.version_added,
+        matchups=auto,
+        loadout_warning=warning,
     )
+
+
+def _loadout_pick(
+    staged: StagedChange,
+    decklist: DeckList | None,
+    zones: ModularZones | None,
+    parsed: ParsedExports,
+) -> DefaultPick | None:
+    """Return the default loadout the import picks (``loadout_pick``), if any."""
+    final = staged.decklist if decklist is None else decklist
+    try:
+        found = matchup_import.pdf_matchups(_cards(), parsed, staged.format)
+    except matchup_import.MatchupImportError:
+        found = ()
+    return loadout_pick.pick_default(
+        final,
+        found,
+        _cards(),
+        staged.kept_choice,
+        staged.kept_zones if zones is None else zones,
+    )
+
+
+def _with_warning(staged: StagedChange, warning: str) -> StagedChange:
+    """Return ``staged`` with ``warning`` among its export's warnings."""
+    export = staged.export or ExportFacts()
+    export = replace(export, warnings=(*export.warnings, warning))
+    return replace(staged, export=export)
 
 
 # --- Fabrary matchup entries -------------------------------------------------------------

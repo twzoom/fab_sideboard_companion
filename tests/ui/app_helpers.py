@@ -249,8 +249,12 @@ def wear(app: AppTest, group: str, name: str) -> AppTest:
 
 
 def edit_new_deck(text: str) -> AppTest:
-    """Import ``text`` as a new deck; its Deck tab is the editor."""
-    return paste(start(), text)
+    """Open a new deck of ``text``; its Deck tab is the editor.
+
+    Created without exports, so an overflowing loadout stays an open pick (an
+    import would pick it).
+    """
+    return open_deck(saved_deck(text))
 
 
 def sink(app: AppTest, action: str) -> str:

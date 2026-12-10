@@ -272,3 +272,74 @@ def test_release_waiting(
 def test_matchup_import_of_a_deleted_deck(library: services.core.Library) -> None:
     with pytest.raises(repo.DeckNotFoundError):
         services.importing.deck_name(999)
+
+
+# --- Default loadout pick ----------------------------------------------------------
+
+TALISHAR = CardKey("Talishar, the Lost Prince")
+PARRY = CardKey("Parry Blade")
+OVERFLOW = "1x Talishar, the Lost Prince\n1x Parry Blade"
+
+
+def test_picked_loadout_warns(
+    library: services.core.Library, text_export: Callable[..., str]
+) -> None:
+    """An import whose equipment overflows picks the default loadout and says so."""
+    parsed = services.importing.parse_inputs(text_export(arena=OVERFLOW), None)
+    staged = services.stage_sync(parsed, NEW_DECK)
+    confirmed = services.confirm_sync(staged, parsed=parsed)
+    assert confirmed.loadout_warning is not None
+    assert "hands: Parry Blade (left out: Talishar, the Lost Prince)" in (
+        confirmed.loadout_warning
+    )
+    assert services.deck_view(confirmed.deck_id).loadout_pick is None
+    assert services.stage_edit(confirmed.deck_id).kept_choice == {PARRY: 1}
+
+
+def test_own_loadout_pick_wins(
+    library: services.core.Library, text_export: Callable[..., str]
+) -> None:
+    """The user's pick, now or stored, is never replaced by the import's."""
+    parsed = services.importing.parse_inputs(text_export(arena=OVERFLOW), None)
+    staged = services.stage_sync(parsed, NEW_DECK)
+    own = services.confirm_sync(staged, loadout_choice={TALISHAR: 1}, parsed=parsed)
+    assert own.loadout_warning is None
+    again = services.stage_sync(parsed, SyncTarget(own.deck_id))
+    resynced = services.confirm_sync(again, parsed=parsed)
+    assert resynced.loadout_warning is None
+    assert services.stage_edit(own.deck_id).kept_choice == {TALISHAR: 1}
+
+
+def test_without_exports_the_pick_stays_open(
+    library: services.core.Library, text_export: Callable[..., str]
+) -> None:
+    """Owner decision: only an import picks; a deck edit (no exports) still asks."""
+    parsed = services.importing.parse_inputs(text_export(arena=OVERFLOW), None)
+    confirmed = services.confirm_sync(services.stage_sync(parsed, NEW_DECK))
+    assert confirmed.loadout_warning is None
+    assert services.deck_view(confirmed.deck_id).loadout_pick is not None
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", ["deck1.pdf", "cindra_dots.pdf"])
+def test_cc_fixtures_import_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+    engine: Engine,
+    pdf_card_db: CardDatabase,
+    name: str,
+) -> None:
+    """Every matchup of a real PDF imports with the deck; nothing is left to answer."""
+    found = services.core.Library(engine, pdf_card_db)
+    monkeypatch.setattr(services.core, "library", lambda: found)
+    data = (FABRARY / name).read_bytes()
+    parsed = services.importing.parse_inputs(None, DroppedFile(name, len(data), data))
+    assert parsed.pdf is not None
+    staged = services.stage_sync(parsed, NEW_DECK, fmt=Format.CC)
+    confirmed = services.confirm_sync(staged, parsed=parsed)
+    assert not confirmed.pending
+    assert confirmed.matchups is not None
+    assert len(confirmed.matchups.created) == len(parsed.pdf.matchups)
+    assert services.deck_view(confirmed.deck_id).loadout_pick is None
+    with get_session(engine) as session:
+        deck = repo.get_deck(session, confirmed.deck_id)
+        assert fabrary_inbox.list_entries(session, deck) == []

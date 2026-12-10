@@ -16,7 +16,6 @@ from fab_sideboard_companion.ui.markup import label, line_label
 from fab_sideboard_companion.ui.screens import drop_box
 from tests.ui.app_helpers import (
     FABRARY,
-    answer_loadout,
     click,
     click_key,
     dropped_pdf,
@@ -48,12 +47,15 @@ def read_text(app: AppTest, name: str) -> AppTest:
 
 
 @pytest.mark.slow
-def test_text_import_with_loadout_pick_resync_and_delete(
+def test_text_import_picks_the_loadout_resync_and_delete(
     pinned_card_db: CardDatabase,
 ) -> None:
     app = read_text(start(), "cindra_overflow.txt")
-    # A new deck is created at once; its open loadout pick waits on the deck page.
-    assert [s.value for s in app.success] == ["Created Finalizing Deck."]
+    # A new deck is created at once; the import picks its loadout (owner decision).
+    (created,) = [s.value for s in app.success]
+    assert created.startswith(
+        "Created Finalizing Deck. The default loadout was picked for you, by name: "
+    )
     assert [t.value for t in app.title] == ["Finalizing Deck"]
     assert [(m.label, m.value) for m in app.metric] == [
         ("Decklist", "80"),
@@ -61,9 +63,7 @@ def test_text_import_with_loadout_pick_resync_and_delete(
         ("Sideboard Cards", "0"),
     ]
     assert "Default loadout" in [s.value for s in app.subheader]
-    assert not has_key(app, "deck_edit_save")  # nothing changed yet
-    app = click_key(answer_loadout(app), "deck_edit_save")
-    assert app.success[0].value.startswith("Saved Finalizing Deck")
+    assert not has_key(app, "deck_edit_save")  # nothing changed, nothing to pick
     # Re-sync the same export: the link matches, nothing changed.
     app.sidebar.button[0].click().run()
     app = read_text(app, "cindra_overflow.txt")
@@ -109,10 +109,12 @@ def test_text_and_pdf_import(pinned_card_db: CardDatabase) -> None:
 
 
 def create_cindra() -> AppTest:
-    """Start the app, create the Cindra deck from its txt and pick its loadout."""
+    """Start the app and create the Cindra deck from its txt; the import picks its loadout."""
     app = read_text(start(), "cindra_overflow.txt")
-    assert [s.value for s in app.success] == ["Created Finalizing Deck."]
-    return pick_loadout(app)
+    assert app.success[0].value.startswith(
+        "Created Finalizing Deck. The default loadout was picked for you, by name: "
+    )
+    return app
 
 
 @pytest.mark.slow

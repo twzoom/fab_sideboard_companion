@@ -83,7 +83,10 @@ worn item first. An item the hero can't use is greyed out and says why. Wearing 
 main deck; an item that stays in main but is taken off remains there as a spare. If the main deck holds more than the
 slots allow, the contested groups start empty and each must be worn or left empty (for the hands: no weapon or
 off-hand), as long as something stays equipped; a warning names them until then. An open pick never holds up an import
-or a sync (see Deck import & sync). The worn set is stored as the deck's default-loadout choice when it differs from
+or a sync (see Deck import & sync). An import or sync with no pick of yours (none now, none stored that settles it)
+picks by itself (owner decision): per slot group the item most of the PDF's matchups use (a main copy no matchup cuts,
+plus what a matchup brings in), then the first by name and pitch, keeping only what fits beside the rest; the deck says
+what it picked, with a warning to check it on the Deck tab. Deck edits and card data updates still ask. The worn set is stored as the deck's default-loadout choice when it differs from
 what the main equipment gives by itself.
 
 Clicking another item over a Modular copy you put in a slot takes that copy off; an automatically placed copy moves
@@ -572,7 +575,8 @@ So Ignore's promise, that the causes you ignored don't change the deck, is enfor
 just checked in tests. Freezing writes plain card lines, which is a deliberate compromise on "store intent"; afterwards,
 the suggestion engine offers to fold frozen rules back into tag rules where a pattern fits.
 
-**Open loadout picks.** When a sync or an edit leaves a default-loadout slot open (and the saved deck needed no pick),
+**Open loadout picks.** When a sync the import did not pick for (nothing fits; see Editing the loadout) or an edit
+leaves a default-loadout slot open (and the saved deck needed no pick),
 it is stored as pending without a review. The Deck tab's editor then shows the pending decklist with a warning naming
 the open slots; everything is editable, and "Save" (once every group is worn or left empty) applies the sync and the
 edits together. "Discard sync" drops it. After Save, matchups that change go to Apply or Ignore, otherwise it applies

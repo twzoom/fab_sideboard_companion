@@ -196,7 +196,8 @@ def _confirmed(staged: StagedSync, result: Confirmed) -> None:
 
     A new deck gets the "About this import" box; it is set after the deck is
     opened (``drop_flow``). What the automatic Fabrary matchup import did is
-    part of the message (and of the box).
+    part of the message (and of the box), and so is the warning of a default
+    loadout the import picked.
     """
     parsed = state.parsed()
     if result.is_new:
@@ -211,6 +212,8 @@ def _confirmed(staged: StagedSync, result: Confirmed) -> None:
         message = _pending_message(result)
     held = _held_text(staged, parsed, result)
     message = _with_matchups(message, result, held)
+    if result.loadout_warning is not None:
+        message = f"{message} {result.loadout_warning}"
     state.flash(Flash.SUCCESS, message)
     state.drop_flow()
     state.open_deck(result.deck_id)
@@ -219,7 +222,10 @@ def _confirmed(staged: StagedSync, result: Confirmed) -> None:
         return
     notes = services.import_notes(result.deck_id, staged)
     text = _matchups_text(result, held)
-    state.put(state.IMPORT_NOTES, replace(notes, matchups=text))
+    warnings = notes.warnings
+    if result.loadout_warning is not None:
+        warnings = (*warnings, result.loadout_warning)
+    state.put(state.IMPORT_NOTES, replace(notes, matchups=text, warnings=warnings))
 
 
 def _held_text(

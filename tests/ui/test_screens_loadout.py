@@ -19,9 +19,7 @@ from tests.ui.app_helpers import (
     edit_new_deck,
     has_key,
     open_deck,
-    paste,
     sink,
-    start,
     subheaders,
     wear,
     worn,
@@ -38,7 +36,7 @@ def test_leave_empty_hands_enables_save(
 ) -> None:
     """Owner decision: a group can be left empty (here: no weapon at all)."""
     arena = "1x Talishar, the Lost Prince\n1x Parry Blade\n1x Teklo Base Head"
-    app = paste(start(), text_export(arena=arena))
+    app = edit_new_deck(text_export(arena=arena))
     app = click(app, "Leave empty")
     app = click_key(app, "deck_edit_save")
     assert app.success[0].value.startswith("Saved Test deck")

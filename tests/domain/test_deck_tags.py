@@ -126,6 +126,12 @@ def test_core_refused_as_role_tag(name: str) -> None:
         DeckTags().add_role_tag(A, name)
 
 
+def test_role_tag_refuses_token_prefixes() -> None:
+    for name in ("Token-Makes:gold", "token-uses:fealty"):
+        with pytest.raises(ValueError, match="looks like an inferred tag"):
+            DeckTags().add_role_tag(A, name)
+
+
 @pytest.mark.parametrize("prefix", PREFIXES)
 def test_inferred_prefix_refused_as_role_tag(prefix: str) -> None:
     for name in (f"{prefix}:1", f"{prefix}:", f" {prefix.upper()}:x"):

@@ -27,6 +27,10 @@ TALENT = "talent"
 KEYWORD = "kw"
 KEYWORD_UNCONDITIONAL = "kw-unconditional"
 KEYWORD_CONDITIONAL = "kw-conditional"
+MAKES = "token-makes"
+"""Prefix of the tokens a card makes (``token-makes:gold``)."""
+USES = "token-uses"
+"""Prefix of the tokens a card otherwise mentions (``token-uses:gold``)."""
 
 PREFIXES = (
     PITCH,
@@ -39,6 +43,8 @@ PREFIXES = (
     KEYWORD,
     KEYWORD_UNCONDITIONAL,
     KEYWORD_CONDITIONAL,
+    MAKES,
+    USES,
 )
 """Every inferred-tag prefix. A role tag must not start with ``<prefix>:``."""
 

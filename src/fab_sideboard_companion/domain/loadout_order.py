@@ -1,4 +1,4 @@
-"""The order equipment and weapons are listed in, wherever they are listed.
+"""The one order equipment and weapons are listed in (the PDF, new screens).
 
 Owner decision: by group (``LoadoutGroup``: weapons first, Modular equipment
 last), then by name. Pitch is no tie-breaker (equipment and weapons have none),

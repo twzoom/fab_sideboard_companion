@@ -1,9 +1,9 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
-import type { DeckOut } from "../client/types.gen";
+import type { DeckOut, EditOut } from "../client/types.gen";
 import { forgetScrollPositions, savedScroll } from "../frame/scrollMemory";
-import { ANSWERS, deckPage, FANG, openApp } from "../testing/app";
+import { ANSWERS, deckPage, editPage, FANG, openApp } from "../testing/app";
 
 const DECK: DeckOut = {
   ...deckPage(FANG),
@@ -20,64 +20,222 @@ const DECK: DeckOut = {
       fingerprint: "f1",
     },
   ],
-  zones: [
-    {
-      label: "Main",
-      total: 5,
-      lines: [
-        { count: 3, key: { name: "Red card", pitch: 1 }, icon: "" },
-        { count: 2, key: { name: "Pitchless card", pitch: 0 }, icon: "" },
-      ],
-    },
-    {
-      label: "Main-deck equipment",
-      total: 1,
-      lines: [{ count: 1, key: { name: "Helm", pitch: 0 }, icon: "head" }],
-    },
-    {
-      label: "Sideboard",
-      total: 1,
-      lines: [{ count: 1, key: { name: "Blue card", pitch: 3 }, icon: "" }],
-    },
-  ],
 };
 
 beforeEach(forgetScrollPositions);
 
-function open(deck: DeckOut = DECK) {
-  return openApp("/decks/1/deck", { ...ANSWERS, "/api/decks/1": deck });
+function open(extra: Record<string, unknown> = {}, deck: DeckOut = DECK) {
+  return openApp("/decks/1/deck", { ...ANSWERS, "/api/decks/1": deck, ...extra });
 }
 
-test("shows the counts with their breakdown", async () => {
+/** An edit that has one copy of the red card moved to the sideboard. */
+function moved(): EditOut {
+  const edit = editPage();
+  return {
+    ...edit,
+    draft: "d1",
+    dirty: true,
+    can_save: true,
+    rows: edit.rows.map((row) =>
+      row.key.name === "Red card" ? { ...row, side: 1, main: 2, differs: true } : row,
+    ),
+  };
+}
+
+const json = (body: unknown, status = 200) => Response.json(body, { status });
+const noContent = () => new Response(null, { status: 204 });
+
+/** An answer that keeps the request bodies it got. */
+function recorder(answer: unknown = noContent) {
+  const seen: unknown[] = [];
+  const handler = async (request: Request) => {
+    const text = await request.text();
+    seen.push(text === "" ? null : JSON.parse(text));
+    return typeof answer === "function" ? answer() : answer;
+  };
+  return { seen, handler };
+}
+
+test("shows the counts with their breakdown and the checks", async () => {
   open();
   expect(await screen.findByText("Main Cards")).toBeVisible();
   expect(screen.getByText("66")).toBeVisible();
   expect(screen.getByText("60 deck cards + 6 equipment")).toBeVisible();
+  expect(screen.getByText("Only one copy of a card is legal.")).toBeVisible();
 });
 
-test("lists the cards by zone and the equipment beside them", async () => {
+test("one list of cards with main and sideboard counts, tags and the core lock", async () => {
   open();
-  const main = within(await screen.findByRole("region", { name: "Main" }));
-  expect(main.getByText("Red card")).toBeVisible();
-  expect(main.getByText("Pitchless card")).toBeVisible();
-  expect(
-    within(screen.getByRole("region", { name: "Sideboard" })).getByText("Blue card"),
-  ).toBeVisible();
-  const aside = within(screen.getByRole("complementary"));
-  expect(aside.getByRole("region", { name: "Main-deck equipment" })).toBeVisible();
-  expect(aside.getByText("Helm")).toBeVisible();
-  expect(aside.getByText("Only one copy of a card is legal.")).toBeVisible();
+  const list = within(await screen.findByRole("list", { name: "Cards" }));
+  expect(list.getAllByRole("listitem")).toHaveLength(2);
+  expect(list.getByText("Red card")).toBeVisible();
+  expect(list.getByText("3 / 0")).toBeVisible();
+  expect(list.getByText("1 / 1")).toBeVisible();
+  expect(await list.findByText("ally")).toBeVisible();
+  expect(list.getByText("type:attack")).toBeVisible();
+  expect(list.getByRole("button", { name: "Unlock Pitchless card as core" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(screen.queryByRole("region", { name: "Unsaved changes" })).toBeNull();
 });
 
 test("says when the default loadout needs a pick", async () => {
-  open({ ...DECK, loadout_pick: "open" });
+  open({}, { ...DECK, loadout_pick: "open" });
   expect(await screen.findByText(/still needs a pick/)).toBeVisible();
 });
 
 test("an unreadable deck shows its problem and no page", async () => {
-  open({ ...DECK, problem: "Can't be read.", metrics: [], zones: [], flags: [] });
+  open({}, { ...DECK, problem: "Can't be read.", metrics: [], zones: [], flags: [] });
   expect(await screen.findByText("Can't be read.")).toBeVisible();
   expect(screen.queryByText("Decklist")).toBeNull();
+});
+
+test("a move shows at once with the Save bar, and Cancel goes back", async () => {
+  const move = recorder(moved());
+  const cancel = recorder();
+  open({ "/api/decks/1/edit/moves": move.handler, "/api/edits": cancel.handler });
+  await userEvent.click(await screen.findByRole("button", { name: "Move Red card to sideboard" }));
+  expect(await screen.findByText("2 / 1")).toBeVisible();
+  expect(move.seen).toEqual([{ draft: null, name: "Red card", pitch: 1, to_sideboard: true }]);
+  const bar = within(screen.getByRole("region", { name: "Unsaved changes" }));
+  expect(bar.getByRole("button", { name: "Save" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Deck settings" })).toBeDisabled();
+  await userEvent.click(bar.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(cancel.seen).toHaveLength(1));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Unsaved changes" })).toBeNull());
+  expect(await screen.findByText("3 / 0")).toBeVisible();
+});
+
+test("the next move carries the draft of the one before", async () => {
+  const move = recorder(moved());
+  open({ "/api/decks/1/edit/moves": move.handler });
+  await userEvent.click(await screen.findByRole("button", { name: "Move Red card to sideboard" }));
+  await screen.findByText("2 / 1");
+  await userEvent.click(screen.getByRole("button", { name: "Move Red card to sideboard" }));
+  await waitFor(() => expect(move.seen).toHaveLength(2));
+  expect(move.seen.map((body) => (body as { draft: string | null }).draft)).toEqual([null, "d1"]);
+});
+
+test("Save writes the draft, says what happened and drops the bar", async () => {
+  open({
+    "/api/decks/1/edit/moves": moved(),
+    "/api/decks/1/edit/save": {
+      message: "Saved Fang aggro: a new version.",
+      pending: false,
+      version_added: true,
+    },
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Move Red card to sideboard" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Saved Fang aggro: a new version.")).toBeVisible();
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Unsaved changes" })).toBeNull());
+});
+
+test("an expired draft goes back to the saved deck and says so", async () => {
+  open({
+    "/api/decks/1/edit/moves": moved(),
+    "/api/decks/1/edit/items": json(
+      { error: { code: "draft_not_found", message: "No draft has that id (it expired)." } },
+      404,
+    ),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Move Red card to sideboard" }));
+  await screen.findByText("2 / 1");
+  await userEvent.click(screen.getByRole("button", { name: /Helm/ }));
+  expect(await screen.findByText(/it expired/)).toBeVisible();
+  expect(await screen.findByText("3 / 0")).toBeVisible();
+});
+
+test("a locked deck shows why and can't be edited", async () => {
+  const edit: EditOut = {
+    ...editPage(),
+    locked: true,
+    notice: "A review is waiting for this deck.",
+  };
+  open({ "/api/decks/1/edit": edit });
+  expect(await screen.findByText("A review is waiting for this deck.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Move Red card to sideboard" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: /Helm/ })).toBeDisabled();
+});
+
+test("an edit that can't be saved yet says what to pick", async () => {
+  const edit: EditOut = { ...moved(), can_save: false, missing: ["ranged weapon"] };
+  open({ "/api/decks/1/edit/moves": edit });
+  await userEvent.click(await screen.findByRole("button", { name: "Move Red card to sideboard" }));
+  expect(await screen.findByText("Pick ranged weapon to save.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+});
+
+test("equipment is one button per item; a click sends the slot and the item", async () => {
+  const item = recorder(moved());
+  open({ "/api/decks/1/edit/items": item.handler });
+  const equipment = within(await screen.findByRole("region", { name: "Equipment" }));
+  expect(equipment.getByText("Head")).toBeVisible();
+  await userEvent.click(equipment.getByRole("button", { name: /Helm/ }));
+  await waitFor(() =>
+    expect(item.seen).toEqual([{ draft: null, row: "Head", name: "Helm", pitch: 0, number: 0 }]),
+  );
+});
+
+test("an item the hero can't use is disabled with the reason", async () => {
+  const edit = editPage();
+  for (const row of edit.equipment.rows) {
+    row.chips = row.chips.map((chip) => ({ ...chip, worn: false, reason: "Too heavy" }));
+  }
+  open({ "/api/decks/1/edit": edit });
+  const button = await screen.findByRole("button", { name: /Helm/ });
+  expect(button).toBeDisabled();
+  expect(button).toHaveAttribute("title", "Too heavy");
+});
+
+test("a tag is added at once", async () => {
+  const roles = recorder();
+  open({ "/api/decks/1/tags/roles": roles.handler });
+  await userEvent.click(await screen.findByRole("button", { name: "Add tag to Red card" }));
+  await userEvent.type(
+    screen.getByRole("textbox", { name: "New tag for Red card" }),
+    "defense{Enter}",
+  );
+  await waitFor(() =>
+    expect(roles.seen).toEqual([{ name: "Red card", pitch: 1, tags: ["ally", "defense"] }]),
+  );
+});
+
+test("the core lock is set at once", async () => {
+  const core = recorder();
+  open({ "/api/decks/1/tags/core": core.handler });
+  await userEvent.click(await screen.findByRole("button", { name: "Lock Red card as core" }));
+  await waitFor(() => expect(core.seen).toEqual([{ name: "Red card", pitch: 1, locked: true }]));
+});
+
+test("a tag opens its card order; the ends can't move out", async () => {
+  const order = recorder();
+  open({ "/api/decks/1/tags/order": order.handler });
+  await userEvent.click(await screen.findByRole("button", { name: "ally · role · 1 card" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByRole("button", { name: "Move Red card up" })).toBeDisabled();
+  expect(dialog.getByRole("button", { name: "Move Other down" })).toBeDisabled();
+  await userEvent.click(dialog.getByRole("button", { name: "Move Red card down" }));
+  await waitFor(() =>
+    expect(order.seen).toEqual([{ tag: "ally", name: "Red card", pitch: 1, index: 1 }]),
+  );
+});
+
+test("deck settings: rename, the link shown read only, delete asks first", async () => {
+  const rename = recorder();
+  open({ "/api/decks/1/name": rename.handler });
+  await userEvent.click(await screen.findByRole("button", { name: "Deck settings" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText(/none \(an export/)).toBeVisible();
+  const name = dialog.getByRole("textbox", { name: "Name" });
+  await userEvent.clear(name);
+  await userEvent.type(name, "Mine");
+  await userEvent.click(dialog.getByRole("button", { name: "Rename" }));
+  await waitFor(() => expect(rename.seen).toEqual([{ name: "Mine" }]));
+  expect(dialog.queryByRole("button", { name: "Delete deck" })).toBeNull();
+  await userEvent.click(dialog.getByRole("button", { name: "Delete deck…" }));
+  expect(dialog.getByRole("button", { name: "Delete deck" })).toBeVisible();
 });
 
 test("the scroll position stays when switching places and coming back", async () => {
@@ -97,10 +255,10 @@ test("the scroll position stays when switching places and coming back", async ()
   expect(content.scrollTop).toBe(300);
 });
 
-test("equipment shows its icon, other cards their pitch", async () => {
+test("equipment shows its icon, cards their pitch", async () => {
   open();
-  const aside = within(await screen.findByRole("complementary"));
-  expect(await aside.findByRole("img", { name: "head" })).toBeVisible();
-  const main = within(screen.getByRole("region", { name: "Main" }));
-  expect(main.queryByRole("img")).toBeNull();
+  const equipment = within(await screen.findByRole("region", { name: "Equipment" }));
+  expect(await equipment.findByRole("img", { name: "head" })).toBeVisible();
+  const list = within(screen.getByRole("list", { name: "Cards" }));
+  expect(list.queryByRole("img")).toBeNull();
 });

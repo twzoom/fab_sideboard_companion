@@ -1,14 +1,16 @@
-import { Alert, Badge, Text, Title } from "@mantine/core";
+import { Alert, Badge, Button, Group, Text, Title } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
+import { useState } from "react";
+import { errorMessage } from "../api";
 import { deckOptions } from "../client/@tanstack/react-query.gen";
-import type { DeckOut, FlagOut, ZoneOut } from "../client/types.gen";
-import { Icon } from "../frame/Icon";
-import { PITCH_COLORS } from "../frame/PitchBar";
+import type { DeckOut, FlagOut } from "../client/types.gen";
 import classes from "./Deck.module.css";
-
-/** The zones that list the cards, as against the equipment beside them. */
-const CARD_ZONES = new Set(["Main", "Sideboard"]);
+import { DeckCards } from "./DeckCards";
+import { DeckEquipment } from "./DeckEquipment";
+import { DeckSettings } from "./DeckSettings";
+import { TagOrders } from "./TagOrders";
+import { useDeckEdit } from "./useDeckEdit";
 
 const PICK_TEXT = {
   open: "The main-deck equipment is more than the slots hold: the default loadout still needs a pick.",
@@ -17,35 +19,90 @@ const PICK_TEXT = {
 
 const FLAG_COLORS = { error: "red", warning: "yellow", info: "blue" } as const;
 
-/** A deck's counts, cards and equipment, as saved (read only). */
+/** A deck's cards, equipment and tags: the cards and equipment are edited as a draft. */
 export function Deck() {
   const { deckId } = useParams({ from: "/decks/$deckId" });
   const { data: deck } = useQuery(deckOptions({ path: { deck_id: Number(deckId) } }));
   // The frame shows an unreadable deck's problem and has no page for it.
   if (deck === undefined || deck.problem !== null) return null;
-  const cards = deck.zones.filter((zone) => CARD_ZONES.has(zone.label));
-  const rest = deck.zones.filter((zone) => !CARD_ZONES.has(zone.label));
+  return <OpenDeck deck={deck} />;
+}
+
+function OpenDeck({ deck }: { deck: DeckOut }) {
+  const editing = useDeckEdit(deck.deck_id);
+  const { edit } = editing;
+  const [settings, setSettings] = useState(false);
   return (
     <>
       <Metrics deck={deck} />
+      <Group mb="sm" justify="space-between">
+        <Text size="sm" c="dimmed">
+          {edit?.count_line}
+        </Text>
+        <Button
+          variant="default"
+          size="xs"
+          onClick={() => setSettings(true)}
+          disabled={edit?.dirty === true}
+          title={edit?.dirty === true ? "Save or cancel your changes first" : undefined}
+        >
+          Deck settings
+        </Button>
+      </Group>
+      {editing.saved !== null && (
+        <Alert color="green" mb="sm" role="status">
+          {editing.saved.message}
+        </Alert>
+      )}
+      {edit?.notice != null && (
+        <Alert color="yellow" mb="sm">
+          {edit.notice}
+        </Alert>
+      )}
+      {editing.error !== undefined && (
+        <Alert color="red" mb="sm" role="alert">
+          {errorMessage(editing.error)}
+        </Alert>
+      )}
+      {edit !== undefined && (edit.can_save || edit.dirty) && (
+        <Group className={classes.bar} mb="sm" role="region" aria-label="Unsaved changes">
+          <Button onClick={editing.save} disabled={!edit.can_save || editing.busy}>
+            Save
+          </Button>
+          <Button variant="default" onClick={editing.cancel} disabled={editing.busy}>
+            Cancel
+          </Button>
+          <Text size="sm" c="dimmed">
+            {edit.missing.length > 0
+              ? `Pick ${edit.missing.join(", ")} to save.`
+              : "Saves your changes. If a matchup would change, you review it first."}
+          </Text>
+        </Group>
+      )}
+      {edit?.problems.map((problem) => (
+        <Text key={problem} size="sm" c="red" mb={4}>
+          {problem}
+        </Text>
+      ))}
+      {edit?.left_out.map((line) => (
+        <Alert key={line} color="yellow" mb="sm">
+          {line}
+        </Alert>
+      ))}
       <div className={classes.columns}>
-        <div className={classes.cards}>
-          {cards.map((zone) => (
-            <Zone key={zone.label} zone={zone} />
-          ))}
-        </div>
-        <aside className={classes.aside} aria-label="Equipment and checks">
+        {edit !== undefined && <DeckCards deckId={deck.deck_id} edit={edit} editing={editing} />}
+        <aside className={classes.aside} aria-label="Equipment, tags and checks">
           {deck.loadout_pick !== null && (
             <Alert color="yellow" mb="md">
               {PICK_TEXT[deck.loadout_pick]}
             </Alert>
           )}
-          {rest.map((zone) => (
-            <Zone key={zone.label} zone={zone} />
-          ))}
+          {edit !== undefined && <DeckEquipment edit={edit} editing={editing} />}
+          <TagOrders deckId={deck.deck_id} />
           <Flags flags={deck.flags} />
         </aside>
       </div>
+      <DeckSettings deck={deck} opened={settings} onClose={() => setSettings(false)} />
     </>
   );
 }
@@ -69,32 +126,6 @@ function Metrics({ deck }: { deck: DeckOut }) {
         </div>
       ))}
     </div>
-  );
-}
-
-function Zone({ zone }: { zone: ZoneOut }) {
-  return (
-    <section aria-label={zone.label}>
-      <Title order={3} size="sm" className={classes.zoneTitle}>
-        {zone.label}
-        <span>{zone.total}</span>
-      </Title>
-      {zone.lines.map((line) => (
-        <div key={`${line.key.name}|${line.key.pitch}`} className={classes.line}>
-          <span className={classes.count}>{line.count}</span>
-          {line.icon !== "" ? (
-            <Icon name={line.icon} />
-          ) : (
-            <i
-              className={classes.pitch}
-              style={{ background: PITCH_COLORS[line.key.pitch]?.color }}
-              aria-hidden
-            />
-          )}
-          <span>{line.key.name}</span>
-        </div>
-      ))}
-    </section>
   );
 }
 

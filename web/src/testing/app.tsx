@@ -3,7 +3,15 @@ import { render } from "@testing-library/react";
 import { App } from "../App";
 import { createQueryClient } from "../api";
 import { client } from "../client/client.gen";
-import type { DeckOut, DeckSummaryOut, ErrorOut, IconsOut, StatusOut } from "../client/types.gen";
+import type {
+  DeckOut,
+  DeckSummaryOut,
+  EditOut,
+  ErrorOut,
+  IconsOut,
+  StatusOut,
+  TagsOut,
+} from "../client/types.gen";
 import { createAppRouter } from "../router";
 
 export const STATUS: StatusOut = {
@@ -65,6 +73,84 @@ export function deckPage(summary: DeckSummaryOut): DeckOut {
   };
 }
 
+/** The Deck screen's edit of the saved deck: three red cards in main, one pitchless. */
+export function editPage(deckId = 1): EditOut {
+  return {
+    draft: null,
+    deck_id: deckId,
+    hero: "Fang, Dracai of Blades",
+    rows: [
+      { key: { name: "Red card", pitch: 1 }, total: 3, side: 0, main: 3, differs: false },
+      { key: { name: "Pitchless card", pitch: 0 }, total: 2, side: 1, main: 1, differs: false },
+    ],
+    main: 4,
+    side: 1,
+    count_line: "Main Cards: 4 · Sideboard: 1",
+    equipment: {
+      rows: [
+        {
+          group: "Head",
+          chips: [
+            {
+              key: { name: "Helm", pitch: 0 },
+              icon: "head",
+              worn: true,
+              number: 0,
+              note: "",
+              reason: "",
+              left: 0,
+              waits: "",
+            },
+          ],
+          pending: false,
+          leave_empty: "",
+          left_empty: false,
+        },
+      ],
+      open_titles: [],
+    },
+    dirty: false,
+    can_save: false,
+    locked: false,
+    notice: null,
+    missing: [],
+    problems: [],
+    left_out: [],
+  };
+}
+
+export const TAGS: TagsOut = {
+  rows: [
+    {
+      key: { name: "Red card", pitch: 1 },
+      main: 3,
+      side: 0,
+      core: false,
+      roles: ["ally"],
+      inferred: ["type:attack"],
+    },
+    {
+      key: { name: "Pitchless card", pitch: 0 },
+      main: 1,
+      side: 1,
+      core: true,
+      roles: [],
+      inferred: [],
+    },
+  ],
+  role_options: ["ally"],
+  options: [{ tag: "ally", kind: "role", cards: 1, label: "ally · role · 1 card" }],
+  rankings: [
+    {
+      tag: "ally",
+      rows: [
+        { position: 1, key: { name: "Red card", pitch: 1 }, main: 3, side: 0, locked: false },
+        { position: 2, key: { name: "Other", pitch: 2 }, main: 1, side: 0, locked: false },
+      ],
+    },
+  ],
+};
+
 /**
  * The API's answers by path; a path not named is a 404 in the API's error shape. A
  * function answers a request itself: a `Response`, or the body of a 200.
@@ -76,6 +162,8 @@ export const ANSWERS: Answers = {
   "/api/icons": ICONS,
   "/api/decks": [FANG, IRA],
   "/api/decks/1": deckPage(FANG),
+  "/api/decks/1/edit": editPage(),
+  "/api/decks/1/tags": TAGS,
   "/api/decks/2": deckPage(IRA),
 };
 

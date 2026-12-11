@@ -21,7 +21,10 @@ export function DeckFrame() {
 
 function OpenDeck({ deckId }: { deckId: string }) {
   const { data: deck, error } = useQuery(deckOptions({ path: { deck_id: Number(deckId) } }));
-  const scroll = useScrollMemory(`${deckId}|${useDeckTab()}`, deck !== undefined);
+  const tab = useDeckTab();
+  const scroll = useScrollMemory(`${deckId}|${tab}`, deck !== undefined);
+  // The matchups tab lays out its own columns, each scrolling on its own.
+  const fills = tab === "/decks/$deckId/matchups";
   if (deck === undefined) {
     if (error === null) return null;
     return (
@@ -60,7 +63,11 @@ function OpenDeck({ deckId }: { deckId: string }) {
           {deck.problem}
         </Alert>
       )}
-      <main className={classes.content} data-scroll {...scroll}>
+      <main
+        className={fills ? `${classes.content} ${classes.fill}` : classes.content}
+        data-scroll
+        {...scroll}
+      >
         <Outlet />
       </main>
     </>

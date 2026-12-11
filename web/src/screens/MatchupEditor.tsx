@@ -1,0 +1,419 @@
+import {
+  ActionIcon,
+  Alert,
+  Badge,
+  Button,
+  Group,
+  SegmentedControl,
+  Select,
+  Text,
+  Textarea,
+  Title,
+} from "@mantine/core";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { errorMessage } from "../api";
+import type {
+  EditorLineOut,
+  FlagViewOut,
+  MatchupOut,
+  PlanOut,
+  TurnOrder,
+} from "../client/types.gen";
+import { Face } from "../frame/Banner";
+import { PITCH_COLORS } from "../frame/PitchBar";
+import classes from "./Matchups.module.css";
+import { cardId, planRef, usePlanEdits } from "./usePlanEdits";
+
+/** The main deck rows shown before "Show all": the changed ones, then a few more. */
+const MAIN_ROWS = 8;
+
+const TURN_CHOICES = [
+  { value: "default", label: "Default" },
+  { value: "first", label: "Go first" },
+  { value: "second", label: "Go second" },
+  { value: "no_preference", label: "No preference" },
+];
+
+const KIND_NAMES = { plain: "Plain", first: "Going first", second: "Going second" } as const;
+
+function planName(plan: PlanOut): string {
+  return plan.kind === "custom" ? plan.name : KIND_NAMES[plan.kind];
+}
+
+function sign(count: number): string {
+  return count > 0 ? `+${count}` : `−${-count}`;
+}
+
+/** One plan: header, flags, notes, cards and equipment, every edit saved at once. */
+export function MatchupEditor({ deckId, page }: { deckId: number; page: MatchupOut }) {
+  const edits = usePlanEdits(deckId, planRef(page.plan));
+  const readOnly = page.archived_reason !== null;
+  const size = page.result?.match_deck_count;
+  return (
+    <div className={classes.editor}>
+      <Group gap="md" wrap="wrap">
+        <Face hero={page.without_hero ? page.label : page.plan.hero} />
+        <div>
+          <Title order={2} size={22}>
+            {page.label}
+          </Title>
+          {page.full_name !== null && (
+            <Text size="xs" c="dimmed">
+              {page.full_name}
+            </Text>
+          )}
+        </div>
+        {size !== undefined && (
+          <Text size="lg" c={size === page.deck_target ? undefined : "yellow"}>
+            {size} of {page.deck_target} cards
+          </Text>
+        )}
+        {page.plans.length > 1 && <Plans deckId={deckId} page={page} />}
+        <TurnChoice page={page} disabled={readOnly} onChange={edits.setTurnOrder} />
+      </Group>
+      {edits.error !== undefined && (
+        <Alert color="red" mt="sm" role="alert" withCloseButton onClose={edits.clearError}>
+          {errorMessage(edits.error)}
+        </Alert>
+      )}
+      {readOnly && (
+        <Alert color="gray" mt="sm">
+          Archived ({page.archived_reason}). It never prints and is left out of the list.
+        </Alert>
+      )}
+      {page.message !== null && (
+        <Alert color="yellow" mt="sm">
+          {page.message}
+        </Alert>
+      )}
+      {page.without_hero && <PickHero deckId={deckId} page={page} edits={edits} />}
+      {page.target !== null && (
+        <Text size="sm" c="dimmed" mt="sm">
+          Covers{" "}
+          {page.target.heroes.length === 0
+            ? "no hero yet"
+            : page.target.heroes.map((hero) => hero.label).join(", ")}
+        </Text>
+      )}
+      {page.flags !== null && <Flags page={page} edits={edits} disabled={readOnly} />}
+      <Notes page={page} edits={edits} disabled={readOnly} />
+      {page.editor !== null && page.result !== null && (
+        <Cards page={page} edits={edits} disabled={readOnly} />
+      )}
+    </div>
+  );
+}
+
+type Edits = ReturnType<typeof usePlanEdits>;
+
+function Plans({ deckId, page }: { deckId: number; page: MatchupOut }) {
+  return (
+    <Group gap={6} aria-label="Plans of this hero">
+      {page.plans.map((plan) => {
+        const here = planRef(plan);
+        const open = here.kind === page.plan.kind && here.name === page.plan.name;
+        return (
+          <Link
+            key={`${plan.kind}|${plan.name}`}
+            to="/decks/$deckId/matchups"
+            params={{ deckId: String(deckId) }}
+            search={here}
+            aria-current={open ? "true" : undefined}
+          >
+            <Badge variant={open ? "filled" : "light"} style={{ cursor: "pointer" }}>
+              {planName(plan)}
+            </Badge>
+          </Link>
+        );
+      })}
+    </Group>
+  );
+}
+
+function TurnChoice({
+  page,
+  disabled,
+  onChange,
+}: {
+  page: MatchupOut;
+  disabled: boolean;
+  onChange: Edits["setTurnOrder"];
+}) {
+  if (page.plan.kind === "first" || page.plan.kind === "second") {
+    return (
+      <Text size="sm" c="dimmed" maw={420} ml="auto">
+        {page.preference}
+      </Text>
+    );
+  }
+  const note = page.turn_order !== null ? null : (page.result?.turn_order ?? null);
+  return (
+    <div className={classes.turn}>
+      <SegmentedControl
+        aria-label="Turn order"
+        size="xs"
+        disabled={disabled}
+        data={TURN_CHOICES}
+        value={page.turn_order ?? "default"}
+        onChange={(value) => void onChange(value === "default" ? null : (value as TurnOrder))}
+      />
+      {note !== null && (
+        <Text size="xs" c="dimmed">
+          {note}
+        </Text>
+      )}
+    </div>
+  );
+}
+
+function PickHero({ deckId, page, edits }: { deckId: number; page: MatchupOut; edits: Edits }) {
+  const navigate = useNavigate();
+  const [hero, setHero] = useState<string | null>(null);
+  return (
+    <Alert color="yellow" mt="sm" title="Which hero is this?">
+      <Text size="sm" mb="xs">
+        Fabrary calls this "{page.fabrary_name ?? page.label}". It prints under that name until you
+        pick a hero; its notes and swaps stay.
+      </Text>
+      <Group gap="xs" align="flex-end">
+        <Select
+          aria-label="Hero"
+          placeholder="Search heroes"
+          searchable
+          data={page.heroes_to_pick.map((entry) => ({ value: entry.hero, label: entry.label }))}
+          value={hero}
+          onChange={setHero}
+        />
+        <Button
+          disabled={hero === null}
+          onClick={async () => {
+            if (hero === null) return;
+            const done = await edits.pickHero(hero);
+            if (done !== undefined) {
+              void navigate({
+                to: "/decks/$deckId/matchups",
+                params: { deckId: String(deckId) },
+                search: planRef(done.plan),
+              });
+            }
+          }}
+        >
+          Pick hero
+        </Button>
+      </Group>
+    </Alert>
+  );
+}
+
+function FlagRow({
+  flag,
+  action,
+  label,
+}: {
+  flag: FlagViewOut;
+  action?: () => void;
+  label?: string;
+}) {
+  const color = flag.level === "error" ? "red" : flag.level === "warning" ? "yellow" : "blue";
+  return (
+    <Group gap="xs" wrap="nowrap" align="flex-start" mb={6}>
+      <Badge color={color} variant="light">
+        {flag.level}
+      </Badge>
+      <Text size="sm" style={{ flex: 1 }}>
+        {flag.message}
+      </Text>
+      {action !== undefined && (
+        <Button size="compact-xs" variant="default" onClick={action}>
+          {label}
+        </Button>
+      )}
+    </Group>
+  );
+}
+
+function Flags({ page, edits, disabled }: { page: MatchupOut; edits: Edits; disabled: boolean }) {
+  const flags = page.flags;
+  if (flags === null) return null;
+  const any = flags.open.length + flags.infos.length + flags.acknowledged.length > 0;
+  if (!any) return null;
+  return (
+    <section aria-label="Flags" className={classes.flags}>
+      {flags.open.map((flag) => (
+        <FlagRow
+          key={flag.fingerprint}
+          flag={flag}
+          action={
+            flag.level === "warning" && !disabled ? () => void edits.acknowledge(flag) : undefined
+          }
+          label="Acknowledge"
+        />
+      ))}
+      {flags.infos.map((flag) => (
+        <FlagRow key={flag.fingerprint} flag={flag} />
+      ))}
+      {flags.acknowledged.map((flag) => (
+        <FlagRow
+          key={flag.fingerprint}
+          flag={flag}
+          action={disabled ? undefined : () => void edits.withdraw(flag)}
+          label="Withdraw"
+        />
+      ))}
+    </section>
+  );
+}
+
+function Notes({ page, edits, disabled }: { page: MatchupOut; edits: Edits; disabled: boolean }) {
+  const [text, setText] = useState(page.note);
+  const saved = useRef(page.note);
+  // The server's note replaces the text only when the user is not in the middle of typing.
+  useEffect(() => {
+    saved.current = page.note;
+    setText((now) => (now === saved.current || now === "" ? page.note : now));
+  }, [page.note]);
+  const save = () => {
+    if (text !== saved.current) void edits.setNote(text);
+  };
+  return (
+    <div>
+      <Title order={3} size="sm" className={classes.heading}>
+        Notes
+      </Title>
+      <Textarea
+        aria-label="Notes"
+        autosize
+        minRows={2}
+        disabled={disabled}
+        value={text}
+        onChange={(event) => setText(event.currentTarget.value)}
+        onBlur={save}
+      />
+    </div>
+  );
+}
+
+function Cards({ page, edits, disabled }: { page: MatchupOut; edits: Edits; disabled: boolean }) {
+  const [all, setAll] = useState(false);
+  const editor = page.editor;
+  if (editor === null) return null;
+  const shownRows = all
+    ? editor.main
+    : editor.main.slice(0, Math.max(MAIN_ROWS, changed(editor.main)));
+  const hidden = editor.main.length - shownRows.length;
+  return (
+    <>
+      {editor.sideboard.length > 0 && (
+        <section aria-label="Bring in from the sideboard">
+          <Title order={3} size="sm" className={classes.heading}>
+            Bring in from the sideboard
+          </Title>
+          {editor.sideboard.map((line) => (
+            <CardRow key={cardId(line.key)} line={line} edits={edits} disabled={disabled} />
+          ))}
+        </section>
+      )}
+      <section aria-label="Main deck">
+        <Title order={3} size="sm" className={classes.heading}>
+          Main deck
+        </Title>
+        {shownRows.map((line) => (
+          <CardRow key={cardId(line.key)} line={line} edits={edits} disabled={disabled} />
+        ))}
+        {hidden > 0 && (
+          <div className={classes.row}>
+            <Text className={classes.name} c="dimmed">
+              {hidden} more main deck {hidden === 1 ? "card" : "cards"}
+            </Text>
+            <Button size="compact-xs" variant="subtle" onClick={() => setAll(true)}>
+              Show all
+            </Button>
+          </div>
+        )}
+      </section>
+      {editor.equipment.length > 0 && (
+        <section aria-label="Equipment">
+          <Title order={3} size="sm" className={classes.heading}>
+            Equipment
+          </Title>
+          {editor.equipment.map((slot) => (
+            <div key={`${slot.group}|${slot.worn.name}`} className={classes.slot}>
+              <Text size="sm" c="dimmed" w={76}>
+                {slot.group}
+              </Text>
+              <Group gap={6}>
+                <Button size="compact-sm" variant="filled" aria-pressed="true">
+                  {slot.worn.name}
+                </Button>
+                {slot.options.map((option) => (
+                  <Button
+                    key={option.name}
+                    size="compact-sm"
+                    variant="default"
+                    aria-pressed="false"
+                    disabled={disabled}
+                    onClick={() => void edits.setEquipment(slot.worn, option)}
+                  >
+                    {option.name}
+                  </Button>
+                ))}
+              </Group>
+            </div>
+          ))}
+        </section>
+      )}
+    </>
+  );
+}
+
+function changed(lines: EditorLineOut[]): number {
+  return lines.filter((line) => line.now !== line.start).length;
+}
+
+function CardRow({
+  line,
+  edits,
+  disabled,
+}: {
+  line: EditorLineOut;
+  edits: Edits;
+  disabled: boolean;
+}) {
+  const count = edits.counts[cardId(line.key)] ?? line.now;
+  const delta = count - line.start;
+  const color = PITCH_COLORS[line.key.pitch]?.color;
+  return (
+    <div className={classes.row}>
+      <span className={classes.name}>
+        <i className={classes.dot} style={{ background: color }} aria-hidden />
+        {line.key.name}
+      </span>
+      <ActionIcon
+        variant="default"
+        size="sm"
+        aria-label={`Remove one ${line.key.name}`}
+        disabled={disabled || count <= line.min_now}
+        onClick={() => edits.setCopies(line.key, count - 1)}
+      >
+        −
+      </ActionIcon>
+      <span
+        className={classes.count}
+        data-change={delta === 0 ? undefined : delta > 0 ? "in" : "out"}
+      >
+        {count}
+        {delta !== 0 && ` (${sign(delta)})`}
+      </span>
+      <ActionIcon
+        variant="default"
+        size="sm"
+        aria-label={`Add one ${line.key.name}`}
+        disabled={disabled || count >= line.main + line.side}
+        onClick={() => edits.setCopies(line.key, count + 1)}
+      >
+        +
+      </ActionIcon>
+    </div>
+  );
+}

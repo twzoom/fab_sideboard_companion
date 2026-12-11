@@ -5,7 +5,7 @@ import {
   type RouterHistory,
   redirect,
 } from "@tanstack/react-router";
-import type { ImportedOut } from "./client/types.gen";
+import type { ImportedOut, PlanKind } from "./client/types.gen";
 import { DeckFrame } from "./frame/DeckFrame";
 import { Frame } from "./frame/Frame";
 import { ComingSoon } from "./screens/ComingSoon";
@@ -46,10 +46,31 @@ const deckTab = createRoute({
   component: Deck,
 });
 
+/** The open plan of the Matchups tab, in the address so a reload and back keep it. */
+export interface MatchupsSearch {
+  hero?: string;
+  kind?: PlanKind;
+  name?: string;
+}
+
+const KINDS = new Set<string>(["plain", "first", "second", "custom"]);
+
+function text(value: unknown): string | undefined {
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
 const matchups = createRoute({
   getParentRoute: () => deck,
   path: "/matchups",
   component: Matchups,
+  validateSearch: (search: Record<string, unknown>): MatchupsSearch => {
+    const kind = text(search.kind);
+    return {
+      hero: text(search.hero),
+      kind: kind !== undefined && KINDS.has(kind) ? (kind as PlanKind) : undefined,
+      name: text(search.name),
+    };
+  },
 });
 
 const print = createRoute({

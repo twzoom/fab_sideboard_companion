@@ -984,6 +984,10 @@ export type MatchupOut = {
     target: TargetPageOut | null;
     editor: EditorOut | null;
     /**
+     * Without Hero
+     */
+    without_hero: boolean;
+    /**
      * Heroes To Pick
      */
     heroes_to_pick: Array<HeroOut>;
@@ -1037,6 +1041,10 @@ export type MatchupRowOut = {
      * Covers
      */
     covers: string;
+    /**
+     * Without Hero
+     */
+    without_hero: boolean;
 };
 
 /**

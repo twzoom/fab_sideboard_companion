@@ -133,8 +133,21 @@ test("a removed file leaves the box", async () => {
 });
 
 test("the matchups page of a deck not just imported has no banner", async () => {
-  openApp("/decks/1/matchups");
-  expect(await screen.findByText(/Matchups: not in the new app yet/)).toBeVisible();
+  const empty = {
+    rows: [],
+    not_started: [],
+    unreleased: [],
+    message: null,
+    suggested: [],
+    archived: [],
+    archive_notices: [],
+    restore_notices: [],
+    covered: [],
+    archive_suggestions: [],
+    deck_target: 60,
+  };
+  openApp("/decks/1/matchups", { ...ANSWERS, "/api/decks/1/matchups": empty });
+  expect(await screen.findByText(/No matchups yet/)).toBeVisible();
   expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
 });
 

@@ -672,5 +672,6 @@ def matchup_page(deck_id: int, plan: PlanKey) -> matchup_views.MatchupPageView |
         target=page,
         editor=editor,
         heroes_to_pick=pick,
+        without_hero=matchup_views.without_hero(plan.hero),
         deck_target=rules.min_match_deck,
     )

@@ -152,11 +152,17 @@ def test_assign_hero_keeps_what_was_written(
     clean_library: services.core.Library, clean_deck: int
 ) -> None:
     unclear = _unclear(clean_library, clean_deck)
+    before = services.matchup_page(clean_deck, unclear)
+    assert before is not None
+    assert before.without_hero
+    (row,) = _tab(clean_deck).rows
+    assert row.without_hero
     new = services.assign_hero(clean_deck, unclear, BRAVO_NAME)
     assert new == pk(BRAVO_NAME)
     page = services.matchup_page(clean_deck, new)
     assert page is not None
     assert (page.note, page.turn_order) == ("Keep", TurnOrder.FIRST)
+    assert not page.without_hero
     assert page.heroes_to_pick == ()
     with pytest.raises(plans.MatchupNotFoundError):
         services.matchup_page(clean_deck, unclear)

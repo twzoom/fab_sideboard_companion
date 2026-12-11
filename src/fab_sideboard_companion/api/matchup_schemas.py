@@ -129,6 +129,7 @@ class MatchupRowOut(_Out):
     preferred: str
     marker: str
     covers: str
+    without_hero: bool
 
 
 class MatchupsOut(_Out):
@@ -267,6 +268,7 @@ class MatchupOut(_Out):
     preference: str
     target: TargetPageOut | None
     editor: EditorOut | None
+    without_hero: bool
     heroes_to_pick: list[HeroOut]
     deck_target: int
 

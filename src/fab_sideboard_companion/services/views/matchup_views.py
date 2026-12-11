@@ -395,6 +395,8 @@ class MatchupRowView:
     marker: str = ""
     """"class", "talent" or "tag" for a matchup target, "" for a hero."""
     covers: str = ""
+    without_hero: bool = False
+    """Whether it is an imported matchup whose hero is not picked yet."""
     """A target's "covers N heroes", "" for a hero."""
 
 
@@ -431,6 +433,7 @@ def list_row(
         note=note_preview(matchup.note),
         preferred=preferred,
         marker=marker_of(matchup.hero),
+        without_hero=without_hero(matchup.hero),
     )
 
 
@@ -438,6 +441,12 @@ def marker_of(hero: CardKey) -> str:
     """Return a matchup target's marker, "" for a hero."""
     target = parse_target(hero.name)
     return "" if target is None else target.marker
+
+
+def without_hero(hero: CardKey) -> bool:
+    """Return whether ``hero`` is the name of a matchup without a hero."""
+    target = parse_target(hero.name)
+    return target is not None and target.kind is TargetKind.NAME
 
 
 def covers_text(count: int) -> str:
@@ -736,6 +745,8 @@ class MatchupPageView:
     """Set for a class, talent or tag matchup."""
     editor: PlanEditorView | None = None
     """What the in-place editor lists; ``None`` with a ``message``."""
+    without_hero: bool = False
+    """Whether it is an imported matchup whose hero is not picked yet."""
     heroes_to_pick: tuple[HeroEntry, ...] = ()
     """For a matchup without a hero: the heroes that can take its plain plan."""
     deck_target: int = 60

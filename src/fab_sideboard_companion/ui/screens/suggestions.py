@@ -15,9 +15,9 @@ from fab_sideboard_companion.domain.flags import FlagLevel
 from fab_sideboard_companion.domain.rules import new_rule_id
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.engine.suggestions import MissingTag
+from fab_sideboard_companion.services.views import suggestion_views as sv
 from fab_sideboard_companion.store.repo import DeckNotFoundError
 from fab_sideboard_companion.ui import services, state
-from fab_sideboard_companion.ui import suggestion_views as sv
 from fab_sideboard_companion.ui.markup import spans_md
 from fab_sideboard_companion.ui.screens.common import alert, card_md, label, plain
 from fab_sideboard_companion.ui.state import Flash

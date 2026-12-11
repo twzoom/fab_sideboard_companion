@@ -24,10 +24,14 @@ from fab_sideboard_companion.domain.enums import (
 from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.domain.rules import HeroScope, Rule
+from fab_sideboard_companion.services.views.review_views import (
+    CauseView,
+    MatchupRow,
+    ReviewView,
+)
 from fab_sideboard_companion.store import pending, plans, repo
 from fab_sideboard_companion.store.db import get_engine
 from fab_sideboard_companion.ui import services, state
-from fab_sideboard_companion.ui.review_views import CauseView, MatchupRow, ReviewView
 from fab_sideboard_companion.ui.services.core import _session
 from tests.factories import cut
 from tests.ui.app_helpers import SWAP, hold_matchups, matchup_names, pdf_with

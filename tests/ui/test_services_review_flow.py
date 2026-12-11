@@ -6,10 +6,11 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format
+from fab_sideboard_companion.services.views import deck_views
+from fab_sideboard_companion.services.views.models import LoadoutPick
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_session
-from fab_sideboard_companion.ui import services, views
-from fab_sideboard_companion.ui.models import LoadoutPick
+from fab_sideboard_companion.ui import services
 from tests.ui.services_helpers import SINK
 
 if TYPE_CHECKING:
@@ -52,7 +53,7 @@ def test_confirm_saves_worn_set(
     """Wearing a sideboard item moves one copy to main and saves the worn set."""
     text = text_export(arena="1x Parry Blade\n1x Ball Breaker")
     staged = services.stage_sync(services.importing.parse_inputs(text, None), NEW_DECK)
-    base = views.with_side(staged.decklist, library.cards, 1, {BALL: 1})
+    base = deck_views.with_side(staged.decklist, library.cards, 1, {BALL: 1})
     assert base.side_equipment == Counter({BALL: 1})
     state = services.initial_worn(base, staged.kept_choice)
     assert state.worn == {PARRY: 1}
@@ -80,7 +81,7 @@ def test_saved_deck_loadout_rows(
     """The saved deck's rows: worn and side chips; a stale choice waits."""
     text = text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade")
     staged = services.stage_sync(services.importing.parse_inputs(text, None), NEW_DECK)
-    edited = views.with_side(staged.decklist, library.cards, 1, {PARRY: 1})
+    edited = deck_views.with_side(staged.decklist, library.cards, 1, {PARRY: 1})
     deck_id = services.confirm_sync(staged, decklist=edited).deck_id
     saved = services.stage_edit(deck_id)
     state = services.initial_worn(saved.decklist, saved.kept_choice)

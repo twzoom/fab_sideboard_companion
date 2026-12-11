@@ -16,15 +16,10 @@ from fab_sideboard_companion.domain.pitch_warning import (
 )
 from fab_sideboard_companion.pdf.render import SheetPdf
 from fab_sideboard_companion.pdf.settings import PageSize, PdfSettings, SheetField
+from fab_sideboard_companion.services.views import export_views, matchup_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
-from fab_sideboard_companion.ui import (
-    export_views,
-    markup,
-    matchup_views,
-    services,
-    state,
-)
+from fab_sideboard_companion.ui import markup, services, state
 from fab_sideboard_companion.ui.screens import pdf_export
 from tests.factories import SAMPLE_HERO, SPARE_HEAD, clean_decklist
 from tests.ui.app_helpers import (

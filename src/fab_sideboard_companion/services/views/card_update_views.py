@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.changes.card_update import NO_COMPARISON, lifecycle_lines
 from fab_sideboard_companion.domain.enums import FlagLevel
-from fab_sideboard_companion.ui.models import format_title
+from fab_sideboard_companion.services.views.models import format_title
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -4,15 +4,16 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
-from fab_sideboard_companion.ui import card_update_views, services, state
-from fab_sideboard_companion.ui.card_update_views import FetchStatus
+from fab_sideboard_companion.services.views import card_update_views
+from fab_sideboard_companion.services.views.card_update_views import FetchStatus
+from fab_sideboard_companion.ui import services, state
 from fab_sideboard_companion.ui.screens.common import label, plain
 from fab_sideboard_companion.ui.state import Flash
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
 
-    from fab_sideboard_companion.ui.card_update_views import CappedList
+    from fab_sideboard_companion.services.views.card_update_views import CappedList
 
 RUNNING_TEXT = (
     "Updating the card data: downloading the card vault data and the legality "

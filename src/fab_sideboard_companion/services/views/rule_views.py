@@ -32,7 +32,7 @@ from fab_sideboard_companion.domain.tag_stats import is_role_stat, tag_label
 from fab_sideboard_companion.domain.tags import CORE, TURN_ORDER_TAGS
 from fab_sideboard_companion.domain.targets import named_by, parse_target
 from fab_sideboard_companion.engine.matching import applies, rule_label
-from fab_sideboard_companion.ui import tag_views
+from fab_sideboard_companion.services.views import tag_views
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Sequence

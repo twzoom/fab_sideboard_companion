@@ -12,15 +12,12 @@ from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.changes.sync_stage import SyncError
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
-from fab_sideboard_companion.store import repo
-from fab_sideboard_companion.ui import (
-    review_views,
-    views,
-)
-from fab_sideboard_companion.ui.models import (
+from fab_sideboard_companion.services.views import deck_views, review_views
+from fab_sideboard_companion.services.views.models import (
     Confirmed,
     format_title,
 )
+from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.ui.services import core
 from fab_sideboard_companion.ui.services.core import _cards, _session
 from fab_sideboard_companion.ui.services.importing import confirm_sync
@@ -42,7 +39,7 @@ if TYPE_CHECKING:
     )
     from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
     from fab_sideboard_companion.domain.matchup import PlanKey
-    from fab_sideboard_companion.ui.models import (
+    from fab_sideboard_companion.services.views.models import (
         EquipmentView,
         ImportNotes,
         ItemChip,
@@ -50,7 +47,7 @@ if TYPE_CHECKING:
         SplitRow,
         WornState,
     )
-    from fab_sideboard_companion.ui.review_views import ReviewView
+    from fab_sideboard_companion.services.views.review_views import ReviewView
 
 
 # --- Review -------------------------------------------------------------------
@@ -71,19 +68,19 @@ def export_diff(decklist: DeckList) -> DecklistDiff:
 
 
 def split_differences(saved: DeckList, fabrary: DeckList) -> tuple[str, ...]:
-    """Return the cards two splits place differently (``views.split_differences``)."""
-    return views.split_differences(saved, fabrary)
+    """Return the cards two splits place differently (``deck_views.split_differences``)."""
+    return deck_views.split_differences(saved, fabrary)
 
 
 def option_caption(staged: StagedSync, decklist: DeckList) -> str:
-    """Return what a split option changes (``views.option_caption``)."""
-    return views.option_caption(review_diff(staged, decklist))
+    """Return what a split option changes (``deck_views.option_caption``)."""
+    return deck_views.option_caption(review_diff(staged, decklist))
 
 
 def import_notes(deck_id: int, staged: StagedSync) -> ImportNotes:
-    """Return the "About this import" box of a new deck (``views.import_notes``)."""
+    """Return the "About this import" box of a new deck (``deck_views.import_notes``)."""
     log = export_diff(staged.decklist).human_summary()
-    return views.import_notes(deck_id, staged, log)
+    return deck_views.import_notes(deck_id, staged, log)
 
 
 # --- Deck page edits and open loadout picks -------------------------------------
@@ -166,22 +163,22 @@ def answer_pick(deck_id: int, staged: StagedChange, answer: LoadoutAnswer) -> Co
 
 def count_line(decklist: DeckList) -> str:
     """Return the review's count line (the deck page's labels and captions)."""
-    return views.count_line(decklist)
+    return deck_views.count_line(decklist)
 
 
 def split_rows(decklist: DeckList, staged: DeckList) -> list[SplitRow]:
     """Return one row per deck card, defaults from ``staged``."""
-    return views.split_rows(decklist, staged)
+    return deck_views.split_rows(decklist, staged)
 
 
 def split_counts(decklist: DeckList) -> tuple[int, int]:
     """Return the deck cards' copies in ``(main, sideboard)``."""
-    return views.split_counts(decklist)
+    return deck_views.split_counts(decklist)
 
 
 def with_side_edits(decklist: DeckList, side: Mapping[CardKey, int]) -> DeckList:
     """Return ``decklist`` with the split editor's sideboard copies of deck cards."""
-    return views.with_side_edits(decklist, _cards(), side)
+    return deck_views.with_side_edits(decklist, _cards(), side)
 
 
 def format_name(deck_format: Format) -> str:
@@ -194,35 +191,35 @@ def initial_worn(
     kept_choice: LoadoutChoice | None,
     kept_zones: ModularZones = (),
 ) -> WornState:
-    """Return what is worn at the start of an edit (``views.initial_worn``)."""
-    return views.initial_worn(decklist, _cards(), kept_choice, kept_zones)
+    """Return what is worn at the start of an edit (``deck_views.initial_worn``)."""
+    return deck_views.initial_worn(decklist, _cards(), kept_choice, kept_zones)
 
 
 def toggle(state: WornState, row: str, chip: ItemChip, decklist: DeckList) -> WornState:
-    """Return ``state`` after a click on an item (``views.toggle``)."""
-    return views.toggle(state, row, chip, decklist, _cards())
+    """Return ``state`` after a click on an item (``deck_views.toggle``)."""
+    return deck_views.toggle(state, row, chip, decklist, _cards())
 
 
 def same_worn(first: WornState, second: WornState) -> bool:
-    """Whether two worn states show the same loadout (``views.same_worn``)."""
-    return views.same_worn(first, second, _cards())
+    """Whether two worn states show the same loadout (``deck_views.same_worn``)."""
+    return deck_views.same_worn(first, second, _cards())
 
 
 def leave_empty(state: WornState, subject: str) -> WornState:
-    """Return ``state`` with a pending group left empty (``views.leave_empty``)."""
-    return views.leave_empty(state, subject)
+    """Return ``state`` with a pending group left empty (``deck_views.leave_empty``)."""
+    return deck_views.leave_empty(state, subject)
 
 
 def loadout_answer(
     base: DeckList, state: WornState, kept_choice: LoadoutChoice | None
 ) -> LoadoutAnswer:
-    """Return the decklist and choice to confirm (``views.loadout_answer``)."""
-    return views.loadout_answer(base, _cards(), state, kept_choice)
+    """Return the decklist and choice to confirm (``deck_views.loadout_answer``)."""
+    return deck_views.loadout_answer(base, _cards(), state, kept_choice)
 
 
 def equipment_view(decklist: DeckList, state: WornState) -> EquipmentView:
-    """Return the Default loadout section for a worn state (``views.equipment_view``)."""
-    return views.equipment_view(decklist, _cards(), state)
+    """Return the Default loadout section for a worn state (``deck_views.equipment_view``)."""
+    return deck_views.equipment_view(decklist, _cards(), state)
 
 
 # --- Change review --------------------------------------------------------------

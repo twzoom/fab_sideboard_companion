@@ -5,8 +5,8 @@ import base64
 import pytest
 
 from fab_sideboard_companion.importers import InputKind
-from fab_sideboard_companion.ui import import_box
-from fab_sideboard_companion.ui.import_box import MAX_UPLOAD_BYTES, ImportItem
+from fab_sideboard_companion.services import import_box
+from fab_sideboard_companion.services.import_box import MAX_UPLOAD_BYTES, ImportItem
 
 PDF = b"%PDF-1.7 sheet"
 

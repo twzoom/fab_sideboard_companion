@@ -20,10 +20,11 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     PdfCardLine,
     SheetColumn,
 )
+from fab_sideboard_companion.services.import_box import ImportItem
+from fab_sideboard_companion.services.views import rule_views
 from fab_sideboard_companion.store import new_cards, plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
-from fab_sideboard_companion.ui import rule_views, services, state
-from fab_sideboard_companion.ui.import_box import ImportItem
+from fab_sideboard_companion.ui import services, state
 from tests.factories import FILLERS, SIDE_FILLERS, clean_decklist, sage_decklist
 
 if TYPE_CHECKING:
@@ -38,7 +39,7 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
-    from fab_sideboard_companion.ui import matchup_views
+    from fab_sideboard_companion.services.views import matchup_views
 
 
 APP = Path(services.__file__).parent.parent / "app.py"

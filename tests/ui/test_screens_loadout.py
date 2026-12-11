@@ -6,8 +6,9 @@ from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import PdfSplitMode, Pitch
 from fab_sideboard_companion.domain.icons import ICONS
-from fab_sideboard_companion.ui import services, state, views
-from fab_sideboard_companion.ui.models import ItemChip
+from fab_sideboard_companion.services.views import deck_views
+from fab_sideboard_companion.services.views.models import ItemChip
+from fab_sideboard_companion.ui import services, state
 from fab_sideboard_companion.ui.screens import loadout
 from tests.ui.app_helpers import (
     FIT_ARENA,
@@ -57,7 +58,7 @@ def lantern_in_sideboard(text: str) -> AppTest:
     """Save a deck with the Arcane Lantern in the sideboard and open it."""
     services.open_library()
     staged = services.stage_sync(services.importing.parse_inputs(text, None), NEW_DECK)
-    moved = views.with_side(
+    moved = deck_views.with_side(
         staged.decklist, services.core.library().cards, 1, {LANTERN: 1}
     )
     return open_deck(services.confirm_sync(staged, decklist=moved).deck_id)
@@ -144,9 +145,9 @@ def test_edit_nothing_worn_blocks(
     app = edit_new_deck(text_export(arena="1x Talishar, the Lost Prince"))
     app = wear(app, "Hands", "Talishar, the Lost Prince")
     assert by_key(app, "deck_edit_save").disabled
-    assert views.NOTHING_EQUIPPED in [e.value for e in app.error]
+    assert deck_views.NOTHING_EQUIPPED in [e.value for e in app.error]
     app = wear(app, "Hands", "Talishar, the Lost Prince")
-    assert views.NOTHING_EQUIPPED not in [e.value for e in app.error]
+    assert deck_views.NOTHING_EQUIPPED not in [e.value for e in app.error]
     assert not has_key(app, "deck_edit_save")  # back to the saved loadout
 
 
@@ -158,7 +159,7 @@ def test_deck_page_order_and_sideboard_equipment(
         text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade"), None
     )
     staged = services.stage_sync(parsed, NEW_DECK)
-    edited = views.with_side(
+    edited = deck_views.with_side(
         staged.decklist, services.core.library().cards, 1, {PARRY: 1}
     )
     deck_id = services.confirm_sync(staged, decklist=edited).deck_id
@@ -223,7 +224,7 @@ def test_pending_modular_group_is_listed_and_answerable(
     app = click_key(app, "leave_empty_modular")
     # Answered, but nothing is worn yet (the contested zone items wait too).
     assert not has_key(app, "leave_empty_modular")
-    assert views.NOTHING_EQUIPPED in [e.value for e in app.error]
+    assert deck_views.NOTHING_EQUIPPED in [e.value for e in app.error]
     assert by_key(app, "deck_edit_save").disabled
     app = wear(app, "Head", "Teklo Base Head")
     assert not by_key(app, "deck_edit_save").disabled

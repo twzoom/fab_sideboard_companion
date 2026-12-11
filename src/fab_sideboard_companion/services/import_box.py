@@ -16,7 +16,7 @@ from fab_sideboard_companion.importers import InputKind, input_kind
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from fab_sideboard_companion.ui.models import DroppedFile
+    from fab_sideboard_companion.services.views.models import DroppedFile
 
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 """The limit for one dropped file or pasted text (owner decision: 2 MB)."""

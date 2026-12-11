@@ -90,7 +90,7 @@ class DeckSummary:
     hero: str
     format: Format
     modified: str
-    """When the deck changed, as the picker shows it (``views.format_modified``)."""
+    """When the deck changed, as the picker shows it (``deck_views.format_modified``)."""
     review_pending: bool = False
     """The deck has a staged sync waiting for its review."""
 
@@ -168,7 +168,7 @@ class WornState:
     ``zones`` are the slots the modular copies show in (``Loadout.preferred``);
     ``chosen`` are those the user clicked (or saved): only they come off when
     another item takes the slot, other copies move to a free one.
-    Treat it as immutable: ``views.toggle`` and ``leave_empty`` return new
+    Treat it as immutable: ``deck_views.toggle`` and ``leave_empty`` return new
     states.
     """
 
@@ -181,7 +181,7 @@ class WornState:
 
 @dataclass(frozen=True)
 class LoadoutAnswer:
-    """The review's answer for ``confirm_sync`` (``views.loadout_answer``).
+    """The review's answer for ``confirm_sync`` (``deck_views.loadout_answer``).
 
     ``decklist`` is the split-corrected decklist with the worn items in main;
     ``choice`` the default-loadout choice to save (``None``: keep nothing
@@ -261,7 +261,7 @@ class DeckView:
     link: str | None
     fabrary_name: str | None
     modified: str
-    """When the deck changed, as the page shows it (``views.format_modified``)."""
+    """When the deck changed, as the page shows it (``deck_views.format_modified``)."""
     turn_order: str
     card_db_version: str
     split_mode: PdfSplitMode

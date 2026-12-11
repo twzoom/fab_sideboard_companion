@@ -2,7 +2,7 @@
 
 ``ui/services/`` calls these with the card database it holds; they turn a
 ``DeckList``, a derived loadout or parsed exports into the plain data of
-``ui/models.py``: the deck counts and their captions, the decklist by zone
+``services/views/models.py``: the deck counts and their captions, the decklist by zone
 with icons, the default loadout's lines, the loadout picker's live check and
 the split editor's rows and edits.
 """
@@ -33,7 +33,7 @@ from fab_sideboard_companion.domain.loadout import (
 from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.formats.validate import card_pool_flags
 from fab_sideboard_companion.importers.fabrary.deck import hero_formats
-from fab_sideboard_companion.ui.models import (
+from fab_sideboard_companion.services.views.models import (
     PAIRS,
     ConflictView,
     EquipmentView,
@@ -65,7 +65,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
     from fab_sideboard_companion.importers import ParsedExports
     from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
-    from fab_sideboard_companion.ui.models import Counts
+    from fab_sideboard_companion.services.views.models import Counts
 
 DECKLIST = "Decklist"
 MAIN_CARDS = "Main Cards"

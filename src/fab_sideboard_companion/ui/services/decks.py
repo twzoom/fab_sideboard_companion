@@ -8,17 +8,15 @@ from fab_sideboard_companion.cards.database import (
     UnknownCardError,
 )
 from fab_sideboard_companion.domain.decklist import DeckListError
+from fab_sideboard_companion.services.views import deck_views
+from fab_sideboard_companion.services.views.models import (
+    DeckSummary,
+    DeckView,
+)
 from fab_sideboard_companion.store import pending, repo
 from fab_sideboard_companion.store.models import decode_choice
 from fab_sideboard_companion.store.resolution import (
     deck_checks,
-)
-from fab_sideboard_companion.ui import (
-    views,
-)
-from fab_sideboard_companion.ui.models import (
-    DeckSummary,
-    DeckView,
 )
 from fab_sideboard_companion.ui.services import core
 from fab_sideboard_companion.ui.services.core import (
@@ -52,7 +50,7 @@ def list_decks() -> list[DeckSummary]:
                 deck.name,
                 deck.hero_name,
                 deck.format,
-                views.format_modified(deck.modified_at, now=_now()),
+                deck_views.format_modified(deck.modified_at, now=_now()),
                 pending.load_pending(session, deck) is not None,
             )
             for deck in repo.list_decks(session)
@@ -80,7 +78,7 @@ def deck_view(deck_id: int) -> DeckView:
             format=deck.format,
             link=deck.fabrary_link,
             fabrary_name=deck.fabrary_name,
-            modified=views.format_modified(deck.modified_at, now=_now()),
+            modified=deck_views.format_modified(deck.modified_at, now=_now()),
             turn_order=deck.turn_order_default.value,
             card_db_version=deck.card_db_version,
             split_mode=deck.pdf_split_mode,
@@ -98,10 +96,10 @@ def deck_view(deck_id: int) -> DeckView:
         choice = stored.loadout_choice(decode_choice(deck.default_loadout_choice))
     return replace(
         base,
-        metrics=views.deck_counts(decklist),
+        metrics=deck_views.deck_counts(decklist),
         flags=deck_flags(stored, cards, base.format, choice),
-        zones=views.zone_lists(decklist, cards),
-        loadout_pick=views.loadout_pick(decklist, cards, choice),
+        zones=deck_views.zone_lists(decklist, cards),
+        loadout_pick=deck_views.loadout_pick(decklist, cards, choice),
     )
 
 
@@ -151,7 +149,7 @@ def rename_deck(deck_id: int, name: str) -> str:
 
 def option_label(option: TargetOption) -> str:
     """Return a saved-deck option of the target choice as the list shows it."""
-    return views.option_label(option, now=_now())
+    return deck_views.option_label(option, now=_now())
 
 
 def delete_deck(deck_id: int) -> str:

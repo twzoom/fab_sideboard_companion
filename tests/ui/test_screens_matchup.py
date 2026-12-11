@@ -10,15 +10,10 @@ from fab_sideboard_companion.domain.enums import TurnOrder
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import Side
 from fab_sideboard_companion.domain.targets import name_target
+from fab_sideboard_companion.services.views import matchup_views, rule_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
-from fab_sideboard_companion.ui import (
-    markup,
-    matchup_views,
-    rule_views,
-    services,
-    state,
-)
+from fab_sideboard_companion.ui import markup, services, state
 from tests.factories import FILLERS, SIDE_FILLERS
 from tests.ui.app_helpers import (
     BRAVO_NAME,

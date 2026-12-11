@@ -16,7 +16,7 @@ from fab_sideboard_companion.ui.screens.common import label, plain
 from fab_sideboard_companion.ui.state import Flash
 
 if TYPE_CHECKING:
-    from fab_sideboard_companion.ui.nickname_views import NicknameRow
+    from fab_sideboard_companion.services.views.nickname_views import NicknameRow
 
 ADD_HERO = "nick_add_hero"
 ADD_NAME = "nick_add_name"

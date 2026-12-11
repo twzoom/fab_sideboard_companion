@@ -1,4 +1,4 @@
-"""Tests of the pure export page builders (``ui/export_views.py``)."""
+"""Tests of the pure export page builders (``services/views/export_views.py``)."""
 
 import pytest
 
@@ -6,7 +6,7 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.pdf.settings import PdfSettings, SheetField
-from fab_sideboard_companion.ui import export_views
+from fab_sideboard_companion.services.views import export_views
 
 DEFAULTS = PdfSettings.defaults()
 LEFT_OUT = "Not started heroes are left out."

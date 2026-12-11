@@ -6,12 +6,10 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import PlanKind
 from fab_sideboard_companion.domain.rules import Rule, new_rule_id
 from fab_sideboard_companion.domain.targets import parse_target, targeted_tags
+from fab_sideboard_companion.services.views import rule_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.resolution import (
     current_tags,
-)
-from fab_sideboard_companion.ui import (
-    rule_views,
 )
 from fab_sideboard_companion.ui.services.core import _cards, _session
 

@@ -16,9 +16,10 @@ from fab_sideboard_companion.domain.pitch_warning import (
 )
 from fab_sideboard_companion.pdf.render import PrintInfo, SheetPdf
 from fab_sideboard_companion.pdf.settings import PdfSettings
+from fab_sideboard_companion.services.views import export_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
-from fab_sideboard_companion.ui import export_views, services
+from fab_sideboard_companion.ui import services
 from tests.factories import SPARE_HEAD, clean_decklist
 from tests.ui.services_helpers import (
     BRAVO_NAME,

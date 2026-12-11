@@ -1,7 +1,10 @@
 """Tests for the "Hero nicknames" page's view."""
 
 from fab_sideboard_companion.domain.hero_names import HeroNicknames
-from fab_sideboard_companion.ui.nickname_views import NicknameRow, nicknames_view
+from fab_sideboard_companion.services.views.nickname_views import (
+    NicknameRow,
+    nicknames_view,
+)
 
 SLIPPY = "Arakni, 5L!p3d 7hRu 7h3 cR4X"
 SLIPPY_ALIAS = "Arakni, 5L!p3d 7hRu 73h cR4X"

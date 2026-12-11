@@ -1,4 +1,4 @@
-"""Tests for the Rules tab pure builders (``ui/rule_views.py``)."""
+"""Tests for the Rules tab pure builders (``services/views/rule_views.py``)."""
 
 import dataclasses
 from typing import TYPE_CHECKING
@@ -20,8 +20,8 @@ from fab_sideboard_companion.domain.rules import (
 )
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.tags import inferred_tags
-from fab_sideboard_companion.ui import rule_views as rv
-from fab_sideboard_companion.ui import tag_views
+from fab_sideboard_companion.services.views import rule_views as rv
+from fab_sideboard_companion.services.views import tag_views
 from tests.factories import cut, put, swap_lines, tag_swap
 
 if TYPE_CHECKING:

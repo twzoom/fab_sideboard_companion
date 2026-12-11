@@ -20,7 +20,7 @@ from fab_sideboard_companion.domain.tag_stats import (
     stat_label,
 )
 from fab_sideboard_companion.pdf.settings import PageSize, PdfSettings, SheetField
-from fab_sideboard_companion.ui import tag_views
+from fab_sideboard_companion.services.views import tag_views
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -16,7 +16,8 @@ ALLOWED: dict[str, frozenset[str]] = {
     "store": LIBRARY,
     "changes": LIBRARY | {"store"},
     "pdf": LIBRARY,
-    "ui": LIBRARY | {"store", "changes", "pdf"},
+    "services": LIBRARY | {"store", "changes", "pdf"},
+    "ui": LIBRARY | {"store", "changes", "pdf", "services"},
 }
 
 

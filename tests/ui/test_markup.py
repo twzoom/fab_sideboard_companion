@@ -6,6 +6,7 @@ import pytest
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.services.views.suggestion_views import Span
 from fab_sideboard_companion.ui.markup import (
     DOT_COLORS,
     WORD_JOINER,
@@ -19,7 +20,6 @@ from fab_sideboard_companion.ui.markup import (
     plain,
     spans_md,
 )
-from fab_sideboard_companion.ui.suggestion_views import Span
 
 if TYPE_CHECKING:
     from collections.abc import Callable

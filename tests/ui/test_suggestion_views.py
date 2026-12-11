@@ -1,10 +1,10 @@
-"""Tests for the rule suggestion texts (``ui/suggestion_views.py``)."""
+"""Tests for the rule suggestion texts (``services/views/suggestion_views.py``)."""
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.rules import Condition
 from fab_sideboard_companion.engine.suggestions import SharedCardTag, SharedOpponentTag
-from fab_sideboard_companion.ui import suggestion_views
+from fab_sideboard_companion.services.views import suggestion_views
 from tests.factories import tag_swap
 
 

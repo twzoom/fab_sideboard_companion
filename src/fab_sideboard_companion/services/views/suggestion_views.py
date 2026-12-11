@@ -14,7 +14,7 @@ from fab_sideboard_companion.engine.suggestions import (
     SharedCardTag,
     SharedOpponentTag,
 )
-from fab_sideboard_companion.ui import matchup_views
+from fab_sideboard_companion.services.views import matchup_views
 
 if TYPE_CHECKING:
     from collections.abc import Collection

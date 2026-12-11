@@ -1,4 +1,4 @@
-"""Tests for the Tags tab's pure builders (``ui/tag_views.py``)."""
+"""Tests for the Tags tab's pure builders (``services/views/tag_views.py``)."""
 
 from typing import TYPE_CHECKING
 
@@ -8,7 +8,7 @@ from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.rules import GENERAL, Condition, Rule
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.tags import inferred_tags
-from fab_sideboard_companion.ui import tag_views
+from fab_sideboard_companion.services.views import tag_views
 from tests.factories import cut_tag, put, put_tag, tag_swap
 
 if TYPE_CHECKING:

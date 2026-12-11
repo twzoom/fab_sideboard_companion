@@ -1,4 +1,4 @@
-"""Tests for the pure matchup views (``ui/matchup_views.py``)."""
+"""Tests for the pure matchup views (``services/views/matchup_views.py``)."""
 
 import datetime as dt
 from typing import TYPE_CHECKING
@@ -38,7 +38,7 @@ from fab_sideboard_companion.engine.matchup import ResolvedMatchup
 from fab_sideboard_companion.engine.resolve import ResolveInputs
 from fab_sideboard_companion.engine.stacking import STACKING, StackingFlag
 from fab_sideboard_companion.engine.validate import MATCH_DECK_OVER
-from fab_sideboard_companion.ui import matchup_views as mv
+from fab_sideboard_companion.services.views import matchup_views as mv
 from tests.factories import (
     FILLERS,
     LOADOUT_HEAD,

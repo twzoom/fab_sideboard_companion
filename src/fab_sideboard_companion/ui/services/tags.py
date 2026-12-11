@@ -16,12 +16,10 @@ from fab_sideboard_companion.domain.tags import (
 )
 from fab_sideboard_companion.domain.targets import targeted_tags
 from fab_sideboard_companion.engine.tags import inferred_tags
+from fab_sideboard_companion.services.views import tag_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.resolution import (
     current_tags,
-)
-from fab_sideboard_companion.ui import (
-    tag_views,
 )
 from fab_sideboard_companion.ui.services.core import _cards, _session
 

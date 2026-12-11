@@ -9,13 +9,13 @@ from fab_sideboard_companion.domain.pitch_warning import (
     ColorWarning,
     PitchWarningSettings,
 )
+from fab_sideboard_companion.services.views.models import format_title
 from fab_sideboard_companion.ui import icons, services, state
-from fab_sideboard_companion.ui.models import format_title
 from fab_sideboard_companion.ui.screens.common import label
 from fab_sideboard_companion.ui.state import Flash, Page
 
 if TYPE_CHECKING:
-    from fab_sideboard_companion.ui.models import DeckSummary
+    from fab_sideboard_companion.services.views.models import DeckSummary
 
 PITCH_RADIO = "pitch_radio"
 PITCH_CHOICES = {

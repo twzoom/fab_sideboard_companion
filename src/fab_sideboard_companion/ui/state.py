@@ -17,15 +17,15 @@ from fab_sideboard_companion.changes.sync_target import DeckChoice, SyncTarget
 from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, PitchDisplay
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.importers import ParsedExports
-from fab_sideboard_companion.ui.models import ImportNotes, WornState
-from fab_sideboard_companion.ui.rule_views import EditorState
+from fab_sideboard_companion.services.views.models import ImportNotes, WornState
+from fab_sideboard_companion.services.views.rule_views import EditorState
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.engine.suggestion_plan import Preview
     from fab_sideboard_companion.engine.suggestions import Suggestion
-    from fab_sideboard_companion.ui.card_update_views import FetchOutcome
-    from fab_sideboard_companion.ui.import_box import ImportItem
-    from fab_sideboard_companion.ui.models import Counts
+    from fab_sideboard_companion.services.import_box import ImportItem
+    from fab_sideboard_companion.services.views.card_update_views import FetchOutcome
+    from fab_sideboard_companion.services.views.models import Counts
 
 
 class Page(StrEnum):

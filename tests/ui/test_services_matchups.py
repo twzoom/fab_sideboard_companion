@@ -19,10 +19,11 @@ from fab_sideboard_companion.domain.enums import (
 from fab_sideboard_companion.domain.hero_names import HeroNicknames
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import RulePair
+from fab_sideboard_companion.services.views import matchup_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.store.models import DeckVersion
-from fab_sideboard_companion.ui import matchup_views, services
+from fab_sideboard_companion.ui import services
 from tests.factories import (
     FILLERS,
     FUTURE_DATE,

@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from fab_sideboard_companion.domain.cards import CardKey
-    from fab_sideboard_companion.ui.suggestion_views import Span
+    from fab_sideboard_companion.services.views.suggestion_views import Span
 
 _MARKDOWN = re.compile(r"([\\`*_\[\]<>#|~$])")
 _BLOCK_START = re.compile(r"^(\d{1,9}(?=[.)])|(?=[-+]))([-+.)])")

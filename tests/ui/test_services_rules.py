@@ -19,10 +19,11 @@ from fab_sideboard_companion.domain.rules import (
     Side,
 )
 from fab_sideboard_companion.domain.targets import parse_target
+from fab_sideboard_companion.services.views import rule_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.store.resolution import resolve_all
-from fab_sideboard_companion.ui import rule_views, services
+from fab_sideboard_companion.ui import services
 from tests.factories import FILLERS, SIDE_FILLERS, cut, make_card, put
 from tests.ui.services_helpers import (
     BRAVO_NAME,

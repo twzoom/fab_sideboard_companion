@@ -20,7 +20,7 @@ Errors are the library's: ``ImportFailedError``, ``SyncError`` /
 errors in ``CARD_DATA_ERRORS``; the PDF export adds ``PdfUnavailableError``.
 """
 
-from fab_sideboard_companion.ui.import_box import (
+from fab_sideboard_companion.services.import_box import (
     MAX_UPLOAD_BYTES as MAX_UPLOAD_BYTES,
 )
 from fab_sideboard_companion.ui.services.core import (

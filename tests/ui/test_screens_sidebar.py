@@ -1,7 +1,7 @@
 """Tests of the sidebar's texts."""
 
 from fab_sideboard_companion.domain.enums import Format
-from fab_sideboard_companion.ui.models import DeckSummary
+from fab_sideboard_companion.services.views.models import DeckSummary
 from fab_sideboard_companion.ui.screens.common import label
 from fab_sideboard_companion.ui.screens.sidebar import deck_caption
 

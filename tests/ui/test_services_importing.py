@@ -12,12 +12,12 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, Pitch
 from fab_sideboard_companion.importers import ImportFailedError, InputKind
 from fab_sideboard_companion.importers.fabrary.deck import UnsidedReport
+from fab_sideboard_companion.services.import_box import ImportItem
+from fab_sideboard_companion.services.views.models import DroppedFile
 from fab_sideboard_companion.store import fabrary_inbox, pending, plans, repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.store.fabrary_inbox import StoredEntry
 from fab_sideboard_companion.ui import services
-from fab_sideboard_companion.ui.import_box import ImportItem
-from fab_sideboard_companion.ui.models import DroppedFile
 from tests.ui.services_helpers import LINK, SINK, import_new
 
 if TYPE_CHECKING:

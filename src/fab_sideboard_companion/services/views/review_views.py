@@ -14,7 +14,7 @@ from fab_sideboard_companion.changes.review import cause_ref
 from fab_sideboard_companion.domain.decklist import DeckZone
 from fab_sideboard_companion.domain.enums import Choice, FixKind
 from fab_sideboard_companion.engine.matching import rule_label
-from fab_sideboard_companion.ui.matchup_views import changed_zones
+from fab_sideboard_companion.services.views.matchup_views import changed_zones
 
 if TYPE_CHECKING:
     from collections import Counter

@@ -11,7 +11,7 @@ from fab_sideboard_companion.ui.screens.common import deck_url, label, plain
 if TYPE_CHECKING:
     from fab_sideboard_companion.changes.sync_target import DeckChoice
     from fab_sideboard_companion.domain.enums import Format
-    from fab_sideboard_companion.ui.models import ParsedSummary
+    from fab_sideboard_companion.services.views.models import ParsedSummary
 
 _NEW = "Create a new deck"
 _SYNC = "Sync into an existing deck"

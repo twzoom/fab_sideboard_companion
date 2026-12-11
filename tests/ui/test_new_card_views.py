@@ -10,7 +10,7 @@ from fab_sideboard_companion.domain.hero_names import HeroNamer, HeroNicknames
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.domain.rules import HeroScope, Line, Rule, Side
 from fab_sideboard_companion.engine.new_cards import PlanMatch, Reason
-from fab_sideboard_companion.ui import new_card_views, rule_views
+from fab_sideboard_companion.services.views import new_card_views, rule_views
 from tests.factories import deck_swap, put, swap_lines
 
 if TYPE_CHECKING:

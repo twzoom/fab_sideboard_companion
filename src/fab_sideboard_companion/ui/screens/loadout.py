@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
-    from fab_sideboard_companion.ui.models import (
+    from fab_sideboard_companion.services.views.models import (
         ConflictView,
         EquipmentView,
         ItemChip,

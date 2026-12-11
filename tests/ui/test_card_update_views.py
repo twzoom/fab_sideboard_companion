@@ -12,8 +12,8 @@ from fab_sideboard_companion.changes.card_update import (
 )
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import FlagLevel, Format, Pitch
-from fab_sideboard_companion.ui import card_update_views
-from fab_sideboard_companion.ui.card_update_views import CappedList
+from fab_sideboard_companion.services.views import card_update_views
+from fab_sideboard_companion.services.views.card_update_views import CappedList
 
 SINK = CardKey("Sink Below", Pitch.RED)
 

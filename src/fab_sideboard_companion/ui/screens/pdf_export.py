@@ -23,8 +23,9 @@ from fab_sideboard_companion.pdf.settings import (
     PdfSettings,
     SheetField,
 )
+from fab_sideboard_companion.services.views import export_views
 from fab_sideboard_companion.store.repo import DeckNotFoundError
-from fab_sideboard_companion.ui import export_views, services, state
+from fab_sideboard_companion.ui import services, state
 from fab_sideboard_companion.ui.screens.common import label, plain
 
 if TYPE_CHECKING:

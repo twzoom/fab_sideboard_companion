@@ -12,13 +12,10 @@ from fab_sideboard_companion.domain.tag_stats import add_stat, move_stat, remove
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.pdf.render import PrintInfo, load_weasyprint, make_pdf
 from fab_sideboard_companion.pdf.sheet import build_sheets
+from fab_sideboard_companion.services.views import export_views, matchup_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.resolution import (
     resolve_all,
-)
-from fab_sideboard_companion.ui import (
-    export_views,
-    matchup_views,
 )
 from fab_sideboard_companion.ui.services import core
 from fab_sideboard_companion.ui.services.core import (

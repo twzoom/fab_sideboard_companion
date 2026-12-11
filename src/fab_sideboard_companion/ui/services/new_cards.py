@@ -9,9 +9,9 @@ from fab_sideboard_companion.engine.deck_resolution import (
     resolve_deck,
 )
 from fab_sideboard_companion.engine.new_cards import new_card_matches
+from fab_sideboard_companion.services.views import new_card_views
 from fab_sideboard_companion.store import new_cards, plans, repo
 from fab_sideboard_companion.store.resolution import load_inputs
-from fab_sideboard_companion.ui import new_card_views
 from fab_sideboard_companion.ui.services import core
 from fab_sideboard_companion.ui.services.core import _cards, _session
 from fab_sideboard_companion.ui.services.pdf_export import _hero_namer

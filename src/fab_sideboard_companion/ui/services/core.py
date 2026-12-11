@@ -27,6 +27,7 @@ from fab_sideboard_companion.changes import (
 )
 from fab_sideboard_companion.domain.hero_names import canonical_hero
 from fab_sideboard_companion.pdf.settings import load_layout
+from fab_sideboard_companion.services.views import card_update_views, nickname_views
 from fab_sideboard_companion.store import fabrary_inbox, repo, throwaway_db
 from fab_sideboard_companion.store.db import (
     get_engine,
@@ -34,11 +35,7 @@ from fab_sideboard_companion.store.db import (
     resolve_db_path,
     upgrade_database,
 )
-from fab_sideboard_companion.ui import (
-    card_update_views,
-    nickname_views,
-    review_db,
-)
+from fab_sideboard_companion.ui import review_db
 from fab_sideboard_companion.ui.fetch_runner import (
     FETCH_SCRIPT,
     FETCH_TIMEOUT,

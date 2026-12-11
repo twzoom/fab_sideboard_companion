@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from types import SimpleNamespace
 
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.ui import card_update_views
+    from fab_sideboard_companion.services.views import card_update_views
 
 
 # --- Settings ----------------------------------------------------------------------

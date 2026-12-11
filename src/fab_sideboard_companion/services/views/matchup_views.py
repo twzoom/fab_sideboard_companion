@@ -36,8 +36,12 @@ from fab_sideboard_companion.domain.targets import TargetKind, parse_target
 from fab_sideboard_companion.engine.matching import applies, rule_label
 from fab_sideboard_companion.engine.stacking import STACKING
 from fab_sideboard_companion.engine.validate import MATCH_DECK_OVER
-from fab_sideboard_companion.ui import rule_views, views
-from fab_sideboard_companion.ui.models import LoadoutLine, ZoneLine, ZoneList
+from fab_sideboard_companion.services.views import deck_views, rule_views
+from fab_sideboard_companion.services.views.models import (
+    LoadoutLine,
+    ZoneLine,
+    ZoneList,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping
@@ -251,7 +255,7 @@ def _loadout_rows(result: MatchupResult, cards: CardDatabase) -> tuple[LoadoutRo
     before = _slots(result.start.loadout)
     rows: list[LoadoutRow] = []
     seen: Counter[str] = Counter()
-    for line in views.loadout_lines(now, cards):
+    for line in deck_views.loadout_lines(now, cards):
         name = line.group.lower()
         index = seen[name]
         seen[name] += 1
@@ -346,10 +350,12 @@ def status_reasons(result: MatchupResult) -> tuple[str, ...]:
     warnings = sum(f.level is FlagLevel.WARNING for f in result.open_flags)
     reasons: list[str] = []
     if errors:
-        reasons.append(views.plural(errors, "error", "errors"))
+        reasons.append(deck_views.plural(errors, "error", "errors"))
     if warnings:
         reasons.append(
-            views.plural(warnings, "unacknowledged warning", "unacknowledged warnings")
+            deck_views.plural(
+                warnings, "unacknowledged warning", "unacknowledged warnings"
+            )
         )
     return tuple(reasons)
 
@@ -436,7 +442,7 @@ def marker_of(hero: CardKey) -> str:
 
 def covers_text(count: int) -> str:
     """Return how many heroes a target matchup covers."""
-    return f"covers {views.plural(count, 'hero', 'heroes')}"
+    return f"covers {deck_views.plural(count, 'hero', 'heroes')}"
 
 
 @dataclass(frozen=True)
@@ -464,7 +470,7 @@ class TargetOption:
         """Return the dialog's line about the covered heroes (plain text)."""
         if not self.heroes:
             return "Covers no hero yet."
-        count = views.plural(len(self.heroes), "hero", "heroes")
+        count = deck_views.plural(len(self.heroes), "hero", "heroes")
         return f"Covers {count}: {', '.join(self.heroes)}"
 
 
@@ -486,7 +492,7 @@ class TargetPage:
     @property
     def heading(self) -> str:
         """The expander's title."""
-        return f"Covers {views.plural(len(self.heroes), 'hero', 'heroes')}"
+        return f"Covers {deck_views.plural(len(self.heroes), 'hero', 'heroes')}"
 
     @property
     def empty_text(self) -> str:

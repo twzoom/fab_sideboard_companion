@@ -16,10 +16,11 @@ import streamlit as st
 from fab_sideboard_companion.domain.enums import FlagLevel, MatchupStatus, PlanKind
 from fab_sideboard_companion.domain.matchup import MAX_VARIANT_NAME_LENGTH
 from fab_sideboard_companion.domain.targets import parse_target
+from fab_sideboard_companion.services.views import matchup_views as mv
+from fab_sideboard_companion.services.views import rule_views
 from fab_sideboard_companion.store.plans import MatchupNotFoundError, RuleNotFoundError
 from fab_sideboard_companion.store.repo import DeckNotFoundError
-from fab_sideboard_companion.ui import matchup_views as mv
-from fab_sideboard_companion.ui import rule_views, services, state
+from fab_sideboard_companion.ui import services, state
 from fab_sideboard_companion.ui.icons import svg
 from fab_sideboard_companion.ui.screens import new_cards, rules, suggestions, variants
 from fab_sideboard_companion.ui.screens.common import (
@@ -38,7 +39,7 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.matchup import PlanKey
-    from fab_sideboard_companion.ui.models import ZoneList
+    from fab_sideboard_companion.services.views.models import ZoneList
 
 _FLAG_COLUMNS = [4, 1]
 _LEVEL_KINDS = {

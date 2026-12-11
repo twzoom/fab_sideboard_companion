@@ -11,9 +11,10 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.domain.rules import HeroScope, Rule, Side
+from fab_sideboard_companion.services.views import rule_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
-from fab_sideboard_companion.ui import rule_views, services
+from fab_sideboard_companion.ui import services
 from tests.factories import (
     FILLERS,
     SIDE_FILLERS,
@@ -26,7 +27,7 @@ from tests.factories import (
 if TYPE_CHECKING:
     import pytest
 
-    from fab_sideboard_companion.ui import matchup_views
+    from fab_sideboard_companion.services.views import matchup_views
 
 
 LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"

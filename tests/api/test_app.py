@@ -24,6 +24,7 @@ def test_openapi_names_every_route(client: TestClient) -> None:
     }
     assert operations == {
         "/api/status": {"get": "status"},
+        "/api/icons": {"get": "icons"},
         "/api/decks": {"get": "decks"},
         "/api/decks/{deck_id}": {"get": "deck"},
     }

@@ -748,18 +748,17 @@ left out, and nothing is dropped to save space.
   the text, never under 11 pt. A matchup without changes says "No changes". The separator spans 75% of the column.
 * The note, as typed.
 
-**Layout.** The PDF prints each matchup's note. The defaults are 3 columns, 9 pt base and 6 pt minimum font size.
-Matchups flow in columns, as many per page as fit.
+**Layout.** The PDF prints each matchup's note. The defaults are 3 columns and an 8 pt font size. The text prints at
+the font size set; it never shrinks to save pages (owner decision). Matchups flow in columns, as many per page as fit.
+There is no page limit, and text is never cut off.
 
-* **Shrink-to-fit.** The PDF aims for the fewest pages: the text shrinks from the base size toward the minimum
-  whenever that saves a page, and never goes below the minimum. There is no page limit, and text is never cut off.
 * **Keeping matchups together.** A matchup moves whole to the next column or page. Only one longer than a whole column
   splits: it fills the rest of the current column and continues in the next.
 
 Pitch is printed as words or as colored dots. Each page has a small footer with the deck name, your hero (named per
 "Hero names"), the print date and page numbers (it can be switched off).
 
-Adjustable settings: base font size, minimum font size, column count, margins, page size (Letter, the default, or A4),
+Adjustable settings: font size, column count, margins, page size (Letter, the default, or A4),
 which fields appear, pitch display, the NEEDS ATTENTION marker and the footer.
 
 **Match deck statistics.** Each deck has one list of tags to print statistics for, in your own order, used by every
@@ -784,7 +783,7 @@ matchup.
   inferred label equal to a role tag name of the deck adds its tag ("red (pitch:1)"). `core` and your own tags print
   as typed.
 
-**Export from the app.** "Export PDF" on the Matchups tab opens an export page: page size and footer, with font sizes,
+**Export from the app.** "Export PDF" on the Matchups tab opens an export page: page size and footer, with font size,
 columns (1-4), margins and the printed fields under "Layout". Settings are saved, with "Reset to defaults". "Match deck
 statistics" picks the deck's statistic tags and their order (saved at once; "Reset to defaults" leaves them). Pitch
 display and "Print NEEDS ATTENTION on the PDF" are app settings (in the sidebar's Settings), not part of the layout.

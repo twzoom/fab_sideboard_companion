@@ -36,6 +36,14 @@ export function MatchupList({ deckId, tab, open }: Props) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const path = { deck_id: deckId };
+  /** The open plan may have been archived or lost a hero to pick: fetch its page again. */
+  const stalePages = () =>
+    void queryClient.invalidateQueries({
+      predicate: ({ queryKey }) => {
+        const key = queryKey[0] as { _id?: string; path?: { deck_id?: number } } | undefined;
+        return key?._id === "matchup" && key.path?.deck_id === deckId;
+      },
+    });
   const needle = find.trim().toLowerCase();
   const matches = (...texts: string[]) =>
     needle === "" || texts.some((text) => text.toLowerCase().includes(needle));
@@ -48,6 +56,7 @@ export function MatchupList({ deckId, tab, open }: Props) {
     onMutate: () => setProblem(null),
     onError: (error) => setProblem(errorMessage(error)),
     onSuccess: (answer, heroes) => {
+      stalePages();
       queryClient.setQueryData(matchupsQueryKey({ path }), answer);
       const made = answer.rows.find((row) => heroes.length === 1 && row.plan.hero === heroes[0]);
       if (made !== undefined) {
@@ -63,7 +72,10 @@ export function MatchupList({ deckId, tab, open }: Props) {
       setProblem(errorMessage(error));
       void queryClient.invalidateQueries({ queryKey: matchupsQueryKey({ path }) });
     },
-    onSuccess: (answer) => queryClient.setQueryData(matchupsQueryKey({ path }), answer),
+    onSuccess: (answer) => {
+      stalePages();
+      queryClient.setQueryData(matchupsQueryKey({ path }), answer);
+    },
   });
   const offers = tab.archive_suggestions;
   const offered = offers.reduce((sum, offer) => sum + offer.plans, 0);
@@ -126,7 +138,7 @@ export function MatchupList({ deckId, tab, open }: Props) {
       {notStarted.length > 0 && (
         <>
           <div className={classes.sectionTitle}>
-            <span>Not started ({notStarted.length})</span>
+            <span>Not started ({tab.not_started.length})</span>
             <Button
               size="compact-xs"
               variant="subtle"

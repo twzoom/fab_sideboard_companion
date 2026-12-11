@@ -1,6 +1,7 @@
 import { Alert, Text } from "@mantine/core";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
+import { useState } from "react";
 import { errorMessage } from "../api";
 import { matchupOptions, matchupsOptions } from "../client/@tanstack/react-query.gen";
 import { ImportBanner } from "./ImportBanner";
@@ -19,6 +20,7 @@ export function Matchups() {
   const { deckId } = useParams({ from: "/decks/$deckId" });
   const search = useSearch({ from: "/decks/$deckId/matchups" });
   const id = Number(deckId);
+  const [error, setError] = useState<unknown>(undefined);
   const path = { deck_id: id };
   // The list stays mounted while it is fetched again: its scroll position is the user's.
   const list = useQuery({ ...matchupsOptions({ path }), placeholderData: keepPreviousData });
@@ -59,6 +61,8 @@ export function Matchups() {
                 key={`${page.data.plan.hero}|${page.data.plan.kind}|${page.data.plan.name}`}
                 deckId={id}
                 page={page.data}
+                error={error}
+                onError={setError}
               />
             ) : page.error !== null ? (
               <NoPlan message={errorMessage(page.error)} deckId={deckId} />

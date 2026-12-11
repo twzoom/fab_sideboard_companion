@@ -169,12 +169,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-[data-change="in"] {
+.row [data-change="in"],
+.paperLine [data-change="in"] {
   color: #6fcf97;
   font-weight: 600;
 }
 
-[data-change="out"] {
+.row [data-change="out"],
+.paperLine [data-change="out"] {
   color: #f08a8a;
   font-weight: 600;
 }
@@ -193,11 +195,11 @@
   font-size: 13px;
 }
 
-.paperSheet [data-change="in"] {
+.paperSheet .paperLine [data-change="in"] {
   color: #19713f;
 }
 
-.paperSheet [data-change="out"] {
+.paperSheet .paperLine [data-change="out"] {
   color: #a52a2a;
 }
 

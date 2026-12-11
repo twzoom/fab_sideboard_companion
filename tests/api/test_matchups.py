@@ -9,6 +9,7 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, PlanKind
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.targets import name_target
+from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
 from tests.services.services_helpers import BRAVO_NAME, DORI_NAME, _banned
@@ -187,7 +188,6 @@ def test_archive_heroes(
     monkeypatch: pytest.MonkeyPatch,
     library: services.core.Library,
 ) -> None:
-
     _banned(monkeypatch, library, BRAVO_NAME, Format.CC)
     tab = client.get(_url(deck, "matchups")).json()
     assert [s["hero"] for s in tab["archive_suggestions"]] == [BRAVO_NAME]
@@ -219,3 +219,35 @@ def test_pick_hero_answers_with_the_new_plan(
         _url(deck, "matchup/hero"), json={"plan": plan, "hero": DORI_NAME}
     )
     assert taken.status_code == 422
+
+
+def test_an_unreadable_list_is_a_409(
+    client: TestClient, deck: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(services, "matchups_tab", lambda _deck_id: None)
+    monkeypatch.setattr(services, "matchup_page", lambda _deck_id, _plan: None)
+    for found in (
+        client.get(_url(deck, "matchups")),
+        client.get(_url(deck), params=PLAN),
+        client.put(_url(deck, "matchup/note"), json={"plan": PLAN, "text": "x"}),
+    ):
+        assert (found.status_code, found.json()["error"]["code"]) == (
+            409,
+            "deck_unreadable",
+        )
+
+
+def test_a_loadout_that_needs_a_pick_is_a_409(
+    client: TestClient, deck: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_args: object) -> None:
+        raise LoadoutChoiceNeededError
+
+    monkeypatch.setattr(services, "set_plan_copies", refuse)
+    found = client.put(
+        _url(deck, "matchup/copies"), json={"plan": PLAN, **SINK, "count": 1}
+    )
+    assert (found.status_code, found.json()["error"]["code"]) == (
+        409,
+        "loadout_pick_needed",
+    )

@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { errorMessage } from "../api";
 import type {
   EditorLineOut,
+  EquipSlotOut,
   FlagViewOut,
   MatchupOut,
   PlanOut,
@@ -46,8 +47,18 @@ function sign(count: number): string {
 }
 
 /** One plan: header, flags, notes, cards and equipment, every edit saved at once. */
-export function MatchupEditor({ deckId, page }: { deckId: number; page: MatchupOut }) {
-  const edits = usePlanEdits(deckId, planRef(page.plan));
+export function MatchupEditor({
+  deckId,
+  page,
+  error,
+  onError,
+}: {
+  deckId: number;
+  page: MatchupOut;
+  error: unknown;
+  onError: (error: unknown) => void;
+}) {
+  const edits = usePlanEdits(deckId, planRef(page.plan), onError);
   const readOnly = page.archived_reason !== null;
   const size = page.result?.match_deck_count;
   return (
@@ -72,9 +83,9 @@ export function MatchupEditor({ deckId, page }: { deckId: number; page: MatchupO
         {page.plans.length > 1 && <Plans deckId={deckId} page={page} />}
         <TurnChoice page={page} disabled={readOnly} onChange={edits.setTurnOrder} />
       </Group>
-      {edits.error !== undefined && (
-        <Alert color="red" mt="sm" role="alert" withCloseButton onClose={edits.clearError}>
-          {errorMessage(edits.error)}
+      {error !== undefined && (
+        <Alert color="red" mt="sm" role="alert" withCloseButton onClose={() => onError(undefined)}>
+          {errorMessage(error)}
         </Alert>
       )}
       {readOnly && (
@@ -337,8 +348,8 @@ function Cards({ page, edits, disabled }: { page: MatchupOut; edits: Edits; disa
           <Title order={3} size="sm" className={classes.heading}>
             Equipment
           </Title>
-          {editor.equipment.map((slot) => (
-            <div key={`${slot.group}|${slot.worn.name}`} className={classes.slot}>
+          {slotKeys(editor.equipment).map(([key, slot]) => (
+            <div key={key} className={classes.slot}>
               <Text size="sm" c="dimmed" w={76}>
                 {slot.group}
               </Text>
@@ -416,4 +427,15 @@ function CardRow({
       </ActionIcon>
     </div>
   );
+}
+
+/** The slots with a key each: two hands can wear the same weapon, so the name alone repeats. */
+function slotKeys(slots: EquipSlotOut[]): [string, EquipSlotOut][] {
+  const seen = new Map<string, number>();
+  return slots.map((slot) => {
+    const base = `${slot.group}|${slot.worn.name}`;
+    const nth = seen.get(base) ?? 0;
+    seen.set(base, nth + 1);
+    return [`${base}|${nth}`, slot];
+  });
 }

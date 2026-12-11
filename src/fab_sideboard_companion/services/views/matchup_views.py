@@ -395,9 +395,9 @@ class MatchupRowView:
     marker: str = ""
     """"class", "talent" or "tag" for a matchup target, "" for a hero."""
     covers: str = ""
+    """A target's "covers N heroes", "" for a hero."""
     without_hero: bool = False
     """Whether it is an imported matchup whose hero is not picked yet."""
-    """A target's "covers N heroes", "" for a hero."""
 
 
 def list_row(

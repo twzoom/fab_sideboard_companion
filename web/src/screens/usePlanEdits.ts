@@ -49,14 +49,14 @@ const MUTATION = "plan-edit";
  * goes into the cache as it is. Edits of a deck run one at a time, so a slow answer can't
  * overwrite a newer one; the list is fetched again once the last of them has settled.
  *
- * A copy count shows at once (`counts`) and goes back to the server's number when its save
+ * Errors go to `report`, held above the editor (which is remounted per plan), so a save that
+ * fails after a switch still says so. A copy count shows at once (`counts`) and goes back to the server's number when its save
  * fails. Equipment, turn order and flags wait for the server; the note's text is the
  * editor's own until the save is answered.
  */
-export function usePlanEdits(deckId: number, plan: PlanRef) {
+export function usePlanEdits(deckId: number, plan: PlanRef, report: (error: unknown) => void) {
   const queryClient = useQueryClient();
   const path = { deck_id: deckId };
-  const [error, setError] = useState<unknown>(undefined);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const act = useMutation({
     mutationKey: [MUTATION, deckId],
@@ -74,16 +74,14 @@ export function usePlanEdits(deckId: number, plan: PlanRef) {
 
   /** Run one edit; `undefined` when it failed (`error` says why). */
   function run(call: Call): Promise<MatchupOut | undefined> {
-    setError(undefined);
+    report(undefined);
     return act.mutateAsync(call).catch((failed: unknown) => {
-      setError(failed);
+      report(failed);
       return undefined;
     });
   }
   const body = { plan };
   return {
-    error,
-    clearError: () => setError(undefined),
     /** The copy counts asked for and not yet saved, by `cardId`. */
     counts,
     setCopies: (card: CardOut, count: number) => {

@@ -208,10 +208,65 @@ test("a step shows at once and then the server's answer", async () => {
     },
   });
   const { answers, record } = api();
-  open({ ...answers, "/api/decks/1/matchup/copies": record("copies", () => saved) });
+  let answer: (() => void) | undefined;
+  const slow = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  open({
+    ...answers,
+    "/api/decks/1/matchup/copies": record("copies", async () => {
+      await slow;
+      return saved;
+    }),
+  });
   await userEvent.click(await screen.findByRole("button", { name: "Remove one Red card" }));
+  // The count shows before the server has answered; the rest of the page waits.
   expect(await screen.findByText("2 (−1)")).toBeVisible();
+  expect(screen.getByText("60 of 60 cards")).toBeVisible();
+  answer?.();
   expect(await screen.findByText("59 of 60 cards")).toBeVisible();
+});
+
+test("a save that fails after switching heroes still says why", async () => {
+  const { answers, record } = api();
+  let answer: (() => void) | undefined;
+  const slow = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  open({
+    ...answers,
+    "/api/decks/1/matchup/note": record("note", async () => {
+      await slow;
+      return refused("Not saved.");
+    }),
+  });
+  await userEvent.type(await screen.findByRole("textbox", { name: "Notes" }), "Keep");
+  await userEvent.click(await screen.findByRole("link", { name: /Fang/ }));
+  await screen.findByRole("heading", { name: "Fang" });
+  answer?.();
+  expect(await screen.findByText("Not saved.")).toBeVisible();
+});
+
+test("archiving the open hero makes its plan read only", async () => {
+  const before = tab({
+    archive_suggestions: [{ hero: "Dorinthea", label: "Dorinthea", reason: "banned", plans: 1 }],
+  });
+  const { answers, seen } = api();
+  let archived = false;
+  open({
+    ...answers,
+    "/api/decks/1/matchups": () => (archived ? tab() : before),
+    "/api/decks/1/matchup": () =>
+      archived ? page("Dorinthea", { archived_reason: "banned" }) : page("Dorinthea"),
+    "/api/decks/1/matchups/archive": async (request: Request) => {
+      seen.push({ path: "archive", body: await request.json() });
+      archived = true;
+      return tab();
+    },
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Archive 1 matchup" }));
+  expect(await screen.findByText(/Archived \(banned\)/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Remove one Red card" })).toBeDisabled();
 });
 
 test("a copy that can't be saved goes back and says why", async () => {
@@ -278,9 +333,11 @@ test("equipment: a click wears the item; a refusal says so", async () => {
   const { answers, seen, record } = api();
   open({ ...answers, "/api/decks/1/matchup/equipment": record("equipment", () => worn) });
   await userEvent.click(await screen.findByRole("button", { name: "Spare helm" }));
-  expect(await screen.findByRole("button", { name: "Spare helm" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Spare helm" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    ),
   );
   expect(seen.find((call) => call.path === "equipment")?.body).toMatchObject({
     worn: "Helm",
@@ -309,7 +366,7 @@ test("turn order is saved by the server and a refusal says so", async () => {
   await waitFor(() =>
     expect(seen.find((call) => call.path === "order")?.body).toMatchObject({ order: "second" }),
   );
-  expect(await screen.findByDisplayValue("second")).toBeChecked();
+  await waitFor(() => expect(screen.getByDisplayValue("second")).toBeChecked());
 });
 
 test("turn order that is refused says why", async () => {
@@ -536,4 +593,16 @@ test("the preview shows what comes in and out", async () => {
   expect(sheet.getByText("−1")).toBeVisible();
   expect(sheet.getByText("61 cards")).toBeVisible();
   expect(sheet.getByText("Block early")).toBeVisible();
+});
+
+test("an acknowledged stacking flag is withdrawn for its pair of rules", async () => {
+  const done = page("Dorinthea", { flags: { open: [], infos: [], acknowledged: [STACKING] } });
+  const { answers, seen, record } = api({ Dorinthea: done });
+  open({ ...answers, "/api/decks/1/matchup/withdraw-pair": record("unpair", () => done) });
+  await userEvent.click(await screen.findByRole("button", { name: "Withdraw" }));
+  await waitFor(() => expect(seen.some((call) => call.path === "unpair")).toBe(true));
+  expect(seen.find((call) => call.path === "unpair")?.body).toMatchObject({
+    first: "a",
+    second: "b",
+  });
 });

@@ -27,7 +27,8 @@ export function useGridEdits(deckId: number, report: (error: unknown) => void) {
     mutationFn: (call: () => Promise<unknown>) => call(),
     onSettled: () => {
       if (queryClient.isMutating({ mutationKey: [MUTATION, deckId] }) <= 1) {
-        void refreshMatchups(queryClient, deckId);
+        // Returned, so the count stays until the grid shows the saved one.
+        return refreshMatchups(queryClient, deckId);
       }
     },
   });

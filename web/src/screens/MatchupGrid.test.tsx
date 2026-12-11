@@ -1,8 +1,23 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { GridOut, GridRowOut, PlanOut } from "../client/types.gen";
 import { ANSWERS, openApp } from "../testing/app";
+
+// Every render of a grid row reads the color of its card's pitch: count those reads.
+const reads = vi.hoisted(() => ({ count: 0 }));
+vi.mock("../frame/PitchBar", async (original) => {
+  const found = await original<typeof import("../frame/PitchBar")>();
+  return {
+    ...found,
+    PITCH_COLORS: new Proxy(found.PITCH_COLORS, {
+      get(target, key, receiver) {
+        reads.count += 1;
+        return Reflect.get(target, key, receiver);
+      },
+    }),
+  };
+});
 
 const plan = (hero: string): PlanOut => ({ hero, kind: "plain", name: "" });
 
@@ -330,4 +345,53 @@ test("60 matchups: quick presses edit in order and fetch the grid once more", as
   expect(seen.map((call) => (call.body as { count: number }).count)).toEqual([2, 1, 0]);
   await waitFor(() => expect(state.fetched).toBe(2));
   expect(state.fetched).toBe(2);
+});
+
+test("an edit keeps its count until the grid shows it, and the next press goes on from it", async () => {
+  const { answers, seen, state } = api(big());
+  const fetch = answers["/api/decks/1/matchups/grid"] as () => GridOut;
+  openApp(PATH, {
+    ...answers,
+    "/api/decks/1/matchups/grid": async () => {
+      const found = fetch();
+      if (state.fetched > 1) await new Promise((resolve) => setTimeout(resolve, 300));
+      return found;
+    },
+  });
+  (await screen.findByRole("button", { name: /^Card 0 against Hero 0:/ })).focus();
+  await userEvent.keyboard("-");
+  await waitFor(() => expect(seen).toHaveLength(1));
+  // The edit is saved and the grid is on its way: the cell must not snap back to 3.
+  expect(screen.getByRole("button", { name: /^Card 0 against Hero 0: 2/ })).toBeVisible();
+  await userEvent.keyboard("-");
+  await waitFor(() => expect(seen).toHaveLength(2));
+  expect(seen[1]?.body).toMatchObject({ count: 1 });
+});
+
+test("one edit renders one row of the grid", async () => {
+  const { answers, seen, state } = api(big());
+  openApp(PATH, answers);
+  (await screen.findByRole("button", { name: /^Card 0 against Hero 0:/ })).focus();
+  const before = reads.count;
+  await userEvent.keyboard("-");
+  await waitFor(() => expect(seen).toHaveLength(1));
+  await waitFor(() => expect(state.fetched).toBe(2));
+  await screen.findByRole("button", { name: /^Card 0 against Hero 0: 2/ });
+  // 8 rows are shown: all of them rendering again would read the colors 8 times or more.
+  expect(reads.count - before).toBeLessThan(8);
+});
+
+test("going back to the default of a shared cell asks again, even after everywhere", async () => {
+  const { answers, record } = api(sharedGrid());
+  openApp(PATH, {
+    ...answers,
+    "/api/decks/1/shared-swaps": record("share", () => sharedGrid()),
+  });
+  (await screen.findByRole("button", { name: /^Red card against Fang/ })).focus();
+  await userEvent.keyboard("-");
+  await userEvent.click(await screen.findByRole("button", { name: "Everywhere" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(cell("Red card", "Fang")).toHaveFocus());
+  await userEvent.keyboard("{+}{+}");
+  expect(await screen.findByRole("button", { name: "Everywhere" })).toBeDisabled();
 });

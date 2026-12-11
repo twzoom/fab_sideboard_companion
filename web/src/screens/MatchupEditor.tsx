@@ -335,6 +335,7 @@ function Cards({
           </Title>
           {editor.sideboard.map((line) => (
             <CardRow
+              canShare={!disabled && page.target === null}
               key={cardId(line.key)}
               deckId={deckId}
               line={line}
@@ -350,6 +351,7 @@ function Cards({
         </Title>
         {shownRows.map((line) => (
           <CardRow
+            canShare={!disabled && page.target === null}
             key={cardId(line.key)}
             deckId={deckId}
             line={line}
@@ -408,11 +410,13 @@ function changed(lines: EditorLineOut[]): number {
 }
 
 function CardRow({
+  canShare,
   deckId,
   line,
   edits,
   disabled,
 }: {
+  canShare: boolean;
   deckId: number;
   line: EditorLineOut;
   edits: Edits;
@@ -439,7 +443,7 @@ function CardRow({
   }
 
   function change(next: number) {
-    if (isShared && answer === null) setAsked(next);
+    if (isShared && (answer === null || next === line.start)) setAsked(next);
     else apply(next, answer);
   }
 
@@ -454,7 +458,7 @@ function CardRow({
           </Text>
         )}
       </span>
-      {delta !== 0 && (
+      {delta !== 0 && canShare && (
         <Button size="compact-xs" variant="subtle" onClick={() => setSharing(true)}>
           Use in more matchups
         </Button>

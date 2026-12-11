@@ -7,6 +7,9 @@ from fab_sideboard_companion.changes.shared_swap import SharedSwapError
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch, PlanKind
 from fab_sideboard_companion.domain.matchup import PlanKey
+from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
+from fab_sideboard_companion.store import plans, repo, resolution
+from fab_sideboard_companion.store.db import get_session
 from tests.services.services_helpers import BRAVO_NAME, DORI_NAME, pk
 
 SINK = CardKey("Sink Below", Pitch(1))
@@ -106,3 +109,49 @@ def test_a_group_lists_the_plans_of_its_heroes(deck: int) -> None:
     assert plans <= {c.plan for c in grid.columns}
     assert grid.groups
     assert all(isinstance(p, PlanKey) for p in plans)
+
+
+def test_a_tag_is_a_group_of_the_heroes_it_is_on(deck: int) -> None:
+    services.set_opponent_heroes(deck, "Wall", [BRAVO_NAME])
+    (group,) = (g for g in _grid(deck).groups if g.kind == "tag")
+    assert (group.name, group.plans) == ("Wall", (pk(BRAVO_NAME),))
+
+
+def test_an_archived_plan_is_no_column_but_keeps_its_swap(
+    library: services.core.Library, deck: int
+) -> None:
+    services.share_swap(deck, SINK, 1, [pk(BRAVO_NAME), pk(DORI_NAME)])
+    with get_session(library.engine) as session:
+        plans.set_archived(
+            session, repo.get_deck(session, deck), CardKey(DORI_NAME), archived=True
+        )
+        session.commit()
+    grid = _grid(deck)
+    assert [c.plan for c in grid.columns] == [pk(BRAVO_NAME)]
+    (swap,) = grid.swaps
+    assert set(swap.plans) == {pk(BRAVO_NAME), pk(DORI_NAME)}
+    services.share_swap_again(deck, swap.id, -1)
+    (again,) = _grid(deck).swaps
+    assert set(again.plans) == {pk(BRAVO_NAME), pk(DORI_NAME)}
+
+
+def test_a_loadout_that_needs_a_choice_gives_a_message(
+    deck: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise LoadoutChoiceNeededError
+
+    monkeypatch.setattr(resolution, "resolve_all", refuse)
+    grid = _grid(deck)
+    assert grid.message
+    assert grid.columns == ()
+
+
+def test_an_unreadable_list_gives_none(
+    deck: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise repo.NoDeckVersionError
+
+    monkeypatch.setattr(resolution, "resolve_all", refuse)
+    assert services.matchup_grid(deck) is None

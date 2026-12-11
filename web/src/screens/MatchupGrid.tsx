@@ -53,6 +53,8 @@ interface Spot {
 interface Open extends Spot {
   /** What was answered for a shared swap while this stepper stays open. */
   answer: Answer | null;
+  /** The card the stepper was opened on, so it closes when its row is another card. */
+  card: string;
 }
 
 interface Choice extends Spot {
@@ -186,7 +188,10 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
   const data = grid.data;
   const view = useMemo(() => layout(data, all), [data, all]);
   const { rows } = view;
-  const ids = useMemo(() => (data?.columns ?? []).map((c) => planId(planRef(c.plan))), [data]);
+  const ids = useMemo(
+    () => (data?.columns ?? []).map((c) => planId(planRef(c.plan))),
+    [data?.columns],
+  );
 
   function copies(spot: Spot): number {
     const found = rows[spot.row];
@@ -217,21 +222,36 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
     if (next === now) return;
     const same = open?.row === spot.row && open.col === spot.col;
     const answer = same ? open.answer : null;
-    setOpen({ ...spot, answer });
+    setOpen({ ...spot, card: cardId(found.card), answer });
     setActive(spot);
     const isShared = (found.shared[spot.col] ?? -1) >= 0;
-    if (isShared && answer === null) setChoice({ ...spot, next });
+    // At the default only "here only" exists, so a stored "everywhere" is not reused for it.
+    if (isShared && (answer === null || next === found.start)) setChoice({ ...spot, next });
     else apply(spot, next, answer);
   }
 
-  const onOpen = useCallback((spot: Spot) => {
+  function openAt(spot: Spot) {
+    const found = rows[spot.row];
     setActive(spot);
     setOpen((now) =>
-      now?.row === spot.row && now.col === spot.col ? null : { ...spot, answer: null },
+      found === undefined || (now?.row === spot.row && now.col === spot.col)
+        ? null
+        : { ...spot, card: cardId(found.card), answer: null },
     );
-  }, []);
+  }
+
+  // The rows change under an open stepper (a card back at its default leaves the list, "Show
+  // all" adds rows): a stepper is closed when its row is no longer the card it was opened on.
+  const openRow = open === null ? undefined : rows[open.row];
+  useEffect(() => {
+    if (open !== null && (openRow === undefined || cardId(openRow.card) !== open.card))
+      setOpen(null);
+  }, [open, openRow]);
   const latest = useRef(step);
   latest.current = step;
+  const latestOpen = useRef(openAt);
+  latestOpen.current = openAt;
+  const onOpen = useCallback((spot: Spot) => latestOpen.current(spot), []);
   const onStep = useCallback((spot: Spot, delta: number) => latest.current(spot, delta), []);
 
   function onKeyDown(event: KeyboardEvent<HTMLTableElement>) {
@@ -355,7 +375,7 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
           heroes={askedSwap?.heroes ?? []}
           change={choice.next - asked.start}
           onAnswer={(answer) => {
-            setOpen({ row: choice.row, col: choice.col, answer });
+            setOpen({ row: choice.row, col: choice.col, card: cardId(asked.card), answer });
             setChoice(null);
             setBack(choice);
             apply(choice, choice.next, answer);

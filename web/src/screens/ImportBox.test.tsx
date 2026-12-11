@@ -46,7 +46,7 @@ test("a dropped file waits for Import, which opens the deck on Matchups with a b
   await userEvent.click(screen.getByRole("button", { name: "Import" }));
   await waitFor(() => expect(history.location.pathname).toBe("/decks/1/matchups"));
   expect(await screen.findByText("Imported 8 matchups. Ready to export.")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Export PDF" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Download PDF" })).toBeVisible();
   expect(screen.getByText(/2 matchups don't name a hero yet/)).toBeVisible();
   expect(screen.getByText(/5 cards are never sided in, 3 copies too many/)).toBeVisible();
   expect(screen.getByText("Import notes")).toBeVisible();

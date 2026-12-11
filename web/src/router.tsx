@@ -8,12 +8,12 @@ import {
 import type { ImportedOut, PlanKind } from "./client/types.gen";
 import { DeckFrame } from "./frame/DeckFrame";
 import { Frame } from "./frame/Frame";
-import { ComingSoon } from "./screens/ComingSoon";
 import { Deck } from "./screens/Deck";
 import { Decks } from "./screens/Decks";
 import { Matchups } from "./screens/Matchups";
 import { MatchupsAll } from "./screens/MatchupsAll";
 import { NotFound } from "./screens/NotFound";
+import { Print } from "./screens/Print";
 
 const root = createRootRoute({ component: Frame, notFoundComponent: NotFound });
 
@@ -81,10 +81,18 @@ const matchupsAll = createRoute({
   validateSearch: (): MatchupsSearch => ({}),
 });
 
+/** "Export PDF" elsewhere opens the Print tab with the download asked for. */
+export interface PrintSearch {
+  download?: true;
+}
+
 const print = createRoute({
   getParentRoute: () => deck,
   path: "/print",
-  component: () => <ComingSoon what="Printing" />,
+  component: Print,
+  validateSearch: (search: Record<string, unknown>): PrintSearch => ({
+    download: search.download === true || search.download === "true" ? true : undefined,
+  }),
 });
 
 const routeTree = root.addChildren([

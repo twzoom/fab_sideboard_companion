@@ -14,7 +14,7 @@ from fab_sideboard_companion.services.views import rule_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
 from tests.factories import FILLERS, SOON_HERO
-from tests.ui.services_helpers import (
+from tests.services.services_helpers import (
     BEFORE_RELEASES,
     BRAVO_NAME,
     DORI_NAME,

@@ -21,7 +21,7 @@ from fab_sideboard_companion.services.views import export_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
 from tests.factories import SPARE_HEAD, clean_decklist
-from tests.ui.services_helpers import (
+from tests.services.services_helpers import (
     BRAVO_NAME,
     DORI_NAME,
     DORINTHEA,

@@ -18,7 +18,7 @@ from fab_sideboard_companion.services.views.models import DroppedFile
 from fab_sideboard_companion.store import fabrary_inbox, pending, plans, repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.store.fabrary_inbox import StoredEntry
-from tests.ui.services_helpers import LINK, SINK, import_new
+from tests.services.services_helpers import LINK, SINK, import_new
 
 if TYPE_CHECKING:
     import datetime as dt

@@ -31,7 +31,7 @@ from fab_sideboard_companion.domain.hero_names import (
 from fab_sideboard_companion.services.options import UsageError
 from fab_sideboard_companion.store import db as store_db
 from fab_sideboard_companion.store import throwaway_db
-from tests.ui.services_helpers import BRAVO_NAME, DORI_NAME, SINK
+from tests.services.services_helpers import BRAVO_NAME, DORI_NAME, SINK
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator

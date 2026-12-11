@@ -14,7 +14,7 @@ from fab_sideboard_companion.formats.validate import (
 )
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_session
-from tests.ui.services_helpers import (
+from tests.services.services_helpers import (
     DORINTHEA,
     LINK,
     SINK,

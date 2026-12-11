@@ -321,7 +321,7 @@ def test_with_side_edits_moves_deck_cards_only(db: CardDatabase) -> None:
 
 # --- Import ---------------------------------------------------------------------
 
-SAMPLE_LEGALITY = Path(__file__).parents[1] / "fixtures" / "legality_sample.json"
+SAMPLE_LEGALITY = Path(__file__).parents[2] / "fixtures" / "legality_sample.json"
 TEXT = """Name: Test <deck>
 Hero: Dorinthea Ironsong
 Format: Classic Constructed

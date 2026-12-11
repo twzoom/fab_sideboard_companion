@@ -1,4 +1,4 @@
-"""Shared constants and builders of the UI service tests."""
+"""Shared constants and builders of the services tests (also used by the UI tests)."""
 
 import dataclasses
 import datetime as dt
@@ -7,14 +7,22 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion import services
 from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.changes import matchup_inbox
 from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.domain.rules import HeroScope, Rule, Side
+from fab_sideboard_companion.importers import ParsedExports
+from fab_sideboard_companion.importers.fabrary.pdf import (
+    FabraryPdfExport,
+    PdfCardLine,
+    SheetColumn,
+)
 from fab_sideboard_companion.services.views import rule_views
 from fab_sideboard_companion.store import plans, repo
-from fab_sideboard_companion.store.db import get_session
+from fab_sideboard_companion.store.db import get_engine, get_session
 from tests.factories import (
     FILLERS,
     SIDE_FILLERS,
@@ -27,7 +35,12 @@ from tests.factories import (
 if TYPE_CHECKING:
     import pytest
 
+    from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
     from fab_sideboard_companion.services.views import matchup_views
+    from fab_sideboard_companion.services.views.review_views import (
+        CauseView,
+        ReviewView,
+    )
 
 
 LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
@@ -199,4 +212,85 @@ def lose_cards(
     )
     monkeypatch.setattr(
         services.core, "library", lambda: services.core.Library(library.engine, cards)
+    )
+
+
+BLOOD = CardKey("Blood on Her Hands", Pitch.YELLOW)
+
+
+PDF_SHEET = [
+    (1, "Talishar, the Lost Prince", SheetColumn.EQUIPMENT),
+    (3, "Sink Below", SheetColumn.WHITE_OR_RED),
+    (1, "Hala Goldenhelm", SheetColumn.WHITE_OR_RED),
+    (2, "Glistening Steelblade", SheetColumn.YELLOW),
+    (2, "Blood on Her Hands", SheetColumn.YELLOW),
+]
+
+
+SWAP = ((+1, SINK), (-1, BLOOD))
+
+
+SPARES = [
+    (1, "Anothos", SheetColumn.EQUIPMENT),
+    (1, "Ball Breaker", SheetColumn.EQUIPMENT),
+]
+
+
+def pdf_with(*matchups: FabraryMatchup, spares: bool = False) -> ParsedExports:
+    """Return the parsed registration pdf of the sample deck with ``matchups``."""
+    lines = tuple(
+        PdfCardLine(name=name, count=count, column=column, page=1, line=number)
+        for number, (count, name, column) in enumerate(
+            PDF_SHEET + (SPARES if spares else []), start=1
+        )
+    )
+    hero = "Dorinthea Ironsong"
+    return ParsedExports(
+        text=None,
+        pdf=FabraryPdfExport(hero=hero, lines=lines, matchups=matchups),
+        hero=hero,
+        deck_link=None,
+        hero_key=CardKey(hero),
+        format=None,
+        format_options=(Format.CC, Format.LL),
+    )
+
+
+def hold_matchups(deck_id: int, *matchups: FabraryMatchup) -> None:
+    """Hold ``matchups`` for the deck as a pending sync does."""
+    with get_session(get_engine(services.db_path())) as session:
+        matchup_inbox.hold(session, repo.get_deck(session, deck_id), matchups)
+        session.commit()
+
+
+def matchup_names(deck_id: int) -> list[str]:
+    """Return the Fabrary names of the deck's stored matchups."""
+    with get_session(get_engine(services.db_path())) as session:
+        deck = repo.get_deck(session, deck_id)
+        return sorted(m.fabrary_name or "" for m in plans.list_matchups(session, deck))
+
+
+def review_of(deck_id: int) -> ReviewView:
+    """Return the deck's pending review view (there must be one)."""
+    view = services.review_view(deck_id)
+    assert view is not None
+    return view
+
+
+def moved_cause(view: ReviewView) -> CauseView:
+    return next(c for c in view.causes if c.title.startswith("Moved"))
+
+
+def moved(staged_list: DeckList, db: CardDatabase) -> DeckList:
+    """Return ``staged_list`` with one Sink Below moved from main to the sideboard."""
+    main = Counter(staged_list.main)
+    side = Counter(staged_list.side_cards)
+    main[SINK] -= 1
+    side[SINK] += 1
+    return DeckList(
+        staged_list.hero,
+        db,
+        main=main,
+        side_cards=side,
+        default_loadout=staged_list.default_loadout,
     )

@@ -25,7 +25,7 @@ from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.store.resolution import resolve_all
 from tests.factories import FILLERS, SIDE_FILLERS, cut, make_card, put
-from tests.ui.services_helpers import (
+from tests.services.services_helpers import (
     BRAVO_NAME,
     KAYO_NAME,
     OWN_HERO_RULE,

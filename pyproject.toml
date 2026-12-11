@@ -119,7 +119,7 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 "src/fab_sideboard_companion/services/review_db.py" = [
     "S603", # runs git (resolved with shutil.which) with fixed argument lists
 ]
-"tests/ui/test_review_db.py" = [
+"tests/services/test_review_db.py" = [
     "S603", # runs git with fixed argument lists in temp repositories
 ]
 "src/fab_sideboard_companion/pdf/render.py" = [

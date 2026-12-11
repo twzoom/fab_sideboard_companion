@@ -11,7 +11,7 @@ from fab_sideboard_companion.services.views import deck_views
 from fab_sideboard_companion.services.views.models import LoadoutPick
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_session
-from tests.ui.services_helpers import SINK
+from tests.services.services_helpers import SINK
 
 if TYPE_CHECKING:
     from collections.abc import Callable

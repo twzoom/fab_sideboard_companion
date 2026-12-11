@@ -46,10 +46,18 @@ env = { FAB_REQUIRE_CARD_DATA = "1" }
 "src/fab_sideboard_companion/domain/icon_art/" = ["tests/ui/test_icons.py"]
 ".claude/settings.json" = ["tests/test_workflow_files.py"]
 # The façade guards read the UI and the scripts as source.
-"src/fab_sideboard_companion/ui/" = ["tests/ui/test_services_facade.py"]
-"scripts/" = ["tests/ui/test_services_facade.py"]
+"src/fab_sideboard_companion/ui/" = ["tests/services/test_services_facade.py"]
+"scripts/" = ["tests/services/test_services_facade.py"]
 ".claude/workflow.md" = ["tests/test_workflow_files.py"]
 ".claude/workflow.toml" = ["tests/test_workflow_files.py", "tests/test_test_layout.py"]
+# The fixture plugin `tests/conftest.py` registers (no import names it): tests that use its fixtures.
+"tests/services/library_helpers.py" = [
+    "tests/services/test_core.py",
+    "tests/services/test_decks.py",
+    "tests/services/test_review_flow_pending.py",
+    "tests/ui/test_app.py",
+    "tests/ui/test_screens_change_review.py",
+]
 # Tests that use these modules only through a helper module.
 "src/fab_sideboard_companion/domain/decklist.py" = ["tests/changes/test_review.py", "tests/store/test_plans.py"]
 "src/fab_sideboard_companion/domain/matchup.py" = ["tests/changes/test_causes.py"]
@@ -69,6 +77,7 @@ env = { FAB_REQUIRE_CARD_DATA = "1" }
 # `ui/app.py` is named only after `test_app*.py`; its screens' AppTests run it too.
 "src/fab_sideboard_companion/ui/app.py" = [
     "tests/ui/test_screens_card_update.py",
+    "tests/ui/test_screens_change_review.py",
     "tests/ui/test_screens_choice.py",
     "tests/ui/test_screens_deck.py",
     "tests/ui/test_screens_deck_edit.py",
@@ -91,6 +100,7 @@ env = { FAB_REQUIRE_CARD_DATA = "1" }
 
 [visible]
 paths = [
+    "src/fab_sideboard_companion/services/",
     "src/fab_sideboard_companion/ui/",
     "src/fab_sideboard_companion/pdf/",
     "src/fab_sideboard_companion/domain/icon_art/",

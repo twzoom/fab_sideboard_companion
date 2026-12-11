@@ -36,7 +36,7 @@ from tests.factories import (
     clean_decklist,
     make_card,
 )
-from tests.ui.services_helpers import (
+from tests.services.services_helpers import (
     BEFORE_RELEASES,
     BRAVO_NAME,
     DORI_NAME,

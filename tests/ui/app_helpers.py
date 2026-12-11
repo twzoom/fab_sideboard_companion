@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 from streamlit.testing.v1 import AppTest
 
 from fab_sideboard_companion import services, ui
-from fab_sideboard_companion.changes import matchup_inbox
 from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
@@ -23,10 +22,11 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
 )
 from fab_sideboard_companion.services.import_box import ImportItem
 from fab_sideboard_companion.services.views import rule_views
-from fab_sideboard_companion.store import new_cards, plans, repo
+from fab_sideboard_companion.store import new_cards, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
 from fab_sideboard_companion.ui import state
 from tests.factories import FILLERS, SIDE_FILLERS, clean_decklist, sage_decklist
+from tests.services.services_helpers import PDF_SHEET
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -39,7 +39,6 @@ if TYPE_CHECKING:
     )
 
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
     from fab_sideboard_companion.services.views import matchup_views
 
 
@@ -264,15 +263,6 @@ def sink(app: AppTest, action: str) -> str:
     return f"split_{action}_{SINK_RED}"
 
 
-PDF_SHEET = [
-    (1, "Talishar, the Lost Prince", SheetColumn.EQUIPMENT),
-    (3, "Sink Below", SheetColumn.WHITE_OR_RED),
-    (1, "Hala Goldenhelm", SheetColumn.WHITE_OR_RED),
-    (2, "Glistening Steelblade", SheetColumn.YELLOW),
-    (2, "Blood on Her Hands", SheetColumn.YELLOW),
-]
-
-
 def pdf_only(
     monkeypatch: pytest.MonkeyPatch,
     sheet: list[tuple[int, str, SheetColumn]] | None = None,
@@ -323,9 +313,6 @@ def button(app: AppTest, text: str) -> Button:
 BLOOD_YELLOW = CardKey("Blood on Her Hands", Pitch.YELLOW)
 
 
-SWAP = ((+1, SINK_RED), (-1, BLOOD_YELLOW))
-
-
 ANOTHOS = CardKey("Anothos")
 
 
@@ -339,32 +326,6 @@ SCURV_NAME = "Scurv, Stowaway"
 
 
 BRAVO = CardKey("Bravo, Star of the Show")
-
-
-SPARES = [
-    (1, "Anothos", SheetColumn.EQUIPMENT),
-    (1, "Ball Breaker", SheetColumn.EQUIPMENT),
-]
-
-
-def pdf_with(*matchups: FabraryMatchup, spares: bool = False) -> ParsedExports:
-    """Return the parsed registration pdf of the sample deck with ``matchups``."""
-    lines = tuple(
-        PdfCardLine(name=name, count=count, column=column, page=1, line=number)
-        for number, (count, name, column) in enumerate(
-            PDF_SHEET + (SPARES if spares else []), start=1
-        )
-    )
-    hero = "Dorinthea Ironsong"
-    return ParsedExports(
-        text=None,
-        pdf=FabraryPdfExport(hero=hero, lines=lines, matchups=matchups),
-        hero=hero,
-        deck_link=None,
-        hero_key=CardKey(hero),
-        format=None,
-        format_options=(Format.CC, Format.LL),
-    )
 
 
 def read_pdf(monkeypatch: pytest.MonkeyPatch, parsed: ParsedExports) -> None:
@@ -399,20 +360,6 @@ def sideboard_deck(db: CardDatabase) -> int:
         session.commit()
         assert deck.id is not None
         return deck.id
-
-
-def hold_matchups(deck_id: int, *matchups: FabraryMatchup) -> None:
-    """Hold ``matchups`` for the deck as a pending sync does."""
-    with get_session(get_engine(services.db_path())) as session:
-        matchup_inbox.hold(session, repo.get_deck(session, deck_id), matchups)
-        session.commit()
-
-
-def matchup_names(deck_id: int) -> list[str]:
-    """Return the Fabrary names of the deck's stored matchups."""
-    with get_session(get_engine(services.db_path())) as session:
-        deck = repo.get_deck(session, deck_id)
-        return sorted(m.fabrary_name or "" for m in plans.list_matchups(session, deck))
 
 
 GRAVY_NAME = "Gravy Bones, Shipwrecked Looter"

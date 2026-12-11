@@ -154,7 +154,7 @@ def move_shared_rule(
 )
 def delete_shared_rule(deck_id: DeckId, rule_id: RuleId) -> SharedRulesOut:
     """Delete a rule (and its switches and acknowledgments)."""
-    services.delete_rule(deck_id, rule_id)
+    services.delete_shared_rule(deck_id, rule_id)
     return _page(deck_id)
 
 
@@ -167,7 +167,7 @@ def set_shared_rule_on(
     deck_id: DeckId, rule_id: RuleId, body: RulePlanIn
 ) -> SharedRulesOut:
     """Switch a rule on or off in one matchup."""
-    services.set_rule_enabled(deck_id, body.plan.key(), rule_id, enabled=body.on)
+    services.set_shared_rule_enabled(deck_id, body.plan.key(), rule_id, enabled=body.on)
     return _page(deck_id)
 
 

@@ -421,10 +421,16 @@ from fab_sideboard_companion.services.shared_rules import (
     Who as Who,
 )
 from fab_sideboard_companion.services.shared_rules import (
+    delete_shared_rule as delete_shared_rule,
+)
+from fab_sideboard_companion.services.shared_rules import (
     edit_shared_rule as edit_shared_rule,
 )
 from fab_sideboard_companion.services.shared_rules import (
     reach_of as reach_of,
+)
+from fab_sideboard_companion.services.shared_rules import (
+    set_shared_rule_enabled as set_shared_rule_enabled,
 )
 from fab_sideboard_companion.services.shared_rules import (
     shared_rules_view as shared_rules_view,

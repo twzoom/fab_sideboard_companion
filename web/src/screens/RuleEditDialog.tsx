@@ -73,7 +73,7 @@ export function RuleEditDialog({
                 aria-label={`Count of ${line.text}`}
                 w={80}
                 min={1}
-                max={9}
+                max={99}
                 allowDecimal={false}
                 value={counts[line.index] ?? line.count}
                 onChange={(value) => {

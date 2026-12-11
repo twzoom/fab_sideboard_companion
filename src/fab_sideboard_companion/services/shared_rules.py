@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.cards import SUPERTYPES, CardKey
+from fab_sideboard_companion.services import matchups as matchup_service
 from fab_sideboard_companion.services import rules as rule_service
 from fab_sideboard_companion.services.core import _cards, _session
 from fab_sideboard_companion.services.pdf_export import _hero_namer
@@ -13,6 +14,8 @@ from fab_sideboard_companion.store import plans, repo
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from fab_sideboard_companion.domain.matchup import PlanKey
+    from fab_sideboard_companion.domain.rules import Rule
     from fab_sideboard_companion.services.views.shared_rule_views import (
         SharedRuleView,
     )
@@ -82,7 +85,13 @@ def edit_shared_rule(
         DeckNotFoundError: no deck has ``deck_id``.
 
     """
-    draft = rule_views.draft_from_rule(rule_service.get_rule(deck_id, rule_id))
+    rule = _general(deck_id, rule_id)
+    editable = shared_rule_views.editable_lines(rule)
+    if not set(counts) <= editable:
+        return (
+            "A count can only change on a line of the rule that is not part of an equipment swap.",
+        )
+    draft = rule_views.draft_from_rule(rule)
     lines = tuple(
         replace(line, count=counts.get(index, line.count))
         for index, line in enumerate(draft.lines)
@@ -110,3 +119,38 @@ def reach_of(deck_id: int, who: Who) -> tuple[str, ...]:
         heroes=frozenset(CardKey(name) for name in who.heroes),
     )
     return rule_service.matched_heroes(deck_id, draft)
+
+
+def _general(deck_id: int, rule_id: str) -> Rule:
+    """Return the general rule ``rule_id``; a hero rule is no shared rule.
+
+    Raises:
+        RuleNotFoundError: the deck has no general rule with that id.
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    rule = rule_service.get_rule(deck_id, rule_id)
+    if rule.hero is not None:
+        msg = f"The deck has no shared rule {rule_id!r}"
+        raise plans.RuleNotFoundError(msg)
+    return rule
+
+
+def delete_shared_rule(deck_id: int, rule_id: str) -> None:
+    """Delete a general rule (``RuleNotFoundError`` for any other)."""
+    _general(deck_id, rule_id)
+    rule_service.delete_rule(deck_id, rule_id)
+
+
+def set_shared_rule_enabled(
+    deck_id: int, plan: PlanKey, rule_id: str, *, enabled: bool
+) -> None:
+    """Switch a general rule on or off in a matchup.
+
+    Raises:
+        RuleNotFoundError: the deck has no general rule with that id.
+        MatchupNotFoundError: the deck has no matchup ``plan``.
+
+    """
+    _general(deck_id, rule_id)
+    matchup_service.set_rule_enabled(deck_id, plan, rule_id, enabled=enabled)

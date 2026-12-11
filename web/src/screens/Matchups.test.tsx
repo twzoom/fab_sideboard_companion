@@ -696,3 +696,24 @@ test("a suggestion that can't be fetched never blocks the plan", async () => {
   expect(await screen.findByRole("heading", { name: "Dorinthea" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
 });
+
+test("a copy edit fetches the suggestions again", async () => {
+  const empty = {
+    rules: [],
+    suggestions: [],
+    hero_options: [],
+    groups: [],
+    group_hero_options: [],
+    class_options: [],
+  };
+  const { answers, seen, record } = api();
+  open({
+    ...answers,
+    "/api/decks/1/shared-rules": record("rules", () => empty),
+    "/api/decks/1/matchup/copies": record("copies", () => page("Dorinthea")),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Remove one Red card" }));
+  await waitFor(() =>
+    expect(seen.filter((call) => call.path === "rules").length).toBeGreaterThan(1),
+  );
+});

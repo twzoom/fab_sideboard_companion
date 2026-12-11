@@ -184,3 +184,47 @@ def _take_out_key(page: dict) -> str:
     return next(
         s["key"] for s in page["suggestions"] if "take out" in s["text"][0]["text"]
     )
+
+
+HERO_RULE = "00000000-0000-4000-8000-000000000001"
+EDIT = {"heroes": [], "opponent_tags": ["aggro"], "classes_talents": [], "counts": []}
+
+
+def test_a_hero_rule_is_no_shared_rule(client: TestClient, deck: int) -> None:
+    plan = {"hero": BRAVO_NAME, "kind": "plain", "name": ""}
+    assert client.put(_url(deck, f"/{HERO_RULE}"), json=EDIT).status_code == 404
+    assert client.delete(_url(deck, f"/{HERO_RULE}")).status_code == 404
+    on = client.put(_url(deck, f"/{HERO_RULE}/plans"), json={"plan": plan, "on": False})
+    assert on.status_code == 404
+    assert len(services.rules_tab(deck)) == 2  # still there, and the hero rule too
+
+
+def test_unknown_rules_are_404_on_every_edit(client: TestClient, deck: int) -> None:
+    plan = {"hero": BRAVO_NAME, "kind": "plain", "name": ""}
+    assert client.put(_url(deck, f"/{MISSING}"), json=EDIT).status_code == 404
+    assert (
+        client.post(_url(deck, f"/{MISSING}/move"), json={"step": 1}).status_code == 404
+    )
+    on = client.put(_url(deck, f"/{MISSING}/plans"), json={"plan": plan, "on": True})
+    assert on.status_code == 404
+
+
+def test_a_plan_without_a_matchup_is_404(client: TestClient, deck: int) -> None:
+    rule = _page(client, deck)["rules"][0]["rule_id"]
+    plan = {"hero": "Nobody", "kind": "plain", "name": ""}
+    found = client.put(_url(deck, f"/{rule}/plans"), json={"plan": plan, "on": False})
+    assert found.status_code == 404
+
+
+def test_a_count_on_a_missing_line_is_refused(client: TestClient, deck: int) -> None:
+    rule = _page(client, deck)["rules"][0]["rule_id"]
+    body = {**EDIT, "counts": [{"index": 7, "count": 2}]}
+    found = client.put(_url(deck, f"/{rule}"), json=body)
+    assert found.status_code == 422
+    assert _page(client, deck)["rules"][0]["lines"][0]["count"] == 1
+
+
+def test_groups_refuse_blank_and_built_in_names(client: TestClient, deck: int) -> None:
+    base = f"/api/decks/{deck}/groups"
+    assert client.put(f"{base}/aggro/name", json={"name": "  "}).status_code == 422
+    assert client.put(f"{base}/nothing/name", json={"name": "x"}).status_code == 422

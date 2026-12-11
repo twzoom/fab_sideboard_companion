@@ -158,7 +158,7 @@ def suggestion_key(suggestion: Suggestion) -> str:
     def card(key: CardKey) -> str:
         return f"{key.name}#{int(key.pitch)}"
 
-    heroes = ",".join(h.name for h in suggestion.heroes)
+    heroes = "\u001f".join(h.name for h in suggestion.heroes)
     match suggestion:
         case SharedOpponentTag():
             what = f"{suggestion.tag}|{card(suggestion.card)}"

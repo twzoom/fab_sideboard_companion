@@ -24,10 +24,12 @@ function write(deckId: number, keys: Set<string>) {
  * comes back when its pattern changes, because its key then is another one.
  */
 export function useDismissed(deckId: number) {
-  const [dismissed, setDismissed] = useState(() => read(deckId));
+  const [held, setHeld] = useState(() => ({ deckId, keys: read(deckId) }));
+  // Another deck keeps this component mounted: its own keys, not the last deck's.
+  const dismissed = held.deckId === deckId ? held.keys : read(deckId);
   function change(next: Set<string>) {
     write(deckId, next);
-    setDismissed(next);
+    setHeld({ deckId, keys: next });
   }
   return {
     dismissed,

@@ -61,8 +61,21 @@ class SharedRuleView:
     turn it into a plain rule that suggestions and the grid no longer read."""
 
 
-def _line_views(rule: Rule, role_names: Iterable[str]) -> tuple[LineView, ...]:
+def editable_lines(rule: Rule) -> frozenset[int]:
+    """Return the positions of the lines whose count can change on the page.
+
+    The lines of an equipment swap (the added one and the one it replaces) can't.
+    """
     swapped = {line.replaces for line in rule.lines if line.replaces is not None}
+    return frozenset(
+        index
+        for index, line in enumerate(rule.lines)
+        if line.replaces is None and line.key not in swapped
+    )
+
+
+def _line_views(rule: Rule, role_names: Iterable[str]) -> tuple[LineView, ...]:
+    editable = editable_lines(rule)
     found = []
     for index, line in enumerate(rule.lines):
         single = rule.replace(lines=(line,), name=None)
@@ -72,7 +85,7 @@ def _line_views(rule: Rule, role_names: Iterable[str]) -> tuple[LineView, ...]:
                 text=rule_label(single, tuple(role_names)),
                 side=line.side,
                 count=line.count,
-                editable=line.replaces is None and line.key not in swapped,
+                editable=index in editable,
             )
         )
     return tuple(found)

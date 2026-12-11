@@ -65,9 +65,6 @@ export function RuleEditDialog({
   return (
     <Modal opened onClose={onClose} title="Edit shared rule" size="lg">
       <Stack gap="sm">
-        <Text size="sm" c="dimmed">
-          {rule.title}
-        </Text>
         {rule.lines.map((line) => (
           <Group key={line.index} justify="space-between">
             <Text size="sm">{line.text}</Text>

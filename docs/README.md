@@ -105,8 +105,8 @@ invalid text. `pdf.render.make_pdf(sheets, settings, PrintInfo(deck_name, hero, 
 Below it: `long_matchups` (the matchups longer than a column, which may split) and `render_html(..., long=)`. Everything
 that lays out needs Pango; `render_html` does not. `pdf.render.load_weasyprint()` loads WeasyPrint and raises `OSError`
 when Pango can't be loaded.
-The app's export goes through `ui.services` (`export_view`, `export_pdf`, the `pdf_settings` services, `stats_view`,
-`add_stat_tag`/`remove_stat_tag`/`move_stat_tag`; view model `ui/export_views.py`).
+The app's export goes through `services` (`export_view`, `export_pdf`, the `pdf_settings` services, `stats_view`,
+`add_stat_tag`/`remove_stat_tag`/`move_stat_tag`; view model `services/views/export_views.py`).
 
 To check the layout by eye, render a made-up plan for a fixture deck, pitch as words and dots (needs the card data):
 
@@ -225,7 +225,7 @@ the app with a message.
 `-- --review-db` is for the owner's review of a branch (`pr-flow review`). It starts on a copy of your database
 (`FAB_SIDEBOARD_DB` or the default file; read-only, then upgraded in the copy) in the same kind of temp folder, with
 a banner saying so. It uses an empty test database, with a note in the banner, when the branch changes database code
-(`DATABASE_CODE_PATHS` in `ui/review_db.py`, compared with `origin/main`, uncommitted files included), git can't
+(`DATABASE_CODE_PATHS` in `services/review_db.py`, compared with `origin/main`, uncommitted files included), git can't
 compare, or your database is missing, can't be copied or is newer than the branch. A killed run leaves a folder
 holding a copy of your data until the next start removes it. Agent checks never use it.
 
@@ -237,6 +237,11 @@ file), its decklist registration pdf, or both, 2 MB each at most. The deck page 
 loadout and main/sideboard split, both editable in place (an open pick of a pending change and a new deck's "About
 this import" box show there too), the PDF split mode and "Delete deck" (tab "Deck"), a "Tags" tab: role tags, the core lock and rankings with move buttons and tag rename (every edit saves at once), and a "Rules" tab: the general rules list (new, reorder, edit, delete) with the six action forms, and a "Matchups" tab whose "Export PDF" opens the export page (version and layout settings,
 download the PDF in one click). Code layout and gotchas: the docstrings of `src/fab_sideboard_companion/ui/`.
+
+The app sits on `src/fab_sideboard_companion/services/`, which any UI can use: the services (thin calls, one
+database session each, re-exported by the package) and, in `services/views/`, their view models: plain data and
+plain text, without Streamlit. The Streamlit screens add their own markup (escaping, bold, badges). A running app
+only reloads edits under `ui/`: restart it after changing `services/`.
 
 ## Credits
 

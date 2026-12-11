@@ -257,3 +257,24 @@ def test_copy_plan_copies_target_matchups(
     assert plans.list_matchups(session, fork) == [Matchup(hero=target, note="Block")]
     (copied,) = plans.list_hero_rules(session, fork, target)
     assert copied.lines == rule.lines
+
+
+def test_copies_listed_heroes(session: Session, card_db: CardDatabase) -> None:
+    source = make_deck(session, card_db, "Source")
+    wizard = CardKey("@class:wizard")
+    listed = general(RULE_IDS[0], 0).replace(
+        condition=Condition(heroes=frozenset({KANO, wizard}))
+    )
+    plans.save_rule(session, source, listed)
+    plans.create_matchup(
+        session, source, Matchup(hero=KANO, disabled_rule_ids=frozenset({listed.id}))
+    )
+    fork = make_deck(session, card_db, "Fork")
+
+    copy_plan(session, source, fork)
+
+    (copied,) = plans.list_rules(session, fork)
+    assert copied.condition == listed.condition
+    assert copied.id != listed.id
+    (matchup,) = plans.list_matchups(session, fork)
+    assert matchup.disabled_rule_ids == frozenset({copied.id})

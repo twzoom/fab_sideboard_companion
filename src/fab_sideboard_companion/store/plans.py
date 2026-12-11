@@ -222,7 +222,8 @@ def rename_opponent_tag(session: Session, deck: Deck, old: str, new: str) -> Non
 
     Hero tags and the conditions of every general rule change together (a
     condition already listing ``new`` merges), and so do the matchups targeting
-    the tag with their rules, pending choices and new card dismissals. Nothing
+    the tag with their rules, pending choices and new card dismissals, and a
+    condition listing that tag matchup. Nothing
     is written when the rename is refused.
 
     Raises:

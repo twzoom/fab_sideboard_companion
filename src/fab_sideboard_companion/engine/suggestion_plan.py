@@ -9,7 +9,8 @@ would be with the suggestion accepted; ``matchup_with`` builds either choice for
 one matchup. Nothing is stored (``changes.suggestion_apply`` does that).
 
 **Covered swaps.** ``SharedOpponentTag`` and ``MissingTag`` cover the copies of
-their card the matchup brings in; ``SharedCardTag`` the cuts of ``cut_tag`` cards
+their card the matchup brings in, ``RepeatedSwap`` those it brings in or cuts
+(its side); ``SharedCardTag`` the cuts of ``cut_tag`` cards
 and the ins of ``add_tag`` cards, in a matchup that has both. All of them leave
 the matchup's enabled rules without them: the covered deck-card lines are
 dropped (equipment swaps and tag lines stay), a rule left without lines is
@@ -64,6 +65,7 @@ from fab_sideboard_companion.engine.deck_resolution import (
 from fab_sideboard_companion.engine.matching import applies, protected_set
 from fab_sideboard_companion.engine.suggestions import (
     MissingTag,
+    RepeatedSwap,
     SharedCardTag,
     SharedOpponentTag,
     Swaps,
@@ -190,6 +192,13 @@ def _covered(
             if not swaps.ins[card]:
                 return None
             return Counter(), Counter({card: swaps.ins[card]})
+        case RepeatedSwap():
+            card = suggestion.card
+            if suggestion.side is Side.ADD:
+                return (
+                    (Counter(), Counter({card: n})) if (n := swaps.ins[card]) else None
+                )
+            return (Counter({card: n}), Counter()) if (n := swaps.outs[card]) else None
         case SharedCardTag():
             outs = Counter(
                 {
@@ -225,9 +234,11 @@ def _is_surplus(
     lines: tuple[Line, ...], outs: Counter[CardKey], ins: Counter[CardKey]
 ) -> bool:
     """Whether the covered copies differ from what the new rule's lines ask."""
-    added = Counter({line.key: line.count for line in lines if line.key is not None})
-    if added:
-        return ins != added
+    by_card = [line for line in lines if line.key is not None]
+    if by_card:
+        added = Counter({ln.key: ln.count for ln in by_card if ln.side is Side.ADD})
+        cut = Counter({ln.key: ln.count for ln in by_card if ln.side is Side.REMOVE})
+        return ins != added or outs != cut
     count = lines[0].count
     return outs.total() != count or ins.total() != count
 

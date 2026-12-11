@@ -1,18 +1,31 @@
 """Tests for rule suggestions from observed patterns."""
 
+from typing import TYPE_CHECKING
+
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch, PlanKind
 from fab_sideboard_companion.domain.matchup import Matchup
-from fab_sideboard_companion.domain.rules import GENERAL, Condition, HeroScope, Rule
+from fab_sideboard_companion.domain.rules import (
+    GENERAL,
+    Condition,
+    HeroScope,
+    Rule,
+    Side,
+    shared_swap_line,
+)
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.suggestions import (
     MissingTag,
+    RepeatedSwap,
     SharedCardTag,
     SharedOpponentTag,
     plan_swaps,
     suggest_rules,
 )
 from tests.factories import cut, deck_swap, put, tag_swap
+
+if TYPE_CHECKING:
+    from fab_sideboard_companion.engine.suggestions import Suggestion
 
 H1, H2, H3, H4 = (CardKey(f"Hero {n}") for n in "1234")
 IN = CardKey("In Card", Pitch.RED)
@@ -280,7 +293,12 @@ def test_shared_swap_counts_toward_patterns() -> None:
     assert shared.heroes == (H1, H2, H3)
     assert shared.lines == deck_swap(ins={IN: 2})
     untagged = suggest_rules(rules, _matchups(H1, H2, H3), DeckTags(), CARD_TAGS)
-    assert untagged == (MissingTag(IN, (H1, H2, H3)),)
+    assert [s for s in untagged if isinstance(s, MissingTag)] == [
+        MissingTag(IN, (H1, H2, H3))
+    ]
+    # The shared swap and H3's own line become one shared swap.
+    (merged,) = _repeated(untagged)
+    assert merged.heroes == (H1, H2, H3)
 
 
 def test_shared_swap_not_read_where_off_or_overridden() -> None:
@@ -296,3 +314,76 @@ def test_shared_swap_not_read_where_off_or_overridden() -> None:
     assert not [s for s in found if isinstance(s, SharedOpponentTag)]
     swaps = plan_swaps([shared, own], [Matchup(hero=H1), Matchup(hero=H2), off])
     assert [swaps[m].ins[IN] for m in sorted(swaps)] == [2, 1, 0]
+
+
+def _repeated(found: tuple[Suggestion, ...]) -> list[RepeatedSwap]:
+    return [s for s in found if isinstance(s, RepeatedSwap)]
+
+
+def test_repeated_swap_for_ins_and_cuts() -> None:
+    rules = [_hero_rule(h, {IN: 2}, {OUT1: 1}) for h in (H1, H2, H3)]
+    found = suggest_rules(rules, _matchups(H1, H2, H3, H4), DeckTags(), CARD_TAGS)
+    add_two, cut_one = _repeated(found)
+    assert (cut_one.card, cut_one.side, cut_one.count) == (OUT1, Side.REMOVE, 1)
+    assert (add_two.card, add_two.side, add_two.count) == (IN, Side.ADD, 2)
+    assert add_two.heroes == (H1, H2, H3)
+    assert add_two.condition == Condition(heroes=frozenset({H1, H2, H3}))
+    assert add_two.lines == deck_swap(ins={IN: 2})
+    assert cut_one.lines == deck_swap(outs={OUT1: 1})
+    as_rule = Rule(
+        id="00000000-0000-4000-8000-000000000001",
+        scope=GENERAL,
+        condition=add_two.condition,
+        lines=add_two.lines,
+        priority=0,
+    )
+    assert shared_swap_line(as_rule) is not None
+
+
+def test_repeated_swap_needs_three_heroes_with_the_same_count() -> None:
+    two = [_hero_rule(h, {IN: 2}, {}) for h in (H1, H2)]
+    assert not _repeated(suggest_rules(two, _matchups(H1, H2), DeckTags(), CARD_TAGS))
+    mixed = [_hero_rule(h, {IN: n}, {}) for h, n in ((H1, 2), (H2, 2), (H3, 1))]
+    found = suggest_rules(mixed, _matchups(H1, H2, H3), DeckTags(), CARD_TAGS)
+    assert not _repeated(found)
+
+
+def test_repeated_swap_is_not_offered_when_one_shared_swap_has_them_all() -> None:
+    shared = _shared(IN, 2, H1, H2, H3)
+    matchups = _matchups(H1, H2, H3, H4)
+    assert not _repeated(suggest_rules([shared], matchups, DeckTags(), CARD_TAGS))
+    more = [shared, _hero_rule(H4, {IN: 2}, {})]
+    (found,) = _repeated(suggest_rules(more, matchups, DeckTags(), CARD_TAGS))
+    assert found.heroes == (H1, H2, H3, H4)
+    other_side = _shared(IN, 2, H1, H2, H3)
+    flipped = other_side.replace(lines=deck_swap(outs={IN: 2}))
+    rules = [flipped, *(_hero_rule(h, {IN: 2}, {}) for h in (H1, H2, H3))]
+    found = _repeated(
+        suggest_rules(rules, _matchups(H1, H2, H3), DeckTags(), CARD_TAGS)
+    )
+    assert [s.side for s in found] == [Side.ADD]
+
+
+def test_repeated_swap_counts_a_hero_once_with_its_smallest_count() -> None:
+    rules = [_hero_rule(h, {IN: 2}, {}) for h in (H1, H2, H3)]
+    first = Matchup(hero=H3, kind=PlanKind.FIRST)
+    other = _hero_rule(H3, {IN: 1}, {})
+    off = Matchup(hero=H3, disabled_rule_ids=frozenset({other.id}))
+    both = [*rules, other]
+    found = suggest_rules(both, [*_matchups(H1, H2), off, first], DeckTags(), CARD_TAGS)
+    # H3's plans: one with 2 (other rule off), one with 2 + 1 = 3 (both on).
+    assert [(s.count, s.heroes) for s in _repeated(found)] == [(2, (H1, H2, H3))]
+
+
+def test_repeated_swap_defers_to_the_same_tag_suggestion() -> None:
+    rules = [_hero_rule(h, {IN: 2}, {OUT1: 1}) for h in (H1, H2, H3)]
+    tags = _tags(arcane_heavy=[H1, H2, H3])
+    found = suggest_rules(rules, _matchups(H1, H2, H3), tags, CARD_TAGS)
+    assert [(s.card, s.side) for s in _repeated(found)] == [(OUT1, Side.REMOVE)]
+
+
+def test_repeated_swap_stays_when_a_hero_rule_overrides_the_shared_swap() -> None:
+    shared = _shared(IN, 1, H1, H2, H3)
+    own = [_hero_rule(h, {IN: 2}, {}) for h in (H1, H2, H3)]
+    found = suggest_rules([shared, *own], _matchups(H1, H2, H3), DeckTags(), CARD_TAGS)
+    assert [(s.count, s.heroes) for s in _repeated(found)] == [(2, (H1, H2, H3))]

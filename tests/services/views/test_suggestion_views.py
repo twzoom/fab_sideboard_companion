@@ -2,8 +2,13 @@
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
-from fab_sideboard_companion.domain.rules import Condition
-from fab_sideboard_companion.engine.suggestions import SharedCardTag, SharedOpponentTag
+from fab_sideboard_companion.domain.rules import Condition, Line, Side
+from fab_sideboard_companion.engine.suggestions import (
+    MissingTag,
+    RepeatedSwap,
+    SharedCardTag,
+    SharedOpponentTag,
+)
 from fab_sideboard_companion.services.views import suggestion_views
 from tests.factories import tag_swap
 
@@ -37,5 +42,44 @@ def test_suggestion_text_is_plain() -> None:
     assert [s.text for s in spans if s.strong] == ["Sink Below (red)", "slow_*"]
     assert "".join(s.text for s in spans) == (
         "You bring in Sink Below (red) against all 2 heroes tagged slow_*. "
-        "Make it a general rule?"
+        "Make it one rule?"
     )
+
+
+def _repeated(side: Side, count: int, *heroes: CardKey) -> RepeatedSwap:
+    card = CardKey("Sink Below", Pitch.RED)
+    return RepeatedSwap(
+        card=card,
+        side=side,
+        count=count,
+        heroes=heroes,
+        condition=Condition(heroes=frozenset(heroes)),
+        lines=(Line.card(side, card, count),),
+    )
+
+
+def test_repeated_swap_text_names_the_matchups() -> None:
+    heroes = tuple(CardKey(f"Hero {n}") for n in range(8))
+    spans = suggestion_views.suggestion_text(_repeated(Side.ADD, 2, *heroes))
+    assert "".join(s.text for s in spans) == (
+        "You bring in 2 Sink Below (red) in 8 matchups. Make it one rule?"
+    )
+    cut = suggestion_views.suggestion_text(_repeated(Side.REMOVE, 1, *heroes[:6]))
+    assert "".join(s.text for s in cut).startswith(
+        "You take out 1 Sink Below (red) in 6"
+    )
+
+
+def test_suggestion_keys_follow_the_pattern() -> None:
+    a, b, c = (CardKey(n) for n in "ABC")
+    base = _repeated(Side.ADD, 2, a, b, c)
+    key = suggestion_views.suggestion_key
+    assert key(base) == key(_repeated(Side.ADD, 2, a, b, c))
+    others = [
+        _repeated(Side.ADD, 1, a, b, c),
+        _repeated(Side.REMOVE, 2, a, b, c),
+        _repeated(Side.ADD, 2, a, b),
+        MissingTag(CardKey("Sink Below", Pitch.RED), (a, b, c)),
+        MissingTag(CardKey("Sink Below", Pitch.BLUE), (a, b, c)),
+    ]
+    assert len({key(base), *(key(o) for o in others)}) == 1 + len(others)

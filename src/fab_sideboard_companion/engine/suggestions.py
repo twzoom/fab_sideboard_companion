@@ -15,8 +15,9 @@ heroes). Other general rules, also those listing heroes, are not read:
 absorbing takes a hero off the list, which would drop a rule's other lines.
 A hero with several plans counts once (owner decision): it brings a card
 in when any of its plans does, with the fewest copies of those that do; it has
-a tag swap only when ONE plan both cuts and adds.
-Three patterns (owner decisions):
+a tag swap only when ONE plan both cuts and adds; it cuts a card when any of
+its plans does, with the fewest copies of those that do.
+Four patterns (owner decisions):
 
 * ``SharedOpponentTag``: a card is brought in against EVERY hero tagged ``T``
   that has a matchup, with at least ``MIN_TAG_HEROES`` such heroes. Proposes a
@@ -31,8 +32,14 @@ Three patterns (owner decisions):
   Not offered when a general rule for ``T`` already has those tag lines.
 * ``MissingTag``: at least ``MIN_UNTAGGED_HEROES`` heroes bring a card in and no
   one opponent tag is on all of them. The tag name is left to the user.
+* ``RepeatedSwap``: at least ``MIN_REPEATED_HEROES`` heroes bring in (or cut)
+  the same count of a card, whatever their tags. Proposes a shared swap
+  listing them: one card line with that count. Not offered when one shared
+  swap of the card and side already lists every one of them, nor (brought in)
+  when a ``SharedOpponentTag`` of the card has the same heroes.
 
-The result is deterministic: sorted by kind, then tag, then card.
+The result is deterministic: sorted by kind, then tag, then card (a repeated
+swap: card, then cuts before ins, then count).
 """
 
 from collections import Counter
@@ -63,6 +70,9 @@ MIN_TAG_HEROES = 2
 
 MIN_UNTAGGED_HEROES = 3
 """Fewest heroes for the missing-tag pattern."""
+
+MIN_REPEATED_HEROES = 3
+"""Fewest heroes for the repeated-swap pattern."""
 
 
 @dataclass(frozen=True)
@@ -96,7 +106,19 @@ class MissingTag:
     heroes: tuple[CardKey, ...]
 
 
-type Suggestion = SharedOpponentTag | SharedCardTag | MissingTag
+@dataclass(frozen=True)
+class RepeatedSwap:
+    """``heroes`` each bring in (``side`` add) or cut ``count`` copies of ``card``."""
+
+    card: CardKey
+    side: Side
+    count: int
+    heroes: tuple[CardKey, ...]
+    condition: Condition
+    lines: tuple[Line, ...]
+
+
+type Suggestion = SharedOpponentTag | SharedCardTag | MissingTag | RepeatedSwap
 
 
 @dataclass(frozen=True)
@@ -189,6 +211,15 @@ def hero_ins(plans: Iterable[Swaps]) -> Counter[CardKey]:
     found: dict[CardKey, int] = {}
     for plan in plans:
         for card, count in plan.ins.items():
+            found[card] = min(count, found.get(card, count))
+    return Counter(found)
+
+
+def hero_outs(plans: Iterable[Swaps]) -> Counter[CardKey]:
+    """Return what a hero cuts, per card (the fewest copies, as ``hero_ins``)."""
+    found: dict[CardKey, int] = {}
+    for plan in plans:
+        for card, count in plan.outs.items():
             found[card] = min(count, found.get(card, count))
     return Counter(found)
 
@@ -336,6 +367,81 @@ def _missing_tags(
     return found
 
 
+def _already_shared(
+    rules: list[Rule],
+    matchups: list[Matchup],
+    swap: tuple[CardKey, Side, int],
+    heroes: tuple[CardKey, ...],
+) -> bool:
+    """Whether one shared swap of ``swap`` lists ``heroes`` and is read in each.
+
+    Read means ``read_shared_swaps`` returns it for a plan of the hero: a hero
+    rule naming the card (or the swap off there) leaves it unread.
+    """
+    card, side, count = swap
+    for rule in rules:
+        line = shared_swap_line(rule)
+        if (
+            line is None
+            or (line.key, line.side, line.count) != (card, side, count)
+            or rule.condition is None
+            or not rule.condition.heroes >= set(heroes)
+        ):
+            continue
+        if all(
+            any(
+                rule in read_shared_swaps(rules, m)
+                for m in matchups
+                if m.hero == hero and not m.archived
+            )
+            for hero in heroes
+        ):
+            return True
+    return False
+
+
+def _repeated_swaps(
+    rules: list[Rule],
+    matchups: list[Matchup],
+    moves: Mapping[Side, Mapping[CardKey, Counter[CardKey]]],
+    tagged: Iterable[Suggestion],
+) -> list[Suggestion]:
+    """Return the repeated swaps of ``moves`` (per side: per hero, card counts)."""
+    by_tag = {(s.card, s.heroes) for s in tagged if isinstance(s, SharedOpponentTag)}
+    groups: dict[tuple[CardKey, Side, int], list[CardKey]] = {}
+    for side in (Side.REMOVE, Side.ADD):
+        for hero in sorted(moves[side]):
+            for card, count in moves[side][hero].items():
+                groups.setdefault((card, side, count), []).append(hero)
+    found: list[Suggestion] = []
+    for (card, side, count), heroes in sorted(groups.items(), key=_group_order):
+        pattern = tuple(heroes)
+        if (
+            len(pattern) < MIN_REPEATED_HEROES
+            or _already_shared(rules, matchups, (card, side, count), pattern)
+            or (side is Side.ADD and (card, pattern) in by_tag)
+        ):
+            continue
+        found.append(
+            RepeatedSwap(
+                card=card,
+                side=side,
+                count=count,
+                heroes=pattern,
+                condition=Condition(heroes=frozenset(pattern)),
+                lines=(Line.card(side, card, min(count, MAX_COUNT)),),
+            )
+        )
+    return found
+
+
+def _group_order(
+    item: tuple[tuple[CardKey, Side, int], list[CardKey]],
+) -> tuple[CardKey, bool, int]:
+    (card, side, count), _ = item
+    return card, side is Side.ADD, count
+
+
 def suggest_rules(
     rules: Iterable[Rule],
     matchups: Iterable[Matchup],
@@ -348,6 +454,7 @@ def suggest_rules(
     missing from it has none. Never raises on an empty deck.
     """
     rule_list = list(rules)
+    matchups = list(matchups)
     heroes_swaps = hero_plan_swaps(plan_swaps(rule_list, matchups))
     ins = {hero: hero_ins(plans) for hero, plans in heroes_swaps.items()}
     pairs = {hero: _tag_pairs(plans, card_tags) for hero, plans in heroes_swaps.items()}
@@ -359,4 +466,8 @@ def suggest_rules(
             continue
         shared_tag += _shared_opponent_tag(rule_list, tag, heroes, ins)
         shared_card += _shared_card_tag(rule_list, tag, heroes, pairs)
-    return (*shared_tag, *shared_card, *_missing_tags(ins, tags))
+    outs = {hero: hero_outs(plans) for hero, plans in heroes_swaps.items()}
+    repeated = _repeated_swaps(
+        rule_list, matchups, {Side.ADD: ins, Side.REMOVE: outs}, shared_tag
+    )
+    return (*shared_tag, *shared_card, *_missing_tags(ins, tags), *repeated)

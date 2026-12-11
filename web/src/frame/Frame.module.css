@@ -109,3 +109,10 @@
   overflow: hidden;
   border-radius: 4px;
 }
+
+.fill {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}

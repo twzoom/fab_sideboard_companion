@@ -5,11 +5,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion.api import matchup_schemas as ms
 from fab_sideboard_companion.api import schemas
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.services.startup import AppStatus, StartupProblem
+from fab_sideboard_companion.services.views import matchup_views as mv
 from fab_sideboard_companion.services.views.models import (
     DeckSummary,
     DeckView,
@@ -57,6 +59,22 @@ def test_pitch_zero_is_sent() -> None:
         (ZoneList, schemas.ZoneOut),
         (AppStatus, schemas.StatusOut),
         (StartupProblem, schemas.ProblemOut),
+        (mv.MatchupRowView, ms.MatchupRowOut),
+        (mv.MatchupsTabView, ms.MatchupsOut),
+        (mv.MatchupPageView, ms.MatchupOut),
+        (mv.ResultView, ms.ResultOut),
+        (mv.LoadoutRow, ms.LoadoutRowOut),
+        (mv.FlagView, ms.FlagViewOut),
+        (mv.FlagsView, ms.FlagsOut),
+        (mv.TargetPage, ms.TargetPageOut),
+        (mv.PlanEditorView, ms.EditorOut),
+        (mv.EquipSlot, ms.EquipSlotOut),
+        (mv.ArchiveSuggestionRow, ms.ArchiveSuggestionOut),
+        (mv.HeroEntry, ms.HeroOut),
+        (mv.UnreleasedHero, ms.UnreleasedOut),
+        (mv.CoveredHero, ms.CoveredHeroOut),
+        (mv.ArchivedRow, ms.ArchivedRowOut),
+        (mv.CoveredLine, ms.CoveredLineOut),
     ],
 )
 def test_schemas_have_every_view_field(view: type, schema: type[BaseModel]) -> None:

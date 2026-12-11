@@ -1,0 +1,198 @@
+"""The matchup routes: the list, one plan, its edits and the one-click actions.
+
+Every edit answers with the fresh plan (``MatchupOut``), so the screen shows
+the server's result at once. A plan is named by ``hero``, ``kind`` and ``name``
+(query of a GET, ``plan`` of a body).
+"""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Path, Query
+
+from fab_sideboard_companion import services
+from fab_sideboard_companion.api.errors import DeckUnreadableError
+from fab_sideboard_companion.api.matchup_schemas import (
+    CopiesIn,
+    EquipmentIn,
+    FlagIn,
+    HeroesIn,
+    MatchupOut,
+    MatchupsOut,
+    NoteIn,
+    PairIn,
+    PickIn,
+    PlanIn,
+    PlanTurnOrderIn,
+)
+from fab_sideboard_companion.api.routes import MAX_ID, decks_router, require_ready
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import Pitch
+
+matchups_router = APIRouter(
+    prefix="/api",
+    dependencies=[Depends(require_ready)],
+    responses=decks_router.responses,
+)
+
+type DeckId = Annotated[int, Path(ge=1, le=MAX_ID)]
+type PlanQuery = Annotated[PlanIn, Query()]
+
+
+def _page(deck_id: int, plan: PlanIn) -> MatchupOut:
+    """Return the plan's page.
+
+    Raises:
+        DeckUnreadableError: the decklist can't be read with the card data.
+
+    """
+    view = services.matchup_page(deck_id, plan.key())
+    if view is None:
+        raise DeckUnreadableError
+    return MatchupOut.model_validate(view)
+
+
+@matchups_router.get(
+    "/decks/{deck_id}/matchups", operation_id="matchups", response_model=MatchupsOut
+)
+def matchups(deck_id: DeckId) -> MatchupsOut:
+    """Return the Matchups tab: the plans, the heroes without one, the archive offer."""
+    view = services.matchups_tab(deck_id)
+    if view is None:
+        raise DeckUnreadableError
+    return MatchupsOut.model_validate(view)
+
+
+@matchups_router.get(
+    "/decks/{deck_id}/matchup", operation_id="matchup", response_model=MatchupOut
+)
+def matchup(deck_id: DeckId, plan: PlanQuery) -> MatchupOut:
+    """Return one plan's page, with what the editor lists and what prints."""
+    return _page(deck_id, plan)
+
+
+@matchups_router.put(
+    "/decks/{deck_id}/matchup/copies",
+    operation_id="set_plan_copies",
+    response_model=MatchupOut,
+)
+def set_plan_copies(deck_id: DeckId, body: CopiesIn) -> MatchupOut:
+    """Play ``count`` copies of a deck card in the plan."""
+    key = CardKey(body.card, Pitch(body.pitch))
+    services.set_plan_copies(deck_id, body.plan.key(), key, body.count)
+    return _page(deck_id, body.plan)
+
+
+@matchups_router.put(
+    "/decks/{deck_id}/matchup/equipment",
+    operation_id="set_plan_equipment",
+    response_model=MatchupOut,
+)
+def set_plan_equipment(deck_id: DeckId, body: EquipmentIn) -> MatchupOut:
+    """Wear another item of the deck in place of a worn one."""
+    services.set_plan_equipment(
+        deck_id, body.plan.key(), CardKey(body.worn), CardKey(body.replacement)
+    )
+    return _page(deck_id, body.plan)
+
+
+@matchups_router.put(
+    "/decks/{deck_id}/matchup/note",
+    operation_id="set_plan_note",
+    response_model=MatchupOut,
+)
+def set_plan_note(deck_id: DeckId, body: NoteIn) -> MatchupOut:
+    """Save the plan's note exactly as typed."""
+    services.set_note(deck_id, body.plan.key(), body.text)
+    return _page(deck_id, body.plan)
+
+
+@matchups_router.put(
+    "/decks/{deck_id}/matchup/turn-order",
+    operation_id="set_plan_turn_order",
+    response_model=MatchupOut,
+)
+def set_plan_turn_order(deck_id: DeckId, body: PlanTurnOrderIn) -> MatchupOut:
+    """Save the plan's turn order (``null``: the tag or the deck default)."""
+    plan = body.plan.key()
+    if plan.built_in:
+        msg = "A going first or going second plan has no turn order of its own."
+        raise ValueError(msg)
+    services.set_matchup_turn_order(deck_id, plan, body.order)
+    return _page(deck_id, body.plan)
+
+
+@matchups_router.post(
+    "/decks/{deck_id}/matchup/acknowledge",
+    operation_id="acknowledge_flag",
+    response_model=MatchupOut,
+)
+def acknowledge_flag(deck_id: DeckId, body: FlagIn) -> MatchupOut:
+    """Acknowledge a warning of the plan."""
+    services.acknowledge(deck_id, body.plan.key(), body.fingerprint)
+    return _page(deck_id, body.plan)
+
+
+@matchups_router.post(
+    "/decks/{deck_id}/matchup/withdraw",
+    operation_id="withdraw_flag",
+    response_model=MatchupOut,
+)
+def withdraw_flag(deck_id: DeckId, body: FlagIn) -> MatchupOut:
+    """Withdraw the acknowledgment of a warning of the plan."""
+    services.withdraw_acknowledgment(deck_id, body.plan.key(), body.fingerprint)
+    return _page(deck_id, body.plan)
+
+
+@matchups_router.post(
+    "/decks/{deck_id}/matchup/acknowledge-pair",
+    operation_id="acknowledge_pair",
+    response_model=MatchupOut,
+)
+def acknowledge_pair(deck_id: DeckId, body: PairIn) -> MatchupOut:
+    """Acknowledge the stacking of two rules, for the whole deck."""
+    services.acknowledge_pair(deck_id, body.first, body.second)
+    return _page(deck_id, body.plan)
+
+
+@matchups_router.post(
+    "/decks/{deck_id}/matchup/withdraw-pair",
+    operation_id="withdraw_pair",
+    response_model=MatchupOut,
+)
+def withdraw_pair(deck_id: DeckId, body: PairIn) -> MatchupOut:
+    """Withdraw the acknowledgment of a stacking pair."""
+    services.withdraw_pair(deck_id, body.first, body.second)
+    return _page(deck_id, body.plan)
+
+
+@matchups_router.post(
+    "/decks/{deck_id}/matchup/hero",
+    operation_id="pick_hero",
+    response_model=MatchupOut,
+)
+def pick_hero(deck_id: DeckId, body: PickIn) -> MatchupOut:
+    """Move a matchup without a hero to the plain plan of a hero; answer its page."""
+    new = services.assign_hero(deck_id, body.plan.key(), body.hero)
+    return _page(deck_id, PlanIn(hero=new.hero.name, kind=new.kind, name=new.name))
+
+
+@matchups_router.post(
+    "/decks/{deck_id}/matchups",
+    operation_id="create_matchups",
+    response_model=MatchupsOut,
+)
+def create_matchups(deck_id: DeckId, body: HeroesIn) -> MatchupsOut:
+    """Create an empty matchup per hero (one that has one already is skipped)."""
+    services.create_matchups(deck_id, body.heroes)
+    return matchups(deck_id)
+
+
+@matchups_router.post(
+    "/decks/{deck_id}/matchups/archive",
+    operation_id="archive_heroes",
+    response_model=MatchupsOut,
+)
+def archive_heroes(deck_id: DeckId, body: HeroesIn) -> MatchupsOut:
+    """Archive the suggested heroes' plans."""
+    services.archive_suggested(deck_id, body.heroes)
+    return matchups(deck_id)

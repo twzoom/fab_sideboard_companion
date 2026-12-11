@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from fab_sideboard_companion.api.errors import add_error_handlers
+from fab_sideboard_companion.api.matchup_routes import matchups_router
 from fab_sideboard_companion.api.routes import (
     decks_router,
     status_router,
@@ -42,6 +43,7 @@ def create_app(web_dist: Path = WEB_DIST) -> FastAPI:
     add_error_handlers(app)
     app.include_router(status_router)
     app.include_router(decks_router)
+    app.include_router(matchups_router)
     app.state.drafts = DraftStore()
     serve_web(app, web_dist)
     return app

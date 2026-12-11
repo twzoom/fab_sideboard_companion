@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { cancelEdit, checkImport, deck, deckEdit, deckPdf, decks, deckTags, deleteDeck, icons, importDeck, leaveEmpty, moveCopy, moveRankedCard, type Options, renameDeck, resetRow, saveEdit, setCardCore, setCardTags, setSplitMode, setTurnOrder, status, toggleItem } from '../sdk.gen';
-import type { CancelEditData, CancelEditError, CancelEditResponse, CheckImportData, CheckImportError, CheckImportResponse, DeckData, DeckEditData, DeckEditError, DeckEditResponse, DeckError, DeckPdfData, DeckPdfError, DeckPdfResponse, DeckResponse, DecksData, DecksError, DecksResponse, DeckTagsData, DeckTagsError, DeckTagsResponse, DeleteDeckData, DeleteDeckError, DeleteDeckResponse, IconsData, IconsResponse, ImportDeckData, ImportDeckError, ImportDeckResponse, LeaveEmptyData, LeaveEmptyError, LeaveEmptyResponse, MoveCopyData, MoveCopyError, MoveCopyResponse, MoveRankedCardData, MoveRankedCardError, MoveRankedCardResponse, RenameDeckData, RenameDeckError, RenameDeckResponse, ResetRowData, ResetRowError, ResetRowResponse, SaveEditData, SaveEditError, SaveEditResponse, SetCardCoreData, SetCardCoreError, SetCardCoreResponse, SetCardTagsData, SetCardTagsError, SetCardTagsResponse, SetSplitModeData, SetSplitModeError, SetSplitModeResponse, SetTurnOrderData, SetTurnOrderError, SetTurnOrderResponse, StatusData, StatusResponse, ToggleItemData, ToggleItemError, ToggleItemResponse } from '../types.gen';
+import { acknowledgeFlag, acknowledgePair, archiveHeroes, cancelEdit, checkImport, createMatchups, deck, deckEdit, deckPdf, decks, deckTags, deleteDeck, icons, importDeck, leaveEmpty, matchup, matchups, moveCopy, moveRankedCard, type Options, pickHero, renameDeck, resetRow, saveEdit, setCardCore, setCardTags, setPlanCopies, setPlanEquipment, setPlanNote, setPlanTurnOrder, setSplitMode, setTurnOrder, status, toggleItem, withdrawFlag, withdrawPair } from '../sdk.gen';
+import type { AcknowledgeFlagData, AcknowledgeFlagError, AcknowledgeFlagResponse, AcknowledgePairData, AcknowledgePairError, AcknowledgePairResponse, ArchiveHeroesData, ArchiveHeroesError, ArchiveHeroesResponse, CancelEditData, CancelEditError, CancelEditResponse, CheckImportData, CheckImportError, CheckImportResponse, CreateMatchupsData, CreateMatchupsError, CreateMatchupsResponse, DeckData, DeckEditData, DeckEditError, DeckEditResponse, DeckError, DeckPdfData, DeckPdfError, DeckPdfResponse, DeckResponse, DecksData, DecksError, DecksResponse, DeckTagsData, DeckTagsError, DeckTagsResponse, DeleteDeckData, DeleteDeckError, DeleteDeckResponse, IconsData, IconsResponse, ImportDeckData, ImportDeckError, ImportDeckResponse, LeaveEmptyData, LeaveEmptyError, LeaveEmptyResponse, MatchupData, MatchupError, MatchupResponse, MatchupsData, MatchupsError, MatchupsResponse, MoveCopyData, MoveCopyError, MoveCopyResponse, MoveRankedCardData, MoveRankedCardError, MoveRankedCardResponse, PickHeroData, PickHeroError, PickHeroResponse, RenameDeckData, RenameDeckError, RenameDeckResponse, ResetRowData, ResetRowError, ResetRowResponse, SaveEditData, SaveEditError, SaveEditResponse, SetCardCoreData, SetCardCoreError, SetCardCoreResponse, SetCardTagsData, SetCardTagsError, SetCardTagsResponse, SetPlanCopiesData, SetPlanCopiesError, SetPlanCopiesResponse, SetPlanEquipmentData, SetPlanEquipmentError, SetPlanEquipmentResponse, SetPlanNoteData, SetPlanNoteError, SetPlanNoteResponse, SetPlanTurnOrderData, SetPlanTurnOrderError, SetPlanTurnOrderResponse, SetSplitModeData, SetSplitModeError, SetSplitModeResponse, SetTurnOrderData, SetTurnOrderError, SetTurnOrderResponse, StatusData, StatusResponse, ToggleItemData, ToggleItemError, ToggleItemResponse, WithdrawFlagData, WithdrawFlagError, WithdrawFlagResponse, WithdrawPairData, WithdrawPairError, WithdrawPairResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -454,6 +454,255 @@ export const setSplitModeMutation = (options?: Partial<Options<SetSplitModeData>
     const mutationOptions: UseMutationOptions<SetSplitModeResponse, SetSplitModeError, Options<SetSplitModeData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await setSplitMode({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const matchupsQueryKey = (options: Options<MatchupsData>) => createQueryKey('matchups', options);
+
+/**
+ * Matchups
+ *
+ * Return the Matchups tab: the plans, the heroes without one, the archive offer.
+ */
+export const matchupsOptions = (options: Options<MatchupsData>) => queryOptions<MatchupsResponse, MatchupsError, MatchupsResponse, ReturnType<typeof matchupsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await matchups({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: matchupsQueryKey(options)
+});
+
+/**
+ * Create Matchups
+ *
+ * Create an empty matchup per hero (one that has one already is skipped).
+ */
+export const createMatchupsMutation = (options?: Partial<Options<CreateMatchupsData>>): UseMutationOptions<CreateMatchupsResponse, CreateMatchupsError, Options<CreateMatchupsData>> => {
+    const mutationOptions: UseMutationOptions<CreateMatchupsResponse, CreateMatchupsError, Options<CreateMatchupsData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createMatchups({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const matchupQueryKey = (options: Options<MatchupData>) => createQueryKey('matchup', options);
+
+/**
+ * Matchup
+ *
+ * Return one plan's page, with what the editor lists and what prints.
+ */
+export const matchupOptions = (options: Options<MatchupData>) => queryOptions<MatchupResponse, MatchupError, MatchupResponse, ReturnType<typeof matchupQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await matchup({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: matchupQueryKey(options)
+});
+
+/**
+ * Set Plan Copies
+ *
+ * Play ``count`` copies of a deck card in the plan.
+ */
+export const setPlanCopiesMutation = (options?: Partial<Options<SetPlanCopiesData>>): UseMutationOptions<SetPlanCopiesResponse, SetPlanCopiesError, Options<SetPlanCopiesData>> => {
+    const mutationOptions: UseMutationOptions<SetPlanCopiesResponse, SetPlanCopiesError, Options<SetPlanCopiesData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setPlanCopies({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Set Plan Equipment
+ *
+ * Wear another item of the deck in place of a worn one.
+ */
+export const setPlanEquipmentMutation = (options?: Partial<Options<SetPlanEquipmentData>>): UseMutationOptions<SetPlanEquipmentResponse, SetPlanEquipmentError, Options<SetPlanEquipmentData>> => {
+    const mutationOptions: UseMutationOptions<SetPlanEquipmentResponse, SetPlanEquipmentError, Options<SetPlanEquipmentData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setPlanEquipment({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Set Plan Note
+ *
+ * Save the plan's note exactly as typed.
+ */
+export const setPlanNoteMutation = (options?: Partial<Options<SetPlanNoteData>>): UseMutationOptions<SetPlanNoteResponse, SetPlanNoteError, Options<SetPlanNoteData>> => {
+    const mutationOptions: UseMutationOptions<SetPlanNoteResponse, SetPlanNoteError, Options<SetPlanNoteData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setPlanNote({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Set Plan Turn Order
+ *
+ * Save the plan's turn order (``null``: the tag or the deck default).
+ */
+export const setPlanTurnOrderMutation = (options?: Partial<Options<SetPlanTurnOrderData>>): UseMutationOptions<SetPlanTurnOrderResponse, SetPlanTurnOrderError, Options<SetPlanTurnOrderData>> => {
+    const mutationOptions: UseMutationOptions<SetPlanTurnOrderResponse, SetPlanTurnOrderError, Options<SetPlanTurnOrderData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setPlanTurnOrder({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Acknowledge Flag
+ *
+ * Acknowledge a warning of the plan.
+ */
+export const acknowledgeFlagMutation = (options?: Partial<Options<AcknowledgeFlagData>>): UseMutationOptions<AcknowledgeFlagResponse, AcknowledgeFlagError, Options<AcknowledgeFlagData>> => {
+    const mutationOptions: UseMutationOptions<AcknowledgeFlagResponse, AcknowledgeFlagError, Options<AcknowledgeFlagData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await acknowledgeFlag({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Withdraw Flag
+ *
+ * Withdraw the acknowledgment of a warning of the plan.
+ */
+export const withdrawFlagMutation = (options?: Partial<Options<WithdrawFlagData>>): UseMutationOptions<WithdrawFlagResponse, WithdrawFlagError, Options<WithdrawFlagData>> => {
+    const mutationOptions: UseMutationOptions<WithdrawFlagResponse, WithdrawFlagError, Options<WithdrawFlagData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await withdrawFlag({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Acknowledge Pair
+ *
+ * Acknowledge the stacking of two rules, for the whole deck.
+ */
+export const acknowledgePairMutation = (options?: Partial<Options<AcknowledgePairData>>): UseMutationOptions<AcknowledgePairResponse, AcknowledgePairError, Options<AcknowledgePairData>> => {
+    const mutationOptions: UseMutationOptions<AcknowledgePairResponse, AcknowledgePairError, Options<AcknowledgePairData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await acknowledgePair({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Withdraw Pair
+ *
+ * Withdraw the acknowledgment of a stacking pair.
+ */
+export const withdrawPairMutation = (options?: Partial<Options<WithdrawPairData>>): UseMutationOptions<WithdrawPairResponse, WithdrawPairError, Options<WithdrawPairData>> => {
+    const mutationOptions: UseMutationOptions<WithdrawPairResponse, WithdrawPairError, Options<WithdrawPairData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await withdrawPair({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Pick Hero
+ *
+ * Move a matchup without a hero to the plain plan of a hero; answer its page.
+ */
+export const pickHeroMutation = (options?: Partial<Options<PickHeroData>>): UseMutationOptions<PickHeroResponse, PickHeroError, Options<PickHeroData>> => {
+    const mutationOptions: UseMutationOptions<PickHeroResponse, PickHeroError, Options<PickHeroData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await pickHero({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Archive Heroes
+ *
+ * Archive the suggested heroes' plans.
+ */
+export const archiveHeroesMutation = (options?: Partial<Options<ArchiveHeroesData>>): UseMutationOptions<ArchiveHeroesResponse, ArchiveHeroesError, Options<ArchiveHeroesData>> => {
+    const mutationOptions: UseMutationOptions<ArchiveHeroesResponse, ArchiveHeroesError, Options<ArchiveHeroesData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await archiveHeroes({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

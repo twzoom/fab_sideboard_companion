@@ -281,6 +281,13 @@ A draft that expired or belongs to another deck is a 404. Drafts live in memory 
 `DraftStore.update` keeps quick clicks apart). Tags (`GET .../tags`, `PUT .../tags/roles|core|order`) and the deck's name,
 turn order and split mode (`PUT .../name|turn-order|split-mode`, one field each) save at once.
 
+The Matchups screen's routes (`api/matchup_routes.py`): `GET .../matchups` is the list (plans, Not started, the archive
+offer) and `GET .../matchup?hero=&kind=&name=` one plan with its editor, flags and result. Every edit answers with the
+fresh plan: `PUT .../matchup/copies|equipment|note|turn-order`, `POST .../matchup/acknowledge|withdraw|acknowledge-pair|
+withdraw-pair|hero`. `POST .../matchups` creates matchups for heroes (keeping the new-hero suggestion) and
+`POST .../matchups/archive` archives suggested heroes (a 409 `not_suggested` when the list was stale). A missing plan is a
+404, a refused edit a 422 with its reason, a deck whose list can't be read a 409 `deck_unreadable`.
+
 ## Credits
 
 The equipment and weapon icons come from [game-icons.net](https://game-icons.net) under

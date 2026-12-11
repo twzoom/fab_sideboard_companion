@@ -14,8 +14,8 @@ from fab_sideboard_companion.domain.pitch_warning import (
     ColorWarning,
     PitchWarningSettings,
 )
-from fab_sideboard_companion.pdf.render import FittedPdf
-from fab_sideboard_companion.pdf.settings import PageSize, SheetField
+from fab_sideboard_companion.pdf.render import SheetPdf
+from fab_sideboard_companion.pdf.settings import PageSize, PdfSettings, SheetField
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
 from fab_sideboard_companion.ui import (
@@ -84,7 +84,7 @@ def fake_pdf(monkeypatch: pytest.MonkeyPatch) -> None:
     """Make the export's print step instant, without Pango."""
     monkeypatch.setattr(services.pdf_export, "load_weasyprint", lambda: None)
     monkeypatch.setattr(
-        services.pdf_export, "fit_pdf", lambda *_args: FittedPdf(b"%PDF fake", 2, 8.75)
+        services.pdf_export, "make_pdf", lambda *_args: SheetPdf(b"%PDF fake", 2)
     )
 
 
@@ -138,8 +138,7 @@ def test_export_page_shows_count_and_app_settings(
     assert app.radio(key="pdf_page_size").options == ["Letter", "A4"]
     assert app.toggle(key="pdf_footer").value is True
     assert [e.label for e in app.main.expander] == ["Layout"]
-    assert app.number_input(key="pdf_base_font").value == 9.0
-    assert app.number_input(key="pdf_min_font").value == 6.0
+    assert app.number_input(key="pdf_font").value == 8.0
     assert app.number_input(key="pdf_columns").value == 3
     assert app.number_input(key="pdf_margin").value == 10.0
     assert [c.label for c in app.main.checkbox] == list(
@@ -163,6 +162,7 @@ def test_export_page_has_one_layout(clean_app: None, clean_db: CardDatabase) -> 
 def test_export_setting_change_saved(clean_app: None, clean_db: CardDatabase) -> None:
     deck_id = export_deck(clean_db)
     app = open_export(deck_id)
+    app.number_input(key="pdf_font").set_value(9.5).run()
     app.number_input(key="pdf_columns").set_value(4).run()
     app.number_input(key="pdf_margin").set_value(2.5).run()
     app.radio(key="pdf_page_size").set_value(PageSize.A4).run()
@@ -170,28 +170,38 @@ def test_export_setting_change_saved(clean_app: None, clean_db: CardDatabase) ->
     app.checkbox(key="pdf_field_note").uncheck().run()
     app = open_export(deck_id)
     assert not app.exception, app.exception
+    assert app.number_input(key="pdf_font").value == 9.5
     assert app.number_input(key="pdf_columns").value == 4
     assert app.number_input(key="pdf_margin").value == 2.5
     assert app.radio(key="pdf_page_size").value is PageSize.A4
     assert app.toggle(key="pdf_footer").value is False
     assert app.checkbox(key="pdf_field_note").value is False
     saved = services.pdf_settings()
-    assert saved.columns == 4
+    assert (saved.font_pt, saved.columns) == (9.5, 4)
     assert saved.fields == frozenset(SheetField) - {SheetField.NOTE}
 
 
 def test_export_refused_change_shows_error_and_keeps_saved(
-    clean_app: None, clean_db: CardDatabase
+    monkeypatch: pytest.MonkeyPatch, clean_app: None, clean_db: CardDatabase
 ) -> None:
+    # The inputs' bounds keep every value valid: the refusal is forced.
+    change = export_views.change_setting
+
+    def refuse_font(settings: PdfSettings, name: str, value: object) -> PdfSettings:
+        if name == "font_pt":
+            msg = "This value is not valid. This change was not saved."
+            raise ValueError(msg)
+        return change(settings, name, value)
+
+    monkeypatch.setattr(export_views, "change_setting", refuse_font)
     app = open_export(export_deck(clean_db))
-    app.number_input(key="pdf_min_font").set_value(11.0).run()
+    app.number_input(key="pdf_font").set_value(11.0).run()
     assert not app.exception, app.exception
     (error,) = app.main.expander[0].error
-    assert "must not be larger than the base font size" in error.value
     assert "This change was not saved" in error.value
     assert app.session_state["pdf_layout"]
-    assert app.number_input(key="pdf_min_font").value == 6.0
-    assert services.pdf_settings().min_font_pt == 6
+    assert app.number_input(key="pdf_font").value == 8.0
+    assert services.pdf_settings().font_pt == 8
     app.number_input(key="pdf_columns").set_value(2).run()
     assert not app.error
     assert app.session_state["pdf_layout"]
@@ -226,7 +236,7 @@ def test_export_has_one_download_button(
         msg = "built before the click"
         raise AssertionError(msg)
 
-    monkeypatch.setattr(services.pdf_export, "fit_pdf", built)
+    monkeypatch.setattr(services.pdf_export, "make_pdf", built)
     app = open_export(export_deck(clean_db))
     (button,) = app.get("download_button")
     assert button.proto.label == "Download PDF"
@@ -240,12 +250,12 @@ def test_download_makes_the_pdf_from_the_current_settings(
 ) -> None:
     made = []
 
-    def fit(sheets: object, settings: object, info: object) -> FittedPdf:
+    def fake_make(sheets: object, settings: object, info: object) -> SheetPdf:
         made.append((settings, info))
-        return FittedPdf(b"%PDF fake", 2, 8.75)
+        return SheetPdf(b"%PDF fake", 2)
 
     monkeypatch.setattr(services.pdf_export, "load_weasyprint", lambda: None)
-    monkeypatch.setattr(services.pdf_export, "fit_pdf", fit)
+    monkeypatch.setattr(services.pdf_export, "make_pdf", fake_make)
     deck_id = export_deck(clean_db)
     two = services.pdf_settings().model_copy(update={"columns": 2})
     services.save_pdf_settings(two)

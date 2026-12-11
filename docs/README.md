@@ -96,14 +96,15 @@ results (`resolve_deck` of `load_inputs`) into one `MatchupSheet` per printed ma
 equipped loadout's total (`domain.loadout_totals.loadout_total`). Every matchup prints except an archived one; a hero
 not legal, banned or gone from the card data prints with its Error.
 Equipment lines follow `domain.loadout_order.loadout_order`, the one sort key for listing equipment and weapons.
-`pdf.settings.PdfSettings.defaults()` gives the default settings (page size, columns, margins, font sizes, fields, pitch
+`pdf.settings.PdfSettings.defaults()` gives the default settings (page size, columns, margins, font size, fields, pitch
 display, marker, footer). `PdfSettings.layout_json()` is the saved form of a layout (all but pitch display and marker);
-`PdfSettings.from_layout_json(text, pitch_display=, needs_attention=)` reads it back, and `pdf.settings.load_layout`
-(same arguments) gives the defaults for `None` or invalid text. `pdf.render.fit_pdf(sheets, settings,
-PrintInfo(deck_name, hero, printed))` is the print step: a `FittedPdf` (`pdf`, `page_count`, `font_pt`) on the fewest
-pages the minimum font size reaches, at the largest size that reaches it. Below it: `long_matchups`
-(the matchups longer than a column, which may split) and `render_html(..., font_pt=, long=)`. Everything that lays
-out needs Pango; `render_html` does not. `pdf.render.load_weasyprint()` loads WeasyPrint and raises `OSError` when Pango can't be loaded.
+`PdfSettings.from_layout_json(text, pitch_display=, needs_attention=)` reads it back (a layout saved with a base and a
+minimum font size at its base size), and `pdf.settings.load_layout` (same arguments) gives the defaults for `None` or
+invalid text. `pdf.render.make_pdf(sheets, settings, PrintInfo(deck_name, hero, printed))` is the print step: a
+`SheetPdf` (`pdf`, `page_count`) at `settings.font_pt`, laid out once, twice when a matchup is longer than a column.
+Below it: `long_matchups` (the matchups longer than a column, which may split) and `render_html(..., long=)`. Everything
+that lays out needs Pango; `render_html` does not. `pdf.render.load_weasyprint()` loads WeasyPrint and raises `OSError`
+when Pango can't be loaded.
 The app's export goes through `ui.services` (`export_view`, `export_pdf`, the `pdf_settings` services, `stats_view`,
 `add_stat_tag`/`remove_stat_tag`/`move_stat_tag`; view model `ui/export_views.py`).
 

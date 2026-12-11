@@ -45,9 +45,7 @@ from tests.pdf.sheets import (
 
 pytestmark = pytest.mark.slow
 
-PINNED = PdfSettings.defaults().model_copy(
-    update={"base_font_pt": 10, "min_font_pt": 7, "columns": 2}
-)
+PINNED = PdfSettings.defaults().model_copy(update={"font_pt": 10, "columns": 2})
 """The geometry these tests are tuned to, whatever the defaults are."""
 KEEP_TOGETHER = "break-inside: avoid;"
 
@@ -114,10 +112,11 @@ def test_long_matchups_found(columns: int, page_size: PageSize) -> None:
         tall("Long", "c", 90)[0],
         tall("Last", "d", 2)[0],
     ]
-    assert long_matchups(sheets, settings, INFO, font_pt=10) == {2}
-    assert long_matchups(sheets, settings, INFO, font_pt=22) == {1, 2}
+    larger = settings.model_copy(update={"font_pt": 22})
+    assert long_matchups(sheets, settings, INFO) == {2}
+    assert long_matchups(sheets, larger, INFO) == {1, 2}
     # The last matchup is found too.
-    assert long_matchups(sheets[:3], settings, INFO, font_pt=10) == {2}
+    assert long_matchups(sheets[:3], settings, INFO) == {2}
 
 
 def test_long_matchups_of_nothing() -> None:
@@ -489,9 +488,7 @@ def test_separator_spans_three_quarters_of_the_column() -> None:
 
 @pytest.mark.parametrize("size", [14, 18, 24])
 def test_wide_icon_label_stays_in_its_column(size: int) -> None:
-    settings = PINNED.model_copy(
-        update={"columns": 4, "base_font_pt": size, "min_font_pt": size}
-    )
+    settings = PINNED.model_copy(update={"columns": 4, "font_pt": size})
     key = replace(ROBE, name="Robe of Resourcefulness")
     sheet = replace(BLANK, equipment_in=(SheetLine(1, key, "chest"),))
     assert_words_inside(_render([sheet], settings), settings)

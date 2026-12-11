@@ -42,8 +42,7 @@ _STATS_CAPTION = (
 _SETTING_KEYS = {
     "page_size": "pdf_page_size",
     "footer": "pdf_footer",
-    "base_font_pt": "pdf_base_font",
-    "min_font_pt": "pdf_min_font",
+    "font_pt": "pdf_font",
     "columns": "pdf_columns",
     "margin_mm": "pdf_margin",
 }
@@ -93,8 +92,7 @@ def _load(settings: PdfSettings) -> None:
     values: dict[str, object] = {
         "page_size": settings.page_size,
         "footer": settings.footer,
-        "base_font_pt": float(settings.base_font_pt),
-        "min_font_pt": float(settings.min_font_pt),
+        "font_pt": float(settings.font_pt),
         "columns": settings.columns,
         "margin_mm": float(settings.margin_mm),
     }
@@ -104,30 +102,23 @@ def _load(settings: PdfSettings) -> None:
         st.session_state[_field_key(field)] = field in settings.fields
 
 
-def _font_input(name: str, title: str) -> None:
-    st.number_input(
-        title,
-        min_value=float(MIN_FONT_PT),
-        max_value=float(MAX_FONT_PT),
-        step=0.5,
-        format="%.1f",
-        key=_SETTING_KEYS[name],
-        on_change=_save,
-        args=(name,),
-    )
-
-
 def _layout() -> None:
     error = st.session_state.pop(state.PDF_ERROR, None)
     if error is not None:
         st.session_state[LAYOUT_KEY] = True
     # The open state is tracked, so a later change doesn't collapse the section.
     with st.expander("Layout", key=LAYOUT_KEY, on_change="rerun"):
-        base, minimum, columns, margin = st.columns(4)
-        with base:
-            _font_input("base_font_pt", "Base font size (pt)")
-        with minimum:
-            _font_input("min_font_pt", "Minimum font size (pt)")
+        font, columns, margin = st.columns(3)
+        font.number_input(
+            "Font size (pt)",
+            min_value=float(MIN_FONT_PT),
+            max_value=float(MAX_FONT_PT),
+            step=0.5,
+            format="%.1f",
+            key=_SETTING_KEYS["font_pt"],
+            on_change=_save,
+            args=("font_pt",),
+        )
         columns.number_input(
             "Columns",
             min_value=1,

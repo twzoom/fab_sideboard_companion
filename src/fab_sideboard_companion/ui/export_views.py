@@ -200,13 +200,5 @@ def change_setting(settings: PdfSettings, name: str, value: object) -> PdfSettin
     try:
         return PdfSettings.model_validate(changed)
     except ValidationError as error:
-        # The only check of the whole model (no field location) is min <= base.
-        if all(not found["loc"] for found in error.errors()):
-            msg = (
-                f"The minimum font size ({changed['min_font_pt']:g} pt) must not be "
-                f"larger than the base font size ({changed['base_font_pt']:g} pt). "
-                f"{_NOT_SAVED}"
-            )
-        else:
-            msg = f"This value is not valid. {_NOT_SAVED}"
+        msg = f"This value is not valid. {_NOT_SAVED}"
         raise ValueError(msg) from error

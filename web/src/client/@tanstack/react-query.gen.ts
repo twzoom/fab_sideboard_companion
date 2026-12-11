@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { acknowledgeFlag, acknowledgePair, archiveHeroes, cancelEdit, checkImport, createMatchups, deck, deckEdit, deckPdf, decks, deckTags, deleteDeck, icons, importDeck, leaveEmpty, matchup, matchupGrid, matchups, moveCopy, moveRankedCard, type Options, pickHero, renameDeck, resetRow, saveEdit, setCardCore, setCardTags, setPlanCopies, setPlanEquipment, setPlanNote, setPlanTurnOrder, setSplitMode, setTurnOrder, shareSwap, status, toggleItem, withdrawFlag, withdrawPair } from '../sdk.gen';
-import type { AcknowledgeFlagData, AcknowledgeFlagError, AcknowledgeFlagResponse, AcknowledgePairData, AcknowledgePairError, AcknowledgePairResponse, ArchiveHeroesData, ArchiveHeroesError, ArchiveHeroesResponse, CancelEditData, CancelEditError, CancelEditResponse, CheckImportData, CheckImportError, CheckImportResponse, CreateMatchupsData, CreateMatchupsError, CreateMatchupsResponse, DeckData, DeckEditData, DeckEditError, DeckEditResponse, DeckError, DeckPdfData, DeckPdfError, DeckPdfResponse, DeckResponse, DecksData, DecksError, DecksResponse, DeckTagsData, DeckTagsError, DeckTagsResponse, DeleteDeckData, DeleteDeckError, DeleteDeckResponse, IconsData, IconsResponse, ImportDeckData, ImportDeckError, ImportDeckResponse, LeaveEmptyData, LeaveEmptyError, LeaveEmptyResponse, MatchupData, MatchupError, MatchupGridData, MatchupGridError, MatchupGridResponse, MatchupResponse, MatchupsData, MatchupsError, MatchupsResponse, MoveCopyData, MoveCopyError, MoveCopyResponse, MoveRankedCardData, MoveRankedCardError, MoveRankedCardResponse, PickHeroData, PickHeroError, PickHeroResponse, RenameDeckData, RenameDeckError, RenameDeckResponse, ResetRowData, ResetRowError, ResetRowResponse, SaveEditData, SaveEditError, SaveEditResponse, SetCardCoreData, SetCardCoreError, SetCardCoreResponse, SetCardTagsData, SetCardTagsError, SetCardTagsResponse, SetPlanCopiesData, SetPlanCopiesError, SetPlanCopiesResponse, SetPlanEquipmentData, SetPlanEquipmentError, SetPlanEquipmentResponse, SetPlanNoteData, SetPlanNoteError, SetPlanNoteResponse, SetPlanTurnOrderData, SetPlanTurnOrderError, SetPlanTurnOrderResponse, SetSplitModeData, SetSplitModeError, SetSplitModeResponse, SetTurnOrderData, SetTurnOrderError, SetTurnOrderResponse, ShareSwapData, ShareSwapError, ShareSwapResponse, StatusData, StatusResponse, ToggleItemData, ToggleItemError, ToggleItemResponse, WithdrawFlagData, WithdrawFlagError, WithdrawFlagResponse, WithdrawPairData, WithdrawPairError, WithdrawPairResponse } from '../types.gen';
+import { acknowledgeFlag, acknowledgePair, addPdfStat, archiveHeroes, cancelEdit, checkImport, createMatchups, deck, deckEdit, deckPdf, decks, deckTags, deleteDeck, icons, importDeck, leaveEmpty, matchup, matchupGrid, matchups, moveCopy, movePdfStat, moveRankedCard, type Options, pdfPreview, pdfSettings, pdfStats, pickHero, printView, removePdfStat, renameDeck, resetPdfSettings, resetRow, saveEdit, savePdfSettings, setCardCore, setCardTags, setPlanCopies, setPlanEquipment, setPlanNote, setPlanTurnOrder, setSplitMode, setTurnOrder, shareSwap, status, toggleItem, withdrawFlag, withdrawPair } from '../sdk.gen';
+import type { AcknowledgeFlagData, AcknowledgeFlagError, AcknowledgeFlagResponse, AcknowledgePairData, AcknowledgePairError, AcknowledgePairResponse, AddPdfStatData, AddPdfStatError, AddPdfStatResponse, ArchiveHeroesData, ArchiveHeroesError, ArchiveHeroesResponse, CancelEditData, CancelEditError, CancelEditResponse, CheckImportData, CheckImportError, CheckImportResponse, CreateMatchupsData, CreateMatchupsError, CreateMatchupsResponse, DeckData, DeckEditData, DeckEditError, DeckEditResponse, DeckError, DeckPdfData, DeckPdfError, DeckPdfResponse, DeckResponse, DecksData, DecksError, DecksResponse, DeckTagsData, DeckTagsError, DeckTagsResponse, DeleteDeckData, DeleteDeckError, DeleteDeckResponse, IconsData, IconsResponse, ImportDeckData, ImportDeckError, ImportDeckResponse, LeaveEmptyData, LeaveEmptyError, LeaveEmptyResponse, MatchupData, MatchupError, MatchupGridData, MatchupGridError, MatchupGridResponse, MatchupResponse, MatchupsData, MatchupsError, MatchupsResponse, MoveCopyData, MoveCopyError, MoveCopyResponse, MovePdfStatData, MovePdfStatError, MovePdfStatResponse, MoveRankedCardData, MoveRankedCardError, MoveRankedCardResponse, PdfPreviewData, PdfPreviewError, PdfPreviewResponse, PdfSettingsData, PdfSettingsError, PdfSettingsResponse, PdfStatsData, PdfStatsError, PdfStatsResponse, PickHeroData, PickHeroError, PickHeroResponse, PrintViewData, PrintViewError, PrintViewResponse, RemovePdfStatData, RemovePdfStatError, RemovePdfStatResponse, RenameDeckData, RenameDeckError, RenameDeckResponse, ResetPdfSettingsData, ResetPdfSettingsError, ResetPdfSettingsResponse, ResetRowData, ResetRowError, ResetRowResponse, SaveEditData, SaveEditError, SaveEditResponse, SavePdfSettingsData, SavePdfSettingsError, SavePdfSettingsResponse, SetCardCoreData, SetCardCoreError, SetCardCoreResponse, SetCardTagsData, SetCardTagsError, SetCardTagsResponse, SetPlanCopiesData, SetPlanCopiesError, SetPlanCopiesResponse, SetPlanEquipmentData, SetPlanEquipmentError, SetPlanEquipmentResponse, SetPlanNoteData, SetPlanNoteError, SetPlanNoteResponse, SetPlanTurnOrderData, SetPlanTurnOrderError, SetPlanTurnOrderResponse, SetSplitModeData, SetSplitModeError, SetSplitModeResponse, SetTurnOrderData, SetTurnOrderError, SetTurnOrderResponse, ShareSwapData, ShareSwapError, ShareSwapResponse, StatusData, StatusResponse, ToggleItemData, ToggleItemError, ToggleItemResponse, WithdrawFlagData, WithdrawFlagError, WithdrawFlagResponse, WithdrawPairData, WithdrawPairError, WithdrawPairResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -742,6 +742,180 @@ export const shareSwapMutation = (options?: Partial<Options<ShareSwapData>>): Us
     const mutationOptions: UseMutationOptions<ShareSwapResponse, ShareSwapError, Options<ShareSwapData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await shareSwap({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Reset Pdf Settings
+ *
+ * Forget the saved print settings; return the defaults.
+ */
+export const resetPdfSettingsMutation = (options?: Partial<Options<ResetPdfSettingsData>>): UseMutationOptions<ResetPdfSettingsResponse, ResetPdfSettingsError, Options<ResetPdfSettingsData>> => {
+    const mutationOptions: UseMutationOptions<ResetPdfSettingsResponse, ResetPdfSettingsError, Options<ResetPdfSettingsData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await resetPdfSettings({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const pdfSettingsQueryKey = (options?: Options<PdfSettingsData>) => createQueryKey('pdfSettings', options);
+
+/**
+ * Pdf Settings
+ *
+ * Return the saved print settings (the defaults until some are saved).
+ */
+export const pdfSettingsOptions = (options?: Options<PdfSettingsData>) => queryOptions<PdfSettingsResponse, PdfSettingsError, PdfSettingsResponse, ReturnType<typeof pdfSettingsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await pdfSettings({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: pdfSettingsQueryKey(options)
+});
+
+/**
+ * Save Pdf Settings
+ *
+ * Save the print settings; the answer is what was saved.
+ */
+export const savePdfSettingsMutation = (options?: Partial<Options<SavePdfSettingsData>>): UseMutationOptions<SavePdfSettingsResponse, SavePdfSettingsError, Options<SavePdfSettingsData>> => {
+    const mutationOptions: UseMutationOptions<SavePdfSettingsResponse, SavePdfSettingsError, Options<SavePdfSettingsData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await savePdfSettings({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const printViewQueryKey = (options: Options<PrintViewData>) => createQueryKey('printView', options);
+
+/**
+ * Print View
+ *
+ * Return what prints (counts and any reason it can't) and whether PDFs can be made.
+ */
+export const printViewOptions = (options: Options<PrintViewData>) => queryOptions<PrintViewResponse, PrintViewError, PrintViewResponse, ReturnType<typeof printViewQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await printView({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: printViewQueryKey(options)
+});
+
+/**
+ * Pdf Preview
+ *
+ * Return the PDF made with the settings in the body; nothing is saved.
+ */
+export const pdfPreviewMutation = (options?: Partial<Options<PdfPreviewData>>): UseMutationOptions<PdfPreviewResponse, PdfPreviewError, Options<PdfPreviewData>> => {
+    const mutationOptions: UseMutationOptions<PdfPreviewResponse, PdfPreviewError, Options<PdfPreviewData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await pdfPreview({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Remove Pdf Stat
+ *
+ * Take a tag off the statistic list.
+ */
+export const removePdfStatMutation = (options?: Partial<Options<RemovePdfStatData>>): UseMutationOptions<RemovePdfStatResponse, RemovePdfStatError, Options<RemovePdfStatData>> => {
+    const mutationOptions: UseMutationOptions<RemovePdfStatResponse, RemovePdfStatError, Options<RemovePdfStatData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await removePdfStat({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const pdfStatsQueryKey = (options: Options<PdfStatsData>) => createQueryKey('pdfStats', options);
+
+/**
+ * Pdf Stats
+ *
+ * Return the deck's statistic tags, in print order, and those that can be added.
+ */
+export const pdfStatsOptions = (options: Options<PdfStatsData>) => queryOptions<PdfStatsResponse, PdfStatsError, PdfStatsResponse, ReturnType<typeof pdfStatsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await pdfStats({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: pdfStatsQueryKey(options)
+});
+
+/**
+ * Add Pdf Stat
+ *
+ * Add a tag at the bottom of the statistic list.
+ */
+export const addPdfStatMutation = (options?: Partial<Options<AddPdfStatData>>): UseMutationOptions<AddPdfStatResponse, AddPdfStatError, Options<AddPdfStatData>> => {
+    const mutationOptions: UseMutationOptions<AddPdfStatResponse, AddPdfStatError, Options<AddPdfStatData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await addPdfStat({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Move Pdf Stat
+ *
+ * Move a tag to a place in the statistic list.
+ */
+export const movePdfStatMutation = (options?: Partial<Options<MovePdfStatData>>): UseMutationOptions<MovePdfStatResponse, MovePdfStatError, Options<MovePdfStatData>> => {
+    const mutationOptions: UseMutationOptions<MovePdfStatResponse, MovePdfStatError, Options<MovePdfStatData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await movePdfStat({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

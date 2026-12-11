@@ -126,10 +126,7 @@ def test_export_button_disabled_without_matchups(
 def test_export_page_shows_count(clean_app: None, clean_db: CardDatabase) -> None:
     app = open_export(export_deck(clean_db))
     captions = [c.value for c in app.main.caption]
-    assert (
-        "2 matchups print (1 Needs attention). Not started heroes are left out."
-        in captions
-    )
+    assert "2 matchups print (1 Needs attention)." in captions
     assert app.radio(key="pdf_page_size").options == ["Letter", "A4"]
     assert app.toggle(key="pdf_footer").value is True
     assert [e.label for e in app.main.expander] == ["Layout"]

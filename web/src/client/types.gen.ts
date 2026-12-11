@@ -1290,6 +1290,13 @@ export type NoteIn = {
 };
 
 /**
+ * PageSize
+ *
+ * The paper size of the PDF.
+ */
+export type PageSize = 'letter' | 'a4';
+
+/**
  * PairIn
  *
  * The two rules of a stacking flag; ``plan`` is the page to answer with.
@@ -1304,6 +1311,47 @@ export type PairIn = {
      * Second
      */
     second: string;
+};
+
+/**
+ * PdfPitch
+ *
+ * How the PDF shows a card's pitch (a print setting, default TEXT).
+ */
+export type PdfPitch = 'text' | 'dots' | 'number';
+
+/**
+ * PdfSettingsModel
+ *
+ * The print settings, as saved and as sent for a preview.
+ */
+export type PdfSettingsModel = {
+    /**
+     * Font Pt
+     */
+    font_pt: number;
+    /**
+     * Columns
+     */
+    columns: number;
+    /**
+     * Margin Mm
+     */
+    margin_mm: number;
+    page_size: PageSize;
+    /**
+     * Fields
+     */
+    fields: Array<SheetField>;
+    pitch: PdfPitch;
+    /**
+     * Needs Attention
+     */
+    needs_attention: boolean;
+    /**
+     * Footer
+     */
+    footer: boolean;
 };
 
 /**
@@ -1386,6 +1434,38 @@ export type PlanOut = {
 export type PlanTurnOrderIn = {
     plan: PlanIn;
     order: TurnOrder | null;
+};
+
+/**
+ * PrintViewOut
+ *
+ * What the Print screen knows of the deck, before any preview.
+ */
+export type PrintViewOut = {
+    /**
+     * Deck Name
+     */
+    deck_name: string;
+    /**
+     * Matchups
+     */
+    matchups: number;
+    /**
+     * Needs Attention
+     */
+    needs_attention: number;
+    /**
+     * Archived
+     */
+    archived: number;
+    /**
+     * Message
+     */
+    message: string | null;
+    /**
+     * Unavailable
+     */
+    unavailable: string | null;
 };
 
 /**
@@ -1642,6 +1722,13 @@ export type SharedSwapOut = {
 };
 
 /**
+ * SheetField
+ *
+ * A part of a matchup block that can be left out (the hero always prints).
+ */
+export type SheetField = 'turn_order' | 'deck_size' | 'cards' | 'equipment' | 'note';
+
+/**
  * SlotRowOut
  *
  * One slot row of the default loadout (``SlotRow``).
@@ -1701,6 +1788,98 @@ export type SplitRowOut = {
      * Differs
      */
     differs: boolean;
+};
+
+/**
+ * StatMoveIn
+ *
+ * A statistic tag and its new place in the list.
+ */
+export type StatMoveIn = {
+    /**
+     * Tag
+     */
+    tag: string;
+    /**
+     * Index
+     */
+    index: number;
+};
+
+/**
+ * StatOptionOut
+ *
+ * One tag that can be added.
+ */
+export type StatOptionOut = {
+    /**
+     * Tag
+     */
+    tag: string;
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
+ * StatRowOut
+ *
+ * One picked statistic tag.
+ */
+export type StatRowOut = {
+    /**
+     * Tag
+     */
+    tag: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Chip
+     */
+    chip: string;
+    /**
+     * Total
+     */
+    total: boolean;
+    /**
+     * Vanished
+     */
+    vanished: boolean;
+    /**
+     * Captions
+     */
+    captions: Array<string>;
+};
+
+/**
+ * StatTagIn
+ *
+ * A statistic tag to add.
+ */
+export type StatTagIn = {
+    /**
+     * Tag
+     */
+    tag: string;
+};
+
+/**
+ * StatsOut
+ *
+ * The picked statistic tags, in print order, and the tags that can be added.
+ */
+export type StatsOut = {
+    /**
+     * Rows
+     */
+    rows: Array<StatRowOut>;
+    /**
+     * Options
+     */
+    options: Array<StatOptionOut>;
 };
 
 /**
@@ -3352,3 +3531,371 @@ export type ShareSwapResponses = {
 };
 
 export type ShareSwapResponse = ShareSwapResponses[keyof ShareSwapResponses];
+
+export type ResetPdfSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/pdf-settings';
+};
+
+export type ResetPdfSettingsErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type ResetPdfSettingsError = ResetPdfSettingsErrors[keyof ResetPdfSettingsErrors];
+
+export type ResetPdfSettingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PdfSettingsModel;
+};
+
+export type ResetPdfSettingsResponse = ResetPdfSettingsResponses[keyof ResetPdfSettingsResponses];
+
+export type PdfSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/pdf-settings';
+};
+
+export type PdfSettingsErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type PdfSettingsError = PdfSettingsErrors[keyof PdfSettingsErrors];
+
+export type PdfSettingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PdfSettingsModel;
+};
+
+export type PdfSettingsResponse = PdfSettingsResponses[keyof PdfSettingsResponses];
+
+export type SavePdfSettingsData = {
+    body: PdfSettingsModel;
+    path?: never;
+    query?: never;
+    url: '/api/pdf-settings';
+};
+
+export type SavePdfSettingsErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SavePdfSettingsError = SavePdfSettingsErrors[keyof SavePdfSettingsErrors];
+
+export type SavePdfSettingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PdfSettingsModel;
+};
+
+export type SavePdfSettingsResponse = SavePdfSettingsResponses[keyof SavePdfSettingsResponses];
+
+export type PrintViewData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/print';
+};
+
+export type PrintViewErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type PrintViewError = PrintViewErrors[keyof PrintViewErrors];
+
+export type PrintViewResponses = {
+    /**
+     * Successful Response
+     */
+    200: PrintViewOut;
+};
+
+export type PrintViewResponse = PrintViewResponses[keyof PrintViewResponses];
+
+export type PdfPreviewData = {
+    body: PdfSettingsModel;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/pdf-preview';
+};
+
+export type PdfPreviewErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type PdfPreviewError = PdfPreviewErrors[keyof PdfPreviewErrors];
+
+export type PdfPreviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type PdfPreviewResponse = PdfPreviewResponses[keyof PdfPreviewResponses];
+
+export type RemovePdfStatData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query: {
+        /**
+         * Tag
+         */
+        tag: string;
+    };
+    url: '/api/decks/{deck_id}/pdf-stats';
+};
+
+export type RemovePdfStatErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type RemovePdfStatError = RemovePdfStatErrors[keyof RemovePdfStatErrors];
+
+export type RemovePdfStatResponses = {
+    /**
+     * Successful Response
+     */
+    200: StatsOut;
+};
+
+export type RemovePdfStatResponse = RemovePdfStatResponses[keyof RemovePdfStatResponses];
+
+export type PdfStatsData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/pdf-stats';
+};
+
+export type PdfStatsErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type PdfStatsError = PdfStatsErrors[keyof PdfStatsErrors];
+
+export type PdfStatsResponses = {
+    /**
+     * Successful Response
+     */
+    200: StatsOut;
+};
+
+export type PdfStatsResponse = PdfStatsResponses[keyof PdfStatsResponses];
+
+export type AddPdfStatData = {
+    body: StatTagIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/pdf-stats';
+};
+
+export type AddPdfStatErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type AddPdfStatError = AddPdfStatErrors[keyof AddPdfStatErrors];
+
+export type AddPdfStatResponses = {
+    /**
+     * Successful Response
+     */
+    200: StatsOut;
+};
+
+export type AddPdfStatResponse = AddPdfStatResponses[keyof AddPdfStatResponses];
+
+export type MovePdfStatData = {
+    body: StatMoveIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/pdf-stats/order';
+};
+
+export type MovePdfStatErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type MovePdfStatError = MovePdfStatErrors[keyof MovePdfStatErrors];
+
+export type MovePdfStatResponses = {
+    /**
+     * Successful Response
+     */
+    200: StatsOut;
+};
+
+export type MovePdfStatResponse = MovePdfStatResponses[keyof MovePdfStatResponses];

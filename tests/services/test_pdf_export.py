@@ -114,7 +114,7 @@ def test_export_view_counts_printed_matchups(
     assert services.export_view(clean_deck) == export_views.ExportView("Gravy", 2, 1)
 
 
-def test_export_view_leaves_out_archived(
+def test_counts_archived(
     monkeypatch: pytest.MonkeyPatch,
     clean_library: services.core.Library,
     clean_deck: int,
@@ -128,6 +128,7 @@ def test_export_view_leaves_out_archived(
     view = services.export_view(clean_deck)
     assert view is not None
     assert view.matchups == 1
+    assert view.archived == 1
 
 
 def test_export_view_no_matchups(

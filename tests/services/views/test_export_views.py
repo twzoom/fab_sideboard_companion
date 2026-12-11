@@ -9,7 +9,6 @@ from fab_sideboard_companion.pdf.settings import PdfSettings, SheetField
 from fab_sideboard_companion.services.views import export_views
 
 DEFAULTS = PdfSettings.defaults()
-LEFT_OUT = "Not started heroes are left out."
 
 
 def test_file_name_replaces_forbidden_characters() -> None:
@@ -24,17 +23,19 @@ def test_file_name_empty_falls_back(deck_name: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("matchups", "attention", "text"),
+    ("matchups", "attention", "archived", "text"),
     [
-        (0, 0, "No matchups to print yet. Create one on the Matchups tab."),
-        (1, 0, f"1 matchup prints. {LEFT_OUT}"),
-        (1, 1, f"1 matchup prints (1 Needs attention). {LEFT_OUT}"),
-        (4, 0, f"4 matchups print. {LEFT_OUT}"),
-        (4, 1, f"4 matchups print (1 Needs attention). {LEFT_OUT}"),
+        (0, 0, 0, "No matchups to print yet. Create one on the Matchups tab."),
+        (1, 0, 0, "1 matchup prints."),
+        (1, 1, 0, "1 matchup prints (1 Needs attention)."),
+        (4, 0, 2, "4 matchups print, 2 archived."),
+        (4, 1, 1, "4 matchups print (1 Needs attention), 1 archived."),
     ],
 )
-def test_count_text_variants(matchups: int, attention: int, text: str) -> None:
-    view = export_views.ExportView("Dori", matchups, attention)
+def test_count_text_variants(
+    matchups: int, attention: int, archived: int, text: str
+) -> None:
+    view = export_views.ExportView("Dori", matchups, attention, archived=archived)
     assert export_views.count_text(view) == text
 
 

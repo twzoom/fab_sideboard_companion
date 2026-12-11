@@ -72,7 +72,7 @@ def test_workflow_toml_keeps_the_values_the_project_relies_on() -> None:
 
     # The app of the agent checks never opens the user's database or a copy.
     app = config["visible"]["app"]
-    assert app[-2:] == ["--", "--test-db"]
+    assert app[-1] == "--test-db"
     assert "--review-db" not in app
     # The review app (the owner's) differs from it only in that flag.
     review_app = config["visible"].get("review_app")
@@ -83,6 +83,13 @@ def test_workflow_toml_keeps_the_values_the_project_relies_on() -> None:
     assert config["check"]["tests"][f"{PACKAGE}/domain/icon_art/"] == [
         "tests/ui/test_icons.py"
     ]
+    # `pr-flow test` and `py-check` run the web app's checks too.
+    (web,) = config["check"]["commands"]
+    assert web == {
+        "name": "web",
+        "paths": ["web/"],
+        "command": ["npm", "--prefix", "web", "run", "check"],
+    }
     assert any(
         "scripts/copy_card_data.py" in command
         for command in config["worktree"]["setup"]

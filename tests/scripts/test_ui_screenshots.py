@@ -6,6 +6,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
 import pytest
@@ -214,6 +215,7 @@ class FakeDriver:
         self.fail = fail
         self.leave_after = leave_after
         self.url = "about:blank"
+        self.status: dict[str, Any] | None = None
         self.calls: list[tuple[Any, ...]] = []
 
     def _record(self, name: str, *args: object) -> None:
@@ -266,6 +268,10 @@ class FakeDriver:
     def visible_alert_text(self) -> str:
         """Show no alert."""
         return ""
+
+    def web_status(self) -> dict[str, Any] | None:
+        """Be the app ``status`` says: Streamlit's without one."""
+        return self.status
 
     def current_url(self) -> str:
         """Return where the driver is."""
@@ -457,6 +463,9 @@ def test_url_refuses_other_hosts() -> None:
 
 def test_banner_text_matches_app() -> None:
     assert ui_screenshots.TEST_DB_BANNER == TEST_DB_BANNER
+    web = SCRIPT.parents[1] / "web" / "src" / "frame" / "DatabaseBanner.tsx"
+    assert f'"{TEST_DB_BANNER}"' in web.read_text(encoding="utf-8")
+    assert f'"{COPY_DB_BANNER}"' in web.read_text(encoding="utf-8")
 
 
 def test_the_copy_banner_is_refused_and_the_fallback_banner_accepted() -> None:
@@ -1496,6 +1505,61 @@ def test_import_fixture_fails_outside_import_box(
     assert driver.actions() == []
 
 
+@pytest.fixture
+def web_imports(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """Record the runs of ``import_fixture.py``; a fixture ``deck1.pdf`` fails."""
+    calls: list[list[str]] = []
+
+    def fake(command: list[str], **_kwargs: object) -> SimpleNamespace:
+        calls.append(command)
+        failed = any(word.endswith("deck1.pdf") for word in command)
+        return SimpleNamespace(returncode=int(failed), stderr="it\ndid not work")
+
+    monkeypatch.setattr(ui_screenshots.subprocess, "run", fake)
+    return calls
+
+
+def test_import_fixture_goes_behind_the_web_app(
+    import_fixtures: Path, tmp_path: Path, web_imports: list[list[str]]
+) -> None:
+    driver = FakeDriver()
+    driver.status = {"database": "test", "path": "test.db"}
+    run(driver, tmp_path, {**IMPORT, "format": "CC"})
+    (command,) = web_imports
+    assert command[1].endswith("import_fixture.py")
+    assert command[2:] == [
+        *("--db", "test.db"),
+        *("--text", str(import_fixtures / "deck1.txt")),
+        *("--format", "CC"),
+    ]
+    # The app then shows the new deck, and is still checked for its banner.
+    assert [call[0] for call in driver.calls].count("banner") == 2
+
+
+def test_import_fixture_shows_why_the_import_failed(
+    import_fixtures: Path, tmp_path: Path, web_imports: list[list[str]]
+) -> None:
+    driver = FakeDriver()
+    driver.status = {"database": "test", "path": "test.db"}
+    with pytest.raises(ui_screenshots.RunError) as error:
+        run(driver, tmp_path, {**IMPORT, "pdf": "deck1.pdf"})
+    assert str(error.value) == "step 1 (import_fixture): it did not work"
+
+
+@pytest.mark.parametrize("database", ["library", "copy"])
+def test_import_fixture_refuses_another_database(
+    import_fixtures: Path,
+    tmp_path: Path,
+    web_imports: list[list[str]],
+    database: str,
+) -> None:
+    driver = FakeDriver()
+    driver.status = {"database": database, "path": "library.db"}
+    with pytest.raises(ui_screenshots.RunError, match="not an app on a test database"):
+        run(driver, tmp_path, IMPORT)
+    assert web_imports == []
+
+
 def test_import_fixture_needs_a_fixture() -> None:
     message = refusal({"do": "import_fixture"})
     assert message.startswith("step 1 (import_fixture):")
@@ -1523,7 +1587,7 @@ def test_docs_example_parses() -> None:
     for name in steps[0].fixtures():
         ui_screenshots.fixture_path(SCRIPT.parents[1], name)
     assert steps[-1].do == "screenshot"
-    assert steps[-1].targets() == [target("text", "Match deck statistics")]
+    assert steps[-1].targets() == []
 
 
 @pytest.fixture

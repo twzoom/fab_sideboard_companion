@@ -211,7 +211,7 @@ stacking only) and `matchup_status(...)` gives `MatchupStatus.READY` (no open fl
 ## Running the app
 
 ```sh
-just run
+just run         # the Streamlit app
 just run-test-db   # try it on a throwaway database (`streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db`)
 ```
 
@@ -243,10 +243,24 @@ database session each, re-exported by the package) and, in `services/views/`, th
 plain text, without Streamlit. The Streamlit screens add their own markup (escaping, bold, badges). A running app
 only reloads edits under `ui/`: restart it after changing `services/`.
 
+### Running the new web app
+
+```sh
+just run-web            # builds, then http://127.0.0.1:8000; add --test-db or --review-db, --port N
+just dev-web --test-db  # http://127.0.0.1:5173, reloading on every edit
+```
+
+The React app in `web/` (TypeScript, Vite, Mantine, TanStack Query and Router) replaces the Streamlit app step by step;
+both run side by side on the same database. It needs Node.js 22 or newer; the recipes (`scripts/web.py`) install its
+packages when the lockfile changed. `just build-web` builds it into `web/dist`, which the API serves at every address
+outside `/api`; `just test-web` checks it and `just format-web` formats it. Its API client (`web/src/client`) is
+generated from the API's OpenAPI document (`web/openapi.json`): after a change to the API run `just web-client` and
+commit both.
+
 ### Running the API
 
 ```sh
-just run-api            # http://127.0.0.1:8000; add --test-db or --review-db, --port N
+just run-api            # the API alone, as last built
 ```
 
 The web app's HTTP API (`src/fab_sideboard_companion/api/`: FastAPI routes and schemas over `services`) takes

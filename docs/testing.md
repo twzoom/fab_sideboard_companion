@@ -11,6 +11,10 @@ It runs in parallel with pytest-xdist; `pr-flow test` runs it the same way (the 
 serially on a 2-core runner, with timeouts on the job (20 minutes) and the test step (15).
 The commit hook runs no tests.
 
+The web app's checks (`[[check.commands]]` of `workflow.toml`; `just test-web`): Biome, the type check, Vitest, and
+that `web/src/client` is what `web/openapi.json` generates. They run in `py-check` when `web/` changed, in the full
+suite and in CI. `tests/api/test_web_client.py` compares `web/openapi.json` with the API.
+
 ## Layers
 
 Each stage runs tests once; ruff has one job per layer:
@@ -18,7 +22,7 @@ Each stage runs tests once; ruff has one job per layer:
 - **Edit hook:** fixes and formats the edited file, reports the errors. No tests.
 - **`py-check`:** F401, F821 and F841 only (the rules the edit hook skips), plus the changed files' tests.
 - **Commit (prek):** ruff on the staged files, pyrefly, typos: the gate for every commit. No tests.
-- **Before the push:** `py-check --full` (all of ruff, the full suite), once per issue.
+- **Before the push:** `py-check --full` (all of ruff, the full suite, the web checks), once per issue.
 - **CI:** once per PR, the clean-room gate; not on `main`, where `pr-flow sweep` reports the PR runs instead.
 
 ## Check command

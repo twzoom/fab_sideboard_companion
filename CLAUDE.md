@@ -15,7 +15,8 @@ plugin (public `twzoom/claude-mods`: issues and changes to them go there).
 ## Rules
 
 - **Python changes:** while coding run `py-check`; once per issue, before the push, the full suite with card data
-  (`docs/testing.md`). Never `--no-verify`; no `# noqa` or `# pyrefly: ignore` unless the owner prescribes it. New
+  (`docs/testing.md`). **Web changes** (`web/`): `py-check` runs their checks too; after an API change run
+  `just web-client`. Never `--no-verify`; no `# noqa` or `# pyrefly: ignore` unless the owner prescribes it. New
   behavior gets tests, bug fixes regression tests. Keep docs and `CLAUDE.md` under 75 lines
   (except `docs/README.md`, `docs/spec.md`, `docs/card_data.md` and `docs/fabrary.md`).
 - **uv only:** the plugin's `enforce_uv` hook blocks any shell segment starting with pip, python, pytest, ruff, pyrefly
@@ -23,8 +24,9 @@ plugin (public `twzoom/claude-mods`: issues and changes to them go there).
   `ruff_after_edit` hook neither fixes nor reports F401, F821 and F841; `py-check` and prek still fail on them. Its
   `guard_worktree_cd` hook blocks `cd` into a worktree in the main session.
 - **Layers:** library (domain, cards, formats, engine, importers) -> store, changes, pdf -> `services` (the services
-  and their view models, plain text, no Streamlit) -> the Streamlit UI and the `api` (FastAPI, routes and schemas
-  only); never the other way round, and neither UI imports the other (`test_layering.py`).
+  and their view models, plain text, no Streamlit) -> the Streamlit UI (frozen) and the `api` (FastAPI, routes and
+  schemas only, and the built app); never the other way round, and neither UI imports the other
+  (`test_layering.py`). `web/` (React, Mantine) reaches the app only through its generated API client.
   A UI calls the library's actions and reads its data only through `services`; library types, constants and
   errors may be imported directly. The PDF renderer only reads resolved matchups.
 - **Storage:** schema changes only via Alembic migrations (`store/migrations/`). Store intent, compute results: rules

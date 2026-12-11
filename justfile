@@ -18,15 +18,39 @@ setup: sync fetch-cards
 sync:
     uv sync --all-extras
 
-# Run the app on your deck library.
+# Run the Streamlit app on your deck library.
 run:
     uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py
 
-# Run the app on a throwaway test database.
+# Run the Streamlit app on a throwaway test database.
 run-test-db:
     uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db
 
-# Run the API on this machine (--test-db, --review-db, --port N).
+# Run the new web app on your deck library (--test-db, --review-db, --port N); needs Node.
+run-web *args:
+    uv run --extra api python scripts/web.py run {{ args }}
+
+# Develop the web app: API and Vite, reloading on every edit (--test-db).
+dev-web *args:
+    uv run --extra api python scripts/web.py dev {{ args }}
+
+# Build the web app into web/dist.
+build-web:
+    uv run python scripts/web.py build
+
+# Check the web app: Biome, types, Vitest and the API client.
+test-web:
+    uv run python scripts/web.py check
+
+# Fix and format the web app's code.
+format-web:
+    uv run python scripts/web.py format
+
+# Regenerate the web app's API client, after a change to the API.
+web-client:
+    uv run --extra api python scripts/web.py client
+
+# Run the API alone on this machine (--test-db, --review-db, --port N).
 run-api *args:
     uv run --extra api python -m fab_sideboard_companion.api {{ args }}
 

@@ -124,8 +124,14 @@ runtime-evaluated-decorators = [
 "scripts/setup_pango.py" = [
     "S603", # runs the downloaded MSYS2's bash with fixed argument lists
 ]
+"scripts/import_fixture.py" = [
+    "BLE001", # the screenshot script shows any failure as one line
+]
 "scripts/ui_screenshots.py" = [
-    "S603", # runs this Python's Playwright with fixed argument lists
+    "S603", # runs this Python's Playwright and fixture import with fixed argument lists
+]
+"scripts/web.py" = [
+    "S603", # runs npm (resolved with shutil.which) and this Python's API
 ]
 "src/fab_sideboard_companion/services/fetch_runner.py" = [
     "S603", # runs this Python's fetch script with a fixed argument list

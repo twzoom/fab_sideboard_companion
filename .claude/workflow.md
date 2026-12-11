@@ -24,13 +24,14 @@ one commit.
 
 ## Worktree
 
-`pr-flow start` copies the card data into the worktree and runs `uv sync --all-extras` (`[worktree]` of
-`workflow.toml`).
+`pr-flow start` copies the card data into the worktree, installs the web packages and runs `uv sync --all-extras`
+(`[worktree]` of `workflow.toml`).
 
 ## Agent check
 
-Due paths (`[visible] paths` of `workflow.toml`): the package's `services/` (view texts), `ui/` and `pdf/`,
-`.streamlit/`, `domain/icons.py` and `domain/icon_art/`. A change to what is printed is a visible change.
+Due paths (`[visible] paths` of `workflow.toml`): `web/src/`, the package's `services/` (view texts) and `pdf/`,
+`domain/icons.py` and `domain/icon_art/`. The app is the web app; Streamlit is frozen. A change to what is printed is
+a visible change.
 
 - App: the step file (format: `docs/ui_check.md`) fills the app's test database with `import_fixture`, then the
   matchups, rules or tags the screen needs. `pr-flow check` starts the app on a fresh test database. The review app
@@ -39,10 +40,10 @@ Due paths (`[visible] paths` of `workflow.toml`): the package's `services/` (vie
   it and never read what it shows.
 - PDF: `uv --directory <worktree> run --extra pdf python scripts/render_sample_pdfs.py --out <scratchpad dir>`, then
   Read the PDFs. The sample has default settings only: for a change that shows only with other settings (page size,
-  columns, field toggles, needs-attention), start the app by hand on a test database (`uv --directory <worktree>
-  run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db`, never `pr-flow review`), fill it
-  like the App check, export with them and read that PDF; stop the app afterwards. For `checked`, the sha is the
-  worktree HEAD the PDF was rendered at.
+  columns, field toggles, needs-attention), start the Streamlit app (it has the export) by hand on a test database
+  (`uv --directory <worktree> run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db`,
+  never `pr-flow review`), fill it like the App check, export with them and read that PDF; stop the app afterwards. For
+  `checked`, the sha is the worktree HEAD the PDF was rendered at.
 - Browser not installed: relabel the issue (`pr-flow relabel <n>`) and report
   `uv run python scripts/ui_screenshots.py install`; don't download it yourself.
 

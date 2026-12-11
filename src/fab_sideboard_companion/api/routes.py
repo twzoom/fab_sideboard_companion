@@ -1,20 +1,32 @@
-"""The API's routes: the app's status, its icons, the deck list and one deck.
+"""The API's routes: the app's status, its icons, the decks, imports and a deck's pdf.
 
 Plain ``def`` routes: FastAPI runs them in its thread pool. Each route's
 ``operation_id`` is its function's name (the generated client's method name).
 """
 
 from typing import Annotated
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Response
 
 from fab_sideboard_companion import services
-from fab_sideboard_companion.api.errors import ErrorOut, NotReadyError
+from fab_sideboard_companion.api.errors import (
+    ErrorOut,
+    FormatNeededOut,
+    NotReadyError,
+    PdfNotReadyError,
+)
 from fab_sideboard_companion.api.schemas import (
+    BoxOut,
+    CheckIn,
     DeckOut,
     DeckSummaryOut,
     IconsOut,
+    ImportedOut,
+    ImportIn,
     StatusOut,
+    box_out,
+    entry_payload,
 )
 from fab_sideboard_companion.domain import icons
 
@@ -76,4 +88,59 @@ def icon_art() -> IconsOut:
         paths=icons.ICONS,
         fallback=icons.UNKNOWN,
         credit=icons.CREDIT,
+    )
+
+
+@decks_router.post("/imports/check", operation_id="check_import", response_model=BoxOut)
+def check_import(body: CheckIn) -> BoxOut:
+    """Return what the drop box holds after these entries, and what it refused."""
+    return box_out(services.box_state(entry_payload(body.entries)))
+
+
+@decks_router.post(
+    "/imports",
+    operation_id="import_deck",
+    response_model=ImportedOut,
+    responses={409: {"model": FormatNeededOut, "description": "Format needed"}},
+)
+def import_deck(body: ImportIn) -> ImportedOut:
+    """Import the entries as a new deck; the format is asked only when open."""
+    done = services.import_new_deck(entry_payload(body.entries), body.format)
+    return ImportedOut.model_validate(done)
+
+
+@decks_router.delete("/decks/{deck_id}", operation_id="delete_deck", status_code=204)
+def delete_deck(deck_id: Annotated[int, Path(ge=1, le=MAX_ID)]) -> Response:
+    """Delete the deck and everything stored for it."""
+    services.delete_deck(deck_id)
+    return Response(status_code=204)
+
+
+@decks_router.get(
+    "/decks/{deck_id}/pdf",
+    operation_id="deck_pdf",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {
+                "application/pdf": {"schema": {"type": "string", "format": "binary"}}
+            }
+        }
+    },
+)
+def deck_pdf(deck_id: Annotated[int, Path(ge=1, le=MAX_ID)]) -> Response:
+    """Return the deck's matchups as a PDF with the saved settings."""
+    try:
+        made = services.export_pdf(deck_id, services.pdf_settings())
+    except ValueError as error:
+        raise PdfNotReadyError(str(error)) from error
+    ascii_name = made.file_name.encode("ascii", "replace").decode().replace("?", "_")
+    disposition = (
+        f'attachment; filename="{ascii_name}"; '
+        f"filename*=UTF-8''{quote(made.file_name)}"
+    )
+    return Response(
+        made.pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": disposition},
     )

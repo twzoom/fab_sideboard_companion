@@ -26,7 +26,10 @@ def test_openapi_names_every_route(client: TestClient) -> None:
         "/api/status": {"get": "status"},
         "/api/icons": {"get": "icons"},
         "/api/decks": {"get": "decks"},
-        "/api/decks/{deck_id}": {"get": "deck"},
+        "/api/decks/{deck_id}": {"get": "deck", "delete": "delete_deck"},
+        "/api/decks/{deck_id}/pdf": {"get": "deck_pdf"},
+        "/api/imports": {"post": "import_deck"},
+        "/api/imports/check": {"post": "check_import"},
     }
     deck = document["paths"]["/api/decks/{deck_id}"]["get"]["responses"]
     for code in ("404", "422", "500", "503"):

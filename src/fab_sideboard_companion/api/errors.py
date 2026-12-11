@@ -14,6 +14,10 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 
+from fab_sideboard_companion.changes.sync_stage import FormatNeededError, SyncError
+from fab_sideboard_companion.domain.enums import Format
+from fab_sideboard_companion.importers import ImportFailedError
+from fab_sideboard_companion.services import PdfUnavailableError
 from fab_sideboard_companion.services.drafts import DraftNotFoundError
 from fab_sideboard_companion.store.repo import DeckNotFoundError
 
@@ -41,6 +45,18 @@ class ErrorOut(BaseModel):
     error: ErrorBody
 
 
+class FormatNeededBody(ErrorBody):
+    """The format is open: ``options`` are the formats to choose from."""
+
+    options: list[Format]
+
+
+class FormatNeededOut(BaseModel):
+    """The answer that asks for the format of a new deck."""
+
+    error: FormatNeededBody
+
+
 class NotReadyError(Exception):
     """The decks can't be used: a startup problem (``services.startup_problem``)."""
 
@@ -48,6 +64,10 @@ class NotReadyError(Exception):
         """Keep the problem."""
         super().__init__(problem.title)
         self.problem = problem
+
+
+class PdfNotReadyError(Exception):
+    """Nothing prints, or the deck can't be printed now; the message says why."""
 
 
 def error_response(
@@ -72,6 +92,40 @@ async def _not_ready(_request: Request, error: Exception) -> JSONResponse:
     problem = error.problem if isinstance(error, NotReadyError) else None
     code = "not_ready" if problem is None else problem.code.value
     return error_response(status.HTTP_503_SERVICE_UNAVAILABLE, code, str(error))
+
+
+async def _format_needed(_request: Request, error: Exception) -> JSONResponse:
+    options = error.options if isinstance(error, FormatNeededError) else ()
+    body = FormatNeededOut(
+        error=FormatNeededBody(
+            code="format_needed", message=str(error), options=list(options)
+        )
+    )
+    return JSONResponse(body.model_dump(mode="json"), status_code=409)
+
+
+async def _import_failed(_request: Request, error: Exception) -> JSONResponse:
+    """Say what to fix: the reason and the problems, never the export itself."""
+    if isinstance(error, ImportFailedError) and error.problems:
+        problems = [p for p in error.problems if p != error.reason]
+        message = " ".join([error.reason, *problems])
+    else:
+        message = str(error)
+    return error_response(
+        status.HTTP_422_UNPROCESSABLE_CONTENT, "import_failed", message
+    )
+
+
+async def _pdf_not_ready(_request: Request, error: Exception) -> JSONResponse:
+    return error_response(
+        status.HTTP_422_UNPROCESSABLE_CONTENT, "nothing_to_print", str(error)
+    )
+
+
+async def _pdf_unavailable(_request: Request, error: Exception) -> JSONResponse:
+    return error_response(
+        status.HTTP_503_SERVICE_UNAVAILABLE, "pdf_unavailable", str(error)
+    )
 
 
 async def _invalid(_request: Request, error: Exception) -> JSONResponse:
@@ -106,6 +160,11 @@ def add_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(DeckNotFoundError, _not_found("deck_not_found"))
     app.add_exception_handler(DraftNotFoundError, _not_found("draft_not_found"))
     app.add_exception_handler(NotReadyError, _not_ready)
+    app.add_exception_handler(FormatNeededError, _format_needed)
+    app.add_exception_handler(SyncError, _import_failed)
+    app.add_exception_handler(ImportFailedError, _import_failed)
+    app.add_exception_handler(PdfNotReadyError, _pdf_not_ready)
+    app.add_exception_handler(PdfUnavailableError, _pdf_unavailable)
     app.add_exception_handler(RequestValidationError, _invalid)
     app.add_exception_handler(HTTPException, _http)
     app.add_exception_handler(Exception, _internal)

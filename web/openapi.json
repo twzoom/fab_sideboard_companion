@@ -176,11 +176,403 @@
             }
           }
         }
+      },
+      "delete": {
+        "summary": "Delete Deck",
+        "description": "Delete the deck and everything stored for it.",
+        "operationId": "delete_deck",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/imports/check": {
+      "post": {
+        "summary": "Check Import",
+        "description": "Return what the drop box holds after these entries, and what it refused.",
+        "operationId": "check_import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoxOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/imports": {
+      "post": {
+        "summary": "Import Deck",
+        "description": "Import the entries as a new deck; the format is asked only when open.",
+        "operationId": "import_deck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportedOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Format needed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormatNeededOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/pdf": {
+      "get": {
+        "summary": "Deck Pdf",
+        "description": "Return the deck's matchups as a PDF with the saved settings.",
+        "operationId": "deck_pdf",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
   "components": {
     "schemas": {
+      "BoxEntryIn": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "size"
+        ],
+        "title": "BoxEntryIn",
+        "description": "One thing dropped, picked or pasted: a file (``name``, ``data``) or text.\n\n``data`` is the file's bytes in base64; ``text`` the pasted text. Neither is\never shown in a repr or an error: a registration pdf holds personal data."
+      },
+      "BoxItemOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "entry": {
+            "type": "integer",
+            "title": "Entry"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "size",
+          "entry"
+        ],
+        "title": "BoxItemOut",
+        "description": "One thing the box holds, from the entry at index ``entry``."
+      },
+      "BoxOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BoxItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "problems"
+        ],
+        "title": "BoxOut",
+        "description": "What the box holds, and why anything was refused."
+      },
       "CardOut": {
         "properties": {
           "name": {
@@ -198,6 +590,23 @@
         ],
         "title": "CardOut",
         "description": "A card's identity: name and pitch (0 for a pitchless card)."
+      },
+      "CheckIn": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/BoxEntryIn"
+            },
+            "type": "array",
+            "title": "Entries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "title": "CheckIn",
+        "description": "The entries a drop box holds so far, oldest first."
       },
       "DeckOut": {
         "properties": {
@@ -445,6 +854,46 @@
         "title": "Format",
         "description": "A constructed format a deck is built for (one per deck)."
       },
+      "FormatNeededBody": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/Format"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "options"
+        ],
+        "title": "FormatNeededBody",
+        "description": "The format is open: ``options`` are the formats to choose from."
+      },
+      "FormatNeededOut": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/FormatNeededBody"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "FormatNeededOut",
+        "description": "The answer that asks for the format of a new deck."
+      },
       "IconsOut": {
         "properties": {
           "view_box": {
@@ -477,6 +926,91 @@
         "title": "IconsOut",
         "description": "The equipment and weapon icons (``domain/icons.py``): one filled path each."
       },
+      "ImportIn": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/BoxEntryIn"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Format"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "title": "ImportIn",
+        "description": "An import of the box's entries as a new deck; ``format`` answers a ``format_needed``."
+      },
+      "ImportedOut": {
+        "properties": {
+          "deck_id": {
+            "type": "integer",
+            "title": "Deck Id"
+          },
+          "deck_name": {
+            "type": "string",
+            "title": "Deck Name"
+          },
+          "matchups": {
+            "$ref": "#/components/schemas/MatchupState"
+          },
+          "matchups_created": {
+            "type": "integer",
+            "title": "Matchups Created"
+          },
+          "unclear_names": {
+            "type": "integer",
+            "title": "Unclear Names"
+          },
+          "unsided_cards": {
+            "type": "integer",
+            "title": "Unsided Cards"
+          },
+          "unsided_copies": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unsided Copies"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deck_id",
+          "deck_name",
+          "matchups",
+          "matchups_created",
+          "unclear_names",
+          "unsided_cards",
+          "unsided_copies",
+          "warnings"
+        ],
+        "title": "ImportedOut",
+        "description": "What importing a new deck did (``NewDeckImport``)."
+      },
       "LoadoutPick": {
         "type": "string",
         "enum": [
@@ -485,6 +1019,16 @@
         ],
         "title": "LoadoutPick",
         "description": "Why the main equipment, overflowing the slots, still needs a default pick."
+      },
+      "MatchupState": {
+        "type": "string",
+        "enum": [
+          "none_in_export",
+          "waiting",
+          "imported"
+        ],
+        "title": "MatchupState",
+        "description": "What happened to the export's matchups."
       },
       "MetricOut": {
         "properties": {

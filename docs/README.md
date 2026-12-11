@@ -288,6 +288,12 @@ withdraw-pair|hero`. `POST .../matchups` creates matchups for heroes (keeping th
 `POST .../matchups/archive` archives suggested heroes (a 409 `not_suggested` when the list was stale). A missing plan is a
 404, a refused edit a 422 with its reason, a deck whose list can't be read a 409 `deck_unreadable`.
 
+The grid's routes: `GET .../matchups/grid` lists the hero plans (not archived, no class or tag matchups) against the
+deck's cards, with the shared swaps and the classes, talents and tags of those heroes as groups.
+`POST .../shared-swaps` uses one card's swap in chosen plans, or (`again`) shares a shared swap again with a new count in
+the plans it is on in; both answer with the fresh grid, and a swap that can't be shared is a 422 with its reason.
+The editor's lines carry `shared`, the id of the shared swap the plan reads for the card.
+
 ## Credits
 
 The equipment and weapon icons come from [game-icons.net](https://game-icons.net) under

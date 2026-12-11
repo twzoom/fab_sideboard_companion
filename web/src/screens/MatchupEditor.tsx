@@ -24,7 +24,10 @@ import type {
 import { Face } from "../frame/Banner";
 import { PITCH_COLORS } from "../frame/PitchBar";
 import classes from "./Matchups.module.css";
+import { ShareDialog } from "./ShareDialog";
+import { type Answer, SharedChoice } from "./SharedChoice";
 import { cardId, planRef, usePlanEdits } from "./usePlanEdits";
+import { useShare } from "./useShare";
 
 /** The main deck rows shown before "Show all": the changed ones, then a few more. */
 const MAIN_ROWS = 8;
@@ -110,7 +113,7 @@ export function MatchupEditor({
       {page.flags !== null && <Flags page={page} edits={edits} disabled={readOnly} />}
       <Notes page={page} edits={edits} disabled={readOnly} />
       {page.editor !== null && page.result !== null && (
-        <Cards page={page} edits={edits} disabled={readOnly} />
+        <Cards deckId={deckId} page={page} edits={edits} disabled={readOnly} />
       )}
     </div>
   );
@@ -305,7 +308,17 @@ function Notes({ page, edits, disabled }: { page: MatchupOut; edits: Edits; disa
   );
 }
 
-function Cards({ page, edits, disabled }: { page: MatchupOut; edits: Edits; disabled: boolean }) {
+function Cards({
+  deckId,
+  page,
+  edits,
+  disabled,
+}: {
+  deckId: number;
+  page: MatchupOut;
+  edits: Edits;
+  disabled: boolean;
+}) {
   const [all, setAll] = useState(false);
   const editor = page.editor;
   if (editor === null) return null;
@@ -321,7 +334,13 @@ function Cards({ page, edits, disabled }: { page: MatchupOut; edits: Edits; disa
             Bring in from the sideboard
           </Title>
           {editor.sideboard.map((line) => (
-            <CardRow key={cardId(line.key)} line={line} edits={edits} disabled={disabled} />
+            <CardRow
+              key={cardId(line.key)}
+              deckId={deckId}
+              line={line}
+              edits={edits}
+              disabled={disabled}
+            />
           ))}
         </section>
       )}
@@ -330,7 +349,13 @@ function Cards({ page, edits, disabled }: { page: MatchupOut; edits: Edits; disa
           Main deck
         </Title>
         {shownRows.map((line) => (
-          <CardRow key={cardId(line.key)} line={line} edits={edits} disabled={disabled} />
+          <CardRow
+            key={cardId(line.key)}
+            deckId={deckId}
+            line={line}
+            edits={edits}
+            disabled={disabled}
+          />
         ))}
         {hidden > 0 && (
           <div className={classes.row}>
@@ -383,29 +408,63 @@ function changed(lines: EditorLineOut[]): number {
 }
 
 function CardRow({
+  deckId,
   line,
   edits,
   disabled,
 }: {
+  deckId: number;
   line: EditorLineOut;
   edits: Edits;
   disabled: boolean;
 }) {
+  const share = useShare(deckId);
+  const [asked, setAsked] = useState<number | null>(null);
+  // What was answered stays until the plan is left: the editor is opened again per plan.
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [sharing, setSharing] = useState(false);
   const count = edits.counts[cardId(line.key)] ?? line.now;
   const delta = count - line.start;
   const color = PITCH_COLORS[line.key.pitch]?.color;
+  const isShared = line.shared !== "";
+
+  function apply(next: number, how: Answer | null) {
+    if (how === "everywhere" && next !== line.start) {
+      share
+        .mutateAsync({ card: line.key, swap: line.shared, change: next - line.start })
+        .catch(edits.report);
+    } else {
+      edits.setCopies(line.key, next);
+    }
+  }
+
+  function change(next: number) {
+    if (isShared && answer === null) setAsked(next);
+    else apply(next, answer);
+  }
+
   return (
     <div className={classes.row}>
       <span className={classes.name}>
         <i className={classes.dot} style={{ background: color }} aria-hidden />
         {line.key.name}
+        {isShared && (
+          <Text span size="xs" c="dimmed" ml={6} title="Other matchups use this swap too">
+            shared
+          </Text>
+        )}
       </span>
+      {delta !== 0 && (
+        <Button size="compact-xs" variant="subtle" onClick={() => setSharing(true)}>
+          Use in more matchups
+        </Button>
+      )}
       <ActionIcon
         variant="default"
         size="sm"
         aria-label={`Remove one ${line.key.name}`}
         disabled={disabled || count <= line.min_now}
-        onClick={() => edits.setCopies(line.key, count - 1)}
+        onClick={() => change(count - 1)}
       >
         −
       </ActionIcon>
@@ -421,10 +480,31 @@ function CardRow({
         size="sm"
         aria-label={`Add one ${line.key.name}`}
         disabled={disabled || count >= line.main + line.side}
-        onClick={() => edits.setCopies(line.key, count + 1)}
+        onClick={() => change(count + 1)}
       >
         +
       </ActionIcon>
+      {asked !== null && (
+        <SharedChoice
+          card={line.key}
+          heroes={[]}
+          change={asked - line.start}
+          onAnswer={(how) => {
+            setAnswer(how);
+            setAsked(null);
+            apply(asked, how);
+          }}
+          onClose={() => setAsked(null)}
+        />
+      )}
+      {sharing && (
+        <ShareDialog
+          deckId={deckId}
+          card={line.key}
+          change={delta}
+          onClose={() => setSharing(false)}
+        />
+      )}
     </div>
   );
 }

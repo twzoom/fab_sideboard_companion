@@ -198,11 +198,13 @@ def _unlist(session: Session, deck: Deck, accepted: list[PlanRewrite]) -> None:
     """Take accepting heroes off the absorbed shared swaps they have off everywhere."""
     absorbed = sorted({rule_id for rewrite in accepted for rule_id in rewrite.unshared})
     rules = {rule.id: rule for rule in plans.list_rules(session, deck)}
-    matchups = plans.list_matchups(session, deck)
     for rule_id in absorbed:
         rule = rules.get(rule_id)
         if rule is None or rule.condition is None:
             continue
+        # Loaded per rule: an earlier one may have changed or deleted (cascading
+        # its disabled rows) what these plans hold.
+        matchups = plans.list_matchups(session, deck)
         heroes = {r.plan.hero for r in accepted if rule_id in r.unshared}
         gone = frozenset(
             hero

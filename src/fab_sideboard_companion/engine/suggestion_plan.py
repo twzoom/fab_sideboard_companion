@@ -277,9 +277,12 @@ def _rewrite(
 
     if blocked:
         return PlanRewrite(matchup.key, blocked=True)
+    # Judged against the rewritten hero rules: a hero line of the card that kept
+    # the shared swap skipped is gone now, so the swap would stack with the new rule.
+    general = [r for r in inputs.rules if r.hero is None]
     unshared = tuple(
         rule.id
-        for rule in read_shared_swaps(inputs.rules, matchup)
+        for rule in read_shared_swaps([*remaining, *general], matchup)
         if (line := rule.lines[0]).key in (ins if line.side is Side.ADD else outs)
     )
     return PlanRewrite(matchup.key, tuple(changed), tuple(deleted), unshared=unshared)

@@ -1386,12 +1386,24 @@ def test_0021_rule_json_version_3(tmp_path: Path) -> None:
             "INSERT INTO disabledrulerow (matchup_id, rule_id) VALUES (1, ?)",
             (listed.id,),
         )
+        connection.execute(
+            "INSERT INTO pairackrow (deck_id, first_rule_id, second_rule_id)"
+            " VALUES (1, ?, ?)",
+            (general.id, listed.id),
+        )
+        connection.execute(
+            "INSERT INTO pendingfixrow (deck_id, rule_id, card_name, card_pitch,"
+            " fix) VALUES (1, ?, 'A', 1, 'drop')",
+            (listed.id,),
+        )
         connection.commit()
     db.dispose_engines()
     command.downgrade(config, "0020")
     assert _rows(target, sql) == old
     disabled = "SELECT rule_id FROM disabledrulerow"
     assert _rows(target, disabled) == []
+    assert _count(target, "pairackrow") == 0
+    assert _count(target, "pendingfixrow") == 0
     db.dispose_engines()
 
 

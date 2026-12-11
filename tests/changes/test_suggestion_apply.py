@@ -27,7 +27,7 @@ from fab_sideboard_companion.engine.suggestion_plan import (
     plan_suggestion,
     preview,
 )
-from fab_sideboard_companion.engine.suggestions import MissingTag
+from fab_sideboard_companion.engine.suggestions import MissingTag, SharedCardTag
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.resolution import load_inputs, resolve_all
 from tests.factories import (
@@ -369,3 +369,83 @@ def test_absorb_keeps_a_kept_hero_listed(
     assert SHARED_ID not in stored.disabled_rule_ids
     assert NEW_ID in stored.disabled_rule_ids
     assert decks(session, db, deck_id) == before
+
+
+def test_absorb_switches_off_a_swap_a_hero_line_overrode(
+    session: Session, db: CardDatabase, deck_id: int
+) -> None:
+    """The hero lines of the card go on accepting, so the swap they kept skipped must too."""
+    deck = repo.get_deck(session, deck_id)
+    overridden = Rule(
+        id=SHARED_ID,
+        scope=GENERAL,
+        condition=Condition(heroes=frozenset(HEROES)),
+        lines=(put(IN, 2),),
+        priority=0,
+    )
+    plans.add_rule_last(session, deck, overridden)
+    session.commit()
+    before = decks(session, db, deck_id)
+    seen = shown(session, db, deck_id)
+
+    apply_suggestion(session, deck_id, db, Decision(seen), today=TODAY)
+    session.commit()
+
+    assert SHARED_ID not in {r.id for r in plans.list_rules(session, deck)}
+    assert decks(session, db, deck_id) == before
+
+
+AURORA = CardKey("Aurora, Shooting Star")
+"""A hero without a plan: it stays listed (owner decision)."""
+CUT_ID = "00000000-0000-4000-8000-00000000dddd"
+
+
+@pytest.mark.parametrize("kept", ["cut", "in"])
+def test_absorb_two_shared_swaps(
+    session: Session, db: CardDatabase, deck_id: int, kept: str
+) -> None:
+    deck = repo.get_deck(session, deck_id)
+    for number in range(1, len(HEROES) + 1):
+        plans.delete_rule(session, deck, f"00000000-0000-4000-8000-{number:012d}")
+    tags = (
+        plans.load_tags(session, deck)
+        .add_role_tag(CUT, "slow")
+        .add_role_tag(IN, "fast")
+    )
+    for hero in HEROES:
+        tags = tags.add_opponent_tag(hero, "aggro")
+    plans.save_tags(session, deck, tags)
+    for rule_id, line, extra in (
+        (CUT_ID, cut(CUT), kept == "cut"),
+        (SHARED_ID, put(IN), kept == "in"),
+    ):
+        heroes = frozenset({*HEROES, AURORA} if extra else HEROES)
+        shared = Rule(
+            id=rule_id,
+            scope=GENERAL,
+            condition=Condition(heroes=heroes),
+            lines=(line,),
+            priority=0,
+        )
+        plans.add_rule_last(session, deck, shared)
+    session.commit()
+    inputs = load_inputs(session, deck_id, db)
+    (suggestion,) = (
+        s
+        for s in deck_suggestions(inputs, db)
+        if isinstance(s, SharedCardTag) and s.cut_tag == "slow"
+    )
+    plan = plan_suggestion(inputs, suggestion, db, rule_id=NEW_ID)
+    seen = preview(inputs, plan, db, today=TODAY)
+
+    apply_suggestion(session, deck_id, db, Decision(seen), today=TODAY)
+    session.commit()
+
+    rules = {r.id: r for r in plans.list_rules(session, deck)}
+    left = CUT_ID if kept == "cut" else SHARED_ID
+    gone = SHARED_ID if kept == "cut" else CUT_ID
+    assert gone not in rules
+    assert rules[left].condition == Condition(heroes=frozenset({AURORA}))
+    assert all(
+        m.disabled_rule_ids <= {NEW_ID} for m in plans.list_matchups(session, deck)
+    )

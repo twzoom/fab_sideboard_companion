@@ -195,3 +195,33 @@ def preview(item: ImportItem) -> str | None:
     if len(first) <= _PREVIEW_LENGTH:
         return first
     return f"{first[:_PREVIEW_LENGTH]} …"
+
+
+@dataclass(frozen=True)
+class BoxState:
+    """What a list of payload entries leaves in the box.
+
+    ``kept`` are the indexes of the entries the items came from (a later entry
+    of a kind replaces an earlier one), in the order of ``items``.
+    """
+
+    items: tuple[ImportItem, ...]
+    kept: tuple[int, ...]
+    problems: tuple[str, ...]
+
+
+def fill(payload: Sequence[object]) -> BoxState:
+    """Return the box after the entries, one by one (``received``)."""
+    items: tuple[ImportItem, ...] = ()
+    came_from: dict[InputKind, int] = {}
+    problems: list[str] = []
+    for index, entry in enumerate(payload):
+        update = received(items, [entry])
+        problems.extend(update.problems)
+        for item in update.items:
+            if item not in items:
+                came_from[item.kind] = index
+        items = update.items
+    return BoxState(
+        items, tuple(came_from[item.kind] for item in items), tuple(problems)
+    )

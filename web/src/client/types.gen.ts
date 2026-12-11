@@ -5,6 +5,73 @@ export type ClientOptions = {
 };
 
 /**
+ * BoxEntryIn
+ *
+ * One thing dropped, picked or pasted: a file (``name``, ``data``) or text.
+ *
+ * ``data`` is the file's bytes in base64; ``text`` the pasted text. Neither is
+ * ever shown in a repr or an error: a registration pdf holds personal data.
+ */
+export type BoxEntryIn = {
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Size
+     */
+    size: number;
+    /**
+     * Data
+     */
+    data?: string | null;
+    /**
+     * Text
+     */
+    text?: string | null;
+};
+
+/**
+ * BoxItemOut
+ *
+ * One thing the box holds, from the entry at index ``entry``.
+ */
+export type BoxItemOut = {
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Name
+     */
+    name: string | null;
+    /**
+     * Size
+     */
+    size: number;
+    /**
+     * Entry
+     */
+    entry: number;
+};
+
+/**
+ * BoxOut
+ *
+ * What the box holds, and why anything was refused.
+ */
+export type BoxOut = {
+    /**
+     * Items
+     */
+    items: Array<BoxItemOut>;
+    /**
+     * Problems
+     */
+    problems: Array<string>;
+};
+
+/**
  * CardOut
  *
  * A card's identity: name and pitch (0 for a pitchless card).
@@ -15,6 +82,18 @@ export type CardOut = {
      */
     name: string;
     pitch: Pitch;
+};
+
+/**
+ * CheckIn
+ *
+ * The entries a drop box holds so far, oldest first.
+ */
+export type CheckIn = {
+    /**
+     * Entries
+     */
+    entries: Array<BoxEntryIn>;
 };
 
 /**
@@ -174,6 +253,35 @@ export type FlagOut = {
 export type Format = 'CC' | 'SAGE' | 'LL';
 
 /**
+ * FormatNeededBody
+ *
+ * The format is open: ``options`` are the formats to choose from.
+ */
+export type FormatNeededBody = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Message
+     */
+    message: string;
+    /**
+     * Options
+     */
+    options: Array<Format>;
+};
+
+/**
+ * FormatNeededOut
+ *
+ * The answer that asks for the format of a new deck.
+ */
+export type FormatNeededOut = {
+    error: FormatNeededBody;
+};
+
+/**
  * IconsOut
  *
  * The equipment and weapon icons (``domain/icons.py``): one filled path each.
@@ -200,11 +308,68 @@ export type IconsOut = {
 };
 
 /**
+ * ImportIn
+ *
+ * An import of the box's entries as a new deck; ``format`` answers a ``format_needed``.
+ */
+export type ImportIn = {
+    /**
+     * Entries
+     */
+    entries: Array<BoxEntryIn>;
+    format?: Format | null;
+};
+
+/**
+ * ImportedOut
+ *
+ * What importing a new deck did (``NewDeckImport``).
+ */
+export type ImportedOut = {
+    /**
+     * Deck Id
+     */
+    deck_id: number;
+    /**
+     * Deck Name
+     */
+    deck_name: string;
+    matchups: MatchupState;
+    /**
+     * Matchups Created
+     */
+    matchups_created: number;
+    /**
+     * Unclear Names
+     */
+    unclear_names: number;
+    /**
+     * Unsided Cards
+     */
+    unsided_cards: number;
+    /**
+     * Unsided Copies
+     */
+    unsided_copies: number | null;
+    /**
+     * Warnings
+     */
+    warnings: Array<string>;
+};
+
+/**
  * LoadoutPick
  *
  * Why the main equipment, overflowing the slots, still needs a default pick.
  */
 export type LoadoutPick = 'open' | 'stale';
+
+/**
+ * MatchupState
+ *
+ * What happened to the export's matchups.
+ */
+export type MatchupState = 'none_in_export' | 'waiting' | 'imported';
 
 /**
  * MetricOut
@@ -413,6 +578,48 @@ export type DecksResponses = {
 
 export type DecksResponse = DecksResponses[keyof DecksResponses];
 
+export type DeleteDeckData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}';
+};
+
+export type DeleteDeckErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type DeleteDeckError = DeleteDeckErrors[keyof DeleteDeckErrors];
+
+export type DeleteDeckResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteDeckResponse = DeleteDeckResponses[keyof DeleteDeckResponses];
+
 export type DeckData = {
     body?: never;
     path: {
@@ -454,3 +661,123 @@ export type DeckResponses = {
 };
 
 export type DeckResponse = DeckResponses[keyof DeckResponses];
+
+export type CheckImportData = {
+    body: CheckIn;
+    path?: never;
+    query?: never;
+    url: '/api/imports/check';
+};
+
+export type CheckImportErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type CheckImportError = CheckImportErrors[keyof CheckImportErrors];
+
+export type CheckImportResponses = {
+    /**
+     * Successful Response
+     */
+    200: BoxOut;
+};
+
+export type CheckImportResponse = CheckImportResponses[keyof CheckImportResponses];
+
+export type ImportDeckData = {
+    body: ImportIn;
+    path?: never;
+    query?: never;
+    url: '/api/imports';
+};
+
+export type ImportDeckErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Format needed
+     */
+    409: FormatNeededOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type ImportDeckError = ImportDeckErrors[keyof ImportDeckErrors];
+
+export type ImportDeckResponses = {
+    /**
+     * Successful Response
+     */
+    200: ImportedOut;
+};
+
+export type ImportDeckResponse = ImportDeckResponses[keyof ImportDeckResponses];
+
+export type DeckPdfData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/pdf';
+};
+
+export type DeckPdfErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type DeckPdfError = DeckPdfErrors[keyof DeckPdfErrors];
+
+export type DeckPdfResponses = {
+    /**
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type DeckPdfResponse = DeckPdfResponses[keyof DeckPdfResponses];

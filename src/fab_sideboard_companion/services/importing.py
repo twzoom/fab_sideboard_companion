@@ -13,15 +13,19 @@ from fab_sideboard_companion.changes import (
     unsided,
 )
 from fab_sideboard_companion.changes.sync_stage import ExportFacts
+from fab_sideboard_companion.changes.sync_target import NEW_DECK
+from fab_sideboard_companion.domain.targets import TargetKind, parse_target
 from fab_sideboard_companion.importers import ImportFailedError, InputKind
 from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
-from fab_sideboard_companion.services import core
+from fab_sideboard_companion.services import core, import_box
 from fab_sideboard_companion.services.core import _cards, _session
 from fab_sideboard_companion.services.decks import option_label
 from fab_sideboard_companion.services.import_box import too_big
 from fab_sideboard_companion.services.views import deck_views
 from fab_sideboard_companion.services.views.models import (
     Confirmed,
+    MatchupState,
+    NewDeckImport,
 )
 from fab_sideboard_companion.store import repo
 lazy from fab_sideboard_companion.domain.decklist import DeckList
@@ -35,6 +39,7 @@ if TYPE_CHECKING:
         DeckChoice,
         SyncTarget,
     )
+    from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.enums import (
         Format,
         PdfSplitMode,
@@ -281,3 +286,65 @@ def deck_format(deck_id: int) -> Format:
     """
     with _session() as session:
         return repo.get_deck(session, deck_id).format
+
+
+# --- Import of a new deck (the new app) -----------------------------------------------
+
+
+def import_new_deck(
+    payload: Sequence[object], fmt: Format | None = None
+) -> NewDeckImport:
+    """Import the box's entries as a new deck, at once (``fill``, then the sync).
+
+    The deck is new whatever saved deck has the same link or hero (owner
+    decision); updating one is a later step.
+
+    Raises:
+        ImportFailedError: an entry was refused, or the exports can't be read.
+        FormatNeededError: the format is open and ``fmt`` is not given.
+        SyncError: ``fmt`` is not one of the formats to choose.
+
+    """
+    box = import_box.fill(payload)
+    if box.problems:
+        raise ImportFailedError(box.problems[0], box.problems)
+    if not box.items:
+        msg = "Drop or paste a Fabrary export first."
+        raise ImportFailedError(msg)
+    parsed = parse_items(box.items)
+    staged = stage_sync(parsed, NEW_DECK, fmt=fmt)
+    done = confirm_sync(staged, parsed=parsed)
+    export = staged.export or ExportFacts()
+    warnings = (
+        export.warnings
+        if done.loadout_warning is None or done.loadout_warning in export.warnings
+        else (*export.warnings, done.loadout_warning)
+    )
+    if done.matchups is not None:
+        state = MatchupState.IMPORTED
+        created = done.matchups.created
+    else:
+        waiting = export.pdf_has_matchups
+        state = MatchupState.WAITING if waiting else MatchupState.NONE_IN_EXPORT
+        created = ()
+    report = done.unsided
+    return NewDeckImport(
+        done.deck_id,
+        done.deck_name,
+        state,
+        len(created),
+        sum(1 for key in created if _is_name_target(key.hero)),
+        0 if report is None else len(report.cards),
+        None if report is None else report.surplus,
+        warnings,
+    )
+
+
+def _is_name_target(hero: CardKey) -> bool:
+    target = parse_target(hero.name)
+    return target is not None and target.kind is TargetKind.NAME
+
+
+def box_state(payload: Sequence[object]) -> import_box.BoxState:
+    """Return what the box holds after these entries (``import_box.fill``)."""
+    return import_box.fill(payload)

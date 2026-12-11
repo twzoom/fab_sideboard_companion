@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
-import { ANSWERS, openApp } from "../testing/app";
+import { ANSWERS, deckPage, FANG, IRA, openApp } from "../testing/app";
 
 test("lists the decks", async () => {
   openApp("/decks");
@@ -17,7 +17,45 @@ test("a deck's name opens its matchups", async () => {
   await waitFor(() => expect(history.location.pathname).toBe("/decks/2/matchups"));
 });
 
-test("an empty library says what to do", async () => {
+test("a first visit is the drop area", async () => {
   openApp("/decks", { ...ANSWERS, "/api/decks": [] });
-  expect(await screen.findByText(/No decks yet/)).toBeVisible();
+  expect(await screen.findByText("Drop your Fabrary registration PDF here")).toBeVisible();
+  expect(screen.getByText("Welcome")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Import" })).toBeNull();
+});
+
+test("with decks the drop area comes below them", async () => {
+  openApp("/decks");
+  expect(await screen.findByText("Drop a PDF here to add another deck")).toBeVisible();
+});
+
+test("deleting a deck asks first", async () => {
+  let deleted = false;
+  openApp("/decks", {
+    ...ANSWERS,
+    "/api/decks": (request: Request) =>
+      request.method === "GET" ? (deleted ? [IRA] : [FANG, IRA]) : undefined,
+    "/api/decks/1": (request: Request) => {
+      if (request.method !== "DELETE") return deckPage(FANG);
+      deleted = true;
+      return new Response(null, { status: 204 });
+    },
+  });
+  await userEvent.click(
+    (await screen.findAllByRole("button", { name: "Delete" }))[0] as HTMLElement,
+  );
+  expect(deleted).toBe(false);
+  expect(await screen.findByText("Delete Fang aggro?")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Delete deck" }));
+  await waitFor(() => expect(deleted).toBe(true));
+  await waitFor(() => expect(screen.queryByText("Fang aggro")).toBeNull());
+});
+
+test("cancelling the question keeps the deck", async () => {
+  openApp("/decks");
+  await userEvent.click(
+    (await screen.findAllByRole("button", { name: "Delete" }))[0] as HTMLElement,
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+  expect(screen.getByText("Fang aggro")).toBeVisible();
 });

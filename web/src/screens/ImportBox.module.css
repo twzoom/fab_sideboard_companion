@@ -1,0 +1,47 @@
+.drop {
+  border: 2px dashed var(--mantine-color-dark-4);
+  border-radius: 14px;
+  background: var(--mantine-color-dark-6);
+}
+
+.pick {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: center;
+}
+
+.first {
+  max-width: 640px;
+  margin: 8vh auto 0;
+}
+
+.first .pick {
+  padding: 72px 20px;
+  font-size: 18px;
+}
+
+.more {
+  margin-top: 16px;
+}
+
+.more .pick {
+  padding: 30px 20px;
+}
+
+.items {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}

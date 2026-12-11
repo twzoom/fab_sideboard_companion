@@ -1,17 +1,20 @@
-import { Badge, Text } from "@mantine/core";
-import { useQuery } from "@tanstack/react-query";
+import { Badge, Button, Group, Modal, Text } from "@mantine/core";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { errorMessage, FORMAT_NAMES } from "../api";
-import { decksOptions } from "../client/@tanstack/react-query.gen";
+import {
+  decksOptions,
+  decksQueryKey,
+  deleteDeckMutation,
+} from "../client/@tanstack/react-query.gen";
 import type { DeckSummaryOut } from "../client/types.gen";
 import { Banner, Face, heroStyle } from "../frame/Banner";
 import frame from "../frame/Frame.module.css";
 import { LinkButton } from "../frame/links";
 import { DECK_TABS } from "../frame/tabs";
 import classes from "./Decks.module.css";
-
-const EMPTY =
-  "No decks yet. Importing is not in the new app yet: import in the current app (just run), then reload.";
+import { ImportBox } from "./ImportBox";
 
 /** The saved decks. */
 export function Decks() {
@@ -24,18 +27,29 @@ export function Decks() {
       </main>
     );
   }
+  const first = decks.length === 0;
   return (
     <>
-      <Banner title="Decks" subtitle={decks.length === 1 ? "1 deck" : `${decks.length} decks`} />
+      <Banner
+        title={first ? "Welcome" : "Decks"}
+        subtitle={
+          first
+            ? "Turn a Fabrary deck into printed sideboard notes."
+            : decks.length === 1
+              ? "1 deck"
+              : `${decks.length} decks`
+        }
+      />
       <div className={frame.row}>
         <Text size="sm" c="dimmed" className={frame.rowText}>
-          {decks.length === 0 ? EMPTY : "Choose a deck."}
+          {first ? "Import your first deck to start." : "Choose a deck, or import a new one below."}
         </Text>
       </div>
       <main className={frame.content} data-scroll>
         {decks.map((deck) => (
           <DeckRow key={deck.deck_id} deck={deck} />
         ))}
+        <ImportBox first={first} />
       </main>
     </>
   );
@@ -43,6 +57,12 @@ export function Decks() {
 
 function DeckRow({ deck }: { deck: DeckSummaryOut }) {
   const params = { deckId: String(deck.deck_id) };
+  const [asking, setAsking] = useState(false);
+  const queryClient = useQueryClient();
+  const remove = useMutation({
+    ...deleteDeckMutation(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: decksQueryKey() }),
+  });
   return (
     <div className={classes.deck} style={heroStyle(deck.hero)}>
       <Face hero={deck.hero} />
@@ -58,6 +78,36 @@ function DeckRow({ deck }: { deck: DeckSummaryOut }) {
           {tab.label}
         </LinkButton>
       ))}
+      <Button variant="subtle" color="red" size="xs" onClick={() => setAsking(true)}>
+        Delete
+      </Button>
+      <Modal opened={asking} onClose={() => setAsking(false)} title={`Delete ${deck.name}?`}>
+        <Text size="sm">
+          This deletes the deck with its versions and matchups. It can't be undone.
+        </Text>
+        {remove.isError && (
+          <Text size="sm" c="red" role="alert" mt="sm">
+            {errorMessage(remove.error)}
+          </Text>
+        )}
+        <Group justify="flex-end" mt="md">
+          <Button variant="default" onClick={() => setAsking(false)}>
+            Cancel
+          </Button>
+          <Button
+            color="red"
+            loading={remove.isPending}
+            onClick={() =>
+              remove.mutate(
+                { path: { deck_id: deck.deck_id } },
+                { onSuccess: () => setAsking(false) },
+              )
+            }
+          >
+            Delete deck
+          </Button>
+        </Group>
+      </Modal>
     </div>
   );
 }

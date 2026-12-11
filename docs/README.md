@@ -268,6 +268,10 @@ The web app's HTTP API (`src/fab_sideboard_companion/api/`: FastAPI routes and s
 `127.0.0.1` or `localhost`. Its OpenAPI document is `/api/openapi.json`; `/api/status` names the database and
 reports a startup problem (database upgrade, card data) instead of stopping. Imports and edits in progress are
 kept in memory by id for 24 hours since their last use: a restart loses them.
+`POST /api/imports/check` says what the web app's drop box holds after its entries (one per kind, told apart by
+content); `POST /api/imports` makes a new deck from them at once (files are base64 in the JSON, at most 2 MB each) and
+asks the format with a 409 `format_needed` only when the hero's format is open; `DELETE /api/decks/{id}` deletes a
+deck and `GET /api/decks/{id}/pdf` returns its PDF with the saved settings.
 
 ## Credits
 

@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { DeckData, DeckErrors, DeckResponses, DecksData, DecksErrors, DecksResponses, IconsData, IconsResponses, StatusData, StatusResponses } from './types.gen';
+import type { CheckImportData, CheckImportErrors, CheckImportResponses, DeckData, DeckErrors, DeckPdfData, DeckPdfErrors, DeckPdfResponses, DeckResponses, DecksData, DecksErrors, DecksResponses, DeleteDeckData, DeleteDeckErrors, DeleteDeckResponses, IconsData, IconsResponses, ImportDeckData, ImportDeckErrors, ImportDeckResponses, StatusData, StatusResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -40,8 +40,50 @@ export const icons = <ThrowOnError extends boolean = false>(options?: Options<Ic
 export const decks = <ThrowOnError extends boolean = false>(options?: Options<DecksData, ThrowOnError>): RequestResult<DecksResponses, DecksErrors, ThrowOnError> => (options?.client ?? client).get<DecksResponses, DecksErrors, ThrowOnError>({ url: '/api/decks', ...options });
 
 /**
+ * Delete Deck
+ *
+ * Delete the deck and everything stored for it.
+ */
+export const deleteDeck = <ThrowOnError extends boolean = false>(options: Options<DeleteDeckData, ThrowOnError>): RequestResult<DeleteDeckResponses, DeleteDeckErrors, ThrowOnError> => (options.client ?? client).delete<DeleteDeckResponses, DeleteDeckErrors, ThrowOnError>({ url: '/api/decks/{deck_id}', ...options });
+
+/**
  * Deck
  *
  * Return one deck's page; a deck that can't be read has its ``problem``.
  */
 export const deck = <ThrowOnError extends boolean = false>(options: Options<DeckData, ThrowOnError>): RequestResult<DeckResponses, DeckErrors, ThrowOnError> => (options.client ?? client).get<DeckResponses, DeckErrors, ThrowOnError>({ url: '/api/decks/{deck_id}', ...options });
+
+/**
+ * Check Import
+ *
+ * Return what the drop box holds after these entries, and what it refused.
+ */
+export const checkImport = <ThrowOnError extends boolean = false>(options: Options<CheckImportData, ThrowOnError>): RequestResult<CheckImportResponses, CheckImportErrors, ThrowOnError> => (options.client ?? client).post<CheckImportResponses, CheckImportErrors, ThrowOnError>({
+    url: '/api/imports/check',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Import Deck
+ *
+ * Import the entries as a new deck; the format is asked only when open.
+ */
+export const importDeck = <ThrowOnError extends boolean = false>(options: Options<ImportDeckData, ThrowOnError>): RequestResult<ImportDeckResponses, ImportDeckErrors, ThrowOnError> => (options.client ?? client).post<ImportDeckResponses, ImportDeckErrors, ThrowOnError>({
+    url: '/api/imports',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Deck Pdf
+ *
+ * Return the deck's matchups as a PDF with the saved settings.
+ */
+export const deckPdf = <ThrowOnError extends boolean = false>(options: Options<DeckPdfData, ThrowOnError>): RequestResult<DeckPdfResponses, DeckPdfErrors, ThrowOnError> => (options.client ?? client).get<DeckPdfResponses, DeckPdfErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/pdf', ...options });

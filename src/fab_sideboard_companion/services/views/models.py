@@ -8,7 +8,7 @@ Nothing here holds a ``Deck`` row: views are read before the session closes.
 """
 
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.decklist import DeckZone
@@ -350,3 +350,32 @@ class MatchupLine:
     cards: str
     changes: tuple[tuple[int, CardKey], ...]
     note: str
+
+
+# --- Import of a new deck (the new app) ------------------------------
+
+
+class MatchupState(StrEnum):
+    """What happened to the export's matchups."""
+
+    NONE_IN_EXPORT = "none_in_export"
+    """No decklist registration pdf, or one without matchups."""
+    WAITING = "waiting"
+    """Not imported yet; the deck page says what they wait for (e.g. a loadout pick)."""
+    IMPORTED = "imported"
+
+
+@dataclass(frozen=True)
+class NewDeckImport:
+    """What importing a new deck did, for the page it opens on."""
+
+    deck_id: int
+    deck_name: str
+    matchups: MatchupState
+    matchups_created: int
+    unclear_names: int
+    """Created matchups that name no hero yet (their Fabrary name stands for it)."""
+    unsided_cards: int
+    unsided_copies: int | None
+    """Copies main holds beyond the size all matchups agree on, if known."""
+    warnings: tuple[str, ...]

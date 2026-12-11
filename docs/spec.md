@@ -228,6 +228,12 @@ state. The Fabrary link is optional metadata: it is stored whenever a card list 
 deck can be deleted from its page after a confirmation; its versions and everything else stored for it go with it, and
 its id is never reused.
 
+In the new web app the Decks page holds the one drop box (the whole page on a first visit): dropping or pasting only
+fills it, "Import" reads it and always creates a new deck, whatever saved deck has the same link or hero (updating is a
+later step). The format is asked only when the exports leave it open. The deck then opens on Matchups with a
+dismissible banner (matchups imported, Export PDF, matchups without a hero, cards no matchup mentions, import notes).
+The Streamlit description below stands until the cut-over.
+
 **One "Import Deck" page** has one box for a card list txt (a file or pasted text), a decklist registration pdf, or
 both; the tool tells them apart by content. Drop a file on the box, choose one, or paste with Ctrl+V; the box holds at
 most one of each (a second replaces the first), at most 2 MB each, and "Import" reads them. It is the app's

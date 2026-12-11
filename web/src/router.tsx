@@ -5,11 +5,13 @@ import {
   type RouterHistory,
   redirect,
 } from "@tanstack/react-router";
+import type { ImportedOut } from "./client/types.gen";
 import { DeckFrame } from "./frame/DeckFrame";
 import { Frame } from "./frame/Frame";
 import { ComingSoon } from "./screens/ComingSoon";
 import { Deck } from "./screens/Deck";
 import { Decks } from "./screens/Decks";
+import { Matchups } from "./screens/Matchups";
 import { NotFound } from "./screens/NotFound";
 
 const root = createRootRoute({ component: Frame, notFoundComponent: NotFound });
@@ -47,7 +49,7 @@ const deckTab = createRoute({
 const matchups = createRoute({
   getParentRoute: () => deck,
   path: "/matchups",
-  component: () => <ComingSoon what="Matchups" />,
+  component: Matchups,
 });
 
 const print = createRoute({
@@ -69,6 +71,11 @@ export function createAppRouter(history?: RouterHistory) {
 export type AppRouter = ReturnType<typeof createAppRouter>;
 
 declare module "@tanstack/react-router" {
+  /** What a page is opened with: the import a deck was just made by. */
+  interface HistoryState {
+    imported?: ImportedOut;
+  }
+
   interface Register {
     router: AppRouter;
   }

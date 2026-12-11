@@ -1,0 +1,139 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, test } from "vitest";
+import type { BoxOut, ErrorOut, FormatNeededOut, ImportedOut } from "../client/types.gen";
+import { ANSWERS, deckPage, FANG, openApp } from "../testing/app";
+
+const NO_DECKS = { ...ANSWERS, "/api/decks": [] };
+
+const IMPORTED: ImportedOut = {
+  deck_id: 1,
+  deck_name: "Fang aggro",
+  matchups: "imported",
+  matchups_created: 8,
+  unclear_names: 2,
+  unsided_cards: 5,
+  unsided_copies: 3,
+  warnings: ["A line was left out."],
+};
+
+/** What a box that holds these (kind, name) pairs answers. */
+function boxOf(...found: [string, string | null][]): BoxOut {
+  return {
+    items: found.map(([kind, name], entry) => ({ kind, name, size: 10, entry })),
+    problems: [],
+  };
+}
+
+function pdf(name = "Fang deck list.pdf") {
+  return new File(["%PDF-1.4"], name, { type: "application/pdf" });
+}
+
+test("a dropped file waits for Import, which opens the deck on Matchups with a banner", async () => {
+  const posted: unknown[] = [];
+  const { history } = openApp("/decks", {
+    ...NO_DECKS,
+    "/api/imports/check": boxOf(["pdf", "Fang deck list.pdf"]),
+    "/api/imports": async (request: Request) => {
+      posted.push(await request.json());
+      return IMPORTED;
+    },
+    "/api/decks/1": deckPage(FANG),
+  });
+  await userEvent.upload(await screen.findByTestId("file-input"), pdf());
+  expect(await screen.findByText(/Fang deck list.pdf/)).toBeVisible();
+  expect(posted).toHaveLength(0);
+  await userEvent.click(screen.getByRole("button", { name: "Import" }));
+  await waitFor(() => expect(history.location.pathname).toBe("/decks/1/matchups"));
+  expect(await screen.findByText("Imported 8 matchups. Ready to export.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Export PDF" })).toBeVisible();
+  expect(screen.getByText(/2 matchups don't name a hero yet/)).toBeVisible();
+  expect(screen.getByText(/5 cards are never sided in, 3 copies too many/)).toBeVisible();
+  expect(screen.getByText("Import notes")).toBeVisible();
+  expect(posted).toHaveLength(1);
+  expect((posted[0] as { entries: unknown[] }).entries).toHaveLength(1);
+  await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  await waitFor(() => expect(screen.queryByText(/Imported 8 matchups/)).toBeNull());
+});
+
+test("a pdf and a pasted card list go together", async () => {
+  openApp("/decks", {
+    ...NO_DECKS,
+    "/api/imports/check": boxOf(["text", null], ["pdf", "Fang deck list.pdf"]),
+  });
+  await userEvent.upload(await screen.findByTestId("file-input"), pdf());
+  expect(await screen.findByText(/Card list: pasted text/)).toBeVisible();
+  expect(screen.getByText(/PDF: Fang deck list.pdf/)).toBeVisible();
+});
+
+test("pasted text is added to the box", async () => {
+  openApp("/decks", { ...NO_DECKS, "/api/imports/check": boxOf(["text", null]) });
+  await screen.findByText("Welcome");
+  const paste = new Event("paste") as Event & { clipboardData: unknown };
+  paste.clipboardData = { files: [], getData: () => "Name: Deck" };
+  fireEvent(window, paste);
+  expect(await screen.findByText(/Card list: pasted text/)).toBeVisible();
+});
+
+test("a refused file is said so", async () => {
+  openApp("/decks", {
+    ...NO_DECKS,
+    "/api/imports/check": { items: [], problems: ["notes.docx is not a PDF or txt file."] },
+  });
+  await userEvent
+    .setup({ applyAccept: false })
+    .upload(await screen.findByTestId("file-input"), pdf("notes.docx"));
+  expect(await screen.findByText("notes.docx is not a PDF or txt file.")).toBeVisible();
+});
+
+test("an open format is asked, then the import goes on", async () => {
+  const formats: unknown[] = [];
+  const asked: FormatNeededOut = {
+    error: { code: "format_needed", message: "Choose a format.", options: ["CC", "LL"] },
+  };
+  openApp("/decks", {
+    ...NO_DECKS,
+    "/api/imports/check": boxOf(["pdf", "Fang deck list.pdf"]),
+    "/api/imports": async (request: Request) => {
+      const { format } = (await request.json()) as { format: string | null };
+      formats.push(format);
+      return format === null ? Response.json(asked, { status: 409 }) : IMPORTED;
+    },
+    "/api/decks/1": deckPage(FANG),
+  });
+  await userEvent.upload(await screen.findByTestId("file-input"), pdf());
+  await userEvent.click(await screen.findByRole("button", { name: "Import" }));
+  expect(await screen.findByText("Choose a format.")).toBeVisible();
+  expect(await screen.findByDisplayValue("Classic Constructed")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Import" }));
+  await waitFor(() => expect(formats).toEqual([null, "CC"]));
+});
+
+test("an import error is shown and nothing opens", async () => {
+  const failed: ErrorOut = {
+    error: { code: "import_failed", message: "The card list and the pdf differ." },
+  };
+  const { history } = openApp("/decks", {
+    ...NO_DECKS,
+    "/api/imports/check": boxOf(["pdf", "Fang deck list.pdf"]),
+    "/api/imports": Response.json(failed, { status: 422 }),
+  });
+  await userEvent.upload(await screen.findByTestId("file-input"), pdf());
+  await userEvent.click(await screen.findByRole("button", { name: "Import" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("The card list and the pdf differ.");
+  expect(history.location.pathname).toBe("/decks");
+});
+
+test("a removed file leaves the box", async () => {
+  openApp("/decks", { ...NO_DECKS, "/api/imports/check": boxOf(["pdf", "Fang deck list.pdf"]) });
+  await userEvent.upload(await screen.findByTestId("file-input"), pdf());
+  await userEvent.click(await screen.findByRole("button", { name: "Remove Fang deck list.pdf" }));
+  expect(screen.queryByText(/Fang deck list.pdf/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Import" })).toBeNull();
+});
+
+test("the matchups page of a deck not just imported has no banner", async () => {
+  openApp("/decks/1/matchups");
+  expect(await screen.findByText(/Matchups: not in the new app yet/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+});

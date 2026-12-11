@@ -1,7 +1,6 @@
 """Services: deck and matchup import."""
 
-from dataclasses import dataclass, replace
-from enum import StrEnum
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.changes import (
@@ -25,6 +24,8 @@ from fab_sideboard_companion.services.import_box import too_big
 from fab_sideboard_companion.services.views import deck_views
 from fab_sideboard_companion.services.views.models import (
     Confirmed,
+    MatchupState,
+    NewDeckImport,
 )
 from fab_sideboard_companion.store import repo
 lazy from fab_sideboard_companion.domain.decklist import DeckList
@@ -288,32 +289,6 @@ def deck_format(deck_id: int) -> Format:
 
 
 # --- Import of a new deck (the new app) -----------------------------------------------
-
-
-class MatchupState(StrEnum):
-    """What happened to the export's matchups."""
-
-    NONE_IN_EXPORT = "none_in_export"
-    """No decklist registration pdf, or one without matchups."""
-    WAITING = "waiting"
-    """They import later (a loadout pick or a card data update is needed first)."""
-    IMPORTED = "imported"
-
-
-@dataclass(frozen=True)
-class NewDeckImport:
-    """What importing a new deck did, for the page it opens on."""
-
-    deck_id: int
-    deck_name: str
-    matchups: MatchupState
-    matchups_created: int
-    unclear_names: int
-    """Created matchups that name no hero yet (their Fabrary name stands for it)."""
-    unsided_cards: int
-    unsided_copies: int | None
-    """Copies main holds beyond the size all matchups agree on, if known."""
-    warnings: tuple[str, ...]
 
 
 def import_new_deck(

@@ -13,9 +13,8 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, ConfigDict, Field
 
 from fab_sideboard_companion.domain.enums import FlagLevel, Format, PdfSplitMode, Pitch
-from fab_sideboard_companion.services.importing import MatchupState
 from fab_sideboard_companion.services.startup import ProblemCode
-from fab_sideboard_companion.services.views.models import LoadoutPick
+from fab_sideboard_companion.services.views.models import LoadoutPick, MatchupState
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

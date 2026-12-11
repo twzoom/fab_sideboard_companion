@@ -65,7 +65,10 @@ export function deckPage(summary: DeckSummaryOut): DeckOut {
   };
 }
 
-/** The API's answers by path; a path not named is a 404 in the API's error shape. */
+/**
+ * The API's answers by path; a path not named is a 404 in the API's error shape. A
+ * function answers a request itself: a `Response`, or the body of a 200.
+ */
 export type Answers = Record<string, unknown>;
 
 export const ANSWERS: Answers = {
@@ -82,7 +85,9 @@ export function openApp(path: string, answers: Answers | null = ANSWERS) {
     fetch: async (request) => {
       if (answers === null) throw new TypeError("fetch failed");
       const { pathname } = new URL((request as Request).url);
-      const body = answers[pathname];
+      const found = answers[pathname];
+      const body = typeof found === "function" ? await found(request) : found;
+      if (body instanceof Response) return body;
       const missing: ErrorOut = { error: { code: "deck_not_found", message: "No such deck." } };
       return Response.json(body ?? missing, { status: body === undefined ? 404 : 200 });
     },

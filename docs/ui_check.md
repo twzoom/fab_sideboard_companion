@@ -33,7 +33,7 @@ DIR` (or `--url http://localhost:PORT`). `uv --directory <worktree> run ...` run
 `{"steps": [...]}`, run in order after the home page has loaded; each step's `do` names its kind: `goto` (a new
 page load; unsaved input is gone), `click`, `fill`, `upload`, `wait_for`, `screenshot`
 and `import_fixture` (creates a deck from fixtures; `format`: `CC`, `SAGE` or `LL`, where the exports state none).
-The web app has no import yet: `import_fixture` writes to its test database and opens the deck list. `fixture`,
+In the web app `import_fixture` writes to its test database and opens the deck list; the Decks page's own drop box takes `upload` of a fixture file, then the `Import` button. `fixture`,
 `text` and `pdf` are file names inside `tests/fixtures/fabrary/`. A step names one target: `button`, `tab`, `label`,
 `text`, or in Streamlit `key` and `key_prefix`; only visible elements match. The tabs and the Decks and Export
 buttons of the web app are links: use `text`.

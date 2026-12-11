@@ -126,7 +126,7 @@ def _write(
     wanted = {new for rewrite in accepted for _, new in rewrite.moved}
     copies = [(origin, copy) for origin, copy in plan.copies if copy.id in wanted]
     for origin, copy in copies:
-        _add_copy(session, deck, origin, copy)
+        plans.add_rule_after(session, deck, origin, copy)
     states = [(m, _state(inputs, cards, decision, copies, m)) for m in inputs.matchups]
     doomed = {rule_id for rewrite in accepted for rule_id in rewrite.deleted}
     moved = {old for rewrite in accepted for old, _ in rewrite.moved}
@@ -188,16 +188,3 @@ def _save_states(
 
 def _ids(pair: RulePair) -> tuple[str, str]:
     return pair.first, pair.second
-
-
-def _add_copy(session: Session, deck: Deck, origin: str, copy: Rule) -> None:
-    """Save ``copy`` in the hero's order, right after the rule it copies."""
-    plans.save_rule(session, deck, copy)
-    hero = copy.hero
-    if hero is None:
-        return
-    order = [
-        r.id for r in plans.list_hero_rules(session, deck, hero) if r.id != copy.id
-    ]
-    order.insert(order.index(origin) + 1, copy.id)
-    plans.reorder_rules(session, deck, order)

@@ -51,6 +51,7 @@ from fab_sideboard_companion.domain.rules import (
     Rule,
     RulePair,
     Side,
+    extend_acks,
 )
 from fab_sideboard_companion.domain.tags import TURN_ORDER_TAGS, opponent_tag_name
 from fab_sideboard_companion.engine.deck_resolution import (
@@ -342,7 +343,7 @@ def plan_suggestion(
         tags,
         rewrites,
         copies,
-        _extended_acks(inputs.pair_acks, copies),
+        extend_acks(inputs.pair_acks, ((origin, c.id) for origin, c in copies)),
     )
 
 
@@ -381,21 +382,6 @@ def _split_shared(
             )
         )
     return tuple(split), tuple(copies[key] for key in sorted(copies))
-
-
-def _extended_acks(
-    acks: frozenset[RulePair], copies: tuple[tuple[str, Rule], ...]
-) -> frozenset[RulePair]:
-    """Return ``acks`` plus the same pairs between the rules' copies."""
-    versions: dict[str, list[str]] = {}
-    for origin, copy in copies:
-        versions.setdefault(origin, [origin]).append(copy.id)
-    return acks | {
-        RulePair.of(first, second)
-        for pair in acks
-        for first in versions.get(pair.first, [pair.first])
-        for second in versions.get(pair.second, [pair.second])
-    }
 
 
 def _newly_matching(

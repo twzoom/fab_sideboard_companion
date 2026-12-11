@@ -54,7 +54,7 @@ validation. Use ``Rule.replace``.
 import unicodedata
 import uuid
 from enum import StrEnum
-from typing import Annotated, Any, Literal, Self
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
 
 from pydantic import (
     AfterValidator,
@@ -72,6 +72,9 @@ from fab_sideboard_companion.domain.cards import SUPERTYPES, CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.tags import CORE
 from fab_sideboard_companion.domain.targets import TargetKind, parse_target
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 RULE_JSON_VERSION = 3
 """Version of the stored rule JSON; bump it (and migrate) on a format change."""
@@ -680,3 +683,22 @@ class RulePair(BaseModel):
     def of(cls, a: str, b: str) -> RulePair:
         """Build the pair of rule ids ``a`` and ``b`` (either order)."""
         return cls(first=a, second=b)
+
+
+def extend_acks(
+    acks: frozenset[RulePair], copies: Iterable[tuple[str, str]]
+) -> frozenset[RulePair]:
+    """Return ``acks`` plus the same pairs between the rules' copies.
+
+    ``copies`` holds ``(original id, copy id)``: a copy of a rule inherits its
+    acknowledged pairs, with the other rule and with that rule's copies.
+    """
+    versions: dict[str, list[str]] = {}
+    for origin, copy in copies:
+        versions.setdefault(origin, [origin]).append(copy)
+    return acks | {
+        RulePair.of(first, second)
+        for pair in acks
+        for first in versions.get(pair.first, [pair.first])
+        for second in versions.get(pair.second, [pair.second])
+    }

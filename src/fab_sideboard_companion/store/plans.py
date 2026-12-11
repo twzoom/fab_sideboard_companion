@@ -446,6 +446,25 @@ def add_rule_last(session: Session, deck: Deck, rule: Rule) -> Rule:
     return last
 
 
+def add_rule_after(session: Session, deck: Deck, origin: str, copy: Rule) -> None:
+    """Store the hero rule ``copy`` right after the rule ``origin`` of its hero; flush.
+
+    The hero's rules are renumbered (``reorder_rules``); a general ``copy`` is
+    only saved.
+
+    Raises:
+        ValueError: as ``save_rule``, or ``origin`` is no rule of the copy's hero.
+
+    """
+    save_rule(session, deck, copy)
+    hero = copy.hero
+    if hero is None:
+        return
+    order = [r.id for r in list_hero_rules(session, deck, hero) if r.id != copy.id]
+    order.insert(order.index(origin) + 1, copy.id)
+    reorder_rules(session, deck, order)
+
+
 # --- Matchups -----------------------------------------------------------------
 
 

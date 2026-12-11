@@ -1393,3 +1393,19 @@ def test_0021_rule_json_version_3(tmp_path: Path) -> None:
     disabled = "SELECT rule_id FROM disabledrulerow"
     assert _rows(target, disabled) == []
     db.dispose_engines()
+
+
+def test_0021_refuses_a_rule_of_another_version(tmp_path: Path) -> None:
+    target = tmp_path / "odd.db"
+    _matchups_at_0008(target)
+    config = db.alembic_config(target)
+    command.upgrade(config, "0020")
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute(
+            "INSERT INTO rulerow (id, deck_id, rule_json)"
+            ' VALUES (\'r\', 1, \'{"version": 1, "id": "r"}\')'
+        )
+        connection.commit()
+    with pytest.raises(ValueError, match="version 1, not 2"):
+        command.upgrade(config, "0021")
+    db.dispose_engines()

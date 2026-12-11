@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.changes.card_update import NO_COMPARISON, lifecycle_lines
 from fab_sideboard_companion.domain.enums import FlagLevel
-from fab_sideboard_companion.ui import markup
 from fab_sideboard_companion.ui.models import format_title
 
 if TYPE_CHECKING:
@@ -209,24 +208,18 @@ def _fading_counts(cards: CardChanges | None) -> str:
     return ", ".join([*parts, "no deck flagged."])
 
 
-def fading_message(summary: CardUpdateSummary) -> str:
+def fading_lines(summary: CardUpdateSummary) -> tuple[str, str, str]:
     """Return the fading toast of an update that newly flagged no deck.
 
-    Three lines of Markdown, already escaped. Streamlit cuts a toast after three
+    Three plain lines: heading, new version, counts. A toast is cut after three
     lines, so each has to stay short (owner decision).
     """
-    return "  \n".join(
-        (
-            f"**{markup.plain(HEADING)}**",
-            markup.plain(f"now {summary.to_version}"),
-            markup.plain(_fading_counts(summary.cards)),
-        )
-    )
+    return HEADING, f"now {summary.to_version}", _fading_counts(summary.cards)
 
 
 def updated_message(version: str) -> str:
-    """Return the note of an update that left no summary, as escaped Markdown."""
-    return markup.plain(f"The card data is now {version}.")
+    """Return the note of an update that left no summary (plain text)."""
+    return f"The card data is now {version}."
 
 
 def failure_reason(stderr: str) -> str | None:

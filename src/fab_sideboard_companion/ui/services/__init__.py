@@ -327,6 +327,9 @@ from fab_sideboard_companion.ui.services.review_flow import (
     with_side_edits as with_side_edits,
 )
 from fab_sideboard_companion.ui.services.rules import (
+    DeleteImpact as DeleteImpact,
+)
+from fab_sideboard_companion.ui.services.rules import (
     delete_rule as delete_rule,
 )
 from fab_sideboard_companion.ui.services.rules import (

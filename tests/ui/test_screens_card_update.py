@@ -12,6 +12,7 @@ from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
 from fab_sideboard_companion.ui import markup, services, state
 from fab_sideboard_companion.ui.card_update_views import FetchOutcome, FetchStatus
+from fab_sideboard_companion.ui.screens import card_update
 from tests.ui.app_helpers import (
     APP,
     BRAVO_NAME,
@@ -437,3 +438,10 @@ def test_archived_list_open_delete_and_notice_dismiss(
     assert "mlist_notice_dismiss" not in {b.key for b in app.main.button}
     click_key(app, f"mlist_archived_open_{BRAVO_NAME}")
     assert "Archived: archived." in [m.value for m in app.main.markdown]
+
+
+def test_toast_md_escapes_and_bolds_the_heading() -> None:
+    lines = ("Card data updated", "now v_2<*>", "No deck newly flagged.")
+    assert card_update.toast_md(lines) == (
+        "**Card data updated**  \nnow v\\_2&lt;\\*&gt;  \nNo deck newly flagged."
+    )

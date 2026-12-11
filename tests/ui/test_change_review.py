@@ -123,7 +123,6 @@ def test_a_sync_that_changes_a_matchup_is_stored_pending(
     assert services.deck_view(pending_deck).review_pending
     (row,) = services.list_decks()
     assert row.review_pending
-    assert "review pending" in row.caption
     # nothing of the deck changed: still three Sink Below in main
     assert _main_sinks(pending_deck) == 3
 

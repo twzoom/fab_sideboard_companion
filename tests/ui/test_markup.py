@@ -17,7 +17,9 @@ from fab_sideboard_companion.ui.markup import (
     message_md,
     pitch_md,
     plain,
+    spans_md,
 )
+from fab_sideboard_companion.ui.suggestion_views import Span
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -146,3 +148,8 @@ def test_other_colons_get_no_hidden_character(
 ) -> None:
     """Paths, times and URLs copy out unchanged."""
     assert WORD_JOINER not in escape(text)
+
+
+def test_spans_md() -> None:
+    spans = (Span("Bring in "), Span("a_b", strong=True), Span(" now"))
+    assert spans_md(spans) == "Bring in **a\\_b** now"

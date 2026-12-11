@@ -1,6 +1,7 @@
 """Pure view builders of the rule suggestions; no Streamlit.
 
-Texts are Markdown with card, tag and hero names escaped (``markup.label``).
+Texts are plain: the screens escape them. A suggestion's text is a tuple of
+``Span``: the bold parts (card and tag names) are marked, not written as Markdown.
 """
 
 from dataclasses import dataclass
@@ -14,7 +15,6 @@ from fab_sideboard_companion.engine.suggestions import (
     SharedOpponentTag,
 )
 from fab_sideboard_companion.ui import matchup_views
-from fab_sideboard_companion.ui.markup import label
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -34,11 +34,19 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
+class Span:
+    """A piece of a suggestion's text; ``strong`` ones are shown bold."""
+
+    text: str
+    strong: bool = False
+
+
+@dataclass(frozen=True)
 class SuggestionRow:
     """One suggestion of the list; ``heroes`` is the line of its hero labels."""
 
     suggestion: Suggestion
-    text: str
+    text: tuple[Span, ...]
     heroes: str
 
 
@@ -77,37 +85,50 @@ class PreviewView:
 
 def _names(heroes: tuple[CardKey, ...], namer: HeroNamer) -> str:
     labels = (namer.label(hero.name) for hero in heroes)
-    return ", ".join(label(name) for name in sorted(labels, key=str.casefold))
+    return ", ".join(sorted(labels, key=str.casefold))
 
 
 def _plan_names(plans: tuple[PlanKey, ...], namer: HeroNamer) -> str:
     ordered = sorted(plans, key=lambda p: (namer.sort_key(p.hero.name), p))
-    return ", ".join(label(p.display(namer.label(p.hero.name))) for p in ordered)
+    return ", ".join(p.display(namer.label(p.hero.name)) for p in ordered)
 
 
-def suggestion_text(suggestion: Suggestion, role_names: Collection[str] = ()) -> str:
+def suggestion_text(
+    suggestion: Suggestion, role_names: Collection[str] = ()
+) -> tuple[Span, ...]:
     """Return what the suggestion offers; ``role_names``: the deck's (``tag_label``)."""
     match suggestion:
         case SharedOpponentTag():
             return (
-                f"You bring in **{label(str(suggestion.card))}** against all "
-                f"{len(suggestion.heroes)} heroes tagged "
-                f"**{label(suggestion.tag)}**. Make it a general rule?"
+                Span("You bring in "),
+                Span(str(suggestion.card), strong=True),
+                Span(f" against all {len(suggestion.heroes)} heroes tagged "),
+                Span(suggestion.tag, strong=True),
+                Span(". Make it a general rule?"),
             )
         case SharedCardTag():
             count = suggestion.lines[0].count
             cut = tag_label(suggestion.cut_tag, role_names)
             add = tag_label(suggestion.add_tag, role_names)
             return (
-                f"Every **{label(suggestion.tag)}** matchup cuts "
-                f"**{label(cut)}** and adds **{label(add)}**. Replace those swaps "
-                f"with one tag rule (-{count} {label(cut)}, +{count} {label(add)})?"
+                Span("Every "),
+                Span(suggestion.tag, strong=True),
+                Span(" matchup cuts "),
+                Span(cut, strong=True),
+                Span(" and adds "),
+                Span(add, strong=True),
+                Span(
+                    ". Replace those swaps with one tag rule "
+                    f"(-{count} {cut}, +{count} {add})?"
+                ),
             )
         case MissingTag():
             return (
-                f"**{label(str(suggestion.card))}** is brought in against "
-                f"{len(suggestion.heroes)} heroes that share no tag. Tag them "
-                "together?"
+                Span(str(suggestion.card), strong=True),
+                Span(
+                    f" is brought in against {len(suggestion.heroes)} heroes that "
+                    "share no tag. Tag them together?"
+                ),
             )
         case _:
             assert_never(suggestion)
@@ -130,11 +151,6 @@ def rows_for_hero(rows: list[SuggestionRow], hero: str) -> list[SuggestionRow]:
     return [r for r in rows if any(key.name == hero for key in r.suggestion.heroes)]
 
 
-def flag_text(row: SuggestionRow) -> str:
-    """Return the text of a row shown as a matchup's info flag."""
-    return f"Rule suggestion: {row.text}  \n:gray[{row.heroes}]"
-
-
 def plan_title(plan: SuggestionPlan, role_names: Collection[str] = ()) -> str:
     """Return the preview page's heading (a missing tag's names no tag)."""
     rule = plan.rule
@@ -143,8 +159,8 @@ def plan_title(plan: SuggestionPlan, role_names: Collection[str] = ()) -> str:
     what = rule_label(rule, role_names)
     if isinstance(plan.suggestion, MissingTag):
         count = len(plan.suggestion.heroes)
-        return label(f"Tag {count} heroes together, then: {what}")
-    return label(f"New general rule: vs {tags}, {what}")
+        return f"Tag {count} heroes together, then: {what}"
+    return f"New general rule: vs {tags}, {what}"
 
 
 def _entry(

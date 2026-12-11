@@ -36,7 +36,6 @@ def test_list_decks_carries_the_modified_time(
     import_new(text_export())
     (row,) = services.list_decks()
     assert row.modified.startswith("today, ")
-    assert row.caption.endswith(f"modified {row.modified}")
 
 
 def modified_at(library: services.core.Library, deck_id: int) -> dt.datetime:

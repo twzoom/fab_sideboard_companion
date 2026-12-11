@@ -33,7 +33,6 @@ from fab_sideboard_companion.domain.tags import CORE, TURN_ORDER_TAGS
 from fab_sideboard_companion.domain.targets import named_by, parse_target
 from fab_sideboard_companion.engine.matching import applies, rule_label
 from fab_sideboard_companion.ui import tag_views
-from fab_sideboard_companion.ui.markup import label
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Sequence
@@ -325,12 +324,13 @@ def hero_impact_text(
     """Return the delete dialog's sentence for a rule of one opponent's matchup.
 
     ``on_in`` are the plans that have the rule on, ``None`` for an opponent with
-    a single plain matchup. ``opponent`` is what the sentence calls it.
+    a single plain matchup. ``opponent`` is what the sentence calls it. Plain
+    text: the screen escapes it.
     """
     if on_in is None:
         sentence = "It is removed from this matchup"
     elif on_in:
-        names = label(plan_names(on_in))
+        names = plan_names(on_in)
         sentence = f"It is removed from every plan against {opponent} (on in: {names})"
     else:
         sentence = f"It is removed from every plan against {opponent} (on in none)"

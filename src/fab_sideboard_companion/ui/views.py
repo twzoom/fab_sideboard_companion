@@ -11,11 +11,10 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import TYPE_CHECKING
-from urllib.parse import quote
 
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
 from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse
-from fab_sideboard_companion.domain.icons import VIEW_BOX
+from fab_sideboard_companion.domain.icons import HANDS, icon_for
 from fab_sideboard_companion.domain.loadout import (
     HANDS_SUBJECT,
     MODULAR_SUBJECT,
@@ -34,7 +33,6 @@ from fab_sideboard_companion.domain.loadout import (
 from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.formats.validate import card_pool_flags
 from fab_sideboard_companion.importers.fabrary.deck import hero_formats
-from fab_sideboard_companion.ui.icons import HANDS, ICONS, icon_for
 from fab_sideboard_companion.ui.models import (
     PAIRS,
     ConflictView,
@@ -613,40 +611,6 @@ def loadout_answer(
 
 
 # --- Equipment list -----------------------------------------------------------
-
-
-_ICON_RULE = (
-    '[class*="st-key-eq__"][class*="__i_{name}__"] button p::before {{content:"";'
-    "display:inline-block;width:1.15em;height:1.15em;margin-right:0.4em;"
-    "vertical-align:-0.2em;background-color:currentColor;"
-    '-webkit-mask:url("{url}") center/contain no-repeat;'
-    'mask:url("{url}") center/contain no-repeat}}'
-)
-_OPEN_ROW_RULE = '[class*="st-key-eqrow_open_"] {border-color:#f0a202}'
-_LOCKED_WORN_RULE = (
-    # Streamlit draws a disabled primary button like any disabled one.
-    '[class*="st-key-eq__"] button[kind="primary"]:disabled '
-    "{background-color:#C4213A;border-color:#C4213A;color:#fff;opacity:0.6}\n"
-    '[class*="st-key-eq__"] button[kind="primary"]:disabled p {color:#fff}'
-)
-
-
-def icon_css() -> str:
-    """Return the style sheet of the loadout buttons: their equipment icons.
-
-    A button can't hold inline SVG, so each icon is a mask over the button's
-    text color, chosen by the icon name in the button key
-    (``..__i_<icon>__..``). Rows with an open pick get an orange border.
-    """
-    rules = [_OPEN_ROW_RULE, _LOCKED_WORN_RULE]
-    for name, path in sorted(ICONS.items()):
-        image = (
-            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{VIEW_BOX}">'
-            f'<path d="{path}"/></svg>'
-        )
-        url = f"data:image/svg+xml,{quote(image)}"
-        rules.append(_ICON_RULE.format(name=name, url=url))
-    return "\n".join(rules)
 
 
 def _unusable(key: CardKey, cards: CardDatabase, hero: CardKey) -> str:

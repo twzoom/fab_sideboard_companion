@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import PdfSplitMode, Pitch
+from fab_sideboard_companion.domain.icons import ICONS
 from fab_sideboard_companion.ui import services, state, views
 from fab_sideboard_companion.ui.models import ItemChip
 from fab_sideboard_companion.ui.screens import loadout
@@ -265,3 +266,14 @@ def test_chip_label_adds_pitch_for_repeated_names() -> None:
     assert loadout._chip_label(chip, keys_) == "Sink Below (red)"
     chip = ItemChip(other, "", worn=False, note="2H", left=2)
     assert loadout._chip_label(chip, keys_) == "Parry Blade (2H) · 2 left"
+
+
+def test_icon_css_covers_icons() -> None:
+    css = loadout.icon_css()
+    for name in ICONS:
+        assert f"__i_{name}__" in css
+    assert "<path" not in css  # the SVG is percent-encoded into the url
+
+
+def test_icon_css_keeps_locked_worn_items_recognizable() -> None:
+    assert 'button[kind="primary"]:disabled' in loadout.icon_css()

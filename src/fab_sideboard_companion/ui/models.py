@@ -94,15 +94,6 @@ class DeckSummary:
     review_pending: bool = False
     """The deck has a staged sync waiting for its review."""
 
-    @property
-    def caption(self) -> str:
-        """Return "Hero · Format" and, on a second line, "modified <time>"."""
-        pending = "  \n:orange-badge[review pending]" if self.review_pending else ""
-        return (
-            f"{self.hero} · {format_title(self.format)}  \nmodified {self.modified}"
-            f"{pending}"
-        )
-
 
 @dataclass(frozen=True)
 class Metric:

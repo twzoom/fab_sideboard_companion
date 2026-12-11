@@ -81,6 +81,7 @@ env = { FAB_REQUIRE_CARD_DATA = "1" }
     "tests/ui/test_screens_pdf_export.py",
     "tests/ui/test_screens_review.py",
     "tests/ui/test_screens_rules.py",
+    "tests/ui/test_screens_sidebar.py",
     "tests/ui/test_screens_split_editor.py",
     "tests/ui/test_screens_suggestions.py",
     "tests/ui/test_screens_tags.py",

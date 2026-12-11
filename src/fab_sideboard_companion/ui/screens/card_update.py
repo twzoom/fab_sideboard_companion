@@ -55,9 +55,18 @@ def announce() -> None:
     version = state.take_card_updated()
     quiet = services.take_quiet_card_update()
     if quiet is not None:
-        state.flash(Flash.FADING, quiet)
+        state.flash(Flash.FADING, toast_md(quiet))
     elif version is not None and services.pending_card_update() is None:
-        state.flash(Flash.FADING, card_update_views.updated_message(version))
+        state.flash(Flash.FADING, plain(card_update_views.updated_message(version)))
+
+
+def toast_md(lines: tuple[str, str, str]) -> str:
+    """Return the fading toast's lines as escaped Markdown, the heading bold.
+
+    Streamlit cuts a toast after three lines (``card_update_views.fading_lines``).
+    """
+    heading, *rest = lines
+    return "  \n".join((f"**{plain(heading)}**", *(plain(line) for line in rest)))
 
 
 def _bullets(lines: CappedList) -> None:

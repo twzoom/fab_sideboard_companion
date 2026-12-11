@@ -18,6 +18,7 @@ from fab_sideboard_companion.engine.suggestions import MissingTag
 from fab_sideboard_companion.store.repo import DeckNotFoundError
 from fab_sideboard_companion.ui import services, state
 from fab_sideboard_companion.ui import suggestion_views as sv
+from fab_sideboard_companion.ui.markup import spans_md
 from fab_sideboard_companion.ui.screens.common import alert, card_md, label, plain
 from fab_sideboard_companion.ui.state import Flash
 
@@ -58,8 +59,8 @@ def draw_section(deck_id: int) -> None:
                 text, preview, dismiss = st.columns(
                     [6, 1, 1], vertical_alignment="center"
                 )
-                text.markdown(row.text)
-                text.caption(row.heroes)
+                text.markdown(spans_md(row.text))
+                text.caption(label(row.heroes))
                 preview.button(
                     "Preview",
                     key=f"sg_preview_{index}",
@@ -86,12 +87,17 @@ def matchup_rows(deck_id: int, plan: PlanKey) -> list[sv.SuggestionRow]:
     return sv.rows_for_hero(_open_rows(deck_id), plan.hero.name)
 
 
+def flag_text(row: sv.SuggestionRow) -> str:
+    """Return the Markdown of a row shown as a matchup's info flag."""
+    return f"Rule suggestion: {spans_md(row.text)}  \n:gray[{label(row.heroes)}]"
+
+
 def draw_flags(deck_id: int, plan: PlanKey, rows: list[sv.SuggestionRow]) -> None:
     """Draw a matchup's suggestions as info flags with "Preview" and "Dismiss"."""
     for index, row in enumerate(rows):
         text, preview, dismiss = st.columns([6, 1, 1], vertical_alignment="center")
         with text:
-            alert("info", sv.flag_text(row))
+            alert("info", flag_text(row))
         preview.button(
             "Preview",
             key=f"mu_sg_preview_{index}",
@@ -223,10 +229,10 @@ def _missing_head(deck_id: int, suggestion: MissingTag) -> bool:
     if heading is None:
         st.info(_GONE_MESSAGE)
         return False
-    st.subheader(heading)
+    st.subheader(label(heading))
     for row in services.suggestions(deck_id):
         if row.suggestion == suggestion:
-            st.caption(row.heroes)
+            st.caption(label(row.heroes))
     return True
 
 
@@ -257,10 +263,10 @@ def _body(deck_id: int, opened: state.OpenSuggestion) -> None:
     state.put(state.SUGGESTION_SHOWN, view.preview)
     state.put(state.SUGGESTION_NAME, tag_name)
     if not missing:
-        st.subheader(view.title)
-    st.caption(view.caption)
+        st.subheader(label(view.title))
+    st.caption(label(view.caption))
     if view.blocked:
-        st.caption(view.blocked)
+        st.caption(label(view.blocked))
     for entry in view.entries:
         _entry(entry)
     apply_col, cancel_col, _ = st.columns([1, 1, 6])

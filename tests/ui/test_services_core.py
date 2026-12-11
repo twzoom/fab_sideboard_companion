@@ -242,7 +242,9 @@ def test_quiet_card_update_is_taken_once(
     card_versions("sample-2")
     services.apply_card_data()
     assert services.take_quiet_card_update() == (
-        "**Card data updated**  \nnow sample-2  \nNo deck newly flagged."
+        "Card data updated",
+        "now sample-2",
+        "No deck newly flagged.",
     )
     assert services.pending_card_update() is None
     assert services.take_quiet_card_update() is None
@@ -267,7 +269,7 @@ def test_deleted_flagged_deck_lets_it_fade(
     services.delete_deck(deck_id)
     message = services.take_quiet_card_update()
     assert message is not None
-    assert message.endswith(" changes, no deck flagged.")
+    assert message[2].endswith(" changes, no deck flagged.")
     assert services.pending_card_update() is None
 
 

@@ -34,9 +34,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     FabraryPdfExport,
 )
 from fab_sideboard_companion.ui import views
-from fab_sideboard_companion.ui.icons import ICONS
 from fab_sideboard_companion.ui.models import (
-    DeckSummary,
     EquipmentView,
     ItemChip,
     LoadoutAnswer,
@@ -748,13 +746,6 @@ def test_equipment_view_pending_group_row(db: CardDatabase) -> None:
     assert not row(left, "Chest").pending
 
 
-def test_icon_css_covers_icons() -> None:
-    css = views.icon_css()
-    for name in ICONS:
-        assert f"__i_{name}__" in css
-    assert "<path" not in css  # the SVG is percent-encoded into the url
-
-
 # --- Modified times ------------------------------------------------------------
 
 ZONE = timezone(timedelta(hours=2))
@@ -774,11 +765,6 @@ def test_format_modified_today_yesterday_and_dated() -> None:
     # "Today" is decided in the zone too.
     late = datetime(2026, 11, 21, 23, 30, tzinfo=UTC)  # already the 22nd at +02:00
     assert views.format_modified(late, now=late, zone=ZONE) == "today, 01:30"
-
-
-def test_deck_summary_caption_has_modified_at() -> None:
-    summary = DeckSummary(1, "Kano Aggro", "Kano", Format.CC, "today, 14:05")
-    assert summary.caption == "Kano · Classic Constructed  \nmodified today, 14:05"
 
 
 def test_option_label_marks_link_matches_and_shows_time() -> None:
@@ -892,7 +878,3 @@ def test_toggle_takes_off_an_automatic_modular_without_a_free_slot(
     state = views.initial_worn(decklist, db, None)
     result = Rows(decklist, db).click(state, "Head", HEAD)
     assert PLATING not in result.worn
-
-
-def test_icon_css_keeps_locked_worn_items_recognizable() -> None:
-    assert 'button[kind="primary"]:disabled' in views.icon_css()

@@ -5,11 +5,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import MatchupStatus
 from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
 from fab_sideboard_companion.domain.tags import GO_FIRST
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.engine.suggestions import MissingTag
+from fab_sideboard_companion.ui import services, state, suggestion_views
+from fab_sideboard_companion.ui.screens import suggestions
 from tests.factories import SAMPLE_HERO, SPARE_HEAD, clean_decklist
 from tests.ui.app_helpers import (
     BRAVO_NAME,
@@ -28,7 +31,6 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.engine.suggestions import Suggestion
-    from fab_sideboard_companion.ui import suggestion_views
 
 
 # --- Rule suggestions -------------------------------------------------------------------
@@ -230,3 +232,18 @@ def test_suggestion_choice_follows_a_new_default(
     surplus[0] = True
     app.run()
     assert app.radio(key=f"sg_keep_{DORI_NAME}").value == "keep"
+
+
+def test_flag_text_escapes_the_plain_view() -> None:
+    row = suggestion_views.SuggestionRow(
+        suggestion=MissingTag(card=CardKey("Sink Below"), heroes=()),
+        text=(
+            suggestion_views.Span("Every "),
+            suggestion_views.Span("a_b", strong=True),
+            suggestion_views.Span(" matchup"),
+        ),
+        heroes="Kano_1, *Iyslander*",
+    )
+    assert suggestions.flag_text(row) == (
+        "Rule suggestion: Every **a\\_b** matchup  \n:gray[Kano\\_1, \\*Iyslander\\*]"
+    )

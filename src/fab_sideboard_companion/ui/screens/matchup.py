@@ -428,9 +428,7 @@ def _rule_delete_dialog(deck_id: int, row: mv.MatchupRuleRow) -> None:
         except RuleNotFoundError, DeckNotFoundError:
             _cancel_delete_rule()
             st.rerun()
-        st.write(
-            rule_views.hero_impact_text(impact.pairs, impact.on_in, impact.opponent)
-        )
+        st.write(impact_md(impact))
         delete_col, cancel_col, _ = st.columns([1, 1, 1])
         dialog_button(
             delete_col,
@@ -559,6 +557,13 @@ def _title(view: mv.MatchupPageView) -> None:
     st.title(label(view.title))
     if view.full_name is not None:
         st.caption(label(view.full_name))
+
+
+def impact_md(impact: services.DeleteImpact) -> str:
+    """Return the delete dialog's sentence for a hero rule, escaped."""
+    return label(
+        rule_views.hero_impact_text(impact.pairs, impact.on_in, impact.opponent)
+    )
 
 
 def _plan_buttons(view: mv.MatchupPageView) -> None:

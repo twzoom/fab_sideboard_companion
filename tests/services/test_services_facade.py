@@ -4,7 +4,7 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion import services, ui
+from fab_sideboard_companion import api, services, ui
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -14,10 +14,12 @@ if TYPE_CHECKING:
 PACKAGE = "fab_sideboard_companion.services"
 SERVICES = Path(services.__file__).parent
 UI = Path(ui.__file__).parent
+API = Path(api.__file__).parent
 SCRIPTS = Path(__file__).parents[2] / "scripts"
 # Modules a UI imports directly, not service calls: the startup modules the app's
-# entry point reads, the import box's data and the view models (a subpackage).
-DIRECT = {"options", "review_db", "import_box", "views"}
+# entry point reads, the import box's data, the view models (a subpackage) and
+# the types of the startup problems and the drafts.
+DIRECT = {"options", "review_db", "import_box", "views", "startup", "drafts"}
 SUBMODULES = {p.stem for p in SERVICES.glob("*.py")} - {"__init__", *DIRECT}
 
 # Names of ``services.core`` that tests patch there: a submodule that imported
@@ -38,8 +40,8 @@ def parsed(path: Path) -> ast.Module:
 
 
 def callers() -> Iterator[tuple[Path, ast.Module]]:
-    """Yield the app's modules outside the package, and the scripts."""
-    for path in (*UI.rglob("*.py"), *SCRIPTS.rglob("*.py")):
+    """Yield the app's modules outside the package (both UIs), and the scripts."""
+    for path in (*UI.rglob("*.py"), *API.rglob("*.py"), *SCRIPTS.rglob("*.py")):
         if not path.is_relative_to(SERVICES):
             yield path, parsed(path)
 

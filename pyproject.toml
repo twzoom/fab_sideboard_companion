@@ -25,6 +25,11 @@ ui = [
     "fab-sideboard-companion[pdf]",
     "streamlit>=1.68.0",
 ]
+api = [
+    "fab-sideboard-companion[pdf]",
+    "fastapi>=0.167.0",
+    "uvicorn>=0.56.0",
+]
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]
@@ -38,6 +43,7 @@ extra-build-variables = { pyyaml = { PYYAML_FORCE_LIBYAML = "0" } }
 
 [dependency-groups]
 dev = [
+    "httpx2>=2.18.1",
     "hypothesis>=6.170.28",
     "playwright>=1.65.3",
     "prek>=0.6.0",
@@ -98,6 +104,14 @@ convention = "google"
 [tool.ruff.lint.flake8-type-checking]
 # Pydantic resolves field annotations at runtime: their imports must stay.
 runtime-evaluated-base-classes = ["pydantic.BaseModel"]
+# FastAPI reads the annotations of route functions at runtime too.
+runtime-evaluated-decorators = [
+    "fastapi.APIRouter.get",
+    "fastapi.APIRouter.post",
+    "fastapi.APIRouter.put",
+    "fastapi.APIRouter.patch",
+    "fastapi.APIRouter.delete",
+]
 
 [tool.ruff.lint.per-file-ignores]
 "scripts/*.py" = [

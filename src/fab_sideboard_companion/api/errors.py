@@ -1,0 +1,104 @@
+"""One error shape for every failure: ``{"error": {"code": ..., "message": ...}}``.
+
+Later routes add their errors to ``add_error_handlers``. Trap: Starlette
+re-raises after the ``Exception`` handler has answered, so tests of it need
+``TestClient(app, raise_server_exceptions=False)``.
+"""
+
+import logging
+from typing import TYPE_CHECKING
+
+from fastapi import status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+from starlette.exceptions import HTTPException
+
+from fab_sideboard_companion.services.drafts import DraftNotFoundError
+from fab_sideboard_companion.store.repo import DeckNotFoundError
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
+    from fastapi import FastAPI, Request
+
+    from fab_sideboard_companion.services.startup import StartupProblem
+
+INTERNAL_MESSAGE = "Something went wrong in the app. The details are in its log."
+_LOGGER = logging.getLogger(__name__)
+
+
+class ErrorBody(BaseModel):
+    """What went wrong: a stable code and a message for people."""
+
+    code: str
+    message: str
+
+
+class ErrorOut(BaseModel):
+    """Every error answer of the API."""
+
+    error: ErrorBody
+
+
+class NotReadyError(Exception):
+    """The decks can't be used: a startup problem (``services.startup_problem``)."""
+
+    def __init__(self, problem: StartupProblem) -> None:
+        """Keep the problem."""
+        super().__init__(problem.title)
+        self.problem = problem
+
+
+def error_response(status_code: int, code: str, message: str) -> JSONResponse:
+    """Return the answer of an error in the API's one shape."""
+    body = ErrorOut(error=ErrorBody(code=code, message=message))
+    return JSONResponse(body.model_dump(), status_code=status_code)
+
+
+def _not_found(code: str) -> Callable[[Request, Exception], Awaitable[JSONResponse]]:
+    async def handle(_request: Request, error: Exception) -> JSONResponse:
+        return error_response(status.HTTP_404_NOT_FOUND, code, str(error))
+
+    return handle
+
+
+async def _not_ready(_request: Request, error: Exception) -> JSONResponse:
+    problem = error.problem if isinstance(error, NotReadyError) else None
+    code = "not_ready" if problem is None else problem.code.value
+    return error_response(status.HTTP_503_SERVICE_UNAVAILABLE, code, str(error))
+
+
+async def _invalid(_request: Request, error: Exception) -> JSONResponse:
+    """Say where and why, never the input itself (it may be a whole export)."""
+    found = error.errors() if isinstance(error, RequestValidationError) else ()
+    where = "; ".join(
+        f"{'.'.join(str(part) for part in item['loc'])}: {item['msg']}"
+        for item in found
+    )
+    return error_response(
+        status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid_request", where or str(error)
+    )
+
+
+async def _http(_request: Request, error: Exception) -> JSONResponse:
+    code = error.status_code if isinstance(error, HTTPException) else 500
+    detail = error.detail if isinstance(error, HTTPException) else str(error)
+    return error_response(code, f"http_{code}", detail)
+
+
+async def _internal(_request: Request, error: Exception) -> JSONResponse:
+    _LOGGER.error("Unhandled error in an API call", exc_info=error)
+    return error_response(
+        status.HTTP_500_INTERNAL_SERVER_ERROR, "internal_error", INTERNAL_MESSAGE
+    )
+
+
+def add_error_handlers(app: FastAPI) -> None:
+    """Answer every error of ``app`` in the one shape."""
+    app.add_exception_handler(DeckNotFoundError, _not_found("deck_not_found"))
+    app.add_exception_handler(DraftNotFoundError, _not_found("draft_not_found"))
+    app.add_exception_handler(NotReadyError, _not_ready)
+    app.add_exception_handler(RequestValidationError, _invalid)
+    app.add_exception_handler(HTTPException, _http)
+    app.add_exception_handler(Exception, _internal)

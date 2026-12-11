@@ -112,7 +112,9 @@ def test_art_file_is_one_filled_path(name: str) -> None:
 
 def test_every_icon_and_artist_is_credited() -> None:
     attribution = (ART_DIR / "ATTRIBUTION.md").read_text(encoding="utf-8")
-    rows = re.findall(r"^\| (\S+)\.svg \| .* \| (\S+) \|$", attribution, re.MULTILINE)
+    rows = re.findall(
+        r"^\| (\S+)\.svg\s+\| .* \| (\S+)\s+\|$", attribution, re.MULTILINE
+    )
     assert {name for name, _ in rows} == set(ICONS)
     credit = CREDIT.lower().replace(" ", "-")
     assert [artist for _, artist in rows if artist not in credit] == []

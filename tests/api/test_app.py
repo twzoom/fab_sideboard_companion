@@ -44,6 +44,8 @@ def test_openapi_names_every_route(client: TestClient) -> None:
         "/api/decks/{deck_id}/split-mode": {"put": "set_split_mode"},
         "/api/decks/{deck_id}/matchups": {"get": "matchups", "post": "create_matchups"},
         "/api/decks/{deck_id}/matchups/archive": {"post": "archive_heroes"},
+        "/api/decks/{deck_id}/matchups/grid": {"get": "matchup_grid"},
+        "/api/decks/{deck_id}/shared-swaps": {"post": "share_swap"},
         "/api/decks/{deck_id}/matchup": {"get": "matchup"},
         "/api/decks/{deck_id}/matchup/copies": {"put": "set_plan_copies"},
         "/api/decks/{deck_id}/matchup/equipment": {"put": "set_plan_equipment"},

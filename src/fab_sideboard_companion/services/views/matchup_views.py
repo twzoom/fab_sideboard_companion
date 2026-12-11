@@ -777,6 +777,8 @@ class EditorLine:
     now: int
     start: int
     min_now: int
+    shared: str = ""
+    """The id of the shared swap the plan reads for the card, "" for none."""
 
     @property
     def changed(self) -> bool:

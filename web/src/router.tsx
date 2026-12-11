@@ -12,6 +12,7 @@ import { ComingSoon } from "./screens/ComingSoon";
 import { Deck } from "./screens/Deck";
 import { Decks } from "./screens/Decks";
 import { Matchups } from "./screens/Matchups";
+import { MatchupsAll } from "./screens/MatchupsAll";
 import { NotFound } from "./screens/NotFound";
 
 const root = createRootRoute({ component: Frame, notFoundComponent: NotFound });
@@ -73,6 +74,13 @@ const matchups = createRoute({
   },
 });
 
+const matchupsAll = createRoute({
+  getParentRoute: () => deck,
+  path: "/matchups/all",
+  component: MatchupsAll,
+  validateSearch: (): MatchupsSearch => ({}),
+});
+
 const print = createRoute({
   getParentRoute: () => deck,
   path: "/print",
@@ -82,7 +90,7 @@ const print = createRoute({
 const routeTree = root.addChildren([
   home,
   decks,
-  deck.addChildren([deckHome, deckTab, matchups, print]),
+  deck.addChildren([deckHome, deckTab, matchups, matchupsAll, print]),
 ]);
 
 export function createAppRouter(history?: RouterHistory) {

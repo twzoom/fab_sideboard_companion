@@ -42,7 +42,7 @@ export function cardId(card: CardOut): string {
 
 type Call = () => Promise<{ data: MatchupOut }>;
 
-const MUTATION = "plan-edit";
+export const MUTATION = "plan-edit";
 
 /**
  * Every edit of one plan. The server does every rule and answers with the whole plan, which
@@ -82,6 +82,7 @@ export function usePlanEdits(deckId: number, plan: PlanRef, report: (error: unkn
   }
   const body = { plan };
   return {
+    report,
     /** The copy counts asked for and not yet saved, by `cardId`. */
     counts,
     setCopies: (card: CardOut, count: number) => {

@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { acknowledgeFlag, acknowledgePair, archiveHeroes, cancelEdit, checkImport, createMatchups, deck, deckEdit, deckPdf, decks, deckTags, deleteDeck, icons, importDeck, leaveEmpty, matchup, matchups, moveCopy, moveRankedCard, type Options, pickHero, renameDeck, resetRow, saveEdit, setCardCore, setCardTags, setPlanCopies, setPlanEquipment, setPlanNote, setPlanTurnOrder, setSplitMode, setTurnOrder, status, toggleItem, withdrawFlag, withdrawPair } from '../sdk.gen';
-import type { AcknowledgeFlagData, AcknowledgeFlagError, AcknowledgeFlagResponse, AcknowledgePairData, AcknowledgePairError, AcknowledgePairResponse, ArchiveHeroesData, ArchiveHeroesError, ArchiveHeroesResponse, CancelEditData, CancelEditError, CancelEditResponse, CheckImportData, CheckImportError, CheckImportResponse, CreateMatchupsData, CreateMatchupsError, CreateMatchupsResponse, DeckData, DeckEditData, DeckEditError, DeckEditResponse, DeckError, DeckPdfData, DeckPdfError, DeckPdfResponse, DeckResponse, DecksData, DecksError, DecksResponse, DeckTagsData, DeckTagsError, DeckTagsResponse, DeleteDeckData, DeleteDeckError, DeleteDeckResponse, IconsData, IconsResponse, ImportDeckData, ImportDeckError, ImportDeckResponse, LeaveEmptyData, LeaveEmptyError, LeaveEmptyResponse, MatchupData, MatchupError, MatchupResponse, MatchupsData, MatchupsError, MatchupsResponse, MoveCopyData, MoveCopyError, MoveCopyResponse, MoveRankedCardData, MoveRankedCardError, MoveRankedCardResponse, PickHeroData, PickHeroError, PickHeroResponse, RenameDeckData, RenameDeckError, RenameDeckResponse, ResetRowData, ResetRowError, ResetRowResponse, SaveEditData, SaveEditError, SaveEditResponse, SetCardCoreData, SetCardCoreError, SetCardCoreResponse, SetCardTagsData, SetCardTagsError, SetCardTagsResponse, SetPlanCopiesData, SetPlanCopiesError, SetPlanCopiesResponse, SetPlanEquipmentData, SetPlanEquipmentError, SetPlanEquipmentResponse, SetPlanNoteData, SetPlanNoteError, SetPlanNoteResponse, SetPlanTurnOrderData, SetPlanTurnOrderError, SetPlanTurnOrderResponse, SetSplitModeData, SetSplitModeError, SetSplitModeResponse, SetTurnOrderData, SetTurnOrderError, SetTurnOrderResponse, StatusData, StatusResponse, ToggleItemData, ToggleItemError, ToggleItemResponse, WithdrawFlagData, WithdrawFlagError, WithdrawFlagResponse, WithdrawPairData, WithdrawPairError, WithdrawPairResponse } from '../types.gen';
+import { acknowledgeFlag, acknowledgePair, archiveHeroes, cancelEdit, checkImport, createMatchups, deck, deckEdit, deckPdf, decks, deckTags, deleteDeck, icons, importDeck, leaveEmpty, matchup, matchupGrid, matchups, moveCopy, moveRankedCard, type Options, pickHero, renameDeck, resetRow, saveEdit, setCardCore, setCardTags, setPlanCopies, setPlanEquipment, setPlanNote, setPlanTurnOrder, setSplitMode, setTurnOrder, shareSwap, status, toggleItem, withdrawFlag, withdrawPair } from '../sdk.gen';
+import type { AcknowledgeFlagData, AcknowledgeFlagError, AcknowledgeFlagResponse, AcknowledgePairData, AcknowledgePairError, AcknowledgePairResponse, ArchiveHeroesData, ArchiveHeroesError, ArchiveHeroesResponse, CancelEditData, CancelEditError, CancelEditResponse, CheckImportData, CheckImportError, CheckImportResponse, CreateMatchupsData, CreateMatchupsError, CreateMatchupsResponse, DeckData, DeckEditData, DeckEditError, DeckEditResponse, DeckError, DeckPdfData, DeckPdfError, DeckPdfResponse, DeckResponse, DecksData, DecksError, DecksResponse, DeckTagsData, DeckTagsError, DeckTagsResponse, DeleteDeckData, DeleteDeckError, DeleteDeckResponse, IconsData, IconsResponse, ImportDeckData, ImportDeckError, ImportDeckResponse, LeaveEmptyData, LeaveEmptyError, LeaveEmptyResponse, MatchupData, MatchupError, MatchupGridData, MatchupGridError, MatchupGridResponse, MatchupResponse, MatchupsData, MatchupsError, MatchupsResponse, MoveCopyData, MoveCopyError, MoveCopyResponse, MoveRankedCardData, MoveRankedCardError, MoveRankedCardResponse, PickHeroData, PickHeroError, PickHeroResponse, RenameDeckData, RenameDeckError, RenameDeckResponse, ResetRowData, ResetRowError, ResetRowResponse, SaveEditData, SaveEditError, SaveEditResponse, SetCardCoreData, SetCardCoreError, SetCardCoreResponse, SetCardTagsData, SetCardTagsError, SetCardTagsResponse, SetPlanCopiesData, SetPlanCopiesError, SetPlanCopiesResponse, SetPlanEquipmentData, SetPlanEquipmentError, SetPlanEquipmentResponse, SetPlanNoteData, SetPlanNoteError, SetPlanNoteResponse, SetPlanTurnOrderData, SetPlanTurnOrderError, SetPlanTurnOrderResponse, SetSplitModeData, SetSplitModeError, SetSplitModeResponse, SetTurnOrderData, SetTurnOrderError, SetTurnOrderResponse, ShareSwapData, ShareSwapError, ShareSwapResponse, StatusData, StatusResponse, ToggleItemData, ToggleItemError, ToggleItemResponse, WithdrawFlagData, WithdrawFlagError, WithdrawFlagResponse, WithdrawPairData, WithdrawPairError, WithdrawPairResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -703,6 +703,45 @@ export const archiveHeroesMutation = (options?: Partial<Options<ArchiveHeroesDat
     const mutationOptions: UseMutationOptions<ArchiveHeroesResponse, ArchiveHeroesError, Options<ArchiveHeroesData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await archiveHeroes({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const matchupGridQueryKey = (options: Options<MatchupGridData>) => createQueryKey('matchupGrid', options);
+
+/**
+ * Matchup Grid
+ *
+ * Return the grid of the hero plans against the deck's cards.
+ */
+export const matchupGridOptions = (options: Options<MatchupGridData>) => queryOptions<MatchupGridResponse, MatchupGridError, MatchupGridResponse, ReturnType<typeof matchupGridQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await matchupGrid({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: matchupGridQueryKey(options)
+});
+
+/**
+ * Share Swap
+ *
+ * Use one card's swap in the chosen plans, or again in a shared swap's plans.
+ */
+export const shareSwapMutation = (options?: Partial<Options<ShareSwapData>>): UseMutationOptions<ShareSwapResponse, ShareSwapError, Options<ShareSwapData>> => {
+    const mutationOptions: UseMutationOptions<ShareSwapResponse, ShareSwapError, Options<ShareSwapData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await shareSwap({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

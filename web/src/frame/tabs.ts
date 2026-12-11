@@ -12,5 +12,5 @@ export type DeckTabPath = (typeof DECK_TABS)[number]["to"];
 /** The open deck tab, so that switching decks stays on it. */
 export function useDeckTab(): DeckTabPath {
   const open = useMatches({ select: (matches): string | undefined => matches.at(-1)?.fullPath });
-  return DECK_TABS.find((tab) => tab.to === open)?.to ?? "/decks/$deckId/deck";
+  return DECK_TABS.find((tab) => open?.startsWith(tab.to))?.to ?? "/decks/$deckId/deck";
 }

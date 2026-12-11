@@ -141,6 +141,9 @@ export function Print() {
           </Alert>
         )}
         {view.data?.message != null && <Alert color="yellow">{view.data.message}</Alert>}
+        {view.data?.matchups === 0 && unavailable == null && view.data.message == null && (
+          <Text c="dimmed">Nothing to preview yet.</Text>
+        )}
         {preview.error !== null && (
           <Alert color="red" role="alert">
             {preview.error}

@@ -13,7 +13,8 @@ Traps:
 - The card data steps run on every call (as on every Streamlit run: no-ops
   when nothing differs), so fetching the card data clears their problem
   without a restart.
-- Everything of ``core`` is called as ``core.name(...)``: tests patch it there.
+- The public names of ``core`` are called as ``core.name(...)``: tests patch them
+  there (``_upgraded`` itself calls ``upgrade_database`` that way).
 """
 
 import logging
@@ -192,7 +193,8 @@ def app_status() -> AppStatus:
     """Return the app's database, card data and startup problem; never raises for them."""
     problem = startup_problem()
     if problem is not None and problem.code is ProblemCode.TEST_DATABASE:
-        return AppStatus(review_db.TEST, None, None, None, None, problem)
+        kind = review_db.COPY if core.app_options().review_db else review_db.TEST
+        return AppStatus(kind, None, None, None, None, problem)
     choice = core.test_db_choice()
     path = core.db_path()
     opened = _opened(str(path))

@@ -18,7 +18,7 @@ from fab_sideboard_companion.services.drafts import DraftNotFoundError
 from fab_sideboard_companion.store.repo import DeckNotFoundError
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Mapping
 
     from fastapi import FastAPI, Request
 
@@ -50,10 +50,15 @@ class NotReadyError(Exception):
         self.problem = problem
 
 
-def error_response(status_code: int, code: str, message: str) -> JSONResponse:
+def error_response(
+    status_code: int,
+    code: str,
+    message: str,
+    headers: Mapping[str, str] | None = None,
+) -> JSONResponse:
     """Return the answer of an error in the API's one shape."""
     body = ErrorOut(error=ErrorBody(code=code, message=message))
-    return JSONResponse(body.model_dump(), status_code=status_code)
+    return JSONResponse(body.model_dump(), status_code=status_code, headers=headers)
 
 
 def _not_found(code: str) -> Callable[[Request, Exception], Awaitable[JSONResponse]]:
@@ -82,9 +87,11 @@ async def _invalid(_request: Request, error: Exception) -> JSONResponse:
 
 
 async def _http(_request: Request, error: Exception) -> JSONResponse:
-    code = error.status_code if isinstance(error, HTTPException) else 500
-    detail = error.detail if isinstance(error, HTTPException) else str(error)
-    return error_response(code, f"http_{code}", detail)
+    """Keep the status and headers (a 405's ``Allow``); any ``detail`` is sent as text."""
+    if not isinstance(error, HTTPException):
+        return await _internal(_request, error)
+    code = error.status_code
+    return error_response(code, f"http_{code}", str(error.detail), error.headers)
 
 
 async def _internal(_request: Request, error: Exception) -> JSONResponse:

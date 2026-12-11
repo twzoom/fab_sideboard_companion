@@ -3,7 +3,7 @@
 from typing import Annotated
 
 import pytest
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.testclient import TestClient
 
 from fab_sideboard_companion import services
@@ -23,6 +23,12 @@ def read_draft(draft_id: str, store: Annotated[DraftStore, Depends(drafts)]) -> 
     return store.get(draft_id, str)
 
 
+@drafts_router.get("/api/conflict")
+def conflict() -> None:
+    """Raise an ``HTTPException`` whose detail is not text."""
+    raise HTTPException(status.HTTP_409_CONFLICT, detail={"why": "taken"})
+
+
 def _error(body: dict[str, dict[str, object]]) -> dict[str, object]:
     assert set(body) == {"error"}
     assert set(body["error"]) == {"code", "message"}
@@ -31,7 +37,7 @@ def _error(body: dict[str, dict[str, object]]) -> dict[str, object]:
 
 
 @pytest.mark.parametrize(
-    ("method", "path", "status", "code"),
+    ("method", "path", "expected", "code"),
     [
         ("get", "/api/decks/99", 404, "deck_not_found"),
         ("get", "/api/decks/abc", 422, "invalid_request"),
@@ -45,12 +51,14 @@ def test_every_error_has_the_same_shape(
     client: TestClient,
     method: str,
     path: str,
-    status: int,
+    expected: int,
     code: str,
 ) -> None:
     answer = client.request(method.upper(), path)
-    assert answer.status_code == status
+    assert answer.status_code == expected
     assert _error(answer.json())["code"] == code
+    if expected == 405:
+        assert answer.headers["allow"] == "GET"
 
 
 def test_unknown_error_hides_its_details(
@@ -93,3 +101,12 @@ def test_missing_draft_is_a_404() -> None:
         answer = client.get("/api/drafts/nope")
     assert answer.status_code == 404
     assert _error(answer.json())["code"] == "draft_not_found"
+
+
+def test_http_error_detail_is_sent_as_text() -> None:
+    app = create_app()
+    app.include_router(drafts_router)
+    with TestClient(app, base_url=BASE_URL) as client:
+        answer = client.get("/api/conflict")
+    assert answer.status_code == 409
+    assert _error(answer.json()) == {"code": "http_409", "message": "{'why': 'taken'}"}

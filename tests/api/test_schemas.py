@@ -8,6 +8,7 @@ import pytest
 from fab_sideboard_companion.api import schemas
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.services.startup import AppStatus, StartupProblem
 from fab_sideboard_companion.services.views.models import (
     DeckSummary,
@@ -51,6 +52,7 @@ def test_pitch_zero_is_sent() -> None:
         (DeckSummary, schemas.DeckSummaryOut),
         (DeckView, schemas.DeckOut),
         (Metric, schemas.MetricOut),
+        (Flag, schemas.FlagOut),
         (ZoneLine, schemas.ZoneLineOut),
         (ZoneList, schemas.ZoneOut),
         (AppStatus, schemas.StatusOut),

@@ -205,3 +205,17 @@ def test_parallel_calls_apply_once(
         thread.join()
     assert found == [None, None]
     assert moved == [1]
+
+
+def test_failed_review_database_is_named_a_copy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["app.py", "--review-db"])
+
+    def choice() -> None:
+        msg = "the temp folder can't be written"
+        raise OSError(msg)
+
+    monkeypatch.setattr(services.core, "test_db_choice", choice)
+    status = startup.app_status()
+    assert (status.database, status.path) == ("copy", None)

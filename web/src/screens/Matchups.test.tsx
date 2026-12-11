@@ -662,3 +662,37 @@ test("a changed card offers to use the swap in more matchups", async () => {
   expect(within(dialog).getByText("Take out 1 Red card")).toBeVisible();
   expect(within(dialog).getByRole("checkbox", { name: "Dorinthea" })).toBeVisible();
 });
+
+test("a suggestion that includes this opponent shows on its plan and can be dismissed", async () => {
+  const suggestion = {
+    key: "k",
+    text: [{ text: "You bring in 2 Sink Below in 3 matchups. Make it one rule?", strong: false }],
+    heroes: "Dorinthea, Fang, Ira",
+    hero_names: ["Dorinthea", "Fang", "Ira"],
+    needs_name: false,
+  };
+  const other = { ...suggestion, key: "o", hero_names: ["Ira"], heroes: "Ira" };
+  window.localStorage.clear();
+  const { answers } = api({}, tab(), {
+    "/api/decks/1/shared-rules": {
+      rules: [],
+      suggestions: [suggestion, other],
+      hero_options: [],
+      groups: [],
+      group_hero_options: [],
+      class_options: [],
+    },
+  });
+  open(answers);
+  expect(await screen.findByText(/in 3 matchups\. Make it one rule\?/)).toBeVisible();
+  // Only the suggestion about Dorinthea shows, not the one about Ira.
+  expect(screen.getAllByRole("button", { name: "Dismiss" })).toHaveLength(1);
+  await userEvent.setup().click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByText(/Make it one rule\?/)).toBeNull();
+});
+
+test("a suggestion that can't be fetched never blocks the plan", async () => {
+  open(api().answers);
+  expect(await screen.findByRole("heading", { name: "Dorinthea" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+});

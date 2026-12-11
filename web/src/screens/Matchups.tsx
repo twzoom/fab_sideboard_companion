@@ -9,6 +9,7 @@ import { MatchupEditor } from "./MatchupEditor";
 import { MatchupList } from "./MatchupList";
 import { MatchupPaper } from "./MatchupPaper";
 import classes from "./Matchups.module.css";
+import { SuggestionHint } from "./SuggestionHint";
 import { type PlanRef, planRef } from "./usePlanEdits";
 import { ViewToggle } from "./ViewToggle";
 
@@ -61,13 +62,16 @@ export function Matchups() {
                 <Text c="dimmed">No matchups yet. Add one from the list.</Text>
               )
             ) : page.data !== undefined ? (
-              <MatchupEditor
-                key={`${page.data.plan.hero}|${page.data.plan.kind}|${page.data.plan.name}`}
-                deckId={id}
-                page={page.data}
-                error={error}
-                onError={setError}
-              />
+              <>
+                <SuggestionHint deckId={id} hero={page.data.plan.hero} />
+                <MatchupEditor
+                  key={`${page.data.plan.hero}|${page.data.plan.kind}|${page.data.plan.name}`}
+                  deckId={id}
+                  page={page.data}
+                  error={error}
+                  onError={setError}
+                />
+              </>
             ) : page.error !== null ? (
               <NoPlan message={errorMessage(page.error)} deckId={deckId} />
             ) : null}

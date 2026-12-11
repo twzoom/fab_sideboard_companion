@@ -14,6 +14,7 @@ import { Matchups } from "./screens/Matchups";
 import { MatchupsAll } from "./screens/MatchupsAll";
 import { NotFound } from "./screens/NotFound";
 import { Print } from "./screens/Print";
+import { SharedRules } from "./screens/SharedRules";
 
 const root = createRootRoute({ component: Frame, notFoundComponent: NotFound });
 
@@ -81,6 +82,13 @@ const matchupsAll = createRoute({
   validateSearch: (): MatchupsSearch => ({}),
 });
 
+const matchupsRules = createRoute({
+  getParentRoute: () => deck,
+  path: "/matchups/rules",
+  component: SharedRules,
+  validateSearch: (): MatchupsSearch => ({}),
+});
+
 /** "Export PDF" elsewhere opens the Print tab with the download asked for. */
 export interface PrintSearch {
   download?: true;
@@ -98,7 +106,7 @@ const print = createRoute({
 const routeTree = root.addChildren([
   home,
   decks,
-  deck.addChildren([deckHome, deckTab, matchups, matchupsAll, print]),
+  deck.addChildren([deckHome, deckTab, matchups, matchupsAll, matchupsRules, print]),
 ]);
 
 export function createAppRouter(history?: RouterHistory) {

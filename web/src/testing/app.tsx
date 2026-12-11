@@ -231,6 +231,6 @@ export function openApp(path: string, answers: Answers | null = ANSWERS) {
   });
   const history = createMemoryHistory({ initialEntries: [path] });
   const router = createAppRouter(history);
-  render(<App queryClient={createQueryClient()} router={router} env="test" />);
-  return { history };
+  const view = render(<App queryClient={createQueryClient()} router={router} env="test" />);
+  return { history, unmount: view.unmount };
 }

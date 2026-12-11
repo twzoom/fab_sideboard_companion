@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { checkImport, deck, deckPdf, decks, deleteDeck, icons, importDeck, type Options, status } from '../sdk.gen';
-import type { CheckImportData, CheckImportError, CheckImportResponse, DeckData, DeckError, DeckPdfData, DeckPdfError, DeckPdfResponse, DeckResponse, DecksData, DecksError, DecksResponse, DeleteDeckData, DeleteDeckError, DeleteDeckResponse, IconsData, IconsResponse, ImportDeckData, ImportDeckError, ImportDeckResponse, StatusData, StatusResponse } from '../types.gen';
+import { cancelEdit, checkImport, deck, deckEdit, deckPdf, decks, deckTags, deleteDeck, icons, importDeck, leaveEmpty, moveCopy, moveRankedCard, type Options, renameDeck, resetRow, saveEdit, setCardCore, setCardTags, setSplitMode, setTurnOrder, status, toggleItem } from '../sdk.gen';
+import type { CancelEditData, CancelEditError, CancelEditResponse, CheckImportData, CheckImportError, CheckImportResponse, DeckData, DeckEditData, DeckEditError, DeckEditResponse, DeckError, DeckPdfData, DeckPdfError, DeckPdfResponse, DeckResponse, DecksData, DecksError, DecksResponse, DeckTagsData, DeckTagsError, DeckTagsResponse, DeleteDeckData, DeleteDeckError, DeleteDeckResponse, IconsData, IconsResponse, ImportDeckData, ImportDeckError, ImportDeckResponse, LeaveEmptyData, LeaveEmptyError, LeaveEmptyResponse, MoveCopyData, MoveCopyError, MoveCopyResponse, MoveRankedCardData, MoveRankedCardError, MoveRankedCardResponse, RenameDeckData, RenameDeckError, RenameDeckResponse, ResetRowData, ResetRowError, ResetRowResponse, SaveEditData, SaveEditError, SaveEditResponse, SetCardCoreData, SetCardCoreError, SetCardCoreResponse, SetCardTagsData, SetCardTagsError, SetCardTagsResponse, SetSplitModeData, SetSplitModeError, SetSplitModeResponse, SetTurnOrderData, SetTurnOrderError, SetTurnOrderResponse, StatusData, StatusResponse, ToggleItemData, ToggleItemError, ToggleItemResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -195,3 +195,271 @@ export const deckPdfOptions = (options: Options<DeckPdfData>) => queryOptions<De
     },
     queryKey: deckPdfQueryKey(options)
 });
+
+export const deckEditQueryKey = (options: Options<DeckEditData>) => createQueryKey('deckEdit', options);
+
+/**
+ * Deck Edit
+ *
+ * Return the edit: the saved deck, or the open draft (404 when it expired).
+ */
+export const deckEditOptions = (options: Options<DeckEditData>) => queryOptions<DeckEditResponse, DeckEditError, DeckEditResponse, ReturnType<typeof deckEditQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await deckEdit({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: deckEditQueryKey(options)
+});
+
+/**
+ * Move Copy
+ *
+ * Move one copy of a deck card between main and sideboard.
+ */
+export const moveCopyMutation = (options?: Partial<Options<MoveCopyData>>): UseMutationOptions<MoveCopyResponse, MoveCopyError, Options<MoveCopyData>> => {
+    const mutationOptions: UseMutationOptions<MoveCopyResponse, MoveCopyError, Options<MoveCopyData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await moveCopy({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Reset Row
+ *
+ * Put one deck card's row back at the saved split.
+ */
+export const resetRowMutation = (options?: Partial<Options<ResetRowData>>): UseMutationOptions<ResetRowResponse, ResetRowError, Options<ResetRowData>> => {
+    const mutationOptions: UseMutationOptions<ResetRowResponse, ResetRowError, Options<ResetRowData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await resetRow({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Toggle Item
+ *
+ * Click an item of a slot row: wear it, or take it off.
+ */
+export const toggleItemMutation = (options?: Partial<Options<ToggleItemData>>): UseMutationOptions<ToggleItemResponse, ToggleItemError, Options<ToggleItemData>> => {
+    const mutationOptions: UseMutationOptions<ToggleItemResponse, ToggleItemError, Options<ToggleItemData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await toggleItem({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Leave Empty
+ *
+ * Answer a pending equipment group with nothing equipped.
+ */
+export const leaveEmptyMutation = (options?: Partial<Options<LeaveEmptyData>>): UseMutationOptions<LeaveEmptyResponse, LeaveEmptyError, Options<LeaveEmptyData>> => {
+    const mutationOptions: UseMutationOptions<LeaveEmptyResponse, LeaveEmptyError, Options<LeaveEmptyData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await leaveEmpty({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Save Edit
+ *
+ * Save the draft like a sync; a refusal keeps the draft.
+ */
+export const saveEditMutation = (options?: Partial<Options<SaveEditData>>): UseMutationOptions<SaveEditResponse, SaveEditError, Options<SaveEditData>> => {
+    const mutationOptions: UseMutationOptions<SaveEditResponse, SaveEditError, Options<SaveEditData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await saveEdit({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Cancel Edit
+ *
+ * Drop the draft; an unknown one is no error.
+ */
+export const cancelEditMutation = (options?: Partial<Options<CancelEditData>>): UseMutationOptions<CancelEditResponse, CancelEditError, Options<CancelEditData>> => {
+    const mutationOptions: UseMutationOptions<CancelEditResponse, CancelEditError, Options<CancelEditData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await cancelEdit({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const deckTagsQueryKey = (options: Options<DeckTagsData>) => createQueryKey('deckTags', options);
+
+/**
+ * Deck Tags
+ *
+ * Return the deck's tags per card and the order of each tag's cards.
+ */
+export const deckTagsOptions = (options: Options<DeckTagsData>) => queryOptions<DeckTagsResponse, DeckTagsError, DeckTagsResponse, ReturnType<typeof deckTagsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await deckTags({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: deckTagsQueryKey(options)
+});
+
+/**
+ * Set Card Tags
+ *
+ * Give a card exactly these role tags.
+ */
+export const setCardTagsMutation = (options?: Partial<Options<SetCardTagsData>>): UseMutationOptions<SetCardTagsResponse, SetCardTagsError, Options<SetCardTagsData>> => {
+    const mutationOptions: UseMutationOptions<SetCardTagsResponse, SetCardTagsError, Options<SetCardTagsData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setCardTags({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Set Card Core
+ *
+ * Lock or unlock a card.
+ */
+export const setCardCoreMutation = (options?: Partial<Options<SetCardCoreData>>): UseMutationOptions<SetCardCoreResponse, SetCardCoreError, Options<SetCardCoreData>> => {
+    const mutationOptions: UseMutationOptions<SetCardCoreResponse, SetCardCoreError, Options<SetCardCoreData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setCardCore({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Move Ranked Card
+ *
+ * Move a card to a place in a tag's order.
+ */
+export const moveRankedCardMutation = (options?: Partial<Options<MoveRankedCardData>>): UseMutationOptions<MoveRankedCardResponse, MoveRankedCardError, Options<MoveRankedCardData>> => {
+    const mutationOptions: UseMutationOptions<MoveRankedCardResponse, MoveRankedCardError, Options<MoveRankedCardData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await moveRankedCard({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Rename Deck
+ *
+ * Give the deck its own name.
+ */
+export const renameDeckMutation = (options?: Partial<Options<RenameDeckData>>): UseMutationOptions<RenameDeckResponse, RenameDeckError, Options<RenameDeckData>> => {
+    const mutationOptions: UseMutationOptions<RenameDeckResponse, RenameDeckError, Options<RenameDeckData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await renameDeck({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Set Turn Order
+ *
+ * Save the deck's default turn order.
+ */
+export const setTurnOrderMutation = (options?: Partial<Options<SetTurnOrderData>>): UseMutationOptions<SetTurnOrderResponse, SetTurnOrderError, Options<SetTurnOrderData>> => {
+    const mutationOptions: UseMutationOptions<SetTurnOrderResponse, SetTurnOrderError, Options<SetTurnOrderData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setTurnOrder({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Set Split Mode
+ *
+ * Save the deck's PDF split mode.
+ */
+export const setSplitModeMutation = (options?: Partial<Options<SetSplitModeData>>): UseMutationOptions<SetSplitModeResponse, SetSplitModeError, Options<SetSplitModeData>> => {
+    const mutationOptions: UseMutationOptions<SetSplitModeResponse, SetSplitModeError, Options<SetSplitModeData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setSplitMode({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};

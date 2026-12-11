@@ -84,3 +84,13 @@ def test_other_type_is_not_found(store: DraftStore) -> None:
     with pytest.raises(DraftNotFoundError, match="not a int"):
         store.get(draft_id, int)
     assert store.get(draft_id, str) == "text"
+
+
+def test_update_changes_the_draft_atomically(store: DraftStore) -> None:
+    draft_id = store.add(0)
+    assert store.update(draft_id, int, lambda n: n + 1) == 1
+    with pytest.raises(DraftNotFoundError):
+        store.update(draft_id, str, lambda s: s)
+    with pytest.raises(ZeroDivisionError):
+        store.update(draft_id, int, lambda n: n // 0)
+    assert store.get(draft_id, int) == 1

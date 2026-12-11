@@ -72,6 +72,23 @@ export type BoxOut = {
 };
 
 /**
+ * CardCoreIn
+ *
+ * Lock or unlock a card (the ``core`` tag).
+ */
+export type CardCoreIn = {
+    /**
+     * Name
+     */
+    name: string;
+    pitch: Pitch;
+    /**
+     * Locked
+     */
+    locked: boolean;
+};
+
+/**
  * CardOut
  *
  * A card's identity: name and pitch (0 for a pitchless card).
@@ -82,6 +99,52 @@ export type CardOut = {
      */
     name: string;
     pitch: Pitch;
+};
+
+/**
+ * CardRolesIn
+ *
+ * Give a card exactly these role tags.
+ */
+export type CardRolesIn = {
+    /**
+     * Name
+     */
+    name: string;
+    pitch: Pitch;
+    /**
+     * Tags
+     */
+    tags: Array<string>;
+};
+
+/**
+ * CardTagRowOut
+ *
+ * One card of the deck with its tags (``CardTagRow``).
+ */
+export type CardTagRowOut = {
+    key: CardOut;
+    /**
+     * Main
+     */
+    main: number;
+    /**
+     * Side
+     */
+    side: number;
+    /**
+     * Core
+     */
+    core: boolean;
+    /**
+     * Roles
+     */
+    roles: Array<string>;
+    /**
+     * Inferred
+     */
+    inferred: Array<string>;
 };
 
 /**
@@ -186,6 +249,99 @@ export type DeckSummaryOut = {
      * Review Pending
      */
     review_pending: boolean;
+};
+
+/**
+ * EditIn
+ *
+ * An action on the open edit; ``draft`` is its id, ``None`` for the saved deck.
+ */
+export type EditIn = {
+    /**
+     * Draft
+     */
+    draft?: string | null;
+};
+
+/**
+ * EditOut
+ *
+ * The Deck screen's edit (``EditView``); ``draft`` is set while it differs.
+ */
+export type EditOut = {
+    /**
+     * Draft
+     */
+    draft: string | null;
+    /**
+     * Deck Id
+     */
+    deck_id: number;
+    /**
+     * Hero
+     */
+    hero: string;
+    /**
+     * Rows
+     */
+    rows: Array<SplitRowOut>;
+    /**
+     * Main
+     */
+    main: number;
+    /**
+     * Side
+     */
+    side: number;
+    /**
+     * Count Line
+     */
+    count_line: string;
+    equipment: EquipmentOut;
+    /**
+     * Dirty
+     */
+    dirty: boolean;
+    /**
+     * Can Save
+     */
+    can_save: boolean;
+    /**
+     * Locked
+     */
+    locked: boolean;
+    /**
+     * Notice
+     */
+    notice: string | null;
+    /**
+     * Missing
+     */
+    missing: Array<string>;
+    /**
+     * Problems
+     */
+    problems: Array<string>;
+    /**
+     * Left Out
+     */
+    left_out: Array<string>;
+};
+
+/**
+ * EquipmentOut
+ *
+ * The default loadout section (``EquipmentView``); ``open_titles`` name its open groups.
+ */
+export type EquipmentOut = {
+    /**
+     * Rows
+     */
+    rows: Array<SlotRowOut>;
+    /**
+     * Open Titles
+     */
+    open_titles: Array<string>;
 };
 
 /**
@@ -358,6 +514,84 @@ export type ImportedOut = {
 };
 
 /**
+ * ItemChipOut
+ *
+ * One item of a slot row (``ItemChip``).
+ */
+export type ItemChipOut = {
+    key: CardOut;
+    /**
+     * Icon
+     */
+    icon: string;
+    /**
+     * Worn
+     */
+    worn: boolean;
+    /**
+     * Number
+     */
+    number: number;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Left
+     */
+    left: number;
+    /**
+     * Waits
+     */
+    waits: string;
+};
+
+/**
+ * ItemIn
+ *
+ * Click an item of a slot row (``copy`` numbers the Hands row's copies).
+ */
+export type ItemIn = {
+    /**
+     * Draft
+     */
+    draft?: string | null;
+    /**
+     * Row
+     */
+    row: string;
+    /**
+     * Name
+     */
+    name: string;
+    pitch: Pitch;
+    /**
+     * Number
+     */
+    number?: number;
+};
+
+/**
+ * LeaveEmptyIn
+ *
+ * Answer a pending equipment group with nothing.
+ */
+export type LeaveEmptyIn = {
+    /**
+     * Draft
+     */
+    draft?: string | null;
+    /**
+     * Subject
+     */
+    subject: string;
+};
+
+/**
  * LoadoutPick
  *
  * Why the main equipment, overflowing the slots, still needs a default pick.
@@ -389,6 +623,39 @@ export type MetricOut = {
      * Caption
      */
     caption: string;
+};
+
+/**
+ * MoveIn
+ *
+ * Move one copy of a deck card.
+ */
+export type MoveIn = {
+    /**
+     * Draft
+     */
+    draft?: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    pitch: Pitch;
+    /**
+     * To Sideboard
+     */
+    to_sideboard: boolean;
+};
+
+/**
+ * NameIn
+ *
+ * The deck's own name.
+ */
+export type NameIn = {
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -442,6 +709,191 @@ export type ProblemOut = {
 };
 
 /**
+ * RankIn
+ *
+ * Move a card to ``index`` in the order of ``tag``.
+ */
+export type RankIn = {
+    /**
+     * Tag
+     */
+    tag: string;
+    /**
+     * Name
+     */
+    name: string;
+    pitch: Pitch;
+    /**
+     * Index
+     */
+    index: number;
+};
+
+/**
+ * RankingOptionOut
+ *
+ * One tag with cards to order (``RankingOption``); ``shown`` is how it reads.
+ */
+export type RankingOptionOut = {
+    /**
+     * Tag
+     */
+    tag: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Cards
+     */
+    cards: number;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
+ * RankingOut
+ *
+ * The cards of one tag, in order.
+ */
+export type RankingOut = {
+    /**
+     * Tag
+     */
+    tag: string;
+    /**
+     * Rows
+     */
+    rows: Array<RankingRowOut>;
+};
+
+/**
+ * RankingRowOut
+ *
+ * One ranked card (``RankingRow``).
+ */
+export type RankingRowOut = {
+    /**
+     * Position
+     */
+    position: number;
+    key: CardOut;
+    /**
+     * Main
+     */
+    main: number | null;
+    /**
+     * Side
+     */
+    side: number;
+    /**
+     * Locked
+     */
+    locked: boolean;
+};
+
+/**
+ * RowIn
+ *
+ * Put one deck card's row back at the saved split.
+ */
+export type RowIn = {
+    /**
+     * Draft
+     */
+    draft?: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    pitch: Pitch;
+};
+
+/**
+ * SavedOut
+ *
+ * What saving an edit did.
+ */
+export type SavedOut = {
+    /**
+     * Message
+     */
+    message: string;
+    /**
+     * Pending
+     */
+    pending: boolean;
+    /**
+     * Version Added
+     */
+    version_added: boolean;
+};
+
+/**
+ * SlotRowOut
+ *
+ * One slot row of the default loadout (``SlotRow``).
+ */
+export type SlotRowOut = {
+    /**
+     * Group
+     */
+    group: string;
+    /**
+     * Chips
+     */
+    chips: Array<ItemChipOut>;
+    /**
+     * Pending
+     */
+    pending: boolean;
+    /**
+     * Leave Empty
+     */
+    leave_empty: string;
+    /**
+     * Left Empty
+     */
+    left_empty: boolean;
+};
+
+/**
+ * SplitModeIn
+ *
+ * The deck's PDF split mode.
+ */
+export type SplitModeIn = {
+    split_mode: PdfSplitMode;
+};
+
+/**
+ * SplitRowOut
+ *
+ * One deck card of the split (``SplitRow``).
+ */
+export type SplitRowOut = {
+    key: CardOut;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Side
+     */
+    side: number;
+    /**
+     * Main
+     */
+    main: number;
+    /**
+     * Differs
+     */
+    differs: boolean;
+};
+
+/**
  * StatusOut
  *
  * The app's database, card data and startup problem (``AppStatus``).
@@ -468,6 +920,46 @@ export type StatusOut = {
      */
     card_data: string | null;
     problem: ProblemOut | null;
+};
+
+/**
+ * TagsOut
+ *
+ * The deck's tags (``TagsView``): per card, the options and each tag's order.
+ */
+export type TagsOut = {
+    /**
+     * Rows
+     */
+    rows: Array<CardTagRowOut>;
+    /**
+     * Role Options
+     */
+    role_options: Array<string>;
+    /**
+     * Options
+     */
+    options: Array<RankingOptionOut>;
+    /**
+     * Rankings
+     */
+    rankings: Array<RankingOut>;
+};
+
+/**
+ * TurnOrder
+ *
+ * Whether to go first or second in a matchup, or either.
+ */
+export type TurnOrder = 'first' | 'second' | 'no_preference';
+
+/**
+ * TurnOrderIn
+ *
+ * The deck's default turn order.
+ */
+export type TurnOrderIn = {
+    turn_order: TurnOrder;
 };
 
 /**
@@ -781,3 +1273,596 @@ export type DeckPdfResponses = {
 };
 
 export type DeckPdfResponse = DeckPdfResponses[keyof DeckPdfResponses];
+
+export type DeckEditData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: {
+        /**
+         * Draft
+         */
+        draft?: string | null;
+    };
+    url: '/api/decks/{deck_id}/edit';
+};
+
+export type DeckEditErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type DeckEditError = DeckEditErrors[keyof DeckEditErrors];
+
+export type DeckEditResponses = {
+    /**
+     * Successful Response
+     */
+    200: EditOut;
+};
+
+export type DeckEditResponse = DeckEditResponses[keyof DeckEditResponses];
+
+export type MoveCopyData = {
+    body: MoveIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/edit/moves';
+};
+
+export type MoveCopyErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type MoveCopyError = MoveCopyErrors[keyof MoveCopyErrors];
+
+export type MoveCopyResponses = {
+    /**
+     * Successful Response
+     */
+    200: EditOut;
+};
+
+export type MoveCopyResponse = MoveCopyResponses[keyof MoveCopyResponses];
+
+export type ResetRowData = {
+    body: RowIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/edit/reset';
+};
+
+export type ResetRowErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type ResetRowError = ResetRowErrors[keyof ResetRowErrors];
+
+export type ResetRowResponses = {
+    /**
+     * Successful Response
+     */
+    200: EditOut;
+};
+
+export type ResetRowResponse = ResetRowResponses[keyof ResetRowResponses];
+
+export type ToggleItemData = {
+    body: ItemIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/edit/items';
+};
+
+export type ToggleItemErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type ToggleItemError = ToggleItemErrors[keyof ToggleItemErrors];
+
+export type ToggleItemResponses = {
+    /**
+     * Successful Response
+     */
+    200: EditOut;
+};
+
+export type ToggleItemResponse = ToggleItemResponses[keyof ToggleItemResponses];
+
+export type LeaveEmptyData = {
+    body: LeaveEmptyIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/edit/leave-empty';
+};
+
+export type LeaveEmptyErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type LeaveEmptyError = LeaveEmptyErrors[keyof LeaveEmptyErrors];
+
+export type LeaveEmptyResponses = {
+    /**
+     * Successful Response
+     */
+    200: EditOut;
+};
+
+export type LeaveEmptyResponse = LeaveEmptyResponses[keyof LeaveEmptyResponses];
+
+export type SaveEditData = {
+    body: EditIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/edit/save';
+};
+
+export type SaveEditErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SaveEditError = SaveEditErrors[keyof SaveEditErrors];
+
+export type SaveEditResponses = {
+    /**
+     * Successful Response
+     */
+    200: SavedOut;
+};
+
+export type SaveEditResponse = SaveEditResponses[keyof SaveEditResponses];
+
+export type CancelEditData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Draft
+         */
+        draft: string;
+    };
+    url: '/api/edits';
+};
+
+export type CancelEditErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type CancelEditError = CancelEditErrors[keyof CancelEditErrors];
+
+export type CancelEditResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type CancelEditResponse = CancelEditResponses[keyof CancelEditResponses];
+
+export type DeckTagsData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/tags';
+};
+
+export type DeckTagsErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type DeckTagsError = DeckTagsErrors[keyof DeckTagsErrors];
+
+export type DeckTagsResponses = {
+    /**
+     * Successful Response
+     */
+    200: TagsOut;
+};
+
+export type DeckTagsResponse = DeckTagsResponses[keyof DeckTagsResponses];
+
+export type SetCardTagsData = {
+    body: CardRolesIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/tags/roles';
+};
+
+export type SetCardTagsErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SetCardTagsError = SetCardTagsErrors[keyof SetCardTagsErrors];
+
+export type SetCardTagsResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SetCardTagsResponse = SetCardTagsResponses[keyof SetCardTagsResponses];
+
+export type SetCardCoreData = {
+    body: CardCoreIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/tags/core';
+};
+
+export type SetCardCoreErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SetCardCoreError = SetCardCoreErrors[keyof SetCardCoreErrors];
+
+export type SetCardCoreResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SetCardCoreResponse = SetCardCoreResponses[keyof SetCardCoreResponses];
+
+export type MoveRankedCardData = {
+    body: RankIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/tags/order';
+};
+
+export type MoveRankedCardErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type MoveRankedCardError = MoveRankedCardErrors[keyof MoveRankedCardErrors];
+
+export type MoveRankedCardResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type MoveRankedCardResponse = MoveRankedCardResponses[keyof MoveRankedCardResponses];
+
+export type RenameDeckData = {
+    body: NameIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/name';
+};
+
+export type RenameDeckErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type RenameDeckError = RenameDeckErrors[keyof RenameDeckErrors];
+
+export type RenameDeckResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RenameDeckResponse = RenameDeckResponses[keyof RenameDeckResponses];
+
+export type SetTurnOrderData = {
+    body: TurnOrderIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/turn-order';
+};
+
+export type SetTurnOrderErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SetTurnOrderError = SetTurnOrderErrors[keyof SetTurnOrderErrors];
+
+export type SetTurnOrderResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SetTurnOrderResponse = SetTurnOrderResponses[keyof SetTurnOrderResponses];
+
+export type SetSplitModeData = {
+    body: SplitModeIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/split-mode';
+};
+
+export type SetSplitModeErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SetSplitModeError = SetSplitModeErrors[keyof SetSplitModeErrors];
+
+export type SetSplitModeResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SetSplitModeResponse = SetSplitModeResponses[keyof SetSplitModeResponses];

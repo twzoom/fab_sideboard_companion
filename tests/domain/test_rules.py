@@ -29,6 +29,7 @@ from fab_sideboard_companion.domain.rules import (
     Side,
     TagTarget,
     new_rule_id,
+    shared_swap_line,
 )
 from fab_sideboard_companion.domain.tags import CORE
 
@@ -175,13 +176,14 @@ def test_json_shape() -> None:
     )
 
     assert _data(rule) == {
-        "version": 2,
+        "version": 3,
         "id": RULE_ID,
         "name": "Arcane plan",
         "scope": {"kind": "general"},
         "condition": {
             "opponent_tags": ["aggro", "z-tag"],
             "classes_talents": ["wizard"],
+            "heroes": [],
         },
         "lines": [
             {
@@ -240,7 +242,7 @@ def test_hero_rule_json_shape() -> None:
 
 
 def test_version_constant() -> None:
-    assert RULE_JSON_VERSION == 2
+    assert RULE_JSON_VERSION == 3
     assert _rule().version == RULE_JSON_VERSION
 
 
@@ -261,7 +263,7 @@ def test_old_action_types_are_gone() -> None:
 
 
 def test_empty_condition_refused() -> None:
-    with pytest.raises(ValidationError, match="opponent tag or a class/talent"):
+    with pytest.raises(ValidationError, match="opponent tag, a class/talent or a hero"):
         Condition()
 
 
@@ -293,6 +295,59 @@ def test_condition_needs_frozensets() -> None:
         Condition(opponent_tags=cast("Any", {"aggro"}))
     with pytest.raises(ValidationError, match="frozenset of str"):
         Condition(opponent_tags=cast("Any", frozenset({1})))
+
+
+def test_condition_heroes_alone_or_with_tags() -> None:
+    wizard = CardKey("@class:wizard")
+    alone = Condition(heroes=frozenset({KANO, wizard}))
+    mixed = Condition(opponent_tags=frozenset({"aggro"}), heroes=frozenset({KANO}))
+
+    rule = _rule(condition=alone)
+
+    assert rule.condition == alone
+    assert _data(rule)["condition"]["heroes"] == [
+        {"name": "@class:wizard", "pitch": 0},
+        {"name": "Kano", "pitch": 0},
+    ]
+    assert Rule.from_json(rule.to_json()) == rule
+    assert Rule.from_json(_rule(condition=mixed).to_json()).condition == mixed
+
+
+@pytest.mark.parametrize(
+    ("bad", "message"),
+    [
+        (CardKey("Kano", Pitch.RED), "pitchless"),
+        (CardKey("@name:Fatigue"), "matchup without a hero"),
+    ],
+)
+def test_condition_heroes_refused(bad: CardKey, message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        Condition(heroes=frozenset({bad}))
+
+
+def test_condition_heroes_json_refuses_duplicates_and_sets() -> None:
+    data = _data(_rule(condition=Condition(heroes=frozenset({KANO}))))
+    data["condition"]["heroes"] *= 2
+    with pytest.raises(ValidationError, match="duplicate"):
+        _load(data)
+    with pytest.raises(ValidationError, match="frozenset of CardKey"):
+        Condition(heroes=cast("Any", {KANO}))
+
+
+def test_shared_swap_line() -> None:
+    heroes = Condition(heroes=frozenset({KANO}))
+    line = Line.card(Side.ADD, B_BLUE, 2)
+
+    assert shared_swap_line(_rule(line, condition=heroes)) == line
+    tag_line = Line.tag(Side.ADD, "x", 1)
+    assert shared_swap_line(_rule(tag_line, condition=heroes)) is None
+    assert shared_swap_line(_rule(line, LINES["remove_card"], condition=heroes)) is None
+    mixed = Condition(opponent_tags=frozenset({"aggro"}), heroes=frozenset({KANO}))
+    assert shared_swap_line(_rule(line, condition=mixed)) is None
+    assert (
+        shared_swap_line(_rule(line, scope=HeroScope(hero=KANO), condition=None))
+        is None
+    )
 
 
 @pytest.mark.parametrize(
@@ -687,7 +742,7 @@ def test_missing_version_fails() -> None:
         _load(data)
 
 
-@pytest.mark.parametrize("version", [0, 1, 3, True, "2"])
+@pytest.mark.parametrize("version", [0, 1, 2, 4, True, "3"])
 def test_other_version_fails(version: object) -> None:
     with pytest.raises(ValidationError, match="version"):
         _load(_hero_data() | {"version": version})
@@ -854,7 +909,8 @@ def _rules(draw: st.DrawFn) -> Rule:
     hero = draw(st.booleans())
     tags = draw(st.frozensets(_tags, max_size=3))
     supertypes = draw(st.frozensets(st.sampled_from(sorted(SUPERTYPES)), max_size=3))
-    if not hero and not tags and not supertypes:
+    heroes = draw(st.frozensets(st.builds(CardKey, _names), max_size=2))
+    if not hero and not tags and not supertypes and not heroes:
         tags = frozenset({"aggro"})
     return Rule(
         id=str(uuid.UUID(int=draw(st.integers(min_value=0, max_value=2**128 - 1)))),
@@ -862,7 +918,7 @@ def _rules(draw: st.DrawFn) -> Rule:
         scope=HeroScope(hero=CardKey(draw(_names))) if hero else GENERAL,
         condition=None
         if hero
-        else Condition(opponent_tags=tags, classes_talents=supertypes),
+        else Condition(opponent_tags=tags, classes_talents=supertypes, heroes=heroes),
         lines=draw(_lines()),
         priority=draw(st.integers(min_value=MIN_PRIORITY, max_value=MAX_PRIORITY)),
     )

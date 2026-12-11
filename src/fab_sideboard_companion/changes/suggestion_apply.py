@@ -4,13 +4,16 @@
 rebuilds it from the stored deck and writes only when both are equal: the new
 tags, the general rule (last), the rewritten and deleted hero rules of the
 accepted matchups (copies of shared ones right after the original) and the
-switched-off rules of every matchup. It never deletes
+switched-off rules of every matchup. An absorbed shared swap loses each
+accepting hero whose plans all have it off, and is deleted when it lists no
+hero (owner decision). It never deletes
 a matchup and never commits (same conventions as ``store/repo.py``).
 """
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.domain.rules import Condition
 from fab_sideboard_companion.engine.deck_resolution import sync_tags
 from fab_sideboard_companion.engine.suggestion_plan import (
     deck_suggestions,
@@ -30,7 +33,11 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
     from fab_sideboard_companion.domain.rules import Rule, RulePair
     from fab_sideboard_companion.engine.deck_resolution import DeckInputs
-    from fab_sideboard_companion.engine.suggestion_plan import Preview, SuggestionPlan
+    from fab_sideboard_companion.engine.suggestion_plan import (
+        PlanRewrite,
+        Preview,
+        SuggestionPlan,
+    )
     from fab_sideboard_companion.store.models import Deck
 
 
@@ -126,13 +133,14 @@ def _write(
     wanted = {new for rewrite in accepted for _, new in rewrite.moved}
     copies = [(origin, copy) for origin, copy in plan.copies if copy.id in wanted]
     for origin, copy in copies:
-        _add_copy(session, deck, origin, copy)
+        plans.add_rule_after(session, deck, origin, copy)
     states = [(m, _state(inputs, cards, decision, copies, m)) for m in inputs.matchups]
     doomed = {rule_id for rewrite in accepted for rule_id in rewrite.deleted}
     moved = {old for rewrite in accepted for old, _ in rewrite.moved}
     for rule_id in sorted(doomed | _unused(inputs, moved, states)):
         plans.delete_rule(session, deck, rule_id)
     _save_states(session, deck, inputs, plan, states)
+    _unlist(session, deck, accepted)
 
 
 def _state(
@@ -186,18 +194,35 @@ def _save_states(
             plans.save_matchup(session, deck, new.replace(disabled_rule_ids=disabled))
 
 
+def _unlist(session: Session, deck: Deck, accepted: list[PlanRewrite]) -> None:
+    """Take accepting heroes off the absorbed shared swaps they have off everywhere."""
+    absorbed = sorted({rule_id for rewrite in accepted for rule_id in rewrite.unshared})
+    rules = {rule.id: rule for rule in plans.list_rules(session, deck)}
+    for rule_id in absorbed:
+        rule = rules.get(rule_id)
+        if rule is None or rule.condition is None:
+            continue
+        # Loaded per rule: an earlier one may have changed or deleted (cascading
+        # its disabled rows) what these plans hold.
+        matchups = plans.list_matchups(session, deck)
+        heroes = {r.plan.hero for r in accepted if rule_id in r.unshared}
+        gone = frozenset(
+            hero
+            for hero in heroes
+            if all(rule_id in m.disabled_rule_ids for m in matchups if m.hero == hero)
+        )
+        left = rule.condition.heroes - gone
+        if not left:
+            plans.delete_rule(session, deck, rule_id)
+            continue
+        plans.save_rule(session, deck, rule.replace(condition=Condition(heroes=left)))
+        for matchup in matchups:
+            if matchup.hero in gone:
+                disabled = matchup.disabled_rule_ids - {rule_id}
+                plans.save_matchup(
+                    session, deck, matchup.replace(disabled_rule_ids=disabled)
+                )
+
+
 def _ids(pair: RulePair) -> tuple[str, str]:
     return pair.first, pair.second
-
-
-def _add_copy(session: Session, deck: Deck, origin: str, copy: Rule) -> None:
-    """Save ``copy`` in the hero's order, right after the rule it copies."""
-    plans.save_rule(session, deck, copy)
-    hero = copy.hero
-    if hero is None:
-        return
-    order = [
-        r.id for r in plans.list_hero_rules(session, deck, hero) if r.id != copy.id
-    ]
-    order.insert(order.index(origin) + 1, copy.id)
-    plans.reorder_rules(session, deck, order)

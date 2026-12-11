@@ -74,3 +74,30 @@ def test_opponent_rename_merges_into_existing_entry() -> None:
     rule = general((put(CARD),), {"aggro", "fast"})
     renamed = rename_opponent_tag_in_rule(rule, "aggro", "fast")
     assert renamed.condition == Condition(opponent_tags=frozenset({"fast"}))
+
+
+def test_opponent_rename_keeps_and_moves_listed_heroes() -> None:
+    kano = CardKey("Kano")
+    rule = Rule(
+        id=RULE_ID,
+        scope=GENERAL,
+        condition=Condition(
+            opponent_tags=frozenset({"aggro"}),
+            heroes=frozenset({kano, CardKey("@tag:aggro"), CardKey("@tag:other")}),
+        ),
+        lines=(put(CARD),),
+        priority=0,
+    )
+
+    renamed = rename_opponent_tag_in_rule(rule, "aggro", "fast")
+
+    assert renamed.condition == Condition(
+        opponent_tags=frozenset({"fast"}),
+        heroes=frozenset({kano, CardKey("@tag:fast"), CardKey("@tag:other")}),
+    )
+    listed_only = rule.replace(
+        condition=Condition(heroes=frozenset({kano, CardKey("@tag:aggro")}))
+    )
+    moved = rename_opponent_tag_in_rule(listed_only, "aggro", "fast")
+    assert moved.condition == Condition(heroes=frozenset({kano, CardKey("@tag:fast")}))
+    assert rename_opponent_tag_in_rule(listed_only, "other", "x") is listed_only

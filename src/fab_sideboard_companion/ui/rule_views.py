@@ -69,11 +69,19 @@ def display_name(slug: str) -> str:
     return slug.replace("-", " ").title()
 
 
+def opponent_name(key: CardKey) -> str:
+    """Return a listed opponent as shown: a hero's name, a target's label."""
+    target = parse_target(key.name)
+    return key.name if target is None else target.label
+
+
 def condition_text(condition: Condition) -> str:
-    """Return "vs. aggro or Wizard": tags as typed, then classes and talents."""
-    parts = sorted(condition.opponent_tags) + [
-        display_name(slug) for slug in sorted(condition.classes_talents)
-    ]
+    """Return "vs. aggro or Wizard or Kano": tags, classes and talents, heroes."""
+    parts = (
+        sorted(condition.opponent_tags)
+        + [display_name(slug) for slug in sorted(condition.classes_talents)]
+        + sorted(opponent_name(key) for key in condition.heroes)
+    )
     return "vs. " + " or ".join(parts)
 
 
@@ -85,21 +93,24 @@ def target_count_text(
     opponent_tags: Collection[str],
     classes_talents: Collection[str],
     matchup_heroes: Collection[CardKey],
+    heroes: Collection[CardKey] = (),
 ) -> str:
     """Return " · N class/tag matchup(s)" for the targets a condition names.
 
     ``matchup_heroes`` are the opponents with a matchup; "" when none of their
-    targets is named.
+    targets is named or listed (``heroes``: the condition's listed opponents).
     """
-    targets = (parse_target(key.name) for key in set(matchup_heroes))
     count = sum(
         1
-        for target in targets
-        if target is not None
-        and named_by(
-            target,
-            opponent_tags=frozenset(opponent_tags),
-            classes_talents=frozenset(classes_talents),
+        for key in set(matchup_heroes)
+        if (target := parse_target(key.name)) is not None
+        and (
+            key in heroes
+            or named_by(
+                target,
+                opponent_tags=frozenset(opponent_tags),
+                classes_talents=frozenset(classes_talents),
+            )
         )
     )
     if not count:
@@ -134,6 +145,7 @@ def rule_rows(
                 rule.condition.opponent_tags,
                 rule.condition.classes_talents,
                 matchup_heroes,
+                rule.condition.heroes,
             )
         roles = tags.role_tag_names
         caption = rule_label(rule.replace(name=None), roles) if rule.name else None
@@ -182,6 +194,8 @@ class RuleDraft:
     name: str = ""
     opponent_tags: tuple[str, ...] = ()
     classes_talents: tuple[str, ...] = ()
+    heroes: frozenset[CardKey] = frozenset()
+    """Listed opponents: kept through an edit; the editor has no field for them."""
     lines: tuple[LineDraft, ...] = ()
     next_uid: int = 1
     """The next unused uid (lines are keyed by it, never by position)."""
@@ -228,6 +242,7 @@ def draft_from_rule(rule: Rule) -> RuleDraft:
         classes_talents=()
         if condition is None
         else tuple(sorted(condition.classes_talents)),
+        heroes=frozenset() if condition is None else condition.heroes,
     )
     return draft_from_lines(rule.lines, base)
 
@@ -417,7 +432,9 @@ def build_rule(
     problem = _name_problem(draft.name)
     if problem:
         messages.append(problem)
-    if hero is None and not draft.opponent_tags and not draft.classes_talents:
+    if hero is None and not (
+        draft.opponent_tags or draft.classes_talents or draft.heroes
+    ):
         messages.append("Add an opponent tag or a class or talent.")
     if not draft.lines:
         messages.append("Add at least one line.")
@@ -432,6 +449,7 @@ def build_rule(
             else Condition(
                 opponent_tags=frozenset(draft.opponent_tags),
                 classes_talents=frozenset(draft.classes_talents),
+                heroes=draft.heroes,
             )
         )
         rule = Rule(
@@ -459,6 +477,7 @@ def matched_heroes(
         condition = Condition(
             opponent_tags=frozenset(draft.opponent_tags),
             classes_talents=frozenset(draft.classes_talents),
+            heroes=draft.heroes,
         )
     except ValidationError:
         return ()
@@ -466,7 +485,8 @@ def matched_heroes(
         sorted(
             hero.key.name
             for hero in heroes
-            if condition.matches(
+            if hero.key in condition.heroes
+            or condition.matches(
                 opponent_tags=tags.opponent_tags(hero.key),
                 supertypes=hero.supertypes,
                 essence=hero.essence,

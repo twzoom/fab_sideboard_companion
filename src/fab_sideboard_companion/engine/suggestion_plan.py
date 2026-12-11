@@ -13,7 +13,10 @@ their card the matchup brings in; ``SharedCardTag`` the cuts of ``cut_tag`` card
 and the ins of ``add_tag`` cards, in a matchup that has both. All of them leave
 the matchup's enabled rules without them: the covered deck-card lines are
 dropped (equipment swaps and tag lines stay), a rule left without lines is
-deleted. Disabled rules stay.
+deleted. Disabled rules stay. A shared swap the matchup reads
+(``engine.suggestions.read_shared_swaps``) of a covered card is switched off
+in it (``PlanRewrite.unshared``); apply then takes off the list a hero whose
+plans all have it off.
 
 **Shared rules.** A rule on in one matchup only is rewritten in place. A rule
 on in several (a hero's plans) keeps its id and content; each rewritten version
@@ -51,6 +54,7 @@ from fab_sideboard_companion.domain.rules import (
     Rule,
     RulePair,
     Side,
+    extend_acks,
 )
 from fab_sideboard_companion.domain.tags import TURN_ORDER_TAGS, opponent_tag_name
 from fab_sideboard_companion.engine.deck_resolution import (
@@ -66,6 +70,7 @@ from fab_sideboard_companion.engine.suggestions import (
     hero_ins,
     hero_plan_swaps,
     plan_swaps,
+    read_shared_swaps,
     suggest_rules,
 )
 from fab_sideboard_companion.engine.tags import inferred_tags
@@ -101,6 +106,9 @@ class PlanRewrite:
     """The covered copies differ from the new rule's count."""
     blocked: bool = False
     """The new rule would still be skipped here: never rewritten."""
+    unshared: tuple[str, ...] = ()
+    """Shared swaps of the covered cards, switched off here (owner decision:
+    accepting absorbs them; ``changes.suggestion_apply`` unlists the hero)."""
 
 
 @dataclass(frozen=True)
@@ -269,7 +277,15 @@ def _rewrite(
 
     if blocked:
         return PlanRewrite(matchup.key, blocked=True)
-    return PlanRewrite(matchup.key, tuple(changed), tuple(deleted))
+    # Judged against the rewritten hero rules: a hero line of the card that kept
+    # the shared swap skipped is gone now, so the swap would stack with the new rule.
+    general = [r for r in inputs.rules if r.hero is None]
+    unshared = tuple(
+        rule.id
+        for rule in read_shared_swaps([*remaining, *general], matchup)
+        if (line := rule.lines[0]).key in (ins if line.side is Side.ADD else outs)
+    )
+    return PlanRewrite(matchup.key, tuple(changed), tuple(deleted), unshared=unshared)
 
 
 def _tag_name(suggestion: Suggestion, tag_name: str | None) -> str | None:
@@ -342,7 +358,7 @@ def plan_suggestion(
         tags,
         rewrites,
         copies,
-        _extended_acks(inputs.pair_acks, copies),
+        extend_acks(inputs.pair_acks, ((origin, c.id) for origin, c in copies)),
     )
 
 
@@ -381,21 +397,6 @@ def _split_shared(
             )
         )
     return tuple(split), tuple(copies[key] for key in sorted(copies))
-
-
-def _extended_acks(
-    acks: frozenset[RulePair], copies: tuple[tuple[str, Rule], ...]
-) -> frozenset[RulePair]:
-    """Return ``acks`` plus the same pairs between the rules' copies."""
-    versions: dict[str, list[str]] = {}
-    for origin, copy in copies:
-        versions.setdefault(origin, [origin]).append(copy.id)
-    return acks | {
-        RulePair.of(first, second)
-        for pair in acks
-        for first in versions.get(pair.first, [pair.first])
-        for second in versions.get(pair.second, [pair.second])
-    }
 
 
 def _newly_matching(
@@ -441,6 +442,7 @@ def matchup_with(
             changed.get(r.id, r) for r in rules if r.id not in rewrite.deleted
         )
         off |= {old for old, _ in rewrite.moved}
+        off |= set(rewrite.unshared)
         off -= {new for _, new in rewrite.moved if new is not None}
     matchup = matchup.replace(disabled_rule_ids=matchup.disabled_rule_ids | off)
     rules = (*rules, *(copy for _, copy in plan.copies))

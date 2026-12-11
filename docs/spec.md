@@ -448,9 +448,12 @@ it sits in (owner decision 2026-11-20).
 
 **Conditions and scope**
 
-* General rules need a condition: opponent tags, classes/talents, or both ("vs. any arcane-heavy hero"). A hero matches
-  when it has any one of them; its Essence counts like its own classes and talents ("vs. lightning" matches a hero with
-  Essence of Lightning). Each deck has one format, so rules have no format condition.
+* General rules need a condition: opponent tags, classes/talents, listed opponents, or any mix ("vs. any arcane-heavy
+  hero", "vs. Kano or Wizard (class)"). A hero matches when it has any one of them; its Essence counts like its own
+  classes and talents ("vs. lightning" matches a hero with Essence of Lightning). Listed opponents are heroes and class,
+  talent or tag matchups, never a matchup without a hero; renaming an opponent tag renames a listed tag matchup. A hero
+  stays listed when its last plan is deleted, so a benched hero comes back as it was (owner decision). Each deck has
+  one format, so rules have no format condition.
 * Hero-specific rules apply to one opponent hero.
 * Rules have a priority order within their scope: one order for the deck's general rules, and one per hero for its
   hero-specific rules (stored as each rule's priority). Rules that touch the same card or tag stack in that order and
@@ -486,6 +489,21 @@ keeps a hero-specific rule behind it that is on in that plan only.
 * If another rule of the plan then can't apply in full, the edit still holds and that rule raises its usual error.
 * Setting a card back to what it would be without the edit removes its line; a rule without lines is deleted.
 * Refused with the reason: more copies than the decklist holds, cutting a `core` card, an item of another slot.
+
+**Sharing a swap**
+
+One card's swap ("+2 Card X", counted from the default configuration) can be used in chosen matchups as one general
+rule listing their heroes, a *shared swap*: one card line, a condition of listed opponents only (owner decisions).
+
+* A shared swap with the same line is reused: its list becomes exactly the chosen heroes, and one left without a hero
+  is deleted. A listed hero's unchosen plans have it switched off.
+* The chosen plans lose their hero lines of the card, so the shared swap is not skipped there; a hero rule also on in
+  an unchosen plan stays for those, and the chosen plans get a copy without the line.
+* In the chosen plans, the card's other shared swaps stop (the hero leaves the list when all its plans are chosen,
+  else the rule is switched off there), and so do the other general rules naming the card.
+* Refused with the reason: more copies than the decklist holds, cutting a `core` card, a matchup without a hero, and a
+  plan whose own tag line would still keep the card from the shared swap.
+* Deck cards only; a hero's own edit of the card later overrides just that swap.
 
 **How tag lines pick cards**
 
@@ -632,7 +650,8 @@ existing rules.
 
 The tool looks across your hero-specific card lines (added and removed counts, netted per card and plan; a
 hero counts once however many of its plans show the swap) for repeated patterns and offers to turn them into general rules, so imported or hand-made plans gradually become
-reusable.
+reusable. A shared swap counts like a hero line in the plans of the heroes it lists where it is on, unless a hero
+rule of the plan names its card; other rules that list heroes are not read (absorbing one would drop its other lines).
 
 * **Shared opponent tag:** "You bring in Card X against all 4 heroes tagged arcane-heavy. Make it a general rule for
   arcane-heavy?"
@@ -640,7 +659,9 @@ reusable.
 * **Suggest a missing tag:** "Card X is brought in against Heroes A, B and C, which share no tag. Tag them together?"
 
 An accepted rule goes last in the general order, carries the smallest count of the pattern and replaces the
-hero-specific swaps it was built from; a hero rule left empty is deleted.
+hero-specific swaps it was built from; a hero rule left empty is deleted. A shared swap it absorbs is switched off in
+the accepting plans, and a hero leaves its list once all its plans have it off; a shared swap left without a hero is
+deleted (owner decision).
 
 A suggestion can change matchups that weren't part of the pattern: tagging heroes with a tag you already use pulls
 them into its rules, and the other heroes with that tag get the new rule. Before applying, the tool previews every

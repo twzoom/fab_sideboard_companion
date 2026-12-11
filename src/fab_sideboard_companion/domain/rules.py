@@ -15,13 +15,14 @@ line names the removed one it takes the place of (``replaces``).
 
 **JSON form** (what the store saves; ``Rule.to_json`` / ``Rule.from_json``)::
 
-    {"version": 2,
+    {"version": 3,
      "id": "0196f0c2-...",                        # canonical UUID string
      "name": "Arcane plan",                       # or null
      "scope": {"kind": "general"}                 # or
               {"kind": "hero", "hero": {"name": "Kano", "pitch": 0}},
      "condition": {"opponent_tags": ["aggro"],    # sorted
-                   "classes_talents": ["wizard"]},  # null: hero rules
+                   "classes_talents": ["wizard"],
+                   "heroes": [{"name": "Kano", "pitch": 0}]},  # null: hero rules
      "lines": [
        {"side": "remove", "count": 2, "replaces": null,
         "target": {"kind": "card", "key": {"name": "A", "pitch": 1}}},
@@ -53,7 +54,7 @@ validation. Use ``Rule.replace``.
 import unicodedata
 import uuid
 from enum import StrEnum
-from typing import Annotated, Any, Literal, Self
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
 
 from pydantic import (
     AfterValidator,
@@ -70,8 +71,12 @@ from pydantic import (
 from fab_sideboard_companion.domain.cards import SUPERTYPES, CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.tags import CORE
+from fab_sideboard_companion.domain.targets import TargetKind, parse_target
 
-RULE_JSON_VERSION = 2
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+RULE_JSON_VERSION = 3
 """Version of the stored rule JSON; bump it (and migrate) on a format change."""
 
 MAX_COUNT = 99
@@ -228,6 +233,57 @@ def check_hero_key(hero: CardKey) -> CardKey:
 type HeroKey = Annotated[StoredKey, AfterValidator(check_hero_key)]
 """A pitchless hero ``CardKey``; in JSON ``{"name": ..., "pitch": 0}``."""
 
+
+def _check_listed(hero: CardKey) -> CardKey:
+    """Refuse a key a condition can't list: pitched, or a name target."""
+    check_hero_key(hero)
+    target = parse_target(hero.name)
+    if target is not None and target.kind is TargetKind.NAME:
+        msg = f"a condition never lists a matchup without a hero: {hero.name!r}"
+        raise ValueError(msg)
+    return hero
+
+
+def _hero_set(value: object, info: ValidationInfo) -> frozenset[CardKey]:
+    """Take a frozenset of ``CardKey`` in Python, a list of distinct keys in JSON."""
+    keys: list[CardKey]
+    if info.mode == "json":
+        if not isinstance(value, list):
+            msg = f"expected a list of hero keys, got {value!r}"
+            raise ValueError(msg)
+        entries: list[object] = value
+        keys = [_validate_key(entry, info) for entry in entries]
+        dupes = sorted({str(k) for k in keys if keys.count(k) > 1})
+        if dupes:
+            msg = f"duplicate entries: {dupes}"
+            raise ValueError(msg)
+    elif isinstance(value, frozenset) and all(isinstance(v, CardKey) for v in value):
+        keys = list(value)
+    else:
+        msg = f"expected a frozenset of CardKey, got {value!r}"
+        raise ValueError(msg)
+    found = frozenset(keys)
+    for key in sorted(found, key=_key_order):
+        _check_listed(key)
+    return found
+
+
+def _key_order(key: CardKey) -> tuple[str, int]:
+    return (key.name, int(key.pitch))
+
+
+def _dump_heroes(heroes: frozenset[CardKey]) -> list[dict[str, Any]]:
+    return [_dump_key(key) for key in sorted(heroes, key=_key_order)]
+
+
+type HeroSet = Annotated[
+    frozenset[CardKey],
+    PlainValidator(_hero_set),
+    PlainSerializer(_dump_heroes, when_used="json"),
+]
+"""A set of listed opponents: pitchless hero or target keys, never a name target;
+in JSON a list of ``{"name": ..., "pitch": 0}`` sorted by name."""
+
 type Tag = Annotated[str, AfterValidator(_check_tag)]
 """A tag name as stored: non-blank and trimmed, matched exactly as typed."""
 
@@ -267,15 +323,18 @@ def _check_name(value: str) -> str:
 
 
 class Condition(BaseModel):
-    """When a general rule applies: any of its opponent tags or classes/talents.
+    """When a general rule applies: any of its opponent tags, classes/talents or heroes.
 
     ``opponent_tags`` are the deck's opponent-hero tags, matched exactly
     as typed. ``classes_talents`` are class and talent slugs (``SUPERTYPES``:
-    ``"wizard"``, ``"ice"``), not ``class:``/``talent:`` tags. Matching is "any
-    of everything" (owner decision): a hero matches when it has ANY
-    listed opponent tag OR ANY listed class/talent, where a hero's Essence
-    counts like its own classes and talents ("vs. lightning" matches a hero
-    with Essence of Lightning; ``matches``). A condition needs at least one
+    ``"wizard"``, ``"ice"``), not ``class:``/``talent:`` tags. ``heroes`` lists
+    opponents by key: heroes and class, talent or tag matchups
+    (``domain.targets``), never a matchup without a hero (owner decision).
+    Matching is "any of everything" (owner decision): a hero matches when it has
+    ANY listed opponent tag OR ANY listed class/talent OR is listed, where a
+    hero's Essence counts like its own classes and talents ("vs. lightning"
+    matches a hero with Essence of Lightning; ``matches``; a listed key is
+    matched by ``engine.matching.applies``). A condition needs at least one
     entry, so a general rule never matches every hero.
     """
 
@@ -283,11 +342,12 @@ class Condition(BaseModel):
 
     opponent_tags: TagSet = frozenset()
     classes_talents: SupertypeSet = frozenset()
+    heroes: HeroSet = frozenset()
 
     @model_validator(mode="after")
     def _not_empty(self) -> Self:
-        if not self.opponent_tags and not self.classes_talents:
-            msg = "a condition needs an opponent tag or a class/talent"
+        if not (self.opponent_tags or self.classes_talents or self.heroes):
+            msg = "a condition needs an opponent tag, a class/talent or a hero"
             raise ValueError(msg)
         return self
 
@@ -523,7 +583,7 @@ class Rule(BaseModel):
             msg = "stored rule JSON has no 'version'"
             raise ValueError(msg)
         if isinstance(self.scope, GeneralScope) and self.condition is None:
-            msg = "a general rule needs a condition (an opponent tag or class/talent)"
+            msg = "a general rule needs a condition (an opponent tag, class/talent or hero)"
             raise ValueError(msg)
         if isinstance(self.scope, HeroScope) and self.condition is not None:
             msg = "a hero-specific rule has no condition (condition=None)"
@@ -565,6 +625,26 @@ def rule_order(rule: Rule) -> tuple[int, str]:
     return (rule.priority, rule.id)
 
 
+def shared_swap_line(rule: Rule) -> Line | None:
+    """Return the line of a *shared swap*, ``None`` for any other rule.
+
+    A shared swap is a general rule whose condition lists heroes only (no tag,
+    no class or talent) and that has one card line, not an equipment swap (a
+    lone line never is one): what sharing one card's swap with chosen matchups
+    stores (``changes.shared_swap``).
+    """
+    condition = rule.condition
+    if (
+        condition is None
+        or condition.opponent_tags
+        or condition.classes_talents
+        or len(rule.lines) != 1
+    ):
+        return None
+    line = rule.lines[0]
+    return line if line.key is not None else None
+
+
 class RulePair(BaseModel):
     """Two different rules, unordered: the subject of a stacking acknowledgment.
 
@@ -603,3 +683,22 @@ class RulePair(BaseModel):
     def of(cls, a: str, b: str) -> RulePair:
         """Build the pair of rule ids ``a`` and ``b`` (either order)."""
         return cls(first=a, second=b)
+
+
+def extend_acks(
+    acks: frozenset[RulePair], copies: Iterable[tuple[str, str]]
+) -> frozenset[RulePair]:
+    """Return ``acks`` plus the same pairs between the rules' copies.
+
+    ``copies`` holds ``(original id, copy id)``: a copy of a rule inherits its
+    acknowledged pairs, with the other rule and with that rule's copies.
+    """
+    versions: dict[str, list[str]] = {}
+    for origin, copy in copies:
+        versions.setdefault(origin, [origin]).append(copy)
+    return acks | {
+        RulePair.of(first, second)
+        for pair in acks
+        for first in versions.get(pair.first, [pair.first])
+        for second in versions.get(pair.second, [pair.second])
+    }

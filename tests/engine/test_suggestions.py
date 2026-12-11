@@ -9,6 +9,7 @@ from fab_sideboard_companion.engine.suggestions import (
     MissingTag,
     SharedCardTag,
     SharedOpponentTag,
+    plan_swaps,
     suggest_rules,
 )
 from tests.factories import cut, deck_swap, put, tag_swap
@@ -257,3 +258,41 @@ def test_target_matchups_are_no_part_of_a_pattern() -> None:
     tags = _tags(arcane_heavy=[H1, H2, H3])
     found = suggest_rules(rules, _matchups(H1, H2, H3, target), tags, CARD_TAGS)
     assert not [s for s in found if isinstance(s, SharedOpponentTag)]
+
+
+def _shared(card: CardKey, count: int, *heroes: CardKey) -> Rule:
+    return Rule(
+        id=f"00000000-0000-4000-8000-{next(_ids):012d}",
+        scope=GENERAL,
+        condition=Condition(heroes=frozenset(heroes)),
+        lines=(*deck_swap(ins={card: count}),),
+        priority=0,
+    )
+
+
+def test_shared_swap_counts_toward_patterns() -> None:
+    rules = [_shared(IN, 2, H1, H2), _hero_rule(H3, {IN: 2}, {})]
+    tags = _tags(arcane_heavy=[H1, H2, H3])
+
+    found = suggest_rules(rules, _matchups(H1, H2, H3), tags, CARD_TAGS)
+
+    (shared,) = [s for s in found if isinstance(s, SharedOpponentTag)]
+    assert shared.heroes == (H1, H2, H3)
+    assert shared.lines == deck_swap(ins={IN: 2})
+    untagged = suggest_rules(rules, _matchups(H1, H2, H3), DeckTags(), CARD_TAGS)
+    assert untagged == (MissingTag(IN, (H1, H2, H3)),)
+
+
+def test_shared_swap_not_read_where_off_or_overridden() -> None:
+    shared = _shared(IN, 2, H1, H2, H3)
+    own = _hero_rule(H2, {IN: 1}, {})  # a hero line of the card wins
+    off = Matchup(hero=H3, disabled_rule_ids=frozenset({shared.id}))
+    tags = _tags(arcane_heavy=[H1, H2, H3])
+
+    found = suggest_rules(
+        [shared, own], [Matchup(hero=H1), Matchup(hero=H2), off], tags, CARD_TAGS
+    )
+
+    assert not [s for s in found if isinstance(s, SharedOpponentTag)]
+    swaps = plan_swaps([shared, own], [Matchup(hero=H1), Matchup(hero=H2), off])
+    assert [swaps[m].ins[IN] for m in sorted(swaps)] == [2, 1, 0]

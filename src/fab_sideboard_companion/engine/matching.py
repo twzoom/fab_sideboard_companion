@@ -1,8 +1,8 @@
 """Which rules apply to a matchup, how flags name a rule, and what is protected.
 
 **Matching** (``applies``, ``applicable_rules``): a general rule applies to an
-opponent hero when its condition matches (any listed opponent tag or any
-listed class/talent, Essence counting like the hero's own supertypes); a
+opponent hero when its condition matches (the hero is listed, or any listed
+opponent tag or class/talent, Essence counting like the hero's own supertypes); a
 hero-specific rule applies to its own hero only. Disabled rules never apply.
 
 **Labels** (``rule_label``): flags name a rule by ``Rule.name`` when set, else
@@ -54,7 +54,8 @@ def applies(
 ) -> bool:
     """Whether ``rule`` applies to the opponent ``hero``.
 
-    A general rule applies when its condition matches ``hero_tags`` (the hero's
+    A general rule applies when its condition lists ``hero`` (a hero or a
+    class, talent or tag target), or matches ``hero_tags`` (the hero's
     opponent tags in the deck) or the supertypes and Essence of ``hero_card``;
     a hero-specific rule applies exactly when its scope names ``hero``. Without
     a ``hero_card`` (a hero gone from the card data) only the tags are matched.
@@ -64,6 +65,8 @@ def applies(
     if isinstance(rule.scope, HeroScope):
         return rule.scope.hero == hero
     condition = rule.condition
+    if condition is not None and hero in condition.heroes:
+        return True
     target = parse_target(hero.name)
     if target is not None:
         return condition is not None and named_by(

@@ -237,6 +237,38 @@ def test_target_rules(card_db: CardDatabase) -> None:
     assert found(wizard) == ([by_class], [])
 
 
+def test_listed_hero_applies() -> None:
+    plain = make_card("Hero", Pitch.WHITE)
+    no_tags: frozenset[str] = frozenset()
+    listed = _rule(condition=Condition(heroes=frozenset({HERO})))
+    either = _rule(
+        condition=Condition(
+            opponent_tags=frozenset({"aggro"}), heroes=frozenset({OTHER})
+        )
+    )
+
+    assert applies(listed, HERO, no_tags, plain)
+    assert applies(listed, HERO, no_tags, None)  # gone from the card data
+    assert not applies(listed, OTHER, no_tags, plain)
+    assert applies(either, OTHER, no_tags, plain)  # listed
+    assert applies(either, HERO, frozenset({"aggro"}), plain)  # tagged
+    assert not applies(either, HERO, no_tags, plain)
+
+
+def test_listed_target_applies(card_db: CardDatabase) -> None:
+    wizard = CardKey("@class:wizard")
+    aggro = CardKey("@tag:aggro")
+    listed = _rule(condition=Condition(heroes=frozenset({wizard})))
+    tags = DeckTags()
+
+    def general(key: CardKey) -> list[Rule]:
+        return applicable_rules([listed], Matchup(hero=key), tags, card_db)[0]
+
+    assert general(wizard) == [listed]
+    assert general(aggro) == []
+    assert general(AURORA) == []  # a wizard hero isn't the listed class matchup
+
+
 def test_general_rules_skip_a_matchup_without_a_hero(card_db: CardDatabase) -> None:
     """Owner decision: even a name spelled like a class or tag gets its own rules only."""
     warrior = CardKey(name_target("Warrior").name)

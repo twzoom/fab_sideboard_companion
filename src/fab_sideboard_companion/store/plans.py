@@ -222,7 +222,8 @@ def rename_opponent_tag(session: Session, deck: Deck, old: str, new: str) -> Non
 
     Hero tags and the conditions of every general rule change together (a
     condition already listing ``new`` merges), and so do the matchups targeting
-    the tag with their rules, pending choices and new card dismissals. Nothing
+    the tag with their rules, pending choices and new card dismissals, and a
+    condition listing that tag matchup. Nothing
     is written when the rename is refused.
 
     Raises:
@@ -444,6 +445,25 @@ def add_rule_last(session: Session, deck: Deck, rule: Rule) -> Rule:
     last = rule.replace(priority=others[-1].priority + 1 if others else 0)
     save_rule(session, deck, last)
     return last
+
+
+def add_rule_after(session: Session, deck: Deck, origin: str, copy: Rule) -> None:
+    """Store the hero rule ``copy`` right after the rule ``origin`` of its hero; flush.
+
+    The hero's rules are renumbered (``reorder_rules``); a general ``copy`` is
+    only saved.
+
+    Raises:
+        ValueError: as ``save_rule``, or ``origin`` is no rule of the copy's hero.
+
+    """
+    save_rule(session, deck, copy)
+    hero = copy.hero
+    if hero is None:
+        return
+    order = [r.id for r in list_hero_rules(session, deck, hero) if r.id != copy.id]
+    order.insert(order.index(origin) + 1, copy.id)
+    reorder_rules(session, deck, order)
 
 
 # --- Matchups -----------------------------------------------------------------
